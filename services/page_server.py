@@ -655,6 +655,11 @@ def _timed_entry(seconds: dict, key: str, *contexts):
         yield entered
 
 
+def _begin_read(lang: str) -> float:
+    _restart_text_reader_gpu(lang)
+    return time.monotonic()
+
+
 def _restart_text_reader_gpu(lang: str) -> None:
     """The GPU text reader exits after a pause, and a read that finds it gone starts the
     load only when OCR begins; started here it loads while detection runs, so the first
@@ -746,8 +751,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
             if reuse_saved is None and busy is None:
                 lang = _page_source_language(drama, source_language, source_url)
                 ocr_backend = config.get("ocr_backend") or None
-                _restart_text_reader_gpu(lang)
-                read_started = time.monotonic()
+                read_started = _begin_read(lang)
                 bubbles, detect_notes = scanlate.detect_and_ocr_page(
                     image_path, lang,
                     detect_backend=config.get("detect_backend") or "auto",
