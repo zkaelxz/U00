@@ -266,10 +266,13 @@ class Services:
                              "Run Setup again to repair it.")
         return restored
 
-    @staticmethod
-    def _discard(swapped) -> None:
+    def _discard(self, swapped, api_port=None) -> None:
+        """Drops the *.old copies; after a finished install (`api_port`
+        given) also refreshes the watchdog task."""
         for _, old in swapped:
             shutil.rmtree(old, ignore_errors=True)
+        if api_port is not None:
+            self._register_watchdog(api_port)
 
     def _create_service(self, name: str, start: str) -> bool:
         """Creates the service disabled if it doesn't exist, configures it,
@@ -506,8 +509,7 @@ class Services:
         except Exception:
             self._roll_back(swapped, created, caddy_was_running, old_household)
             raise
-        self._discard(swapped)
-        self._register_watchdog(port_to_use)
+        self._discard(swapped, port_to_use)
         where = f" on http://127.0.0.1:{port_to_use}"
         if port:
             return f"Baihe Studio's service is running{where}; remote access is on." + note
@@ -671,6 +673,9 @@ class Services:
             if not isinstance(failure, Exception):
                 raise
             raise ServiceError(f"{failure} The service is back on port {current}.") from failure
+        return self._port_moved(port, caddy_was_on, note)
+
+    def _port_moved(self, port: int, caddy_was_on: bool, note: str) -> str:
         self._register_watchdog(port)
         message = (f"Baihe Studio's service now runs on http://127.0.0.1:{port}; the Start-menu "
                    "launcher uses this port too.")
