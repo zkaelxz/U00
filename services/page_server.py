@@ -655,6 +655,21 @@ def _timed_entry(seconds: dict, key: str, *contexts):
         yield entered
 
 
+def _restart_text_reader_gpu(lang: str) -> None:
+    """The GPU text reader exits after a pause, and a read that finds it gone starts the
+    load only when OCR begins; started here it loads while detection runs, so the first
+    pages after a pause are not read on the CPU. A no-op while it is loaded."""
+    if lang not in ("zh", "ko"):
+        return
+    try:
+        import ocr_worker
+        from services import settings_service
+        if settings_service.resolve_ocr_backend(lang) == "rapidocr":
+            ocr_worker.start_gpu_load("ko" if lang == "ko" else "medium")
+    except Exception:
+        pass   # the read starts the load itself, as before
+
+
 def translate_image(data: bytes, content_type: str, drama_id=None,
                     source_url: str = "", source_language: str = "",
                     store: bool = True, member: bool = False, typeset: bool = False,
@@ -731,6 +746,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
             if reuse_saved is None and busy is None:
                 lang = _page_source_language(drama, source_language, source_url)
                 ocr_backend = config.get("ocr_backend") or None
+                _restart_text_reader_gpu(lang)
                 read_started = time.monotonic()
                 bubbles, detect_notes = scanlate.detect_and_ocr_page(
                     image_path, lang,
