@@ -170,6 +170,7 @@ test('fix flagged lines: the cap is checked as typed and only set options are se
   await expect(fix.getByRole('button').first()).toHaveText('Fix flagged lines')
   await open(page, 'Options')
   const cap = fix.getByRole('textbox', { name: 'Cost cap' })
+  await page.mouse.move(0, 0)
 
   // Values a number field would silently turn into "" (no cap) are refused.
   for (const bad of ['5$', '1,5', '-', '-1']) {
