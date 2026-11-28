@@ -93,6 +93,7 @@ from installer.service_config import (
     app_service_xml,
     caddy_service_xml,
     update_service_xml,
+    watchdog_task_xml,
     read_config,
     read_env_file,
     remote_access_config,
@@ -102,6 +103,7 @@ from installer.service_config import (
 from installer.service_control import (
     FIREWALL_RULE_NAME,
     SC,
+    SCHTASKS,
     _check,
     configure_service_commands,
     create_service_command,
@@ -127,6 +129,7 @@ from installer.service_layout import (
     CADDY_SERVICE,
     UPDATE_DISPLAY_NAME,
     UPDATE_SERVICE,
+    WATCHDOG_TASK,
     ConfigRefused,
     Layout,
     ServiceError,
@@ -504,10 +507,36 @@ class Services:
             self._roll_back(swapped, created, caddy_was_running, old_household)
             raise
         self._discard(swapped)
+        self._register_watchdog(port_to_use)
         where = f" on http://127.0.0.1:{port_to_use}"
         if port:
             return f"Baihe Studio's service is running{where}; remote access is on." + note
         return f"Baihe Studio's service is running{where} and starts with Windows." + note
+
+    def _register_watchdog(self, api_port: int) -> None:
+        """Copies the watchdog into the admin folder and registers its
+        per-minute task, replacing one made by hand. Best effort: a PC
+        without it still has a working service, so a failure is logged for
+        Setup's log and never fails the install."""
+        lay = self.layout
+        try:
+            refuse_reparse_point(lay.watchdog_dir)
+            lay.watchdog_dir.mkdir(exist_ok=True)
+            shutil.copyfile(lay.watchdog_script, lay.watchdog_dir / "port_watchdog.py")
+            # UTF-16 with a BOM is what schtasks reads reliably for any path.
+            lay.watchdog_task_xml.write_text(watchdog_task_xml(lay, api_port), encoding="utf-16")
+            _check(self.run([SCHTASKS, "/Create", "/TN", WATCHDOG_TASK, "/XML",
+                             str(lay.watchdog_task_xml), "/F"]),
+                   "Registering the port watchdog task")
+        except Exception as e:
+            self.run.log(f"Couldn't set up the port watchdog (the service itself is fine): {e}")
+
+    def _remove_watchdog(self) -> None:
+        # Exit code ignored: a task that was never there is the usual case.
+        try:
+            self.run([SCHTASKS, "/Delete", "/TN", WATCHDOG_TASK, "/F"])
+        except Exception as e:
+            self.run.log(f"Couldn't remove the port watchdog task: {e}")
 
     def _roll_back(self, swapped, created: list, caddy_was_running: bool,
                    old_household: int = 0) -> None:
@@ -642,6 +671,7 @@ class Services:
             if not isinstance(failure, Exception):
                 raise
             raise ServiceError(f"{failure} The service is back on port {current}.") from failure
+        self._register_watchdog(port)
         message = (f"Baihe Studio's service now runs on http://127.0.0.1:{port}; the Start-menu "
                    "launcher uses this port too.")
         if caddy_was_on and not note:
@@ -686,6 +716,7 @@ class Services:
         for folder in (lay.root, lay.data):
             refuse_reparse_point(folder)
         rule = self._rule_present()
+        self._remove_watchdog()
         was_running = query_state(APP_SERVICE, self.run) == "RUNNING"
         stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
         stop_service(APP_SERVICE, self.run, sleep=self.sleep)

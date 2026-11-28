@@ -4,6 +4,7 @@ import io
 import os
 import socket
 import threading
+import time
 
 import pytest
 
@@ -1745,3 +1746,33 @@ class TestRestartNotice:
         ns.notify_restart([{"description": "Library export"}], 0)
         [entry] = ns.list_recent(None)
         assert entry.get("action") is None and "1 job was cut off" in entry["text"]
+
+
+def test_a_watchdog_restart_adds_one_bell_line_worded_by_the_app(env):
+    c = _client(key_writes=False)
+    now = time.time()
+    r = c.post("/api/diagnostics/self-restart", json={"restarted_at": now - 30})
+    assert r.status_code == 200 and r.json() == {"recorded": True}
+    texts = [e["text"] for e in ns.list_recent()]
+    assert len(texts) == 1 and "restarted itself" in texts[0] and "stopped answering" in texts[0]
+    again = c.post("/api/diagnostics/self-restart", json={"restarted_at": now - 30})
+    assert again.json() == {"recorded": False} and len(ns.list_recent()) == 1
+
+
+def test_a_restart_report_with_a_stale_or_future_time_is_ignored(env):
+    now = time.time()
+    assert ns.notify_self_restart(now - 2 * ns.SELF_RESTART_WINDOW_SECONDS, now) is False
+    assert ns.notify_self_restart(now + 600, now) is False
+    assert ns.notify_self_restart("soon", now) is False
+    assert ns.notify_self_restart(True, now) is False
+    assert ns.list_recent() == []
+
+
+def test_a_restart_report_is_pc_only_and_takes_only_a_time(env):
+    remote = TestClient(create_app(ApiSettings(auth_mode="on")), base_url=REMOTE, raise_server_exceptions=False)
+    admin = _session(True)
+    assert remote.post("/api/diagnostics/self-restart", json={"restarted_at": time.time()},
+                       headers=session_headers(admin)).status_code == 403
+    c = _client(key_writes=False)
+    assert c.post("/api/diagnostics/self-restart",
+                  json={"restarted_at": time.time(), "text": "hi"}).status_code == 422

@@ -119,3 +119,56 @@ def test_update_in_progress_reads_state_words(monkeypatch):
                            ("STATE : 1  STOPPED", False), ("FAILED 1060: not installed", False)):
         out["v"] = text
         assert pw.update_in_progress() is expected
+
+
+def _watchdog_args(tmp_path, dry_run=False):
+    return pw.argparse.Namespace(data_dir=str(tmp_path), state_dir=str(tmp_path), api_port=8600,
+                                 other_ports=[8610], failures=3, max_restarts_per_hour=2,
+                                 max_defer_minutes=60, dry_run=dry_run)
+
+
+def _restart_then_recover(tmp_path, monkeypatch, sent, deliver=True, dry_run=False):
+    up = {"api": False}
+    monkeypatch.setattr(pw, "port_answers", lambda port: up["api"] if port == 8600 else True)
+    monkeypatch.setattr(pw, "service_state", lambda: "RUNNING")
+    monkeypatch.setattr(pw, "update_in_progress", lambda: False)
+    monkeypatch.setattr(pw, "service_started_ago", lambda now: None)
+    monkeypatch.setattr(pw, "restart_service", lambda: "RUNNING")
+
+    def tell(port, at):
+        sent.append((port, at))
+        return deliver
+    monkeypatch.setattr(pw, "tell_app_of_restart", tell)
+    args = _watchdog_args(tmp_path, dry_run)
+    for t in (1000, 1060, 1120):
+        pw.run_once(args, now=t)
+    up["api"] = True
+    return args
+
+
+def test_a_restart_is_reported_to_the_app_once_the_port_answers(tmp_path, monkeypatch):
+    sent = []
+    args = _restart_then_recover(tmp_path, monkeypatch, sent)
+    assert sent == []
+    pw.run_once(args, now=1180)
+    pw.run_once(args, now=1240)
+    assert sent == [(8600, 1120)]
+
+
+def test_an_undelivered_notice_is_retried_then_dropped(tmp_path, monkeypatch):
+    sent = []
+    args = _restart_then_recover(tmp_path, monkeypatch, sent, deliver=False)
+    pw.run_once(args, now=1180)
+    pw.run_once(args, now=1240)
+    assert len(sent) == 2
+    pw.run_once(args, now=1120 + pw.NOTICE_GIVE_UP_SECONDS + 1)
+    pw.run_once(args, now=1120 + pw.NOTICE_GIVE_UP_SECONDS + 61)
+    assert len(sent) == 2
+    assert pw.load_state(str(tmp_path / pw.STATE_NAME)).notice_restart_at is None
+
+
+def test_a_dry_run_reports_nothing(tmp_path, monkeypatch):
+    sent = []
+    args = _restart_then_recover(tmp_path, monkeypatch, sent, dry_run=True)
+    pw.run_once(args, now=1180)
+    assert sent == []

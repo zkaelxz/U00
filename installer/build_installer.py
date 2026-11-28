@@ -100,6 +100,7 @@ STAGE_SERVICE_SCRIPT = "stage_service.ps1"
 SERVICE_HELPER_FILES = ("service.py", "service_checks.py", "service_cli.py", "service_config.py",
                         "service_control.py", "service_layout.py", "setup_lock.py",
                         "service_update.py", "service_lock.py", "ed25519_verify.py", "app_swap.py",
+                        "port_watchdog.py",
                         "release_public_key.txt")
 
 # The Windows service wrapper (docs/windows-installer-design.md, "Boot
