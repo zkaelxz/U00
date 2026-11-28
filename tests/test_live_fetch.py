@@ -167,8 +167,15 @@ AD_PLAYLIST = (
 
 def test_a_twitch_stitched_ad_range_is_listed_with_its_seconds():
     p = live_fetch.parse_playlist(AD_PLAYLIST, "http://h.example/p.m3u8")
-    assert p["ads"] == {"stitched-ad-1-0": 30.2}
+    assert p["ads"] == {"stitched-ad-1-0|2026-01-01T00:00:00Z": 30.2}
     assert [s["uri"] for s in p["segments"]] == ["http://h.example/a.ts", "http://h.example/b.ts"]
+
+
+def test_two_ranges_without_an_id_are_counted_separately():
+    two = AD_PLAYLIST.replace('ID="stitched-ad-1-0",', "").replace(
+        "#EXTINF:2.0,Amazon|1", '#EXT-X-DATERANGE:CLASS="twitch-stitched-ad",START-DATE="2026-01-01T00:01:00Z",'
+        "DURATION=15\n#EXTINF:2.0,Amazon|1")
+    assert sorted(live_fetch.parse_playlist(two, "http://h.example/p.m3u8")["ads"].values()) == [15.0, 30.2]
 
 
 def test_other_date_ranges_and_plain_playlists_list_no_ad():
@@ -181,7 +188,7 @@ def test_other_date_ranges_and_plain_playlists_list_no_ad():
 
 def test_a_bad_ad_duration_counts_as_zero_seconds():
     text = AD_PLAYLIST.replace("DURATION=30.2", "DURATION=soon")
-    assert live_fetch.parse_playlist(text, "http://h.example/p.m3u8")["ads"] == {"stitched-ad-1-0": 0.0}
+    assert live_fetch.parse_playlist(text, "http://h.example/p.m3u8")["ads"] == {"stitched-ad-1-0|2026-01-01T00:00:00Z": 0.0}
 
 
 def test_the_pump_reports_a_listed_ad_without_skipping_any_segment(serve):
@@ -189,7 +196,7 @@ def test_the_pump_reports_a_listed_ad_without_skipping_any_segment(serve):
         "#EXT-X-MEDIA-SEQUENCE:10", "#EXT-X-MEDIA-SEQUENCE:10\n#EXT-X-ENDLIST").replace(
         "a.ts", "ad.ts").replace("b.ts", "live.ts")).encode()), **_seg_routes(["ad.ts", "live.ts"])})
     pump, sink = _run(f"{s.base}/live.m3u8")
-    assert pump.ad_info() == (True, {"stitched-ad-1-0": 30.2})
+    assert pump.ad_info() == (True, {"stitched-ad-1-0|2026-01-01T00:00:00Z": 30.2})
     assert bytes(sink.data) == b"ad.ts;live.ts;"
 
 

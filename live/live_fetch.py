@@ -166,7 +166,9 @@ def parse_playlist(text: str, base_url: str) -> dict:
                     seconds = max(0.0, float(a.get("DURATION", 0)))
                 except ValueError:
                     seconds = 0.0
-                ads[a.get("ID") or f"ad{len(ads)}"] = seconds
+                # The start date joins the id so a reused id, or a range
+                # without one, is not counted as the same ad twice.
+                ads[f'{a.get("ID", "")}|{a.get("START-DATE", "")}'] = seconds
         elif tag == "#EXT-X-BYTERANGE":
             raise StreamFetchError(UNSUPPORTED)
         elif tag == "#EXT-X-KEY":
