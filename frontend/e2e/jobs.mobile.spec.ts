@@ -113,3 +113,19 @@ for (const scheme of ['light', 'dark'] as const) {
     if (process.env.JOBS_SCREENS_DIR) await page.screenshot({ path: `${process.env.JOBS_SCREENS_DIR}/jobs-phone-failed-${scheme}.png`, fullPage: true })
   })
 }
+
+test('phone: fifty active jobs scroll inside the list, not the page', async ({ page }) => {
+  const base = pageJobs()[0]
+  const jobs = Array.from({ length: 50 }, (_, i) => ({ ...base, job_id: `translate_${100 + i}`, description: `Translate Title ${i}` }))
+  await mockJobsApi(page, jobs, true)
+  await page.goto('/#/jobs')
+  const list = page.getByTestId('jobs-cards')
+  await expect(list.locator('> li')).toHaveCount(50)
+  const { box, inner, view } = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="jobs-cards"]') as HTMLElement
+    return { box: el.clientHeight, inner: el.scrollHeight, view: window.innerHeight }
+  })
+  expect(inner).toBeGreaterThan(box)
+  expect(box).toBeLessThanOrEqual(view * 0.7 + 1)
+  await expect(list).toHaveAttribute('tabindex', '0')
+})
