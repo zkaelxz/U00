@@ -182,6 +182,7 @@ def start_novel_flow(principal, drama_id: int, url: str, lines: dict, *, at_pc: 
                 raise ForbiddenError("Importing from a link needs permission to import from sources.")
             url = sources_url_service.check_public_url(url)
             sources_extension_service.require_url_not_extension_only(url)
+            sources_url_service.require_import_allowed(url, local, alert=False)
             steps.append((step, {"url": url, "local": bool(local)}))
         elif step == q.TEXT:
             steps.append((step, {}))

@@ -1244,6 +1244,30 @@ def notify_remote_access(text) -> None:
             pass
 
 
+def notify_import_from_away(owner_user_id, host, refused: bool) -> None:
+    """A link import asked for from another device: an in-app entry for the PC
+    owner and admins, and a push only when the "remote" category is on and
+    the PC owner marked the channel as theirs alone, since it names who
+    imported and from which site. Never raises, never blocks on the network."""
+    try:
+        who = _run_by(owner_user_id) or "Someone away from the PC"
+        site = _tidy(str(host or "an unknown site"), 80)
+        message = redact_secrets(_tidy(
+            f"{who} tried to import a link from {site}; it was refused (not an allowed site)."
+            if refused else f"{who} imported a link from {site} from away from the PC.", 200))
+        _record("remote", message, None, None)
+        if os.environ.get(DISABLED_ENV) == "1" or not get_categories()["remote"]:
+            return
+        if not show_private_titles() or not configured_channels():
+            return
+        _enqueue(("remote", message, "remote"))
+    except Exception as exc:
+        try:
+            _log().warning(f"notification: could not queue ({type(exc).__name__})")
+        except Exception:
+            pass
+
+
 def notify_resource_alert(text, recovered=False) -> None:
     """A resource alert or recovery (resource_monitor_service): the in-app
     list (PC owner and admins, like remote access) and, whenever a Discord or

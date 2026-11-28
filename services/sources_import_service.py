@@ -90,7 +90,7 @@ from services.sources_search_service import (IMPORT_JOB_PREFIX, MAX_ID_LEN, SERI
                                              error_view, JobFailed, plain_text, clean_series_id,
                                              start_job)
 from services.sources_url_service import (check_public_url, fail_job, handoff_error,
-                                          source_client)
+                                          require_import_allowed, source_client)
 from sources import adaptive, chapter_order, generic_import, ladder, novel_follow, pipeline, registry, store
 from sources.http_transport import Cancelled
 from sources.models import AccessTier, ChallengeDetected, ContentHidden, TermsProhibited
@@ -629,6 +629,7 @@ def start_url_import(url, drama_id, local: bool = True, principal=None,
         raise InvalidInputError(f"Follow between 1 and {MAX_FOLLOW_PAGES} pages.")
     url = check_public_url(url)
     require_url_not_extension_only(url)
+    require_import_allowed(url, local, principal)
     drama = require_drama(drama_id, principal)
     if (drama.get("media_type") or "").lower() not in NOVEL_MEDIA_TYPES:
         raise InvalidInputError("Novel text imports into a novel title. Pick one, "
@@ -819,6 +820,7 @@ def start_comic_url_import(url, drama_id, local: bool = True, principal=None,
     Same checks and errors as start_url_import."""
     url = check_public_url(url)
     require_url_not_extension_only(url)
+    require_import_allowed(url, local, principal)
     drama = require_drama(drama_id, principal)
     if (drama.get("media_type") or "").lower() not in COMIC_MEDIA_TYPES:
         raise InvalidInputError("Comic pages import into a manhua, manga or manhwa title. "

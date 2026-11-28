@@ -66,6 +66,7 @@ export type SourcesSettingsUpdate = Partial<
     | 'auto_queue_new_chapters'
     | 'demo_source_enabled'
     | 'extraction_diagnostics'
+    | 'import_allowed_hosts'
   >
 >
 

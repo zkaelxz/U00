@@ -18791,6 +18791,11 @@ export interface components {
             extension_sites: components["schemas"]["ExtensionSite"][];
             /** Extraction Diagnostics */
             extraction_diagnostics: boolean;
+            /**
+             * Import Allowed Hosts
+             * @description Sites without a reader that links may be imported from away from the PC.
+             */
+            import_allowed_hosts: string[];
             /** Max Concurrent */
             max_concurrent: number;
             /** Max Retries */
@@ -18832,6 +18837,8 @@ export interface components {
             demo_source_enabled?: boolean | null;
             /** Extraction Diagnostics */
             extraction_diagnostics?: boolean | null;
+            /** Import Allowed Hosts */
+            import_allowed_hosts?: string[] | null;
             /** Max Concurrent */
             max_concurrent?: number | null;
             /** Max Retries */
