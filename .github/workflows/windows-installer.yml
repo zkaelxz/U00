@@ -455,16 +455,16 @@ jobs:
           Write-Host "A downgrade pin was refused and nothing changed."
 
           # A queue owned by an ordinary user is not installed as LocalSystem.
-          net user baiheplant "Pw-9x7Qk2mZ!vLa" /add | Out-Null
-          if ($LASTEXITCODE -ne 0) { Write-Error "couldn't create the ordinary user"; exit 1 }
+          # New-LocalUser: net user stops to ask about passwords over 14 characters.
+          New-LocalUser -Name baiheplant -Password (ConvertTo-SecureString "Pw-9x7Qk2mZ!vLa" -AsPlainText -Force) | Out-Null
           $code = "import time, pending_install as p; p.write_pending(['budoux'], {}, now=lambda: time.time() - 600)"
           & $py -s -c $code
           icacls "$env:DATA_DIR3\pending_install\pending.json" /setowner baiheplant | Out-Null
-          if ($LASTEXITCODE -ne 0) { net user baiheplant /delete | Out-Null; Write-Error "couldn't hand the queue file to an ordinary user"; exit 1 }
+          if ($LASTEXITCODE -ne 0) { Remove-LocalUser -Name baiheplant; Write-Error "couldn't hand the queue file to an ordinary user"; exit 1 }
           $created = (Get-Content "$env:DATA_DIR3\pending_install\pending.json" -Raw | ConvertFrom-Json).payload.created
           $r = WaitResult $created
           Healthy
-          net user baiheplant /delete | Out-Null
+          Remove-LocalUser -Name baiheplant
           if ($r.outcome -ne 'refused') { $r | Format-List; Write-Error "a queue owned by a user wasn't refused"; exit 1 }
           if ($before -ne (& $py -s -m pip show budoux | Select-String '^Version:').ToString()) { Write-Error "the refused queue changed budoux"; exit 1 }
           Write-Host "A queue written by an ordinary user was refused."
