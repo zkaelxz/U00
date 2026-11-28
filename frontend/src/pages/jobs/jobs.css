@@ -45,6 +45,8 @@
 .jobs-cards { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .jobs-cards > li { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field-bg); overflow-wrap: anywhere; }
 .jobs-cards p { margin: 0; }
+/* Every active job stays listed, so a long queue scrolls inside the list instead of the page. */
+.jobs-cards.scroll-box { max-height: min(36rem, 70vh); }
 .jobs-card-title { font-size: var(--text-sm); }
 .jobs-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .jobs-cards .jobs-actions { justify-content: flex-end; }
