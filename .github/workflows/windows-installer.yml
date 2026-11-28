@@ -455,17 +455,18 @@ jobs:
 
           # A queue owned by an ordinary user is not installed as LocalSystem.
           net user baiheplant "Pw-9x7Qk2mZ!vLa" /add | Out-Null
+          if ($LASTEXITCODE -ne 0) { Write-Error "couldn't create the ordinary user"; exit 1 }
           $code = "import pending_install as p; p.write_pending(['budoux'], {})"
           & $py -s -c $code
           icacls "$env:DATA_DIR3\pending_install\pending.json" /setowner baiheplant | Out-Null
-          if ($LASTEXITCODE -ne 0) { Write-Error "couldn't hand the queue file to an ordinary user"; exit 1 }
+          if ($LASTEXITCODE -ne 0) { net user baiheplant /delete | Out-Null; Write-Error "couldn't hand the queue file to an ordinary user"; exit 1 }
           $created = (Get-Content "$env:DATA_DIR3\pending_install\pending.json" -Raw | ConvertFrom-Json).payload.created
           Invoke-RestMethod -Method Post -Uri "$api/restart" -ContentType "application/json" -Body '{"confirm":true}' -TimeoutSec 60 | Out-Null
           $r = WaitResult $created
           Healthy
+          net user baiheplant /delete | Out-Null
           if ($r.outcome -ne 'refused') { $r | Format-List; Write-Error "a queue owned by a user wasn't refused"; exit 1 }
           if ($before -ne (& $py -s -m pip show budoux | Select-String '^Version:').ToString()) { Write-Error "the refused queue changed budoux"; exit 1 }
-          net user baiheplant /delete | Out-Null
           Write-Host "A queue written by an ordinary user was refused."
 
       - name: Service -- an update with BAIHE_API_PORT set keeps the stored port

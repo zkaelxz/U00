@@ -249,7 +249,7 @@ def apply_update(layout, run, port, health=health_ok, sleep=time.sleep, owner=ow
     # A waiting app update goes first: otherwise whoever keeps queuing packages
     # could keep delaying it. The package request stays for the next start.
     if _restart_requested(layout) and not _update_waiting(layout):
-        _refuse_untrusted_queue(layout, owner)
+        _refuse_untrusted_queue(layout, owner, hold, sddl)
         if _has_package_work(layout, owner, sddl):
             return restart_for_packages(layout, run, port, health, sleep, owner=owner, hold=hold,
                                         sddl=sddl)
@@ -412,12 +412,18 @@ def _update_waiting(layout) -> bool:
         and path.is_file()
 
 
-def _refuse_untrusted_queue(layout, owner) -> None:
+def _refuse_untrusted_queue(layout, owner, hold, sddl) -> None:
     """Says so (and names the queue, so the app removes it) instead of installing."""
     queued = _queued_install(layout)
     if queued is None or _already_handled(layout, queued[2]) or _queue_owner_trusted(layout, owner):
         return
-    _write_restart_result(layout, "refused", 0, queued[2], packages=0)
+    # The result goes into the install folder as LocalSystem, so it is written
+    # under the same hold and lock checks as every other result.
+    with hold(layout.root):
+        problem = _install_folder_problem(layout, owner, sddl)
+        if problem:
+            raise ServiceError(problem)
+        _write_restart_result(layout, "refused", 0, queued[2], packages=0)
     raise ServiceError("The queued package install was not run: it wasn't written by Baihe's own account.")
 
 
