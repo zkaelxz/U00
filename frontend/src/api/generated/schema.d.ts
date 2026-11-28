@@ -10509,6 +10509,34 @@ export interface components {
             memory: components["schemas"]["MemoryHeadroom"];
             ollama: components["schemas"]["OllamaLoaded"];
         };
+        /** LogCopySettings */
+        LogCopySettings: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Folder Name
+             * @description The saved folder's own name ("" while off), never its path.
+             */
+            folder_name: string;
+            /**
+             * Keep
+             * @description How many weekly copies are kept.
+             */
+            keep: number;
+            /**
+             * Last Copy At
+             * @description Epoch seconds of the last copy.
+             */
+            last_copy_at: number | null;
+        };
+        /**
+         * LogCopyUpdate
+         * @description folder "" turns the weekly copy off.
+         */
+        LogCopyUpdate: {
+            /** Folder */
+            folder: string;
+        };
         /** LogoutResponse */
         LogoutResponse: {
             /** Signed In */
@@ -16575,6 +16603,13 @@ export interface components {
              */
             remote_uploads: boolean;
             /**
+             * Remote Uploads Auto Off
+             * @default false
+             */
+            remote_uploads_auto_off: boolean;
+            /** Remote Uploads Since */
+            remote_uploads_since: number | null;
+            /**
              * Upload Max Mb From Env
              * @default false
              */
@@ -17148,6 +17183,8 @@ export interface components {
             realign_pause_seconds?: number | null;
             /** Remote Uploads */
             remote_uploads?: boolean | null;
+            /** Remote Uploads Auto Off */
+            remote_uploads_auto_off?: boolean | null;
             /** Repeat Loop Min Repeats */
             repeat_loop_min_repeats?: number | null;
             /** Retime Window Pad Seconds */

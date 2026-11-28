@@ -279,7 +279,8 @@ Raw and translated text side by side, for proofing and language learning.
   yourself is never replaced. A comic added from a link gets the picture that page names for the series
   (its `og:image`), else page one. Older comics keep page one until you press **Refresh cover from site** in
   Credits and cover (one request through the source's own paced client; a picture that isn't cover-shaped is
-  ignored). Admins can do 30 comics per press with `POST /api/dramas/covers/from-site`; nothing calls a site by
+  ignored). The same button on a video with a saved link takes the platform's own thumbnail (YouTube, Twitch
+  and the like), wide or not, replacing the current cover. Admins can do 30 comics per press with `POST /api/dramas/covers/from-site`; nothing calls a site by
   itself after an update, and the log says how many were fetched, kept or unreachable per source. **Pick a page and crop** (comics) and **Pick a frame and crop** (videos) in Credits and cover let you
   choose the picture and drag a cover-shaped box over it. The folder list at **Library > Series** shows the cover of each series' first
   title that has one.
@@ -810,7 +811,7 @@ the chapter is fully ready, and More > Stop translating cancels it; a chapter th
 when you close its reader, and the next chapter is only fetched ahead while the reader is open. Pinching in
 Grab's own web view zooms the site. Cancel (in Grab or in the Quick read reader) cuts the requests to the PC
 at once instead of waiting for the page being redrawn, and tells the PC to stop. The PC remembers each
-translated Quick read page and novel part for 14 days (in a size-limited cache that is not a saved series), so
+translated Quick read page and novel part for 14 days, kept across app updates (in a size-limited cache that is not a saved series), so
 reading or grabbing the same chapter again costs no tokens; a page that came back with an untranslated line or
 a warning is not remembered. In the Quick read reader, press and hold a page and choose Send a report (with an
 optional note) when a page came out wrong: the redrawn page, what the PC read and translated on it, the

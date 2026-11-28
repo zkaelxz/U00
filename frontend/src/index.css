@@ -1060,7 +1060,7 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
    whatever their labels. */
 @container (max-width: 28rem) {
   .continue-row > .continue-open { flex-basis: 100%; }
-  .continue-row > .continue-next { flex: 0 0 auto; margin-left: calc(36px + var(--space-3)); }
+  .continue-row > .continue-next { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 36px - var(--space-3)); margin-left: calc(36px + var(--space-3)); white-space: normal; text-align: center; }
 }
 .continue-tile { display: grid; place-items: center; width: 36px; height: 48px; border-radius: var(--radius-sm); font-weight: var(--weight-bold); overflow: hidden; }
 .continue-tile img { width: 100%; height: 100%; object-fit: cover; }
@@ -1288,3 +1288,6 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
 @media (min-width: 641px) and (pointer: fine) {
   .header-end.has-room :is(button.palette-btn, button.jobs-menu-btn, button.notify-bell-btn) { min-width: 38px; justify-content: center; }
 }
+
+.chart-readout { min-height: 1.5em; margin: var(--space-1) 0; font-size: var(--text-sm, 0.85rem); }
+.chart-readout:empty { display: none; }
