@@ -70,6 +70,7 @@ def service_account(name: str) -> str:
 
 
 SC = _system32("sc.exe")
+SCHTASKS = _system32("schtasks.exe")
 ICACLS = _system32("icacls.exe")
 NETSH = _system32("netsh.exe")      # only ever `show rule`: see firewall_show_command
 CMD = _system32("cmd.exe")

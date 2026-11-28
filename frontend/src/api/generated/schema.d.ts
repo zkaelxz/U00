@@ -15969,6 +15969,22 @@ export interface components {
             /** Strips Sliced */
             strips_sliced: number;
         };
+        /**
+         * SelfRestartNotice
+         * @description What the port watchdog reports after it restarted the service.
+         */
+        SelfRestartNotice: {
+            /**
+             * Restarted At
+             * @description Epoch seconds of the restart.
+             */
+            restarted_at: number;
+        };
+        /** SelfRestartRecorded */
+        SelfRestartRecorded: {
+            /** Recorded */
+            recorded: boolean;
+        };
         /** SenseVoiceRow */
         SenseVoiceRow: {
             /** Audio Emotion */

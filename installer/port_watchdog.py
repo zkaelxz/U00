@@ -15,6 +15,10 @@ SERVICE = "BaiheStudio"
 LOG_NAME = "watchdog.log"
 STATE_NAME = "watchdog-state.json"
 LOG_KEEP_BYTES = 512 * 1024
+# A restart notice that could not be delivered this long after the restart is
+# dropped: "restarted itself at 03:12" a day later is noise, and the app
+# refuses an older time anyway.
+NOTICE_GIVE_UP_SECONDS = 3300
 # job_records rows of a process that died are never closed, so only a recent
 # update counts as a job that is really running.
 JOB_FRESH_SECONDS = 600
@@ -46,6 +50,9 @@ class State:
     total_failures: int = 0
     total_restarts: int = 0
     total_skips: int = 0
+    # Set at a restart and cleared once the app has been told, so the notice
+    # waits for the port to answer again.
+    notice_restart_at: float | None = None
 
 
 def decide(state: State, now: float, cfg: Config, *, api_ok: bool, others_ok: bool,
@@ -93,6 +100,22 @@ def port_answers(port: int) -> bool:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def tell_app_of_restart(port: int, restarted_at: float) -> bool:
+    """Reports the restart to the app once, for its bell and push. Only the
+    time is sent: the app words the message itself, because any local
+    process can reach this route."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/diagnostics/self-restart",
+        data=json.dumps({"restarted_at": restarted_at}).encode("ascii"),
+        headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with opener.open(request, timeout=5) as r:
             return r.status == 200
     except Exception:
         return False
@@ -228,6 +251,12 @@ def run_once(args, now: float | None = None) -> str:
         if was_down_since is not None:
             write_log(args.state_dir, f"RECOVERED {int(now - was_down_since)}s after the first failed check; {counts}")
         state.outage_started = None
+        if state.notice_restart_at is not None:
+            if now - state.notice_restart_at > NOTICE_GIVE_UP_SECONDS:
+                state.notice_restart_at = None
+            elif tell_app_of_restart(args.api_port, state.notice_restart_at):
+                write_log(args.state_dir, "NOTICE sent to the app: it restarted itself")
+                state.notice_restart_at = None
     elif action == "RESTART":
         if args.dry_run:
             # A trial must not use up the hourly cap or inflate the counts.
@@ -236,6 +265,7 @@ def run_once(args, now: float | None = None) -> str:
             state.quiet_until = 0.0
             write_log(args.state_dir, f"DRY-RUN would restart {SERVICE}; {counts}")
         else:
+            state.notice_restart_at = now
             write_log(args.state_dir, f"RESTARTING {SERVICE} after {cfg.failures_needed} failed checks; {counts}")
             write_log(args.state_dir, f"service state after restart: {restart_service()}")
     elif action in ("UPDATING", "STARTING"):

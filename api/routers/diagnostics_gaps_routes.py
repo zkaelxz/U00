@@ -40,10 +40,12 @@ from api.schemas import (DiagnosticsAdminConfirm,
                          DiagnosticsLogTail, DiagnosticsModelCache,
                          DiagnosticsPyannoteReadiness, DiagnosticsResetRequest,
                          DiagnosticsResetResult, DiagnosticsSetupChecks,
-                         DiagnosticsSupportReport, LogCopySettings, LogCopyUpdate, error_responses)
+                         DiagnosticsSupportReport, LogCopySettings, LogCopyUpdate,
+                         SelfRestartNotice, SelfRestartRecorded, error_responses)
 from lib.errors import ForbiddenError
 from services import diagnostics_gaps_service as svc
 from services import log_copy_service
+from services import notification_service
 from services import diagnostics_admin_service as admin_svc
 from services import diagnostics_packages_service as packages_svc
 from services import diagnostics_gpu_torch_service as torch_svc
@@ -121,6 +123,12 @@ def get_log_copy():
             responses=error_responses(400, 422))
 def put_log_copy(body: LogCopyUpdate):
     return log_copy_service.set_folder(body.folder)
+
+
+@router.post("/self-restart", dependencies=[local_only()], response_model=SelfRestartRecorded,
+             summary="The port watchdog reports a restart it did: one bell line and a push")
+def post_self_restart(body: SelfRestartNotice):
+    return {"recorded": notification_service.notify_self_restart(body.restarted_at)}
 
 
 @router.get("/install-presets", dependencies=[require_permission("admin.diagnostics")],

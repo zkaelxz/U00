@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, String
 from api.schemas.common import ConfirmRequest, DiagnosticsTorchVerify, UpgradeRequest
 
 __all__ = [
+    "SelfRestartNotice",
+    "SelfRestartRecorded",
     "LogCopySettings",
     "LogCopyUpdate",
     "DiagnosticsModelDownload",
@@ -331,3 +333,13 @@ class LogCopyUpdate(BaseModel):
     """folder "" turns the weekly copy off."""
     model_config = ConfigDict(extra="forbid")
     folder: str = Field(max_length=1024)
+
+
+class SelfRestartNotice(BaseModel):
+    """What the port watchdog reports after it restarted the service."""
+    model_config = ConfigDict(extra="forbid")
+    restarted_at: float = Field(ge=0, description="Epoch seconds of the restart.")
+
+
+class SelfRestartRecorded(BaseModel):
+    recorded: bool
