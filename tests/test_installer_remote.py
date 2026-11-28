@@ -551,6 +551,11 @@ class TestSetPort:
         assert set(probed) == {8711}
         assert not layout.config_file.with_name("config.json.new").exists()
 
+    def test_the_watchdog_follows_the_new_port(self, layout, source):
+        svc, win = self._installed(layout, source)
+        svc.set_port("8711")
+        assert "--api-port 8711" in win.tasks[service_layout.WATCHDOG_TASK]
+
     def test_with_remote_on_caddy_stops_first_and_starts_after(self, layout, source):
         svc, win = self._installed(layout, source, remote=True)
         calls = len(win.calls)

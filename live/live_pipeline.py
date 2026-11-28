@@ -507,6 +507,9 @@ BURST_WINDOW_SECONDS = 600
 SPEND_NOTE_SHARE = 0.8
 STALLING_NOTE = "The stream keeps stalling; captions may skip."
 LAG_NOTE = "Captions are falling behind."
+# Without a length: the ad's own seconds are shorter than the quiet at a
+# join (the stream's start can take longer than the ad).
+AD_NOTE = "Twitch is showing an ad break; captions start when the stream does."
 # Lines this many before a break are compared with the first chunk after it.
 REPEAT_LOOKBACK_CUES = 10
 
@@ -572,7 +575,8 @@ class SessionLog:
         self._next_lag = now + LAG_LOG_SECONDS
         self._next_stats = now + STATS_LOG_SECONDS
         self._breaks = collections.deque()
-        self._stalling_noted = self._spend_noted = self._lagging = False
+        self._stalling_noted = self._spend_noted = self._lagging = self._ad_noted = False
+        self._ads: dict = {}
         self._spent_at_last_log = 0.0
         self._last_chunk = now
         self._resolved = now if resolved_at is None else resolved_at
@@ -610,11 +614,21 @@ class SessionLog:
             else:
                 self._log("spend: no session cap (a free engine, or the monthly cap applies)")
 
+    def ads(self, now: bool, seen: dict) -> None:
+        """Twitch's stitched ads, reported and never skipped: one note when
+        the first shows, and their seconds in the stats line."""
+        self._ads.update(seen)
+        if now and not self._ad_noted:
+            self._ad_noted = True
+            self._log("Twitch ad break in the stream")
+            self._note(AD_NOTE, "twitch-ad")
+
     def session_stats(self, when: str) -> None:
         f = self._stats.log_figures()
         errors = ", ".join(f"{k} {n}" for k, n in sorted(f["errors"].items())) or "none"
         self._log(f"stats ({when}): {f['chunks']} chunks, median {f['median_s']} s each, worst lag "
-                  f"{f['worst_lag_s']} s, {f['skipped']} translations skipped, errors: {errors}")
+                  f"{f['worst_lag_s']} s, {f['skipped']} translations skipped, errors: {errors}"
+                  + (f", ads {sum(self._ads.values()):.0f} s" if self._ads else ""))
 
     def resources(self, when: str) -> None:
         rss, gpu = _rss_mb(), _gpu_mb()
