@@ -124,6 +124,9 @@ class SegmentCapture:
     def settle(self):
         self.pump.settle()
 
+    def ad_info(self):
+        return self.pump.ad_info()
+
 
 def start_segment_capture(source_url: str, out_dir: str, segment_seconds: int = 20,
                            sample_rate: int = 16000, proxy: str | None = None,
@@ -1018,6 +1021,8 @@ class _LiveRun(ChunkCaptioner):
         while not self.should_stop():
             proc = self.proc
             self.log.tick()
+            if hasattr(proc, "ad_info"):
+                self.log.ads(*proc.ad_info())
             if control.finish.is_set():
                 return True
             if self.time_up():

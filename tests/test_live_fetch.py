@@ -158,6 +158,41 @@ def test_parse_numbers_segments_from_the_media_sequence_and_resolves_uris():
     assert p["target"] == 4.0 and not p["endlist"] and not p["variants"]
 
 
+AD_PLAYLIST = (
+    "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:10\n"
+    '#EXT-X-DATERANGE:ID="stitched-ad-1-0",CLASS="twitch-stitched-ad",START-DATE="2026-01-01T00:00:00Z",'
+    'DURATION=30.2,X-TV-TWITCH-AD-ROLL-TYPE="PREROLL"\n'
+    "#EXT-X-DISCONTINUITY\n#EXTINF:2.0,Amazon|1\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2.0,live\nb.ts\n")
+
+
+def test_a_twitch_stitched_ad_range_is_listed_with_its_seconds():
+    p = live_fetch.parse_playlist(AD_PLAYLIST, "http://h.example/p.m3u8")
+    assert p["ads"] == {"stitched-ad-1-0": 30.2}
+    assert [s["uri"] for s in p["segments"]] == ["http://h.example/a.ts", "http://h.example/b.ts"]
+
+
+def test_other_date_ranges_and_plain_playlists_list_no_ad():
+    other = AD_PLAYLIST.replace('CLASS="twitch-stitched-ad"', 'CLASS="program"').replace(
+        'ID="stitched-ad-1-0"', 'ID="show-1"').replace("X-TV-TWITCH-AD-ROLL-TYPE", "X-OTHER")
+    assert live_fetch.parse_playlist(other, "http://h.example/p.m3u8")["ads"] == {}
+    plain = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\na.ts\n"
+    assert live_fetch.parse_playlist(plain, "http://h.example/p.m3u8")["ads"] == {}
+
+
+def test_a_bad_ad_duration_counts_as_zero_seconds():
+    text = AD_PLAYLIST.replace("DURATION=30.2", "DURATION=soon")
+    assert live_fetch.parse_playlist(text, "http://h.example/p.m3u8")["ads"] == {"stitched-ad-1-0": 0.0}
+
+
+def test_the_pump_reports_a_listed_ad_without_skipping_any_segment(serve):
+    s = serve({"/live.m3u8": lambda: (200, _M3U8, (AD_PLAYLIST.replace(
+        "#EXT-X-MEDIA-SEQUENCE:10", "#EXT-X-MEDIA-SEQUENCE:10\n#EXT-X-ENDLIST").replace(
+        "a.ts", "ad.ts").replace("b.ts", "live.ts")).encode()), **_seg_routes(["ad.ts", "live.ts"])})
+    pump, sink = _run(f"{s.base}/live.m3u8")
+    assert pump.ad_info() == (True, {"stitched-ad-1-0": 30.2})
+    assert bytes(sink.data) == b"ad.ts;live.ts;"
+
+
 @pytest.mark.parametrize("line", [
     "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"",
     "#EXT-X-KEY:METHOD=AES-128,URI=\"k\",KEYFORMAT=\"com.apple.streamingkeydelivery\"",
