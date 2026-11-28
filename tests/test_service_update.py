@@ -728,3 +728,45 @@ def test_a_result_that_cannot_be_recorded_is_an_error_not_silence(env, monkeypat
     monkeypatch.setattr(su.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
     with pytest.raises(service_layout.ServiceError, match="couldn't be recorded"):
         _install(layout, svc, FakeRun(OK_RESULT))
+
+
+def _owned_by(sid, path_part=""):
+    return lambda path: sid if path_part in str(path) else "S-1-5-32-544"
+
+
+USER_SID = "S-1-5-21-1-2-3-1001"
+
+
+def test_a_queue_written_by_an_ordinary_user_is_refused_and_named_for_removal(env, monkeypatch):
+    layout, svc, _ = env
+    _queue_file(layout)
+    _restart_request(layout)
+    run = FakeRun(OK_RESULT)
+    monkeypatch.setattr(su.subprocess, "run", run)
+    with pytest.raises(service_layout.ServiceError, match="wasn't written by Baihe"):
+        su.apply_update(layout, Log(), 8600, health=svc.health, sleep=lambda s: None,
+                        owner=_owned_by(USER_SID, "pending.json"), sddl=_good_sddl, hold=_Held())
+    assert run.calls == [] and svc.stops == 0
+    result = _restart_result(layout)
+    assert result["outcome"] == "refused" and result["queued_created"] == 1000
+
+
+@pytest.mark.parametrize("sid", ["S-1-5-32-544", "S-1-5-18", su.service_sid(su.APP_SERVICE)])
+def test_a_queue_owned_by_an_administrator_system_or_the_service_is_trusted(env, sid):
+    layout, svc, _ = env
+    _queue_file(layout)
+    assert su._queue_owner_trusted(layout, _owned_by(sid, "pending.json"))
+    assert su._queued_install(layout, _owned_by(sid, "pending.json")) is not None
+    assert su._queued_install(layout, _owned_by(USER_SID, "pending.json")) is None
+
+
+def test_a_waiting_app_update_is_applied_before_a_requested_package_restart(env, key, monkeypatch):
+    layout, svc, _ = env
+    _queue_file(layout)
+    _restart_request(layout)
+    run = FakeRun(OK_RESULT)
+    monkeypatch.setattr(su.subprocess, "run", run)
+    _release(layout, key)
+    assert "0.1.0 to 0.2.0" in _apply(layout, svc)
+    assert run.calls == []
+    assert (layout.data / "library" / "updates" / su.RESTART_REQUEST_NAME).exists()

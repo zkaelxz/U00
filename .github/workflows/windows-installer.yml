@@ -415,6 +415,14 @@ jobs:
             Write-Error "the app didn't answer after the package install"; exit 1
           }
           if (& $py -s -m pip show budoux 2>$null) { Write-Error "budoux is already installed"; exit 1 }
+          # The helper trusts a queue owned by the service account, SYSTEM or an
+          # administrator. A file the running service itself created must have such
+          # an owner, or a real queue written by the app would be refused.
+          $svcOwner = (Get-Acl "$env:DATA_DIR3\library\library.db").Owner
+          Write-Host "Owner of a file the service wrote: $svcOwner"
+          if ($svcOwner -notin @('NT SERVICE\BaiheStudio', 'BUILTIN\Administrators', 'NT AUTHORITY\SYSTEM')) {
+            Write-Error "a file the service wrote has an owner the helper wouldn't trust: $svcOwner"; exit 1
+          }
           $created = Queue "None"
           $r = WaitResult $created
           Healthy
@@ -430,13 +438,36 @@ jobs:
           Write-Host "Installed $($r.packages) package(s); the app was away $($r.downtime_seconds) s."
           $before = (& $py -s -m pip show budoux | Select-String '^Version:').ToString()
           # A version that does not exist: pip fails and the earlier packages stay.
-          $created = Queue "{'budoux': '0.0.0'}"
+          $created = Queue "{'budoux': '999.0.0'}"
           $r = WaitResult $created
           Healthy
           if ($r.outcome -ne 'install_failed' -or $r.install_status -ne 'failed') { $r | Format-List; Write-Error "a failing install wasn't reported as failed"; exit 1 }
           $after = (& $py -s -m pip show budoux | Select-String '^Version:').ToString()
           if ($before -ne $after) { Write-Error "the failed install changed budoux: $before -> $after"; exit 1 }
           Write-Host "A failing install was rolled back; the app came back after $($r.downtime_seconds) s."
+
+          # An older version than the installed one is refused, not installed.
+          $created = Queue "{'budoux': '0.0.1'}"
+          $r = WaitResult $created
+          Healthy
+          if ($r.install_status -ne 'refused') { $r | Format-List; Write-Error "a downgrade wasn't refused"; exit 1 }
+          if ($before -ne (& $py -s -m pip show budoux | Select-String '^Version:').ToString()) { Write-Error "the downgrade changed budoux"; exit 1 }
+          Write-Host "A downgrade pin was refused and nothing changed."
+
+          # A queue owned by an ordinary user is not installed as LocalSystem.
+          # New-LocalUser: net user stops to ask about passwords over 14 characters.
+          New-LocalUser -Name baiheplant -Password (ConvertTo-SecureString "Pw-9x7Qk2mZ!vLa" -AsPlainText -Force) | Out-Null
+          $code = "import time, pending_install as p; p.write_pending(['budoux'], {}, now=lambda: time.time() - 600)"
+          & $py -s -c $code
+          icacls "$env:DATA_DIR3\pending_install\pending.json" /setowner baiheplant | Out-Null
+          if ($LASTEXITCODE -ne 0) { Remove-LocalUser -Name baiheplant; Write-Error "couldn't hand the queue file to an ordinary user"; exit 1 }
+          $created = (Get-Content "$env:DATA_DIR3\pending_install\pending.json" -Raw | ConvertFrom-Json).payload.created
+          $r = WaitResult $created
+          Healthy
+          Remove-LocalUser -Name baiheplant
+          if ($r.outcome -ne 'refused') { $r | Format-List; Write-Error "a queue owned by a user wasn't refused"; exit 1 }
+          if ($before -ne (& $py -s -m pip show budoux | Select-String '^Version:').ToString()) { Write-Error "the refused queue changed budoux"; exit 1 }
+          Write-Host "A queue written by an ordinary user was refused."
 
       - name: Service -- an update with BAIHE_API_PORT set keeps the stored port
         shell: pwsh

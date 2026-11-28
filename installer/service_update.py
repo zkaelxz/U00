@@ -29,7 +29,7 @@ from installer import app_swap, ed25519_verify
 from installer.service_checks import health_ok, wait_until
 from installer.service_lock import (ADMINISTRATORS_SID, OWNER_SIDS, SYSTEM_SID, hold_directory, locked_problem, owner_sid,
                                     security_sddl, write_access_problem)
-from installer.service_control import query_state, start_service, stop_service
+from installer.service_control import query_state, service_sid, start_service, stop_service
 from installer.service_layout import APP_SERVICE, ServiceError, is_reparse_point, refuse_reparse_point
 
 REQUEST_NAME = "app-update-request.json"
@@ -246,9 +246,13 @@ def apply_update(layout, run, port, health=health_ok, sleep=time.sleep, owner=ow
     version was put back; the outcome is also in app-update\\result.json,
     which the app reads."""
     root, updates = layout.root, layout.data / "library" / "updates"
-    if _restart_requested(layout) and _has_package_work(layout, owner, sddl):
-        return restart_for_packages(layout, run, port, health, sleep, owner=owner, hold=hold,
-                                    sddl=sddl)
+    # A waiting app update goes first: otherwise whoever keeps queuing packages
+    # could keep delaying it. The package request stays for the next start.
+    if _restart_requested(layout) and not _update_waiting(layout):
+        _refuse_untrusted_queue(layout, owner, hold, sddl)
+        if _has_package_work(layout, owner, sddl):
+            return restart_for_packages(layout, run, port, health, sleep, owner=owner, hold=hold,
+                                        sddl=sddl)
     # Held first and for the whole update: the folder's parent may belong to
     # the user, who could otherwise rename the locked folder away and plant a
     # look-alike after the checks below.
@@ -364,9 +368,10 @@ INSTALL_SECONDS = 3600 + 300      # pending_install's own overall limit plus its
 _KEY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 
 
-def _queued_install(layout):
+def _queued_install(layout, owner=None):
     """(raw file bytes, keys, created) of the queued install, or None when
-    nothing valid is queued. Only the count and shape are checked here:
+    nothing valid is queued (or, with `owner`, when the file isn't owned by the
+    app's service account or an administrator). Only the count, shape and owner are checked here:
     pending_install re-derives every pip argument from the app's registry, so
     nothing taken from this file reaches a command line. The bytes are copied
     into the admin-only work folder: the data folder is writable by the user,
@@ -387,7 +392,39 @@ def _queued_install(layout):
             or not all(isinstance(k, str) and _KEY_RE.fullmatch(k) for k in keys)
             or not isinstance(created, int) or isinstance(created, bool)):
         return None
+    if owner is not None and not _queue_owner_trusted(layout, owner):
+        return None
     return raw, keys, created
+
+
+def _queue_owner_trusted(layout, owner) -> bool:
+    """The data folder is writable by the interactive user, who can create a file
+    there but can't make the service account or an administrator its owner, so
+    a queue written by anyone else is never installed as LocalSystem. Checked after
+    the read: a file swapped in meanwhile is the user's own and fails here."""
+    return owner(layout.data / PENDING_DIR / PENDING_FILE) in OWNER_SIDS | {service_sid(APP_SERVICE)}
+
+
+def _update_waiting(layout) -> bool:
+    updates = layout.data / "library" / "updates"
+    path = updates / REQUEST_NAME
+    return not any(is_reparse_point(p) for p in (layout.data, layout.data / "library", updates, path)) \
+        and path.is_file()
+
+
+def _refuse_untrusted_queue(layout, owner, hold, sddl) -> None:
+    """Says so (and names the queue, so the app removes it) instead of installing."""
+    queued = _queued_install(layout)
+    if queued is None or _already_handled(layout, queued[2]) or _queue_owner_trusted(layout, owner):
+        return
+    # The result goes into the install folder as LocalSystem, so it is written
+    # under the same hold and lock checks as every other result.
+    with hold(layout.root):
+        problem = _install_folder_problem(layout, owner, sddl)
+        if problem:
+            raise ServiceError(problem)
+        _write_restart_result(layout, "refused", 0, queued[2], packages=0)
+    raise ServiceError("The queued package install was not run: it wasn't written by Baihe's own account.")
 
 
 def _install_env(layout, state_root) -> dict:
@@ -443,7 +480,7 @@ def _has_package_work(layout, owner, sddl) -> bool:
     """A valid queue the helper hasn't run yet, in an install folder it would be
     allowed to install into. Otherwise the start is for an app update (or nothing),
     so a request that can't be served never keeps an update from being applied."""
-    queued = _queued_install(layout)
+    queued = _queued_install(layout, owner)
     return (queued is not None and not _already_handled(layout, queued[2])
             and _install_folder_problem(layout, owner, sddl) is None)
 
@@ -524,7 +561,7 @@ def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,
     nothing was installed or the app didn't come back; the outcome is also in
     app-update\\package-restart-result.json, which the app reads."""
     runner = runner or subprocess.run
-    queued = _queued_install(layout)
+    queued = _queued_install(layout, owner)
     if queued is None:
         raise ServiceError("No valid package install is queued, so the app was not restarted.")
     raw, keys, created = queued
