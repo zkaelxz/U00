@@ -124,7 +124,7 @@ class SegmentCapture:
     def settle(self):
         self.pump.settle()
 
-    def ad_info(self):
+    def ad_info(self) -> tuple[bool, dict]:
         # A pump double in a test has no ad data; a real one always does.
         info = getattr(self.pump, "ad_info", None)
         return info() if info else (False, {})
@@ -1024,7 +1024,8 @@ class _LiveRun(ChunkCaptioner):
             proc = self.proc
             self.log.tick()
             if hasattr(proc, "ad_info"):
-                self.log.ads(*proc.ad_info())
+                ad_now, ads_seen = proc.ad_info()
+                self.log.ads(ad_now, ads_seen)
             if control.finish.is_set():
                 return True
             if self.time_up():
