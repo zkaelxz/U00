@@ -176,6 +176,8 @@ test('fix flagged lines: the cap is checked as typed and only set options are se
     await cap.fill(bad)
     await fix.getByRole('button', { name: 'Fix flagged lines' }).click()
     await expect(fix.getByRole('alert')).toHaveText(/number of dollars, 0 or more/)
+    // The alert moves the page under the still mouse; a help icon landing there opens its tip over the button.
+    await page.mouse.move(0, 0)
   }
   expect(bodies).toHaveLength(0)
 
