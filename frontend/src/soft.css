@@ -93,12 +93,11 @@ html[data-style='soft'] .admin-card-slot { background: var(--surface); border-ra
 html[data-style='soft'] .diag-card details.section,
 html[data-style='soft'] .admin-card-slot details.section { background: none; box-shadow: none; border-radius: 0; padding-inline: 0; }
 
-/* The same box for the other plain blocks: a plain section on a page that has no wrapper of its own (Assistant),
+/* The same box for the other plain blocks: a plain section on the Assistant page, which has no wrapper of its own,
    the series title list and the Add page's form. Anything already inside a boxed block stays flat. */
-html[data-style='soft'] div.section-flat:not(div.section-flat div.section-flat, .card div.section-flat, .panel div.section-flat, .diag-card div.section-flat, .admin-card-slot div.section-flat, dialog div.section-flat),
+html[data-style='soft'] .assistant-panel div.section-flat:not(div.section-flat div.section-flat, .card div.section-flat, .panel div.section-flat),
 html[data-style='soft'] .series-titles-block,
 html[data-style='soft'] .add-box-page { background: var(--surface); border-radius: var(--radius-panel); box-shadow: var(--soft-lift); padding: var(--space-4) var(--space-5); }
-html[data-style='soft'] .series-titles-block > .field { margin-top: 0; }
 html[data-style='soft'] div.section-flat > details.section,
 html[data-style='soft'] div.section-flat details.section { background: none; box-shadow: none; border-radius: 0; padding-inline: 0; }
 html[data-style='soft'] .assistant-ask { background: var(--surface); }
