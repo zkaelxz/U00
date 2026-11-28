@@ -39,6 +39,9 @@ class QuickVideoStart(BaseModel):
     profile_id: Optional[int] = Field(default=None, ge=1, lt=2**31)
     # The title is removed again after watching.
     watch_once: StrictBool = False
+    # The Add box's choices; omitted = the profile's language and a drama.
+    language: Optional[Literal["zh", "ja", "ko"]] = None
+    kind: Optional[Literal["video", "drama", "quiet"]] = None
 
 
 class QuickVideoStarted(BaseModel):

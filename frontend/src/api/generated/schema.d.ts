@@ -13117,6 +13117,10 @@ export interface components {
         };
         /** QuickVideoStart */
         QuickVideoStart: {
+            /** Kind */
+            kind?: ("video" | "drama" | "quiet") | null;
+            /** Language */
+            language?: ("zh" | "ja" | "ko") | null;
             /** Profile Id */
             profile_id?: number | null;
             /** Url */

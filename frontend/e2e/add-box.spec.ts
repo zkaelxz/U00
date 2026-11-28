@@ -23,9 +23,12 @@ test('a video link says what the probe found and starts One-click translate, who
   await expect(b.getByText('Profile: Fast')).toBeVisible()
   await expect(b.getByRole('button', { name: 'Help: One-click translate settings' })).toBeVisible()
   await b.getByRole('checkbox', { name: 'Watch once' }).check()
+  await b.getByRole('radio', { name: 'Japanese' }).check()
+  await b.getByRole('radio', { name: 'Quiet or ASMR' }).check()
+  await expect(b.getByTestId('add-preview')).toContainText('Difficult audio')
   await make.click()
   await expect(page).toHaveURL(/#\/make-subtitles$/)
-  expect(m.started).toEqual([{ url: VIDEO_LINK, watch_once: true }])
+  expect(m.started).toEqual([{ url: VIDEO_LINK, watch_once: true, language: 'ja', kind: 'quiet' }])
   await expect(page.getByRole('region', { name: 'From a link' })).toContainText('Episode 1 · Downloading')
 })
 
@@ -58,7 +61,7 @@ test('a member away from the PC with Import from a link starts One-click transla
   await expect(b.getByRole('button', { name: 'Add only' })).toHaveCount(0)
   await b.getByRole('button', { name: 'Make English subtitles' }).click()
   await expect(page).toHaveURL(/#\/make-subtitles$/)
-  expect(m.started).toEqual([{ url: VIDEO_LINK, watch_once: false }])
+  expect(m.started).toEqual([{ url: VIDEO_LINK, watch_once: false, language: 'zh', kind: 'drama' }])
   const runs = page.getByRole('region', { name: 'From a link' })
   await expect(runs).toContainText('Episode 1 · Downloading')
 
