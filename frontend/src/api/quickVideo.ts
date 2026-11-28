@@ -7,10 +7,13 @@ export const setQuickVideoProfile = (profileId: number | null, f?: Fetch) =>
   postJson<QuickVideoSettings>('/api/quick-video/settings', { profile_id: profileId }, f)
 // Needs Import from a link and Start jobs, from any device; the run is on the PC.
 // profileId omitted = the profile chosen in Settings.
-export const startQuickVideo = (url: string, watchOnce: boolean, profileId?: number, f?: Fetch) =>
+// language and kind are the Add box's choices; omitted = the profile's language and a drama.
+export const startQuickVideo = (
+  url: string, watchOnce: boolean, profileId?: number, choice?: { language: string; kind: string }, f?: Fetch,
+) =>
   postJson<QuickVideoStarted>(
     '/api/quick-video/start',
-    { url, watch_once: watchOnce, ...(profileId === undefined ? {} : { profile_id: profileId }) },
+    { url, watch_once: watchOnce, ...(profileId === undefined ? {} : { profile_id: profileId }), ...(choice ?? {}) },
     f,
   )
 export const getQuickVideoRuns = (f?: Fetch) =>
