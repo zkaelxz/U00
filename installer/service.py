@@ -721,7 +721,6 @@ class Services:
         for folder in (lay.root, lay.data):
             refuse_reparse_point(folder)
         rule = self._rule_present()
-        self._remove_watchdog()
         was_running = query_state(APP_SERVICE, self.run) == "RUNNING"
         stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
         stop_service(APP_SERVICE, self.run, sleep=self.sleep)
@@ -736,6 +735,7 @@ class Services:
                 except ServiceError:
                     pass
             raise
+        self._remove_watchdog()
         problems = []
         try:
             self._unlock_install_folder()
