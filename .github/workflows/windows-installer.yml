@@ -415,14 +415,15 @@ jobs:
             Write-Error "the app didn't answer after the package install"; exit 1
           }
           if (& $py -s -m pip show budoux 2>$null) { Write-Error "budoux is already installed"; exit 1 }
-          # Queued the way the app does it (as the service account, so the queue file has the
-          # owner the helper trusts), then "Restart and install now".
-          $api = "http://127.0.0.1:8600/api/diagnostics/pending-install"
-          $queued = Invoke-RestMethod -Method Post -Uri "$api/queue" -ContentType "application/json" -Body '{"packages":["budoux"],"confirm":true,"accept_risk":true}' -TimeoutSec 120
-          $queued | ConvertTo-Json -Depth 4
-          $created = (Invoke-RestMethod -Uri $api -TimeoutSec 20).created
-          if (-not $created) { Write-Error "the app didn't queue the install"; exit 1 }
-          Invoke-RestMethod -Method Post -Uri "$api/restart" -ContentType "application/json" -Body '{"confirm":true}' -TimeoutSec 60 | Out-Null
+          # The helper trusts a queue owned by the service account, SYSTEM or an
+          # administrator. A file the running service itself created must have such
+          # an owner, or a real queue written by the app would be refused.
+          $svcOwner = (Get-Acl "$env:DATA_DIR3\library\library.db").Owner
+          Write-Host "Owner of a file the service wrote: $svcOwner"
+          if ($svcOwner -notin @('NT SERVICE\BaiheStudio', 'BUILTIN\Administrators', 'NT AUTHORITY\SYSTEM')) {
+            Write-Error "a file the service wrote has an owner the helper wouldn't trust: $svcOwner"; exit 1
+          }
+          $created = Queue "None"
           $r = WaitResult $created
           Healthy
           if ($r.outcome -ne 'ok' -or $r.install_status -ne 'ok' -or $r.packages -lt 1 -or $r.downtime_seconds -lt 1) { $r | Format-List; Write-Error "unexpected result"; exit 1 }
@@ -456,12 +457,11 @@ jobs:
           # A queue owned by an ordinary user is not installed as LocalSystem.
           net user baiheplant "Pw-9x7Qk2mZ!vLa" /add | Out-Null
           if ($LASTEXITCODE -ne 0) { Write-Error "couldn't create the ordinary user"; exit 1 }
-          $code = "import pending_install as p; p.write_pending(['budoux'], {})"
+          $code = "import time, pending_install as p; p.write_pending(['budoux'], {}, now=lambda: time.time() - 600)"
           & $py -s -c $code
           icacls "$env:DATA_DIR3\pending_install\pending.json" /setowner baiheplant | Out-Null
           if ($LASTEXITCODE -ne 0) { net user baiheplant /delete | Out-Null; Write-Error "couldn't hand the queue file to an ordinary user"; exit 1 }
           $created = (Get-Content "$env:DATA_DIR3\pending_install\pending.json" -Raw | ConvertFrom-Json).payload.created
-          Invoke-RestMethod -Method Post -Uri "$api/restart" -ContentType "application/json" -Body '{"confirm":true}' -TimeoutSec 60 | Out-Null
           $r = WaitResult $created
           Healthy
           net user baiheplant /delete | Out-Null
