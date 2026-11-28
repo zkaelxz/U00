@@ -258,7 +258,7 @@ export function TranscribeAdvanced(p: Props) {
       toggle(
         'Difficult audio',
         'difficult_audio',
-        'For quiet or ASMR audio, screaming, whispering or very uneven volume, or if Sensitivity is not enough. Picking Quiet or ASMR under a pasted link turns it on. Drama and Video or stream do not change it. Slower; may add a few false lines.',
+        'For quiet or ASMR audio, screaming, whispering or very uneven volume, or if Sensitivity is not enough. Slower; may add a few false lines. Picking Quiet or ASMR under a pasted link turns it on; Drama and Video or stream do not.',
       ),
     vocabulary_hint: () =>
       toggle(
