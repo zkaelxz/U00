@@ -109,6 +109,13 @@ def _attrs(text: str) -> dict:
     return {m.group(1): m.group(2).strip('"') for m in _ATTR_RE.finditer(text)}
 
 
+def _stitched_ad(attrs: dict) -> bool:
+    """Twitch marks an ad it stitched into the stream as a DATERANGE of this
+    class, id or attribute family; the ad is never skipped, only reported."""
+    return (attrs.get("CLASS") == "twitch-stitched-ad" or attrs.get("ID", "").startswith("stitched-ad")
+            or any(k.startswith("X-TV-TWITCH-AD") for k in attrs))
+
+
 def _iv(value):
     if value is None:
         return None
@@ -118,13 +125,14 @@ def _iv(value):
 
 
 def parse_playlist(text: str, base_url: str) -> dict:
-    """{variants, audio, segments, target, endlist, size} of an m3u8 playlist.
+    """{variants, audio, segments, target, endlist, size, ads} of an m3u8 playlist;
+    `ads` maps the id of each stitched-ad range it lists to its seconds.
     A segment is {seq, uri, key, init}; key is None or {uri, iv} (iv None
     means "the media sequence number"), init is None or {uri, key}."""
     lines = [ln.strip() for ln in text.lstrip("\ufeff \t\r\n").splitlines()]
     if not lines or not lines[0].startswith("#EXTM3U"):
         raise StreamFetchError(FAILED)
-    variants, audio, segments = [], {}, []
+    variants, audio, segments, ads = [], {}, [], {}
     first_seq, target, endlist, entries = 0, 6.0, False, 0
     key = init = variant = None
     for line in lines[1:]:
@@ -151,6 +159,16 @@ def parse_playlist(text: str, base_url: str) -> dict:
                 pass
         elif tag == "#EXT-X-ENDLIST":
             endlist = True
+        elif tag == "#EXT-X-DATERANGE":
+            a = _attrs(value)
+            if _stitched_ad(a) and len(ads) < MAX_PLAYLIST_ENTRIES:
+                try:
+                    seconds = max(0.0, float(a.get("DURATION", 0)))
+                except ValueError:
+                    seconds = 0.0
+                # The start date joins the id so a reused id, or a range
+                # without one, is not counted as the same ad twice.
+                ads[f'{a.get("ID", "")}|{a.get("START-DATE", "")}'] = seconds
         elif tag == "#EXT-X-BYTERANGE":
             raise StreamFetchError(UNSUPPORTED)
         elif tag == "#EXT-X-KEY":
@@ -177,7 +195,8 @@ def parse_playlist(text: str, base_url: str) -> dict:
             segments.append({"seq": first_seq + len(segments), "uri": urljoin(base_url, line),
                              "key": key, "init": init})
     return {"variants": variants, "audio": audio, "segments": segments,
-            "target": min(max(target, 1.0), 30.0), "endlist": endlist, "size": len(text)}
+            "target": min(max(target, 1.0), 30.0), "endlist": endlist, "size": len(text),
+            "ads": ads}
 
 
 def pick_rendition(master: dict) -> str:
@@ -308,6 +327,8 @@ class StreamPump:
         # whatever ffmpeg makes of the empty input it then gets.
         self.ended_live = False
         self.error = None
+        self._ads_now = False
+        self._ads_seen: dict = {}
         self._sink = sink
         self._stall_timeout = STALL_TIMEOUT if stall_timeout is None else stall_timeout
         self._settled = threading.Event()
@@ -335,6 +356,19 @@ class StreamPump:
             thread.start()
             self._threads.append(thread)
         return self
+
+    def _see_ads(self, ads: dict) -> None:
+        with self._lock:
+            self._ads_now = bool(ads)
+            for ad_id, seconds in ads.items():
+                if len(self._ads_seen) < MAX_PLAYLIST_ENTRIES:
+                    self._ads_seen[ad_id] = seconds
+
+    def ad_info(self) -> tuple:
+        """(whether the latest playlist lists a stitched ad, {ad id: seconds}
+        of every one seen so far)."""
+        with self._lock:
+            return self._ads_now, dict(self._ads_seen)
 
     def settle(self):
         """The session has captioned this stream's audio: from now on a
@@ -598,6 +632,7 @@ class StreamPump:
         last_new = time.monotonic()
         refusals = 0
         while True:
+            self._see_ads(playlist["ads"])
             segments = playlist["segments"]
             if segments and next_seq is not None \
                     and segments[-1]["seq"] < next_seq - 1 - len(segments):

@@ -75,6 +75,19 @@ def test_from_another_device_a_start_needs_import_from_a_link(client, monkeypatc
                      headers=_away("media.import_url", email="del@example.com")).status_code == 403
 
 
+def test_the_add_boxs_language_and_type_reach_the_service_and_unknown_ones_are_422(client, monkeypatch):
+    from services import quick_video_service
+    seen = []
+    monkeypatch.setattr(quick_video_service, "start",
+                        lambda principal, url, *a, **kw: seen.append((kw["language"], kw["kind"])) or
+                        {"drama_id": 1, "watch_once": False})
+    ok = client.post("/api/quick-video/start", json={"url": "https://example.com/v", "language": "ko", "kind": "quiet"})
+    assert ok.status_code == 200 and seen == [("ko", "quiet")]
+    for bad in ({"language": "en"}, {"kind": "film"}):
+        assert client.post("/api/quick-video/start", json={"url": "https://example.com/v", **bad}).status_code == 422
+    assert len(seen) == 1
+
+
 def test_from_another_device_a_member_at_the_title_limit_gets_409_and_nothing_is_made(client):
     from api.api_config import ApiSettings
     from services import auth_service, drama_service

@@ -497,9 +497,12 @@ function JobTable({ jobs, sort, onSort, ...props }: TableProps) {
   )
 }
 
+const CARDS_BEFORE_SCROLL = 6
+
 function JobCards({ jobs, ...props }: RowProps & { jobs: JobRecord[] }) {
+  const scrolls = jobs.length > CARDS_BEFORE_SCROLL
   return (
-    <ul className="jobs-cards" data-testid="jobs-cards" aria-label="Jobs">
+    <ul className={scrolls ? 'jobs-cards scroll-box' : 'jobs-cards'} data-testid="jobs-cards" aria-label="Jobs" tabIndex={scrolls ? 0 : undefined}>
       {jobs.map((j) => {
         const links = jobLinks(j)
         const title = j.drama_id != null ? props.titles.get(j.drama_id) ?? `#${j.drama_id}` : null

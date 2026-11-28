@@ -5,11 +5,11 @@ html[data-style='soft'] {
   --font-sans: 'Nunito', 'Quicksand', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --wash-1: transparent; --wash-2: transparent;
-  --bg: #f4f0ff; --surface: #ffffff; --surface-2: #ece6ff; --border: #e3dcf7; --text: #231942; --muted: #5d5380;
-  --accent: #5a37e6; --accent-text: #5a37e6; --highlight: #e7e0ff; --field-bg: #ffffff; --field-edge: #7d71a8;
-  --glass: #ffffff; --glass-edge: transparent; --glass-shadow: 0 10px 30px rgba(80, 50, 200, 0.14);
-  --btn: #ffffff; --btn-edge: transparent; --btn-shadow: 0 3px 10px rgba(80, 50, 200, 0.16); --active: #ffffff;
-  --soft-lift: 0 10px 30px rgba(80, 50, 200, 0.12);
+  --bg: #f7f5f1; --surface: #ffffff; --surface-2: #eeebe5; --border: #e3dfd7; --text: #26222d; --muted: #5c5864;
+  --accent: #5548b5; --accent-text: #5548b5; --highlight: #ebe8f3; --field-bg: #ffffff; --field-edge: #827d8c;
+  --glass: #ffffff; --glass-edge: transparent; --glass-shadow: 0 10px 30px rgba(40, 30, 60, 0.10);
+  --btn: #ffffff; --btn-edge: transparent; --btn-shadow: 0 3px 10px rgba(40, 30, 60, 0.12); --active: #ffffff;
+  --soft-lift: 0 8px 24px rgba(40, 30, 60, 0.09);
 }
 @media (prefers-color-scheme: dark) {
 }
@@ -45,14 +45,15 @@ html[data-style='soft'] .jobs-menu-btn,
 html[data-style='soft'] .notify-bell-btn,
 html[data-style='soft'] .theme-menu-btn { border-color: transparent; border-radius: var(--radius-pill); font-weight: 700; }
 html[data-style='soft'] .btn.btn-primary:not(:disabled),
-html[data-style='soft'] .btn.btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #d946ef)); border-color: transparent; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 40%, transparent); }
+html[data-style='soft'] .btn.btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 80%, #000)); border-color: transparent; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 40%, transparent); }
 html[data-style='soft'] .btn.btn-ghost { background: transparent; box-shadow: none; }
 html[data-style='soft'] .card,
 html[data-style='soft'] .panel,
 html[data-style='soft'] .drama-card,
 html[data-style='soft'] .tools-stack,
 html[data-style='soft'] .discover-panel,
-html[data-style='soft'] .sheet { background: var(--surface); border: 0; border-radius: var(--radius-panel); box-shadow: var(--soft-lift); }
+html[data-style='soft'] .sheet,
+html[data-style='soft'] details.section:not(.card details.section, details.section details.section, .tools-stack details.section, .panel details.section, .discover-panel details.section, dialog.sheet details.section, .diag-card details.section, .admin-card-slot details.section, div.section-flat details.section) { background: var(--surface); border: 0; border-radius: var(--radius-panel); box-shadow: var(--soft-lift); }
 html[data-style='soft'] .continue-item { padding: var(--space-2) var(--space-3); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--soft-lift); }
 html[data-style='soft'] .drama-grid .drama-tile { margin-left: var(--space-3); }
 html[data-style='soft'] .continue-tile:not([class*='tile-h']) { background: var(--surface); border: 0; border-radius: var(--radius-panel); box-shadow: var(--soft-lift); }
@@ -75,3 +76,28 @@ html[data-style='soft'] .ws-strip::before { display: none; }
 html[data-style='soft'] input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']),
 html[data-style='soft'] select,
 html[data-style='soft'] textarea { border-radius: var(--radius-sm); }
+
+/* One box for every top-level block. The sections that Frost draws as a thin outline (Diagnostics, Jobs) get the same
+   padding as a Card, and a Card a page flattens for Frost (Diagnostics' Models in memory) keeps its padding here
+   instead of showing a raised box with text on its edge. */
+html[data-style='soft'] details.section:not(.card details.section, details.section details.section, .tools-stack details.section, .panel details.section, .discover-panel details.section, dialog.sheet details.section, .diag-card details.section, .admin-card-slot details.section, div.section-flat details.section) { padding: var(--space-2) var(--space-5); }
+html[data-style='soft'] .diag-card > .card-fold { padding: var(--space-4) var(--space-5); }
+@media (max-width: 640px) { html[data-style='soft'] .review-toolbox { padding: var(--space-4) var(--space-5); } }
+html[data-style='soft'] .check-queue-footer { padding: var(--space-4) var(--space-5); }
+html[data-style='soft'] .check-queue-footer { background: var(--surface); border: 0; border-radius: var(--radius-panel); box-shadow: var(--soft-lift); }
+
+/* Diagnostics and Admin panes are plain sections in Frost; Soft boxes each one like a Card, and what sits inside a
+   boxed section (a kept fold) stays flat so it is not a box in a box. */
+html[data-style='soft'] .diag-card:not(:has(> .card-fold)),
+html[data-style='soft'] .admin-card-slot { background: var(--surface); border-radius: var(--radius-panel); box-shadow: var(--soft-lift); padding: var(--space-4) var(--space-5); }
+html[data-style='soft'] .diag-card details.section,
+html[data-style='soft'] .admin-card-slot details.section { background: none; box-shadow: none; border-radius: 0; padding-inline: 0; }
+
+/* The same box for the other plain blocks: a plain section on the Assistant page, which has no wrapper of its own,
+   the series title list and the Add page's form. Anything already inside a boxed block stays flat. */
+html[data-style='soft'] .assistant-panel div.section-flat:not(div.section-flat div.section-flat, .card div.section-flat, .panel div.section-flat),
+html[data-style='soft'] .series-titles-block,
+html[data-style='soft'] .add-box-page { background: var(--surface); border-radius: var(--radius-panel); box-shadow: var(--soft-lift); padding: var(--space-4) var(--space-5); }
+html[data-style='soft'] div.section-flat > details.section,
+html[data-style='soft'] div.section-flat details.section { background: none; box-shadow: none; border-radius: 0; padding-inline: 0; }
+html[data-style='soft'] .assistant-ask { background: var(--surface); }

@@ -161,3 +161,31 @@ def test_staging_script_refuses_a_link_in_the_source(tmp_path):
                    check=True, capture_output=True)
     code, out = _run_staging_script(tmp_path, source, digest)
     assert code == 3 and "contain a link" in out, out
+
+
+@windows_only
+def test_the_port_watchdog_task_file_is_accepted_by_schtasks(tmp_path):
+    """The fake `schtasks` in test_installer_service.py can't tell whether Windows
+    parses watchdog_task_xml's output; this registers it under a throwaway name
+    as SYSTEM (needs an elevated runner), reads it back and removes it."""
+    import ctypes
+    from installer import service_config, service_layout
+    from installer.service_control import SCHTASKS
+
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+        pytest.skip("registering a SYSTEM task needs an elevated session")
+    layout = service_layout.Layout(tmp_path / "Baihe Studio", tmp_path / "data folder & more",
+                                   tmp_path / "Program Files" / "Baihe Studio Services")
+    layout.watchdog_dir.mkdir(parents=True)
+    layout.watchdog_task_xml.write_text(service_config.watchdog_task_xml(layout, 8711), encoding="utf-16")
+    name = "Baihe Studio port watchdog CI check"
+    try:
+        created = subprocess.run([SCHTASKS, "/Create", "/TN", name, "/XML", str(layout.watchdog_task_xml), "/F"],
+                                 capture_output=True, text=True, timeout=60)
+        assert created.returncode == 0, created.stdout + created.stderr
+        shown = subprocess.run([SCHTASKS, "/Query", "/TN", name, "/XML"], capture_output=True, text=True,
+                               timeout=60).stdout
+        assert str(layout.helper_python) in shown and "--api-port 8711" in shown
+        assert "data folder &amp; more" in shown and "S-1-5-18" in shown
+    finally:
+        subprocess.run([SCHTASKS, "/Delete", "/TN", name, "/F"], capture_output=True, timeout=60)

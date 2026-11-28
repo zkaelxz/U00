@@ -826,8 +826,8 @@ def _waiting_text(text) -> str:
     """The prefix, then the text with every link that starts with a scheme
     ("https://...") taken out and secrets redacted, cut to length last: a
     key cut in half by the limit would no longer match the redaction."""
-    from services import jobs_service
-    text = redact_secrets(jobs_service.URL_PATTERN.sub("[link removed]", str(text)))
+    from jobs import job_results
+    text = redact_secrets(job_results.URL_PATTERN.sub("[link removed]", str(text)))
     return WAITING_PREFIX + _tidy(text, _WAITING_MAX)
 
 
@@ -930,8 +930,8 @@ def _one_sentence(text):
     """The first sentence of `text`, scrubbed of keys, paths and addresses."""
     if not text:
         return None
-    from services import jobs_service
-    clean = redact_secrets(jobs_service.scrub_text(str(text)))
+    from jobs import job_results
+    clean = redact_secrets(job_results.scrub_text(str(text)))
     first = re.split(r"(?<=[.!?])\s", _tidy(clean, 400), maxsplit=1)[0]
     return _tidy(first, 160) or None
 
@@ -1120,7 +1120,7 @@ def notify_job_finished(description, status, job_id=None, owner_user_id=None,
                         with_errors=False, reason=None, waiting=None):
     """Record a job-ended event in the in-app list and queue a push for the
     configured channels. `waiting`: the waiting note a done job's result
-    left (jobs_service.waiting_note); the job then says "Waiting for you"
+    left (job_results.waiting_note); the job then says "Waiting for you"
     instead of "Finished". Never raises, never blocks on the network."""
     try:
         if status not in ("done", "error") or quiet_when_done(job_id, status):
@@ -1264,6 +1264,38 @@ def notify_resource_alert(text, recovered=False) -> None:
             pass
 
 
+SELF_RESTART_WINDOW_SECONDS = 3600
+_PROCESS_STARTED = time.time()
+_self_restart_lock = threading.Lock()
+_self_restart_noticed = False
+
+
+def notify_self_restart(restarted_at, now=None) -> bool:
+    """The port watchdog (a separate SYSTEM process) restarted the service
+    and reports it once the port answers again: one in-app entry and a push.
+    Any local process can call the route, so the text is built here, the
+    time must be one a real restart can have (before this process started,
+    within the last hour) and only one notice per process is taken: a real
+    restart always means a new process, a loop of calls gets one line.
+    True when it was recorded. Never raises."""
+    global _self_restart_noticed
+    try:
+        now = time.time() if now is None else now
+        if not isinstance(restarted_at, (int, float)) or isinstance(restarted_at, bool):
+            return False
+        with _self_restart_lock:
+            if _self_restart_noticed:
+                return False
+            if not max(now - SELF_RESTART_WINDOW_SECONDS, 0) <= restarted_at <= _PROCESS_STARTED:
+                return False
+            _self_restart_noticed = True
+        clock = time.strftime("%H:%M", time.localtime(restarted_at))
+        notify_resource_alert(f"Baihe Studio restarted itself at {clock} because it stopped answering.")
+        return True
+    except Exception:
+        return False
+
+
 def notify_waiting(text, *, push_text, owner_user_id=None, job_id=None, target=None,
                    names_drama_id=None, action=None) -> None:
     """A run stopped and waits for the person: "Waiting for you: <text>" in
@@ -1378,7 +1410,8 @@ def send_test() -> dict:
 
 
 def reset_for_tests():
-    global _timer, _last_id
+    global _timer, _last_id, _self_restart_noticed
+    _self_restart_noticed = False
     with _lock:
         if _timer is not None:
             _timer.cancel()

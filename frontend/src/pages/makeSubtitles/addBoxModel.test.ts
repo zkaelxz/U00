@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MediaLinkProbe } from '../../api/linkDetails'
 import {
   HANDOFF_LIFE_MS, SETTLE_MS, clearHandoff, fileKind, foundForFile, foundForLink, handOff, linkCanRun, linkFrom, linkTaker, peekHandoff, planForFile,
-  lengthText, planForLink, previewRows,
+  lengthText, planForLink, previewRows, startingLanguage,
 } from './addBoxModel'
 
 const probe = (o: Partial<MediaLinkProbe>): MediaLinkProbe => ({
@@ -196,6 +196,17 @@ describe('previewRows', () => {
     expect(previewRows(read({ is_live: true }), [])[0].value).toBe('Live stream')
     expect(previewRows(read({ duration_seconds: null }), [])[0].value).toBe('Not given by the link')
     expect(previewRows({ state: 'reading' } as never, summary)[0].label).toBe('Source language')
+  })
+  it('shows the chosen language instead of the profile\'s and adds Difficult audio only for quiet audio', () => {
+    const rows = previewRows(read({}), summary, { language: 'ko', kind: 'quiet' })
+    expect(rows.find((r) => r.label === 'Source language')?.value).toBe('Korean')
+    expect(rows.at(-1)).toEqual({ label: 'Difficult audio', value: 'On, for whispered or very quiet speech' })
+    expect(previewRows(read({}), summary, { language: 'ja', kind: 'drama' }).some((r) => r.label === 'Difficult audio')).toBe(false)
+  })
+  it('starts the language choice on the profile\'s language, else Chinese', () => {
+    expect(startingLanguage([{ label: 'Source language', value: 'Japanese' }])).toBe('ja')
+    expect(startingLanguage([{ label: 'Source language', value: 'Not set' }])).toBe('zh')
+    expect(startingLanguage([])).toBe('zh')
   })
   it('writes short lengths plainly', () => {
     expect(lengthText(20)).toBe('under a minute')

@@ -18,7 +18,7 @@ import db
 from engine_backends.redaction import redact_secrets
 import gpu_probe
 import job_process_result
-from jobs import crash_retry
+from jobs import crash_retry, warm_worker
 from lib import storage_errors
 from lib.errors import exception_text
 from background_jobs import (CANCELLING_MESSAGE, JobCancelled, _db_cancel_requested, _forget_cancel_check,
@@ -59,14 +59,14 @@ def _log_activity(job_id, token, gpu_touching):
     outcome = status
     kind = "other"
     try:
-        from services import jobs_service
-        kind = jobs_service.job_kind(job_id)
+        from jobs import job_results
+        kind = job_results.job_kind(job_id)
     except Exception:
         pass
     try:
         # The Jobs list says Failed for a "done" run whose result reports a failure; the log agrees.
-        from services import jobs_service
-        derived, _ = jobs_service.derive_outcome(status, job.get("error"), job.get("result"), job_id=job_id)
+        from jobs import job_results
+        derived, _ = job_results.derive_outcome(status, job.get("error"), job.get("result"), job_id=job_id)
         outcome = "error" if derived == "failed" else "cancelled" if derived in ("cancelled", "interrupted") else status
     except Exception:
         pass
@@ -90,7 +90,7 @@ def _timing_finish(job_id, token, thread_job=True, gpu_touching=False):
 
 def _failed_outcome_error(result, job_id=""):
     """The error text for a worker that returned instead of raising but
-    reports a failure (jobs_service.FAILED_REASON_MESSAGES), else None. The
+    reports a failure (job_results.FAILED_REASON_MESSAGES), else None. The
     job then ends as `error`, so the bell and the Jobs list say Failed, not
     Finished. Other failure reasons stay `done`: their stage panels read
     the done job's result for their own wording."""
@@ -99,20 +99,20 @@ def _failed_outcome_error(result, job_id=""):
     reason = result.get("failed_reason")
     if reason == "dependency_missing":
         return str(result.get("detail") or "A required component is not installed.")
-    from services import jobs_service
+    from jobs import job_results
     if reason == "headroom" and result.get("detail"):
         # memory_headroom.HeadroomError's own sentence names the setting to change.
-        return jobs_service.scrub_text(str(result["detail"]))
+        return job_results.scrub_text(str(result["detail"]))
     if reason == "model_download":
-        text = jobs_service.model_download_message(job_id)
-    elif reason in jobs_service.FAILED_REASON_MESSAGES:
-        text = jobs_service.FAILED_REASON_MESSAGES[reason]
+        text = job_results.model_download_message(job_id)
+    elif reason in job_results.FAILED_REASON_MESSAGES:
+        text = job_results.FAILED_REASON_MESSAGES[reason]
     else:
         return None
     detail = result.get("detail")
     # The same plain text the outcome line shows; scrubbed because the
     # detail comes from a download, model or provider error.
-    return jobs_service.scrub_text(f"{text} {detail}" if detail else text)
+    return job_results.scrub_text(f"{text} {detail}" if detail else text)
 
 
 def _soft_failure_text(result):
@@ -120,15 +120,15 @@ def _soft_failure_text(result):
     failed (a reason not in FAILED_REASON_MESSAGES keeps the status for
     the stage panels), else None. Only the notifications read it: the bell
     and the desktop toast must say Failed where the Jobs list does."""
-    from services import jobs_service
-    outcome, message = jobs_service.derive_outcome("done", None, result)
-    return jobs_service.scrub_text(message) if outcome == "failed" else None
+    from jobs import job_results
+    outcome, message = job_results.derive_outcome("done", None, result)
+    return job_results.scrub_text(message) if outcome == "failed" else None
 
 
 def _done_note(result):
     """Short plain note a finished job adds to its bell text, or None."""
-    from services import jobs_service
-    return jobs_service.speaker_skip_text(result)
+    from jobs import job_results
+    return job_results.speaker_skip_text(result)
 
 
 def _refused_need_mb(result):
@@ -154,7 +154,7 @@ def _waits_for_room_locked(job_id, need_mb, error) -> bool:
 
 def _judge_result(result, job_id):
     """(failure error, soft-failure reason, done note, waiting note) for a
-    returned result; the waiting note (jobs_service.waiting_note) only for
+    returned result; the waiting note (job_results.waiting_note) only for
     a job that did not fail. Never raises: it runs after the work is done,
     and a result shape it cannot read must not leave the job "running" in
     job_records forever. Such a result counts as plain success."""
@@ -165,8 +165,8 @@ def _judge_result(result, job_id):
         soft = _soft_failure_text(result)
         if soft:
             return None, soft, None, None
-        from services import jobs_service
-        return None, None, _done_note(result), jobs_service.waiting_note(result)
+        from jobs import job_results
+        return None, None, _done_note(result), job_results.waiting_note(result)
     except Exception as exc:
         _warn(f"job {job_id}: could not read its result", exc)
         return None, None, None, None
@@ -183,6 +183,9 @@ def _run_on_done(job_id, run, on_done, payload):
 
 
 def _spawn(job_id, target, args, kwargs, gpu_touching=False, run=None):
+    if gpu_touching:
+        warm_worker.retire_idle("another GPU job is starting")
+
     def runner():
         import applog
         logger = applog.get_logger()
@@ -458,7 +461,9 @@ def _promote_one_queued_gpu_job(dropped):
     `dropped`, which the caller runs once _lock is released."""
     proc = result_queue = build_error = None
     if _gpu_queue:
-        gpu_probe.prefetch()
+        next_key = _retire_unless_next_uses_it(dropped)
+        gpu_probe.prefetch(held_mb=warm_worker.reusable_held_mb(next_key))
+        warm_worker.retire_if_the_card_reads_busy()
     with _lock:
         if not _gpu_queue or _running_gpu_job_count_locked(None) >= get_gpu_max_parallel():
             return
@@ -486,7 +491,7 @@ def _promote_one_queued_gpu_job(dropped):
                     run_settings=run.get("run_settings"),
                     initial_result=run.get("result"), line_fields=_line_fields(run),
                     daily_day=run.get("daily_day"), origin_device=run.get("origin_device"),
-                    on_partial=run.get("on_partial"))
+                    on_partial=run.get("on_partial"), warm_key=entry.get("warm_key"))
                 run = _jobs[job_id]
             except Exception as exc:
                 # mp.Queue()/Process() can fail (no fds, no /dev/shm)
@@ -508,7 +513,7 @@ def _promote_one_queued_gpu_job(dropped):
                 raise build_error
             if proc is None:
                 raise RuntimeError("the process job's worker was not built")
-            proc.start()
+            _start_worker(proc, True)
             _start_job_thread(_process_watcher, f"job-watcher:{job_id}",
                               job_id, proc, result_queue, True, on_done=on_done,
                               on_finish=on_finish, kill_whole_tree=kill_whole_tree, run=run,
@@ -526,26 +531,60 @@ def _promote_one_queued_gpu_job(dropped):
             _fail_start(job_id, True, exc, run=run)
 
 
+def _retire_unless_next_uses_it(dropped):
+    """Before the queue's slot check, outside _lock: an idle warm worker the
+    next job in line cannot use is retired, so the free-VRAM checks do not take
+    its memory for another program's. Returns that job's warm key, or None."""
+    if not warm_worker.has_idle():
+        return None
+    with _lock:
+        _sort_fair_locked()
+        entry = _next_promotable_entry_locked(dropped)
+    if entry is None:
+        return None
+    warm_worker.retire_idle("another GPU job is next", keep_key=entry.get("warm_key"))
+    return entry.get("warm_key")
+
+
 def _register_process_job(job_id, target, args, gpu_touching, description, owner_user_id=None,
                           start_method=None, run_settings=None,
                           initial_result=None, line_fields=None, daily_day=None,
-                          origin_device=None, on_partial=None):
+                          origin_device=None, on_partial=None, warm_key=None):
     """Caller must already hold _lock. Builds the Process and its result
     queue and records the job dict entry, but doesn't call proc.start()
     itself -- constructing a Process is cheap, but actually starting one
     (forking/spawning a real OS process) shouldn't happen while holding
     _lock, so callers start it themselves right after releasing the
     lock. Returns (proc, result_queue) for that. start_method None keeps
-    the platform's default context."""
-    mp = multiprocessing.get_context(start_method) if start_method else multiprocessing
-    result_queue = job_process_result.wrap_queue(mp.Queue(), job_id)
-    proc = mp.Process(target=target, args=(*args, result_queue), daemon=True)
-    _jobs[job_id] = _new_entry("running", "process", gpu_touching, description, owner_user_id,
-                               run_settings, result=initial_result, process=proc,
-                               line_fields=line_fields, daily_day=daily_day,
-                               origin_device=origin_device, on_partial=on_partial)
-    _mirror_locked(job_id)
+    the platform's default context. warm_key (jobs/warm_worker.py): the job
+    runs in the warm worker when it is free, a WarmJob standing in for the
+    Process."""
+    proc = warm_worker.claim(job_id, target, args, warm_key) if warm_key else None
+    if proc is not None:
+        result_queue = proc.channel
+    else:
+        mp = multiprocessing.get_context(start_method) if start_method else multiprocessing
+        result_queue = job_process_result.wrap_queue(mp.Queue(), job_id)
+        proc = mp.Process(target=target, args=(*args, result_queue), daemon=True)
+    try:
+        _jobs[job_id] = _new_entry("running", "process", gpu_touching, description, owner_user_id,
+                                   run_settings, result=initial_result, process=proc,
+                                   line_fields=line_fields, daily_day=daily_day,
+                                   origin_device=origin_device, on_partial=on_partial)
+        _mirror_locked(job_id)
+    except BaseException:
+        if isinstance(proc, warm_worker.WarmJob):
+            proc.close()   # the claimed warm worker goes back
+        raise
     return proc, result_queue
+
+
+def _start_worker(proc, gpu_touching):
+    """proc.start() for a process job. An idle warm worker is retired first
+    unless proc is a run in it: it must not hold VRAM this job needs."""
+    if gpu_touching and not isinstance(proc, warm_worker.WarmJob):
+        warm_worker.retire_idle("another GPU job is starting")
+    proc.start()
 
 
 def _new_entry(status, kind, gpu_touching, description, owner_user_id, run_settings,
@@ -686,6 +725,13 @@ def _process_watcher(job_id, proc, result_queue, gpu_touching=False, poll_interv
                 return
             if outcome is None:
                 outcome = _drain_after_exit(job_id, result_queue, stage, run)
+            if outcome is None and isinstance(proc, warm_worker.WarmJob) and proc.ended_before_its_job():
+                rerun = _rerun_in_fresh_process(job_id, run, proc, result_queue, kill_whole_tree,
+                                                stage, logger)
+                if rerun is _STOPPED:
+                    return
+                proc, result_queue = rerun
+                continue
             if outcome is not None or cpu_retry is None or crash is not None:
                 break
             restarted = _restart_on_cpu(job_id, run, proc, result_queue, cpu_retry,
@@ -732,8 +778,27 @@ def _restart_on_cpu(job_id, run, proc, result_queue, retry, kill_whole_tree, sta
     exitcode = proc.exitcode
     if not crash_retry.is_native_crash(exitcode):
         return None
+    reason = crash_retry.crash_reason(exitcode)
+    started = _rerun(job_id, run, proc, result_queue, retry, kill_whole_tree, stage, logger,
+                     f"{reason}; running it again on the CPU", CPU_RETRY_MESSAGE)
+    return started if started is _STOPPED else (*started, reason)
+
+
+def _rerun_in_fresh_process(job_id, run, proc, result_queue, kill_whole_tree, stage, logger):
+    """A warm worker ended without this job's result before taking it, or by a
+    clean exit (WarmJob.ended_before_its_job): the same job runs once in a
+    fresh process of its own. (process, queue), or _STOPPED."""
+    retry = {"target": proc.target, "args": tuple(proc.args), "start_method": "spawn"}
+    return _rerun(job_id, run, proc, result_queue, retry, kill_whole_tree, stage, logger,
+                  "its warm worker ended before reporting; running it in a fresh process", None)
+
+
+def _rerun(job_id, run, proc, result_queue, retry, kill_whole_tree, stage, logger, note, message):
+    """Runs the job again in a new process (crash_retry.build_process) once the
+    old worker is gone: (process, queue), or _STOPPED when the job was
+    cancelled or cleared meanwhile."""
     _stop_stage_ticker(stage)
-    # The crashed worker's tree is gone before the CPU run starts: nothing it
+    # The old worker's tree is gone before the new run starts: nothing it
     # started still holds VRAM or writes into the job's scratch folder.
     reap_worker(proc, kill_whole_tree)
     from jobs import job_launch
@@ -742,7 +807,6 @@ def _restart_on_cpu(job_id, run, proc, result_queue, retry, kill_whole_tree, sta
     if should_stop or job_launch.is_stopping():
         _stop_for_cancel(job_id, proc, kill_whole_tree, run, was_cleared, logger)
         return _STOPPED
-    reason = crash_retry.crash_reason(exitcode)
     new_proc, new_queue = crash_retry.build_process(job_id, retry)
     with _lock:
         if not _still_running_locked(job_id, run):
@@ -755,14 +819,15 @@ def _restart_on_cpu(job_id, run, proc, result_queue, retry, kill_whole_tree, sta
         result_queue.discard()
     except Exception:
         pass
-    logger.warning(f"job {job_id}: {reason}; running it again on the CPU")
-    update_progress(job_id, 0.0, CPU_RETRY_MESSAGE)
+    logger.warning(f"job {job_id}: {note}")
+    if message:
+        update_progress(job_id, 0.0, message)
     try:
         new_proc.start()
     except Exception:
         new_queue.discard()
         raise
-    return new_proc, new_queue, reason
+    return new_proc, new_queue
 
 
 def _stop_stage_ticker(stage):
