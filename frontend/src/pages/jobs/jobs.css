@@ -109,5 +109,8 @@
 
 .jobs-sort { display: inline-flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .jobs-sort > span { flex: none; }
-/* Waiting rows keep Cancel and Details beside the name; the stage button is one tap away on the title's own page. */
-.jobs-cards.jobs-cards-compact > li > .jobs-actions > a { display: none; }
+/* A waiting row with a title link drops its stage button (the title is one tap away); one without keeps it. */
+.jobs-cards > li.jobs-waiting-item { padding: 0; border: 0; background: none; }
+.jobs-waiting > summary::before { content: '▸'; }
+.jobs-waiting[open] > summary::before { content: '▾'; }
+.jobs-waiting > summary > .muted { margin-left: auto; }

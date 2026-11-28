@@ -356,7 +356,7 @@ function StatusCell({ job, place }: { job: JobRecord; place?: number }) {
   )
 }
 
-function JobActions({ job, props, expanded }: { job: JobRecord; props: RowProps; expanded: boolean }) {
+function JobActions({ job, props, expanded, hideStage = false }: { job: JobRecord; props: RowProps; expanded: boolean; hideStage?: boolean }) {
   const name = jobTitledName(job, props.titles)
   const links = jobLinks(job)
   return (
@@ -374,7 +374,7 @@ function JobActions({ job, props, expanded }: { job: JobRecord; props: RowProps;
           <span className="muted">{FORCE_STOP_HINT}</span>
         </>
       )}
-      {links.stage && (
+      {links.stage && !hideStage && (
         <ButtonLink href={routeHref(links.stage.route)} variant="secondary" size="sm" aria-label={`Open ${links.stage.label.toLowerCase()} for ${name}`}>
           Open {links.stage.label.toLowerCase()}
         </ButtonLink>
@@ -511,7 +511,7 @@ function JobCards({ jobs, ...props }: RowProps & { jobs: JobRecord[] }) {
   const shownCount = Math.max(waitingShown, lastOpened + 1)
   const mustOpen = lastOpened >= 0
   const main = folds ? jobs.filter((j) => j.status !== 'queued') : jobs
-  const card = (j: JobRecord) => {
+  const card = (j: JobRecord, compact = false) => {
     const links = jobLinks(j)
     const title = j.drama_id != null ? props.titles.get(j.drama_id) ?? `#${j.drama_id}` : null
     const expanded = props.open.has(j.job_id)
@@ -524,26 +524,33 @@ function JobCards({ jobs, ...props }: RowProps & { jobs: JobRecord[] }) {
         <ProgressBar job={j} titles={props.titles} now={props.now} />
         {note && <p className="muted jobs-note">{plainJobText(note)}</p>}
         {props.authOn && <p className="muted">{j.owned_by_me ? 'You' : 'Someone else'}</p>}
-        <JobActions job={j} props={props} expanded={expanded} />
+        <JobActions job={j} props={props} expanded={expanded} hideStage={compact && Boolean(title && links.title)} />
         {expanded && <Details job={j} now={props.now} />}
       </li>
     )
   }
+  const fold = folds && (
+    <li key="waiting-fold" className="jobs-waiting-item">
+      <details className="jobs-waiting" data-testid="jobs-waiting" open={foldOpen || mustOpen} onToggle={(e) => setFoldOpen(e.currentTarget.open)}>
+        <summary>Waiting in the queue <span className="muted">{waiting.length}</span></summary>
+        <ul className="jobs-cards jobs-cards-compact" data-testid="jobs-waiting-cards" aria-label="Waiting jobs">{waiting.slice(0, shownCount).map((j) => card(j, true))}</ul>
+        {shownCount < waiting.length && (
+          <p className="actions">
+            <span className="muted">Showing {shownCount} of {waiting.length}.</span>
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setWaitingShown(shownCount + WAITING_STEP)}>Show {Math.min(WAITING_STEP, waiting.length - shownCount)} more</button>
+          </p>
+        )}
+      </details>
+    </li>
+  )
+  // Sorted, the running jobs come first, then the waiting ones: the fold sits where they would, above the finished jobs.
+  const firstFinished = main.findIndex((j) => isFinished(j.status))
+  const at = firstFinished === -1 ? main.length : firstFinished
   return (
-    <>
-      <ul className="jobs-cards" data-testid="jobs-cards" aria-label="Jobs">{main.map(card)}</ul>
-      {folds && (
-        <details className="jobs-waiting" data-testid="jobs-waiting" open={foldOpen || mustOpen} onToggle={(e) => setFoldOpen(e.currentTarget.open)}>
-          <summary>Waiting in the queue <span className="muted">{waiting.length}</span></summary>
-          <ul className="jobs-cards jobs-cards-compact" data-testid="jobs-waiting-cards" aria-label="Waiting jobs">{waiting.slice(0, shownCount).map(card)}</ul>
-          {shownCount < waiting.length && (
-            <p className="actions">
-              <span className="muted">Showing {shownCount} of {waiting.length}.</span>
-              <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setWaitingShown(shownCount + WAITING_STEP)}>Show {Math.min(WAITING_STEP, waiting.length - shownCount)} more</button>
-            </p>
-          )}
-        </details>
-      )}
-    </>
+    <ul className="jobs-cards" data-testid="jobs-cards" aria-label="Jobs">
+      {main.slice(0, at).map((j) => card(j))}
+      {fold}
+      {main.slice(at).map((j) => card(j))}
+    </ul>
   )
 }
