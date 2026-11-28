@@ -114,18 +114,36 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('phone: fifty active jobs scroll inside the list, not the page', async ({ page }) => {
-  const base = pageJobs()[0]
-  const jobs = Array.from({ length: 50 }, (_, i) => ({ ...base, job_id: `translate_${100 + i}`, description: `Translate Title ${i}` }))
+test('phone: a long queue folds up, opens ten at a time and nothing scrolls inside the page', async ({ page }) => {
+  const [running, queued] = pageJobs()
+  const jobs = [
+    running,
+    ...Array.from({ length: 47 }, (_, i) => ({ ...queued, job_id: `dub_${100 + i}`, description: `Dub Title ${i}`, owned_by_me: false })),
+  ]
   await mockJobsApi(page, jobs, true)
   await page.goto('/#/jobs')
-  const list = page.getByTestId('jobs-cards')
-  await expect(list.locator('> li')).toHaveCount(50)
-  const { box, inner, view } = await page.evaluate(() => {
-    const el = document.querySelector('[data-testid="jobs-cards"]') as HTMLElement
-    return { box: el.clientHeight, inner: el.scrollHeight, view: window.innerHeight }
-  })
-  expect(inner).toBeGreaterThan(box)
-  expect(box).toBeLessThanOrEqual(view * 0.7 + 1)
-  await expect(list).toHaveAttribute('tabindex', '0')
+  await expect(page.getByTestId('jobs-cards').locator('> li')).toHaveCount(1)
+  const fold = page.getByTestId('jobs-waiting')
+  await expect(fold).toContainText('Waiting in the queue')
+  await expect(fold).toContainText('47')
+  await expect(fold).not.toHaveAttribute('open', '')
+  const closedHeight = await page.evaluate(() => document.documentElement.scrollHeight)
+  expect(closedHeight).toBeLessThan(2500)
+
+  await fold.locator('summary').click()
+  const waiting = page.getByTestId('jobs-waiting-cards').locator('> li')
+  await expect(waiting).toHaveCount(10)
+  await fold.getByRole('button', { name: 'Show 10 more' }).click()
+  await expect(waiting).toHaveCount(20)
+  await expect(page.locator('.jobs-page .scroll-box')).toHaveCount(0)
+  const first = waiting.first()
+  expect((await first.boundingBox())!.height).toBeLessThan(110)
+  await noSideways(page)
+})
+
+test('phone: a few waiting jobs stay in the list', async ({ page }) => {
+  await mockJobsApi(page, pageJobs(), true)
+  await page.goto('/#/jobs')
+  await expect(page.getByTestId('jobs-waiting')).toHaveCount(0)
+  await expect(page.getByTestId('jobs-cards').locator('> li')).toHaveCount(2)
 })

@@ -45,8 +45,12 @@
 .jobs-cards { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .jobs-cards > li { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field-bg); overflow-wrap: anywhere; }
 .jobs-cards p { margin: 0; }
-/* Every active job stays listed, so a long queue scrolls inside the list instead of the page. */
-.jobs-cards.scroll-box { max-height: min(36rem, 70vh); }
+.jobs-waiting { margin-top: var(--space-3); }
+.jobs-waiting > summary { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; font-weight: 600; }
+.jobs-waiting[open] > summary { margin-bottom: var(--space-2); }
+.jobs-cards-compact > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.jobs-cards-compact > li > .jobs-actions { flex-wrap: nowrap; margin-left: auto; }
+.jobs-cards-compact > li > .jobs-details { flex: 1 1 100%; }
 .jobs-card-title { font-size: var(--text-sm); }
 .jobs-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .jobs-cards .jobs-actions { justify-content: flex-end; }
@@ -105,3 +109,5 @@
 
 .jobs-sort { display: inline-flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .jobs-sort > span { flex: none; }
+/* Waiting rows keep Cancel and Details beside the name; the stage button is one tap away on the title's own page. */
+.jobs-cards.jobs-cards-compact > li > .jobs-actions > a { display: none; }

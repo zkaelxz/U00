@@ -497,30 +497,53 @@ function JobTable({ jobs, sort, onSort, ...props }: TableProps) {
   )
 }
 
-const CARDS_BEFORE_SCROLL = 6
+// A couple of waiting jobs stay inline; a long queue folds up so the page stays short without a scroll box inside it.
+const WAITING_FOLD_FROM = 4
+const WAITING_STEP = 10
 
 function JobCards({ jobs, ...props }: RowProps & { jobs: JobRecord[] }) {
-  const scrolls = jobs.length > CARDS_BEFORE_SCROLL
+  const [waitingShown, setWaitingShown] = useState(WAITING_STEP)
+  const [foldOpen, setFoldOpen] = useState(false)
+  const waiting = jobs.filter((j) => j.status === 'queued')
+  const folds = waiting.length >= WAITING_FOLD_FROM
+  // A job opened from a link or its Details must not hide in the closed fold or past the page.
+  const lastOpened = waiting.reduce((last, j, i) => (props.open.has(j.job_id) ? i : last), -1)
+  const shownCount = Math.max(waitingShown, lastOpened + 1)
+  const mustOpen = lastOpened >= 0
+  const main = folds ? jobs.filter((j) => j.status !== 'queued') : jobs
+  const card = (j: JobRecord) => {
+    const links = jobLinks(j)
+    const title = j.drama_id != null ? props.titles.get(j.drama_id) ?? `#${j.drama_id}` : null
+    const expanded = props.open.has(j.job_id)
+    const note = jobDetail(j)
+    return (
+      <li key={j.job_id} data-testid={`job-row-${j.job_id}`}>
+        {title && links.title ? <a className="jobs-card-title" href={routeHref(links.title)}>{title}</a> : null}
+        <strong>{jobBaseName(j)}</strong>
+        <div className="jobs-card-status"><StatusCell job={j} place={props.places.get(j.job_id)} /><span className="muted">{formatJobDuration(j, props.now)}</span></div>
+        <ProgressBar job={j} titles={props.titles} now={props.now} />
+        {note && <p className="muted jobs-note">{plainJobText(note)}</p>}
+        {props.authOn && <p className="muted">{j.owned_by_me ? 'You' : 'Someone else'}</p>}
+        <JobActions job={j} props={props} expanded={expanded} />
+        {expanded && <Details job={j} now={props.now} />}
+      </li>
+    )
+  }
   return (
-    <ul className={scrolls ? 'jobs-cards scroll-box' : 'jobs-cards'} data-testid="jobs-cards" aria-label="Jobs" tabIndex={scrolls ? 0 : undefined}>
-      {jobs.map((j) => {
-        const links = jobLinks(j)
-        const title = j.drama_id != null ? props.titles.get(j.drama_id) ?? `#${j.drama_id}` : null
-        const expanded = props.open.has(j.job_id)
-        const note = jobDetail(j)
-        return (
-          <li key={j.job_id} data-testid={`job-row-${j.job_id}`}>
-            {title && links.title ? <a className="jobs-card-title" href={routeHref(links.title)}>{title}</a> : null}
-            <strong>{jobBaseName(j)}</strong>
-            <div className="jobs-card-status"><StatusCell job={j} place={props.places.get(j.job_id)} /><span className="muted">{formatJobDuration(j, props.now)}</span></div>
-            <ProgressBar job={j} titles={props.titles} now={props.now} />
-            {note && <p className="muted jobs-note">{plainJobText(note)}</p>}
-            {props.authOn && <p className="muted">{j.owned_by_me ? 'You' : 'Someone else'}</p>}
-            <JobActions job={j} props={props} expanded={expanded} />
-            {expanded && <Details job={j} now={props.now} />}
-          </li>
-        )
-      })}
-    </ul>
+    <>
+      <ul className="jobs-cards" data-testid="jobs-cards" aria-label="Jobs">{main.map(card)}</ul>
+      {folds && (
+        <details className="jobs-waiting" data-testid="jobs-waiting" open={foldOpen || mustOpen} onToggle={(e) => setFoldOpen(e.currentTarget.open)}>
+          <summary>Waiting in the queue <span className="muted">{waiting.length}</span></summary>
+          <ul className="jobs-cards jobs-cards-compact" data-testid="jobs-waiting-cards" aria-label="Waiting jobs">{waiting.slice(0, shownCount).map(card)}</ul>
+          {shownCount < waiting.length && (
+            <p className="actions">
+              <span className="muted">Showing {shownCount} of {waiting.length}.</span>
+              <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setWaitingShown(shownCount + WAITING_STEP)}>Show {Math.min(WAITING_STEP, waiting.length - shownCount)} more</button>
+            </p>
+          )}
+        </details>
+      )}
+    </>
   )
 }
