@@ -208,7 +208,8 @@ except jobs sent from the browser extension, which are held like a member's.
   belong to), Jellyfin, Web search, Watch folder (off by default: audio and video files dropped into one
   folder on the PC become titles, once they have stopped changing, and their Transcribe goes on the Jobs
   queue, or the series' own auto-run takes over when you pick a series; the originals are never deleted, and
-  only moved into a Done folder if you tick that), Browser extension. **Updates:** one Updates card with
+  only moved into a Done folder if you tick that), Weekly log copy (off by default: once a week the cleaned
+  Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Browser extension. **Updates:** one Updates card with
   everything that updates: App updates or Update Baihe (whichever this copy uses), Phone app ("Get the newest
   phone app"; the phone's app info shows the installed build as "build <number>", and in the phone app the
   version line at the top of Settings adds "Phone app build <number> · built <date>"), Packages (how many have
@@ -542,8 +543,11 @@ and Reset library are left out away from the main PC.
   whether the library folder is writable, problems first. The Playwright package and browser rows only count
   as problems once a saved source has worked only through a browser; until then a missing one is not listed.
 - **Packages and installs** -- every install lives here. If Baihe runs as a Windows service, its install
-  folder is locked and installs are refused, and the page says so; turning the services off does not unlock it
-  (see "Locked install folder" in the runbook). **Packages** has installed versions, install-by-task presets
+  folder is locked: an install you confirm is queued, and a few minutes later, once no job or Live session
+  is running, the update helper stops Baihe, installs the packages (wheels only) and starts it again by
+  itself; Diagnostics then says how many packages and how many seconds Baihe was away. A PC whose helper
+  is from an older Setup says so and needs the new Setup run once (Windows asks for administrator permission). Anyone who can write to Baihe's data folder can start such an install of a listed package, and that package's code then runs as the system account, so keep that folder to people you trust. Turning the services off does not unlock
+  the folder (see "Locked install folder" in the runbook). **Packages** has installed versions, install-by-task presets
   (on an NVIDIA PC without PyTorch, a task that needs it sets up GPU PyTorch first, then installs the rest),
   per-package Install / Update (PC only) with "Check for package updates", a "Test first" upgrade check and
   the GPU PyTorch set-up. **Browser support**, **ffmpeg**, **CUDA runtime for GPU Whisper** and **JavaScript
@@ -713,8 +717,8 @@ away" is on. Then an admin signed in on another device can upload audio or video
 import a subtitle file, attach novel text or an EPUB, save the raw novel or the English reference, and add
 comic pages or a cover, under the Settings upload limit. An upload from away is refused before it starts when
 the PC's temporary folder hasn't room for it alongside the other uploads from away still arriving. The switch
-turns itself off after 7 days. It no longer needs Developer Mode; after the update that changed this, the
-switch starts off until you turn it on again. A member can send audio or video from their phone into titles
+stays on, showing "On since" the date, until you turn it off; "Turn off automatically after 7 days" (off by
+default) brings the old 7-day limit back. A switch that was on before this change keeps its old 7-day limit until you turn it on again. It no longer needs Developer Mode. Each upload accepted from away adds one log line with the running counts for admins and members, and an activity-log row. A member can send audio or video from their phone into titles
 they own once you turn on People > Rights > "Upload audio and video" for them (off by default, no switch
 needed, and it covers only audio and video, not covers, subtitles, novel text or comic pages). Their files are
 held to Settings > Advanced > Uploads > "Member upload limit" (1 GB unless you change it, never above the
