@@ -53,9 +53,15 @@ def test_a_hand_set_colour_beats_the_sampled_one():
     assert scanlate_ink._text_fill(img, box, (30, 60, 200)) == (0, 255, 0)
 
 
-def test_a_sampled_colour_too_faint_on_the_paper_falls_back_to_black():
-    img = Image.new("RGB", (200, 100), (250, 245, 235))
-    assert scanlate_ink._text_fill(img, BOX, (190, 160, 120)) == (0, 0, 0)
+def _contrast(a, b):
+    low, high = sorted((scanlate_ink._luminance(a), scanlate_ink._luminance(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_a_sampled_colour_too_faint_on_the_paper_is_deepened_keeping_its_hue():
+    paper = (250, 245, 235)
+    fill = scanlate_ink._text_fill(Image.new("RGB", (200, 100), paper), BOX, (190, 160, 120))
+    assert fill[0] > fill[1] > fill[2] and _contrast(fill, paper) >= 4.5
 
 
 def test_a_sampled_colour_with_enough_contrast_is_kept():
@@ -63,9 +69,14 @@ def test_a_sampled_colour_with_enough_contrast_is_kept():
     assert scanlate_ink._text_fill(img, BOX, (30, 60, 200)) == (30, 60, 200)
 
 
-def test_a_bright_red_on_white_paper_is_kept():
-    img = Image.new("RGB", (200, 100), "white")
-    assert scanlate_ink._text_fill(img, BOX, (255, 0, 0)) == (255, 0, 0)
+def test_a_bright_red_on_white_paper_stays_red_and_reads():
+    fill = scanlate_ink._text_fill(Image.new("RGB", (200, 100), "white"), BOX, (255, 0, 0))
+    assert fill[1] == fill[2] == 0 and fill[0] >= 180 and _contrast(fill, (255, 255, 255)) >= 4.5
+
+
+def test_pale_yellow_on_white_is_deepened_not_left_unreadable():
+    fill = scanlate_ink._text_fill(Image.new("RGB", (200, 100), "white"), BOX, (255, 225, 80))
+    assert _contrast(fill, (255, 255, 255)) >= 4.5 and fill[0] > fill[2]
 
 
 def test_a_box_hanging_off_the_page_edge_is_judged_on_the_page_part_only():
@@ -73,18 +84,24 @@ def test_a_box_hanging_off_the_page_edge_is_judged_on_the_page_part_only():
     assert scanlate_ink._text_fill(img, dict(BOX, x=160, w=120), (30, 60, 200)) == (30, 60, 200)
 
 
-def test_a_fade_that_starts_faint_is_dropped_so_it_cannot_recolour_the_black_fallback():
-    page = np.full((100, 200, 3), (235, 245, 250), np.uint8)
-    page[40:60, 40:100] = (120, 160, 190)
-    page[60:80, 40:100] = (90, 120, 150)
-    inks, fades = scanlate_ink._sampled_inks(page, [BOX], True)
-    assert fades == [None]
-    assert scanlate_ink._text_fill(Image.fromarray(page[..., ::-1]), BOX, inks[0]) == (0, 0, 0)
+def test_a_faint_fade_is_deepened_at_both_ends_so_it_still_fades_and_reads():
+    page = np.full((200, 320, 3), 255, np.uint8)
+    for row in range(50, 110):
+        share = (row - 50) / 59
+        page[row, 50:230] = [round(t * (1 - share) + b * share) for t, b in zip((30, 120, 230), (200, 40, 120))]
+    box = {"x": 20, "y": 20, "w": 240, "h": 120}
+    raw = scanlate_ink.sampled_ink_fade(page, box)
+    assert raw is not None and _contrast(raw[0], (255, 255, 255)) < 4.5
+    inks, fades = scanlate_ink._sampled_inks(page, [box], True)
+    assert fades[0] is not None and fades[0][0] != fades[0][1]
+    assert all(_contrast(end, (255, 255, 255)) >= 4.5 for end in fades[0])
+    assert inks[0] == fades[0][0]
 
 
-def test_a_faint_sampled_colour_on_a_dark_balloon_falls_back_to_white():
-    img = Image.new("RGB", (200, 100), (20, 20, 25))
-    assert scanlate_ink._text_fill(img, BOX, (50, 50, 70)) == (255, 255, 255)
+def test_a_faint_sampled_colour_on_a_dark_balloon_is_lightened_keeping_its_hue():
+    ground = (20, 20, 25)
+    fill = scanlate_ink._text_fill(Image.new("RGB", (200, 100), ground), BOX, (50, 50, 70))
+    assert fill[2] > fill[0] and _contrast(fill, ground) >= 4.5
 
 
 def _render(tmp_path, match_color):
@@ -218,7 +235,7 @@ def test_a_faded_original_is_lettered_as_a_fade(tmp_path, monkeypatch, angle):
     rows = np.where(coloured.any(axis=1))[0]
     top = rendered[rows.min() + 1][coloured[rows.min() + 1]].mean(axis=0)
     bottom = rendered[rows.max() - 1][coloured[rows.max() - 1]].mean(axis=0)
-    assert top[0] > bottom[0] + 30 and bottom[2] > top[2] + 30
+    assert top[0] > bottom[0] + 15 and bottom[2] > top[2] + 30
 
 
 def test_a_dent_in_the_balloon_does_not_pull_the_text_off_centre():
@@ -424,3 +441,12 @@ def test_centring_falls_back_to_the_symmetric_core_when_the_full_mirror_reaches_
         draw, text, mask, 28, lambda sz: ImageFont.load_default(sz), False, dark=~mask)
     assert all(abs((left + right) / 2 - 155) < 4 for _, left, right, _ in laid[1])
     assert all(mask[:, int(left):int(right)].any() for _, left, right, _ in laid[1])
+
+
+def test_balloons_take_the_bold_face_and_signs_keep_their_own():
+    from scanlate import scanlate
+    style = {"suggested_style": "handwritten"}
+    assert scanlate._font_category({"kind": "bubble"}, style) == "bold"
+    assert scanlate._font_category({"kind": "thought"}, style) == "bold"
+    assert scanlate._font_category({"kind": "narration"}, style) == "bold"
+    assert scanlate._font_category({"kind": "sign"}, style) == "handwritten"

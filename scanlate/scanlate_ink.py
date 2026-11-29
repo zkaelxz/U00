@@ -161,17 +161,17 @@ def _sampled_inks(page, regions: list, match_color: bool):
     inks = [sampled_ink_color(page, b) if match_color else None for b in regions]
     fades = [sampled_ink_fade(page, b) if match_color and chosen_color(b) is None else None
              for b in regions]
-    # A fade is dropped with its faint start colour: otherwise it recolours the black fallback.
-    fades = [None if fade and _faint_on(fade[0], _ground_median_bgr(page, b)) else fade
-             for fade, b in zip(fades, regions)]
+    fades = [_readable_fade(fade, _ground_median_bgr(page, b)) for fade, b in zip(fades, regions)]
     return [fade[0] if fade else ink for ink, fade in zip(inks, fades)], fades
 
 
 # Lettering sampled from a pale original (tan or yellow on cream) is unreadable once set in the
-# balloon's own paper; below this contrast ratio the automatic black or white is used instead.
-# The large-text ratio: bold shouts in pure red, green or orange on white sit near 3 and are
-# the colours the person turned matching on for.
-_MIN_SAMPLED_CONTRAST = 3.0
+# balloon's own paper. Below this contrast ratio the colour is deepened toward black (or toward
+# white on a dark balloon) until it reads, keeping its hue; the automatic colour is used only
+# when no such shade is found.
+_MIN_SAMPLED_CONTRAST = 4.5
+_DEEPEN_STEP = 0.05
+_DEEPEN_LIMIT = 0.85
 
 
 def _luminance(rgb) -> float:
@@ -203,8 +203,30 @@ def _ground_median_bgr(page_bgr, box: dict):
     return np.median(roi.reshape(-1, 3), axis=0)[::-1] if roi.size else None
 
 
-def _faint_on(colour, ground) -> bool:
-    return ground is not None and _too_faint(colour, ground)
+def _readable_fade(fade, ground):
+    """`fade` (top, bottom) with both ends deepened to read on `ground`, or None when either end
+    cannot be: lettering set in the automatic colour must not be recoloured back to the faint
+    fade afterwards."""
+    if fade is None or ground is None:
+        return fade
+    ends = [_readable_on(end, ground) for end in fade]
+    return None if None in ends else tuple(ends)
+
+
+def _readable_on(colour, ground):
+    """`colour` as a whole RGB tuple, deepened toward black (or white, when it is the lighter
+    of the two) until it has _MIN_SAMPLED_CONTRAST against `ground`; None when even the
+    deepest step falls short."""
+    if not _too_faint(colour, ground):
+        return tuple(int(round(float(c))) for c in colour[:3])
+    target = 0.0 if _luminance(ground) >= _luminance(colour) else 255.0
+    steps = int(_DEEPEN_LIMIT / _DEEPEN_STEP)
+    for i in range(1, steps + 1):
+        t = i * _DEEPEN_STEP
+        mixed = tuple(int(round(float(c) * (1 - t) + target * t)) for c in colour[:3])
+        if not _too_faint(mixed, ground):
+            return mixed
+    return None
 
 
 def _text_fill(pil_img, box: dict, sampled=None):
@@ -218,8 +240,10 @@ def _text_fill(pil_img, box: dict, sampled=None):
     roi = np.asarray(pil_img.crop((x, y, min(pil_img.width, box["x"] + box["w"]),
                                    min(pil_img.height, box["y"] + box["h"]))).convert("L"))
     ground = _ground_median(pil_img, box)
-    if sampled is not None and not _faint_on(sampled, ground):
-        return sampled
+    if sampled is not None:
+        readable = tuple(sampled) if ground is None else _readable_on(sampled, ground)
+        if readable is not None:
+            return readable
     if roi.size and (background_is_dark(roi) or is_flat_dark_balloon(roi)):
         return (255, 255, 255)
     return (0, 0, 0)
