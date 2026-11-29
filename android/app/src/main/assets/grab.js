@@ -483,12 +483,21 @@
   // pictured with them, so they are hidden while strips are taken and shown again after.
   var hidden = [];
   // Only what lies outside the box the pages scroll in: nothing inside it is overlay.
+  // A control bar's icons are pictures too; only a page-sized one marks a fixed element as the pages.
+  function holdsPage(el) {
+    var pictures = el.querySelectorAll("canvas, img, amp-img");
+    for (var k = 0; k < pictures.length; k++) if (pictures[k].getBoundingClientRect().width >= MIN_SIDE) return true;
+    return false;
+  }
   function hideOverlays(box, except) {
     var all = document.querySelectorAll("body *");
     for (var n = 0; n < all.length && n < 6000; n++) {
       var el = all[n];
-      if (box.contains(el) || el.contains(box) || el.contains(except)) continue;
+      if (el.contains(box) || el.contains(except)) continue;
       var style = getComputedStyle(el);
+      // Inside the scroll box only a fixed element is an overlay (a reader's control bar stays on
+      // screen while the pages move); an absolute one may be a page's own wrapper.
+      if (box.contains(el) && (style.position !== "fixed" || holdsPage(el))) continue;
       if (/^(fixed|sticky|absolute)$/.test(style.position) && style.visibility !== "hidden") {
         hidden.push([el, el.style.visibility]);
         el.style.setProperty("visibility", "hidden", "important");
@@ -608,11 +617,26 @@
     await waitDrawn(el);
     var first = el.getBoundingClientRect();
     if (first.width > window.innerWidth + 2) return fail("wider than screen");
-    var height = first.height, done = 0, strips = 0, moves = 0;
+    var height = first.height, done = 0, strips = 0, moves = 0, resizes = 0;
     var pageUntil = Date.now() + PAGE_LIMIT_MS;
     hideOverlays(box, el);
     try {
-      for (var guard = 0; done < height - 1 && guard < 40; guard++) {
+      for (var guard = 0; guard < 40; guard++) {
+        // A reader may lay a page out at a placeholder size and grow it when the picture is drawn,
+        // so rows taken against the old height no longer cover the page: they are all taken again.
+        var nowHeight = el.getBoundingClientRect().height;
+        if (Math.abs(nowHeight - height) > 1) {
+          for (; keptStrips > 0; keptStrips--) {
+            if ((await ask(function (id) { Baihe.drop(nonce, id, key); })) !== 1) { dropFailed = true; return fail("photo failed"); }
+          }
+          if (++resizes > 3) return fail("kept resizing");
+          height = nowHeight; done = 0; strips = 0;
+          // The restart is not charged to the step cap or the page's time, or a tall page that grew late could never be redone.
+          guard = -1;
+          pageUntil = Date.now() + PAGE_LIMIT_MS;
+          continue;
+        }
+        if (done >= height - 1) break;
         if (Date.now() > pageUntil) return fail("too slow");
         var at = await align(el, box, done);
         if (zoomedIn()) return fail("zoomed in");

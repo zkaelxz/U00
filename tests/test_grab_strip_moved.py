@@ -23,10 +23,14 @@ globalThis.clearTimeout = () => {};
 const calls = [];
 let shifts = Number(process.argv[1]);
 let offset = 0;
+// The reader lays a page out at a placeholder size and grows it once drawn when argv[2] is "grow".
+let pageHeight = process.argv[2] === "grow" ? 800 : process.argv[2] === "keepgrowing" ? 800 : 1600;
 globalThis.window = globalThis;
 globalThis.Baihe = new Proxy({}, { get: (_, name) => (...args) => {
   calls.push([name, ...args.slice(name === "why" ? 1 : 2)]);
   if (name === "snap" || name === "stitch" || name === "drop") {
+    if (name === "snap" && process.argv[2] === "grow") pageHeight = 1600;
+    if (name === "snap" && process.argv[2] === "keepgrowing") pageHeight += 400;
     if (name === "drop" && process.argv[2] === "nodrop") { setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], 0)); return; }
     if (name === "snap" && shifts > 0) { shifts--; offset = 40; } else offset = 0;
     setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], name === "snap" && process.argv[2] === "short" ? 3 : 1));
@@ -40,7 +44,7 @@ const box = { get scrollTop() { return top; }, set scrollTop(v) { if (v === 1000
 const canvas = {
   tagName: "CANVAS", width: 400, height: 1600, className: "", parentElement: null,
   toDataURL: () => "data:,",
-  getBoundingClientRect: () => { const top = 1000 - box.scrollTop + offset; return { top, bottom: top + 1600, left: 0, width: 400, height: 1600 }; },
+  getBoundingClientRect: () => { const top = 1000 - box.scrollTop + offset; return { top, bottom: top + pageHeight, left: 0, width: 400, height: pageHeight }; },
   scrollIntoView() { if (!stubborn) box.scrollTop = 1000; }, contains: () => false, querySelector: () => null, querySelectorAll: () => [],
 };
 globalThis.visualViewport = { width: process.argv[2] === "zoomed" ? 200 : 400 };
@@ -133,3 +137,15 @@ def test_a_photo_that_cannot_hold_the_whole_strip_is_never_joined_and_is_named()
     names = [c[0] for c in calls]
     assert ["why", "cut short"] in calls and "stitch" not in names
     assert names.count("snap") == 1 and "skipped" in names
+
+
+def test_a_page_that_grows_after_the_first_strip_is_taken_again_whole():
+    calls = _stubborn("grow")
+    names = [c[0] for c in calls]
+    assert names.count("drop") == 1 and names.count("snap") == 3
+    assert "stitch" in names and "skipped" not in names
+
+
+def test_a_page_that_never_stops_growing_is_skipped_and_named():
+    calls = _stubborn("keepgrowing")
+    assert ["why", "kept resizing"] in calls and "stitch" not in [c[0] for c in calls]
