@@ -45,3 +45,49 @@ def test_an_unreadable_entry_is_swept_once_untouched_for_the_shortest_limit(isol
     os.utime(path, (then, then))
     qrc._sweep()
     assert not os.path.exists(path)
+
+
+CH1 = "https://site.example/manga/some-title/chapter-1/?utm=a"
+CH2 = "https://site.example/manga/some-title/chapter-2"
+OTHER = "https://site.example/manga/other-title/chapter-1"
+
+
+def test_clearing_a_chapter_removes_only_its_pages_and_the_address_aliases(isolated_db):
+    qrc.put("p1", {"page": 1}, labels=qrc.labels_for(CH1))
+    qrc.put("alias1", {"alias": "p1"}, labels=qrc.labels_for(CH1))
+    qrc.put("p2", {"page": 2}, labels=qrc.labels_for(CH2))
+    qrc.put("o", {"page": 3}, labels=qrc.labels_for(OTHER))
+    removed = qrc.clear(chapter_urls=["https://site.example/manga/some-title/chapter-1"])
+    assert removed == {"p1", "alias1"}
+    assert qrc.get("p1") is None and qrc.get("p2") == {"page": 2} and qrc.get("o") == {"page": 3}
+
+
+def test_clearing_a_series_removes_every_chapter_of_that_title_only(isolated_db):
+    qrc.put("p1", {"page": 1}, labels=qrc.labels_for(CH1))
+    qrc.put("p2", {"page": 2}, labels=qrc.labels_for(CH2))
+    qrc.put("o", {"page": 3}, labels=qrc.labels_for(OTHER))
+    assert qrc.clear(series_urls=[CH2]) == {"p1", "p2"}
+    assert qrc.get("o") == {"page": 3}
+
+
+def test_title_memory_and_unlabelled_entries_survive_a_clear(isolated_db):
+    qrc.put("memory", {"names": {}}, qrc.MEMORY_MAX_AGE_SECONDS)
+    qrc.put("old", {"page": 9})
+    assert qrc.clear(chapter_urls=[CH1], series_urls=[CH1]) == set()
+    assert qrc.get("memory") == {"names": {}} and qrc.get("old") == {"page": 9}
+
+
+def test_the_cache_folder_holds_hashes_not_links(isolated_db):
+    qrc.put("p1", {"page": 1}, labels=qrc.labels_for(CH1))
+    with open(qrc._path("p1"), encoding="utf-8") as f:
+        assert "site.example" not in f.read()
+
+
+def test_a_chapter_link_with_and_without_www_is_one_chapter():
+    assert qrc.chapter_label("https://www.site.example/c/1?x=1") == qrc.chapter_label("https://site.example/c/1/")
+
+
+def test_the_same_bytes_cached_for_two_chapters_clear_with_either(isolated_db):
+    qrc.put("shared", {"x": 1}, labels=qrc.labels_for(CH1))
+    qrc.put("shared", {"x": 1}, labels=qrc.labels_for(CH2))
+    assert qrc.clear(chapter_urls=[CH1]) == {"shared"}

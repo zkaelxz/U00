@@ -64,19 +64,82 @@ def get(key: str | None) -> dict | None:
         return None
 
 
-def put(key: str | None, result: dict, max_age: int = MAX_AGE_SECONDS) -> None:
+def chapter_label(url: str) -> str:
+    """What a chapter link is called inside the cache: host and path only, so the same chapter opened
+    with another query string or a trailing slash is still the one cleared."""
+    split = urlsplit(str(url or "").strip())
+    path = split.path.rstrip("/")
+    host = (split.hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]   # the phone's done list drops it too, so both name one chapter the same way
+    return hashlib.sha256(f"{host}{path}".encode()).hexdigest()[:16]
+
+
+def series_label(url: str) -> str:
+    return hashlib.sha256(("series:" + title_key(url)).encode()).hexdigest()[:16]
+
+
+def labels_for(url: str) -> list:
+    """Hashes, not links, so the cache folder never holds a reading history."""
+    return [chapter_label(url), series_label(url)] if url else []
+
+
+def put(key: str | None, result: dict, max_age: int = MAX_AGE_SECONDS, labels=()) -> None:
     if not key:
         return
     path = _path(key)
     tmp = path + ".part"
     try:
         with _lock:
+            # The same bytes can be the page of two chapters (a shared credit page): both stay clearable.
+            merged = list(dict.fromkeys([*_labels_of(path), *labels]))[-MAX_LABELS:]
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"saved_at": time.time(), "max_age": max_age, "result": result}, f)
+                # Labels come first: clear() reads only the head of each entry to find its chapter.
+                json.dump({"labels": merged, "saved_at": time.time(), "max_age": max_age, "result": result}, f)
             atomic_write.replace_file(tmp, path)
             _sweep()
     except OSError:
         return   # a cache that cannot write only costs the next read its speed
+
+
+_LABELS_HEAD = re.compile(r'^\{"labels": \[((?:"[0-9a-f]{16}"(?:, )?)*)\]')
+MAX_LABELS = 40
+_HEAD_BYTES = 40 * 20 + 16   # room for MAX_LABELS labels ahead of the result
+
+
+def _labels_of(path: str) -> list:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            found = _LABELS_HEAD.match(f.read(_HEAD_BYTES))
+        return re.findall(r"[0-9a-f]{16}", found.group(1)) if found else []
+    except (OSError, ValueError):
+        return []
+
+
+def clear(chapter_urls=(), series_urls=()) -> set:
+    """Removes every cached page of the given chapters and of every chapter of the given series' titles; the
+    keys removed, so the in-memory copies can go too. An entry cached before labels existed has none and stays
+    until it expires: its chapter is not known."""
+    wanted = {chapter_label(u) for u in chapter_urls if u} | {series_label(u) for u in series_urls if u}
+    removed = set()
+    if not wanted:
+        return removed
+    with _lock:
+        folder = _dir()
+        for name in os.listdir(folder):
+            if not name.endswith(".json"):
+                continue
+            full = os.path.join(folder, name)
+            try:
+                with open(full, "r", encoding="utf-8") as f:
+                    head = f.read(_HEAD_BYTES)
+                found = _LABELS_HEAD.match(head)
+                if found and wanted & set(re.findall(r"[0-9a-f]{16}", found.group(1))):
+                    os.remove(full)
+                    removed.add(name[:-len(".json")])
+            except (OSError, ValueError):
+                continue
+    return removed
 
 
 def _expired(path: str, now: float) -> bool:
