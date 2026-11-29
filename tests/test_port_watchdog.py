@@ -1,5 +1,7 @@
 """The port watchdog's restart decisions (installer/port_watchdog.py)."""
 
+import pytest
+
 from installer import port_watchdog as pw
 
 CFG = pw.Config(failures_needed=3, max_restarts_per_hour=2, max_defer_seconds=3600)
@@ -199,3 +201,56 @@ def test_job_is_running_does_not_open_a_database_under_a_linked_folder(tmp_path)
     plain.mkdir()
     (plain / "library").symlink_to(real / "library", target_is_directory=True)
     assert not pw.job_is_running(str(plain), now=160)
+
+
+class _FakeServices:
+    """sc.exe stand-in: `stop` of the app is refused (1051) while Caddy, which depends on it, runs."""
+
+    def __init__(self, caddy_running):
+        self.state = {pw.SERVICE: "RUNNING", pw.CADDY_SERVICE: "RUNNING" if caddy_running else "STOPPED"}
+        self.calls = []
+
+    def __call__(self, *args):
+        verb, name = args
+        self.calls.append((verb, name))
+        if verb == "query":
+            return f"STATE : 4  {self.state[name]}"
+        if verb == "stop" and not (name == pw.SERVICE and self.state[pw.CADDY_SERVICE] == "RUNNING"):
+            self.state[name] = "STOPPED"
+        if verb == "start":
+            self.state[name] = "RUNNING"
+        return ""
+
+
+def test_restart_stops_caddy_before_the_app_and_starts_it_again(monkeypatch):
+    fake = _FakeServices(caddy_running=True)
+    monkeypatch.setattr(pw, "_sc", fake)
+    monkeypatch.setattr(pw.time, "sleep", lambda s: None)
+    assert pw.restart_service() == "RUNNING (remote access: RUNNING)"
+    acts = [c for c in fake.calls if c[0] != "query"]
+    assert acts == [("stop", pw.CADDY_SERVICE), ("stop", pw.SERVICE),
+                    ("start", pw.SERVICE), ("start", pw.CADDY_SERVICE)]
+
+
+def test_restart_leaves_a_stopped_caddy_alone(monkeypatch):
+    fake = _FakeServices(caddy_running=False)
+    monkeypatch.setattr(pw, "_sc", fake)
+    monkeypatch.setattr(pw.time, "sleep", lambda s: None)
+    pw.restart_service()
+    assert [c for c in fake.calls if c[0] != "query"] == [("stop", pw.SERVICE), ("start", pw.SERVICE)]
+
+
+def test_restart_starts_caddy_again_even_when_the_app_stop_fails(monkeypatch):
+    fake = _FakeServices(caddy_running=True)
+    real = fake.__call__
+
+    def failing(*args):
+        if args == ("stop", pw.SERVICE):
+            raise OSError("sc timed out")
+        return real(*args)
+
+    monkeypatch.setattr(pw, "_sc", failing)
+    monkeypatch.setattr(pw.time, "sleep", lambda s: None)
+    with pytest.raises(OSError):
+        pw.restart_service()
+    assert ("start", pw.CADDY_SERVICE) in fake.calls
