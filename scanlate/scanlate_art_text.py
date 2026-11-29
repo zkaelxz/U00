@@ -611,6 +611,10 @@ _FRAME_MAX_AREA = 2.0
 _FRAME_LINE_SHARE = 0.6     # of a frame side's length that is dark
 _FRAME_PAPER_MIN_GRAY = 200
 _FRAME_INSET_PX = 3
+# Drawn art inside the frame (a panel border round a caption on line art) has strokes this dark;
+# print seen through a box's pale paper does not.
+_FRAME_ART_GRAY = 120
+_FRAME_ART_MAX_SHARE = 0.005
 # How far the frame's inside is taken toward its own tint: the print behind a see-through box
 # stays faintly, and the patches where the lettering was are no longer seen.
 _PANEL_EVENNESS = 0.75
@@ -635,9 +639,9 @@ def _light_frame_round(page, box: dict):
                 return pos
         return None
 
-    top = first_line(range(y0, max(-1, y0 - _FRAME_REACH_PX), -1), lambda y: dark[y, x0:x1])
+    top = first_line(range(y0 - 1, max(-1, y0 - _FRAME_REACH_PX), -1), lambda y: dark[y, x0:x1])
     bottom = first_line(range(y1, min(h, y1 + _FRAME_REACH_PX)), lambda y: dark[y, x0:x1])
-    left = first_line(range(x0, max(-1, x0 - _FRAME_REACH_PX), -1), lambda x: dark[y0:y1, x])
+    left = first_line(range(x0 - 1, max(-1, x0 - _FRAME_REACH_PX), -1), lambda x: dark[y0:y1, x])
     right = first_line(range(x1, min(w, x1 + _FRAME_REACH_PX)), lambda x: dark[y0:y1, x])
     if None in (top, bottom, left, right):
         return None
@@ -649,6 +653,10 @@ def _light_frame_round(page, box: dict):
     paper = page[inner[1]:inner[3], inner[0]:inner[2]].reshape(-1, 3)
     shade = gray[inner[1]:inner[3], inner[0]:inner[2]].reshape(-1)
     if float(np.median(shade)) < _FRAME_PAPER_MIN_GRAY:
+        return None
+    lettering = caption_mask(page, box)[inner[1]:inner[3], inner[0]:inner[2]].reshape(-1) > 0
+    clear = shade[~lettering]
+    if clear.size and float((clear < _FRAME_ART_GRAY).mean()) > _FRAME_ART_MAX_SHARE:
         return None
     tint = np.median(paper[shade >= np.percentile(shade, 40)], axis=0)
     return inner, tint

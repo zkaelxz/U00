@@ -1088,3 +1088,12 @@ def test_a_caption_without_a_frame_round_it_gets_no_panel():
     page[120:300, 50:550] = (250, 250, 250)
     cv2.putText(page, "ABCDEFG", (110, 230), cv2.FONT_HERSHEY_SIMPLEX, 2.4, (20, 20, 20), 7)
     assert art._light_frame_round(page, {"x": 100, "y": 150, "w": 400, "h": 110}) is None
+
+
+def test_a_panel_border_round_a_caption_on_line_art_is_not_a_see_through_box():
+    page = np.full((600, 600, 3), 255, np.uint8)
+    cv2.rectangle(page, (50, 50), (350, 300), (0, 0, 0), 3)
+    cv2.circle(page, (300, 260), 25, (0, 0, 0), 2)
+    cv2.line(page, (60, 280), (200, 270), (0, 0, 0), 2)
+    cv2.putText(page, "TEXT HERE", (80, 170), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 0), 3)
+    assert art._light_frame_round(page, {"x": 70, "y": 90, "w": 250, "h": 150}) is None
