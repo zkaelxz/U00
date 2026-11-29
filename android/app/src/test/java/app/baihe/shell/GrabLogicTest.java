@@ -844,6 +844,9 @@ public class GrabLogicTest {
                 QuickRead.pageAccount(67, 1, 62, 0, 2, 0));
         assertEquals("", QuickRead.pageAccount(66, 0, 66, 0, 0, 0));
         assertEquals("", QuickRead.pageAccount(0, 0, 0, 0, 0, 0));
+        assertEquals("Pages: 5 real (5 pictures); opened 3; failed on the PC 2", QuickRead.pageAccount(5, 0, 3, 0, 0, 2));
+        assertEquals("Pages: 5 real (5 pictures); opened 6; 1 more than expected", QuickRead.pageAccount(5, 0, 6, 0, 0, 0));
+        assertEquals("Pages: 5 real (5 pictures); opened 3 plus 2 joined into a neighbouring picture", QuickRead.pageAccount(5, 0, 3, 2, 0, 0));
     }
 
     @Test

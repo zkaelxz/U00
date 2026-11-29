@@ -1835,6 +1835,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             java.util.SortedMap<Integer, String> failedPages = new java.util.TreeMap<>();
             // For the closing line's page account: pictures the PC left out, and slices it joined into a chunk.
             int[] leftOutByPc = new int[1];
+            // The PC's own answer for a batch was lost, so the page count cannot be balanced honestly.
+            boolean[] accountUnsure = new boolean[1];
             int[] joinedSlices = new int[1];
             boolean[] errorIsFailedPage = {false};
             java.util.Map<String, Integer> pageNumber = new java.util.HashMap<>();
@@ -1971,6 +1973,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                 todo = BaiheClient.notDelivered(batches.get(index), got);
                                 if (todo.isEmpty()) {
                                     done = new JSONObject();
+                                    accountUnsure[0] = true;
                                     break;
                                 }
                                 try {
@@ -2055,8 +2058,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             if (!link.isEmpty()) timing = timing.isEmpty() ? " (" + link + ")" : timing.substring(0, timing.length() - 1) + "; " + link + ")";
             String lost = cancelRequested ? "" : QuickRead.incomplete(thisPart, pages.size() + unreadable,
                     bridge.missingPages(), unreadable, bridge.missingReasons());
-            String account = cancelRequested ? "" : QuickRead.pageAccount(pages.size() + unreadable, leftOutByPc[0], thisPart,
-                    joinedSlices[0], bridge.missingPages().size(), failedPages.size());
+            // A stopped, refused or partly sent run leaves unstarted pages that would read as unaccounted for.
+            boolean balanced = !cancelRequested && !truncated && !accountUnsure[0] && !refused[0]
+                    && firstError[0].isEmpty() && !QuickReadSession.isAbandoned();
+            String account = !balanced ? "" : QuickRead.pageAccount(pages.size() + unreadable, leftOutByPc[0], thisPart,
+                    joinedSlices[0], bridge.missingPages().size() + unreadable, failedPages.size());
             String message = cancelRequested && thisPart == 0 ? "Cancelled."
                     : (cancelRequested ? "Cancelled. " : lost.isEmpty() ? "" : lost + " ")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
