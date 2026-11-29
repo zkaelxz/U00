@@ -692,3 +692,19 @@ def test_a_copy_started_by_hand_beside_a_service_install_is_told_to_use_the_serv
     monkeypatch.setattr(svc.app_update_service, "updater_present", lambda: False)
     r = queue(client, accept_risk=True)
     assert r.status_code == 422 and "started by hand" in r.text
+
+
+def test_a_member_does_not_see_the_install_notice_but_an_admin_does(env, sent):
+    from services import notification_service as ns
+    svc.announce_going_down(["librosa"], now=1000.0)
+    ns.flush()
+    assert ns.list_recent({"user_id": 8, "is_admin": False}) == []
+    assert len(ns.list_recent({"user_id": 1, "is_admin": True})) == 1
+
+
+def test_a_check_line_that_cannot_be_stored_does_not_stop_the_back_up_notice(env, monkeypatch, sent):
+    svc.announce_going_down(["librosa"], now=1000.0)
+    pending_install._write_json("result", {"status": "ok", "packages": ["librosa"],
+                                           "finished": 1100, "message": "Installed librosa"})
+    monkeypatch.setattr(svc, "_record_check", lambda *a: (_ for _ in ()).throw(ValueError("x")))
+    assert _back_up(now=1150.0) is True and sent[-1].startswith("Baihe is back up")

@@ -368,7 +368,10 @@ def announce_back_up(now=None) -> bool:
         if ok and isinstance(seconds, (int, float)) and seconds >= 30:
             db.set_app_setting(LAST_DOWNTIME_KEY, int(seconds))
         db.set_app_setting(NOTICE_OWED_KEY, None)
-        _record_check(owed, text, ok, now)
+        try:
+            _record_check(owed, text, ok, now)
+        except Exception as exc:
+            log.warning("install check line not stored: %s", type(exc).__name__)
         notification_service.notify_install_restart(text, ok=ok)
         return True
     except Exception as exc:
