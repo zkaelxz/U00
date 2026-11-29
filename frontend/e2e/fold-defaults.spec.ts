@@ -51,7 +51,7 @@ test('Diagnostics: only the long blocks (Packages, Models) fold, and they start 
     for (const k of Object.keys(window.localStorage)) if (k.startsWith('baihe.section.diagnostics.')) window.localStorage.removeItem(k)
   })
   await page.goto('/#/diagnostics')
-  for (const name of ['Setup', 'Packages and installs', 'Model status', 'Resources and ports'] as const) {
+  for (const name of ['Setup', 'Packages and installs', 'Cloud models', 'Resources and ports'] as const) {
     await diagTab(page, name).click()
     await expect(diagTab(page, name)).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('.diag-panel:not([hidden]) .section').first()).toBeVisible()

@@ -15,7 +15,7 @@ test('tabs are 44px targets, the row scrolls inside itself, and every tab fits t
   const unmocked = await guardWrites(page)
   await mockDiagnostics(page)
   await page.goto('/#/diagnostics')
-  const names: DiagnosticsTabName[] = ['Setup', 'Packages and installs', 'Speaker detection', 'Model status', 'Models on disk', 'Loaded now',
+  const names: DiagnosticsTabName[] = ['Setup', 'Packages and installs', 'Speaker detection', 'Cloud models', 'On disk', 'In memory',
     'Test models', 'Resources and ports', 'Log', 'Reset library']
   for (const name of names) {
     const tab = diagTab(page, name)

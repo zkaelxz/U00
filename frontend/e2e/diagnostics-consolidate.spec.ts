@@ -17,7 +17,7 @@ test('Setup and Model status show in full on their panes; GPU PyTorch has a one-
   // Only the long blocks fold (voice engines, Packages, Models and the lists inside them); no other card does.
   const folds = await page.locator('.diag-panel > .diag-card > details.section > summary .section-title').allTextContents()
   for (const t of folds) expect(t).toMatch(/^(Packages|Models|Voice cloning|Installed packages|Output)/)
-  await openDiagTab(page, 'Model status')
+  await openDiagTab(page, 'Cloud models')
   await expect(fold(page, /^Model status/)).toBeVisible()
   await openDiagTab(page, 'Packages and installs')
   await expect(page.getByTestId('gpu-torch')).toBeVisible()
@@ -53,7 +53,7 @@ test('Models on disk holds one model list with sizes and Delete; speaker detecti
   await expect(speaker.getByRole('group', { name: 'Speaker detection' })).toContainText('Pyannote: installed')
   await expect(page.locator('summary', { hasText: /^Model cache/ })).toHaveCount(0)
 
-  await openDiagTab(page, 'Models on disk')
+  await openDiagTab(page, 'On disk')
   const models = fold(page, /^Models$/)
   await expect(models).toBeVisible()
   // Each engine row carries its own downloads; an installed engine with none says so.
@@ -94,7 +94,7 @@ test('each model download names its model and its own state; pyannote gets its o
   }))
   await page.route('**/api/jobs/**', (r) => r.fulfill({ status: 404, json: { detail: 'No such job.' } }))
   await page.goto('/#/diagnostics')
-  await openDiagTab(page, 'Models on disk')
+  await openDiagTab(page, 'On disk')
   const models = fold(page, /^Models$/)
   const list = models.getByRole('list', { name: 'Whisper (faster-whisper) models' })
   await expect(list.locator('> li')).toHaveCount(4)
