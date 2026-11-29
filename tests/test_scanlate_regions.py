@@ -1057,3 +1057,19 @@ def test_text_is_white_on_a_flat_dark_balloon_and_black_on_a_toned_one(cv2):
     toned[30:370, 20:380] = 112
     toned[100:130, 60:300] = 10
     assert _text_fill(Image.fromarray(toned).convert("RGB"), box) == (0, 0, 0)
+
+
+def test_a_balloon_of_three_lines_of_big_letters_stays_one_region(cv2):
+    # Letters a sixth of the box's side were over the glyph size, so only their stray strokes
+    # counted and one balloon was cut into five pieces, each translated apart.
+    page = np.full((400, 600), 255, np.uint8)
+    cv2.ellipse(page, (300, 200), (290, 190), 0, 0, 360, 0, 3)
+    for row in range(3):
+        for col in range(7):
+            x, y = 110 + col * 56, 110 + row * 66
+            cv2.rectangle(page, (x, y), (x + 48, y + 52), 30, 4)
+            cv2.line(page, (x, y + 26), (x + 48, y + 26), 30, 4)
+    for comma in ((512, 152), (512, 284), (94, 216)):   # small marks far apart
+        cv2.circle(page, comma, 7, 30, -1)
+    box = {"x": 0, "y": 0, "w": 600, "h": 400}
+    assert scanlate_regions.split_separate_lettering(page, box) == [box]

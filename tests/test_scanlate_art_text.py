@@ -117,6 +117,18 @@ class TestFindArtCaptions:
         found = art.find_art_captions("p.png", "zh", [], image=_COLOUR_PAGE.copy())
         assert [c["source_text"] for c in found] == ["魔王来了"]
 
+    def test_one_big_title_glyph_is_a_caption(self, monkeypatch):
+        # A single 呪 filling a cover's corner was dropped as a speck and kept untranslated.
+        self._fake(monkeypatch, [("呪", 0.9, (300, 20, 200, 200)), ("代", 0.9, (10, 100, 45, 45))])
+        found = art.find_art_captions("p.png", "ja", [], image=np.full((700, 800, 3), (200, 80, 40), np.uint8))
+        assert [c["source_text"] for c in found] == ["呪"]
+
+    def test_one_big_glyph_read_unsurely_is_not_a_caption(self, monkeypatch):
+        # A big shape of the art misread as one simple kanji would have its box erased.
+        self._fake(monkeypatch, [("口", 0.65, (300, 20, 200, 200))])
+        found = art.find_art_captions("p.png", "ja", [], image=np.full((700, 800, 3), (200, 80, 40), np.uint8))
+        assert found == []
+
     def test_a_small_site_stamp_is_found_so_it_can_be_skipped_and_painted_out(self, monkeypatch):
         self._fake(monkeypatch, [
             ("구글검색 뉴토끼", 0.9, (620, 520, 160, 18)),
@@ -993,3 +1005,95 @@ def test_pale_art_just_outside_the_caption_box_is_not_masked():
     cv2.circle(disc, (412, 160), 20, 1, -1)
     mask = art._dark_art_letter_mask(page, {"x": 140, "y": 120, "w": 230, "h": 100})
     assert not (mask[disc > 0] > 0).any()
+
+
+def test_a_big_thick_red_title_glyph_on_dark_art_is_masked():
+    # Strokes wider than body lettering passed the thin-stroke search, and 戦 stayed on the cover.
+    page = _curtain()
+    cv2.putText(page, "H", (180, 330), cv2.FONT_HERSHEY_SIMPLEX, 9, (30, 20, 245), 34)
+    glyph = (page[..., 2] == 245) & (page[..., 1] == 20)
+    mask = art._dark_art_letter_mask(page, {"x": 170, "y": 60, "w": 240, "h": 280})
+    assert (mask[glyph] > 0).mean() > 0.9
+
+
+def test_pale_lettering_running_to_the_page_edge_is_still_masked():
+    # A title logo at the foot of a cover touches the page's edge; that is not art running on.
+    page = _curtain()
+    cv2.rectangle(page, (150, 300), (190, 399), (250, 250, 250), -1)
+    bar = np.zeros(page.shape[:2], bool)
+    bar[310:400, 155:186] = True
+    mask = art._dark_art_letter_mask(page, {"x": 100, "y": 290, "w": 200, "h": 110})
+    assert (mask[bar] > 0).mean() > 0.9
+
+
+def test_a_box_half_over_a_dark_coat_is_not_a_plain_dark_ground():
+    # A logo box whose lower half was a black coat read as a plain ground from its own median,
+    # and the whole logo got the tone fill's blur.
+    page = _curtain()
+    page[200:, :] = (12, 10, 14)
+    box = {"x": 100, "y": 120, "w": 400, "h": 200}
+    assert not art._plain_dark_surround(page, box)
+    assert art._plain_dark_surround(np.full((400, 600, 3), 12, np.uint8), box)
+
+
+def test_a_black_notice_with_lines_of_lettering_is_still_a_plain_ground():
+    page = np.zeros((400, 600, 3), np.uint8)
+    for row in range(5):
+        cv2.putText(page, "NOTICE TEXT", (60, 70 + row * 70), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (255, 255, 255), 4)
+    assert art._plain_dark_surround(page, {"x": 0, "y": 0, "w": 600, "h": 400})
+    assert art._plain_dark_surround(page, {"x": 50, "y": 110, "w": 400, "h": 40})
+
+
+def test_a_wide_bright_sash_running_out_of_the_box_is_not_masked_as_a_big_glyph():
+    page = _curtain()
+    cv2.putText(page, "HI", (170, 220), cv2.FONT_HERSHEY_SIMPLEX, 3, (255, 255, 255), 6)
+    page[240:280, 300:600] = (40, 40, 250)
+    sash = np.zeros(page.shape[:2], bool)
+    sash[244:276, 300:390] = True
+    mask = art._dark_art_letter_mask(page, {"x": 150, "y": 100, "w": 240, "h": 200})
+    assert not (mask[sash] > 0).any()
+
+
+def _print_behind_a_framed_box():
+    """Pale-blue paper with grey print, and a see-through white box drawn over it, lettered."""
+    rng = np.random.default_rng(3)
+    page = np.full((400, 600, 3), (210, 200, 170), np.uint8)
+    for y in range(10, 400, 18):
+        for x in range(0, 600, 9):
+            if rng.random() < 0.6:
+                cv2.rectangle(page, (x, y), (x + 5, y + 8), (150, 140, 120), -1)
+    inside = page[130:290, 60:540].astype(np.float32)
+    page[130:290, 60:540] = (inside * 0.35 + 255 * 0.65).astype(np.uint8)
+    cv2.rectangle(page, (58, 128), (541, 291), (40, 40, 40), 2)
+    cv2.putText(page, "ABCDEFG", (110, 230), cv2.FONT_HERSHEY_SIMPLEX, 2.4, (20, 20, 20), 7)
+    return page
+
+
+def test_a_see_through_box_over_print_is_made_even_not_left_in_patches(monkeypatch):
+    # The model could not repaint the print under a box of lettering and left flat grey
+    # patches; the box's paper is now taken toward its own tint inside the frame.
+    page = _print_behind_a_framed_box()
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", lambda roi, mask, **k: np.full_like(roi, 160))
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "ml")
+    box = {"x": 100, "y": 150, "w": 400, "h": 110}
+    assert art._light_frame_round(page, box) is not None
+    art.paint_out_captions(page, [box])
+    inner = cv2.cvtColor(page[140:280, 70:530], cv2.COLOR_BGR2GRAY)
+    assert float(inner.std()) < 12 and float(inner.min()) > 200
+    assert np.array_equal(page[:100], _print_behind_a_framed_box()[:100])
+
+
+def test_a_caption_without_a_frame_round_it_gets_no_panel():
+    page = _print_behind_a_framed_box()
+    page[120:300, 50:550] = (250, 250, 250)
+    cv2.putText(page, "ABCDEFG", (110, 230), cv2.FONT_HERSHEY_SIMPLEX, 2.4, (20, 20, 20), 7)
+    assert art._light_frame_round(page, {"x": 100, "y": 150, "w": 400, "h": 110}) is None
+
+
+def test_a_panel_border_round_a_caption_on_line_art_is_not_a_see_through_box():
+    page = np.full((600, 600, 3), 255, np.uint8)
+    cv2.rectangle(page, (50, 50), (350, 300), (0, 0, 0), 3)
+    cv2.circle(page, (300, 260), 25, (0, 0, 0), 2)
+    cv2.line(page, (60, 280), (200, 270), (0, 0, 0), 2)
+    cv2.putText(page, "TEXT HERE", (80, 170), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 0), 3)
+    assert art._light_frame_round(page, {"x": 70, "y": 90, "w": 250, "h": 150}) is None
