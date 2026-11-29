@@ -317,7 +317,7 @@ test('the automatic delay is the chunk plus the measured processing, and the sli
   const { m, live } = await startRunning(page)
   // Before a chunk is measured: the 10 s chunk plus the stated 8 s guess.
   await expect(live.getByTestId('live-delay-mode')).toHaveText('Video delay: auto (about 18 s)')
-  await expect(live.getByLabel('Video delay', { exact: true })).toHaveValue('18')
+  await expect(live.getByLabel('Video delay', { exact: true })).toHaveCount(0)
   m.state.figures = { segment_seconds: 20, processing_seconds: 12.4, lag_seconds: 32.4, chunks_measured: 2, translations_skipped: 0 }
   m.state.cues = [cue(0), cue(1), cue(2)]
   await expect(live.getByTestId('live-delay-mode')).toHaveText('Video delay: auto (about 32 s)')
@@ -328,7 +328,8 @@ test('the automatic delay is the chunk plus the measured processing, and the sli
   m.state.cues = [cue(0), cue(1), cue(2), cue(3)]
   await expect(live.getByTestId('live-lag')).toHaveText('Captions about 34 s behind the stream.')
   await expect(live.getByTestId('live-delay-mode')).toHaveText('Video delay: auto (about 32 s)')
-  // Moving the slider is the manual override it always was.
+  // Switching Automatic off brings the slider back for a manual delay.
+  await live.getByRole('switch', { name: 'Automatic video delay' }).click()
   await live.getByLabel('Video delay', { exact: true }).fill('45')
   await expect(live.getByTestId('live-delay-mode')).toHaveText('Video delay: 45 s, set by hand')
   await expect(live.getByRole('switch', { name: 'Automatic video delay' })).toHaveAttribute('aria-checked', 'false')
