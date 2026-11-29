@@ -597,6 +597,7 @@ def test_the_queued_install_runs_in_an_admin_only_copy_while_the_app_is_stopped(
     assert "PYTHONPATH" not in env_ and not any(k.startswith("PIP_INDEX") for k in env_)
     state = Path(env_["BAIHE_DATA_DIR"])
     assert sw.work_dir(layout.root) in state.parents and layout.data not in state.parents
+    assert env_["TEMP"] == env_["TMP"] == str(state / "tmp") and (state / "tmp").is_dir()
     assert svc.stops == 1 and svc.starts == 1 and svc.running
     result = _restart_result(layout)
     assert result["outcome"] == "ok" and result["packages"] == 2 and result["queued_created"] == 1000

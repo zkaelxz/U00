@@ -172,3 +172,18 @@ def test_a_dry_run_reports_nothing(tmp_path, monkeypatch):
     args = _restart_then_recover(tmp_path, monkeypatch, sent, dry_run=True)
     pw.run_once(args, now=1180)
     assert sent == []
+
+
+def test_job_is_running_does_not_open_a_database_reached_through_a_link(tmp_path):
+    import sqlite3
+    real = tmp_path / "real"
+    real.mkdir()
+    conn = sqlite3.connect(real / "library.db")
+    conn.execute("CREATE TABLE job_records (job_id TEXT, status TEXT, updated_at REAL)")
+    conn.execute("INSERT INTO job_records VALUES ('a', 'running', 100)")
+    conn.commit()
+    conn.close()
+    data = tmp_path / "data"
+    (data / "library").mkdir(parents=True)
+    (data / "library" / "library.db").symlink_to(real / "library.db")
+    assert not pw.job_is_running(str(data), now=160)

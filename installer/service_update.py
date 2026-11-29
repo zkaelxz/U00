@@ -438,8 +438,10 @@ def _install_env(layout, state_root) -> dict:
     or the service account reaches pip. Wheels only, so no package runs a
     build script as LocalSystem."""
     windir = os.environ.get("SystemRoot", r"C:\Windows")
-    return {"SystemRoot": windir, "PATH": windir + r"\System32", "TEMP": windir + r"\Temp",
-            "TMP": windir + r"\Temp", "BAIHE_DATA_DIR": str(state_root),
+    # C:\Windows\Temp lets ordinary users create files in it; the work folder doesn't.
+    temp = str(state_root / "tmp")
+    return {"SystemRoot": windir, "PATH": windir + r"\System32", "TEMP": temp,
+            "TMP": temp, "BAIHE_DATA_DIR": str(state_root),
             # No machine-wide or user pip.ini (find-links, target=, log=) may steer a
             # LocalSystem pip; --isolated would also drop PIP_ONLY_BINARY.
             "PIP_CONFIG_FILE": os.devnull, "PYTHONNOUSERSITE": "1", "PIP_ONLY_BINARY": ":all:", "PIP_NO_INPUT": "1",
@@ -448,6 +450,7 @@ def _install_env(layout, state_root) -> dict:
 
 def _run_install_step(layout, run, argv, seconds, runner, state_root) -> int:
     try:
+        (state_root / "tmp").mkdir(exist_ok=True)
         done = runner([str(layout.python_exe), "-s", *argv], cwd=str(layout.app),
                       env=_install_env(layout, state_root), capture_output=True, text=True,
                       errors="replace", timeout=seconds)

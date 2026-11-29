@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import subprocess
 import sys
 import time
@@ -121,8 +122,22 @@ def tell_app_of_restart(port: int, restarted_at: float) -> bool:
         return False
 
 
+def _is_link(path: str) -> bool:
+    """A junction or symbolic link. This file runs alone from the admin copy,
+    so it can't import the installer's own check."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return bool(getattr(st, "st_file_attributes", 0) & 0x400) or stat.S_ISLNK(st.st_mode)
+
+
 def job_is_running(data_dir: str, now: float) -> bool:
     path = os.path.join(data_dir, "library", "library.db")
+    # The data folder is writable by the user, and this opens the file as SYSTEM:
+    # a link could point it at another machine's share.
+    if any(_is_link(p) for p in (data_dir, os.path.dirname(path), path)):
+        return False
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
         try:
