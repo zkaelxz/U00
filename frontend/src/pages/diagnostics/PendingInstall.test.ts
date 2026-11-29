@@ -165,6 +165,14 @@ it('does not call a failed install a success after the helper restarted Baihe', 
   expect(text).toContain('2 earlier packages were put back')
 })
 
+it('says a queue not written by Baihe itself was not run', () => {
+  const banner = PendingInstallBanner({
+    status: status({ last_restart: { outcome: 'refused', downtime_seconds: 0, restored: 0, at: 1, install_status: null, packages: 0, restore_failed: 0 } }),
+    onCancel: () => undefined, onDismiss: () => undefined, onRestarted: () => undefined,
+  })
+  expect(JSON.stringify(banner)).toContain('not written by Baihe itself')
+})
+
 const status = (o: Partial<PendingInstallStatus> = {}): PendingInstallStatus => ({
   packages: [], created: null, before: {}, problem: null, result: null, applying: false, last_restart: null,
   restart: { available: true, reason: null, running_jobs: [], other_jobs: false, service: false, automatic: false }, ...o,

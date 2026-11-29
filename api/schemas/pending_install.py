@@ -90,7 +90,7 @@ class PendingInstallRestartStarted(BaseModel):
 
 
 class PendingInstallLastRestart(BaseModel):
-    outcome: str = Field(description="ok, install_failed, not_healthy, start_failed or stop_failed.")
+    outcome: str = Field(description="ok, install_failed, not_healthy, start_failed, stop_failed or refused.")
     downtime_seconds: Optional[int] = None
     at: Optional[int] = None
     packages: Optional[int] = None

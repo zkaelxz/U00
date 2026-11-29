@@ -12226,7 +12226,7 @@ export interface components {
             install_status: string | null;
             /**
              * Outcome
-             * @description ok, install_failed, not_healthy, start_failed or stop_failed.
+             * @description ok, install_failed, not_healthy, start_failed, stop_failed or refused.
              */
             outcome: string;
             /** Packages */
