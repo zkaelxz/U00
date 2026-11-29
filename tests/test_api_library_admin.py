@@ -502,6 +502,18 @@ class TestRestore:
                             "folders_left_behind": []}
         assert [d["id"] for d in db.list_dramas()] == [a]
 
+    def test_restoring_a_database_only_backup_brings_back_chapters_json(self, client):
+        did = _new("Kept")
+        path = os.path.join(db.drama_dir(did), "chapters.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"version": 1, "chapters": [], "hidden": []}')
+        data = _db_only_zip()
+        os.remove(path)
+        background_jobs.clear_all_jobs()
+        r = _clean(_restore(client, data))
+        assert r.status_code == 200, r.text
+        assert os.path.isfile(os.path.join(db.drama_dir(did), "chapters.json"))
+
     def test_the_response_says_how_many_accounts_came_and_which_folders_stayed(self, client):
         from services import auth_service
         auth_service.add_user("a@example.com")
@@ -811,3 +823,18 @@ class TestBulkTranslateDoesNotAdopt:
         assert result["translated"] == []
         assert cancels == []
         assert background_jobs.get_status(per_job)["status"] == "running"
+
+
+def test_a_database_only_backup_keeps_each_titles_chapters_json(isolated_db, tmp_path):
+    import zipfile
+    did = _new("Sample Comic")
+    manifest = os.path.join(db.drama_dir(did), "chapters.json")
+    with open(manifest, "w", encoding="utf-8") as f:
+        f.write('{"version": 1, "chapters": [], "hidden": []}')
+    with open(os.path.join(db.drama_dir(did), "page.png"), "wb") as f:
+        f.write(b"png")
+    path = str(tmp_path / "db_only.zip")
+    lbs.write_backup_zip(path, include_media=False)
+    with zipfile.ZipFile(path) as zf:
+        assert f"dramas/{did}/chapters.json" in [n.replace("\\", "/") for n in zf.namelist()]
+        assert not [n for n in zf.namelist() if n.endswith("page.png")]
