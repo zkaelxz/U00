@@ -614,6 +614,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             menu.item("Close reader for good", this::closeReaderForGood);
         }
         menu.item(here != null && GrabBookmarks.has(marks, here) ? "Remove bookmark" : "Bookmark this page", this::toggleBookmark);
+        menu.item("Save this chapter fresh", this::saveFresh);
         menu.item("Add to queue", this::askAddToQueue);
         menu.item("Pictures from my gallery", this::pickGallery);
         menu.section("This series");
@@ -1169,6 +1170,62 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void startGrab() {
         startGrab(false);
+    }
+
+    /** Forgets this chapter on the PC and here, then saves it, so the pages cannot come from a cache. */
+    private boolean clearingForFresh;
+    // Shown at the end of the grab: a status chip would be replaced by the grab's own first message.
+    private String freshNote = "";
+
+    private void saveFresh() {
+        if (grabbing || translateRestoring || clearingForFresh) {
+            say("Wait for the current grab to finish.");
+            return;
+        }
+        String server = prefs().getString(KEY_SERVER, "");
+        String token = prefs().getString(KEY_TOKEN, "");
+        String current = web.getUrl();
+        if (server.isEmpty() || token.isEmpty() || current == null || current.isEmpty() || current.startsWith("about:")) {
+            startGrab();
+            return;
+        }
+        clearingForFresh = true;
+        new Thread(() -> {
+            try {
+                // The PC goes first: a phone that forgot the chapter while the PC still answered from its cache would redo nothing.
+                java.util.List<String> none = new java.util.ArrayList<>();
+                new BaiheClient(server, token).clearQuickReadCache(java.util.Collections.singletonList(current), none);
+                GrabStore.forget(prefs(), GrabClear.keysToForget(java.util.Collections.singletonList(current), false,
+                        GrabStore.doneChapters(prefs()), GrabStore.history(prefs())));
+                runOnUiThread(() -> {
+                    clearingForFresh = false;
+                    // Another chapter on screen by now was not cleared, so it must not be saved as if it were.
+                    if (current.equals(web.getUrl())) startGrab();
+                    else say("The page changed while clearing, so nothing was saved. Tap Save this chapter fresh again.");
+                });
+            } catch (BaiheClient.BridgeException e) {
+                // A PC too old to know the clear still saves; the closing line then comes from a plain Save.
+                boolean saveAnyway = BaiheClient.clearMayBeUnknown(e.status);
+                if (saveAnyway) {
+                    try {
+                        GrabStore.forget(prefs(), GrabClear.keysToForget(java.util.Collections.singletonList(current), false,
+                                GrabStore.doneChapters(prefs()), GrabStore.history(prefs())));
+                    } catch (RuntimeException ignored) {
+                        // The phone's marks are a convenience; the save below still runs.
+                    }
+                }
+                runOnUiThread(() -> {
+                    clearingForFresh = false;
+                    if (saveAnyway && current.equals(web.getUrl())) {
+                        freshNote = " Could not clear the PC's saved pages (it may need a new Baihe release), so pages may have come from its cache.";
+                        android.widget.Toast.makeText(this, "The PC cannot clear saved pages; saving without clearing.", android.widget.Toast.LENGTH_LONG).show();
+                        startGrab();
+                    } else {
+                        say("The PC did not answer, so nothing was cleared and nothing was saved: " + e.getMessage());
+                    }
+                });
+            }
+        }).start();
     }
 
     private void startGrab(boolean readOnly) {
@@ -1865,6 +1922,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             String[] firstError = {""};
             // Every page the PC failed, by its number in this read, so the summary names each one.
             java.util.SortedMap<Integer, String> failedPages = new java.util.TreeMap<>();
+            // For the closing line's page account: pictures the PC left out, and slices it joined into a chunk.
+            int[] leftOutByPc = new int[1];
+            // The PC's own answer for a batch was lost, so the page count cannot be balanced honestly.
+            boolean[] accountUnsure = new boolean[1];
+            int[] joinedSlices = new int[1];
             boolean[] errorIsFailedPage = {false};
             java.util.Map<String, Integer> pageNumber = new java.util.HashMap<>();
             for (int i = 0; i < pages.size(); i++) pageNumber.put(pages.get(i).key, i + 1);
@@ -1909,6 +1971,13 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 }
             };
 
+            // The PC reads a batch's pictures in parallel and answers as each finishes; the reader gets them in sent order.
+            List<BatchOrder<Runnable>> orders = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                List<String> sentKeys = new ArrayList<>();
+                for (PageImage sent : batches.get(i)) sentKeys.add(sent.key);
+                orders.add(new BatchOrder<>(sentKeys));
+            }
             List<java.util.concurrent.Future<?>> running = new ArrayList<>();
             for (int i = 0; i < n; i++) {
                 final int index = i;
@@ -1940,6 +2009,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                     if (original == null) {
                                         // Nothing to show for this page: say so, never leave the hole silent.
                                         if (firstError[0].isEmpty()) firstError[0] = "A page came back without a picture.";
+                                        for (Runnable ready : orders.get(index).arrive(page.optString("key", ""), mergedKeys(page), null)) ready.run();
                                         return;
                                     }
                                     jpegs = java.util.Collections.singletonList(original);
@@ -1947,14 +2017,20 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                 byte[] originalArt = redrawn ? QuickRead.original(batches.get(index), page.optString("key", "")) : null;
                                 PageImage byAddress = redrawn && originalArt == null
                                         ? QuickRead.addressOnly(batches.get(index), page.optString("key", "")) : null;
-                                for (byte[] jpeg : jpegs) {
-                                    metaOf.put(jpeg, meta);
-                                    if (originalArt != null) originalOf.put(jpeg, originalArt);
-                                    if (byAddress != null) addressOf.put(jpeg, byAddress);
-                                    if (index == frontier[0]) show.accept(jpeg);
-                                    else held.get(index).add(jpeg);
-                                }
-                                if (index != frontier[0] && !QuickReadSession.isDetached()) say(readyLine.get());
+                                final List<byte[]> placing = jpegs;
+                                final byte[] placedArt = originalArt;
+                                final PageImage placedAddress = byAddress;
+                                Runnable place = () -> {
+                                    for (byte[] jpeg : placing) {
+                                        metaOf.put(jpeg, meta);
+                                        if (placedArt != null) originalOf.put(jpeg, placedArt);
+                                        if (placedAddress != null) addressOf.put(jpeg, placedAddress);
+                                        if (index == frontier[0]) show.accept(jpeg);
+                                        else held.get(index).add(jpeg);
+                                    }
+                                    if (index != frontier[0] && !QuickReadSession.isDetached()) say(readyLine.get());
+                                };
+                                for (Runnable ready : orders.get(index).arrive(page.optString("key", ""), mergedKeys(page), place)) ready.run();
                             }
                         };
                         // A batch that lost the PC for longer than the stream's own retries is asked again,
@@ -1962,6 +2038,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                         java.util.Set<String> got = new java.util.HashSet<>();
                         BaiheClient.PageListener counted = page -> {
                             got.add(page.optString("key", ""));
+                            // A joined chunk answers for its slices, so a resend must not ask for them again.
+                            got.addAll(mergedKeys(page));
+                            synchronized (lock) {
+                                joinedSlices[0] += mergedKeys(page).size();
+                            }
                             onPage.onPage(page);
                         };
                         List<PageImage> todo = batches.get(index);
@@ -1981,6 +2062,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                 todo = BaiheClient.notDelivered(batches.get(index), got);
                                 if (todo.isEmpty()) {
                                     done = new JSONObject();
+                                    accountUnsure[0] = true;
                                     break;
                                 }
                                 try {
@@ -2012,6 +2094,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                 errorIsFailedPage[0] = !failedPages.isEmpty();
                             }
                             JSONArray skipped = done.optJSONArray("skipped");
+                            if (skipped != null) leftOutByPc[0] += skipped.length();
                             if (firstError[0].isEmpty() && skipped != null && skipped.length() > 0) {
                                 firstError[0] = skipped.length() + " pictures were not pages ("
                                         + (skipped.optJSONObject(0) == null ? "" : skipped.optJSONObject(0).optString("reason", "")) + ")";
@@ -2025,6 +2108,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                         }
                     }
                     synchronized (lock) {
+                        for (Runnable ready : orders.get(index).flush()) ready.run();
                         finished[index] = true;
                         advance(frontier, finished, held, show);
                     }
@@ -2062,12 +2146,18 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             if (!loaded.isEmpty()) link = link.isEmpty() ? loaded : link + "; " + loaded;
             if (!link.isEmpty()) timing = timing.isEmpty() ? " (" + link + ")" : timing.substring(0, timing.length() - 1) + "; " + link + ")";
             String lost = cancelRequested ? "" : QuickRead.incomplete(thisPart, pages.size() + unreadable,
-                    bridge.missingPages(), unreadable);
+                    bridge.missingPages(), unreadable, bridge.missingReasons());
+            // A stopped, refused or partly sent run leaves unstarted pages that would read as unaccounted for.
+            boolean balanced = !cancelRequested && !truncated && !accountUnsure[0] && !refused[0]
+                    && firstError[0].isEmpty() && !QuickReadSession.isAbandoned();
+            String account = !balanced ? "" : QuickRead.pageAccount(pages.size() + unreadable, leftOutByPc[0], thisPart,
+                    joinedSlices[0], bridge.missingPages().size() + unreadable, failedPages.size());
             String message = cancelRequested && thisPart == 0 ? "Cancelled."
                     : (cancelRequested ? "Cancelled. " : lost.isEmpty() ? "" : lost + " ")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
                             QuickRead.withFailedPages(errorIsFailedPage[0] ? "" : firstError[0], failedPages))
-                    + (truncated ? ". Some pages were left out." : "") + notPhotographed + timing;
+                    + (account.isEmpty() ? "" : ". " + account) + arrivedOutOfOrder(orders) + (truncated ? ". Some pages were left out." : "") + notPhotographed + freshNote + timing;
+            freshNote = "";
             boolean awayFromReader = QuickReadSession.isDetached() || !BaiheApp.inFront();
             if (!carryOn) QuickReadSession.finish(message);
             if (!carryOn) QuickReadSession.onCancel(null);
@@ -2201,6 +2291,19 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             if (got != null) out.add(got);
         }
         return out;
+    }
+
+    private static List<String> mergedKeys(JSONObject page) {
+        List<String> keys = new ArrayList<>();
+        JSONArray merged = page.optJSONArray("merged_keys");
+        for (int i = 0; merged != null && i < merged.length(); i++) keys.add(merged.optString(i, ""));
+        return keys;
+    }
+
+    private static String arrivedOutOfOrder(List<BatchOrder<Runnable>> orders) {
+        int total = 0;
+        for (BatchOrder<Runnable> order : orders) total += order.outOfOrder();
+        return total == 0 ? "" : ". Pages came back from the PC out of order " + total + " times (shown in page order)";
     }
 
     /** With the read lock held: shows what earlier batches held back, moving on past each finished batch. */

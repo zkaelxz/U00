@@ -419,7 +419,7 @@ Raw and translated text side by side, for proofing and language learning.
   (admins and the PC owner see it, marked Private); someone who can't see the title a voice was saved from
   doesn't see that title's name or what the clip says, and gets no Details button for it; the **Save to voice
   bank** box on a speaker says the voice starts private), series, costs and reading history. It has six tabs:
-  Organize, Voices (every person with a voice print: how many samples went into it, how well each linked
+  Organize (under thin headings Lists, Comics and Maintenance), Voices (every person with a voice print: how many samples went into it, how well each linked
   speaker matches it, and, at the PC, **Retrain** (rebuild the print from the speakers linked to that person),
   **Clear print** (forget the print, keep the person) and **Remove** on a speaker (unlink it and rebuild
   without it); each asks for a second press. Individual samples are not stored, so a retrain rebuilds from the
@@ -767,7 +767,7 @@ is sent to Google while it is on. Grab does not load the common ad networks at a
 uses (a Pi-hole only helps on its own network with Private DNS off). Grab scrolls the page first so lazily
 drawn pages load, and leaves out reaction emotes, avatars and ads (by their markup, or small square pictures
 repeated at one size that are far smaller than the chapter's pages), and the server translates each page as it
-arrives. **Save chapters** saves this chapter and then follows the page's next-chapter link (same site only)
+arrives. The menu entry **Save this chapter fresh** forgets this chapter's saved pages on the PC and on the phone, then saves it, so nothing comes from a cache (if the PC does not answer, nothing is cleared or saved; a PC too old to know the clear saves it anyway and says it could not clear). **Save chapters** saves this chapter and then follows the page's next-chapter link (same site only)
 for the number you pick, up to 20; it stops at a chapter that sent nothing, and the button reads Stop while it
 runs. After Save or Save chapters, when the PC kept pages with lines that came back without English (no engine
 ready, the engine refused or failed, or lines it left empty), the closing line says how many pages, with the

@@ -113,6 +113,12 @@ final class QuickRead {
      * closing summary: a chapter that lost pages is a failure to read in full, never a quiet success.
      */
     static String incomplete(int shown, int found, java.util.SortedSet<Integer> missing, int unreadable) {
+        return incomplete(shown, found, missing, unreadable, java.util.Collections.emptyMap());
+    }
+
+    /** As above, naming why each missing picture could not be photographed. */
+    static String incomplete(int shown, int found, java.util.SortedSet<Integer> missing, int unreadable,
+                             java.util.Map<Integer, String> reasons) {
         if (missing.isEmpty() && unreadable <= 0) return "";
         StringBuilder out = new StringBuilder("INCOMPLETE: ").append(shown).append(" of ").append(found).append(" pages");
         if (!missing.isEmpty()) {
@@ -127,9 +133,30 @@ final class QuickRead {
                 }
                 if (named++ > 0) out.append(", ");
                 out.append(page);
+                String why = reasons.get(page);
+                if (why != null && !why.isEmpty()) out.append(" (").append(why).append(')');
             }
         } else if (unreadable > 0) out.append(", ").append(unreadable).append(unreadable == 1 ? " picture" : " pictures").append(" could not be read");
         return out.append(". Grab the chapter again to fill the gaps.").toString();
+    }
+
+    /**
+     * Where every picture went: the pictures found less those the PC left out are the real pages, which
+     * were opened (a joined picture answers for the slices it holds), never photographed, or failed.
+     * Anything else is named as unaccounted for. Empty when every picture simply opened.
+     */
+    static String pageAccount(int pictures, int leftOut, int opened, int joined, int neverPhotographed, int failed) {
+        int real = pictures - leftOut;
+        int unaccounted = real - opened - joined - neverPhotographed - failed;
+        if (pictures <= 0 || (leftOut == 0 && joined == 0 && neverPhotographed == 0 && failed == 0 && unaccounted == 0)) return "";
+        StringBuilder out = new StringBuilder("Pages: ").append(real).append(" real (").append(pictures).append(" pictures");
+        if (leftOut > 0) out.append(", ").append(leftOut).append(" left out by the PC");
+        out.append("); opened ").append(opened);
+        if (joined > 0) out.append(" plus ").append(joined).append(" joined into a neighbouring picture");
+        if (neverPhotographed > 0) out.append("; never photographed ").append(neverPhotographed);
+        if (failed > 0) out.append("; failed on the PC ").append(failed);
+        if (unaccounted != 0) out.append("; ").append(Math.abs(unaccounted)).append(unaccounted > 0 ? " unaccounted for" : " more than expected");
+        return out.toString();
     }
 
     private static final int FAILED_PAGES_NAMED = 10;

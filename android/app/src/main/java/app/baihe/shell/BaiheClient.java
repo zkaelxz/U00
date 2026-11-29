@@ -329,8 +329,29 @@ final class BaiheClient {
         }
     }
 
+    /**
+     * A PC older than the clear action answers it with a refusal that the key text would blame on the key; the
+     * key is only suspect when a normal Save is refused too.
+     */
+    static final String CLEAR_NOT_KNOWN = "The PC refused to clear saved pages. It may be too old to know this action (it needs "
+            + "a new Baihe release). Only if a normal Save is refused too, make a new key in Baihe "
+            + "(Settings > Extension and Grab devices) and paste it in Grab > Settings.";
+
+    static boolean clearMayBeUnknown(int status) {
+        return status == 401 || status == 403 || status == 404 || status == 405;
+    }
+
     /** Makes the PC forget the finished pages of these chapters (and of the whole series of each `series` link); how many it removed. */
     int clearQuickReadCache(java.util.List<String> chapters, java.util.List<String> series) throws BridgeException {
+        try {
+            return clearQuickReadCacheCall(chapters, series);
+        } catch (BridgeException e) {
+            if (clearMayBeUnknown(e.status)) throw new BridgeException(e.status, CLEAR_NOT_KNOWN);
+            throw e;
+        }
+    }
+
+    private int clearQuickReadCacheCall(java.util.List<String> chapters, java.util.List<String> series) throws BridgeException {
         try {
             JSONObject body = new JSONObject();
             body.put("chapters", new JSONArray(chapters));

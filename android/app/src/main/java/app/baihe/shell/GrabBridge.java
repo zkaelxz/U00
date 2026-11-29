@@ -105,6 +105,8 @@ final class GrabBridge {
     private String lastPageInfo = "";
     private final java.util.Map<String, Integer> skipReasons = new java.util.TreeMap<>();
     private final java.util.SortedSet<Integer> missingPages = new java.util.TreeSet<>();
+    private final java.util.SortedMap<Integer, String> missingReasons = new java.util.TreeMap<>();
+    private String lastWhy = "";
     private boolean truncated;
     private boolean begun;
     private String novelText;
@@ -121,6 +123,8 @@ final class GrabBridge {
         unreadable = 0;
         skipReasons.clear();
         missingPages.clear();
+        missingReasons.clear();
+        lastWhy = "";
         leftOutUnsized = 0;
         leftOutByShape = 0;
         shapeSizes = "";
@@ -313,6 +317,7 @@ final class GrabBridge {
         if (!accepts(given) || reason == null || !reason.matches("[a-z ]{1,24}")) return;
         if (skipReasons.size() >= 8 && !skipReasons.containsKey(reason)) return;
         skipReasons.merge(reason, 1, Integer::sum);
+        lastWhy = reason;
     }
 
     /** "off screen 5, photo failed 2": the reasons counted so far, or empty. */
@@ -330,13 +335,22 @@ final class GrabBridge {
         return new java.util.TreeSet<>(missingPages);
     }
 
+    /** Why each skipped page (by number) could not be photographed; empty text when the script gave none. */
+    synchronized java.util.SortedMap<Integer, String> missingReasons() {
+        return new java.util.TreeMap<>(missingReasons);
+    }
+
     @JavascriptInterface
     public synchronized void skipped(String given, String key) {
         if (!accepts(given)) return;
         unreadable++;
         if (key != null && key.matches("p[0-9]{1,5}") && missingPages.size() < MAX_MISSING_NAMED) {
-            missingPages.add(Integer.parseInt(key.substring(1)) + 1);
+            int number = Integer.parseInt(key.substring(1)) + 1;
+            missingPages.add(number);
+            // The script names the reason just before it skips the page.
+            missingReasons.put(number, lastWhy);
         }
+        lastWhy = "";
     }
 
     @JavascriptInterface

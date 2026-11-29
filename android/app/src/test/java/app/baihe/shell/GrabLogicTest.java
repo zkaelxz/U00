@@ -804,4 +804,86 @@ public class GrabLogicTest {
         assertEquals("page-007.jpg", GallerySave.fileName(7));
         assertEquals("page-123.jpg", GallerySave.fileName(123));
     }
+
+    @Test
+    public void aBatchReleasesItsPagesInSentOrderWhateverOrderTheyComeBack() {
+        BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3", "p4"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p3", java.util.Collections.emptyList(), "three"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p2", java.util.Collections.emptyList(), "two"));
+        assertEquals(java.util.Arrays.asList("one", "two", "three"), order.arrive("p1", java.util.Collections.emptyList(), "one"));
+        assertEquals(java.util.Arrays.asList("four"), order.arrive("p4", java.util.Collections.emptyList(), "four"));
+        assertEquals(2, order.outOfOrder());
+    }
+
+    @Test
+    public void aJoinedChunkAndAPageWithNothingToShowDoNotHoldTheRest() {
+        BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3", "p4"));
+        assertEquals(java.util.Arrays.asList("chunk"), order.arrive("p1", java.util.Arrays.asList("p2"), "chunk"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p3", java.util.Collections.emptyList(), null));
+        assertEquals(java.util.Arrays.asList("four"), order.arrive("p4", java.util.Collections.emptyList(), "four"));
+        assertEquals(java.util.Arrays.asList("unsent"), order.arrive("p9", java.util.Collections.emptyList(), "unsent"));
+    }
+
+    @Test
+    public void aPageThatNeverComesBackIsSkippedWhenTheBatchEnds() {
+        BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p3", java.util.Collections.emptyList(), "three"));
+        assertEquals(java.util.Arrays.asList("one"), order.arrive("p1", java.util.Collections.emptyList(), "one"));
+        assertEquals(java.util.Arrays.asList("three"), order.flush());
+        assertEquals(java.util.Collections.emptyList(), order.flush());
+    }
+
+    @Test
+    public void anAnswerRepeatedForAnAlreadyShownSlotIsNotShownAgainAndARepeatedKeyDoesNotBlock() {
+        BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3", "p2"));
+        assertEquals(java.util.Arrays.asList("chunk"), order.arrive("p1", java.util.Arrays.asList("p2"), "chunk"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p2", java.util.Collections.emptyList(), "again"));
+        assertEquals(java.util.Arrays.asList("three"), order.arrive("p3", java.util.Collections.emptyList(), "three"));
+        assertEquals(0, order.outOfOrder());
+    }
+
+    @Test
+    public void theClosingLineAccountsForEveryPictureAndNamesWhyAPageWasMissed() {
+        java.util.Map<Integer, String> why = new java.util.HashMap<>();
+        why.put(49, "off screen above");
+        why.put(50, "photo failed");
+        String line = QuickRead.incomplete(62, 67, pages(49, 50), 2, why);
+        assertTrue(line, line.contains("never photographed: pictures 49 (off screen above), 50 (photo failed)"));
+        assertEquals("Pages: 66 real (67 pictures, 1 left out by the PC); opened 62 plus 2 joined into a neighbouring picture;"
+                + " never photographed 2",
+                QuickRead.pageAccount(67, 1, 62, 2, 2, 0));
+        assertEquals("Pages: 66 real (67 pictures, 1 left out by the PC); opened 62; never photographed 2; 2 unaccounted for",
+                QuickRead.pageAccount(67, 1, 62, 0, 2, 0));
+        assertEquals("", QuickRead.pageAccount(66, 0, 66, 0, 0, 0));
+        assertEquals("", QuickRead.pageAccount(0, 0, 0, 0, 0, 0));
+        assertEquals("Pages: 5 real (5 pictures); opened 3; failed on the PC 2", QuickRead.pageAccount(5, 0, 3, 0, 0, 2));
+        assertEquals("Pages: 5 real (5 pictures); opened 6; 1 more than expected", QuickRead.pageAccount(5, 0, 6, 0, 0, 0));
+        assertEquals("Pages: 5 real (5 pictures); opened 3 plus 2 joined into a neighbouring picture", QuickRead.pageAccount(5, 0, 3, 2, 0, 0));
+    }
+
+    @Test
+    public void aRefusedClearIsBlamedOnAnOldPcNotOnTheKey() {
+        assertTrue(BaiheClient.clearMayBeUnknown(401));
+        assertTrue(BaiheClient.clearMayBeUnknown(404));
+        assertFalse(BaiheClient.clearMayBeUnknown(500));
+        assertFalse(BaiheClient.clearMayBeUnknown(0));
+        assertTrue(BaiheClient.CLEAR_NOT_KNOWN.contains("too old"));
+    }
+
+    @Test
+    public void theBridgePairsEachSkippedPageWithTheReasonJustBeforeIt() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray links, String next) {}
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        bridge.why("secret", "off screen above");
+        bridge.skipped("secret", "p48");
+        bridge.skipped("secret", "p49");
+        assertEquals("off screen above", bridge.missingReasons().get(49));
+        assertEquals("", bridge.missingReasons().get(50));
+        bridge.start("secret");
+        assertTrue(bridge.missingReasons().isEmpty());
+    }
 }

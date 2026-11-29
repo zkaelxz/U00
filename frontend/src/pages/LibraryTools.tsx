@@ -495,6 +495,9 @@ export default function LibraryToolsPage() {
       <section className="tools-stack" aria-label="Library tools">
         {panel('organize', (
           <>
+        {!organizeReady && <p className="muted">Loading…</p>}
+        {organizeReady && !organizeShown.some(Boolean) && <EmptyTab>{ORGANIZE_EMPTY}</EmptyTab>}
+        {organizeReady && organizeShown.slice(0, 3).some(Boolean) && <h2 className="tools-group-title">Lists</h2>}
         <ToolSection card="series" ready={organizeReady} first={firstOf(organizeShown) === 0} count={shared?.length} summary={SERIES_HELP} error={series.error}>
           <ul className="tool-list series-list scroll-box" tabIndex={0} aria-label="Series list">
             {shared?.map((x) => (
@@ -545,27 +548,27 @@ export default function LibraryToolsPage() {
           <AddVoiceForm pc={pc} onAdded={onChanged} />
           <VoiceBankList pc={pc} voices={voices.data?.items ?? []} onChanged={onChanged} />
         </ToolSection>
+        {organizeReady && (organizeShown[3] || pc !== 'remote') && <h2 className="tools-group-title">Comics</h2>}
         <ToolSection card="saved-manga" ready={organizeReady} first={firstOf(organizeShown) === 3} count={saved.data?.length} summary="Chapters saved as CBZ files" error={saved.error}>
           {saved.data && <SavedSeriesRows items={saved.data} />}
         </ToolSection>
-        {!organizeReady && <p className="muted">Loading…</p>}
-        {organizeReady && !organizeShown.some(Boolean) && <EmptyTab>{ORGANIZE_EMPTY}</EmptyTab>}
         {pc !== 'remote' && organizeReady && (
           <div className="tools-export">
             <CardFoldContext.Provider value={SAVE_FOLDER_FOLD}><SaveFolderCard /></CardFoldContext.Provider>
-          </div>
-        )}
-        {pc !== 'remote' && (
-          <div className="tools-export">
-            <Section title="Export" storageKey="library.tools.export">
-              <ExportBlock exportable={exportableCount(stats.data?.by_status)} job={exporter} />
-            </Section>
           </div>
         )}
         {pc !== 'remote' && hasComic && (
           <div className="tools-export">
             <Section title="Typeset all comics again" storageKey="library.tools.typeset-comics">
               <TypesetComicsCard />
+            </Section>
+          </div>
+        )}
+        <h2 className="tools-group-title">Maintenance</h2>
+        {pc !== 'remote' && (
+          <div className="tools-export">
+            <Section title="Export" storageKey="library.tools.export">
+              <ExportBlock exportable={exportableCount(stats.data?.by_status)} job={exporter} />
             </Section>
           </div>
         )}
