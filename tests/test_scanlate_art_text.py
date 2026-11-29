@@ -125,11 +125,49 @@ class TestFindArtCaptions:
         found = art.find_art_captions("p.png", "ko", [], image=_COLOUR_PAGE.copy())
         assert [c["source_text"] for c in found] == ["구글검색 뉴토끼"]
 
-    def test_tall_pages_are_detected_at_a_capped_size(self, monkeypatch):
-        seen = self._fake(monkeypatch, [])
-        art.find_art_captions("p.png", "zh", [], image=np.full((2560, 1280, 3), (200, 80, 40), np.uint8))
-        assert seen["scale"] == pytest.approx(0.5)
+    def test_the_reading_scale_follows_the_width_not_the_height(self, monkeypatch):
+        scales = []
+        monkeypatch.setattr(ocr, "paddle_lines", lambda page, lang, scale: scales.append(scale) or [])
+        for height in (1500, 2560, 5000):
+            art.find_art_captions("p.png", "zh", [], image=np.full((height, 1280, 3), (200, 80, 40), np.uint8))
+        assert scales and set(scales) == {1.0}
 
+    def test_a_tall_strip_is_read_in_tiles_and_a_line_cut_by_a_tile_edge_is_kept_once_whole(self, monkeypatch):
+        tops = [art._line_tiles(4000, 1280)[i][0] for i in range(len(art._line_tiles(4000, 1280)))]
+        calls = []
+
+        def paddle_lines(tile, lang, scale):
+            top = tops[len(calls)]
+            calls.append(tile.shape[0])
+            y0, y1 = max(2300, top), min(2380, top + tile.shape[0])
+            return [("跨越的标题", 0.9, (10, y0 - top, 600, y1 - y0))] if y1 - y0 >= 28 else []
+        monkeypatch.setattr(ocr, "paddle_lines", paddle_lines)
+        found = art.find_art_captions("p.png", "zh", [], image=np.full((4000, 1280, 3), (200, 80, 40), np.uint8))
+        assert len(calls) == len(tops) and max(calls) <= 1280
+        assert all(b - a >= 400 for a, b in zip([t for t in tops][1:], [t + 1280 for t in tops][:-1]))
+        assert [(c["y"], c["h"]) for c in found] == [(2300, 80)]
+
+    def test_two_lines_of_one_tile_stay_two_even_when_one_lies_inside_the_other(self):
+        lines = [("大标题文字", 0.9, (100, 100, 800, 200)), ("小字说明", 0.9, (150, 150, 200, 40))]
+        kept = art._lines_of_page(lambda tile, lang, scale: lines, np.zeros((1000, 1280, 3), np.uint8),
+                                  "zh", "rapidocr", False)
+        assert [k[0] for k in kept] == ["大标题文字", "小字说明"]
+
+    def test_the_tile_count_is_the_fewest_that_keeps_the_overlap(self):
+        assert len(art._line_tiles(1409, 1280)) == 2
+        assert len(art._line_tiles(4000, 1280)) == 5
+        assert len(art._line_tiles(6000, 3000)) == 3
+
+    def test_tiles_are_spread_evenly_with_room_for_a_tall_display_line(self):
+        tiles = art._line_tiles(6000, 1280)
+        assert tiles[0][0] == 0 and tiles[-1][1] == 6000
+        assert all(b[0] - a[0] > 0 and a[1] - b[0] >= 400 for a, b in zip(tiles, tiles[1:]))
+
+    def test_a_page_a_few_rows_over_one_tile_is_read_once(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(ocr, "paddle_lines", lambda tile, lang, scale: calls.append(tile.shape[0]) or [])
+        art.find_art_captions("p.png", "zh", [], image=np.full((1300, 1280, 3), (200, 80, 40), np.uint8))
+        assert calls == [1300]
 
     def test_a_non_ascii_page_path_is_decoded_once_and_the_array_is_what_paddle_reads(
             self, tmp_path, monkeypatch):
@@ -183,6 +221,13 @@ class TestPaddleLines:
         assert ocr.paddle_lines(np.zeros((50, 50, 3), np.uint8)) == []
 
 
+def _coloured_letters_with_dark_rim(page):
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "GO", (100, 180), cv2.FONT_HERSHEY_SIMPLEX, 3, 255, 8)
+    page[cv2.dilate(letters, np.ones((9, 9), np.uint8)) > 0] = (20, 20, 20)
+    page[letters > 0] = (40, 150, 220)
+
+
 class TestMaskAndStyle:
     def test_mask_covers_the_lettering_and_a_margin_only(self):
         page = _dark_page_with_white_text()
@@ -203,6 +248,71 @@ class TestMaskAndStyle:
         cv2.putText(page, "BOOM", (100, 200), cv2.FONT_HERSHEY_SIMPLEX, 4, (20, 20, 20), 12)
         style = art.caption_style(page, {"x": 90, "y": 120, "w": 330, "h": 100})
         assert style["glow"] is None and max(style["fill"]) < 100
+
+    def test_the_erase_takes_the_coloured_body_of_lettering_the_brightness_cut_misses(self):
+        page = np.full((300, 600, 3), (235, 235, 235), np.uint8)
+        _coloured_letters_with_dark_rim(page)
+        box = {"x": 80, "y": 90, "w": 300, "h": 120}
+        plain = art.caption_mask(page, box) > 0
+        erase = art.caption_mask(page, box, for_erase=True) > 0
+        body = (np.abs(page.astype(int) - (40, 150, 220)).max(axis=2) < 12)
+        assert body.any() and erase[body].all()
+        assert erase.sum() < 2 * plain.sum()
+
+    def test_lettering_of_one_strong_colour_keeps_that_colour(self):
+        page = np.full((300, 600, 3), (235, 235, 235), np.uint8)
+        _coloured_letters_with_dark_rim(page)
+        style = art.caption_style(page, {"x": 80, "y": 90, "w": 300, "h": 120})
+        assert style["fill"][0] > 150 and style["fill"][2] < 80      # RGB: orange-gold, not the dark rim
+
+    def test_caption_without_a_glow_gets_a_soft_halo_beside_its_outline(self, monkeypatch):
+        def draw(flat=False):
+            page = np.full((120, 300, 3), (120, 120, 120), np.uint8)
+            if not flat:
+                page[:, ::6] = (30, 30, 30)       # busy ground
+            return np.asarray(art.draw_caption(Image.fromarray(page), {"x": 10, "y": 10, "w": 280, "h": 100},
+                                                "HELLO", {"fill": (255, 255, 255), "glow": None, "line_h": 60}))
+        with_halo = draw().astype(int)
+        monkeypatch.setattr(art, "_CAPTION_HALO_STRENGTH", 0)
+        without = draw().astype(int)
+        assert (with_halo.sum(axis=2) < without.sum(axis=2) - 30).any()
+
+    def test_a_caption_on_a_plain_ground_keeps_its_outline_look_with_no_halo(self, monkeypatch):
+        def draw():
+            page = np.full((120, 300, 3), (120, 120, 120), np.uint8)
+            return np.asarray(art.draw_caption(Image.fromarray(page), {"x": 10, "y": 10, "w": 280, "h": 100},
+                                                "HELLO", {"fill": (255, 255, 255), "glow": None, "line_h": 60}))
+        plain = draw()
+        monkeypatch.setattr(art, "_CAPTION_HALO_STRENGTH", 0)
+        assert (plain == draw()).all()
+
+    def test_the_erase_never_covers_less_than_the_plain_mask_on_antialiased_white_lettering(self):
+        page = np.zeros((300, 600, 3), np.uint8)
+        cv2.putText(page, "BOOM", (60, 200), cv2.FONT_HERSHEY_SIMPLEX, 3, (255, 255, 255), 8, cv2.LINE_AA)
+        page = cv2.GaussianBlur(page, (0, 0), 2)
+        box = {"x": 40, "y": 100, "w": 500, "h": 130}
+        plain = art.caption_mask(page, box) > 0
+        erase = art.caption_mask(page, box, for_erase=True) > 0
+        assert not (plain & ~erase).any()
+
+    def test_a_red_tag_overlapping_a_neutral_title_is_still_kept_by_the_erase(self):
+        page = np.full((200, 600, 3), (235, 235, 235), np.uint8)
+        cv2.putText(page, "TITLE", (20, 130), cv2.FONT_HERSHEY_SIMPLEX, 2.5, (20, 20, 20), 6, cv2.LINE_AA)
+        page[60:140, 400:470] = (30, 30, 200)
+        box = {"x": 10, "y": 40, "w": 480, "h": 120}
+        erase = art.caption_mask(page, box, for_erase=True) > 0
+        assert not erase[70:130, 410:460].any()
+
+    def test_the_erase_takes_the_pale_body_of_outlined_lettering_on_a_light_ground(self):
+        page = np.full((300, 600, 3), (215, 205, 250), np.uint8)       # pale pink ground
+        letters = np.zeros(page.shape[:2], np.uint8)
+        cv2.putText(letters, "OK", (100, 200), cv2.FONT_HERSHEY_SIMPLEX, 4, 255, 14)
+        page[cv2.dilate(letters, np.ones((9, 9), np.uint8)) > 0] = (30, 20, 20)
+        page[letters > 0] = (255, 255, 255)                                # white body, dark outline
+        box = {"x": 80, "y": 90, "w": 400, "h": 140}
+        erase = art.caption_mask(page, box, for_erase=True) > 0
+        body = letters > 0
+        assert erase[body].mean() > 0.95
 
     def test_line_layout_reads_left_alignment_and_line_height(self):
         ink = np.zeros((100, 200), bool)
@@ -344,6 +454,51 @@ class TestDetectAndOcrWithCaptions:
         bubbles, notes = scanlate.detect_and_ocr_page(page_file, "zh", art_captions=True)
         assert bubbles == [] and any("Captions on the art" in m for _, m in notes)
         assert not any("paddle broke" in m for _, m in notes)
+
+    def test_a_missing_first_reader_hands_the_page_to_the_other_one(self, page_file, monkeypatch):
+        tried = []
+
+        def find(*a, **k):
+            tried.append(k["backend"])
+            if k["backend"] == "paddle":
+                raise ModuleNotFoundError("paddleocr")
+            return [{"x": 10, "y": 20, "w": 200, "h": 50, "source_text": "世界破裂"}]
+        monkeypatch.setattr(art, "find_art_captions", find)
+        # RapidOCR's models are on disk here, so it may be offered as the second reader.
+        monkeypatch.setattr(scanlate, "caption_line_backend",
+                            lambda lang, backend: "rapidocr" if backend == "manga_ocr" else backend)
+        bubbles, notes = scanlate.detect_and_ocr_page(page_file, "zh", ocr_backend="paddle", art_captions=True)
+        assert tried == ["paddle", "rapidocr"]
+        assert [b["source_text"] for b in bubbles] == ["世界破裂"] and notes == []
+
+    def test_with_no_reader_installed_the_note_says_so(self, page_file, monkeypatch):
+        def missing(*a, **k):
+            raise ModuleNotFoundError("paddleocr")
+        monkeypatch.setattr(art, "find_art_captions", missing)
+        bubbles, notes = scanlate.detect_and_ocr_page(page_file, "zh", art_captions=True)
+        assert bubbles == [] and any("no reader for them is installed" in m for _, m in notes)
+
+    def test_rapidocr_is_not_started_as_the_second_reader_without_its_models(self, page_file, monkeypatch):
+        tried = []
+
+        def find(*a, **k):
+            tried.append(k["backend"])
+            raise ModuleNotFoundError("paddleocr")
+        monkeypatch.setattr(art, "find_art_captions", find)
+        monkeypatch.setattr(scanlate, "caption_line_backend", lambda lang, backend: None if backend == "manga_ocr" else backend)
+        scanlate.detect_and_ocr_page(page_file, "zh", ocr_backend="paddle", art_captions=True)
+        assert tried == ["paddle"]
+
+    def test_a_real_failure_after_a_missing_reader_is_named_not_called_a_missing_reader(self, page_file, monkeypatch):
+        def find(*a, **k):
+            if k["backend"] == "paddle":
+                raise ModuleNotFoundError("paddleocr")
+            raise RuntimeError("models broke")
+        monkeypatch.setattr(art, "find_art_captions", find)
+        monkeypatch.setattr(scanlate, "caption_line_backend",
+                            lambda lang, backend: "rapidocr" if backend == "manga_ocr" else backend)
+        _, notes = scanlate.detect_and_ocr_page(page_file, "zh", ocr_backend="paddle", art_captions=True)
+        assert any("RuntimeError" in m for _, m in notes)
 
 
 class TestProcessPageWithCaptions:
