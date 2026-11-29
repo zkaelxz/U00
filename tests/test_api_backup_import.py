@@ -974,6 +974,16 @@ def test_media_ids_accept_only_canonical_digits(isolated_db):
     assert bis._plain_id("12") and not bis._plain_id("012") and not bis._plain_id("\u00b2")
 
 
+def test_a_titles_chapters_json_alone_is_not_its_files(isolated_db):
+    backup = bis._Backup.__new__(bis._Backup)
+    backup.zip_path = os.path.join(db.LIBRARY_DIR, "m.zip")
+    with zipfile.ZipFile(backup.zip_path, "w") as zf:
+        zf.writestr("dramas/5/chapters.json", "{}")
+        zf.writestr("dramas/6/chapters.json", "{}")
+        zf.writestr("dramas/6/page.png", "x")
+    assert backup.media_ids() == {6}
+
+
 def test_row_limit_counts_series_tables_and_bubbles(local_client, monkeypatch):
     a, b, g = _world()
     data = _manual_zip()

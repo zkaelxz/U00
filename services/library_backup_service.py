@@ -19,6 +19,7 @@ import zipfile
 import zlib
 
 import background_jobs
+import comic_chapters
 from jobs import job_launch
 import db
 import novel_text
@@ -192,6 +193,28 @@ def _backup_files(library_dir: str, skip: set, excluded: tuple) -> list:
     return found
 
 
+def _chapter_manifests(library_dir: str) -> list:
+    """(full path, archive name) of each comic title's chapters.json. They hold the
+    chapter grouping that the pages alone can't give back, so a database-only backup
+    keeps them: they are a few KB each and the media is what that backup leaves out."""
+    found = []
+    dramas = os.path.join(library_dir, "dramas")
+    try:
+        names = os.listdir(dramas)
+    except OSError:
+        return found
+    for name in names:
+        # Only a real title folder: a folder mid-deletion or a hand-made copy is not one.
+        if not (name.isascii() and name.isdigit() and str(int(name)) == name):
+            continue
+        if os.path.islink(os.path.join(dramas, name)):
+            continue
+        full = os.path.join(dramas, name, comic_chapters.MANIFEST_NAME)
+        if os.path.isfile(full) and not os.path.islink(full):
+            found.append((full, os.path.relpath(full, library_dir)))
+    return found
+
+
 # Share of the progress bar the file copy uses; the rest is the database
 # snapshot and manifest, which are written last.
 _BACKUP_FILES_SHARE = 0.95
@@ -282,6 +305,12 @@ def write_backup_zip(dest: str, include_media: bool = True, manifest=None,
                         frac = done_bytes / total_bytes if total_bytes else n / len(files)
                         progress(frac * _BACKUP_FILES_SHARE,
                                  f"Backing up ({n} of {len(files)} files)")
+            else:
+                for full, arcname in _chapter_manifests(library_dir):
+                    try:
+                        zf.write(full, arcname)
+                    except FileNotFoundError:
+                        skipped.append(arcname)
             check_cancel()
             if progress is not None:
                 progress(_BACKUP_FILES_SHARE, "Writing database snapshot...")

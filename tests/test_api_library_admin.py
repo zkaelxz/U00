@@ -7,6 +7,7 @@ no models).
 
 import io
 import os
+import shutil
 import time
 import zipfile
 
@@ -502,6 +503,84 @@ class TestRestore:
                             "folders_left_behind": []}
         assert [d["id"] for d in db.list_dramas()] == [a]
 
+    def test_restoring_a_database_only_backup_keeps_the_media_and_brings_back_chapters_json(self, client):
+        kept = _new("Kept")
+        folder = db.drama_dir(kept)
+        old = '{"version": 1, "chapters": [{"key": "a"}], "hidden": []}'
+        for name, body in (("chapters.json", old), ("page.png", "png"), ("narration.wav", "wav")):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                f.write(body)
+        gone = _new("Folder gone later")
+        with open(os.path.join(db.drama_dir(gone), "chapters.json"), "w", encoding="utf-8") as f:
+            f.write(old)
+        data = _db_only_zip()
+        shutil.rmtree(db.drama_dir(gone))
+        with open(os.path.join(folder, "chapters.json"), "w", encoding="utf-8") as f:
+            f.write('{"version": 1, "chapters": [], "hidden": []}')
+        background_jobs.clear_all_jobs()
+        r = _clean(_restore(client, data))
+        assert r.status_code == 200, r.text
+        assert r.json()["media_kept"] is True
+        for name in ("page.png", "narration.wav"):
+            assert os.path.isfile(os.path.join(db.drama_dir(kept), name))
+        with open(os.path.join(db.drama_dir(kept), "chapters.json"), encoding="utf-8") as f:
+            assert f.read() == old
+        with open(os.path.join(db.drama_dir(gone), "chapters.json"), encoding="utf-8") as f:
+            assert f.read() == old
+
+    def test_restoring_a_full_backup_brings_back_chapters_json_and_media(self, client):
+        import tempfile
+        did = _new("Kept")
+        folder = db.drama_dir(did)
+        body = '{"version": 1, "chapters": [{"key": "a"}], "hidden": []}'
+        for name, text in (("chapters.json", body), ("page.png", "png")):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        path = os.path.join(tempfile.mkdtemp(), "full.zip")
+        lbs.write_backup_zip(path, include_media=True)
+        with open(path, "rb") as f:
+            data = f.read()
+        shutil.rmtree(folder)
+        background_jobs.clear_all_jobs()
+        r = _clean(_restore(client, data))
+        assert r.status_code == 200, r.text
+        for name, text in (("chapters.json", body), ("page.png", "png")):
+            with open(os.path.join(db.drama_dir(did), name), encoding="utf-8") as f:
+                assert f.read() == text
+
+    def test_a_chapters_json_for_a_title_the_restored_database_lacks_is_not_written(self, client):
+        from services import library_restore_service as lrs
+        did = _new("Kept")
+        lrs._put_chapter_manifests(db.LIBRARY_DIR, {str(did): b"{}", str(did + 50): b"{}"})
+        assert os.path.isfile(os.path.join(db.drama_dir(did), "chapters.json"))
+        assert not os.path.exists(os.path.join(db.DRAMAS_DIR, str(did + 50)))
+
+    def test_a_backup_skips_a_stray_folders_chapters_json_and_a_restore_ignores_one(self, client, tmp_path):
+        import zipfile
+        did = _new("Kept")
+        folder = db.drama_dir(did)
+        for name, text in (("chapters.json", "{}"), ("page.png", "png")):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        stray = os.path.join(db.DRAMAS_DIR, f"{did}.deleting-abcd1234")
+        os.makedirs(stray)
+        with open(os.path.join(stray, "chapters.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        data = _db_only_zip()
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            assert [n for n in zf.namelist() if "deleting" in n] == []
+        # A zip from elsewhere that does carry one must still count as holding no media.
+        forged = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(forged, "w") as out:
+            for item in src.namelist():
+                out.writestr(item, src.read(item))
+            out.writestr(f"dramas/{did}.copy/chapters.json", "{}")
+        background_jobs.clear_all_jobs()
+        r = _clean(_restore(client, forged.getvalue()))
+        assert r.status_code == 200, r.text
+        assert r.json()["media_kept"] is True
+        assert os.path.isfile(os.path.join(db.drama_dir(did), "page.png"))
+
     def test_the_response_says_how_many_accounts_came_and_which_folders_stayed(self, client):
         from services import auth_service
         auth_service.add_user("a@example.com")
@@ -811,3 +890,18 @@ class TestBulkTranslateDoesNotAdopt:
         assert result["translated"] == []
         assert cancels == []
         assert background_jobs.get_status(per_job)["status"] == "running"
+
+
+def test_a_database_only_backup_keeps_each_titles_chapters_json(isolated_db, tmp_path):
+    import zipfile
+    did = _new("Sample Comic")
+    manifest = os.path.join(db.drama_dir(did), "chapters.json")
+    with open(manifest, "w", encoding="utf-8") as f:
+        f.write('{"version": 1, "chapters": [], "hidden": []}')
+    with open(os.path.join(db.drama_dir(did), "page.png"), "wb") as f:
+        f.write(b"png")
+    path = str(tmp_path / "db_only.zip")
+    lbs.write_backup_zip(path, include_media=False)
+    with zipfile.ZipFile(path) as zf:
+        assert f"dramas/{did}/chapters.json" in [n.replace("\\", "/") for n in zf.namelist()]
+        assert not [n for n in zf.namelist() if n.endswith("page.png")]
