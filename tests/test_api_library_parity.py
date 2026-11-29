@@ -33,6 +33,11 @@ def test_continue_lists_partial_progress_only(client):
     assert client.get("/api/library/continue?limit=0").status_code == 422
 
 
+def test_reading_state_rejects_an_unknown_value(client):
+    assert client.get("/api/library/dramas?reading_state=half").status_code == 422
+    assert client.get("/api/library/dramas?reading_state=finished").status_code == 200
+
+
 def test_filter_options(client):
     db.create_drama(title_en="A", studio="Studio B", author="Au", voice_actors="X, Y",
                     custom_tags="Favorite,cozy")

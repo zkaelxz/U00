@@ -7,16 +7,17 @@ export interface MoreFilters {
   voice_actor: string
   source_language: string
   media_type: string
+  reading_state: string
   tags: string[]
 }
 
 export const NO_MORE_FILTERS: MoreFilters = {
-  studio: '', author: '', voice_actor: '', source_language: '', media_type: '', tags: [],
+  studio: '', author: '', voice_actor: '', source_language: '', media_type: '', reading_state: '', tags: [],
 }
 
 /** How many of the filters other than Status are set (each tag counts once). */
 export function moreFilterCount(m: MoreFilters): number {
-  return [m.studio, m.author, m.voice_actor, m.source_language, m.media_type].filter(Boolean).length + m.tags.length
+  return [m.studio, m.author, m.voice_actor, m.source_language, m.media_type, m.reading_state].filter(Boolean).length + m.tags.length
 }
 
 /** The count shown on the Filters button: the selects including Status. */
@@ -28,7 +29,7 @@ export function activeCount(status: string, m: MoreFilters): number {
 export function listQuery(search: string, status: string, quickFilter: string, m: MoreFilters): DramaFilters {
   return {
     search, status, quick_filter: quickFilter,
-    studio: m.studio, author: m.author, voice_actor: m.voice_actor, source_language: m.source_language, media_type: m.media_type, tag: m.tags,
+    studio: m.studio, author: m.author, voice_actor: m.voice_actor, source_language: m.source_language, media_type: m.media_type, reading_state: m.reading_state, tag: m.tags,
   }
 }
 

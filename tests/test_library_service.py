@@ -22,6 +22,23 @@ class TestListLibraryDramas:
         assert set(ids) == {a, b}
         assert ids == [d["id"] for d in isolated_db.list_dramas()]
 
+    def test_reading_state_filters_by_this_accounts_percent(self, isolated_db):
+        a = _make(isolated_db, title_en="Not started")
+        b = _make(isolated_db, title_en="Partway")
+        c = _make(isolated_db, title_en="Done")
+        isolated_db.save_progress(b, percent_complete=40.0)
+        isolated_db.save_progress(c, percent_complete=99.0)
+
+        def ids(state):
+            return [d["id"] for d in library_service.list_library_dramas(reading_state=state)]
+        assert ids("not_started") == [a]
+        assert ids("reading") == [b]
+        assert ids("finished") == [c]
+        assert set(ids("")) == {a, b, c}
+        assert [d["id"] for d in library_service.list_library_dramas(reading_state="reading", with_progress=False)] == [b]
+        with pytest.raises(InvalidInputError):
+            library_service.list_library_dramas(reading_state="half")
+
     def test_each_row_carries_its_line_progress(self, isolated_db):
         from core import Line
         a = _make(isolated_db, title_en="A")
