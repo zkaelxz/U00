@@ -31,7 +31,8 @@ def _dir() -> str:
 # Bump when a change makes a cached page or translation wrong to serve again (reading, translating,
 # erasing or lettering code under ocr*, page_turns, scanlate/, engine_backends/, translation_guide).
 # Hand-set so an app update that leaves those results alone keeps every chapter already paid for.
-PIPELINE_VERSION = "1"
+# "2": caption, erase and lettering fixes that landed after "1" was set; a page cached before them kept the old look.
+PIPELINE_VERSION = "2"
 
 
 def pipeline_version() -> str:
