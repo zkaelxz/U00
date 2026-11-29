@@ -230,7 +230,7 @@ def _gpu_job_seconds() -> int | None:
     """How long the longest-running GPU job has gone. Which app model it uses is not tracked, so this
     is shown beside the table rather than against a row."""
     now = time.time()
-    started = [job.get("started_at") for job in background_jobs.list_all_jobs().values()
+    started = [float(job["started_at"]) for job in background_jobs.list_all_jobs().values()
                if job.get("gpu_touching") and job.get("status") == "running" and job.get("started_at")]
     return int(now - min(started)) if started else None
 
