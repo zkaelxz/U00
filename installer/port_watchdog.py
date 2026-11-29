@@ -13,6 +13,7 @@ import urllib.request
 from dataclasses import asdict, dataclass, field
 
 SERVICE = "BaiheStudio"
+CADDY_SERVICE = "BaiheCaddy"
 LOG_NAME = "watchdog.log"
 STATE_NAME = "watchdog-state.json"
 LOG_KEEP_BYTES = 512 * 1024
@@ -164,9 +165,9 @@ def _sc(*args: str) -> str:
     return out.stdout
 
 
-def service_state() -> str:
+def service_state(name: str = SERVICE) -> str:
     for word in ("RUNNING", "STOPPED", "START_PENDING", "STOP_PENDING"):
-        if word in _sc("query", SERVICE):
+        if word in _sc("query", name):
             return word
     return "UNKNOWN"
 
@@ -214,12 +215,23 @@ def _process_age(now: float) -> float | None:
         k32.CloseHandle(handle)
 
 
-def restart_service() -> str:
-    _sc("stop", SERVICE)
+def _stop_and_wait(name: str) -> None:
+    _sc("stop", name)
     deadline = time.time() + 60
-    while time.time() < deadline and service_state() != "STOPPED":
+    while time.time() < deadline and service_state(name) != "STOPPED":
         time.sleep(2)
+
+
+def restart_service() -> str:
+    # Caddy depends on the app service, and `sc stop` refuses (error 1051) while a
+    # dependent runs: without this a hung app on a machine with remote access never stops.
+    caddy_was_running = service_state(CADDY_SERVICE) == "RUNNING"
+    if caddy_was_running:
+        _stop_and_wait(CADDY_SERVICE)
+    _stop_and_wait(SERVICE)
     _sc("start", SERVICE)
+    if caddy_was_running:
+        _sc("start", CADDY_SERVICE)
     return service_state()
 
 
