@@ -50,7 +50,7 @@ def test_a_rectangle_that_is_a_small_part_of_the_balloon_defers_to_the_outline()
 def test_render_text_in_box_uses_the_rectangle_only_when_asked():
     mask = _ellipse_mask(220, 160)
     box = {"x": 0, "y": 0, "w": 220, "h": 160}
-    text = "this is a fairly long line of translated text"
+    text = "this is a fairly long line of translated text, and a bit more"
 
     def drawn(**kw):
         img = Image.new("RGB", (220, 160), "white")
