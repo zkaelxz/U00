@@ -64,6 +64,9 @@ def _install_fake_audio_separator(monkeypatch, vocals_only=True, separate_exc=No
             captured["model_file_dir"] = model_file_dir
             captured["options"] = options
 
+        def download_model_and_data(self, model_filename):
+            pass
+
         def load_model(self, model_filename):
             captured["model"] = model_filename
 
@@ -179,6 +182,9 @@ def _install_reusable_fake_separator(monkeypatch, fail=False):
         def __init__(self, output_dir, model_file_dir, output_single_stem, **options):
             self.output_dir = output_dir
             built.append(self)
+
+        def download_model_and_data(self, model_filename):
+            pass
 
         def load_model(self, model_filename):
             self.model_instance = types.SimpleNamespace(output_dir=self.output_dir)
@@ -924,6 +930,95 @@ class TestSeparationModel:
         with pytest.raises(KeyError):
             audio_preprocess.separation_model("nonsense")
 
+    @staticmethod
+    def _write_zip(path):
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr(zipfile.ZipInfo("w", date_time=(2026, 1, 1, 0, 0, 0)), "x")
+
+    def _fake_separator(self, monkeypatch, tmp_path, calls):
+        write_zip = self._write_zip
+
+        class FakeSeparator:
+            def __init__(self, model_file_dir=None, **kw):
+                pass
+
+            def download_model_and_data(self, model_filename):
+                calls.append("download")
+                write_zip(tmp_path / model_filename)
+
+            def load_model(self, model_filename):
+                calls.append("load")
+
+        fake_module = types.ModuleType("audio_separator.separator")
+        fake_module.Separator = FakeSeparator
+        monkeypatch.setitem(sys.modules, "audio_separator", types.ModuleType("audio_separator"))
+        monkeypatch.setitem(sys.modules, "audio_separator.separator", fake_module)
+
+    def _pin_to_the_fake_zip(self, monkeypatch, tmp_path):
+        probe = tmp_path / "probe"
+        self._write_zip(probe)
+        monkeypatch.setitem(audio_preprocess.PINNED_SHA256, audio_preprocess.MEL_ROFORMER_FV4_MODEL,
+                            audio_preprocess._file_sha256(str(probe)))
+
+    def test_download_of_a_pinned_model_with_other_bytes_is_removed(self, models, monkeypatch, tmp_path):
+        self._fake_separator(monkeypatch, tmp_path, [])
+        with pytest.raises(audio_preprocess.VocalSeparationError, match="checksum"):
+            audio_preprocess.download_separation_model(audio_preprocess.MEL_ROFORMER_FV4_MODEL)
+        assert not (tmp_path / audio_preprocess.MEL_ROFORMER_FV4_MODEL).exists()
+
+    def test_download_of_a_pinned_model_with_the_pinned_bytes_is_kept(self, models, monkeypatch, tmp_path):
+        self._fake_separator(monkeypatch, tmp_path, [])
+        self._pin_to_the_fake_zip(monkeypatch, tmp_path)
+        audio_preprocess.download_separation_model(audio_preprocess.MEL_ROFORMER_FV4_MODEL)
+        assert (tmp_path / audio_preprocess.MEL_ROFORMER_FV4_MODEL).exists()
+
+    def test_a_run_never_loads_a_pinned_model_whose_bytes_differ(self, models, monkeypatch, tmp_path):
+        calls = []
+        self._fake_separator(monkeypatch, tmp_path, calls)
+        model = audio_preprocess.MEL_ROFORMER_FV4_MODEL
+        separator = sys.modules["audio_separator.separator"].Separator()
+
+        def guarded():
+            audio_preprocess._load_with_download_guard(
+                model, lambda: separator.load_model(model), fetch=lambda: separator.download_model_and_data(model))
+
+        with pytest.raises(audio_preprocess.VocalSeparationError, match="checksum"):
+            guarded()
+        assert calls == ["download"] and not (tmp_path / model).exists()
+        # A file already on disk is held to the pin too, before it loads.
+        self._write_zip(tmp_path / model)
+        calls.clear()
+        with pytest.raises(audio_preprocess.VocalSeparationError, match="checksum"):
+            guarded()
+        assert calls == [] and not (tmp_path / model).exists()
+
+    def test_a_fetched_pinned_model_that_is_not_a_zip_is_refused_before_load(self, models, monkeypatch, tmp_path):
+        calls = []
+        self._fake_separator(monkeypatch, tmp_path, calls)
+        model = audio_preprocess.MEL_ROFORMER_FV4_MODEL
+        separator = sys.modules["audio_separator.separator"].Separator()
+        monkeypatch.setattr(type(separator), "download_model_and_data",
+                            lambda self, name: (tmp_path / name).write_bytes(b"not a zip"))
+        with pytest.raises(audio_preprocess.VocalSeparationError, match="checksum"):
+            audio_preprocess._load_with_download_guard(
+                model, lambda: calls.append("load"), fetch=lambda: separator.download_model_and_data(model))
+        assert calls == [] and not (tmp_path / model).exists()
+
+    def test_a_run_loads_a_pinned_model_whose_bytes_match_without_hashing_twice(self, models, monkeypatch, tmp_path):
+        calls = []
+        self._fake_separator(monkeypatch, tmp_path, calls)
+        self._pin_to_the_fake_zip(monkeypatch, tmp_path)
+        audio_preprocess._pin_verified.clear()
+        model = audio_preprocess.MEL_ROFORMER_FV4_MODEL
+        separator = sys.modules["audio_separator.separator"].Separator()
+        hashes = []
+        real = audio_preprocess._file_sha256
+        monkeypatch.setattr(audio_preprocess, "_file_sha256", lambda p: hashes.append(p) or real(p))
+        for _ in range(2):
+            audio_preprocess._load_with_download_guard(
+                model, lambda: separator.load_model(model), fetch=lambda: separator.download_model_and_data(model))
+        assert calls == ["download", "load", "load"] and len(hashes) == 1
+
     def test_download_fetches_without_loading(self, models, monkeypatch, tmp_path):
         calls = []
 
@@ -943,6 +1038,7 @@ class TestSeparationModel:
         fake_module.Separator = FakeSeparator
         monkeypatch.setitem(sys.modules, "audio_separator", types.ModuleType("audio_separator"))
         monkeypatch.setitem(sys.modules, "audio_separator.separator", fake_module)
+        monkeypatch.setattr(audio_preprocess, "PINNED_SHA256", {})
         audio_preprocess.download_separation_model(audio_preprocess.MEL_ROFORMER_FV4_MODEL)
         assert calls == [("dir", str(tmp_path)), ("download", audio_preprocess.MEL_ROFORMER_FV4_MODEL)]
         assert audio_preprocess.separation_model("auto") == audio_preprocess.MEL_ROFORMER_FV4_MODEL

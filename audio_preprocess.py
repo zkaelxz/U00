@@ -19,6 +19,8 @@ Clean dialogue-only audio gets no benefit from it.
 Requires `pip install audio-separator` (MIT,
 https://github.com/nomadkaraoke/python-audio-separator).
 """
+import contextlib
+import hashlib
 import os
 import shutil
 import json
@@ -38,6 +40,10 @@ from lib.pid import pid_alive
 # the default; the original stays selectable and is what a PC that only has it keeps using.
 MEL_ROFORMER_VOCAL_MODEL = "vocals_mel_band_roformer.ckpt"
 MEL_ROFORMER_FV4_MODEL = "mel_band_roformer_vocals_fv4_gabox.ckpt"
+# A checkpoint is a pickle: loading a swapped file runs its code. The overnight download
+# fetches FV4 unattended, and a run can fetch it too, so every path that fetches or
+# loads it checks this pin first (_require_pinned).
+PINNED_SHA256 = {MEL_ROFORMER_FV4_MODEL: "1a9657de5fd3ed87ad4fd1a9d2069743ecb33424836973ad0f3288e2a64e90bc"}
 SEPARATION_MODELS = {"mel_roformer_fv4": MEL_ROFORMER_FV4_MODEL,
                      "mel_roformer_original": MEL_ROFORMER_VOCAL_MODEL}
 # Names that mean "the default model": "auto", plus what older titles, series defaults and
@@ -164,6 +170,44 @@ def _remove(path: str) -> None:
         pass
 
 
+def _file_sha256(path: str) -> str | None:
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
+_pin_verified: dict[str, tuple] = {}   # path -> (size, mtime_ns) of the bytes that matched
+
+
+def _require_pinned(model: str) -> None:
+    """Refuses a pinned checkpoint whose bytes differ from the pin, before anything
+    loads it (a checkpoint is a pickle). Called inside the download guard, so a job
+    waiting on the lock never sees the file before it has been checked."""
+    pinned = PINNED_SHA256.get(model)
+    final = os.path.join(MODEL_DIR, model)
+    try:
+        st = os.stat(final)
+    except OSError:
+        return
+    if not pinned or _pin_verified.get(final) == (st.st_size, st.st_mtime_ns):
+        return
+    if _file_sha256(final) == pinned:
+        _pin_verified[final] = (st.st_size, st.st_mtime_ns)
+        return
+    _remove(final)
+    if os.path.exists(final):
+        # A handle held open elsewhere (Windows) can block the delete; the name must not stay.
+        with contextlib.suppress(OSError):
+            os.replace(final, f"{final}.rejected-{uuid.uuid4().hex[:8]}")
+    raise VocalSeparationError(
+        f"audio-separator model '{model}' did not match its expected checksum and was not used.")
+
+
 def _checkpoint_ok(path: str) -> bool:
     """Complete enough to trust: not tiny and, for torch checkpoints (zip
     archives whose central directory sits at the end, so a cut-off file
@@ -255,11 +299,12 @@ def _wait_for_other_downloads(model: str, cancel_check_cb) -> None:
         time.sleep(1.0)
 
 
-def _load_with_download_guard(model: str, load, cancel_check_cb=None) -> None:
+def _load_with_download_guard(model: str, load, cancel_check_cb=None, fetch=None) -> None:
     """Runs load() (which may download `model` into MODEL_DIR), keeping a
     truncated file from ever surviving under the final name and never
     deleting a complete one. One download per model at a time, across
-    threads (a lock) and processes (markers)."""
+    threads (a lock) and processes (markers). `fetch`, if given, only downloads: a
+    pinned model is checked after it and before load() unpickles anything."""
     with _download_locks_guard:
         lock = _download_locks.setdefault(model, threading.Lock())
     deadline = time.monotonic() + DOWNLOAD_WAIT_SECONDS
@@ -275,6 +320,7 @@ def _load_with_download_guard(model: str, load, cancel_check_cb=None) -> None:
             if os.path.isfile(final) and not _checkpoint_ok(final):
                 _remove(final)  # left by an older cancelled download, no marker
             if os.path.isfile(final):
+                _require_pinned(model)
                 load()
                 return
             os.makedirs(MODEL_DIR, exist_ok=True)
@@ -287,7 +333,11 @@ def _load_with_download_guard(model: str, load, cancel_check_cb=None) -> None:
                 if _earlier_live_marker(MODEL_DIR, model, marker):
                     continue  # two processes raced to start; the earlier one downloads
                 try:
+                    if fetch is not None:
+                        fetch()
+                        _require_pinned(model)  # even a non-zip file: torch would unpickle it
                     load()
+                    _require_pinned(model)
                     if os.path.isfile(final) and not _checkpoint_ok(final):
                         raise VocalSeparationError(
                             f"audio-separator model '{model}' downloaded incompletely; try again.")
@@ -528,7 +578,8 @@ def separate_vocals_audio_separator(audio_path: str, out_path: str,
                                       use_autocast=True)
                 _load_with_download_guard(
                     model, lambda: separator.load_model(model_filename=model),
-                    cancel_check_cb=cancel_check_cb)
+                    cancel_check_cb=cancel_check_cb,
+                    fetch=lambda: separator.download_model_and_data(model))
         except VocalSeparationError:
             raise  # a cancel or the guard's own message: not a model-load failure
         except Exception as exc:
