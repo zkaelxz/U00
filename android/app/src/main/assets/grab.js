@@ -330,6 +330,7 @@
   function median(values) {
     return values.slice().sort(function (a, b) { return a - b; })[Math.floor(values.length / 2)];
   }
+  var droppedSizes = [];
   function pagesOnly(list) {
     var sizes = list.map(sizeOf);
     var drop = list.map(function (item) { return NOISE.test(markup(item)); });
@@ -352,6 +353,9 @@
     // A rule that would take out half the chapter is wrong for this site, not right.
     var dropped = drop.filter(Boolean).length;
     if (dropped * 2 > list.length) return list;
+    // Their sizes go in the closing line: only a picture's size says whether it was a page.
+    droppedSizes = list.map(function (item, i) { return drop[i] ? (sizes[i] ? sizes[i].w + "x" + sizes[i].h : "?") : ""; })
+      .filter(Boolean).slice(0, 6);
     return list.filter(function (item, i) { return !drop[i]; });
   }
   var beforeShape = items.length;
@@ -390,6 +394,7 @@
     if (!known.has(c) && (c.width < MIN_SIDE || c.height < MIN_SIDE)) unsized++;
   });
   Baihe.leftOut(nonce, unsized, byShape);
+  Baihe.shapeSizes(nonce, droppedSizes.join(", "));
   // A novel chapter has no comic pictures: its prose is the container with the most text of its own
   // (text nodes and paragraphs directly inside it), so menus and comment lists around it are not taken.
   function chapterText() {
@@ -460,7 +465,8 @@
   // answers by calling the function below, which only this grab's secret name reaches.
   var snapWaiters = {};
   var snapCount = 0;
-  // The answer is 1 when the strip was kept, 2 when it looked like a page not drawn yet, else 0.
+  // The answer is 1 when the strip was kept, 2 when it looked like a page not drawn yet, 3 when the
+  // photo could not hold the whole box (kept it would join with rows missing), else 0.
   window["__baiheSnap" + nonce] = function (id, code) {
     var waiter = snapWaiters[id];
     if (waiter) { delete snapWaiters[id]; waiter(Number(code) || 0); }
@@ -629,6 +635,7 @@
             drawBudget -= 1300;
           }
         }
+        if (code === 3) return fail("cut short");
         if (code !== 1) return fail("photo failed");
         // The photo must show the rows that were measured: if the page moved meanwhile the strip is
         // discarded and taken again, and a page that keeps moving is skipped rather than joined with a gap.

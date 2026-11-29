@@ -18,4 +18,16 @@ final class StripCheck {
         }
         return high - low < BLANK_RANGE;
     }
+
+    /** Device pixels a crop may fall short by before it counts as cut: rounding alone gives one or two. */
+    private static final int CLIP_SLACK = 3;
+
+    /**
+     * True when the crop that fits in the photo is smaller than the box asked for, or the box starts
+     * left of the screen. Such a strip joins to its neighbour with rows or columns missing, so it is
+     * never kept.
+     */
+    static boolean clipped(double left, int wantedW, int wantedH, int gotW, int gotH, double scale) {
+        return left * scale < -CLIP_SLACK || gotW < wantedW - CLIP_SLACK || gotH < wantedH - CLIP_SLACK;
+    }
 }

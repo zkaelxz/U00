@@ -29,7 +29,7 @@ globalThis.Baihe = new Proxy({}, { get: (_, name) => (...args) => {
   if (name === "snap" || name === "stitch" || name === "drop") {
     if (name === "drop" && process.argv[2] === "nodrop") { setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], 0)); return; }
     if (name === "snap" && shifts > 0) { shifts--; offset = 40; } else offset = 0;
-    setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], 1));
+    setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], name === "snap" && process.argv[2] === "short" ? 3 : 1));
   }
 } });
 const stubborn = process.argv[2] === "stubborn" ? 1 : process.argv[2] === "deaf" ? 99 : 0;
@@ -126,3 +126,9 @@ def test_a_reader_that_ignores_the_first_scroll_is_scrolled_another_way_before_g
 def test_a_reader_that_never_scrolls_is_skipped_with_which_side_it_missed():
     calls = _stubborn("deaf")
     assert ["why", "off screen below"] in calls and "stitch" not in [c[0] for c in calls]
+
+
+def test_a_photo_that_cannot_hold_the_whole_strip_is_never_joined_and_is_named():
+    calls = _stubborn("short")
+    names = [c[0] for c in calls]
+    assert ["why", "cut short"] in calls and "stitch" not in names

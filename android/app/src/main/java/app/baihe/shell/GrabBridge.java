@@ -98,6 +98,7 @@ final class GrabBridge {
     private int unreadable;
     private int leftOutUnsized;
     private int leftOutByShape;
+    private String shapeSizes = "";
     private final java.util.Map<String, Integer> skipReasons = new java.util.TreeMap<>();
     private final java.util.SortedSet<Integer> missingPages = new java.util.TreeSet<>();
     private boolean truncated;
@@ -118,6 +119,7 @@ final class GrabBridge {
         missingPages.clear();
         leftOutUnsized = 0;
         leftOutByShape = 0;
+        shapeSizes = "";
         truncated = false;
         begun = false;
         novelText = null;
@@ -252,12 +254,20 @@ final class GrabBridge {
         leftOutByShape = byShape;
     }
 
+    /** Sizes of the pictures the shape filter dropped ("1152x1152, 1152x1152"), so the closing line shows whether they were pages. */
+    @JavascriptInterface
+    public synchronized void shapeSizes(String given, String sizes) {
+        if (!accepts(given) || sizes == null || !sizes.matches("[0-9x?, ]{0,120}")) return;
+        shapeSizes = sizes;
+    }
+
     /** "28 not drawn yet, 3 dropped by shape", or empty when nothing was left out. */
     synchronized String leftOutNote() {
         if (leftOutUnsized == 0 && leftOutByShape == 0) return "";
         StringBuilder out = new StringBuilder();
         if (leftOutUnsized > 0) out.append(leftOutUnsized).append(" not drawn yet");
-        if (leftOutByShape > 0) out.append(out.length() > 0 ? ", " : "").append(leftOutByShape).append(" dropped by shape");
+        if (leftOutByShape > 0) out.append(out.length() > 0 ? ", " : "").append(leftOutByShape).append(" dropped by shape")
+                .append(shapeSizes.isEmpty() ? "" : " (" + shapeSizes + ")");
         return out.toString();
     }
 
