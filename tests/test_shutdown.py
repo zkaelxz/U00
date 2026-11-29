@@ -191,12 +191,12 @@ class TestCleanShutdown:
         order = self._record(monkeypatch)
         monkeypatch.setattr(job_store, "flush_at_exit", lambda: order.append("flush"))
         monkeypatch.setitem(whisper_models._whisper_model_cache, "tiny_gpu", object())
-        real_release = whisper_models.release_gpu_models
+        real_release = whisper_models.release_whisper_models
 
         def release():
             order.append("release")
             real_release()
-        monkeypatch.setattr(whisper_models, "release_gpu_models", release)
+        monkeypatch.setattr(whisper_models, "release_whisper_models", release)
         shutdown_service.clean_shutdown()
         assert not whisper_models._whisper_model_cache
         assert order[-3:] == ["page_server", "flush", "release"]

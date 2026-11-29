@@ -156,10 +156,11 @@ def stop_services() -> None:
     import whisper_models
     _quietly(page_server.stop_server)
     _quietly(job_store.flush_at_exit)
-    # Last, so the job rows are already safe: a model still cached would
-    # otherwise be destroyed during interpreter teardown, after its CUDA
-    # libraries may have unloaded.
-    _quietly(whisper_models.release_gpu_models)
+    # Last, so the job rows are already safe. A Whisper model still cached would
+    # otherwise be destroyed during interpreter teardown, after its CUDA libraries
+    # may have unloaded. Whisper only: the OCR release takes a lock a running job
+    # can hold and waits on helper processes, which could stall the stop.
+    _quietly(whisper_models.release_whisper_models)
 
 
 def _begin():
