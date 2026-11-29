@@ -11,13 +11,12 @@
 //   POST /api/media/dramas/{id}/download-url {url, audio_only, confirm_replace_audio, allow_long?, part_start?, part_end?, exact_cuts?} -> {job_id: 'urlmedia_<drama>'}
 //
 // All but the last (download-url) are `sources.import`; their job results come from
-// GET /api/sources/jobs/{id}/result (useSourcesJob). download-url is PC-only
-// (local_only), so it goes through pcOnlyFetch; its job is read with
+// GET /api/sources/jobs/{id}/result (useSourcesJob). download-url needs `media.import_url` and
+// `jobs.start`, and runs on the PC from any device; its job is read with
 // GET /api/jobs/{id}. Chapter imports send ids only, never URLs or objects.
 import type { SourcesJobStarted, TrackedSeries } from '../types/sources'
 import type { AiRecoverRequest, ChapterImportRequest, ChapterSaveRequest, ImportState, UrlDownloadRequest } from '../types/sourcesImport'
 import { getJson, postJson, type Fetch } from './client'
-import { pcOnlyFetch } from './pcOnly'
 
 const seg = (s: string) => encodeURIComponent(s)
 
@@ -52,4 +51,4 @@ export function trackSeries(source: string, series_id: string, drama_id?: number
 }
 
 export const startUrlDownload = (dramaId: number, body: UrlDownloadRequest, f?: Fetch) =>
-  postJson<SourcesJobStarted>(`/api/media/dramas/${dramaId}/download-url`, body, pcOnlyFetch(f))
+  postJson<SourcesJobStarted>(`/api/media/dramas/${dramaId}/download-url`, body, f)

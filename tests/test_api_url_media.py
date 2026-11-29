@@ -1,5 +1,5 @@
 """Workspace video-URL download: POST /api/media/dramas/{id}/download-url
-(local_only). yt_dlp is a fake module in sys.modules, ffmpeg is a fake
+(a member needs media.import_url and jobs.start). yt_dlp is a fake module in sys.modules, ffmpeg is a fake
 run_cancellable and DNS is patched: no network, no real yt-dlp or ffmpeg."""
 from lib import http
 import importlib.machinery
@@ -485,24 +485,64 @@ def test_a_second_press_for_the_same_title_and_delete_are_refused(client, env):
     assert "urlmedia_" in background_jobs.DRAMA_JOB_PREFIXES
 
 
-def test_remote_and_cross_site_refused(env):
-    did = _drama()
-    body = {"url": URL, "audio_only": True}
-    path = f"/api/media/dramas/{did}/download-url"
-    remote = TestClient(create_app(ApiSettings(auth_mode="on")),
-                        base_url="https://baihe.example.com", raise_server_exceptions=False)
-    u = auth_service.grant_admin_local("admin@example.com")
+def _away(email, *perms):
+    u = auth_service.add_user(email)
+    for p in perms:
+        auth_service.grant_permission(u["id"], p)
     s = auth_service.create_session(u["id"])
-    h = {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}",
-         api_auth.CSRF_HEADER: s["csrf_token"]}
-    assert remote.post(path, json=body, headers=h).status_code == 403
+    return u, {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}",
+               api_auth.CSRF_HEADER: s["csrf_token"]}
+
+
+def _remote():
+    return TestClient(create_app(ApiSettings(auth_mode="on")),
+                      base_url="https://baihe.example.com", raise_server_exceptions=False)
+
+
+def test_remote_start_needs_import_from_a_link_and_leaves_out_the_pcs_cookies(env, monkeypatch):
+    seen = []
+    real = svc.start_url_download
+    monkeypatch.setattr(svc, "start_url_download",
+                        lambda *a, **kw: seen.append(kw["use_saved_cookies"]) or real(*a, **kw))
+    path = lambda did: f"/api/media/dramas/{did}/download-url"
+    body = {"url": URL, "audio_only": True}
+    _, plain = _away("plain@example.com")
+    did = _drama()
+    assert _remote().post(path(did), json=body, headers=plain).status_code == 403
+    assert seen == [] and FakeYDL.calls == []
+
+    u, allowed = _away("ok@example.com", "media.import_url")
+    mine = _drama(owner_user_id=u["id"])
+    r = _remote().post(path(mine), json=body, headers=allowed)
+    assert r.status_code == 200 and r.json() == {"job_id": f"urlmedia_{mine}"}, r.text
+    wait_for_job(f"urlmedia_{mine}", missing_ok=True)
+    assert seen == [False]
+    # A title made at the PC, or another member's shared one, is visible but not theirs to replace.
+    shared = _drama(owner_user_id=auth_service.add_user("sharer@example.com")["id"])
+    assert _remote().post(path(did), json=body, headers=allowed).status_code == 403
+    assert _remote().post(path(shared), json=body, headers=allowed).status_code == 403
+    theirs = _drama(owner_user_id=auth_service.add_user("other@example.com")["id"], is_private=1)
+    assert _remote().post(path(theirs), json=body, headers=allowed).status_code == 404
+
+
+def test_cross_site_refused_and_the_pc_keeps_its_cookies(env, monkeypatch):
+    seen = []
+    real = svc.start_url_download
+    monkeypatch.setattr(svc, "start_url_download",
+                        lambda *a, **kw: seen.append(kw["use_saved_cookies"]) or real(*a, **kw))
+    did = _drama()
+    path = f"/api/media/dramas/{did}/download-url"
     local = TestClient(create_app(ApiSettings()), base_url="http://127.0.0.1:8600",
                        client=("127.0.0.1", 5000), raise_server_exceptions=False)
     other = {"Origin": "http://127.0.0.1:5173"}
     assert local.post(path, content=b'{"url": "x"}',
                       headers={**other, "Content-Type": "text/plain"}).status_code == 403
-    assert local.post(path, json=body, headers={"Origin": "https://evil.example"}).status_code == 403
-    assert FakeYDL.calls == []
+    assert local.post(path, json={"url": URL, "audio_only": True},
+                      headers={"Origin": "https://evil.example"}).status_code == 403
+    assert FakeYDL.calls == [] and seen == []
+    assert local.post(path, json={"url": URL, "audio_only": True}, headers=LOCAL_HEADERS).status_code == 200
+    wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert seen == [True]
 
 
 # ---------------------------------------------------------------------------
@@ -664,6 +704,34 @@ def test_direct_link_byte_cap(client, env, direct, monkeypatch):
     assert st["status"] == "error" and st["error"].endswith(svc._TOO_LARGE)
     assert env.writes == []
     _no_tmp(did)
+
+
+def test_a_members_direct_link_is_held_to_their_upload_limit(env, direct, monkeypatch):
+    monkeypatch.setattr(media_upload_service, "max_upload_bytes", lambda: 10_000)
+    monkeypatch.setattr(media_upload_service, "member_upload_bytes", lambda: 100)
+    direct.script[DIRECT] = _Resp(chunks=[b"x" * 60] * 5)
+    u, h = _away("lim@example.com", "media.import_url")
+    did = _drama(owner_user_id=u["id"])
+    r = _remote().post(f"/api/media/dramas/{did}/download-url", json={"url": DIRECT, "audio_only": True}, headers=h)
+    assert r.status_code == 200, r.text
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "error" and st["error"].endswith(svc._TOO_LARGE)
+    assert env.writes == []
+
+
+def test_a_queued_download_stops_when_the_starters_right_or_title_is_gone(env):
+    u, _ = _away("wait@example.com", "media.import_url")
+    mine = _drama(owner_user_id=u["id"])
+    svc._recheck_at_start(f"urlmedia_{mine}", mine, URL, True, False, u["id"])
+    auth_service.revoke_permission(u["id"], "media.import_url")
+    with pytest.raises(RuntimeError, match="can no longer do this"):
+        svc._recheck_at_start(f"urlmedia_{mine}", mine, URL, True, False, u["id"])
+    auth_service.grant_permission(u["id"], "media.import_url")
+    db.update_drama(mine, owner_user_id=None)
+    with pytest.raises(RuntimeError):
+        svc._recheck_at_start(f"urlmedia_{mine}", mine, URL, True, False, u["id"])
+    # No starter (the PC owner, or another feature's job) is not checked.
+    svc._recheck_at_start(f"urlmedia_{mine}", mine, URL, True, False, None)
 
 
 def test_direct_media_ext():
@@ -938,6 +1006,16 @@ def test_a_refused_stream_with_cookie_login_on_says_why_instead_of_handing_cooki
     assert st["status"] == "error" and st["error"].endswith(svc._HLS_NO_COOKIES)
     assert len(attempts) == 1
     _no_tmp(did)
+
+
+def test_a_part_with_saved_cookies_is_refused_at_the_pc_but_not_from_away(client, env, monkeypatch):
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings",
+                        lambda: {"cookies_browser": None, "cookies_file": "cookies.txt"})
+    did = _drama()
+    assert _start(client, did, part_start="0:00:01").status_code == 422
+    assert svc.start_url_download(did, URL, True, part_start="0:00:01",
+                                  use_saved_cookies=False) == {"job_id": f"urlmedia_{did}"}
+    wait_for_job(f"urlmedia_{did}", missing_ok=True)
 
 
 def test_a_stream_ffmpeg_cannot_fetch_either_says_so(client, env, monkeypatch):
@@ -1446,6 +1524,44 @@ def test_a_section_with_no_progress_events_still_stops_at_the_floor(client, env,
     assert st["status"] == "error" and "drive is almost full" in st["error"]
     assert env.writes == []
     _no_tmp(did)
+
+
+def test_the_size_cap_counts_every_file_in_the_download_folder(tmp_path):
+    clock = FakeClock()
+    watch = svc._SpaceWatch(str(tmp_path), clock=clock, cap=100)
+    (tmp_path / "a.part").write_bytes(b"x" * 60)
+    assert not watch.over_cap()
+    (tmp_path / "b.part").write_bytes(b"x" * 60)
+    assert not watch.over_cap()   # polled again only after SPACE_CHECK_SECONDS
+    clock.now += svc.SPACE_CHECK_SECONDS + 1
+    assert watch.over_cap()
+    assert not svc._SpaceWatch(str(tmp_path), clock=FakeClock(), cap=None).over_cap()
+
+
+def test_the_limits_follow_the_starters_role_when_the_download_runs(env, monkeypatch):
+    monkeypatch.setattr(media_upload_service, "max_upload_bytes", lambda: 10_000)
+    monkeypatch.setattr(media_upload_service, "member_upload_bytes", lambda: 100)
+    u, _ = _away("role@example.com")
+    assert svc._starter_limits(u["id"]) == (100, 100 * svc.FOLDER_ALLOWANCE)
+    assert svc._starter_limits(None) == (10_000, None)
+    assert svc._starter_limits(10**6) == (100, 100 * svc.FOLDER_ALLOWANCE)   # a deleted starter is a member
+    auth_service.grant_admin_local("role@example.com")
+    assert svc._starter_limits(u["id"]) == (10_000, None)
+
+
+def test_a_members_video_site_download_stops_at_their_limit_but_an_admins_has_none(env, monkeypatch):
+    monkeypatch.setattr(media_upload_service, "member_upload_bytes", lambda: 100)
+    monkeypatch.setattr(svc._SpaceWatch, "over_cap", lambda self: self.cap == 100 * svc.FOLDER_ALLOWANCE)
+    u, h = _away("cap@example.com", "media.import_url")
+    mine = _drama(owner_user_id=u["id"])
+    r = _remote().post(f"/api/media/dramas/{mine}/download-url", json={"url": URL, "audio_only": True}, headers=h)
+    assert r.status_code == 200, r.text
+    st = wait_for_job(f"urlmedia_{mine}", missing_ok=True)
+    assert st["status"] == "error" and st["error"].endswith(svc._TOO_LARGE)
+    admin = _drama()
+    svc.start_url_download(admin, URL, True, principal=api_auth.local_owner_principal())
+    done = wait_for_job(f"urlmedia_{admin}", missing_ok=True)
+    assert done["status"] == "done", done
 
 
 class FakeClock:

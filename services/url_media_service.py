@@ -1,9 +1,9 @@
 """
 services/url_media_service.py -- download a drama's audio/video from a URL
 with yt-dlp (the Workspace Source stage's "From a URL"; Sources S-5
-video). The title's route is `local_only()`; One-click translate
-(quick_video_service) also starts it, from any device, without the saved
-cookies when asked from away (docs/remote-access-permissions-core.md).
+video). The title's route needs media.import_url and jobs.start and works from any
+device, as does One-click translate (quick_video_service); both leave out the
+saved cookies when asked from away (docs/remote-access-permissions-core.md).
 
 Checks in the request, before any job or fetch: the pasted URL is public
 (sources_url_service.check_public_url: http(s), no userinfo, <=2000 chars,
@@ -88,6 +88,7 @@ from services import (
     cover_art_service,
     drama_service,
     egress_proxy,
+    auth_service,
     link_details_service,
     media_upload_service,
     ownership_service,
@@ -95,7 +96,7 @@ from services import (
     site_captions_service,
     ytdlp_child,
 )
-from lib.errors import (ConflictError, DependencyUnavailableError,
+from lib.errors import (ConflictError, DependencyUnavailableError, ForbiddenError,
                                      InvalidInputError, NotFoundError)
 from services.sources_url_service import check_public_url
 
@@ -128,6 +129,7 @@ _NO_ROOM = "There is not enough free disk space for this download."
 _TOO_LARGE = "The download is larger than the upload limit, so it was stopped."
 _DISK_NEARLY_FULL = "The drive is almost full, so the download was stopped."
 MIN_FREE_BYTES = 2 * 1024 ** 3
+FOLDER_ALLOWANCE = 3
 SPACE_CHECK_SECONDS = 2.0
 _TOO_SLOW = "The download took longer than 2 hours, so it was stopped."
 # A "Download anyway" video, or a re-encoded exact cut (about real time), can't
@@ -186,15 +188,32 @@ def yt_dlp_installed() -> bool:
 
 
 class _SpaceWatch:
-    """Free-disk-space floor for one download, polled from the child's
-    progress events. A yt-dlp download has no byte cap (only a direct link
-    has the upload cap): a long video is allowed, but never to the point of
+    """Free-disk-space floor for one download, polled on a
+    timer. A long video is allowed, but never to the point of
     filling the drive. `floor` is how much must stay free: the other running
-    downloads are still writing to the same drive."""
+    downloads are still writing to the same drive. `cap` (a member's own
+    upload limit times FOLDER_ALLOWANCE; None for the PC owner and admins) also
+    stops a download whose files in the folder grow past it; yt-dlp has no reliable size
+    limit of its own for streams of unknown size."""
 
-    def __init__(self, tmp_dir: str, clock=time.monotonic, floor=lambda: MIN_FREE_BYTES):
-        self.tmp_dir, self.clock, self.floor = tmp_dir, clock, floor
+    def __init__(self, tmp_dir: str, clock=time.monotonic, floor=lambda: MIN_FREE_BYTES, cap=None):
+        self.tmp_dir, self.clock, self.floor, self.cap = tmp_dir, clock, floor, cap
         self._checked = float("-inf")
+        self._cap_checked = float("-inf")
+
+    def over_cap(self) -> bool:
+        if not self.cap:
+            return False
+        now = self.clock()
+        if now - self._cap_checked < SPACE_CHECK_SECONDS:
+            return False
+        self._cap_checked = now
+        total = 0
+        for root, _dirs, files in os.walk(self.tmp_dir):
+            for name in files:
+                with contextlib.suppress(OSError):
+                    total += os.path.getsize(os.path.join(root, name))
+        return total > self.cap
 
     def nearly_full(self) -> bool:
         now = self.clock()
@@ -221,7 +240,7 @@ def direct_media_ext(url: str):
     return ext if ext in DIRECT_MEDIA_EXTENSIONS else None
 
 
-def _direct_download(job_id: str, url: str, tmp: str, ext: str, clock=time.monotonic) -> str:
+def _direct_download(job_id: str, url: str, tmp: str, ext: str, clock=time.monotonic, limit: int | None = None) -> str:
     """A direct media link, without yt-dlp: each hop (first included) must
     be http(s) with only public addresses and is connected to the checked
     address; at most MAX_DIRECT_REDIRECTS hops. The body is streamed into
@@ -234,7 +253,7 @@ def _direct_download(job_id: str, url: str, tmp: str, ext: str, clock=time.monot
     from lib import http
     from services import metadata_service as ms
     from sources import http_transport as shttp
-    limit = media_upload_service.max_upload_bytes()
+    limit = limit or media_upload_service.max_upload_bytes()
     started = clock()
     current = url
     for _ in range(MAX_DIRECT_REDIRECTS + 1):
@@ -571,7 +590,7 @@ def _cancel_aware_sleep(job_id: str, seconds: float) -> bool:
 def _run_child(job_id: str, tmp: str, spec: dict, wall, watch) -> tuple:
     """One yt-dlp child run: (result, end, state) as collected from its events."""
     result, end = {}, {}
-    state = {"out_of_space": False, "too_slow": False}
+    state = {"out_of_space": False, "too_slow": False, "too_large": False}
 
     def stop_now() -> bool:
         # Polled by the process reader on a timer, not per progress event: a
@@ -584,6 +603,9 @@ def _run_child(job_id: str, tmp: str, spec: dict, wall, watch) -> tuple:
             return True
         if watch.nearly_full():
             state["out_of_space"] = True
+            return True
+        if watch.over_cap():
+            state["too_large"] = True
             return True
         return False
     path_ignored_logged = False
@@ -640,7 +662,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             spec[key] = options[key]
     if options.get("captions"):
         spec["captions"] = list(options["captions"])
-    watch = _SpaceWatch(tmp, floor=_free_floor)
+    watch = _SpaceWatch(tmp, floor=_free_floor, cap=options.get("member_cap"))
     with egress_proxy.GuardedProxy() as proxy:
         spec["proxy"] = proxy.url
         result, end, state = _run_child(job_id, tmp, spec, wall, watch)
@@ -667,6 +689,8 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
                 result, end, state = _run_child(job_id, tmp, spec, wall, watch)
     if background_jobs.is_cancel_requested(job_id):
         raise background_jobs.JobCancelled(job_id)
+    if state["too_large"]:
+        raise RuntimeError(_TOO_LARGE)
     if state["out_of_space"]:
         raise RuntimeError(_NO_ROOM if result.get("no_room") else _DISK_NEARLY_FULL)
     if state["too_slow"] or end.get("timed_out"):
@@ -788,14 +812,43 @@ def check_link(url) -> str:
     return url
 
 
-def _recheck_at_start(job_id, drama_id, url, audio_only, confirm_replace_audio):
+def _recheck_starter(drama_id, starter_id) -> None:
+    """The member who queued the download, as they are now: a download may wait a long
+    time, so a revoked right, a deactivated account or a title that stopped being theirs
+    ends it. None (the PC owner, or a job started by another feature) is not checked."""
+    if starter_id is None:
+        return
+    row = db.auth_get_user(starter_id)
+    if not row or not row["is_active"]:
+        raise ForbiddenError("The account that queued this download can no longer start jobs.")
+    held = auth_service.working_permissions(starter_id)
+    if not all(p in held for p in ("jobs.start", "media.import_url")):
+        raise ForbiddenError("The account that queued this download can no longer do this.")
+    ownership_service.require_own_drama({"user_id": starter_id, "is_admin": bool(row["is_admin"])}, drama_id)
+
+
+def _starter_limits(starter_id) -> tuple:
+    """(direct-link byte limit, video-site folder cap) for the member who queued the
+    download, read when it runs so a role changed while it waited counts. The
+    folder holds more than the stream (a merge, a FLAC conversion), hence the
+    allowance. Admins, the PC owner and other features' downloads: the PC's limit
+    and no folder cap."""
+    row = db.auth_get_user(starter_id) if starter_id is not None else None
+    # A starter whose row is gone is held as a member, not let through as the PC.
+    member = starter_id is not None and not (row is not None and row["is_admin"])
+    limit = media_upload_service.upload_limit_bytes({"user_id": starter_id, "is_admin": False} if member else None)
+    return limit, limit * FOLDER_ALLOWANCE if member else None
+
+
+def _recheck_at_start(job_id, drama_id, url, audio_only, confirm_replace_audio, starter_id=None):
     """A queued download may start long after it was asked for: the title may
     have got a job or an upload, new audio, or been deleted since. Fails the
     job with the same plain text the request would have got. Also the free-disk
     floor, which counts the downloads already running."""
     try:
+        _recheck_starter(drama_id, starter_id)
         _check_request(drama_id, url, audio_only, confirm_replace_audio, own_job_id=job_id)
-    except (ConflictError, InvalidInputError, NotFoundError, DependencyUnavailableError) as exc:
+    except (ConflictError, InvalidInputError, NotFoundError, DependencyUnavailableError, ForbiddenError) as exc:
         raise RuntimeError(str(exc)) from None
     try:
         free = shutil.disk_usage(storage.temp_root()).free
@@ -809,7 +862,7 @@ def _download_job(job_id: str, drama_id: int, url: str, audio_only: bool,
                   confirm_replace_audio: bool = False, options: dict | None = None):
     try:
         _wait_for_slot(job_id, lambda: _recheck_at_start(
-            job_id, drama_id, url, audio_only, confirm_replace_audio))
+            job_id, drama_id, url, audio_only, confirm_replace_audio, (options or {}).get("starter_id")))
         _run_download_job(job_id, drama_id, url, audio_only, options)
     finally:
         _leave_queue(job_id)
@@ -834,8 +887,10 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
     with storage.job_workdir(job_id) as tmp:
         background_jobs.update_progress(job_id, 0.02, "Starting the download...")
         direct_ext = direct_media_ext(url)
+        options = dict(options or {})
+        options["max_bytes"], options["member_cap"] = _starter_limits(options.get("starter_id"))
         if direct_ext:
-            path, title, link = _direct_download(job_id, url, tmp, direct_ext), None, None
+            path, title, link = _direct_download(job_id, url, tmp, direct_ext, limit=options["max_bytes"]), None, None
         else:
             path, title, link = _download(job_id, url, tmp, audio_only, options)
         ext = os.path.splitext(path)[1].lower()
@@ -858,7 +913,6 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
             _extract_audio(job_id, path, audio, tmp)
             new_files = {"source_video_filename": (path, "source", ext),
                          "audio_filename": (audio, "audio", ".flac")}
-        options = options or {}
         captions_file = None if direct_ext else site_captions_service.pick(tmp, options.get("captions") or ())
         if options.get("keep_lines"):
             background_jobs.update_progress(job_id, 0.9, "Checking it is the same video...")
@@ -924,7 +978,7 @@ def _title_link(drama_id) -> str:
 
 def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, allow_long=False,
                        part_start=None, part_end=None, exact_cuts=False, max_height=None,
-                       keep_lines=False, use_saved_cookies=True, use_site_captions=False) -> dict:
+                       keep_lines=False, use_saved_cookies=True, use_site_captions=False, principal=None) -> dict:
     """Starts `urlmedia_<drama_id>`; poll GET /api/jobs/{job_id}. The job
     waits in line when MAX_PARALLEL_DOWNLOADS are running or the last start
     was under START_SPACING_SECONDS ago. 422 bad or private URL, wrong
@@ -942,7 +996,10 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     (a link given from away from the PC). The site's own captions come with every
     video-site download of a whole video and are kept as hints for recognition and
     translation; use_site_captions also makes them the lines of a title that has none,
-    which skips recognition."""
+    which skips recognition. principal is the request's: a member's own upload size limit
+    holds for a direct file link (three times it for a video-site download's folder),
+    read when the download runs, and their rights are checked again when a queued
+    download starts."""
     flags = (audio_only, confirm_replace_audio, allow_long, exact_cuts, keep_lines, use_site_captions)
     if not all(isinstance(f, bool) for f in flags):
         raise InvalidInputError("audio_only, confirm_replace_audio, allow_long, exact_cuts, "
@@ -975,13 +1032,15 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     url, _ = _check_request(drama_id, url, audio_only, confirm_replace_audio)
     if direct_media_ext(url) is not None and (ranged or exact_cuts):
         raise InvalidInputError("Choosing a part works for video-site links, not direct file links.")
-    if ranged:
+    # A request from away runs without the saved cookies, so they can't conflict with a part.
+    if ranged and use_saved_cookies is True:
         cookies = settings_service.get_cookie_settings()
         if cookies.get("cookies_browser") or cookies.get("cookies_file"):
             raise InvalidInputError(_PART_NO_COOKIES)
     options = {"allow_long": allow_long, "part_start": start if ranged else None,
                "part_end": end, "exact_cuts": exact_cuts if ranged else None,
                "max_height": None if audio_only else max_height, "keep_lines": keep_lines,
+               "starter_id": (principal or {}).get("user_id"),
                "use_saved_cookies": use_saved_cookies is True, "use_site_captions": use_site_captions,
                # A part's cues would start at the part's zero, and a direct file has no site.
                "captions": () if ranged or direct_media_ext(url) is not None else ytdlp_child.caption_languages(

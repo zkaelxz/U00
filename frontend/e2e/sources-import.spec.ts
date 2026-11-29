@@ -153,7 +153,7 @@ test('browser check: handoff card, no automatic retry', async ({ page }) => {
   expect(s.unmocked).toEqual([])
 })
 
-test('video link: download into an audio drama (PC only), and the remote 403', async ({ page }) => {
+test('video link: download into an audio drama, and a refused start (403)', async ({ page }) => {
   const s = await mockSources(page)
   const m = await mockImports(page, s, { previewBody: VIDEO_PREVIEW, hasAudio: true })
   await page.goto('/#/sources')
@@ -179,7 +179,7 @@ test('video link: download into an audio drama (PC only), and the remote 403', a
   await expect(card.getByTestId('job-status')).toContainText('Done')
   await expect(card.getByRole('link', { name: 'Open Stream VOD in the workspace' })).toHaveAttribute('href', '#/drama/14/source')
 
-  // A 403 (not at the PC): plain message, then the video form goes; the link box stays, as the server gates it.
+  // A 403 (for example, no Import from a link right): a plain message, and the form stays for another try.
   m.downloadForbidden = true
   await into.selectOption({ label: 'Radio Play' })
   // The finished download was Stream VOD's: it is not shown under Radio Play.
@@ -189,7 +189,8 @@ test('video link: download into an audio drama (PC only), and the remote 403', a
   await card.getByRole('checkbox', { name: 'Replace the current audio' }).check()
   await card.getByRole('button', { name: 'Download' }).click()
   await expect(page.getByRole('textbox', { name: 'Paste a link' })).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Download video' })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Download video' })).toBeVisible()
+  await expect(page.getByRole('alert')).toBeVisible()
   expect(s.unmocked).toEqual([])
 })
 

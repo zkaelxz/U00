@@ -1,12 +1,13 @@
 /*
  * UrlDownload: download a drama's audio/video from a link (R5,
- * POST /api/media/dramas/{id}/download-url, PC only). Used by the Workspace
+ * POST /api/media/dramas/{id}/download-url). Used by the Workspace
  * Source stage ("From a URL") and by the Sources page's video preview card.
  *
  *   <UrlDownload dramaId={3} hasAudio hasSourceVideo busy={busy} onStarted={setJobId} />
  *   <UrlDownload ... url={pastedUrl} />   // fixed link: no link field
  *
- * Remote viewers get one muted line instead ("PC only for now").
+ * A remote viewer can queue a download too: it runs on the PC, and the PC
+ * owner's saved site login is left out.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 
@@ -20,7 +21,6 @@ import { Toggle } from '../../../components/Toggle'
 import { useJob } from '../../../hooks/useJob'
 import { useSimple } from '../StageContext'
 import { refreshReadiness, useReadiness } from '../../../hooks/useReadiness'
-import { usePcOnly } from '../../../hooks/usePcOnly'
 import { isComposingKey } from '../../../hooks/useShortcut'
 import { useStageDraft } from '../../../hooks/useStageDraft'
 import { NeedsInstall } from '../../readiness/NeedsInstall'
@@ -50,7 +50,6 @@ const needsConfirm = (e: unknown) =>
   hasStatus(e, 422) && (e.details as { reason?: unknown } | null)?.reason === 'confirm_replace_audio'
 
 export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSubtitles, url: fixedUrl, busy, onStarted }: Props) {
-  const pc = usePcOnly()
   const simple = useSimple()
   const { readiness } = useReadiness()
   // The link and Audio only as last left for this title; Replace is never kept.
@@ -82,8 +81,6 @@ export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSu
   // The job this form started, to offer the choices after a "longer than 6 hours" refusal.
   const [started, setStarted] = useState<{ id: string; key: number } | null>(null)
   const { job } = useJob(started?.id ?? null, { runKey: started?.key })
-
-  if (pc === 'remote') return null
 
   const url = fixedUrl ?? typed
   const audioThere = hasAudio || serverHasAudio
