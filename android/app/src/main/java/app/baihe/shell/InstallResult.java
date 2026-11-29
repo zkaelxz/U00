@@ -91,6 +91,7 @@ public class InstallResult extends BroadcastReceiver {
         builder.setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("Baihe Studio")
                 .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true);
         if (confirm != null) {
             builder.setContentIntent(PendingIntent.getActivity(context, NOTE_ID, confirm,
