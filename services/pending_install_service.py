@@ -16,6 +16,7 @@ import time
 import background_jobs
 import db
 from jobs import job_launch
+import diagnostics
 import install_plan
 import install_registry
 import pending_install
@@ -72,6 +73,19 @@ def require_within_cap(keys) -> None:
             f"At most {MAX_QUEUED_KEYS} packages can be queued at once; install the rest afterwards.")
 
 
+def _repair_keys(names) -> list:
+    """A failed restore names pip distributions; the queue takes registry keys.
+    Names with no key (a transitive dependency, torch) are left out."""
+    offered = install_registry.installable_packages()
+    by_dist = {diagnostics.canonical_dist(diagnostics.pip_install_name(k)): k for k in sorted(offered)}
+    keys = [n if n in offered else by_dist.get(diagnostics.canonical_dist(n)) for n in names]
+    keys = [k for k in dict.fromkeys(keys) if k]
+    if not keys:
+        raise admin_svc.AdminActionUnknownPackage(
+            "None of those packages can be reinstalled from here. Run Setup, or install them by hand.")
+    return keys
+
+
 def _keys(packages) -> list:
     keys = list(dict.fromkeys(packages))
     reason = install_registry.unqueueable_reason(keys)
@@ -122,7 +136,7 @@ def preview(packages) -> dict:
         _PREVIEW_LOCK.release()
 
 
-def queue(packages, confirm: bool = False, accept_risk: bool = False) -> dict:
+def queue(packages, confirm: bool = False, accept_risk: bool = False, repair: bool = False) -> dict:
     """Queues the install when it must wait for a restart. When it is safe to
     run now this only says so (install_now) and the caller uses the normal
     install; a plan with a hard block, or a risk not accepted, is refused."""
@@ -136,13 +150,15 @@ def queue(packages, confirm: bool = False, accept_risk: bool = False) -> dict:
         if job_launch.exclusive_held():
             raise ConflictError("An install, restore or another preview is in progress; "
                                 "try again in a moment.")
-        return _queue(packages, accept_risk)
+        return _queue(packages, accept_risk, repair)
     finally:
         _PREVIEW_LOCK.release()
 
 
-def _queue(packages, accept_risk: bool) -> dict:
+def _queue(packages, accept_risk: bool, repair: bool = False) -> dict:
     require_installable_here()
+    if repair:
+        packages = _repair_keys(packages)
     current, _problem = pending_install.read_pending()
     queued = (current or {}).get("packages", [])
     # The queue runs as one pip command, so it is planned (clash check, risks)
@@ -155,7 +171,8 @@ def _queue(packages, accept_risk: bool) -> dict:
     if plan["needs_confirm"] and accept_risk is not True:
         raise PlanNeedsConfirm(" ".join(plan["needs_confirm"])
                                + " Confirm again to go ahead anyway.")
-    if plan["mode"] != "restart" and not queued:
+    # A repair replaces damaged files, which a running app may hold, so it always waits for the restart.
+    if plan["mode"] != "restart" and not queued and not repair:
         return {"queued": False, "install_now": True, "plan": _view(plan)}
     before = {**(current or {}).get("before", {}), **plan["before"]}
     pending_install.write_pending(keys, before)

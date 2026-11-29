@@ -5080,6 +5080,12 @@ export interface components {
             min_version: string | null;
             /** Name */
             name: string;
+            /**
+             * Needs Repair
+             * @description Its files are there but pip has no record of the package, as after an install that failed half-way; reinstalling fixes it.
+             * @default false
+             */
+            needs_repair: boolean;
             /** Not Offered Reason */
             not_offered_reason: string | null;
             /** Powers */
@@ -12320,6 +12326,12 @@ export interface components {
             confirm?: boolean;
             /** Packages */
             packages: string[];
+            /**
+             * Repair
+             * @description Queue even when the plan could run now, so the app is stopped while the packages are put back. Names may be pip distributions; those with no registry key are dropped.
+             * @default false
+             */
+            repair?: boolean;
         };
         /** PendingInstallQueued */
         PendingInstallQueued: {

@@ -173,11 +173,12 @@ function restartLine(r: NonNullable<PendingInstallStatus['last_restart']>): stri
 }
 
 /** The queued install (with Cancel) and the last start-up outcome (with Dismiss). */
-export function PendingInstallBanner({ status, onCancel, onDismiss, onRestarted }: {
+export function PendingInstallBanner({ status, onCancel, onDismiss, onRestarted, onRepair }: {
   status: PendingInstallStatus
   onCancel: () => void
   onDismiss: () => void
   onRestarted: () => void
+  onRepair?: (packages: string[]) => void
 }) {
   const result = status.result
   return (
@@ -212,6 +213,11 @@ export function PendingInstallBanner({ status, onCancel, onDismiss, onRestarted 
           {result.tail.length > 0 && result.status !== 'ok' && <pre className="diag-pre">{result.tail.join('\n')}</pre>}
           {result.status !== 'running' && (
             <div className="actions">
+              {onRepair && result.restore_failed.length > 0 && status.packages.length === 0 && (
+                <button type="button" className={buttonClass('primary', 'sm')} onClick={() => onRepair(result.restore_failed)}>
+                  Reinstall these ({result.restore_failed.join(', ')})
+                </button>
+              )}
               <button type="button" className={buttonClass('secondary', 'sm')} onClick={onDismiss}>Dismiss</button>
             </div>
           )}
