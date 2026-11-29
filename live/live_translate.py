@@ -943,6 +943,7 @@ class _LiveRun(ChunkCaptioner):
         try:
             secs = live_whisper.warm_start(self.runner, self.whisper_size, self.use_gpu, give_up)
             self.note(f"Whisper {self.whisper_size} ready in {secs:.1f} s.")
+            self._note_gpu_fallback()
         except background_jobs.JobCancelled:
             if give_up is not None and give_up() and not self.should_stop():
                 return True
@@ -954,6 +955,18 @@ class _LiveRun(ChunkCaptioner):
             self.note("Whisper could not be warmed up; chunk 0 will try loading it.")
         self.timeline.mark("Whisper ready")
         return True
+
+    def _note_gpu_fallback(self):
+        """The load degrades to the CPU when CUDA can't be used, which the requested-device label
+        would not show; say so and name the real device from here on."""
+        if not self.use_gpu:
+            return
+        import whisper_models
+        info = whisper_models.get_whisper_device_info(self.whisper_size, True)
+        if info and info.get("device") != "cuda":
+            self.device = "CPU"
+            reason = f" ({info['gpu_error']})" if info.get("gpu_error") else ""
+            self.note(f"Whisper could not use the GPU{reason}, so it runs on the CPU, which can't keep up with a stream.")
 
     def _capture_and_caption(self):
         from engine_backends.local import abort_check_var

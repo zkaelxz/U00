@@ -196,6 +196,33 @@ class TestResolveStreamUrl:
         # The status shows only the first line, so the reason is on it.
         assert str(exc.value).splitlines()[0] == "Couldn't resolve that stream URL: Video unavailable"
 
+    def test_an_offline_channel_says_so_at_once_without_trying_every_player_client(self, monkeypatch):
+        import types
+        fake_module = types.ModuleType("yt_dlp")
+        tries = []
+
+        class FakeYDL:
+            def __init__(self, opts):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def extract_info(self, url, download=False):
+                tries.append(url)
+                raise RuntimeError("ERROR: [twitch:stream] example: The channel is not currently live")
+
+        fake_module.YoutubeDL = FakeYDL
+        monkeypatch.setitem(sys.modules, "yt_dlp", fake_module)
+
+        with pytest.raises(lt.LiveCaptureError) as exc:
+            lt.resolve_stream_url("https://www.twitch.tv/example")
+        assert str(exc.value).splitlines()[0] == "This stream is offline right now. Start again when it is live."
+        assert len(tries) == 1
+
     def test_missing_url_in_info_raises_clear_error(self, monkeypatch):
         import types
         fake_module = types.ModuleType("yt_dlp")

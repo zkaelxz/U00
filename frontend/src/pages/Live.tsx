@@ -16,7 +16,7 @@
  * explained instead of the generic text. Browser cookies never travel over
  * the API, so a stream that needs a signed-in browser won't resolve here.
  */
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useLiveChoices } from './live/useLiveChoices'
 import { cancelsAnyJob, useSession } from '../hooks/useSession'
 
@@ -121,6 +121,11 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
 
   const { titles, seriesList, engines, enginesFailed } = useLiveChoices()
   const [error, setError] = useState<string | null>(null)
+  // The error sits under the whole form: on a phone a refused or failed Start would otherwise look like nothing happened.
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }, [error])
   const [busy, setBusy] = useState(false)
   const [focus, setFocus] = useLiveFocus()
   const { session, stopping, joined, began, stop, adoptRunning, showEveryone, clearLines, switchTo } = useLiveSession(setError)
@@ -361,7 +366,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
         </form>
         {!(active && focus) && <ShowEveryone onChange={showEveryone} />}
         {error && (
-          <p className="error live-error" role="alert">
+          <p className="error live-error" role="alert" ref={errorRef}>
             {error}
           </p>
         )}

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   extendLabel, chosenForYou, DEFAULT_FORM, DEFAULT_OPTIONS, FAST_CAPTIONS, BALANCED_CAPTIONS, captionPresetModel, applyCaptionPreset, checkOllama, LIVE_FORBIDDEN, LIVE_DEFAULT_MODEL, THINKING_SWITCH_ENGINES, pickEngine, advancedSummary, buildStartBody, glossaryChoices, glossaryIds, glossaryValue, hasPending, mergeCues, readFrom, checkLiveUrl, resolveModel,
-  LIVE_CLOUD_MODEL, LIVE_FORM_FALLBACK, SPEND_LIMIT_RANGE, liveEngineView, chatReadFrom, mergeChat, formDefaults, languageWhisperDefault, getLiveOptions, describeLiveError, feedCues, fmtTs, getLive, isActive, lagLine, pickSession, startLive, statusLine, statusTone, stopLive, fixLiveName, WHISPER_SIZES,
+  LIVE_CLOUD_MODEL, LIVE_FORM_FALLBACK, SPEND_LIMIT_RANGE, liveEngineView, chatReadFrom, mergeChat, formDefaults, languageWhisperDefault, getLiveOptions, describeLiveError, feedCues, fmtTs, getLive, isActive, lagLine, pickSession, startLive, statusLine, statusTone, stopLive, fixLiveName, WHISPER_SIZES, startFailureText,
 } from './live'
 import { ApiError } from './client'
 
@@ -454,5 +454,16 @@ describe('extendLabel', () => {
     expect(extendLabel({ status: 'running', can_extend: false, time_left_seconds: 290 })).toBeNull()
     expect(extendLabel({ status: 'running', can_extend: true, time_left_seconds: null })).toBeNull()
     expect(extendLabel({ status: 'queued', can_extend: true, time_left_seconds: 290 })).toBeNull()
+  })
+})
+
+describe('startFailureText', () => {
+  it('names the failure of a session this browser started, so it is not left under the form', () => {
+    expect(startFailureText({ status: 'error', message: 'This stream is offline right now.' }, true)).toBe('This stream is offline right now.')
+    expect(startFailureText({ status: 'error', message: '' }, true)).toBe('The live session failed.')
+  })
+  it('says nothing for a session started elsewhere or one still running', () => {
+    expect(startFailureText({ status: 'error', message: 'x' }, false)).toBeNull()
+    expect(startFailureText({ status: 'running', message: 'x' }, true)).toBeNull()
   })
 })
