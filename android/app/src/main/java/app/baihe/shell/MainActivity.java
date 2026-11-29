@@ -438,7 +438,7 @@ public class MainActivity extends Activity {
         // A player that has just appeared can leave the page wider than the screen until the next layout pass.
         if (watching && web != null) web.postDelayed(this::refreshAfterResize, 600);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
-        // From Android 12 the system floats the app by itself on the home gesture; older ones use onUserLeaveHint.
+        // From Android 12 the system may float the app by itself on the home gesture; onUserLeaveHint covers phones that don't.
         try {
             setPictureInPictureParams(pipParams(watching && pipAllowed()));
         } catch (RuntimeException ignored) {
@@ -467,7 +467,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (liveWatching && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) enterPip(false);
+        // Also on Android 12+: some phones ignore auto-enter, and enterPip does nothing when already floating.
+        if (liveWatching) enterPip(false);
     }
 
     /** The page hides everything but the picture and its captions while the window is this small. */
