@@ -1066,6 +1066,31 @@ class TestTranslatorWarmUp:
 
 
 
+class TestGpuFallbackNote:
+    """A GPU request that loaded on the CPU is said so, and the device label follows."""
+
+    def _run(self, monkeypatch, info, use_gpu=True):
+        import whisper_models
+        from live import live_translate
+        monkeypatch.setattr(whisper_models, "get_whisper_device_info", lambda *a, **k: info)
+        notes = []
+        fake = type("Run", (), {"use_gpu": use_gpu, "whisper_size": "ja-1.5b", "device": "GPU",
+                                "note": lambda self, text: notes.append(text)})()
+        live_translate._LiveRun._note_gpu_fallback(fake)
+        return fake, notes
+
+    def test_a_card_that_could_not_be_used_is_named_with_its_reason(self, monkeypatch):
+        fake, notes = self._run(monkeypatch, {"device": "cpu", "gpu_error": "out of memory"})
+        assert fake.device == "CPU"
+        assert "out of memory" in notes[0] and "CPU" in notes[0]
+
+    def test_a_working_card_or_a_cpu_request_says_nothing(self, monkeypatch):
+        fake, notes = self._run(monkeypatch, {"device": "cuda"})
+        assert fake.device == "GPU" and notes == []
+        fake, notes = self._run(monkeypatch, {"device": "cpu"}, use_gpu=False)
+        assert fake.device == "GPU" and notes == []
+
+
 class TestHeldLinesMidSession:
     def test_held_lines_are_shown_when_the_rehearing_chunk_times_out(self, monkeypatch, tmp_path):
         real = lt._LiveRun._transcribe_window
