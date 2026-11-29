@@ -1833,6 +1833,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             String[] firstError = {""};
             // Every page the PC failed, by its number in this read, so the summary names each one.
             java.util.SortedMap<Integer, String> failedPages = new java.util.TreeMap<>();
+            // For the closing line's page account: pictures the PC left out, and slices it joined into a chunk.
+            int[] leftOutByPc = new int[1];
+            int[] joinedSlices = new int[1];
             boolean[] errorIsFailedPage = {false};
             java.util.Map<String, Integer> pageNumber = new java.util.HashMap<>();
             for (int i = 0; i < pages.size(); i++) pageNumber.put(pages.get(i).key, i + 1);
@@ -1946,6 +1949,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                             got.add(page.optString("key", ""));
                             // A joined chunk answers for its slices, so a resend must not ask for them again.
                             got.addAll(mergedKeys(page));
+                            synchronized (lock) {
+                                joinedSlices[0] += mergedKeys(page).size();
+                            }
                             onPage.onPage(page);
                         };
                         List<PageImage> todo = batches.get(index);
@@ -1996,6 +2002,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                 errorIsFailedPage[0] = !failedPages.isEmpty();
                             }
                             JSONArray skipped = done.optJSONArray("skipped");
+                            if (skipped != null) leftOutByPc[0] += skipped.length();
                             if (firstError[0].isEmpty() && skipped != null && skipped.length() > 0) {
                                 firstError[0] = skipped.length() + " pictures were not pages ("
                                         + (skipped.optJSONObject(0) == null ? "" : skipped.optJSONObject(0).optString("reason", "")) + ")";
@@ -2047,12 +2054,14 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             if (!loaded.isEmpty()) link = link.isEmpty() ? loaded : link + "; " + loaded;
             if (!link.isEmpty()) timing = timing.isEmpty() ? " (" + link + ")" : timing.substring(0, timing.length() - 1) + "; " + link + ")";
             String lost = cancelRequested ? "" : QuickRead.incomplete(thisPart, pages.size() + unreadable,
-                    bridge.missingPages(), unreadable);
+                    bridge.missingPages(), unreadable, bridge.missingReasons());
+            String account = cancelRequested ? "" : QuickRead.pageAccount(pages.size() + unreadable, leftOutByPc[0], thisPart,
+                    joinedSlices[0], bridge.missingPages().size(), failedPages.size());
             String message = cancelRequested && thisPart == 0 ? "Cancelled."
                     : (cancelRequested ? "Cancelled. " : lost.isEmpty() ? "" : lost + " ")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
                             QuickRead.withFailedPages(errorIsFailedPage[0] ? "" : firstError[0], failedPages))
-                    + arrivedOutOfOrder(orders) + (truncated ? ". Some pages were left out." : "") + notPhotographed + timing;
+                    + (account.isEmpty() ? "" : ". " + account) + arrivedOutOfOrder(orders) + (truncated ? ". Some pages were left out." : "") + notPhotographed + timing;
             boolean awayFromReader = QuickReadSession.isDetached() || !BaiheApp.inFront();
             if (!carryOn) QuickReadSession.finish(message);
             if (!carryOn) QuickReadSession.onCancel(null);
