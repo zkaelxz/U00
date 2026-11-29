@@ -98,6 +98,10 @@ Without the installer: stop Caddy, remove your own firewall rule, then unset the
 - Updates: you own patching Baihe. On a service install Caddy is bundled, so its fixes arrive with new Baihe releases. After updating Baihe, restart Caddy so a changed template is loaded.
 - Windows restarts: on a service install Baihe and Caddy both start at boot; check that they come back after an update reboot. With your own Caddy, starting it at boot is yours to set up.
 
+### Add another site
+
+On a service install the Caddyfile is written by Baihe's Setup and "Turn remote access on", so don't edit it. Put other sites in `extra-sites.caddy`, in the `caddy-data` folder next to it (the Caddyfile imports it, and Setup never replaces that folder). Open it in an administrator Notepad, add a normal Caddy site block (`other.example.com { reverse_proxy 127.0.0.1:9000 }`), save, then restart the BaiheCaddy service (Services, or `sc stop BaiheCaddy` then `sc start BaiheCaddy`): the admin endpoint is off, so Caddy can't reload by itself, and the restart drops connections for a few seconds. Baihe's own updates no longer stop Caddy: other sites keep answering while Baihe restarts (Baihe's address shows an error meanwhile). A mistake in this file stops Caddy from starting (and so a Setup that restarts it will roll back) until it is fixed; uninstalling Baihe deletes it with the rest of `caddy-data`. That starts working after one full Setup of a release that has this change, because Setup clears the old Caddy-depends-on-Baihe link and replaces the update helper.
+
 ## Without the installer
 
 The manual flow, for a copy of Baihe that isn't the installed service, or to try Caddy's template by hand. The checklists above apply to it too. With your own Caddy, Windows sets nothing for you: the variables, the Caddyfile, the service, the firewall rule and the router are all yours.

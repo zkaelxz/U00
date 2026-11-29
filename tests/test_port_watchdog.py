@@ -271,10 +271,12 @@ def test_a_database_query_that_never_ends_gives_up_and_means_no_job(tmp_path, mo
 
 
 class _FakeServices:
-    """sc.exe stand-in: `stop` of the app is refused (1051) while Caddy, which depends on it, runs."""
+    """sc.exe stand-in. With `linked`, an install from before Caddy's dependency
+    on the app was cleared: `stop` of the app is refused (1051) while Caddy runs."""
 
-    def __init__(self, caddy_running):
+    def __init__(self, caddy_running, linked=False):
         self.state = {pw.SERVICE: "RUNNING", pw.CADDY_SERVICE: "RUNNING" if caddy_running else "STOPPED"}
+        self.linked = linked
         self.calls = []
 
     def __call__(self, *args):
@@ -282,20 +284,30 @@ class _FakeServices:
         self.calls.append((verb, name))
         if verb == "query":
             return f"STATE : 4  {self.state[name]}"
-        if verb == "stop" and not (name == pw.SERVICE and self.state[pw.CADDY_SERVICE] == "RUNNING"):
+        if verb == "stop":
+            if name == pw.SERVICE and self.linked and self.state[pw.CADDY_SERVICE] == "RUNNING":
+                return "FAILED 1051"
             self.state[name] = "STOPPED"
         if verb == "start":
             self.state[name] = "RUNNING"
         return ""
 
 
-def test_restart_stops_caddy_before_the_app_and_starts_it_again(monkeypatch):
+def test_restart_leaves_caddy_serving(monkeypatch):
     fake = _FakeServices(caddy_running=True)
+    monkeypatch.setattr(pw, "_sc", fake)
+    monkeypatch.setattr(pw.time, "sleep", lambda s: None)
+    assert pw.restart_service() == "RUNNING"
+    assert [c for c in fake.calls if c[0] != "query"] == [("stop", pw.SERVICE), ("start", pw.SERVICE)]
+
+
+def test_restart_on_an_install_with_the_old_link_stops_caddy_first_and_starts_it_again(monkeypatch):
+    fake = _FakeServices(caddy_running=True, linked=True)
     monkeypatch.setattr(pw, "_sc", fake)
     monkeypatch.setattr(pw.time, "sleep", lambda s: None)
     assert pw.restart_service() == "RUNNING (remote access: RUNNING)"
     acts = [c for c in fake.calls if c[0] != "query"]
-    assert acts == [("stop", pw.CADDY_SERVICE), ("stop", pw.SERVICE),
+    assert acts == [("stop", pw.SERVICE), ("stop", pw.CADDY_SERVICE), ("stop", pw.SERVICE),
                     ("start", pw.SERVICE), ("start", pw.CADDY_SERVICE)]
 
 
@@ -307,13 +319,15 @@ def test_restart_leaves_a_stopped_caddy_alone(monkeypatch):
     assert [c for c in fake.calls if c[0] != "query"] == [("stop", pw.SERVICE), ("start", pw.SERVICE)]
 
 
-def test_restart_starts_caddy_again_even_when_the_app_stop_fails(monkeypatch):
-    fake = _FakeServices(caddy_running=True)
-    real = fake.__call__
+def test_restart_starts_caddy_again_even_when_the_second_app_stop_fails(monkeypatch):
+    fake = _FakeServices(caddy_running=True, linked=True)
+    real, stops = fake.__call__, []
 
     def failing(*args):
         if args == ("stop", pw.SERVICE):
-            raise OSError("sc timed out")
+            stops.append(1)
+            if len(stops) == 2:
+                raise OSError("sc timed out")
         return real(*args)
 
     monkeypatch.setattr(pw, "_sc", failing)
@@ -321,3 +335,20 @@ def test_restart_starts_caddy_again_even_when_the_app_stop_fails(monkeypatch):
     with pytest.raises(OSError):
         pw.restart_service()
     assert ("start", pw.CADDY_SERVICE) in fake.calls
+
+
+def test_a_hung_app_on_a_cleared_install_does_not_stop_caddy(monkeypatch):
+    fake = _FakeServices(caddy_running=True)
+    real = fake.__call__
+
+    def hung(*args):
+        if args == ("stop", pw.SERVICE):
+            fake.calls.append(args)
+            return ""          # accepted, but the app stays in STOP_PENDING
+        return real(*args)
+
+    monkeypatch.setattr(pw, "_sc", hung)
+    monkeypatch.setattr(pw.time, "sleep", lambda s: None)
+    monkeypatch.setattr(pw.time, "time", iter(range(0, 10000, 30)).__next__)
+    pw.restart_service()
+    assert ("stop", pw.CADDY_SERVICE) not in fake.calls

@@ -24,7 +24,7 @@ class TestCaddyInstalledOff:
         _services(layout, win, source).install()
         caddy = win.services["BaiheCaddy"]
         assert caddy["state"] == "STOPPED" and caddy["start"] == "DISABLED"
-        assert caddy["account"] == "NT SERVICE\\BaiheCaddy" and caddy["depend"] == "BaiheStudio"
+        assert caddy["account"] == "NT SERVICE\\BaiheCaddy" and caddy["depend"] == "/"
         assert "SeImpersonatePrivilege" not in caddy["privs"][0].split("/")
         assert not layout.caddyfile.exists() and not layout.state_file.exists()
         assert layout.caddy_exe.read_text(encoding="utf-8") == "caddy"
@@ -252,6 +252,20 @@ class TestEnableRemote:
         assert win.services["BaiheCaddy"]["start"] == "AUTO_START"
         assert _xml_env(layout.wrapper_xml("BaiheStudio"))["BAIHE_API_HOUSEHOLD_PORT"] == "8610"
         assert layout.caddyfile.is_file()
+
+    def test_the_caddyfile_imports_a_sites_file_that_setup_creates_and_keeps(self, on, layout):
+        svc, win = on
+        svc.enable_remote(8610)
+        sites = layout.caddy_storage / "extra-sites.caddy"
+        assert sites.is_file() and layout.sites_file == sites
+        assert f'import "{sites.as_posix()}"' in layout.caddyfile.read_text(encoding="utf-8")
+        sites.write_text("other.example.com {\n\trespond ok\n}\n", encoding="utf-8")
+        for name in win.services:
+            win.services[name]["state"] = "STOPPED"     # Setup stopped them
+        svc.install()
+        svc.enable_remote(8610)
+        assert "other.example.com" in sites.read_text(encoding="utf-8")
+        assert f'import "{sites.as_posix()}"' in layout.caddyfile.read_text(encoding="utf-8")
 
     def test_an_update_turns_it_off_when_the_household_listener_does_not_start(
             self, on, layout, source):

@@ -494,6 +494,20 @@ def test_the_generated_config_keeps_admin_off_and_the_pc_only_refusals():
         assert any(_matches(m, method, path) for m in named.values()), f"{method} {path}"
 
 
+def test_a_sites_file_is_imported_after_the_baihe_site_and_the_refusals_stay():
+    from installer import service_config
+    text = service_config.render_caddyfile(TEMPLATE.read_text(encoding="utf-8"), "baihe.example.com",
+                                           8610, "C:/caddy/logs", "C:/caddy-data/extra-sites.caddy")
+    assert text.rstrip().endswith('import "C:/caddy-data/extra-sites.caddy"')
+    assert text.index("respond @pc_only 404") < text.rindex("import ")
+    without = service_config.render_caddyfile(TEMPLATE.read_text(encoding="utf-8"), "baihe.example.com",
+                                              8610, "C:/caddy/logs")
+    assert "\nimport " not in without
+    with pytest.raises(Exception, match="character"):
+        service_config.render_caddyfile(TEMPLATE.read_text(encoding="utf-8"), "baihe.example.com",
+                                        8610, "C:/caddy/logs", 'C:/x"y.caddy')
+
+
 def _filter_rules(log):
     (fmt,) = [n for n in _walk(log) if n["tokens"][:2] == ["format", "filter"]]
     return [c["tokens"] for c in fmt["children"]]
