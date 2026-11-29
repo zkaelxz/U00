@@ -477,6 +477,11 @@ public class MainActivity extends Activity {
         if (strip != null) strip.setVisibility(inPip || barsHidden ? View.GONE : View.VISIBLE);
         if (web == null) return;
         web.evaluateJavascript("document.documentElement.classList.toggle('shell-pip'," + inPip + ")", null);
+        // The activity is paused in the small window; some devices then stop drawing the video surface while its sound goes on.
+        if (inPip) {
+            web.onResume();
+            web.resumeTimers();
+        }
         // The window animates between sizes, so the WebView can be left laid out for the small one (page zoomed
         // in after returning, black picture): ask for the layout and the page's viewport again once it settles.
         refreshAfterResize();
