@@ -384,6 +384,8 @@ def reconcile_dead_workers() -> list:
             _mirror_locked(job_id)
             lost.append((job_id, job))
     for job_id, job in lost:
+        _notify_job_finished(job.get("description"), "error", job_id=job_id,
+                             owner_user_id=job.get("owner_user_id"), reason=WORKER_LOST_MESSAGE)
         proc = job.get("process")
         try:
             if proc is not None and proc.is_alive():
@@ -1027,6 +1029,7 @@ def _record_watcher_failure(job_id, proc, run, exc, logger):
         _stop_process(proc)
     except Exception:
         pass
+    notice = None
     with _lock:
         if _still_running_locked(job_id, run):
             job = _jobs[job_id]
@@ -1034,6 +1037,9 @@ def _record_watcher_failure(job_id, proc, run, exc, logger):
             job["error"] = f"Lost contact with the job's process: {error_msg}"
             job["finished_at"] = time.time()
             _mirror_locked(job_id)
+            notice = (job.get("description"), job.get("owner_user_id"), job["error"])
+    if notice:
+        _notify_job_finished(notice[0], "error", job_id=job_id, owner_user_id=notice[1], reason=notice[2])
 
 
 def _end_watch(job_id, proc, result_queue, gpu_touching, on_finish, kill_whole_tree, run,
