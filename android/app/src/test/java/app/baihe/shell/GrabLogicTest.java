@@ -829,4 +829,40 @@ public class GrabLogicTest {
         assertEquals(java.util.Arrays.asList("three"), order.arrive("p3", java.util.Collections.emptyList(), "three"));
         assertEquals(0, order.outOfOrder());
     }
+
+    @Test
+    public void theClosingLineAccountsForEveryPictureAndNamesWhyAPageWasMissed() {
+        java.util.Map<Integer, String> why = new java.util.HashMap<>();
+        why.put(49, "off screen above");
+        why.put(50, "photo failed");
+        String line = QuickRead.incomplete(62, 67, pages(49, 50), 2, why);
+        assertTrue(line, line.contains("never photographed: pictures 49 (off screen above), 50 (photo failed)"));
+        assertEquals("Pages: 66 real (67 pictures, 1 left out by the PC); opened 62 plus 2 joined into a neighbouring picture;"
+                + " never photographed 2",
+                QuickRead.pageAccount(67, 1, 62, 2, 2, 0));
+        assertEquals("Pages: 66 real (67 pictures, 1 left out by the PC); opened 62; never photographed 2; 2 unaccounted for",
+                QuickRead.pageAccount(67, 1, 62, 0, 2, 0));
+        assertEquals("", QuickRead.pageAccount(66, 0, 66, 0, 0, 0));
+        assertEquals("", QuickRead.pageAccount(0, 0, 0, 0, 0, 0));
+        assertEquals("Pages: 5 real (5 pictures); opened 3; failed on the PC 2", QuickRead.pageAccount(5, 0, 3, 0, 0, 2));
+        assertEquals("Pages: 5 real (5 pictures); opened 6; 1 more than expected", QuickRead.pageAccount(5, 0, 6, 0, 0, 0));
+        assertEquals("Pages: 5 real (5 pictures); opened 3 plus 2 joined into a neighbouring picture", QuickRead.pageAccount(5, 0, 3, 2, 0, 0));
+    }
+
+    @Test
+    public void theBridgePairsEachSkippedPageWithTheReasonJustBeforeIt() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray links, String next) {}
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        bridge.why("secret", "off screen above");
+        bridge.skipped("secret", "p48");
+        bridge.skipped("secret", "p49");
+        assertEquals("off screen above", bridge.missingReasons().get(49));
+        assertEquals("", bridge.missingReasons().get(50));
+        bridge.start("secret");
+        assertTrue(bridge.missingReasons().isEmpty());
+    }
 }
