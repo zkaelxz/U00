@@ -172,6 +172,7 @@ final class AppUpdate {
     static String install(Context context, File apk) {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         int id = -1;
+        boolean committed = false;
         try {
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -189,23 +190,35 @@ final class AppUpdate {
                         new Intent(context, InstallResult.class).setPackage(context.getPackageName()),
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
                 session.commit(result.getIntentSender());
+                committed = true;
             }
             return null;
         } catch (IOException | RuntimeException e) {
             // An uncommitted session otherwise lingers until Android expires it.
-            if (id >= 0) {
+            if (id >= 0 && !committed) {
                 try {
                     installer.abandonSession(id);
                 } catch (RuntimeException ignored) {
                     // already gone or committed
                 }
             }
-            // The message can hold the saved file's path, so only its leading words are kept.
-            String detail = e.getMessage() == null ? "" : e.getMessage().replaceAll("/\\S+", "").trim();
-            if (detail.length() > 80) detail = detail.substring(0, 80);
-            Log.w("BaiheUpdate", "install session failed: " + e.getClass().getSimpleName() + " " + detail);
-            return detail.isEmpty() ? e.getClass().getSimpleName() : e.getClass().getSimpleName() + ": " + detail;
+            String reason = startFailure(committed, e);
+            Log.w("BaiheUpdate", "install session " + (reason == null ? "ended with an error after the hand-over: " : "failed: ") + e.getClass().getSimpleName());
+            return reason;
         }
+    }
+
+    /**
+     * What to tell the person when the install call threw, or null when it must not count as a failure:
+     * past the commit Android owns the install and Play Protect may be scanning it, so a late error from
+     * closing the session is not a reason to say the update did not start.
+     */
+    static String startFailure(boolean committed, Exception e) {
+        if (committed) return null;
+        // The message can hold the saved file's path, so only its leading words are kept.
+        String detail = e.getMessage() == null ? "" : e.getMessage().replaceAll("/\\S+", "").trim();
+        if (detail.length() > 80) detail = detail.substring(0, 80);
+        return detail.isEmpty() ? e.getClass().getSimpleName() : e.getClass().getSimpleName() + ": " + detail;
     }
 
     /** Whether the last fetchText got any HTTP answer, so a caller can tell a silent PC from a refusal. */

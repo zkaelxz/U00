@@ -900,7 +900,10 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             if (updateDownloading) return; // the half-written file reads as version 0, which counts as done
             File apk = AppUpdate.savedApk(this);
-            if (apk.isFile() && AppUpdate.savedApkDone(apkVersion(apk), installedVersion())) apk.delete();
+            if (apk.isFile() && AppUpdate.savedApkDone(apkVersion(apk), installedVersion())) {
+                apk.delete();
+                InstallResult.clear(getApplicationContext());
+            }
         }).start();
     }
 

@@ -13,6 +13,8 @@ import android.widget.Toast;
 /** Shows Android's own confirmation for an update the installer session is waiting to start, and says when an update failed. */
 public class InstallResult extends BroadcastReceiver {
     private static final int NOTE_ID = 7001;
+    // Play Protect puts its own scan prompt in front of the confirmation for an app it has not seen.
+    static final String PENDING_NOTE = "Tap to finish updating Baihe. If Google Play Protect asks for a scan, choose Scan app or Install without scanning.";
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -36,7 +38,7 @@ public class InstallResult extends BroadcastReceiver {
         confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         // Android 10 and later refuse to open a screen from the background, so the same
         // confirmation is also offered as a notification the person can tap.
-        notify(context, "Tap to finish updating Baihe.", confirm);
+        notify(context, PENDING_NOTE, confirm);
         try {
             context.startActivity(confirm);
         } catch (RuntimeException ignored) {
@@ -89,6 +91,7 @@ public class InstallResult extends BroadcastReceiver {
         builder.setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("Baihe Studio")
                 .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true);
         if (confirm != null) {
             builder.setContentIntent(PendingIntent.getActivity(context, NOTE_ID, confirm,
