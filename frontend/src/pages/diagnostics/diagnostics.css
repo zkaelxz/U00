@@ -273,3 +273,11 @@
   .audit-table .audit-detail { flex: 1 1 100%; }
   .audit-table .audit-detail:empty { display: none; }
 }
+
+/* Install prompts: a thin bar with the name and Install button on one line; yellow while the tool is missing. */
+.install-bar { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
+.install-bar-warn { border-color: transparent; background: var(--warn-bar-bg); }
+.install-bar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.install-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.install-bar > p, .install-bar-intro > p { margin: 0; }
+.install-bar-intro summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); }
