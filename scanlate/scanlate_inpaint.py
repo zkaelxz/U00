@@ -1010,11 +1010,22 @@ def _padded_box(box: dict, padding: int, shape) -> tuple[int, int, int, int]:
     return x, y, min(w - x, box["w"] + 2 * padding), min(h - y, box["h"] + 2 * padding)
 
 
+# Lettering this much lighter than the balloon's paper is light lettering to paint down to it.
+_LIGHT_LETTERING_LIFT = 25
+
+
 def _never_darker(painted, original):
-    """Erasing dark lettering from light paper only ever lightens a pixel. The model continued
-    a balloon's outline into the mask beside it, and the balloon got a second, fainter outline
-    just inside its own."""
-    return np.maximum(painted, original)
+    """`painted`, except that no pixel is left darker than it was unless it was lighter than the
+    paper: the model continued a balloon's outline into the mask beside it, and the balloon got
+    a second, fainter outline just inside its own. Light lettering on a mid-tone balloon is
+    still painted down to the balloon's tone."""
+    import cv2
+    before = cv2.cvtColor(original, cv2.COLOR_BGR2GRAY).astype(np.int16)
+    after = cv2.cvtColor(painted, cv2.COLOR_BGR2GRAY).astype(np.int16)
+    restore = (before <= int(np.median(before)) + _LIGHT_LETTERING_LIFT) & (after < before)
+    out = painted.copy()
+    out[restore] = original[restore]
+    return out
 
 
 def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padding: int = 4,

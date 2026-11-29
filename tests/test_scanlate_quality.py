@@ -663,3 +663,15 @@ def test_erasing_a_balloon_never_darkens_its_paper_beside_the_outline(tmp_path, 
     inpaint_region(path, box, image=out, inside=inside, backend="ml")
     assert (out.astype(int) >= page.astype(int)).all()
     assert out[135:165, 40:330].min() > 200
+
+
+def test_white_lettering_on_a_mid_tone_balloon_is_still_erased():
+    page = np.full((200, 300, 3), 115, np.uint8)
+    cv2.ellipse(page, (150, 100), (140, 90), 0, 0, 360, (20, 20, 20), 3)
+    for x0 in range(40, 260, 14):
+        cv2.rectangle(page, (x0, 78), (x0 + 9, 122), (250, 250, 250), -1)
+    inside = np.zeros((200, 300), bool)
+    cv2.ellipse(inside.view(np.uint8), (150, 100), (134, 84), 0, 0, 360, 1, -1)
+    out = page.copy()
+    inpaint_region("unused.png", {"x": 0, "y": 0, "w": 300, "h": 200}, image=out, inside=inside, backend="cv")
+    assert out[78:123, 40:260].max() < 160
