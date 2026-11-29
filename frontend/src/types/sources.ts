@@ -47,6 +47,7 @@ export type SourceAttempt = Schemas['SourceAttempt']
 export type SourceCacheStats = Schemas['SourceCacheStats']
 
 export type SourcesSettings = Schemas['SourcesSettings']
+export type ExtensionSite = Schemas['ExtensionSite']
 
 // The whitelisted, partial POST /api/sources/settings body (extra=forbid).
 export type SourcesSettingsUpdate = Partial<

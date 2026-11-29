@@ -79,6 +79,7 @@ const RIGHTS: Record<string, { name: string; about: string }> = {
   'jobs.cancel': { name: 'Stop jobs', about: 'Stop their own jobs and jobs on titles they own.' },
   'review.use': { name: 'Use Review', about: 'Use the Review tools: line history, notes, versions and checks.' },
   'media.import_url': { name: 'Import from a link', about: 'Add media from a web link, start Live from a stream link, and make subtitles from a video link with One-click translate. These run on the PC; a paid engine also needs Paid engines and stays under the monthly cap and their own limit.' },
+  'live.delayed_player': { name: 'Delayed Live player', about: 'Start Live with the Delayed player, which records a delayed copy of the video on the PC and plays it on their phone so the picture matches the lines. It downloads video as well as audio, so it uses more data and PC load. Needs Import from a link as well.' },
   'sources.import': { name: 'Import from sources', about: 'Add chapters from novel and comic sites, and follow series for new chapters.' },
   'engines.paid': { name: 'Paid engines', about: 'Use engines that cost money, such as Claude, Gemini, OpenAI, DeepSeek or Ollama cloud models other than Gemma 31B cloud, which everyone may use.' },
   'media.upload_member': { name: 'Upload audio and video', about: 'Send audio and video files from their phone into titles they own, up to the member upload limit in Settings (1 GB unless changed). Off unless you turn it on.' },

@@ -557,6 +557,19 @@ def _grant_library_create_to_members(conn):
     conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')", (marker,))
 
 
+def _grant_live_delayed_player_to_members(conn):
+    # live.delayed_player became a household default (owner decision 2026-11-29):
+    # granted once to every account that can read the library. The marker is
+    # written even with no accounts yet, so a later per-person revoke survives restarts.
+    marker = "migrations.members_live_delayed_player"
+    if conn.execute("SELECT 1 FROM app_settings WHERE key = ?", (marker,)).fetchone() is not None:
+        return
+    conn.execute("INSERT OR IGNORE INTO user_permissions (user_id, permission) "
+                 "SELECT user_id, 'live.delayed_player' FROM user_permissions "
+                 "WHERE permission = 'library.read'")
+    conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')", (marker,))
+
+
 def _migrate_progress_view_prefs(conn):
     cols = {r[1] for r in conn.execute("PRAGMA table_info(progress)").fetchall()}
     if "view_prefs" not in cols:
