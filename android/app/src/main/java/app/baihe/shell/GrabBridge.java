@@ -95,6 +95,8 @@ final class GrabBridge {
     private List<PageImage> images = new ArrayList<>();
     private long totalChars;
     private int unreadable;
+    private int leftOutUnsized;
+    private int leftOutByShape;
     private final java.util.Map<String, Integer> skipReasons = new java.util.TreeMap<>();
     private boolean truncated;
     private boolean begun;
@@ -111,6 +113,8 @@ final class GrabBridge {
         totalChars = 0;
         unreadable = 0;
         skipReasons.clear();
+        leftOutUnsized = 0;
+        leftOutByShape = 0;
         truncated = false;
         begun = false;
         novelText = null;
@@ -235,6 +239,23 @@ final class GrabBridge {
         }
         if (id == null || !id.matches("s[0-9]{1,6}") || key == null || !key.matches("p[0-9]{1,5}")) return;
         listener.onDropStrip(id, key);
+    }
+
+    /** How many pictures the page showed but Grab did not count: canvases not drawn yet, and ones the shape filter dropped. */
+    @JavascriptInterface
+    public synchronized void leftOut(String given, int unsized, int byShape) {
+        if (!accepts(given) || unsized < 0 || byShape < 0 || unsized > 100000 || byShape > 100000) return;
+        leftOutUnsized = unsized;
+        leftOutByShape = byShape;
+    }
+
+    /** "28 not drawn yet, 3 dropped by shape", or empty when nothing was left out. */
+    synchronized String leftOutNote() {
+        if (leftOutUnsized == 0 && leftOutByShape == 0) return "";
+        StringBuilder out = new StringBuilder();
+        if (leftOutUnsized > 0) out.append(leftOutUnsized).append(" not drawn yet");
+        if (leftOutByShape > 0) out.append(out.length() > 0 ? ", " : "").append(leftOutByShape).append(" dropped by shape");
+        return out.toString();
     }
 
     /** Counts why a page could not be photographed; only short lowercase words, a handful of kinds. */

@@ -216,6 +216,24 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void picturesLeftOutBeforeReadingAreNamedAndBadCountsAreIgnored() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray links, String next) {}
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        assertEquals("", bridge.leftOutNote());
+        bridge.leftOut("wrong", 5, 5);
+        bridge.leftOut("secret", -1, 2);
+        assertEquals("", bridge.leftOutNote());
+        bridge.leftOut("secret", 28, 3);
+        assertEquals("28 not drawn yet, 3 dropped by shape", bridge.leftOutNote());
+        bridge.start("secret");
+        assertEquals("", bridge.leftOutNote());
+    }
+
+    @Test
     public void aStripTakenWhileThePageMovedCanBeRemovedAlone() {
         PageStrips<String> strips = new PageStrips<>();
         strips.add("p1", "a");

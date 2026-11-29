@@ -1302,7 +1302,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             if (web == null) return;
             web.getSettings().setBuiltInZoomControls(!hold);
             if (!hold) return;
-            web.evaluateJavascript("window.visualViewport ? window.visualViewport.scale : 1", value -> {
+            web.evaluateJavascript("window.visualViewport ? document.documentElement.clientWidth / window.visualViewport.width : 1", value -> {
                 try {
                     float scale = Float.parseFloat(value.replace("\"", ""));
                     if (scale > 1.02f && scale < 50f) web.zoomBy(1f / scale);
@@ -1533,7 +1533,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     @Override
     public void onDone(List<PageImage> images, int unreadable, boolean truncated) {
         String reasons = bridge.skipReasons();
-        notPhotographed = reasons.isEmpty() ? "" : ". Not photographed: " + reasons;
+        String left = bridge.leftOutNote();
+        notPhotographed = (reasons.isEmpty() ? "" : ". Not photographed: " + reasons)
+                + (left.isEmpty() ? "" : ". Not counted: " + left);
         if (images.isEmpty()) {
             finishGrab(unreadable > 0
                     ? "Found " + unreadable + " pictures but the site would not let Baihe read them." + notPhotographed
