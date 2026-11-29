@@ -115,6 +115,12 @@ def balloon_text(b: dict) -> str:
     return text.upper() if b.get("language") in _CAPS_LANGUAGES else text
 
 
+def _in_balloon_capitals(regions: list) -> list:
+    """Copies, so the stored text keeps the case the person sees in Review."""
+    return [{**b, "translated_text": balloon_text(b)} if (b.get("kind") or "bubble") in _CAPS_KINDS else b
+            for b in regions]
+
+
 def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_fonts: dict | None = None,
                         rect_layout: bool = False) -> int | None:
     """The font size `text` would be set at inside the balloon's own outline, or None when the
@@ -224,8 +230,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         # Lettering on the artwork is painted out and re-lettered in its own
         # style (scanlate_art_text); bubbles keep the balloon path below.
         captions = [b for b in to_render if b.get("kind") == "caption"]
-        to_render = [{**b, "translated_text": balloon_text(b)} if (b.get("kind") or "bubble") in _CAPS_KINDS else b
-                     for b in to_render if b.get("kind") != "caption"]
+        to_render = _in_balloon_capitals([b for b in to_render if b.get("kind") != "caption"])
         to_render, art_signs = _split_art_signs(page, to_render)
         caption_styles = _caption_styles(page, captions)
         caption_rooms = [scanlate_art_text.clear_of_decoration(page, b) for b in captions]
