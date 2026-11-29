@@ -86,8 +86,9 @@ export function LogSection({ openSignal }: { openSignal?: number }) {
           </Field>
         </div>
         <div className="actions">
-          <button type="button" className={buttonClass('secondary', 'sm')} disabled={loading} onClick={() => setTick((t) => t + 1)}>
-            {loading ? 'Loading…' : 'Refresh'}
+          <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Refresh" title={loading ? 'Loading…' : 'Refresh'}
+            aria-busy={loading} disabled={loading} onClick={() => setTick((t) => t + 1)}>
+            <ActionIcon d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
           </button>
         </div>
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
@@ -99,6 +100,14 @@ export function LogSection({ openSignal }: { openSignal?: number }) {
           ))}
       </div>
     </Section>
+  )
+}
+
+function ActionIcon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
   )
 }
 
@@ -140,8 +149,8 @@ function CopyBlock({ text, label }: { text: string; label: string }) {
   return (
     <div className="diag-stack">
       <div className="actions">
-        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void copy()}>
-          Copy
+        <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Copy" title="Copy" onClick={() => void copy()}>
+          <ActionIcon d="M9 9h10v11H9zM5 15V4h10" />
         </button>
         <span className="muted" aria-live="polite">
           {note}

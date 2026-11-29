@@ -13,7 +13,6 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { RetryBanner } from '../components/RetryBanner'
 import { serverReachable } from '../chunkReload'
 import { Field } from '../components/Field'
-import { HomeShelves } from '../components/HomeShelves'
 import { LibraryList } from '../components/LibraryList'
 import { SameTitleNote } from '../components/SameTitleNote'
 import { Section } from '../components/Section'
@@ -55,8 +54,6 @@ import { NewTitleLink } from './NewTitleLink'
 import { createdFromLinkNote } from './linkFill'
 import { clearHandoff, peekHandoff, type NewTitleStart } from './makeSubtitles/addBoxModel'
 import { mediaTypeFor, titleFor } from './makeSubtitles/makeSubtitlesFlow'
-
-
 
 // How many things the shelf last had to continue (0: nothing), so its placeholder has the shelf's shape.
 const CONTINUE_COUNT_PREF = 'library.continue.count'
@@ -195,7 +192,6 @@ function ContinueShelf({ continuing, recent, rows, rowsCurrent, phone, reloadKey
     </section>
   )
 }
-
 
 const NO_EXTRAS: CreateExtras = { series: '', newSeriesName: '', preset: DEFAULT_PROFILE }
 
@@ -557,8 +553,6 @@ export default function LibraryPage() {
           No titles yet. Add some from <a href="#/sources">Sources</a> or <a href="#/discover">Discover</a>.
         </p>
       )}
-
-      <HomeShelves reloadKey={reloadKey} />
 
       <ContinueShelf
         continuing={continuing} recent={recent} rows={shelfRows} rowsCurrent={seenRows?.reload === reloadKey || listFailure?.reload === reloadKey}

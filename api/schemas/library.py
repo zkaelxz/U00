@@ -9,11 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, model_
 from api.schemas.common import AssStyleOverrides, ConfirmRequest, DramaDetail, DramaSummary, LibraryPreset
 
 __all__ = [
-    "LibraryHome",
     "LibraryRecap",
     "LibraryRecapTitle",
-    "LibraryRunningEntry",
-    "LibraryShelfTitle",
     "CaptureNote",
     "CaptureNoteList",
     "SameTitle",
@@ -689,29 +686,6 @@ class LibraryContinueEntry(BaseModel):
 
 class LibraryContinueResponse(BaseModel):
     items: List[LibraryContinueEntry]
-
-
-class LibraryShelfTitle(BaseModel):
-    drama_id: int
-    title: str
-    media_type: Optional[str] = None
-    content_mode: Optional[str] = None
-    has_cover_art: bool
-    updated_at: Optional[str] = None
-
-
-class LibraryRunningEntry(LibraryShelfTitle):
-    step: str
-    status: str
-    job_id: Optional[str] = None
-    started_at: Optional[float] = None
-
-
-class LibraryHome(BaseModel):
-    """Each list is cut to a few entries; the `_count` fields say how many there are in all."""
-    running: List[LibraryRunningEntry]
-    running_count: int
-    can_control_queue: bool
 
 
 class LibraryRecapTitle(BaseModel):

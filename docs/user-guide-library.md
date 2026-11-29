@@ -237,9 +237,6 @@ Raw and translated text side by side, for proofing and language learning.
   link already in its Link field) or, before anything is given, **Add a title by hand**. Long titles on the
   Continue shelf, the cards, the title page header and the side menu wrap onto a second line instead of being
   cut off with "…".
-- **Running line** at the top of the Library: the step that is running, its bar and time left, how many more
-  wait, and **Open Jobs**; it is hidden when nothing runs or waits. A household member who cannot control the
-  PC queue sees **Titles you added** instead: their own running titles, with no buttons.
 - **Your October** (named after last month) at the top of the Library in the first seven days of a month: what
   your account did last month (titles read and finished, comic chapters read, moments saved, days with Baihe,
   and the title you opened on the most days). It counts only titles you can still see, and reading pages, not

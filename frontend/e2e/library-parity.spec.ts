@@ -12,7 +12,7 @@ import { navLink, openMenu } from './settingsNav'
 const dramas = (page: Page) => page.getByRole('region', { name: 'Titles' })
 const tools = (page: Page) => page.getByRole('region', { name: 'Library tools' })
 
-test('Filters: language, author and custom tags go through the API', async ({ page }) => {
+test('Filters: language, studio, author, voice actor and custom tags go through the API', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
   const more = await openLibraryFilters(page)
@@ -24,6 +24,8 @@ test('Filters: language, author and custom tags go through the API', async ({ pa
   await page.getByRole('button', { name: 'Clear these filters' }).click()
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
 
+  await expect(more.getByLabel('Studio', { exact: true })).toBeVisible()
+  await expect(more.getByLabel('Voice actor', { exact: true })).toBeVisible()
   await expect(more.getByLabel('Author', { exact: true }).locator('option', { hasText: '墨香铜臭' })).toHaveCount(1)
   await more.getByLabel('Author', { exact: true }).selectOption('墨香铜臭')
   await expect(page.getByTestId('drama-count')).toHaveText('1 title')

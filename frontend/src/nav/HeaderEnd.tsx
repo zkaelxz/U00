@@ -1,4 +1,4 @@
-/** The header's right-hand controls: search, Jobs, the bell, the server-down badge, and the You menu (wide) or the PIN and account buttons (phone). */
+/** The header's right-hand controls: search, Jobs, the bell, the server-down badge, and the You menu (wide). */
 import { useEffect, useRef, useState } from 'react'
 
 import { type AuthUser } from '../api/auth'
@@ -97,22 +97,6 @@ function AccountRows({ user }: { user: AuthUser | null }) {
   )
 }
 
-// Phone header: signed in with auth on. Absent with auth off.
-function UserMenu({ user }: { user: AuthUser | null }) {
-  const ref = useDetailsMenu()
-  const label = accountLabel(user)
-  return (
-    <details className="user-menu" ref={ref}>
-      <summary className="hb-box" aria-label={`Account: ${user?.display_name ?? label}`} title={user?.display_name ?? label}>
-        <Avatar user={user} />
-      </summary>
-      <div className="user-menu-panel">
-        <AccountRows user={user} />
-      </div>
-    </details>
-  )
-}
-
 // Locks the PC window back to Guest and asks again, so a title stays hidden after the owner walks away.
 function ProfileSwitch({ guest }: { guest: boolean }) {
   const switchProfile = async () => {
@@ -171,6 +155,20 @@ function YouMenu({ session, apiUp, viewMode, onViewMode }: { session: SessionSta
   )
 }
 
+/** The phone's More menu rows for the PIN profile and the signed-in account; the wide header has them in the You menu. */
+export function MoreAccount({ session }: { session: SessionState }) {
+  const profile = usePcProfile()
+  const user = menuUser(session)
+  const pin = !!profile.status?.pin_set
+  if (!pin && !canSignOut(session)) return null
+  return (
+    <div className="nav-drawer-account">
+      {pin && <ProfileSwitch guest={profile.status!.guest} />}
+      {canSignOut(session) && <AccountRows user={user} />}
+    </div>
+  )
+}
+
 export function HeaderEnd({ route, context, room, session, viewMode, onViewMode }: {
   route: Route
   context: NavContext
@@ -181,7 +179,6 @@ export function HeaderEnd({ route, context, room, session, viewMode, onViewMode 
   onViewMode: (m: ViewMode) => void
 }) {
   const [apiState, setApiState] = useState<ApiState>('unknown')
-  const profile = usePcProfile()
   useEffect(() => watchApiReachability(() => api.meta(), setApiState, window, document), [])
   return (
     <div className={room ? 'header-end has-room' : 'header-end'}>
@@ -190,14 +187,7 @@ export function HeaderEnd({ route, context, room, session, viewMode, onViewMode 
       <JobsMenu />
       <NotificationBell />
       <ApiDownBadge state={apiState} />
-      {room ? (
-        <YouMenu session={session} apiUp={apiState === 'up'} viewMode={viewMode} onViewMode={onViewMode} />
-      ) : (
-        <>
-          {profile.status?.pin_set && <ProfileSwitch guest={profile.status.guest} />}
-          {canSignOut(session) && <UserMenu user={menuUser(session)} />}
-        </>
-      )}
+      {room && <YouMenu session={session} apiUp={apiState === 'up'} viewMode={viewMode} onViewMode={onViewMode} />}
     </div>
   )
 }
