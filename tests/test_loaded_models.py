@@ -9,6 +9,7 @@ import types
 import pytest
 
 import background_jobs
+import model_activity
 import whisper_models
 from services import loaded_models_service as svc
 from lib.errors import ConflictError
@@ -24,6 +25,8 @@ def quiet(monkeypatch):
     """Nothing loaded, no GPU, no Ollama, no llama.cpp unless a test says so."""
     monkeypatch.setattr(whisper_models, "_whisper_model_cache", {})
     monkeypatch.setattr(whisper_models, "_whisper_device_info", {})
+    # Keyed by id(): a stale entry from an earlier test can match a fresh object.
+    monkeypatch.setattr(model_activity, "_SEEN", {})
     monkeypatch.setattr(svc.settings_service, "resolve_key", lambda key, *a, **k: None)
     monkeypatch.setattr(svc.shutil, "which", lambda name: None)
     monkeypatch.setitem(sys.modules, "torch", None)
