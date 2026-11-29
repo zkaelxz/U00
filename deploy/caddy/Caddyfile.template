@@ -53,6 +53,9 @@
 	}
 }
 
+# Other sites on this server (home cloud). Matching no file is fine.
+import "C:/Program Files/Home Cloud/caddy/*.caddy"
+
 {$BAIHE_DOMAIN} {
 	# Other household requests are small JSON bodies. The largest are a bug
 	# report (screenshot up to 5 MB) and a glossary import (up to 1,000,000
