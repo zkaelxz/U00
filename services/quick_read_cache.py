@@ -91,9 +91,11 @@ def put(key: str | None, result: dict, max_age: int = MAX_AGE_SECONDS, labels=()
     tmp = path + ".part"
     try:
         with _lock:
+            # The same bytes can be the page of two chapters (a shared credit page): both stay clearable.
+            merged = list(dict.fromkeys([*_labels_of(path), *labels]))[-MAX_LABELS:]
             with open(tmp, "w", encoding="utf-8") as f:
                 # Labels come first: clear() reads only the head of each entry to find its chapter.
-                json.dump({"labels": list(labels), "saved_at": time.time(), "max_age": max_age, "result": result}, f)
+                json.dump({"labels": merged, "saved_at": time.time(), "max_age": max_age, "result": result}, f)
             atomic_write.replace_file(tmp, path)
             _sweep()
     except OSError:
@@ -101,6 +103,17 @@ def put(key: str | None, result: dict, max_age: int = MAX_AGE_SECONDS, labels=()
 
 
 _LABELS_HEAD = re.compile(r'^\{"labels": \[((?:"[0-9a-f]{16}"(?:, )?)*)\]')
+MAX_LABELS = 40
+_HEAD_BYTES = 40 * 20 + 16   # room for MAX_LABELS labels ahead of the result
+
+
+def _labels_of(path: str) -> list:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            found = _LABELS_HEAD.match(f.read(_HEAD_BYTES))
+        return re.findall(r"[0-9a-f]{16}", found.group(1)) if found else []
+    except (OSError, ValueError):
+        return []
 
 
 def clear(chapter_urls=(), series_urls=()) -> set:
@@ -119,7 +132,7 @@ def clear(chapter_urls=(), series_urls=()) -> set:
             full = os.path.join(folder, name)
             try:
                 with open(full, "r", encoding="utf-8") as f:
-                    head = f.read(256)
+                    head = f.read(_HEAD_BYTES)
                 found = _LABELS_HEAD.match(head)
                 if found and wanted & set(re.findall(r"[0-9a-f]{16}", found.group(1))):
                     os.remove(full)

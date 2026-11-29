@@ -85,3 +85,9 @@ def test_the_cache_folder_holds_hashes_not_links(isolated_db):
 
 def test_a_chapter_link_with_and_without_www_is_one_chapter():
     assert qrc.chapter_label("https://www.site.example/c/1?x=1") == qrc.chapter_label("https://site.example/c/1/")
+
+
+def test_the_same_bytes_cached_for_two_chapters_clear_with_either(isolated_db):
+    qrc.put("shared", {"x": 1}, labels=qrc.labels_for(CH1))
+    qrc.put("shared", {"x": 1}, labels=qrc.labels_for(CH2))
+    assert qrc.clear(chapter_urls=[CH1]) == {"shared"}
