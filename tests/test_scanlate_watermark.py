@@ -283,3 +283,8 @@ def test_every_listed_site_name_is_a_mark_even_inside_a_longer_stamp_line():
 
 def test_an_address_whose_second_slash_was_misread_is_a_mark():
     assert wm.looks_like_site_mark("HTTPS:/NA")
+
+
+def test_a_stamp_line_with_the_sites_hangul_name_is_a_mark():
+    # Read off a cover's stamp; it was kept as a sound effect and left on the page.
+    assert wm.looks_like_site_mark("만화왕국마나토끼31")

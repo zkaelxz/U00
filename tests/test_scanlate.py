@@ -1414,3 +1414,46 @@ def test_a_site_stamp_read_as_a_caption_is_skipped_not_translated():
     assert stamp["skip"] is True
     assert not story.get("skip")
     assert [r["reading_order"] for r in joined] == [0, 1]
+
+
+class TestKoreanPageReadAgainWithoutHangul:
+    """The Korean recognizer reads Hangul alone: a Japanese cover title came out as "3<3"
+    and a faint stamp's address as nothing, so neither was translated nor painted out."""
+
+    def _read(self, tmp_path, monkeypatch, korean, other, language="ko"):
+        import ocr
+        from PIL import Image
+        path = tmp_path / "p.png"
+        Image.new("RGB", (400, 400), (255, 255, 255)).save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [
+            {"x": 20, "y": 20, "w": 200, "h": 200}])
+        monkeypatch.setattr(scanlate, "auto_ocr_backend", lambda *a, **k: "rapidocr")
+        monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **k: korean)
+        asked = []
+        monkeypatch.setattr(ocr, "rapidocr_lines", lambda image, lang, *a: asked.append(lang) or [
+            (text, 0.9, (0, 10 * i, 50, 10)) for i, text in enumerate(other)])
+        bubbles, _notes = scanlate.detect_and_ocr_page(str(path), language, detect_backend="cv")
+        return bubbles, asked
+
+    def test_a_japanese_title_on_a_korean_page_is_read_by_the_other_recognizer(
+            self, tmp_path, monkeypatch):
+        bubbles, asked = self._read(tmp_path, monkeypatch, "3<3", ["女友達は", "意外と"])
+        assert asked == ["ja"]
+        assert bubbles[0]["source_text"] == "女友達は\n意外と"
+
+    def test_a_stamp_address_the_korean_recognizer_missed_is_read_and_skipped(
+            self, tmp_path, monkeypatch):
+        bubbles, _asked = self._read(tmp_path, monkeypatch, "", ["EWT0K1468.COM"])
+        assert bubbles[0]["source_text"] == "EWT0K1468.COM" and bubbles[0]["skip"]
+
+    def test_a_single_misread_stroke_is_not_taken_for_lettering(self, tmp_path, monkeypatch):
+        bubbles, _asked = self._read(tmp_path, monkeypatch, "•", ["二"])
+        assert bubbles[0]["source_text"] == "•"
+
+    def test_a_korean_read_is_kept_without_a_second_read(self, tmp_path, monkeypatch):
+        bubbles, asked = self._read(tmp_path, monkeypatch, "나랑 같아.", ["女友達"])
+        assert asked == [] and bubbles[0]["source_text"] == "나랑 같아."
+
+    def test_a_chinese_page_is_never_read_twice(self, tmp_path, monkeypatch):
+        _bubbles, asked = self._read(tmp_path, monkeypatch, "砰", ["女友達"], language="zh")
+        assert asked == []

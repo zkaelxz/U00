@@ -44,7 +44,7 @@ from scanlate.scanlate_regions import (analyze_page_regions, detect_script_langu
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
-from scanlate.scanlate_watermark import flag_site_marks
+from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark
 
 
 # About twice the usual GPU engine load (9 s on the V100), so a slow load still finishes.
@@ -243,12 +243,49 @@ def bulk_find_replace_preview(items: list, find: str, replace: str, text_field: 
     return matches
 
 
+# The Korean recognizer knows Hangul alone: a Japanese title on a cover reads as "3<3", and a
+# site stamp's address as nothing, so neither is translated nor recognised as a stamp.
+_HANGUL = re.compile(r"[\uac00-\ud7af]")
+_KANA_OR_HAN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+# One kana or kanji is as likely a misread stroke ("•" read as 二) as lettering.
+_MIN_OTHER_SCRIPT_CHARS = 2
+# A stamp's small print is only read once enlarged.
+_REREAD_ENLARGE_BELOW_PX = 120
+
+
+def _read_without_hangul(page, box: dict, text: str) -> str:
+    """`text`, the Korean recognizer's read of a region on a Korean page, or, when it holds no
+    Hangul, the Chinese/Japanese recognizer's read of the region when that is lettering (two
+    kana or kanji or more) or a site's stamp. That recognizer also reads Latin addresses."""
+    import cv2
+    import ocr as ocr_module
+    crop = page[max(0, box["y"]):box["y"] + box["h"], max(0, box["x"]):box["x"] + box["w"]]
+    if not crop.size:
+        return text
+    if min(crop.shape[:2]) < _REREAD_ENLARGE_BELOW_PX:
+        crop = cv2.resize(crop, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    try:
+        lines = ocr_module.rapidocr_lines(np.ascontiguousarray(crop), "ja")
+    except HeadroomError:
+        raise
+    except Exception:
+        return text
+    other = "\n".join(t for t, _conf, _box in sorted(lines, key=lambda line: (line[2][1], line[2][0])))
+    if len(_KANA_OR_HAN.findall(other)) >= _MIN_OTHER_SCRIPT_CHARS or looks_like_site_mark(other):
+        return other
+    return text
+
+
 def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> str:
     """ocr_box_region() that also records the read's confidence on the box, None when the
     backend gives none, so a later step can tell which text deserves a second look."""
     take_read_confidence()
     text = ocr_box_region(image_path, box, source_language, **kwargs)
     box["ocr_confidence"] = take_read_confidence()
+    page = kwargs.get("image")
+    if (source_language == "ko" and page is not None and not _HANGUL.search(text)
+            and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
+        text = _read_without_hangul(page, box, text)
     return text
 
 
