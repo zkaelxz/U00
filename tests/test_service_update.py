@@ -806,7 +806,7 @@ def test_a_stopped_caddy_is_left_stopped(env):
     assert ("start", "BaiheCaddy") not in svc.order and svc.caddy is False
 
 
-def test_a_failed_stop_records_it_and_puts_caddy_back(env, monkeypatch):
+def test_a_failed_app_stop_puts_caddy_back(env, monkeypatch):
     layout, svc, _ = env
     svc.caddy = True
     real_stop = svc.stop
@@ -821,4 +821,34 @@ def test_a_failed_stop_records_it_and_puts_caddy_back(env, monkeypatch):
     with pytest.raises(service_layout.ServiceError, match="nothing was installed"):
         _install(layout, svc, run)
     assert _restart_result(layout)["outcome"] == "stop_failed"
-    assert svc.caddy is True and run.calls == []
+    assert ("stop", "BaiheCaddy") in svc.order and svc.caddy is True and run.calls == []
+
+
+class _Boom(FakeRun):
+    def __call__(self, *a, **kw):
+        raise KeyboardInterrupt
+
+
+def test_an_install_cut_short_still_starts_the_app_and_caddy(env):
+    layout, svc, _ = env
+    svc.caddy = True
+    _queue_file(layout)
+    with pytest.raises(KeyboardInterrupt):
+        _install(layout, svc, _Boom())
+    assert svc.running and svc.caddy is True
+
+
+def test_an_app_that_will_not_start_still_gets_caddy_back(env, monkeypatch):
+    layout, svc, _ = env
+    svc.caddy = True
+    real_start = svc.start
+
+    def refuse(name, run, sleep=None):
+        if name == service_layout.APP_SERVICE:
+            raise service_layout.ServiceError("Starting failed")
+        real_start(name, run, sleep)
+    monkeypatch.setattr(su, "start_service", refuse)
+    _queue_file(layout)
+    with pytest.raises(service_layout.ServiceError, match="didn't start"):
+        _install(layout, svc, FakeRun(OK_RESULT))
+    assert _restart_result(layout)["outcome"] == "start_failed" and svc.caddy is True

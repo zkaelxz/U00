@@ -608,26 +608,26 @@ def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,
         except ServiceError as exc:
             _write_restart_result(layout, "stop_failed", 0, created, packages=len(keys))
             raise ServiceError(f"The app couldn't be stopped, so nothing was installed: {exc}") from None
-        wait_until(lambda: not health(port), STOP_WAIT_SECONDS, sleep=sleep)
+        app_started = False
         try:
+            wait_until(lambda: not health(port), STOP_WAIT_SECONDS, sleep=sleep)
             _run_install_step(layout, run, ["-m", "pending_install"], INSTALL_SECONDS, runner, state_root)
-        except BaseException:
-            # Nothing else starts them again, and the app is down.
-            with contextlib.suppress(ServiceError):
+            outcome = _outcome_from(state_root, since)
+            run.log(f"package install: status {outcome.get('install_status')}, "
+                    f"{outcome.get('packages', 0)} packages, {outcome.get('restored', 0)} restored")
+            try:
                 start_service(APP_SERVICE, run, sleep=sleep)
+            except ServiceError as exc:
+                _write_restart_result(layout, "start_failed", int(clock() - started), created, **outcome)
+                raise ServiceError(f"The app didn't start again: {exc}") from None
+            app_started = True
+            healthy = wait_until(lambda: health(port), HEALTH_WAIT_SECONDS, sleep=sleep)
+        finally:
+            # Whatever went wrong, nothing else starts the app or Caddy again.
+            if not app_started:
+                with contextlib.suppress(Exception):
+                    start_service(APP_SERVICE, run, sleep=sleep)
             _start_caddy_again(caddy_stopped, run, sleep)
-            raise
-        outcome = _outcome_from(state_root, since)
-        run.log(f"package install: status {outcome.get('install_status')}, "
-                f"{outcome.get('packages', 0)} packages, {outcome.get('restored', 0)} restored")
-        try:
-            start_service(APP_SERVICE, run, sleep=sleep)
-        except ServiceError as exc:
-            _start_caddy_again(caddy_stopped, run, sleep)
-            _write_restart_result(layout, "start_failed", int(clock() - started), created, **outcome)
-            raise ServiceError(f"The app didn't start again: {exc}") from None
-        healthy = wait_until(lambda: health(port), HEALTH_WAIT_SECONDS, sleep=sleep)
-        _start_caddy_again(caddy_stopped, run, sleep)
         seconds = int(clock() - started)
         if not healthy:
             _write_restart_result(layout, "not_healthy", seconds, created, **outcome)
