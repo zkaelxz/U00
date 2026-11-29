@@ -239,13 +239,13 @@ test('Activity log: newest first, filters by action and user, pages back and for
   await expect(rows.first()).toContainText('Signed in')
   expect(asked[0].get('limit')).toBe('25')
 
-  await expect(page.getByRole('button', { name: 'Newer' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Older', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Newer events' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Older events' }).click()
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('PC or system')
   await expect(rows.first()).toContainText('Sign-in refused')
-  await expect(page.getByRole('button', { name: 'Older', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: 'Newer' }).click()
+  await expect(page.getByRole('button', { name: 'Older events' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Newer events' }).click()
   await expect(rows).toHaveCount(2)
 
   await page.getByRole('combobox', { name: /^Action/ }).selectOption('user.deactivate')
