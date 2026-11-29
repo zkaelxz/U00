@@ -148,6 +148,37 @@ def test_check_cuda_isolated_tells_cpu_only_torch_from_a_failed_check(monkeypatc
             "torch_installed": True, "cuda_available": expected}
 
 
+def test_setup_check_does_not_wait_for_a_cold_gpu_child(monkeypatch):
+    """The Setup page's other rows must not wait on a torch import that can take minutes."""
+    import threading
+    import diagnostics
+    import diagnostics_torch
+    release, started = threading.Event(), threading.Event()
+
+    def slow_child():
+        started.set()
+        release.wait(5)
+        return {"available": True, "whisper": {}, "probed": True}
+    monkeypatch.setattr(diagnostics, "check_dependency", lambda name: True)
+    monkeypatch.setattr(diagnostics_torch, "_gpu_status_cache", {"at": None, "value": None})
+    monkeypatch.setattr(diagnostics_torch, "_gpu_status_from_child", slow_child)
+    try:
+        assert diagnostics_torch.check_cuda_isolated(wait=False) == {
+            "torch_installed": True, "cuda_available": None}
+        assert started.wait(5)
+        # A second read while the child runs must not wait behind it (the page's Retry).
+        assert diagnostics_torch.check_cuda_isolated(wait=False) == {
+            "torch_installed": True, "cuda_available": None}
+    finally:
+        release.set()
+    for _ in range(100):
+        if diagnostics_torch._gpu_status_fresh() is True:
+            break
+        threading.Event().wait(0.05)
+    assert diagnostics_torch.check_cuda_isolated(wait=False) == {
+        "torch_installed": True, "cuda_available": True}
+
+
 def test_no_gpu_child_runs_while_an_install_holds_the_library(monkeypatch):
     """A child importing torch while setup replaces its files can lock them."""
     import diagnostics_torch

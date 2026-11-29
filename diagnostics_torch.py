@@ -185,19 +185,57 @@ def forget_gpu_status() -> None:
         _gpu_status_cache.update(at=None, value=None)
 
 
-def check_cuda_isolated() -> dict:
+def check_cuda_isolated(wait: bool = True) -> dict:
     """diagnostics.check_cuda()'s answer, read through
     get_gpu_status_isolated() so the server never imports torch.
     "cuda_available" is None when torch couldn't be imported or the check
-    didn't finish."""
+    didn't finish. wait=False never starts the child on the caller's thread: a
+    cold torch import can take minutes, and the page's other rows must not wait
+    for it. It answers from the cache, or None while a background check fills it."""
     if not diagnostics.check_dependency("torch"):
         return {"torch_installed": False, "cuda_available": None}
+    if not wait:
+        fresh = _gpu_status_fresh()
+        if fresh is not True:
+            if fresh is False:
+                _warm_gpu_status()
+            return {"torch_installed": True, "cuda_available": None}
     gpu = get_gpu_status_isolated()
     if gpu.get("available"):
         return {"torch_installed": True, "cuda_available": True}
     # get_gpu_status() sets torch_cuda_version only once torch imported.
     return {"torch_installed": True,
             "cuda_available": False if "torch_cuda_version" in gpu else None}
+
+
+_warm_lock = threading.Lock()
+
+
+def _gpu_status_fresh() -> bool | None:
+    """True or False by the cache's age; None while a check holds the lock, which a page read must not wait for."""
+    if not _gpu_status_lock.acquire(blocking=False):
+        return None
+    try:
+        at, value = _gpu_status_cache["at"], _gpu_status_cache["value"]
+    finally:
+        _gpu_status_lock.release()
+    ttl = GPU_STATUS_CACHE_SECONDS if (value or {}).get("probed") else GPU_STATUS_RETRY_SECONDS
+    return at is not None and time.monotonic() - at <= ttl
+
+
+def _warm_gpu_status() -> None:
+    """Fills the cache on a daemon thread; at most one runs at a time."""
+    if not _warm_lock.acquire(blocking=False):
+        return
+
+    def run():
+        try:
+            get_gpu_status_isolated()
+        except Exception:  # noqa: BLE001 -- a failed warm-up only leaves the row unknown
+            pass
+        finally:
+            _warm_lock.release()
+    threading.Thread(target=run, name="gpu-status-warm", daemon=True).start()
 
 
 # How busy the GPU actually is, straight from the driver --

@@ -86,7 +86,7 @@ def test_setup_checks_have_no_paths(isolated_db, monkeypatch):
     monkeypatch.setattr(diagnostics, "check_js_runtime",
                         lambda: {"found": True, "name": "deno", "path": ABS_PATH})
     monkeypatch.setattr(diagnostics_torch, "check_cuda_isolated",
-                        lambda: {"torch_installed": False, "cuda_available": None})
+                        lambda wait=True: {"torch_installed": False, "cuda_available": None})
     out = svc.get_setup_checks()
     assert out["ffmpeg"]["found"] is True and out["js_runtime"]["name"] == "deno"
     assert out["library_writable"] is True

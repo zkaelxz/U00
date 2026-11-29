@@ -206,6 +206,15 @@ export function withSignal(signal: AbortSignal, fetchImpl: Fetch = fetch): Fetch
   return (input, init) => fetchImpl(input, { ...init, signal })
 }
 
+// A fetch that gives up after `ms`, for a read that must end in a message sooner than the default timeout.
+export function withTimeout(ms: number, fetchImpl: Fetch = fetch): Fetch {
+  return (input, init) => {
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), ms)
+    return fetchImpl(input, { ...init, signal: ctl.signal }).finally(() => clearTimeout(timer))
+  }
+}
+
 // HEAD status of a full API URL (no body read; a 401 here is reported, not
 // treated as signed out). A network failure or a timeout throws.
 export async function headStatus(url: string, fetchImpl: Fetch = fetch): Promise<number> {
