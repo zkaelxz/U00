@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { routeHref } from '../../router'
 import { decideTranslateSweep, estimateTranslateSweep, getTranslateSweep, getTranslateSweepDecisions, startTranslateSweep } from '../../api/benchmark'
 import type { BenchmarkOptions, BenchmarkSet, SweepDecisionRow, TranslateSweep, TranslateSweepEstimate } from '../../types/benchmark'
 import { modelOptionLabel } from '../../api/translate'
@@ -120,7 +121,7 @@ export function TranslateSweepCard({ options, sets, pc, job, running, onStarted,
         until you approve it.
       </p>
       {names.length === 0 || !engine ? (
-        <p className="muted">No golden set has translation cases with a reference yet. Upload clips with a translation under Add cases.</p>
+        <p className="muted">No golden set has translation cases with a reference yet. Upload clips with a translation under <a href={routeHref({ name: 'benchmark', tab: 'add' })}>Add cases</a>.</p>
       ) : (
         <div className="sweep-block" role="group" aria-label="Sweep a translation engine">
           <div className="field-row">

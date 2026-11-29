@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { routeHref } from '../../router'
 import { decideSweep, estimateSweep, getSweep, getSweepDecisions, startSweep } from '../../api/benchmark'
 import type { BenchmarkSet, Sweep, SweepDecisionRow, SweepEstimate, SweepLanguage, SweepRecommendation, SweepStep } from '../../types/benchmark'
 import { Badge } from '../../components/Badge'
@@ -106,7 +107,7 @@ export function SweepCard({ sets, pc, job, running, onStarted, onStop, onCompare
         default. About 30% of the titles are held back to confirm a winner. Nothing changes until you approve it.
       </p>
       {names.length === 0 ? (
-        <p className="muted">No golden set has audio clips yet. Upload clips or add a title&apos;s corrections under Add cases.</p>
+        <p className="muted">No golden set has audio clips yet. Upload clips or add a title&apos;s corrections under <a href={routeHref({ name: 'benchmark', tab: 'add' })}>Add cases</a>.</p>
       ) : (
         <div className="sweep-block" role="group" aria-label="Sweep a set">
           <div className="field-row">
