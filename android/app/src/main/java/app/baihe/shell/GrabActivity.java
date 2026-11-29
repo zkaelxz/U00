@@ -201,7 +201,10 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (!AdHosts.blocks(request.getUrl().getHost())) return null;
+                if (!AdHosts.blocks(request.getUrl().getHost())) {
+                    PictureRequestCount.note(request.getUrl().getHost(), request.getUrl().getPath());
+                    return null;
+                }
                 return new android.webkit.WebResourceResponse("text/plain", "utf-8",
                         new java.io.ByteArrayInputStream(new byte[0]));
             }
@@ -251,6 +254,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     view.loadUrl(url);
                     return;
                 }
+                // Not at the grab's start: a reader asks for its pictures while the page loads.
+                PictureRequestCount.reset();
                 address.setText(url);
                 sitesHolder.setVisibility(android.view.View.GONE);
                 // Leaving the page ends a grab that is still reading it, or Grab would stay
@@ -2004,6 +2009,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     " (found %d s, first page %d s, all %d s)", (readStarted - grabStartedAt) / 1000,
                     (firstPageAt[0] - readStarted) / 1000, (ended - readStarted) / 1000);
             String link = client.stats == null ? "" : client.stats.describe();
+            String loaded = PictureRequestCount.describe();
+            if (!loaded.isEmpty()) link = link.isEmpty() ? loaded : link + "; " + loaded;
             if (!link.isEmpty()) timing = timing.isEmpty() ? " (" + link + ")" : timing.substring(0, timing.length() - 1) + "; " + link + ")";
             String lost = cancelRequested ? "" : QuickRead.incomplete(thisPart, pages.size() + unreadable,
                     bridge.missingPages(), unreadable);
