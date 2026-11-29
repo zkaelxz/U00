@@ -16,3 +16,10 @@ it('offers the picture width only while the picture sits beside the lines', () =
   expect(html('side')).toMatch(/aria-checked="true"[^>]*>Big picture/)
   expect(html('above')).not.toContain('Picture width')
 })
+
+it('offers Hide controls only while the bar may be hidden', () => {
+  const html = (onHide?: () => void) => renderToStaticMarkup(<TvBar shown hasPicture video="side" onVideo={() => {}} showOriginal onShowOriginal={() => {}}
+    split="wide" onSplit={() => {}} textSize="l" onTextSize={() => {}} onExit={() => {}} onHide={onHide} />)
+  expect(html(() => {})).toContain('Hide controls')
+  expect(html()).not.toContain('Hide controls')
+})

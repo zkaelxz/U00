@@ -137,6 +137,8 @@ html.shell-pip body { overflow: hidden; }
 .live-watch[data-tv] .live-cues { max-inline-size: 34em; }
 .live-watch[data-tv] .live-cues li { background: transparent; border: 0; padding: var(--space-2) 0 !important; }
 .live-watch[data-tv] .live-ts { display: none; }
+/* Routine notes only: the Unmute offer and failure notes stay, a remote cannot reach the embed's own controls. */
+.live-watch[data-tv] .live-video-note[data-routine] { display: none; }
 /* The newest translated line is the one to read: it scales with the screen's height, and pending or failed rows stay small and grey. */
 .live-watch[data-tv] .live-lines { --tv-scale: 1; }
 .live-watch[data-tv] .live-lines[data-tv-size='s'] { --tv-scale: 0.55; }
@@ -167,6 +169,17 @@ html.shell-pip body { overflow: hidden; }
 .live-tv-menu { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 1001; min-width: 56px; min-height: 56px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.12); color: white; opacity: 0.45; font-size: var(--text-md); }
 .live-tv-menu:focus-visible { opacity: 1; }
 .live-watch:fullscreen { background: black; }
+/* A phone held sideways is about 400px tall: TV-sized targets would cover half the picture. */
+@media (max-height: 520px) and (pointer: coarse) {
+  .live-tv-bar { gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+  .live-tv-bar button { min-height: 40px; font-size: var(--text-md); padding-inline: var(--space-3); }
+  .live-tv-hint { font-size: var(--text-md); }
+  .live-watch[data-tv] .live-lines { --tv-scale: 0.8; }
+  .live-watch[data-tv] .live-lines[data-tv-size='s'] { --tv-scale: 0.45; }
+  .live-watch[data-tv] .live-lines[data-tv-size='m'] { --tv-scale: 0.6; }
+  .live-watch[data-tv] .live-lines[data-tv-size='xl'] { --tv-scale: 1; }
+  .live-tv-menu { min-width: 44px; min-height: 40px; }
+}
 @media (prefers-reduced-motion: reduce) { .live-tv-bar { transition: none; } }
 
 /* Viewing options: the lines' text size and whether the original shows under each translation. */

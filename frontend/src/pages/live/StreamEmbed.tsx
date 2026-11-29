@@ -236,7 +236,7 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay }: {
       </div>
       {/* Kept after captions are turned off while the player's own button is hidden, or there would be none. */}
       {(captionNode || noFullscreen) && canFullscreenWithCaptions() && <FullscreenWithCaptions box={box} />}
-      <p className="muted live-video-note" data-testid="live-video-note" aria-live="polite">{note}</p>
+      <p className="muted live-video-note" data-testid="live-video-note" data-routine={/ behind live/.test(note) || undefined} aria-live="polite">{note}</p>
       {muted && (
         <p className="muted live-video-note" data-testid="live-video-muted">
           {MUTED_NOTE} <button type="button" onClick={() => unmuteRef.current()}>Unmute</button>
