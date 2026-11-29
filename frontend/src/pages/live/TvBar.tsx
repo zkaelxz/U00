@@ -25,9 +25,11 @@ type Props = {
   textSize: TvTextSize
   onTextSize: (s: TvTextSize) => void
   onExit: () => void
+  /** Absent while the bar must stay up (a session that has ended). */
+  onHide?: () => void
 }
 
-export function TvBar({ shown, hasPicture, video, onVideo, showOriginal, onShowOriginal, split, onSplit, textSize, onTextSize, onExit }: Props) {
+export function TvBar({ shown, hasPicture, video, onVideo, showOriginal, onShowOriginal, split, onSplit, textSize, onTextSize, onExit, onHide }: Props) {
   const bar = useRef<HTMLDivElement>(null)
   // A remote's arrow keys need a focused control to start from.
   useEffect(() => {
@@ -76,7 +78,8 @@ export function TvBar({ shown, hasPicture, video, onVideo, showOriginal, onShowO
       <button type="button" role="switch" aria-checked={showOriginal} className={buttonClass(showOriginal ? 'primary' : 'secondary')} onClick={() => onShowOriginal(!showOriginal)}>
         Original
       </button>
-      <p className="live-tv-hint">Esc or Back leaves TV mode.</p>
+      {onHide && <button type="button" className={buttonClass('secondary')} onClick={onHide}>Hide controls</button>}
+      <p className="live-tv-hint">{onHide ? 'Menu brings these back. ' : ''}Esc or Back leaves TV mode.</p>
     </div>
   )
 }

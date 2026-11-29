@@ -67,7 +67,7 @@ export function FullscreenWithCaptions({ box }: { box: RefObject<HTMLDivElement 
     if (window.innerHeight > window.innerWidth) orientation?.lock?.('landscape').catch(() => {})
   }
   return (
-    <p className="muted live-video-note">
+    <p className="muted live-video-note" data-routine>
       <button type="button" onClick={() => void enter()}>Full screen with captions</button>
     </p>
   )
