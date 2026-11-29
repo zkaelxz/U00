@@ -93,6 +93,7 @@ final class GrabBridge {
     private final Listener listener;
     private String nonce;
     private List<PageImage> images = new ArrayList<>();
+    private final java.util.Set<String> photographedKeys = new java.util.HashSet<>();
     private long totalChars;
     private static final int MAX_MISSING_NAMED = 500;
     private int unreadable;
@@ -116,8 +117,14 @@ final class GrabBridge {
         this.listener = listener;
     }
 
+    /** Called by the app before it hands over a page it photographed from the screen. */
+    synchronized void markPhotographed(String key) {
+        photographedKeys.add(key);
+    }
+
     synchronized void start(String newNonce) {
         nonce = newNonce;
+        photographedKeys.clear();
         images = new ArrayList<>();
         totalChars = 0;
         unreadable = 0;
@@ -195,7 +202,8 @@ final class GrabBridge {
             return;
         }
         String safeType = type != null && type.matches("image/[A-Za-z0-9.+-]{1,20}") ? type : "image/jpeg";
-        images.add(new PageImage(key, url == null ? "" : url, safeType, base64));
+        PageImage picture = new PageImage(key, url == null ? "" : url, safeType, base64);
+        images.add(photographedKeys.contains(key) ? picture.asPhotographed() : picture);
         totalChars += base64.length();
     }
 

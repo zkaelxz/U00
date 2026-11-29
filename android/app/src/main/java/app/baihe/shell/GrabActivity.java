@@ -1587,6 +1587,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 bridge.pageRows(key, rows);
                 page.compress(Bitmap.CompressFormat.JPEG, 90, out);
                 page.recycle();
+                bridge.markPhotographed(key);
                 bridge.image(run, key, "", "image/jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
                 ok = true;
             }
@@ -2064,8 +2065,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                             JSONArray skipped = done.optJSONArray("skipped");
                             if (skipped != null) leftOutByPc[0] += skipped.length();
                             if (firstError[0].isEmpty() && skipped != null && skipped.length() > 0) {
+                                JSONObject firstLeftOut = skipped.optJSONObject(0);
+                                Integer leftOutNumber = firstLeftOut == null ? null : pageNumber.get(firstLeftOut.optString("key", ""));
                                 firstError[0] = skipped.length() + " pictures were not pages ("
-                                        + (skipped.optJSONObject(0) == null ? "" : skipped.optJSONObject(0).optString("reason", "")) + ")";
+                                        + (leftOutNumber == null ? "" : "picture " + leftOutNumber + ": ")
+                                        + (firstLeftOut == null ? "" : firstLeftOut.optString("reason", "")) + ")";
                             }
                         }
                     } catch (BaiheClient.BridgeException e) {

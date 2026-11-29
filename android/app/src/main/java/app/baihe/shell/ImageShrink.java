@@ -61,7 +61,7 @@ final class ImageShrink {
             bitmap.recycle();
             String encoded = Base64.encodeToString(jpeg.toByteArray(), Base64.NO_WRAP);
             if (encoded.length() >= image.base64.length()) return image;
-            return new PageImage(image.key, image.url, "image/jpeg", encoded);
+            return image.carriedTo(new PageImage(image.key, image.url, "image/jpeg", encoded));
         } catch (RuntimeException | OutOfMemoryError e) {
             return image;
         }

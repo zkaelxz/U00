@@ -281,10 +281,29 @@ def select_page_images(images, page_url: str):
     # from, so the third-party rule would drop real pages of a mixed batch.
     kept, rejected = generic_import.filter_page_images(candidates, page_url,
                                                        judge_domains=False)
-    kept_set = {c.order for c in kept}
-    return ([images[c.order] for c in kept],
+    rescued = _photographed_pages_like_the_rest(images, kept, rejected)
+    kept_set = {c.order for c in kept} | rescued
+    return ([images[c.order] for c in sorted(kept + [c for c in rejected if c.order in rescued], key=lambda c: c.order)],
             [(images[c.order], c.reject_reason) for c in rejected
              if c.order not in kept_set])
+
+
+def _photographed_pages_like_the_rest(images, kept, rejected) -> set:
+    """Orders of photographed pictures the shape clustering threw out that are still pages: a square splash
+    page next to tall ones fails the aspect-and-width match. Only a picture the phone photographed qualifies
+    (the phone already left out thumbnails and repeated squares), and only if it is about as wide and as
+    large as the kept pages and not a landscape picture, which keeps the reader's keyboard-help canvas and
+    small thumbnails out. Nothing is rescued without kept pages to compare with."""
+    if not kept:
+        return set()
+    from statistics import median
+    from sources import generic_import
+    width = median(c.width for c in kept)
+    area = median(c.width * c.height for c in kept)
+    return {c.order for c in rejected
+            if images[c.order].get("photographed") is True
+            and c.reject_reason.startswith(generic_import.SHAPE_MISMATCH)
+            and c.width >= 0.8 * width and c.width * c.height >= 0.5 * area and c.height >= 0.7 * c.width}
 
 
 def upright(data: bytes, ext: str):
