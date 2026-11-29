@@ -482,13 +482,17 @@ public class MainActivity extends Activity {
         refreshAfterResize();
         web.postDelayed(this::refreshAfterResize, 350);
         web.postDelayed(this::repaintLivePicture, 700);
+        web.postDelayed(this::repaintLivePicture, 1800);
     }
 
-    /** The picture can stay black after the window changes size until its layer is rebuilt; a short-lived transform does that (it has to last past a painted frame). */
+    /**
+     * A cross-origin player draws on its own surface, which can stay black after the window changes size; taking the
+     * frame out of the layout for a moment makes the web view build that surface again. The delay has to span a painted frame.
+     */
     private void repaintLivePicture() {
         if (web == null) return;
-        web.evaluateJavascript("(function(){var f=document.querySelector('.live-video-frame');if(!f)return;"
-                + "f.style.transform='translateZ(0)';setTimeout(function(){f.style.transform='';"
+        web.evaluateJavascript("(function(){var f=document.querySelector('.live-video-frame iframe,.live-video-frame video');"
+                + "if(!f)return;f.style.display='none';setTimeout(function(){f.style.display='';"
                 + "window.dispatchEvent(new Event('resize'));},80);})()", null);
     }
 
