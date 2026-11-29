@@ -600,6 +600,9 @@ def clear_of_decoration(page, box: dict) -> dict:
     return {**box, "x": left, "w": right - left}
 
 
+_CAPTION_EDGE_MARGIN = 2
+
+
 def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_path: str | None = None):
     """Sets `text` over a painted-out caption the way the original was lettered:
     same colour and glow, a size matched to the original glyphs (shrunk only to
@@ -644,6 +647,10 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
     for i, line in enumerate(lines):
         width = draw.textlength(line, font=font)
         x = box["x"] if align == "left" and box["h"] <= 1.4 * box["w"] else cx - width / 2
+        # A caption centred on a box at the page edge ran off the page and was cut.
+        margin = max(_CAPTION_EDGE_MARGIN, size // 10 + 1)
+        if width + 2 * margin <= pil_img.width:
+            x = min(max(x, margin), pil_img.width - width - margin)
         placed.append((x, top + i * line_h, line))
         layer_draw.text((x, top + i * line_h), line, font=font, fill=255)
     if style.get("glow"):
