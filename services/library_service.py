@@ -32,7 +32,7 @@ def split_custom_tags(drama: dict) -> list:
 def list_library_dramas(search: str = "", studio: str = "", author: str = "",
                         voice_actor: str = "", status: str = "", source_language: str = "",
                         media_type: str = "", quick_filter: str | None = None, custom_tags=(),
-                        principal=None, with_progress: bool = True):
+                        principal=None, with_progress: bool = True, reading_state: str = ""):
     """Every drama matching all the given filters, newest first -- the
     Library page's "All dramas" list.
 
@@ -42,7 +42,12 @@ def list_library_dramas(search: str = "", studio: str = "", author: str = "",
     matching nothing, since those tags are a fixed set the UI offers.
     `custom_tags` is free-form: a drama must carry every one listed.
     `principal` (None = auth off): only dramas it may see.
-    `with_progress` False skips the whole-table line count; the counts read 0."""
+    `with_progress` False skips the whole-table line count; the counts read 0.
+    `reading_state` is one of READING_STATES or empty, judged from this account's
+    reading percent."""
+    if reading_state and reading_state not in READING_STATES:
+        raise InvalidInputError(
+            f"Unknown reading state {reading_state!r}.", details={"allowed": list(READING_STATES)})
     if quick_filter and quick_filter not in db.ORGANIZATIONAL_TAGS:
         raise InvalidInputError(
             f"Unknown quick filter {quick_filter!r}.",
@@ -57,8 +62,20 @@ def list_library_dramas(search: str = "", studio: str = "", author: str = "",
         dramas = [d for d in dramas
                   if all(t in [x.strip() for x in (d.get("custom_tags") or "").split(",")]
                          for t in custom_tags)]
+    if reading_state:
+        marks = db.reading_marks_by_drama(ownership_service.user_id(principal) or 0)
+        dramas = [d for d in dramas if _reading_state(marks.get(d["id"], (0.0, ()))[0]) == reading_state]
     dramas = _with_sharing(dramas, principal)
     return _with_progress(dramas, principal) if with_progress else dramas
+
+
+READING_STATES = ("not_started", "reading", "finished")
+
+
+def _reading_state(percent: float) -> str:
+    if percent >= 100:
+        return "finished"
+    return "reading" if percent > 0 else "not_started"
 
 
 def _with_progress(dramas: list, principal=None) -> list:

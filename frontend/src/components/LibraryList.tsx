@@ -40,6 +40,7 @@ import { useLatest } from '../hooks/useLatest'
 // Status and quick-filter choices; '' means no filter.
 const STATUSES = ['', 'not started', 'aligned', 'translated', 'dubbed', 'exported']
 const QUICK_FILTERS = ['', 'Favorite']
+const READING_STATES: [string, string][] = [['', 'Any reading state'], ['not_started', 'Not started'], ['reading', 'In progress'], ['finished', 'Finished']]
 
 type Scope = 'titles' | 'lines'
 // 'grid' is the card list (tile left, text right); 'covers' is the big-cover shelf; 'list' is the desktop table.
@@ -657,6 +658,9 @@ function FilterFields({ status, onStatus, value, onChange, reloadKey, active }: 
           {withCurrent(options?.studios ?? [], value.studio).map((c) => (
             <option key={c} value={c}>{c}</option>
           ))}
+          </select>
+        <select aria-label="Reading state" value={value.reading_state} onChange={set('reading_state')}>
+          {READING_STATES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
         <select aria-label="Author" value={value.author} onChange={set('author')}>
           <option value="">Any author</option>
