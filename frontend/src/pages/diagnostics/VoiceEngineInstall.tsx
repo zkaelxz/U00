@@ -3,11 +3,11 @@ import { useCallback, useId, useState } from 'react'
 import { cancelJob } from '../../api/jobs'
 import { getVoiceEngines, installVoiceEngine, removeVoiceEngine } from '../../api/voiceEngines'
 import { ConfirmButton } from '../../components/ConfirmButton'
-import { Section } from '../../components/Section'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcPendingNote, type PcMode } from '../../hooks/usePcOnly'
 import { adminErrorText, installBlockedReason, type AdminBusy } from './diagnosticsAdmin'
 import { jobProgressLine } from './jobPoll'
+import { InstallBar } from './InstallBar'
 import { useServerJobStatus } from './useServerJobStatus'
 import {
   VOICE_ENGINE_CARDS, VOICE_ENGINE_INTRO, canOfferVoiceEngine, canRemoveVoiceEngine, voiceEngineDiskLine,
@@ -19,14 +19,13 @@ import {
  * installs it into a folder of its own as a job; this polls its status, offers Cancel while
  * it runs, then shows the result.
  */
-export function VoiceEngineInstall({ engine, pc, jobsActive, busy, onStarted, onFinished, openSignal }: {
+export function VoiceEngineInstall({ engine, pc, jobsActive, busy, onStarted, onFinished }: {
   engine: VoiceEngineKey
   pc: PcMode
   jobsActive: boolean
   busy: AdminBusy
   onStarted: () => void
   onFinished: () => void
-  openSignal?: number
 }) {
   const load = useCallback(() => getVoiceEngines().then((s) => {
     const row = s.engines.find((e) => e.engine === engine)
@@ -72,9 +71,24 @@ export function VoiceEngineInstall({ engine, pc, jobsActive, busy, onStarted, on
   }
 
   return (
-    <Section title={title} storageKey={`diagnostics.${card}`} summary={line ?? 'Not installed'} openSignal={openSignal} keepFold>
-    <div className="diag-subcard" data-testid={`${card}-install`} role="group" aria-label={title}>
-      <p className="muted">{VOICE_ENGINE_INTRO}</p>
+    <InstallBar title={title} testId={`${card}-install`} tone={status.installed ? 'plain' : 'warn'} intro={VOICE_ENGINE_INTRO}
+      actions={local && canOfferVoiceEngine(status) && (
+        <>
+          <ConfirmButton
+            name={status.label}
+            label={`Install ${status.label}…`}
+            ariaLabel={`Install ${status.label}`}
+            verb="install"
+            tone="primary"
+            confirmLabel={`Confirm install ${status.label} (about ${gb} GB)`}
+            disabled={!!blocked}
+            describedBy={blocked ? reasonId : undefined}
+            busy={starting}
+            onConfirm={() => void run(installVoiceEngine)}
+          />
+          {blocked && <span className="muted" id={reasonId}>{blocked}</span>}
+        </>
+      )}>
       {note && <p className="muted">{note}</p>}
       {!status.installed && <p className="muted">{voiceEngineDiskLine(status.label, gb)}</p>}
       {line && <p className="muted" data-testid={`${card}-status`}>{line}</p>}
@@ -105,23 +119,6 @@ export function VoiceEngineInstall({ engine, pc, jobsActive, busy, onStarted, on
       )}
       {error && <p className="error" role="alert">{error}</p>}
       {pending && canOfferVoiceEngine(status) && <p className="muted">{pending}</p>}
-      {local && canOfferVoiceEngine(status) && (
-        <div className="actions">
-          <ConfirmButton
-            name={status.label}
-            label={`Install ${status.label}…`}
-            ariaLabel={`Install ${status.label}`}
-            verb="install"
-            tone="primary"
-            confirmLabel={`Confirm install ${status.label} (about ${gb} GB)`}
-            disabled={!!blocked}
-            describedBy={blocked ? reasonId : undefined}
-            busy={starting}
-            onConfirm={() => void run(installVoiceEngine)}
-          />
-          {blocked && <span className="muted" id={reasonId}>{blocked}</span>}
-        </div>
-      )}
       {local && canRemoveVoiceEngine(status) && (
         <div className="diag-stack" data-testid={`${card}-remove`}>
           <p className="muted">{voiceEngineRemoveNote(status.label, gb)}</p>
@@ -141,7 +138,6 @@ export function VoiceEngineInstall({ engine, pc, jobsActive, busy, onStarted, on
           </div>
         </div>
       )}
-    </div>
-    </Section>
+    </InstallBar>
   )
 }

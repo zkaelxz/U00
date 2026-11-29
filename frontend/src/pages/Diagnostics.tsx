@@ -240,19 +240,19 @@ function DiagnosticsContent() {
         <>
         {/* Each install shows only while its tool is missing, so what needs fixing comes first. */}
         {card('browser', (
-          <BrowserInstall pc={pc} jobsActive={active} busy={adminBusy} openSignal={signal('browser')}
+          <BrowserInstall pc={pc} jobsActive={active} busy={adminBusy}
             onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
         ))}
         {card('ffmpeg', (
-          <FfmpegInstall pc={pc} jobsActive={active} busy={adminBusy} openSignal={signal('ffmpeg')}
+          <FfmpegInstall pc={pc} jobsActive={active} busy={adminBusy}
             onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
         ))}
         {card('cuda-runtime', (
-          <CudaRuntimeInstall pc={pc} jobsActive={active} busy={adminBusy} openSignal={signal('cuda-runtime')}
+          <CudaRuntimeInstall pc={pc} jobsActive={active} busy={adminBusy}
             onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
         ))}
         {card('deno', (
-          <DenoInstall pc={pc} jobsActive={active} busy={adminBusy} openSignal={signal('deno')}
+          <DenoInstall pc={pc} jobsActive={active} busy={adminBusy}
             onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
         ))}
         {card('recommended', <RecommendedInstalls setup={setup} setupFailed={!!setupError && !setup} onRetry={refreshSetup} openSignal={signal('recommended')} />)}
@@ -279,15 +279,15 @@ function DiagnosticsContent() {
         <>
           {card('omnivoice', (
             <VoiceEngineInstall engine="omnivoice" pc={pc} jobsActive={active} busy={adminBusy}
-              openSignal={signal('omnivoice')} onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
+              onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
           ))}
           {card('qwen3-tts', (
             <VoiceEngineInstall engine="qwen3_tts" pc={pc} jobsActive={active} busy={adminBusy}
-              openSignal={signal('qwen3-tts')} onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
+              onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
           ))}
           {card('chatterbox', (
             <VoiceEngineInstall engine="chatterbox" pc={pc} jobsActive={active} busy={adminBusy}
-              openSignal={signal('chatterbox')} onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
+              onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
           ))}
           {card('packages', overview && (
             <PackagesSection
