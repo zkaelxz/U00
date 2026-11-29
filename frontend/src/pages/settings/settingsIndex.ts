@@ -114,7 +114,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   e('quick-video', 'One-click translate', 'quick video link profile one button download watch once translation profile default'),
 
   e('spending', 'Spending', 'monthly cap budget cost counter reset usd'),
-  e('past-costs', 'Past costs', 'cost by title history spend'),
+  e('past-costs', 'Recalculate past costs', 'cost by title history spend'),
   e('spend-history', 'Spend history', 'monthly spend chart months'),
 
   e('notifications', 'Notifications', 'alerts channels push discord ntfy webhook'),

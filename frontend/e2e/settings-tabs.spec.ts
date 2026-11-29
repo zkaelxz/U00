@@ -34,7 +34,7 @@ test('every tab starts with only its first card open', async ({ page }) => {
 
   await tab(page, 'Costs').click()
   expect(await isOpen(page, 'Spending')).toBe(true)
-  for (const name of ['Spend history', 'Past costs']) expect(await isOpen(page, name)).toBe(false)
+  for (const name of ['Spend history', 'Recalculate past costs']) expect(await isOpen(page, name)).toBe(false)
 
   await tab(page, 'Transcription and jobs').click()
   expect(await isOpen(page, 'Jobs and GPU')).toBe(true)

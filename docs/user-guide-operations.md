@@ -205,7 +205,7 @@ except jobs sent from the browser extension, which are held like a member's.
   titles, fantasy and martial arts terms and sound effects for Japanese, Korean and Chinese comics, sending
   only the entries that appear on a page; write `source = English` lines there to change one, leave the
   English empty to drop it; a series or title glossary term always wins), Language packs. **Costs:** Spending
-  (monthly cap), Past costs, Spend history. **Transcription and jobs:** Jobs and GPU (GPU use, a limit on GPU
+  (monthly cap), Recalculate past costs, Spend history. **Transcription and jobs:** Jobs and GPU (GPU use, a limit on GPU
   jobs at once, Keep free memory, Resume interrupted batches, on by default: after a restart only batches on a
   free engine restart by themselves, and a paid engine's batches wait until you press Resume, with one
   notification saying so), Timing and splitting, Blocked phrases, Advanced transcription (only while Developer
@@ -653,10 +653,10 @@ Run Diagnostics first whenever something isn't working.
 
 Costs are estimates from the app's price table. Settings > Costs > Spending sets the caps and the Spending warning (default $20):
 admins get a bar at the top of the app at 80% of it and again when it is reached; 0 turns it off. Settings > Costs >
-Past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
+Recalculate past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
 model's rate; nothing changes until you press Apply, and "Undo re-cost" puts the old figures back. Settings >
 Costs > Spend history lists spend and calls by month for the last months, with By operation, By engine and
-model, and By title breakdowns for a chosen month and a Download CSV. Past costs and Spend history are PC
+model, and By title breakdowns for a chosen month and a Download CSV. Recalculate past costs and Spend history are PC
 only; the Library tools page also lists estimated cost per title. The estimate before a paid Translate run
 counts a Chinese, Japanese or Korean character as a token, the style guide of the Style picked on the form (or
 the title's own), glossary and notes in every batch, the reply's hidden extra output, the whole-episode

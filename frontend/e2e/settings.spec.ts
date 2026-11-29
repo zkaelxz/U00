@@ -257,3 +257,9 @@ test('stacked cards on every Settings tab are never touching', async ({ page }) 
     expect(Math.min(...gaps, 99), `${tab}: gaps ${gaps}`).toBeGreaterThanOrEqual(24)
   }
 })
+
+test('the Browser extension card sends another computer to the devices card', async ({ page }) => {
+  await page.goto('/#/settings')
+  await openSettingsGroups(page, 'Alerts and connections')
+  await expect(page.getByRole('link', { name: 'add a device' })).toHaveAttribute('href', '#/settings?card=extension-devices')
+})

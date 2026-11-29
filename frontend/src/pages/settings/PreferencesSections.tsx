@@ -134,6 +134,7 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
         This month: ${settings.month_spend_usd.toFixed(2)}
         {imported > 0 ? ` (includes $${imported.toFixed(2)} imported)` : ''}
         {resetAt ? `, counted toward the cap since reset: $${settings.month_spend_counted_usd.toFixed(2)}` : ''}
+        {cap > 0 ? ` · cap $${cap.toFixed(2)}` : ' · no cap'}
       </p>
       {resetAt ? (
         <p className="muted" data-testid="month-reset-at">
@@ -160,8 +161,7 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
       )}
       {remote ? null : (
         <p className="muted">
-          Keeps your history, starts counting from now.{' '}
-          {cap > 0 ? `The cap stays at $${cap.toFixed(2)}.` : 'No cap is set.'}
+          Keeps your history, starts counting from now.
         </p>
       )}
     </div>
