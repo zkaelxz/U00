@@ -28,6 +28,9 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
   const exiting = useRef(false)
   const [touched, setTouched] = useState(false)
   const barRef = useRef(true)
+  // Set by Hide controls: touches on the picture stop bringing the bar back, so a phone held in a hand shows only video and lines.
+  const quiet = useRef(false)
+  const wakeRef = useRef<() => void>(() => {})
 
   const leaveFullscreen = useCallback(() => {
     const doc = document as FsDoc
@@ -60,6 +63,7 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
 
   const enter = useCallback(() => {
     exiting.current = false
+    quiet.current = false
     setOn(true)
     setTouched(true)
     setBarShown(true)
@@ -116,6 +120,7 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
     if (!on) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const wake = (e?: Event) => {
+      if (quiet.current && e?.type.startsWith('pointer')) return
       if (e) setTouched(true)
       setBarShown(true)
       clearTimeout(timer)
@@ -127,10 +132,12 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
         exit()
         return
       }
+      quiet.current = false
       // A press while the bar is hidden only brings it back; it must not also press the Exit it focuses.
       if (!barRef.current && (e.key === 'Enter' || e.key === ' ')) e.preventDefault()
       wake(e)
     }
+    wakeRef.current = wake
     wake()
     window.addEventListener('pointerdown', wake)
     window.addEventListener('pointermove', wake)
@@ -149,5 +156,14 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
     barRef.current = shown
   }, [shown])
 
-  return { on, enter, exit, video, setVideo, barShown: shown, showBar: () => setBarShown(true) }
+  const hideBar = useCallback(() => {
+    quiet.current = true
+    setBarShown(false)
+  }, [])
+  const showBar = useCallback(() => {
+    quiet.current = false
+    wakeRef.current()
+  }, [])
+
+  return { on, enter, exit, video, setVideo, barShown: shown, showBar, hideBar }
 }

@@ -320,6 +320,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     /** Until a page opens the web view is a black rectangle, so the supported sites are listed there instead. */
     private void showSites() {
+        sitesHolder.setVisibility(android.view.View.VISIBLE);
         String saved = prefs().getString(GrabSites.KEY_SITES, "");
         String server = prefs().getString(KEY_SERVER, "");
         String token = prefs().getString(KEY_TOKEN, "");
@@ -593,6 +594,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item("Follow this series", this::followSeries);
         menu.item("Grab whole series", this::askWholeSeries);
         menu.section("My lists");
+        menu.item("Site list", this::openSiteList);
         menu.item("Pick up where I left off", this::pickUp);
         menu.item(marks.isEmpty() ? "Bookmarks" : "Bookmarks (" + marks.size() + ")", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
         menu.item("Recent pages", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)
@@ -1067,6 +1069,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // The list opened from the menu sits over a page that is still loaded; Back closes it first.
+        if (keyCode == KeyEvent.KEYCODE_BACK && sitesHolder.getVisibility() == android.view.View.VISIBLE
+                && ServerAddress.browsable(web.getUrl()) != null) {
+            sitesHolder.setVisibility(android.view.View.GONE);
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && web.canGoBack()) {
             web.goBack();
             return true;
@@ -1083,7 +1091,18 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         return getSharedPreferences(PREFS, MODE_PRIVATE);
     }
 
+    /** The list covers a page a running grab is still reading, so it waits for the grab. */
+    private void openSiteList() {
+        if (grabbing) say("Wait for the current grab to finish.");
+        else showSites();
+    }
+
     private void go() {
+        // Go on an empty box is the way back to the list of sites.
+        if (address.getText().toString().trim().isEmpty()) {
+            openSiteList();
+            return;
+        }
         String url = ServerAddress.browsable(address.getText().toString());
         if (url != null) web.loadUrl(url);
     }
@@ -1368,6 +1387,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     // From the web view, not the page: a page can claim any address.
     private volatile String pageUrl = "";
     private volatile String pageAgent = "";
+    private static final java.util.concurrent.atomic.AtomicInteger readCounter = new java.util.concurrent.atomic.AtomicInteger();
     private List<String> pageTitles = new ArrayList<>();
 
     // A site that keeps its comic canvases from being read gets its pages from what the web view
@@ -1594,7 +1614,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             sender.execute(() -> saveNovel(client, url, titles, chapterLinks, text));
             return;
         }
-        sender.execute(() -> readNovel(client, text, language));
+        String nextPage = ServerAddress.nextChapterUrl(pageUrl, pageNext);
+        sender.execute(() -> readNovel(client, text, language, nextPage));
     }
 
     /** Grab on a text chapter: its raw text is saved into a novel title, where the PC's novel tools translate it. */
@@ -1647,9 +1668,19 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         watchTranslating(dramaId, name);
     }
 
-    private void readNovel(BaiheClient client, String text, String language) {
+    private void readNovel(BaiheClient client, String text, String language, String nextPage) {
         List<String> parts = NovelText.split(text, NovelText.PART_CHARS);
         NovelReadSession.begin(parts.size());
+        // The page is opened and read the way Quick read always starts, once it has loaded.
+        // A chapter run or the queue owns the page; loading under it would cut that run short.
+        if (nextPage != null) NovelReadSession.setNext(() -> runOnUiThread(() -> {
+            if (loadingNext || chaptersLeft > 0 || queueRunning) {
+                say("Stop the chapter run first.");
+                return;
+            }
+            quickAfterLoad = true;
+            web.loadUrl(nextPage);
+        }));
         NovelReadSession.onCancel(this::cancelGrab);
         runOnUiThread(() -> startActivity(new Intent(this, NovelReadActivity.class)));
         // Two parts at a time, shown in order: the next part is usually ready by the time the last is read.
@@ -1709,6 +1740,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         QuickReadSession.onCancel(this::cancelGrab);
         long readStarted = System.currentTimeMillis();
         java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(QUICK_READ_STREAMS);
+        java.util.concurrent.ExecutorService originals = Executors.newSingleThreadExecutor();
+        // A new read clears the folder and reuses page names, so a queued download from this one must not write into it.
+        final int readNumber = continuing ? readCounter.get() : readCounter.incrementAndGet();
         try {
             // A typeset answer is large, so the batch stays small however many the server allows.
             JSONObject health = client.health();
@@ -1726,6 +1760,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             java.util.Map<byte[], String> metaOf = new java.util.IdentityHashMap<>();
             // The picture as the phone sent it, kept beside the redraw so a tap can show the original art.
             java.util.Map<byte[], byte[]> originalOf = new java.util.IdentityHashMap<>();
+            // A redraw whose picture only the PC downloaded: the phone fetches the art itself, after the page shows.
+            java.util.Map<byte[], PageImage> addressOf = new java.util.IdentityHashMap<>();
             List<List<byte[]>> held = new ArrayList<>();
             boolean[] finished = new boolean[n];
             for (int i = 0; i < n; i++) held.add(new ArrayList<>());
@@ -1768,6 +1804,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 if (meta != null) QuickReadActivity.writeReportText(this, name, meta);
                 byte[] originalArt = originalOf.remove(jpeg);
                 if (originalArt != null) QuickReadActivity.writeOriginal(this, name, originalArt);
+                PageImage wanted = addressOf.remove(jpeg);
+                if (wanted != null) fetchOriginal(originals, wanted, url, name, readNumber);
                 shown[0]++;
                 QuickReadSession.add(name);
                 say(QuickReadSession.isDetached() ? backgroundLine(shown[0]) : readyLine.get());
@@ -1815,9 +1853,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                     jpegs = java.util.Collections.singletonList(original);
                                 }
                                 byte[] originalArt = redrawn ? QuickRead.original(batches.get(index), page.optString("key", "")) : null;
+                                PageImage byAddress = redrawn && originalArt == null
+                                        ? QuickRead.addressOnly(batches.get(index), page.optString("key", "")) : null;
                                 for (byte[] jpeg : jpegs) {
                                     metaOf.put(jpeg, meta);
                                     if (originalArt != null) originalOf.put(jpeg, originalArt);
+                                    if (byAddress != null) addressOf.put(jpeg, byAddress);
                                     if (index == frontier[0]) show.accept(jpeg);
                                     else held.get(index).add(jpeg);
                                 }
@@ -1953,7 +1994,24 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             finishGrab("Could not read the pages.");
         } finally {
             pool.shutdown();
+            originals.shutdown();
         }
+    }
+
+    /**
+     * Downloads the site's picture for a page whose redraw is already showing, so a tap can flip to the
+     * art. The page file is checked again before writing: a new read reuses the names.
+     */
+    private void fetchOriginal(java.util.concurrent.ExecutorService originals, PageImage wanted, String pageUrl,
+                               String name, int readNumber) {
+        String agent = pageAgent;
+        android.content.Context app = getApplicationContext();
+        originals.execute(() -> {
+            if (QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
+            PageImage got = ImageFetch.download(wanted, pageUrl, android.webkit.CookieManager.getInstance()::getCookie, agent);
+            if (got == null || QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
+            QuickReadActivity.writeOriginal(app, name, android.util.Base64.decode(got.base64, android.util.Base64.DEFAULT));
+        });
     }
 
     /**

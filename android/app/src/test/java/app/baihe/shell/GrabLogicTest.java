@@ -479,6 +479,18 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void aPictureOnlyThePcDownloadedIsFetchedByAddressForItsOriginal() {
+        List<PageImage> batch = new ArrayList<>();
+        batch.add(new PageImage("a", "https://img.example/a.jpg", "image/jpeg", "", true));
+        batch.add(new PageImage("b", "https://img.example/b.jpg", "image/jpeg", "AQID"));
+        batch.add(new PageImage("c", "", "image/jpeg", ""));
+        assertEquals("https://img.example/a.jpg", QuickRead.addressOnly(batch, "a").url);
+        assertNull(QuickRead.addressOnly(batch, "b"));
+        assertNull(QuickRead.addressOnly(batch, "c"));
+        assertNull(QuickRead.addressOnly(batch, "missing"));
+    }
+
+    @Test
     public void theClosingLineSaysWhatTheLinkCost() {
         UploadStats stats = new UploadStats();
         assertEquals("", stats.describe());
