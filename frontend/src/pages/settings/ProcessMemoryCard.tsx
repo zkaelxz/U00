@@ -74,7 +74,7 @@ export function ProcessMemoryCard({ openSignal = 0 }: { openSignal?: number }) {
           {data.processes.length === 0 ? (
             <p className="muted" data-testid="process-empty">No such processes found.</p>
           ) : (
-            <div className="table-scroll">
+            <div className="table-scroll stack-table">
               <table className="process-table" data-testid="process-table">
                 <thead>
                   <tr><th>Process</th><th>Started by</th><th>RAM</th><th>Graphics memory</th><th>Command</th></tr>
@@ -82,11 +82,11 @@ export function ProcessMemoryCard({ openSignal = 0 }: { openSignal?: number }) {
                 <tbody>
                   {data.processes.map((r) => (
                     <tr key={r.pid}>
-                      <td>{r.role} (PID {r.pid})</td>
-                      <td>{RELATION_LABEL[r.relation]}</td>
-                      <td>{ramCell(r)}</td>
-                      <td>{vramCell(r)}</td>
-                      <td className="process-command">{r.command}</td>
+                      <td className="stack-title">{r.role} (PID {r.pid})</td>
+                      <td data-label="Started by">{RELATION_LABEL[r.relation]}</td>
+                      <td data-label="RAM">{ramCell(r)}</td>
+                      <td data-label="Graphics memory">{vramCell(r)}</td>
+                      <td className="process-command" data-label="Command">{r.command}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -66,14 +66,20 @@ export function LoadedModelsCard({ openSignal = 0 }: { openSignal?: number }) {
               {data.app.state === 'unavailable' ? ' App models are unavailable.' : ''}
             </p>
           ) : (
-            <div className="table-scroll">
+            <div className="table-scroll stack-table">
               <table data-testid="loaded-table">
                 <thead>
                   <tr><th>Model</th><th>Runs on</th><th>Size</th><th>Loaded for</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.key}><td>{r.name}</td><td>{r.where}</td><td>{r.size}</td><td>{r.loaded}</td><td>{r.state}</td></tr>
+                    <tr key={r.key}>
+                      <td className="stack-title">{r.name}</td>
+                      <td data-label="Runs on">{r.where}</td>
+                      <td data-label="Size">{r.size}</td>
+                      <td data-label="Loaded for">{r.loaded}</td>
+                      <td data-label="Status">{r.state}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
