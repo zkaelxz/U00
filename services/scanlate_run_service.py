@@ -660,7 +660,7 @@ def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_n
         rect_layout = bool(settings_service.get("scanlate_rect_layout"))
         balloons = scanlate_condense.condense_long_texts(
             bubbles, lambda b: scanlate_render.balloon_fitted_size(
-                path, gray, b, b["translated_text"], custom_fonts, rect_layout),
+                path, gray, b, scanlate_render.balloon_text(b), custom_fonts, rect_layout),
             lambda wanted: scanlate_condense.ask_for_shorter(engine, source, wanted, usage, "bubble"),
             "bubble")
     except stops:

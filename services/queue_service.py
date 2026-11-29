@@ -1011,7 +1011,8 @@ def _start_item(item: dict) -> Optional[str]:
         acting.note_acting_principal(
             principal if principal is None or item.get("by_admin") else dict(principal, held_for_disk=True))
         if item["step"] == DOWNLOAD:
-            return quick_video_service.start_download(drama, (item.get("settings") or {}).get("url"), item["at_pc"])
+            return quick_video_service.start_download(
+                drama, (item.get("settings") or {}).get("url"), item["at_pc"], principal)
         if item["step"] == "transcribe":
             # Again at start: the title's model choice may have changed since it was added.
             model_readiness_service.require_ready(

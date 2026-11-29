@@ -16,7 +16,7 @@
  * explained instead of the generic text. Browser cookies never travel over
  * the API, so a stream that needs a signed-in browser won't resolve here.
  */
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useLiveChoices } from './live/useLiveChoices'
 import { cancelsAnyJob, useSession } from '../hooks/useSession'
 
@@ -24,7 +24,7 @@ import { hasStatus } from '../api/client'
 import {
   DEFAULT_FORM, LIVE_FORM_FALLBACK, FAST_CAPTIONS, BALANCED_CAPTIONS, WHISPER_HELP, LANGUAGE_MODEL_NOTE,
   advancedSummary, applyCaptionPreset, buildStartBody, captionPresetModel, checkLiveUrl, chosenForYou, describeLiveError, formDefaults, getLiveOptions, glossaryChoices, glossaryIds, glossaryValue,
-  isActive, liveEngineView, pickEngine, resolveLiveModel, startLive, type LiveForm,
+  isActive, joinedNote, liveEngineView, pickEngine, resolveLiveModel, startLive, type LiveForm,
 } from '../api/live'
 import { engineShortName, usableEngines } from '../api/translate'
 import { ChosenForYouNote } from '../components/ChosenForYou'
@@ -44,7 +44,7 @@ import { useReadiness } from '../hooks/useReadiness'
 import { followOptions } from '../api/liveFollows'
 import { useDeveloperMode } from './assistant/developerMode'
 import { NeedsInstall } from './readiness/NeedsInstall'
-import { liveBlockers, liveGpuReason, liveNeeds, liveWhisperOptionNote, liveWhisperSize } from './readiness/needs'
+import { liveBlockers, liveGpuDefault, liveGpuReason, liveNeeds, liveWhisperOptionNote, liveWhisperSize } from './readiness/needs'
 import { whisperExclusionReason } from './workspace/sourceForm'
 import { FollowedChannels } from './live/FollowedChannels'
 import { CheckAllChannels } from './live/CheckAllChannels'
@@ -121,9 +121,18 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
 
   const { titles, seriesList, engines, enginesFailed } = useLiveChoices()
   const [error, setError] = useState<string | null>(null)
+  // The error sits under the whole form: on a phone a refused or failed Start would otherwise look like nothing happened.
+  const errorRef = useRef<HTMLParagraphElement>(null)
   const [busy, setBusy] = useState(false)
+  // Shown when Start joined a session that was already running, whose settings are not this form's.
+  const [joinNote, setJoinNote] = useState<string | null>(null)
   const [focus, setFocus] = useLiveFocus()
   const { session, stopping, joined, began, stop, adoptRunning, showEveryone, clearLines, switchTo } = useLiveSession(setError)
+  // Not while a session runs: a network blip must not pull a viewer off the picture.
+  const running = session?.status?.status === 'running'
+  useEffect(() => {
+    if (error && !running) errorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }, [error, running])
 
   // A remembered title or series that was deleted or hidden is not sent.
   const glossaryOptions = glossaryChoices(seriesList ?? [], titles ?? [])
@@ -147,7 +156,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
   // GPU is on unless this browser unticked it: a CPU Whisper can't keep up with a stream, so
   // an untouched form must not start there. With no NVIDIA GPU the box shows unticked, so a
   // remembered tick is not sent either.
-  const useGpu = (prefs.use_gpu ?? readiness?.gpu_found === true) && !gpuReason
+  const useGpu = (prefs.use_gpu ?? liveGpuDefault(readiness)) && !gpuReason
   const startForm: LiveForm = { ...form, engine, model, ...glossary, use_gpu: useGpu }
   // Ollama is the default and runs on this PC: say plainly when it is not
   // there, instead of failing at Start. Nothing switches engine for the user.
@@ -178,8 +187,9 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
     setError(null)
     try {
       const body = buildStartBody(startForm, opts)
-      const { session_id, joined: joinedRunning } = await startLive(body)
+      const { session_id, joined: joinedRunning, gpu } = await startLive(body)
       began(session_id, body.url, joinedRunning)
+      setJoinNote(joinedRunning ? joinedNote(gpu) : null)
     } catch (err) {
       setError(describeLiveError(err))
       if (hasStatus(err, 409)) adoptRunning(describeLiveError(err))
@@ -360,8 +370,9 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
           )}
         </form>
         {!(active && focus) && <ShowEveryone onChange={showEveryone} />}
+        {joinNote && !error && <p className="muted live-join-note" role="status">{joinNote}</p>}
         {error && (
-          <p className="error live-error" role="alert">
+          <p className="error live-error" role="alert" ref={errorRef}>
             {error}
           </p>
         )}

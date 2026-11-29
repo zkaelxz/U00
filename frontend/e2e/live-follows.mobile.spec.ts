@@ -35,3 +35,14 @@ test('followed channels on a phone: no sideways scroll, 44px targets', async ({ 
   await page.screenshot({ path: `${SCREENS}/follows-phone.png`, fullPage: true })
   expect(m.unmocked).toEqual([])
 })
+
+test('followed channels on a phone fold into one row while none is live', async ({ page }) => {
+  const m = await mockLive(page)
+  m.follows.items = [followRow(1, { channel_name: 'Quiet channel' })]
+  const live = await openLive(page)
+  const row = live.getByTestId('live-follow-row')
+  await expect(row).toBeHidden()
+  await live.getByText('Followed channels', { exact: true }).tap()
+  await expect(row).toBeVisible()
+  expect(m.unmocked).toEqual([])
+})

@@ -470,6 +470,25 @@ class TestLagFigures:
         assert stats.figures()["lag_seconds"] == 15.0
 
 
+class TestCpuNoteWhenBehind:
+    @staticmethod
+    def _noted(device):
+        notes = []
+        stage = live_pipeline.Stage(lambda *a, **k: None, lambda text, key=None: notes.append(text),
+                                    "ja-1.5b", device, 60.0, None, 10)
+        stage.audio = 10.0
+        stage.transcribed(0, 17.5)
+        return notes
+
+    def test_a_cpu_session_that_falls_behind_is_told_to_tick_gpu(self):
+        (note,) = self._noted("CPU")
+        assert "slower than the stream" in note and "on the CPU" in note and "tick GPU" in note
+
+    def test_a_gpu_session_gets_only_the_plain_note(self):
+        (note,) = self._noted("GPU")
+        assert "slower than the stream" in note and "CPU" not in note
+
+
 class TestOverlapJoinCounts:
     def test_the_stats_count_matched_and_fallback_joins_separately(self):
         stats = live_pipeline.LagStats(lambda numbers: None)

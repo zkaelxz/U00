@@ -302,7 +302,7 @@ def test_two_sessions_at_a_time(client, fake_live):
         assert r.status_code == 409 and r.json()["error"]["code"] == "conflict"
     assert len(live_service._sessions) == 2
     joined = client.post("/api/live/sessions", json=body)
-    assert joined.status_code == 200 and joined.json() == {"session_id": first.json()["session_id"], "joined": True}
+    assert joined.status_code == 200 and joined.json() == {"session_id": first.json()["session_id"], "joined": True, "gpu": False}
     sid = first.json()["session_id"]
     client.post(f"/api/live/sessions/{sid}/stop")
     assert _wait(lambda: client.get(f"/api/live/sessions/{sid}").json()["status"] == "cancelled")

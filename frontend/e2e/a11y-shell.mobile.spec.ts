@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { openSection } from './tabPicker'
 
 // Phone project (touch). The header brand stays whole at the narrowest widths, and the small controls
 // the audit named keep a 44px hit area.
@@ -23,6 +24,7 @@ for (const width of [360, 390]) {
 
 test('the help (i) button has a 44px hit area', async ({ page }) => {
   await page.goto('/#/settings')
+  await openSection(page)
   const help = page.locator('.field-help-btn').first()
   await help.scrollIntoViewIfNeeded()
   const b = (await help.boundingBox())!
@@ -58,6 +60,7 @@ const bigText = (page: import('@playwright/test').Page, size: string) =>
 test('Settings does not scroll sideways at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 })
   await page.goto('/#/settings')
+  await openSection(page, 'Engines and keys')
   await expect(page.locator('.routing-tasks select').first()).toBeVisible()
   expect(await sideways(page)).toBeLessThanOrEqual(0)
 })

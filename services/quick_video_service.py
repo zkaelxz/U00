@@ -194,13 +194,14 @@ def _forget(drama_id: int) -> None:
         _write_runs([r for r in _read_runs() if r["drama_id"] != drama_id])
 
 
-def start_download(drama: dict, url, at_pc: bool) -> str:
+def start_download(drama: dict, url, at_pc: bool, principal=None) -> str:
     """Starts the chain's download item as the video download of the title (the video is kept for watching).
-    Only a run added at the PC uses the PC owner's saved yt-dlp login."""
+    Only a run added at the PC uses the PC owner's saved yt-dlp login. The adder's principal
+    puts a member's own size limits on the download, as on the link box."""
     if not isinstance(url, str) or not url:
         raise InvalidInputError("This item has no link.")
     return url_media_service.start_url_download(drama["id"], url, False, max_height=VIDEO_HEIGHT,
-                                                use_saved_cookies=at_pc is True)["job_id"]
+                                                use_saved_cookies=at_pc is True, principal=principal)["job_id"]
 
 
 def _export_settings(options: dict) -> dict:

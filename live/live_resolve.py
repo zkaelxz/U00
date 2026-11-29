@@ -20,6 +20,9 @@ class StreamEnded(LiveCaptureError):
     """resolve_stream_url(live_only=True) found the page no longer live."""
 
 
+# A LiveCaptureError, not a subclass: the status strips only that class's name from the stored error.
+OFFLINE_MESSAGE = "This stream is offline right now. Start again when it is live."
+
 # yt-dlp's live_status values for a page whose broadcast is over.
 _ENDED_LIVE_STATUSES = ("was_live", "post_live", "not_live")
 
@@ -46,6 +49,15 @@ _NON_RETRYABLE_STREAM_ERROR_PHRASES = (
     "video has been removed",
     "this video is no longer available",
     "not available in your country",
+)
+
+
+# Retrying through other player clients cannot make a channel go live, so these end the lookup at once.
+_OFFLINE_PHRASES = (
+    "is not currently live",
+    "is offline",
+    "live event will begin",
+    "premieres in",
 )
 
 
@@ -149,6 +161,8 @@ def resolve_stream_url(url: str, cookies_browser: str | None = None, cookies_fil
             break
         except Exception as exc:
             last_exc = exc
+            if any(phrase in str(exc).lower() for phrase in _OFFLINE_PHRASES):
+                raise LiveCaptureError(f"{OFFLINE_MESSAGE}\n\n{_reason(exc)}") from exc
             if any(phrase in str(exc).lower() for phrase in _NON_RETRYABLE_STREAM_ERROR_PHRASES):
                 raise LiveCaptureError(
                     f"Couldn't resolve that stream URL: {_reason(exc)}\n\n{type(exc).__name__}: {exc}\n\n"

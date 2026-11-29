@@ -91,8 +91,10 @@ for (const width of WIDTHS) {
       const tabs = page.getByRole('tablist')
       const picker = page.locator('.ui-tab-picker-btn').first()
       await expect(tabs.or(picker).first()).toBeVisible()
-      const asRow = await tabs.isVisible()
-      if (asRow) await expectNoClippedLabels(tabs)
+      // A phone lists the sections and opens one on its own page, so the list only exists until the first pick.
+      const listed = await page.locator('.ui-phone-list').isVisible()
+      const asRow = !listed && await tabs.isVisible()
+      if (listed || asRow) await expectNoClippedLabels(tabs)
       else await expectInside(picker, page.locator('body'))
       for (const name of ['Organize', 'Storage', 'Activity']) {
         await pickTab(page, name)

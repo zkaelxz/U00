@@ -943,6 +943,7 @@ class _LiveRun(ChunkCaptioner):
         try:
             secs = live_whisper.warm_start(self.runner, self.whisper_size, self.use_gpu, give_up)
             self.note(f"Whisper {self.whisper_size} ready in {secs:.1f} s.")
+            self._note_gpu_fallback()
         except background_jobs.JobCancelled:
             if give_up is not None and give_up() and not self.should_stop():
                 return True
@@ -954,6 +955,30 @@ class _LiveRun(ChunkCaptioner):
             self.note("Whisper could not be warmed up; chunk 0 will try loading it.")
         self.timeline.mark("Whisper ready")
         return True
+
+    def _note_gpu_fallback(self):
+        """Says which device Whisper really runs on and why when it is the CPU: the load degrades to
+        the CPU when CUDA can't be used, which the requested-device label would not show, and a
+        session asked for on the CPU on a PC with a GPU is usually a setting nobody meant."""
+        import diagnostics_torch
+        import whisper_models
+        if not self.use_gpu:
+            try:
+                has_gpu = diagnostics_torch.nvidia_driver_info() is not None
+            except Exception:
+                has_gpu = False
+            live_whisper._log("info", f"Live: Whisper on the CPU as asked (GPU present: {has_gpu})")
+            if has_gpu:
+                self.note("Whisper runs on the CPU as asked, although this PC has a GPU. The CPU can't keep up "
+                          "with a stream: Stop and tick Use GPU.")
+            return
+        info = whisper_models.get_whisper_device_info(self.whisper_size, True)
+        live_whisper._log("info", f"Live: Whisper asked for the GPU, loaded on {info.get('device', 'unknown')}"
+                                  f"{' (' + info['gpu_error'] + ')' if info.get('gpu_error') else ''}")
+        if info and info.get("device") != "cuda":
+            self.device = "CPU"
+            reason = f" ({info['gpu_error']})" if info.get("gpu_error") else ""
+            self.note(f"Whisper could not use the GPU{reason}, so it runs on the CPU, which can't keep up with a stream.")
 
     def _capture_and_caption(self):
         from engine_backends.local import abort_check_var

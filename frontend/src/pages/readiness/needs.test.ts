@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { LIVE_DEFAULT_MODEL } from '../../api/live'
 import type { SetupReadiness } from '../../types/setup'
 import {
-  ankiNeed, cardAudioNeed, gpuSettingNote, audioToolNeed, gpuTorchNeed, libassNeed, liveBlockers, gpuOnText, liveGpuReason, liveNeeds, liveWhisperOptionNote, liveWhisperSize, whisperSizeCached, senseVoiceNeed, wordSplitterNeed, ytDlpNeed, qwen3Need, qwen3Warning, qwenAlignNeed, realignNeed, runBlockers, separationNeed,
+  ankiNeed, cardAudioNeed, gpuSettingNote, audioToolNeed, gpuTorchNeed, libassNeed, liveBlockers, gpuOnText, liveGpuDefault, liveGpuReason, liveNeeds, liveWhisperOptionNote, liveWhisperSize, whisperSizeCached, senseVoiceNeed, wordSplitterNeed, ytDlpNeed, qwen3Need, qwen3Warning, qwenAlignNeed, realignNeed, runBlockers, separationNeed,
   browserTierNeed, mlDetectorNeed, notifyNeed, ollamaNeed, ocrBackendNeed, trafilaturaNeed,
   nemotronWillRun, scanlateNeed, speakerNeeds, transcribeNeeds, unavailableBackends, urlDownloadNeeds, usesLocalWhisper, whisperNeed, type TranscribeNeedsForm,
 } from './needs'
@@ -398,5 +398,15 @@ describe('whether the picked Whisper size is on this PC', () => {
   it('is unknown for a size that is neither saved nor listed by readiness', () => {
     expect(whisperSizeCached(null, 'breeze-asr-25', saved)).toBeNull()
     expect(whisperSizeCached({} as SetupReadiness, 'kotoba-v2', saved)).toBeNull()
+  })
+})
+
+describe('liveGpuDefault', () => {
+  it('keeps the GPU on while readiness is unknown, so a start before it loads is not sent to the CPU', () => {
+    expect(liveGpuDefault(null)).toBe(true)
+  })
+  it('follows readiness once it is known', () => {
+    expect(liveGpuDefault({ ...READY, gpu_found: true })).toBe(true)
+    expect(liveGpuDefault({ ...READY, gpu_found: false })).toBe(false)
   })
 })
