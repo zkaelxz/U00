@@ -617,7 +617,9 @@
   async function screenshotOf(el, box, key) {
     if (await photographOnce(el, box, key)) return true;
     var reason = why;
-    for (; keptStrips > 0; keptStrips--) await ask(function (id) { Baihe.drop(nonce, id, key); });
+    for (; keptStrips > 0; keptStrips--) {
+      if ((await ask(function (id) { Baihe.drop(nonce, id, key); })) !== 1) dropFailed = true;
+    }
     why = reason;
     return false;
   }
@@ -630,6 +632,8 @@
     }
   }
   var retry = [];
+  var walkStartedAt = Date.now();
+  var RETRY_WINDOW_MS = 6 * 60 * 1000;
   for (var i = 0; i < items.length; i++) {
     ensureRead(i + 3);
     var item = items[i];
@@ -666,7 +670,11 @@
   // The reader redraws neighbours and re-lays out while the first walk goes past, which is what most
   // misses are; a second look at each missed page, in page order, finds them settled. A page that fails
   // twice is named, so the closing line can say which pages are missing.
+  // The app gives up on a grab after nine minutes and would then keep nothing, so the second look
+  // stops well before that and names the pages it did not reach.
+  var retryUntil = walkStartedAt + RETRY_WINDOW_MS;
   for (var r = 0; r < retry.length; r++) {
+    if (Date.now() > retryUntil) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + retry[r].i); continue; }
     try {
       if (!(await screenshotOf(retry[r].el, scrollBox(), "p" + retry[r].i))) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + retry[r].i); }
     } catch (e) {

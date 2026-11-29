@@ -28,7 +28,8 @@ globalThis.Baihe = new Proxy({}, { get: (_, name) => (...args) => {
   calls.push([name, ...args.slice(name === "why" ? 1 : 2)]);
   if (name === "snap" || name === "stitch" || name === "drop") {
     let code = 1;
-    if (name === "snap") code = answers.length ? answers.shift() : 1;
+    if (name === "snap") { code = answers.length ? answers.shift() : 1; if (process.argv[2] === "slow") now += 7 * 60 * 1000; }
+    if (name === "drop" && process.argv[2] === "nodrop") code = 0;
     setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], code));
   }
 } });
@@ -60,9 +61,9 @@ process.on("exit", () => console.log(JSON.stringify(calls)));
 """
 
 
-def _run(answers):
+def _run(answers, mode="ok"):
     script = FAKE_PAGE + GRAB_JS.read_text(encoding="utf-8")
-    done = subprocess.run([NODE, "-e", script, answers], capture_output=True, text=True, timeout=60, check=False)
+    done = subprocess.run([NODE, "-e", script, answers, mode], capture_output=True, text=True, timeout=60, check=False)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout.strip().splitlines()[-1])
 
@@ -97,3 +98,18 @@ def test_strips_kept_by_a_failed_attempt_are_given_back_before_the_second_look()
 def test_a_page_that_works_first_time_is_not_photographed_again():
     names = _names(_run(""))
     assert names.count("snap") == 2 and "drop" not in names and names.count("stitch") == 1
+
+
+def test_a_page_whose_strip_cannot_be_given_back_is_not_photographed_again():
+    # The second photo fails after one strip was kept and that strip cannot be removed: a second
+    # attempt would be joined onto it, so the page is named as missing instead.
+    calls = _run("1,0", "nodrop")
+    names = _names(calls)
+    assert names.count("snap") == 2 and "stitch" not in names and names.count("skipped") == 1
+
+
+def test_the_second_look_stops_before_the_apps_own_time_limit_and_names_the_pages_it_skipped():
+    calls = _run("0", "slow")
+    names = _names(calls)
+    assert names.count("snap") == 1 and "stitch" not in names
+    assert ["why", "out of time"] in calls and names.count("skipped") == 1

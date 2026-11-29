@@ -284,11 +284,6 @@ final class GrabBridge {
         return new java.util.TreeSet<>(missingPages);
     }
 
-    /** How many pictures the page showed that Grab did not count because the reader had not drawn them. */
-    synchronized int notDrawn() {
-        return leftOutUnsized;
-    }
-
     @JavascriptInterface
     public synchronized void skipped(String given, String key) {
         if (!accepts(given)) return;

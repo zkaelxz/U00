@@ -524,26 +524,19 @@ public class GrabLogicTest {
 
     @Test
     public void aChapterThatLostPagesIsNeverReportedAsAQuietSuccess() {
-        String line = QuickRead.incomplete(35, 53, pages(3, 9, 10), 18, 0);
+        String line = QuickRead.incomplete(35, 53, pages(3, 9, 10), 18);
         assertTrue(line, line.startsWith("INCOMPLETE: 35 of 53 pages"));
-        assertTrue(line, line.contains("pages 3, 9, 10"));
+        assertTrue(line, line.contains("pictures 3, 9, 10"));
     }
 
     @Test
     public void aChapterWithEveryPageSaysNothingIsMissing() {
-        assertEquals("", QuickRead.incomplete(53, 53, pages(), 0, 0));
-    }
-
-    @Test
-    public void pagesTheReaderNeverDrewCountAsMissingToo() {
-        String line = QuickRead.incomplete(50, 50, pages(), 0, 3);
-        assertTrue(line, line.startsWith("INCOMPLETE: 50 of 53 pages"));
-        assertTrue(line, line.contains("3 the reader never drew"));
+        assertEquals("", QuickRead.incomplete(53, 53, pages(), 0));
     }
 
     @Test
     public void unreadablePicturesWithNoNamedPageStillMakeItIncomplete() {
-        String line = QuickRead.incomplete(4, 5, pages(), 1, 0);
+        String line = QuickRead.incomplete(4, 5, pages(), 1);
         assertTrue(line, line.startsWith("INCOMPLETE: 4 of 5 pages"));
         assertTrue(line, line.contains("1 picture could not be read"));
     }
@@ -552,7 +545,7 @@ public class GrabLogicTest {
     public void aLongMissingListNamesTheFirstFewAndCountsTheRest() {
         Integer[] many = new Integer[20];
         for (int i = 0; i < many.length; i++) many[i] = i + 1;
-        String line = QuickRead.incomplete(0, 20, pages(many), 20, 0);
+        String line = QuickRead.incomplete(0, 20, pages(many), 20);
         assertTrue(line, line.contains("and 8 more"));
     }
 

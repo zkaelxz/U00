@@ -1990,7 +1990,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             String link = client.stats == null ? "" : client.stats.describe();
             if (!link.isEmpty()) timing = timing.isEmpty() ? " (" + link + ")" : timing.substring(0, timing.length() - 1) + "; " + link + ")";
             String lost = cancelRequested ? "" : QuickRead.incomplete(thisPart, pages.size() + unreadable,
-                    bridge.missingPages(), unreadable, bridge.notDrawn());
+                    bridge.missingPages(), unreadable);
             String message = cancelRequested && thisPart == 0 ? "Cancelled."
                     : (cancelRequested ? "Cancelled. " : lost.isEmpty() ? "" : lost + " ")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
