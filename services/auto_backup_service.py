@@ -319,6 +319,9 @@ def periodic_tick(interval: float | None = None) -> bool:
 
 
 STALE_LEFTOVER_SECONDS = 24 * 3600
+# With no job running in any process, a partial file has no writer. This long (not zero) so a
+# backup started in the moments the sweep runs keeps the file it is writing.
+ORPHAN_PARTIAL_SECONDS = 90
 
 
 def cleanup_stale_leftovers(max_age: float = STALE_LEFTOVER_SECONDS, now: float | None = None) -> int:
@@ -326,23 +329,31 @@ def cleanup_stale_leftovers(max_age: float = STALE_LEFTOVER_SECONDS, now: float 
     in the backup folder, partial manual backups and exports (".partial_*"
     in backups/ and its subfolders) and restore staging folders from older versions
     ("dramas/.restoring-*") left by a process that was killed mid-way,
-    once older than a day, plus the leftovers of interrupted imports and
+    once older than a day (the partial files, once older than 90 s when no job
+    runs in any process), plus the leftovers of interrupted imports and
     restores (db.recover_media_imports: any age once journalled, but never
     one whose import holds its lock). Symlinks are left alone. Never
     raises."""
     now = time.time() if now is None else now
     removed = db.recover_media_imports(max_age, now)["settled"]
-    targets = [(folder_path(get_settings()["folder"]), ".baihe_snapshot.partial-", False),
-               (db.DRAMAS_DIR, ".restoring-", True)]
-    targets += [(os.path.join(db.LIBRARY_DIR, *sub), ".partial_", False)
+    # A crash leaves a partial file of hundreds of MB; waiting a day for it to go would leak
+    # that disk space for as long as the service stays up.
+    try:
+        idle = not las.any_job_running()
+    except Exception:
+        idle = False   # not knowing means a job may be writing: keep the slow rule
+    partial_age = min(max_age, ORPHAN_PARTIAL_SECONDS) if idle else max_age
+    targets = [(folder_path(get_settings()["folder"]), ".baihe_snapshot.partial-", False, partial_age),
+               (db.DRAMAS_DIR, ".restoring-", True, max_age)]
+    targets += [(os.path.join(db.LIBRARY_DIR, *sub), ".partial_", False, partial_age)
                 for sub in las.ARTIFACT_SUBDIRS.values()]
-    for folder, prefix, is_dir in targets:
+    for folder, prefix, is_dir, age in targets:
         # realpath: a backup or dramas folder behind a link is still swept.
         removed += storage._sweep_folder(
             os.path.realpath(folder),
             lambda name, path, prefix=prefix, is_dir=is_dir: (
                 name.startswith(prefix) and os.path.isdir(path) == is_dir),
-            max_age, now, set(), False)["removed"]
+            age, now, set(), False)["removed"]
     return removed
 
 
