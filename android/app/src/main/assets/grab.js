@@ -481,7 +481,11 @@
   function fail(reason) { why = reason; return false; }
   // A canvas taller than the screen is scrolled a screen at a time. False when the page cannot be
   // shown whole.
+  // Pinched in, the page's measurements are in the layout viewport but the photo shows the zoomed
+  // one, so every crop would land on the wrong rows.
+  function zoomedIn() { return !!window.visualViewport && window.visualViewport.scale > 1.02; }
   async function screenshotOf(el, box, key) {
+    if (zoomedIn()) return fail("zoomed in");
     // The page is brought on screen first: a reader only fetches the pages it is near.
     el.scrollIntoView({ block: "center" });
     await waitDrawn(el);
@@ -497,6 +501,7 @@
         box.scrollTop = Math.max(0, box.scrollTop + r.top + done);
         await settle(el);
         await waitDrawn(el);
+        if (zoomedIn()) return fail("zoomed in");
         r = el.getBoundingClientRect();
         var y = r.top + done;
         if (y < 0 || y >= window.innerHeight) return fail("off screen");

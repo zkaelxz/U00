@@ -39,6 +39,7 @@ const canvas = {
   getBoundingClientRect: () => { const top = 100 - box.scrollTop + offset; return { top, bottom: top + 1600, left: 0, width: 400, height: 1600 }; },
   scrollIntoView() { box.scrollTop = 0; }, contains: () => false, querySelector: () => null, querySelectorAll: () => [],
 };
+globalThis.visualViewport = { scale: process.argv[2] === "zoomed" ? 2 : 1 };
 globalThis.innerHeight = 800;
 globalThis.innerWidth = 400;
 globalThis.scrollBy = () => {};
@@ -97,3 +98,8 @@ def test_the_retake_comes_after_the_drop_and_the_reason_is_named():
 def test_a_strip_that_cannot_be_dropped_is_not_retaken_on_top_of_it():
     names = _grab(1, drop="nodrop")
     assert names.count("snap") == 1 and "stitch" not in names and "skipped" in names
+
+
+def test_a_zoomed_in_page_is_skipped_with_its_reason_and_never_photographed():
+    names = _grab(0, drop="zoomed")
+    assert "snap" not in names and "stitch" not in names and "why" in names and "skipped" in names
