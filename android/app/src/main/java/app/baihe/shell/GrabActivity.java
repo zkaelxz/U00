@@ -611,6 +611,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             menu.item("Close reader for good", this::closeReaderForGood);
         }
         menu.item(here != null && GrabBookmarks.has(marks, here) ? "Remove bookmark" : "Bookmark this page", this::toggleBookmark);
+        menu.item("Save this chapter fresh", this::saveFresh);
         menu.item("Add to queue", this::askAddToQueue);
         menu.item("Pictures from my gallery", this::pickGallery);
         menu.section("This series");
@@ -1166,6 +1167,33 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void startGrab() {
         startGrab(false);
+    }
+
+    /** Forgets this chapter on the PC and here, then saves it, so the pages cannot come from a cache. */
+    private void saveFresh() {
+        if (grabbing || translateRestoring) {
+            say("Wait for the current grab to finish.");
+            return;
+        }
+        String server = prefs().getString(KEY_SERVER, "");
+        String token = prefs().getString(KEY_TOKEN, "");
+        String current = web.getUrl();
+        if (server.isEmpty() || token.isEmpty() || current == null || current.isEmpty() || current.startsWith("about:")) {
+            startGrab();
+            return;
+        }
+        new Thread(() -> {
+            try {
+                // The PC goes first: a phone that forgot the chapter while the PC still answered from its cache would redo nothing.
+                java.util.List<String> none = new java.util.ArrayList<>();
+                new BaiheClient(server, token).clearQuickReadCache(java.util.Collections.singletonList(current), none);
+                GrabStore.forget(prefs(), GrabClear.keysToForget(java.util.Collections.singletonList(current), false,
+                        GrabStore.doneChapters(prefs()), GrabStore.history(prefs())));
+                runOnUiThread(this::startGrab);
+            } catch (Exception e) {
+                runOnUiThread(() -> say("The PC did not answer, so nothing was cleared and nothing was saved: " + e.getMessage()));
+            }
+        }).start();
     }
 
     private void startGrab(boolean readOnly) {
