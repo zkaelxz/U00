@@ -5,6 +5,7 @@
  * choose the file (listed by the server, nothing changes), tick dramas, read
  * what will happen, type RESTORE. The file is sent again for the import.
  */
+import { Toggle } from '../../components/Toggle'
 import { useState } from 'react'
 
 import { importBackupFileDramas, listBackupFileDramas } from '../../api/backups'
@@ -114,7 +115,7 @@ export function BackupFileImport({ onDone, onCancel }: {
           {list.dramas.length > 0 && (
             <p>
               <label className="muted">
-                <input type="checkbox" checked={joinSeries} onChange={(e) => setJoinSeries(e.target.checked)} />{' '}
+                <Toggle checked={joinSeries} onChange={setJoinSeries} />{' '}
                 Add each series to the one of the same name here, with its characters, voice prints and glossary
               </label>
             </p>
@@ -122,7 +123,7 @@ export function BackupFileImport({ onDone, onCancel }: {
           {list.dramas.length > 0 && list.voice_bank_entries > 0 && (
             <p>
               <label className="muted">
-                <input type="checkbox" checked={voiceBank} onChange={(e) => setVoiceBank(e.target.checked)} />{' '}
+                <Toggle checked={voiceBank} onChange={setVoiceBank} />{' '}
                 Also add the file's voice bank ({list.voice_bank_entries.toLocaleString('en-US')}{' '}
                 {list.voice_bank_entries === 1 ? 'voice' : 'voices'})
               </label>
@@ -131,7 +132,7 @@ export function BackupFileImport({ onDone, onCancel }: {
           {list.dramas.length > 0 && list.settings_available && (
             <p>
               <label className="muted">
-                <input type="checkbox" checked={settings} onChange={(e) => setSettings(e.target.checked)} />{' '}
+                <Toggle checked={settings} onChange={setSettings} />{' '}
                 Also use the file's translation settings and preferences
               </label>
             </p>
