@@ -561,19 +561,26 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
     covers, with the OCR detector's own text. Appended after the bubbles in
     reading order. A failure leaves the page with its bubbles and a note."""
     from scanlate import scanlate_art_text
-    try:
-        found = scanlate_art_text.find_art_captions(image_path, source_language, bubbles,
-                                                    image=page,
-                                                    backend=caption_line_backend(
-                                                        source_language,
-                                                        ocr_backend or auto_ocr_backend(source_language))
-                                                    or "paddle",
-                                                    find_stamps=find_stamps)
-    except HeadroomError:
-        raise
-    except Exception as exc:
-        notes.append(("warning", f"Captions on the art could not be read "
-                                 f"({type(exc).__name__}); the bubbles were still translated."))
+    first = caption_line_backend(source_language,
+                                 ocr_backend or auto_ocr_backend(source_language)) or "paddle"
+    # A PC without the first reader (PaddleOCR is a separate install) must not lose the page's
+    # captions without a word: the other reader gets a turn before the page is left as it was.
+    found, failure = None, None
+    for backend in (first, "paddle" if first == "rapidocr" else "rapidocr"):
+        try:
+            found = scanlate_art_text.find_art_captions(image_path, source_language, bubbles,
+                                                        image=page, backend=backend,
+                                                        find_stamps=find_stamps)
+            break
+        except HeadroomError:
+            raise
+        except Exception as exc:
+            failure = failure or exc
+    if found is None:
+        reason = ("no reader for them is installed (RapidOCR's models or PaddleOCR; see Diagnostics)"
+                  if isinstance(failure, ImportError) else type(failure).__name__)
+        notes.append(("warning", f"Captions on the art could not be read ({reason}); "
+                                 f"the bubbles were still translated."))
         return []
     regions = []
     for i, c in enumerate(found):

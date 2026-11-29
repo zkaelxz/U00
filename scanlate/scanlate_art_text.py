@@ -13,9 +13,14 @@ import numpy as np
 from scanlate.scanlate_inpaint import background_is_dark
 from scanlate.scanlate_watermark import looks_like_site_mark
 
-# Paddle's detector runs out of memory on a full-height webtoon page, so the
-# page is shrunk to this on its longest side for detection only.
+# Paddle's detector runs out of memory on a full-height webtoon page, so the page is read in
+# tiles no taller than _TILE_HEIGHT_PER_WIDTH of its width, each shrunk to this width for
+# detection only. The scale then depends on the width alone: a taller strip of the same art
+# was shrunk further and its big display lettering was read, or missed, differently.
 _DETECT_LIMIT_SIDE = 1280
+_TILE_HEIGHT_PER_WIDTH = 2.0
+# A caption cut by a tile edge is read whole in the next tile, which starts this share of a tile back.
+_TILE_OVERLAP_SHARE = 0.15
 
 _MIN_LINE_HEIGHT = 28          # px; smaller marks are watermarks, not captions
 _MIN_CONFIDENCE = 0.6
@@ -23,6 +28,19 @@ _NEUTRAL_INK_SATURATION = 50   # below this channel spread, ink is black or grey
 _NEUTRAL_INK_SHARE = 0.4       # the share of neutral ink from which the lettering counts as neutral
 _TAG_SATURATION = 100          # decoration this colourful is kept when the lettering is neutral
 _MASK_GROW = 27                # covers the glow around the letters
+# Coloured display lettering (gold, red, green strokes with a white or dark rim) has parts the
+# brightness cut misses; pixels this far from the colour of their surroundings (the median over
+# _CONTRAST_WINDOW_RATIO of the line height) count as ink when they touch ink already found.
+_CONTRAST_DISTANCE = 70
+_CONTRAST_WINDOW_RATIO = 1.5
+_CONTRAST_WINDOW_MIN, _CONTRAST_WINDOW_MAX = 31, 121
+_CONTRAST_MASK_GROW = 9
+# Lettering that is mostly one strong colour (a gold title) takes that colour for its English;
+# the median of every ink pixel was the pale rim round it.
+_COLOURED_INK_SPREAD = 70
+_COLOURED_INK_SHARE = 0.25
+_COLOURED_INK_AGREE = 0.6
+_COLOURED_LETTERING_SHARE = 0.3
 # A ground whose median gray is below this but not dark (a dim wall, an overcast sky) can carry
 # lettering darker and lighter than itself in one title; only the dark part was erased, and
 # white or pale-grey words stayed under the English.
@@ -142,6 +160,38 @@ def _lines_with_stamps(read_lines, page, lang: str, scale: float, backend: str |
     return lines
 
 
+def _line_tiles(h: int, w: int) -> list:
+    """(top, bottom) rows of the tiles a page of h x w pixels is read in."""
+    tile = max(1, int(w * _TILE_HEIGHT_PER_WIDTH))
+    if h <= tile:
+        return [(0, h)]
+    step = max(1, int(tile * (1 - _TILE_OVERLAP_SHARE)))
+    tops = list(range(0, h - tile, step)) + [h - tile]
+    return [(top, top + tile) for top in tops]
+
+
+def _lines_of_page(read_lines, page, lang: str, backend: str | None, find_stamps: bool) -> list:
+    """The lines of `_lines_with_stamps` for the whole page, read tile by tile at a scale set by
+    the page's width. A line the overlap shows twice is kept once, the surer reading."""
+    h, w = page.shape[:2]
+    scale = min(1.0, _DETECT_LIMIT_SIDE / float(w))
+    kept = []
+    for top, bottom in _line_tiles(h, w):
+        for text, conf, (x, y, bw, bh) in _lines_with_stamps(read_lines, page[top:bottom], lang, scale,
+                                                             backend, find_stamps):
+            line = (text, conf, (x, y + top, bw, bh))
+            box = {"x": x, "y": y + top, "w": bw, "h": bh}
+            twin = next((i for i, k in enumerate(kept)
+                         if _overlap(box, {"x": k[2][0], "y": k[2][1], "w": k[2][2], "h": k[2][3]}) > 0.5
+                         and _overlap({"x": k[2][0], "y": k[2][1], "w": k[2][2], "h": k[2][3]}, box) > 0.5),
+                        None)
+            if twin is None:
+                kept.append(line)
+            elif conf > kept[twin][1]:
+                kept[twin] = line
+    return kept
+
+
 def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=None,
                       backend: str | None = None, find_stamps: bool = True) -> list:
     """Caption boxes on the artwork that no existing region covers, as
@@ -150,12 +200,9 @@ def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=No
     import ocr
     from scanlate.scanlate_page_decode import decode_page
     page = image if image is not None else decode_page(image_path)
-    h, w = page.shape[:2]
-    scale = min(1.0, _DETECT_LIMIT_SIDE / float(max(h, w)))
     lines = []
     read_lines = ocr.rapidocr_lines if backend == "rapidocr" else ocr.paddle_lines
-    for text, conf, (x, y, bw, bh) in _lines_with_stamps(read_lines, page, lang, scale, backend,
-                                                         find_stamps):
+    for text, conf, (x, y, bw, bh) in _lines_of_page(read_lines, page, lang, backend, find_stamps):
         # A site's overlay stamp is small by design, which is why small marks are
         # ignored; but it has to be found to be skipped and painted out.
         small = bh < _MIN_LINE_HEIGHT and not looks_like_site_mark(text)
@@ -168,7 +215,24 @@ def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=No
     return [g for g in group_lines(lines) if _is_caption_text(g["source_text"])]
 
 
-def caption_mask(page, box: dict):
+def _with_connected_contrast(crop, ink, box_shape):
+    """`ink` plus the pixels of `crop` that differ strongly from the local background and are
+    connected to it, so a glyph's coloured body is erased with its rim."""
+    import cv2
+    if not ink.any():
+        return ink
+    window = int(min(max(box_shape * _CONTRAST_WINDOW_RATIO, _CONTRAST_WINDOW_MIN), _CONTRAST_WINDOW_MAX))
+    window = min(window, 2 * (min(crop.shape[:2]) // 2) - 1) | 1
+    if window < 3:
+        return ink
+    local = cv2.medianBlur(crop, window)
+    far = np.abs(crop.astype(np.int16) - local.astype(np.int16)).max(axis=2) >= _CONTRAST_DISTANCE
+    count, labels = cv2.connectedComponents((far | ink).astype(np.uint8), connectivity=8)
+    touching = np.unique(labels[ink])
+    return ink | (far & np.isin(labels, touching[touching > 0]))
+
+
+def caption_mask(page, box: dict, for_erase: bool = False):
     """Boolean (h, w) mask of the lettering pixels in and just around `box`:
     the bright (or, on a light background, dark) pixels, grown to take the glow."""
     import cv2
@@ -193,11 +257,27 @@ def caption_mask(page, box: dict):
         if median < _MID_GROUND_MAX_GRAY:
             ink |= gray > median + _MID_GROUND_LIGHT_INK_LIFT
             ink = _without_marks_leaving(ink, (x0 > 0, y0 > 0, x1 < pw, y1 < ph))
+    brightness_ink = ink
+    # Only the erase widens the ink: the style sample and the layout read the original lettering
+    # from the plain mask, and its extent decides whether the ground counts as dark.
+    if for_erase:
+        ink = _with_connected_contrast(page[y0:y1, x0:x1], ink, min(box["w"], box["h"]))
+    # The coloured body and its rim are already in the ink, so only a thin margin is added; the
+    # full grow over such dense lettering filled the whole box and smeared the repaint.
+    grow = _MASK_GROW if int(ink.sum()) == int(brightness_ink.sum()) else _CONTRAST_MASK_GROW
     mask = np.zeros((ph, pw), np.uint8)
     inner = (ink & _inside(gray.shape, box, x0, y0)).astype(np.uint8) * 255
-    mask[y0:y1, x0:x1] = cv2.dilate(inner, np.ones((_MASK_GROW, _MASK_GROW), np.uint8))
-    for bx0, by0, bx1, by1 in decoration_blocks(page, box):
-        mask[by0:by1, bx0:bx1] = 0
+    mask[y0:y1, x0:x1] = cv2.dilate(inner, np.ones((grow, grow), np.uint8))
+    # A solid coloured block beside the lettering is a tag to keep, but bold coloured glyphs fill
+    # as solidly: when the ink the erase found is itself mostly colour they are the lettering.
+    coloured_lettering = False
+    if for_erase and ink.any():
+        colour = page[y0:y1, x0:x1].astype(np.int16)
+        spread = colour.max(axis=2) - colour.min(axis=2)
+        coloured_lettering = float((spread[ink] > _TAG_SATURATION).mean()) >= _COLOURED_LETTERING_SHARE
+    if not coloured_lettering:
+        for bx0, by0, bx1, by1 in decoration_blocks(page, box):
+            mask[by0:by1, bx0:bx1] = 0
     return mask
 
 
@@ -272,7 +352,7 @@ def paint_out_captions(page, boxes: list, backend: str = "auto"):
     model_usable = _resolve_inpaint_backend(backend) == "ml"
     all_by_model = model_usable
     for box in boxes:
-        mask = caption_mask(page, box)
+        mask = caption_mask(page, box, for_erase=True)
         ys, xs = np.nonzero(mask)
         if not len(xs):
             continue
@@ -350,6 +430,17 @@ def caption_style(page, box: dict) -> dict:
                 "line_h": box["h"], "align": "center"}
     line_h, align = _line_layout(ink, box)
     fill = tuple(int(v) for v in np.median(region[ink][:, ::-1], axis=0))
+    spread = region.max(axis=2).astype(np.int16) - region.min(axis=2)
+    # The mask spares solid coloured blocks (tags), which bold coloured glyphs resemble, so the
+    # body is looked for within reach of the mask rather than inside it.
+    near = cv2.dilate(reg_mask.astype(np.uint8), np.ones((_MASK_GROW, _MASK_GROW), np.uint8)) > 0
+    body = near & (spread >= _COLOURED_INK_SPREAD) & (reg_gray > 60) & (reg_gray < 235)
+    if body.sum() >= _COLOURED_INK_SHARE * (ink | body).sum():
+        body_colours = region[body][:, ::-1].astype(np.int16)
+        typical = np.median(body_colours, axis=0)
+        # A title of several colours has no one colour to follow; its median is a muddy blend.
+        if (np.abs(body_colours - typical).max(axis=1) <= _COLOURED_INK_SPREAD).mean() >= _COLOURED_INK_AGREE:
+            fill = tuple(int(v) for v in typical)
     ring = cv2.dilate(ink.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
     ring &= ~cv2.erode(ink.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     ring &= ~ink
@@ -365,6 +456,7 @@ def caption_style(page, box: dict) -> dict:
 # The title's box also takes in the blank margin and its neighbours' padding, so English that
 # filled the whole height ran into the credit line under it.
 _CAPTION_MAX_HEIGHT_SHARE = 0.88
+_CAPTION_HALO_STRENGTH = 0.6
 _DARK_FILL_LUMA = 110
 _DECOR_MIN_AREA = 800
 _DECOR_MIN_FILL = 0.5
@@ -510,6 +602,11 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
             stroke, stroke_fill = max(1, size // 24), (245, 245, 250)
         else:
             stroke, stroke_fill = max(2, size // 10), (20, 20, 30)
+        # A soft halo in the outline's colour lifts the lettering off art whose own brightness it
+        # shares; the outline alone was thin and vanished on busy ground.
+        halo = layer.filter(ImageFilter.GaussianBlur(max(2, size // 8)))
+        halo = ImageChops.add(halo, halo).point(lambda v: int(v * _CAPTION_HALO_STRENGTH))
+        pil_img.paste(Image.new("RGB", pil_img.size, stroke_fill), (0, 0), halo)
     for x, y, line in placed:
         draw.text((x, y), line, font=font, fill=tuple(style["fill"]),
                   stroke_width=stroke, stroke_fill=stroke_fill)
