@@ -125,7 +125,7 @@ test('a search for setup kept on Diagnostics links there', async ({ page }) => {
   const others = page.getByRole('navigation', { name: 'On other pages' })
   await others.getByRole('link', { name: 'Diagnostics: Loaded models' }).click()
   await expect(page).toHaveURL(/#\/diagnostics\?card=loaded-models$/)
-  await expect(page.getByRole('tab', { name: 'Loaded now' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'In memory' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('a search for who can sign in links to People and access', async ({ page }) => {

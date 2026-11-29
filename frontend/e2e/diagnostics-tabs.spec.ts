@@ -10,7 +10,7 @@ import { enableDeveloperMode } from './sourceHelpers'
 const heading = (page: import('@playwright/test').Page, title: RegExp) =>
   page.locator('.diag-panel .section-flat-head .section-title, .diag-panel summary .section-title', { hasText: title }).first()
 
-const PANES: DiagnosticsTabName[] = ['Setup', 'Packages and installs', 'Speaker detection', 'Model status', 'Models on disk', 'Loaded now', 'Test models',
+const PANES: DiagnosticsTabName[] = ['Setup', 'Packages and installs', 'Speaker detection', 'Cloud models', 'On disk', 'In memory', 'Test models',
   'Resources and ports', 'Log', 'Reset library']
 
 test('the panes are a list down the left; arrows, Home and End move between them; the choice survives a reload', async ({ page }) => {
@@ -47,7 +47,7 @@ test('a link that names a card lands on its pane, scrolls to the card and focuse
   const cases: [string, DiagnosticsTabName, RegExp][] = [
     ['ports', 'Resources and ports', /^Ports/],
     ['log', 'Log', /^Log/],
-    ['models', 'Models on disk', /^Models$/],
+    ['models', 'On disk', /^Models$/],
     ['test-models', 'Test models', /^Test my models/],
     ['speaker', 'Speaker detection', /^Speaker detection/],
     ['packages', 'Packages and installs', /^Packages/],
@@ -116,5 +116,5 @@ test('a link to a card works again after the pane was changed by hand', async ({
   // Moving to another pane by hand and back by a link to the same address still works.
   await diagTab(page, 'Setup').click()
   await page.goto('/#/diagnostics?card=models')
-  await expect(diagTab(page, 'Models on disk')).toHaveAttribute('aria-selected', 'true')
+  await expect(diagTab(page, 'On disk')).toHaveAttribute('aria-selected', 'true')
 })

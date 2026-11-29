@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
 export type DiagnosticsTabName =
-  | 'Setup' | 'Packages and installs' | 'Speaker detection' | 'Model status' | 'Models on disk' | 'Loaded now' | 'Test models'
+  | 'Setup' | 'Packages and installs' | 'Speaker detection' | 'Cloud models' | 'On disk' | 'In memory' | 'Test models'
   | 'Resources and ports' | 'Log' | 'Reset library'
 
 export const diagTab = (page: Page, name: DiagnosticsTabName) =>
@@ -25,10 +25,10 @@ const CARD_TABS: [string, DiagnosticsTabName][] = [
   ['Packages', 'Packages and installs'],
   ['Voice cloning', 'Packages and installs'],
   ['Speaker detection', 'Speaker detection'],
-  ['Model status', 'Model status'],
-  ['Models in memory', 'Loaded now'],
-  ['Memory by process', 'Loaded now'],
-  ['Models', 'Models on disk'],
+  ['Model status', 'Cloud models'],
+  ['Models in memory', 'In memory'],
+  ['Memory by process', 'In memory'],
+  ['Models', 'On disk'],
   ['Test my models', 'Test models'],
   ['Resources', 'Resources and ports'],
   ['Ports', 'Resources and ports'],

@@ -22,8 +22,11 @@ export function SetupSection({ checks, gpu, openSignal, checking, onRecheck }: {
   return (
     <Section key={gpu ? 'gpu' : 'no-gpu'} title="Setup" storageKey="diagnostics.setup" summary={setupSummary(rows)} defaultOpen openSignal={openSignal}>
       <div className="actions">
-        <button type="button" className={buttonClass('secondary', 'sm')} disabled={checking} onClick={onRecheck}>
-          {checking ? 'Checking…' : 'Check again'}
+        <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Check again" title={checking ? 'Checking…' : 'Check again'}
+          aria-busy={checking} disabled={checking} onClick={onRecheck}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
+          </svg>
         </button>
       </div>
       <ul data-testid="setup-rows" className="setup-list" aria-label="Setup checks">

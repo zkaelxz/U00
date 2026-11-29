@@ -527,7 +527,7 @@ that note for good. The GPU note on Diagnostics and Transcribe and a member's pa
 thin line.
 
 The Diagnostics page (nav item "Diagnostics") lists its parts down the left (Setup, Packages and installs,
-Speaker detection, Model status, Models on disk, Loaded now, Test models, Resources and ports, Log, and last,
+Speaker detection, Cloud models (the model status list), On disk (models on disk), In memory (loaded now), Test models, Resources and ports, Log, and last,
 in red, Reset library) and shows the one you pick on the right, in full, with nothing to open; on a phone they
 are one row of tabs you can swipe. The part you last used is remembered, and links from other pages (for
 example "Open Diagnostics" on a job, or on Before you run) open the right part and card. A part with a number
@@ -575,7 +575,7 @@ and Reset library are left out away from the main PC.
   about 8 GB; on Python 3.13 or older its package needs PyTorch 2.6 (CUDA 12.6), so there it is refused on
   cards newer than the RTX 40 series. **Speaker detection** shows whether pyannote and your Hugging Face token
   are ready, with an on-demand check that the token can open the gated models.
-- **Model status**, **Models on disk**, **Loaded now** and **Test models** -- **Model status** lists every
+- **Cloud models**, **On disk**, **In memory** and **Test models** -- **Cloud models** (the Model status list) lists every
   model the app is set up to use, flagged when it is retired, deprecated or no longer listed by its provider
   (the provider check runs only when you press "Check providers now"; engines that need a key link to
   Settings). **Models** (on Models on disk) lists each engine with its version and the model files you have
