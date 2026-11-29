@@ -257,7 +257,7 @@ test('away from the PC the PC-only preference blocks and their tabs are left out
   await page.goto('/#/settings')
   // The tab row is drawn once the settings arrive; checking for missing tabs before that proves nothing.
   await openSettingsGroups(page, 'Engines and keys')
-  for (const name of ['Costs', 'Transcription and jobs', 'Connections', 'Advanced']) {
+  for (const name of ['Costs', 'Transcription and jobs', 'Alerts and connections', 'Advanced']) {
     await expect(page.getByRole('tab', { name })).toHaveCount(0)
   }
   // Updates stays: someone who may update Baihe can do it from away.

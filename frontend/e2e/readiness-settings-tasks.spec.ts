@@ -13,7 +13,7 @@ async function readiness(page: Page, patch: Record<string, boolean>) {
 test('Settings notify says desktop popups need plyer and that Discord and ntfy do not', async ({ page }) => {
   await readiness(page, { plyer: false })
   await page.goto('/#/settings')
-  await openSettingsGroups(page, 'Connections')
+  await openSettingsGroups(page, 'Alerts and connections')
   const card = page.getByRole('region', { name: 'Notifications' })
   await expect(card.getByTestId('needs-notify_plyer')).toContainText('Discord and ntfy don\'t need it')
   await expect(card.getByRole('link', { name: 'Open Diagnostics' })).toBeVisible()

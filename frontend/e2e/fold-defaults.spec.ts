@@ -19,7 +19,7 @@ test('Settings: one card open per tab on a fresh browser, and a fold made by han
   await page.goto('/#/settings')
   const tabs = page.getByRole('tab')
   await expect(tabs).toHaveCount(7)
-  for (const name of ['Engines and keys', 'Costs', 'Transcription and jobs', 'Connections', 'Updates', 'My account and look', 'Advanced']) {
+  for (const name of ['Engines and keys', 'Costs', 'Transcription and jobs', 'Alerts and connections', 'Updates', 'My account and look', 'Advanced']) {
     await page.getByRole('tab', { name, exact: true }).click()
     await page.locator('.settings-panel:not([hidden])').waitFor()
     expect(await openTitles(page, '.settings-panel')).toHaveLength(1)

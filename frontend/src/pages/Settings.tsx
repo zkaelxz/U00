@@ -83,7 +83,7 @@ const ALL_CARDS = new Set(SETTINGS_INDEX.map((entry) => entry.cardId))
 
 const TOGGLE_HELP: Partial<Record<SettingsToggleKey, string>> = {
   gpu_limit_enabled:
-    'Jobs beyond "GPU jobs at once" wait in line, so the GPU does not run out of memory. To keep graphics memory or RAM free for other programs, see Keep free memory below.',
+    'Jobs beyond the number set here wait in line, so the GPU does not run out of memory. To keep graphics memory or RAM free for other programs, see Keep free memory below.',
   notify_on_completion: 'Shows a Windows pop-up on this PC when a job finishes.',
   use_gpu:
     'Transcription, speaker detection and comic text removal run on the GPU when there is one (much faster). Off runs them on the processor, and a title with Separate vocals first turned on stops, because that step cannot be kept off the GPU.',
@@ -391,17 +391,21 @@ export default function SettingsPage() {
                   <div className="setting-list">
                     {toggleField('use_gpu')}
                     {gpuNote && <NeedsInstall need={gpuNote} onInstalled={() => void refreshReadiness()} />}
-                    {toggleField('gpu_limit_enabled')}
-                    <Field label="GPU jobs at once" help={gpuMaxParallelHelp(settings.gpu_max_parallel)}>
-                      <input
-                        type="number"
-                        min={1}
-                        max={GPU_MAX_PARALLEL_MAX}
-                        step={1}
-                        value={settings.gpu_max_parallel}
-                        disabled={!settings.gpu_limit_enabled}
-                        onChange={(e) => setGpuMaxParallel(e.target.valueAsNumber)}
-                      />
+                    <Field label="Limit GPU jobs running at once" help={`${TOGGLE_HELP.gpu_limit_enabled} ${gpuMaxParallelHelp(settings.gpu_max_parallel)}`}>
+                      <span className="gpu-limit-row">
+                        <Toggle checked={settings.gpu_limit_enabled} aria-label="Limit GPU jobs running at once" onChange={(next) => toggle('gpu_limit_enabled', next)} />
+                        {settings.gpu_limit_enabled && (
+                          <input
+                            type="number"
+                            aria-label="GPU jobs at once"
+                            min={1}
+                            max={GPU_MAX_PARALLEL_MAX}
+                            step={1}
+                            value={settings.gpu_max_parallel}
+                            onChange={(e) => setGpuMaxParallel(e.target.valueAsNumber)}
+                          />
+                        )}
+                      </span>
                     </Field>
                     {toggleField('bulk_auto_resume')}
                   </div>
@@ -427,6 +431,7 @@ export default function SettingsPage() {
         ))}
         {settings && prefProps && panel('connections', (
           <>
+            {(shown('notifications') || shown('pc-alerts')) && <h2 className="settings-subhead subhead settings-group-head">Alerts</h2>}
             {shown('notifications') && (
               <SettingsCard id="notifications">
                 <NotificationsSection
@@ -441,11 +446,13 @@ export default function SettingsPage() {
               </SettingsCard>
             )}
             {shown('pc-alerts') && <SettingsCard id="pc-alerts"><PcAlertsCard /></SettingsCard>}
+            {(shown('jellyfin') || shown('web-search') || shown('extension')) && <h2 className="settings-subhead subhead settings-group-head">Services</h2>}
             {shown('jellyfin') && <SettingsCard id="jellyfin"><JellyfinSection /></SettingsCard>}
             {shown('web-search') && <SettingsCard id="web-search"><WebSearchSection /></SettingsCard>}
+            {shown('extension') && <SettingsCard id="extension"><ExtensionSection /></SettingsCard>}
+            {(shown('inbox') || shown('log-copy')) && <h2 className="settings-subhead subhead settings-group-head">Folders on this PC</h2>}
             {shown('inbox') && <SettingsCard id="inbox"><InboxCard /></SettingsCard>}
             {shown('log-copy') && <SettingsCard id="log-copy"><LogCopyCard /></SettingsCard>}
-            {shown('extension') && <SettingsCard id="extension"><ExtensionSection /></SettingsCard>}
           </>
         ))}
         {/* Outside the settings gate: every signed-in person has a share-new-items choice and

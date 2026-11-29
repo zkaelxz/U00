@@ -3,7 +3,7 @@ import { openSettingsGroups } from './settingsNav'
 
 test('settings toggles round-trip and keys are yes/no only', async ({ page }) => {
   await page.goto('/#/settings')
-  await openSettingsGroups(page, 'Connections')
+  await openSettingsGroups(page, 'Alerts and connections')
   const box = page.getByRole('switch', { name: /Pop-up on this PC when a job finishes/ })
   await expect(box).toBeVisible()
   const before = await box.isChecked()
@@ -14,7 +14,7 @@ test('settings toggles round-trip and keys are yes/no only', async ({ page }) =>
   await Promise.all([saved(), box.click()])
   await expect(box).toBeChecked({ checked: !before })
   await page.reload()
-  await openSettingsGroups(page, 'Connections')
+  await openSettingsGroups(page, 'Alerts and connections')
   await expect(box).toBeChecked({ checked: !before })
 
   await Promise.all([saved(), box.click()]) // restore
@@ -97,7 +97,7 @@ test('settings booleans are keyboard-operable switches', async ({ page }) => {
   for (const name of [/Limit GPU jobs/, /Use the GPU/, /Resume translation batches on start/])
     await expect(system.getByRole('switch', { name })).toBeVisible()
   await expect(page.getByRole('checkbox')).toHaveCount(0)
-  await openSettingsGroups(page, 'Connections')
+  await openSettingsGroups(page, 'Alerts and connections')
   await expect(page.getByRole('switch', { name: 'Extension bridge' })).toBeVisible()
   await openSettingsGroups(page, 'Engines and keys')
   // Keys live in the one engine list, with the .env explanation.
@@ -144,7 +144,7 @@ test('no two cards across the settings tabs share a title', async ({ page }) => 
   await page.goto('/#/settings')
   const titles: string[] = []
   for (const tab of [
-    'Engines and keys', 'Costs', 'Transcription and jobs', 'Connections', 'Updates', 'My account and look', 'Advanced',
+    'Engines and keys', 'Costs', 'Transcription and jobs', 'Alerts and connections', 'Updates', 'My account and look', 'Advanced',
   ] as const) {
     await openSettingsGroups(page, tab)
     titles.push(...(await page.locator('.settings-panel:not([hidden]) .card-fold > details > summary > .section-title').allTextContents()))
@@ -221,7 +221,7 @@ test('PC alerts save on leaving a field, skip an unchanged one, and keep a bad v
     await route.fulfill({ json: { rules } })
   })
   await page.goto('/#/settings')
-  await openSettingsGroups(page, 'Connections')
+  await openSettingsGroups(page, 'Alerts and connections')
   const card = page.getByRole('region', { name: 'PC alerts' })
   const ram = card.getByRole('spinbutton', { name: 'RAM: alert at or above (%)' })
   const gpu = card.getByRole('spinbutton', { name: 'GPU memory: alert at or above (%)' })
@@ -245,7 +245,7 @@ test('PC alerts save on leaving a field, skip an unchanged one, and keep a bad v
 
 test('stacked cards on every Settings tab are never touching', async ({ page }) => {
   await page.goto('/#/settings')
-  for (const tab of ['Engines and keys', 'Costs', 'Transcription and jobs', 'Connections', 'Updates', 'My account and look', 'Advanced']) {
+  for (const tab of ['Engines and keys', 'Costs', 'Transcription and jobs', 'Alerts and connections', 'Updates', 'My account and look', 'Advanced']) {
     await page.getByRole('tab', { name: tab }).or(page.getByRole('button', { name: tab, exact: true })).first().click()
     const gaps = await page.evaluate(() => {
       const cards = [...document.querySelectorAll('.card-fold')].filter((e) => !e.parentElement?.closest('.card') && e.getBoundingClientRect().height > 0)

@@ -10,7 +10,7 @@ test('seven tabs, the choice survives a reload, and arrow keys move between them
   const tabs = page.getByRole('tab')
   await expect(tabs).toHaveCount(7)
   await expect(tabs).toHaveText([
-    'Engines and keys', 'Costs', 'Transcription and jobs', 'Connections', 'Updates', 'My account and look', 'Advanced',
+    'Engines and keys', 'Costs', 'Transcription and jobs', 'Alerts and connections', 'Updates', 'My account and look', 'Advanced',
   ])
   await tabs.first().focus()
   await page.keyboard.press('ArrowRight')
@@ -28,7 +28,7 @@ test('seven tabs, the choice survives a reload, and arrow keys move between them
 
 test('every tab starts with only its first card open', async ({ page }) => {
   await page.goto('/#/settings')
-  await tab(page, 'Connections').click()
+  await tab(page, 'Alerts and connections').click()
   expect(await isOpen(page, 'Notifications')).toBe(true)
   for (const name of ['Jellyfin', 'Web search', 'Browser extension']) expect(await isOpen(page, name)).toBe(false)
 
@@ -51,7 +51,7 @@ test('every tab starts with only its first card open', async ({ page }) => {
 
 test('a card remembers whether it is open after a reload, and shows its value while closed', async ({ page }) => {
   await page.goto('/#/settings')
-  await tab(page, 'Connections').click()
+  await tab(page, 'Alerts and connections').click()
   await expect(fold(page, 'Notifications')).toHaveAttribute('open', '')
   await fold(page, 'Notifications').locator('> summary').click()
   await expect(fold(page, 'Notifications').locator('> summary .section-summary')).toHaveText(/^(On|Off)(: .+)?$/)
@@ -59,7 +59,7 @@ test('a card remembers whether it is open after a reload, and shows its value wh
   // The fold choice is saved from the details 'toggle' event, which fires after the click returns; reloading first loses it.
   await page.waitForFunction(() => Object.keys(window.localStorage).filter((k) => k.startsWith('baihe.section.settings.card.')).length >= 2)
   await page.reload()
-  await tab(page, 'Connections').click()
+  await tab(page, 'Alerts and connections').click()
   expect(await isOpen(page, 'Notifications')).toBe(false)
   expect(await isOpen(page, 'Jellyfin')).toBe(true)
 })
@@ -102,13 +102,13 @@ test('searching "ollama url" switches to Engines and keys, opens Server addresse
 
 test('a search hit on a card the person closed opens it again, on its own tab', async ({ page }) => {
   await page.goto('/#/settings')
-  await tab(page, 'Connections').click()
+  await tab(page, 'Alerts and connections').click()
   await fold(page, 'Notifications').locator('> summary').click()
   expect(await isOpen(page, 'Notifications')).toBe(false)
   await tab(page, 'Engines and keys').click()
   await page.getByRole('searchbox', { name: 'Search settings' }).fill('notify me')
   // While searching, a tab's name carries its hit count.
-  await expect(page.getByRole('tab', { name: /^Connections/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: /^Alerts and connections/ })).toHaveAttribute('aria-selected', 'true')
   await expect(fold(page, 'Notifications')).toHaveAttribute('open', '')
   await expect(page.getByRole('switch', { name: /Pop-up on this PC when a job finishes/ })).toBeVisible()
 })

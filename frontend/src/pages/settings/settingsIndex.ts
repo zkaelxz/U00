@@ -44,15 +44,15 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
   },
   {
     id: 'connections',
-    label: 'Connections',
+    label: 'Alerts and connections',
     cards: [
       { id: 'notifications' },
       { id: 'pc-alerts' },
       { id: 'jellyfin' },
       { id: 'web-search' },
+      { id: 'extension' },
       { id: 'inbox' },
       { id: 'log-copy' },
-      { id: 'extension' },
     ],
   },
   {
