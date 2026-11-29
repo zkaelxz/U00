@@ -259,9 +259,10 @@ Raw and translated text side by side, for proofing and language learning.
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
   Library card; reading history (clearable); the shelf's heading and tiles line up with even padding.
-- **Quick row** just above the list: **All titles** and **Favorite**, then **No grouping**, **By series**, **By
-  media type** and **By status** (there is no grouping drop-down; each series group's header has **Rename** and
-  **Delete**), and **Series (N)** at the right end, which opens the series list. On Hold and Plan to Translate
+- **Quick row** just above the list: **All titles** and **Favorite**, and **Series (N)** at the right end, which
+  opens the series list. **Group by** is a drop-down in the toolbar beside Sort (in the Filters sheet on a
+  phone): **No grouping**, **By series**, **By media type** or **By status**; each series group's header has
+  **Rename** and **Delete**. On Hold and Plan to Translate
   are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
@@ -300,7 +301,7 @@ Raw and translated text side by side, for proofing and language learning.
   time estimates.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
-  or status (the quick row's **By series**, **By media type**, **By status**), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
+  or status (the **Group by** drop-down), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
   titles by**, and both remember your choice in this browser.
 - **Voice actor**: the filter lists titles credited with exactly the picked name ("Li" no longer also
   lists "Lin Yu"). Removing a title's audio or video that another program holds open, or that Baihe's account
