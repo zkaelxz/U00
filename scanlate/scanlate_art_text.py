@@ -488,9 +488,8 @@ def _bright_art_leaving(crop, open_sides):
 def _dark_art_letter_mask(page, box: dict):
     """Page-sized uint8 mask (255 = erase) of the lettering over textured dark art, from the box
     plus a small margin so strokes crossing its edge go too: the pale strokes with the fill they
-    enclose, except bright art running out of the box, and neon lettering with its glow. None on a plain dark ground (the tone fill
-    is exact there) or when there is no lettering to find."""
-    import cv2
+    enclose, except bright art running out of the box, and neon lettering with its glow. None on a
+    plain dark ground (the tone fill is exact there) or when there is no lettering to find."""
     from scanlate.scanlate_inpaint import _dark_art_stroke_mask
     ph, pw = page.shape[:2]
     x0, y0 = max(0, box["x"] - _LETTER_MARGIN_PX), max(0, box["y"] - _LETTER_MARGIN_PX)
