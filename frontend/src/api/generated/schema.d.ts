@@ -5062,6 +5062,12 @@ export interface components {
              * @default false
              */
             below_min: boolean;
+            /**
+             * Needs Repair
+             * @description Its files are there but pip has no record of the package, as after an install that failed half-way; reinstalling fixes it.
+             * @default false
+             */
+            needs_repair?: boolean;
             /** Dist */
             dist: string;
             /** Installable */
@@ -12305,6 +12311,12 @@ export interface components {
             confirm?: boolean;
             /** Packages */
             packages: string[];
+            /**
+             * Repair
+             * @description Queue even when the plan could run now: the packages are damaged or missing and the app must be stopped to replace them.
+             * @default false
+             */
+            repair?: boolean;
         };
         /** PendingInstallQueued */
         PendingInstallQueued: {

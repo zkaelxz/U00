@@ -169,6 +169,8 @@ class DiagnosticsPackageInfo(BaseModel):
     installed_version: Optional[str] = None
     min_version: Optional[str] = None     # the app's minimum (requirements files' >=)
     below_min: bool = False
+    needs_repair: bool = Field(False, description="Its files are there but pip has no record of the "
+                               "package, as after an install that failed half-way; reinstalling fixes it.")
     installable: bool
     powers: str
     approx_mb: Optional[int] = None

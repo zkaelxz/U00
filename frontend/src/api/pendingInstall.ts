@@ -17,6 +17,10 @@ export const planInstall = (packages: string[], f?: Fetch) =>
 export const queueInstall = (packages: string[], acceptRisk: boolean, f?: Fetch) =>
   postJson<PendingInstallQueued>(`${BASE}/queue`, { packages, confirm: true, accept_risk: acceptRisk }, pcOnlyFetch(f))
 
+// Reinstalls packages a failed install could not put back; always waits for the restart.
+export const queueRepair = (packages: string[], f?: Fetch) =>
+  postJson<PendingInstallQueued>(`${BASE}/queue`, { packages, confirm: true, accept_risk: false, repair: true }, pcOnlyFetch(f))
+
 export const cancelPendingInstall = (f?: Fetch) =>
   postJson<{ cancelled: boolean }>(`${BASE}/cancel`, {}, pcOnlyFetch(f))
 

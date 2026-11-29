@@ -116,7 +116,7 @@ def preview(packages) -> dict:
         _PREVIEW_LOCK.release()
 
 
-def queue(packages, confirm: bool = False, accept_risk: bool = False) -> dict:
+def queue(packages, confirm: bool = False, accept_risk: bool = False, repair: bool = False) -> dict:
     """Queues the install when it must wait for a restart. When it is safe to
     run now this only says so (install_now) and the caller uses the normal
     install; a plan with a hard block, or a risk not accepted, is refused."""
@@ -130,12 +130,12 @@ def queue(packages, confirm: bool = False, accept_risk: bool = False) -> dict:
         if job_launch.exclusive_held():
             raise ConflictError("An install, restore or another preview is in progress; "
                                 "try again in a moment.")
-        return _queue(packages, accept_risk)
+        return _queue(packages, accept_risk, repair)
     finally:
         _PREVIEW_LOCK.release()
 
 
-def _queue(packages, accept_risk: bool) -> dict:
+def _queue(packages, accept_risk: bool, repair: bool = False) -> dict:
     require_installable_here()
     current, _problem = pending_install.read_pending()
     queued = (current or {}).get("packages", [])
@@ -149,7 +149,8 @@ def _queue(packages, accept_risk: bool) -> dict:
     if plan["needs_confirm"] and accept_risk is not True:
         raise PlanNeedsConfirm(" ".join(plan["needs_confirm"])
                                + " Confirm again to go ahead anyway.")
-    if plan["mode"] != "restart" and not queued:
+    # A repair replaces damaged files, which a running app may hold, so it always waits for the restart.
+    if plan["mode"] != "restart" and not queued and not repair:
         return {"queued": False, "install_now": True, "plan": _view(plan)}
     before = {**(current or {}).get("before", {}), **plan["before"]}
     pending_install.write_pending(keys, before)

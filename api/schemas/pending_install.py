@@ -30,6 +30,8 @@ class PendingInstallPlanRequest(BaseModel):
 class PendingInstallQueueRequest(PendingInstallPlanRequest):
     confirm: StrictBool = False
     accept_risk: StrictBool = False
+    repair: StrictBool = Field(False, description="Queue even when the plan could run now: the "
+                               "packages are damaged or missing and the app must be stopped to replace them.")
 
 
 class PendingInstallChange(BaseModel):
