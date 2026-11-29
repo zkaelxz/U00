@@ -228,6 +228,7 @@ def _letter_ink(gray, box: dict):
 
 
 _SPLIT_GLYPH_MAX_SPAN = 0.12     # of the box's short side
+_SPLIT_ROW_GLYPH_MAX_SPAN = 0.25  # for marks in a row of like marks
 _SPLIT_GLYPH_MIN_PX = 8
 _SPLIT_JOIN_SPAN = 0.12          # lettering closer than this is one block
 _SPLIT_MIN_GLYPHS = 4
@@ -270,10 +271,15 @@ def split_separate_lettering(gray, box: dict) -> list:
     n, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
     side = min(roi.shape[:2])
     limit = _SPLIT_GLYPH_MAX_SPAN * side
-    compact = [i for i in range(1, n)
-               if min(stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]) >= _SPLIT_GLYPH_MIN_PX
-               and max(stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]) <= limit
-               and stats[i, cv2.CC_STAT_AREA] >= 0.25 * stats[i, cv2.CC_STAT_WIDTH] * stats[i, cv2.CC_STAT_HEIGHT]]
+    marks = [i for i in range(1, n)
+             if min(stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]) >= _SPLIT_GLYPH_MIN_PX
+             and max(stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]) <= _SPLIT_ROW_GLYPH_MAX_SPAN * side
+             and stats[i, cv2.CC_STAT_AREA] >= 0.25 * stats[i, cv2.CC_STAT_WIDTH] * stats[i, cv2.CC_STAT_HEIGHT]]
+    # In a balloon of three lines a letter is a sixth of the box's side, over the limit: only
+    # its stray strokes counted, and the balloon was cut into pieces of words. Letters standing
+    # in a row of like letters count up to a larger size.
+    lettered = set(_in_a_row(stats, marks))
+    compact = [i for i in marks if i in lettered or max(stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]) <= limit]
     if not compact:
         return [box]
     # Lettering is one size; an ornament's curl is larger, a speck smaller. The
