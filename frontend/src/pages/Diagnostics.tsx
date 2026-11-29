@@ -272,7 +272,7 @@ function DiagnosticsContent() {
             }}
           />
         ) : setupError ? (
-          <SetupReadFailed error={setupError} onRetry={refreshSetup} />
+          <SetupReadFailed error={setupError} onRetry={() => { setSetupError(null); refreshSetup() }} />
         ) : (
           <p className="muted">Loading…</p>
         ))}

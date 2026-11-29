@@ -194,9 +194,12 @@ def check_cuda_isolated(wait: bool = True) -> dict:
     for it. It answers from the cache, or None while a background check fills it."""
     if not diagnostics.check_dependency("torch"):
         return {"torch_installed": False, "cuda_available": None}
-    if not wait and not _gpu_status_fresh():
-        _warm_gpu_status()
-        return {"torch_installed": True, "cuda_available": None}
+    if not wait:
+        fresh = _gpu_status_fresh()
+        if fresh is not True:
+            if fresh is False:
+                _warm_gpu_status()
+            return {"torch_installed": True, "cuda_available": None}
     gpu = get_gpu_status_isolated()
     if gpu.get("available"):
         return {"torch_installed": True, "cuda_available": True}
@@ -208,9 +211,14 @@ def check_cuda_isolated(wait: bool = True) -> dict:
 _warm_lock = threading.Lock()
 
 
-def _gpu_status_fresh() -> bool:
-    with _gpu_status_lock:
+def _gpu_status_fresh() -> bool | None:
+    """True or False by the cache's age; None while a check holds the lock, which a page read must not wait for."""
+    if not _gpu_status_lock.acquire(blocking=False):
+        return None
+    try:
         at, value = _gpu_status_cache["at"], _gpu_status_cache["value"]
+    finally:
+        _gpu_status_lock.release()
     ttl = GPU_STATUS_CACHE_SECONDS if (value or {}).get("probed") else GPU_STATUS_RETRY_SECONDS
     return at is not None and time.monotonic() - at <= ttl
 
