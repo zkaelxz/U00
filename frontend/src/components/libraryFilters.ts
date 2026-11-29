@@ -1,32 +1,32 @@
-// Pure helpers for the Library list's "More filters": Studio, Author, Voice
-// actor, Language, Type and Custom tags.
+// Pure helpers for the Library list's Filters menu: Language, Status, Author, Type and custom tags.
 import type { DramaFilters } from '../api/types'
 
 export interface MoreFilters {
-  studio: string
   author: string
-  voice_actor: string
   source_language: string
   media_type: string
   tags: string[]
 }
 
 export const NO_MORE_FILTERS: MoreFilters = {
-  studio: '', author: '', voice_actor: '', source_language: '', media_type: '', tags: [],
+  author: '', source_language: '', media_type: '', tags: [],
 }
 
-/** How many of the "More filters" are set (each tag counts once). */
+/** How many of the filters other than Status are set (each tag counts once). */
 export function moreFilterCount(m: MoreFilters): number {
-  const set = [m.studio, m.author, m.voice_actor, m.source_language, m.media_type].filter(Boolean).length
-  return set + m.tags.length
+  return [m.author, m.source_language, m.media_type].filter(Boolean).length + m.tags.length
 }
 
-/** The API query for the list: the always-visible filters plus the "More filters". */
+/** The count shown on the Filters button: the selects including Status. */
+export function activeCount(status: string, m: MoreFilters): number {
+  return moreFilterCount(m) + (status ? 1 : 0)
+}
+
+/** The API query for the list: the search, status and quick filter plus the selects. */
 export function listQuery(search: string, status: string, quickFilter: string, m: MoreFilters): DramaFilters {
   return {
     search, status, quick_filter: quickFilter,
-    studio: m.studio, author: m.author, voice_actor: m.voice_actor,
-    source_language: m.source_language, media_type: m.media_type, tag: m.tags,
+    author: m.author, source_language: m.source_language, media_type: m.media_type, tag: m.tags,
   }
 }
 
