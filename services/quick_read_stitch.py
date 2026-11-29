@@ -18,6 +18,16 @@ MAX_CHUNK_PIXELS = 2_500_000
 QUIET_EDGE_ROWS = 6
 QUIET_EDGE_SPREAD = 12
 QUIET_EDGE_SPECK_PX = 2
+# Some sites cut a continuous strip into page-shaped pictures, and a balloon then runs from one into
+# the next: read apart, each half came back line by line, every line translated alone. Two such
+# pictures are joined when the drawing runs on across the seam: the rows either side of it differ
+# by at most this much grey on average (a cut inside one picture measured 1-14, the seam between
+# two real pages 50 or more), and by no more than this many times the difference between
+# neighbouring rows inside each picture.
+SEAM_MATCH_GREY = 20
+SEAM_MATCH_RATIO = 2.0
+# Only two pages at a time, so the pair stays under the reader's 3 MP per-region cap.
+PAGE_PAIR_MAX_PIXELS = 3_000_000
 
 
 def _size(content: bytes):
@@ -44,6 +54,35 @@ def _plain_rows(content: bytes, top: bool) -> bool:
         return False
     stray = np.abs(rows - np.median(rows, axis=1, keepdims=True)) > QUIET_EDGE_SPREAD
     return bool((stray.sum(axis=1) <= QUIET_EDGE_SPECK_PX).all())
+
+
+def _edge_rows(content: bytes, top: bool):
+    """The picture's first (`top`) or last two rows in gray, or None when it can't be read."""
+    import numpy as np
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            width, height = image.size
+            band = (0, 0, width, min(2, height)) if top else (0, max(0, height - 2), width, height)
+            return np.asarray(image.crop(band).convert("L"), dtype=np.int16)
+    except Exception:
+        return None
+
+
+def _drawing_runs_on(upper: bytes, lower: bytes) -> bool:
+    """Whether the drawing at the bottom of `upper` continues at the top of `lower` (same width):
+    both seam rows carry drawing, and they match about as well as neighbouring rows do."""
+    import numpy as np
+    above, below = _edge_rows(upper, top=False), _edge_rows(lower, top=True)
+    if above is None or below is None or above.shape != below.shape or above.shape[0] < 2:
+        return False
+    for row in (above[-1], below[0]):
+        # A plain edge row (white margin, flat bleed) matches any other plain one.
+        if int((np.abs(row - np.median(row)) > QUIET_EDGE_SPREAD).sum()) <= QUIET_EDGE_SPECK_PX:
+            return False
+    seam = float(np.abs(above[-1] - below[0]).mean())
+    inside = (float(np.abs(above[-1] - above[-2]).mean()) + float(np.abs(below[1] - below[0]).mean())) / 2
+    return seam <= SEAM_MATCH_GREY and seam <= SEAM_MATCH_RATIO * max(inside, 1.0)
 
 
 def _join(parts: list) -> bytes:
@@ -114,6 +153,27 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
                     "run_claim": [d for image, _s in group for d in image.get("run_claim") or ()],
                     **({"cut_edges": cut_edges} if cut_edges else {})})
 
+    lone_page: list = [None]
+
+    def join_page_pair(image, size) -> bool:
+        """Puts `image` in `out` joined to the page-shaped picture just before it, when a drawing
+        runs across the seam, and returns True; a pair is never joined to a third picture."""
+        before, lone_page[0] = lone_page[0], None
+        if before is None or size is None or not out or out[-1] is not before[0]:
+            return False
+        if size[0] != before[1][0] or size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
+            return False
+        if not _drawing_runs_on(before[0]["content"], image["content"]):
+            return False
+        # flush() leaves both as they were when the pair can't be joined or is too large to send;
+        # the second may then still pair with the next.
+        run[:] = [before, (image, size)]
+        out.pop()
+        flush()
+        if out[-1] is image:
+            lone_page[0] = (image, size)
+        return True
+
     def end_chunk(next_image):
         """Ends the chunk before `next_image`, at the last quiet slice edge within it if any."""
         for count in range(len(run), 0, -1):
@@ -127,7 +187,9 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
         size = _size(image["content"]) if image.get("content") is not None else None
         if size is None or size[1] > MAX_SLICE_HEIGHT or not MIN_SLICE_ASPECT <= size[1] / size[0] <= MAX_SLICE_ASPECT:
             flush()
-            out.append(image)
+            if not join_page_pair(image, size):
+                out.append(image)
+                lone_page[0] = (image, size) if size is not None else None
             continue
         if run and size[0] != run[0][1][0]:
             flush()
