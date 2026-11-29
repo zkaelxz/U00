@@ -14,6 +14,10 @@ from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
 
 # Dark-on-light lettering is every pixel under this share of the paper's gray.
 _LETTERING_CUTOFF_OF_PAPER = 0.8
+# Dark lettering is at least this much darker than mid-gray paper, light lettering this much
+# lighter than a dark balloon.
+_LETTERING_BELOW_PAPER = 30
+_LIGHT_LETTERING_ABOVE_PAPER = 45
 # The halo a stroke leaves is only slightly darker than the paper, so it is
 # taken from a looser cut-off, and only where it touches lettering already
 # masked: elsewhere it would be the art's own shading.
@@ -52,7 +56,7 @@ _LIGHT_LETTERING_GROW_ITERATIONS = 5
 _LIGHT_LETTERING_BIG_BOX_PX = 100
 
 
-def _lettering_mask(gray_roi, wide: bool = False):
+def _lettering_mask(gray_roi, wide: bool = False, below_paper: bool = True):
     """uint8 mask (255 = erase) of the lettering in a gray crop, grown past
     its anti-aliased edge: a fixed gray cut-off left the pale strokes and the
     halo round each stroke behind as ghost text under the English. The cut-off
@@ -71,15 +75,46 @@ def _lettering_mask(gray_roi, wide: bool = False):
         _, mask = cv2.threshold(gray_roi, 150, 255, cv2.THRESH_BINARY)
     else:
         paper = float(np.median(gray_roi))
-        cutoff = int(min(max(150, paper * _LETTERING_CUTOFF_OF_PAPER), 240))
+        # On mid-gray paper the fixed floor of 150 marked half the paper's own grain as lettering,
+        # and the erase smeared dark blots across a grey balloon.
+        floor = min(150.0, paper - _LETTERING_BELOW_PAPER) if below_paper else 150.0
+        cutoff = int(min(max(floor, paper * _LETTERING_CUTOFF_OF_PAPER), 240))
         _, mask = cv2.threshold(gray_roi, cutoff, 255, cv2.THRESH_BINARY_INV)
-        return _with_halo(gray_roi, paper, cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=2))
+        mask = cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=2)
+        if below_paper and paper < _OUTLINED_PAPER_MAX:
+            mask = _with_light_outline(gray_roi, paper, mask)
+        return _with_halo(gray_roi, paper, mask)
     big = wide and min(gray_roi.shape[:2]) >= _LIGHT_LETTERING_BIG_BOX_PX
     grow = _LIGHT_LETTERING_GROW_ITERATIONS if big and background_is_dark(gray_roi) else 2
     return cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=grow)
 
 
 _MIDTONE_MEDIAN_MAX = 130
+# Paper darker than this shows a white outline round dark lettering; on white paper there is none.
+_OUTLINED_PAPER_MAX = 200
+_OUTLINE_MAX_PX = 6
+_DARK_LETTERING_OF_PAPER = 0.5
+_DARK_LETTERING_MIN_SHARE = 0.05
+_OUTLINE_NEAR_SHARE = 0.9
+
+
+def _with_light_outline(gray_roi, paper: float, mask):
+    """`mask` plus the light outline that touches it: dark lettering outlined in white on a grey
+    balloon left the outlines standing as ghost letters once the dark strokes were erased."""
+    import cv2
+    light = (gray_roi >= paper + _LIGHT_LETTERING_ABOVE_PAPER).astype(np.uint8)
+    if not light.any() or not mask.any():
+        return mask
+    _, labels = cv2.connectedComponents(light, connectivity=8)
+    touching = set(np.unique(labels[(mask > 0) & (light > 0)]).tolist()) - {0}
+    # Light that reaches the box's edge is the page or art beyond the balloon, not an outline.
+    edge = np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]])
+    # An outline hugs the strokes; a highlight beside the art's lines (an eye's glint) reaches
+    # further out than the outline's width.
+    near = cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=_OUTLINE_MAX_PX) > 0
+    rims = [i for i in touching - set(np.unique(edge).tolist())
+            if near[labels == i].mean() >= _OUTLINE_NEAR_SHARE]
+    return np.where(np.isin(labels, rims), 255, mask).astype(np.uint8)
 _LIGHT_LETTERING_GRAY = 220
 _LIGHT_LETTERING_MIN_SHARE = 0.08
 _LIGHT_LETTERING_MAX_SHARE = 0.27
@@ -113,7 +148,9 @@ def is_art_mistaken_for_sign(gray_page, box: dict) -> bool:
         return False
     if _has_light_lettering_on_midtone(roi):
         return False
-    return float((_lettering_mask(roi) > 0).mean()) > scanlate_tuning.ART_SIGN_MIN_MASK_SHARE
+    # The fixed floor, not the one following the paper: a flat mid-grey patch of art (a boot)
+    # is all "lettering" by it, which is what marks it as art.
+    return float((_lettering_mask(roi, below_paper=False) > 0).mean()) > scanlate_tuning.ART_SIGN_MIN_MASK_SHARE
 
 
 def _with_halo(gray_roi, paper: float, core_mask):
@@ -360,7 +397,9 @@ def _pale_pixels(crop):
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
     saturation = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 1]
     if _on_plain_dark_ground(gray, _channel_spread(crop)):
-        return gray > 150
+        # Red lettering on a black balloon (gray about 75) is no brighter than 150, and the
+        # balloon kept it under the English.
+        return gray > min(150.0, float(np.median(gray)) + _LIGHT_LETTERING_ABOVE_PAPER)
     return (gray > 150) & (saturation <= _ART_FILL_SATURATION)
 
 
@@ -452,6 +491,19 @@ def _dark_art_fill(img, x: int, y: int, bw: int, bh: int):
     clear = (cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))) == 0)
     clear = clear.astype(np.float32)
     tone = _tone_from_clear_pixels(area, clear)
+    gray_crop = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    if _on_plain_dark_ground(gray_crop, _channel_spread(crop)):
+        # A black balloon's ground is one flat tone; the averaged art round the box took in the
+        # light page outside the balloon and left a grey block where the lettering was.
+        level = np.median(gray_crop) + _LIGHT_LETTERING_ABOVE_PAPER
+        ground = crop[(mask_box == 0) & (gray_crop <= level)]
+        if ground.size:
+            tone = np.broadcast_to(np.median(ground, axis=0).astype(np.float32), area.shape)
+        # Only the balloon and the lettering it encloses are painted: the page beyond the
+        # balloon's edge, inside the box's corners, is not part of it. The balloon is found
+        # over the whole area, as a glyph the box cuts through still lies inside it there.
+        dark = (cv2.cvtColor(area.astype(np.uint8), cv2.COLOR_BGR2GRAY) <= level).astype(np.uint8) * 255
+        mask = cv2.bitwise_and(mask, _fill_enclosed_holes(dark))
     weight = cv2.GaussianBlur(mask.astype(np.float32) / 255, (0, 0), 4)
     weight = (weight * _box_edge_ramp(area.shape[:2], x - x0, y - y0, bw, bh, ih, iw, x, y))[..., None]
     blended = (tone * weight + area * (1 - weight)).clip(0, 255).astype(np.uint8)
@@ -915,7 +967,7 @@ def sign_text_line(page_bgr, box: dict):
     h, w = page_bgr.shape[:2]
     x, y = max(0, box["x"]), max(0, box["y"])
     gray = cv2.cvtColor(page_bgr[y:min(h, y + box["h"]), x:min(w, x + box["w"])], cv2.COLOR_BGR2GRAY)
-    if gray.size == 0 or (_lettering_mask(gray) > 0).mean() <= scanlate_tuning.LINE_ONLY_MASK_SHARE:
+    if gray.size == 0 or (_lettering_mask(gray, below_paper=False) > 0).mean() <= scanlate_tuning.LINE_ONLY_MASK_SHARE:
         return None
     found = _strokes_on_a_line(gray)
     if found is None:
@@ -989,7 +1041,11 @@ def _erase_mask(gray_roi, keep, spare_art: bool, on_art: bool, roi=None):
         _drop_rim_rings(mask, keep)
         return mask, False
     mask = _lettering_mask(gray_roi)
-    share = (mask > 0).mean()
+    # Mid-tone art lettered in white is mostly "lettering" by the fixed cut-off, which is what
+    # sends it to the strokes-only erase that spares the art's own lines; a grey balloon with
+    # dark lettering on it is read by its own mask, or its grain sends it there too.
+    share = (mask > 0).mean() if _has_dark_lettering(gray_roi) else (
+        _lettering_mask(gray_roi, below_paper=False) > 0).mean()
     line = _strokes_on_a_line(gray_roi) if on_art and share > scanlate_tuning.LINE_ONLY_MASK_SHARE else None
     if line is not None:
         return line[0], True
@@ -1002,6 +1058,10 @@ def _erase_mask(gray_roi, keep, spare_art: bool, on_art: bool, roi=None):
     elif on_art:
         _drop_hollow_frames(mask, gray_roi)
     return mask, False
+
+
+def _has_dark_lettering(gray_roi) -> bool:
+    return float((gray_roi < np.median(gray_roi) * _DARK_LETTERING_OF_PAPER).mean()) >= _DARK_LETTERING_MIN_SHARE
 
 
 def _padded_box(box: dict, padding: int, shape) -> tuple[int, int, int, int]:
