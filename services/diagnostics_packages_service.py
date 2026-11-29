@@ -435,6 +435,12 @@ def _package_info(name: str, installed: bool, offered: set, mins: dict | None = 
     dist = diagnostics.pip_install_name(name)
     installed_version = dependency_updates.installed_dist_version(name)[1] if installed else None
     min_version = (mins or {}).get(diagnostics.canonical_dist(dist))
+    # The GPU build fills the same folder and is pinned to what a V100 can run, so the CPU build's
+    # minimum doesn't apply to it and its missing "onnxruntime" record is not damage.
+    gpu_ort = (name == "onnxruntime" and diagnostics.get_installed_version("onnxruntime-gpu") is not None
+               and diagnostics.get_installed_version("onnxruntime") is None)
+    if gpu_ort:
+        min_version = None
     dep = diagnostics.OPTIONAL_DEPENDENCIES.get(name)
     reason = diagnostics.NOT_OFFERED_FOR_INSTALL.get(diagnostics.canonical_dist(dist))
     # A Python-version limitation (e.g. audio-separator on 3.14) is a warning,
@@ -449,7 +455,7 @@ def _package_info(name: str, installed: bool, offered: set, mins: dict | None = 
         # installed version is below it.
         "min_version": min_version,
         "below_min": diagnostics.below_min_version(installed_version, min_version),
-        "needs_repair": bool(installed and dep and installed_version is None and not reason
+        "needs_repair": bool(installed and dep and installed_version is None and not reason and not gpu_ort
                              and name in offered and dep[0] not in diagnostics.EXTERNAL_PROGRAMS
                              and dep[0] != diagnostics.ORT_GPU_SLOT),
         "installable": name in offered and not installed and reason is None,
