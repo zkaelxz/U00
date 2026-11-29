@@ -37,6 +37,55 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
   useEffect(() => onPictureDelay?.(pictureDelay), [pictureDelay, onPictureDelay])
   const ownFullscreen = !!captionNode && canFullscreenWithCaptions()
 
+  // In the phone app's small window the picture can stay black while its sound plays. A seek to where it already is makes the
+  // decoder hand the screen a fresh frame; it is tried after the window has settled, as the shell's own repaint is.
+  // The readout (frames decoded in the last 5 s, ready state, size) is temporary: it tells a screenshot from the phone whether the decoder
+  // still works while the picture is black, which nothing else can show from here.
+  const [pipStats, setPipStats] = useState<string | null>(null)
+  useEffect(() => {
+    const root = document.documentElement
+    let small = false
+    let reading: ReturnType<typeof setInterval> | undefined
+    const timers: ReturnType<typeof setTimeout>[] = []
+    const frames: number[] = []
+    const nudge = () => {
+      const v = video.current
+      if (!v || v.paused || v.readyState < 2) return
+      const at = v.currentTime
+      v.currentTime = at
+    }
+    const read = () => {
+      const v = video.current
+      if (!v) return
+      frames.push(v.getVideoPlaybackQuality?.().totalVideoFrames ?? 0)
+      if (frames.length > 6) frames.shift()
+      setPipStats(`frames +${frames[frames.length - 1] - frames[0]} in ${frames.length - 1} s · ready ${v.readyState} · ${v.videoWidth}x${v.videoHeight} · ${v.paused ? 'paused' : 'playing'}`)
+    }
+    const sync = () => {
+      const now = root.classList.contains('shell-pip')
+      if (now === small) return
+      small = now
+      clearInterval(reading)
+      timers.forEach(clearTimeout)
+      frames.length = 0
+      if (now) {
+        read()
+        reading = setInterval(read, 1000)
+        timers.push(setTimeout(nudge, 900), setTimeout(nudge, 2000))
+      } else {
+        setPipStats(null)
+      }
+    }
+    sync()
+    const watch = new MutationObserver(sync)
+    watch.observe(root, { attributes: true, attributeFilter: ['class'] })
+    return () => {
+      watch.disconnect()
+      clearInterval(reading)
+      timers.forEach(clearTimeout)
+    }
+  }, [])
+
   useEffect(() => {
     delayRef.current = delay
     goalRef.current = null
@@ -159,6 +208,7 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
         {/* The video's own full-screen control would leave the captions behind. */}
         <video ref={video} controls controlsList={ownFullscreen ? 'nofullscreen' : undefined} playsInline data-testid="live-delayed-video" />
         {captionNode}
+        {pipStats && <p className="live-pip-stats" aria-hidden="true">{pipStats}</p>}
       </div>
       {ownFullscreen && <FullscreenWithCaptions box={box} />}
       <p className="muted live-video-note" data-testid="live-video-note" data-routine={/ behind live/.test(note) || undefined} aria-live="polite">{note}</p>
