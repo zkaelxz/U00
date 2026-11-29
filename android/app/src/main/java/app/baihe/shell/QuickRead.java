@@ -105,6 +105,33 @@ final class QuickRead {
         return out.toString();
     }
 
+    private static final int MISSING_PAGES_NAMED = 12;
+
+    /**
+     * Pictures are numbered down the reader page, so a repeated or unreadable picture shifts them
+     * from the PC's own page numbers. Empty when every picture was photographed. Otherwise the line that must lead the
+     * closing summary: a chapter that lost pages is a failure to read in full, never a quiet success.
+     */
+    static String incomplete(int shown, int found, java.util.SortedSet<Integer> missing, int unreadable) {
+        if (missing.isEmpty() && unreadable <= 0) return "";
+        StringBuilder out = new StringBuilder("INCOMPLETE: ").append(shown).append(" of ").append(found).append(" pages");
+        if (!missing.isEmpty()) {
+            out.append(", never photographed: picture");
+            if (missing.size() > 1) out.append('s');
+            out.append(' ');
+            int named = 0;
+            for (int page : missing) {
+                if (named == MISSING_PAGES_NAMED) {
+                    out.append(" and ").append(missing.size() - named).append(" more");
+                    break;
+                }
+                if (named++ > 0) out.append(", ");
+                out.append(page);
+            }
+        } else if (unreadable > 0) out.append(", ").append(unreadable).append(unreadable == 1 ? " picture" : " pictures").append(" could not be read");
+        return out.append(". Grab the chapter again to fill the gaps.").toString();
+    }
+
     private static final int FAILED_PAGES_NAMED = 10;
 
     /** `why` followed by each failed page (by number) and the PC's reason for it. */

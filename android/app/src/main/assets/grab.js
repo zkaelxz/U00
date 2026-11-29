@@ -552,7 +552,13 @@
     }
     return { r: r, y: y, side: y < 0 ? "above" : "below" };
   }
-  async function screenshotOf(el, box, key) {
+  // Strips kept for the page being photographed; a failed attempt gives them back before the next one.
+  var keptStrips = 0;
+  // A strip that could not be removed stays in the join, so that page is never photographed again.
+  var dropFailed = false;
+  async function photographOnce(el, box, key) {
+    keptStrips = 0;
+    dropFailed = false;
     if (zoomedIn()) return fail("zoomed in");
     // The page is brought on screen first: a reader only fetches the pages it is near.
     el.scrollIntoView({ block: "center" });
@@ -589,13 +595,14 @@
         // discarded and taken again, and a page that keeps moving is skipped rather than joined with a gap.
         if (Math.abs(el.getBoundingClientRect().top + done - y) > 1) {
           // A strip that could not be removed would be joined twice, so the page is given up on.
-          if ((await ask(function (id) { Baihe.drop(nonce, id, key); })) !== 1) return fail("photo failed");
+          if ((await ask(function (id) { Baihe.drop(nonce, id, key); })) !== 1) { dropFailed = true; return fail("photo failed"); }
           if (++moves > 3) return fail("kept moving");
           guard--;
           continue;
         }
         moves = 0;
         strips++;
+        keptStrips = strips;
         done += rows;
       }
     } finally {
@@ -606,6 +613,16 @@
     if (strips === 0 || done < height - 1) return fail("incomplete");
     return (await ask(function (id) { Baihe.stitch(nonce, id, key); })) === 1 || fail("join failed");
   }
+  // A page that fails leaves no strips behind, so the second attempt cannot join onto the first's rows.
+  async function screenshotOf(el, box, key) {
+    if (await photographOnce(el, box, key)) return true;
+    var reason = why;
+    for (; keptStrips > 0; keptStrips--) {
+      if ((await ask(function (id) { Baihe.drop(nonce, id, key); })) !== 1) dropFailed = true;
+    }
+    why = reason;
+    return false;
+  }
 
   // Pictures are read four at a time, but handed over in page order.
   var reads = {};
@@ -614,6 +631,9 @@
       if (!reads[j] && items[j].kind === "img") reads[j] = bytesOf(items[j].el);
     }
   }
+  var retry = [];
+  var walkStartedAt = Date.now();
+  var RETRY_WINDOW_MS = 6 * 60 * 1000;
   for (var i = 0; i < items.length; i++) {
     ensureRead(i + 3);
     var item = items[i];
@@ -629,7 +649,10 @@
           continue;
         }
         // The site disabled reading its canvas: take what the web view shows on screen instead.
-        if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); }
+        // A page that could not be photographed is tried again once the walk is over, not given up on.
+        if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) {
+          if (dropFailed) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); } else retry.push({ i: i, el: item.el });
+        }
         continue;
       }
       var img = item.el;
@@ -642,6 +665,20 @@
       else Baihe.skipped(nonce, "p" + i);
     } catch (e) {
       Baihe.skipped(nonce, "p" + i);
+    }
+  }
+  // The reader redraws neighbours and re-lays out while the first walk goes past, which is what most
+  // misses are; a second look at each missed page, in page order, finds them settled. A page that fails
+  // twice is named, so the closing line can say which pages are missing.
+  // The app gives up on a grab after nine minutes and would then keep nothing, so the second look
+  // stops well before that and names the pages it did not reach.
+  var retryUntil = walkStartedAt + RETRY_WINDOW_MS;
+  for (var r = 0; r < retry.length; r++) {
+    if (Date.now() > retryUntil) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + retry[r].i); continue; }
+    try {
+      if (!(await screenshotOf(retry[r].el, scrollBox(), "p" + retry[r].i))) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + retry[r].i); }
+    } catch (e) {
+      Baihe.skipped(nonce, "p" + retry[r].i);
     }
   }
   Baihe.done(nonce);
