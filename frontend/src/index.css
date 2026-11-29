@@ -725,6 +725,11 @@ input[type='file'] { color: var(--muted); max-width: 100%; }
 .selection-bar.wide .bar-hints { display: grid; gap: var(--space-1); font-size: var(--text-sm, 0.85em); }
 html:has(.selection-bar.wide) { scroll-padding-bottom: 9rem; }
 .app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 9rem; }
+/* The clusters wrap into more rows on a narrow window, so the bar is taller. */
+@media (max-width: 1100px) {
+  html:has(.selection-bar.wide) { scroll-padding-bottom: 18rem; }
+  .app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 18rem; }
+}
 .selection-bar p { margin: 0; }
 .bar-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .bar-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; flex: 1 1 auto; }

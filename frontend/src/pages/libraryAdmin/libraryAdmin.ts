@@ -79,13 +79,13 @@ export const exportableIds = (items: readonly Pick<DramaSummary, 'id' | 'status'
 export const exportableCount = (byStatus: Record<string, number> | undefined) =>
   EXPORTABLE.reduce((n, s) => n + (byStatus?.[s] ?? 0), 0)
 
-export const TRANSLATE_NEEDS = "Translate needs at least one selected title with status 'aligned'."
+export const TRANSLATE_NEEDS = "Translate is off. Still needed: a selected title with status 'aligned'."
 // Originals can be many GB; the finished zip's size shows before the download link.
 export const ORIGINALS_LABEL = 'With originals'
 export const ORIGINALS_HELP = 'Also zip the original video, audio, novel text and page scans (large).'
 
 export const EXPORT_NEEDS =
-  "Export needs at least one selected title with status 'translated', 'dubbed' or 'exported'."
+  "Export is off. Still needed: a selected title with status 'translated', 'dubbed' or 'exported'."
 
 const ERROR_WORDS: Record<string, string> = {
   not_found: 'not found',
