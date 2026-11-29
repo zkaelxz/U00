@@ -19,7 +19,6 @@ import type {
   LibraryVoice,
   LibraryVoiceBankResponse,
   ReadingHistoryClearResult,
-  LibraryHome,
   LibraryRecap,
 } from '../types/library'
 import { deleteJson, getJson, postJson, postMultipart, type Fetch } from './client'
@@ -32,7 +31,6 @@ export const getCosts = (f?: Fetch) => getJson<LibraryCostResponse>('/api/librar
 export const getAllSeries = (f?: Fetch) =>
   getJson<LibrarySeriesResponse>('/api/library/series?include_single=true', f)
 export const getHistory = (f?: Fetch) => getJson<LibraryHistoryResponse>('/api/library/history', f)
-export const getHome = (f?: Fetch) => getJson<LibraryHome>('/api/library/home', f)
 export const getRecap = (month: string, f?: Fetch) =>
   getJson<LibraryRecap>(`/api/library/recap?month=${encodeURIComponent(month)}`, f)
 export const getContinueReading = (f?: Fetch) =>
