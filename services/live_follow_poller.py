@@ -452,7 +452,7 @@ def _gate_refusal(engine, model, use_gpu=False) -> str:
     from services import line_ai_service, paid_job_service, settings_service
     from lib.errors import ServiceError
     if use_gpu and _gpu_full():
-        return "not started: no GPU room right now"
+        return "waiting for the GPU: no room right now, it starts when there is"
     from engine_backends import engine_registry
     if engine not in engine_registry.ENGINES:
         return "not started: that engine is not available"

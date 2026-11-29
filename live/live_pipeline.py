@@ -190,8 +190,10 @@ class Stage:
             self._took, self._last_audio = took, audio
             noted, self._slow_noted = self._slow_noted, self._slow_noted or took > audio > 0
         if took > audio > 0 and not noted:
+            on_cpu = " Whisper is on the CPU, which can't keep up with a stream: Stop and tick GPU." \
+                if self._device == "CPU" else ""
             self._note(f"Chunk {idx}: Whisper took {took:.1f} s for {audio:.0f} s of audio, "
-                       "slower than the stream, so the oldest audio will be skipped.")
+                       f"slower than the stream, so the oldest audio will be skipped.{on_cpu}")
 
     def translated(self) -> None:
         with self._lock:

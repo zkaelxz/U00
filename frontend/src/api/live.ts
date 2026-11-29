@@ -381,6 +381,13 @@ export function glossaryIds(value: string): Pick<LiveForm, 'glossary_drama_id' |
 
 export const isActive = isActiveStatus
 
+/** What to put at the top of the page when a session this browser started ends in error: the status line sits under
+ *  the whole form, so on a phone a failed start looks like the form coming back with nothing said. */
+export function startFailureText(status: { status: string; message?: string | null }, startedHere: boolean): string | null {
+  if (!startedHere || status.status !== 'error') return null
+  return status.message?.trim() || 'The live session failed.'
+}
+
 /** Merge polled cues into the list by id, keeping only the newest `cap`. A cue
  *  that already finished is never put back to pending by a slower, older reply. */
 export function mergeCues(prev: LiveCue[], incoming: LiveCue[], cap = CUES_KEPT): LiveCue[] {
