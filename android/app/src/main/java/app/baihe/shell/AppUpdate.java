@@ -192,13 +192,18 @@ final class AppUpdate {
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             id = installer.createSession(params);
             try (PackageInstaller.Session session = installer.openSession(id);
-                 InputStream in = new FileInputStream(apk);
-                 OutputStream out = session.openWrite("baihe-shell", 0, apk.length())) {
-                byte[] buffer = new byte[16 * 1024];
-                int n;
-                while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-                session.fsync(out);
-                out.close();
+                 InputStream in = new FileInputStream(apk)) {
+                // Not a try-with-resources item: Android's session stream refuses a second close
+                // (EBADF), which used to throw after the commit and look like a failed start.
+                OutputStream out = session.openWrite("baihe-shell", 0, apk.length());
+                try {
+                    byte[] buffer = new byte[16 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                    session.fsync(out);
+                } finally {
+                    out.close();
+                }
                 // The installer fills this intent in, so it must be mutable.
                 PendingIntent result = PendingIntent.getBroadcast(context, id,
                         new Intent(context, InstallResult.class).setPackage(context.getPackageName()),
