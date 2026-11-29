@@ -340,3 +340,21 @@ def test_a_torn_old_block_cut_past_the_new_blocks_end_is_cut_off(title, monkeypa
     assert pipeline._append_chapter_text("novel.example", ch, title, END_NOTICE_ONLY) == ""
     known = chapter_manifest.load(title)
     assert os.path.getsize(path) == known["size"] and "内容未完" not in _raw(title)
+
+
+TAILED = ("開啟閱讀模式\n第三章 夜雨\n\n" + "雨下了一整夜。\n" * 60 + "提交錯誤\n每日推薦\n【20260101】今日書單")
+
+
+def test_a_new_capture_is_saved_without_the_comment_tail(token, title):
+    assert _save(token, title, text=TAILED).payload["saved"] is True
+    assert "每日推薦" not in _raw(title) and "今日書單" not in _raw(title)
+
+
+def test_a_chapter_saved_with_notices_dropped_but_its_tail_kept_is_still_found(token, title, monkeypatch):
+    import novel_text
+    with monkeypatch.context() as before:
+        before.setattr(novel_text, "drop_page_tail", lambda text: text)
+        assert _save(token, title, text=TAILED).payload["saved"] is True
+    assert "每日推薦" in _raw(title) and "開啟閱讀模式" not in _raw(title)
+    again = _save(token, title, text=TAILED)
+    assert again.payload["saved"] is False and again.payload["already_saved"] is True

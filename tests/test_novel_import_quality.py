@@ -266,3 +266,33 @@ def test_only_the_first_and_last_three_lines_are_checked_and_traditional_is_matc
 def test_page_notices_leave_a_short_selection_alone():
     short = "上一章 目录 下一章\n他说好。"
     assert novel_text.drop_page_notices(short) == short
+
+
+_CHAPTER = ["她推開門，屋裏很安靜。", "窗外下著雨，他沒有回頭。", "桌上放著一封舊信。"] * 4
+
+
+def test_a_comment_and_recommendation_block_under_the_chapter_is_cut_off():
+    tail = ["提交錯誤", "下一章：第二章", "每日推薦", "更多>>", "每次打開一本書，都是為自己開一扇小窗。",
+            "【20260101】今日書單｜六本完結好書", "2026-01-01 12:00", "閱讀全文"]
+    out = novel_text.drop_page_tail("\n".join([*_CHAPTER, *tail]))
+    assert out == "\n".join(_CHAPTER)
+
+
+def test_a_dated_recommendation_list_alone_is_cut_off_too():
+    tail = ["【20260101】今日書單｜六本完結好書", "2026-01-01 12:00", "閱讀全文"]
+    assert novel_text.drop_page_tail("\n".join([*_CHAPTER, *tail])) == "\n".join(_CHAPTER)
+
+
+def test_a_tail_marker_in_the_first_half_is_prose_and_stays():
+    text = "\n".join(["更多>>", *_CHAPTER])
+    assert novel_text.drop_page_tail(text) == text
+
+
+def test_a_single_dated_line_late_in_a_chapter_is_prose_and_stays():
+    text = "\n".join([*_CHAPTER, "【20240102】今天又下雨了。", *_CHAPTER[:3]])
+    assert novel_text.drop_page_tail(text) == text
+
+
+def test_a_notice_just_above_the_tail_is_dropped_with_it():
+    text = "\n".join([*_CHAPTER, "内容未完，请继续阅读下一页", "提交錯誤", "每日推薦"])
+    assert novel_text.drop_page_notices(text) == "\n".join(_CHAPTER)
