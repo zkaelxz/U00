@@ -301,7 +301,7 @@ Raw and translated text side by side, for proofing and language learning.
   time estimates.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
-  or status (the quick row's **By series**, **By media type**, **By status**), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
+  or status (the **Group by** drop-down), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
   titles by**, and both remember your choice in this browser.
 - **Voice actor**: the filter lists titles credited with exactly the picked name ("Li" no longer also
   lists "Lin Yu"). Removing a title's audio or video that another program holds open, or that Baihe's account
