@@ -129,6 +129,7 @@ _NO_ROOM = "There is not enough free disk space for this download."
 _TOO_LARGE = "The download is larger than the upload limit, so it was stopped."
 _DISK_NEARLY_FULL = "The drive is almost full, so the download was stopped."
 MIN_FREE_BYTES = 2 * 1024 ** 3
+FOLDER_ALLOWANCE = 3
 SPACE_CHECK_SECONDS = 2.0
 _TOO_SLOW = "The download took longer than 2 hours, so it was stopped."
 # A "Download anyway" video, or a re-encoded exact cut (about real time), can't
@@ -188,14 +189,31 @@ def yt_dlp_installed() -> bool:
 
 class _SpaceWatch:
     """Free-disk-space floor for one download, polled from the child's
-    progress events. A yt-dlp download has no byte cap (only a direct link
-    has the upload cap): a long video is allowed, but never to the point of
+    a timer. A long video is allowed, but never to the point of
     filling the drive. `floor` is how much must stay free: the other running
-    downloads are still writing to the same drive."""
+    downloads are still writing to the same drive. `cap` (a member's own
+    upload limit times FOLDER_ALLOWANCE; None for the PC owner and admins) also
+    stops a download whose files in the folder grow past it; yt-dlp has no reliable size
+    limit of its own for streams of unknown size."""
 
-    def __init__(self, tmp_dir: str, clock=time.monotonic, floor=lambda: MIN_FREE_BYTES):
-        self.tmp_dir, self.clock, self.floor = tmp_dir, clock, floor
+    def __init__(self, tmp_dir: str, clock=time.monotonic, floor=lambda: MIN_FREE_BYTES, cap=None):
+        self.tmp_dir, self.clock, self.floor, self.cap = tmp_dir, clock, floor, cap
         self._checked = float("-inf")
+        self._cap_checked = float("-inf")
+
+    def over_cap(self) -> bool:
+        if not self.cap:
+            return False
+        now = self.clock()
+        if now - self._cap_checked < SPACE_CHECK_SECONDS:
+            return False
+        self._cap_checked = now
+        total = 0
+        for root, _dirs, files in os.walk(self.tmp_dir):
+            for name in files:
+                with contextlib.suppress(OSError):
+                    total += os.path.getsize(os.path.join(root, name))
+        return total > self.cap
 
     def nearly_full(self) -> bool:
         now = self.clock()
@@ -572,7 +590,7 @@ def _cancel_aware_sleep(job_id: str, seconds: float) -> bool:
 def _run_child(job_id: str, tmp: str, spec: dict, wall, watch) -> tuple:
     """One yt-dlp child run: (result, end, state) as collected from its events."""
     result, end = {}, {}
-    state = {"out_of_space": False, "too_slow": False}
+    state = {"out_of_space": False, "too_slow": False, "too_large": False}
 
     def stop_now() -> bool:
         # Polled by the process reader on a timer, not per progress event: a
@@ -585,6 +603,9 @@ def _run_child(job_id: str, tmp: str, spec: dict, wall, watch) -> tuple:
             return True
         if watch.nearly_full():
             state["out_of_space"] = True
+            return True
+        if watch.over_cap():
+            state["too_large"] = True
             return True
         return False
     path_ignored_logged = False
@@ -641,7 +662,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             spec[key] = options[key]
     if options.get("captions"):
         spec["captions"] = list(options["captions"])
-    watch = _SpaceWatch(tmp, floor=_free_floor)
+    watch = _SpaceWatch(tmp, floor=_free_floor, cap=options.get("member_cap"))
     with egress_proxy.GuardedProxy() as proxy:
         spec["proxy"] = proxy.url
         result, end, state = _run_child(job_id, tmp, spec, wall, watch)
@@ -668,6 +689,8 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
                 result, end, state = _run_child(job_id, tmp, spec, wall, watch)
     if background_jobs.is_cancel_requested(job_id):
         raise background_jobs.JobCancelled(job_id)
+    if state["too_large"]:
+        raise RuntimeError(_TOO_LARGE)
     if state["out_of_space"]:
         raise RuntimeError(_NO_ROOM if result.get("no_room") else _DISK_NEARLY_FULL)
     if state["too_slow"] or end.get("timed_out"):
@@ -804,6 +827,18 @@ def _recheck_starter(drama_id, starter_id) -> None:
     ownership_service.require_own_drama({"user_id": starter_id, "is_admin": bool(row["is_admin"])}, drama_id)
 
 
+def _starter_limits(starter_id) -> tuple:
+    """(direct-link byte limit, video-site folder cap) for the member who queued the
+    download, read when it runs so a role changed while it waited counts. The
+    folder holds more than the stream (a merge, a FLAC conversion), hence the
+    allowance. Admins, the PC owner and other features' downloads: the PC's limit
+    and no folder cap."""
+    row = db.auth_get_user(starter_id) if starter_id is not None else None
+    member = row is not None and not row["is_admin"]
+    limit = media_upload_service.upload_limit_bytes({"user_id": starter_id, "is_admin": False} if member else None)
+    return limit, limit * FOLDER_ALLOWANCE if member else None
+
+
 def _recheck_at_start(job_id, drama_id, url, audio_only, confirm_replace_audio, starter_id=None):
     """A queued download may start long after it was asked for: the title may
     have got a job or an upload, new audio, or been deleted since. Fails the
@@ -851,8 +886,10 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
     with storage.job_workdir(job_id) as tmp:
         background_jobs.update_progress(job_id, 0.02, "Starting the download...")
         direct_ext = direct_media_ext(url)
+        options = dict(options or {})
+        options["max_bytes"], options["member_cap"] = _starter_limits(options.get("starter_id"))
         if direct_ext:
-            path, title, link = _direct_download(job_id, url, tmp, direct_ext, limit=(options or {}).get("max_bytes")), None, None
+            path, title, link = _direct_download(job_id, url, tmp, direct_ext, limit=options["max_bytes"]), None, None
         else:
             path, title, link = _download(job_id, url, tmp, audio_only, options)
         ext = os.path.splitext(path)[1].lower()
@@ -1003,7 +1040,6 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
                "part_end": end, "exact_cuts": exact_cuts if ranged else None,
                "max_height": None if audio_only else max_height, "keep_lines": keep_lines,
                "starter_id": (principal or {}).get("user_id"),
-               "max_bytes": media_upload_service.upload_limit_bytes(principal),
                "use_saved_cookies": use_saved_cookies is True, "use_site_captions": use_site_captions,
                # A part's cues would start at the part's zero, and a direct file has no site.
                "captions": () if ranged or direct_media_ext(url) is not None else ytdlp_child.caption_languages(

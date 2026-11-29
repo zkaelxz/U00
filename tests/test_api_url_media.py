@@ -1526,6 +1526,43 @@ def test_a_section_with_no_progress_events_still_stops_at_the_floor(client, env,
     _no_tmp(did)
 
 
+def test_the_size_cap_counts_every_file_in_the_download_folder(tmp_path):
+    clock = FakeClock()
+    watch = svc._SpaceWatch(str(tmp_path), clock=clock, cap=100)
+    (tmp_path / "a.part").write_bytes(b"x" * 60)
+    assert not watch.over_cap()
+    (tmp_path / "b.part").write_bytes(b"x" * 60)
+    assert not watch.over_cap()   # polled again only after SPACE_CHECK_SECONDS
+    clock.now += svc.SPACE_CHECK_SECONDS + 1
+    assert watch.over_cap()
+    assert not svc._SpaceWatch(str(tmp_path), clock=FakeClock(), cap=None).over_cap()
+
+
+def test_the_limits_follow_the_starters_role_when_the_download_runs(env, monkeypatch):
+    monkeypatch.setattr(media_upload_service, "max_upload_bytes", lambda: 10_000)
+    monkeypatch.setattr(media_upload_service, "member_upload_bytes", lambda: 100)
+    u, _ = _away("role@example.com")
+    assert svc._starter_limits(u["id"]) == (100, 100 * svc.FOLDER_ALLOWANCE)
+    assert svc._starter_limits(None) == (10_000, None)
+    auth_service.grant_admin_local("role@example.com")
+    assert svc._starter_limits(u["id"]) == (10_000, None)
+
+
+def test_a_members_video_site_download_stops_at_their_limit_but_an_admins_has_none(env, monkeypatch):
+    monkeypatch.setattr(media_upload_service, "member_upload_bytes", lambda: 100)
+    monkeypatch.setattr(svc._SpaceWatch, "over_cap", lambda self: self.cap == 100 * svc.FOLDER_ALLOWANCE)
+    u, h = _away("cap@example.com", "media.import_url")
+    mine = _drama(owner_user_id=u["id"])
+    r = _remote().post(f"/api/media/dramas/{mine}/download-url", json={"url": URL, "audio_only": True}, headers=h)
+    assert r.status_code == 200, r.text
+    st = wait_for_job(f"urlmedia_{mine}", missing_ok=True)
+    assert st["status"] == "error" and st["error"].endswith(svc._TOO_LARGE)
+    admin = _drama()
+    svc.start_url_download(admin, URL, True, principal=api_auth.local_owner_principal())
+    done = wait_for_job(f"urlmedia_{admin}", missing_ok=True)
+    assert done["status"] == "done", done
+
+
 class FakeClock:
     def __init__(self):
         self.now = 0.0
