@@ -65,6 +65,11 @@ def median_letter_height(rendered, box: dict, interior):
     mask = (np.asarray(interior)[:b.shape[0], :b.shape[1]] > 0).astype(np.uint8)
     inner = cv2.erode(mask, np.ones((2 * EDGE_SLACK_PX + 5,) * 2, np.uint8))
     ink = ((b < _DARK) & (inner > 0)).astype(np.uint8)
+    # A thin font's strokes break into pieces at a pixel's gap where antialiasing leaves them pale;
+    # unjoined, a 10 px capital E was measured as three short bars. Joined only up and down, so
+    # neighbouring letters stay apart and a word is not measured as one tall letter.
+    joined = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((3, 1), np.uint8))
+    ink = ((joined > 0) & (inner > 0)).astype(np.uint8)
     n, _labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
     heights = [int(s[cv2.CC_STAT_HEIGHT]) for s in stats[1:] if s[cv2.CC_STAT_AREA] >= 4]
     return float(np.median(heights)) if heights else None

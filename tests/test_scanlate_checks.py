@@ -55,6 +55,24 @@ def test_letters_too_small_to_read_are_flagged():
     assert "tiny-text" in checks.region_problems(original, rendered, None, BOX, interior)
 
 
+def test_thin_capitals_broken_by_pale_pixels_are_measured_whole():
+    # Antialiasing leaves a thin font's joins paler than the ink threshold, so each 10 px capital
+    # E fell apart into three short bars and readable lettering was called tiny.
+    original, interior = _balloon()
+    rendered = original.copy()
+    for row in range(3):
+        top = 130 + row * 18
+        for k in range(6):
+            left = 60 + k * 14
+            rendered[top:top + 10, left:left + 2] = 0                       # the upright
+            for bar in (0, 4, 8):
+                rendered[top + bar:top + bar + 2, left + 2:left + 8] = 0    # the arms
+            rendered[top + 2:top + 4, left:left + 2] = 150                  # pale joins
+            rendered[top + 6:top + 8, left:left + 2] = 150
+    assert checks.median_letter_height(rendered, BOX, interior) == 10
+    assert "tiny-text" not in checks.region_problems(original, rendered, None, BOX, interior)
+
+
 def test_source_lettering_the_erase_missed_is_flagged():
     original, interior = _balloon()
     rendered = original.copy()
