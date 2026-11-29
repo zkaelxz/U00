@@ -94,7 +94,7 @@ export interface ImportMockState {
   dramas: unknown[]
   hasAudio: boolean
   urlmedia: 'none' | 'running' | 'done'
-  // POST download-url answers 403 (the viewer is not at the PC).
+  // POST download-url answers 403 (for example, the viewer lacks Import from a link).
   downloadForbidden: boolean
   // GET /api/sources/{name}/import-state, for any series and drama.
   importState: { imported_chapter_ids: string[]; retry: { chapter_id: string; title: string; status: string; error: string }[] }

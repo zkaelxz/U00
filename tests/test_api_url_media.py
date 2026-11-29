@@ -517,6 +517,10 @@ def test_remote_start_needs_import_from_a_link_and_leaves_out_the_pcs_cookies(en
     assert r.status_code == 200 and r.json() == {"job_id": f"urlmedia_{mine}"}, r.text
     wait_for_job(f"urlmedia_{mine}", missing_ok=True)
     assert seen == [False]
+    # A title made at the PC, or another member's shared one, is visible but not theirs to replace.
+    shared = _drama(owner_user_id=auth_service.add_user("sharer@example.com")["id"])
+    assert _remote().post(path(did), json=body, headers=allowed).status_code == 403
+    assert _remote().post(path(shared), json=body, headers=allowed).status_code == 403
     theirs = _drama(owner_user_id=auth_service.add_user("other@example.com")["id"], is_private=1)
     assert _remote().post(path(theirs), json=body, headers=allowed).status_code == 404
 

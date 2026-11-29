@@ -1,9 +1,9 @@
 """
 services/url_media_service.py -- download a drama's audio/video from a URL
 with yt-dlp (the Workspace Source stage's "From a URL"; Sources S-5
-video). The title's route is `local_only()`; One-click translate
-(quick_video_service) also starts it, from any device, without the saved
-cookies when asked from away (docs/remote-access-permissions-core.md).
+video). The title's route needs media.import_url and jobs.start and works from any
+device, as does One-click translate (quick_video_service); both leave out the
+saved cookies when asked from away (docs/remote-access-permissions-core.md).
 
 Checks in the request, before any job or fetch: the pasted URL is public
 (sources_url_service.check_public_url: http(s), no userinfo, <=2000 chars,

@@ -21,7 +21,7 @@ from pydantic import ValidationError
 
 from api.schemas import (ErrorResponse, MediaPeaks, MediaShotChanges, MediaStatus, MediaUploadResult, MediaUrlDownloadRequest,
                          MediaUrlDownloadStarted, TranscribeRunRequest, UploadAndTranscribeResult, error_responses)
-from services import (shot_changes_service, media_peaks_service, media_playback_service, media_upload_service, url_media_service,
+from services import (ownership_service, shot_changes_service, media_peaks_service, media_playback_service, media_upload_service, url_media_service,
                       transcribe_options_service)
 from lib.errors import InvalidInputError
 from lib.storage_errors import require_readable
@@ -113,6 +113,8 @@ def post_upload_and_transcribe(
                          "them the title's lines when it has none.",
              responses=error_responses(404, 409, 422, 503))
 def post_download_url(request: Request, body: MediaUrlDownloadRequest, drama_id: int = Path(ge=1)):
+    # Same rule as a member's upload: a shared or PC-made title they can edit must not have its media swapped.
+    ownership_service.require_own_drama(request.state.principal, drama_id)
     return url_media_service.start_url_download(
         drama_id, body.url, body.audio_only, body.confirm_replace_audio, body.allow_long,
         body.part_start, body.part_end, body.exact_cuts, body.max_height, body.keep_lines,
