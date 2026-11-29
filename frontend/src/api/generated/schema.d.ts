@@ -5068,12 +5068,6 @@ export interface components {
              * @default false
              */
             below_min: boolean;
-            /**
-             * Needs Repair
-             * @description Its files are there but pip has no record of the package, as after an install that failed half-way; reinstalling fixes it.
-             * @default false
-             */
-            needs_repair?: boolean;
             /** Dist */
             dist: string;
             /** Installable */
