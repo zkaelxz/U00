@@ -387,7 +387,7 @@ async function load() {
       say("Actions are off until a token is saved.");
     } else if (health && health.status === 401) {
       showNotice("Baihe didn't accept this token.", "Open options", () => chrome.runtime.openOptionsPage());
-      say("Paste a new token from Baihe's Settings (Browser extension on the PC, Remote access keys on another computer).");
+      say("Paste a new token from Baihe's Settings (Browser extension on the PC, Extension and Grab devices on another computer).");
     } else if (health && health.status === 403) {
       // The token is good but the account lacks the right, so a new token would not help: show Baihe's own reason.
       showNotice("Baihe refused this browser.", "Retry", load);

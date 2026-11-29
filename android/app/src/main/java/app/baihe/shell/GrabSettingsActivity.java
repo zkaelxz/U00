@@ -55,7 +55,7 @@ public class GrabSettingsActivity extends Activity {
         EditText token = field(keySaved ? "Key saved. Leave empty to keep it" : "Key (starts with baihe_dt_)", "", true);
         card.addView(server);
         card.addView(token);
-        card.addView(text("Make a key in Baihe: Settings > My account and look > Remote access keys, then paste it here.", 13, false, palette.muted, 8));
+        card.addView(text("Make a key in Baihe: Settings > My account and look > Extension and Grab devices, then paste it here.", 13, false, palette.muted, 8));
         connectionStatus = text("", 14, false, palette.muted, 4);
         card.addView(connectionStatus);
         card.addView(button("Save and connect", palette.accent, v -> saveConnection(server, token)));
@@ -314,7 +314,7 @@ public class GrabSettingsActivity extends Activity {
                         GrabStore.history(prefs()));
                 GrabStore.forget(prefs(), keys);
                 String kept = "";
-                if (GrabActivity.running) kept = " A grab is running: clear again when it has finished to remove its pages here.";
+                if (GrabActivity.running) kept = " A save is running: clear again when it has finished to remove its pages here.";
                 else if (QuickReadSession.hasPages()) kept = " A chapter is still open in the reader: close it to clear its pages here.";
                 else { QuickReadActivity.clearKept(this, withOriginals); kept = " The pages kept for the reader here are cleared too."; }
                 line = "Cleared " + pages + (pages == 1 ? " page" : " pages") + " on the PC and forgot " + keys.size()
