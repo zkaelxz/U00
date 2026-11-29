@@ -25,4 +25,8 @@ test('Models in memory fits a phone: no sideways page scroll, 44px buttons', asy
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
   expect(overflow).toBe(false)
+  // Rows stack as cards, so the table's own box has nothing to scroll sideways and each value keeps its label.
+  const box = await card.locator('.table-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth)
+  expect(box).toBe(true)
+  await expect(card.getByTestId('loaded-table').locator('td[data-label="Loaded for"]').first()).toBeVisible()
 })

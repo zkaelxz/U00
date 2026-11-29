@@ -654,15 +654,35 @@ def _remember_quick_read(key: str | None, result: dict) -> None:
             _quick_read_cache.popitem(last=False)
 
 
-def _remember_on_disk(key: str | None, url_key: str | None, result: dict) -> None:
+MAX_CLEAR_LINKS = 100
+
+
+def clear_quick_read_cache(payload: dict) -> dict:
+    """Forgets the finished pages of the given chapters (chapters) and of the whole series each belongs to
+    (series), so the next grab reads them again. Saved titles in Studio are not touched."""
+    def links(name: str) -> list:
+        raw = payload.get(name) or []
+        if not isinstance(raw, list) or len(raw) > MAX_CLEAR_LINKS or not all(
+                isinstance(u, str) and 0 < len(u) <= 2048 for u in raw):
+            raise page_server.EndpointError(400, f"{name} must be a list of up to {MAX_CLEAR_LINKS} links")
+        return raw
+    removed = quick_read_cache.clear(links("chapters"), links("series"))
+    with _quick_read_cache_lock:
+        for key in removed:
+            _quick_read_cache.pop(key, None)
+    return {"cleared_pages": len(removed)}
+
+
+def _remember_on_disk(key: str | None, url_key: str | None, result: dict, source_url: str = "") -> None:
     """Same completeness rule as the in-memory cache; the address key only points at the bytes key,
     so the redrawn page is written once."""
     if key is None or result.get("untranslated_lines") or any(
             n and n[0] == "warning" for n in result.get("notes") or []):
         return
-    quick_read_cache.put(key, result)
+    labels = quick_read_cache.labels_for(source_url)
+    quick_read_cache.put(key, result, labels=labels)
     if url_key:
-        quick_read_cache.put(url_key, {"alias": key})
+        quick_read_cache.put(url_key, {"alias": key}, labels=labels)
 
 
 def _prefetch(decoded: list, payload: dict, job: dict, member=None) -> list:
@@ -856,7 +876,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
         quick_read_keep.save(cache_key or image["key"], image["content"], image["content_type"],
                              quick_read_keep.take(), result)
     _remember_quick_read(cache_key, result)
-    _remember_on_disk(cache_key, _quick_read_url_key(image, job), result)
+    _remember_on_disk(cache_key, _quick_read_url_key(image, job), result, job["source_url"])
     _log_page_time(result, job, started)
     result["key"] = image["key"]
     result["url"] = image["url"]

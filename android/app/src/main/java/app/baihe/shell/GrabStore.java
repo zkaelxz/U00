@@ -92,4 +92,14 @@ final class GrabStore {
             prefs.edit().putString(KEY_HISTORY, "[]").apply();
         }
     }
+
+    /** Forgets these chapters (by SeriesRun.key) so a grab reads them anew: their finished marks and history rows go. */
+    static void forget(android.content.SharedPreferences prefs, java.util.Set<String> keys) {
+        if (keys.isEmpty()) return;
+        synchronized (LOCK) {
+            prefs.edit().putString(KEY_DONE, GrabClear.withoutDone(prefs.getString(KEY_DONE, ""), keys))
+                    .putString(KEY_HISTORY, GrabQueue.historyJson(
+                            GrabClear.withoutRows(GrabQueue.parseHistory(prefs.getString(KEY_HISTORY, "")), keys))).apply();
+        }
+    }
 }

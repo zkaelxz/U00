@@ -688,3 +688,31 @@ def test_a_page_whose_every_answer_is_unusable_is_not_paid_for_again(monkeypatch
     run_svc._translate(regions, object(), "claude", {}, None, "", 1, notes)
     page = {"run_notes": json.dumps([{"level": n[0], "message": n[1]} for n in notes])}
     assert not run_svc._read_but_untranslated(regions, page)
+
+
+def test_a_junk_title_answer_is_asked_again_with_the_picture_and_never_kept(monkeypatch):
+    from scanlate import scanlate_translate as st
+    bubbles = [{"source_text": "女友達は頼めば", "x": 0, "y": 0, "w": 10, "h": 10}]
+    answers = iter(["13<3", "Even a girlfriend will say yes"])
+    calls = []
+
+    def fake_picture(by_key, page_image, *a):
+        calls.append(sorted(by_key))
+        return {k: next(answers) for k in by_key}, ""
+
+    monkeypatch.setattr(st, "_translate_with_page_image", fake_picture)
+    monkeypatch.setattr(st, "recheck_source_script", lambda texts, result, *a, **k: (result, []))
+    st.translate_page_bubbles(bubbles, object(), {"source_language": "ja"},
+                              page_image={"data": b"", "mime": "image/png", "scale": 1.0})
+    assert calls == [["0"], ["0"]]
+    assert bubbles[0]["translated_text"] == "Even a girlfriend will say yes"
+
+
+def test_a_junk_answer_that_stays_junk_is_left_blank(monkeypatch):
+    from scanlate import scanlate_translate as st
+    bubbles = [{"source_text": "女友達は頼めば", "x": 0, "y": 0, "w": 10, "h": 10}]
+    monkeypatch.setattr(st, "_translate_with_page_image", lambda by_key, *a: ({k: "13<3" for k in by_key}, ""))
+    monkeypatch.setattr(st, "recheck_source_script", lambda texts, result, *a, **k: (result, []))
+    st.translate_page_bubbles(bubbles, object(), {"source_language": "ja"},
+                              page_image={"data": b"", "mime": "image/png", "scale": 1.0})
+    assert bubbles[0]["translated_text"] == ""

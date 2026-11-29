@@ -214,7 +214,7 @@ test('Users: an admin on the household address sees the list without any buttons
   expect(unmocked).toEqual([])
 })
 
-test('Activity log: newest first, filters by action and user, pages back', async ({ page }) => {
+test('Activity log: newest first, filters by action and user, pages back and forth', async ({ page }) => {
   const unmocked = await guard(page)
   await mockPage(page, ['admin.users.read', 'admin.users'])
   await page.route('**/api/admin/users', (r) => r.fulfill({ json: { users: [ME_ADMIN, KID] } }))
@@ -237,13 +237,16 @@ test('Activity log: newest first, filters by action and user, pages back', async
   await expect(rows.first()).toContainText('2026-09-30 12:09 UTC')
   await expect(rows.first()).toContainText('Kid (kid@example.com)')
   await expect(rows.first()).toContainText('Signed in')
-  expect(asked[0].get('limit')).toBe('50')
+  expect(asked[0].get('limit')).toBe('25')
 
-  await page.getByRole('button', { name: 'Show older' }).click()
-  await expect(rows).toHaveCount(3)
-  await expect(rows.nth(2)).toContainText('PC or system')
-  await expect(rows.nth(2)).toContainText('Sign-in refused')
-  await expect(page.getByRole('button', { name: 'Show older' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Newer events' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Older events' }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('PC or system')
+  await expect(rows.first()).toContainText('Sign-in refused')
+  await expect(page.getByRole('button', { name: 'Older events' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Newer events' }).click()
+  await expect(rows).toHaveCount(2)
 
   await page.getByRole('combobox', { name: /^Action/ }).selectOption('user.deactivate')
   await expect(rows).toHaveCount(1)
@@ -254,6 +257,47 @@ test('Activity log: newest first, filters by action and user, pages back', async
   expect(asked.at(-1)?.get('action')).toBe('user.deactivate')
   // Read-only: nothing in the section edits or deletes a row.
   await expect(page.getByTestId('audit-log').getByRole('button', { name: /delete|edit|clear/i })).toHaveCount(0)
+  expect(unmocked).toEqual([])
+})
+
+test('Activity log: a failed filter change drops the old rows and the next filter works', async ({ page }) => {
+  const unmocked = await guard(page)
+  await mockPage(page, ['admin.users.read', 'admin.users'])
+  await page.route('**/api/admin/users', (r) => r.fulfill({ json: { users: [ME_ADMIN, KID] } }))
+  await page.route((u) => u.pathname === '/api/admin/audit', (r) => {
+    const q = new URL(r.request().url()).searchParams
+    if (q.get('action') === 'user.deactivate') return r.fulfill({ status: 500, json: { detail: 'boom' } })
+    return r.fulfill({ json: { events: [event(9), event(8)], next_before_id: 8, actions: ['login.success', 'user.deactivate'] } })
+  })
+  await page.goto('/#/admin')
+  await openPane(page, 'Activity')
+  const rows = page.getByRole('table', { name: 'Activity log' }).locator('tbody tr')
+  await expect(rows).toHaveCount(2)
+  await page.getByRole('combobox', { name: /^Action/ }).selectOption('user.deactivate')
+  await expect(rows).toHaveCount(0)
+  await page.getByRole('combobox', { name: /^Action/ }).selectOption('')
+  await expect(rows).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Older events' })).toBeEnabled()
+  expect(unmocked).toEqual([])
+})
+
+test('Activity log on a phone: rows stack, nothing clipped or scrolled sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  const unmocked = await guard(page)
+  await mockPage(page, ['admin.users.read', 'admin.users'])
+  await page.route('**/api/admin/users', (r) => r.fulfill({ json: { users: [ME_ADMIN, KID] } }))
+  const long = 'user 2 changed rights ' + 'x'.repeat(80)
+  await page.route((u) => u.pathname === '/api/admin/audit', (r) => r.fulfill({
+    json: { events: [event(9, { detail: long })], next_before_id: null, actions: ['login.success'] },
+  }))
+  await page.goto('/#/admin')
+  await openPane(page, 'Activity')
+  const detail = page.getByTestId('audit-log').locator('.audit-detail').first()
+  await expect(detail).toBeVisible()
+  const { scroll, client } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
+  expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(client)
+  const box = await detail.boundingBox()
+  expect(box!.x + box!.width).toBeLessThanOrEqual(375)
   expect(unmocked).toEqual([])
 })
 

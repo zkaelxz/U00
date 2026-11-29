@@ -9000,18 +9000,6 @@ export interface components {
             /** Items */
             items: components["schemas"]["LibraryHistoryEntry"][];
         };
-        /**
-         * LibraryHome
-         * @description Each list is cut to a few entries; the `_count` fields say how many there are in all.
-         */
-        LibraryHome: {
-            /** Can Control Queue */
-            can_control_queue: boolean;
-            /** Running */
-            running: components["schemas"]["LibraryRunningEntry"][];
-            /** Running Count */
-            running_count: number;
-        };
         /** LibraryJobStarted */
         LibraryJobStarted: {
             /** Job Id */
@@ -9129,29 +9117,6 @@ export interface components {
              * @default 0
              */
             titles_reassigned: number;
-        };
-        /** LibraryRunningEntry */
-        LibraryRunningEntry: {
-            /** Content Mode */
-            content_mode: string | null;
-            /** Drama Id */
-            drama_id: number;
-            /** Has Cover Art */
-            has_cover_art: boolean;
-            /** Job Id */
-            job_id: string | null;
-            /** Media Type */
-            media_type: string | null;
-            /** Started At */
-            started_at: number | null;
-            /** Status */
-            status: string;
-            /** Step */
-            step: string;
-            /** Title */
-            title: string;
-            /** Updated At */
-            updated_at: string | null;
         };
         /** LibrarySearchHit */
         LibrarySearchHit: {
@@ -11692,7 +11657,7 @@ export interface components {
              * Page
              * @enum {string}
              */
-            page: "glossary" | "review" | "series" | "jobs" | "watch" | "title" | "live";
+            page: "glossary" | "review" | "series" | "jobs" | "watch" | "title" | "live" | "storage";
             /** Series Id */
             series_id: number | null;
         };

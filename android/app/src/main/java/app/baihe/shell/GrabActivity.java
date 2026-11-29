@@ -61,6 +61,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     // This grab is a Quick read: the pages come back typeset and nothing is saved.
     private volatile boolean quickRead;
     private volatile boolean grabbing;
+    // Read by the settings screen: clearing the kept pages while a grab writes them would delete them mid-grab.
+    static volatile boolean running;
     // Chapters still to follow after the current one; 0 when not following.
     private volatile int chaptersLeft;
     private volatile boolean loadingNext;
@@ -515,6 +517,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void sendShared(List<Uri> uris, String title, boolean cut, String server, String token, boolean read) {
         grabbing = true;
+        running = true;
         uploading = true;
         quickRead = read;
         if (read) {
@@ -596,7 +599,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         GrabMenu menu = new GrabMenu(this, palette).section("This page");
         menu.item(translateOn ? "Show original page" : "Translate this page", () -> setTranslate(!translateOn));
         if (QuickReadSession.isDetached()) menu.item("Stop translating", this::cancelGrab);
-        else if (QuickReadSession.hasPages()) menu.item("Open reader (" + QuickReadSession.snapshot().size() + " pages)", this::openReader);
+        else if (QuickReadSession.hasPages()) {
+            menu.item("Open reader (" + QuickReadSession.snapshot().size() + " pages)", this::openReader);
+            // Leaving the reader keeps a finished chapter so Back never loses it; this is the way to let it go.
+            menu.item("Close reader for good", this::closeReaderForGood);
+        }
         menu.item(here != null && GrabBookmarks.has(marks, here) ? "Remove bookmark" : "Bookmark this page", this::toggleBookmark);
         menu.item("Add to queue", this::askAddToQueue);
         menu.item("Pictures from my gallery", this::pickGallery);
@@ -1064,6 +1071,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         return "Reading: " + count + ". Tap here to open the reader. More > Stop translating cancels it.";
     }
 
+    private void closeReaderForGood() {
+        QuickReadSession.abandon();
+        QuickReadActivity.clear(this);
+        say("Reader closed. Its pages are gone from this phone.");
+    }
+
     private void openReader() {
         startActivity(new Intent(this, QuickReadActivity.class));
     }
@@ -1078,6 +1091,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     @Override
     protected void onDestroy() {
         QuickReadSession.onDetach(null);
+        running = false;
         GrabKeepAlive.stop(getApplicationContext());
         bridge.cancel();
         sender.shutdownNow();
@@ -1183,6 +1197,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             return;
         }
         grabbing = true;
+        running = true;
         holdZoom(true);
         GrabKeepAlive.start(getApplicationContext());
         if (!loadingNext && !queueRunning) {
@@ -1326,6 +1341,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void finishGrab(String message, boolean sent) {
         grabbing = false;
+        running = false;
         // A later Cancel must not cut the request of a grab that has already ended.
         activeClient = null;
         holdZoom(false);

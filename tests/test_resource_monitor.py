@@ -377,3 +377,23 @@ def test_other_alerts_do_not_scan_the_library(isolated_db, monkeypatch):
     monkeypatch.setattr(library_admin_service, "storage_scan", lambda: pytest.fail("scanned"))
     for i in range(11):
         rms.run_cycle(notify=lambda e: None, now=T0 + i * 30, readings={"gpu_temp": 90})
+
+
+def test_a_low_disk_alert_opens_storage_and_other_alerts_open_nothing(notify_env):
+    ns, _ = notify_env
+    ns.notify_resource_alert("Free disk space is 4.0 GB.", target={"page": "storage"})
+    ns.notify_resource_alert("GPU temperature is 88 °C.")
+    first, second = ns.list_recent(None)[::-1]
+    assert first["target"] == {"page": "storage"}
+    assert "target" not in second
+
+
+def test_the_default_notify_gives_only_the_disk_alert_a_storage_target(monkeypatch):
+    from services import notification_service
+    seen = []
+    monkeypatch.setattr(notification_service, "notify_resource_alert",
+                        lambda text, recovered=False, target=None: seen.append((recovered, target)))
+    rms._notify({"metric": "disk_free", "kind": "alert", "text": "low"})
+    rms._notify({"metric": "gpu_temp", "kind": "alert", "text": "hot"})
+    rms._notify({"metric": "disk_free", "kind": "recovered", "text": "fine"})
+    assert seen == [(False, {"page": "storage"}), (False, None), (True, None)]

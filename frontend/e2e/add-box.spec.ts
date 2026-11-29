@@ -22,7 +22,7 @@ test('a video link says what the probe found and starts One-click translate, who
   await b.getByText('Change options', { exact: true }).click()
   await expect(b.getByText('Profile: Fast')).toBeVisible()
   await expect(b.getByRole('button', { name: 'Help: One-click translate settings' })).toBeVisible()
-  await b.getByRole('checkbox', { name: 'Watch once' }).check()
+  await b.getByRole('switch', { name: 'Watch once' }).check()
   await b.getByRole('radio', { name: 'Japanese' }).check()
   await b.getByRole('radio', { name: 'Quiet or ASMR' }).check()
   await expect(b.getByTestId('add-preview')).toContainText('Difficult audio')

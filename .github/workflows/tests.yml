@@ -420,6 +420,24 @@ jobs:
       - name: No unexpected skips
         run: python tools/check_pytest_skips.py optional-tests.xml
 
+  # A red guard (stale API types, a broken rule, a type error) already blocks the merge, and the
+  # author pushes a fix, which cancels the run anyway; until then the other jobs would burn runner
+  # minutes against the shared job cap. Pull requests only: a push to the base is never cancelled.
+  # The job runs no PR code, so the write token never meets it.
+  cancel-on-guards-failure:
+    needs: guards
+    if: ${{ failure() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the rest of the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID" || echo "::warning::Could not cancel the run (a read-only token); the other jobs run on."
+
   # The one required check name. It stays `test` so branch protection does not
   # change: it passes when every shard passed or the whole matrix was skipped,
   # and fails if any shard failed or was cancelled, or
@@ -427,7 +445,7 @@ jobs:
   # same rule: skipped is fine (the change touched no Windows script or
   # frontend), failed or cancelled is not, so a red browser shard blocks merge.
   test:
-    needs: [changes, guards, privacy, frontend, test-shard, optional-tests, windows-scripts, e2e, smoke, caddy, browser-gate]
+    needs: [changes, guards, privacy, frontend, test-shard, optional-tests, windows-scripts, e2e, smoke, caddy, browser-gate, cancel-on-guards-failure]
     # Skipped with its needs on a draft: a draft cannot be merged, and marking
     # it ready starts a full run.
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
@@ -447,8 +465,9 @@ jobs:
           SMOKE: ${{ needs.smoke.result }}
           CADDY: ${{ needs.caddy.result }}
           BROWSER_GATE: ${{ needs.browser-gate.result }}
+          CANCEL_ON_GUARDS: ${{ needs.cancel-on-guards-failure.result }}
         run: |
-          echo "changes=$CHANGES guards=$GUARDS privacy=$PRIVACY frontend=$FRONTEND test-shard=$SHARDS optional-tests=$OPTIONAL windows-scripts=$WINDOWS_SCRIPTS e2e=$E2E smoke=$SMOKE caddy=$CADDY browser-gate=$BROWSER_GATE"
+          echo "changes=$CHANGES guards=$GUARDS privacy=$PRIVACY frontend=$FRONTEND test-shard=$SHARDS optional-tests=$OPTIONAL windows-scripts=$WINDOWS_SCRIPTS e2e=$E2E smoke=$SMOKE caddy=$CADDY browser-gate=$BROWSER_GATE cancel-on-guards-failure=$CANCEL_ON_GUARDS"
           [ "$CHANGES" = success ] || exit 1
           [ "$GUARDS" = success ] || [ "$GUARDS" = skipped ] || exit 1
           [ "$PRIVACY" = success ] || [ "$PRIVACY" = skipped ] || exit 1
@@ -460,6 +479,7 @@ jobs:
           [ "$SMOKE" = success ] || [ "$SMOKE" = skipped ] || exit 1
           [ "$CADDY" = success ] || [ "$CADDY" = skipped ] || exit 1
           [ "$BROWSER_GATE" = success ] || [ "$BROWSER_GATE" = skipped ] || exit 1
+          [ "$CANCEL_ON_GUARDS" = success ] || [ "$CANCEL_ON_GUARDS" = skipped ] || exit 1
 
   # Sets the `browser-tests` commit status on the PR head, a required check beside `test`. While the
   # browser tests wait for auto-merge it stays pending (yellow), which blocks the merge without a red

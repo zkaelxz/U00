@@ -449,6 +449,36 @@ def unusable_answers(texts_by_id: dict, result: dict) -> list:
     return bad
 
 
+def _redo_unusable_with_picture(by_key: dict, result: dict, page_image, engine, drama_meta: dict,
+                                previous_context: str, usage_cb, glossary_terms,
+                                character_notes: str, summary: bool) -> dict:
+    """`result` with every unusable answer (unusable_answers) asked once more with the picture, or
+    blanked when that fails too. A blank is left as drawn, so a decorative title whose OCR text
+    is garbage is never lettered with "13<3"; the picture lets the model read the real title."""
+    sources = {k: b["source_text"] for k, b in by_key.items()}
+    bad = unusable_answers(sources, result)
+    if not bad:
+        return result
+    out = dict(result)
+    if page_image is not None:
+        note = "\n\n".join(part for part in (character_notes, (
+            "Your earlier answer for the listed regions was an echo of the OCR text or not words. "
+            "Read the lettering in the picture itself (a title may be large or decorative) and "
+            "translate what it says into English words.")) if part)
+        try:
+            again, _ = _translate_with_page_image(
+                {k: by_key[k] for k in bad}, page_image, engine, drama_meta, previous_context,
+                usage_cb, glossary_terms, note, None, summary)
+        except Exception:
+            again = None
+        for key, text in (again or {}).items():
+            if key in bad and key not in unusable_answers(sources, {key: text}):
+                out[key] = text
+    for key in unusable_answers(sources, out):
+        out[key] = ""
+    return out
+
+
 def recheck_source_script(texts_by_id: dict, result: dict, engine, drama_meta: dict,
                           previous_context: str = "", usage_cb=None, glossary_terms=None,
                           character_notes: str = "", chapter_brief: str = "", summary: bool = True):
@@ -649,6 +679,10 @@ def translate_page_bubbles(bubbles: list, engine, drama_meta: dict, previous_con
             {k: b["source_text"] for k, b in by_key.items()}, result, engine, drama_meta,
             previous_context=previous_context, usage_cb=usage_cb, glossary_terms=glossary_terms,
             character_notes=character_notes, summary=summary)
+    if result is not None:
+        result = _redo_unusable_with_picture(
+            by_key, result, page_image, engine, drama_meta, previous_context, usage_cb,
+            glossary_terms, character_notes, summary)
     if found_names and chapter_names is not None:
         _keep_chapter_names(found_names, chapter_names, (b["source_text"] for b in eligible))
     if found_cast and cast is not None and result is not None:

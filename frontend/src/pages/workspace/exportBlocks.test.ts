@@ -25,7 +25,7 @@ const unknown: ExportInputs = { kind: 'video', hasSourceVideo: null, hasDub: nul
 
 describe('exportBlockOrder', () => {
   it.each([
-    ['video', ['softsub_video', 'burned_video', 'dubbed_video', 'subtitles']],
+    ['video', ['softsub_video', 'subtitles', 'burned_video', 'dubbed_video']],
     ['audio', ['audiobook', 'subtitles']],
     ['novel', ['epub', 'audiobook', 'subtitles']],
     ['comic', []],
@@ -40,7 +40,7 @@ describe('exportBlockOrder', () => {
     ])
     expect(exportBlockOrder('comic', { hasSourceVideo: true, hasDub: true, hasNarration: true })).toEqual([])
     expect(exportBlockOrder('subtitle', { hasSourceVideo: false, hasDub: true, hasNarration: true })).toEqual(['subtitles', 'audiobook', 'dubbed_video'])
-    expect(exportBlockOrder('video', { hasNarration: true })).toEqual(['softsub_video', 'burned_video', 'dubbed_video', 'audiobook', 'subtitles'])
+    expect(exportBlockOrder('video', { hasNarration: true })).toEqual(['softsub_video', 'subtitles', 'burned_video', 'dubbed_video', 'audiobook'])
   })
 
   it('shows EPUB only on a novel in novel-narration mode', () => {
@@ -139,7 +139,8 @@ describe('openingExportBlock', () => {
   it('skips blocks that cannot run in Full, keeping the order', () => {
     expect(opens('audio', false, { ...ready, hasNarration: false, hasDub: false })).toBe('softsub_video')
     expect(opens('audio', false, { ...noVideo, hasNarration: false })).toBe('subtitles')
-    expect(opens('video', false, noVideo)).toBe('audiobook')
+    // The subtitle file now precedes the audiobook, and it can run without a source video.
+    expect(opens('video', false, noVideo)).toBe('subtitles')
     expect(opens('video', false, { ...noVideo, hasNarration: false })).toBe('subtitles')
   })
 
