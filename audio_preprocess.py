@@ -19,6 +19,7 @@ Clean dialogue-only audio gets no benefit from it.
 Requires `pip install audio-separator` (MIT,
 https://github.com/nomadkaraoke/python-audio-separator).
 """
+import hashlib
 import os
 import shutil
 import json
@@ -38,6 +39,9 @@ from lib.pid import pid_alive
 # the default; the original stays selectable and is what a PC that only has it keeps using.
 MEL_ROFORMER_VOCAL_MODEL = "vocals_mel_band_roformer.ckpt"
 MEL_ROFORMER_FV4_MODEL = "mel_band_roformer_vocals_fv4_gabox.ckpt"
+# A checkpoint is a pickle: loading a swapped file runs its code. The overnight download
+# fetches FV4 unattended, so its bytes are pinned here rather than trusted to the host.
+PINNED_SHA256 = {MEL_ROFORMER_FV4_MODEL: "1a9657de5fd3ed87ad4fd1a9d2069743ecb33424836973ad0f3288e2a64e90bc"}
 SEPARATION_MODELS = {"mel_roformer_fv4": MEL_ROFORMER_FV4_MODEL,
                      "mel_roformer_original": MEL_ROFORMER_VOCAL_MODEL}
 # Names that mean "the default model": "auto", plus what older titles, series defaults and
@@ -162,6 +166,17 @@ def _remove(path: str) -> None:
         os.remove(path)
     except OSError:
         pass
+
+
+def _file_sha256(path: str) -> str | None:
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
 
 
 def _checkpoint_ok(path: str) -> bool:
@@ -455,6 +470,12 @@ def download_separation_model(model: str, cancel_check_cb=None) -> None:
     separator = Separator(model_file_dir=MODEL_DIR)
     _load_with_download_guard(model, lambda: separator.download_model_and_data(model),
                               cancel_check_cb=cancel_check_cb)
+    pinned = PINNED_SHA256.get(model)
+    final = os.path.join(MODEL_DIR, model)
+    if pinned and _file_sha256(final) != pinned:
+        _remove(final)
+        raise VocalSeparationError(
+            f"audio-separator model '{model}' did not match its expected checksum and was removed.")
 
 
 # Set only inside a warm transcription worker (jobs/warm_worker.py): the
