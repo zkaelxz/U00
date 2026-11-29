@@ -149,8 +149,7 @@ def _in_rooms(regions: list, rooms: list) -> list:
 def process_page(image_path: str, bubbles: list, out_path: str, font_path: str | None = None,
                   custom_fonts: dict | None = None, notes: list | None = None,
                   match_color: bool = False, rect_layout: bool = False,
-                  look: TypesetStyle = _PLAIN, png_compress_level: int = 6,
-                  gloss_art: bool = True):
+                  look: TypesetStyle = _PLAIN, png_compress_level: int = 6, gloss_art: bool = True):
     """
     Full render pass: inpaint every bubble that has real translated text,
     then draw that text into the cleaned box. `bubbles` is a list of dicts
@@ -185,9 +184,8 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
     `rect_layout` sets balloon text in the largest rectangle inside the balloon (see
     _roomiest_rectangle) instead of following its outline. `match_color` letters a balloon in the colour of its original lettering when that was
     a real colour (see sampled_ink_color); black and white lettering stays automatic.
-    `look` (TypesetStyle) sets the lettering's alignment, minimum size and outline.
-    `gloss_art=False` leaves art the detector took for a sign exactly as drawn, with no small
-    English beside it.
+    `look` (TypesetStyle) sets the lettering's alignment, minimum size and outline. `gloss_art=False`
+    leaves art taken for a sign as drawn.
     """
     import tempfile
 
