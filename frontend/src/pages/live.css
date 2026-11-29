@@ -1,7 +1,6 @@
 /* Live page (#/live) */
 .live-form { display: grid; gap: var(--space-3); }
 .live-form .field-row { margin-bottom: 0; }
-.live-check { display: inline-flex; align-items: center; gap: var(--space-2); }
 .live-error { margin: var(--space-3) 0 0; }
 /* While a session runs the form is not needed; LiveWatch has Stop. */
 .live-form.watching { display: none; }
