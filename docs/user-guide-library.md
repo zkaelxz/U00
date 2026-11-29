@@ -423,7 +423,7 @@ Raw and translated text side by side, for proofing and language learning.
   speaker matches it, and, at the PC, **Retrain** (rebuild the print from the speakers linked to that person),
   **Clear print** (forget the print, keep the person) and **Remove** on a speaker (unlink it and rebuild
   without it); each asks for a second press. Individual samples are not stored, so a retrain rebuilds from the
-  speakers still linked and says how many older samples can't be rebuilt), Activity, Backup (Back up with the
+  speakers still linked and says how many older samples can't be rebuilt), Costs and reading, Backup (Back up with the
   library, database only and just your stuff, then Restore, then the automatic backups (schedule) and their
   copies), Storage (how much space is used and free on the drive, the cleanup scan with quality presets
   (Archival, Balanced, Minimal; only regenerable files are removed. Balanced and Minimal also remove the

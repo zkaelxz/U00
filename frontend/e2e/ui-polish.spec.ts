@@ -96,7 +96,7 @@ for (const width of WIDTHS) {
       const asRow = !listed && await tabs.isVisible()
       if (listed || asRow) await expectNoClippedLabels(tabs)
       else await expectInside(picker, page.locator('body'))
-      for (const name of ['Organize', 'Storage', 'Activity']) {
+      for (const name of ['Organize', 'Storage', 'Costs and reading']) {
         await pickTab(page, name)
         if (asRow) {
           await expectInside(page.getByRole('tab', { name }), tabs)

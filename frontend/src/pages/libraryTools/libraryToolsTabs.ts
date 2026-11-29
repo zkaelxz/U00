@@ -5,7 +5,7 @@ export type LibraryToolsTab = 'organize' | 'voices' | 'activity' | 'backup' | 's
 export const LIBRARY_TOOLS_TABS: { id: LibraryToolsTab; label: string }[] = [
   { id: 'organize', label: 'Organize' },
   { id: 'voices', label: 'Voices' },
-  { id: 'activity', label: 'Activity' },
+  { id: 'activity', label: 'Costs and reading' },
   { id: 'backup', label: 'Backup' },
   { id: 'storage', label: 'Storage' },
   { id: 'data', label: 'Data folder' },
