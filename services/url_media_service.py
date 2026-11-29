@@ -188,8 +188,8 @@ def yt_dlp_installed() -> bool:
 
 
 class _SpaceWatch:
-    """Free-disk-space floor for one download, polled from the child's
-    a timer. A long video is allowed, but never to the point of
+    """Free-disk-space floor for one download, polled on a
+    timer. A long video is allowed, but never to the point of
     filling the drive. `floor` is how much must stay free: the other running
     downloads are still writing to the same drive. `cap` (a member's own
     upload limit times FOLDER_ALLOWANCE; None for the PC owner and admins) also
@@ -834,7 +834,8 @@ def _starter_limits(starter_id) -> tuple:
     allowance. Admins, the PC owner and other features' downloads: the PC's limit
     and no folder cap."""
     row = db.auth_get_user(starter_id) if starter_id is not None else None
-    member = row is not None and not row["is_admin"]
+    # A starter whose row is gone is held as a member, not let through as the PC.
+    member = starter_id is not None and not (row is not None and row["is_admin"])
     limit = media_upload_service.upload_limit_bytes({"user_id": starter_id, "is_admin": False} if member else None)
     return limit, limit * FOLDER_ALLOWANCE if member else None
 
@@ -912,7 +913,6 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
             _extract_audio(job_id, path, audio, tmp)
             new_files = {"source_video_filename": (path, "source", ext),
                          "audio_filename": (audio, "audio", ".flac")}
-        options = options or {}
         captions_file = None if direct_ext else site_captions_service.pick(tmp, options.get("captions") or ())
         if options.get("keep_lines"):
             background_jobs.update_progress(job_id, 0.9, "Checking it is the same video...")
@@ -997,7 +997,8 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     video-site download of a whole video and are kept as hints for recognition and
     translation; use_site_captions also makes them the lines of a title that has none,
     which skips recognition. principal is the request's: a member's own upload size limit
-    holds for a direct file link, and their rights are checked again when a queued
+    holds for a direct file link (three times it for a video-site download's folder),
+    read when the download runs, and their rights are checked again when a queued
     download starts."""
     flags = (audio_only, confirm_replace_audio, allow_long, exact_cuts, keep_lines, use_site_captions)
     if not all(isinstance(f, bool) for f in flags):

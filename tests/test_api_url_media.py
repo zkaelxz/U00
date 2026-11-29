@@ -1544,6 +1544,7 @@ def test_the_limits_follow_the_starters_role_when_the_download_runs(env, monkeyp
     u, _ = _away("role@example.com")
     assert svc._starter_limits(u["id"]) == (100, 100 * svc.FOLDER_ALLOWANCE)
     assert svc._starter_limits(None) == (10_000, None)
+    assert svc._starter_limits(10**6) == (100, 100 * svc.FOLDER_ALLOWANCE)   # a deleted starter is a member
     auth_service.grant_admin_local("role@example.com")
     assert svc._starter_limits(u["id"]) == (10_000, None)
 
