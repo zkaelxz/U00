@@ -93,7 +93,7 @@ def test_an_android_change_builds_the_apk_on_its_pr():
     assert "if" not in wf["jobs"]["apk"]
 
 
-def test_only_a_manual_run_of_the_base_branch_reads_the_signing_key_or_publishes():
+def test_only_a_manual_run_or_a_push_of_the_base_branch_reads_the_signing_key_or_publishes():
     wf = _load("android-apk.yml")
     jobs = wf["jobs"]
     assert "ANDROID_DEBUG_KEYSTORE_BASE64" not in str({k: v for k, v in wf.items() if k != "jobs"})
@@ -221,8 +221,8 @@ def test_promote_accepts_the_tags_own_phone_run_but_only_for_the_tags_commit():
     (step,) = _load("promote-release.yml")["jobs"]["phone-check"]["steps"]
     run = step["run"]
     assert "head_sha=$commit" in run
-    tag_branch = '.head_branch == "' + "'" + '"$TAG"' + "'" + '"'
-    assert '.event == "push"' in run and tag_branch in run
+    # The tag goes to jq as data (env.TAG), never spliced into the filter text.
+    assert '.event == "push"' in run and ".head_branch == env.TAG" in run
     # A manual run still has to be of the base branch; the tag name is checked against the strict version pattern first.
     assert '.event == "workflow_dispatch" and .head_branch == "baihe-subtitler"' in run
     assert run.index("is not a release tag") < run.index("android-apk.yml/runs")
