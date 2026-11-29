@@ -591,6 +591,18 @@ public class QuickReadActivity extends Activity {
         for (File f : old) f.delete();
     }
 
+    /** Drops the redrawn pages of the chapter kept on this phone and, when asked, its originals too; how many files went. */
+    static int clearKept(android.content.Context context, boolean withOriginals) {
+        File[] old = quickReadDir(context).listFiles();
+        int removed = 0;
+        if (old == null) return 0;
+        for (File f : old) {
+            if (!withOriginals && f.getName().endsWith(".orig.jpg")) continue;
+            if (f.delete()) removed++;
+        }
+        return removed;
+    }
+
     private File fileFor(int position) {
         File page = files.get(position);
         if (!showingOriginal.contains(position)) return page;

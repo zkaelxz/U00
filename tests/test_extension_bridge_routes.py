@@ -911,6 +911,42 @@ class TestQuickReadRunRoutes:
         assert not extension_bridge_service._run_cancelled("run-bbbbbbbb")
 
 
+class TestClearQuickReadCache:
+    CHAPTER = "https://site.example/manga/some-title/chapter-1"
+
+    def _remember(self, key):
+        extension_bridge_service._remember_quick_read(key, {"pages": 1})
+        extension_bridge_service._remember_on_disk(key, key + "-url", {"pages": 1}, self.CHAPTER)
+
+    def test_a_cleared_chapter_is_read_again_from_memory_and_disk(self, isolated_db):
+        from services import quick_read_cache
+        _, token = _member("me@example.com")
+        self._remember("page-a")
+        assert extension_bridge_service._cached_quick_read("page-a") and quick_read_cache.get("page-a")
+        done = _client().post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token),
+                              json={"chapters": [self.CHAPTER + "/"]})
+        assert done.status_code == 200 and done.json() == {"cleared_pages": 2}
+        assert extension_bridge_service._cached_quick_read("page-a") is None
+        assert quick_read_cache.get("page-a") is None and quick_read_cache.get("page-a-url") is None
+
+    def test_a_series_clear_covers_its_other_chapters_and_leaves_other_titles(self, isolated_db):
+        from services import quick_read_cache
+        _, token = _member("me@example.com")
+        self._remember("page-a")
+        extension_bridge_service._remember_on_disk("page-b", None, {"pages": 1}, "https://site.example/manga/other-title/chapter-1")
+        done = _client().post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token),
+                              json={"series": ["https://site.example/manga/some-title/chapter-9"]})
+        assert done.json() == {"cleared_pages": 2}
+        assert quick_read_cache.get("page-b") == {"pages": 1}
+
+    def test_it_needs_a_device_token_and_refuses_odd_lists(self, isolated_db):
+        _, token = _member("me@example.com")
+        assert _client().post(f"{BASE}/quick-reads/clear-cache", json={}).status_code in (401, 403)
+        for body in ({"chapters": "x"}, {"series": [1]}, {"chapters": ["https://a.example/" + "x" * 3000]},
+                     {"chapters": ["https://a.example/c"] * 101}):
+            assert _client().post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token), json=body).status_code == 400
+
+
 class TestPageWithoutRedrawKeepsItsPicture:
     def _png_bytes(self):
         import io

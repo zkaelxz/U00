@@ -61,6 +61,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     // This grab is a Quick read: the pages come back typeset and nothing is saved.
     private volatile boolean quickRead;
     private volatile boolean grabbing;
+    // Read by the settings screen: clearing the kept pages while a grab writes them would delete them mid-grab.
+    static volatile boolean running;
     // Chapters still to follow after the current one; 0 when not following.
     private volatile int chaptersLeft;
     private volatile boolean loadingNext;
@@ -515,6 +517,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void sendShared(List<Uri> uris, String title, boolean cut, String server, String token, boolean read) {
         grabbing = true;
+        running = true;
         uploading = true;
         quickRead = read;
         if (read) {
@@ -1088,6 +1091,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     @Override
     protected void onDestroy() {
         QuickReadSession.onDetach(null);
+        running = false;
         GrabKeepAlive.stop(getApplicationContext());
         bridge.cancel();
         sender.shutdownNow();
@@ -1193,6 +1197,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             return;
         }
         grabbing = true;
+        running = true;
         holdZoom(true);
         GrabKeepAlive.start(getApplicationContext());
         if (!loadingNext && !queueRunning) {
@@ -1336,6 +1341,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void finishGrab(String message, boolean sent) {
         grabbing = false;
+        running = false;
         // A later Cancel must not cut the request of a grab that has already ended.
         activeClient = null;
         holdZoom(false);
