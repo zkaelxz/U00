@@ -550,6 +550,13 @@ def sent(monkeypatch):
     ns.reset_for_tests()
 
 
+def _back_up(now=None):
+    from services import notification_service as ns
+    sent_now = svc.announce_back_up(now=now)
+    ns.flush()
+    return sent_now
+
+
 def _bell():
     from services import notification_service as ns
     return [e["text"] for e in ns.list_recent()]
@@ -574,9 +581,9 @@ def test_back_up_reports_success_once_and_remembers_the_downtime(env, sent):
     svc.announce_going_down(["librosa"], now=1000.0)
     pending_install._write_json("result", {"status": "ok", "packages": ["librosa"],
                                            "finished": 1100, "message": "Installed librosa"})
-    assert svc.announce_back_up(now=1150.0) is True
+    assert _back_up(now=1150.0) is True
     assert sent[-1] == "Baihe is back up. Installed librosa."
-    assert svc.announce_back_up(now=1160.0) is False and len(sent) == 2
+    assert _back_up(now=1160.0) is False and len(sent) == 2
     assert svc.estimate_seconds(1) == 150
 
 
@@ -585,7 +592,7 @@ def test_back_up_names_the_failure_and_what_was_put_back(env, sent):
     pending_install._write_json("result", {"status": "failed", "packages": ["librosa"],
                                            "finished": 1100, "restored": ["numpy"],
                                            "message": "The install did not work. numpy was put back."})
-    svc.announce_back_up(now=1150.0)
+    _back_up(now=1150.0)
     assert "did not work" in sent[-1] and "numpy was put back" in sent[-1]
     assert svc.estimate_seconds(1) == 180      # a failed run does not teach the estimate
 
@@ -593,22 +600,22 @@ def test_back_up_names_the_failure_and_what_was_put_back(env, sent):
 def test_back_up_waits_while_the_install_still_runs_or_is_still_queued(env, monkeypatch, sent):
     svc.announce_going_down(["librosa"], now=1000.0)
     pending_install.write_pending(["librosa"], {})
-    assert svc.announce_back_up(now=1100.0) is False
+    assert _back_up(now=1100.0) is False
     pending_install.cancel()
     monkeypatch.setattr(svc.pending_install, "apply_running", lambda: True)
-    assert svc.announce_back_up(now=1100.0) is False and len(sent) == 1
+    assert _back_up(now=1100.0) is False and len(sent) == 1
 
 
 def test_no_back_up_notice_when_nothing_was_announced_or_it_is_stale(env, sent):
-    assert svc.announce_back_up(now=5000.0) is False
+    assert _back_up(now=5000.0) is False
     svc.announce_going_down(["librosa"], now=1000.0)
-    assert svc.announce_back_up(now=1000.0 + 90000) is False and len(sent) == 1
+    assert _back_up(now=1000.0 + 90000) is False and len(sent) == 1
 
 
 def test_a_stale_result_is_not_reported_as_this_install(env, sent):
     pending_install._write_json("result", {"status": "ok", "packages": ["old"], "finished": 500})
     svc.announce_going_down(["librosa"], now=1000.0)
-    svc.announce_back_up(now=1100.0)
+    _back_up(now=1100.0)
     assert sent[-1] == "Baihe is back up. The install of librosa did not run."
 
 
@@ -621,14 +628,14 @@ def test_a_restart_that_could_not_start_withdraws_the_back_up_notice(client, env
     queue(client, accept_risk=True)
     client.post(f"{BASE}/restart", json={"confirm": True})
     pending_install.cancel()
-    assert svc.announce_back_up(now=time.time()) is False
+    assert _back_up(now=time.time()) is False
 
 
 def test_cancelling_withdraws_the_back_up_notice(client, env, sent):
     queue(client, accept_risk=True)
     svc.announce_going_down(["paddleocr"])
     client.post(f"{BASE}/cancel")
-    assert svc.announce_back_up() is False and len(sent) == 1
+    assert _back_up() is False and len(sent) == 1
 
 
 def test_installs_notices_follow_their_own_switch(env, sent):
@@ -653,7 +660,7 @@ def test_back_up_after_a_helper_run_reports_every_outcome(env, monkeypatch, sent
     record = {"at": 1100, "queued_created": created, "downtime_seconds": 100, **last}
     monkeypatch.setattr(svc.app_update_service, "read_package_restart_result", lambda: record)
     # The helper leaves the queue file in place until the app settles it.
-    assert svc.announce_back_up(now=1200.0) is True
+    assert _back_up(now=1200.0) is True
     assert expect in sent[-1]
 
 
@@ -662,4 +669,4 @@ def test_a_helper_record_of_another_install_is_not_reported(env, monkeypatch, se
     svc.announce_going_down(["librosa"], now=1000.0)
     monkeypatch.setattr(svc.app_update_service, "read_package_restart_result",
                         lambda: {"at": 1100, "queued_created": 1, "outcome": "ok"})
-    assert svc.announce_back_up(now=1200.0) is False
+    assert _back_up(now=1200.0) is False

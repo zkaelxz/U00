@@ -1048,13 +1048,13 @@ def test_chapter_check_pushes_only_when_it_finds_new_chapters(env, no_timer):
 
 def test_categories_switch_external_pushes_but_not_the_in_app_list(env, no_timer):
     _write(env, discord=DISCORD)
-    assert ns.get_categories() == {"jobs": True, "chapters": True, "remote": True}
+    assert ns.get_categories() == {"jobs": True, "chapters": True, "remote": True, "installs": True}
     ns.set_categories(jobs=False)
     ns.notify_job_finished("Translation", "done", job_id="translate_1")
     _chapter_check({"new": 2})
     assert [c for _s, _m, c, *_ in ns._pending] == ["chapters"]
     ns.set_categories(jobs=True, chapters=False)
-    assert ns.get_categories() == {"jobs": True, "chapters": False, "remote": True}
+    assert ns.get_categories() == {"jobs": True, "chapters": False, "remote": True, "installs": True}
     _chapter_check({"new": 3})
     ns.notify_job_finished("Dub generation", "error", job_id="dub_1")
     assert [c for _s, _m, c, *_ in ns._pending] == ["chapters", "jobs"]
@@ -1103,7 +1103,7 @@ def test_categories_route_is_pc_only(env):
     admin = _session(True)
     assert remote.post("/api/settings/notifications/categories", json={"jobs": False},
                        headers=session_headers(admin)).status_code == 403
-    assert ns.get_categories() == {"jobs": True, "chapters": False, "remote": True}
+    assert ns.get_categories() == {"jobs": True, "chapters": False, "remote": True, "installs": True}
 
 
 def test_recent_route_lists_events_without_job_ids(env, no_timer):
