@@ -1505,6 +1505,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     @Override
     public void onStitch(String id, String key) {
         final String run = runningGrab;
+        final String title = runName;
         List<Bitmap> taken = strips.take(key);
         sender.execute(() -> {
             boolean ok = false;
@@ -1533,9 +1534,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 bridge.pageRows(key, rows);
                 page.compress(Bitmap.CompressFormat.JPEG, 90, out);
                 page.recycle();
-                saveOriginal(run, key, out.toByteArray());
-                bridge.image(run, key, "", "image/jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+                byte[] jpeg = out.toByteArray();
+                bridge.image(run, key, "", "image/jpeg", Base64.encodeToString(jpeg, Base64.NO_WRAP));
                 ok = true;
+                // After the page is on its way, and only for a grab still running: a slow gallery write must not hold
+                // the page back, and a cancelled grab leaves nothing behind.
+                if (grabbing && run.equals(runningGrab)) saveOriginal(run, title, key, jpeg);
             }
             for (Bitmap strip : taken) strip.recycle();
             final boolean filed = ok;
@@ -1545,16 +1549,26 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private String originalsRun = "";
     private String originalsFolder = "";
+    private final java.util.Map<String, android.net.Uri> originalsSaved = new java.util.HashMap<>();
 
     /** Keeps the photo of a page in the gallery, in page order, so what the phone captured can be looked at. */
-    private void saveOriginal(String run, String key, byte[] jpeg) {
-        if (!prefs().getBoolean(KEY_SAVE_ORIGINALS, DEFAULT_SAVE_ORIGINALS) || !key.matches("p[0-9]{1,5}")) return;
-        if (!run.equals(originalsRun)) {
-            originalsRun = run;
-            originalsFolder = GallerySave.folderName(runName,
-                    new java.text.SimpleDateFormat("MM-dd HH.mm", java.util.Locale.ROOT).format(new java.util.Date()));
+    private void saveOriginal(String run, String title, String key, byte[] jpeg) {
+        try {
+            if (!prefs().getBoolean(KEY_SAVE_ORIGINALS, DEFAULT_SAVE_ORIGINALS) || !key.matches("p[0-9]{1,5}")) return;
+            if (!run.equals(originalsRun)) {
+                originalsRun = run;
+                originalsSaved.clear();
+                originalsFolder = GallerySave.folderName(title,
+                        new java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.ROOT).format(new java.util.Date()));
+            }
+            android.net.Uri saved = GallerySave.save(getApplicationContext(), originalsFolder,
+                    GallerySave.fileName(Integer.parseInt(key.substring(1)) + 1), jpeg);
+            // A page taken again replaces its earlier photo, which would otherwise be renamed beside it.
+            android.net.Uri earlier = saved == null ? null : originalsSaved.put(key, saved);
+            if (earlier != null) GallerySave.remove(getApplicationContext(), earlier);
+        } catch (RuntimeException ignored) {
+            // The gallery copy is only for checking; the grab goes on without it.
         }
-        GallerySave.save(getApplicationContext(), originalsFolder, GallerySave.fileName(Integer.parseInt(key.substring(1)) + 1), jpeg);
     }
 
     /** 0 failed, 1 kept, 2 looked undrawn and was not kept. */

@@ -15,7 +15,8 @@ final class GallerySave {
 
     /** A folder name the media store accepts: the grab's name and start time, with anything odd replaced. */
     static String folderName(String runName, String stamp) {
-        String name = runName == null ? "" : runName.replaceAll("[^A-Za-z0-9 ._-]", "_").trim();
+        // No leading dot: a folder starting with one is hidden from the gallery.
+        String name = runName == null ? "" : runName.replaceAll("[^A-Za-z0-9 ._-]", "_").replaceAll("^[ .]+", "").trim();
         if (name.length() > 40) name = name.substring(0, 40).trim();
         if (name.isEmpty()) name = "grab";
         return name + " " + stamp.replaceAll("[^0-9. -]", "_");
@@ -28,28 +29,45 @@ final class GallerySave {
 
     /**
      * Writes {@code jpeg} to Pictures/Baihe/{@code folder}. Needs no permission from Android 10 on;
-     * older phones would need storage access, so nothing is saved there. False when it could not be saved.
+     * older phones would need storage access, so nothing is saved there. The entry's address, or null
+     * when it could not be saved: a failure here must never stop the page being sent.
      */
-    static boolean save(Context context, String folder, String name, byte[] jpeg) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
-        ContentResolver resolver = context.getContentResolver();
+    static Uri save(Context context, String folder, String name, byte[] jpeg) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null;
+        try {
+            return write(context.getContentResolver(), folder, name, jpeg);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Removes an entry saved earlier, so a page taken again replaces its photo instead of sitting beside it. */
+    static void remove(Context context, Uri uri) {
+        try {
+            context.getContentResolver().delete(uri, null, null);
+        } catch (RuntimeException ignored) {
+            // The old photo stays beside the new one; nothing more can be done.
+        }
+    }
+
+    private static Uri write(ContentResolver resolver, String folder, String name, byte[] jpeg) {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
         values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Baihe/" + folder);
         Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-        if (uri == null) return false;
+        if (uri == null) return null;
         try (OutputStream out = resolver.openOutputStream(uri)) {
-            if (out == null) return false;
+            if (out == null) return null;
             out.write(jpeg);
-            return true;
+            return uri;
         } catch (IOException | RuntimeException e) {
             try {
                 resolver.delete(uri, null, null);
             } catch (RuntimeException ignored) {
                 // The half-written entry stays; nothing more can be done about it.
             }
-            return false;
+            return null;
         }
     }
 }

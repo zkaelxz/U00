@@ -798,6 +798,8 @@ public class GrabLogicTest {
         assertEquals("Night Owl 11-29 16.30", GallerySave.folderName("Night Owl", "11-29 16.30"));
         assertEquals("a_b_c 11-29 16.30", GallerySave.folderName("a/b:c", "11-29 16.30"));
         assertEquals("grab 11-29 16.30", GallerySave.folderName("", "11-29 16.30"));
+        assertEquals("grab 11-29 16.30", GallerySave.folderName("..", "11-29 16.30"));
+        assertEquals("hidden 11-29 16.30", GallerySave.folderName(".hidden", "11-29 16.30"));
         assertEquals(40 + " 11-29 16.30".length(), GallerySave.folderName("x".repeat(80), "11-29 16.30").length());
         assertEquals("page-007.jpg", GallerySave.fileName(7));
         assertEquals("page-123.jpg", GallerySave.fileName(123));
