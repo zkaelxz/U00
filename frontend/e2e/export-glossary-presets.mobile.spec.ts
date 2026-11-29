@@ -4,6 +4,7 @@ import { shot } from './shots'
 import { hitHeight, installHitArea } from './hitArea'
 import { exportBlock, mockExportReady, openExportBlock } from './exportBlocks'
 import { openFold } from './foldHelpers'
+import { openSection } from './tabPicker'
 import { translateTab } from './translateTabs'
 import { pickTab } from './tabPicker'
 import { expectNoSidewaysScroll } from './mockHelpers'
@@ -93,6 +94,7 @@ test('glossary import and preset picker on a phone', async ({ page }) => {
 test('library rename form on a phone', async ({ page }) => {
   await page.route('**/api/library/presets', (r) => r.fulfill({ json: PRESETS }))
   await page.goto('/#/library-tools')
+  await openSection(page, 'Organize')
   await openFold(page, 'Profiles')
   await expectTall(page.getByRole('button', { name: /^Rename / }))
   await page.getByRole('button', { name: /^Rename / }).click()

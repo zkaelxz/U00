@@ -36,21 +36,30 @@ test('settings switches have 44px touch targets on a phone', async ({ page }) =>
 })
 
 for (const width of [360, 390]) {
-  test(`phone ${width}: the seven sections are one swipeable row of 44px tabs, one tap each`, async ({ page }) => {
+  test(`phone ${width}: the seven sections are a list of 44px rows; one opens on its own page with a Back row`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await page.goto('/#/settings')
-    const row = page.getByRole('tablist', { name: 'Settings' })
-    await expect(row).toBeVisible()
+    const list = page.getByRole('tablist', { name: 'Settings' })
+    await expect(list).toBeVisible()
     await expect(page.locator('.ui-tab-picker-btn')).toHaveCount(0)
-    const tabs = row.getByRole('tab')
-    await expect(tabs).toHaveCount(7)
-    for (const tab of await tabs.all()) expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    // The row scrolls inside itself; the page never scrolls sideways.
-    expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-    await row.getByRole('tab', { name: 'Advanced', exact: true }).click()
-    await expect(row.getByRole('tab', { name: 'Advanced', exact: true })).toHaveAttribute('aria-selected', 'true')
+    const rows = list.getByRole('tab')
+    await expect(rows).toHaveCount(7)
+    for (const row of await rows.all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    // The list is the whole page: no section is on screen until one is chosen.
+    await expect(page.locator('.settings-panel:not([hidden])')).toBeHidden()
+    await rows.filter({ hasText: 'Advanced' }).click()
+    await expect(page.locator('.ui-phone-back-current')).toHaveText('Advanced')
     await expect(page.locator('.settings-panel:not([hidden])')).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await page.locator('.ui-phone-back-btn').click()
+    await expect(list).toBeVisible()
+    await expect(rows.filter({ hasText: 'Advanced' })).toBeFocused()
+    // The phone's own Back returns to the list rather than leaving Settings.
+    await rows.filter({ hasText: 'Advanced' }).click()
+    await expect(page.locator('.ui-phone-back-current')).toHaveText('Advanced')
+    await page.goBack()
+    await expect(list).toBeVisible()
+    await expect(page).toHaveURL(/#\/settings/)
   })
 }
 
