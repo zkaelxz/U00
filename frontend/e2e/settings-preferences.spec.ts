@@ -268,3 +268,16 @@ test('away from the PC the PC-only preference blocks and their tabs are left out
   }
   expect(unmocked).toEqual([])
 })
+
+test('a switch saves even while another field in the card holds a value that is not valid yet', async ({ page }) => {
+  const { posts, unmocked } = await mockSettings(page)
+  await page.goto('/#/settings')
+  await openSettingsGroups(page, 'Transcription and jobs')
+  const keepFree = await open(page, 'Keep free memory')
+  await keepFree.getByLabel('Keep free graphics memory', { exact: true }).fill('lots')
+  const guard = keepFree.getByRole('switch', { name: 'Pause GPU jobs when the GPU is short of memory or hot' })
+  await guard.click()
+  await expect(keepFree.getByRole('status')).toHaveText('✓ Saved')
+  expect(posts.map((p) => p.body)).toEqual([{ gpu_guard: false }])
+  expect(unmocked).toEqual([])
+})

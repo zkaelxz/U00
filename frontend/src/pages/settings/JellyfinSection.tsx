@@ -5,7 +5,7 @@
  * and, like engine keys, needs key writes turned on at the PC.
  * "Scan library" is a read-only report: nothing changes on the server.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   clearJellyfinKey, getJellyfinConfig, saveJellyfinConfig, scanJellyfin, setJellyfinKey, testJellyfin,
@@ -84,18 +84,21 @@ function JellyfinControls() {
 
   // Saves when Enter is pressed or focus leaves a field; nothing is sent while nothing changed.
   const dirty = !!cfg && (url.trim() !== (cfg.server_url ?? '') || folder.trim() !== (cfg.library_dir ?? ''))
+  // The address last sent: a second field left while that save is in flight must not send (and confirm) it again.
+  const lastSentUrl = useRef<string | null>(null)
   const save = () => {
     if (!dirty) return
-    const sentUrl = url
+    const typedUrl = url
     const sentFolder = folder
-    const urlChanged = url.trim() !== (cfg?.server_url ?? '')
+    const urlChanged = url.trim() !== (lastSentUrl.current ?? cfg?.server_url ?? '')
+    if (urlChanged) lastSentUrl.current = url.trim()
     const body = urlChanged
       ? { server_url: url.trim(), library_dir: folder.trim(), confirm: true }
       : { library_dir: folder.trim() }
-    call(saveJellyfinConfig(body), (c) => {
+    call(saveJellyfinConfig(body).finally(() => { lastSentUrl.current = null }), (c) => {
       // A field edited while this save was in flight keeps what was typed.
       setCfg(c)
-      setUrl((cur) => (cur === sentUrl ? (c.server_url ?? '') : cur))
+      setUrl((cur) => (cur === typedUrl ? (c.server_url ?? '') : cur))
       setFolder((cur) => (cur === sentFolder ? (c.library_dir ?? '') : cur))
       setNote('✓ Saved')
     }, urlChanged)
@@ -145,7 +148,7 @@ function JellyfinControls() {
               </Field>
               <div className="settings-actions">
                 <button type="button" className={buttonClass('secondary', 'sm')}
-                  disabled={busy || !cfg.server_url || !cfg.key_configured} onClick={test}>
+                  disabled={!cfg.server_url || !cfg.key_configured} onClick={test}>
                   Test connection
                 </button>
               </div>

@@ -69,7 +69,7 @@ function WebSearchControls() {
   // Saves when Enter is pressed or focus leaves the field.
   const dirty = !!cfg && url.trim() !== (cfg.base_url ?? '')
   const save = () =>
-    !busy && dirty && call('save', saveWebSearchConfig({ base_url: url.trim(), confirm: true }), (c) => {
+    dirty && busy !== 'save' && call('save', saveWebSearchConfig({ base_url: url.trim(), confirm: true }), (c) => {
       load(c)
       setNote('✓ Saved')
     })

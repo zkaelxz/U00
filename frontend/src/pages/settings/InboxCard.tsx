@@ -19,17 +19,22 @@ export function Form({ state, series, onSaved }: { state: InboxState; series: Se
   const [language, setLanguage] = useState<InboxState['source_language']>(state.source_language)
   const [seriesId, setSeriesId] = useState(state.series_id == null ? '' : String(state.series_id))
   const [move, setMove] = useState(state.move)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
   // Every control saves by itself: a switch or choice as it changes, the folder on Enter or when focus leaves it.
   const save = (over: Partial<{ on: boolean; language: InboxState['source_language']; seriesId: string; move: boolean }> = {}) => {
     const next = { on, language, seriesId, move, ...over }
-    setBusy(true)
-    setError(null)
+        setError(null)
     setInbox({ on: next.on, path, source_language: next.language, series_id: next.seriesId ? Number(next.seriesId) : null, move: next.move }).then(
-      (s) => { setBusy(false); setPath(''); onSaved(s) },
-      (e: unknown) => { setBusy(false); setError(e) },
+      (s) => { setPath(''); onSaved(s) },
+      (e: unknown) => {
+        // A switch or choice springs back to what the PC still has.
+        setError(e)
+        setOn(state.on)
+        setLanguage(state.source_language)
+        setSeriesId(state.series_id == null ? '' : String(state.series_id))
+        setMove(state.move)
+      },
     )
   }
 
@@ -42,28 +47,28 @@ export function Form({ state, series, onSaved }: { state: InboxState; series: Se
         progress is left alone. Your originals are never deleted.
       </p>
       <Field label="Watch the folder">
-        <Toggle checked={on} disabled={busy} onChange={(v) => { setOn(v); save({ on: v }) }} />
+        <Toggle checked={on} onChange={(v) => { setOn(v); save({ on: v }) }} />
       </Field>
       <Field label="Folder on the Baihe PC"
         help={state.folder_set ? `Saved folder: ${state.folder_name}. Leave blank to keep it.` : 'Full path, for example D:\\Inbox.'}>
-        <input type="text" value={path} disabled={busy} onChange={(e) => setPath(e.target.value)}
+        <input type="text" value={path} onChange={(e) => setPath(e.target.value)}
           onBlur={() => { if (path.trim()) save() }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
       </Field>
       <Field label="Language of the audio">
-        <select value={language} disabled={busy} onChange={(e) => { const v = e.target.value as InboxState['source_language']; setLanguage(v); save({ language: v }) }}>
+        <select value={language} onChange={(e) => { const v = e.target.value as InboxState['source_language']; setLanguage(v); save({ language: v }) }}>
           <option value="ja">Japanese</option>
           <option value="zh">Chinese</option>
           <option value="ko">Korean</option>
         </select>
       </Field>
       <Field label="Add to series">
-        <select value={seriesId} disabled={busy} onChange={(e) => { setSeriesId(e.target.value); save({ seriesId: e.target.value }) }}>
+        <select value={seriesId} onChange={(e) => { setSeriesId(e.target.value); save({ seriesId: e.target.value }) }}>
           <option value="">None</option>
           {series.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </Field>
       <Field label="Move each file into a Done folder after it is added">
-        <Toggle checked={move} disabled={busy} onChange={(v) => { setMove(v); save({ move: v }) }} />
+        <Toggle checked={move} onChange={(v) => { setMove(v); save({ move: v }) }} />
       </Field>
       {state.message && <p role="status" data-testid="inbox-message">{state.message}</p>}
       {state.imported > 0 && <p className="muted">{state.imported} added since the app started.</p>}

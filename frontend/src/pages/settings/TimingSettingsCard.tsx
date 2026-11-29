@@ -72,7 +72,7 @@ export function TimingSettingsView(p: TimingViewProps) {
                       type="button"
                       className={buttonClass('ghost')}
                       aria-label={`Reset ${row.label} to default`}
-                      disabled={p.busy || (isDefault(row, saved) && text === draftText(saved))}
+                      disabled={(isDefault(row, saved) && text === draftText(saved))}
                       onClick={() => p.onReset(row)}
                     >
                       Reset
@@ -128,7 +128,6 @@ export function TimingSettingsCard({ schema, settings, onSettings }: {
   const save = () => {
     const patch: Record<string, unknown> = {}
     const found: Record<string, string> = {}
-    if (busy) return
     for (const g of groups) {
       for (const row of g.rows) {
         const text = draft[row.key]
@@ -144,7 +143,9 @@ export function TimingSettingsCard({ schema, settings, onSettings }: {
       setDraft({})
       return
     }
-    send(patch as Partial<SettingsPreferences>, () => setDraft({}))
+    // Only the fields that were sent are cleared; text typed meanwhile stays.
+    send(patch as Partial<SettingsPreferences>, () =>
+      setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !(k in patch)))))
   }
 
   const reset = (row: SettingsSchemaRow) =>

@@ -90,6 +90,8 @@ export function SchemaCard(props: SchemaCardProps) {
     const patch: Record<string, unknown> = {}
     for (const r of rows) {
       if (props.locked && r.key in props.locked) continue
+      // A switch flipped while another field holds a bad value must not be blocked by that value.
+      if (next[r.key] === base[r.key] || (immediate && r.key !== immediate)) continue
       const parsed = toSavedValue(r, next[r.key])
       if (!parsed.ok) {
         setProblem(parsed.error)
@@ -131,8 +133,9 @@ export function SchemaCard(props: SchemaCardProps) {
     setProblem(null)
     if (now) commit(next, key)
   }
+  // Not held back while another save is in flight: a field left meanwhile is saved too, never dropped.
   const leave = () => {
-    if (dirty && !busy) commit(current, null)
+    if (dirty) commit(current, null)
   }
 
   return (
