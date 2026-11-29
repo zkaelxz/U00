@@ -481,6 +481,15 @@ public class MainActivity extends Activity {
         // in after returning, black picture): ask for the layout and the page's viewport again once it settles.
         refreshAfterResize();
         web.postDelayed(this::refreshAfterResize, 350);
+        web.postDelayed(this::repaintLivePicture, 700);
+    }
+
+    /** The picture can stay black after the window changes size until its layer is rebuilt; a short-lived transform does that (it has to last past a painted frame). */
+    private void repaintLivePicture() {
+        if (web == null) return;
+        web.evaluateJavascript("(function(){var f=document.querySelector('.live-video-frame');if(!f)return;"
+                + "f.style.transform='translateZ(0)';setTimeout(function(){f.style.transform='';"
+                + "window.dispatchEvent(new Event('resize'));},80);})()", null);
     }
 
     private void refreshAfterResize() {
