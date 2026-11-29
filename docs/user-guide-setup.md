@@ -74,14 +74,20 @@ in Chrome or on the PC does not sign the app out. To sign it out, use **Sign out
 Signed-in devices (its own **Sign out…**, or **Sign out all other devices…**), or in People and access **Sign
 out everywhere…** or **Show devices**; deactivating the person or removing their admin rights signs it out
 too. If Chrome is signed out (or you use **Sign out everywhere**) before the app finishes, sign in from the
-app again. When the PC holds a newer app build, the app shows **Update Available** when it opens, when you
-come back to it, and every five minutes while it stays open (a build the PC fetches later is still noticed);
-tap **Install update** and confirm in Android's installer. Every update asks first; no build installs without
-your tap. The app asks the PC to look for a new build each time it checks, so the prompt does not wait on the
-PC's own timer. While Android's installer waits for your confirmation, a notification also says **Tap to
+app again. The app checks the PC for a newer build once a day, like the PC's own update check; after a check
+that could not reach the PC, it checks again each time you open or come back to the app, and every hour while
+it stays open. When the PC holds a newer build, the app shows **Update Available**; tap **Install update**: it
+downloads the build, checks that it is a newer build of the Baihe app, and opens Android's installer for you to
+confirm. The first time, Android needs Baihe allowed under **Install unknown apps**: the app sends you to that
+setting, and when you come back with it turned on the install carries on. If any step fails, the app says what
+went wrong, and an install Android refused is tried once more with a fresh installer session first. The
+downloaded file is deleted once the app is on that build or newer. Every update asks first; no build installs
+without your tap. The app asks the PC to look for a new build each time it checks, so the prompt does not wait
+on the PC's own timer. While Android's installer waits for your confirmation, a notification also says **Tap to
 finish updating Baihe** (Android may not let the installer open over a hidden app), and one says when an
 update did not install. Tapping Cancel on **Update Available** stops that build being offered again until you
-restart the app; **Check for updates** still offers it. To offer a new build without building on the PC: once,
+restart the app; **Check for updates** (Settings > Phone app) still offers it, and asks the PC at once whenever
+you press it. To offer a new build without building on the PC: once,
 add your `debug.keystore` as the secret `ANDROID_DEBUG_KEYSTORE_BASE64` of the GitHub environment
 `android-publish`, limited to `baihe-subtitler` (`docs/runbook.md`, section 1b); then on GitHub open Actions >
 Android APK > Run workflow, and on the PC click **Get the newest phone app** in Settings > Updates. The
@@ -192,6 +198,13 @@ On Windows `cmd`, run `set BAIHE_API_ENV=development` first. The API reads `BAIH
 and CORS for the Vite ports, default `production`) and `BAIHE_API_CORS_ORIGINS` (see `api/api_config.py`). The
 Vite dev server proxies `/api` to `http://127.0.0.1:8600`, or to `BAIHE_API_URL` if set. `npm run build`
 produces `frontend/dist`, which `python -m api` serves at `/`.
+
+On a PC with the background service, Setup also installs a port watchdog: a task that checks once a minute that
+the app answers and restarts the BaiheStudio service when it has stopped answering. After such a restart the
+bell shows "This PC: Baihe Studio restarted itself at HH:MM because it stopped answering." and a push goes out
+like a resource alert (it needs a Discord or ntfy channel). Uninstalling removes it; `docs/runbook.md` has the
+steps to run it by hand. When a queued package install restarts the app, Caddy is stopped before it and started
+again after, and the Diagnostics page says when Baihe goes down for the install and when it is back.
 
 - **Switching an area off.** Jellyfin, Sources and the browser extension are on. If one breaks and you want it
   out of the way until it is fixed, list it in `.env` as `BAIHE_FEATURES_OFF=jellyfin,sources,extension` (any

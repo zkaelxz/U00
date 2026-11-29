@@ -30,7 +30,11 @@ profile, no source language in it, a paid engine your account can't use, a paid 
 link that isn't public) makes no title. Before you press Make English subtitles, a short list shows what the
 run will use: the video's length (from the link), the source language, the speech recognizer, the translation
 engine and model, and whether it costs money. A profile with no source language says it is worked out from the
-speech when the run starts; no time estimate is shown.
+speech when the run starts; no time estimate is shown. Under a pasted video link, two small choices sit above
+**Make English subtitles**: the speech language (Chinese, Japanese or Korean; it starts on the profile's language)
+and the kind (**Drama**, **Video or stream** or **Quiet or ASMR**). The profile still sets everything else.
+**Quiet or ASMR** also turns Difficult audio on for that title and files it as ASMR; the app cannot tell quiet
+audio apart by itself, so only this choice turns it on. Drama and Video or stream have no other effect.
 
 "Watch once" marks the title as temporary. When the run is done, Open shows it in Review with the video, and
 "Done watching, delete" removes that title with its files; it is offered only for runs that finished. The card
@@ -588,11 +592,17 @@ and Reset library are left out away from the main PC.
   and the process isn't in them, "Windows doesn't say" when it can't be read), and whether this server started
   each one, so a leftover worker holding memory while Models in memory says "Nothing loaded" shows up there;
   command lines show file names only. A link to the Benchmark Lab, which is its own page (below), sits at the
-  bottom.
+  bottom. Each **Models in memory** row shows **Size** (about, an estimate; Ollama's is exact), **Loaded for** (how
+  long since the app loaded it) and **Status** (idle N min, or "unloads in N min" for Ollama); a line under the
+  table says how long a GPU job has been running, but not which model it uses. The times reset when the app
+  restarts. The Setup card does not wait for the GPU check (it shows "unknown" until it is read) and offers
+  **Retry** after 30 seconds.
 - **Resources and ports**, **Log** and **Reset library** -- **Resources** (this PC's latest GPU temperature,
   GPU throttling, GPU memory, RAM, CPU and free disk readings, each alert rule's limit and time, and whether a
   reading is OK, past its limit or alerting; it refreshes every 30 seconds), **Ports**, **Log** (recent
-  redacted lines of the app's own log, 50/100/200; a filter word searches the last 5,000 lines) and, last in
+  redacted lines of the app's own log, 50/100/200, with one stats line per finished job (stage seconds, queue wait,
+  error kinds), a daily summary, text-reader read counts and, in a Live session, a stats line every 10 minutes: no
+  titles, paths or URLs, and Send logs scrubs the file as before; a filter word searches the last 5,000 lines) and, last in
   the list and in red, **Reset library** (described in
   [Resetting for testing](user-guide-setup.md#resetting-for-testing)).
 
@@ -600,8 +610,11 @@ The list of every background job (translate, transcribe, dub, diarize, Live capt
 cancel and delete is the separate **Jobs** page (the menu shows the running count beside Jobs, and in the
 docked menu on the left or right a quiet 0 while nothing runs; a round dot with the count sits on its icon
 when the menu shows icons only). Each finished job says how it ended: a force-stopped job says so, a job still
-running when Baihe was stopped reads "Interrupted: Baihe was stopped while this was running" (after a crash or
-power cut too, even when Windows has given the old Baihe process number to another program), a bulk
+running when Baihe was stopped reads "Interrupted: Baihe was stopped while this was running. It was not started
+again: run it again from its page." ("Baihe restarted" after a crash or power cut, even when Windows has given
+the old Baihe process number to another program; after a restart the app log has one line for each job and queue
+item that was cut off, with its kind and how far it got, and one for each cloud translation batch saying whether
+it was resumed or why it waits; attach the app log when reporting work lost to a crash or power cut), a bulk
 translation that gave up after several failed titles says so, and a cloud batch that stopped checking, hit the
 spending cap or had failed batches reads as partly done rather than Finished (so does a flag pass, consistency
 check or translation notes batch with a reply that was cut off or unreadable, counted as "unparsable
@@ -609,6 +622,11 @@ requests"), and a cancelled bulk review pass (flags or consistency) reads "The j
 calling itself a translation. When a bulk translate from the Library starts nothing, the message names each
 skipped title with its own reason; accounts and the activity log are on **People and access**.
 
+Admins also have **Send logs** at the top of Settings, next to Help. It saves a .zip to send to the
+owner with the support report, system info (app version, OS, Python, GPU and memory, which optional packages are
+installed, settings without keys or addresses), the last 50 jobs (kind, status, times, error text) and up to the
+last 5 MB of the app log. Keys, tokens, cookies, passwords, emails, signed links and folder and user names are
+removed first. In the phone app the zip goes to the phone's Downloads folder like other downloads.
 The redacted support report (strips API keys, paths and user names) is in the "Report a problem" dialog (in
 the **You** menu at the top right, or the Menu on a phone) ("Copy a report for a bug"). A sent report also
 lists the page title (left out of the text the **Open GitHub issue** link carries, since it can name what you
