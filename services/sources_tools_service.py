@@ -43,7 +43,8 @@ from services.sources_import_service import (NOVEL_MEDIA_TYPES, require_drama, r
 from services.sources_registry_service import scrub, safe_url
 from services.sources_search_service import error_view, JobFailed, start_job
 from services.sources_url_service import (check_public_url, fail_job, handoff_error,
-                                          preview_view, source_client, without_urls)
+                                          preview_view, require_import_allowed, source_client,
+                                          without_urls)
 from sources import adaptive, front_door, generic_import, pipeline, preflight
 from sources.http_transport import Cancelled
 
@@ -127,6 +128,7 @@ def start_preflight(url, local: bool = True) -> dict:
     """Starts `sources_url_preflight` after the public-address check. One
     fetch; writes nothing. 422 bad/private URL, 503 no DNS, 409 running."""
     url = check_public_url(url)
+    require_import_allowed(url, local, alert_allowed=False)
     return start_job(PREFLIGHT_JOB_ID, _preflight_job, PREFLIGHT_JOB_ID, url, bool(local),
                   description="Sources site check")
 
@@ -300,6 +302,8 @@ def start_identify_media(url, html=None, local: bool = True) -> dict:
     url = check_public_url(url)
     if html is not None:
         html = _pasted_html(html)
+    else:
+        require_import_allowed(url, local, alert_allowed=False)
     return start_job(IDENTIFY_JOB_ID, _identify_job, IDENTIFY_JOB_ID, url, html, bool(local),
                   description="Sources identify media")
 

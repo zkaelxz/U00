@@ -96,15 +96,16 @@ def import_site_allowed(url) -> bool:
     return bool(host) and any(host == h or host.endswith("." + h) for h in extra)
 
 
-def require_import_allowed(url, local: bool, principal=None, alert: bool = True) -> None:
+def require_import_allowed(url, local: bool, principal=None, alert_allowed: bool = True) -> None:
     """From another device, a pasted link must be on the allowed sites (a
     stolen member sign-in can otherwise fill the library from any site); at
-    the PC every public link is accepted. With `alert`, the PC owner hears of
-    every import asked for from away, refused or not."""
+    the PC every public link is accepted. The PC owner hears of every refused
+    link, and with `alert_allowed` of an accepted one too (False for a check
+    that imports nothing, or one whose import alerts later)."""
     if local:
         return
     allowed = import_site_allowed(url)
-    if alert:
+    if not allowed or alert_allowed:
         from services import notification_service, ownership_service
         notification_service.notify_import_from_away(ownership_service.user_id(principal),
                                                      _host(url), refused=not allowed)
@@ -214,6 +215,6 @@ def start_preview(url, local: bool = True) -> dict:
     (a request at this PC) allows the signed-in profile and the browser."""
     url = check_public_url(url)
     require_url_not_extension_only(url)
-    require_import_allowed(url, local, alert=False)
+    require_import_allowed(url, local, alert_allowed=False)
     return start_job(URL_PREVIEW_JOB_ID, _preview_job, URL_PREVIEW_JOB_ID, url, bool(local),
                   description="Sources URL preview")

@@ -29,6 +29,8 @@ MEMBER = {"user_id": 7, "is_admin": False}
 
 @pytest.fixture
 def alerts(isolated_db, monkeypatch):
+    monkeypatch.setattr(url_guard.socket, "getaddrinfo",
+                        lambda host, port, **kw: [(2, 1, 6, "", ("93.184.216.34", port))])
     ns.reset_for_tests()
     sent = []
     monkeypatch.setattr(ns, "_enqueue", sent.append)
@@ -68,11 +70,13 @@ def test_from_away_a_registered_reader_is_allowed_and_reported(alerts, monkeypat
 def test_owner_added_site_covers_its_subdomains_but_not_lookalikes(alerts):
     reg.update_settings({"import_allowed_hosts": ["https://www.Comics.Example/path"]})
     assert reg.get_settings()["import_allowed_hosts"] == ["comics.example"]
-    urls.require_import_allowed(OTHER_URL, local=False, alert=False)
-    urls.require_import_allowed("https://cdn.comics.example/x", local=False, alert=False)
-    with pytest.raises(ForbiddenError):
-        urls.require_import_allowed("https://evilcomics.example/x", local=False, alert=False)
+    urls.require_import_allowed(OTHER_URL, local=False, alert_allowed=False)
+    urls.require_import_allowed("https://cdn.comics.example/x", local=False, alert_allowed=False)
     assert _texts(ADMIN) == []
+    with pytest.raises(ForbiddenError):
+        urls.require_import_allowed("https://evilcomics.example/x", local=False,
+                                    alert_allowed=False)
+    assert len(_texts(ADMIN)) == 1 and "refused" in _texts(ADMIN)[0]
 
 
 @pytest.mark.parametrize("value", ["example", ["not a host"], ["-bad.example"],
@@ -164,6 +168,22 @@ def test_a_layout_wrapper_named_like_a_sidebar_keeps_the_chapter():
     html = f'<div class="main-col has-sidebar"><div class="reading-content">{pages}</div></div>'
     kept, _ = generic_import.filter_page_images(_tagged(html), "https://comics.example/read/1")
     assert len(kept) == 4
+
+
+def test_pages_split_over_small_nav_like_wrappers_are_kept():
+    html = "".join(f'<div class="chapter-nav-page"><img src="/p{i}a.jpg"><img src="/p{i}b.jpg"></div>'
+                   for i in range(3))
+    kept, _ = generic_import.filter_page_images(_tagged(html), "https://comics.example/read/1")
+    assert len(kept) == 6
+
+
+def test_away_site_check_and_identify_refuse_an_unlisted_site(alerts):
+    from services import sources_tools_service as tools
+    with pytest.raises(ForbiddenError):
+        tools.start_preflight(OTHER_URL, local=False)
+    with pytest.raises(ForbiddenError):
+        tools.start_identify_media(OTHER_URL, local=False)
+    assert len(_texts(ADMIN)) == 2
 
 
 def test_extension_pages_without_tags_are_judged_as_before():

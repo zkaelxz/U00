@@ -309,9 +309,15 @@ def _drop_junk_containers(kept: list, rejected: list) -> list:
     for found in boxes.values():
         for node in found:
             holds[id(node)] = holds.get(id(node), 0) + 1
+    junk = {id(c) for c in kept
+            if any(holds[id(n)] * 2 < len(kept) for n in boxes.get(id(c), ()))}
+    # Pages split over several small wrappers with a nav-like class would
+    # all match; ads are never most of a chapter, so then nothing is dropped.
+    if len(junk) * 2 >= len(kept):
+        return kept
     still = []
     for c in kept:
-        if any(holds[id(n)] * 2 < len(kept) for n in boxes.get(id(c), ())):
+        if id(c) in junk:
             c.reject_reason = "in an ad, sidebar or related-series box"
             rejected.append(c)
         else:
