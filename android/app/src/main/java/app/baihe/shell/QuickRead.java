@@ -145,6 +145,14 @@ final class QuickRead {
      * were opened (a joined picture answers for the slices it holds), never photographed, or failed.
      * Anything else is named as unaccounted for. Empty when every picture simply opened.
      */
+    /**
+     * Whether the page count can balance: false once the run was cancelled, cut short, refused, stopped by the PC
+     * or lost an answer. A picture the PC merely left out does not count: pageAccount lists those itself.
+     */
+    static boolean accountAddsUp(boolean cancelled, boolean truncated, boolean lostAnswer, boolean refused, boolean runBroke) {
+        return !(cancelled || truncated || lostAnswer || refused || runBroke);
+    }
+
     static String pageAccount(int pictures, int leftOut, int opened, int joined, int neverPhotographed, int failed) {
         int real = pictures - leftOut;
         int unaccounted = real - opened - joined - neverPhotographed - failed;
