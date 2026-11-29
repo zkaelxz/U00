@@ -53,7 +53,9 @@ _RESTORE_KEPT_AUTH_TABLES = auth_service.RESTORE_KEPT_TABLES
 # back, and an uploaded file must not choose where this library's copies
 # are written.
 _RESTORE_KEPT_APP_SETTINGS = ("auto_backup.identity", "auto_backup.settings",
-                              "auto_backup.state") + (
+                              "auto_backup.state",
+                              "pending_install.notice_owed", "pending_install.last_check",
+                              "pending_install.last_downtime_seconds") + (
     # PC-only and security settings: a backup from someone else must not point the
     # Jellyfin API key at its server, choose a program or file the PC runs or reads
     # (a network path leaks the Windows login), move where comics are saved, change

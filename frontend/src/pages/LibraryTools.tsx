@@ -24,6 +24,7 @@ import { useHolds } from '../hooks/useHolds'
 import { useLoad } from '../hooks/useLoad'
 import { usePersistedState } from '../hooks/usePersistedState'
 import { CardFoldContext } from '../components/cardFold'
+import { Section } from '../components/Section'
 import { SaveFolderCard } from './manga/SaveFolder'
 import { isComicType } from './comic/comicLogic'
 import { usePcOnly, usePcPendingNote, type PcMode } from '../hooks/usePcOnly'
@@ -556,24 +557,28 @@ export default function LibraryToolsPage() {
         )}
         {pc !== 'remote' && (
           <div className="tools-export">
-            <h2 className="tools-group-title">Export</h2>
-            <ExportBlock exportable={exportableCount(stats.data?.by_status)} job={exporter} />
+            <Section title="Export" storageKey="library.tools.export">
+              <ExportBlock exportable={exportableCount(stats.data?.by_status)} job={exporter} />
+            </Section>
           </div>
         )}
         {pc !== 'remote' && hasComic && (
           <div className="tools-export">
-            <h2 className="tools-group-title">Typeset all comics again</h2>
-            <TypesetComicsCard />
+            <Section title="Typeset all comics again" storageKey="library.tools.typeset-comics">
+              <TypesetComicsCard />
+            </Section>
           </div>
         )}
         <div className="tools-export">
-          <h2 className="tools-group-title">Find duplicate titles</h2>
-          <DuplicatesCard canScan={pc === 'local'} />
+          <Section title="Find duplicate titles" storageKey="library.tools.find-duplicates">
+            <DuplicatesCard canScan={pc === 'local'} />
+          </Section>
         </div>
         {pc !== 'remote' && (
           <div className="tools-export">
-            <h2 className="tools-group-title">Check old titles from links</h2>
-            <LinkCheckCard pc={pc} />
+            <Section title="Check old titles from links" storageKey="library.tools.check-links">
+              <LinkCheckCard pc={pc} />
+            </Section>
           </div>
         )}
           </>

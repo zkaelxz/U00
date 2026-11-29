@@ -26,6 +26,12 @@ from services import app_update_service, auth_service, source_update_service
 
 log = logging.getLogger(__name__)
 DISMISSED_RESTART_KEY = "pending_install.dismissed_restart_at"
+# Stored in the database, not memory: the server that sends the "going down"
+# notice is gone by the time the "back up" one is owed.
+NOTICE_OWED_KEY = "pending_install.notice_owed"
+LAST_CHECK_KEY = "pending_install.last_check"
+LAST_DOWNTIME_KEY = "pending_install.last_downtime_seconds"
+NAMED_PACKAGES = 8
 PLAN_CACHE_SECONDS = 600
 MAX_QUEUED_KEYS = 40     # installer/service_update.MAX_QUEUED_KEYS
 # Time to press Cancel after confirming, before Baihe restarts itself.
@@ -172,7 +178,9 @@ def _queue(packages, accept_risk: bool, repair: bool = False) -> dict:
         raise PlanNeedsConfirm(" ".join(plan["needs_confirm"])
                                + " Confirm again to go ahead anyway.")
     # A repair replaces damaged files, which a running app may hold, so it always waits for the restart.
-    if plan["mode"] != "restart" and not queued and not repair:
+    # Under the service the install folder is locked, so "install now" from here is refused: the helper
+    # does every install, loaded packages or not.
+    if plan["mode"] != "restart" and not queued and not repair and not service_can_restart():
         return {"queued": False, "install_now": True, "plan": _view(plan)}
     before = {**(current or {}).get("before", {}), **plan["before"]}
     pending_install.write_pending(keys, before)
@@ -182,11 +190,13 @@ def _queue(packages, accept_risk: bool, repair: bool = False) -> dict:
 def cancel() -> dict:
     if pending_install.apply_running():
         raise ConflictError("The install is running right now and can't be cancelled.")
+    _withdraw_notice()
     return {"cancelled": pending_install.cancel()}
 
 
 def dismiss_result() -> dict:
     pending_install.clear_result()
+    db.set_app_setting(LAST_CHECK_KEY, None)
     last = app_update_service.read_package_restart_result()
     if last and isinstance(last.get("at"), int):
         db.set_app_setting(DISMISSED_RESTART_KEY, last["at"])
@@ -219,6 +229,156 @@ def restart_info() -> dict:
             "other_jobs": _jobs_running() and not jobs}
 
 
+def estimate_seconds(count: int) -> int:
+    """How long Baihe is expected to be away. The last real downtime is the
+    best guide; before there is one, a restart plus a minute per package."""
+    last = db.get_app_setting(LAST_DOWNTIME_KEY, None)
+    if isinstance(last, (int, float)) and not isinstance(last, bool) and 30 <= last <= 7200:
+        return int(last)
+    return 120 + 60 * max(count, 1)
+
+
+def _package_list(packages) -> str:
+    names = list(packages)
+    shown = ", ".join(names[:NAMED_PACKAGES])
+    return shown + (f" and {len(names) - NAMED_PACKAGES} more" if len(names) > NAMED_PACKAGES else "")
+
+
+def announce_going_down(packages, now=None) -> None:
+    """Before the restart that runs a queued install: tell the owner and
+    admins what is about to happen and remember that the "back up" notice is
+    owed. Never raises; a notice must not stop the install."""
+    from services import notification_service
+    try:
+        now = time.time() if now is None else now
+        minutes = max(1, round(estimate_seconds(len(packages)) / 60))
+        created = (pending_install.read_pending()[0] or {}).get("created")
+        db.set_app_setting(NOTICE_OWED_KEY, {"packages": list(packages), "at": now,
+                                             "created": created})
+        notification_service.notify_install_restart(
+            f"Baihe is going down to install {_package_list(packages)}. "
+            f"It should be back in about {minutes} minute{'s' if minutes != 1 else ''}.",
+            send_now=True)
+    except Exception as exc:
+        log.warning("install going-down notice failed: %s", type(exc).__name__)
+
+
+def _record_check(owed: dict, text: str, ok: bool, now: float) -> None:
+    """The "Check install" line on Packages: what is installed now for each package
+    that was queued, read from the installed metadata. Being able to answer at all
+    is the health check: this process is the restarted app."""
+    packages = []
+    for name in owed.get("packages") or []:
+        version = diagnostics.get_installed_version(diagnostics.pip_install_name(name))
+        packages.append({"name": name, "version": version})
+    db.set_app_setting(LAST_CHECK_KEY, {"at": now, "ok": ok, "text": text, "packages": packages})
+
+
+def _withdraw_notice() -> None:
+    """The restart did not happen or the install was cancelled: no "back up" is owed."""
+    try:
+        db.set_app_setting(NOTICE_OWED_KEY, None)
+    except Exception as exc:
+        log.warning("install notice flag not cleared: %s", type(exc).__name__)
+
+
+def _back_up_text(owed: dict, result) -> tuple:
+    """(text, ok) from what the install recorded."""
+    names = _package_list(owed.get("packages") or [])
+    status = (result or {}).get("status")
+    if status == "ok":
+        return f"Baihe is back up. Installed {names}.", True
+    if status in ("failed", "timed_out", "interrupted", "refused"):
+        # The recorded message already says what was put back and what was not.
+        detail = str((result or {}).get("message") or "").strip()
+        return f"Baihe is back up, but the install of {names} did not work. {detail}".strip(), False
+    return f"Baihe is back up. The install of {names} did not run.", False
+
+
+def _helper_text(owed: dict, last: dict) -> tuple:
+    """(text, ok) from the update helper's record, which is all the app can see
+    of an install the helper ran in its own locked folder."""
+    names = _package_list(owed.get("packages") or [])
+    outcome = last.get("outcome")
+    restored = int(last.get("restored") or 0)
+    failed = int(last.get("restore_failed") or 0)
+    put_back = (f" {restored} earlier package{'s' if restored != 1 else ''} were put back"
+                + (f", {failed} could not be." if failed else "."))
+    if outcome == "ok":
+        return f"Baihe is back up. Installed {names}.", True
+    if outcome == "install_failed":
+        return (f"Baihe is back up, but the install of {names} did not work.{put_back} "
+                "Queue it again if you still want it."), False
+    if outcome == "not_healthy":
+        statuses = {"ok": "The packages were installed",
+                    "failed": "The install did not work" + put_back.rstrip(".")}
+        how = statuses.get(str(last.get("install_status")), "The install result is unclear")
+        return (f"Baihe took longer than 5 minutes to answer after installing {names}, "
+                f"and is up now. {how}. Check Packages."), False
+    if outcome == "stop_failed":
+        return f"Baihe could not be stopped, so {names} were not installed. Nothing was changed.", False
+    if outcome == "start_failed":
+        return (f"Baihe did not start again after installing {names} at first. "
+                "Check Packages; run Setup again if anything looks wrong."), False
+    return (f"Baihe is back up, but the install of {names} did not finish cleanly. "
+            "Check Packages."), False
+
+
+def _helper_record(owed: dict, at: float):
+    """The helper's record of this very restart, or None."""
+    last = app_update_service.read_package_restart_result()
+    if not isinstance(last, dict):
+        return None
+    if owed.get("created") is not None and last.get("queued_created") != owed["created"]:
+        return None
+    done = last.get("at")
+    return last if isinstance(done, (int, float)) and done >= at else None
+
+
+def announce_back_up(now=None) -> bool:
+    """Once the server is up again after the restart announced above: say how
+    the install went, for every outcome. Waits while an install still runs; a
+    notice owed for more than a day is dropped. Never raises. True when a
+    notice was sent."""
+    from services import notification_service
+    try:
+        owed = db.get_app_setting(NOTICE_OWED_KEY, None)
+        if not isinstance(owed, dict) or pending_install.apply_running():
+            return False
+        now = time.time() if now is None else now
+        at = owed.get("at")
+        if not isinstance(at, (int, float)) or now - at > 86400:
+            db.set_app_setting(NOTICE_OWED_KEY, None)
+            return False
+        helper = _helper_record(owed, at)
+        if helper is not None:
+            text, ok = _helper_text(owed, helper)
+            seconds = helper.get("downtime_seconds")
+        else:
+            status = pending_install.status()
+            # A queue still waiting means the restart has not happened yet (or was cancelled).
+            if status["pending"] is not None:
+                return False
+            result = status["result"]
+            finished = (result or {}).get("finished")
+            if isinstance(finished, (int, float)) and finished < at:
+                result = None
+            text, ok = _back_up_text(owed, result)
+            seconds = now - at
+        if ok and isinstance(seconds, (int, float)) and seconds >= 30:
+            db.set_app_setting(LAST_DOWNTIME_KEY, int(seconds))
+        db.set_app_setting(NOTICE_OWED_KEY, None)
+        try:
+            _record_check(owed, text, ok, now)
+        except Exception as exc:
+            log.warning("install check line not stored: %s", type(exc).__name__)
+        notification_service.notify_install_restart(text, ok=ok)
+        return True
+    except Exception as exc:
+        log.warning("install back-up notice failed: %s", type(exc).__name__)
+        return False
+
+
 def restart_and_apply(confirm: bool, stop_jobs: bool, actor_id=None) -> dict:
     """Restarts Baihe so the queued install runs before anything is loaded.
     Never stops a running job unless the owner said so (stop_jobs); a job in
@@ -238,12 +398,17 @@ def restart_and_apply(confirm: bool, stop_jobs: bool, actor_id=None) -> dict:
     if info["running_jobs"] and stop_jobs is not True:
         raise ConflictError("Jobs are running: " + ", ".join(info["running_jobs"])
                             + ". Restarting stops them; confirm that too, or wait for them to finish.")
-    if service_can_restart():
-        # The service has no running job to lose here, or the owner chose to stop them.
-        app_update_service.request_package_restart()
-        auth_service.write_audit(actor_id, "app.restart", "queued package install")
-    else:
-        source_update_service.restart_through_start_bat(actor_id, "queued package install")
+    announce_going_down((pending_install.read_pending()[0] or {}).get("packages", []))
+    try:
+        if service_can_restart():
+            # The service has no running job to lose here, or the owner chose to stop them.
+            app_update_service.request_package_restart()
+            auth_service.write_audit(actor_id, "app.restart", "queued package install")
+        else:
+            source_update_service.restart_through_start_bat(actor_id, "queued package install")
+    except Exception:
+        _withdraw_notice()
+        raise
     return {"restarting": True, "stopped_jobs": info["running_jobs"] if stop_jobs else []}
 
 
@@ -253,6 +418,7 @@ def auto_apply_tick(now=None) -> None:
     and Live sessions (both are jobs), an install or restore in progress, and
     the cancel grace; one attempt per queued install per hour. Never raises."""
     now = time.time() if now is None else now
+    announce_back_up(now)
     try:
         if not service_can_restart():
             return
@@ -267,7 +433,12 @@ def auto_apply_tick(now=None) -> None:
         if job_launch.exclusive_held() or background_jobs.active_job_ids() or _jobs_running():
             return
         _auto.update(created=payload["created"], at=now)
-        app_update_service.request_package_restart()
+        announce_going_down(payload["packages"], now)
+        try:
+            app_update_service.request_package_restart()
+        except Exception:
+            _withdraw_notice()
+            raise
         auth_service.write_audit(None, "app.restart", "queued package install (automatic)")
     except ServiceError as exc:
         log.warning("automatic package install restart waits: %s", type(exc).__name__)
@@ -306,4 +477,5 @@ def get_status() -> dict:
             "before": pending.get("before", {}),
             "problem": _PROBLEMS.get(state["problem"]),
             "result": state["result"], "applying": state["applying"], "restart": restart_info(),
-            "last_restart": _visible_restart()}
+            "last_restart": _visible_restart(),
+            "last_check": db.get_app_setting(LAST_CHECK_KEY, None)}

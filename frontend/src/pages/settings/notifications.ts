@@ -35,7 +35,7 @@ export const CHANNELS: {
 
 // "What to send": which events go to Discord/ntfy. `field` is the status
 // field, `body` the key POST .../categories takes.
-export type CategoryField = 'send_jobs' | 'send_chapters' | 'send_remote' | 'show_private_titles'
+export type CategoryField = 'send_jobs' | 'send_chapters' | 'send_remote' | 'send_installs' | 'show_private_titles'
 
 export const CATEGORIES: { field: CategoryField; body: keyof NotificationCategories; label: string; help: string }[] = [
   {
@@ -55,6 +55,12 @@ export const CATEGORIES: { field: CategoryField; body: keyof NotificationCategor
     body: 'remote',
     label: 'Remote access problems',
     help: 'A message when remote access stops working or its certificate is not renewed in time, and again when it is fixed.',
+  },
+  {
+    field: 'send_installs',
+    body: 'installs',
+    label: 'Package installs that restart Baihe',
+    help: 'A message when Baihe goes down to install queued packages, and another when it is back, with what was installed or what failed.',
   },
   {
     field: 'show_private_titles',

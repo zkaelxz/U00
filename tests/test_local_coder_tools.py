@@ -60,6 +60,12 @@ def test_check_change_frontend_steps_cover_browser_tests():
     assert not any("vitest" in s for s in steps)
 
 
+def test_check_change_adds_the_api_types_check_for_api_python_and_generated_files():
+    assert cc.api_types_steps(["api/routers/drama_routes.py"]) == [cc.API_TYPES_CHECK]
+    assert cc.api_types_steps(["frontend/src/api/generated/schema.d.ts"]) == [cc.API_TYPES_CHECK]
+    assert cc.api_types_steps(["services/drama_service.py", "frontend/src/App.tsx", "api/README.md"]) == []
+
+
 def test_check_change_adds_the_type_check_only_for_checked_python_files():
     assert cc.type_steps(["lib/http.py"]) == [cc.TYPE_CHECK]
     assert cc.type_steps(["core.py"]) == [cc.TYPE_CHECK]

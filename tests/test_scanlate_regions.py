@@ -636,6 +636,17 @@ class TestWordySfxBecomesSign:
         region = {"kind": "sfx", "source_text": text}
         assert scanlate_regions.reclassify_wordy_sfx([region]) == 0
 
+    @pytest.mark.parametrize("text", ["我知道了。", "好吧，我去。", "你不要过来", "不是吧，真的", "眼睛。", "什么？不会吧"])
+    def test_a_chinese_sentence_taken_for_an_effect_is_a_sign(self, text):
+        region = {"kind": "sfx", "source_text": text}
+        assert scanlate_regions.reclassify_wordy_sfx([region]) == 1
+        assert region["kind"] == "sign"
+
+    @pytest.mark.parametrize("text", ["轰隆隆", "砰砰", "啪", "咚咚咚！", "嘶——", "咔嚓", "哈!?", "吧唧吧唧", "吧嗒吧嗒", "滴答，滴答", "轰隆，轰隆", "嘀，嗒"])
+    def test_a_chinese_sound_effect_stays(self, text):
+        region = {"kind": "sfx", "source_text": text}
+        assert scanlate_regions.reclassify_wordy_sfx([region]) == 0
+
     def test_a_kanji_sound_effect_without_hiragana_stays(self):
         region = {"kind": "sfx", "source_text": "斬"}
         assert scanlate_regions.reclassify_wordy_sfx([region]) == 0
@@ -850,7 +861,7 @@ def test_a_box_that_was_not_split_keeps_its_empty_region_for_hand_entry(tmp_path
 
 
 @pytest.mark.parametrize("kind, face", [
-    ("bubble", "regular"), ("thought", "regular"), ("narration", "regular"),
+    ("bubble", "bold"), ("thought", "bold"), ("narration", "bold"),
     ("sign", "handwritten"), ("sfx", "handwritten"),
 ])
 def test_balloons_share_one_face_and_art_lettering_keeps_its_guess(tmp_path, monkeypatch, kind, face):

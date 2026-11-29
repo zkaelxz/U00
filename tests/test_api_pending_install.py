@@ -1,6 +1,7 @@
 """Queue, preview, cancel and report an install that waits for restart
 (services/pending_install_service.py). The plan is faked; no pip."""
 import json
+import time
 
 import pytest
 
@@ -517,9 +518,193 @@ def test_a_repair_maps_failed_restore_dist_names_to_registry_keys(client, env):
     assert queue(client, packages=("numpy-not-a-key",), repair=True).status_code == 404
 
 
+def test_under_the_service_a_package_nothing_has_loaded_is_still_queued_for_the_helper(client, env, monkeypatch):
+    # Direct installs are refused on the locked folder, so "install now" would be a dead end.
+    _service_env(monkeypatch)
+    env["plan"] = make_plan(["paddleocr"], mode="now")
+    r = queue(client, packages=("paddleocr",), accept_risk=True)
+    assert r.status_code == 200 and r.json()["queued"] is True and r.json()["install_now"] is False
+    assert pending_install.read_pending()[0]["packages"] == ["paddleocr"]
+
+
+def test_the_gpu_onnxruntime_is_not_below_the_cpu_minimum_and_not_damaged(monkeypatch):
+    from services import diagnostics_packages_service as pkgs
+    monkeypatch.setattr(pkgs.dependency_updates, "installed_dist_version", lambda name: (name, None))
+    monkeypatch.setattr(pkgs.diagnostics, "get_installed_version",
+                        lambda dist: "1.20.2" if dist == "onnxruntime-gpu" else None)
+    info = pkgs._package_info("onnxruntime", True, {"onnxruntime"}, {"onnxruntime": "1.32.0"})
+    assert info["below_min"] is False and info["needs_repair"] is False
+
+
+# --- notices before and after the restart ---------------------------------------------------
+
+@pytest.fixture
+def sent(monkeypatch):
+    from services import notification_service as ns
+    ns.reset_for_tests()
+    monkeypatch.delenv(ns.DISABLED_ENV, raising=False)
+    monkeypatch.setattr(ns, "configured_channels", lambda: ["ntfy"])
+    texts = []
+    monkeypatch.setattr(ns, "_deliver", lambda text, embed=None: texts.append(text) or {"ntfy": "sent"})
+    yield texts
+    ns.reset_for_tests()
+
+
+def _back_up(now=None):
+    from services import notification_service as ns
+    sent_now = svc.announce_back_up(now=now)
+    ns.flush()
+    return sent_now
+
+
+def _bell():
+    from services import notification_service as ns
+    return [e["text"] for e in ns.list_recent()]
+
+
+def test_restart_says_baihe_is_going_down_with_the_packages_and_a_time(client, env, monkeypatch, sent):
+    _restart_env(monkeypatch)
+    queue(client, packages=("pypdf", "budoux"), accept_risk=True)
+    client.post(f"{BASE}/restart", json={"confirm": True})
+    assert len(sent) == 1
+    assert "going down to install pypdf, budoux" in sent[0] and "about 4 minutes" in sent[0]
+    assert sent[0] in _bell()
+
+
+def test_a_long_package_list_is_cut_and_counted(client, env, monkeypatch, sent):
+    names = [f"pkg{i}" for i in range(11)]
+    svc.announce_going_down(names)
+    assert "pkg7" in sent[0] and "pkg8" not in sent[0] and "and 3 more" in sent[0]
+
+
+def test_back_up_reports_success_once_and_remembers_the_downtime(env, sent):
+    svc.announce_going_down(["librosa"], now=1000.0)
+    pending_install._write_json("result", {"status": "ok", "packages": ["librosa"],
+                                           "finished": 1100, "message": "Installed librosa"})
+    assert _back_up(now=1150.0) is True
+    assert sent[-1] == "Baihe is back up. Installed librosa."
+    assert _back_up(now=1160.0) is False and len(sent) == 2
+    assert svc.estimate_seconds(1) == 150
+
+
+def test_back_up_names_the_failure_and_what_was_put_back(env, sent):
+    svc.announce_going_down(["librosa"], now=1000.0)
+    pending_install._write_json("result", {"status": "failed", "packages": ["librosa"],
+                                           "finished": 1100, "restored": ["numpy"],
+                                           "message": "The install did not work. numpy was put back."})
+    _back_up(now=1150.0)
+    assert "did not work" in sent[-1] and "numpy was put back" in sent[-1]
+    assert svc.estimate_seconds(1) == 180      # a failed run does not teach the estimate
+
+
+def test_back_up_waits_while_the_install_still_runs_or_is_still_queued(env, monkeypatch, sent):
+    svc.announce_going_down(["librosa"], now=1000.0)
+    pending_install.write_pending(["librosa"], {})
+    assert _back_up(now=1100.0) is False
+    pending_install.cancel()
+    monkeypatch.setattr(svc.pending_install, "apply_running", lambda: True)
+    assert _back_up(now=1100.0) is False and len(sent) == 1
+
+
+def test_no_back_up_notice_when_nothing_was_announced_or_it_is_stale(env, sent):
+    assert _back_up(now=5000.0) is False
+    svc.announce_going_down(["librosa"], now=1000.0)
+    assert _back_up(now=1000.0 + 90000) is False and len(sent) == 1
+
+
+def test_a_stale_result_is_not_reported_as_this_install(env, sent):
+    pending_install._write_json("result", {"status": "ok", "packages": ["old"], "finished": 500})
+    svc.announce_going_down(["librosa"], now=1000.0)
+    _back_up(now=1100.0)
+    assert sent[-1] == "Baihe is back up. The install of librosa did not run."
+
+
+def test_a_restart_that_could_not_start_withdraws_the_back_up_notice(client, env, monkeypatch, sent):
+    _restart_env(monkeypatch)
+
+    def refuse(actor, why):
+        raise RuntimeError("no")
+    monkeypatch.setattr(svc.source_update_service, "restart_through_start_bat", refuse)
+    queue(client, accept_risk=True)
+    client.post(f"{BASE}/restart", json={"confirm": True})
+    pending_install.cancel()
+    assert _back_up(now=time.time()) is False
+
+
+def test_cancelling_withdraws_the_back_up_notice(client, env, sent):
+    queue(client, accept_risk=True)
+    svc.announce_going_down(["paddleocr"])
+    client.post(f"{BASE}/cancel")
+    assert _back_up() is False and len(sent) == 1
+
+
+def test_installs_notices_follow_their_own_switch(env, sent):
+    from services import notification_service as ns
+    ns.set_categories(installs=False)
+    svc.announce_going_down(["librosa"])
+    assert sent == [] and any("going down" in t for t in _bell())
+    assert ns.get_status()["send_installs"] is False
+
+
+@pytest.mark.parametrize("last, expect", [
+    ({"outcome": "ok"}, "Installed librosa."),
+    ({"outcome": "install_failed", "restored": 2}, "did not work. 2 earlier packages were put back"),
+    ({"outcome": "not_healthy", "install_status": "ok"}, "longer than 5 minutes"),
+    ({"outcome": "stop_failed"}, "could not be stopped"),
+    ({"outcome": "start_failed"}, "did not start again"),
+])
+def test_back_up_after_a_helper_run_reports_every_outcome(env, monkeypatch, sent, last, expect):
+    pending_install.write_pending(["librosa"], {})
+    created = pending_install.read_pending()[0]["created"]
+    svc.announce_going_down(["librosa"], now=1000.0)
+    record = {"at": 1100, "queued_created": created, "downtime_seconds": 100, **last}
+    monkeypatch.setattr(svc.app_update_service, "read_package_restart_result", lambda: record)
+    # The helper leaves the queue file in place until the app settles it.
+    assert _back_up(now=1200.0) is True
+    assert expect in sent[-1]
+
+
+def test_a_helper_record_of_another_install_is_not_reported(env, monkeypatch, sent):
+    pending_install.write_pending(["librosa"], {})
+    svc.announce_going_down(["librosa"], now=1000.0)
+    monkeypatch.setattr(svc.app_update_service, "read_package_restart_result",
+                        lambda: {"at": 1100, "queued_created": 1, "outcome": "ok"})
+    assert _back_up(now=1200.0) is False
+
+
+def test_the_check_line_lists_versions_and_is_cleared_by_dismiss(client, env, monkeypatch, sent):
+    monkeypatch.setattr(svc.diagnostics, "get_installed_version", lambda d: "7.2.0" if d == "pypdf" else None)
+    svc.announce_going_down(["pypdf", "budoux"], now=1000.0)
+    pending_install._write_json("result", {"status": "ok", "packages": ["pypdf"], "finished": 1100,
+                                           "message": "Installed", "tail": [], "restored": [],
+                                           "restore_failed": []})
+    _back_up(now=1150.0)
+    check = client.get(BASE).json()["last_check"]
+    assert check["ok"] is True and check["packages"] == [{"name": "pypdf", "version": "7.2.0"},
+                                                          {"name": "budoux", "version": None}]
+    assert client.post(f"{BASE}/dismiss", json={}).status_code == 200
+    assert client.get(BASE).json()["last_check"] is None
+
+
 def test_a_copy_started_by_hand_beside_a_service_install_is_told_to_use_the_service(client, env, monkeypatch):
     monkeypatch.setattr(svc.source_update_service, "runs_as_service", lambda: False)
     monkeypatch.setattr(svc.app_update_service, "updater_restarts_for_packages", lambda: True)
     monkeypatch.setattr(svc.app_update_service, "updater_present", lambda: False)
     r = queue(client, accept_risk=True)
     assert r.status_code == 422 and "started by hand" in r.text
+
+
+def test_a_member_does_not_see_the_install_notice_but_an_admin_does(env, sent):
+    from services import notification_service as ns
+    svc.announce_going_down(["librosa"], now=1000.0)
+    ns.flush()
+    assert ns.list_recent({"user_id": 8, "is_admin": False}) == []
+    assert len(ns.list_recent({"user_id": 1, "is_admin": True})) == 1
+
+
+def test_a_check_line_that_cannot_be_stored_does_not_stop_the_back_up_notice(env, monkeypatch, sent):
+    svc.announce_going_down(["librosa"], now=1000.0)
+    pending_install._write_json("result", {"status": "ok", "packages": ["librosa"],
+                                           "finished": 1100, "message": "Installed librosa"})
+    monkeypatch.setattr(svc, "_record_check", lambda *a: (_ for _ in ()).throw(ValueError("x")))
+    assert _back_up(now=1150.0) is True and sent[-1].startswith("Baihe is back up")
