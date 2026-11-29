@@ -297,7 +297,9 @@
     if (dropped * 2 > list.length) return list;
     return list.filter(function (item, i) { return !drop[i]; });
   }
+  var beforeShape = items.length;
   items = pagesOnly(items);
+  var byShape = beforeShape - items.length;
   var titles = [document.title, first('meta[property="og:title"]', "content"), first("h1")]
     .map(function (t) { return t.replace(/\s+/g, " ").trim(); })
     .filter(function (t) { return t; });
@@ -324,6 +326,13 @@
     author: meta(['meta[property="og:novel:author"]', 'meta[property="book:author"]', 'meta[name="author"]']).slice(0, 200),
     summary: meta(['meta[property="og:novel:description"]', 'meta[property="og:description"]', 'meta[name="description"]']).slice(0, 2000),
     cover: /^https:\/\//.test(cover) && cover.length <= 2048 ? cover : "" }));
+  // Counts only: a chapter that reports far fewer pictures than the reader's own page count is
+  // explained by canvases not yet sized (the reader draws them as they come near) or by the shape filter.
+  var unsized = 0;
+  Array.prototype.forEach.call(document.querySelectorAll("canvas"), function (c) {
+    if (!known.has(c) && (c.width < MIN_SIDE || c.height < MIN_SIDE)) unsized++;
+  });
+  Baihe.leftOut(nonce, unsized, byShape);
   // A novel chapter has no comic pictures: its prose is the container with the most text of its own
   // (text nodes and paragraphs directly inside it), so menus and comment lists around it are not taken.
   function chapterText() {
@@ -482,8 +491,11 @@
   // A canvas taller than the screen is scrolled a screen at a time. False when the page cannot be
   // shown whole.
   // Pinched in, the page's measurements are in the layout viewport but the photo shows the zoomed
-  // one, so every crop would land on the wrong rows.
-  function zoomedIn() { return !!window.visualViewport && window.visualViewport.scale > 1.02; }
+  // one, so every crop would land on the wrong rows. Compared with the layout width, not scale 1: a
+  // desktop page fitted to the screen starts well below scale 1.
+  function zoomedIn() {
+    return !!window.visualViewport && document.documentElement.clientWidth > window.visualViewport.width + 2;
+  }
   async function screenshotOf(el, box, key) {
     if (zoomedIn()) return fail("zoomed in");
     // The page is brought on screen first: a reader only fetches the pages it is near.

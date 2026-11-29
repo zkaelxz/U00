@@ -39,7 +39,7 @@ const canvas = {
   getBoundingClientRect: () => { const top = 100 - box.scrollTop + offset; return { top, bottom: top + 1600, left: 0, width: 400, height: 1600 }; },
   scrollIntoView() { box.scrollTop = 0; }, contains: () => false, querySelector: () => null, querySelectorAll: () => [],
 };
-globalThis.visualViewport = { scale: process.argv[2] === "zoomed" ? 2 : 1 };
+globalThis.visualViewport = { width: process.argv[2] === "zoomed" ? 200 : 400 };
 globalThis.innerHeight = 800;
 globalThis.innerWidth = 400;
 globalThis.scrollBy = () => {};
@@ -48,7 +48,7 @@ globalThis.getComputedStyle = () => ({ overflowY: "visible", backgroundImage: "n
 globalThis.WheelEvent = globalThis.KeyboardEvent = class { constructor() {} };
 const body = { innerText: "Page 1 / 1", dispatchEvent() {}, contains: () => true };
 globalThis.document = {
-  title: "Night Owl 1", body, scrollingElement: box, documentElement: { lang: "" }, images: [],
+  title: "Night Owl 1", body, scrollingElement: box, documentElement: { lang: "", clientWidth: 400 }, images: [],
   querySelectorAll: (sel) => (sel === "img, canvas, amp-img" || sel === "canvas" ? [canvas] : []),
   querySelector: () => null, elementFromPoint: () => body,
 };
