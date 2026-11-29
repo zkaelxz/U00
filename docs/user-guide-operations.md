@@ -626,7 +626,8 @@ Run Diagnostics first whenever something isn't working.
 
 ### Costs
 
-Costs are estimates from the app's price table. Settings > Costs > Spending sets the caps. Settings > Costs >
+Costs are estimates from the app's price table. Settings > Costs > Spending sets the caps and the Spending warning (default $20):
+admins get a bar at the top of the app at 80% of it and again when it is reached; 0 turns it off. Settings > Costs >
 Past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
 model's rate; nothing changes until you press Apply, and "Undo re-cost" puts the old figures back. Settings >
 Costs > Spend history lists spend and calls by month for the last months, with By operation, By engine and

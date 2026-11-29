@@ -1,7 +1,7 @@
 /*
  * AdminSpendBanner: in the app shell, for whoever may read the admin settings, once the month's estimated paid-API
- * spend (the figure the monthly cap counts) reaches 80% of the cap and again at the cap. Members never see it:
- * GET /api/settings answers them 403, which stops the reads. Dismissing hides that level for this page load only.
+ * spend (the figure the monthly cap counts) reaches 80% of the spending warning amount (Settings) and again at it. Members never see it:
+ * GET /api/settings answers them 403, which stops the reads. A failed read drops the last figure so a stale warning never lingers. Dismissing hides that level for this page load only.
  */
 import { useEffect, useState } from 'react'
 
@@ -26,13 +26,11 @@ export function AdminSpendBanner() {
     const load = () =>
       getSettings().then(
         (s) => {
-          if (live) setSpend({ used: s.month_spend_counted_usd, cap: s.effective_monthly_cap_usd })
+          if (live) setSpend({ used: s.month_spend_counted_usd, cap: s.preferences.spend_warning_usd })
         },
         (e: unknown) => {
-          if (e instanceof ApiError && HIDE_ON.includes(e.status)) {
-            if (live) setSpend(null)
-            if (timer) clearInterval(timer)
-          }
+          if (live) setSpend(null)
+          if (e instanceof ApiError && HIDE_ON.includes(e.status) && timer) clearInterval(timer)
         },
       )
     void load()
