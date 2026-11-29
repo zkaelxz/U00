@@ -86,12 +86,12 @@ test('a pane shows its sections in full: nothing to open', async ({ page }) => {
   await expect(heading(page, /^Packages/)).toBeVisible()
 })
 
-test('Models on disk has the Benchmark Lab link and Test models its own pane; the old places are gone', async ({ page }) => {
+test('Models on disk has no Benchmark Lab link (the menu has it) and Test models its own pane; the old places are gone', async ({ page }) => {
   await guardWrites(page)
   await mockDiagnostics(page)
   await enableDeveloperMode(page)
   await page.goto('/#/diagnostics?tab=models')
-  await expect(page.getByRole('link', { name: 'Open Benchmark Lab' })).toHaveAttribute('href', '#/benchmark')
+  await expect(page.getByRole('link', { name: 'Open Benchmark Lab' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Show model engines' })).toHaveCount(0)
   await expect(page.getByTestId('engines-moved')).toHaveCount(0)
   await expect(page.getByText('Test engines and prompts against golden sets.')).toHaveCount(0)

@@ -4,7 +4,6 @@ import { getDiagnostics, getModelCache, getSetupChecks } from '../api/diagnostic
 import { withTimeout } from '../api/client'
 import { AppVersionLine } from '../components/AppVersionLine'
 import { PageShell } from '../components/PageShell'
-import { ButtonLink } from '../components/Button'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { RemoteHealthLine } from '../components/RemoteHealthBanner'
 import { FlatPaneContext } from '../components/flatPane'
@@ -17,7 +16,6 @@ import { usePcOnly } from '../hooks/usePcOnly'
 import { menuUser, useSession } from '../hooks/useSession'
 import { usePersistedState } from '../hooks/usePersistedState'
 import { routeHref, useRoute, type Route } from '../router'
-import { useDeveloperMode } from './assistant/developerMode'
 import type { DiagnosticsModelCache, DiagnosticsOverview, DiagnosticsSetupChecks } from '../types/diagnostics'
 import { BrowserInstall } from './diagnostics/BrowserInstall'
 import { FfmpegInstall } from './diagnostics/FfmpegInstall'
@@ -77,8 +75,6 @@ const tabOfRoute = (r: Route): DiagnosticsTab | null =>
 function DiagnosticsContent() {
   const pc = usePcOnly()
   const route = useRoute()
-  // Benchmark Lab is only a "Developer Mode is off" notice until the mode is on, so the link would be a dead end.
-  const developerMode = useDeveloperMode()
   const { jobs, error: jobsError, polling, reload: refreshJobs } = useJobs()
   const [overview, setOverview] = useState<DiagnosticsOverview | null>(null)
   const [setup, setSetup] = useState<DiagnosticsSetupChecks | null>(null)
@@ -314,18 +310,10 @@ function DiagnosticsContent() {
       {panel('speaker', card('speaker', <PyannoteSection openSignal={signal('speaker')} />))}
       {panel('model-status', card('model-status', <ModelHealthCard pc={pc} onProblems={setModelProblems} openSignal={signal('model-status')} />))}
       {panel('models', (
-        <>
-          {card('models', (
-            <ModelsList engines={overview?.model_engine_versions ?? []} cache={cache} pc={pc}
-              onChanged={refreshCache} onGoTo={goTo} openSignal={signal('models')} />
-          ))}
-          {developerMode && (
-            <p className="muted diag-lab-link">
-              Compare engines and prompts on your own test sets.{' '}
-              <ButtonLink href={routeHref({ name: 'benchmark' })} variant="secondary" size="sm">Open Benchmark Lab</ButtonLink>
-            </p>
-          )}
-        </>
+        card('models', (
+          <ModelsList engines={overview?.model_engine_versions ?? []} cache={cache} pc={pc}
+            onChanged={refreshCache} onGoTo={goTo} openSignal={signal('models')} />
+        ))
       ))}
       {panel('loaded', (
         <>
