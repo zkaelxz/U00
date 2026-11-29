@@ -150,7 +150,7 @@
       var topBefore = box.scrollTop;
       // A page with CSS smooth scrolling would glide for half a second per step and look stuck
       // (scrollTop has not moved yet), so the jump is made instant.
-      var nextTop = box.scrollTop + Math.max(400, box.clientHeight * 0.95);
+      var nextTop = box.scrollTop + Math.max(300, box.clientHeight * 0.7);
       try { box.scrollTo({ top: nextTop, behavior: "instant" }); } catch (e) { box.scrollTop = nextTop; }
       await new Promise(function (r) { setTimeout(r, 90); });
       var room = box.scrollHeight - box.clientHeight;
@@ -214,7 +214,17 @@
   // A reader that loads a page only while it is near the screen can still be missing pages after one pass
   // (the settle wait above only jumps to the end). When it says it holds more pages than were found, or still
   // says it is loading, go back to the top and walk down once more, slowly enough for it to load them.
-  if (items.length < pageTotalHint() || readerLoading()) {
+  // A page present in the document but not yet loaded (a spinner, an undrawn canvas) also means the first walk
+  // went past it faster than the reader could fetch it; it is not counted until it has loaded.
+  function pageNotLoaded() {
+    return Array.prototype.some.call(document.querySelectorAll("canvas, img"), function (c) {
+      if (known.has(c)) return false;
+      var r = c.getBoundingClientRect();
+      if (r.width < 100 || r.height < 100) return false;
+      return c.tagName === "CANVAS" ? (c.width < MIN_SIDE || c.height < MIN_SIDE) : (!c.complete || c.naturalWidth < MIN_SIDE);
+    });
+  }
+  if (items.length < pageTotalHint() || readerLoading() || pageNotLoaded()) {
     box = scrollBox();
     try { box.scrollTo({ top: 0, behavior: "instant" }); } catch (e) { box.scrollTop = 0; }
     await new Promise(function (r) { setTimeout(r, 400); });
@@ -571,6 +581,8 @@
     return { r: r, y: y, side: y < 0 ? "above" : "below" };
   }
   // Strips kept for the page being photographed; a failed attempt gives them back before the next one.
+  // One page that keeps moving or never draws must not hold the whole chapter.
+  var PAGE_LIMIT_MS = 25 * 1000;
   var keptStrips = 0;
   // A strip that could not be removed stays in the join, so that page is never photographed again.
   var dropFailed = false;
@@ -583,10 +595,12 @@
     await waitDrawn(el);
     var first = el.getBoundingClientRect();
     if (first.width > window.innerWidth + 2) return fail("wider than screen");
-    var height = first.height, done = 0, startTop = box.scrollTop, strips = 0, moves = 0;
+    var height = first.height, done = 0, strips = 0, moves = 0;
+    var pageUntil = Date.now() + PAGE_LIMIT_MS;
     hideOverlays(box, el);
     try {
       for (var guard = 0; done < height - 1 && guard < 40; guard++) {
+        if (Date.now() > pageUntil) return fail("too slow");
         var at = await align(el, box, done);
         if (zoomedIn()) return fail("zoomed in");
         var r = at.r, y = at.y;
@@ -624,7 +638,8 @@
         done += rows;
       }
     } finally {
-      box.scrollTop = startTop;
+      // The scroll is not put back to where the page was found: that jump back to the previous page
+      // before every next page was the view going back and forth, and each page is brought on screen anyway.
       // Shown again after every page, not once at the end: a grab that is cancelled or fails never reaches the end.
       showOverlays();
     }
@@ -651,7 +666,10 @@
   }
   var retry = [];
   var walkStartedAt = Date.now();
-  var RETRY_WINDOW_MS = 6 * 60 * 1000;
+  // Time for the photographing pass grows with the page count but is bounded: a reader that keeps
+  // moving would otherwise loop for minutes and produce nothing. Pages not reached are named as missing.
+  var photoUntil = walkStartedAt + Math.min(5 * 60 * 1000, Math.max(90 * 1000, 4000 * items.length));
+  var RETRY_WINDOW_MS = Math.min(6 * 60 * 1000, photoUntil - walkStartedAt + 45 * 1000);
   for (var i = 0; i < items.length; i++) {
     ensureRead(i + 3);
     var item = items[i];
@@ -668,6 +686,7 @@
         }
         // The site disabled reading its canvas: take what the web view shows on screen instead.
         // A page that could not be photographed is tried again once the walk is over, not given up on.
+        if (Date.now() > photoUntil) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + i); continue; }
         if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) {
           if (dropFailed) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); } else retry.push({ i: i, el: item.el });
         }
