@@ -46,7 +46,7 @@ git push origin HEAD:<branch>
 ```
 - Open a draft PR into `baihe-subtitler` with the GitHub MCP tools. The body covers: what changed in plain words, the tests run and their counts, and known gaps and doubts from the branch report.
 - End the PR body with the session's attribution lines.
-- Mark it ready. Once the independent review passes, run `python tools/pr_lane.py`, merge the base in again if the lane is overlap, and turn auto-merge (squash) on while fewer than two other PR runs are going; GitHub merges it once `test` and `browser-tests` are green. A risky PR (schema or data, sign-in or auth, ownership) also needs a passed `security-reviewer` review first. `docs/testing-and-ci.md`, "Merge flow", has the details.
+- Mark it ready. Once the independent review passes, run `python tools/pr_lane.py`, merge the base in again if the lane is overlap, and turn auto-merge (squash) on straight away, with no wait for other PR runs; GitHub merges it once `test` and `browser-tests` are green. A risky PR (schema or data, sign-in or auth, ownership) also needs a passed `security-reviewer` review first. `docs/testing-and-ci.md`, "Merge flow", has the details.
 - Remove the scratch worktree: `git worktree remove <path>`.
 
 ## 5. After merging
