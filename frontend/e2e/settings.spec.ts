@@ -84,6 +84,13 @@ test('away from the PC the engine rows show key status only, with no Set buttons
 })
 
 test('settings booleans are keyboard-operable switches', async ({ page }) => {
+  // The free-tier switch sits under the Gemini row once Gemini has a key; the seeded library has none.
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const res = await route.fetch()
+    const body = await res.json()
+    return route.fulfill({ response: res, json: { ...body, engine_keys: { ...body.engine_keys, gemini: true } } })
+  })
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Transcription and jobs')
   const system = page.locator('#settings-panel-transcription')

@@ -191,6 +191,11 @@ except jobs sent from the browser extension, which are held like a member's.
   restarted to load them). The public address check and the sign-in accounts are on the People and access page
   (with a tunnel or CDN in front of the app, set the address check anyway: it is how link imports learn the
   home's address and refuse it), and ports are on Diagnostics > System.
+- Settings forms save by themselves: a switch or a choice saves the moment you change it, and a text field
+  saves when you press Enter or click away, then shows "✓ Saved" once the PC has confirmed (a red message says
+  why when it can't). There are no Save or Undo changes buttons on plain fields; engine keys, webhooks and the
+  Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
+  Gemini has a key, and the engine list's second heading reads "Keys".
 - The top of Settings, and of Diagnostics, shows this copy's version and release date in one line on every
   device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date).
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
@@ -245,7 +250,7 @@ except jobs sent from the browser extension, which are held like a member's.
   if start.bat can't start Baihe again, start it by hand and the card names `restart_after_update.log` in the
   Baihe folder). **My account and look:** Sharing, Your limits (a member sees AI spending this month, jobs
   started today and titles owned against the limits the PC owner set, marked "Almost used up" from 80% and
-  "Used up" once reached), Display, Menu items, Signed-in devices, Remote access keys, Your Ollama key.
+  "Used up" once reached), Display, Menu items, Signed-in devices, Extension and Grab devices, Your Ollama key.
   **Advanced:** Offline, paths and limits (context window, offline Whisper model folder, OCR backend,
   Downloads, Program locations, Upload size limit), Keys file and environment (a read-only list of where each
   setting is saved, each shown as set or not set, never with its value; most are changed only in the `.env`
@@ -622,7 +627,7 @@ requests"), and a cancelled bulk review pass (flags or consistency) reads "The j
 calling itself a translation. When a bulk translate from the Library starts nothing, the message names each
 skipped title with its own reason; accounts and the activity log are on **People and access**.
 
-Admins also have **Send logs** at the top of Settings, next to Help. It saves a .zip to send to the
+Admins also have a quiet **Send logs** link at the top of Settings, next to the ? help icon. It saves a .zip to send to the
 owner with the support report, system info (app version, OS, Python, GPU and memory, which optional packages are
 installed, settings without keys or addresses), the last 50 jobs (kind, status, times, error text) and up to the
 last 5 MB of the app log. Keys, tokens, cookies, passwords, emails, signed links and folder and user names are

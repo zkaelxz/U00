@@ -4,9 +4,9 @@ import { ME } from './authMocks'
 import { NEW_TOKEN, mockExtensionDevices } from './extensionDevicesMocks'
 import { openSettingsGroups } from './settingsNav'
 
-// Settings > Remote access keys (desktop). Every device-token call is mocked.
+// Settings > Extension and Grab devices (desktop). Every device-token call is mocked.
 
-const TITLE = 'Remote access keys'
+const TITLE = 'Extension and Grab devices'
 const member = { ...ME.signedIn, permissions: [...ME.signedIn.permissions, 'extension.send'] }
 
 test('adds a device, shows its token once with a copy button, then hides it for good', async ({ page, context, baseURL }) => {

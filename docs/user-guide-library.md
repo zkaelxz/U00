@@ -729,7 +729,7 @@ soon as it is done instead of when the whole batch is, and the next page is read
 translated. When the bridge starts, it loads the balloon detector and the text eraser in the background (only
 if they are already downloaded), so the first page doesn't wait for them; this keeps them in memory while
 Baihe runs. Details: [`browser-extension.md`](browser-extension.md). On another computer in the household,
-make a token under Settings > Remote access keys, load the same folder, and in the extension options enter the
+make a token under Settings > Extension and Grab devices, load the same folder, and in the extension options enter the
 household address and the token.
 
 **Baihe Grab (Android).** Before you open a page, Grab lists the sites Baihe can read; tap one to open it.
@@ -755,10 +755,10 @@ becomes one "Imported <time>" chapter per capture. A title also takes the author
 declares while its own are blank, so nothing you typed or uploaded is replaced. In Grab's More > Settings (a
 screen of its own: Connection, Quick read, English lettering, Block more sites) enter the server address
 (https) and a key that starts with `baihe_dt_` (once a key is saved the empty field says so and keeps it; a
-new address needs the key typed again): a member makes it in Settings > Remote access keys, and an admin makes
+new address needs the key typed again): a member makes it in Settings > Extension and Grab devices, and an admin makes
 it at the PC in the same card ("Add a computer for the admin account") and copies it to the phone, since it is
 shown once. A key you used in the last 30 days that will stop working within a week puts one entry in your
-bell (yours only), with a link to Remote access keys to make a new one. In Grab, More > Translate this page
+bell (yours only), with a link to Extension and Grab devices to make a new one. In Grab, More > Translate this page
 shows the site you are browsing in English with Google's free page translator (it stays on while you move
 between pages; More > Show original page turns it off), and it switches itself off when you press Save, Save
 chapters or Read now, so those always use the site's own page; the translator is Google's, so the page's text

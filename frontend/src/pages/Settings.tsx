@@ -324,7 +324,7 @@ export default function SettingsPage() {
       actions={(
         <>
           {canDiagnostics && <SendLogsButton onError={setError} />}
-          <a className={buttonClass('secondary', 'sm')} href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer">Help: user guide</a>
+          <a className={buttonClass('ghost', 'sm')} href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer" aria-label="Help: user guide" title="Help: user guide">?</a>
         </>
       )}
       tabs={(
@@ -502,7 +502,7 @@ function SendLogsButton({ onError }: { onError: (e: unknown) => void }) {
     }
   }
   return (
-    <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} aria-busy={busy}
+    <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy} aria-busy={busy}
       title="Saves a .zip of recent logs, jobs and system info, with keys, emails and folder names removed"
       onClick={() => void save()}>
       {busy ? 'Saving logs…' : 'Send logs'}

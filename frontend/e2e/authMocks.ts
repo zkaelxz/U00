@@ -117,7 +117,7 @@ export const GET_FIXTURES: Record<string, unknown> = {
     idle_timeout_days: 14,
     absolute_timeout_days: 30,
   },
-  // Settings > Remote access keys, for a signed-in person: none yet.
+  // Settings > Extension and Grab devices, for a signed-in person: none yet.
   '/api/auth/device-tokens': { tokens: [], max_active: 10 },
   // Find & Add (where + Add on the Library goes): its readiness, Sources list, saved search and run defaults.
   '/api/setup/readiness': {},
