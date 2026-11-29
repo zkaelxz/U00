@@ -127,6 +127,10 @@ def _titles(db_path: str) -> dict:
         conn.close()
 
 
+def titles_in(db_path: str) -> dict:
+    return _titles(db_path)
+
+
 def _raise_drama_sequence(db_path: str, floor: int) -> None:
     conn = _open_carry_conn(db_path)
     try:

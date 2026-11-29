@@ -8,10 +8,13 @@ ever destroying the current library if anything fails
 
 import logging
 import os
+import re
 import time
 
+import comic_chapters
 import db
 from lib import settings_schema
+from lib.atomic_write import atomic_write
 from lib.errors import NewerDatabaseError
 from services.library_restore_sql import (_current_state_marker, _fsync_dir, _open_carry_conn,
                                           _ro_uri, _schema_sql_allowed, _table_names)
@@ -504,7 +507,7 @@ def restore_library_backup(zip_bytes: bytes, library_dir: str, before_swap=None)
             infos = _checked_members(zf)
             parent_dir = os.path.dirname(os.path.abspath(library_dir)) or "."
             staging_dir = tempfile.mkdtemp(prefix=".restore_staging_", dir=parent_dir)
-            zipped = _extract_to_staging(zf, infos, staging_dir, kept)
+            zipped, manifests = _extract_to_staging(zf, infos, staging_dir, kept)
         validate_staged_library_db(os.path.join(staging_dir, "library.db"))
         staged_src = os.path.join(staging_dir, "sources.db")
         if os.path.lexists(staged_src):
@@ -548,7 +551,7 @@ def restore_library_backup(zip_bytes: bytes, library_dir: str, before_swap=None)
                 staging_dir = failed_dir
                 raise
             library_restore_sql.flush_tree(library_dir)
-            media_kept, carried, left = _carry_from_previous(old_dir, library_dir, zipped, kept)
+            media_kept, carried, left = _carry_from_previous(old_dir, library_dir, zipped, kept, manifests)
             return {"media_kept": media_kept,
                     "previous_library_kept": old_dir is not None and not carried,
                     "accounts_restored": accounts_restored,
@@ -597,24 +600,57 @@ def _checked_members(zf) -> list:
     return infos
 
 
-def _extract_to_staging(zf, infos, staging_dir: str, kept) -> set:
+_MANIFEST_MEMBER = re.compile(r"dramas/(\d+)/" + re.escape(comic_chapters.MANIFEST_NAME))
+
+
+def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
     """Extracts every member but the kept names and SQLite side files; returns the zip's
-    top-level names."""
+    top-level names and {title id: bytes} of the chapters.json files a database-only backup
+    carries. Those are held back and not counted as `dramas`: a zip that holds nothing else
+    under dramas/ has no media, and the current pages and audio must survive the restore."""
     zipped = set()
+    manifests = {}
+    media_under_dramas = False
     for info in infos:
         norm = info.filename.replace("\\", "/")
         top = norm.lstrip("/").split("/", 1)[0]
         zipped.add(top)
         if top in kept or norm in _RESTORE_SKIPPED_SIDECARS:
             continue
+        found = _MANIFEST_MEMBER.fullmatch(norm.lstrip("/"))
+        if found and info.file_size <= comic_chapters.MAX_MANIFEST_BYTES:
+            manifests[found.group(1)] = zf.read(info)
+            continue
+        media_under_dramas = media_under_dramas or top == "dramas"
         zf.extract(info, staging_dir)
+    if manifests and not media_under_dramas:
+        zipped.discard("dramas")
     # Whatever the filesystem maps to a kept name (./backups, BACKUPS,
     # "extension_token.txt." on Windows) is removed from staging.
     for name in kept + _RESTORE_SKIPPED_SIDECARS:
         path = os.path.join(staging_dir, name)
         if os.path.lexists(path):
             _remove_entry(path)
-    return zipped
+    if media_under_dramas:
+        manifests = {}   # a full backup's own dramas/ folder already holds them
+    return zipped, manifests
+
+
+def _put_chapter_manifests(library_dir: str, manifests: dict) -> None:
+    """Writes the backed-up chapters.json of each title the restored database holds, after the
+    current media is back, so a folder that moved across gets the backed-up grouping."""
+    if not manifests:
+        return
+    titles = library_restore_sql.titles_in(os.path.join(library_dir, "library.db"))
+    for title_id, data in manifests.items():
+        if title_id not in titles:
+            continue
+        folder = os.path.join(library_dir, "dramas", title_id)
+        try:
+            os.makedirs(folder, exist_ok=True)
+            atomic_write(os.path.join(folder, comic_chapters.MANIFEST_NAME), data, binary=True)
+        except OSError:
+            logging.getLogger(__name__).warning("Restore: could not write a title's chapter list.")
 
 
 def _fsync_staged(staging_dir: str):
@@ -627,16 +663,18 @@ def _fsync_staged(staging_dir: str):
     _fsync_dir(staging_dir)
 
 
-def _carry_from_previous(old_dir, library_dir: str, zipped: set, kept) -> tuple:
+def _carry_from_previous(old_dir, library_dir: str, zipped: set, kept, manifests=None) -> tuple:
     """Moves the kept entries (and the media a backup without media left out) from the previous
     library into the restored one, and deletes the previous library once nothing is left in it.
     Returns (media kept, everything carried, folders left behind)."""
     import shutil
     if old_dir is None:
+        _put_chapter_manifests(library_dir, manifests)
         return False, False, []
     # A backup without media must not delete the current media.
     media = tuple(n for n in _RESTORE_MEDIA_DIRS if n not in zipped)
     media_kept, carried = library_restore_sql.carry_across(old_dir, library_dir, kept + media, media)
+    _put_chapter_manifests(library_dir, manifests)
     left = library_restore_sql.folders_left_behind(
         old_dir, zipped | set(_RESTORE_MEDIA_DIRS + _REBUILDABLE_DIRS))
     carried = carried and not left

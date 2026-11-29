@@ -7,6 +7,7 @@ no models).
 
 import io
 import os
+import shutil
 import time
 import zipfile
 
@@ -502,17 +503,30 @@ class TestRestore:
                             "folders_left_behind": []}
         assert [d["id"] for d in db.list_dramas()] == [a]
 
-    def test_restoring_a_database_only_backup_brings_back_chapters_json(self, client):
-        did = _new("Kept")
-        path = os.path.join(db.drama_dir(did), "chapters.json")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write('{"version": 1, "chapters": [], "hidden": []}')
+    def test_restoring_a_database_only_backup_keeps_the_media_and_brings_back_chapters_json(self, client):
+        kept = _new("Kept")
+        folder = db.drama_dir(kept)
+        old = '{"version": 1, "chapters": [{"key": "a"}], "hidden": []}'
+        for name, body in (("chapters.json", old), ("page.png", "png"), ("narration.wav", "wav")):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                f.write(body)
+        gone = _new("Folder gone later")
+        with open(os.path.join(db.drama_dir(gone), "chapters.json"), "w", encoding="utf-8") as f:
+            f.write(old)
         data = _db_only_zip()
-        os.remove(path)
+        shutil.rmtree(db.drama_dir(gone))
+        with open(os.path.join(folder, "chapters.json"), "w", encoding="utf-8") as f:
+            f.write('{"version": 1, "chapters": [], "hidden": []}')
         background_jobs.clear_all_jobs()
         r = _clean(_restore(client, data))
         assert r.status_code == 200, r.text
-        assert os.path.isfile(os.path.join(db.drama_dir(did), "chapters.json"))
+        assert r.json()["media_kept"] is True
+        for name in ("page.png", "narration.wav"):
+            assert os.path.isfile(os.path.join(db.drama_dir(kept), name))
+        with open(os.path.join(db.drama_dir(kept), "chapters.json"), encoding="utf-8") as f:
+            assert f.read() == old
+        with open(os.path.join(db.drama_dir(gone), "chapters.json"), encoding="utf-8") as f:
+            assert f.read() == old
 
     def test_the_response_says_how_many_accounts_came_and_which_folders_stayed(self, client):
         from services import auth_service
