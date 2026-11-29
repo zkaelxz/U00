@@ -19,8 +19,14 @@ final class StripCheck {
         return high - low < BLANK_RANGE;
     }
 
-    /** Device pixels a crop may fall short by before it counts as cut: rounding alone gives one or two. */
-    private static final int CLIP_SLACK = 3;
+    /**
+     * Device pixels a crop may fall short by: the scale comes from a whole-number viewport width,
+     * so it is off by a fraction of a percent, and the script accepts a page up to 2 CSS pixels
+     * wider than the screen. A real cut (a bar over the view) is far larger than this.
+     */
+    private static double slack(int wanted, double scale) {
+        return Math.ceil(3 * Math.max(scale, 1)) + wanted / 300.0;
+    }
 
     /**
      * True when the crop that fits in the photo is smaller than the box asked for, or the box starts
@@ -28,6 +34,7 @@ final class StripCheck {
      * never kept.
      */
     static boolean clipped(double left, int wantedW, int wantedH, int gotW, int gotH, double scale) {
-        return left * scale < -CLIP_SLACK || gotW < wantedW - CLIP_SLACK || gotH < wantedH - CLIP_SLACK;
+        return left * scale < -slack(wantedW, scale) || gotW < wantedW - slack(wantedW, scale)
+                || gotH < wantedH - slack(wantedH, scale);
     }
 }

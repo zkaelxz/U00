@@ -132,3 +132,4 @@ def test_a_photo_that_cannot_hold_the_whole_strip_is_never_joined_and_is_named()
     calls = _stubborn("short")
     names = [c[0] for c in calls]
     assert ["why", "cut short"] in calls and "stitch" not in names
+    assert names.count("snap") == 1 and "skipped" in names

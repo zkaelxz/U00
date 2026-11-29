@@ -702,7 +702,8 @@
         // A page that could not be photographed is tried again once the walk is over, not given up on.
         if (Date.now() > photoUntil) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + i); continue; }
         if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) {
-          if (dropFailed) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); } else retry.push({ i: i, el: item.el });
+          // A photo that cannot hold the strip is a fixed geometry problem: a second look fails the same way.
+          if (dropFailed || why === "cut short") { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); } else retry.push({ i: i, el: item.el });
         }
         continue;
       }
