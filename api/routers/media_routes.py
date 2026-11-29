@@ -134,7 +134,7 @@ class _CappedFileResponse(FileResponse):
 
     # A subclass with its own table and cap gives another kind of stream its own allowance.
     open_streams = _open_streams
-    max_streams = MAX_STREAMS_PER_USER
+    max_streams = None   # the module's MAX_STREAMS_PER_USER, read when a response is sent
 
     def __init__(self, *args, user_id=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -144,12 +144,13 @@ class _CappedFileResponse(FileResponse):
         if self.user_id is None:
             return await super().__call__(scope, receive, send)
         with _streams_lock:
-            busy = self.open_streams.get(self.user_id, 0) >= self.max_streams
+            cap = MAX_STREAMS_PER_USER if self.max_streams is None else self.max_streams
+            busy = self.open_streams.get(self.user_id, 0) >= cap
             if not busy:
                 self.open_streams[self.user_id] = self.open_streams.get(self.user_id, 0) + 1
         if busy:
             refused = JSONResponse(status_code=429, content=error_body(
-                "rate_limited", f"You already have {self.max_streams} media streams open. "
+                "rate_limited", f"You already have {cap} media streams open. "
                                 "Close one, then try again."))
             return await refused(scope, receive, send)
         try:

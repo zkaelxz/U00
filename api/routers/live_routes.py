@@ -30,6 +30,9 @@ from services import live_service, model_readiness_service
 
 router = APIRouter(prefix="/api/live", tags=["live"])
 
+# Admins hold every right; a member holds it only when ticked in People.
+DELAYED_PLAYER_PERMISSION = "live.delayed_player"
+
 _SID = Path(pattern=r"^live_[0-9a-f]{32}$")
 _ERRS = error_responses(404, 422, 503)
 
@@ -41,9 +44,9 @@ _ERRS = error_responses(404, 422, 503)
 def post_session(body: LiveSessionStart, request: Request):
     require_engines_allowed(request, body.engine or live_service.default_engine())
     require_cloud_model_allowed(request, (body.engine, body.model))
-    # The recorder downloads video for the whole session; from away it needs the Delayed Live player right.
-    if body.delayed_player and not is_at_pc(request) and DELAYED_PLAYER_PERMISSION not in request.state.principal["permissions"]:
-        raise ForbiddenError("The delayed player can only be started at the PC or with the Delayed Live player right.")
+    # The recorder downloads video for the whole session; it needs the Delayed Live player right.
+    if body.delayed_player and DELAYED_PLAYER_PERMISSION not in request.state.principal["permissions"]:
+        raise ForbiddenError("The delayed player can only be started with the Delayed Live player right.")
     model_readiness_service.require_ready(
         is_at_pc(request), model_readiness_service.for_whisper_size, body.whisper_size)
     return live_service.start_session(
@@ -122,10 +125,6 @@ def post_name_fix(body: LiveNameFixAdd, request: Request, session_id: str = _SID
         raise ForbiddenError("You can't change glossaries.")
     return live_service.add_name_fix(session_id, body.source, body.english,
                                      save_to_glossary=body.save_to_glossary, principal=principal)
-
-
-# Admins hold every right; a member holds it only when ticked in People.
-DELAYED_PLAYER_PERMISSION = "live.delayed_player"
 
 
 class _PlayerResponse(_CappedFileResponse):

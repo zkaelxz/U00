@@ -96,7 +96,7 @@ export const LIVE_READY: Record<string, boolean> = {
   whisper_cached_tiny: true, whisper_cached_base: true, whisper_cached_small: true, whisper_cached_medium: true, whisper_cached_large_v3_turbo: true, whisper_cached_large_v3: true, whisper_cached_breeze_asr_25: true, whisper_cached_ja_15b: true, whisper_cached_thonburian_large_v3: true,
 }
 
-export async function mockLive(page: Page, opts: { remote?: boolean; ollama?: boolean; enginesFail?: boolean; ollamaMissing?: boolean; readiness?: Record<string, boolean>; liveOptions?: Partial<LiveFormOptions>; permissions?: string[]; admin?: boolean } = {}): Promise<LiveMocks> {
+export async function mockLive(page: Page, opts: { remote?: boolean; ollama?: boolean; enginesFail?: boolean; ollamaMissing?: boolean; readiness?: Record<string, boolean>; liveOptions?: Partial<LiveFormOptions>; permissions?: string[] } = {}): Promise<LiveMocks> {
   const m: LiveMocks = {
     posts: [], polls: [], unmocked: [], ollamaChecks: [], extends: 0,
     follows: { items: [], can_auto_start: true, posts: [], addStatus: 200 },
@@ -114,7 +114,7 @@ export async function mockLive(page: Page, opts: { remote?: boolean; ollama?: bo
   // permissions: a signed-in account holding these, instead of the PC owner with sign-in off.
   await page.route('**/api/auth/me', (route) => json(route, opts.permissions ? {
     auth_enabled: true, signed_in: true, sign_in_configured: true, zone: 'internet',
-    user: { id: 5, email: 'kim@example.com', display_name: 'Kim', is_admin: !!opts.admin, is_local_owner: false }, permissions: opts.permissions,
+    user: { id: 5, email: 'kim@example.com', display_name: 'Kim', is_admin: false, is_local_owner: false }, permissions: opts.permissions,
   } : {
     auth_enabled: false, signed_in: true, sign_in_configured: false, zone: 'pc',
     user: { id: null, email: null, display_name: 'This PC', is_admin: true, is_local_owner: true }, permissions: [],

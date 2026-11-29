@@ -107,10 +107,10 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
   }, [])
   const [fastHelpId, balancedHelpId] = [useId(), useId()]
   const [url, setUrl] = useState(initialUrl)
-  // From away only an account with the Delayed Live player right may start it (the server refuses anyone else), so a choice
-  // remembered on this browser is set aside for the rest (the PC keeps it).
+  // Only an account with the Delayed Live player right may start it (the server refuses anyone else), so a choice
+  // remembered on this browser is set aside for the rest.
   const holdsPlayer = useHolds('live.delayed_player')
-  const canOwnPlayer = pc !== 'remote' || holdsPlayer
+  const canOwnPlayer = holdsPlayer
   const language = prefs.source_language ?? opts.defaults.source_language
   const presetModel = !auto && prefs.caption_preset && prefs.whisper_size === undefined
     ? captionPresetModel(prefs.caption_preset, opts, language) : undefined
