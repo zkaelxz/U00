@@ -34,6 +34,9 @@ final class GrabBridge {
 
         /** The page has asked for the strips taken so far to be joined and filed under this key. */
         default void onStitch(String id, String key) {}
+
+        /** The page found it had moved while the newest strip of this key was taken: that strip is to be discarded. */
+        default void onDropStrip(String id, String key) {}
     }
 
     /** What the page said about its chapter and its work, kept for the PC's chapter label and blank title details. */
@@ -92,6 +95,7 @@ final class GrabBridge {
     private List<PageImage> images = new ArrayList<>();
     private long totalChars;
     private int unreadable;
+    private final java.util.Map<String, Integer> skipReasons = new java.util.TreeMap<>();
     private boolean truncated;
     private boolean begun;
     private String novelText;
@@ -106,6 +110,7 @@ final class GrabBridge {
         images = new ArrayList<>();
         totalChars = 0;
         unreadable = 0;
+        skipReasons.clear();
         truncated = false;
         begun = false;
         novelText = null;
@@ -221,6 +226,33 @@ final class GrabBridge {
         }
         if (id == null || !id.matches("s[0-9]{1,6}") || key == null || !key.matches("p[0-9]{1,5}")) return;
         listener.onStitch(id, key);
+    }
+
+    @JavascriptInterface
+    public void drop(String given, String id, String key) {
+        synchronized (this) {
+            if (!accepts(given) || !begun) return;
+        }
+        if (id == null || !id.matches("s[0-9]{1,6}") || key == null || !key.matches("p[0-9]{1,5}")) return;
+        listener.onDropStrip(id, key);
+    }
+
+    /** Counts why a page could not be photographed; only short lowercase words, a handful of kinds. */
+    @JavascriptInterface
+    public synchronized void why(String given, String reason) {
+        if (!accepts(given) || reason == null || !reason.matches("[a-z ]{1,24}")) return;
+        if (skipReasons.size() >= 8 && !skipReasons.containsKey(reason)) return;
+        skipReasons.merge(reason, 1, Integer::sum);
+    }
+
+    /** "off screen 5, photo failed 2": the reasons counted so far, or empty. */
+    synchronized String skipReasons() {
+        StringBuilder out = new StringBuilder();
+        for (java.util.Map.Entry<String, Integer> e : skipReasons.entrySet()) {
+            if (out.length() > 0) out.append(", ");
+            out.append(e.getKey()).append(' ').append(e.getValue());
+        }
+        return out.toString();
     }
 
     @JavascriptInterface

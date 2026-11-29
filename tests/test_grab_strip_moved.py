@@ -1,0 +1,99 @@
+"""Grab's strip capture for a canvas the site will not let it read (android/app/src/main/assets/grab.js):
+the script runs in Node on a fake page whose top shifts while a photo is taken."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+GRAB_JS = Path(__file__).resolve().parent.parent / "android" / "app" / "src" / "main" / "assets" / "grab.js"
+NODE = shutil.which("node")
+
+pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
+
+# A 1600-row canvas in an 800-row screen, so it takes two strips. The photo of the first strip
+# is taken while the page is still moving when argv[1] is "shift" (the first `moves` photos), in
+# which case the script must discard that strip and take it again.
+FAKE_PAGE = r"""
+let now = 1e12;
+Date.now = () => now;
+globalThis.setTimeout = (fn, ms) => { if (ms >= 20000) return 0; now += ms || 0; setImmediate(fn); return 0; };
+globalThis.clearTimeout = () => {};
+const calls = [];
+let shifts = Number(process.argv[1]);
+let offset = 0;
+globalThis.window = globalThis;
+globalThis.Baihe = new Proxy({}, { get: (_, name) => (...args) => {
+  calls.push([name, ...args.slice(name === "why" ? 1 : 2)]);
+  if (name === "snap" || name === "stitch" || name === "drop") {
+    if (name === "drop" && process.argv[2] === "nodrop") { setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], 0)); return; }
+    if (name === "snap" && shifts > 0) { shifts--; offset = 40; } else offset = 0;
+    setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], 1));
+  }
+} });
+const box = { scrollTop: 0, scrollHeight: 2400, clientHeight: 800, scrollTo(o) { this.scrollTop = 0; } };
+const canvas = {
+  tagName: "CANVAS", width: 400, height: 1600, className: "", parentElement: null,
+  toDataURL: () => "data:,",
+  getBoundingClientRect: () => { const top = 100 - box.scrollTop + offset; return { top, bottom: top + 1600, left: 0, width: 400, height: 1600 }; },
+  scrollIntoView() { box.scrollTop = 0; }, contains: () => false, querySelector: () => null, querySelectorAll: () => [],
+};
+globalThis.innerHeight = 800;
+globalThis.innerWidth = 400;
+globalThis.scrollBy = () => {};
+globalThis.location = new URL("https://reader.example/owl/1");
+globalThis.getComputedStyle = () => ({ overflowY: "visible", backgroundImage: "none", position: "static", visibility: "visible" });
+globalThis.WheelEvent = globalThis.KeyboardEvent = class { constructor() {} };
+const body = { innerText: "Page 1 / 1", dispatchEvent() {}, contains: () => true };
+globalThis.document = {
+  title: "Night Owl 1", body, scrollingElement: box, documentElement: { lang: "" }, images: [],
+  querySelectorAll: (sel) => (sel === "img, canvas, amp-img" || sel === "canvas" ? [canvas] : []),
+  querySelector: () => null, elementFromPoint: () => body,
+};
+process.on("exit", () => console.log(JSON.stringify(calls)));
+"""
+
+
+def _grab(shifts, drop="ok"):
+    script = FAKE_PAGE + GRAB_JS.read_text(encoding="utf-8")
+    done = subprocess.run([NODE, "-e", script, str(shifts), drop], capture_output=True, text=True,
+                          timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    return [c[0] for c in json.loads(done.stdout.strip().splitlines()[-1])]
+
+
+def _calls(shifts):
+    script = FAKE_PAGE + GRAB_JS.read_text(encoding="utf-8")
+    done = subprocess.run([NODE, "-e", script, str(shifts), "ok"], capture_output=True, text=True,
+                          timeout=60, check=False)
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def test_a_steady_page_is_photographed_in_two_strips_and_joined():
+    names = _grab(0)
+    assert names.count("snap") == 2 and "drop" not in names
+    assert "stitch" in names and "skipped" not in names
+
+
+def test_a_strip_taken_while_the_page_moved_is_dropped_and_retaken():
+    names = _grab(1)
+    assert names.count("drop") == 1 and names.count("snap") == 3
+    assert "stitch" in names
+
+
+def test_a_page_that_keeps_moving_is_skipped_not_joined_with_a_gap():
+    names = _grab(10)
+    assert "stitch" not in names and "skipped" in names and "why" in names
+
+
+def test_the_retake_comes_after_the_drop_and_the_reason_is_named():
+    calls = _calls(10)
+    names = [c[0] for c in calls]
+    assert names.index("drop") < names.index("snap", names.index("drop"))
+    assert ["why", "kept moving"] in calls
+
+
+def test_a_strip_that_cannot_be_dropped_is_not_retaken_on_top_of_it():
+    names = _grab(1, drop="nodrop")
+    assert names.count("snap") == 1 and "stitch" not in names and "skipped" in names
