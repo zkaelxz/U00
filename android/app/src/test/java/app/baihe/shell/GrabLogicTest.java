@@ -871,6 +871,18 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void aPictureThePcLeftOutDoesNotHideThePageAccount() {
+        assertTrue(QuickRead.accountAddsUp(false, false, false, false, false));
+        assertFalse(QuickRead.accountAddsUp(false, false, false, false, true));
+        assertFalse(QuickRead.accountAddsUp(true, false, false, false, false));
+        assertFalse(QuickRead.accountAddsUp(false, true, false, false, false));
+        assertFalse(QuickRead.accountAddsUp(false, false, true, false, false));
+        assertFalse(QuickRead.accountAddsUp(false, false, false, true, false));
+        assertEquals("Pages: 66 real (67 pictures, 1 left out by the PC); opened 64 plus 2 joined into a neighbouring picture",
+                QuickRead.pageAccount(67, 1, 64, 2, 0, 0));
+    }
+
+    @Test
     public void theBridgePairsEachSkippedPageWithTheReasonJustBeforeIt() {
         GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
             public void onBegin(List<String> titles, int count, JSONArray links, String next) {}

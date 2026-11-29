@@ -1928,6 +1928,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             boolean[] accountUnsure = new boolean[1];
             int[] joinedSlices = new int[1];
             boolean[] errorIsFailedPage = {false};
+            // Set only when the PC stopped the run or a batch failed: those leave pages unattempted, unlike a page the PC left out.
+            boolean[] runBroke = {false};
             java.util.Map<String, Integer> pageNumber = new java.util.HashMap<>();
             for (int i = 0; i < pages.size(); i++) pageNumber.put(pages.get(i).key, i + 1);
             boolean[] refused = {false};
@@ -2083,6 +2085,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                             // Dropped on the PC (from Jobs, or by a newer read): say so instead of a bare page count.
                             if (firstError[0].isEmpty() && !cancelRequested && done.optString("stopped").startsWith("Stopped on the PC")) {
                                 firstError[0] = done.optString("stopped");
+                                runBroke[0] = true;
                             }
                             for (int f = 0; failed != null && f < failed.length(); f++) {
                                 JSONObject entry = failed.optJSONObject(f);
@@ -2103,6 +2106,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     } catch (BaiheClient.BridgeException e) {
                         synchronized (lock) {
                             if (firstError[0].isEmpty()) firstError[0] = e.getMessage();
+                            runBroke[0] = true;
                             // A token the server refused, or a spent limit, would refuse every later batch too.
                             if (GrabQueue.refusesTheRest(e.status)) refused[0] = true;
                         }
@@ -2148,8 +2152,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             String lost = cancelRequested ? "" : QuickRead.incomplete(thisPart, pages.size() + unreadable,
                     bridge.missingPages(), unreadable, bridge.missingReasons());
             // A stopped, refused or partly sent run leaves unstarted pages that would read as unaccounted for.
-            boolean balanced = !cancelRequested && !truncated && !accountUnsure[0] && !refused[0]
-                    && firstError[0].isEmpty() && !QuickReadSession.isAbandoned();
+            boolean balanced = QuickRead.accountAddsUp(cancelRequested || QuickReadSession.isAbandoned(), truncated,
+                    accountUnsure[0], refused[0], runBroke[0]);
             String account = !balanced ? "" : QuickRead.pageAccount(pages.size() + unreadable, leftOutByPc[0], thisPart,
                     joinedSlices[0], bridge.missingPages().size() + unreadable, failedPages.size());
             String message = cancelRequested && thisPart == 0 ? "Cancelled."
