@@ -28,14 +28,14 @@ def test_a_page_entry_past_its_own_limit_is_swept_while_title_memory_stays(isola
     assert os.path.exists(memory) and qrc.get("memory") == {"names": {}}
 
 
-def test_a_page_entry_served_lately_is_not_opened_by_the_sweep(isolated_db, monkeypatch):
-    qrc.put("page", {"pages": 1})
-    page = _age("page", 13, 1)
-    opened = []
-    monkeypatch.setattr(qrc, "_expired", lambda path, now: opened.append(path) or True)
+def test_a_page_entry_served_near_its_limit_goes_once_untouched_for_the_limit(isolated_db):
+    qrc.put("fresh", {"pages": 1})
+    qrc.put("late", {"pages": 2})
+    _age("fresh", 13, 1)
+    late = _age("late", 27, 15)
     qrc._sweep()
-    assert opened == [] and os.path.exists(page)
-
+    assert qrc.get("fresh") == {"pages": 1}
+    assert not os.path.exists(late)
 
 def test_an_unreadable_entry_is_swept_once_untouched_for_the_shortest_limit(isolated_db):
     path = qrc._path("broken")

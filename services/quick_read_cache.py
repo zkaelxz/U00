@@ -99,10 +99,10 @@ def _sweep() -> None:
             stat = os.stat(full)
         except OSError:
             continue
-        # Serving an entry touches it, and an entry past its own limit is never served again, so
-        # only one left untouched for the shortest limit can be past its own: those alone are
-        # opened. A page entry is then gone at most one shortest limit after it expired, instead
-        # of lasting as long as a title's memory.
+        # Serving an entry touches it, and an entry is never served past its own limit, so a file
+        # is opened only once untouched for the shortest limit: an expired page entry goes at the
+        # first write at most that long after it expired, instead of lasting as long as a
+        # title's memory.
         untouched = now - stat.st_mtime
         if (name.endswith(".part") or untouched > MEMORY_MAX_AGE_SECONDS
                 or (untouched > MAX_AGE_SECONDS and _expired(full, now))):
