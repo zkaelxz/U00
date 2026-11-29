@@ -499,6 +499,17 @@ class TestCleanupStaleLeftovers:
             assert not os.path.exists(paths[label, "orphan"])
             assert os.path.exists(paths[label, "fresh"])     # too new to tell from a just-started backup
 
+    def test_an_empty_partial_of_every_backup_and_export_kind_goes_too(self, isolated_db, monkeypatch):
+        monkeypatch.setattr(las, "any_job_running", lambda: False)
+        made = []
+        for kind, ext in las._ARTIFACT_EXT.items():
+            path = os.path.join(las._artifact_dir(kind, create=True), f".partial_kill9{ext}")
+            open(path, "wb").close()    # created by mkstemp, the process killed before a byte was written
+            os.utime(path, (time.time() - 300, time.time() - 300))
+            made.append(path)
+        assert abs_.cleanup_stale_leftovers() == len(made)
+        assert not any(os.path.exists(p) for p in made)
+
     def test_a_fresh_job_row_or_an_unreadable_job_table_keeps_the_partial_files(self, isolated_db, monkeypatch):
         from jobs import job_store
         folder = abs_._target_dir(create=True)
