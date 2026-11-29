@@ -429,8 +429,8 @@ def test_a_failing_batch_becomes_a_resync(isolated_db, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("database is locked")
     monkeypatch.setattr(ev, "build_events", boom)
-    # The ping is only owed HEARTBEAT_SECONDS after the resync; on a loaded CI runner the
-    # helper thread can fire late, and the default 1.2 s stream then ends before it.
+    # CI once showed the resync but no ping: on a loaded runner the stream loop stalls, so the
+    # default 1.2 s stream ends before a heartbeat follows the resync.
     monkeypatch.setattr(ev, "MAX_STREAM_SECONDS", 4.0)
     _after_open(lambda: job_table._emit_change("translate_1"))
     r = _local(create_app(ApiSettings(auth_mode="off"))).get("/api/events")
