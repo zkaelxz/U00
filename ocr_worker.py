@@ -389,6 +389,8 @@ def _gpu_allowed(key: str) -> bool:
                 raise
             warm_worker.retire_idle("a page is being read")
             free = vram.free_vram_mb()
+            if free is None:
+                raise
             vram.check_fits("RapidOCR text reader", required_mb=GPU_NEED_MB, free_mb=free)
     except Exception as exc:
         return _gpu_skipped(f"not enough free GPU memory ({type(exc).__name__}: {exc})")

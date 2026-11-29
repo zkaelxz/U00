@@ -167,6 +167,16 @@ class TestGpuAllowed:
         monkeypatch.setattr(warm_worker, "retire_idle", lambda reason, keep_key=None: None)
         assert not ocr_worker._gpu_allowed("medium")
 
+    def test_a_card_that_cannot_be_read_after_the_retire_stays_on_the_cpu(self, monkeypatch):
+        from jobs import warm_worker
+        self.free = 500
+        monkeypatch.setattr(warm_worker, "has_idle", lambda: True)
+
+        def retire(reason, keep_key=None):
+            self.free = None
+        monkeypatch.setattr(warm_worker, "retire_idle", retire)
+        assert not ocr_worker._gpu_allowed("medium")
+
     def test_a_full_card_is_not_read_again_on_every_page(self):
         self.free = 500
         assert not ocr_worker._gpu_allowed("medium")
