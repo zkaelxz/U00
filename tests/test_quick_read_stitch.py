@@ -134,8 +134,44 @@ def test_a_saved_send_is_never_joined(isolated_db, monkeypatch):
     assert seen == [(800, 600)] * 2
 
 
+def _page(key, height=1130, stripes_from=0, colour=(250, 250, 250)):
+    """A page-shaped picture with dark stripes from column `stripes_from` every 40 px."""
+    out = io.BytesIO()
+    image = Image.new("RGB", (800, height), colour)
+    for x in range(stripes_from, 800, 40):
+        image.paste((0, 0, 0), (x, 0, x + 10, height))
+    image.save(out, "PNG")
+    return {"key": key, "url": f"u/{key}", "content_type": "image/png", "content": out.getvalue()}
+
+
 def test_whole_comic_pages_are_never_joined():
-    pages = [_slice(f"p{i}", width=800, height=1130, colour=(i * 20, 0, 0)) for i in range(3)]
+    # Each page's drawing stops at its edge: the stripes do not line up across the seams.
+    pages = [_page(f"p{i}", stripes_from=i * 13, colour=(i * 60, 0, 0)) for i in range(3)]
+    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024) == pages
+
+
+def test_two_pages_a_drawing_runs_across_are_joined():
+    # A strip cut into page-shaped pictures through a balloon: read apart, each half came back
+    # line by line.
+    pages = [_page("p0"), _page("p1")]
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [c["key"] for c in out] == ["p0"] and out[0]["merged_keys"] == ["p1"]
+    assert _size(out[0]) == (800, 2260) and "cut_edges" not in out[0]
+
+
+def test_a_joined_pair_of_pages_is_never_joined_to_a_third():
+    pages = [_page("p0"), _page("p1"), _page("p2")]
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [c["key"] for c in out] == ["p0", "p2"] and out[1] is pages[2]
+
+
+def test_pages_with_plain_paper_across_the_seam_stay_apart():
+    pages = [_page("p0", stripes_from=900), _page("p1", stripes_from=900)]
+    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024) == pages
+
+
+def test_a_pair_of_pages_over_the_readers_size_stays_apart():
+    pages = [_page("p0", height=1900), _page("p1", height=1900)]
     assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024) == pages
 
 
