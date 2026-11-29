@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 
-import { expectTargetsAtLeast44 } from './hitArea'
+import { expectTargetsAtLeast44, installHitArea } from './hitArea'
 import { mockBackups } from './backupsMocks'
 import { openFold } from './foldHelpers'
 import { expectNoSidewaysScroll } from './mockHelpers'
@@ -10,6 +10,8 @@ import { expectNoSidewaysScroll } from './mockHelpers'
 // mocks in backupsMocks.ts. BACKUP_SHOTS_DIR=<dir> also saves screenshots.
 
 const SHOTS = process.env.BACKUP_SHOTS_DIR
+
+test.beforeEach(async ({ page }) => installHitArea(page))
 
 async function tallEnough(scope: Locator, selector: string) {
   await expectTargetsAtLeast44(scope, selector, { box: true, nonEmpty: true })
@@ -87,7 +89,9 @@ test('import from a backup file fits a phone with 44px targets', async ({ page }
   await expect(list.getByRole('checkbox')).toHaveCount(2)
   await tallEnough(list, 'label')
   await list.getByRole('checkbox', { name: /Second title/ }).check()
-  await tallEnough(block, 'button:not(.link)')
+  await tallEnough(block, 'button:not(.link):not(.toggle)')
+  // Switches keep their small look and reach 44px through the hit area, like everywhere else.
+  await expectTargetsAtLeast44(block, '.toggle', { nonEmpty: true })
   await expectNoSidewaysScroll(page)
   if (SHOTS) await block.screenshot({ path: `${SHOTS}/library-import-phone.png` })
   await block.getByRole('button', { name: /^Import/ }).click()
