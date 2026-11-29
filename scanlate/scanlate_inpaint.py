@@ -665,14 +665,14 @@ def _keep_dense_marks(mask, gray):
 
 
 def _flatten_around_lettering(roi, inpainted, mask):
-    """`inpainted` with the pale halo round masked lettering set to the paper
-    colour, for lettering on flat paper that has no balloon outline to measure
+    """`inpainted` with the pale halo round masked lettering blended to the paper
+    colour (feathered at its edge), for lettering on flat paper that has no balloon outline to measure
     (a caption frame on a sign region). The mask misses the faint halo a JPEG
     leaves round each stroke, and it showed as a smudge of ghost text under the
     English. The lettering itself is set to the paper colour too, because the
     model repaints a flat row of lettering with a faint copy of it. Paper that
     varies, or too little of it to measure, is returned as it is, and pixels
-    darker than the halo and outside the mask (the frame, the art) are kept."""
+    darker than the halo and outside the mask (the frame, the art) are left as they are."""
     import cv2
     gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
     mask = _keep_dense_marks(mask, gray)
@@ -693,6 +693,8 @@ def _flatten_around_lettering(roi, inpainted, mask):
     colour = np.median(roi[ring & (gray >= median - 5)], axis=0)
     # A feathered edge: a hard-edged patch of paper colour read as a rectangle pasted on the art.
     alpha = cv2.GaussianBlur(halo.astype(np.float32), (0, 0), _AROUND_LETTERING_FEATHER_PX)[..., None]
+    art = (gray < median - _AROUND_LETTERING_HALO_DEPTH) & (mask == 0)
+    alpha = np.where(art[..., None], 0.0, alpha)
     alpha = np.maximum(alpha, (mask > 0)[..., None].astype(np.float32))
     return (inpainted * (1 - alpha) + colour * alpha).round().astype(inpainted.dtype)
 
