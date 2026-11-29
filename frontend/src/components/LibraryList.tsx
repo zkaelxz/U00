@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type SyntheticEvent } from 'react'
 
 import { api } from '../api/client'
 import { getFilterOptions, searchLines } from '../api/library'
@@ -25,10 +25,10 @@ import { ErrorBanner } from './ErrorBanner'
 import { isForbidden, LINES_READ_FORBIDDEN } from './errorMessages'
 import './libraryParity.css'
 import {
-  NO_MORE_FILTERS, listQuery, moreFilterCount, toggleTag, withCurrent,
+  NO_MORE_FILTERS, activeCount, listQuery, moreFilterCount, toggleTag, withCurrent,
   type MoreFilters,
 } from './libraryFilters'
-import { countDramas, dramaName, hideLibraryBar, lineHitCount, lineHitHref, listDelay, matchesReading, READING_FILTERS, readAction, ShowCoversContext, workspaceHref, type ReadingFilter } from './libraryView'
+import { countDramas, dramaName, hideLibraryBar, lineHitCount, lineHitHref, listDelay, readAction, ShowCoversContext, workspaceHref } from './libraryView'
 import { SharingControl } from './SharingControl'
 import { Sheet } from './Sheet'
 import { Paged, ShowMore } from './ShowMore'
@@ -100,7 +100,6 @@ export function LibraryList({
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [quickFilter, setQuickFilter] = useState('')
-  const [reading, setReading] = useState<ReadingFilter>('')
   const [scope, setScope] = useState<Scope>('titles')
   const [view, setView] = usePersistedState<View>('library.view', 'grid')
   const [showCovers, setShowCovers] = usePersistedState<boolean>('library.showCovers', true)
@@ -139,7 +138,7 @@ export function LibraryList({
   const table = view === 'list' && !phone
   const covers = view === 'covers'
   const titleSearch = scope === 'titles' ? search : ''
-  const filtered = !!(titleSearch.trim() || status || quickFilter || reading) || moreFilterCount(more) > 0
+  const filtered = !!(titleSearch.trim() || status || quickFilter) || moreFilterCount(more) > 0
   // Hidden, not unmounted: the saved search, sort and view still apply once the first title exists.
   const emptyLibrary = scope === 'titles' && hideLibraryBar(items?.length ?? null, filtered)
 
@@ -171,13 +170,11 @@ export function LibraryList({
     }
   }, [titleSearch, status, quickFilter, more, reloadKey, onItemsRef, onLoadErrorRef])
 
-  // The reading filter is applied here, not by the server: the list already carries what it needs.
-  const shown = useMemo(() => (items && reading ? items.filter((d) => matchesReading(d, reading)) : items), [items, reading])
-  const allGroups = shown ? groupTitles(shown, groupBy, sort, series ?? []) : []
+  const allGroups = items ? groupTitles(items, groupBy, sort, series ?? []) : []
   // A thousand cards on one page is slow to draw and endless to scroll; the rest come with Show more. The limit comes
   // back to one page when the list is filtered, searched or regrouped.
   // 50 cards were over eleven phone screens of scrolling, so a phone's step is smaller.
-  const page = useShowMore(`${titleSearch}|${status}|${quickFilter}|${reading}|${groupBy}|${sort}|${JSON.stringify(more)}`, phone ? 20 : SHOW_MORE_STEP)
+  const page = useShowMore(`${titleSearch}|${status}|${quickFilter}|${groupBy}|${sort}|${JSON.stringify(more)}`, phone ? 20 : SHOW_MORE_STEP)
   const groups = limitGroups(allGroups, page.limit)
   const totals = new Map(allGroups.map((g) => [g.key, g.items.length]))
   // Select all, the bulk-action count and delete only ever see what is on screen: a collapsed group's titles are not.
@@ -206,7 +203,6 @@ export function LibraryList({
     setSearch('')
     setStatus('')
     setQuickFilter('')
-    setReading('')
     setMore(NO_MORE_FILTERS)
   }
 
@@ -316,30 +312,11 @@ export function LibraryList({
                 </div>
   )
 
-  const activeFilters = (status ? 1 : 0) + (reading ? 1 : 0) + moreFilterCount(more)
-  const statusSelects = (
-    <div className="toolbar-filters">
-      <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-        {STATUSES.map((s) => (
-          <option key={s} value={s}>{s ? statusLabel(s) : 'Any status'}</option>
-        ))}
-      </select>
-      <select aria-label="Reading" value={reading} onChange={(e) => setReading(e.target.value as ReadingFilter)}>
-        {READING_FILTERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-      </select>
-    </div>
+  const activeFilters = activeCount(status, more)
+  const filterFields = (active: boolean) => (
+    <FilterFields status={status} onStatus={setStatus} value={more} onChange={setMore} reloadKey={reloadKey} active={active} />
   )
-  const moreFilters = <MoreFiltersFold value={more} onChange={setMore} reloadKey={reloadKey} />
-  const filtersMenu = (
-    <FiltersMenu count={activeFilters}>
-      {(open) => (
-        <>
-          {statusSelects}
-          <MoreFilterFields value={more} onChange={setMore} reloadKey={reloadKey} active={open} />
-        </>
-      )}
-    </FiltersMenu>
-  )
+  const filtersMenu = <FiltersMenu count={activeFilters}>{(open) => filterFields(open)}</FiltersMenu>
   const scopeControl = (
     <Segmented<Scope>
       label="Search in" name="library-scope" value={scope} onChange={setScope}
@@ -404,10 +381,7 @@ export function LibraryList({
         <div className="filter-sheet">
           {scopeControl}
           {scope === 'titles' && (
-            <>
-              {statusSelects}
-              {moreFilters}
-            </>
+            filterFields(filtersOpen)
           )}
         </div>
       </Sheet>
@@ -423,14 +397,14 @@ export function LibraryList({
             </p>
           )}
           {!error && items === null && <SkeletonGrid />}
-          {!error && shown && (
+          {!error && items && (
             <>
-              <p className="muted list-count" data-testid="drama-count">{countDramas(shown.length)}</p>
-              {selecting && shown.length > MAX_SELECTION && (
+              <p className="muted list-count" data-testid="drama-count">{countDramas(items.length)}</p>
+              {selecting && items.length > MAX_SELECTION && (
                 <p className="muted">At most {MAX_SELECTION} at a time.</p>
               )}
               {/* A member's empty library is explained once, by the page's own note. */}
-              {shown.length === 0 && !filtered && onCreate && (
+              {items.length === 0 && !filtered && onCreate && (
                 <Card title="No titles yet" meta="Add one to start transcribing, translating or reading.">
                   <div className="actions">
                     {/* The page's own + Add (a phone's bar) is the primary one. */}
@@ -438,13 +412,13 @@ export function LibraryList({
                   </div>
                 </Card>
               )}
-              {shown.length === 0 && filtered && (
+              {items.length === 0 && filtered && (
                 <div className="empty-note">
                   <p>No titles match.</p>
                   <button type="button" className={buttonClass('ghost', 'sm')} onClick={clearFilters}>Clear filters</button>
                 </div>
               )}
-              {shown.length > 0 && groups.map((g) => (
+              {items.length > 0 && groups.map((g) => (
                 g.label === '' ? <div key={g.key}>{listView(g.items)}</div> : (
                   <section key={g.key} className="title-group" aria-label={g.label} data-testid="title-group">
                     <h3 className="title-group-head">
@@ -476,7 +450,7 @@ export function LibraryList({
                   </section>
                 )
               ))}
-              {shown.length > 0 && <ShowMore shown={groups.reduce((n, g) => n + g.items.length, 0)} total={shown.length} onMore={page.more} testId="library-more" />}
+              {items.length > 0 && <ShowMore shown={groups.reduce((n, g) => n + g.items.length, 0)} total={items.length} onMore={page.more} testId="library-more" />}
             </>
           )}
         </>
@@ -624,7 +598,7 @@ function SearchBox({ lines, value, onChange }: { lines: boolean; value: string; 
   )
 }
 
-// Status, reading state and the rest of the filters in one menu, so the toolbar stays one row on a computer.
+// Language, status, author and type in one menu, so the toolbar stays one row on a computer.
 function FiltersMenu({ count, children }: { count: number; children: (open: boolean) => ReactNode }) {
   const ref = useDetailsMenu()
   const [open, setOpen] = useState(false)
@@ -643,25 +617,10 @@ function FiltersMenu({ count, children }: { count: number; children: (open: bool
   )
 }
 
-// The phone sheet's fold around the same fields.
-function MoreFiltersFold({ value, onChange, reloadKey }: {
-  value: MoreFilters
-  onChange: (next: MoreFilters) => void
-  reloadKey: number
-}) {
-  const [open, setOpen] = useState(false)
-  const n = moreFilterCount(value)
-  return (
-    <details className="more-filters" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary>More filters{n > 0 && ` (${n})`}</summary>
-      <MoreFilterFields value={value} onChange={onChange} reloadKey={reloadKey} active={open} />
-    </details>
-  )
-}
-
-// Studio, author, voice actor, language, type and custom tags. The data-driven choices load when the fields are
-// first shown (`active`), and again after a create/delete.
-function MoreFilterFields({ value, onChange, reloadKey, active }: {
+// The author and tag choices load when the fields are first shown (`active`), and again after a create/delete.
+function FilterFields({ status, onStatus, value, onChange, reloadKey, active }: {
+  status: string
+  onStatus: (next: string) => void
   value: MoreFilters
   onChange: (next: MoreFilters) => void
   reloadKey: number
@@ -686,27 +645,27 @@ function MoreFilterFields({ value, onChange, reloadKey, active }: {
     }
   }, [active, reloadKey])
 
-  const n = moreFilterCount(value)
   const set = (key: Exclude<keyof MoreFilters, 'tags'>) => (e: { target: { value: string } }) =>
     onChange({ ...value, [key]: e.target.value })
-  const pick = (label: string, key: 'studio' | 'author' | 'voice_actor', choices: string[] | undefined) => (
-    <select aria-label={label} value={value[key]} onChange={set(key)}>
-      <option value="">Any {label.toLowerCase()}</option>
-      {withCurrent(choices ?? [], value[key]).map((c) => (
-        <option key={c} value={c}>{c}</option>
-      ))}
-    </select>
-  )
+  const n = activeCount(status, value)
   return (
     <>
       <div className="filters">
-        {pick('Studio', 'studio', options?.studios)}
-        {pick('Author', 'author', options?.authors)}
-        {pick('Voice actor', 'voice_actor', options?.voice_actors)}
         <select aria-label="Language" value={value.source_language} onChange={set('source_language')}>
           <option value="">Any language</option>
           {SOURCE_LANGUAGES.map((l) => (
             <option key={l} value={l}>{languageLabel(l)}</option>
+          ))}
+        </select>
+        <select aria-label="Status" value={status} onChange={(e) => onStatus(e.target.value)}>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>{s ? statusLabel(s) : 'Any status'}</option>
+          ))}
+        </select>
+        <select aria-label="Author" value={value.author} onChange={set('author')}>
+          <option value="">Any author</option>
+          {withCurrent(options?.authors ?? [], value.author).map((c) => (
+            <option key={c} value={c}>{c}</option>
           ))}
         </select>
         <select aria-label="Type" value={value.media_type} onChange={set('media_type')}>
@@ -731,9 +690,9 @@ function MoreFilterFields({ value, onChange, reloadKey, active }: {
           ))}
         </fieldset>
       )}
-      {error && <p className="muted">Couldn't load the studio, author, voice actor and tag choices.</p>}
+      {error && <p className="muted">Couldn't load the author and tag choices.</p>}
       {n > 0 && (
-        <button type="button" className="link" onClick={() => onChange(NO_MORE_FILTERS)}>
+        <button type="button" className="link" onClick={() => { onStatus(''); onChange(NO_MORE_FILTERS) }}>
           Clear these filters
         </button>
       )}

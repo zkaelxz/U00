@@ -1085,10 +1085,7 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 .library-toolbar[hidden] { display: none; }
 .library-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .toolbar-search { display: flex; gap: var(--space-2); flex: 1 1 18rem; min-width: 0; }
-/* No shrink: shrinking let the selects (12rem global minimum) spill over the "More filters" summary beside them; the toolbar wraps instead. */
 /* Three selects are wider than a narrow window beside the docked menu, so they wrap rather than push the page sideways. */
-.toolbar-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: 0 1 auto; min-width: 0; }
-.toolbar-filters select { width: 11rem; min-width: 0; }
 .toolbar-row { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
 .toolbar-row > .toolbar-search { flex: 1 1 16rem; max-width: 28rem; }
 .filters-menu { position: relative; }
@@ -1099,7 +1096,7 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 /* Closed, the panel still has a box in Chrome's details layout and would widen the page. */
 .filters-menu:not([open]) .filters-menu-panel { display: none; }
 .filters-menu.align-end .filters-menu-panel { left: auto; right: 0; }
-.filters-menu-panel .toolbar-filters select, .filters-menu-panel .filters select { width: 15rem; }
+.filters-menu-panel .filters select { width: 15rem; }
 .quick-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .quick-row > .library-series-links { margin: 0 0 0 auto; }
 /* Selects in a toolbar row keep a natural width: the global 100% would make each one a full-width row. */
@@ -1108,8 +1105,6 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 .toolbar-row .sort-icon select { min-width: 0; }
 .toolbar-end { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
 /* More filters: a closed summary sits in the row; open, it becomes its own full-width row below. */
-.library-toolbar .more-filters { margin-bottom: 0; }
-.library-toolbar .more-filters[open] { order: 1; flex-basis: 100%; }
 .list-count { margin: 0; }
 .empty-note { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .empty-note p { margin: 0; }
@@ -1150,9 +1145,10 @@ a.drama-card-title:focus-visible { outline: none; box-shadow: none; }
 .sharing-follows { font-size: var(--text-sm); }
 .sharing-error { flex-basis: 100%; font-size: var(--text-sm); }
 .drama-grid.selecting .drama-card { cursor: pointer; }
-.drama-grid .card-check { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--surface) 85%, transparent); cursor: pointer; }
-.drama-grid .card-check input { width: 22px; height: 22px; margin: 0; }
 .drama-grid.skeleton .drama-tile { background: var(--surface-2); }
+.drama-grid.selecting .drama-card.selected { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.drama-grid.selecting .drama-card:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drama-grid.selecting .drama-card.selected::after, .cover-grid.selecting .cover-cell.selected::after { content: "\2713"; position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--bg); font-weight: 700; pointer-events: none; }
 .skeleton-line { display: block; height: 12px; width: 80%; border-radius: var(--radius-sm); background: var(--surface-2); }
 .skeleton-line.short { width: 50%; }
 /* Placeholder with the final size of what is loading; fades, never shimmers (animation is off under reduced motion). */
@@ -1228,8 +1224,6 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
 
 @media (max-width: 640px) {
   .toolbar-search { flex-basis: 100%; }
-  .toolbar-filters { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .toolbar-filters select { width: 100%; }
   .toolbar-row { flex-basis: 100%; }
   .drama-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .drama-card-main { padding: var(--space-3); }
@@ -1237,7 +1231,6 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
      second row rather than breaking its word. */
   .drama-card-foot { gap: var(--space-3); flex-wrap: wrap; }
   .drama-card-foot > .btn { flex-shrink: 0; }
-  .drama-grid .card-check { top: var(--space-3); left: var(--space-3); width: 56px; height: 56px; }
   .drama-detail-actions { position: sticky; bottom: calc(-1 * var(--space-4)); z-index: 1; margin-inline: calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4); background: var(--bg); border-top: 1px solid var(--border); }
   .drama-detail-actions > .btn { flex: 1 1 0; }
 }
@@ -1278,8 +1271,7 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
 
 /* Phone Library: the filters live in a Sheet, one control per row. */
 .filter-sheet { display: grid; gap: var(--space-3); }
-.filter-sheet .toolbar-filters { flex-direction: column; }
-.filter-sheet select, .filter-sheet .toolbar-filters select { width: 100%; }
+.filter-sheet .filters select { width: 100%; flex-basis: 100%; }
 @media (max-width: 640px) {
   /* The sheet scrolls, so Create and Cancel stay in reach however long the form is. */
   .create-form .sheet-actions { position: sticky; bottom: 0; z-index: 1; padding-block: var(--space-2); background: var(--bg); border-top: 1px solid var(--border); }

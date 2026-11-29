@@ -2,18 +2,19 @@ import { describe, expect, it } from 'vitest'
 
 import { buildDramaQuery } from '../api/client'
 import {
-  NO_MORE_FILTERS, listQuery, moreFilterCount, toggleTag, withCurrent,
+  NO_MORE_FILTERS, activeCount, listQuery, moreFilterCount, toggleTag, withCurrent,
 } from './libraryFilters'
 
 describe('library filters', () => {
-  it('counts set filters, one per tag', () => {
+  it('counts set filters, Status included in the button count', () => {
     expect(moreFilterCount(NO_MORE_FILTERS)).toBe(0)
-    expect(moreFilterCount({ ...NO_MORE_FILTERS, studio: 'S', media_type: 'anime', tags: ['a', 'b'] })).toBe(4)
+    expect(moreFilterCount({ ...NO_MORE_FILTERS, author: 'A', media_type: 'anime', tags: ['a', 'b'] })).toBe(4)
+    expect(activeCount('dubbed', { ...NO_MORE_FILTERS, media_type: 'anime' })).toBe(2)
   })
 
   it('sends every filter the API takes, and only the set ones', () => {
-    const q = listQuery('x', '', 'Favorite', { ...NO_MORE_FILTERS, voice_actor: 'Wei', source_language: 'ja', tags: ['cozy', 'wuxia'] })
-    expect(buildDramaQuery(q)).toBe('?search=x&quick_filter=Favorite&voice_actor=Wei&source_language=ja&tag=cozy&tag=wuxia')
+    const q = listQuery('x', '', 'Favorite', { ...NO_MORE_FILTERS, author: 'Wei', source_language: 'ja', tags: ['cozy', 'wuxia'] })
+    expect(buildDramaQuery(q)).toBe('?search=x&quick_filter=Favorite&author=Wei&source_language=ja&tag=cozy&tag=wuxia')
     expect(buildDramaQuery(listQuery('', '', '', NO_MORE_FILTERS))).toBe('')
   })
 

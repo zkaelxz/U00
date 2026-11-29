@@ -1094,6 +1094,15 @@ def test_twitch_never_gets_a_delayed_player(live):
     assert live_service.get_session(sid)["delayed_player"] is False
 
 
+def test_a_keyed_note_with_no_text_is_taken_down(live):
+    sid = _start()
+    live_service.add_note(sid, "first", key="k")
+    live_service.add_note(sid, "other")
+    live_service.add_note(sid, None, key="k")
+    assert live_service.get_session(sid)["notes"] == ["other"]
+    live_service.add_note(sid, None, key="never-set")   # nothing to take down, no error
+
+
 def test_a_channels_own_words_lead_and_replace_a_glossary_entry_for_the_same_text(live, monkeypatch):
     monkeypatch.setattr(live_service.db, "list_run_glossary_terms", lambda title: [
         {"term_original": "云朵", "term_translation": "Yundo"},
