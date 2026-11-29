@@ -288,21 +288,22 @@ def _process_age(now: float) -> float | None:
         k32.CloseHandle(handle)
 
 
-def _stop_and_wait(name: str) -> None:
+def _stop_and_wait(name: str) -> bool:
+    """False when Windows refused the stop because a dependent service runs (1051)."""
     if "1051" in _sc("stop", name):
-        return
+        return False
     deadline = time.time() + 60
     while time.time() < deadline and service_state(name) != "STOPPED":
         time.sleep(2)
+    return True
 
 
 def restart_service() -> str:
     # Installs that predate clearing Caddy's dependency on the app refuse the stop
     # (error 1051) while Caddy runs, so Caddy goes first only when the plain stop
     # didn't take; otherwise it keeps serving.
-    _stop_and_wait(SERVICE)
     caddy_was_up = False
-    if service_state(SERVICE) != "STOPPED":
+    if not _stop_and_wait(SERVICE):
         caddy_was_up = service_state(CADDY_SERVICE) in ("RUNNING", "START_PENDING", "STOP_PENDING")
         try:
             if caddy_was_up:

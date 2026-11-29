@@ -335,3 +335,20 @@ def test_restart_starts_caddy_again_even_when_the_second_app_stop_fails(monkeypa
     with pytest.raises(OSError):
         pw.restart_service()
     assert ("start", pw.CADDY_SERVICE) in fake.calls
+
+
+def test_a_hung_app_on_a_cleared_install_does_not_stop_caddy(monkeypatch):
+    fake = _FakeServices(caddy_running=True)
+    real = fake.__call__
+
+    def hung(*args):
+        if args == ("stop", pw.SERVICE):
+            fake.calls.append(args)
+            return ""          # accepted, but the app stays in STOP_PENDING
+        return real(*args)
+
+    monkeypatch.setattr(pw, "_sc", hung)
+    monkeypatch.setattr(pw.time, "sleep", lambda s: None)
+    monkeypatch.setattr(pw.time, "time", iter(range(0, 10000, 30)).__next__)
+    pw.restart_service()
+    assert ("stop", pw.CADDY_SERVICE) not in fake.calls

@@ -210,6 +210,7 @@ class Services:
         """Caddy refuses to start when an imported file is missing, so the sites
         file exists before every Caddyfile that names it; an existing one is kept."""
         lay = self.layout
+        refuse_reparse_point(lay.caddy_storage)
         lay.caddy_storage.mkdir(parents=True, exist_ok=True)
         if not lay.sites_file.exists():
             lay.sites_file.write_text(EXTRA_SITES_DEFAULT, encoding="utf-8")
