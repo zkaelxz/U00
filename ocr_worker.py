@@ -42,9 +42,9 @@ GPU_KEYS = frozenset({"medium", "ko"})
 # The helper held 2.25 GB on the V100 while reading Chinese pages (two models, CUDA's own
 # share, a page's working memory); a little over that so it only goes on a card with room.
 GPU_NEED_MB = 2500
-# What a starting GPU job (a transcription on a large model, about 3 to 5 GB) is assumed to
-# need beside the helper; no job states its size before it loads, so this is a rough floor.
-GPU_JOB_ROOM_MB = 6144
+# What a starting GPU job is assumed to need beside the helper (the V100 run measured a large
+# transcription at about 8.4 GB peak); no job states its size before it loads, so this is a rough floor.
+GPU_JOB_ROOM_MB = 9216
 # A card without room is asked again at most this often: each nvidia-smi
 # reading can take seconds, and a Quick read makes several reads a page.
 GPU_RECHECK_SECONDS = 60
