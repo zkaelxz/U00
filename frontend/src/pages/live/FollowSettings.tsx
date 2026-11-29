@@ -5,6 +5,7 @@ import { languageWhisperDefault } from '../../api/live'
 import { MAX_FOLLOW_TERMS, parseTerms, termsToText } from '../../api/liveFollows'
 import { engineShortName } from '../../api/translate'
 import { Field } from '../../components/Field'
+import { Toggle } from '../../components/Toggle'
 import { ModelSelect } from '../../components/ModelSelect'
 import { buttonClass } from '../../components/uiClasses'
 import { AI_ENGINE_LABEL } from '../../helpText'
@@ -107,10 +108,9 @@ export function FollowSettings({ name, saved, fromForm, opts, engines, gpuReason
           <option value="balanced">Balanced</option>
         </select>
       </Field>
-      <label className="live-check">
-        <input type="checkbox" checked={!!draft.use_gpu && !gpuReason} disabled={busy || !!gpuReason} onChange={(e) => set('use_gpu', e.target.checked)} />
-        Use GPU for Whisper
-      </label>
+      <Field label="Use GPU for Whisper">
+        <Toggle checked={!!draft.use_gpu && !gpuReason} disabled={busy || !!gpuReason} onChange={(v) => set('use_gpu', v)} />
+      </Field>
       {gpuReason && <p className="muted">{gpuReason}</p>}
       <Field label="Words for this channel" help={`Names and terms this channel's Live always translates the same way, one per line as original = translation (up to ${MAX_FOLLOW_TERMS}). Used on top of any glossary above, and the PC's captions listen for them too.`}>
         <textarea rows={4} value={termsText} disabled={busy} placeholder="云朵 = Yunduo" onChange={(e) => setTermsText(e.target.value)} />

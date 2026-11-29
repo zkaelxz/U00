@@ -11,8 +11,10 @@ import { deleteQuickVideoTitle, getQuickVideoRuns, getQuickVideoSettings, startQ
 import { ButtonLink } from '../../components/Button'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
+import { Field } from '../../components/Field'
 import { HelpTip } from '../../components/HelpTip'
 import { Section } from '../../components/Section'
+import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
 import { useHolds } from '../../hooks/useHolds'
 import { usePcOnly } from '../../hooks/usePcOnly'
@@ -135,10 +137,9 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {canRun && (
         <Section title="Change options" summary={watchOnce ? 'watch once' : undefined}>
-          <label className="quick-video-check">
-            <input type="checkbox" checked={watchOnce} onChange={(e) => setWatchOnce(e.target.checked)} />
-            Watch once
-          </label>
+          <Field label="Watch once">
+            <Toggle checked={watchOnce} onChange={setWatchOnce} />
+          </Field>
           <div className="actions">
             {profile && <p className="muted">Profile: {profile.name}</p>}
             {summary.length > 0 && (

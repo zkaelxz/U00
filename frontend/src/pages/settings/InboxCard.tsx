@@ -6,6 +6,7 @@ import { listAllSeries, type SeriesListItem } from '../../api/series'
 import { Card } from '../../components/Card'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
+import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
 import { useLoad } from '../../hooks/useLoad'
 
@@ -13,7 +14,7 @@ const REFRESH_MS = 15000
 // Module level: useLoad reruns whenever the function it is given changes.
 const loadSeries = () => listAllSeries().then((r) => r.items)
 
-function Form({ state, series, onSaved }: { state: InboxState; series: SeriesListItem[]; onSaved: (s: InboxState) => void }) {
+export function Form({ state, series, onSaved }: { state: InboxState; series: SeriesListItem[]; onSaved: (s: InboxState) => void }) {
   const [on, setOn] = useState(state.on)
   const [path, setPath] = useState('')
   const [language, setLanguage] = useState<InboxState['source_language']>(state.source_language)
@@ -39,10 +40,9 @@ function Form({ state, series, onSaved }: { state: InboxState; series: SeriesLis
         instead, inside its spending ceiling. Files are taken only once they have stopped changing, so a copy in
         progress is left alone. Your originals are never deleted.
       </p>
-      <label className="checkbox-row">
-        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => setOn(e.target.checked)} />
-        Watch the folder
-      </label>
+      <Field label="Watch the folder">
+        <Toggle checked={on} disabled={busy} onChange={setOn} />
+      </Field>
       <Field label="Folder on the Baihe PC"
         help={state.folder_set ? `Saved folder: ${state.folder_name}. Leave blank to keep it.` : 'Full path, for example D:\\Inbox.'}>
         <input type="text" value={path} disabled={busy} onChange={(e) => setPath(e.target.value)} />
@@ -60,10 +60,9 @@ function Form({ state, series, onSaved }: { state: InboxState; series: SeriesLis
           {series.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </Field>
-      <label className="checkbox-row">
-        <input type="checkbox" checked={move} disabled={busy} onChange={(e) => setMove(e.target.checked)} />
-        Move each file into a Done folder after it is added
-      </label>
+      <Field label="Move each file into a Done folder after it is added">
+        <Toggle checked={move} disabled={busy} onChange={setMove} />
+      </Field>
       <div className="actions">
         <button type="button" className={buttonClass('primary')} disabled={busy} onClick={save}>Save</button>
       </div>
