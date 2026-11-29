@@ -94,8 +94,22 @@ def test_push_only_when_the_channel_is_the_owners_alone(alerts, monkeypatch):
     ns.notify_import_from_away(7, "comics.example", refused=True)
     assert alerts == []
     monkeypatch.setattr(ns, "show_private_titles", lambda: True)
-    ns.notify_import_from_away(7, "comics.example", refused=True)
+    ns.notify_import_from_away(7, "other.example", refused=True)
     assert [kind for kind, *_ in alerts] == ["remote"]
+
+
+def test_repeated_away_imports_are_capped(alerts, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(ns.time, "time", lambda: clock[0])
+    for _ in range(3):
+        ns.notify_import_from_away(7, "comics.example", refused=True)
+    assert len(_texts(ADMIN)) == 1
+    clock[0] += ns.AWAY_IMPORT_REPEAT_SECONDS
+    ns.notify_import_from_away(7, "comics.example", refused=True)
+    assert len(_texts(ADMIN)) == 2
+    for i in range(ns.AWAY_IMPORT_MAX_PER_HOUR + 5):
+        ns.notify_import_from_away(7, f"s{i}.example", refused=True)
+    assert len(_texts(ADMIN)) == ns.AWAY_IMPORT_MAX_PER_HOUR
 
 
 def test_away_comic_import_route_refuses_an_unlisted_site(isolated_db, monkeypatch):
@@ -184,7 +198,7 @@ def test_away_site_check_and_identify_refuse_an_unlisted_site(alerts):
     with pytest.raises(ForbiddenError):
         tools.start_preflight(OTHER_URL, local=False)
     with pytest.raises(ForbiddenError):
-        tools.start_identify_media(OTHER_URL, local=False)
+        tools.start_identify_media("https://other.example/x", local=False)
     assert len(_texts(ADMIN)) == 2
 
 

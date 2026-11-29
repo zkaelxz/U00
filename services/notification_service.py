@@ -1244,12 +1244,38 @@ def notify_remote_access(text) -> None:
             pass
 
 
+AWAY_IMPORT_REPEAT_SECONDS = 600
+AWAY_IMPORT_MAX_PER_HOUR = 30
+_away_import_lock = threading.Lock()
+_away_import_seen: dict = {}
+_away_import_times: collections.deque = collections.deque()
+
+
+def _away_import_due(key, now) -> bool:
+    """One line per (account, site, outcome) per AWAY_IMPORT_REPEAT_SECONDS and
+    AWAY_IMPORT_MAX_PER_HOUR lines in all, so a stolen sign-in retrying links
+    cannot flood the bell or the channel."""
+    with _away_import_lock:
+        for k, at in list(_away_import_seen.items()):
+            if now - at >= AWAY_IMPORT_REPEAT_SECONDS:
+                del _away_import_seen[k]
+        while _away_import_times and now - _away_import_times[0] >= 3600:
+            _away_import_times.popleft()
+        if key in _away_import_seen or len(_away_import_times) >= AWAY_IMPORT_MAX_PER_HOUR:
+            return False
+        _away_import_seen[key] = now
+        _away_import_times.append(now)
+        return True
+
+
 def notify_import_from_away(owner_user_id, host, refused: bool) -> None:
     """A link import asked for from another device: an in-app entry for the PC
     owner and admins, and a push only when the "remote" category is on and
     the PC owner marked the channel as theirs alone, since it names who
     imported and from which site. Never raises, never blocks on the network."""
     try:
+        if not _away_import_due((owner_user_id, str(host or ""), bool(refused)), time.time()):
+            return
         who = _run_by(owner_user_id) or "Someone away from the PC"
         site = _tidy(str(host or "an unknown site"), 80)
         message = redact_secrets(_tidy(
@@ -1445,3 +1471,6 @@ def reset_for_tests():
     with _recent_lock:
         _recent.clear()
         _last_id = 0
+    with _away_import_lock:
+        _away_import_seen.clear()
+        _away_import_times.clear()
