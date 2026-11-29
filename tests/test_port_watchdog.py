@@ -203,6 +203,60 @@ def test_job_is_running_does_not_open_a_database_under_a_linked_folder(tmp_path)
     assert not pw.job_is_running(str(plain), now=160)
 
 
+def _db_with_running_job(folder):
+    import sqlite3
+    (folder / "library").mkdir(parents=True)
+    conn = sqlite3.connect(folder / "library" / "library.db")
+    conn.execute("CREATE TABLE job_records (job_id TEXT, status TEXT, updated_at REAL)")
+    conn.execute("INSERT INTO job_records VALUES ('a', 'running', 100)")
+    conn.commit()
+    conn.close()
+
+
+def test_job_is_running_does_not_open_a_database_below_a_linked_parent_folder(tmp_path):
+    real = tmp_path / "real"
+    _db_with_running_job(real / "data")
+    (tmp_path / "linked").symlink_to(real, target_is_directory=True)
+    assert pw.job_is_running(str(real / "data"), now=160)
+    assert not pw.job_is_running(str(tmp_path / "linked" / "data"), now=160)
+
+
+def test_job_is_running_reads_the_database_only_while_every_folder_above_is_held(tmp_path, monkeypatch):
+    _db_with_running_job(tmp_path / "data")
+    events = []
+    library = str(tmp_path / "data" / "library")
+
+    def hold(path):
+        return pw._HeldFolders(path, is_windows=True,
+                               open_held=lambda folder: events.append(("hold", folder)) or folder,
+                               close_held=lambda handle: events.append(("release", handle)))
+    real_count = pw._count_running
+    monkeypatch.setattr(pw, "_count_running", lambda path, now: events.append(("read", path)) or real_count(path, now))
+    assert pw.job_is_running(str(tmp_path / "data"), now=160, hold=hold)
+    held = [folder for kind, folder in events if kind == "hold"]
+    assert held == pw._folders_above(library) and held[-1] == library
+    kinds = [kind for kind, _ in events]
+    assert kinds.index("read") > max(i for i, k in enumerate(kinds) if k == "hold")
+    assert kinds.index("release") > kinds.index("read")
+    assert kinds.count("release") == len(held)
+
+
+def test_a_folder_that_cannot_be_held_means_no_database_read_and_nothing_left_held(tmp_path):
+    _db_with_running_job(tmp_path / "data")
+    released = []
+
+    def open_held(folder):
+        if folder == str(tmp_path / "data"):
+            raise OSError("sharing violation")
+        return folder
+
+    def hold(path):
+        return pw._HeldFolders(path, is_windows=True, open_held=open_held,
+                               close_held=released.append)
+    assert not pw.job_is_running(str(tmp_path / "data"), now=160, hold=hold)
+    assert released and all(f != str(tmp_path / "data") for f in released)
+
+
 class _FakeServices:
     """sc.exe stand-in: `stop` of the app is refused (1051) while Caddy, which depends on it, runs."""
 
