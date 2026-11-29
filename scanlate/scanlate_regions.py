@@ -279,6 +279,11 @@ def split_separate_lettering(gray, box: dict) -> list:
     # its stray strokes counted, and the balloon was cut into pieces of words. Letters standing
     # in a row of like letters count up to a larger size.
     lettered = set(_in_a_row(stats, marks))
+    if lettered and _ringed_by_glow(roi, ink, labels, lettered):
+        # Lettering outlined lighter than its ground is laid on the art (a narration in a lace
+        # frame), not a balloon's: kept whole it became a balloon the size of the frame, erased
+        # and lettered huge, where the caption pass reads it as the line it is.
+        lettered = set()
     compact = [i for i in marks if i in lettered or max(stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]) <= limit]
     if not compact:
         return [box]
@@ -362,6 +367,36 @@ def _with_dashes(block: tuple, stats, limit: float, reach: float) -> tuple:
         if thin and on_the_line and near and (x + w > x1 or x < x0):
             x0, x1 = min(x0, x), max(x1, x + w)
     return (x0, y0, x1, y1)
+
+
+# Glow is read just outside the letters, ground a little farther out; the glow is this much lighter.
+_GLOW_NEAR_PX = 3
+_GLOW_GROUND_FROM_PX = 9
+_GLOW_GROUND_TO_PX = 15
+_GLOW_LIFT = 8
+
+
+def _ringed_by_glow(roi, ink, labels, marks: set) -> bool:
+    """Whether the paper just round `marks` is lighter than the ground a little farther out. Both
+    are taken on the one stretch of paper most of the letters sit on: past a balloon's outline
+    lies other paper, which may be darker without the letters glowing."""
+    import cv2
+    letters = np.isin(labels, list(marks)).astype(np.uint8)
+
+    def grown(px):
+        return cv2.dilate(letters, np.ones((2 * px + 1, 2 * px + 1), np.uint8)).astype(bool)
+
+    paper = ink == 0
+    near = grown(_GLOW_NEAR_PX) & paper
+    if not near.any():
+        return False
+    _count, sheets = cv2.connectedComponents(paper.astype(np.uint8), connectivity=8)
+    own = sheets == np.bincount(sheets[near]).argmax()
+    near &= own
+    ground = grown(_GLOW_GROUND_TO_PX) & ~grown(_GLOW_GROUND_FROM_PX) & own
+    if not near.any() or not ground.any():
+        return False
+    return float(np.median(roi[near])) - float(np.median(roi[ground])) >= _GLOW_LIFT
 
 
 def _in_a_row(stats, candidates: list) -> list:
