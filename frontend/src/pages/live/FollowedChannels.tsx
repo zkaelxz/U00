@@ -34,6 +34,7 @@ import { Field } from '../../components/Field'
 import { HelpTip } from '../../components/HelpTip'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ExternalLink } from '../discover/ExternalLink'
 import { buttonClass } from '../../components/uiClasses'
@@ -66,6 +67,8 @@ type Props = {
 }
 
 export function FollowedChannels({ follows, picked, liveOptions, formOptions, engines, gpuReason }: Props) {
+  // A phone gets the mock's folded row; the wide layout keeps the right-hand column open.
+  const phone = useMediaQuery('(max-width: 640px)')
   const { list, loadError, load, alive } = follows
   const [text, setText] = useState('')
   // What is running: 'add', 'check-all', or `${action}:${id}`. One request at a time.
@@ -160,13 +163,8 @@ export function FollowedChannels({ follows, picked, liveOptions, formOptions, en
       if (done) setNote(done)
     })
 
-  return (
-    <section className="live-follows-col" aria-labelledby={headingId}>
-      <h2 id={headingId} className="live-follows-head">
-        Followed channels {items.length > 0 && <Badge tone="neutral">{items.length}</Badge>}
-        {liveCount > 0 && <span className="muted"> · {liveCount} live now</span>}
-      </h2>
-      <div className="live-follows">
+  const followsBody = (
+    <div className="live-follows">
         {error && <p className="error" role="alert">{error}</p>}
         {note && <p className="muted" role="status">{note}</p>}
         {loadError && <p className="error" role="alert">{loadError}</p>}
@@ -223,7 +221,24 @@ export function FollowedChannels({ follows, picked, liveOptions, formOptions, en
           {addReasonShown && <p className="muted" id="live-follow-add-reason">{addReason}</p>}
         </form>
         </Section>}
-      </div>
+    </div>
+  )
+
+  return (
+    <section className="live-follows-col" aria-labelledby={phone ? undefined : headingId} aria-label={phone ? 'Followed channels' : undefined}>
+      {phone ? (
+        <Section title="Followed channels" count={items.length || undefined} summary={liveCount > 0 ? `${liveCount} live now` : undefined} openSignal={liveCount > 0 || picked != null ? 1 : 0}>
+          {followsBody}
+        </Section>
+      ) : (
+        <>
+          <h2 id={headingId} className="live-follows-head">
+            Followed channels {items.length > 0 && <Badge tone="neutral">{items.length}</Badge>}
+            {liveCount > 0 && <span className="muted"> · {liveCount} live now</span>}
+          </h2>
+          {followsBody}
+        </>
+      )}
     </section>
   )
 }
