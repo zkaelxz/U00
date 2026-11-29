@@ -166,7 +166,9 @@ def _queue(packages, accept_risk: bool, repair: bool = False) -> dict:
         raise PlanNeedsConfirm(" ".join(plan["needs_confirm"])
                                + " Confirm again to go ahead anyway.")
     # A repair replaces damaged files, which a running app may hold, so it always waits for the restart.
-    if plan["mode"] != "restart" and not queued and not repair:
+    # Under the service the install folder is locked, so "install now" from here is refused: the helper
+    # does every install, loaded packages or not.
+    if plan["mode"] != "restart" and not queued and not repair and not service_can_restart():
         return {"queued": False, "install_now": True, "plan": _view(plan)}
     before = {**(current or {}).get("before", {}), **plan["before"]}
     pending_install.write_pending(keys, before)

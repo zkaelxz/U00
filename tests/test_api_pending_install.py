@@ -515,3 +515,21 @@ def test_a_repair_maps_failed_restore_dist_names_to_registry_keys(client, env):
     assert r.status_code == 200 and pending_install.read_pending()[0]["packages"] == ["pypdf"]
     pending_install.cancel()
     assert queue(client, packages=("numpy-not-a-key",), repair=True).status_code == 404
+
+
+def test_under_the_service_a_package_nothing_has_loaded_is_still_queued_for_the_helper(client, env, monkeypatch):
+    # Direct installs are refused on the locked folder, so "install now" would be a dead end.
+    _service_env(monkeypatch)
+    env["plan"] = make_plan(["paddleocr"], mode="now")
+    r = queue(client, packages=("paddleocr",), accept_risk=True)
+    assert r.status_code == 200 and r.json()["queued"] is True and r.json()["install_now"] is False
+    assert pending_install.read_pending()[0]["packages"] == ["paddleocr"]
+
+
+def test_the_gpu_onnxruntime_is_not_below_the_cpu_minimum_and_not_damaged(monkeypatch):
+    from services import diagnostics_packages_service as pkgs
+    monkeypatch.setattr(pkgs.dependency_updates, "installed_dist_version", lambda name: (name, None))
+    monkeypatch.setattr(pkgs.diagnostics, "get_installed_version",
+                        lambda dist: "1.20.2" if dist == "onnxruntime-gpu" else None)
+    info = pkgs._package_info("onnxruntime", True, {"onnxruntime"}, {"onnxruntime": "1.32.0"})
+    assert info["below_min"] is False and info["needs_repair"] is False
