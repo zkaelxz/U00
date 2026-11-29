@@ -13,7 +13,6 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { RetryBanner } from '../components/RetryBanner'
 import { serverReachable } from '../chunkReload'
 import { Field } from '../components/Field'
-import { HomeShelves } from '../components/HomeShelves'
 import { LibraryList } from '../components/LibraryList'
 import { SameTitleNote } from '../components/SameTitleNote'
 import { Section } from '../components/Section'
@@ -558,7 +557,6 @@ export default function LibraryPage() {
         </p>
       )}
 
-      <HomeShelves reloadKey={reloadKey} />
 
       <ContinueShelf
         continuing={continuing} recent={recent} rows={shelfRows} rowsCurrent={seenRows?.reload === reloadKey || listFailure?.reload === reloadKey}

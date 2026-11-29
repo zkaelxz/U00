@@ -131,29 +131,3 @@ test('at 390px the placeholder for three (one tile and More) has the loaded shel
   const h = await placeholderAndShelf(page, release)
   expect(Math.abs(h.shelf - h.placeholder), JSON.stringify(h)).toBeLessThanOrEqual(2)
 })
-
-test('the Running line fits a phone and is a 44px target', async ({ page }) => {
-  await page.route('**/api/library/home', (r) => r.fulfill({ json: {
-    running: [{ drama_id: 16, title: 'Chime: zatsudan', media_type: 'streamer_vod', content_mode: null, has_cover_art: false, updated_at: null,
-      step: 'transcribe', status: 'running', job_id: null, started_at: null }],
-    running_count: 2,
-    can_control_queue: true,
-  } }))
-  await page.goto('/')
-  await expect(page.getByTestId('home-running')).toContainText('Transcribing Chime: zatsudan')
-  await expect(page.getByTestId('home-running')).toContainText('1 more is waiting its turn')
-
-  await expectNoSidewaysScroll(page)
-  const heights = await page.locator('.home-running').evaluateAll((els) => els.map((e) => Math.round(window.hitHeight(e))))
-  expect(heights.length).toBeGreaterThan(0)
-  for (const h of heights) expect(h).toBeGreaterThanOrEqual(44)
-})
-
-test('with nothing running, no shelf block is drawn above the list', async ({ page }) => {
-  await page.route('**/api/library/home', (r) => r.fulfill({ json: {
-    running: [], running_count: 0, can_control_queue: true,
-  } }))
-  await page.goto('/')
-  await expect(page.locator('.drama-card').first()).toBeVisible()
-  await expect(page.getByTestId('home-shelves')).toBeHidden()
-})
