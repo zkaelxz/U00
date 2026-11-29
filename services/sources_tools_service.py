@@ -114,7 +114,7 @@ def _preflight_job(job_id: str, url: str, local: bool):
     cancel_check = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     background_jobs.update_progress(job_id, 0.1, "Checking the site...")
     try:
-        pf = preflight.preflight(url, client=source_client(url, job_id),
+        pf = preflight.preflight(url, client=source_client(url, job_id, local),
                                  allow_signed_in=local, allow_browser=local,
                                  cancel_check=cancel_check)
     except Cancelled:
@@ -160,7 +160,7 @@ def preview_pasted(url, html) -> dict:
 def _pasted_import_job(job_id: str, url: str, html: str, drama_id: int, local: bool):
     background_jobs.update_progress(job_id, 0.1, "Reading the pasted page...")
     try:
-        res, report = adaptive.import_novel(url, engine=None, client=source_client(url, job_id),
+        res, report = adaptive.import_novel(url, engine=None, client=source_client(url, job_id, local),
                                             user_html=html, allow_signed_in=False,
                                             allow_browser=False, remember=local)
     except Cancelled:
@@ -268,7 +268,7 @@ def _identify_job(job_id: str, url: str, html, local: bool):
     background_jobs.update_progress(job_id, 0.1, "Looking for media on the page...")
     try:
         if html is None:
-            lr = generic_import.fetch_page(url, source_client(url, job_id), None,
+            lr = generic_import.fetch_page(url, source_client(url, job_id, local), None,
                                            allow_signed_in=local, allow_browser=local)
             if getattr(lr, "handoff", None):
                 fail_job(job_id, "media_identify", handoff_error(lr.handoff, url))

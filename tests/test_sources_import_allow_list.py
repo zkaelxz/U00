@@ -11,6 +11,7 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 from PIL import Image
 
+import db
 from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
@@ -106,7 +107,8 @@ def test_away_comic_import_route_refuses_an_unlisted_site(isolated_db, monkeypat
          api_auth.CSRF_HEADER: s["csrf_token"]}
     away = TestClient(create_app(ApiSettings(auth_mode="on")),
                       base_url="https://baihe.example.com", raise_server_exceptions=False)
-    r = away.post("/api/sources/url/import-comic", json={"url": OTHER_URL, "drama_id": 1}, headers=h)
+    did = db.create_drama(title_en="C", media_type="manhua", owner_user_id=u["id"])
+    r = away.post("/api/sources/url/import-comic", json={"url": OTHER_URL, "drama_id": did}, headers=h)
     assert r.status_code == 403, r.text
     assert r.json()["error"]["details"] == {"reason": "SITE_NOT_ALLOWED"}
     r = away.post("/api/sources/settings", json={"import_allowed_hosts": ["comics.example"]},
@@ -198,3 +200,22 @@ def test_extension_pages_without_tags_are_judged_as_before():
               for i in range(3)]
     kept, rejected = select_page_images(images, "https://comics.example/read/1")
     assert len(kept) == 3 and not rejected
+
+
+def test_from_away_a_page_that_redirects_off_the_allowed_sites_is_not_read(isolated_db):
+    from sources.http import PacingPolicy, SourceClient
+    from sources.http_transport import Response, UnsafeRedirect
+
+    def transport(method, url, headers, data, timeout):
+        return Response(200, {"Content-Type": "text/html"}, b"<html>x</html>",
+                        "https://elsewhere.example/page")
+
+    client = SourceClient("generic", transport=transport, sleep=lambda s: None,
+                          policy=PacingPolicy(min_delay=0, max_delay=0,
+                                              session_break_min_requests=0))
+    assert client.get("https://short.example/abc").status_code == 200
+    client.page_host_check = urls.import_site_allowed
+    with pytest.raises(UnsafeRedirect):
+        client.get("https://short.example/abc")
+    # images come from CDNs on other hosts and are not checked
+    assert client.get("https://short.example/i.jpg", classify_body=False).status_code == 200

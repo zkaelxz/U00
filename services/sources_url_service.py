@@ -113,7 +113,7 @@ def require_import_allowed(url, local: bool, principal=None, alert_allowed: bool
         raise ForbiddenError(_SITE_NOT_ALLOWED, details={"reason": "SITE_NOT_ALLOWED"})
 
 
-def source_client(url: str, job_id: str):
+def source_client(url: str, job_id: str, local: bool = True):
     """The paced SourceClient a pasted-URL fetch runs through (the matching
     adapter's source name, or the generic one), cancellable from the job,
     under the pasted-URL body caps and deadline (checked between chunks)."""
@@ -122,6 +122,8 @@ def source_client(url: str, job_id: str):
     client.max_image_bytes = PASTED_MAX_IMAGE_BYTES
     client.request_deadline = PASTED_REQUEST_DEADLINE
     client.cancel_check = lambda: background_jobs.is_cancel_requested(job_id)
+    if not local:
+        client.page_host_check = import_site_allowed
     return client
 
 
@@ -197,7 +199,7 @@ def _preview_job(job_id: str, url: str, local: bool):
     cancel_check = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     background_jobs.update_progress(job_id, 0.1, "Looking at the page...")
     try:
-        p = front_door.preview(url, client=source_client(url, job_id),
+        p = front_door.preview(url, client=source_client(url, job_id, local),
                                allow_signed_in=local, allow_browser=local,
                                cancel_check=cancel_check, video_probe=_video_probe(cancel_check))
     except (Cancelled, background_jobs.JobCancelled):

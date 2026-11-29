@@ -289,7 +289,7 @@ def comic(env, monkeypatch):
     images.files["https://comic.example/icon.png"] = ("image/png", _png(48, 48, 10))
     for i in range(1, 7):
         images.files[f"https://img.comic.example/77/5/{i:03d}.png"] = ("image/png", _png(800, 1200, 20 * i))
-    monkeypatch.setattr(imp, "source_client", lambda url, job_id: images)
+    monkeypatch.setattr(imp, "source_client", lambda url, job_id, local=True: images)
     env["fetch"].pages[COMIC_URL] = comic_page_html()
     return images
 
