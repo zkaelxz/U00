@@ -140,7 +140,7 @@ the finished translation job says so and why.
 
 **Chapters or scenes at once.** Settings > Engines and keys > Translation style > "Chapters or scenes
 translated at once" (1 to 3, default 3). A novel translated on Claude, GPT, DeepSeek, a paid Gemini key or an
-Ollama hosted model (a name ending in -cloud) works through up to that many chapters at the same time, which
+Ollama hosted model (a name ending in -cloud) works through up to that many chapters at the same time (twice that many on DeepSeek: 6 at the top setting), which
 was about twice as fast on the same chapters in tests, at about the same cost and quality; the progress line
 reads "Chapter 2 of 6, batch 1 of 2". Batches inside a chapter still run in order, so only the first batch of
 a chapter misses the English of the chapter before it. Several requests run at once, so a provider's rate
@@ -155,15 +155,19 @@ original language only (the episode brief, when on, still describes the whole ti
 pause, or a run of picked lines (Re-translate selected, redo of flagged lines), runs as before. Set it to 1
 for the old one-after-another run. A copy that saved 1 while this was a Developer Mode setting keeps 1.
 
-**When DeepSeek is slow.** A DeepSeek translation run (not Reflect or bulk, and with no fallback engine
-chosen) moves to Ollama's hosted Gemma 4 31B (gemma4:31b-cloud) when two DeepSeek requests in a row take more
+**When DeepSeek is slow.** A DeepSeek translation run (not bulk, and with no fallback engine
+chosen; off-peak runs included) moves to Ollama's hosted Gemma 4 31B (gemma4:31b-cloud) when two DeepSeek requests in a row take more
 than 10 seconds for about 15 lines (longer batches are allowed the same pace per line). The move happens when
 the next chapter starts, so a chapter is never translated by two models; chapters already under way finish on
 DeepSeek, and chapters still run side by side. For 30 minutes after that, a new DeepSeek run starts on Gemma
 straight away. When DeepSeek says the account is out of credit, the run moves to Gemma at once, mid-chapter
 (DeepSeek can't translate anything until it is topped up), and the finished job says "DeepSeek is out of
 credit. Top up at platform.deepseek.com; Gemma is translating for now."; new DeepSeek runs start on Gemma for
-the next 30 minutes. Gemma's requests are billed and counted against the caps like any other, and the text
+the next 30 minutes. The same happens on an off-peak DeepSeek run, and on a run with a
+fallback engine chosen: an engine that says it is out of credit hands over to the next one at once, and the
+finished job names the engine to top up. Before a DeepSeek run, the cost estimate warns "DeepSeek's balance looks
+too low for this run" when the account's balance is below the estimate; the run still starts if you go ahead,
+and no warning shows when DeepSeek can't be asked. Gemma's requests are billed and counted against the caps like any other, and the text
 goes to Ollama's servers. If Gemma can't be reached (Ollama not running or not signed in), the run goes back
 to DeepSeek; if DeepSeek is out of credit, the run then reports DeepSeek's out-of-credit error, the finished
 job says only "DeepSeek is out of credit. Top up at platform.deepseek.com.", and the next run tries DeepSeek
@@ -704,7 +708,7 @@ the other fields, so you can save again (also when the line is outside the curre
 replace saves an open edit of a matched line before applying. It applies any number of matches (a name across
 a whole novel), sent 1,000 at a time; if a later part fails, it says how many lines were changed and how many
 were not, and **Apply the rest** sends only the lines not changed yet (Find and replace, the Reader's Replace
-everywhere and Same fix all offer it). Review's search shows 200 matches at a time, says so when there may be
+everywhere and Same fix all offer it). Lines the failed part had already saved count as changed, not as edited since. Review's search shows 200 matches at a time, says so when there may be
 more, and **Load more matches** adds the next 200 after the last one shown. An unsaved edit brought back after
 leaving Review never overwrites a change made elsewhere to a field you typed in: saving it shows the conflict
 first. Splitting a line together with its translation is refused when the translation changed since you opened
@@ -784,7 +788,7 @@ An uploaded or pasted `.txt` or `.epub` with chapter headings (第1章, 第1話,
 saved chapters, with any title page or blurb before chapter 1 as its own entry; a text without headings stays
 one block. A `.txt` saved in GBK, Big5 or Shift-JIS is read in that encoding whatever the title's script
 setting. Imported chapters leave out the site's navigation rows and "remember our address" lines, EPUB text
-leaves out furigana readings and the contents page, and chapter OCR joins each paragraph back together (no
+leaves out furigana readings and the contents page, imported pages leave out the comments and recommended-book list a reader page prints under the chapter, and chapter OCR joins each paragraph back together (no
 spaces between Chinese or Japanese characters). A chapter a site splits over several pages ("下一页", `1_2.html`)
 comes in as one chapter: importing its address reads its later pages too (up to 10 pages in all), and
 following next-chapter links joins each chapter's pages when you import them from the review; if a later page
@@ -1173,7 +1177,14 @@ in Settings. Options you change are remembered in this browser; the rest follow 
   **Delayed player** (off by default) before Start: Baihe records a delayed copy of the picture and sound on
   this PC and plays that instead (it downloads the video too); **Delayed player quality** picks 360p to 1080p
   (480p by default). On phone browsers that play the copy without reporting its length (some Android Chrome
-  builds), the captions wait the chosen delay instead of showing at once.
+  builds), the captions wait the chosen delay instead of showing at once. The Delayed player records Twitch
+  streams too. When the stream's own player can't be held back, the page says "This stream's player can't be
+  delayed, so the picture runs ahead of the lines" instead of showing a slider that does nothing; for a YouTube
+  stream it then offers **Hold captions** (0 to 30 s, remembered on this device) in its place: the app can't
+  measure how far that player runs behind the stream, so raise it until the captions line up with the speech.
+- **TV mode** (Viewing options) fills the screen with large white lines on black. While a session runs, **Hide
+  controls** in its bar hides the bar; **Menu** brings it back, and Esc or Back leaves TV mode. On a phone the
+  bar and lines are smaller.
 - **Full screen.** With **Captions over video** on, use **Full screen with captions** under the video: the
   player's own full-screen button is hidden then, because it would show the picture without the captions. On a
   phone held upright, full screen turns the picture sideways. When the picture can't be held back far enough,
@@ -1242,13 +1253,18 @@ in Settings. Options you change are remembered in this browser; the rest follow 
   that lacks it. **Delayed player** (records a delayed copy on the PC, so it uses more data and PC load) is offered there only
   to an account with the **Delayed Live player** right (every account has it unless an admin takes it away in People and access >
   People > Rights), and a refusal for another reason shows that reason.
+- **Notes and the app log.** A long session writes its health to the app log (stream breaks and reconnects,
+  lag, memory, spend, why it ended) and shows a note when the stream keeps stalling ("captions may skip"), when
+  captions fall more than 30 s behind, and when the session has used 80% of its spend limit. Attach the app log
+  when reporting a problem with a long session.
 - Tested on real live news broadcasts (Korean and Japanese). Reconnecting after a real broadcast break has
   only been tested with simulated breaks.
 
 **Followed channels** (on the Live page). Paste a YouTube channel link (`https://www.youtube.com/@name`,
 `/channel/UC...`, `/c/name`), a Twitch channel link (`https://www.twitch.tv/name`) or an `@handle` (YouTube).
 A Twitch row's **Start Live** starts on the channel's page; Twitch has no scheduled streams to show, and ads
-in the stream are not filtered out. Checks are manual by default: **Check now** on a row, or **Check all my
+in the stream are not filtered out: when a session starts during an ad break the page says "Twitch is showing an
+ad break; captions start when the stream does", and the note goes away when the ad ends. Checks are manual by default: **Check now** on a row, or **Check all my
 channels** (the PC owner: **Check all channels**), which checks them one after another. A row then reads "Live
 now: <title>" with a **Start Live** button (it starts Live with the channel's saved options, under the usual
 Live permissions; **Use Live options** saves the Live form's current ones), "Starts at HH:MM" in your own time

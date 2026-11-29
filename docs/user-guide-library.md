@@ -7,7 +7,9 @@ Part of the [user guide](user-guide.md).
 ### Library List view
 
 In List view the Type, Language, Released, Status and Tags columns never break a word; a long title wraps
-between words instead.
+between words instead. Picked rows are highlighted (there is no check box column), and a picked card is
+highlighted the same way. The bar that appears when titles are picked groups its controls and hints at what
+each does.
 
 ### Interactive Reader
 
@@ -123,7 +125,11 @@ Raw and translated text side by side, for proofing and language learning.
   how many were and lists the first of them by number. If more than half the lines fail, the previous track is
   kept and Listen says so, for example "Narration failed on 312 of 400 lines, so the previous track was kept."
   (or "so only the part made before that can be played" once a part had replaced it; a part that is mostly
-  silent never replaces a track). Without the optional pydub package Listen says "Install the pydub package in
+  silent never replaces a track). If the old narration is playing when a new one finishes
+  (Windows keeps the file in use), the job says so: the new narration waits and is swapped in once the old file is
+  free, so stop playback and open the Reader again. If it could not be saved at all, the job says to stop playback
+  and choose **Make again** (the clips already spoken are reused). Both are written to the app log; attach it when
+  reporting a narration that didn't update. Without the optional pydub package Listen says "Install the pydub package in
   Diagnostics > Packages" instead of failing partway. Each line's clip is kept in the title's folder so the
   next run reuses it; after a run that made a track, clips no line uses any more (left by a changed voice,
   text or Voice language) are deleted.
@@ -224,8 +230,9 @@ Raw and translated text side by side, for proofing and language learning.
   on the **You** button at the top right means Baihe answers; it is checked again every 30 seconds and
   whenever you come back to the window, so the top bar shows the "Can't reach Baihe" badge when Baihe stops
   and the dot again once it answers (a phone shows only the badge).
-- **Add box** at the top on a computer (for anyone who can add titles; on a phone, **Find & Add** in the
-  bottom bar opens it on its own page so the first title stays on screen): paste a link or choose a file, then
+- **+ Add** at the top right of the Library (for anyone who can add titles; on a phone, **Find & Add** in the
+  bottom bar) opens Find & Add, which has the link box, **Choose a file**, **Add a title by hand** and **Open
+  Text**. In its Add box, paste a link or choose a file, then
   **Make English subtitles** (the run shows on the Add page), **Add only** (the New title sheet opens with the
   link already in its Link field) or, before anything is given, **Add a title by hand**. Long titles on the
   Continue shelf, the cards, the title page header and the side menu wrap onto a second line instead of being
@@ -255,8 +262,15 @@ Raw and translated text side by side, for proofing and language learning.
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
   Library card; reading history (clearable); the shelf's heading and tiles line up with even padding.
-- **All titles, Favorite, On Hold, Plan to Translate** are buttons just above the list. The **Continue** shelf
-  shows at most two titles.
+- **Quick row** just above the list: **All titles** and **Favorite**, then **No grouping**, **By series**, **By
+  media type** and **By status** (there is no grouping drop-down; each series group's header has **Rename** and
+  **Delete**), and **Series (N)** at the right end, which opens the series list. On Hold and Plan to Translate
+  are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
+- **Filters** (the menu beside the search box) holds **Language**, **Status**, **Author** and **Type**; the
+  number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
+  cards at a time with **Show more** (a computer shows 50).
+- **Search** has its own box on the Library, Find & Add, Jobs and Settings, so the header's search button is not
+  shown on those pages; **Ctrl+K** still opens quick search everywhere.
 - **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
 - **Cards** show a line-progress bar ("12 left" or "40 translated") and a Translate or Review button for the
@@ -269,7 +283,8 @@ Raw and translated text side by side, for proofing and language learning.
   fonts. The script is read from the characters themselves, so it needs no setting.
 - **View** (Cards, Covers, List; a phone has Cards and Covers) is remembered in the browser. **Covers** shows
   a shelf of big covers, two across on a phone, with the title, type and a progress bar under each, plus Read
-  and Details buttons.
+  and Details buttons. **Show covers** (beside Cards and Covers, remembered per device) turns the cover
+  pictures off in both views.
 - **Covers**: a title's cover can be uploaded by hand (Credits and cover in Edit details) or made from the
   video: **Make cover from video** takes one frame, and a title with no cover gets one by itself when a video
   is added to it (from a link, the stream's own thumbnail; otherwise a frame). Titles pulled from a source
@@ -288,9 +303,9 @@ Raw and translated text side by side, for proofing and language learning.
   time estimates.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
-  or status, with each series' titles oldest first so you can watch in order; a series page has its own **Sort
+  or status (the quick row's **By series**, **By media type**, **By status**), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
   titles by**, and both remember your choice in this browser.
-- **Filters**: the Voice actor filter lists titles credited with exactly the picked name ("Li" no longer also
+- **Voice actor**: the filter lists titles credited with exactly the picked name ("Li" no longer also
   lists "Lin Yu"). Removing a title's audio or video that another program holds open, or that Baihe's account
   may not delete, says so and keeps that file on the title.
 - **Dashboard**: totals, translated lines, API calls, estimated spend, cache-hit rate, per-drama costs.
@@ -650,7 +665,15 @@ that unpacks to more than 20 GB is refused.
    English starts at the size of the original lettering and is set smaller when it, or a word, doesn't fit its
    bubble. Cleanup erases only inside a bubble's outline, so the outline and the art around it stay. If a
    redone page can't be typeset, the reader and the export show the original page, not the old translation. In
-   a narrow balloon a long English word is split with a hyphen rather than shrunk to tiny letters.
+   a narrow balloon a long English word is split with a hyphen rather than shrunk to tiny letters. A speech
+   balloon too cramped for its English gets a shorter English from the engine (it is trimmed, never cut, and an
+   answer that cuts too much is not used). Balloons are lettered in the bold face; lettering colour taken from a
+   pale original that would be hard to read is deepened, or falls back to black or white. A balloon the engine
+   only echoes back or answers without words is left as drawn, a Chinese sentence the detector took for a sound
+   effect is translated like a sign, a stray "!?" or dash joins the text of its balloon, and caption lettering
+   that runs past the page edge is moved inside. Settings > Translation > Translation style > **Translate comic sound effects beside the art** (off by
+   default) also translates sound effects and art lettering the app is unsure about into a small English word
+   beside them; left off, they stay exactly as drawn.
 4. Read the result with the **Typeset pages** view setting, then Export ZIP or PDF. The export follows that
    setting (off exports the original pages) and says which pages are untranslated.
 
@@ -719,7 +742,7 @@ browser, such as a Google account page, cannot be signed in to here. The bottom 
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
 This page (Translate, Bookmark this page, Add to queue, Pictures from my gallery), This series (Follow, Grab
-whole series), My lists (Pick up where I left off, Bookmarks, Recent pages, Saved chapters, Queue and
+whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Pick up where I left off, Bookmarks, Recent pages, Saved chapters, Queue and
 history), Video and App. Bookmarks is a screen of its own listing each bookmark's name and address: tap one to
 open it, Remove drops it, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
 adds it too, and reads Remove bookmark on a page already saved). Recent pages opens the same kind of screen
@@ -764,7 +787,9 @@ Once you are halfway through a chapter (or three pages from its end, if that is 
 next-chapter link, Quick read fetches and translates the next chapter into the same reader, one chapter ahead
 at most (on a billed engine that chapter is paid for even if you stop reading); it stops when the spending
 limit is reached, and the tick box in Grab's Settings turns it off. It uses your engine and spending limit
-like a saved Grab, and a page the PC could not translate is left out. On a novel chapter (a page of text with
+like a saved Grab, and a page the PC could not translate is left out. Quick read reads the small captions on a page only when it has
+up to 4 balloons (title pages, banners and splash art), and the PC keeps its text reader on the GPU for five minutes
+after a Quick read, freeing it earlier only when a starting GPU job would not fit beside it. On a novel chapter (a page of text with
 no comic pictures, Chinese, Japanese or Korean) Quick read translates the text on the PC in parts and shows it
 as plain text that is kept nowhere; the volume keys scroll, and Cancel stops the rest. **Read aloud** in that
 reader reads the English text with the phone's own voice (Android's text-to-speech, at 0.9 speed, nothing sent
@@ -858,7 +883,15 @@ never deleted, and a move that fails changes nothing. **Manage sources** is one 
 site, including ones that only work through the browser extension, and adult works), Timing and cache (pacing
 between requests, advanced timing, the saved-pages cache with "Clear cache…", developer options), Network
 (proxy, which is the only proxy Sources uses: the Windows or environment proxy settings are ignored; and saved
-page layouts per site) and Activity.
+page layouts per site) and Activity. Sites lists the sites that only work through the browser extension as
+read-only rows marked **Extension only** (under Site web addresses): Baihe does not fetch them itself, so there
+is no address to edit. **Sites allowed from away** (Network) decides which sites a comic or novel link may come
+from when it is pasted on a phone or another device: only sites the app has a reader for, plus the ones you list
+there (one per line; subdomains count). At the PC any public site still works. A refused link says where to add
+the site (Site check and Identify media read follow the same rule). Every import from away, and every refused
+one, adds a line to the bell for the PC owner and admins; it is pushed to Discord or ntfy only when "This channel
+is only mine" is on. Comic imports (and extension pages) skip images from known ad networks, banner-shaped
+images and page-sized images inside ad, sidebar or related-series boxes.
 
 **Saved manga** (in Library tools) lists the chapters saved as CBZ files and opens them in a built-in reader
 that has the same **Double page** and **First page alone** settings as the comic reader, saved per series in

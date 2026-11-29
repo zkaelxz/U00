@@ -18,8 +18,8 @@ subtitles, and keeps every title in one library on your PC.
 1. **Add a key or choose a hosted engine.** Open Settings and add a translation key, or choose Ollama's hosted
    Gemma (sign in to Ollama). An empty Library's Get started list keeps this step until a key is added or
    Ollama is running with its model pulled, and adds **Install FFmpeg** when FFmpeg is missing.
-2. **Add a title.** Use the Add box at the top of the Library (on a phone, the Library's **Add** button or
-   **Find & Add** in the menu): paste a link or choose or drop an audio or video file, and it says what it
+2. **Add a title.** Use **+ Add** at the top right of the Library, which opens Find & Add (on a phone, **Find & Add** in
+   the bottom bar or menu): paste a link or choose or drop an audio or video file, and it says what it
    found and what **Make English subtitles** will do. For a file that transcribes with Whisper, translates and
    gives you the SRT on the Add page (if a step fails it stops there and says why; a file of the wrong type,
    or an empty one, is refused before any title is made; if an earlier run is still going there, the new file
@@ -111,7 +111,8 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
   takes only their own titles); away from the PC that covers series made at the PC (their Library sharing
   button shows for an admin there too), and another member's private items still change only at the PC.
   Settings > My account and look > **Sharing** lists every title and series for an admin, away from the PC
-  too, grouped into Shared and Private, with an **Owner** picker on each row once someone besides the PC owner
+  too, grouped into Shared and Private (**Order**: Shared then private, Owner or Title; **Show**: Everything,
+  Shared, Private or Private, created at the PC; and an **Owner** filter), with an **Owner** picker on each row once someone besides the PC owner
   has been added: give the item to another active account, or to "PC owner"; away from the PC it works on your
   own items and the ones made at the PC. A title in someone else's private series can't be given to another
   person ("Move it out of the private series first."), and if the owner changed at the same moment, the picker
