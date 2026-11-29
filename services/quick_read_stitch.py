@@ -56,20 +56,30 @@ def _plain_rows(content: bytes, top: bool) -> bool:
     return bool((stray.sum(axis=1) <= QUIET_EDGE_SPECK_PX).all())
 
 
-def _drawing_runs_on(upper: bytes, lower: bytes) -> bool:
-    """Whether the drawing at the bottom of `upper` continues at the top of `lower` (same width)."""
+def _edge_rows(content: bytes, top: bool):
+    """The picture's first (`top`) or last two rows in gray, or None when it can't be read."""
     import numpy as np
     from PIL import Image
     try:
-        with Image.open(io.BytesIO(upper)) as image:
-            above = np.asarray(image.convert("L").crop((0, image.size[1] - 2, image.size[0], image.size[1])),
-                               dtype=np.int16)
-        with Image.open(io.BytesIO(lower)) as image:
-            below = np.asarray(image.convert("L").crop((0, 0, image.size[0], 2)), dtype=np.int16)
+        with Image.open(io.BytesIO(content)) as image:
+            width, height = image.size
+            band = (0, 0, width, min(2, height)) if top else (0, max(0, height - 2), width, height)
+            return np.asarray(image.crop(band).convert("L"), dtype=np.int16)
     except Exception:
+        return None
+
+
+def _drawing_runs_on(upper: bytes, lower: bytes) -> bool:
+    """Whether the drawing at the bottom of `upper` continues at the top of `lower` (same width):
+    both seam rows carry drawing, and they match about as well as neighbouring rows do."""
+    import numpy as np
+    above, below = _edge_rows(upper, top=False), _edge_rows(lower, top=True)
+    if above is None or below is None or above.shape != below.shape or above.shape[0] < 2:
         return False
-    if above.shape != below.shape or above.shape[0] < 2:
-        return False
+    for row in (above[-1], below[0]):
+        # A plain edge row (white margin, flat bleed) matches any other plain one.
+        if int((np.abs(row - np.median(row)) > QUIET_EDGE_SPREAD).sum()) <= QUIET_EDGE_SPECK_PX:
+            return False
     seam = float(np.abs(above[-1] - below[0]).mean())
     inside = (float(np.abs(above[-1] - above[-2]).mean()) + float(np.abs(below[1] - below[0]).mean())) / 2
     return seam <= SEAM_MATCH_GREY and seam <= SEAM_MATCH_RATIO * max(inside, 1.0)
@@ -143,7 +153,7 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
                     "run_claim": [d for image, _s in group for d in image.get("run_claim") or ()],
                     **({"cut_edges": cut_edges} if cut_edges else {})})
 
-    lone_page = [None]
+    lone_page: list = [None]
 
     def join_page_pair(image, size) -> bool:
         """Puts `image` in `out` joined to the page-shaped picture just before it, when a drawing
@@ -153,14 +163,15 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
             return False
         if size[0] != before[1][0] or size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
             return False
-        if plain_rows(before[0], top=False) and plain_rows(image, top=True):
-            return False
         if not _drawing_runs_on(before[0]["content"], image["content"]):
             return False
-        # flush() leaves both as they were when the pair can't be joined or is too large to send.
+        # flush() leaves both as they were when the pair can't be joined or is too large to send;
+        # the second may then still pair with the next.
         run[:] = [before, (image, size)]
         out.pop()
         flush()
+        if out[-1] is image:
+            lone_page[0] = (image, size)
         return True
 
     def end_chunk(next_image):

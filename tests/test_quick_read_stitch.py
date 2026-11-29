@@ -170,6 +170,34 @@ def test_pages_with_plain_paper_across_the_seam_stay_apart():
     assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024) == pages
 
 
+def test_white_pages_with_a_mark_near_the_edge_stay_apart():
+    # The edge rows are plain white on both sides, so nothing runs across; a page number just
+    # above the edge must not make them look drawn.
+    pages = []
+    for key in ("p0", "p1"):
+        out = io.BytesIO()
+        image = Image.new("RGB", (800, 1130), (255, 255, 255))
+        image.paste((0, 0, 0), (390, 1122, 410, 1127))
+        image.paste((0, 0, 0), (390, 3, 410, 8))
+        image.save(out, "PNG")
+        pages.append({"key": key, "url": f"u/{key}", "content_type": "image/png", "content": out.getvalue()})
+    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024) == pages
+
+
+def test_a_page_left_alone_by_a_failed_join_can_still_pair_with_the_next(monkeypatch):
+    real_join, calls = quick_read_stitch._join, []
+
+    def first_fails(parts):
+        calls.append(len(parts))
+        if len(calls) == 1:
+            raise OSError("no room")
+        return real_join(parts)
+    monkeypatch.setattr(quick_read_stitch, "_join", first_fails)
+    pages = [_page("p0"), _page("p1"), _page("p2")]
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [c["key"] for c in out] == ["p0", "p1"] and out[1]["merged_keys"] == ["p2"]
+
+
 def test_a_pair_of_pages_over_the_readers_size_stays_apart():
     pages = [_page("p0", height=1900), _page("p1", height=1900)]
     assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024) == pages
