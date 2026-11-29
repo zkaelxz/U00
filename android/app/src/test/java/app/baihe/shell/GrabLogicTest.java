@@ -792,4 +792,14 @@ public class GrabLogicTest {
         assertEquals("p13-p14 20 rows", seams.text());
         assertEquals(0, PageSeams.rowHash(new int[] {0xFFFFFF, 0xFFFFFF}, 2) - PageSeams.rowHash(new int[] {0xFFFFFE, 0xFFFFFF}, 2));
     }
+
+    @Test
+    public void galleryFoldersAndFileNamesAreSafeAndSortInPageOrder() {
+        assertEquals("Night Owl 11-29 16.30", GallerySave.folderName("Night Owl", "11-29 16.30"));
+        assertEquals("a_b_c 11-29 16.30", GallerySave.folderName("a/b:c", "11-29 16.30"));
+        assertEquals("grab 11-29 16.30", GallerySave.folderName("", "11-29 16.30"));
+        assertEquals(40 + " 11-29 16.30".length(), GallerySave.folderName("x".repeat(80), "11-29 16.30").length());
+        assertEquals("page-007.jpg", GallerySave.fileName(7));
+        assertEquals("page-123.jpg", GallerySave.fileName(123));
+    }
 }

@@ -754,7 +754,7 @@ chapter: the number comes from the page address, else from the page's headings o
 Chapter 7), and the chapter list shows the name the page gives that chapter; a page that names no number
 becomes one "Imported <time>" chapter per capture. A title also takes the author, summary and cover the page
 declares while its own are blank, so nothing you typed or uploaded is replaced. In Grab's More > Settings (a
-screen of its own: Connection, Quick read, English lettering, Block more sites) enter the server address
+screen of its own: Connection, Quick read, Check what Grab photographs, English lettering, Block more sites) enter the server address
 (https) and a key that starts with `baihe_dt_` (once a key is saved the empty field says so and keeps it; a
 new address needs the key typed again): a member makes it in Settings > Extension and Grab devices, and an admin makes
 it at the PC in the same card ("Add a computer for the admin account") and copies it to the phone, since it is
@@ -785,7 +785,7 @@ Once you are halfway through a chapter (or three pages from its end, if that is 
 next-chapter link, Quick read fetches and translates the next chapter into the same reader, one chapter ahead
 at most (on a billed engine that chapter is paid for even if you stop reading); it stops when the spending
 limit is reached, and the tick box in Grab's Settings turns it off. It uses your engine and spending limit
-like a saved Grab, and a page the PC could not translate is left out. Quick read reads the small captions on a page only when it has
+like a saved Grab, and a page the PC could not translate is left out. On a site that blocks reading its pictures Grab photographs the screen; "Save the photo of each page to the gallery" (Settings, on for now) keeps each photo in Pictures/Baihe, one folder per grab, in page order, for checking what was captured. Quick read reads the small captions on a page only when it has
 up to 4 balloons (title pages, banners and splash art), and the PC keeps its text reader on the GPU for five minutes
 after a Quick read, freeing it earlier only when a starting GPU job would not fit beside it. On a novel chapter (a page of text with
 no comic pictures, Chinese, Japanese or Korean) Quick read translates the text on the PC in parts and shows it

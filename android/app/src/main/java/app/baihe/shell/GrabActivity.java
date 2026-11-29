@@ -47,6 +47,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     static final String KEY_SERVER = "server";
     static final String KEY_TOKEN = "token";
     static final String KEY_READ_AHEAD = "read_ahead";
+    static final String KEY_SAVE_ORIGINALS = "save_originals";
+    /** On while the owner checks what the phone photographs; the next release turns it off. */
+    static final boolean DEFAULT_SAVE_ORIGINALS = true;
 
     private WebView web;
     private EditText address;
@@ -1530,6 +1533,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 bridge.pageRows(key, rows);
                 page.compress(Bitmap.CompressFormat.JPEG, 90, out);
                 page.recycle();
+                saveOriginal(run, key, out.toByteArray());
                 bridge.image(run, key, "", "image/jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
                 ok = true;
             }
@@ -1537,6 +1541,20 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             final boolean filed = ok;
             runOnUiThread(() -> answerSnap(run, id, filed ? 1 : 0));
         });
+    }
+
+    private String originalsRun = "";
+    private String originalsFolder = "";
+
+    /** Keeps the photo of a page in the gallery, in page order, so what the phone captured can be looked at. */
+    private void saveOriginal(String run, String key, byte[] jpeg) {
+        if (!prefs().getBoolean(KEY_SAVE_ORIGINALS, DEFAULT_SAVE_ORIGINALS) || !key.matches("p[0-9]{1,5}")) return;
+        if (!run.equals(originalsRun)) {
+            originalsRun = run;
+            originalsFolder = GallerySave.folderName(runName,
+                    new java.text.SimpleDateFormat("MM-dd HH.mm", java.util.Locale.ROOT).format(new java.util.Date()));
+        }
+        GallerySave.save(getApplicationContext(), originalsFolder, GallerySave.fileName(Integer.parseInt(key.substring(1)) + 1), jpeg);
     }
 
     /** 0 failed, 1 kept, 2 looked undrawn and was not kept. */
