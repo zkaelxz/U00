@@ -173,12 +173,12 @@ test('phone: a waiting job without a title page keeps its stage button', async (
 })
 
 test('phone: filter rows share one left edge and a stale Failed chip is not remembered', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('jobs.filters', JSON.stringify({ status: 'failed', search: '', kind: 'all', range: 'all', mine: false })))
-  await mockJobsApi(page, pageJobs(), true)
+  await page.addInitScript(() => localStorage.setItem('baihe.pref.jobs.filters', JSON.stringify({ status: 'failed', search: '', kind: 'all', range: 'all', mine: false })))
+  await mockJobsApi(page, pageJobs().filter((j) => j.status !== 'error'), true)
   await page.goto('/#/jobs')
   await expect(page.getByTestId('jobs-cards').locator('> li').first()).toBeVisible()
   const status = page.getByRole('group', { name: 'Status' })
-  await expect(status.getByRole('button', { name: /^Failed/ })).toHaveAttribute('aria-pressed', 'false')
+  await expect(status.getByRole('button', { name: /^Failed 0/ })).toHaveAttribute('aria-pressed', 'false')
 
   const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!
   const search = await box(page.getByPlaceholder('Search jobs'))
