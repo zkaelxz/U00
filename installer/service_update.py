@@ -450,7 +450,9 @@ def _install_env(layout, state_root) -> dict:
 
 def _run_install_step(layout, run, argv, seconds, runner, state_root) -> int:
     try:
-        (state_root / "tmp").mkdir(exist_ok=True)
+        # A killed run leaves its unpacked wheels here, and nothing else clears them.
+        shutil.rmtree(state_root / "tmp", ignore_errors=True)
+        (state_root / "tmp").mkdir()
         done = runner([str(layout.python_exe), "-s", *argv], cwd=str(layout.app),
                       env=_install_env(layout, state_root), capture_output=True, text=True,
                       errors="replace", timeout=seconds)

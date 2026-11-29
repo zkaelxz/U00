@@ -187,3 +187,15 @@ def test_job_is_running_does_not_open_a_database_reached_through_a_link(tmp_path
     (data / "library").mkdir(parents=True)
     (data / "library" / "library.db").symlink_to(real / "library.db")
     assert not pw.job_is_running(str(data), now=160)
+
+
+def test_job_is_running_does_not_open_a_database_under_a_linked_folder(tmp_path):
+    real = tmp_path / "real"
+    (real / "library").mkdir(parents=True)
+    data = tmp_path / "data"
+    data.symlink_to(real, target_is_directory=True)
+    assert not pw.job_is_running(str(data), now=160)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    (plain / "library").symlink_to(real / "library", target_is_directory=True)
+    assert not pw.job_is_running(str(plain), now=160)

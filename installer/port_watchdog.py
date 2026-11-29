@@ -127,8 +127,10 @@ def _is_link(path: str) -> bool:
     so it can't import the installer's own check."""
     try:
         st = os.lstat(path)
-    except OSError:
+    except FileNotFoundError:
         return False
+    except OSError:
+        return True  # unreadable attributes can't clear it
     return bool(getattr(st, "st_file_attributes", 0) & 0x400) or stat.S_ISLNK(st.st_mode)
 
 
@@ -136,7 +138,9 @@ def job_is_running(data_dir: str, now: float) -> bool:
     path = os.path.join(data_dir, "library", "library.db")
     # The data folder is writable by the user, and this opens the file as SYSTEM:
     # a link could point it at another machine's share.
-    if any(_is_link(p) for p in (data_dir, os.path.dirname(path), path)):
+    # SQLite also opens the WAL, shared-memory and journal files beside it.
+    if any(_is_link(p) for p in (data_dir, os.path.dirname(path), path,
+                                 *(path + suffix for suffix in ("-wal", "-shm", "-journal")))):
         return False
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
