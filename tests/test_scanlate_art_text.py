@@ -153,6 +153,11 @@ class TestFindArtCaptions:
                                   "zh", "rapidocr", False)
         assert [k[0] for k in kept] == ["大标题文字", "小字说明"]
 
+    def test_the_tile_count_is_the_fewest_that_keeps_the_overlap(self):
+        assert len(art._line_tiles(1409, 1280)) == 2
+        assert len(art._line_tiles(4000, 1280)) == 5
+        assert len(art._line_tiles(6000, 3000)) == 3
+
     def test_tiles_are_spread_evenly_with_room_for_a_tall_display_line(self):
         tiles = art._line_tiles(6000, 1280)
         assert tiles[0][0] == 0 and tiles[-1][1] == 6000
@@ -261,14 +266,25 @@ class TestMaskAndStyle:
         assert style["fill"][0] > 150 and style["fill"][2] < 80      # RGB: orange-gold, not the dark rim
 
     def test_caption_without_a_glow_gets_a_soft_halo_beside_its_outline(self, monkeypatch):
-        def draw():
+        def draw(flat=False):
             page = np.full((120, 300, 3), (120, 120, 120), np.uint8)
+            if not flat:
+                page[:, ::6] = (30, 30, 30)       # busy ground
             return np.asarray(art.draw_caption(Image.fromarray(page), {"x": 10, "y": 10, "w": 280, "h": 100},
                                                 "HELLO", {"fill": (255, 255, 255), "glow": None, "line_h": 60}))
         with_halo = draw().astype(int)
         monkeypatch.setattr(art, "_CAPTION_HALO_STRENGTH", 0)
         without = draw().astype(int)
         assert (with_halo.sum(axis=2) < without.sum(axis=2) - 30).any()
+
+    def test_a_caption_on_a_plain_ground_keeps_its_outline_look_with_no_halo(self, monkeypatch):
+        def draw():
+            page = np.full((120, 300, 3), (120, 120, 120), np.uint8)
+            return np.asarray(art.draw_caption(Image.fromarray(page), {"x": 10, "y": 10, "w": 280, "h": 100},
+                                                "HELLO", {"fill": (255, 255, 255), "glow": None, "line_h": 60}))
+        plain = draw()
+        monkeypatch.setattr(art, "_CAPTION_HALO_STRENGTH", 0)
+        assert (plain == draw()).all()
 
     def test_the_erase_never_covers_less_than_the_plain_mask_on_antialiased_white_lettering(self):
         page = np.zeros((300, 600, 3), np.uint8)
@@ -286,6 +302,17 @@ class TestMaskAndStyle:
         box = {"x": 10, "y": 40, "w": 480, "h": 120}
         erase = art.caption_mask(page, box, for_erase=True) > 0
         assert not erase[70:130, 410:460].any()
+
+    def test_the_erase_takes_the_pale_body_of_outlined_lettering_on_a_light_ground(self):
+        page = np.full((300, 600, 3), (215, 205, 250), np.uint8)       # pale pink ground
+        letters = np.zeros(page.shape[:2], np.uint8)
+        cv2.putText(letters, "OK", (100, 200), cv2.FONT_HERSHEY_SIMPLEX, 4, 255, 14)
+        page[cv2.dilate(letters, np.ones((9, 9), np.uint8)) > 0] = (30, 20, 20)
+        page[letters > 0] = (255, 255, 255)                                # white body, dark outline
+        box = {"x": 80, "y": 90, "w": 400, "h": 140}
+        erase = art.caption_mask(page, box, for_erase=True) > 0
+        body = letters > 0
+        assert erase[body].mean() > 0.95
 
     def test_line_layout_reads_left_alignment_and_line_height(self):
         ink = np.zeros((100, 200), bool)

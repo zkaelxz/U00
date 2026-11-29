@@ -44,6 +44,7 @@ _CONTRAST_MASK_GROW = 9
 _COLOURED_INK_SPREAD = 70
 _COLOURED_INK_SHARE = 0.25
 _COLOURED_INK_AGREE = 0.6
+_ENCLOSED_MAX_SHARE = 0.02      # of the crop: larger enclosed areas are art, not a glyph's body
 _DENSE_COLOUR_SHARE = 0.3       # added ink share from which only a thin margin is grown
 _DENSE_COLOUR_SATURATED = 0.5   # of the added ink that must be strongly coloured
 _WRAPPED_BY_INK = 0.35          # share of the ring round a block that is lettering ink
@@ -176,7 +177,7 @@ def _line_tiles(h: int, w: int) -> list:
     step = max(1, tile - overlap)
     count = -(-(h - tile) // step) + 1
     # Evenly spaced, so the last tile does not mostly repeat the one before it.
-    tops = [round(i * (h - tile) / count) for i in range(count + 1)]
+    tops = [round(i * (h - tile) / (count - 1)) for i in range(count)]
     return [(top, top + tile) for top in tops]
 
 
@@ -258,6 +259,21 @@ def _wrapped_by_ink(ink, x0: int, y0: int, x1: int, y1: int) -> bool:
     return bool(ring.any()) and float(ink[ring].mean()) >= _WRAPPED_BY_INK
 
 
+def _with_enclosed_fill(ink):
+    """`ink` plus the small regions it fully encloses: the white body of a glyph with a dark
+    outline on a light ground differs little from the ground, so only its outline was ink."""
+    import cv2
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((~ink).astype(np.uint8), connectivity=4)
+    h, w = ink.shape
+    out = ink.copy()
+    for i in range(1, count):
+        x, y, cw, ch, area = stats[i]
+        touches_edge = x == 0 or y == 0 or x + cw == w or y + ch == h
+        if not touches_edge and area <= _ENCLOSED_MAX_SHARE * h * w:
+            out[labels == i] = True
+    return out
+
+
 def caption_mask(page, box: dict, for_erase: bool = False):
     """Boolean (h, w) mask of the lettering pixels in and just around `box`:
     the bright (or, on a light background, dark) pixels, grown to take the glow. `for_erase`
@@ -289,6 +305,8 @@ def caption_mask(page, box: dict, for_erase: bool = False):
     # from the plain mask, and its extent decides whether the ground counts as dark.
     if for_erase:
         ink = _with_connected_contrast(page[y0:y1, x0:x1], ink, min(box["w"], box["h"]))
+        if not background_is_dark(gray):
+            ink = _with_enclosed_fill(ink)
     inside = _inside(gray.shape, box, x0, y0)
     mask = np.zeros((ph, pw), np.uint8)
     # The erase covers at least the plain mask, except under a dense coloured body: its full grow takes the glow round the
@@ -494,6 +512,7 @@ def caption_style(page, box: dict) -> dict:
 # filled the whole height ran into the credit line under it.
 _CAPTION_MAX_HEIGHT_SHARE = 0.88
 _CAPTION_HALO_STRENGTH = 0.6
+_CAPTION_HALO_MIN_TEXTURE = 14.0
 _DARK_FILL_LUMA = 110
 _DECOR_MIN_AREA = 800
 _DECOR_MIN_FILL = 0.5
@@ -641,9 +660,14 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
             stroke, stroke_fill = max(2, size // 10), (20, 20, 30)
         # A soft halo in the outline's colour lifts the lettering off art whose own brightness it
         # shares; the outline alone was thin and vanished on busy ground.
-        halo = layer.filter(ImageFilter.GaussianBlur(max(2, size // 8)))
-        halo = ImageChops.add(halo, halo).point(lambda v: int(v * _CAPTION_HALO_STRENGTH))
-        pil_img.paste(Image.new("RGB", pil_img.size, stroke_fill), (0, 0), halo)
+        ground = np.asarray(pil_img.crop((int(box["x"]), int(box["y"]), int(box["x"] + box["w"]),
+                                          int(box["y"] + box["h"]))).convert("L"), dtype=float)
+        # Only over art that varies: on a plain ground the outline alone reads cleanly and a halo
+        # would change a look that already works.
+        if ground.size and float(ground.std()) >= _CAPTION_HALO_MIN_TEXTURE:
+            halo = layer.filter(ImageFilter.GaussianBlur(max(2, size // 8)))
+            halo = ImageChops.add(halo, halo).point(lambda v: int(v * _CAPTION_HALO_STRENGTH))
+            pil_img.paste(Image.new("RGB", pil_img.size, stroke_fill), (0, 0), halo)
     for x, y, line in placed:
         draw.text((x, y), line, font=font, fill=tuple(style["fill"]),
                   stroke_width=stroke, stroke_fill=stroke_fill)
