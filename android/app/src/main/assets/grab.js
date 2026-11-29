@@ -483,6 +483,12 @@
   // pictured with them, so they are hidden while strips are taken and shown again after.
   var hidden = [];
   // Only what lies outside the box the pages scroll in: nothing inside it is overlay.
+  // A control bar's icons are pictures too; only a page-sized one marks a fixed element as the pages.
+  function holdsPage(el) {
+    var pictures = el.querySelectorAll("canvas, img, amp-img");
+    for (var k = 0; k < pictures.length; k++) if (pictures[k].getBoundingClientRect().width >= MIN_SIDE) return true;
+    return false;
+  }
   function hideOverlays(box, except) {
     var all = document.querySelectorAll("body *");
     for (var n = 0; n < all.length && n < 6000; n++) {
@@ -491,7 +497,7 @@
       var style = getComputedStyle(el);
       // Inside the scroll box only a fixed element is an overlay (a reader's control bar stays on
       // screen while the pages move); an absolute one may be a page's own wrapper.
-      if (box.contains(el) && (style.position !== "fixed" || el.querySelector("canvas, img, amp-img"))) continue;
+      if (box.contains(el) && (style.position !== "fixed" || holdsPage(el))) continue;
       if (/^(fixed|sticky|absolute)$/.test(style.position) && style.visibility !== "hidden") {
         hidden.push([el, el.style.visibility]);
         el.style.setProperty("visibility", "hidden", "important");
@@ -625,6 +631,9 @@
           }
           if (++resizes > 3) return fail("kept resizing");
           height = nowHeight; done = 0; strips = 0;
+          // The restart is not charged to the step cap or the page's time, or a tall page that grew late could never be redone.
+          guard = -1;
+          pageUntil = Date.now() + PAGE_LIMIT_MS;
           continue;
         }
         if (done >= height - 1) break;
