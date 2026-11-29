@@ -12,6 +12,8 @@ import type { Route } from '../router'
 import { routeHref } from '../router'
 import type { NavContext } from './navItems'
 import { Icon, NavGroups } from './navLinks'
+import type { SessionState } from '../hooks/useSession'
+import { MoreAccount } from './HeaderEnd'
 import { ViewModeSwitch } from './ViewModeSwitch'
 import type { ViewMode } from './viewMode'
 import './navDrawer.css'
@@ -33,7 +35,7 @@ export function MenuButton({ open, onOpen }: { open: boolean; onOpen: () => void
 
 export const NAV_DRAWER_ID = DRAWER_ID
 
-export function NavDrawer({ route, context, open, onOpenChange, viewMode, onViewMode }: { route: Route; context: NavContext; open: boolean; onOpenChange: (open: boolean) => void; viewMode: ViewMode; onViewMode: (m: ViewMode) => void }) {
+export function NavDrawer({ route, context, open, onOpenChange, viewMode, onViewMode, session }: { route: Route; context: NavContext; open: boolean; onOpenChange: (open: boolean) => void; viewMode: ViewMode; onViewMode: (m: ViewMode) => void; session: SessionState }) {
   const setOpen = onOpenChange
   const dialog = useModalDialog(open)
 
@@ -83,6 +85,7 @@ export function NavDrawer({ route, context, open, onOpenChange, viewMode, onView
                 <span>Theme</span>
                 <ThemeMenu />
               </div>
+              <MoreAccount session={session} />
             </div>
           </div>
         )}

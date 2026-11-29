@@ -27,9 +27,8 @@ test('the Windows-service notice keeps its heading on one line beside its text',
   const notice = page.getByTestId('services-off-notice')
   await expect(notice).toBeVisible()
   const lead = await notice.locator('strong').boundingBox()
-  const whole = await notice.boundingBox()
-  // As a flex row the bold lead-in got a column of about 60px and broke mid-word.
-  expect(lead!.width).toBeGreaterThan(whole!.width / 2)
+  // The bold lead-in is a single line of text beside the rest, not a narrow column that breaks mid-word.
+  expect(lead!.height).toBeLessThan(40)
   expect(m.unmocked).toEqual([])
 })
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AuthMe } from '../../api/auth'
 import type { AdminUser } from '../../types/adminUsers'
 import {
-  activeAdminCount, ADMIN_PC_ONLY, adminTargetBlock, appendAudit, auditActionLabel, auditActor,
+  activeAdminCount, ADMIN_PC_ONLY, adminTargetBlock, auditActionLabel, auditActor,
   auditTime, canChangeUsers, MAX_PAID_LIMIT_USD, paidSpendText, parsePaidLimit, canViewUsers, deactivateBlock, holds, revokeAdminBlock, revokeBlock, rowBlocks,
   rightAbout, rightName, sessionsText, showDeleteUser, showRevokeAdmin, showRights, userName,
   jobsTodayText, lastSeenText, parseJobLimit, matchesPerson, personShortName, personStatus, readDisplayName, readJobLimit, readPaidLimit,
@@ -171,11 +171,6 @@ describe('labels', () => {
     expect(auditTime('2026-09-30T12:34:56Z')).toBe('2026-09-30 12:34 UTC')
     expect(auditTime('yesterday')).toBe('yesterday')
     expect([0, 1, 3].map(sessionsText)).toEqual(['Not signed in', 'Signed in on 1 device', 'Signed in on 3 devices'])
-  })
-
-  it('appends an older page without repeating rows', () => {
-    const e = (id: number) => ({ id, ts: '', user_id: null, action: 'x', detail: '' })
-    expect(appendAudit([e(9), e(8)], [e(8), e(7)]).map((x) => x.id)).toEqual([9, 8, 7])
   })
 })
 

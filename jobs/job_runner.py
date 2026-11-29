@@ -384,6 +384,8 @@ def reconcile_dead_workers() -> list:
             _mirror_locked(job_id)
             lost.append((job_id, job))
     for job_id, job in lost:
+        _notify_job_finished(job.get("description"), "error", job_id=job_id,
+                             owner_user_id=job.get("owner_user_id"), reason=WORKER_LOST_MESSAGE)
         proc = job.get("process")
         try:
             if proc is not None and proc.is_alive():
@@ -725,7 +727,8 @@ def _process_watcher(job_id, proc, result_queue, gpu_touching=False, poll_interv
                 return
             if outcome is None:
                 outcome = _drain_after_exit(job_id, result_queue, stage, run)
-            if outcome is None and isinstance(proc, warm_worker.WarmJob) and proc.ended_before_its_job():
+            if (outcome is None and isinstance(proc, warm_worker.WarmJob)
+                    and (proc.ended_before_its_job() or proc.crashed_in_reused_worker())):
                 rerun = _rerun_in_fresh_process(job_id, run, proc, result_queue, kill_whole_tree,
                                                 stage, logger)
                 if rerun is _STOPPED:
@@ -785,12 +788,14 @@ def _restart_on_cpu(job_id, run, proc, result_queue, retry, kill_whole_tree, sta
 
 
 def _rerun_in_fresh_process(job_id, run, proc, result_queue, kill_whole_tree, stage, logger):
-    """A warm worker ended without this job's result before taking it, or by a
-    clean exit (WarmJob.ended_before_its_job): the same job runs once in a
-    fresh process of its own. (process, queue), or _STOPPED."""
+    """A warm worker ended without this job's result before taking it, by a
+    clean exit (WarmJob.ended_before_its_job) or by a native crash of a reused
+    worker (crashed_in_reused_worker): the same job runs once in a fresh
+    process of its own, and a crash there still goes on to the CPU retry.
+    (process, queue), or _STOPPED."""
     retry = {"target": proc.target, "args": tuple(proc.args), "start_method": "spawn"}
     return _rerun(job_id, run, proc, result_queue, retry, kill_whole_tree, stage, logger,
-                  "its warm worker ended before reporting; running it in a fresh process", None)
+                  "its warm worker ended before reporting; running it in a fresh GPU process", None)
 
 
 def _rerun(job_id, run, proc, result_queue, retry, kill_whole_tree, stage, logger, note, message):
@@ -1027,6 +1032,7 @@ def _record_watcher_failure(job_id, proc, run, exc, logger):
         _stop_process(proc)
     except Exception:
         pass
+    notice = None
     with _lock:
         if _still_running_locked(job_id, run):
             job = _jobs[job_id]
@@ -1034,6 +1040,9 @@ def _record_watcher_failure(job_id, proc, run, exc, logger):
             job["error"] = f"Lost contact with the job's process: {error_msg}"
             job["finished_at"] = time.time()
             _mirror_locked(job_id)
+            notice = (job.get("description"), job.get("owner_user_id"), job["error"])
+    if notice:
+        _notify_job_finished(notice[0], "error", job_id=job_id, owner_user_id=notice[1], reason=notice[2])
 
 
 def _end_watch(job_id, proc, result_queue, gpu_touching, on_finish, kill_whole_tree, run,
