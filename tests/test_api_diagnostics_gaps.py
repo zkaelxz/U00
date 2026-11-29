@@ -151,7 +151,7 @@ def test_reads(client):
     p = _clean(client.get("/api/diagnostics/pyannote"))
     assert p["hf_token_configured"] is True and p["models"] is None
     p = _clean(client.get("/api/diagnostics/pyannote?check_access=true"))
-    assert p["models"] == [{"model": "pyannote/speaker-diarization-3.1", "accessible": True}]
+    assert p["models"] == [{"model": "pyannote/speaker-diarization-3.1", "accessible": True, "status": "ok"}]
     assert p["ready"] is True
     assert client.get("/api/diagnostics/job-history").status_code == 404
     lg = _clean(client.get("/api/diagnostics/log?n=5&keyword=ERROR"))
