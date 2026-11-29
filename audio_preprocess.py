@@ -40,7 +40,8 @@ from lib.pid import pid_alive
 MEL_ROFORMER_VOCAL_MODEL = "vocals_mel_band_roformer.ckpt"
 MEL_ROFORMER_FV4_MODEL = "mel_band_roformer_vocals_fv4_gabox.ckpt"
 # A checkpoint is a pickle: loading a swapped file runs its code. The overnight download
-# fetches FV4 unattended, so its bytes are pinned here rather than trusted to the host.
+# fetches FV4 unattended, so what it fetches is checked against this pin. A run's own
+# first-use download is left to audio-separator's published checksums.
 PINNED_SHA256 = {MEL_ROFORMER_FV4_MODEL: "1a9657de5fd3ed87ad4fd1a9d2069743ecb33424836973ad0f3288e2a64e90bc"}
 SEPARATION_MODELS = {"mel_roformer_fv4": MEL_ROFORMER_FV4_MODEL,
                      "mel_roformer_original": MEL_ROFORMER_VOCAL_MODEL}
