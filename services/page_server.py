@@ -630,6 +630,7 @@ def _overlay_typeset(image_path: str, bubbles: list, notes: list, member: bool,
                 split["typeset_wait"] = round(time.monotonic() - wait_started, 2)
             scanlate_render.process_page(image_path, bubbles, out_path,
                                          match_color=bool(settings_service.get("scanlate_match_text_color")),
+                                         gloss_art=bool(settings_service.get("scanlate_sfx_gloss")),
                                          # Read back at once as a JPEG and deleted, so pack fast.
                                          png_compress_level=1,
                                          **({"look": style} if style else {}))
