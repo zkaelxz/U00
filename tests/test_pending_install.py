@@ -1305,3 +1305,19 @@ def test_a_restore_does_not_put_the_cpu_onnxruntime_over_a_gpu_build_that_landed
     assert pi.without_clashing_cv2(wanted, {"onnxruntime-gpu": "1.19.2"}, {}) == (
         {"numpy": "2.5.0"}, ["onnxruntime"])
     assert pi.without_clashing_cv2(wanted, {}, {}) == (wanted, [])
+
+
+def test_a_folder_named_by_setups_lock_marker_is_not_writable_even_if_a_probe_file_can_be_made(tmp_path, monkeypatch):
+    import sysconfig
+    site = tmp_path / "Baihe Studio" / "python" / "Lib" / "site-packages"
+    site.mkdir(parents=True)
+    monkeypatch.setattr(sysconfig, "get_paths", lambda: {"purelib": str(site), "platlib": str(site)})
+    admin = tmp_path / "pf" / "Baihe Studio Services"
+    admin.mkdir(parents=True)
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "pf"))
+    assert pi.site_packages_writable() is True
+    (admin / "install-folder-locked.txt").write_text(str(tmp_path / "Baihe Studio"), encoding="utf-8")
+    assert pi.install_folder_locked() is True
+    assert pi.site_packages_writable() is False
+    (admin / "install-folder-locked.txt").write_text(str(tmp_path / "Another Install"), encoding="utf-8")
+    assert pi.site_packages_writable() is True

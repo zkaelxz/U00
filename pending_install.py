@@ -156,11 +156,33 @@ def pins_arg(pins: dict | None) -> str:
     return ",".join(f"{k}={v}" for k, v in (pins or {}).items())
 
 
+def install_folder_locked() -> bool:
+    """Whether Setup's lock marker names the install this process runs from.
+    Creating a file in site-packages can still work under the lock while
+    replacing or deleting the files in it is refused, so the write probe below
+    alone lets pip start and fail half-way."""
+    import sysconfig
+    program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+    marker = os.path.join(program_files, "Baihe Studio Services", "install-folder-locked.txt")
+    try:
+        with open(marker, encoding="utf-8") as fh:
+            root = _norm(fh.read().strip())
+    except (OSError, UnicodeDecodeError):
+        return False
+    here = _norm(sysconfig.get_paths()["purelib"])
+    try:
+        return bool(root) and os.path.commonpath([here, root]) == root
+    except ValueError:
+        return False
+
+
 def site_packages_writable() -> bool:
     """Whether this process can write where pip installs. The boot service
     can't (the install folder is locked): its queued install is run by the
     BaiheUpdate helper instead, and pip run here would fail after removing files."""
     import sysconfig
+    if install_folder_locked():
+        return False
     paths = sysconfig.get_paths()
     for folder in dict.fromkeys((paths["purelib"], paths["platlib"])):
         try:
