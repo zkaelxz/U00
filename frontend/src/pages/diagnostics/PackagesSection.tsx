@@ -399,9 +399,10 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
       <div ref={(el) => { openRef(el); panelRef.current = el }} data-testid="dependency-panel" className="diag-stack">
         {local && (
           <WarnBar role="status" testId="services-off-notice"
-            title="Turning the services off does not unlock the folder. Unlock it (see &quot;Locked install folder&quot; in docs/runbook.md) or reinstall Baihe without the service.">
-            <strong>Running Baihe as a Windows service?</strong> Its install folder is locked, so packages can't be installed here.
-            See "Locked install folder" in docs/runbook.md.
+            title="Running Baihe as a Windows service? Its install folder is locked, so packages can't be installed here, and turning the services off does not unlock it. Unlock the folder (see &quot;Locked install folder&quot; in docs/runbook.md) or reinstall Baihe without the service.">
+            <strong>Running Baihe as a Windows service?</strong> Its install folder is locked, so packages can't be installed here,
+            and turning the services off does not unlock it. Unlock the folder (see "Locked install folder" in docs/runbook.md)
+            or reinstall Baihe without the service.
           </WarnBar>
         )}
         {pending && <p className="muted" data-testid="pc-pending">{pending}</p>}
