@@ -38,6 +38,7 @@ function AuditBody() {
   const [openRef, open] = useDetailsOpen()
   // Only the newest request may fill the list (filters can change mid-load).
   const seq = useRef(0)
+  const shownRef = useRef<Filter | null>(null)
 
   // The stack is committed only when its page arrives, so a failed request leaves Older/Newer matching what is shown.
   const load = useCallback((f: Filter, stack: (number | null)[]) => {
@@ -45,6 +46,7 @@ function AuditBody() {
     listAudit({ before_id: stack[stack.length - 1], action: f.action || null, user_id: f.userId }).then((p) => {
       if (mine !== seq.current) return
       setLoadingMore(false)
+      shownRef.current = f
       setShown(f)
       setCursors(stack)
       setEvents(p.events)
@@ -54,6 +56,12 @@ function AuditBody() {
     }, (e: unknown) => {
       if (mine !== seq.current) return
       setLoadingMore(false)
+      // Rows of the previous filter would be mislabelled and Older/Newer stuck disabled, so drop them.
+      if (f !== shownRef.current) {
+        shownRef.current = f
+        setShown(f)
+        setEvents(null)
+      }
       setError(e)
     })
   }, [])
@@ -103,7 +111,7 @@ function AuditBody() {
         {events === null ? (
           !error && <p className="muted">Loading…</p>
         ) : events.length === 0 ? (
-          <p className="muted">Nothing recorded{filter.action || filter.userId != null ? ' for this filter' : ''}.</p>
+          <p className="muted">Nothing recorded{shown?.action || shown?.userId != null ? ' for this filter' : ''}.</p>
         ) : (
           <div className="table-scroll">
             <table className="audit-table" aria-label="Activity log">

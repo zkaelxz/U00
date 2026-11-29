@@ -260,6 +260,27 @@ test('Activity log: newest first, filters by action and user, pages back and for
   expect(unmocked).toEqual([])
 })
 
+test('Activity log: a failed filter change drops the old rows and the next filter works', async ({ page }) => {
+  const unmocked = await guard(page)
+  await mockPage(page, ['admin.users.read', 'admin.users'])
+  await page.route('**/api/admin/users', (r) => r.fulfill({ json: { users: [ME_ADMIN, KID] } }))
+  await page.route((u) => u.pathname === '/api/admin/audit', (r) => {
+    const q = new URL(r.request().url()).searchParams
+    if (q.get('action') === 'user.deactivate') return r.fulfill({ status: 500, json: { detail: 'boom' } })
+    return r.fulfill({ json: { events: [event(9), event(8)], next_before_id: 8, actions: ['login.success', 'user.deactivate'] } })
+  })
+  await page.goto('/#/admin')
+  await openPane(page, 'Activity')
+  const rows = page.getByRole('table', { name: 'Activity log' }).locator('tbody tr')
+  await expect(rows).toHaveCount(2)
+  await page.getByRole('combobox', { name: /^Action/ }).selectOption('user.deactivate')
+  await expect(rows).toHaveCount(0)
+  await page.getByRole('combobox', { name: /^Action/ }).selectOption('')
+  await expect(rows).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Older events' })).toBeEnabled()
+  expect(unmocked).toEqual([])
+})
+
 test('Activity log on a phone: rows stack, nothing clipped or scrolled sideways', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 })
   const unmocked = await guard(page)
