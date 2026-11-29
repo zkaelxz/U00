@@ -186,9 +186,13 @@ def test_only_reviewed_routes_reach_max_upload_bytes():
     seen = 0
     for _r, path, _m, decls in api_auth.iter_route_declarations(app):
         name = path.rsplit("/", 1)[-1]
-        if path in pc_only or (path.startswith("/api/media/dramas/") and name == "download-url"):
+        if path in pc_only:
             seen += 1
             assert [d[0] for d in decls] == ["local_only"], path
+        elif path.startswith("/api/media/dramas/") and name == "download-url":
+            seen += 1
+            assert [d[0] for d in decls] == ["permission"], path
+            assert decls[0][1].split(" + ") == ["media.import_url", "jobs.start"], path
         elif path.startswith("/api/media/dramas/") and name in ("upload", "upload-and-transcribe"):
             seen += 1
             assert [d[0] for d in decls] == ["permission"], path

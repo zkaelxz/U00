@@ -23,7 +23,7 @@ test('the first title card starts above the fold and the filters open in a sheet
   await page.getByRole('button', { name: 'Filters' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Filters' })
   await expect(sheet.getByLabel('Status')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'By series' })).toBeVisible()
+  await expect(sheet.getByLabel('Group by')).toBeVisible()
   await sheet.getByLabel('Status').selectOption('translated')
   await sheet.getByRole('button', { name: 'Close' }).tap()
   await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible()
