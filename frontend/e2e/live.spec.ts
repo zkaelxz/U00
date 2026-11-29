@@ -143,6 +143,19 @@ test('a refused start is explained', async ({ page }) => {
   expect(m.unmocked).toEqual([])
 })
 
+test('away from the PC, an account with the Delayed Live player right may choose it, and it starts off', async ({ page }) => {
+  const m = await mockLive(page, { remote: true, permissions: [...HOUSEHOLD, 'media.import_url', 'engines.paid', 'live.delayed_player'] })
+  const live = await openLive(page)
+  await live.getByLabel('Stream link', { exact: true }).fill('https://www.youtube.com/watch?v=abc')
+  const option = live.getByLabel('Delayed player', { exact: true })
+  await expect(option).not.toBeChecked()
+  await option.click()
+  await live.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect.poll(() => m.posts.length).toBe(1)
+  expect(m.posts[0].body).toHaveProperty('delayed_player', true)
+  expect(m.unmocked).toEqual([])
+})
+
 test('away from the PC, an account that may import links sees no permission hint and no delayed player', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('baihe.pref.live.options', JSON.stringify({ delayed_player: true })))
   const m = await mockLive(page, { remote: true, permissions: [...HOUSEHOLD, 'media.import_url', 'engines.paid'] })

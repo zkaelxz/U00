@@ -104,7 +104,7 @@ JOB_ROUTES = {
     ("POST", "/api/live/sessions/{session_id}/names"):
         "live_service.add_name_fix -> can_see_job, then the session's starter only",
     ("GET", "/api/live/player/{session_id}/{name}"):
-        "local_only(), then live_service.player_file -> can_see_job",
+        "live.delayed_player, then live_service.player_file -> can_see_job",
 }
 JOB_PARAMS = {"job_id", "session_id"}
 # Children that only appear under a guarded `{drama_id}`/`{series_id}`.
@@ -1271,8 +1271,8 @@ class TestJobs:
                    .replace("{name}", "master.m3u8"))
             body = {"source": "x", "english": "y"} if path.endswith("/names") else None
             r = client.request(method, url, headers=world["b"], json=body)
-            # PC-only: refused for any remote caller before the owner check.
-            expected = 403 if path.endswith("/delete") or path.startswith("/api/live/player/") else 404
+            # A delete is PC-only: refused before the owner check.
+            expected = 403 if path.endswith("/delete") else 404
             if path == "/api/sources/jobs/{job_id}/result":
                 # Another user's run of a shared id reads as "nothing ran".
                 assert r.status_code == 200, (method, url, r.status_code)
@@ -1280,9 +1280,46 @@ class TestJobs:
                 assert client.get(url, headers=world["a"]).json()["status"] == "done"
                 continue
             assert r.status_code == expected, (method, url, r.status_code)
-            # local_only() makes the caller the local owner, who sees every session; the served files are covered in tests/test_api_live.py.
+            # The player's files have no recording in this fake session; they are covered below and in tests/test_api_live.py.
             if method == "GET" and not path.startswith("/api/live/player/"):
                 assert client.get(url, headers=world["a"]).status_code == 200, url
+
+    def test_delayed_player_from_away_needs_the_right(self, world, monkeypatch, tmp_path):
+        from services import live_service
+        sid = "live_" + "c" * 32
+        folder = tmp_path / "session"
+        (folder / "player").mkdir(parents=True)
+        (folder / "player" / "video.m3u8").write_text("#EXTM3U\n")
+        monkeypatch.setitem(live_service._sessions, sid,
+                            {"dir": str(folder), "engine": "ollama", "owner_user_id": world["a_id"]})
+        client = _client(_app())
+        url = f"/api/live/player/{sid}/video.m3u8"
+        auth_service.revoke_permission(world["a_id"], "live.delayed_player")
+        # The session's own starter without the right is refused, an admin and a member who holds it are not.
+        assert client.get(url, headers=world["a"]).status_code == 403
+        assert client.get(url, headers=world["admin"]).status_code == 200
+        started = client.post("/api/live/sessions", headers=world["a"],
+                              json={"url": "https://example.com/live", "delayed_player": True})
+        assert started.status_code == 403
+        auth_service.grant_permission(world["a_id"], "live.delayed_player")
+        assert client.get(url, headers=world["a"]).status_code == 200
+        # Another member holding the right still cannot read a session that isn't theirs.
+        auth_service.grant_permission(world["b_id"], "live.delayed_player")
+        assert client.get(url, headers=world["b"]).status_code == 404
+
+    def test_player_files_stop_at_the_per_user_cap(self, world, monkeypatch, tmp_path):
+        from api.routers import live_routes
+        monkeypatch.setitem(live_routes._PlayerResponse.open_streams, world["admin_id"],
+                            live_routes._PlayerResponse.max_streams)
+        from services import live_service
+        sid = "live_" + "d" * 32
+        folder = tmp_path / "session"
+        (folder / "player").mkdir(parents=True)
+        (folder / "player" / "video.m3u8").write_text("#EXTM3U\n")
+        monkeypatch.setitem(live_service._sessions, sid,
+                            {"dir": str(folder), "engine": "ollama", "owner_user_id": world["a_id"]})
+        r = _client(_app()).get(f"/api/live/player/{sid}/video.m3u8", headers=world["admin"])
+        assert r.status_code == 429
 
     def test_import_job_result_follows_drama_visibility(self, world, monkeypatch):
         import background_jobs

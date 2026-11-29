@@ -107,12 +107,14 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
   }, [])
   const [fastHelpId, balancedHelpId] = [useId(), useId()]
   const [url, setUrl] = useState(initialUrl)
-  // The delayed player records on the PC and the server refuses it from away, so a choice
-  // remembered on this browser is set aside there (the PC keeps it).
+  // From away only an account with the Delayed Live player right may start it (the server refuses anyone else), so a choice
+  // remembered on this browser is set aside for the rest (the PC keeps it).
+  const holdsPlayer = useHolds('live.delayed_player')
+  const canOwnPlayer = pc !== 'remote' || holdsPlayer
   const language = prefs.source_language ?? opts.defaults.source_language
   const presetModel = !auto && prefs.caption_preset && prefs.whisper_size === undefined
     ? captionPresetModel(prefs.caption_preset, opts, language) : undefined
-  const form: LiveForm = { ...formDefaults(opts, prefs.source_language), ...prefs, ...(presetModel ? { whisper_size: presetModel } : {}), ...(auto && prefs.caption_preset === 'balanced' ? { segment_seconds: BALANCED_CAPTIONS.segment_seconds, overlap_seconds: BALANCED_CAPTIONS.overlap_seconds } : {}), url, ...(pc === 'remote' ? { delayed_player: false } : {}) }
+  const form: LiveForm = { ...formDefaults(opts, prefs.source_language), ...prefs, ...(presetModel ? { whisper_size: presetModel } : {}), ...(auto && prefs.caption_preset === 'balanced' ? { segment_seconds: BALANCED_CAPTIONS.segment_seconds, overlap_seconds: BALANCED_CAPTIONS.overlap_seconds } : {}), url, ...(canOwnPlayer ? {} : { delayed_player: false }) }
   const holdsImport = useHolds('media.import_url')
   const follows = useFollows()
   const route = useRoute()
@@ -189,6 +191,23 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
     }
   }
 
+  const delayedPlayerFields = (
+    <>
+    {canOwnPlayer && !twitchLink && (
+      <Field label="Delayed player"
+        help="Records a delayed copy of the video on this PC and plays it instead of the stream's player, so the picture matches the lines even where the stream can't be rewound. Downloads video as well as audio, so it uses more data and puts more load on the PC (a phone then streams the copy from the PC). Takes effect on Start.">
+        <Toggle checked={form.delayed_player} disabled={active || busy} onChange={(v) => setOpt('delayed_player', v)} />
+      </Field>
+    )}
+    {form.delayed_player && !twitchLink && (
+      <Field label="Delayed player quality" help="Tallest picture recorded for the delayed player. Taller is sharper but downloads and stores more (1080p is about 5 Mbit/s). A stream without it uses the nearest smaller size. Takes effect on Start.">
+        <select value={form.player_height} disabled={active || busy} onChange={(e) => setOpt('player_height', Number(e.target.value))}>
+          {opts.player_heights.map((h) => <option key={h} value={h}>{h}p</option>)}
+        </select>
+      </Field>
+    )}
+    </>
+  )
   return (
     <PageShell width="standard" title="Live" label="Live" className={active ? (focus ? 'live-page live-wide live-focus' : 'live-page live-wide') : 'live-page'}
       actions={!active && follows.list && <CheckAllChannels follows={follows} />}>
@@ -224,6 +243,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
             </Field>
           )}
           {auto && <ChosenForYouNote text="The engine and the rest of the caption settings are chosen for you. Each session stops after 60 minutes." chosen={chosen} testId="live-chosen-note" />}
+          {auto && delayedPlayerFields}
           {ollama.note && <OllamaNote check={ollama} alert={startPressed} />}
           {modelNote && <p className="muted" data-testid="live-model-note">{modelNote}</p>}
           {!auto && <Section storageKey="live.more" title="More options" summary="Translator, model, captions">
@@ -314,19 +334,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
               <Toggle checked={useGpu} disabled={active || busy || !!gpuReason} onChange={(v) => setOpt('use_gpu', v)} />
             </Field>
             {gpuReason && <p className="muted" data-testid="live-gpu-note">{gpuReason}</p>}
-            {pc !== 'remote' && !twitchLink && (
-              <Field label="Delayed player"
-                help="Records a delayed copy of the video on this PC and plays it instead of the stream's player, so the picture matches the lines even where the stream can't be rewound. Downloads video as well as audio. Takes effect on Start.">
-                <Toggle checked={form.delayed_player} disabled={active || busy} onChange={(v) => setOpt('delayed_player', v)} />
-              </Field>
-            )}
-            {form.delayed_player && !twitchLink && (
-              <Field label="Delayed player quality" help="Tallest picture recorded for the delayed player. Taller is sharper but downloads and stores more (1080p is about 5 Mbit/s). A stream without it uses the nearest smaller size. Takes effect on Start.">
-                <select value={form.player_height} disabled={active || busy} onChange={(e) => setOpt('player_height', Number(e.target.value))}>
-                  {opts.player_heights.map((h) => <option key={h} value={h}>{h}p</option>)}
-                </select>
-              </Field>
-            )}
+            {delayedPlayerFields}
             <ReadChatField checked={form.read_chat} disabled={active || busy} onChange={(v) => setOpt('read_chat', v)} />
             <Field label="Reply without thinking"
               help={`Faster lines: the translator answers straight away instead of reasoning first. Works with ${listNames(opts.thinking_switch_engines)}.`}>

@@ -54,7 +54,7 @@ HOUSEHOLD_DEFAULT_PERMISSIONS = (
     "media.stream", "sources.import", "library.create",
 )
 OPT_IN_PERMISSIONS = (
-    "media.import_url", "engines.paid", "extension.send", "media.upload_member",
+    "media.import_url", "engines.paid", "extension.send", "media.upload_member", "live.delayed_player",
 )
 # What a member account can hold; an admin can give or take each from the People screen.
 MEMBER_PERMISSIONS = HOUSEHOLD_DEFAULT_PERMISSIONS + OPT_IN_PERMISSIONS
