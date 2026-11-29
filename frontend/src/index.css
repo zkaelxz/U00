@@ -1085,7 +1085,6 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 .library-toolbar[hidden] { display: none; }
 .library-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .toolbar-search { display: flex; gap: var(--space-2); flex: 1 1 18rem; min-width: 0; }
-/* No shrink: shrinking let the selects (12rem global minimum) spill over the "More filters" summary beside them; the toolbar wraps instead. */
 /* Three selects are wider than a narrow window beside the docked menu, so they wrap rather than push the page sideways. */
 .toolbar-row { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
 .toolbar-row > .toolbar-search { flex: 1 1 16rem; max-width: 28rem; }
@@ -1106,8 +1105,6 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 .toolbar-row .sort-icon select { min-width: 0; }
 .toolbar-end { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
 /* More filters: a closed summary sits in the row; open, it becomes its own full-width row below. */
-.library-toolbar .more-filters { margin-bottom: 0; }
-.library-toolbar .more-filters[open] { order: 1; flex-basis: 100%; }
 .list-count { margin: 0; }
 .empty-note { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .empty-note p { margin: 0; }

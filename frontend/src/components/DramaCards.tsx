@@ -117,7 +117,7 @@ function SelectCards({ items, checked, onToggle }: {
         return (
           <li key={d.id} className={on ? 'drama-card selected' : 'drama-card'} onClick={() => onToggle(d.id)}>
             {showCovers && <DramaTile d={d} />}
-              <input type="checkbox" className="visually-hidden" checked={on} onClick={(e) => e.stopPropagation()} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
+            <input type="checkbox" className="visually-hidden" checked={on} onClick={(e) => e.stopPropagation()} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
             <div className="drama-card-main">
               <span className="drama-card-title" lang={nameLang(title, d)}>{title}</span>
               <CardText d={d} />

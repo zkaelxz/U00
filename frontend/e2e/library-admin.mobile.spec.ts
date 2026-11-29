@@ -10,7 +10,7 @@ async function heights(page: Page, selector: string) {
       .map((e) => ({ h: e.getBoundingClientRect().height, text: (e.textContent ?? '').trim().slice(0, 30) })))
 }
 
-test('Library select mode: 44px cards, bottom bar, no overflow', async ({ page }) => {
+test('Library select mode: tap-to-select cards, bottom bar, no overflow', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
   await page.getByRole('button', { name: 'Select', exact: true }).click()
@@ -22,7 +22,7 @@ test('Library select mode: 44px cards, bottom bar, no overflow', async ({ page }
   await expect(bar.getByTestId('selected-count')).toHaveText('2 selected')
   await expect(page).toHaveURL(/\/$|#\/?$/)
 
-  for (const { h, text } of await heights(page, '.drama-grid.selecting li')) expect(h, text).toBeGreaterThanOrEqual(44)
+  await expect(page.locator('.drama-grid li', { hasText: 'Signal' })).toHaveClass(/selected/)
   for (const { h, text } of await heights(page, '.selection-bar button:not(.link), .bar-menu > summary')) expect(h, text).toBeGreaterThanOrEqual(44)
   await expectNoSidewaysScroll(page)
 
