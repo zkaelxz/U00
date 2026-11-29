@@ -53,6 +53,13 @@ for (const width of [360, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.locator('.ui-phone-back-btn').click()
     await expect(list).toBeVisible()
+    await expect(rows.filter({ hasText: 'Advanced' })).toBeFocused()
+    // The phone's own Back returns to the list rather than leaving Settings.
+    await rows.filter({ hasText: 'Advanced' }).click()
+    await expect(page.locator('.ui-phone-back-current')).toHaveText('Advanced')
+    await page.goBack()
+    await expect(list).toBeVisible()
+    await expect(page).toHaveURL(/#\/settings/)
   })
 }
 

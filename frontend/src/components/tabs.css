@@ -42,6 +42,7 @@ a.ui-tab { text-decoration: none; }
 .ui-sidepane { display: grid; grid-template-columns: minmax(180px, 230px) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
 .ui-sidepane-nav { position: sticky; top: var(--space-4); min-width: 0; }
 .ui-sidepane-body { display: grid; gap: var(--gap-section); min-width: 0; }
+.ui-sidepane-body:focus { outline: none; }
 .ui-tabs-side { flex-direction: column; gap: 2px; border-bottom: 0; }
 .ui-tab.ui-tab-danger { color: var(--bad); }
 .ui-tabs-side .ui-tab-danger { margin-top: var(--space-2); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }

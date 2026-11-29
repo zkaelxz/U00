@@ -154,7 +154,7 @@ export function Tabs<T extends string>({ tabs, active, onSelect, label, idPrefix
     const prev = at === 0 ? last : at - 1
     // A list down the side also answers Up and Down, the keys a vertical tablist is expected to use.
     const keys: Record<string, number> = { ArrowRight: next, ArrowLeft: prev, Home: 0, End: last }
-    if (vertical) Object.assign(keys, { ArrowDown: next, ArrowUp: prev })
+    if (vertical || phoneList) Object.assign(keys, { ArrowDown: next, ArrowUp: prev })
     const to = keys[ev.key]
     if (to === undefined) return
     ev.preventDefault()
