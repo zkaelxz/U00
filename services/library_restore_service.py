@@ -9,6 +9,7 @@ ever destroying the current library if anything fails
 import logging
 import os
 import re
+import sqlite3
 import time
 
 import comic_chapters
@@ -600,7 +601,10 @@ def _checked_members(zf) -> list:
     return infos
 
 
-_MANIFEST_MEMBER = re.compile(r"dramas/(\d+)/" + re.escape(comic_chapters.MANIFEST_NAME))
+# Any folder name: a stray one (a folder being deleted, a hand-made copy) must not make a
+# database-only zip look like it holds media, or the restore would drop the live media.
+_MANIFEST_MEMBER = re.compile(r"dramas/([^/]+)/" + re.escape(comic_chapters.MANIFEST_NAME))
+_MAX_HELD_MANIFEST_BYTES = 64 * 1024 * 1024
 
 
 def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
@@ -613,6 +617,7 @@ def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
                              for _, norm in names)
     zipped = set()
     manifests = {}
+    held = 0
     for info, norm in names:
         top = norm.split("/", 1)[0]
         zipped.add(top)
@@ -620,8 +625,11 @@ def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
             continue
         found = _MANIFEST_MEMBER.fullmatch(norm)
         if found and not media_under_dramas:
-            if info.file_size <= comic_chapters.MAX_MANIFEST_BYTES:
-                manifests[found.group(1)] = zf.read(info)
+            title_id = found.group(1)
+            fits = info.file_size <= comic_chapters.MAX_MANIFEST_BYTES and held + info.file_size <= _MAX_HELD_MANIFEST_BYTES
+            if fits and title_id.isascii() and title_id.isdigit() and str(int(title_id)) == title_id:
+                manifests[title_id] = zf.read(info)
+                held += info.file_size
             continue
         zf.extract(info, staging_dir)
     if not media_under_dramas:
@@ -640,7 +648,11 @@ def _put_chapter_manifests(library_dir: str, manifests: dict) -> None:
     current media is back, so a folder that moved across gets the backed-up grouping."""
     if not manifests:
         return
-    titles = library_restore_sql.titles_in(os.path.join(library_dir, "library.db"))
+    try:
+        titles = library_restore_sql.titles_in(os.path.join(library_dir, "library.db"))
+    except sqlite3.Error:
+        logging.getLogger(__name__).warning("Restore: could not read the titles to put chapter lists back.")
+        return
     for title_id, data in manifests.items():
         if title_id not in titles:
             continue

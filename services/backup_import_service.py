@@ -231,7 +231,9 @@ class _Backup:
         with zipfile.ZipFile(self.zip_path) as zf:
             for name in zf.namelist():
                 parts = name.replace("\\", "/").split("/")
-                if len(parts) > 2 and parts[0] == "dramas" and parts[2] and _plain_id(parts[1]):
+                # chapters.json alone (a database-only backup keeps it) is not a title's files.
+                if (len(parts) > 2 and parts[0] == "dramas" and parts[2] and _plain_id(parts[1])
+                        and not (len(parts) == 3 and parts[2] == "chapters.json")):
                     found.add(int(parts[1]))
         return found
 

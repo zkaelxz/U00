@@ -204,6 +204,11 @@ def _chapter_manifests(library_dir: str) -> list:
     except OSError:
         return found
     for name in names:
+        # Only a real title folder: a folder mid-deletion or a hand-made copy is not one.
+        if not (name.isascii() and name.isdigit() and str(int(name)) == name):
+            continue
+        if os.path.islink(os.path.join(dramas, name)):
+            continue
         full = os.path.join(dramas, name, comic_chapters.MANIFEST_NAME)
         if os.path.isfile(full) and not os.path.islink(full):
             found.append((full, os.path.relpath(full, library_dir)))

@@ -555,6 +555,32 @@ class TestRestore:
         assert os.path.isfile(os.path.join(db.drama_dir(did), "chapters.json"))
         assert not os.path.exists(os.path.join(db.DRAMAS_DIR, str(did + 50)))
 
+    def test_a_backup_skips_a_stray_folders_chapters_json_and_a_restore_ignores_one(self, client, tmp_path):
+        import zipfile
+        did = _new("Kept")
+        folder = db.drama_dir(did)
+        for name, text in (("chapters.json", "{}"), ("page.png", "png")):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        stray = os.path.join(db.DRAMAS_DIR, f"{did}.deleting-abcd1234")
+        os.makedirs(stray)
+        with open(os.path.join(stray, "chapters.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        data = _db_only_zip()
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            assert [n for n in zf.namelist() if "deleting" in n] == []
+        # A zip from elsewhere that does carry one must still count as holding no media.
+        forged = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(forged, "w") as out:
+            for item in src.namelist():
+                out.writestr(item, src.read(item))
+            out.writestr(f"dramas/{did}.copy/chapters.json", "{}")
+        background_jobs.clear_all_jobs()
+        r = _clean(_restore(client, forged.getvalue()))
+        assert r.status_code == 200, r.text
+        assert r.json()["media_kept"] is True
+        assert os.path.isfile(os.path.join(db.drama_dir(did), "page.png"))
+
     def test_the_response_says_how_many_accounts_came_and_which_folders_stayed(self, client):
         from services import auth_service
         auth_service.add_user("a@example.com")
