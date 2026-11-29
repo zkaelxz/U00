@@ -164,6 +164,23 @@ def _sampled_inks(page, regions: list, match_color: bool):
     return [fade[0] if fade else ink for ink, fade in zip(inks, fades)], fades
 
 
+# Lettering sampled from a pale original (tan or yellow on cream) is unreadable once set in the
+# balloon's own paper; below this contrast ratio the automatic black or white is used instead.
+_MIN_SAMPLED_CONTRAST = 4.5
+
+
+def _luminance(rgb) -> float:
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+              for c in (float(v) / 255.0 for v in rgb[:3])]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _too_faint(colour, ground) -> bool:
+    """Whether `colour` has a contrast ratio under _MIN_SAMPLED_CONTRAST against `ground` (RGB)."""
+    a, b = sorted((_luminance(colour), _luminance(ground)))
+    return (b + 0.05) / (a + 0.05) < _MIN_SAMPLED_CONTRAST
+
+
 def _text_fill(pil_img, box: dict, sampled=None):
     """The hand-set colour if any, then the colour sampled from the original lettering
     (when the person turned that on); else white lettering on a dark balloon,
@@ -171,10 +188,11 @@ def _text_fill(pil_img, box: dict, sampled=None):
     chosen = chosen_color(box)
     if chosen is not None:
         return chosen
-    if sampled is not None:
-        return sampled
     x, y = max(0, box["x"]), max(0, box["y"])
-    roi = np.asarray(pil_img.crop((x, y, x + box["w"], y + box["h"])).convert("L"))
+    ground = pil_img.crop((x, y, x + box["w"], y + box["h"]))
+    roi = np.asarray(ground.convert("L"))
+    if sampled is not None and not _too_faint(sampled, np.median(np.asarray(ground.convert("RGB")).reshape(-1, 3), axis=0)):
+        return sampled
     if roi.size and (background_is_dark(roi) or is_flat_dark_balloon(roi)):
         return (255, 255, 255)
     return (0, 0, 0)

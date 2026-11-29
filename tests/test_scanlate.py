@@ -1311,6 +1311,15 @@ class TestFlattenAroundLettering:
         assert (out == ghost).all()
 
 
+    def test_dark_art_beside_the_lettering_stops_the_flatten(self):
+        roi, mask = self._page()
+        roi[20:100, 205:230] = 40        # hair or a rail within reach of the lettering
+        ghost = roi.copy()
+        ghost[40:70, 40:200] = 232
+        out = scanlate_inpaint._flatten_around_lettering(roi, ghost, mask)
+        assert (out == ghost).all()
+
+
 class TestLetteringMask:
     def test_pale_gray_strokes_are_masked_and_the_mask_grows_past_a_hard_stroke(self):
         roi = np.full((60, 120), 250, np.uint8)

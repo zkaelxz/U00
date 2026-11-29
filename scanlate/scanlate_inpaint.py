@@ -641,6 +641,9 @@ def _shaded_away_from_lettering(gray, mask, paper, median: float) -> bool:
 _AROUND_LETTERING_GROW_PX = 15
 # Pixels this much darker than the paper or lighter are the halo; darker ones are art.
 _AROUND_LETTERING_HALO_DEPTH = 40
+_AROUND_LETTERING_ART_DEPTH = 60
+_AROUND_LETTERING_MAX_ART_SHARE = 0.05
+_AROUND_LETTERING_FEATHER_PX = 3
 
 
 _AROUND_LETTERING_MIN_INK_FILL = 0.15
@@ -682,10 +685,16 @@ def _flatten_around_lettering(roi, inpainted, mask):
     light = gray[ring][gray[ring] >= median]
     if float(light.std()) > scanlate_tuning.INPAINT_FLAT_PAPER_STD:
         return inpainted
-    out = inpainted.copy()
+    # Dark strokes in the ring are art (hair, a rail, a panel edge) the flatten would cut a pale
+    # block out of, and the model's repaint already blends there.
+    if float((gray[ring] < median - _AROUND_LETTERING_ART_DEPTH).mean()) > _AROUND_LETTERING_MAX_ART_SHARE:
+        return inpainted
     halo = near & ((gray >= median - _AROUND_LETTERING_HALO_DEPTH) | (mask > 0))
-    out[halo] = np.median(roi[ring & (gray >= median - 5)], axis=0).astype(inpainted.dtype)
-    return out
+    colour = np.median(roi[ring & (gray >= median - 5)], axis=0)
+    # A feathered edge: a hard-edged patch of paper colour read as a rectangle pasted on the art.
+    alpha = cv2.GaussianBlur(halo.astype(np.float32), (0, 0), _AROUND_LETTERING_FEATHER_PX)[..., None]
+    alpha = np.maximum(alpha, (mask > 0)[..., None].astype(np.float32))
+    return (inpainted * (1 - alpha) + colour * alpha).round().astype(inpainted.dtype)
 
 
 def _grown_erase_mask(mask, grow: float, keep):

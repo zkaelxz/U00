@@ -53,6 +53,21 @@ def test_a_hand_set_colour_beats_the_sampled_one():
     assert scanlate_ink._text_fill(img, box, (30, 60, 200)) == (0, 255, 0)
 
 
+def test_a_sampled_colour_too_faint_on_the_paper_falls_back_to_black():
+    img = Image.new("RGB", (200, 100), (250, 245, 235))
+    assert scanlate_ink._text_fill(img, BOX, (190, 160, 120)) == (0, 0, 0)
+
+
+def test_a_sampled_colour_with_enough_contrast_is_kept():
+    img = Image.new("RGB", (200, 100), (250, 245, 235))
+    assert scanlate_ink._text_fill(img, BOX, (30, 60, 200)) == (30, 60, 200)
+
+
+def test_a_faint_sampled_colour_on_a_dark_balloon_falls_back_to_white():
+    img = Image.new("RGB", (200, 100), (20, 20, 25))
+    assert scanlate_ink._text_fill(img, BOX, (50, 50, 70)) == (255, 255, 255)
+
+
 def _render(tmp_path, match_color):
     src, out = tmp_path / "page.png", str(tmp_path / "out.png")
     cv2.imwrite(str(src), _page(255, (200, 60, 30)))
