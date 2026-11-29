@@ -334,15 +334,21 @@ def form_options() -> dict:
     }
 
 
-def add_note(session_id: str, text: str, key: Optional[str] = None) -> None:
+def add_note(session_id: str, text: Optional[str], key: Optional[str] = None) -> None:
     """Keeps a short event for the session's status. The text is fixed wording
     the job composes from numbers, passed through clean_message anyway. A note
     with a key replaces the earlier one with that key and becomes the newest,
-    so a running count of skips is never the first note to scroll out."""
+    so a running count of skips is never the first note to scroll out. A
+    keyed note with no text is taken down."""
     with _lock:
         entry = _sessions.get(session_id)
         if entry is not None:
             notes = entry.setdefault("notes", [])
+            if text is None:
+                gone = entry.setdefault("note_keys", {}).pop(key, None)
+                if gone in notes:
+                    notes.remove(gone)
+                return
             if key is not None:
                 keyed = entry.setdefault("note_keys", {})
                 if keyed.get(key) in notes:

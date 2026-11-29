@@ -1086,6 +1086,17 @@ class TestSessionLog:
         assert notes.count(live_pipeline.AD_NOTE) == 1
         assert "ads 45 s" in self._stats_line(log)
 
+    def test_the_ad_note_is_taken_down_when_the_ad_ends(self):
+        log, _, notes, _ = self._log()
+        log.ads(True, {"stitched-ad-1-0": 30.2})
+        assert notes == [live_pipeline.AD_NOTE]
+        log.ads(False, {"stitched-ad-1-0": 30.2})
+        assert notes == [live_pipeline.AD_NOTE, None]   # None: the keyed note is removed
+        log.ads(False, {"stitched-ad-1-0": 30.2})
+        log.ads(True, {"stitched-ad-1-0": 30.2, "stitched-ad-2-0": 15.0})
+        log.ads(False, {"stitched-ad-1-0": 30.2, "stitched-ad-2-0": 15.0})
+        assert notes == [live_pipeline.AD_NOTE, None]
+
     def test_a_session_without_ads_has_no_ad_figure_in_the_stats_line(self):
         log, _, notes, _ = self._log()
         log.ads(False, {})
