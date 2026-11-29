@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   extendLabel, chosenForYou, DEFAULT_FORM, DEFAULT_OPTIONS, FAST_CAPTIONS, BALANCED_CAPTIONS, captionPresetModel, applyCaptionPreset, checkOllama, LIVE_FORBIDDEN, LIVE_DEFAULT_MODEL, THINKING_SWITCH_ENGINES, pickEngine, advancedSummary, buildStartBody, glossaryChoices, glossaryIds, glossaryValue, hasPending, mergeCues, readFrom, checkLiveUrl, resolveModel,
-  LIVE_CLOUD_MODEL, LIVE_FORM_FALLBACK, SPEND_LIMIT_RANGE, liveEngineView, chatReadFrom, mergeChat, formDefaults, languageWhisperDefault, getLiveOptions, describeLiveError, feedCues, fmtTs, getLive, isActive, lagLine, pickSession, startLive, statusLine, statusTone, stopLive, fixLiveName, WHISPER_SIZES, startFailureText,
+  LIVE_CLOUD_MODEL, LIVE_FORM_FALLBACK, SPEND_LIMIT_RANGE, liveEngineView, chatReadFrom, mergeChat, formDefaults, languageWhisperDefault, getLiveOptions, describeLiveError, feedCues, fmtTs, getLive, isActive, lagLine, pickSession, startLive, statusLine, statusTone, stopLive, fixLiveName, WHISPER_SIZES, joinedNote, startFailureText,
 } from './live'
 import { ApiError } from './client'
 
@@ -465,5 +465,16 @@ describe('startFailureText', () => {
   it('says nothing for a session started elsewhere or one still running', () => {
     expect(startFailureText({ status: 'error', message: 'x' }, false)).toBeNull()
     expect(startFailureText({ status: 'running', message: 'x' }, true)).toBeNull()
+  })
+})
+
+describe('joinedNote', () => {
+  it('names the running session\'s device, not the form\'s', () => {
+    expect(joinedNote(true)).toContain('Whisper runs on the GPU')
+    expect(joinedNote(false)).toContain('Whisper runs on the CPU')
+  })
+
+  it('still says it joined when the device is unknown', () => {
+    expect(joinedNote(null)).toBe("This stream was already being captioned, so you joined that session. The form's settings were not used.")
   })
 })

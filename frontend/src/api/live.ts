@@ -214,6 +214,11 @@ export const getLiveOptions = (f?: Fetch) => getJson<LiveFormOptions>('/api/live
 /** Whether Ollama answers, so the hosted model can be reached. */
 export const checkOllama = (model: string, f?: Fetch) =>
   getJson<LiveOllamaCheck>(model ? `/api/live/ollama-check?${new URLSearchParams({ model })}` : '/api/live/ollama-check', f)
+/** What Start says when it joined a session already running: that session's settings apply, not the form's. */
+export function joinedNote(gpu?: boolean | null): string {
+  const device = gpu === true ? 'on the GPU' : gpu === false ? 'on the CPU' : ''
+  return `This stream was already being captioned, so you joined that session${device ? ` (Whisper runs ${device})` : ''}. The form's settings were not used.`
+}
 export const startLive = (body: LiveSessionStart, f?: Fetch) =>
   postJson<LiveSessionStarted>('/api/live/sessions', body, f)
 /** `everyone`: an admin or the PC owner also lists other accounts' sessions. */

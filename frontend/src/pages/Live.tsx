@@ -24,7 +24,7 @@ import { hasStatus } from '../api/client'
 import {
   DEFAULT_FORM, LIVE_FORM_FALLBACK, FAST_CAPTIONS, BALANCED_CAPTIONS, WHISPER_HELP, LANGUAGE_MODEL_NOTE,
   advancedSummary, applyCaptionPreset, buildStartBody, captionPresetModel, checkLiveUrl, chosenForYou, describeLiveError, formDefaults, getLiveOptions, glossaryChoices, glossaryIds, glossaryValue,
-  isActive, liveEngineView, pickEngine, resolveLiveModel, startLive, type LiveForm,
+  isActive, joinedNote, liveEngineView, pickEngine, resolveLiveModel, startLive, type LiveForm,
 } from '../api/live'
 import { engineShortName, usableEngines } from '../api/translate'
 import { ChosenForYouNote } from '../components/ChosenForYou'
@@ -124,6 +124,8 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
   // The error sits under the whole form: on a phone a refused or failed Start would otherwise look like nothing happened.
   const errorRef = useRef<HTMLParagraphElement>(null)
   const [busy, setBusy] = useState(false)
+  // Shown when Start joined a session that was already running, whose settings are not this form's.
+  const [joinNote, setJoinNote] = useState<string | null>(null)
   const [focus, setFocus] = useLiveFocus()
   const { session, stopping, joined, began, stop, adoptRunning, showEveryone, clearLines, switchTo } = useLiveSession(setError)
   // Not while a session runs: a network blip must not pull a viewer off the picture.
@@ -185,8 +187,9 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
     setError(null)
     try {
       const body = buildStartBody(startForm, opts)
-      const { session_id, joined: joinedRunning } = await startLive(body)
+      const { session_id, joined: joinedRunning, gpu } = await startLive(body)
       began(session_id, body.url, joinedRunning)
+      setJoinNote(joinedRunning ? joinedNote(gpu) : null)
     } catch (err) {
       setError(describeLiveError(err))
       if (hasStatus(err, 409)) adoptRunning(describeLiveError(err))
@@ -367,6 +370,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
           )}
         </form>
         {!(active && focus) && <ShowEveryone onChange={showEveryone} />}
+        {joinNote && !error && <p className="muted live-join-note" role="status">{joinNote}</p>}
         {error && (
           <p className="error live-error" role="alert" ref={errorRef}>
             {error}

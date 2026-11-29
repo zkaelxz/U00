@@ -423,6 +423,8 @@ class LiveSessionStarted(BaseModel):
     session_id: str
     # True: this stream was already being captioned, so the caller watches that session.
     joined: bool = False
+    # Only with joined: whether the session being joined runs Whisper on the GPU.
+    gpu: Optional[bool] = None
 
 
 class LiveCue(BaseModel):
