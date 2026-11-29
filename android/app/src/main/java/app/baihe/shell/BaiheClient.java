@@ -526,7 +526,8 @@ final class BaiheClient {
     private JSONObject call(String method, String path, JSONObject body) throws BridgeException {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(origin + "/api/ext-bridge" + path).openConnection();
+            // Tracked so abort() cuts it: a text translation can sit for minutes on the PC.
+            conn = track((HttpURLConnection) new URL(origin + "/api/ext-bridge" + path).openConnection());
             conn.setRequestMethod(method);
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
@@ -554,9 +555,12 @@ final class BaiheClient {
         } catch (BridgeException e) {
             throw e;
         } catch (IOException e) {
-            throw new BridgeException(0, "Could not reach Baihe.");
+            throw new BridgeException(0, aborted ? "Cancelled." : "Could not reach Baihe.");
         } finally {
-            if (conn != null) conn.disconnect();
+            if (conn != null) {
+                synchronized (open) { open.remove(conn); }
+                conn.disconnect();
+            }
         }
     }
 
