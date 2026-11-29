@@ -794,6 +794,18 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void galleryFoldersAndFileNamesAreSafeAndSortInPageOrder() {
+        assertEquals("Night Owl 11-29 16.30", GallerySave.folderName("Night Owl", "11-29 16.30"));
+        assertEquals("a_b_c 11-29 16.30", GallerySave.folderName("a/b:c", "11-29 16.30"));
+        assertEquals("grab 11-29 16.30", GallerySave.folderName("", "11-29 16.30"));
+        assertEquals("grab 11-29 16.30", GallerySave.folderName("..", "11-29 16.30"));
+        assertEquals("hidden 11-29 16.30", GallerySave.folderName(".hidden", "11-29 16.30"));
+        assertEquals(40 + " 11-29 16.30".length(), GallerySave.folderName("x".repeat(80), "11-29 16.30").length());
+        assertEquals("page-007.jpg", GallerySave.fileName(7));
+        assertEquals("page-123.jpg", GallerySave.fileName(123));
+    }
+
+    @Test
     public void aBatchReleasesItsPagesInSentOrderWhateverOrderTheyComeBack() {
         BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3", "p4"));
         assertEquals(java.util.Collections.emptyList(), order.arrive("p3", java.util.Collections.emptyList(), "three"));
