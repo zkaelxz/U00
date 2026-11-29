@@ -21,6 +21,8 @@ print no tokens or hashes:
     python -m api list-users
 """
 
+import process_guard
+process_guard.disable_fortran_ctrl_handler()
 import portable
 portable.activate_portable_mode()
 import app_tools

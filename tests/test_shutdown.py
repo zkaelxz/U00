@@ -634,3 +634,18 @@ class TestStopCancelIsAnInterruption:
         shutdown_service.cancel_all_jobs()
         assert job_runner.wait_for_job_threads(5.0)
         assert self._outcome("user_cancel") == "cancelled"
+
+
+def test_fortran_console_handler_is_off_by_default_and_a_set_value_stays(monkeypatch):
+    monkeypatch.delenv(process_guard.FORTRAN_CTRL_HANDLER_ENV, raising=False)
+    process_guard.disable_fortran_ctrl_handler()
+    assert os.environ[process_guard.FORTRAN_CTRL_HANDLER_ENV] == "1"
+    env = {process_guard.FORTRAN_CTRL_HANDLER_ENV: "0"}
+    process_guard.disable_fortran_ctrl_handler(env)
+    assert env[process_guard.FORTRAN_CTRL_HANDLER_ENV] == "0"
+
+
+def test_python_m_api_sets_it_before_any_library_import():
+    source = open(os.path.join(os.path.dirname(__file__), "..", "api", "__main__.py"), encoding="utf-8").read()
+    head = source.split("import argparse")[0]
+    assert head.index("disable_fortran_ctrl_handler") < head.index("app_tools.activate")
