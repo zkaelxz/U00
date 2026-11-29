@@ -553,6 +553,13 @@
   function zoomedIn() {
     return !!window.visualViewport && document.documentElement.clientWidth > window.visualViewport.width + 2;
   }
+  // Where row `done` of the page is on screen. A page laid out at a fractional position cannot be
+  // scrolled to exactly: the scroll lands on a whole pixel and leaves the page's top a fraction above
+  // the screen, which failed every such page as "off screen above". Less than a pixel off is on screen.
+  function screenRow(r, done) {
+    var y = r.top + done;
+    return y < 0 && y > -1 ? 0 : y;
+  }
   // Brings the first row not yet taken to the top of the screen. Some readers ignore a script
   // scroll or re-lay out once their neighbours draw, so a miss is retried another way before the
   // page is given up on. At the end of the chapter the reader stops short and the row stays lower
@@ -575,7 +582,7 @@
       await settle(el);
       await waitDrawn(el);
       r = el.getBoundingClientRect();
-      y = r.top + done;
+      y = screenRow(r, done);
       if (y >= 0 && y < window.innerHeight) return { r: r, y: y };
     }
     return { r: r, y: y, side: y < 0 ? "above" : "below" };
@@ -612,7 +619,7 @@
           if (attempt > 0) {
             // The reader may have swapped its placeholder for the picture, which moves the page.
             r = el.getBoundingClientRect();
-            y = r.top + done;
+            y = screenRow(r, done);
             if (y < 0 || y >= window.innerHeight) return fail("off screen " + (y < 0 ? "above" : "below"));
             rows = Math.min(height - done, window.innerHeight - y);
           }
