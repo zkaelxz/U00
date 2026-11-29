@@ -144,8 +144,11 @@ function RemoteSetupBody() {
             )}
           </div>
           <div className="settings-actions">
-            <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={reload}>
-              {busy ? 'Checking…' : 'Check again'}
+            <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Check again" title={busy ? 'Checking…' : 'Check again'}
+              aria-busy={busy} disabled={busy} onClick={reload}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
+              </svg>
             </button>
           </div>
         </>

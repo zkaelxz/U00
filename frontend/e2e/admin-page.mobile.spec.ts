@@ -44,7 +44,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(client)
     }
     await noSideScroll()
-    await page.getByRole('tab', { name: 'Activity' }).tap()
+    await page.getByRole('tab', { name: 'Activity log' }).tap()
     await expect(page.getByRole('table', { name: 'Activity log' })).toBeVisible()
     await noSideScroll()
     await page.getByRole('tab', { name: 'Remote access' }).tap()

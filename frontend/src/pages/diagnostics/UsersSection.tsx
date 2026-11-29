@@ -14,6 +14,7 @@ import { Toggle } from '../../components/Toggle'
 import { WarnBar } from '../../components/WarnBar'
 import type { PcMode } from '../../hooks/usePcOnly'
 import { useSession } from '../../hooks/useSession'
+import { routeHref } from '../../router'
 import type { AdminUser } from '../../types/adminUsers'
 import {
   canChangeUsers, canViewUsers, CHANGES_AT_PC, FIND_PEOPLE_AT, MAX_DISPLAY_NAME_CHARS, MAX_EMAIL_CHARS, matchesPerson, paidSpendText, personStatus,
@@ -128,7 +129,12 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
     <Section title="People" count={users?.length}>
       <div ref={openRef} className="diag-stack" data-testid="admin-users">
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
-        {signInOff && <WarnBar>Sign-in is off, so these accounts are only used once it is turned on.</WarnBar>}
+        {signInOff && (
+          <WarnBar>
+            Sign-in is off, so these accounts are only used once it is turned on.{' '}
+            {pc === 'local' && <a href={routeHref({ name: 'admin', card: 'remote' })}>Set up remote access</a>}
+          </WarnBar>
+        )}
         {!canChange && <WarnBar>{CHANGES_AT_PC}</WarnBar>}
         {users !== null && (users.length >= FIND_PEOPLE_AT || (canChange && pc === 'local')) && (
           <div className="admin-people-bar">

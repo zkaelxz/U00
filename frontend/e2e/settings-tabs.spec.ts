@@ -135,7 +135,7 @@ test('a search for who can sign in links to People and access', async ({ page })
   await expect(page).toHaveURL(/#\/admin\?card=activity$/)
   await expect(page.getByRole('heading', { name: 'People and access', level: 1 })).toBeVisible()
   // The link shows the pane it names, which a plain visit does not.
-  await expect(page.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Activity log' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('heading', { name: 'Activity log', level: 2 })).toBeVisible()
 })
 

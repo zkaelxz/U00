@@ -16,6 +16,7 @@ test('Uploads from away is a switch on People and access that saves remote_uploa
   await expect(page.getByRole('heading', { name: 'Uploads from away', level: 2 })).toBeVisible()
   const sw = page.getByRole('switch', { name: 'Allow uploads from away' })
   await expect(sw).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('switch', { name: 'Turn off automatically after 7 days' })).toHaveCount(0)
   await sw.click()
   await expect(sw).toHaveAttribute('aria-checked', 'true')
   expect(bodies).toEqual([{ remote_uploads: true }])

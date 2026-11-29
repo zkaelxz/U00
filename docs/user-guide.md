@@ -73,9 +73,9 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
   needs no login; other household devices can use a separate listener with Google sign-in, which is opt-in and
   asks Google only for your email address, not your name or picture
   ([`household-access.md`](household-access.md)). People and access lists its parts down the left (on a phone,
-  one row of tabs): **People**, **Activity** (the Activity log), and at the PC **Remote access** (setup steps,
+  one row of tabs): **People**, **Activity log**, and at the PC **Remote access** (setup steps,
   sign-in settings, the public address check and Uploads from away together) and **PC profiles**; away from
-  the PC only People and Activity show. A link such as `#/admin?card=remote` opens the part it names. **People
+  the PC only People and Activity log show. A link such as `#/admin?card=remote` opens the part it names. **People
   and access > PC profiles** (at the PC): set a PIN and the PC window opens on a "Who's using Baihe?" screen.
   Guest leaves out every title and series marked private; Owner needs the PIN, and **Switch profile** in the
   header goes back to Guest. Turning it on can mark all your current titles private in the same step (a
