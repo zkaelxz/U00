@@ -12,7 +12,7 @@ export const TV_SIZES: { value: TvTextSize; label: string; name: string }[] = [
 export type TvSplit = 'wide' | 'even' | 'narrow'
 
 export const TV_SPLITS: { value: TvSplit; label: string }[] = [
-  { value: 'wide', label: 'Big picture' },
+  { value: 'wide', label: 'Big' },
   { value: 'even', label: 'Half' },
-  { value: 'narrow', label: 'Small picture' },
+  { value: 'narrow', label: 'Small' },
 ]

@@ -13,8 +13,8 @@ it('offers the text sizes with the current one checked', () => {
 it('offers the picture width only while the picture sits beside the lines', () => {
   const html = (video: 'side' | 'above') => renderToStaticMarkup(<TvBar shown hasPicture video={video} onVideo={() => {}} showOriginal onShowOriginal={() => {}}
     split="wide" onSplit={() => {}} textSize="l" onTextSize={() => {}} onExit={() => {}} />)
-  expect(html('side')).toMatch(/aria-checked="true"[^>]*>Big picture/)
-  expect(html('above')).not.toContain('Picture width')
+  expect(html('side')).toMatch(/aria-checked="true"[^>]*>Big/)
+  expect(html('above')).not.toContain('Picture size')
 })
 
 it('offers Hide controls only while the bar may be hidden', () => {

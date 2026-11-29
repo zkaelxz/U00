@@ -8,8 +8,8 @@ export type TvVideo = 'side' | 'above' | 'off'
 type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> }
 type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }
 
+const BAR_SECONDS = 8
 const fullscreenOn = (doc: FsDoc) => doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null
-const BAR_SECONDS = 6
 // TV remotes send these where a keyboard sends Escape.
 const BACK_KEYS = ['Escape', 'GoBack', 'BrowserBack']
 
@@ -28,6 +28,7 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
   const exiting = useRef(false)
   const [touched, setTouched] = useState(false)
   const barRef = useRef(true)
+  const touchedRef = useRef(false)
   // Set by Hide controls: touches on the picture stop bringing the bar back, so a phone held in a hand shows only video and lines.
   const quiet = useRef(false)
   const wakeRef = useRef<() => void>(() => {})
@@ -115,16 +116,36 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
     }
   }, [on, requestFullscreen])
 
-  // The bar with Exit shows on any touch, pointer move or key and hides again, so the picture and lines have the whole screen.
+  // The bar hides after a few idle seconds, but never while the pointer rests on it: a timer that ignored that made it vanish under the owner's mouse mid-choice.
+  // A tap on the picture or Hide controls hides it at once and keeps it hidden (quiet) until a tap or key; after the timer alone, a pointer move brings it back.
   useEffect(() => {
     if (!on) return
     let timer: ReturnType<typeof setTimeout> | undefined
-    const wake = (e?: Event) => {
-      if (quiet.current && e?.type.startsWith('pointer')) return
-      if (e) setTouched(true)
-      setBarShown(true)
+    const arm = () => {
       clearTimeout(timer)
-      if (!pinned) timer = setTimeout(() => setBarShown(false), BAR_SECONDS * 1000)
+      if (pinned) return
+      timer = setTimeout(() => {
+        if (document.querySelector('.live-tv-bar:hover')) arm()
+        else setBarShown(false)
+      }, BAR_SECONDS * 1000)
+    }
+    const wake = (e?: Event) => {
+      if (quiet.current && e?.type === 'pointermove') return
+      if (e) setTouched(true)
+      quiet.current = false
+      setBarShown(true)
+      arm()
+    }
+    const onPointerDown = (e: Event) => {
+      const target = e.target as Element | null
+      if (target?.closest?.('.live-tv-bar')) return wake(e)
+      if (!pinned && barRef.current && touchedRef.current) {
+        quiet.current = true
+        clearTimeout(timer)
+        setBarShown(false)
+        return
+      }
+      wake(e)
     }
     const onKey = (e: KeyboardEvent) => {
       if (BACK_KEYS.includes(e.key)) {
@@ -132,19 +153,18 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
         exit()
         return
       }
-      quiet.current = false
       // A press while the bar is hidden only brings it back; it must not also press the Exit it focuses.
       if (!barRef.current && (e.key === 'Enter' || e.key === ' ')) e.preventDefault()
       wake(e)
     }
     wakeRef.current = wake
     wake()
-    window.addEventListener('pointerdown', wake)
+    window.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('pointermove', wake)
     window.addEventListener('keydown', onKey)
     return () => {
       clearTimeout(timer)
-      window.removeEventListener('pointerdown', wake)
+      window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointermove', wake)
       window.removeEventListener('keydown', onKey)
     }
@@ -154,7 +174,8 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
 
   useEffect(() => {
     barRef.current = shown
-  }, [shown])
+    touchedRef.current = touched
+  }, [shown, touched])
 
   const hideBar = useCallback(() => {
     quiet.current = true
