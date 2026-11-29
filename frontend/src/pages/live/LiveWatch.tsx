@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { EXTEND_OFFER_SECONDS, describeLiveError, extendLabel, extendLive, feedCues, isActive, lagLine, statusLine, statusTone } from '../../api/live'
 import { buttonClass } from '../../components/uiClasses'
 import { cancelsAnyJob, useSession } from '../../hooks/useSession'
-import { usePcOnly } from '../../hooks/usePcOnly'
+import { useHolds } from '../../hooks/useHolds'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { canPopOut, popOut, setLiveWatching } from '../../phoneShell'
 import { DelayedPlayer } from './DelayedPlayer'
@@ -45,7 +45,7 @@ type Props = {
 }
 
 export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch, focus, onFocus, language, segmentSeconds }: Props) {
-  const pc = usePcOnly()
+  const holdsPlayer = useHolds('live.delayed_player')
   const status = session.status?.status ?? 'queued'
   const active = isActive(status)
   const running = useRunningSessions(session.id, cancelsAnyJob(useSession()))
@@ -74,9 +74,9 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
 
   // The picture exists only while the session runs and Stop has not been
   // pressed: leaving it mounted would keep the stream's audio playing.
-  // What the running session records, not the form. Its files are served to the PC only.
+  // What the running session records, not the form. Its files are served to accounts with the Delayed Live player right.
   // A player that stopped with a stream break and could not start again gives way to the site's embed.
-  const ownPlayer = session.status?.delayed_player === true && session.status.player_stopped !== true && pc !== 'remote'
+  const ownPlayer = session.status?.delayed_player === true && session.status.player_stopped !== true && holdsPlayer
   const videoLive = status === 'running' && !stopping && (!!session.url || !!session.status?.stream || ownPlayer)
   const streamRef = videoLive ? sessionStream(session.url, session.status?.stream) : null
   const [feed, total] = [feedCues(session.cues), session.next ?? 0]

@@ -1408,6 +1408,27 @@ class TestInitDbSchema:
         isolated_db.init_db()
         assert "library.create" not in isolated_db.auth_get_permissions(member)
 
+    def test_library_read_holders_get_live_delayed_player_once(self, isolated_db):
+        from services import auth_service
+        member = auth_service.add_user("member@example.com")["id"]
+        nobody = auth_service.add_user("nobody@example.com")["id"]
+        for p in auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS:
+            isolated_db.auth_revoke_permission(nobody, p)
+        isolated_db.auth_revoke_permission(member, "live.delayed_player")   # as before this right was a default
+        conn = sqlite3.connect(isolated_db.DB_PATH)
+        try:
+            conn.execute("DELETE FROM app_settings WHERE key = 'migrations.members_live_delayed_player'")
+            conn.commit()
+        finally:
+            conn.close()
+        isolated_db.init_db()
+        assert "live.delayed_player" in isolated_db.auth_get_permissions(member)
+        assert not isolated_db.auth_get_permissions(nobody)
+        # Once only: a later revoke of one person survives the next start.
+        isolated_db.auth_revoke_permission(member, "live.delayed_player")
+        isolated_db.init_db()
+        assert "live.delayed_player" not in isolated_db.auth_get_permissions(member)
+
     def test_library_create_grant_with_no_accounts_still_sets_its_marker(self, isolated_db):
         # A revoke made after the first account appears must survive the next start.
         from services import auth_service
