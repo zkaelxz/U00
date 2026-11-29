@@ -16990,6 +16990,11 @@ export interface components {
              */
             speech_coverage_vad_threshold: number;
             /**
+             * Spend Warning Usd
+             * @default 20
+             */
+            spend_warning_usd: number;
+            /**
              * Split Max Cjk Chars
              * @default 40
              */
@@ -17274,6 +17279,8 @@ export interface components {
             speaker_model?: string | null;
             /** Speech Coverage Vad Threshold */
             speech_coverage_vad_threshold?: number | null;
+            /** Spend Warning Usd */
+            spend_warning_usd?: number | null;
             /** Split Max Cjk Chars */
             split_max_cjk_chars?: number | null;
             /** Split Max Seconds */

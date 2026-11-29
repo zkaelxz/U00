@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-import { BACKUP_SETTINGS_QUIET, ME, REMOTE_HEALTH_OFF } from './authMocks'
+import { BACKUP_SETTINGS_QUIET, SETTINGS_QUIET, ME, REMOTE_HEALTH_OFF } from './authMocks'
 import { pagePng } from './comicMocks'
 import { json } from './mockHelpers'
 
@@ -32,6 +32,7 @@ export async function mockManga(page: Page, opts: { local?: boolean; empty?: boo
   await page.route(/\/api\/auth\/me$/, (route) => json(route, ME.authOff))
   await page.route(/\/api\/diagnostics\/remote-health$/, (route) => json(route, REMOTE_HEALTH_OFF))
   await page.route(/\/api\/backups\/settings$/, (route) => json(route, BACKUP_SETTINGS_QUIET))
+  await page.route(/\/api\/settings$/, (route) => json(route, SETTINGS_QUIET))
   await page.route(/\/api\/assistant\/settings$/, (route) => json(route, { developer_mode: false, engine: null, model: null, engine_choices: [] }))
   await page.route('**/api/events?*', (route) =>
     route.fulfill({ status: 429, json: { error: { code: 'rate_limited', message: 'No stream in this test.' } } }))
