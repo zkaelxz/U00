@@ -55,7 +55,7 @@ function TitlesTab({ data }: { data: SeriesPageData }) {
   }
   const ordered = sortTitles(data.titles, sort)
   return (
-    <>
+    <div className="series-titles-block">
     <Field label="Sort titles by">
       <select value={sort} onChange={(e) => setStoredSort(e.target.value)} data-testid="series-sort">
         {TITLE_SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -78,7 +78,7 @@ function TitlesTab({ data }: { data: SeriesPageData }) {
         </li>
       ))}
     </ul>
-    </>
+    </div>
   )
 }
 

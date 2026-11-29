@@ -1264,6 +1264,38 @@ def notify_resource_alert(text, recovered=False) -> None:
             pass
 
 
+SELF_RESTART_WINDOW_SECONDS = 3600
+_PROCESS_STARTED = time.time()
+_self_restart_lock = threading.Lock()
+_self_restart_noticed = False
+
+
+def notify_self_restart(restarted_at, now=None) -> bool:
+    """The port watchdog (a separate SYSTEM process) restarted the service
+    and reports it once the port answers again: one in-app entry and a push.
+    Any local process can call the route, so the text is built here, the
+    time must be one a real restart can have (before this process started,
+    within the last hour) and only one notice per process is taken: a real
+    restart always means a new process, a loop of calls gets one line.
+    True when it was recorded. Never raises."""
+    global _self_restart_noticed
+    try:
+        now = time.time() if now is None else now
+        if not isinstance(restarted_at, (int, float)) or isinstance(restarted_at, bool):
+            return False
+        with _self_restart_lock:
+            if _self_restart_noticed:
+                return False
+            if not max(now - SELF_RESTART_WINDOW_SECONDS, 0) <= restarted_at <= _PROCESS_STARTED:
+                return False
+            _self_restart_noticed = True
+        clock = time.strftime("%H:%M", time.localtime(restarted_at))
+        notify_resource_alert(f"Baihe Studio restarted itself at {clock} because it stopped answering.")
+        return True
+    except Exception:
+        return False
+
+
 def notify_waiting(text, *, push_text, owner_user_id=None, job_id=None, target=None,
                    names_drama_id=None, action=None) -> None:
     """A run stopped and waits for the person: "Waiting for you: <text>" in
@@ -1378,7 +1410,8 @@ def send_test() -> dict:
 
 
 def reset_for_tests():
-    global _timer, _last_id
+    global _timer, _last_id, _self_restart_noticed
+    _self_restart_noticed = False
     with _lock:
         if _timer is not None:
             _timer.cancel()

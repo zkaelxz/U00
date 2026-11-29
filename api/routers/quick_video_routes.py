@@ -38,7 +38,8 @@ def set_settings(body: QuickVideoSettingsSet, request: Request):
              responses=error_responses(403, 409, 422, 503))
 def start(body: QuickVideoStart, request: Request):
     return svc.start(request.state.principal, body.url, body.profile_id, body.watch_once,
-                     holds_paid=holds_paid_engines(request), at_pc=is_at_pc(request))
+                     holds_paid=holds_paid_engines(request), at_pc=is_at_pc(request),
+                     language=body.language, kind=body.kind)
 
 
 @router.get("/runs", dependencies=[require_permission("jobs.start")], response_model=QuickVideoRuns,
