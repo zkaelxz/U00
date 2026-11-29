@@ -80,4 +80,9 @@ public class AlertFeedTest {
         assertTrue(AlertFeed.parse("<html>").isEmpty());
         assertTrue(AlertFeed.parse("{\"items\":\"x\"}").isEmpty());
     }
+
+    @Test
+    public void thePhoneAppSettingsRouteOpensInTheApp() {
+        assertTrue(AlertFeed.safeRoute("#/settings?card=phone-app"));
+    }
 }

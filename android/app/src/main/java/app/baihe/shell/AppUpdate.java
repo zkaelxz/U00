@@ -170,6 +170,20 @@ final class AppUpdate {
      * otherwise a short reason Android gave for not starting it.
      */
     static String install(Context context, File apk) {
+        return retryOnce(() -> installOnce(context, apk));
+    }
+
+    /**
+     * Android can close an installer session while the app is still writing into it (for example a
+     * leftover prompt from an earlier attempt); a fresh session usually goes through, so one failed
+     * start is tried again before the person is told.
+     */
+    static String retryOnce(java.util.function.Supplier<String> start) {
+        String reason = start.get();
+        return reason == null ? null : start.get();
+    }
+
+    private static String installOnce(Context context, File apk) {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         int id = -1;
         boolean committed = false;
@@ -178,13 +192,18 @@ final class AppUpdate {
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             id = installer.createSession(params);
             try (PackageInstaller.Session session = installer.openSession(id);
-                 InputStream in = new FileInputStream(apk);
-                 OutputStream out = session.openWrite("baihe-shell", 0, apk.length())) {
-                byte[] buffer = new byte[16 * 1024];
-                int n;
-                while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-                session.fsync(out);
-                out.close();
+                 InputStream in = new FileInputStream(apk)) {
+                // Not a try-with-resources item: Android's session stream refuses a second close
+                // (EBADF), which used to throw after the commit and look like a failed start.
+                OutputStream out = session.openWrite("baihe-shell", 0, apk.length());
+                try {
+                    byte[] buffer = new byte[16 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                    session.fsync(out);
+                } finally {
+                    out.close();
+                }
                 // The installer fills this intent in, so it must be mutable.
                 PendingIntent result = PendingIntent.getBroadcast(context, id,
                         new Intent(context, InstallResult.class).setPackage(context.getPackageName()),
@@ -217,7 +236,7 @@ final class AppUpdate {
         if (committed) return null;
         // The message can hold the saved file's path, so only its leading words are kept.
         String detail = e.getMessage() == null ? "" : e.getMessage().replaceAll("/\\S+", "").trim();
-        if (detail.length() > 80) detail = detail.substring(0, 80);
+        if (detail.length() > 200) detail = detail.substring(0, 200);
         return detail.isEmpty() ? e.getClass().getSimpleName() : e.getClass().getSimpleName() + ": " + detail;
     }
 

@@ -88,15 +88,19 @@ public class InstallResult extends BroadcastReceiver {
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(context, AlertPoller.CHANNEL)
                 : new Notification.Builder(context);
+        // A failure note has no screen of Android's to open, so a tap lands on the page that can try again.
+        if (confirm == null) {
+            confirm = new Intent(context, MainActivity.class)
+                    .putExtra(MainActivity.EXTRA_ROUTE, "#/settings?card=phone-app")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        }
         builder.setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("Baihe Studio")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true);
-        if (confirm != null) {
-            builder.setContentIntent(PendingIntent.getActivity(context, NOTE_ID, confirm,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        }
+        builder.setContentIntent(PendingIntent.getActivity(context, NOTE_ID, confirm,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         try {
             context.getSystemService(NotificationManager.class).notify(NOTE_ID, builder.build());
         } catch (SecurityException ignored) {
