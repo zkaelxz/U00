@@ -64,6 +64,8 @@ _EDGE_PX = 24
 # Fewer than this many letters or characters is a speck the detector read as a
 # glyph ("0", "4", one stray kanji), never a caption worth painting over.
 _MIN_CAPTION_CHARS = 3
+# A glyph this tall is a title character, not a speck, however few there are (one 呪 on a cover).
+_BIG_GLYPH_PX = 4 * _MIN_LINE_HEIGHT
 
 
 def _overlap(a: dict, b: dict) -> float:
@@ -132,11 +134,12 @@ def split_by_source_share(text: str, upper_src: str, lower_src: str):
     return " ".join(words[:cut]), " ".join(words[cut:])
 
 
-def _is_caption_text(text: str) -> bool:
+def _is_caption_text(text: str, big: bool = False) -> bool:
     """False for a speck ("0", "4") and for Latin-only text, which is already
-    English (a jacket's printed words) and is only damaged by being painted over."""
+    English (a jacket's printed words) and is only damaged by being painted over.
+    A `big` line (a title glyph several lines tall) is a caption with a single character."""
     significant = [c for c in text if c.isalpha() or "\u3040" <= c <= "\u9fff"]
-    if len(significant) < _MIN_CAPTION_CHARS:
+    if len(significant) < (1 if big else _MIN_CAPTION_CHARS):
         return False
     return not all(c.isascii() for c in significant)
 
@@ -229,7 +232,8 @@ def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=No
         if any(_overlap(box, e) > 0.5 for e in existing_boxes):
             continue
         lines.append({**box, "text": text.strip(), "conf": conf})
-    return [g for g in group_lines(lines) if _is_caption_text(g["source_text"])]
+    return [g for g in group_lines(lines)
+            if _is_caption_text(g["source_text"], big=min(g["w"], g["h"]) >= _BIG_GLYPH_PX)]
 
 
 def _with_connected_contrast(crop, ink, line_size):
@@ -372,19 +376,37 @@ def _inside(shape, box, x0, y0):
     return inside
 
 
+# A dark ground this even round the box is a plain banner or notice page, not art.
+_PLAIN_SURROUND_MAX_STD = 12.0
+
+
+def _surround(page, box: dict):
+    """(BGR pixels) of the _MASK_GROW margin round `box` inside the page, or of the box itself
+    when the box fills the page."""
+    ph, pw = page.shape[:2]
+    x0, y0 = max(0, box["x"] - _MASK_GROW), max(0, box["y"] - _MASK_GROW)
+    x1, y1 = min(pw, box["x"] + box["w"] + _MASK_GROW), min(ph, box["y"] + box["h"] + _MASK_GROW)
+    crop = page[y0:y1, x0:x1]
+    ring = ~_inside(crop.shape[:2], box, x0, y0)
+    return crop[ring] if ring.any() else crop.reshape(-1, 3)
+
+
+def _plain_dark_surround(page, box: dict) -> bool:
+    """Whether the art round `box` is a plain, even dark ground. A box of coloured art with one
+    dark half (a title logo over a dark coat) read as plain from the box's own median."""
+    import cv2
+    from scanlate.scanlate_inpaint import _channel_spread, _on_plain_dark_ground
+    pixels = _surround(page, box)[None]
+    gray = cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY)
+    return _on_plain_dark_ground(gray, _channel_spread(pixels)) and float(gray.std()) <= _PLAIN_SURROUND_MAX_STD
+
+
 def _ground_is_dark(page, box: dict) -> bool:
     """Whether the art round `box` is dark, read from the margin outside the box. Big pale
     lettering filling the box pushed the box's own median over the cut-off, so the art itself
     was taken for dark ink and erased while the letters stayed."""
     import cv2
-    ph, pw = page.shape[:2]
-    x0, y0 = max(0, box["x"] - _MASK_GROW), max(0, box["y"] - _MASK_GROW)
-    x1, y1 = min(pw, box["x"] + box["w"] + _MASK_GROW), min(ph, box["y"] + box["h"] + _MASK_GROW)
-    gray = cv2.cvtColor(page[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
-    ring = ~_inside(gray.shape, box, x0, y0)
-    if not ring.any():
-        return background_is_dark(gray)
-    return background_is_dark(gray[ring])
+    return background_is_dark(cv2.cvtColor(_surround(page, box)[None], cv2.COLOR_BGR2GRAY))
 
 
 # Lettering strokes are thinner than this; a bright area wider than it is art (a face, a moon).
@@ -393,10 +415,12 @@ _STROKE_LIFT = 45               # how much brighter than the ground round it a s
 _LETTER_COLOUR_DISTANCE = 22    # Lab a*b* distance from the lettering's colour
 _LETTER_GROUND_DISTANCE = 40    # Lab distance the lettering's colour keeps from the art's
 _LETTER_MARGIN_PX = 8           # strokes may cross the box edge by this much
+_BIG_STROKE_SHARE = 0.3        # of the box's short side
+_BIG_STROKE_MAX_PX = 61
 _LETTER_GLOW_PX = 17            # neon lettering's glow spreads this far round the strokes
 
 
-def _neon_letters(crop):
+def _neon_letters(crop, stroke_px: int = _STROKE_KERNEL_PX):
     """uint8 mask of thin lettering brighter than the dark art round it, in one colour that
     differs from the art's own (neon pink lettering, too saturated to pass as pale), with its
     pale cores and glow; None when there is none, or when the marks are as wide as art (thick
@@ -404,7 +428,7 @@ def _neon_letters(crop):
     import cv2
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
     brightest = crop.max(axis=2)
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_STROKE_KERNEL_PX, _STROKE_KERNEL_PX))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (stroke_px, stroke_px))
     thin = cv2.morphologyEx(brightest, cv2.MORPH_TOPHAT, kernel) > _STROKE_LIFT
     if not thin.any():
         return None
@@ -437,19 +461,20 @@ def _neon_letters(crop):
     return glow
 
 
-def _bright_art_leaving(crop):
-    """Bool mask of bright areas wider than a stroke that run out of the crop, with a small
-    margin: art such as a face that the caption's box cuts through. The crop is the box plus a
-    margin, so lettering, however thick, stays inside it."""
+def _bright_art_leaving(crop, open_sides):
+    """Bool mask of bright areas wider than a stroke that run out of the crop on a side where the
+    page goes on (`open_sides`: left, top, right, bottom), with a small margin: art such as a face
+    that the caption's box cuts through. The crop is the box plus a margin, so lettering, however
+    thick, stays inside it, or reaches only the page's own edge."""
     import cv2
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_STROKE_KERNEL_PX, _STROKE_KERNEL_PX))
     bright = (cv2.morphologyEx(crop.max(axis=2), cv2.MORPH_OPEN, kernel) > 150).astype(np.uint8)
     count, labels = cv2.connectedComponents(bright, connectivity=8)
-    edge = np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]])
-    leaving = [i for i in np.unique(edge) if i]
+    edges = [labels[:, 0], labels[0], labels[:, -1], labels[-1]]
+    leaving = {int(i) for edge, is_open in zip(edges, open_sides) if is_open for i in np.unique(edge) if i}
     if not leaving:
         return np.zeros(bright.shape, bool)
-    return cv2.dilate(np.isin(labels, leaving).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    return cv2.dilate(np.isin(labels, list(leaving)).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
 
 
 def _dark_art_letter_mask(page, box: dict):
@@ -458,19 +483,23 @@ def _dark_art_letter_mask(page, box: dict):
     enclose, except bright art running out of the box, and neon lettering with its glow. None on a plain dark ground (the tone fill
     is exact there) or when there is no lettering to find."""
     import cv2
-    from scanlate.scanlate_inpaint import _channel_spread, _dark_art_stroke_mask, _on_plain_dark_ground
+    from scanlate.scanlate_inpaint import _dark_art_stroke_mask
     ph, pw = page.shape[:2]
     x0, y0 = max(0, box["x"] - _LETTER_MARGIN_PX), max(0, box["y"] - _LETTER_MARGIN_PX)
     x1 = min(pw, box["x"] + box["w"] + _LETTER_MARGIN_PX)
     y1 = min(ph, box["y"] + box["h"] + _LETTER_MARGIN_PX)
     crop = page[y0:y1, x0:x1]
-    if crop.size == 0 or _on_plain_dark_ground(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), _channel_spread(crop)):
+    if crop.size == 0 or _plain_dark_surround(page, box):
         return None
     letters = _dark_art_stroke_mask(crop)
-    letters[_bright_art_leaving(crop)] = 0
-    neon = _neon_letters(crop)
-    if neon is not None:
-        letters |= neon
+    letters[_bright_art_leaving(crop, (x0 > 0, y0 > 0, x1 < pw, y1 < ph))] = 0
+    # Big title glyphs have strokes far wider than body lettering's, so they are looked for again
+    # at a stroke width that follows the box's size.
+    big_px = min(_BIG_STROKE_MAX_PX, int(_BIG_STROKE_SHARE * min(box["w"], box["h"]))) | 1
+    for stroke_px in {_STROKE_KERNEL_PX, max(_STROKE_KERNEL_PX, big_px)}:
+        neon = _neon_letters(crop, stroke_px)
+        if neon is not None:
+            letters |= neon
     if not letters.any():
         return None
     mask = np.zeros((ph, pw), np.uint8)

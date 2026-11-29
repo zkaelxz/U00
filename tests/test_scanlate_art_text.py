@@ -117,6 +117,12 @@ class TestFindArtCaptions:
         found = art.find_art_captions("p.png", "zh", [], image=_COLOUR_PAGE.copy())
         assert [c["source_text"] for c in found] == ["魔王来了"]
 
+    def test_one_big_title_glyph_is_a_caption(self, monkeypatch):
+        # A single 呪 filling a cover's corner was dropped as a speck and kept untranslated.
+        self._fake(monkeypatch, [("呪", 0.9, (300, 20, 200, 200)), ("代", 0.9, (10, 100, 45, 45))])
+        found = art.find_art_captions("p.png", "ja", [], image=np.full((700, 800, 3), (200, 80, 40), np.uint8))
+        assert [c["source_text"] for c in found] == ["呪"]
+
     def test_a_small_site_stamp_is_found_so_it_can_be_skipped_and_painted_out(self, monkeypatch):
         self._fake(monkeypatch, [
             ("구글검색 뉴토끼", 0.9, (620, 520, 160, 18)),
@@ -993,3 +999,32 @@ def test_pale_art_just_outside_the_caption_box_is_not_masked():
     cv2.circle(disc, (412, 160), 20, 1, -1)
     mask = art._dark_art_letter_mask(page, {"x": 140, "y": 120, "w": 230, "h": 100})
     assert not (mask[disc > 0] > 0).any()
+
+
+def test_a_big_thick_red_title_glyph_on_dark_art_is_masked():
+    # Strokes wider than body lettering passed the thin-stroke search, and 戦 stayed on the cover.
+    page = _curtain()
+    cv2.putText(page, "H", (180, 330), cv2.FONT_HERSHEY_SIMPLEX, 9, (30, 20, 245), 34)
+    glyph = (page[..., 2] == 245) & (page[..., 1] == 20)
+    mask = art._dark_art_letter_mask(page, {"x": 170, "y": 60, "w": 240, "h": 280})
+    assert (mask[glyph] > 0).mean() > 0.9
+
+
+def test_pale_lettering_running_to_the_page_edge_is_still_masked():
+    # A title logo at the foot of a cover touches the page's edge; that is not art running on.
+    page = _curtain()
+    cv2.rectangle(page, (150, 300), (190, 399), (250, 250, 250), -1)
+    bar = np.zeros(page.shape[:2], bool)
+    bar[310:400, 155:186] = True
+    mask = art._dark_art_letter_mask(page, {"x": 100, "y": 290, "w": 200, "h": 110})
+    assert (mask[bar] > 0).mean() > 0.9
+
+
+def test_a_box_half_over_a_dark_coat_is_not_a_plain_dark_ground():
+    # A logo box whose lower half was a black coat read as a plain ground from its own median,
+    # and the whole logo got the tone fill's blur.
+    page = _curtain()
+    page[200:, :] = (12, 10, 14)
+    box = {"x": 100, "y": 120, "w": 400, "h": 200}
+    assert not art._plain_dark_surround(page, box)
+    assert art._plain_dark_surround(np.full((400, 600, 3), 12, np.uint8), box)
