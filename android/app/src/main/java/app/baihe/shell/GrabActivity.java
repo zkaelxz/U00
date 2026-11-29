@@ -320,6 +320,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     /** Until a page opens the web view is a black rectangle, so the supported sites are listed there instead. */
     private void showSites() {
+        sitesHolder.setVisibility(android.view.View.VISIBLE);
         String saved = prefs().getString(GrabSites.KEY_SITES, "");
         String server = prefs().getString(KEY_SERVER, "");
         String token = prefs().getString(KEY_TOKEN, "");
@@ -593,6 +594,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item("Follow this series", this::followSeries);
         menu.item("Grab whole series", this::askWholeSeries);
         menu.section("My lists");
+        menu.item("Site list", this::openSiteList);
         menu.item("Pick up where I left off", this::pickUp);
         menu.item(marks.isEmpty() ? "Bookmarks" : "Bookmarks (" + marks.size() + ")", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
         menu.item("Recent pages", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)
@@ -1067,6 +1069,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // The list opened from the menu sits over a page that is still loaded; Back closes it first.
+        if (keyCode == KeyEvent.KEYCODE_BACK && sitesHolder.getVisibility() == android.view.View.VISIBLE
+                && ServerAddress.browsable(web.getUrl()) != null) {
+            sitesHolder.setVisibility(android.view.View.GONE);
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && web.canGoBack()) {
             web.goBack();
             return true;
@@ -1083,7 +1091,18 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         return getSharedPreferences(PREFS, MODE_PRIVATE);
     }
 
+    /** The list covers a page a running grab is still reading, so it waits for the grab. */
+    private void openSiteList() {
+        if (grabbing) say("Wait for the current grab to finish.");
+        else showSites();
+    }
+
     private void go() {
+        // Go on an empty box is the way back to the list of sites.
+        if (address.getText().toString().trim().isEmpty()) {
+            openSiteList();
+            return;
+        }
         String url = ServerAddress.browsable(address.getText().toString());
         if (url != null) web.loadUrl(url);
     }
