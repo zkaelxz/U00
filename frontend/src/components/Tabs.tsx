@@ -21,13 +21,13 @@
  * `side` draws the tabs as a list down the left of a SidePane on wider screens. On a phone it stays one row that
  * scrolls sideways, never the picker, so switching section is one tap.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import './tabs.css'
 import { tabButtonId, tabPanelId } from './tabIds'
 import { badgeClass } from './uiClasses'
 
-export type TabInfo<T extends string = string> = { id: T; label: string; short?: string; count?: number; attention?: number; unsaved?: boolean; danger?: boolean }
+export type TabInfo<T extends string = string> = { id: T; group?: string; label: string; short?: string; count?: number; attention?: number; unsaved?: boolean; danger?: boolean }
 
 // Four tabs still fit a 390px row with short labels; five do not.
 export const PICKER_MIN_TABS = 5
@@ -169,21 +169,23 @@ export function Tabs<T extends string>({ tabs, active, onSelect, label, idPrefix
       className={side ? `ui-tabs ${vertical ? 'ui-tabs-side' : 'ui-tabs-scroll'}` : 'ui-tabs'}
       onKeyDown={onKeyDown}
     >
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          id={tabButtonId(idPrefix, t.id)}
-          type="button"
-          role="tab"
-          aria-selected={t.id === active}
-          aria-controls={tabPanelId(idPrefix, t.id)}
-          tabIndex={t.id === active ? 0 : -1}
-          className={t.danger ? 'ui-tab ui-tab-danger' : 'ui-tab'}
-          onClick={() => onSelect(t.id)}
-        >
-          <TabLabel t={t} phone={phone} />
-          <TabExtras t={t} />
-        </button>
+      {tabs.map((t, i) => (
+        <Fragment key={t.id}>
+          {vertical && t.group && t.group !== tabs[i - 1]?.group && <div role="presentation" className="ui-tab-group">{t.group}</div>}
+          <button
+            id={tabButtonId(idPrefix, t.id)}
+            type="button"
+            role="tab"
+            aria-selected={t.id === active}
+            aria-controls={tabPanelId(idPrefix, t.id)}
+            tabIndex={t.id === active ? 0 : -1}
+            className={t.danger ? 'ui-tab ui-tab-danger' : 'ui-tab'}
+            onClick={() => onSelect(t.id)}
+          >
+            <TabLabel t={t} phone={phone} />
+            <TabExtras t={t} />
+          </button>
+        </Fragment>
       ))}
     </div>
   )

@@ -103,4 +103,13 @@ describe('side list', () => {
     expect(html).toContain('ui-tabs-side')
     expect(html).toContain(`id="${tabButtonId('demo', 'a')}"`)
   })
+
+  it('heads each run of grouped tabs once, and only in the wide side list', () => {
+    const grouped = [{ ...tabs[0], group: 'One' }, { ...tabs[1], group: 'One' }, ...tabs.slice(2).map((t) => ({ ...t, group: 'Two' }))]
+    const html = renderToStaticMarkup(<Tabs side label="Demo" idPrefix="demo" tabs={grouped} active="a" onSelect={() => undefined} />)
+    expect(html.match(/ui-tab-group/g)).toHaveLength(2)
+    expect(html).toContain('>One</div>')
+    const plain = renderToStaticMarkup(<Tabs label="Demo" idPrefix="demo" tabs={grouped} active="a" onSelect={() => undefined} />)
+    expect(plain).not.toContain('ui-tab-group')
+  })
 })
