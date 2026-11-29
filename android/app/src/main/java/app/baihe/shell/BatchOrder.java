@@ -7,14 +7,20 @@ import java.util.List;
 final class BatchOrder<T> {
     private final java.util.Map<String, Integer> slotOf = new java.util.HashMap<>();
     private final boolean[] arrived;
+    // Slots whose own page came back, as against ones only marked as covered or repeated.
+    private final boolean[] answered;
     private final Object[] held;
     private int next;
     private int outOfOrder;
 
     BatchOrder(List<String> keysInSentOrder) {
-        for (int i = 0; i < keysInSentOrder.size(); i++) slotOf.putIfAbsent(keysInSentOrder.get(i), i);
         arrived = new boolean[keysInSentOrder.size()];
+        answered = new boolean[keysInSentOrder.size()];
         held = new Object[keysInSentOrder.size()];
+        // A key sent twice is answered once; its repeat must not hold the rest back.
+        for (int i = 0; i < keysInSentOrder.size(); i++) {
+            if (slotOf.putIfAbsent(keysInSentOrder.get(i), i) != null) arrived[i] = true;
+        }
     }
 
     /**
@@ -30,13 +36,16 @@ final class BatchOrder<T> {
             if (item != null) out.add(item);
             return out;
         }
+        // Already shown (an answer repeated by a resend, or for a slice a joined chunk covered).
+        if (slot < next) return out;
         for (int later = slot + 1; later < arrived.length; later++) {
-            if (arrived[later]) {
+            if (answered[later]) {
                 outOfOrder++;
                 break;
             }
         }
         arrived[slot] = true;
+        answered[slot] = true;
         held[slot] = item;
         for (String covered : alsoCovers) {
             Integer other = slotOf.get(covered);

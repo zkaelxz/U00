@@ -820,4 +820,13 @@ public class GrabLogicTest {
         assertEquals(java.util.Arrays.asList("three"), order.flush());
         assertEquals(java.util.Collections.emptyList(), order.flush());
     }
+
+    @Test
+    public void anAnswerRepeatedForAnAlreadyShownSlotIsNotShownAgainAndARepeatedKeyDoesNotBlock() {
+        BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3", "p2"));
+        assertEquals(java.util.Arrays.asList("chunk"), order.arrive("p1", java.util.Arrays.asList("p2"), "chunk"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p2", java.util.Collections.emptyList(), "again"));
+        assertEquals(java.util.Arrays.asList("three"), order.arrive("p3", java.util.Collections.emptyList(), "three"));
+        assertEquals(0, order.outOfOrder());
+    }
 }

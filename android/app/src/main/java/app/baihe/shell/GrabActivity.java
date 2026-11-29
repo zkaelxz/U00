@@ -1944,6 +1944,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                         java.util.Set<String> got = new java.util.HashSet<>();
                         BaiheClient.PageListener counted = page -> {
                             got.add(page.optString("key", ""));
+                            // A joined chunk answers for its slices, so a resend must not ask for them again.
+                            got.addAll(mergedKeys(page));
                             onPage.onPage(page);
                         };
                         List<PageImage> todo = batches.get(index);
@@ -2050,8 +2052,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     : (cancelRequested ? "Cancelled. " : lost.isEmpty() ? "" : lost + " ")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
                             QuickRead.withFailedPages(errorIsFailedPage[0] ? "" : firstError[0], failedPages))
-                    + (truncated ? ". Some pages were left out." : "") + notPhotographed
-                    + arrivedOutOfOrder(orders) + timing;
+                    + arrivedOutOfOrder(orders) + (truncated ? ". Some pages were left out." : "") + notPhotographed + timing;
             boolean awayFromReader = QuickReadSession.isDetached() || !BaiheApp.inFront();
             if (!carryOn) QuickReadSession.finish(message);
             if (!carryOn) QuickReadSession.onCancel(null);
@@ -2187,7 +2188,6 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         return out;
     }
 
-    /** With the read lock held: shows what earlier batches held back, moving on past each finished batch. */
     private static List<String> mergedKeys(JSONObject page) {
         List<String> keys = new ArrayList<>();
         JSONArray merged = page.optJSONArray("merged_keys");
@@ -2201,6 +2201,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         return total == 0 ? "" : ". Pages came back from the PC out of order " + total + " times (shown in page order)";
     }
 
+    /** With the read lock held: shows what earlier batches held back, moving on past each finished batch. */
     private static void advance(int[] frontier, boolean[] finished, List<List<byte[]>> held,
                                 java.util.function.Consumer<byte[]> show) {
         while (frontier[0] < finished.length) {
