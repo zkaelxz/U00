@@ -30,7 +30,7 @@ from installer.service_checks import health_ok, wait_until
 from installer.service_lock import (ADMINISTRATORS_SID, OWNER_SIDS, SYSTEM_SID, hold_directory, locked_problem, owner_sid,
                                     security_sddl, write_access_problem)
 from installer.service_control import query_state, service_sid, start_service, stop_service
-from installer.service_layout import APP_SERVICE, ServiceError, is_reparse_point, refuse_reparse_point
+from installer.service_layout import APP_SERVICE, CADDY_SERVICE, ServiceError, is_reparse_point, refuse_reparse_point
 
 REQUEST_NAME = "app-update-request.json"
 RESTART_REQUEST_NAME = "package-restart-request.json"
@@ -548,6 +548,31 @@ def _install_folder_problem(layout, owner, sddl) -> str | None:
     return None
 
 
+def _stop_app_with_caddy(run, sleep) -> bool:
+    """Stops the app service. Caddy depends on it, and `sc stop` refuses (1051)
+    while a dependent runs, so a running Caddy goes first. True when Caddy was
+    stopped here and must be started again afterwards."""
+    caddy_was_running = query_state(CADDY_SERVICE, run) == "RUNNING"
+    try:
+        if caddy_was_running:
+            stop_service(CADDY_SERVICE, run, sleep=sleep)
+        stop_service(APP_SERVICE, run, sleep=sleep)
+    except ServiceError:
+        _start_caddy_again(caddy_was_running, run, sleep)
+        raise
+    return caddy_was_running
+
+
+def _start_caddy_again(was_running: bool, run, sleep) -> None:
+    """Best effort: a Caddy that will not start must not hide how the install went."""
+    if not was_running:
+        return
+    try:
+        start_service(CADDY_SERVICE, run, sleep=sleep)
+    except ServiceError as exc:
+        run.log(f"package install: remote access (Caddy) did not start again: {exc}")
+
+
 def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,
                          clock=time.monotonic, owner=owner_sid, hold=hold_directory, sddl=None,
                          runner=None) -> str:
@@ -579,21 +604,30 @@ def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,
         (state_root / PENDING_DIR / PENDING_FILE).write_bytes(raw)
         run.log(f"package install: stopping the app for {len(keys)} queued packages")
         try:
-            stop_service(APP_SERVICE, run, sleep=sleep)
+            caddy_stopped = _stop_app_with_caddy(run, sleep)
         except ServiceError as exc:
             _write_restart_result(layout, "stop_failed", 0, created, packages=len(keys))
             raise ServiceError(f"The app couldn't be stopped, so nothing was installed: {exc}") from None
         wait_until(lambda: not health(port), STOP_WAIT_SECONDS, sleep=sleep)
-        _run_install_step(layout, run, ["-m", "pending_install"], INSTALL_SECONDS, runner, state_root)
+        try:
+            _run_install_step(layout, run, ["-m", "pending_install"], INSTALL_SECONDS, runner, state_root)
+        except BaseException:
+            # Nothing else starts them again, and the app is down.
+            with contextlib.suppress(ServiceError):
+                start_service(APP_SERVICE, run, sleep=sleep)
+            _start_caddy_again(caddy_stopped, run, sleep)
+            raise
         outcome = _outcome_from(state_root, since)
         run.log(f"package install: status {outcome.get('install_status')}, "
                 f"{outcome.get('packages', 0)} packages, {outcome.get('restored', 0)} restored")
         try:
             start_service(APP_SERVICE, run, sleep=sleep)
         except ServiceError as exc:
+            _start_caddy_again(caddy_stopped, run, sleep)
             _write_restart_result(layout, "start_failed", int(clock() - started), created, **outcome)
             raise ServiceError(f"The app didn't start again: {exc}") from None
         healthy = wait_until(lambda: health(port), HEALTH_WAIT_SECONDS, sleep=sleep)
+        _start_caddy_again(caddy_stopped, run, sleep)
         seconds = int(clock() - started)
         if not healthy:
             _write_restart_result(layout, "not_healthy", seconds, created, **outcome)
