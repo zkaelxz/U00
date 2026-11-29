@@ -659,7 +659,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     source_url: str = "", source_language: str = "",
                     store: bool = True, member: bool = False, typeset: bool = False,
                     typeset_style=None, turn=page_turns.UNORDERED,
-                    typeset_max_width: int | None = None, cover: bool = False) -> dict:
+                    typeset_max_width: int | None = None, cover: bool = False, cut_edges=()) -> dict:
     """One image, end to end: detect + OCR + translate, optionally stored
     into a drama first so the library keeps the real page and its
     bubbles.
@@ -667,7 +667,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     Detection and OCR run under `_PIPELINE_LOCK` -- see this module's
     docstring on `scanlate`'s unlocked model caches. Translation does not.
     `turn` (a `page_turns.PageOrder` turn) orders reading and translating
-    against the other pages of the same request.
+    against the other pages of the same request. See `leave_cut_lines` for `cut_edges`.
     """
     import db
     from scanlate import scanlate
@@ -689,8 +689,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     temp_path = None
     typeset_image = ""
 
-    reuse_saved = None
-    busy = None
+    reuse_saved = busy = None
     claim = None
     read_seconds = 0.0
     seconds = {}
@@ -744,6 +743,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     tesseract_cmd=config.get("tesseract_cmd") or None,
                     prefer_paddle_vl_manga=bool(config.get("prefer_paddle_vl_manga")), page_id=(page or {}).get("id"))
                 read_seconds = time.monotonic() - read_started
+                page_capture_checks.leave_cut_lines(bubbles, cut_edges, data, detect_notes)
                 # Saved before release so a re-capture or Redo finds the read.
                 if page is not None:
                     read_notes = page_capture_checks.save_read_bubbles(

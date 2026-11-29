@@ -22,14 +22,39 @@ def _size(image):
 
 
 def test_slices_join_in_order_up_to_the_height():
-    slices = [_slice(f"k{i}", height=600, colour=(i * 20, 0, 0)) for i in range(5)]
+    slices = [_slice(f"k{i}", height=600, colour=(100 + i * 20, 0, 0)) for i in range(5)]
     chunks = quick_read_stitch.stitch(slices, 12 * 1024 * 1024, target_height=2000)
     assert [c["key"] for c in chunks] == ["k0", "k3"]
     assert chunks[0]["merged_keys"] == ["k1", "k2"] and chunks[1]["merged_keys"] == ["k4"]
     assert _size(chunks[0]) == (800, 1800) and _size(chunks[1]) == (800, 1200)
     # Order: the first slice's colour is at the top, the third's at the bottom.
     img = Image.open(io.BytesIO(chunks[0]["content"]))
-    assert img.getpixel((20, 5))[0] == 0 and img.getpixel((20, img.size[1] - 5))[0] == 40
+    assert img.getpixel((20, 5))[0] == 100 and img.getpixel((20, img.size[1] - 5))[0] == 140
+    # Drawing crosses every slice edge, so the full chunk is cut where it is and both sides say so.
+    assert chunks[0]["cut_edges"] == ("bottom",) and chunks[1]["cut_edges"] == ("top",)
+
+
+def _plain_slice(key, height=600, drawn_rows=()):
+    """A slice of plain paper with a drawn band over `drawn_rows` (a balloon crossing its edge)."""
+    out = io.BytesIO()
+    image = Image.new("RGB", (800, height), (250, 250, 250))
+    for x in range(0, 800, 40):
+        image.paste((0, 0, 0), (x, height // 3, x + 10, 2 * height // 3))
+    for top, bottom in drawn_rows:
+        for x in range(0, 800, 40):
+            image.paste((0, 0, 0), (x, top, x + 10, bottom))
+    image.save(out, "PNG")
+    return {"key": key, "url": f"u/{key}", "content_type": "image/png", "content": out.getvalue()}
+
+
+def test_a_full_chunk_ends_at_the_last_slice_edge_nothing_crosses():
+    # k2|k3 is where the height runs out, but a balloon crosses it; k1|k2 is plain paper.
+    slices = [_plain_slice("k0"), _plain_slice("k1"), _plain_slice("k2", drawn_rows=[(580, 600)]),
+              _plain_slice("k3", drawn_rows=[(0, 20)]), _plain_slice("k4")]
+    chunks = quick_read_stitch.stitch(slices, 12 * 1024 * 1024, target_height=2000)
+    assert [c["key"] for c in chunks] == ["k0", "k2"]
+    assert chunks[0]["merged_keys"] == ["k1"] and chunks[1]["merged_keys"] == ["k3", "k4"]
+    assert not any(c.get("cut_edges") for c in chunks)
 
 
 def test_a_different_width_or_tall_or_missing_picture_stays_alone():
@@ -118,3 +143,34 @@ def test_landscape_frames_are_never_joined():
 def test_a_chunk_carries_the_claims_of_its_slices():
     slices = [{**_slice(f"c{i}", height=600), "run_claim": [f"d{i}", f"url:u{i}"]} for i in range(2)]
     assert quick_read_stitch.stitch(slices, 12 * 1024 * 1024)[0]["run_claim"] == ["d0", "url:u0", "d1", "url:u1"]
+
+
+def test_a_chunk_cut_through_drawing_tells_the_reader_its_cut_edges(isolated_db, monkeypatch):
+    seen = []
+    from services import page_server
+
+    def fake(content, content_type, **kwargs):
+        seen.append(kwargs.get("cut_edges"))
+        return {"regions": [], "seconds": {}}
+
+    monkeypatch.setattr(page_server, "translate_image", fake)
+    slices = [_slice(f"k{i}", height=600, colour=(100 + i * 20, 9, 9)) for i in range(5)]
+    bridge.run_images({"drama_id": None, "store": False, "stitch": True, "filter_pages": False},
+                      _wire(slices))
+    assert sorted(seen) == [("bottom",), ("top",)]   # pages are read two at a time
+
+
+def test_lettering_on_a_cut_edge_is_left_as_drawn_and_named():
+    import page_capture_checks
+    picture = _slice("c", height=2000)["content"]
+    bubbles = [{"x": 10, "y": 0, "w": 100, "h": 50}, {"x": 10, "y": 900, "w": 100, "h": 50},
+               {"x": 10, "y": 1940, "w": 100, "h": 58}]
+    notes = []
+    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), picture, notes)
+    assert [bool(b.get("skip")) for b in bubbles] == [False, False, True]
+    assert len(notes) == 1
+    page_capture_checks.leave_cut_lines(bubbles, ("top",), picture, notes)
+    assert [bool(b.get("skip")) for b in bubbles] == [True, False, True]
+    untouched = [{"x": 10, "y": 0, "w": 100, "h": 50}]
+    page_capture_checks.leave_cut_lines(untouched, (), picture, notes)
+    assert not untouched[0].get("skip") and len(notes) == 2
