@@ -57,3 +57,16 @@ a.ui-tab { text-decoration: none; }
   .ui-tabs.ui-tabs-scroll { position: relative; flex-wrap: nowrap; overflow-x: auto; }
   .ui-tabs.ui-tabs-scroll .ui-tab { flex: none; min-width: 0; white-space: nowrap; }
 }
+
+/* SidePane with phoneList: on a phone the list is the page until a row is tapped, then the section shows under a Back row. */
+@media (max-width: 640px) {
+  .ui-sidepane[data-phone-page="list"] .ui-sidepane-body { display: none; }
+  .ui-phone-list { display: grid; border-top: 1px solid var(--border); }
+  .ui-phone-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 52px; padding: 0 var(--space-2); border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; color: var(--text); font: inherit; font-weight: var(--weight-bold); text-align: left; cursor: pointer; }
+  .ui-phone-row-label { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .ui-phone-row-chevron { color: var(--muted); font-size: var(--text-lg); }
+  .ui-phone-row-danger { color: var(--bad); }
+  .ui-phone-back { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; }
+  .ui-phone-back-btn { min-height: 44px; padding: 0 var(--space-2); border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: var(--weight-bold); cursor: pointer; }
+  .ui-phone-back-current { color: var(--muted); }
+}

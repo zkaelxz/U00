@@ -19,10 +19,12 @@
  * row inside a sticky panel whose height cannot change (Review tools).
  *
  * `side` draws the tabs as a list down the left of a SidePane on wider screens. On a phone it stays one row that
- * scrolls sideways, never the picker, so switching section is one tap.
+ * scrolls sideways, never the picker, so switching section is one tap; a SidePane with `phoneList` instead shows the
+ * list alone and opens a section on its own page.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useMediaQuery } from '../hooks/useMediaQuery'
+import { usePhoneList } from './phoneListContext'
 import './tabs.css'
 import { tabButtonId, tabPanelId } from './tabIds'
 import { badgeClass } from './uiClasses'
@@ -132,6 +134,7 @@ export function Tabs<T extends string>({ tabs, active, onSelect, label, idPrefix
   side?: boolean
 }) {
   const phone = useMediaQuery(PHONE_QUERY)
+  const phoneList = usePhoneList()
   const vertical = side && !phone
   // A section picked off-screen in the scrolling phone row (a search hit, a link) slides into view. Only the row
   // scrolls: moving the page here would jump it on load.
@@ -157,6 +160,40 @@ export function Tabs<T extends string>({ tabs, active, onSelect, label, idPrefix
     ev.preventDefault()
     onSelect(tabs[to].id)
     document.getElementById(tabButtonId(idPrefix, tabs[to].id))?.focus()
+  }
+  if (side && phone && phoneList) {
+    const current = tabs.find((t) => t.id === active) ?? tabs[0]
+    if (phoneList.opened) {
+      // The panels name themselves from the tab ids, so each keeps a hidden label while the Back row is shown.
+      return (
+        <div className="ui-phone-back">
+          {tabs.map((t) => <span key={t.id} id={tabButtonId(idPrefix, t.id)} hidden>{t.label}</span>)}
+          <button type="button" className="ui-phone-back-btn" onClick={phoneList.back}>
+            <span aria-hidden="true">‹</span> {label}
+          </button>
+          <span className="ui-phone-back-current" aria-hidden="true">{current.label}</span>
+        </div>
+      )
+    }
+    return (
+      <div role="tablist" aria-label={label} aria-orientation="vertical" className="ui-phone-list" onKeyDown={onKeyDown}>
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            id={tabButtonId(idPrefix, t.id)}
+            type="button"
+            role="tab"
+            aria-selected={t.id === active}
+            aria-controls={tabPanelId(idPrefix, t.id)}
+            className={t.danger ? 'ui-phone-row ui-phone-row-danger' : 'ui-phone-row'}
+            onClick={() => { onSelect(t.id); phoneList.open() }}
+          >
+            <span className="ui-phone-row-label">{t.label}<TabExtras t={t} /></span>
+            <span className="ui-phone-row-chevron" aria-hidden="true">›</span>
+          </button>
+        ))}
+      </div>
+    )
   }
   if (phone && !keepRow && !side && tabs.length >= PICKER_MIN_TABS) {
     return <TabPicker tabs={tabs} active={active} onSelect={onSelect} label={label} idPrefix={idPrefix} />

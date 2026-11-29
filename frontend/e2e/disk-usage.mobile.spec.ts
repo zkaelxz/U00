@@ -81,15 +81,16 @@ test('the two-step confirm and the move form fit the phone', async ({ page }) =>
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/disk-usage-move-phone.png`, fullPage: true })
 })
 
-test('the five sections are a picker; the page does not scroll sideways on any section', async ({ page }) => {
+test('the five sections are a list of 44px rows; the page does not scroll sideways on any section', async ({ page }) => {
   await mockDiskUsage(page)
   await page.goto('/#/library-tools')
-  await expect(page.getByRole('tablist', { name: 'Library tools' })).toHaveCount(0)
+  await expect(page.locator('.ui-tab-picker-btn')).toHaveCount(0)
+  await expect(page.locator('.ui-phone-list')).toBeVisible()
+  expect(await shortTargets(page, '.ui-phone-row')).toEqual([])
   for (const name of ['Organize', 'Activity', 'Backup', 'Storage', 'Data folder']) {
     await pickTab(page, name, 'Library tools')
     await expectPickedTab(page, 'Library tools', name)
     await expectNoSidewaysScroll(page)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/tab-${name.toLowerCase().replace(/\W+/g, '-')}-phone.png`, fullPage: true })
   }
-  expect(await shortTargets(page, '.ui-tab-picker-btn')).toEqual([])
 })
