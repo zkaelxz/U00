@@ -479,6 +479,26 @@ class TestCleanupStaleLeftovers:
         assert (target / "keep").read_text() == "keep" and flink_target.read_bytes() == b"keep"
         assert _read(_default_path()) == snap_bytes
 
+    def test_a_crashed_backups_partial_goes_at_the_next_start_when_no_job_runs(self, isolated_db, monkeypatch):
+        folder = abs_._target_dir(create=True)
+        manual = las._artifact_dir("backup", create=True)
+        paths = {}
+        for label, directory, name in (("auto", folder, ".baihe_snapshot.partial-abc.zip"),
+                                       ("manual", manual, ".partial_backup.zip")):
+            for age_label, age in (("orphan", 5 * 60), ("fresh", 30)):
+                path = os.path.join(directory, name.replace(".zip", f"-{age_label}.zip"))
+                with open(path, "wb") as fh:
+                    fh.write(b"x")
+                os.utime(path, (time.time() - age, time.time() - age))
+                paths[label, age_label] = path
+        monkeypatch.setattr(las, "any_job_running", lambda: True)
+        assert abs_.cleanup_stale_leftovers() == 0           # a job may still be writing one
+        monkeypatch.setattr(las, "any_job_running", lambda: False)
+        assert abs_.cleanup_stale_leftovers() == 2
+        for label in ("auto", "manual"):
+            assert not os.path.exists(paths[label, "orphan"])
+            assert os.path.exists(paths[label, "fresh"])     # too new to tell from a just-started backup
+
     def test_custom_folder_swept(self, isolated_db, tmp_path):
         abs_.set_settings(folder=str(tmp_path))
         p = tmp_path / ".baihe_snapshot.partial-x.zip"
