@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { STALL_NUDGE_S, STALL_REBUILD_S, errorAction, pictureDelayWithoutWindow, placement, playerSrc, stallAction } from './playerLogic'
+import { STALL_NUDGE_S, STALL_REBUILD_S, captionWait, errorAction, pictureDelayWithoutWindow, placement, playerSrc, stallAction } from './playerLogic'
 
 describe('placement', () => {
   it('places the picture the wanted number of seconds behind the newest recorded second', () => {
@@ -63,5 +63,21 @@ describe('pictureDelayWithoutWindow', () => {
   it('holds the captions back by the wanted delay plus the recorder lag, never below zero', () => {
     expect(pictureDelayWithoutWindow(10)).toBe(12)
     expect(pictureDelayWithoutWindow(-5)).toBe(0)
+  })
+})
+
+describe('captionWait', () => {
+  it('holds the goal while the measure only swings by a segment', () => {
+    expect(captionWait(7, 7)).toBe(9)
+    expect(captionWait(7, 10.5)).toBe(9)
+    expect(captionWait(7, 5)).toBe(9)
+  })
+
+  it('follows a picture that really fell behind its goal, so captions never run ahead of it', () => {
+    expect(captionWait(7, 20)).toBe(18)
+  })
+
+  it('uses the measure when no goal is held yet', () => {
+    expect(captionWait(null, 6)).toBe(8)
   })
 })

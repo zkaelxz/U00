@@ -58,6 +58,21 @@ export function placement(seekStart: number, seekEnd: number, current: number, d
   return { goal: fixed, to: off ? seekEnd - fixed : null }
 }
 
+/**
+ * The measure swings by a segment on its own, so a picture is only known to have fallen behind its
+ * goal (a stall, a background tab, a seek not yet taken) when it is further off than that.
+ */
+const MEASURE_SLACK_S = 4
+
+/**
+ * Seconds the captions wait: the held goal, so they do not jump with every playlist reload, but
+ * longer when the picture really runs further behind than its goal, so they never get ahead of it.
+ */
+export function captionWait(goal: number | null, measured: number): number {
+  const base = goal ?? measured
+  return Math.max(0, Math.round(base + Math.max(0, measured - base - MEASURE_SLACK_S) + RECORDER_LAG_S))
+}
+
 /** Seconds the captions wait while the player reports no seekable range to measure the picture's delay from. */
 export const pictureDelayWithoutWindow = (delay: number) => Math.max(0, Math.round(delay + RECORDER_LAG_S))
 

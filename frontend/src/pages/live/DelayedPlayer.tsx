@@ -11,7 +11,7 @@ import { MUTED_NOTE } from './embedLogic'
 import { canFullscreenWithCaptions } from './captions'
 import { FullscreenWithCaptions } from './LiveCaptions'
 import {
-  LOAD_FAILED_NOTE, MAX_RELOADS, PREPARING_NOTE, RECOVERING_NOTE, RECORDER_LAG_S, SEEK_COOLDOWN_S, UNSUPPORTED_NOTE, errorAction, pictureDelayWithoutWindow, placement, playerSrc, stallAction,
+  LOAD_FAILED_NOTE, MAX_RELOADS, PREPARING_NOTE, RECOVERING_NOTE, SEEK_COOLDOWN_S, UNSUPPORTED_NOTE, errorAction, captionWait, pictureDelayWithoutWindow, placement, playerSrc, stallAction,
 } from './playerLogic'
 
 export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDelay }: {
@@ -52,6 +52,7 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
     let timer: ReturnType<typeof setInterval> | undefined
     let hls: { destroy: () => void; startLoad: () => void; recoverMediaError: () => void } | null = null
     let lastSeekAt = -Infinity
+    let onVisible: (() => void) | null = null
     let lastTime = -1
     let stalledS = 0
     // Fatal network errors since the picture last moved; a few are a blip, more mean start over.
@@ -71,8 +72,7 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
       const now = performance.now() / 1000
       const place = placement(start, end, v.currentTime, delayRef.current, goalRef.current)
       goalRef.current = place.goal
-      // The held goal, not the measure: that steps by a segment and would make the captions jump.
-      setPictureDelay(Math.max(0, Math.round((place.goal ?? end - v.currentTime) + RECORDER_LAG_S)))
+      setPictureDelay(captionWait(place.goal, end - v.currentTime))
       if (place.to !== null && now - lastSeekAt >= SEEK_COOLDOWN_S) {
         lastSeekAt = now
         v.currentTime = place.to
@@ -133,11 +133,20 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
         v.play().catch(() => {})
       })
       timer = setInterval(tick, 1000)
+      // A background tab slows the timer and the picture falls behind: on return, place it again at the wanted delay.
+      onVisible = () => {
+        if (document.visibilityState !== 'visible') return
+        goalRef.current = null
+        lastSeekAt = -Infinity
+        tick()
+      }
+      document.addEventListener('visibilitychange', onVisible)
     })()
 
     return () => {
       alive = false
       if (timer) clearInterval(timer)
+      if (onVisible) document.removeEventListener('visibilitychange', onVisible)
       hls?.destroy()
       v.removeAttribute('src')
       v.load()

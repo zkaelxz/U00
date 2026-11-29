@@ -30,7 +30,7 @@ type Props = {
   /** Whether a picture can be shown at all (the video options mean nothing without one). */
   hasPicture: boolean
   /** The delay slider: set when the picture can be held back, with its current state. */
-  delay: { blocked: boolean; hold: number; onHold: (s: number) => void; seconds: number; auto: boolean; manual: number; onSlide: (s: number) => void; onAuto: (v: boolean) => void } | null
+  delay: { blocked: boolean; hold: number; onHold: (s: number) => void; seconds: number; auto: boolean; always: boolean; manual: number; onSlide: (s: number) => void; onAuto: (v: boolean) => void } | null
   onFloat: (() => void) | null
   /** Full-screen layout for a TV or other big screen. */
   onTv: () => void
@@ -85,13 +85,17 @@ export function ViewingOptions({ textSize, onTextSize, showOriginal, onShowOrigi
           )}
           {delay && !delay.blocked && (
             <>
-              <Field label="Video delay" unit="s" help="The translation arrives several seconds after the speech. The picture plays this far behind live so they line up. Moving the slider sets it by hand.">
-                <input type="range" min={DELAY_RANGE[0]} max={DELAY_RANGE[1]} step={1} value={delay.seconds} aria-valuetext={`${delay.seconds} s`}
-                  onChange={(e) => delay.onSlide(e.target.valueAsNumber)} />
-              </Field>
-              <Field label="Automatic video delay" help="Sets the delay from the chunk length and how long the last chunks took to caption.">
-                <Toggle checked={delay.auto} onChange={delay.onAuto} />
-              </Field>
+              {!delay.always && (
+                <>
+                  <Field label="Video delay" unit="s" help="The translation arrives several seconds after the speech. The picture plays this far behind live so they line up. Moving the slider sets it by hand.">
+                    <input type="range" min={DELAY_RANGE[0]} max={DELAY_RANGE[1]} step={1} value={delay.seconds} aria-valuetext={`${delay.seconds} s`}
+                      onChange={(e) => delay.onSlide(e.target.valueAsNumber)} />
+                  </Field>
+                  <Field label="Automatic video delay" help="Sets the delay from the chunk length and how long the last chunks took to caption.">
+                    <Toggle checked={delay.auto} onChange={delay.onAuto} />
+                  </Field>
+                </>
+              )}
               <p className="muted" data-testid="live-delay-mode">
                 {delay.auto ? `Video delay: auto (about ${delay.seconds} s)` : `Video delay: ${delay.manual} s, set by hand`}
               </p>
