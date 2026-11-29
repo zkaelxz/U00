@@ -192,22 +192,23 @@ def test_the_gate_reads_nothing_from_the_repository_and_gates_the_whole_build():
 
 FAKE_PUBLISH_GH = """#!/usr/bin/env bash
 set -eu
-# The release is the directory $REL. $OVERTAKE (a version number) makes the first upload be overwritten by
-# that build, as a slower older run would do.
+# The release is the directory $REL. $NEWER lists newer runs (ids), $SIGNED the one whose sign job succeeded;
+# the run id is the build number it made.
 case "$1 $2" in
-  "run download") mkdir -p out; echo "$MY" > out/baihe-shell.version; echo "h  a" > out/baihe-shell.apk.sha256; echo apk > out/baihe-shell.apk ;;
+  "api repos/o/r/actions/workflows/android-apk.yml/runs?branch=baihe-subtitler&per_page=30") printf '%s\n' $NEWER ;;
+  "api repos/o/r/actions/runs/"*) [ "${2##*/runs/}" = "${SIGNED:-none}/jobs?per_page=100" ] && echo success || echo failure ;;
+  "run download")
+    mkdir -p out; echo "$3" > out/baihe-shell.version; echo "h  a" > out/baihe-shell.apk.sha256; echo apk > out/baihe-shell.apk ;;
   "release view") exit 0 ;;
   "release download")
     out=""; while [ $# -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done
     [ -f "$REL/baihe-shell.version" ] && cp "$REL/baihe-shell.version" "$out" || exit 1 ;;
-  "release upload")
-    cp out/baihe-shell.version "$REL/baihe-shell.version"; echo x >> "$REL/uploads"
-    if [ -n "${OVERTAKE:-}" ] && [ "$(wc -l < "$REL/uploads")" = 1 ]; then echo "$OVERTAKE" > "$REL/baihe-shell.version"; fi ;;
+  "release upload") cp out/baihe-shell.version "$REL/baihe-shell.version"; echo x >> "$REL/uploads" ;;
 esac
 """
 
 
-def _publish(tmp_path, mine, on_release=None, overtake=None):
+def _publish(tmp_path, mine, on_release=None, newer="", signed=""):
     step = _load("android-apk.yml")["jobs"]["publish"]["steps"][0]
     (tmp_path / "gh").write_text(FAKE_PUBLISH_GH)
     (tmp_path / "gh").chmod(0o755)
@@ -215,10 +216,9 @@ def _publish(tmp_path, mine, on_release=None, overtake=None):
     rel.mkdir()
     if on_release:
         (rel / "baihe-shell.version").write_text(str(on_release))
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "REL": str(rel), "MY": str(mine),
-           "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1", "GITHUB_SHA": "abc", "GH_TOKEN": "t"}
-    if overtake:
-        env["OVERTAKE"] = str(overtake)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "REL": str(rel), "NEWER": newer, "SIGNED": signed,
+           "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": str(mine), "GITHUB_RUN_NUMBER": "5", "GITHUB_SHA": "abc",
+           "GH_TOKEN": "t"}
     done = subprocess.run(["bash", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
     version = (rel / "baihe-shell.version").read_text().strip()
     uploads = (rel / "uploads").read_text().count("x") if (rel / "uploads").exists() else 0
@@ -233,13 +233,17 @@ def test_a_newer_build_replaces_an_older_one_on_the_release(tmp_path):
     assert _publish(tmp_path, 1354, on_release=1352) == (0, "1354", 1)
 
 
-def test_a_slower_older_upload_landing_over_the_newer_build_is_put_right(tmp_path):
-    code, version, uploads = _publish(tmp_path, 1354, on_release=1352, overtake=1353)
-    assert (code, version) == (0, "1354") and uploads == 2
+def test_a_run_that_displaced_a_newer_signed_run_publishes_the_newer_build(tmp_path):
+    # Run 1353 holds the publish slot but 1354 (newer, signed) was dropped from the queue by it.
+    assert _publish(tmp_path, 1353, on_release=1352, newer="1355 1354", signed="1354") == (0, "1354", 1)
 
 
-def test_publishing_is_not_serialised_by_a_concurrency_group_that_drops_the_newer_waiting_job():
-    assert "concurrency" not in _load("android-apk.yml")["jobs"]["publish"]
+def test_a_newer_run_that_was_not_signed_is_not_published(tmp_path):
+    assert _publish(tmp_path, 1353, on_release=1352, newer="1354", signed="") == (0, "1353", 1)
+
+
+def test_publishing_is_serialised_so_two_uploads_never_mix_their_files():
+    assert _load("android-apk.yml")["jobs"]["publish"]["concurrency"] == {"group": "android-publish"}
 
 
 # --- phone smoke test before a phone build is published or a release promoted ----------
