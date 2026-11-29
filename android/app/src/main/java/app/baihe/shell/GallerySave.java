@@ -27,6 +27,11 @@ final class GallerySave {
         return String.format(java.util.Locale.ROOT, "page-%03d.jpg", number);
     }
 
+    /** The copy of a picture the PC left out, numbered like the page photo it duplicates. */
+    static String notAPageName(int number) {
+        return String.format(java.util.Locale.ROOT, "not-a-page-%03d.jpg", number);
+    }
+
     /**
      * Writes {@code jpeg} to Pictures/Baihe/{@code folder}. Needs no permission from Android 10 on;
      * older phones would need storage access, so nothing is saved there. The entry's address, or null
