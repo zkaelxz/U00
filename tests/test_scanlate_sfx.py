@@ -1,5 +1,6 @@
 """A translated sound effect is glossed beside the art, never over it, and only when asked for."""
 
+import numpy as np
 import pytest
 
 pytest.importorskip("PIL")
@@ -54,3 +55,18 @@ def test_sound_effects_join_the_translation_request_only_with_the_setting(monkey
     ok, _ = run_svc._translate([region], object(), "claude", {}, None, "", 1, [])
     assert ok and list(asked) == sent
     assert region["translated_text"] == ("thud" if on else "")
+
+
+@pytest.mark.parametrize("gloss_art, drawn", [(True, 1), (False, 0)])
+def test_art_taken_for_a_sign_gets_no_small_english_unless_the_setting_is_on(monkeypatch, tmp_path, gloss_art, drawn):
+    cv2 = pytest.importorskip("cv2")
+    from scanlate import scanlate_render
+    src, out = str(tmp_path / "page.png"), str(tmp_path / "out.png")
+    cv2.imwrite(src, np.full((200, 300, 3), 90, np.uint8))
+    sign = {"x": 40, "y": 40, "w": 80, "h": 40, "kind": "sign", "translated_text": "Eyes.",
+            "source_text": "目", "skip": False, "font_size": 18}
+    monkeypatch.setattr(scanlate_render, "_split_art_signs", lambda page, regions: ([], list(regions)))
+    seen = []
+    monkeypatch.setattr(scanlate_sfx, "draw_gloss", lambda *a, **kw: seen.append(1))
+    scanlate_render.process_page(src, [sign], out, gloss_art=gloss_art)
+    assert len(seen) == drawn

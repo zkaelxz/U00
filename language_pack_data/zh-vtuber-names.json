@@ -1,6 +1,6 @@
 {
  "id": "zh-vtuber-names",
- "version": 10,
+ "version": 11,
  "language": "zh",
  "title": "Chinese VTuber names",
  "description": "Starter pack, review it. A-SOUL, VirtuaReal and other names and fan names. Re-check after any agency change. Also Japanese, Taiwanese, Chinese and Hong Kong VTuber names, nicknames and fan names from Hololist, the agencies' talent pages and Wikidata, each with its source page.",
@@ -4256,8 +4256,8 @@
   {"source": "糖醋沫沫酱", "en": "Virgo MoMo", "category": "streamer", "note": "Taiwanese VTuber; she/her; independent. Keep the name as written; never turn it into he/she.", "link": "https://hololist.net/virgo-momo/"},
   {"source": "小松绿", "en": "Viridis", "category": "streamer", "note": "Chinese VTuber; she/her; VirtuaReal; fans: Yè Lǜ Sù. Keep the name as written; never turn it into he/she.", "link": "https://hololist.net/viridis/"},
   {"source": "小松綠", "en": "Viridis", "category": "streamer", "note": "Chinese VTuber; she/her; VirtuaReal; fans: Yè Lǜ Sù. Keep the name as written; never turn it into he/she.", "link": "https://hololist.net/viridis/"},
-  {"source": "蘿蔔子", "en": "Robocosan", "category": "streamer", "note": "Japanese VTuber; she/her; hololive production; fans: Robosa. Keep the name as written; never turn it into he/she.", "link": "https://hololist.net/virtual-robot-roboco-san/"},
   {"source": "萝卜子", "en": "Robocosan", "category": "streamer", "note": "Japanese VTuber; she/her; hololive production; fans: Robosa. Keep the name as written; never turn it into he/she.", "link": "https://hololist.net/virtual-robot-roboco-san/"},
+  {"source": "蘿蔔子", "en": "Robocosan", "category": "streamer", "note": "Japanese VTuber; she/her; hololive production; fans: Robosa. Keep the name as written; never turn it into he/she.", "link": "https://hololist.net/virtual-robot-roboco-san/"},
   {"source": "餅乾乾乾", "en": "VkurokoV", "category": "streamer", "note": "Taiwanese VTuber; she/her; independent; fans: Bu Lei. Keep the name as written; never turn it into he/she.", "link": "https://hololist.net/vkurokov/"},
   {"source": "饼干干干", "en": "VkurokoV", "category": "streamer", "note": "Taiwanese VTuber; she/her; independent; fans: Bu Lei. Keep the name as written; never turn it into he/she.", "link": "https://hololist.net/vkurokov/"},
   {"source": "咕嚕咕", "en": "Gu Lu Gu", "category": "streamer", "note": "Nickname of VkurokoV, Taiwanese VTuber; she/her; independent; fans: Bu Lei. Keep the name as written; never turn it into he/she.", "link": "https://hololist.net/vkurokov/"},
@@ -4864,8 +4864,8 @@
   {"source": "猿楽町双叶", "en": "Sarugakucho Futaba", "category": "streamer", "note": "VTuber; she/her. Keep the name as written; never turn it into he/she.", "link": "https://www.wikidata.org/wiki/Q95971915"},
   {"source": "猿楽町雙葉", "en": "Sarugakucho Futaba", "category": "streamer", "note": "VTuber; she/her. Keep the name as written; never turn it into he/she.", "link": "https://www.wikidata.org/wiki/Q95971915"},
   {"source": "艾露", "en": "Elu", "category": "streamer", "note": "VTuber. Keep the name as written; never turn it into he/she.", "link": "https://www.wikidata.org/wiki/Q96622457"},
-  {"source": "阿芸達·栗絲", "en": "Ayunda Risu", "category": "streamer", "note": "VTuber; she/her. Keep the name as written; never turn it into he/she.", "link": "https://www.wikidata.org/wiki/Q98116419"},
   {"source": "阿芸达·栗丝", "en": "Ayunda Risu", "category": "streamer", "note": "VTuber; she/her. Keep the name as written; never turn it into he/she.", "link": "https://www.wikidata.org/wiki/Q98116419"},
-  {"source": "阿芸達·慄絲", "en": "Ayunda Risu", "category": "streamer", "note": "VTuber; she/her. Keep the name as written; never turn it into he/she.", "link": "https://www.wikidata.org/wiki/Q98116419"}
+  {"source": "阿芸達·慄絲", "en": "Ayunda Risu", "category": "streamer", "note": "VTuber; she/her. Keep the name as written; never turn it into he/she.", "link": "https://www.wikidata.org/wiki/Q98116419"},
+  {"source": "阿芸達·栗絲", "en": "Ayunda Risu", "category": "streamer", "note": "VTuber; she/her. Keep the name as written; never turn it into he/she.", "link": "https://www.wikidata.org/wiki/Q98116419"}
  ]
 }

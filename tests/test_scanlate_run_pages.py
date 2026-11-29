@@ -649,3 +649,42 @@ def test_a_page_the_engine_answered_blank_is_not_paid_for_again(harness):
     engine = Blank()
     _run_missing(did, [pid], engine)
     assert engine.calls == []
+
+
+def test_unusable_answers_are_the_echoed_source_and_wordless_symbols():
+    from scanlate import scanlate_translate as st
+    keyed = {"a": "我知道了", "b": "お前は誰だ", "c": "제목", "d": "标题", "e": "你好", "f": "什么"}
+    result = {"a": "我知道了", "b": "Who are you だ", "c": "13<3", "d": "Title", "e": "", "f": "What?"}
+    assert sorted(st.unusable_answers(keyed, result)) == ["a", "c"]
+    real = {"a": "#1", "b": "<3", "c": "10~11", "d": "1+1=2", "e": "OK", "f": "No.1"}
+    assert st.unusable_answers(keyed, real) == []
+
+
+def test_an_answer_that_is_not_words_is_left_as_drawn_with_a_note(monkeypatch):
+    from scanlate import scanlate_translate
+    patch_setting(monkeypatch, "scanlate_sfx_gloss", False)
+    answers = {"0": "13<3", "1": "Good morning."}
+    monkeypatch.setattr(scanlate_translate, "translate_regions_by_id",
+                        lambda keyed, engine, drama, **kw: (dict(answers), None))
+    notes = []
+    regions = [{"x": 0, "y": 0, "w": 50, "h": 20, "kind": "bubble", "skip": False,
+                "source_text": "제목", "translated_text": ""},
+               {"x": 0, "y": 40, "w": 50, "h": 20, "kind": "bubble", "skip": False,
+                "source_text": "안녕", "translated_text": ""}]
+    ok, _ = run_svc._translate(regions, object(), "claude", {}, None, "", 1, notes)
+    assert ok
+    assert [r["translated_text"] for r in regions] == ["", "Good morning."]
+    assert any("left as drawn" in n[1] for n in notes)
+
+
+def test_a_page_whose_every_answer_is_unusable_is_not_paid_for_again(monkeypatch):
+    from scanlate import scanlate_translate
+    patch_setting(monkeypatch, "scanlate_sfx_gloss", False)
+    monkeypatch.setattr(scanlate_translate, "translate_regions_by_id",
+                        lambda keyed, engine, drama, **kw: ({"0": "13<3"}, None))
+    notes = []
+    regions = [{"x": 0, "y": 0, "w": 50, "h": 20, "kind": "bubble", "skip": False,
+                "source_text": "제목", "translated_text": ""}]
+    run_svc._translate(regions, object(), "claude", {}, None, "", 1, notes)
+    page = {"run_notes": json.dumps([{"level": n[0], "message": n[1]} for n in notes])}
+    assert not run_svc._read_but_untranslated(regions, page)

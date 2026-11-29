@@ -20,6 +20,7 @@ import multiprocessing
 import os
 import queue
 import signal
+import sys
 import tempfile
 import threading
 import time
@@ -561,6 +562,14 @@ def retire_idle(reason, keep_key=None):
     is admitted: they must not hold VRAM that work needs, nor count in the
     free-VRAM checks as another program's load. A busy one is its job's.
     keep_key: the starting job's own warm key, which keeps one worker it fits."""
+    ocr_worker = sys.modules.get("ocr_worker")
+    if ocr_worker is not None:
+        try:
+            ocr_worker.stop_gpu_unless_room()
+        except Exception as exc:
+            # The reader is optional: a failure here must not fail the job that is starting.
+            import applog
+            applog.get_logger().warning(f"Text reader: could not make room for a starting job ({type(exc).__name__})")
     going = []
     with _lock:
         kept = False
