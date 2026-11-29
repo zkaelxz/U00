@@ -45,8 +45,9 @@ test('the delayed player replaces the embed once the recording is ready', async 
   await expect(live.getByTestId('live-delayed-video')).toHaveCount(1)
   // Captions are on: the video's own full-screen control, which would leave them behind, is hidden.
   await expect(live.getByTestId('live-delayed-video')).toHaveAttribute('controlslist', 'nofullscreen')
-  // The delay controls are there for a stream the embed could not delay.
-  await expect(live.getByLabel('Video delay', { exact: true })).toBeVisible()
+  // The delayed player always sets its own delay: the line says so, with no slider or switch to change it.
+  await expect(live.getByTestId('live-delay-mode')).toContainText('Video delay: auto')
+  await expect(live.getByLabel('Video delay', { exact: true })).toHaveCount(0)
   await page.screenshot({ path: `${SCREENS}/desktop-delayed-player.png`, fullPage: true })
 
   // A stream break stopped the recorders and they could not start again: the site's embed takes over.

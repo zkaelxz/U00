@@ -99,7 +99,9 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
   const [pictureDelay, setPictureDelay] = useState(0)
   // The embedded player said the stream has no rewind buffer, so a delay setting would do nothing.
   const [cannotDelay, setCannotDelay] = useState(false)
-  const delay = delayAuto ? (autoValue ?? estimate) : videoDelay
+  // The delayed player always sets its own delay: a hand-set one that is too short puts captions ahead of the picture.
+  const autoOn = delayAuto || ownPlayer
+  const delay = autoOn ? (autoValue ?? estimate) : videoDelay
   const lang = session.status?.source_language ?? language
   const hasChat = session.status?.chat === true
   const captions = captionsOn
@@ -123,7 +125,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
       captionsOn={captionsOn} onCaptions={setCaptionsOn} showVideo={showVideo} onShowVideo={(v) => (v && held ? setForced(true) : setShowVideo(v))} dataSaver={dataSaver} onDataSaver={setDataSaver} hasPicture={videoLive} onTv={tv.enter}
       onFloat={pictureShown && canPopOut() ? popOut : null}
       delay={delayable ? {
-        blocked: cannotDelay && !ownPlayer, hold: captionHold, onHold: setCaptionHold, seconds: delay, auto: delayAuto, manual: videoDelay,
+        blocked: cannotDelay && !ownPlayer, hold: captionHold, onHold: setCaptionHold, seconds: delay, auto: autoOn, always: ownPlayer, manual: videoDelay,
         onSlide: (v) => { setDelayAuto(false); setVideoDelay(v) }, onAuto: setDelayAuto,
       } : null} />
   )
