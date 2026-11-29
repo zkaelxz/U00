@@ -185,10 +185,56 @@ def test_the_gate_reads_nothing_from_the_repository_and_gates_the_whole_build():
     assert wf["jobs"]["apk"]["needs"] == "wrapper"  # a skipped wrapper skips the build, smoke test, sign and publish
 
 
-def test_an_older_run_cannot_put_its_build_over_a_newer_one_on_the_release():
-    step = str(_load("android-apk.yml")["jobs"]["publish"]["steps"])
-    assert "gh release download android-app" in step and "baihe-shell.version" in step
-    assert step.index("Not published") < step.index("gh release upload")
+FAKE_PUBLISH_GH = """#!/usr/bin/env bash
+set -eu
+# The release is the directory $REL. $OVERTAKE (a version number) makes the first upload be overwritten by
+# that build, as a slower older run would do.
+case "$1 $2" in
+  "run download") mkdir -p out; echo "$MY" > out/baihe-shell.version; echo "h  a" > out/baihe-shell.apk.sha256; echo apk > out/baihe-shell.apk ;;
+  "release view") exit 0 ;;
+  "release download")
+    out=""; while [ $# -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done
+    [ -f "$REL/baihe-shell.version" ] && cp "$REL/baihe-shell.version" "$out" || exit 1 ;;
+  "release upload")
+    cp out/baihe-shell.version "$REL/baihe-shell.version"; echo x >> "$REL/uploads"
+    if [ -n "${OVERTAKE:-}" ] && [ "$(wc -l < "$REL/uploads")" = 1 ]; then echo "$OVERTAKE" > "$REL/baihe-shell.version"; fi ;;
+esac
+"""
+
+
+def _publish(tmp_path, mine, on_release=None, overtake=None):
+    step = _load("android-apk.yml")["jobs"]["publish"]["steps"][0]
+    (tmp_path / "gh").write_text(FAKE_PUBLISH_GH)
+    (tmp_path / "gh").chmod(0o755)
+    rel = tmp_path / "rel"
+    rel.mkdir()
+    if on_release:
+        (rel / "baihe-shell.version").write_text(str(on_release))
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "REL": str(rel), "MY": str(mine),
+           "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1", "GITHUB_SHA": "abc", "GH_TOKEN": "t"}
+    if overtake:
+        env["OVERTAKE"] = str(overtake)
+    done = subprocess.run(["bash", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
+    version = (rel / "baihe-shell.version").read_text().strip()
+    uploads = (rel / "uploads").read_text().count("x") if (rel / "uploads").exists() else 0
+    return done.returncode, version, uploads
+
+
+def test_an_older_run_cannot_put_its_build_over_a_newer_one_on_the_release(tmp_path):
+    assert _publish(tmp_path, 1352, on_release=1354) == (0, "1354", 0)
+
+
+def test_a_newer_build_replaces_an_older_one_on_the_release(tmp_path):
+    assert _publish(tmp_path, 1354, on_release=1352) == (0, "1354", 1)
+
+
+def test_a_slower_older_upload_landing_over_the_newer_build_is_put_right(tmp_path):
+    code, version, uploads = _publish(tmp_path, 1354, on_release=1352, overtake=1353)
+    assert (code, version) == (0, "1354") and uploads == 2
+
+
+def test_publishing_is_not_serialised_by_a_concurrency_group_that_drops_the_newer_waiting_job():
+    assert "concurrency" not in _load("android-apk.yml")["jobs"]["publish"]
 
 
 # --- phone smoke test before a phone build is published or a release promoted ----------
@@ -226,6 +272,24 @@ def test_promote_accepts_the_tags_own_phone_run_but_only_for_the_tags_commit():
     # A manual run still has to be of the base branch; the tag name is checked against the strict version pattern first.
     assert '.event == "workflow_dispatch" and .head_branch == "baihe-subtitler"' in run
     assert run.index("is not a release tag") < run.index("android-apk.yml/runs")
+
+
+def test_the_promote_filter_takes_only_the_tags_commit_from_the_base_branch_or_the_tags_own_push():
+    import json
+    import re
+    run = _load("promote-release.yml")["jobs"]["phone-check"]["steps"][0]["run"]
+    filt = re.search(r"--jq '(\[\.workflow_runs.*?\| \.\[\])'\)\"", run, re.S).group(1)
+    filt = filt.replace("'\"'\"'$commit'\"'\"'", "c1").replace("'\"$commit\"'", "c1")
+    base = "baihe-subtitler"
+
+    def r(i, sha, event, branch):
+        return {"id": i, "head_sha": sha, "event": event, "head_branch": branch}
+    runs = [r(1, "c1", "push", base), r(2, "c1", "push", "v0.2.3"), r(3, "c1", "workflow_dispatch", base),
+            r(4, "c1", "pull_request", base), r(5, "c1", "workflow_dispatch", "other"), r(6, "c1", "push", "v9.9.9"),
+            r(7, "c2", "push", base)]
+    out = subprocess.run(["jq", "-r", filt], input=json.dumps({"workflow_runs": runs}), capture_output=True,
+                         text=True, env={**os.environ, "TAG": "v0.2.3"}, check=True).stdout.split()
+    assert out == ["1", "2", "3"]
 
 
 # --- dependency audit before a release is promoted ----------------------------------

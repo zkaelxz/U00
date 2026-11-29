@@ -26,8 +26,8 @@ on:
     # A merge that changes the phone app publishes the build by itself, so nobody starts it by hand. A tag
     # run (every v* release tag) only builds and smoke-tests the tag's commit: that is the proof Promote
     # Release asks for, and it never reaches the sign or publish jobs, whose `if` names the branch.
-    # No `paths` here: a path filter next to a tags filter can keep a tag push from starting the run, so
-    # the gate job below reads the pushed files instead.
+    # No `paths` here: the gate job below reads the pushed files instead, so a tag push is built whatever
+    # GitHub does with a path filter next to a tags filter (not relied on: a tag run Promote needs must never be skipped).
     branches:
       - baihe-subtitler
     tags:
@@ -225,8 +225,6 @@ jobs:
     permissions:
       contents: write
       actions: read
-    concurrency:
-      group: android-publish
     steps:
       - name: Put the build on the android-app pre-release
         env:
@@ -236,18 +234,32 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name baihe-android-publish --dir out
           version="$(cat out/baihe-shell.version)"
           echo "App build $version sha256 $(cut -d ' ' -f 1 out/baihe-shell.apk.sha256)"
-          # Two merges close together run side by side; the older run can finish last, and must not put its
-          # build over the newer one that phones are already offered.
-          if gh release download android-app --repo "$GITHUB_REPOSITORY" --pattern baihe-shell.version --output current.version 2>/dev/null \
-              && [ "$(cat current.version)" -ge "$version" ] 2>/dev/null; then
-            echo "::notice title=Not published::build $(cat current.version) is already on the release; this is build $version."
-            exit 0
-          fi
+          # Two merges close together run side by side and either can finish last. The job-level concurrency
+          # group is not used: it keeps only one waiting job, so a late older run would cancel the newer one
+          # and publish its own older build. Instead each run uploads, then reads the release back and
+          # uploads again while an older build sits over its own, so the newest build always ends up on it.
           if ! gh release view android-app --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # A tag that does not start with "v" and a pre-release: the installer updater never offers it.
             gh release create android-app --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
               --title "Android app (latest build)" \
               --notes "Rolling release. The APK, its SHA-256 and its version code are replaced by each run of the Android APK workflow; Settings > App updates > Get the newest phone app fetches them."
           fi
-          gh release upload android-app out/baihe-shell.apk out/baihe-shell.apk.sha256 out/baihe-shell.version \
-            --repo "$GITHUB_REPOSITORY" --clobber
+          on_release() {
+            gh release download android-app --repo "$GITHUB_REPOSITORY" --pattern baihe-shell.version --output current.version --clobber 2>/dev/null \
+              && cat current.version || echo 0
+          }
+          for attempt in 1 2 3 4; do
+            current="$(on_release)"
+            if [ "$current" -gt "$version" ] 2>/dev/null; then
+              echo "::notice title=Not published::build $current is already on the release; this is build $version."
+              exit 0
+            fi
+            if [ "$current" = "$version" ] && [ "$attempt" -gt 1 ]; then
+              echo "Build $version is on the release."
+              exit 0
+            fi
+            gh release upload android-app out/baihe-shell.apk out/baihe-shell.apk.sha256 out/baihe-shell.version \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          done
+          echo "::error title=Not published::build $(on_release) kept replacing build $version on the release."
+          exit 1

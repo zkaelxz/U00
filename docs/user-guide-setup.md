@@ -89,8 +89,8 @@ update did not install. Tapping Cancel on **Update Available** stops that build 
 restart the app; **Check for updates** (Settings > Phone app) still offers it, and asks the PC at once whenever
 you press it. To offer a new build without building on the PC: once,
 add your `debug.keystore` as the secret `ANDROID_DEBUG_KEYSTORE_BASE64` of the GitHub environment
-`android-publish`, limited to `baihe-subtitler` (`docs/runbook.md`, section 1b); then on GitHub open Actions >
-Android APK > Run workflow, and on the PC click **Get the newest phone app** in Settings > Updates. The
+`android-publish`, limited to `baihe-subtitler` (`docs/runbook.md`, section 1b); then merging a change to the phone app builds and publishes it by itself (to build
+without a change, open Actions > Android APK > Run workflow), and on the PC click **Get the newest phone app** in Settings > Updates. The
 workflow keeps the build on a rolling `android-app` pre-release and the button copies it to where the server
 offers it. Without the secret the workflow does not publish, because a build signed with a different key
 cannot update the installed app. Building on the PC with `publish-android-app.bat` (JDK 17 and the Android SDK
