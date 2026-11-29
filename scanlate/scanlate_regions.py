@@ -54,6 +54,7 @@ def _reads_as_japanese_sentence(text: str) -> bool:
 
 
 _HANGUL = re.compile(r"[가-힣]")
+_KANA_OR_HANGUL = re.compile(r"[぀-ヿ가-힣]")
 # A Korean sentence or clause ends on a verb or connective ("어쩐지", "왜냐하면", "울고있지?"); a
 # sound effect ends on the sound ("쿵", "두근두근", "크아아악").
 _KOREAN_CLAUSE_END = re.compile(r"[면지요다까네봐죠][\s.…?!~,]*$")
@@ -70,6 +71,25 @@ def _reads_as_korean_sentence(text: str) -> bool:
     if len(set(text.split())) >= 2 and syllables >= 6:
         return True
     return bool(_KOREAN_CLAUSE_END.search(text.strip()))
+
+
+_HAN = re.compile(r"[一-鿿]")
+_SENTENCE_PUNCTUATION = re.compile(r"[。，；：]")
+# Words a Chinese sentence carries and a sound effect does not ("的", "了", "是", "我", "你" ...).
+_CHINESE_FUNCTION_WORDS = re.compile(r"[的了是我你他她吗吧呢不没就在这那有被把]")
+
+
+def _reads_as_chinese_sentence(text: str) -> bool:
+    """Chinese said or narrated rather than a sound effect: hanzi alone with a sentence mark, or
+    three or more of them with a function word. A sound effect repeats one character or is a
+    short run ("轰隆隆", "砰砰"), so a single distinct character never counts."""
+    if _KANA_OR_HANGUL.search(text):
+        return False
+    han = _HAN.findall(text)
+    if len(set(han)) < 2:
+        return False
+    return bool(_SENTENCE_PUNCTUATION.search(text)) or (
+        len(han) >= 3 and bool(_CHINESE_FUNCTION_WORDS.search(text)))
 
 
 _KATAKANA_EFFECT = re.compile(r"^[゠-ヿー・…！？!?\s]*([゠-ヿ])\1{2,}[゠-ヿー・…！？!?\s]*$")
@@ -93,7 +113,7 @@ def flag_katakana_effects(regions: list) -> int:
 
 def reclassify_wordy_sfx(regions: list) -> int:
     """Turns a region the detector called an SFX into a sign when its text is
-    too long to be one, or reads as a Japanese sentence. The detector sees
+    too long to be one, or reads as a Japanese, Korean or Chinese sentence. The detector sees
     only pixels, so a caption on dark art looks the same as a stylised sound
     effect until the text is read.
     Leaves a region the person set to include_sfx alone. Returns the count."""
@@ -105,7 +125,8 @@ def reclassify_wordy_sfx(regions: list) -> int:
         chars = len("".join(text.split()))
         lines = len([ln for ln in text.splitlines() if ln.strip()])
         if (chars > scanlate_tuning.SFX_MAX_CHARS or lines > scanlate_tuning.SFX_MAX_LINES
-                or _reads_as_japanese_sentence(text) or _reads_as_korean_sentence(text)):
+                or _reads_as_japanese_sentence(text) or _reads_as_korean_sentence(text)
+                or _reads_as_chinese_sentence(text)):
             region["kind"] = "sign"
             changed += 1
     return changed
