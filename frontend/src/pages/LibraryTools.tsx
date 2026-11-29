@@ -556,22 +556,30 @@ export default function LibraryToolsPage() {
           </div>
         )}
         {pc !== 'remote' && (
-          <Section title="Export" storageKey="library.tools.export">
-            <ExportBlock exportable={exportableCount(stats.data?.by_status)} job={exporter} />
-          </Section>
+          <div className="tools-export">
+            <Section title="Export" storageKey="library.tools.export">
+              <ExportBlock exportable={exportableCount(stats.data?.by_status)} job={exporter} />
+            </Section>
+          </div>
         )}
         {pc !== 'remote' && hasComic && (
-          <Section title="Typeset all comics again" storageKey="library.tools.typeset-comics">
-            <TypesetComicsCard />
-          </Section>
+          <div className="tools-export">
+            <Section title="Typeset all comics again" storageKey="library.tools.typeset-comics">
+              <TypesetComicsCard />
+            </Section>
+          </div>
         )}
-        <Section title="Find duplicate titles" storageKey="library.tools.find-duplicates">
-          <DuplicatesCard canScan={pc === 'local'} />
-        </Section>
-        {pc !== 'remote' && (
-          <Section title="Check old titles from links" storageKey="library.tools.check-links">
-            <LinkCheckCard pc={pc} />
+        <div className="tools-export">
+          <Section title="Find duplicate titles" storageKey="library.tools.find-duplicates">
+            <DuplicatesCard canScan={pc === 'local'} />
           </Section>
+        </div>
+        {pc !== 'remote' && (
+          <div className="tools-export">
+            <Section title="Check old titles from links" storageKey="library.tools.check-links">
+              <LinkCheckCard pc={pc} />
+            </Section>
+          </div>
         )}
           </>
         ))}
