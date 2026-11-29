@@ -147,12 +147,14 @@ export default function DiscoverPage() {
           <h2>Find on official platforms</h2>
           <FindPanel engine={engine} canTranslate={aiReady} />
         </section>
-        <Section title="Search baihehub" summary="Chinese titles database" storageKey="discover.baihehub" defaultOpen>
-          <BaihehubPanel engine={engine} canTranslate={aiReady} />
-        </Section>
-        <Section title="Open a site or explain a page" summary="New tab, or steps for a site you don't read" storageKey="discover.nav">
-          <NavigationHelp engine={engine} aiReady={aiReady} />
-        </Section>
+        <div className="discover-folds">
+          <Section title="Search baihehub" summary="Chinese titles database" storageKey="discover.baihehub" defaultOpen>
+            <BaihehubPanel engine={engine} canTranslate={aiReady} />
+          </Section>
+          <Section title="Open a site or explain a page" summary="New tab, or steps for a site you don't read" storageKey="discover.nav">
+            <NavigationHelp engine={engine} aiReady={aiReady} />
+          </Section>
+        </div>
       </div>
 
       {CATALOGUE_TAB_ENABLED && (
