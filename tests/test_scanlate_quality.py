@@ -675,3 +675,78 @@ def test_white_lettering_on_a_mid_tone_balloon_is_still_erased():
     out = page.copy()
     inpaint_region("unused.png", {"x": 0, "y": 0, "w": 300, "h": 200}, image=out, inside=inside, backend="cv")
     assert out[78:123, 40:260].max() < 160
+
+
+def _oval_balloon(ground, balloon, ink, page_tone=(200, 200, 200), see_through=1.0, outline=None):
+    """A page with an oval balloon of `balloon` colour (mixed over `ground` by `see_through`)
+    lettered in `ink`, and a light page tone beyond the balloon's edge in the box's corners."""
+    rng = np.random.default_rng(1)
+    page = np.clip(np.array(ground, float) + rng.normal(0, 25, (700, 1000, 3)), 0, 255).astype(np.uint8)
+    if page_tone is not None:
+        page[230:470, 250:750] = page_tone
+    over = page.copy()
+    cv2.ellipse(over, (500, 350), (260, 120), 0, 0, 360, balloon, -1)
+    page = cv2.addWeighted(over, see_through, page, 1 - see_through, 0)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    for row in (300, 360):
+        for col in range(340, 660, 40):
+            cv2.putText(letters, "W", (col, row + 30), cv2.FONT_HERSHEY_SIMPLEX, 1.4, 255, 4)
+    if outline is not None:
+        page[cv2.dilate(letters, np.ones((3, 3), np.uint8), iterations=3) > 0] = outline
+    page[letters > 0] = ink
+    return page
+
+
+def _ink_left(page, ink):
+    roi = page[290:410, 330:680].astype(int)
+    return int((np.abs(roi - np.array(ink)).sum(axis=2) < 60).sum())
+
+
+@pytest.mark.parametrize("kind", ["sign", "bubble"])
+def test_red_lettering_on_a_black_balloon_is_erased_and_the_page_beyond_it_kept(tmp_path, kind):
+    ink = (20, 20, 200)
+    page = _oval_balloon((200, 200, 200), (10, 10, 10), ink)
+    path = _save(tmp_path, page)
+    before = page.copy()
+    box = {"x": 300, "y": 260, "w": 400, "h": 180, "kind": kind}
+    scanlate_render.erase_lettering(path, box, page, cv2.cvtColor(before, cv2.COLOR_BGR2GRAY))
+    assert _ink_left(before, ink) > 1000 and _ink_left(page, ink) == 0
+    inside = np.zeros(page.shape[:2], np.uint8)
+    cv2.ellipse(inside, (500, 350), (250, 110), 0, 0, 360, 1, -1)
+    assert page[inside > 0].mean() < 25
+    corners = np.zeros(page.shape[:2], np.uint8)
+    corners[260:440, 300:700] = 1
+    cv2.ellipse(corners, (500, 350), (266, 126), 0, 0, 360, 0, -1)
+    assert np.abs(page.astype(int) - before.astype(int))[corners > 0].mean() < 5
+
+
+def test_dark_lettering_on_a_see_through_grey_sign_leaves_no_dark_blots(tmp_path):
+    ink = (20, 20, 20)
+    page = _oval_balloon((30, 30, 60), (160, 160, 160), ink, page_tone=None, see_through=0.8)
+    path = _save(tmp_path, page)
+    before = page.copy()
+    box = {"x": 300, "y": 260, "w": 400, "h": 180, "kind": "sign"}
+    scanlate_render.erase_lettering(path, box, page, cv2.cvtColor(before, cv2.COLOR_BGR2GRAY))
+    assert _ink_left(before, ink) > 1000 and _ink_left(page, ink) < 50
+
+
+def test_white_outlined_lettering_on_a_grey_balloon_leaves_no_outline_ghosts(tmp_path):
+    ink, outline = (20, 20, 20), (245, 245, 245)
+    page = _oval_balloon((30, 30, 60), (150, 150, 150), ink, page_tone=None, outline=outline)
+    path = _save(tmp_path, page)
+    before = page.copy()
+    box = {"x": 300, "y": 260, "w": 400, "h": 180, "kind": "sign"}
+    scanlate_render.erase_lettering(path, box, page, cv2.cvtColor(before, cv2.COLOR_BGR2GRAY))
+    assert _ink_left(before, outline) > 1000 and _ink_left(page, outline) < 50
+
+
+def test_white_lettering_cut_by_the_box_edge_on_a_black_balloon_is_still_erased(tmp_path):
+    ink = (245, 245, 245)
+    page = _oval_balloon((200, 200, 200), (10, 10, 10), ink)
+    path = _save(tmp_path, page)
+    before = page.copy()
+    box = {"x": 350, "y": 300, "w": 300, "h": 100, "kind": "sign"}
+    scanlate_render.erase_lettering(path, box, page, cv2.cvtColor(before, cv2.COLOR_BGR2GRAY))
+    inner = (slice(300, 400), slice(350, 650))
+    assert _ink_left(before, ink) > 1000
+    assert int((np.abs(page[inner].astype(int) - np.array(ink)).sum(axis=2) < 60).sum()) == 0

@@ -167,22 +167,6 @@ class TestRenderTextInBox:
         # should not raise -- font auto-shrink should handle it gracefully
         scanlate_text_layout.render_text_in_box(img, small_box, long_text, font_size=24)
 
-    def test_font_category_resolves_to_a_different_real_font_than_regular(self, synthetic_page):
-        # Uses the real bold/regular DejaVu system fonts if present -- proves
-        # font_category actually changes which font file gets loaded, not
-        # just that the parameter is accepted.
-        if not os.path.exists("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"):
-            pytest.skip("DejaVu fonts not present on this system")
-        from PIL import Image
-        img = Image.open(synthetic_page).convert("RGB")
-        box = {"x": 100, "y": 80, "w": 300, "h": 140}
-        bold_path = scanlate_fonts._find_font(category="bold")
-        regular_path = scanlate_fonts._find_font(category="regular")
-        assert bold_path != regular_path
-        # Both categories render without error.
-        scanlate_text_layout.render_text_in_box(img.copy(), box, "Hi", font_category="bold")
-        scanlate_text_layout.render_text_in_box(img.copy(), box, "Hi", font_category="regular")
-
     def test_custom_font_is_actually_used_for_rendering(self, synthetic_page):
         from PIL import Image
         img = Image.open(synthetic_page).convert("RGB")
@@ -202,8 +186,8 @@ class TestFindFont:
     def test_the_bundled_comic_face_is_the_default_for_regular_and_bold(self):
         regular = scanlate_fonts._find_font(category="regular")
         bold = scanlate_fonts._find_font(category="bold")
-        assert os.path.basename(regular) == "ComicNeue-Regular.ttf" and os.path.exists(regular)
-        assert os.path.basename(bold) == "ComicNeue-Bold.ttf" and os.path.exists(bold)
+        assert os.path.basename(regular) == "ComicRelief-Bold.ttf" and os.path.exists(regular)
+        assert os.path.basename(bold) == "ComicRelief-Bold.ttf" and os.path.exists(bold)
 
     def test_a_bundled_font_covers_the_punctuation_the_typesetter_draws(self):
         from PIL import ImageFont

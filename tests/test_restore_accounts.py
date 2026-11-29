@@ -16,6 +16,14 @@ from sources import store as src_store
 from tests.test_library_admin_service import _backup_bytes, _new, _restore, _rewrite, _zip_db
 
 
+@pytest.fixture(autouse=True)
+def fresh_device_token_limiter(monkeypatch):
+    # The limiter is module-wide and counts by account id: tokens minted for account 1 by tests
+    # run earlier in the same process left these tests rate-limited.
+    from services import device_token_service
+    monkeypatch.setattr(device_token_service, "_create_limiter", auth_service.SlidingWindowRateLimiter(5, 3600))
+
+
 def test_restore_revokes_sessions_and_audits(isolated_db):
     _new("A")
     uid = auth_service.add_user("a@example.com")["id"]

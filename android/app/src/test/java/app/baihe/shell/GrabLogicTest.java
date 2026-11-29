@@ -794,6 +794,18 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void galleryFoldersAndFileNamesAreSafeAndSortInPageOrder() {
+        assertEquals("Night Owl 11-29 16.30", GallerySave.folderName("Night Owl", "11-29 16.30"));
+        assertEquals("a_b_c 11-29 16.30", GallerySave.folderName("a/b:c", "11-29 16.30"));
+        assertEquals("grab 11-29 16.30", GallerySave.folderName("", "11-29 16.30"));
+        assertEquals("grab 11-29 16.30", GallerySave.folderName("..", "11-29 16.30"));
+        assertEquals("hidden 11-29 16.30", GallerySave.folderName(".hidden", "11-29 16.30"));
+        assertEquals(40 + " 11-29 16.30".length(), GallerySave.folderName("x".repeat(80), "11-29 16.30").length());
+        assertEquals("page-007.jpg", GallerySave.fileName(7));
+        assertEquals("page-123.jpg", GallerySave.fileName(123));
+    }
+
+    @Test
     public void aBatchReleasesItsPagesInSentOrderWhateverOrderTheyComeBack() {
         BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3", "p4"));
         assertEquals(java.util.Collections.emptyList(), order.arrive("p3", java.util.Collections.emptyList(), "three"));
@@ -847,6 +859,27 @@ public class GrabLogicTest {
         assertEquals("Pages: 5 real (5 pictures); opened 3; failed on the PC 2", QuickRead.pageAccount(5, 0, 3, 0, 0, 2));
         assertEquals("Pages: 5 real (5 pictures); opened 6; 1 more than expected", QuickRead.pageAccount(5, 0, 6, 0, 0, 0));
         assertEquals("Pages: 5 real (5 pictures); opened 3 plus 2 joined into a neighbouring picture", QuickRead.pageAccount(5, 0, 3, 2, 0, 0));
+    }
+
+    @Test
+    public void aRefusedClearIsBlamedOnAnOldPcNotOnTheKey() {
+        assertTrue(BaiheClient.clearMayBeUnknown(401));
+        assertTrue(BaiheClient.clearMayBeUnknown(404));
+        assertFalse(BaiheClient.clearMayBeUnknown(500));
+        assertFalse(BaiheClient.clearMayBeUnknown(0));
+        assertTrue(BaiheClient.CLEAR_NOT_KNOWN.contains("too old"));
+    }
+
+    @Test
+    public void aPictureThePcLeftOutDoesNotHideThePageAccount() {
+        assertTrue(QuickRead.accountAddsUp(false, false, false, false, false));
+        assertFalse(QuickRead.accountAddsUp(false, false, false, false, true));
+        assertFalse(QuickRead.accountAddsUp(true, false, false, false, false));
+        assertFalse(QuickRead.accountAddsUp(false, true, false, false, false));
+        assertFalse(QuickRead.accountAddsUp(false, false, true, false, false));
+        assertFalse(QuickRead.accountAddsUp(false, false, false, true, false));
+        assertEquals("Pages: 66 real (67 pictures, 1 left out by the PC); opened 64 plus 2 joined into a neighbouring picture",
+                QuickRead.pageAccount(67, 1, 64, 2, 0, 0));
     }
 
     @Test

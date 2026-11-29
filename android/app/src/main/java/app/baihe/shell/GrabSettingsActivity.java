@@ -71,6 +71,17 @@ public class GrabSettingsActivity extends Activity {
                 13, false, palette.muted, 8));
         list.addView(reading);
 
+        list.addView(section("Check what Grab photographs"));
+        LinearLayout originals = card();
+        originals.addView(toggle("Save the photo of each page to the gallery",
+                prefs().getBoolean(GrabActivity.KEY_SAVE_ORIGINALS, GrabActivity.DEFAULT_SAVE_ORIGINALS),
+                on -> prefs().edit().putBoolean(GrabActivity.KEY_SAVE_ORIGINALS, on).apply()));
+        originals.addView(text("For sites that block reading their pictures, Grab photographs the screen. This keeps each photo, "
+                + "before it goes to the PC, in Pictures/Baihe with the grab's name, in page order, so a page that came out "
+                + "cut or wrong can be compared with what was captured. They take space; delete the folder when you are done.",
+                13, false, palette.muted, 8));
+        list.addView(originals);
+
         list.addView(section("Start a chapter or series anew"));
         LinearLayout anew = card();
         anew.addView(text("Forgets the cleaned and translated pages of chapters you pick, here and on the PC, so the next grab "

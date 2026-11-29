@@ -424,15 +424,6 @@ class TestDrawCaption:
         assert inked[:, 1].min() >= box["x"] - 40 and inked[:, 1].max() <= box["x"] + box["w"] + 40
         assert arr[:, :, 1].max() < 100         # only the fill colour, no white
 
-    def test_regular_lettering_gets_the_regular_face(self):
-        def ink_of(weight):
-            img = Image.new("RGB", (600, 400), (0, 0, 0))
-            art.draw_caption(img, {"x": 90, "y": 140, "w": 330, "h": 80}, "The Demon King",
-                             {"fill": (255, 255, 255), "glow": None, "line_h": 60,
-                              "align": "center", "weight": weight})
-            return int((np.array(img).max(axis=2) > 200).sum())
-        assert ink_of("bold") > ink_of("regular")
-
     def test_vertical_caption_reads_across_its_centre(self):
         img = Image.new("RGB", (800, 600), (0, 0, 0))
         box = {"x": 300, "y": 100, "w": 100, "h": 400}

@@ -754,7 +754,7 @@ chapter: the number comes from the page address, else from the page's headings o
 Chapter 7), and the chapter list shows the name the page gives that chapter; a page that names no number
 becomes one "Imported <time>" chapter per capture. A title also takes the author, summary and cover the page
 declares while its own are blank, so nothing you typed or uploaded is replaced. In Grab's More > Settings (a
-screen of its own: Connection, Quick read, English lettering, Block more sites) enter the server address
+screen of its own: Connection, Quick read, Check what Grab photographs, English lettering, Block more sites) enter the server address
 (https) and a key that starts with `baihe_dt_` (once a key is saved the empty field says so and keeps it; a
 new address needs the key typed again): a member makes it in Settings > Extension and Grab devices, and an admin makes
 it at the PC in the same card ("Add a computer for the admin account") and copies it to the phone, since it is
@@ -767,7 +767,7 @@ is sent to Google while it is on. Grab does not load the common ad networks at a
 uses (a Pi-hole only helps on its own network with Private DNS off). Grab scrolls the page first so lazily
 drawn pages load, and leaves out reaction emotes, avatars and ads (by their markup, or small square pictures
 repeated at one size that are far smaller than the chapter's pages), and the server translates each page as it
-arrives. The menu entry **Save this chapter fresh** forgets this chapter's saved pages on the PC and on the phone, then saves it, so nothing comes from a cache (if the PC does not answer, nothing is cleared or saved). Sites that Baihe has to photograph need Baihe on screen: the status line says so, and if you switch to another app the grab waits (a notification says "Grab is waiting", up to ten minutes) and carries on when you come back, without that time counting against the grab's nine-minute limit. **Save chapters** saves this chapter and then follows the page's next-chapter link (same site only)
+arrives. The menu entry **Save this chapter fresh** forgets this chapter's saved pages on the PC and on the phone, then saves it, so nothing comes from a cache (if the PC does not answer, nothing is cleared or saved; a PC too old to know the clear saves it anyway and says it could not clear). Sites that Baihe has to photograph need Baihe on screen: the status line says so, and if you switch to another app the grab waits (a notification says "Grab is waiting", up to ten minutes) and carries on when you come back, without that time counting against the grab's nine-minute limit. **Save chapters** saves this chapter and then follows the page's next-chapter link (same site only)
 for the number you pick, up to 20; it stops at a chapter that sent nothing, and the button reads Stop while it
 runs. After Save or Save chapters, when the PC kept pages with lines that came back without English (no engine
 ready, the engine refused or failed, or lines it left empty), the closing line says how many pages, with the
@@ -785,7 +785,7 @@ Once you are halfway through a chapter (or three pages from its end, if that is 
 next-chapter link, Quick read fetches and translates the next chapter into the same reader, one chapter ahead
 at most (on a billed engine that chapter is paid for even if you stop reading); it stops when the spending
 limit is reached, and the tick box in Grab's Settings turns it off. It uses your engine and spending limit
-like a saved Grab, and a page the PC could not translate is left out. Quick read reads the small captions on a page only when it has
+like a saved Grab, and a page the PC could not translate is left out. On a site that blocks reading its pictures Grab photographs the screen; "Save the photo of each page to the gallery" (Settings, on for now) keeps each photo in Pictures/Baihe, one folder per grab, in page order, for checking what was captured. Quick read reads the small captions on a page only when it has
 up to 4 balloons (title pages, banners and splash art), and the PC keeps its text reader on the GPU for five minutes
 after a Quick read, freeing it earlier only when a starting GPU job would not fit beside it. On a novel chapter (a page of text with
 no comic pictures, Chinese, Japanese or Korean) Quick read translates the text on the PC in parts and shows it
