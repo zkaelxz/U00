@@ -82,8 +82,6 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         setTheme(GrabUi.Palette.saved(this).themeRes());
         super.onCreate(state);
         bridge = new GrabBridge(this);
-        // Pages left by a Quick read that was cut off (the app was killed) are not kept.
-        QuickReadActivity.clear(this);
         // Android 13 hides the "reading in the background" notice until this is allowed; the grab
         // keeps running either way.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")

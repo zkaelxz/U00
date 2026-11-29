@@ -757,7 +757,7 @@ run (the queue lists it as "to the last chapter"). Keep going stops at, and Grab
 chapter this phone already sent in full (every page with English back; a novel chapter once it is saved),
 remembered apart from Queue and history, so Clear history does not make them grab it again. **Read now** (a
 Quick read) reads the page without saving it: the PC translates and redraws the pages and Grab shows them one
-after another, with nothing added to the library and the temporary pages deleted when you close the reader. In
+after another, with nothing added to the library. The temporary pages stay after you close the reader, so **More > Open reader** (and a "Last Quick read" line on Grab) open them again, until the next Quick read starts or the app is restarted. In
 that reader, pinch or double-tap to zoom (in up to four times, drag sideways while zoomed; out to half size to
 see more of a page at once), the volume keys scroll most of a screen down or up, and the screen stays awake.
 Once you are halfway through a chapter (or three pages from its end, if that is sooner) and the site has a
