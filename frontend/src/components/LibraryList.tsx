@@ -50,9 +50,8 @@ interface Props {
   onSelect: (id: number) => void
   // Bump to refetch after a create/delete elsewhere on the page.
   reloadKey?: number
-  // Library admin selection (omit for a plain list). List view on desktop:
-  // a checkbox column; grid (and phone): a Select button that turns cards
-  // into checkboxes.
+  // Library admin selection (omit for a plain list): a Select button turns
+  // cards and rows into pick-on-click items.
   checked?: ReadonlySet<number>
   onCheckedChange?: (next: Set<number>) => void
   selectMode?: boolean
@@ -269,7 +268,7 @@ export function LibraryList({
                         return (
                           <tr
                             key={d.id}
-                            className={rowClass(d.id === selectedId, checking && !!checked?.has(d.id))}
+                            className={rowClass(d.id === selectedId, checking, checking && !!checked?.has(d.id))}
                             onClick={checking ? (e) => { if (!(e.target as HTMLElement).closest('a, button, input, select, summary')) toggle(d.id) } : undefined}
                           >
                             <td className="title-col">
@@ -585,8 +584,8 @@ function SearchBox({ lines, value, onChange }: { lines: boolean; value: string; 
   )
 }
 
-function rowClass(open: boolean, picked: boolean): string | undefined {
-  return [open && 'selected', picked && 'picked'].filter(Boolean).join(' ') || undefined
+function rowClass(open: boolean, pickable: boolean, picked: boolean): string | undefined {
+  return [open && 'selected', pickable && 'pickable', picked && 'picked'].filter(Boolean).join(' ') || undefined
 }
 
 // Language, status, author and type in one menu, so the toolbar stays one row on a computer.
