@@ -44,7 +44,7 @@ import { useReadiness } from '../hooks/useReadiness'
 import { followOptions } from '../api/liveFollows'
 import { useDeveloperMode } from './assistant/developerMode'
 import { NeedsInstall } from './readiness/NeedsInstall'
-import { liveBlockers, liveGpuReason, liveNeeds, liveWhisperOptionNote, liveWhisperSize } from './readiness/needs'
+import { liveBlockers, liveGpuDefault, liveGpuReason, liveNeeds, liveWhisperOptionNote, liveWhisperSize } from './readiness/needs'
 import { whisperExclusionReason } from './workspace/sourceForm'
 import { FollowedChannels } from './live/FollowedChannels'
 import { CheckAllChannels } from './live/CheckAllChannels'
@@ -147,7 +147,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
   // GPU is on unless this browser unticked it: a CPU Whisper can't keep up with a stream, so
   // an untouched form must not start there. With no NVIDIA GPU the box shows unticked, so a
   // remembered tick is not sent either.
-  const useGpu = (prefs.use_gpu ?? readiness?.gpu_found === true) && !gpuReason
+  const useGpu = (prefs.use_gpu ?? liveGpuDefault(readiness)) && !gpuReason
   const startForm: LiveForm = { ...form, engine, model, ...glossary, use_gpu: useGpu }
   // Ollama is the default and runs on this PC: say plainly when it is not
   // there, instead of failing at Start. Nothing switches engine for the user.

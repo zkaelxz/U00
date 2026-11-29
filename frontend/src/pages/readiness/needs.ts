@@ -304,6 +304,12 @@ export function liveGpuReason(r: SetupReadiness | null): string | null {
   return r && !r.gpu_found ? 'No NVIDIA GPU was found on this PC, so Whisper runs on the CPU.' : null
 }
 
+/** GPU is on for a Live start nobody changed, unless readiness says no NVIDIA GPU: an unknown answer (still loading, or
+ * the read failed) must not start Whisper on the CPU, which cannot keep up with a stream. */
+export function liveGpuDefault(r: SetupReadiness | null): boolean {
+  return r ? r.gpu_found : true
+}
+
 /** "GPU on" only when the setting is on and an NVIDIA GPU was found; unknown readiness trusts the setting. */
 export function gpuOnText(useGpu: boolean, r: SetupReadiness | null): string {
   if (!useGpu) return 'GPU off'
