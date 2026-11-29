@@ -78,6 +78,17 @@ def put(key: str | None, result: dict, max_age: int = MAX_AGE_SECONDS) -> None:
         return   # a cache that cannot write only costs the next read its speed
 
 
+def _expired(path: str, now: float) -> bool:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            stored = json.load(f)
+        return now - float(stored["saved_at"]) > float(stored.get("max_age", MAX_AGE_SECONDS))
+    except OSError:
+        return False   # in use or gone: the next sweep looks again
+    except (ValueError, KeyError, TypeError):
+        return True    # get() could never serve it
+
+
 def _sweep() -> None:
     folder = _dir()
     now = time.time()
@@ -88,9 +99,13 @@ def _sweep() -> None:
             stat = os.stat(full)
         except OSError:
             continue
-        # A file's own limit is inside it; the sweep only needs the longest one, and get() refuses
-        # a page entry once it is past its own.
-        if name.endswith(".part") or now - stat.st_mtime > MEMORY_MAX_AGE_SECONDS:
+        # Serving an entry touches it, and an entry is never served past its own limit, so a file
+        # is opened only once untouched for the shortest limit: an expired page entry goes at the
+        # first write at most that long after it expired, instead of lasting as long as a
+        # title's memory.
+        untouched = now - stat.st_mtime
+        if (name.endswith(".part") or untouched > MEMORY_MAX_AGE_SECONDS
+                or (untouched > MAX_AGE_SECONDS and _expired(full, now))):
             try:
                 os.remove(full)
             except OSError:
