@@ -850,6 +850,15 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void aRefusedClearIsBlamedOnAnOldPcNotOnTheKey() {
+        assertTrue(BaiheClient.clearMayBeUnknown(401));
+        assertTrue(BaiheClient.clearMayBeUnknown(404));
+        assertFalse(BaiheClient.clearMayBeUnknown(500));
+        assertFalse(BaiheClient.clearMayBeUnknown(0));
+        assertTrue(BaiheClient.CLEAR_NOT_KNOWN.contains("too old"));
+    }
+
+    @Test
     public void theBridgePairsEachSkippedPageWithTheReasonJustBeforeIt() {
         GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
             public void onBegin(List<String> titles, int count, JSONArray links, String next) {}

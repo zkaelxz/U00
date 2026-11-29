@@ -1199,9 +1199,16 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     else say("The page changed while clearing, so nothing was saved. Tap Save this chapter fresh again.");
                 });
             } catch (BaiheClient.BridgeException e) {
+                // A PC too old to know the clear still saves; the closing line then comes from a plain Save.
+                boolean saveAnyway = BaiheClient.clearMayBeUnknown(e.status);
                 runOnUiThread(() -> {
                     clearingForFresh = false;
-                    say("The PC did not answer, so nothing was cleared and nothing was saved: " + e.getMessage());
+                    if (saveAnyway && current.equals(web.getUrl())) {
+                        say("Could not clear the PC's saved pages: it may need a new Baihe release. Saving without clearing, so pages may come from its cache.");
+                        startGrab();
+                    } else {
+                        say("The PC did not answer, so nothing was cleared and nothing was saved: " + e.getMessage());
+                    }
                 });
             }
         }).start();

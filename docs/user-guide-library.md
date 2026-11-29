@@ -767,7 +767,7 @@ is sent to Google while it is on. Grab does not load the common ad networks at a
 uses (a Pi-hole only helps on its own network with Private DNS off). Grab scrolls the page first so lazily
 drawn pages load, and leaves out reaction emotes, avatars and ads (by their markup, or small square pictures
 repeated at one size that are far smaller than the chapter's pages), and the server translates each page as it
-arrives. The menu entry **Save this chapter fresh** forgets this chapter's saved pages on the PC and on the phone, then saves it, so nothing comes from a cache (if the PC does not answer, nothing is cleared or saved). **Save chapters** saves this chapter and then follows the page's next-chapter link (same site only)
+arrives. The menu entry **Save this chapter fresh** forgets this chapter's saved pages on the PC and on the phone, then saves it, so nothing comes from a cache (if the PC does not answer, nothing is cleared or saved; a PC too old to know the clear saves it anyway and says it could not clear). **Save chapters** saves this chapter and then follows the page's next-chapter link (same site only)
 for the number you pick, up to 20; it stops at a chapter that sent nothing, and the button reads Stop while it
 runs. After Save or Save chapters, when the PC kept pages with lines that came back without English (no engine
 ready, the engine refused or failed, or lines it left empty), the closing line says how many pages, with the
