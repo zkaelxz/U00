@@ -46,7 +46,7 @@ import { SERIES_HELP } from '../helpText'
 import { PageShell } from '../components/PageShell'
 import { Breadcrumbs } from '../nav/BreadcrumbNav'
 import { routeCrumbs } from '../nav/breadcrumbs'
-import { useRoute } from '../router'
+import { routeHref, useRoute } from '../router'
 import { seedPageTabFolds } from '../components/sectionStorage'
 import { BackupTab } from './libraryTools/BackupTab'
 import { StorageTab } from './libraryTools/StorageTab'
@@ -607,6 +607,9 @@ export default function LibraryToolsPage() {
               </li>
             ))}
           </ul>
+          <p className="muted">
+            <a href={routeHref({ name: 'settings', card: 'spend-history' })}>By month: Settings &gt; Costs</a>
+          </p>
         </ToolSection>
         <ToolSection card="history" ready={activityReady} first={firstOf(activityShown) === 1} count={grouped?.length} error={history.error}>
           <ul className="tool-list scroll-box" tabIndex={0} aria-label="Reading history list">

@@ -101,6 +101,28 @@ def short_url(url) -> str:
     return text[:MAX_ECHOED_URL] + "…"
 
 
+# A region reaching this close to a cut edge of a joined strip is taken to run across it.
+CUT_EDGE_REACH_PX = 4
+CUT_LINE_NOTE = ("info", "Lettering cut by the edge of this picture was left as drawn; it is read "
+                         "whole only when the strip is joined across that edge.")
+
+
+def leave_cut_lines(bubbles: list, cut_edges, data: bytes, notes: list) -> None:
+    """Marks the regions touching a cut edge ("top", "bottom") of the picture `data`, a joined strip
+    chunk whose edge cuts through drawing, as left alone: half of a balloon cut between two chunks
+    would be read, erased and lettered apart from its other half."""
+    height = image_size(data)[1] if cut_edges else 0
+    if height <= 0:
+        return
+    cut = [b for b in bubbles
+           if ("top" in cut_edges and b["y"] <= CUT_EDGE_REACH_PX)
+           or ("bottom" in cut_edges and b["y"] + b["h"] >= height - CUT_EDGE_REACH_PX)]
+    for b in cut:
+        b["skip"] = True
+    if cut:
+        notes.append(list(CUT_LINE_NOTE))
+
+
 def image_size(data: bytes):
     try:
         import io

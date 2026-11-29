@@ -587,8 +587,10 @@ def _quick_read_key(image: dict, job: dict) -> str | None:
         return None
     config = page_server.get_translation_config()
     # No member in the key: a page one household member read is the same answer for the next.
+    # A chunk's cut edges change what is left as drawn, so the same bytes cut otherwise read otherwise.
+    cut = ("cut", *image["cut_edges"]) if image.get("cut_edges") else ()
     return quick_read_cache.make_key("bytes", hashlib.sha256(image["content"]).hexdigest(),
-                                     *_key_settings(job, config))
+                                     *_key_settings(job, config), *cut)
 
 
 def _style_key(style) -> str:
@@ -849,7 +851,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             source_url=job["source_url"], source_language=job["source_language"], store=job["store"],
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
-            cover=image["key"] == "p0" and not job["store"])
+            cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or ())
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:

@@ -1073,3 +1073,38 @@ def test_a_balloon_of_three_lines_of_big_letters_stays_one_region(cv2):
         cv2.circle(page, comma, 7, 30, -1)
     box = {"x": 0, "y": 0, "w": 600, "h": 400}
     assert scanlate_regions.split_separate_lettering(page, box) == [box]
+
+
+def _three_lines_of_big_letters(cv2, ground, glow, outline_gap=None, note=False):
+    page = np.full((400, 600), ground, np.uint8)
+    if outline_gap is not None:     # a white balloon on grey, its outline this close to the letters
+        cv2.rectangle(page, (110 - outline_gap, 110 - outline_gap), (494 + outline_gap, 294 + outline_gap), 255, -1)
+        cv2.rectangle(page, (110 - outline_gap, 110 - outline_gap), (494 + outline_gap, 294 + outline_gap), 0, 3)
+    for row in range(3):
+        for col in range(7):
+            x, y = 110 + col * 56, 110 + row * 66
+            for colour, width in ((255, 10), (30, 4)) if glow else ((30, 4),):
+                cv2.rectangle(page, (x, y), (x + 48, y + 52), colour, width)
+                cv2.line(page, (x, y + 26), (x + 48, y + 26), colour, width)
+    if note:                        # a small line of lettering of its own in the corner
+        for col in range(5):
+            cv2.rectangle(page, (20 + col * 16, 360), (32 + col * 16, 374), 30, 2)
+    return page
+
+
+def test_big_letters_glowing_on_a_tinted_frame_do_not_count_as_a_balloons_letters(cv2):
+    # A narration in a lace frame, black letters with a white glow on pink, counted as a balloon's
+    # big letters: the frame was kept whole as one balloon, erased and lettered huge, where the
+    # caption pass reads the narration as the line it is.
+    box = {"x": 0, "y": 0, "w": 600, "h": 400}
+    plain = _three_lines_of_big_letters(cv2, 255, glow=False, note=True)
+    assert len(scanlate_regions.split_separate_lettering(plain, box)) == 2
+    glowing = _three_lines_of_big_letters(cv2, 230, glow=True, note=True)
+    assert scanlate_regions.split_separate_lettering(glowing, box) == [box]
+
+
+def test_a_white_balloon_tight_round_big_letters_on_grey_is_not_taken_for_glow(cv2):
+    # Past the outline lies other, darker paper; the letters still count as the balloon's.
+    page = _three_lines_of_big_letters(cv2, 225, glow=False, outline_gap=10, note=True)
+    box = {"x": 0, "y": 0, "w": 600, "h": 400}
+    assert len(scanlate_regions.split_separate_lettering(page, box)) == 2

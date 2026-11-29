@@ -120,8 +120,27 @@ class TestFindArtCaptions:
     def test_one_big_title_glyph_is_a_caption(self, monkeypatch):
         # A single 呪 filling a cover's corner was dropped as a speck and kept untranslated.
         self._fake(monkeypatch, [("呪", 0.9, (300, 20, 200, 200)), ("代", 0.9, (10, 100, 45, 45))])
-        found = art.find_art_captions("p.png", "ja", [], image=np.full((700, 800, 3), (200, 80, 40), np.uint8))
+        page = np.full((700, 800, 3), (200, 80, 40), np.uint8)
+        page[60:180, 340:460] = (245, 245, 250)
+        found = art.find_art_captions("p.png", "ja", [], image=page)
         assert [c["source_text"] for c in found] == ["呪"]
+
+    def test_a_pale_shape_of_the_art_read_surely_as_one_big_glyph_is_not_a_caption(self, monkeypatch):
+        # A pastel cross and bow read as 十 and 六 had their boxes erased and English set over them.
+        self._fake(monkeypatch, [("十", 0.999, (300, 20, 200, 200))])
+        page = np.full((700, 800, 3), 255, np.uint8)
+        page[20:220, 385:415] = page[105:135, 300:500] = (215, 205, 245)
+        found = art.find_art_captions("p.png", "zh", [], image=page)
+        assert found == []
+
+    def test_a_thin_big_glyph_and_one_as_light_as_its_ground_are_still_captions(self, monkeypatch):
+        self._fake(monkeypatch, [("一", 0.9, (300, 20, 200, 200)), ("口", 0.9, (300, 400, 200, 200))])
+        page = np.full((700, 800, 3), (120, 90, 60), np.uint8)
+        page[115:125, 320:480] = 255                     # one thin white stroke, 5% of its box
+        page[400:600, 300:500] = (60, 160, 60)           # red strokes on green of the same lightness
+        page[420:580, 320:340] = page[420:580, 460:480] = (60, 60, 200)
+        found = art.find_art_captions("p.png", "zh", [], image=page)
+        assert [c["source_text"] for c in found] == ["一", "口"]
 
     def test_one_big_glyph_read_unsurely_is_not_a_caption(self, monkeypatch):
         # A big shape of the art misread as one simple kanji would have its box erased.

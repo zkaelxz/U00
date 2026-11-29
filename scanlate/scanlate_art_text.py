@@ -69,6 +69,12 @@ _BIG_GLYPH_PX = 4 * _MIN_LINE_HEIGHT
 # One read character is taken from the art on surer reading only: a big shape of the art misread
 # as a simple kanji would have its box erased.
 _BIG_GLYPH_MIN_CONFIDENCE = 0.75
+# Lettering is drawn to be read, so it stands well apart from its ground; a pale cross or bow of
+# the art read as 十 or 六 (surely, 0.999) does not. CIELAB distance (OpenCV's 8-bit scale) from the
+# box's median colour that its farthest 3% of pixels reach, so a thin stroke or a glyph as light as
+# its ground in another hue still counts: title glyphs on covers measured 79-133, pastel shapes 29-38.
+_BIG_GLYPH_INK_SHARE = 0.03
+_BIG_GLYPH_MIN_INK_CONTRAST = 55
 
 
 def _overlap(a: dict, b: dict) -> float:
@@ -237,7 +243,19 @@ def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=No
         lines.append({**box, "text": text.strip(), "conf": conf})
     return [g for g in group_lines(lines)
             if _is_caption_text(g["source_text"], big=min(g["w"], g["h"]) >= _BIG_GLYPH_PX
-                                and (g.get("ocr_confidence") or 0) >= _BIG_GLYPH_MIN_CONFIDENCE)]
+                                and (g.get("ocr_confidence") or 0) >= _BIG_GLYPH_MIN_CONFIDENCE
+                                and _ink_contrast(page, g) >= _BIG_GLYPH_MIN_INK_CONTRAST)]
+
+
+def _ink_contrast(page, box: dict) -> float:
+    """How far in colour the box's most distinct pixels lie from its ground."""
+    import cv2
+    crop = page[max(0, box["y"]):box["y"] + box["h"], max(0, box["x"]):box["x"] + box["w"]]
+    if crop.size == 0:
+        return 0.0
+    lab = cv2.cvtColor(np.ascontiguousarray(crop), cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32)
+    distance = np.linalg.norm(lab - np.median(lab, axis=0), axis=1)
+    return float(np.percentile(distance, 100 * (1 - _BIG_GLYPH_INK_SHARE)))
 
 
 def _with_connected_contrast(crop, ink, line_size):

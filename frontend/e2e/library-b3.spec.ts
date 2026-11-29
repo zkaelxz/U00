@@ -83,6 +83,7 @@ test('Cost by drama: tokens, cache hits, and free engines labelled (L04)', async
   await expect(rows.nth(0)).toContainText('540k in · 201k out · 30% cache hits · 212 calls')
   await expect(rows.nth(1)).toContainText('$0.00 (free)')
   await expect(rows.nth(1)).toContainText('272k in · 100k out · 0% cache hits · 1 call')
+  await expect(tools.getByRole('link', { name: 'By month: Settings > Costs' })).toHaveAttribute('href', '#/settings?card=spend-history')
 })
 
 const ref = (id: number, title_en: string, media_type: string | null, status: string) =>

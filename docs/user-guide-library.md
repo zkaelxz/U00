@@ -423,7 +423,7 @@ Raw and translated text side by side, for proofing and language learning.
   speaker matches it, and, at the PC, **Retrain** (rebuild the print from the speakers linked to that person),
   **Clear print** (forget the print, keep the person) and **Remove** on a speaker (unlink it and rebuild
   without it); each asks for a second press. Individual samples are not stored, so a retrain rebuilds from the
-  speakers still linked and says how many older samples can't be rebuilt), Activity, Backup (Back up with the
+  speakers still linked and says how many older samples can't be rebuilt), Costs and reading, Backup (Back up with the
   library, database only and just your stuff, then Restore, then the automatic backups (schedule) and their
   copies), Storage (how much space is used and free on the drive, the cleanup scan with quality presets
   (Archival, Balanced, Minimal; only regenerable files are removed. Balanced and Minimal also remove the
@@ -774,7 +774,7 @@ ready, the engine refused or failed, or lines it left empty), the closing line s
 PC's reason when it gives one. The same question (Save chapters and Add to queue) has a tick box, **Keep going
 until the last chapter**, which asks you to confirm (up to 500 chapters, with the time and cost) and then
 follows the next-chapter links until the site has none or the next chapter was already grabbed by an earlier
-run (the queue lists it as "to the last chapter"). Keep going stops at, and Grab whole series leaves out, a
+run (the queue lists it as "to the last chapter"). Keep going stops at, and Save whole series leaves out, a
 chapter this phone already sent in full (every page with English back; a novel chapter once it is saved),
 remembered apart from Queue and history, so Clear history does not make them grab it again. **Read now** (a
 Quick read) reads the page without saving it: the PC translates and redraws the pages and Grab shows them one
@@ -818,8 +818,8 @@ rights. Only the link goes: your logins in Grab stay on the phone, so a video th
 download. In Grab, More > Start Live here asks which language the stream speaks (Chinese, Japanese or Korean)
 and starts Live captions on the PC for the open stream page, with the PC's default models; it needs the Import
 from a link right, and a paid engine needs its own right. A link shared to Baihe Grab from another app while a
-grab is running asks whether to add it to the queue or open it now; the queue holds pages from different sites
-in one list and each row names its site, and a page added while a grab runs starts by itself when that grab
+save is running asks whether to add it to the queue or open it now; the queue holds pages from different sites
+in one list and each row names its site, and a page added while a save runs starts by itself when that save
 ends. In Grab, More > Add to queue lines up this chapter (and the ones after it, up to 20) to be saved after
 the grab that is running; the queue runs one after another until you press Cancel or Stop, or until the PC
 refuses a chapter (a spent monthly cap or a refused key), which stops it and keeps its chapters waiting, and
