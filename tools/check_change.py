@@ -38,6 +38,9 @@ GUARDS = tuple((ROOT / "tests" / "ci_guards.txt").read_text(encoding="utf-8").sp
 TYPE_CHECK = "pip install basedpyright==1.40.2 && basedpyright"
 # The layer contract in .importlinter; CI's guards job pins the same version.
 IMPORT_CHECK = "pip install import-linter==2.15 && lint-imports"
+# The same commands as the `guards` job's "Generated API types are current" step, which fails a whole run when skipped.
+API_TYPES_CHECK = ("(cd frontend/openapi-gen && npm ci) && (cd frontend && npm run gen:api) "
+                   "&& git diff --exit-code -- frontend/src/api/generated")
 LEAN_PYTEST = ("python -m pytest -q -o addopts= -W ignore::DeprecationWarning -W ignore::SyntaxWarning "
                "--no-header -x --tb=short")
 
@@ -158,6 +161,12 @@ def type_steps(changed):
     return [TYPE_CHECK] if checked else []
 
 
+def api_types_steps(changed):
+    touched = [c for c in changed if (c.startswith("api/") and c.endswith(".py"))
+               or c.startswith("frontend/src/api/generated/")]
+    return [API_TYPES_CHECK] if touched else []
+
+
 def import_steps(changed):
     config = configparser.ConfigParser()
     config.read(ROOT / ".importlinter", encoding="utf-8")
@@ -175,7 +184,7 @@ def main(argv=None):
     changed, note = changed_files(args.base)
     kept, total = plan(changed, args.max)
     pytest_cmd = f"{LEAN_PYTEST} {' '.join(kept + list(GUARDS))}"
-    steps = [pytest_cmd] + type_steps(changed) + import_steps(changed) + frontend_steps(changed)
+    steps = [pytest_cmd] + type_steps(changed) + api_types_steps(changed) + import_steps(changed) + frontend_steps(changed)
     if args.run:
         for step in steps:
             print("$", step[:200], flush=True)
