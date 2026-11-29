@@ -32,7 +32,7 @@ _CJK_DOMAIN = re.compile(
 # of a stamped address often enough that the bare name has to match as well.
 _SITE_NAMES = ("marumaru", "마루마루", "newtoki", "뉴토끼", "newtojuso", "뉴토주소", "toonkor", "툰코",
                "copymanga",
-               "newtokki", "manatoki", "마나토끼",
+               "newtokki", "manatoki",
                "마나토끼", "만화왕국", "번역만화사이트",
                "webtoonkingdom", "fastestwebtoon", "웹툰왕국", "빠른웹툰", "빠른웹튼", "웹툰공급",
                "拷贝漫画", "拷貝漫畫", "mangadex", "twmanga", "kuaikan", "快看漫画", "快看漫畫")

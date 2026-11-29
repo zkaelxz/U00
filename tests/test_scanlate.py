@@ -1450,6 +1450,34 @@ class TestKoreanPageReadAgainWithoutHangul:
         bubbles, _asked = self._read(tmp_path, monkeypatch, "•", ["二"])
         assert bubbles[0]["source_text"] == "•"
 
+    def test_dashes_and_dots_read_as_a_long_vowel_bar_are_not_lettering(self, tmp_path, monkeypatch):
+        bubbles, _asked = self._read(tmp_path, monkeypatch, "...", ["ーー・・・"])
+        assert bubbles[0]["source_text"] == "..."
+
+    def test_a_vertical_title_is_read_in_columns_from_the_right(self, tmp_path, monkeypatch):
+        import ocr
+        from PIL import Image
+        path = tmp_path / "p.png"
+        Image.new("RGB", (400, 400), (255, 255, 255)).save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [{"x": 20, "y": 20, "w": 200, "h": 200}])
+        monkeypatch.setattr(scanlate, "auto_ocr_backend", lambda *a, **k: "rapidocr")
+        monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **k: "")
+        monkeypatch.setattr(ocr, "rapidocr_lines", lambda *a: [
+            ("左列", 0.9, (10, 0, 20, 90)), ("右列", 0.9, (60, 0, 20, 90))])
+        bubbles, _notes = scanlate.detect_and_ocr_page(str(path), "ko", detect_backend="cv")
+        assert bubbles[0]["source_text"] == "右列\n左列"
+
+    def test_no_room_for_the_second_reader_keeps_the_korean_read(self, tmp_path, monkeypatch):
+        import ocr
+        from memory_headroom import HeadroomError
+
+        def refuse(*_a):
+            raise HeadroomError("no room")
+        bubbles, _asked = self._read(tmp_path, monkeypatch, "3<3", [])
+        monkeypatch.setattr(ocr, "rapidocr_lines", refuse)
+        bubbles, _notes = scanlate.detect_and_ocr_page(str(tmp_path / "p.png"), "ko", detect_backend="cv")
+        assert bubbles[0]["source_text"] == "3<3"
+
     def test_a_korean_read_is_kept_without_a_second_read(self, tmp_path, monkeypatch):
         bubbles, asked = self._read(tmp_path, monkeypatch, "나랑 같아.", ["女友達"])
         assert asked == [] and bubbles[0]["source_text"] == "나랑 같아."
