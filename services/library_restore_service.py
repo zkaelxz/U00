@@ -643,7 +643,7 @@ def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
     return zipped, manifests
 
 
-def _put_chapter_manifests(library_dir: str, manifests: dict) -> None:
+def _put_chapter_manifests(library_dir: str, manifests: dict | None) -> None:
     """Writes the backed-up chapters.json of each title the restored database holds, after the
     current media is back, so a folder that moved across gets the backed-up grouping."""
     if not manifests:
