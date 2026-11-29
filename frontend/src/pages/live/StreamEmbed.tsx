@@ -26,7 +26,7 @@ const PROBE_BACK_S = 30
 /** Below this a step back is too small to tell an obeyed seek from playback drift. */
 const PROBE_MIN_STEP_S = 5
 
-export function StreamEmbed({ stream, delay, captions, onPictureDelay, onCannotDelay }: {
+export function StreamEmbed({ stream, delay, captions, onPictureDelay, onCannotDelay, captionHold = 0 }: {
   stream: StreamRef
   delay: number
   captions?: (effectiveDelay: number) => ReactNode
@@ -34,6 +34,8 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay, onCannotD
   onPictureDelay?: (seconds: number) => void
   /** True once the player is known to keep no rewind buffer, so the delay setting can't take effect. */
   onCannotDelay?: (cannot: boolean) => void
+  /** Seconds the captions wait when the picture can't be delayed, set by hand: the app can't measure how far the player runs behind its own recording. */
+  captionHold?: number
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -46,8 +48,10 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay, onCannotD
   // Seconds the picture really plays behind live; the captions wait that long, not the slider's figure.
   const [pictureDelay, setPictureDelay] = useState(0)
   const [cannot, setCannot] = useState(!canDelay(stream))
-  const captionNode = captions?.(pictureDelay)
-  useEffect(() => onPictureDelay?.(pictureDelay), [pictureDelay, onPictureDelay])
+  // Only YouTube reports whether it can be delayed; other embeds have no slider for the hold.
+  const waited = cannot && canDelay(stream) ? captionHold : pictureDelay
+  const captionNode = captions?.(waited)
+  useEffect(() => onPictureDelay?.(waited), [waited, onPictureDelay])
   useEffect(() => {
     onCannotDelay?.(cannot)
     return () => onCannotDelay?.(false)

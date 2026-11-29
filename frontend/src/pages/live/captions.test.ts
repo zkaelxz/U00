@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { LiveCue } from '../../types/live'
-import { HOLD_MAX_S, HOLD_MIN_S, captionAt, chatDue } from './captions'
+import { HOLD_MAX_S, HOLD_MIN_S, HOLD_UNTIL_NEXT_MAX_S, captionAt, chatDue } from './captions'
 
 const cue = (id: number, start: number, translation: LiveCue['translation'] = 'done', end = start + 2): LiveCue => ({
   id, start, end, text: `src${id}`, translated: translation === 'done' ? `en${id}` : '', translation,
@@ -25,7 +25,8 @@ describe('captionAt', () => {
     // The first line reached the browser 1 s after its speech, the second 6 s after.
     const cues = [cue(0, 0), cue(1, 10)]
     const seen = new Map([[0, 1_001_000], [1, 1_016_000]])
-    expect(captionAt(cues, seen, 0, 1_015_000)).toBeNull()
+    // Line 1 is not drawn early; line 0 stays until it is due.
+    expect(captionAt(cues, seen, 0, 1_015_000)?.id).toBe(0)
     expect(captionAt(cues, seen, 0, 1_016_000)?.id).toBe(1)
   })
 
@@ -43,6 +44,15 @@ describe('captionAt', () => {
     expect(captionAt(cues, arrivals(cues), 0, from + HOLD_MIN_S * 1000)).toBeNull()
     const long = [cue(0, 10, 'done', 60)]
     expect(captionAt(long, arrivals(long), 0, from + HOLD_MAX_S * 1000)).toBeNull()
+  })
+
+  it('keeps a line up until the next one is due, up to a cap', () => {
+    // A 20 s gap after a short line: the first stays well past its own hold, but not forever.
+    const cues = [cue(0, 10, 'done', 11), cue(1, 40, 'done', 41)]
+    const seen = arrivals(cues)
+    const from = 1_000_000 + 14_000
+    expect(captionAt(cues, seen, 0, from + HOLD_MIN_S * 1000 + 1)?.id).toBe(0)
+    expect(captionAt(cues, seen, 0, from + HOLD_UNTIL_NEXT_MAX_S * 1000)).toBeNull()
   })
 
   it('replaces the line when the next one is due', () => {
