@@ -168,6 +168,7 @@ function restartLine(r: NonNullable<PendingInstallStatus['last_restart']>): stri
   if (r.outcome === 'refused') return 'The queued install was not run, because it was not written by Baihe itself. It was removed; queue it again from Packages if you still want it.'
   if (r.outcome === 'stop_failed') return 'Baihe could not stop its service, so nothing was installed or changed. The queued install was removed; queue it again from Packages.'
   if (r.outcome === 'not_healthy') return `Baihe installed the packages but took longer than 5 minutes to answer again (${away}). Check Packages to see what was installed.`
+  if (r.outcome === 'start_failed') return 'Baihe stopped to install packages but its service did not start again at first. Check Services in Windows: start BaiheStudio (then BaiheCaddy) by hand; run Setup only if it will not start.'
   return 'Baihe tried to restart itself to install packages but it did not finish cleanly, and the queued install was removed. Check Packages, run Setup again to repair, then queue it again.'
 }
 
