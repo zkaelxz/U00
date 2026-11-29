@@ -47,6 +47,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     static final String KEY_SERVER = "server";
     static final String KEY_TOKEN = "token";
     static final String KEY_READ_AHEAD = "read_ahead";
+    static final String KEY_SAVE_ORIGINALS = "save_originals";
+    /** On while the owner checks what the phone photographs; the next release turns it off. */
+    static final boolean DEFAULT_SAVE_ORIGINALS = true;
 
     private WebView web;
     private EditText address;
@@ -1559,6 +1562,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     @Override
     public void onStitch(String id, String key) {
         final String run = runningGrab;
+        final String title = runName;
         List<Bitmap> taken = strips.take(key);
         sender.execute(() -> {
             boolean ok = false;
@@ -1587,14 +1591,42 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 bridge.pageRows(key, rows);
                 page.compress(Bitmap.CompressFormat.JPEG, 90, out);
                 page.recycle();
+                byte[] jpeg = out.toByteArray();
                 bridge.markPhotographed(key);
-                bridge.image(run, key, "", "image/jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+                bridge.image(run, key, "", "image/jpeg", Base64.encodeToString(jpeg, Base64.NO_WRAP));
                 ok = true;
+                // After the page is on its way, and only for a grab still running: a slow gallery write must not hold
+                // the page back, and a cancelled grab leaves nothing behind.
+                if (grabbing && run.equals(runningGrab)) saveOriginal(run, title, key, jpeg);
             }
             for (Bitmap strip : taken) strip.recycle();
             final boolean filed = ok;
             runOnUiThread(() -> answerSnap(run, id, filed ? 1 : 0));
         });
+    }
+
+    private String originalsRun = "";
+    private String originalsFolder = "";
+    private final java.util.Map<String, android.net.Uri> originalsSaved = new java.util.HashMap<>();
+
+    /** Keeps the photo of a page in the gallery, in page order, so what the phone captured can be looked at. */
+    private void saveOriginal(String run, String title, String key, byte[] jpeg) {
+        try {
+            if (!prefs().getBoolean(KEY_SAVE_ORIGINALS, DEFAULT_SAVE_ORIGINALS) || !key.matches("p[0-9]{1,5}")) return;
+            if (!run.equals(originalsRun)) {
+                originalsRun = run;
+                originalsSaved.clear();
+                originalsFolder = GallerySave.folderName(title,
+                        new java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.ROOT).format(new java.util.Date()));
+            }
+            android.net.Uri saved = GallerySave.save(getApplicationContext(), originalsFolder,
+                    GallerySave.fileName(Integer.parseInt(key.substring(1)) + 1), jpeg);
+            // A page taken again replaces its earlier photo, which would otherwise be renamed beside it.
+            android.net.Uri earlier = saved == null ? null : originalsSaved.put(key, saved);
+            if (earlier != null) GallerySave.remove(getApplicationContext(), earlier);
+        } catch (RuntimeException ignored) {
+            // The gallery copy is only for checking; the grab goes on without it.
+        }
     }
 
     /** 0 failed, 1 kept, 2 looked undrawn and was not kept. */
@@ -1897,6 +1929,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             boolean[] accountUnsure = new boolean[1];
             int[] joinedSlices = new int[1];
             boolean[] errorIsFailedPage = {false};
+            // Set only when the PC stopped the run or a batch failed: those leave pages unattempted, unlike a page the PC left out.
+            boolean[] runBroke = {false};
             java.util.Map<String, Integer> pageNumber = new java.util.HashMap<>();
             for (int i = 0; i < pages.size(); i++) pageNumber.put(pages.get(i).key, i + 1);
             boolean[] refused = {false};
@@ -2052,6 +2086,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                             // Dropped on the PC (from Jobs, or by a newer read): say so instead of a bare page count.
                             if (firstError[0].isEmpty() && !cancelRequested && done.optString("stopped").startsWith("Stopped on the PC")) {
                                 firstError[0] = done.optString("stopped");
+                                runBroke[0] = true;
                             }
                             for (int f = 0; failed != null && f < failed.length(); f++) {
                                 JSONObject entry = failed.optJSONObject(f);
@@ -2075,6 +2110,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     } catch (BaiheClient.BridgeException e) {
                         synchronized (lock) {
                             if (firstError[0].isEmpty()) firstError[0] = e.getMessage();
+                            runBroke[0] = true;
                             // A token the server refused, or a spent limit, would refuse every later batch too.
                             if (GrabQueue.refusesTheRest(e.status)) refused[0] = true;
                         }
@@ -2120,8 +2156,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             String lost = cancelRequested ? "" : QuickRead.incomplete(thisPart, pages.size() + unreadable,
                     bridge.missingPages(), unreadable, bridge.missingReasons());
             // A stopped, refused or partly sent run leaves unstarted pages that would read as unaccounted for.
-            boolean balanced = !cancelRequested && !truncated && !accountUnsure[0] && !refused[0]
-                    && firstError[0].isEmpty() && !QuickReadSession.isAbandoned();
+            boolean balanced = QuickRead.accountAddsUp(cancelRequested || QuickReadSession.isAbandoned(), truncated,
+                    accountUnsure[0], refused[0], runBroke[0]);
             String account = !balanced ? "" : QuickRead.pageAccount(pages.size() + unreadable, leftOutByPc[0], thisPart,
                     joinedSlices[0], bridge.missingPages().size() + unreadable, failedPages.size());
             String message = cancelRequested && thisPart == 0 ? "Cancelled."
