@@ -1594,7 +1594,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             sender.execute(() -> saveNovel(client, url, titles, chapterLinks, text));
             return;
         }
-        sender.execute(() -> readNovel(client, text, language));
+        String nextPage = ServerAddress.nextChapterUrl(pageUrl, pageNext);
+        sender.execute(() -> readNovel(client, text, language, nextPage));
     }
 
     /** Grab on a text chapter: its raw text is saved into a novel title, where the PC's novel tools translate it. */
@@ -1647,9 +1648,19 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         watchTranslating(dramaId, name);
     }
 
-    private void readNovel(BaiheClient client, String text, String language) {
+    private void readNovel(BaiheClient client, String text, String language, String nextPage) {
         List<String> parts = NovelText.split(text, NovelText.PART_CHARS);
         NovelReadSession.begin(parts.size());
+        // The page is opened and read the way Quick read always starts, once it has loaded.
+        // A chapter run or the queue owns the page; loading under it would cut that run short.
+        if (nextPage != null) NovelReadSession.setNext(() -> runOnUiThread(() -> {
+            if (loadingNext || chaptersLeft > 0 || queueRunning) {
+                say("Stop the chapter run first.");
+                return;
+            }
+            quickAfterLoad = true;
+            web.loadUrl(nextPage);
+        }));
         NovelReadSession.onCancel(this::cancelGrab);
         runOnUiThread(() -> startActivity(new Intent(this, NovelReadActivity.class)));
         // Two parts at a time, shown in order: the next part is usually ready by the time the last is read.
