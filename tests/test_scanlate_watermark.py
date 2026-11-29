@@ -9,7 +9,7 @@ def _r(text, x=10, y=10, w=100, h=20, **kw):
 
 @pytest.mark.parametrize("text", [
     "www.marumaru.net", "https://example.com/ch1", "마루마루", "Marumaru", "拷贝漫画",
-    "MARU MARU . COM", "newtoki 123.net"])
+    "MARU MARU . COM", "newtoki 123.net", "Manatoki", "마나토끼"])
 def test_addresses_and_known_site_names_are_marks(text):
     assert wm.looks_like_site_mark(text)
 

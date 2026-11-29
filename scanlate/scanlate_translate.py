@@ -429,6 +429,26 @@ def has_source_script(text, source: str = "") -> bool:
     return isinstance(text, str) and text != source and bool(_SOURCE_SCRIPT.search(text))
 
 
+_JUNK_SYMBOL = re.compile(r"[<>=|\\_#*^~`]")
+
+
+def unusable_answers(texts_by_id: dict, result: dict) -> list:
+    """Ids whose answer must not be drawn as English: the source itself echoed back, or digits
+    and symbols with no word ("13<3" for a title). The region is better left as drawn than
+    lettered with this. An answer that mixes a few source characters into real English is not
+    here: the caller flags it, and it still reads."""
+    bad = []
+    for key, text in result.items():
+        if key not in texts_by_id or not isinstance(text, str) or not text.strip():
+            continue
+        source, answer = (texts_by_id[key] or "").strip(), text.strip()
+        wordless = (not any(ch.isalpha() for ch in answer) and any(ch.isdigit() for ch in answer)
+                    and bool(_JUNK_SYMBOL.search(answer)))
+        if (answer.casefold() == source.casefold() and bool(_SOURCE_SCRIPT.search(answer))) or wordless:
+            bad.append(key)
+    return bad
+
+
 def recheck_source_script(texts_by_id: dict, result: dict, engine, drama_meta: dict,
                           previous_context: str = "", usage_cb=None, glossary_terms=None,
                           character_notes: str = "", chapter_brief: str = "", summary: bool = True):
