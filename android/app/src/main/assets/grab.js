@@ -211,19 +211,27 @@
   // uncounted however the walk went, and the count then changes from run to run. Each canvas that
   // is in the page but not yet counted is brought on screen and given a moment to draw.
   async function drawUnsized() {
-    var until = Date.now() + 90 * 1000;
+    var until = Date.now() + 60 * 1000;
+    var before = items.length;
     var unsized = Array.prototype.filter.call(document.querySelectorAll("canvas"), function (c) {
-      return !known.has(c) && (c.width < MIN_SIDE || c.height < MIN_SIDE);
+      // Icons and counters are small by design; only a canvas laid out at page size is waiting to draw.
+      return !known.has(c) && (c.width < MIN_SIDE || c.height < MIN_SIDE) && c.getBoundingClientRect().width >= 100;
     });
-    for (var k = 0; k < unsized.length && k < 150 && Date.now() < until; k++) {
+    var misses = 0;
+    for (var k = 0; k < unsized.length && k < 150 && Date.now() < until && misses < 8; k++) {
       try { unsized[k].scrollIntoView({ block: "center" }); } catch (e) { continue; }
-      for (var waited = 0; waited < 1500 && unsized[k].width < MIN_SIDE; waited += 150) {
+      for (var waited = 0; waited < 1500 && (unsized[k].width < MIN_SIDE || unsized[k].height < MIN_SIDE); waited += 150) {
         await new Promise(function (r) { setTimeout(r, 150); });
       }
+      var found = items.length;
       collect();
+      misses = items.length > found ? 0 : misses + 1;
     }
-    // Found late, a page would be filed after the ones that follow it.
-    if (items.length && items.every(function (item) { return item.el; })) {
+    // Found late, a page would be filed after the ones that follow it. Elements outside the main
+    // document (shadow roots, frames, detached ones) have no order against it, so those keep the
+    // order they were found in.
+    var ordered = items.every(function (item) { return item.el && item.el.isConnected && item.el.getRootNode() === document; });
+    if (items.length > before && ordered) {
       items.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
     }
   }
