@@ -34,9 +34,9 @@ test('choose an engine for a task, see it persist, and test the offline engine',
   await expect(task(page)).toHaveValue('')
   await expect(page.getByTestId('task-llm.instructions').getByText('Default', { exact: true })).toBeVisible()
 
-  // An engine that needs a key and has none can't be tested (the e2e server has no keys).
+  // An engine that needs a key and has none offers no Test at all (the e2e server has no keys).
   await expect(page.getByTestId('engine-claude').getByText('Missing')).toBeVisible()
-  await expect(card(page).getByRole('button', { name: 'Test Claude' })).toBeDisabled()
+  await expect(card(page).getByRole('button', { name: 'Test Claude' })).toHaveCount(0)
 
   // The offline test engine is free and needs no network.
   const row = page.getByTestId('engine-fake')
