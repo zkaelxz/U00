@@ -1459,9 +1459,13 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                         double scale = shot.getWidth() / viewWidth;
                         int x = Math.max(0, (int) Math.round(left * scale));
                         int y = Math.max(0, (int) Math.round(top * scale));
-                        int w = Math.min(shot.getWidth() - x, (int) Math.round(width * scale));
-                        int h = Math.min(shot.getHeight() - y, (int) Math.round(height * scale));
-                        if (w > 0 && h > 0) {
+                        int wantedW = (int) Math.round(width * scale);
+                        int wantedH = (int) Math.round(height * scale);
+                        int w = Math.min(shot.getWidth() - x, wantedW);
+                        int h = Math.min(shot.getHeight() - y, wantedH);
+                        if (w > 0 && h > 0 && StripCheck.clipped(left, wantedW, wantedH, w, h, scale)) {
+                            code = 3;
+                        } else if (w > 0 && h > 0) {
                             // A grab that ended while the picture was taken must not leave a strip behind.
                             if (grabbing && run.equals(runningGrab)) {
                                 Bitmap strip = Bitmap.createBitmap(shot, x, y, w, h);

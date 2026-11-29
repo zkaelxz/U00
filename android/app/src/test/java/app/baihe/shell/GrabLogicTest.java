@@ -229,6 +229,11 @@ public class GrabLogicTest {
         assertEquals("", bridge.leftOutNote());
         bridge.leftOut("secret", 28, 3);
         assertEquals("28 not drawn yet, 3 dropped by shape", bridge.leftOutNote());
+        bridge.shapeSizes("wrong", "1x1");
+        bridge.shapeSizes("secret", "<script>");
+        assertEquals("28 not drawn yet, 3 dropped by shape", bridge.leftOutNote());
+        bridge.shapeSizes("secret", "1152x1152, ?");
+        assertEquals("28 not drawn yet, 3 dropped by shape (1152x1152, ?)", bridge.leftOutNote());
         bridge.start("secret");
         assertEquals("", bridge.leftOutNote());
     }
@@ -713,5 +718,18 @@ public class GrabLogicTest {
         plain.add("Night rain");
         assertEquals("Night rain", new GrabBridge.PageMeta(plain, "", "", "").chapterHeading("Night rain"));
         assertEquals("fallback", GrabBridge.PageMeta.NONE.chapterHeading("fallback"));
+    }
+
+    @Test
+    public void aStripSmallerThanAskedOrStartingLeftOfTheScreenIsClipped() {
+        assertFalse(StripCheck.clipped(0, 800, 1600, 800, 1600, 2.0));
+        assertFalse(StripCheck.clipped(0, 800, 1600, 799, 1598, 2.0));
+        assertFalse(StripCheck.clipped(0, 1080, 2400, 1080, 2388, 2.628));
+        assertFalse(StripCheck.clipped(0, 400, 800, 400, 799, 0.5));
+        assertFalse(StripCheck.clipped(0, 1080, 2400, 1074, 2400, 2.628));
+        assertTrue(StripCheck.clipped(0, 1080, 2400, 1080, 2300, 2.628));
+        assertTrue(StripCheck.clipped(0, 800, 1600, 800, 1500, 2.0));
+        assertTrue(StripCheck.clipped(0, 800, 1600, 700, 1600, 2.0));
+        assertTrue(StripCheck.clipped(-10, 800, 1600, 800, 1600, 2.0));
     }
 }
