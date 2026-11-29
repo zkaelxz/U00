@@ -171,7 +171,7 @@ def test_a_small_balloon_with_a_long_line_is_measured_below_the_readable_size():
     assert scanlate_render.balloon_fitted_size("unused", page, box, "Huh?") is None
 
 
-def test_a_roomy_balloon_is_not_measured():
+def test_a_sign_is_not_measured_as_a_balloon():
     cv2 = pytest.importorskip("cv2")
     page, box = _small_balloon(cv2)
     assert scanlate_render.balloon_fitted_size("unused", page, dict(box, kind="sign"), "x" * 40) is None
