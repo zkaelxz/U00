@@ -3,7 +3,7 @@ live_player.py -- the rolling copy of a Live stream that the page plays
 instead of the YouTube embed, so the picture can be held back to match the
 captions on a stream the embed cannot rewind.
 
-Two recorders, each a live_fetch.StreamPump feeding one ffmpeg that copies
+One recorder for a stream that carries picture and sound together (Twitch), else two, each a live_fetch.StreamPump feeding one ffmpeg that copies
 (video) or re-encodes (audio, a few kbit/s) into a rolling HLS playlist in
 the session folder: video.m3u8 and audio.m3u8. The page's player joins them
 through the master.m3u8 written here. They are separate from the caption
@@ -42,8 +42,9 @@ def video_ladder(height: int) -> list:
 
 def muxed_ladder(height: int) -> list:
     """A stream that carries picture and sound together (Twitch) has no video-only formats: the
-    best combined rendition up to `height`, else the smallest."""
-    return [(f"best[height<={int(height)}]/worst", None)]
+    best combined H.264 rendition up to `height` (MPEG-TS and browsers need H.264, and Twitch may
+    also list HEVC or AV1), else any up to `height`, else the smallest."""
+    return [(f"best[height<={int(height)}][vcodec^=avc1]/best[height<={int(height)}]/worst", None)]
 
 
 def is_muxed_site(url: str) -> bool:
@@ -183,7 +184,7 @@ def served_file(out_dir: str, name: str):
     return path
 
 
-UNAVAILABLE_NOTE = "Delayed player unavailable: no separate video stream could be recorded."
+UNAVAILABLE_NOTE = "Delayed player unavailable: the stream could not be recorded."
 STOPPED_NOTE = "The delayed player stopped; captions continue."
 RESTARTED_NOTE = "The delayed player started again after the reconnect."
 

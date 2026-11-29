@@ -70,6 +70,7 @@ def test_refuses_a_missing_file_and_a_symlink_out_of_the_folder(folder, tmp_path
 
 
 def test_ready_needs_both_playlists_to_list_a_segment(folder):
+    _write(folder, "master.m3u8", live_player._MASTER_TEXT)
     assert not live_player.ready(str(folder)) and not live_player.ready(None)
     _write(folder, "video.m3u8", "#EXTM3U\n#EXTINF:4.0,\nv_000000.ts\n")
     assert not live_player.ready(str(folder))
@@ -282,3 +283,14 @@ def test_twitch_resolves_a_combined_rendition_and_starts_the_muxed_recorder(tmp_
                                         lambda *a: None, lambda: False)
     assert got == "player" and seen["muxed"] == "https://cdn.test/v"
     assert seen["ladder"] == live_player.muxed_ladder(480)
+
+
+def test_youtube_keeps_the_two_track_recorder(tmp_path, monkeypatch):
+    from live import live_translate
+    seen = {}
+    monkeypatch.setattr(live_translate, "resolve_stream_url", lambda url, **k: seen.update(ladder=k["ladder"]) or "https://cdn.test/v")
+    monkeypatch.setattr(live_player, "start_player", lambda v, a, out, proxy=None: seen.update(two=(v, a)) or "player")
+    got = live_player.start_if_possible(480, "https://www.youtube.com/watch?v=abc", "aud", str(tmp_path),
+                                        lambda *a: None, lambda: False)
+    assert got == "player" and seen["two"] == ("https://cdn.test/v", "aud")
+    assert seen["ladder"] == live_player.video_ladder(480)
