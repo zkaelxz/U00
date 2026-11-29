@@ -120,6 +120,7 @@ def test_ollama_keep_alive_deadline_becomes_seconds(monkeypatch):
     soon = (datetime.now(timezone.utc) + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S.123456789Z")
     assert 290 <= svc._seconds_until(soon) <= 300
     assert svc._seconds_until("0001-01-01T00:00:00Z") is None
+    assert svc._seconds_until("2318-01-01T00:00:00.000000000Z") is None
     assert svc._seconds_until(None) is None and svc._seconds_until("soon") is None
 
 

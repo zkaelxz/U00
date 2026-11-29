@@ -82,6 +82,9 @@ def _ollama_rows() -> dict:
     return {"state": "running", "models": models}
 
 
+_KEEP_ALIVE_CAP_SECONDS = 30 * 24 * 3600
+
+
 def _seconds_until(stamp) -> int | None:
     """Seconds until an Ollama keep-alive deadline; None when absent, unreadable or "never" (year 1)."""
     try:
@@ -96,7 +99,9 @@ def _seconds_until(stamp) -> int | None:
             return None
         if when.tzinfo is None:
             when = when.replace(tzinfo=timezone.utc)
-        return max(0, int((when - datetime.now(timezone.utc)).total_seconds()))
+        left = int((when - datetime.now(timezone.utc)).total_seconds())
+        # keep_alive -1 is reported as a deadline centuries away: that is "stays loaded".
+        return None if left > _KEEP_ALIVE_CAP_SECONDS else max(0, left)
     except Exception:
         return None
 
