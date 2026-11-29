@@ -957,12 +957,24 @@ class _LiveRun(ChunkCaptioner):
         return True
 
     def _note_gpu_fallback(self):
-        """The load degrades to the CPU when CUDA can't be used, which the requested-device label
-        would not show; say so and name the real device from here on."""
-        if not self.use_gpu:
-            return
+        """Says which device Whisper really runs on and why when it is the CPU: the load degrades to
+        the CPU when CUDA can't be used, which the requested-device label would not show, and a
+        session asked for on the CPU on a PC with a GPU is usually a setting nobody meant."""
+        import diagnostics_torch
         import whisper_models
+        if not self.use_gpu:
+            try:
+                has_gpu = diagnostics_torch.nvidia_driver_info() is not None
+            except Exception:
+                has_gpu = False
+            live_whisper._log("info", f"Live: Whisper on the CPU as asked (GPU present: {has_gpu})")
+            if has_gpu:
+                self.note("Whisper runs on the CPU as asked, although this PC has a GPU. The CPU can't keep up "
+                          "with a stream: Stop and tick Use GPU.")
+            return
         info = whisper_models.get_whisper_device_info(self.whisper_size, True)
+        live_whisper._log("info", f"Live: Whisper asked for the GPU, loaded on {info.get('device', 'unknown')}"
+                                  f"{' (' + info['gpu_error'] + ')' if info.get('gpu_error') else ''}")
         if info and info.get("device") != "cuda":
             self.device = "CPU"
             reason = f" ({info['gpu_error']})" if info.get("gpu_error") else ""

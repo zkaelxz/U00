@@ -1087,8 +1087,16 @@ class TestGpuFallbackNote:
     def test_a_working_card_or_a_cpu_request_says_nothing(self, monkeypatch):
         fake, notes = self._run(monkeypatch, {"device": "cuda"})
         assert fake.device == "GPU" and notes == []
+        import diagnostics_torch
+        monkeypatch.setattr(diagnostics_torch, "nvidia_driver_info", lambda: None)
         fake, notes = self._run(monkeypatch, {"device": "cpu"}, use_gpu=False)
         assert fake.device == "GPU" and notes == []
+
+    def test_a_cpu_request_on_a_pc_with_a_gpu_says_so(self, monkeypatch):
+        import diagnostics_torch
+        monkeypatch.setattr(diagnostics_torch, "nvidia_driver_info", lambda: {"name": "card"})
+        _, notes = self._run(monkeypatch, {}, use_gpu=False)
+        assert "tick Use GPU" in notes[0]
 
 
 class TestHeldLinesMidSession:

@@ -357,7 +357,7 @@ def test_auto_start_refused_for_a_member_follow(env, starts):
 
 
 @pytest.mark.parametrize("gate, note", [
-    ("gpu", "not started: no GPU room right now"),
+    ("gpu", "waiting for the GPU: no room right now, it starts when there is"),
     ("cap", "not started: this month's spending cap is used up"),
     ("engine", "not started: a saved Live option is no longer valid"),
     ("default_engine", "not started: that engine is not available"),
