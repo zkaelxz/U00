@@ -158,7 +158,7 @@ def check_pyannote_gated_access(hf_token: str | None = None, api=None) -> list:
     made), terms_needed, token_rejected or error. This DOES reach the network
     (a headers-only request per model) -- unlike everything else in this
     module, so call it only from an explicit button, never on every
-    Diagnostics page load. [] if huggingface_hub isn't installed.
+    Diagnostics page load. With a token, [] if huggingface_hub isn't installed.
     api: injected HfApi-shaped object for tests; a real HfApi() otherwise."""
     import applog
     if not hf_token:
