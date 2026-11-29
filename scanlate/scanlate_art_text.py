@@ -15,11 +15,14 @@ from scanlate.scanlate_watermark import looks_like_site_mark
 
 # Paddle's detector runs out of memory on a full-height webtoon page, so the page is read in
 # tiles whose scaled longest side is this (its own detection cap), each shrunk by a scale set by
-# the page's width alone. A taller strip of the same art was shrunk further, and its big display
+# the page's width alone (a page up to _TILE_SLACK taller than one tile is read whole and shrunk
+# a little more by the reader). A taller strip of the same art was shrunk further, and its big display
 # lettering was read, or missed, differently.
 _DETECT_LIMIT_SIDE = 1280
-# A caption cut by a tile edge is read whole in the next tile, which starts this share of a tile back.
+# A caption cut by a tile edge is read whole in the next tile, which starts this far back: a share
+# of the tile, never under the height of the tallest display line.
 _TILE_OVERLAP_SHARE = 0.15
+_TILE_OVERLAP_MIN_PX = 400
 # A page this little taller than a tile is read as one tile rather than twice for a few rows.
 _TILE_SLACK = 1.1
 
@@ -169,8 +172,11 @@ def _line_tiles(h: int, w: int) -> list:
     tile = max(w, _DETECT_LIMIT_SIDE)
     if h <= tile * _TILE_SLACK:
         return [(0, h)]
-    step = max(1, int(tile * (1 - _TILE_OVERLAP_SHARE)))
-    tops = list(range(0, h - tile, step)) + [h - tile]
+    overlap = max(int(tile * _TILE_OVERLAP_SHARE), _TILE_OVERLAP_MIN_PX)
+    step = max(1, tile - overlap)
+    count = -(-(h - tile) // step) + 1
+    # Evenly spaced, so the last tile does not mostly repeat the one before it.
+    tops = [round(i * (h - tile) / count) for i in range(count + 1)]
     return [(top, top + tile) for top in tops]
 
 
@@ -188,11 +194,13 @@ def _lines_of_page(read_lines, page, lang: str, backend: str | None, find_stamps
     scale = min(1.0, _DETECT_LIMIT_SIDE / float(w))
     kept = []
     for top, bottom in _line_tiles(h, w):
+        earlier = len(kept)
         for text, conf, (x, y, bw, bh) in _lines_with_stamps(read_lines, page[top:bottom], lang, scale,
                                                              backend, find_stamps):
             line = (text, conf, (x, y + top, bw, bh))
             box = {"x": x, "y": y + top, "w": bw, "h": bh}
-            twin = next((i for i, k in enumerate(kept) if _same_line(box, k[2])), None)
+            # Only a line an earlier tile read can be the same one; two lines of one tile are two.
+            twin = next((i for i, k in enumerate(kept[:earlier]) if _same_line(box, k[2])), None)
             if twin is None:
                 kept.append(line)
             elif bw * bh > kept[twin][2][2] * kept[twin][2][3]:
@@ -283,7 +291,7 @@ def caption_mask(page, box: dict, for_erase: bool = False):
         ink = _with_connected_contrast(page[y0:y1, x0:x1], ink, min(box["w"], box["h"]))
     inside = _inside(gray.shape, box, x0, y0)
     mask = np.zeros((ph, pw), np.uint8)
-    # The erase never covers less than the plain mask: its full grow takes the glow round the
+    # The erase covers at least the plain mask, except under a dense coloured body: its full grow takes the glow round the
     # letters. Where the contrast pass added most of the ink (a coloured body inside its rim)
     # the full grow would fill the whole box and smear the repaint, so only a thin margin goes on.
     added_pixels = ink & ~brightness_ink

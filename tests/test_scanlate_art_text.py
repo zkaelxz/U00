@@ -133,7 +133,7 @@ class TestFindArtCaptions:
         assert scales and set(scales) == {1.0}
 
     def test_a_tall_strip_is_read_in_tiles_and_a_line_cut_by_a_tile_edge_is_kept_once_whole(self, monkeypatch):
-        tops = [0, 1088, 2176, 2720]            # a 4000 x 1280 strip: tiles 1280 rows tall, 15% overlap
+        tops = [art._line_tiles(4000, 1280)[i][0] for i in range(len(art._line_tiles(4000, 1280)))]
         calls = []
 
         def paddle_lines(tile, lang, scale):
@@ -143,8 +143,20 @@ class TestFindArtCaptions:
             return [("跨越的标题", 0.9, (10, y0 - top, 600, y1 - y0))] if y1 - y0 >= 28 else []
         monkeypatch.setattr(ocr, "paddle_lines", paddle_lines)
         found = art.find_art_captions("p.png", "zh", [], image=np.full((4000, 1280, 3), (200, 80, 40), np.uint8))
-        assert len(calls) == 4 and max(calls) <= 1280
+        assert len(calls) == len(tops) and max(calls) <= 1280
+        assert all(b - a >= 400 for a, b in zip([t for t in tops][1:], [t + 1280 for t in tops][:-1]))
         assert [(c["y"], c["h"]) for c in found] == [(2300, 80)]
+
+    def test_two_lines_of_one_tile_stay_two_even_when_one_lies_inside_the_other(self):
+        lines = [("大标题文字", 0.9, (100, 100, 800, 200)), ("小字说明", 0.9, (150, 150, 200, 40))]
+        kept = art._lines_of_page(lambda tile, lang, scale: lines, np.zeros((1000, 1280, 3), np.uint8),
+                                  "zh", "rapidocr", False)
+        assert [k[0] for k in kept] == ["大标题文字", "小字说明"]
+
+    def test_tiles_are_spread_evenly_with_room_for_a_tall_display_line(self):
+        tiles = art._line_tiles(6000, 1280)
+        assert tiles[0][0] == 0 and tiles[-1][1] == 6000
+        assert all(b[0] - a[0] > 0 and a[1] - b[0] >= 400 for a, b in zip(tiles, tiles[1:]))
 
     def test_a_page_a_few_rows_over_one_tile_is_read_once(self, monkeypatch):
         calls = []
