@@ -96,6 +96,8 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
   if (steadyValue !== autoValue) setAutoValue(steadyValue)
   // What the player reports it really runs behind live; the chat panel waits that long.
   const [pictureDelay, setPictureDelay] = useState(0)
+  // The embedded player said the stream has no rewind buffer, so a delay setting would do nothing.
+  const [cannotDelay, setCannotDelay] = useState(false)
   const delay = delayAuto ? (autoValue ?? estimate) : videoDelay
   const lang = session.status?.source_language ?? language
   const hasChat = session.status?.chat === true
@@ -120,7 +122,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
       captionsOn={captionsOn} onCaptions={setCaptionsOn} showVideo={showVideo} onShowVideo={(v) => (v && held ? setForced(true) : setShowVideo(v))} dataSaver={dataSaver} onDataSaver={setDataSaver} hasPicture={videoLive} onTv={tv.enter}
       onFloat={pictureShown && canPopOut() ? popOut : null}
       delay={delayable ? {
-        seconds: delay, auto: delayAuto, manual: videoDelay,
+        blocked: cannotDelay && !ownPlayer, seconds: delay, auto: delayAuto, manual: videoDelay,
         onSlide: (v) => { setDelayAuto(false); setVideoDelay(v) }, onAuto: setDelayAuto,
       } : null} />
   )
@@ -175,7 +177,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
           {(streamRef || ownPlayer) && showVideo && (
             ownPlayer
               ? <DelayedPlayer sessionId={session.id} ready={session.status?.player_ready === true} delay={delay} onPictureDelay={setPictureDelay} captions={captions} />
-              : streamRef && <StreamEmbed stream={streamRef} delay={delay} onPictureDelay={setPictureDelay} captions={captions} />
+              : streamRef && <StreamEmbed stream={streamRef} delay={delay} onPictureDelay={setPictureDelay} onCannotDelay={setCannotDelay} captions={captions} />
           )}
           {stopBar}
           {!tv.on && !focused && options}
