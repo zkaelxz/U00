@@ -13,6 +13,8 @@ import type { LiveCue } from '../../types/live'
 export const HOLD_MIN_S = 3
 /** ...and is cleared after this long even when the speaker went on. */
 export const HOLD_MAX_S = 8
+/** A line stays up to this long when the next one is not due yet, so a long line is not cut mid-sentence. */
+export const HOLD_UNTIL_NEXT_MAX_S = 15
 
 export interface Caption {
   id: number
@@ -98,9 +100,15 @@ export function captionAt(
     const c = cues[i]
     const at = arrivedAt.get(c.id)
     if (at === undefined) continue
-    const [from, until] = captionWindow(c, origin, Math.max(0, delayS), at, paced.get(c.id))
+    const [from, ownUntil] = captionWindow(c, origin, Math.max(0, delayS), at, paced.get(c.id))
     // A newer cue that is due replaces this one, so only the newest due is tried.
     if (now < from) continue
+    // With a next line coming, this one stays until it is due (up to a cap) rather than leaving a gap.
+    const next = cues[i + 1]
+    const nextAt = next && arrivedAt.get(next.id)
+    const nextFrom = next && nextAt !== undefined
+      ? captionWindow(next, origin, Math.max(0, delayS), nextAt, paced.get(next.id))[0] : null
+    const until = nextFrom === null ? ownUntil : Math.max(ownUntil, Math.min(nextFrom, from + HOLD_UNTIL_NEXT_MAX_S * 1000))
     if (now >= until) return null
     const translated = c.translation === 'done' && c.translated.trim() !== ''
     return { id: c.id, text: translated ? c.translated : c.text, pending: c.translation === 'pending' }

@@ -65,7 +65,7 @@ def fakes(isolated_db, monkeypatch):
     monkeypatch.setattr(diagnostics, "check_browser",
                         lambda: {"found": True, "name": "Chrome", "path": ABS_PATH})
     monkeypatch.setattr(diagnostics_torch, "check_cuda_isolated",
-                        lambda: {"torch_installed": False, "cuda_available": None})
+                        lambda wait=True: {"torch_installed": False, "cuda_available": None})
     monkeypatch.setattr(diagnostics, "scan_hf_cache", lambda *a, **k: [
         {"repo_id": "org/model", "repo_type": "model", "revision": "abc123",
          "size_bytes": 10, "path": ABS_PATH}])
@@ -78,7 +78,7 @@ def fakes(isolated_db, monkeypatch):
         "endpoints": {"ollama_url": "http://192.0.2.5:11434"}, "preferences": {"folder": ABS_PATH},
         "choices": {}})
     monkeypatch.setattr(diagnostics_report, "check_pyannote_gated_access", lambda token, api=None: [
-        {"model": "pyannote/speaker-diarization-3.1", "accessible": True, "error": DIRTY}])
+        {"model": "pyannote/speaker-diarization-3.1", "accessible": True, "status": "ok", "error": DIRTY}])
     monkeypatch.setattr(svc, "_hf_hub_importable", lambda: True)  # the check runs even without the hub installed
     monkeypatch.setattr(background_jobs, "list_all_jobs", lambda: {
         "emotion_999999": {"status": "error", "message": DIRTY, "error": DIRTY,
@@ -151,7 +151,7 @@ def test_reads(client):
     p = _clean(client.get("/api/diagnostics/pyannote"))
     assert p["hf_token_configured"] is True and p["models"] is None
     p = _clean(client.get("/api/diagnostics/pyannote?check_access=true"))
-    assert p["models"] == [{"model": "pyannote/speaker-diarization-3.1", "accessible": True}]
+    assert p["models"] == [{"model": "pyannote/speaker-diarization-3.1", "accessible": True, "status": "ok"}]
     assert p["ready"] is True
     assert client.get("/api/diagnostics/job-history").status_code == 404
     lg = _clean(client.get("/api/diagnostics/log?n=5&keyword=ERROR"))

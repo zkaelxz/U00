@@ -104,6 +104,7 @@ def server_env(base=None) -> dict:
     env.setdefault("BAIHE_API_PORT", str(DEFAULT_PORT))
     env["PYTHONNOUSERSITE"] = "1"
     env[process_guard.GROUP_NAME_ENV] = group_name()
+    process_guard.disable_fortran_ctrl_handler(env)
     for name in _PIP_ENV_TO_DROP:
         env.pop(name, None)
     return env

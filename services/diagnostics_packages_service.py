@@ -437,7 +437,8 @@ def _package_info(name: str, installed: bool, offered: set, mins: dict | None = 
     min_version = (mins or {}).get(diagnostics.canonical_dist(dist))
     # The GPU build fills the same folder and is pinned to what a V100 can run, so the CPU build's
     # minimum doesn't apply to it and its missing "onnxruntime" record is not damage.
-    gpu_ort = name == "onnxruntime" and diagnostics.get_installed_version("onnxruntime-gpu") is not None
+    gpu_ort = (name == "onnxruntime" and diagnostics.get_installed_version("onnxruntime-gpu") is not None
+               and diagnostics.get_installed_version("onnxruntime") is None)
     if gpu_ort:
         min_version = None
     dep = diagnostics.OPTIONAL_DEPENDENCIES.get(name)

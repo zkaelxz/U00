@@ -700,33 +700,34 @@ html[data-style='soft'] .header-end.has-room details.you-menu > summary { border
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .list-head p { margin: 0; }
-th.check-col, td.check-col { width: 2.5rem; padding: 0; cursor: default; }
 .check-hit { display: flex; justify-content: center; align-items: flex-start; padding: 10px 10px 8px; cursor: pointer; }
 .preset-row { max-width: 28rem; }
 input[type='file']::file-selector-button { font: inherit; padding: 6px 14px; margin-right: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; transition: border-color var(--dur-2) var(--ease); }
 input[type='file']::file-selector-button:hover { border-color: var(--accent); }
 input[type='file'] { color: var(--muted); max-width: 100%; }
-.check-col input { width: 1.1rem; height: 1.1rem; margin: 0; }
 .selection-bar { position: sticky; z-index: 4; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-2); min-width: 0; }
 /* Fixed to the bottom, not in the flow: opening select mode, or the hint line changing height, must not push the list around, and a top bar would cover the page header. The page keeps room below its last row (scroll-padding and content padding) so no row is stuck under the bar. */
 .selection-bar.wide { position: fixed; bottom: calc(var(--page-inset-bottom, 0px) + var(--space-3)); left: var(--page-inset-left, var(--space-4)); right: var(--page-inset-right, var(--space-4)); max-width: 80rem; margin-inline: auto; box-shadow: var(--shadow-pop); }
-/* Compact controls keep the bar short, so it covers as little of the list as possible. */
-.selection-bar.wide { padding: var(--space-1) var(--space-3); gap: var(--space-1); }
-.selection-bar.wide .bar-row, .selection-bar.wide .bar-actions { gap: var(--space-1) var(--space-2); }
-.selection-bar.wide button, .selection-bar.wide select { min-height: 32px; padding-block: 2px; }
-/* The global select's percentage min/max width made each group measure narrower than its contents, so a button dropped under its own select and the next group sat stranded mid-bar. A fixed select width lets a group wrap as a whole. */
-.selection-bar.wide .bar-group { flex-wrap: nowrap; }
-.selection-bar.wide .bar-group select { width: 8rem; min-width: 0; max-width: none; padding-inline: 0.4rem 1.2rem; }
-/* Why a button is off sits in the same row as the buttons, cut short with an ellipsis (the full text is the tooltip), so the bar stays one row tall. On a narrow desktop window the row wraps instead, since the buttons alone are wider than the bar and Clear and Delete ran out of its edge. */
-.selection-bar.wide .bar-row, .selection-bar.wide .bar-actions { flex-wrap: wrap; }
-.selection-bar.wide .bar-actions { flex: 0 1 auto; min-width: 0; }
-.selection-bar.wide .bar-group { flex-shrink: 0; }
-.selection-bar.wide button { padding-inline: 0.55rem; white-space: nowrap; }
-.selection-bar.wide .bar-hints { display: flex; flex: 1 1 12rem; min-width: 0; gap: var(--space-2); font-size: var(--text-sm, 0.85em); }
-.selection-bar.wide .bar-hints p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Related controls sit in clusters (edit, run, danger) with room between them; Delete stays at the far end, away from the safe actions. The bar wraps by cluster, so a narrow window never strands one button. */
+.selection-bar.wide { padding: var(--space-3) var(--space-4); gap: var(--space-2); }
+.selection-bar.wide .bar-row { align-items: flex-start; gap: var(--space-3) var(--space-5, var(--space-4)); }
+.selection-bar.wide .bar-actions { flex: 1 1 0; min-width: 0; align-items: flex-start; gap: var(--space-3) var(--space-5, var(--space-4)); }
+.selection-bar.wide .bar-count { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; white-space: nowrap; }
+.bar-cluster { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.selection-bar.wide .bar-danger { margin-left: auto; }
+.selection-bar.wide button, .selection-bar.wide select { min-height: 36px; }
+.selection-bar.wide .bar-group select { width: 9rem; min-width: 0; max-width: none; }
+.selection-bar.wide button { padding-inline: 0.75rem; white-space: nowrap; }
+.selection-bar.wide .bar-group { gap: var(--space-2); }
 .selection-bar.wide .bar-group label { white-space: nowrap; }
-html:has(.selection-bar.wide) { scroll-padding-bottom: 6rem; }
-.app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 6rem; }
+.selection-bar.wide .bar-hints { display: grid; gap: var(--space-1); font-size: var(--text-sm, 0.85em); }
+html:has(.selection-bar.wide) { scroll-padding-bottom: 9rem; }
+.app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 9rem; }
+/* The clusters wrap into more rows on a narrow window, so the bar is taller. */
+@media (max-width: 1100px) {
+  html:has(.selection-bar.wide) { scroll-padding-bottom: 18rem; }
+  .app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 18rem; }
+}
 .selection-bar p { margin: 0; }
 .bar-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .bar-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; flex: 1 1 auto; }
@@ -740,7 +741,8 @@ html:has(.selection-bar.wide) { scroll-padding-bottom: 6rem; }
 .bar-menu > summary::-webkit-details-marker { display: none; }
 .bar-menu > summary::after { content: ' \25B4'; }
 .bar-menu-body { position: absolute; bottom: calc(100% + var(--space-2)); left: 0; right: 0; width: auto; transform: none; max-height: 70vh; overflow-y: auto; padding: var(--space-3); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 -2px 12px color-mix(in srgb, var(--text) 18%, transparent); }
-.bar-menu-body .bar-actions, .bar-menu-body .bar-group { flex-direction: column; align-items: stretch; }
+.bar-menu-body .bar-actions, .bar-menu-body .bar-group, .bar-menu-body .bar-cluster { flex-direction: column; align-items: stretch; }
+.bar-menu-body .bar-cluster + .bar-cluster { padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .bar-menu-body .bar-group select { width: 100%; }
 .bar-menu-body button:not(.link), .bar-menu-body select { min-height: 48px; }
 /* `!important` on the list padding reset: `.panel ul` (index.css) out-ranks a single class, and removing it brings the indent back. */
@@ -1085,10 +1087,7 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 .library-toolbar[hidden] { display: none; }
 .library-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .toolbar-search { display: flex; gap: var(--space-2); flex: 1 1 18rem; min-width: 0; }
-/* No shrink: shrinking let the selects (12rem global minimum) spill over the "More filters" summary beside them; the toolbar wraps instead. */
 /* Three selects are wider than a narrow window beside the docked menu, so they wrap rather than push the page sideways. */
-.toolbar-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: 0 1 auto; min-width: 0; }
-.toolbar-filters select { width: 11rem; min-width: 0; }
 .toolbar-row { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
 .toolbar-row > .toolbar-search { flex: 1 1 16rem; max-width: 28rem; }
 .filters-menu { position: relative; }
@@ -1099,7 +1098,7 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 /* Closed, the panel still has a box in Chrome's details layout and would widen the page. */
 .filters-menu:not([open]) .filters-menu-panel { display: none; }
 .filters-menu.align-end .filters-menu-panel { left: auto; right: 0; }
-.filters-menu-panel .toolbar-filters select, .filters-menu-panel .filters select { width: 15rem; }
+.filters-menu-panel .filters select { width: 15rem; }
 .quick-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .quick-row > .library-series-links { margin: 0 0 0 auto; }
 /* Selects in a toolbar row keep a natural width: the global 100% would make each one a full-width row. */
@@ -1108,8 +1107,6 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 .toolbar-row .sort-icon select { min-width: 0; }
 .toolbar-end { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
 /* More filters: a closed summary sits in the row; open, it becomes its own full-width row below. */
-.library-toolbar .more-filters { margin-bottom: 0; }
-.library-toolbar .more-filters[open] { order: 1; flex-basis: 100%; }
 .list-count { margin: 0; }
 .empty-note { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .empty-note p { margin: 0; }
@@ -1150,9 +1147,10 @@ a.drama-card-title:focus-visible { outline: none; box-shadow: none; }
 .sharing-follows { font-size: var(--text-sm); }
 .sharing-error { flex-basis: 100%; font-size: var(--text-sm); }
 .drama-grid.selecting .drama-card { cursor: pointer; }
-.drama-grid .card-check { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--surface) 85%, transparent); cursor: pointer; }
-.drama-grid .card-check input { width: 22px; height: 22px; margin: 0; }
 .drama-grid.skeleton .drama-tile { background: var(--surface-2); }
+.drama-grid.selecting .drama-card.selected { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.drama-grid.selecting .drama-card:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drama-grid.selecting .drama-card.selected::after, .cover-grid.selecting .cover-cell.selected::after { content: "\2713"; position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--bg); font-weight: 700; pointer-events: none; }
 .skeleton-line { display: block; height: 12px; width: 80%; border-radius: var(--radius-sm); background: var(--surface-2); }
 .skeleton-line.short { width: 50%; }
 /* Placeholder with the final size of what is loading; fades, never shimmers (animation is off under reduced motion). */
@@ -1170,6 +1168,12 @@ a.drama-card-title:focus-visible { outline: none; box-shadow: none; }
 .drama-table th, .drama-table td { overflow-wrap: normal; white-space: nowrap; }
 .drama-table .title-col, .drama-table .tags-col { white-space: normal; overflow-wrap: break-word; }
 .drama-table .title-col { min-width: 12rem; }
+.drama-table tbody tr.pickable { cursor: pointer; }
+.drama-table tbody tr.picked { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.drama-table .title-col { position: relative; }
+.drama-table tbody tr.picked .title-col { box-shadow: inset 4px 0 0 var(--accent); }
+.drama-table tbody tr.picked .title-col::before { content: "\2713  "; color: var(--accent); font-weight: 700; }
+.drama-table tbody tr:has(.visually-hidden:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .drama-table .tags-col { min-width: 8rem; }
 .table-title { color: var(--text); font-family: var(--font-lang, var(--font-title)); font-weight: var(--weight-title); text-decoration: none; }
 .table-title:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -1228,8 +1232,6 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
 
 @media (max-width: 640px) {
   .toolbar-search { flex-basis: 100%; }
-  .toolbar-filters { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .toolbar-filters select { width: 100%; }
   .toolbar-row { flex-basis: 100%; }
   .drama-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .drama-card-main { padding: var(--space-3); }
@@ -1237,7 +1239,6 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
      second row rather than breaking its word. */
   .drama-card-foot { gap: var(--space-3); flex-wrap: wrap; }
   .drama-card-foot > .btn { flex-shrink: 0; }
-  .drama-grid .card-check { top: var(--space-3); left: var(--space-3); width: 56px; height: 56px; }
   .drama-detail-actions { position: sticky; bottom: calc(-1 * var(--space-4)); z-index: 1; margin-inline: calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4); background: var(--bg); border-top: 1px solid var(--border); }
   .drama-detail-actions > .btn { flex: 1 1 0; }
 }
@@ -1278,8 +1279,7 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
 
 /* Phone Library: the filters live in a Sheet, one control per row. */
 .filter-sheet { display: grid; gap: var(--space-3); }
-.filter-sheet .toolbar-filters { flex-direction: column; }
-.filter-sheet select, .filter-sheet .toolbar-filters select { width: 100%; }
+.filter-sheet .filters select { width: 100%; flex-basis: 100%; }
 @media (max-width: 640px) {
   /* The sheet scrolls, so Create and Cancel stay in reach however long the form is. */
   .create-form .sheet-actions { position: sticky; bottom: 0; z-index: 1; padding-block: var(--space-2); background: var(--bg); border-top: 1px solid var(--border); }

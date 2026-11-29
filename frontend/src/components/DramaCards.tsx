@@ -113,13 +113,11 @@ function SelectCards({ items, checked, onToggle }: {
       {items.map((d) => {
         const title = dramaName(d)
         const on = !!checked?.has(d.id)
-        // The card (li) toggles selection on click; without stopPropagation on the checkbox label a click on it would toggle twice.
+        // The card toggles on click; the checkbox is hidden but stays the keyboard and screen-reader control, so its own click must not reach the card or it would toggle twice.
         return (
           <li key={d.id} className={on ? 'drama-card selected' : 'drama-card'} onClick={() => onToggle(d.id)}>
             {showCovers && <DramaTile d={d} />}
-            <label className="card-check" onClick={(e) => e.stopPropagation()}>
-              <input type="checkbox" checked={on} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
-            </label>
+            <input type="checkbox" className="visually-hidden" checked={on} onClick={(e) => e.stopPropagation()} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
             <div className="drama-card-main">
               <span className="drama-card-title" lang={nameLang(title, d)}>{title}</span>
               <CardText d={d} />

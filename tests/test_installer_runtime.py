@@ -958,6 +958,10 @@ class TestServerStartToken:
         assert env[process_guard.GROUP_NAME_ENV] == launcher.group_name()
         assert env[process_guard.GROUP_NAME_ENV].startswith("Local\\BaiheStudio-")
 
+    def test_server_env_turns_off_the_fortran_console_handler_unless_set(self):
+        assert launcher.server_env({})["FOR_DISABLE_CONSOLE_CTRL_HANDLER"] == "1"
+        assert launcher.server_env({"FOR_DISABLE_CONSOLE_CTRL_HANDLER": "0"})["FOR_DISABLE_CONSOLE_CTRL_HANDLER"] == "0"
+
 
 class TestDataDirLockdown:
     class _Log:

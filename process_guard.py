@@ -208,6 +208,18 @@ def breakaway_allowed():
                 _set_own_job_limits(_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
 
 
+# Intel's Fortran runtime (shipped inside some numpy/torch/onnx builds) registers its own
+# console handler when it loads; on a window close it prints "forrtl: error
+# (200)" and aborts, before ours can run the clean stop. Read at DLL load, so
+# it has to be set before numpy/torch/onnxruntime are imported.
+FORTRAN_CTRL_HANDLER_ENV = "FOR_DISABLE_CONSOLE_CTRL_HANDLER"
+
+
+def disable_fortran_ctrl_handler(env=None) -> None:
+    """setdefault, so a value someone set on purpose stays."""
+    (os.environ if env is None else env).setdefault(FORTRAN_CTRL_HANDLER_ENV, "1")
+
+
 def handle_console_event(event, on_close) -> bool:
     """The console control handler's logic: for a closing window or a
     system shutdown, run `on_close` (the clean shutdown) and answer True

@@ -684,3 +684,11 @@ def test_the_check_line_lists_versions_and_is_cleared_by_dismiss(client, env, mo
                                                           {"name": "budoux", "version": None}]
     assert client.post(f"{BASE}/dismiss", json={}).status_code == 200
     assert client.get(BASE).json()["last_check"] is None
+
+
+def test_a_copy_started_by_hand_beside_a_service_install_is_told_to_use_the_service(client, env, monkeypatch):
+    monkeypatch.setattr(svc.source_update_service, "runs_as_service", lambda: False)
+    monkeypatch.setattr(svc.app_update_service, "updater_restarts_for_packages", lambda: True)
+    monkeypatch.setattr(svc.app_update_service, "updater_present", lambda: False)
+    r = queue(client, accept_risk=True)
+    assert r.status_code == 422 and "started by hand" in r.text

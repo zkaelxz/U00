@@ -11,6 +11,7 @@ import { RouteErrorBoundary } from './components/ErrorBoundary'
 import { usePersistedState } from './hooks/usePersistedState'
 import { VIEW_MODE_PREF, ViewModeContext, asViewMode } from './nav/viewMode'
 import { useDeveloperMode } from './pages/assistant/developerMode'
+import { AdminSpendBanner } from './components/AdminSpendBanner'
 import { BackupHealthBanner } from './components/BackupHealthBanner'
 import { PaidLimitBanner } from './components/PaidLimitBanner'
 import { RemoteHealthBanner } from './components/RemoteHealthBanner'
@@ -250,6 +251,7 @@ export default function App() {
     <>
       <RemoteHealthBanner />
       <BackupHealthBanner />
+      <AdminSpendBanner />
       <PaidLimitBanner />
       <RouteErrorBoundary>
         <Suspense fallback={null}>

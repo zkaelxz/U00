@@ -41,6 +41,7 @@ import tempfile
 from typing import NamedTuple, Optional
 
 import memory_headroom
+import model_activity
 import word_align
 from whisper_hallucination import (BLOCKED_PHRASES_DEFAULT, STOCK_PHRASE_ISOLATION_SEC, collapse_phrase_loop,
                                    parse_blocked_phrases)
@@ -239,6 +240,7 @@ def load_qwen3_asr(use_gpu: bool = False, model_size: str = "1.7B", on_device=No
     if cache_key in _asr_model_cache:
         if on_device:
             on_device("GPU" if use_gpu else "CPU")
+        model_activity.used(_asr_model_cache[cache_key])
         return _asr_model_cache[cache_key]
 
     qwen3_native.require_transformers("Qwen3-ASR")
@@ -273,6 +275,7 @@ def load_qwen3_asr(use_gpu: bool = False, model_size: str = "1.7B", on_device=No
             raise
 
     _asr_model_cache[cache_key] = model
+    model_activity.loaded(model)
     if on_device:
         on_device("GPU" if use_gpu else "CPU")
     return model

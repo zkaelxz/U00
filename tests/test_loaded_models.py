@@ -52,7 +52,8 @@ def test_ollama_models_listed(monkeypatch):
     monkeypatch.setattr(svc, "_loopback_get", get)
     out = svc._ollama_rows()
     assert out == {"state": "running",
-                   "models": [{"name": "gemma4:12b", "size_bytes": 100, "vram_bytes": 60}]}
+                   "models": [{"name": "gemma4:12b", "size_bytes": 100, "vram_bytes": 60,
+                              "unloads_in_seconds": None}]}
     assert seen == ["http://localhost:11434/api/ps"]
 
 
@@ -84,6 +85,56 @@ def test_app_models_from_caches_hide_local_paths(monkeypatch):
     assert {(m["name"], m["device"]) for m in out["models"]} == {
         ("large-v3-turbo", "GPU"), ("my-whisper", "CPU")}
     assert "/home" not in json.dumps(out)
+
+
+def test_app_models_carry_times_and_an_estimated_size(monkeypatch):
+    import model_activity
+    model = object()
+    monkeypatch.setattr(whisper_models, "_whisper_model_cache", {"ja-1.5b_gpu": model})
+    monkeypatch.setattr(whisper_models, "_whisper_device_info", {})
+    now = [1000.0]
+    monkeypatch.setattr(model_activity.time, "time", lambda: now[0])
+    model_activity.loaded(model)
+    now[0] += 600
+    model_activity.used(model)
+    now[0] += 180
+    row = svc._app_rows()["models"][0]
+    assert (row["loaded_seconds"], row["idle_seconds"]) == (780, 180)
+    assert row["size_bytes"] == 4200 * 1024 * 1024
+
+
+def test_a_model_never_noted_has_no_times_and_a_freed_one_is_forgotten(monkeypatch):
+    import model_activity
+    model = object()
+    monkeypatch.setattr(whisper_models, "_whisper_model_cache", {"large_cpu": model})
+    row = svc._app_rows()["models"][0]
+    assert row["loaded_seconds"] is None and row["idle_seconds"] is None
+    model_activity.loaded(model)
+    monkeypatch.setattr(whisper_models, "_whisper_model_cache", {})
+    svc._app_rows()
+    assert model_activity.seconds(model) is None
+
+
+def test_ollama_keep_alive_deadline_becomes_seconds(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    soon = (datetime.now(timezone.utc) + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S.123456789Z")
+    assert 290 <= svc._seconds_until(soon) <= 300
+    assert svc._seconds_until("0001-01-01T00:00:00Z") is None
+    assert svc._seconds_until("2318-01-01T00:00:00.000000000Z") is None
+    assert svc._seconds_until(None) is None and svc._seconds_until("soon") is None
+
+
+def test_gpu_job_seconds_is_the_longest_running_gpu_job(monkeypatch):
+    import time
+    now = time.time()
+    monkeypatch.setattr(background_jobs, "list_all_jobs", lambda: {
+        "a": {"gpu_touching": True, "status": "running", "started_at": now - 120},
+        "b": {"gpu_touching": True, "status": "running", "started_at": now - 30},
+        "c": {"gpu_touching": False, "status": "running", "started_at": now - 900},
+        "d": {"gpu_touching": True, "status": "done", "started_at": now - 900}})
+    assert 118 <= svc._gpu_job_seconds() <= 122
+    monkeypatch.setattr(background_jobs, "list_all_jobs", lambda: {})
+    assert svc._gpu_job_seconds() is None
 
 
 def test_app_models_reads_other_caches_only_when_loaded(monkeypatch):

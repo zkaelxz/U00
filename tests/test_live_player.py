@@ -70,6 +70,7 @@ def test_refuses_a_missing_file_and_a_symlink_out_of_the_folder(folder, tmp_path
 
 
 def test_ready_needs_both_playlists_to_list_a_segment(folder):
+    _write(folder, "master.m3u8", live_player._MASTER_TEXT)
     assert not live_player.ready(str(folder)) and not live_player.ready(None)
     _write(folder, "video.m3u8", "#EXTM3U\n#EXTINF:4.0,\nv_000000.ts\n")
     assert not live_player.ready(str(folder))
@@ -241,3 +242,55 @@ def test_the_session_status_says_when_its_player_stopped(monkeypatch):
     assert live_service.get_session(sid)["player_stopped"] is True
     live_service.set_player_running(sid, True)
     assert live_service.get_session(sid)["player_stopped"] is False
+
+
+def test_a_muxed_stream_is_recorded_by_one_recorder_with_one_playlist(tmp_path, monkeypatch):
+    cmd = live_player.ffmpeg_cmd("muxed", "/tmp/p", FFMPEG_FORMAT_WHITELIST)
+    assert "-an" not in cmd and "-vn" not in cmd and "copy" in cmd and "aac" in cmd
+    assert cmd[-1].endswith(live_player.VIDEO_PLAYLIST)
+    started = []
+
+    class Rec:
+        proc = None
+        pump = None
+    monkeypatch.setattr(live_player, "start_recorder", lambda kind, url, folder, proxy=None, align=None: started.append(kind) or Rec())
+    live_player.start_muxed_player("v", str(tmp_path))
+    assert started == ["muxed"]
+    text = (tmp_path / live_player.PLAYER_DIR / "master.m3u8").read_text()
+    assert "video.m3u8" in text and "audio.m3u8" not in text
+
+
+def test_a_muxed_player_is_ready_without_an_audio_playlist(folder):
+    _write(folder, "master.m3u8", live_player._MUXED_MASTER_TEXT)
+    assert not live_player.ready(str(folder))
+    _write(folder, "video.m3u8", "#EXTM3U\n#EXTINF:4.0,\nv_000000.ts\n")
+    assert live_player.ready(str(folder))
+
+
+@pytest.mark.parametrize("url,muxed", [
+    ("https://www.twitch.tv/some_streamer", True), ("https://twitch.tv/videos/1", True),
+    ("https://www.youtube.com/watch?v=abc", False), ("https://nottwitch.tv/x", False)])
+def test_only_twitch_is_recorded_muxed(url, muxed):
+    assert live_player.is_muxed_site(url) is muxed
+
+
+def test_twitch_resolves_a_combined_rendition_and_starts_the_muxed_recorder(tmp_path, monkeypatch):
+    from live import live_translate
+    seen = {}
+    monkeypatch.setattr(live_translate, "resolve_stream_url", lambda url, **k: seen.update(ladder=k["ladder"]) or "https://cdn.test/v")
+    monkeypatch.setattr(live_player, "start_muxed_player", lambda url, out, proxy=None: seen.update(muxed=url) or "player")
+    got = live_player.start_if_possible(480, "https://www.twitch.tv/some_streamer", "a", str(tmp_path),
+                                        lambda *a: None, lambda: False)
+    assert got == "player" and seen["muxed"] == "https://cdn.test/v"
+    assert seen["ladder"] == live_player.muxed_ladder(480)
+
+
+def test_youtube_keeps_the_two_track_recorder(tmp_path, monkeypatch):
+    from live import live_translate
+    seen = {}
+    monkeypatch.setattr(live_translate, "resolve_stream_url", lambda url, **k: seen.update(ladder=k["ladder"]) or "https://cdn.test/v")
+    monkeypatch.setattr(live_player, "start_player", lambda v, a, out, proxy=None: seen.update(two=(v, a)) or "player")
+    got = live_player.start_if_possible(480, "https://www.youtube.com/watch?v=abc", "aud", str(tmp_path),
+                                        lambda *a: None, lambda: False)
+    assert got == "player" and seen["two"] == ("https://cdn.test/v", "aud")
+    assert seen["ladder"] == live_player.video_ladder(480)

@@ -261,6 +261,19 @@ test('captions are not held back for a stream the player cannot delay', async ({
   await expect(live.getByTestId('live-caption')).toContainText('Line 2:', { timeout: 10_000 })
 })
 
+test('when the picture cannot be delayed, Hold captions makes the captions wait', async ({ page }) => {
+  test.setTimeout(60_000)
+  const { m, live } = await startRunning(page, YT, ytHtml(300, 99, { elapsedS: 43_826 }))
+  await expect(live.getByTestId('live-video-note')).toContainText("can't be delayed", { timeout: 40_000 })
+  await live.getByLabel('Hold captions', { exact: true }).fill('6')
+  // Lines shown while the player was being probed clear first.
+  await expect(live.getByTestId('live-caption')).toHaveCount(0, { timeout: 20_000 })
+  m.state.cues = [...m.state.cues, cue(10)]
+  await page.waitForTimeout(2_500)
+  await expect(live.getByTestId('live-caption')).toHaveCount(0)
+  await expect(live.getByTestId('live-caption')).toContainText('Line 10:', { timeout: 15_000 })
+})
+
 test('captions wait only as long as the picture really is behind live when the window is shorter than the slider', async ({ page }) => {
   test.setTimeout(60_000)
   const { m, live } = await startRunning(page, YT, ytHtml(10))

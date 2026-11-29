@@ -452,7 +452,8 @@ def _require_writable_site_packages():
     # The boot service account gets read-only access to the install, so pip
     # would fail part-way after removing files.
     paths = sysconfig.get_paths()
-    if not all(_writable(d) for d in dict.fromkeys((paths["purelib"], paths["platlib"]))):
+    if pending_install.install_folder_locked() or not all(
+            _writable(d) for d in dict.fromkeys((paths["purelib"], paths["platlib"]))):
         raise admin_svc.AdminActionNotPossible(_READ_ONLY_HINT)
 
 

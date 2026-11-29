@@ -7,6 +7,7 @@ import sys
 from dataclasses import dataclass
 
 import cuda_runtime_path
+import model_activity
 import model_pins
 
 
@@ -781,6 +782,11 @@ def _load_text_only(model_size: str, use_gpu: bool, token):
     return text_only_whisper.load(folder, use_gpu, WHISPER_LANGUAGE_RULES[model_size].only_for[0])
 
 
+def _handed_out(model):
+    model_activity.used(model)
+    return model
+
+
 def load_whisper_model(model_size: str, use_gpu: bool = False, local_model_path: str | None = None,
                         hf_token: str | None = None):
     """Loads (and on first use, downloads) a Whisper model.
@@ -799,7 +805,7 @@ def load_whisper_model(model_size: str, use_gpu: bool = False, local_model_path:
     import memory_headroom as mh
     mh.before_load("whisper", target, use_gpu, cache_key in _whisper_model_cache)
     if cache_key in _whisper_model_cache:
-        return _whisper_model_cache[cache_key]
+        return _handed_out(_whisper_model_cache[cache_key])
 
     cuda_runtime_path.ensure_cuda_runtime_on_path()
     from lib import ort_telemetry
@@ -878,5 +884,6 @@ def load_whisper_model(model_size: str, use_gpu: bool = False, local_model_path:
         raise
 
     _whisper_model_cache[cache_key] = model
+    model_activity.loaded(model)
     _whisper_device_info[cache_key] = device_info
     return model

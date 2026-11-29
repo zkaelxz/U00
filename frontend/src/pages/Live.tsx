@@ -56,7 +56,6 @@ import { useLiveSession } from './live/useLiveSession'
 import { LiveWatch } from './live/LiveWatch'
 import { OllamaNote } from './live/OllamaNote'
 import { useOllamaCheck } from './live/useOllamaCheck'
-import { parseStreamUrl } from './live/embedLogic'
 import './live.css'
 import { AI_ENGINE_LABEL } from '../helpText'
 import { routeHref, useRoute } from '../router'
@@ -159,8 +158,6 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
 
   const status = session?.status?.status ?? (session ? 'queued' : null)
   const active = !!session && isActive(status)
-  // Twitch can't be held back, so its delayed-player option isn't offered.
-  const twitchLink = !!parseStreamUrl(url)?.kind.startsWith('twitch')
   const urlReason = checkLiveUrl(url, opts.max_url_len)
   // While the engine list loads there is no engine to send; never start then
   // (a missing engine would fall back to the server default, a paid one).
@@ -193,13 +190,13 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
 
   const delayedPlayerFields = (
     <>
-    {canOwnPlayer && !twitchLink && (
+    {canOwnPlayer && (
       <Field label="Delayed player"
         help="Records a delayed copy of the video on this PC and plays it instead of the stream's player, so the picture matches the lines even where the stream can't be rewound. Downloads video as well as audio, so it uses more data and puts more load on the PC (a phone then streams the copy from the PC). Takes effect on Start.">
         <Toggle checked={form.delayed_player} disabled={active || busy} onChange={(v) => setOpt('delayed_player', v)} />
       </Field>
     )}
-    {form.delayed_player && !twitchLink && (
+    {form.delayed_player && (
       <Field label="Delayed player quality" help="Tallest picture recorded for the delayed player. Taller is sharper but downloads and stores more (1080p is about 5 Mbit/s). A stream without it uses the nearest smaller size. Takes effect on Start.">
         <select value={form.player_height} disabled={active || busy} onChange={(e) => setOpt('player_height', Number(e.target.value))}>
           {opts.player_heights.map((h) => <option key={h} value={h}>{h}p</option>)}

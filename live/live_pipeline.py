@@ -575,7 +575,7 @@ class SessionLog:
         self._next_lag = now + LAG_LOG_SECONDS
         self._next_stats = now + STATS_LOG_SECONDS
         self._breaks = collections.deque()
-        self._stalling_noted = self._spend_noted = self._lagging = self._ad_noted = False
+        self._stalling_noted = self._spend_noted = self._lagging = self._ad_noted = self._ad_showing = False
         self._ads: dict = {}
         self._spent_at_last_log = 0.0
         self._last_chunk = now
@@ -616,12 +616,17 @@ class SessionLog:
 
     def ads(self, now: bool, seen: dict) -> None:
         """Twitch's stitched ads, reported and never skipped: one note when
-        the first shows, and their seconds in the stats line."""
+        the first shows, taken down when it ends, and their seconds in the stats line."""
         self._ads.update(seen)
         if now and not self._ad_noted:
             self._ad_noted = True
+            self._ad_showing = True
             self._log("Twitch ad break in the stream")
             self._note(AD_NOTE, "twitch-ad")
+        elif self._ad_showing and not now:
+            # The wording is about the join; left up it would stay for the whole run.
+            self._ad_showing = False
+            self._note(None, "twitch-ad")
 
     def session_stats(self, when: str) -> None:
         f = self._stats.log_figures()
