@@ -72,7 +72,7 @@ test.describe('selection bar (real API)', () => {
     await expect(lists).toHaveValue('')
 
     await expect(bar.getByRole('button', { name: 'Translate 0' })).toBeDisabled()
-    await expect(bar).toContainText("Still needed: a selected title with status 'aligned'.")
+    await expect(bar).toContainText("Translate is off. Still needed: a selected title with status 'aligned'.")
 
     await bar.getByRole('button', { name: 'Delete…' }).click()
     await expect(bar).toContainText('Delete 2 titles with lines and files. Can’t be undone.')
@@ -210,7 +210,7 @@ test.describe('Backup and Storage tabs (mocked)', () => {
     await expect(bar.getByRole('button', { name: /Export \.zip/ })).toHaveCount(0)
     // Members may bulk translate from their own device; Signal is not aligned yet.
     await expect(bar.getByRole('button', { name: 'Translate 0' })).toBeDisabled()
-    await expect(bar).toContainText("Still needed: a selected title with status 'aligned'.")
+    await expect(bar).toContainText("Translate is off. Still needed: a selected title with status 'aligned'.")
     await expect(bar).not.toContainText('PC only')
     await page.getByRole('button', { name: 'Done selecting' }).click()
     await expect(page.getByRole('region', { name: 'Selection' })).toHaveCount(0)

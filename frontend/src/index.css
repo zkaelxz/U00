@@ -708,23 +708,26 @@ input[type='file'] { color: var(--muted); max-width: 100%; }
 .selection-bar { position: sticky; z-index: 4; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-2); min-width: 0; }
 /* Fixed to the bottom, not in the flow: opening select mode, or the hint line changing height, must not push the list around, and a top bar would cover the page header. The page keeps room below its last row (scroll-padding and content padding) so no row is stuck under the bar. */
 .selection-bar.wide { position: fixed; bottom: calc(var(--page-inset-bottom, 0px) + var(--space-3)); left: var(--page-inset-left, var(--space-4)); right: var(--page-inset-right, var(--space-4)); max-width: 80rem; margin-inline: auto; box-shadow: var(--shadow-pop); }
-/* Compact controls keep the bar short, so it covers as little of the list as possible. */
-.selection-bar.wide { padding: var(--space-1) var(--space-3); gap: var(--space-1); }
-.selection-bar.wide .bar-row, .selection-bar.wide .bar-actions { gap: var(--space-1) var(--space-2); }
-.selection-bar.wide button, .selection-bar.wide select { min-height: 32px; padding-block: 2px; }
-/* The global select's percentage min/max width made each group measure narrower than its contents, so a button dropped under its own select and the next group sat stranded mid-bar. A fixed select width lets a group wrap as a whole. */
-.selection-bar.wide .bar-group { flex-wrap: nowrap; }
-.selection-bar.wide .bar-group select { width: 8rem; min-width: 0; max-width: none; padding-inline: 0.4rem 1.2rem; }
-/* Why a button is off sits in the same row as the buttons, cut short with an ellipsis (the full text is the tooltip), so the bar stays one row tall. On a narrow desktop window the row wraps instead, since the buttons alone are wider than the bar and Clear and Delete ran out of its edge. */
-.selection-bar.wide .bar-row, .selection-bar.wide .bar-actions { flex-wrap: wrap; }
-.selection-bar.wide .bar-actions { flex: 0 1 auto; min-width: 0; }
-.selection-bar.wide .bar-group { flex-shrink: 0; }
-.selection-bar.wide button { padding-inline: 0.55rem; white-space: nowrap; }
-.selection-bar.wide .bar-hints { display: flex; flex: 1 1 12rem; min-width: 0; gap: var(--space-2); font-size: var(--text-sm, 0.85em); }
-.selection-bar.wide .bar-hints p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Related controls sit in clusters (edit, run, danger) with room between them; Delete stays at the far end, away from the safe actions. The bar wraps by cluster, so a narrow window never strands one button. */
+.selection-bar.wide { padding: var(--space-3) var(--space-4); gap: var(--space-2); }
+.selection-bar.wide .bar-row { align-items: flex-start; gap: var(--space-3) var(--space-5, var(--space-4)); }
+.selection-bar.wide .bar-actions { flex: 1 1 0; min-width: 0; align-items: flex-start; gap: var(--space-3) var(--space-5, var(--space-4)); }
+.selection-bar.wide .bar-count { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; white-space: nowrap; }
+.bar-cluster { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.selection-bar.wide .bar-danger { margin-left: auto; }
+.selection-bar.wide button, .selection-bar.wide select { min-height: 36px; }
+.selection-bar.wide .bar-group select { width: 9rem; min-width: 0; max-width: none; }
+.selection-bar.wide button { padding-inline: 0.75rem; white-space: nowrap; }
+.selection-bar.wide .bar-group { gap: var(--space-2); }
 .selection-bar.wide .bar-group label { white-space: nowrap; }
-html:has(.selection-bar.wide) { scroll-padding-bottom: 6rem; }
-.app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 6rem; }
+.selection-bar.wide .bar-hints { display: grid; gap: var(--space-1); font-size: var(--text-sm, 0.85em); }
+html:has(.selection-bar.wide) { scroll-padding-bottom: 9rem; }
+.app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 9rem; }
+/* The clusters wrap into more rows on a narrow window, so the bar is taller. */
+@media (max-width: 1100px) {
+  html:has(.selection-bar.wide) { scroll-padding-bottom: 18rem; }
+  .app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 18rem; }
+}
 .selection-bar p { margin: 0; }
 .bar-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .bar-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; flex: 1 1 auto; }
@@ -738,7 +741,8 @@ html:has(.selection-bar.wide) { scroll-padding-bottom: 6rem; }
 .bar-menu > summary::-webkit-details-marker { display: none; }
 .bar-menu > summary::after { content: ' \25B4'; }
 .bar-menu-body { position: absolute; bottom: calc(100% + var(--space-2)); left: 0; right: 0; width: auto; transform: none; max-height: 70vh; overflow-y: auto; padding: var(--space-3); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 -2px 12px color-mix(in srgb, var(--text) 18%, transparent); }
-.bar-menu-body .bar-actions, .bar-menu-body .bar-group { flex-direction: column; align-items: stretch; }
+.bar-menu-body .bar-actions, .bar-menu-body .bar-group, .bar-menu-body .bar-cluster { flex-direction: column; align-items: stretch; }
+.bar-menu-body .bar-cluster + .bar-cluster { padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .bar-menu-body .bar-group select { width: 100%; }
 .bar-menu-body button:not(.link), .bar-menu-body select { min-height: 48px; }
 /* `!important` on the list padding reset: `.panel ul` (index.css) out-ranks a single class, and removing it brings the indent back. */
