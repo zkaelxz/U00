@@ -185,6 +185,22 @@ class TestCleanShutdown:
         assert order == ["scheduler", "poller", "browsers", ("cancel", "a"),
                          ("wait", ("a",), 2.5), "page_server"]
 
+    def test_a_clean_stop_releases_the_cached_models_after_the_job_rows_are_saved(self, monkeypatch):
+        import whisper_models
+        from jobs import job_store
+        order = self._record(monkeypatch)
+        monkeypatch.setattr(job_store, "flush_at_exit", lambda: order.append("flush"))
+        monkeypatch.setitem(whisper_models._whisper_model_cache, "tiny_gpu", object())
+        real_release = whisper_models.release_gpu_models
+
+        def release():
+            order.append("release")
+            real_release()
+        monkeypatch.setattr(whisper_models, "release_gpu_models", release)
+        shutdown_service.clean_shutdown()
+        assert not whisper_models._whisper_model_cache
+        assert order[-3:] == ["page_server", "flush", "release"]
+
     def test_only_the_first_stop_waits(self, monkeypatch):
         # After the route's stop, `python -m api`'s own call doesn't cancel
         # or wait again; it still makes sure the services are stopped.

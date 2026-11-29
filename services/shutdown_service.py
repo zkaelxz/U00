@@ -153,8 +153,13 @@ def stop_services() -> None:
     still write them (atexit is skipped when Windows ends the process)."""
     from services import page_server
     from jobs import job_store
+    import whisper_models
     _quietly(page_server.stop_server)
     _quietly(job_store.flush_at_exit)
+    # Last, so the job rows are already safe: a model still cached would
+    # otherwise be destroyed during interpreter teardown, after its CUDA
+    # libraries may have unloaded.
+    _quietly(whisper_models.release_gpu_models)
 
 
 def _begin():
