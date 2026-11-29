@@ -8,6 +8,7 @@
  * Layout (UI refresh §3.12): a Card with the on/off Toggle in its header;
  * the engine picker and token show only while the bridge is on.
  */
+import { routeHref } from '../../router'
 import { useEffect, useRef, useState } from 'react'
 
 import {
@@ -123,8 +124,8 @@ function ExtensionControls() {
           </span>
         </p>
         <p>
-          <a href="/api/extension/download" download="baihe-extension.zip">Download extension (.zip)</a>{' '}
-          <span className="muted">For another computer, which has to be updated by hand.</span>
+          <span className="muted">For another computer: </span>
+          <a href={routeHref({ name: 'settings', card: 'extension-devices' })}>add a device</a>
         </p>
         {!status
           ? !error && <p className="muted">Loading…</p>

@@ -14,7 +14,7 @@ import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 
-const TITLE = 'Past costs'
+const TITLE = 'Recalculate past costs'
 
 export function PastCostsCard() {
   return <Controls />

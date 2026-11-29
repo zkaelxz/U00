@@ -26,7 +26,7 @@ async function noSideways(page: Page) {
 async function openCard(page: Page) {
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Costs')
-  return page.getByRole('region', { name: 'Past costs' })
+  return page.getByRole('region', { name: 'Recalculate past costs' })
 }
 
 test('past costs: preview is required, then apply and undo, on a phone', async ({ page }) => {

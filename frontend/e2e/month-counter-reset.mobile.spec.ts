@@ -37,7 +37,7 @@ test('spending: reset with a confirm, then undo, on a phone', async ({ page }) =
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Costs')
   const box = page.getByTestId('month-counter')
-  await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50')
+  await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50 · cap $20.00')
   await noSideways(page)
 
   const reset = box.getByRole('button', { name: /Reset this month's counter/ })
@@ -55,7 +55,7 @@ test('spending: reset with a confirm, then undo, on a phone', async ({ page }) =
   expect(await hitHeight(undo)).toBeGreaterThanOrEqual(44)
   await noSideways(page)
   await undo.tap()
-  await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50')
+  await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50 · cap $20.00')
   await expect(page.getByTestId('month-reset-at')).toHaveCount(0)
   await noSideways(page)
 })
