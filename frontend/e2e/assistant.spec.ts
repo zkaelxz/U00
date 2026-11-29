@@ -60,6 +60,7 @@ test('a hung ask can be cancelled, and the chat is usable again', async ({ page 
   const s = await mockAssistant(page, { developerMode: true, askGate: new Promise<void>(() => {}) })
   await page.goto('/#/assistant')
   const chat = page.getByRole('region', { name: 'Ask the assistant' })
+  await expect(chat.getByRole('button', { name: 'New chat' })).toHaveCount(0)
   await chat.getByRole('textbox', { name: 'Question' }).fill('Why is this stuck?')
   await chat.getByRole('button', { name: 'Ask', exact: true }).click()
   await expect(chat.getByRole('button', { name: 'Asking…' })).toBeDisabled()
