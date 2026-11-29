@@ -711,6 +711,28 @@
     }
   }
   var retry = [];
+  var canvasCount = 0;
+  for (var c = 0; c < items.length; c++) if (items[c].kind === "canvas") canvasCount++;
+  var canvasSeen = 0;
+  // Some readers draw only the pages near their position and ignore a script scroll to the rest; the
+  // reader's own page slider moves them. A tap at the page's share of the slider's length is that jump.
+  async function jumpBySlider(slot) {
+    var bar = document.querySelector("div.page-slider .slider-component .slider-body");
+    if (!bar) return false;
+    var rect = bar.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    var share = Math.min(1, Math.max(0, slot / Math.max(1, canvasCount - 1)));
+    var across = rect.width >= rect.height;
+    var x = rect.left + (across ? rect.width * share : rect.width / 2);
+    var y = rect.top + (across ? rect.height / 2 : rect.height * share);
+    var kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+    for (var k = 0; k < kinds.length; k++) {
+      var Ctor = kinds[k].indexOf("pointer") === 0 && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+      bar.dispatchEvent(new Ctor(kinds[k], { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window }));
+    }
+    await new Promise(function (resolve) { setTimeout(resolve, 800); });
+    return true;
+  }
   var walkStartedAt = Date.now();
   // Time for the photographing pass grows with the page count but is bounded: a reader that keeps
   // moving would otherwise loop for minutes and produce nothing. Pages not reached are named as missing.
@@ -725,6 +747,7 @@
         continue;
       }
       if (item.kind === "canvas") {
+        var slot = canvasSeen++;
         var shot = item.el.toDataURL("image/png");
         if (typeof shot === "string" && shot.indexOf("data:image") === 0) {
           Baihe.image(nonce, "p" + i, "", "image/png", shot.split(",")[1] || "");
@@ -735,7 +758,7 @@
         if (Date.now() > photoUntil) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + i); continue; }
         if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) {
           // A photo that cannot hold the strip is a fixed geometry problem: a second look fails the same way.
-          if (dropFailed || why === "cut short") { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); } else retry.push({ i: i, el: item.el });
+          if (dropFailed || why === "cut short") { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); } else retry.push({ i: i, el: item.el, slot: slot });
         }
         continue;
       }
@@ -760,7 +783,12 @@
   for (var r = 0; r < retry.length; r++) {
     if (Date.now() > retryUntil) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + retry[r].i); continue; }
     try {
-      if (!(await screenshotOf(retry[r].el, scrollBox(), "p" + retry[r].i))) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + retry[r].i); }
+      var again = await screenshotOf(retry[r].el, scrollBox(), "p" + retry[r].i);
+      // A page the reader would not scroll to is tried once more after jumping there by its slider.
+      if (!again && /^off screen/.test(why) && Date.now() < retryUntil && await jumpBySlider(retry[r].slot)) {
+        again = await screenshotOf(retry[r].el, scrollBox(), "p" + retry[r].i);
+      }
+      if (!again) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + retry[r].i); }
     } catch (e) {
       Baihe.skipped(nonce, "p" + retry[r].i);
     }
