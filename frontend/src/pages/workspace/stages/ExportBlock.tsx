@@ -1,5 +1,6 @@
 import { useContext, type ReactNode } from 'react'
 
+import { useMediaQuery } from '../../../hooks/useMediaQuery'
 import { Section } from '../../../components/Section'
 import { readSectionOpen } from '../../../components/sectionStorage'
 import { browserStorage } from '../../../hooks/usePersistedState'
@@ -7,6 +8,8 @@ import { EXPORT_BLOCK_TITLES, exportBlockStorageKey, type ExportBlockId } from '
 import { useStage } from '../StageContext'
 import { titleKind } from '../titleKind'
 import { ExportChoices, ShownExportBlocks } from './ShownExportBlocks'
+
+const PHONE = '(max-width: 640px)'
 
 interface Props {
   id: ExportBlockId
@@ -30,7 +33,9 @@ export function ExportBlock({ id, opening, reason, hint, children, status }: Pro
   // A block the viewer left open wins; opening this one as well would leave two open in the accordion.
   const remembered = useContext(ShownExportBlocks).some((b) => readSectionOpen(browserStorage(), exportBlockStorageKey(kind, b), false))
   const choices = useContext(ExportChoices)
-  if (choices) {
+  // On a phone two full cards stack into a long page, so Guided keeps only its main choice open and folds the other under a row.
+  const phone = useMediaQuery(PHONE)
+  if (choices && !(phone && choices.main !== id)) {
     return (
       <div className={`export-block export-choice${choices.main === id ? ' export-choice-main' : ''}`} role="group" aria-label={title}>
         <div className="export-choice-head">

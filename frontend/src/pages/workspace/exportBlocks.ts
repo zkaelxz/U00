@@ -14,10 +14,9 @@ export const EXPORT_BLOCK_TITLES: Record<ExportBlockId, string> = {
   subtitles: 'Subtitle file',
 }
 
-const VIDEO_FIRST: ExportBlockId[] = ['softsub_video', 'burned_video', 'dubbed_video', 'audiobook']
-
 const ORDER: Record<TitleKind, ExportBlockId[]> = {
-  video: [...VIDEO_FIRST, 'subtitles', 'epub'],
+  // The subtitle file sits second, right under the subtitle-track video it is the alternative to.
+  video: ['softsub_video', 'subtitles', 'burned_video', 'dubbed_video', 'audiobook', 'epub'],
   audio: ['audiobook', 'dubbed_video', 'softsub_video', 'burned_video', 'subtitles', 'epub'],
   novel: ['epub', 'audiobook', 'subtitles', 'softsub_video', 'burned_video', 'dubbed_video'],
   comic: [],
