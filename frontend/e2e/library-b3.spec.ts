@@ -152,3 +152,13 @@ test('Create + fill with AI lands on the Source stage with Auto-fill open (P03)'
     await request.delete(`/api/dramas/${id}?confirm=true&confirm_text=DELETE`)
   }
 })
+
+test('Organize groups its sections under Comics and Maintenance headings', async ({ page }) => {
+  await page.goto('/#/library-tools?tab=organize')
+  const panel = page.locator('.tools-panel:not([hidden])')
+  await expect(panel.getByRole('heading', { name: 'Comics', level: 2 })).toBeVisible()
+  const maintenance = panel.getByRole('heading', { name: 'Maintenance', level: 2 })
+  await expect(maintenance).toBeVisible()
+  const order = await panel.locator('h2.tools-group-title, details.section > summary .section-title').allTextContents()
+  expect(order.indexOf('Maintenance')).toBeLessThan(order.findIndex((t) => /^Export/.test(t)))
+})
