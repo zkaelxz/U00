@@ -1452,6 +1452,26 @@ class TestDeadWorkerIsReconciled:
         assert bg.get_status("dw_a")["status"] == "error"
         bg.clear_job("dw_a")
 
+    def test_a_lost_worker_sends_one_failure_notice(self, monkeypatch):
+        sent = []
+        monkeypatch.setattr(job_runner, "_notify_job_finished",
+                            lambda description, status, **kw: sent.append((status, kw.get("job_id"), kw.get("reason"))))
+        release = threading.Event()
+        assert job_launch.start_job("dw_n", lambda: release.wait(5.0))
+        try:
+            dead = threading.Thread(target=lambda: None)
+            dead.start()
+            dead.join()
+            with job_table._lock:
+                job_table._workers["dw_n"] = (job_table._jobs["dw_n"], dead)
+            job_runner.reconcile_dead_workers()
+            job_runner.reconcile_dead_workers()
+            assert sent == [("error", "dw_n", job_runner.WORKER_LOST_MESSAGE)]
+        finally:
+            release.set()
+            assert job_runner.wait_for_job_threads(5.0)
+        bg.clear_job("dw_n")
+
     def test_a_live_worker_is_left_alone(self):
         release = threading.Event()
         assert job_launch.start_job("dw_b", lambda: release.wait(5.0))
