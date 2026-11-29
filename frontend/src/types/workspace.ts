@@ -36,7 +36,7 @@ export type TranscribeConfigUpdate = Partial<
     | 'use_gpu'
     | 'has_video_source'
     | 'effective_vad_threshold'
-  >
+  > & Pick<Schemas['TranscribeConfigUpdate'], 'separate_vocals_touched'>
 >
 
 export type TranscribeRunRequest = Schemas['TranscribeRunRequest']
@@ -58,6 +58,7 @@ export type RomanizeCreditsResult = Schemas['RomanizeCreditsResult']
 
 // POST /api/dramas/{id}/cover
 export type CoverArtResult = Schemas['CoverArtResult']
+export type SiteCoverResult = Schemas['SiteCoverResult']
 
 // GET /api/discover/platforms (known_sites.KNOWN_SITES)
 export interface KnownPlatform {

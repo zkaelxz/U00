@@ -10,7 +10,7 @@ from lib.errors import ConflictError, ForbiddenError, InvalidInputError
 from services import drama_service, profile_service, quick_video_service as qv, queue_service as q, url_media_service
 from tests.test_queue_service import jobs  # noqa: F401  (fixture)
 
-pytestmark = pytest.mark.usefixtures("local_ollama_default", "free_engine")
+pytestmark = pytest.mark.usefixtures("isolated_db", "free_engine")
 
 
 URL = "https://example.com/watch?v=abc"
@@ -54,6 +54,38 @@ def test_the_profile_chosen_in_settings_is_used_when_none_is_given(jobs, started
     qv.set_profile(pid)
     assert _start()["drama_id"]
     assert qv.get_settings()["profile_id"] == pid
+
+
+def test_the_add_boxs_language_and_type_replace_the_profiles_and_label_the_title(jobs, started_downloads):
+    pid = _profile()
+    drama = db.get_drama(qv.start(None, URL, pid, False, holds_paid=True, at_pc=True,
+                                  language="ko", kind="video")["drama_id"])
+    assert drama["source_language"] == "ko" and drama["media_type"] == "streamer_vod"
+    assert not drama.get("difficult_audio")
+    assert drama["translation_engine"] == "echo"
+
+
+def test_a_drama_is_the_default_type_and_a_profile_without_a_language_runs_when_one_is_chosen(jobs, started_downloads):
+    pid = db.save_preset("Bare", translation_engine="echo")
+    drama = db.get_drama(qv.start(None, URL, pid, False, holds_paid=True, at_pc=True, language="zh")["drama_id"])
+    assert drama["source_language"] == "zh" and drama["media_type"] == "video_drama"
+
+
+def test_quiet_audio_turns_difficult_audio_on_for_that_title_only(jobs, started_downloads):
+    pid = _profile()
+    quiet = db.get_drama(qv.start(None, URL, pid, False, holds_paid=True, at_pc=True,
+                                  language="ja", kind="quiet")["drama_id"])
+    plain = db.get_drama(qv.start(None, URL, pid, False, holds_paid=True, at_pc=True,
+                                  language="ja", kind="drama")["drama_id"])
+    assert quiet["media_type"] == "asmr" and quiet["difficult_audio"] == 1
+    assert not plain["difficult_audio"]
+
+
+@pytest.mark.parametrize("language,kind", [("en", None), ("zh", "film"), ("", None)])
+def test_an_unknown_language_or_type_creates_nothing(jobs, started_downloads, language, kind):
+    with pytest.raises(InvalidInputError):
+        qv.start(None, URL, _profile(), False, holds_paid=True, at_pc=True, language=language, kind=kind)
+    assert db.list_dramas() == [] and q.get_queue(None)["items"] == []
 
 
 @pytest.mark.parametrize("make", ["cleared", "no_language"])
@@ -294,3 +326,12 @@ def test_a_member_stops_at_the_title_limit_and_an_admin_does_not(jobs, started_d
         db.create_drama(title_en=f"A{n}", owner_user_id=admin["id"])
     assert qv.start({**member, "user_id": admin["id"], "is_admin": True}, URL, pid, False,
                     holds_paid=False, at_pc=False)["drama_id"]
+
+
+def test_the_pcs_own_extension_can_send_a_video(jobs, started_downloads, monkeypatch):
+    from services import model_readiness_service, page_server
+    monkeypatch.setattr(model_readiness_service, "require_ready", lambda *a, **k: None)
+    qv.set_profile(_profile())
+    out = page_server._start_from_link("/video", {"url": URL})
+    assert [i["step"] for i in q.get_queue(None)["items"]] == ["download", "transcribe", "translate", "export"]
+    assert db.get_drama(out["drama_id"]) is not None

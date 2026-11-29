@@ -91,11 +91,28 @@ public class QuickReadSessionTest {
     }
 
     @Test
-    public void aFinishedChapterIsDroppedWhenItsReaderCloses() {
+    public void aFinishedChapterKeepsItsPagesWhenItsReaderClosesUntilTheNextOneStarts() {
         open(3);
         assertFalse(QuickReadSession.detach());
+        assertTrue(QuickReadSession.keep());
+        assertTrue(QuickReadSession.hasPages());
+        assertEquals(3, QuickReadSession.snapshot().size());
+        QuickReadSession.begin();
+        assertFalse(QuickReadSession.hasPages());
+    }
+
+    @Test
+    public void aCancelledOrEmptyChapterIsNotKept() {
+        open(3);
+        QuickReadSession.cancel();
+        assertFalse(QuickReadSession.keep());
+        QuickReadSession.begin();
+        QuickReadSession.finish();
+        assertFalse(QuickReadSession.keep());
+        open(2);
         QuickReadSession.abandon();
-        assertEquals(0, QuickReadSession.snapshot().size());
+        assertFalse(QuickReadSession.keep());
+        assertFalse(QuickReadSession.hasPages());
     }
 
     @Test

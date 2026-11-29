@@ -58,6 +58,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/backups/import` | local_only() |
 | `POST /api/backups/import/list` | local_only() |
 | `POST /api/backups/now` | local_only() |
+| `POST /api/backups/same-drive-note/dismiss` | local_only() |
 | `GET /api/backups/settings` | local_only() |
 | `POST /api/backups/settings` | local_only() |
 | `GET /api/backups/snapshot` | local_only() |
@@ -180,12 +181,13 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/diagnostics/dependency-install` | admin.diagnostics |
 | `GET /api/diagnostics/ffmpeg` | admin.diagnostics |
 | `POST /api/diagnostics/ffmpeg/install` | local_only() |
-| `GET /api/diagnostics/gpu` | local_only() |
 | `GET /api/diagnostics/gpu-torch` | admin.diagnostics |
 | `POST /api/diagnostics/gpu-torch/check` | admin.diagnostics |
 | `POST /api/diagnostics/gpu-torch/setup` | local_only() |
 | `GET /api/diagnostics/install-presets` | admin.diagnostics |
 | `GET /api/diagnostics/log` | admin.diagnostics |
+| `GET /api/diagnostics/log-copy` | local_only() |
+| `PUT /api/diagnostics/log-copy` | local_only() |
 | `GET /api/diagnostics/model-cache` | admin.diagnostics |
 | `POST /api/diagnostics/model-cache/files/{kind}/{name}/delete` | local_only() |
 | `POST /api/diagnostics/model-cache/hf/{revision}/delete` | local_only() |
@@ -213,7 +215,9 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/diagnostics/remote-setup/sign-in` | local_only() |
 | `POST /api/diagnostics/reset-library` | local_only() |
 | `GET /api/diagnostics/resources` | admin.diagnostics.read |
+| `POST /api/diagnostics/self-restart` | local_only() |
 | `GET /api/diagnostics/setup-checks` | admin.diagnostics |
+| `GET /api/diagnostics/support-bundle` | admin.diagnostics |
 | `GET /api/diagnostics/support-report` | admin.diagnostics |
 | `GET /api/diagnostics/upgrade-check` | admin.diagnostics |
 | `GET /api/diagnostics/voice-engines` | admin.diagnostics |
@@ -241,12 +245,14 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/dramas` | library.create |
 | `POST /api/dramas/by-links` | library.read |
 | `POST /api/dramas/covers/backfill` | admin.library |
+| `POST /api/dramas/covers/from-site` | admin.library |
 | `GET /api/dramas/duplicates` | library.read |
 | `POST /api/dramas/duplicates/scan` | admin.library |
 | `POST /api/dramas/same` | library.create |
 | `DELETE /api/dramas/{drama_id}` | local_only() |
 | `GET /api/dramas/{drama_id}/cover` | library.read |
 | `POST /api/dramas/{drama_id}/cover` | media.upload |
+| `POST /api/dramas/{drama_id}/cover/from-site` | admin.library |
 | `POST /api/dramas/{drama_id}/cover/from-video` | admin.library |
 | `POST /api/dramas/{drama_id}/delete-mine` | lines.edit |
 | `POST /api/dramas/{drama_id}/duplicate` | library.create |
@@ -294,6 +300,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/ext-bridge/quick-reads/drop` | device_token (extension.send) |
 | `POST /api/ext-bridge/report` | device_token (extension.send) |
 | `GET /api/ext-bridge/sites` | device_token (extension.send) |
+| `POST /api/ext-bridge/subs` | device_token (extension.send) |
 | `POST /api/ext-bridge/text` | device_token (extension.send) |
 | `POST /api/ext-bridge/title` | device_token (extension.send) |
 | `POST /api/ext-bridge/title-progress` | device_token (extension.send) |
@@ -339,8 +346,6 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/glossary/dramas/{drama_id}/instructions/series` | lines.edit |
 | `GET /api/glossary/dramas/{drama_id}/name-clusters` | lines.read |
 | `GET /api/glossary/dramas/{drama_id}/name-consistency` | lines.read |
-| `GET /api/glossary/dramas/{drama_id}/name-fixes` | lines.read |
-| `POST /api/glossary/dramas/{drama_id}/name-fixes` | lines.edit |
 | `GET /api/glossary/dramas/{drama_id}/spelling-suggestions` | lines.read |
 | `POST /api/glossary/dramas/{drama_id}/spelling-suggestions` | jobs.start |
 | `POST /api/glossary/dramas/{drama_id}/spelling-suggestions/cancel` | jobs.cancel |
@@ -459,11 +464,12 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/live/follows/{follow_id}/start` | media.import_url |
 | `GET /api/live/ollama-check` | library.read |
 | `GET /api/live/options` | library.read |
-| `GET /api/live/player/{session_id}/{name}` | local_only() |
+| `GET /api/live/player/{session_id}/{name}` | live.delayed_player |
 | `GET /api/live/sessions` | library.read |
 | `POST /api/live/sessions` | media.import_url |
 | `GET /api/live/sessions/{session_id}` | library.read |
 | `GET /api/live/sessions/{session_id}/chat` | library.read |
+| `POST /api/live/sessions/{session_id}/extend` | media.import_url |
 | `POST /api/live/sessions/{session_id}/names` | media.import_url |
 | `POST /api/live/sessions/{session_id}/stop` | jobs.cancel |
 | `POST /api/media-link/probe` | media.import_url |
@@ -551,10 +557,13 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/queue/items/{item_id}/remove` | jobs.start |
 | `POST /api/queue/items/{item_id}/resume` | jobs.start |
 | `POST /api/queue/items/{item_id}/retry` | jobs.start |
+| `POST /api/queue/items/{item_id}/tonight` | jobs.start |
+| `POST /api/queue/night` | jobs.start |
 | `GET /api/queue/novel-flow/{drama_id}` | jobs.start |
 | `POST /api/queue/novel-flow/{drama_id}` | jobs.start |
 | `POST /api/queue/pause` | jobs.start |
 | `POST /api/queue/policy` | jobs.start |
+| `POST /api/queue/retry-interrupted` | jobs.start |
 | `POST /api/queue/schedule` | jobs.start |
 | `GET /api/queue/settings` | jobs.start |
 | `POST /api/queue/start` | jobs.start |
@@ -571,6 +580,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `DELETE /api/reader/dramas/{drama_id}/bookmarks/{bookmark_id}` | lines.edit |
 | `PATCH /api/reader/dramas/{drama_id}/bookmarks/{bookmark_id}` | lines.edit |
 | `GET /api/reader/dramas/{drama_id}/captions/{track}` | lines.read |
+| `GET /api/reader/dramas/{drama_id}/ear-marks` | lines.read |
+| `POST /api/reader/dramas/{drama_id}/ear-marks` | jobs.start |
 | `GET /api/reader/dramas/{drama_id}/lines/{line_id}/study` | lines.read |
 | `POST /api/reader/dramas/{drama_id}/lookup` | lines.edit |
 | `GET /api/reader/dramas/{drama_id}/media` | library.read |
@@ -735,7 +746,6 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/shared-glossaries` | library.read |
 | `POST /api/shared-glossaries` | lines.edit |
 | `POST /api/shared-glossaries/{group_id}/delete` | lines.edit |
-| `GET /api/shared-glossaries/{group_id}/terms` | library.read |
 | `POST /api/shared-glossaries/{group_id}/terms` | lines.edit |
 | `POST /api/shared-glossaries/{group_id}/terms/{term_id}/delete` | lines.edit |
 | `POST /api/sharing/dramas/{drama_id}/owner` | lines.edit |
@@ -906,7 +916,6 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/voices/{series_id}/{character_id}/retrain` | local_only() |
 | `POST /api/watch-party/rooms` | lines.read |
 | `DELETE /api/watch-party/rooms/{code}` | lines.read |
-| `GET /api/watch-party/rooms/{code}` | lines.read |
 | `POST /api/watch-party/rooms/{code}/state` | lines.read |
 | `GET /api/watch-party/rooms/{code}/stream` | lines.read |
 | `GET /api/web-search/config` | local_only() |

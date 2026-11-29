@@ -8,6 +8,8 @@ export interface ReaderPage {
   page: number
   page_count: number
   total_lines: number
+  // The line each page starts at: a novel's pages start at its chapters.
+  page_starts: number[]
 }
 
 export interface ReaderPageParams {
@@ -22,6 +24,8 @@ export interface ReaderPageParams {
   readings: boolean
   // Single lines with an edit button instead of joined paragraphs.
   edit?: boolean
+  // Answer with the page that holds this line instead of `page`.
+  line?: number
 }
 
 export type ReaderOverview = Schemas['ReaderOverview']
@@ -36,6 +40,9 @@ export type CaptionTrack = 'Source' | 'English' | 'Bilingual'
 
 export type ReaderMediaAvailability = Schemas['ReaderMediaAvailability']
 export type ReaderWatchPosition = Schemas['ReaderWatchPosition']
+export type EarMarks = Schemas['EarMarks']
+export type EarSide = Schemas['EarMark']['side']
+export type EarMarksStarted = Schemas['EarMarksStarted']
 
 // Every LLM request. An omitted engine means Claude on the server, or Ollama for an
 // account without paid engines, so the page sends the chosen engine unless the

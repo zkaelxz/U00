@@ -21,7 +21,6 @@ __all__ = [
     "DependencyStatus",
     "FileCompleteness",
     "GpuStatus",
-    "GpuReading",
     "ModelEngineVersion",
     "RunningJob",
     "DiagnosticsOverview",
@@ -134,13 +133,6 @@ class GpuStatus(BaseModel):
     vram_total_gb: Optional[float] = None
     torch_cuda_version: Optional[str] = None
     message: Optional[str] = None
-
-
-class GpuReading(BaseModel):
-    found: bool
-    name: Optional[str] = None
-    vram_used_gb: Optional[float] = None
-    vram_total_gb: Optional[float] = None
 
 
 class ModelEngineVersion(BaseModel):
@@ -282,7 +274,7 @@ class JobRecord(BaseModel):
     finished_at: Optional[float] = None
     updated_at: float
     # A redacted, allowlisted projection of the job's result dict
-    # (services/jobs_service.project_result) plus a normalised outcome
+    # (jobs/job_results.project_result) plus a normalised outcome
     # (ok | failed | cancelled | interrupted | partial | kept_existing), so a
     # "done" job that actually failed or was cancelled does not look like a
     # success.
@@ -304,7 +296,7 @@ class JobRecord(BaseModel):
     # may also cancel it (admins may cancel every job).
     owned_by_me: bool = False
     # The title a drama-scoped job runs on, and a fixed-vocabulary label for
-    # what it does (services/jobs_service.JOB_KIND_BY_PREFIX), so clients
+    # what it does (jobs/job_results.JOB_KIND_BY_PREFIX), so clients
     # never parse job ids. Only set for jobs the caller may already see.
     drama_id: Optional[int] = None
     kind: Literal["transcribe", "translate", "align", "dub", "export", "review",
@@ -395,12 +387,17 @@ class SettingsOverview(BaseModel):
     gpu_limit_enabled: bool
     gpu_max_parallel: int = 1
     notify_on_completion: bool
+    # False when Baihe runs as the boot service (Session 0): a pop-up has no desktop to show on.
+    desktop_popups: bool = True
     use_gpu: bool = False
     gemini_free_tier: bool = False
     bulk_auto_resume: bool = False
     offer_provider_models: bool = False
     # On and not lapsed (settings_service.remote_uploads_on).
     remote_uploads: bool = False
+    # When it was turned on (Unix seconds); None while off.
+    remote_uploads_since: Optional[float] = None
+    remote_uploads_auto_off: bool = False
     preferences: SettingsPreferences
     endpoints: Dict[str, Optional[str]]
     # BAIHE_MAX_UPLOAD_MB set: it wins over preferences.max_upload_mb.
@@ -445,6 +442,7 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     bulk_auto_resume: Optional[StrictBool] = None
     offer_provider_models: Optional[StrictBool] = None
     remote_uploads: Optional[StrictBool] = None
+    remote_uploads_auto_off: Optional[StrictBool] = None
     default_engine: Optional[StrictStr] = Field(None, max_length=40)
     default_locale: Optional[StrictStr] = Field(None, max_length=8)
     default_style_note: Optional[StrictStr] = Field(None, max_length=2000)

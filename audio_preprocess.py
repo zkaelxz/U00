@@ -32,9 +32,17 @@ from typing import Any
 import memory_headroom
 from lib.pid import pid_alive
 
-# Kimberley Jensen's Mel-Band RoFormer vocal model, as named in
-# audio-separator's own model registry (models.json).
+# Mel-Band RoFormer vocal models, as named in audio-separator's own model registry
+# (models.json), which also says where it downloads them from. FV4 (Gabox's fine-tune) dropped
+# fewer characters than Kimberley Jensen's original on every hand-corrected clip tried, so it is
+# the default; the original stays selectable and is what a PC that only has it keeps using.
 MEL_ROFORMER_VOCAL_MODEL = "vocals_mel_band_roformer.ckpt"
+MEL_ROFORMER_FV4_MODEL = "mel_band_roformer_vocals_fv4_gabox.ckpt"
+SEPARATION_MODELS = {"mel_roformer_fv4": MEL_ROFORMER_FV4_MODEL,
+                     "mel_roformer_original": MEL_ROFORMER_VOCAL_MODEL}
+# Names that mean "the default model": "auto", plus what older titles, series defaults and
+# saved profiles can hold from before there was a choice.
+DEFAULT_SEPARATION_NAMES = ("auto", "audio_separator", "demucs")
 # BAIHE_AUDIO_SEP_MODEL_DIR: set by portable.py's activate_portable_mode()
 # under portable mode, so a copied app folder's downloaded
 # separator model comes with it -- audio-separator itself has no env var
@@ -403,9 +411,10 @@ def separate_vocals(audio_path: str, out_path: str, backend: str = "auto",
     """Writes just the vocals of audio_path to out_path and returns
     out_path, using Mel-Band RoFormer through audio-separator.
 
-    backend: "auto" and "audio_separator" are the same engine. "demucs" is
-    accepted as the same engine too: a title, series default or saved profile
-    written while Demucs existed can still hold it, and must keep running.
+    backend: a SEPARATION_MODELS key, or one of DEFAULT_SEPARATION_NAMES for
+    separation_model()'s choice. "demucs" is among those: a title, series
+    default or saved profile written while Demucs existed can still hold it,
+    and must keep running.
 
     progress_cb, if given, is called with a 0..1 fraction as separation
     proceeds chunk by chunk. cancel_check_cb, if given, is checked
@@ -415,12 +424,59 @@ def separate_vocals(audio_path: str, out_path: str, backend: str = "auto",
     choice). event_cb(event, value), if given, reports "loading" (the
     backend name, before the model is downloaded/loaded, which cannot report
     progress) and "device" ("gpu" or "cpu", once the model is loaded)."""
-    if backend in ("auto", "demucs"):
-        backend = "audio_separator"
-    run = _BACKENDS[backend]  # an unknown name fails before anything else
-    memory_headroom.check_separation(use_gpu)
-    return run(audio_path, out_path, progress_cb=progress_cb,
+    model = separation_model(backend)  # an unknown name fails before anything else
+    run = _BACKENDS["audio_separator"]
+    if _kept_separator is None or _kept_separator[0] != model:   # a kept one is already on the card
+        memory_headroom.check_separation(use_gpu)
+    return run(audio_path, out_path, model=model, progress_cb=progress_cb,
                cancel_check_cb=cancel_check_cb, use_gpu=use_gpu, event_cb=event_cb)
+
+
+def separation_model(backend: str = "auto") -> str:
+    """The checkpoint a run with this backend name loads. A default name picks FV4 when it is
+    on disk, else the original when that is (a PC that separated before keeps working with no
+    download, offline too), else FV4, which the run then downloads. KeyError for an unknown name."""
+    if backend not in DEFAULT_SEPARATION_NAMES:
+        return SEPARATION_MODELS[backend]
+    for model in (MEL_ROFORMER_FV4_MODEL, MEL_ROFORMER_VOCAL_MODEL):
+        if _checkpoint_ok(os.path.join(MODEL_DIR, model)):
+            return model
+    return MEL_ROFORMER_FV4_MODEL
+
+
+def download_separation_model(model: str, cancel_check_cb=None) -> None:
+    """Fetches `model` (and its config) into MODEL_DIR without loading it, under the same
+    guard as a run's first-use download."""
+    try:
+        from audio_separator.separator import Separator
+    except ImportError as exc:
+        raise VocalSeparationError(
+            "Mel-Band RoFormer vocal separation needs: pip install audio-separator") from exc
+    separator = Separator(model_file_dir=MODEL_DIR)
+    _load_with_download_guard(model, lambda: separator.download_model_and_data(model),
+                              cancel_check_cb=cancel_check_cb)
+
+
+# Set only inside a warm transcription worker (jobs/warm_worker.py): the
+# separator stays loaded after a call that succeeded, for the
+# worker's next job, instead of being built and freed per call.
+keep_separator_loaded = False
+_kept_separator: tuple[str, Any] | None = None   # (model file name, Separator)
+
+
+def _take_kept_separator(model: str, work_dir: str):
+    """The kept separator for `model`, now writing into work_dir, or None.
+    Taken out of the slot: only a call that succeeds puts it back."""
+    global _kept_separator
+    kept, _kept_separator = _kept_separator, None
+    if kept is None or kept[0] != model:
+        return None
+    separator = kept[1]
+    # The model instance copies the Separator's output folder at load and writes its stems
+    # there; audio-separator moves both itself when it separates into a temporary folder.
+    separator.output_dir = work_dir
+    separator.model_instance.output_dir = work_dir
+    return separator
 
 
 def _free_cached_gpu_memory() -> None:
@@ -440,7 +496,7 @@ def separate_vocals_audio_separator(audio_path: str, out_path: str,
                                      progress_cb=None, cancel_check_cb=None,
                                      use_gpu=None, event_cb=None) -> str:
     """Mel-Band RoFormer via audio-separator. Downloads the model once
-    (to ~/.cache/audio-separator-models) on first use. The model is
+    (to MODEL_DIR) on first use. The model is
     loaded once and reused across every chunk, not reloaded per chunk.
     use_gpu=False is refused: the library cannot be told to stay on the CPU."""
     try:
@@ -454,21 +510,25 @@ def separate_vocals_audio_separator(audio_path: str, out_path: str,
         raise VocalSeparationError(
             "audio-separator can't be limited to the CPU here. Turn GPU on to separate vocals.")
 
+    global _kept_separator
     work_dir = tempfile.mkdtemp(prefix="baihe_separator_", dir=os.path.dirname(out_path) or None)
     separator: Any = None  # reassigned in finally so the model can be freed
+    keep = False
     try:
-        if event_cb:
+        separator = _take_kept_separator(model, work_dir)
+        if separator is None and event_cb:
             event_cb("loading", "audio_separator")
         try:
-            separator = Separator(output_dir=work_dir, model_file_dir=MODEL_DIR,
-                                  output_single_stem="Vocals",
-                                  # Half precision on a GPU halves the time at the same
-                                  # overlap and scored the same as float32 against the
-                                  # reference on the V100; audio-separator ignores it on a CPU.
-                                  use_autocast=True)
-            _load_with_download_guard(
-                model, lambda: separator.load_model(model_filename=model),
-                cancel_check_cb=cancel_check_cb)
+            if separator is None:
+                separator = Separator(output_dir=work_dir, model_file_dir=MODEL_DIR,
+                                      output_single_stem="Vocals",
+                                      # Half precision on a GPU halves the time at the same
+                                      # overlap and scored the same as float32 against the
+                                      # reference on the V100; audio-separator ignores it on a CPU.
+                                      use_autocast=True)
+                _load_with_download_guard(
+                    model, lambda: separator.load_model(model_filename=model),
+                    cancel_check_cb=cancel_check_cb)
         except VocalSeparationError:
             raise  # a cancel or the guard's own message: not a model-load failure
         except Exception as exc:
@@ -494,9 +554,12 @@ def separate_vocals_audio_separator(audio_path: str, out_path: str,
 
         _separate_vocals_chunked(audio_path, out_path, _process_chunk,
                                  progress_cb=progress_cb, cancel_check_cb=cancel_check_cb)
+        keep = keep_separator_loaded
         return out_path
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
+        if keep:
+            _kept_separator = (model, separator)
         # Torch keeps the separator's blocks cached after it is gone, and the Whisper load that
         # follows in this process does not share that cache, so both would sit on the card.
         separator = None

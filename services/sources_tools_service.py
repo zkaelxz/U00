@@ -43,7 +43,8 @@ from services.sources_import_service import (NOVEL_MEDIA_TYPES, require_drama, r
 from services.sources_registry_service import scrub, safe_url
 from services.sources_search_service import error_view, JobFailed, start_job
 from services.sources_url_service import (check_public_url, fail_job, handoff_error,
-                                          preview_view, source_client, without_urls)
+                                          preview_view, require_import_allowed, source_client,
+                                          without_urls)
 from sources import adaptive, front_door, generic_import, pipeline, preflight
 from sources.http_transport import Cancelled
 
@@ -113,7 +114,7 @@ def _preflight_job(job_id: str, url: str, local: bool):
     cancel_check = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     background_jobs.update_progress(job_id, 0.1, "Checking the site...")
     try:
-        pf = preflight.preflight(url, client=source_client(url, job_id),
+        pf = preflight.preflight(url, client=source_client(url, job_id, local),
                                  allow_signed_in=local, allow_browser=local,
                                  cancel_check=cancel_check)
     except Cancelled:
@@ -127,6 +128,7 @@ def start_preflight(url, local: bool = True) -> dict:
     """Starts `sources_url_preflight` after the public-address check. One
     fetch; writes nothing. 422 bad/private URL, 503 no DNS, 409 running."""
     url = check_public_url(url)
+    require_import_allowed(url, local, alert_allowed=False)
     return start_job(PREFLIGHT_JOB_ID, _preflight_job, PREFLIGHT_JOB_ID, url, bool(local),
                   description="Sources site check")
 
@@ -158,7 +160,7 @@ def preview_pasted(url, html) -> dict:
 def _pasted_import_job(job_id: str, url: str, html: str, drama_id: int, local: bool):
     background_jobs.update_progress(job_id, 0.1, "Reading the pasted page...")
     try:
-        res, report = adaptive.import_novel(url, engine=None, client=source_client(url, job_id),
+        res, report = adaptive.import_novel(url, engine=None, client=source_client(url, job_id, local),
                                             user_html=html, allow_signed_in=False,
                                             allow_browser=False, remember=local)
     except Cancelled:
@@ -266,7 +268,7 @@ def _identify_job(job_id: str, url: str, html, local: bool):
     background_jobs.update_progress(job_id, 0.1, "Looking for media on the page...")
     try:
         if html is None:
-            lr = generic_import.fetch_page(url, source_client(url, job_id), None,
+            lr = generic_import.fetch_page(url, source_client(url, job_id, local), None,
                                            allow_signed_in=local, allow_browser=local)
             if getattr(lr, "handoff", None):
                 fail_job(job_id, "media_identify", handoff_error(lr.handoff, url))
@@ -300,6 +302,8 @@ def start_identify_media(url, html=None, local: bool = True) -> dict:
     url = check_public_url(url)
     if html is not None:
         html = _pasted_html(html)
+    else:
+        require_import_allowed(url, local, alert_allowed=False)
     return start_job(IDENTIFY_JOB_ID, _identify_job, IDENTIFY_JOB_ID, url, html, bool(local),
                   description="Sources identify media")
 

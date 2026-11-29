@@ -50,7 +50,7 @@ export function RawVideosCard({ onChanged }: { onChanged: (message: string) => v
   return (
     <section aria-label="Old source videos" className="du-trash" data-testid="raw-videos">
       <p className="muted du-why">
-        Videos of finished titles you no longer need. The subtitles and the extracted audio stay, and a title you
+        Source videos of titles that already have English lines. The subtitles and the extracted audio stay, and a title you
         marked Keep original is never listed. Videos go to Trash first, and Restore there puts the video back on its title.
       </p>
       <label>
@@ -75,7 +75,7 @@ export function RawVideosCard({ onChanged }: { onChanged: (message: string) => v
               onConfirm={() => move('all', list.videos)}
             />
           </div>
-          <ul className="du-list" aria-label="Old source videos">
+          <ul className="du-list scroll-box" tabIndex={0} aria-label="Old source videos">
             {list.videos.map((v) => (
               <li key={v.id} className="du-row du-trash-row">
                 <div className="du-row-main"><span className="du-name">{`${v.title || 'Untitled'} · ${formatDecimalBytes(v.size_bytes)}`}</span></div>

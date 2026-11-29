@@ -21,17 +21,18 @@ from jobs import job_launch
 import whisper_hallucination
 import whisper_models
 import db
+from en_cleanup import drop_em_dashes
 import sensitivity_preset as presets
 import source_change
 from engine_backends import engine_registry, line_text, pricing, translate_pipeline
 from engine_backends import gemini as engine_gemini
+from jobs import job_results
 from services import (
     asr_options_service,
     compare_hear_worker,
     difficult_audio_service,
     edit_log_service,
     gpu_process_job,
-    jobs_service,
     ownership_service,
     profile_service,
     qwen3_requirements_service,
@@ -427,7 +428,7 @@ def run_compare_job(job_id, drama_id, line_ids, audio_path, cfg, translation):
     if windows:
         heard_by_id, heard, cancelled, timed_out = _hear(job_id, audio_path, windows, cfg, errors)
         failed_reason = heard.get("failed_reason")
-        detail = jobs_service.scrub_text(heard.get("detail") or "") or None
+        detail = job_results.scrub_text(heard.get("detail") or "") or None
         if heard.get("gpu_fallback"):
             gpu_fallback.append(heard["gpu_fallback"])
     try:
@@ -447,7 +448,7 @@ def run_compare_job(job_id, drama_id, line_ids, audio_path, cfg, translation):
             if entry is None:
                 break
             if entry.get("error"):
-                errors.append(jobs_service.scrub_text(entry["error"]))
+                errors.append(job_results.scrub_text(entry["error"]))
                 continue
             heard = entry["text"]
             if not heard:
@@ -496,11 +497,10 @@ def run_second_hearing_job(job_id, drama_id, line_ids, audio_path, cfg, translat
 def _translation_context(drama_id, cfg, translation) -> tuple:
     """(translation context, speaker names) for translating the candidates."""
     drama = db.get_drama(drama_id) or {}
-    style_preset = "novel" if drama.get("content_mode") == "novel_narration" else "audio_drama"
     all_lines = db.load_line_objects(drama_id)
     glossary_terms, style_guidelines, character_names = \
         workspace_job_service.build_run_style_context(
-            drama_id, drama, all_lines, style_preset, with_emotions=False,
+            drama_id, drama, all_lines, profile_service.style_preset(drama), with_emotions=False,
             principal=translation.get("principal"))
     context = translate_pipeline.build_translation_context(
         translation["engine"], drama, style_note=translation["style_note"],
@@ -569,7 +569,7 @@ def _translate_into(proposal, ln, engine, context, character_names, translation,
             **context, "speaker_labels": [character_names.get(ln.speaker)] * len(texts),
             "line_languages": line_text.tagged_line_languages([ln] * len(texts), language)})
     except Exception as exc:
-        errors.append(jobs_service.scrub_text(f"line {ln.idx + 1} translation: {exc}"))
+        errors.append(job_results.scrub_text(f"line {ln.idx + 1} translation: {exc}"))
         return 0.0
     cost = 0.0
     if hasattr(engine, "last_usage"):
@@ -584,8 +584,8 @@ def _translate_into(proposal, ln, engine, context, character_names, translation,
         errors.append(f"line {ln.idx + 1} translation: the engine returned the wrong number of lines")
         return cost
     if current_needed:
-        proposal["current_en"] = (out[0] or "").strip()[:_MAX_TEXT_CHARS]
-    proposal["candidate_en"] = (out[-1] or "").strip()[:_MAX_TEXT_CHARS]
+        proposal["current_en"] = drop_em_dashes((out[0] or "").strip(), ln.zh)[:_MAX_TEXT_CHARS]
+    proposal["candidate_en"] = drop_em_dashes((out[-1] or "").strip(), proposal["candidate_zh"])[:_MAX_TEXT_CHARS]
     proposal["translated"] = True
     return cost
 
@@ -623,7 +623,7 @@ def get_compare_result(drama_id: int) -> dict:
             "asr_backend": result.get("asr_backend"), "whisper_size": result.get("whisper_size"),
             "translated": bool(result.get("translated")), "partial": bool(result.get("partial")),
             "cap_reached": result.get("cap_reached") is not None,
-            "errors": [jobs_service.scrub_text(str(e)) for e in result.get("errors") or []]}
+            "errors": [job_results.scrub_text(str(e)) for e in result.get("errors") or []]}
 
 
 # Serialises applies so two at once can't both decide a fresh snapshot is needed.

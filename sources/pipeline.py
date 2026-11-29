@@ -203,19 +203,30 @@ def _as_written(text: str) -> bytes:
     return text.replace("\n", os.linesep).encode("utf-8")
 
 
-def chapter_body(text: str, *, keep_repeated_heading: bool = False) -> str:
+# Earlier ways a chapter was saved, newest first, as chapter_body keywords: the same page
+# captured or retried again must still match what is already in the file.
+_SAVED_BEFORE = ({"keep_page_tail": True}, {"keep_edge_notices": True}, {"keep_repeated_heading": True})
+
+
+def chapter_body(text: str, *, keep_repeated_heading: bool = False, keep_edge_notices: bool = False,
+                 keep_page_tail: bool = False) -> str:
     """A fetched chapter's text as it is saved: through the same loader an
     uploaded .txt goes through, without the site's navigation and address lines
-    and without a title printed twice in a row. keep_repeated_heading gives the
-    text as it was saved before that, so a chapter saved then is still found."""
+    and without a title printed twice in a row. The keep_ flags give the text as it
+    was saved before each of those steps (_SAVED_BEFORE)."""
     import novel_text
     loaded = novel_text.load_novel_text_for_context(text.encode("utf-8"), "imported.txt")
     loaded = novel_text.drop_site_chrome(loaded)
+    if not (keep_edge_notices or keep_repeated_heading):
+        # The tail goes first so a notice just above it is at the end of what is left.
+        if not keep_page_tail:
+            loaded = novel_text.drop_page_tail(loaded)
+        loaded = novel_text.drop_edge_notices(loaded)
     return loaded if keep_repeated_heading else novel_text.drop_repeated_heading(loaded)
 
 
-def _novel_block(text: str, heading: str, *, keep_repeated_heading: bool = False) -> str:
-    loaded = chapter_body(text, keep_repeated_heading=keep_repeated_heading)
+def _novel_block(text: str, heading: str, **saved_before) -> str:
+    loaded = chapter_body(text, **saved_before)
     # Some sites repeat the chapter title as the first line of the page text; a second
     # copy would show as two headings and add characters the importer never counted.
     first = loaded.lstrip().split("\n", 1)[0]
@@ -271,11 +282,10 @@ def append_novel_chapter_once(drama_id: int, text: str, heading: str, url: str =
     it appended. Under the drama's page lock, like a chapter import's own
     append, so the check and the write see the same file."""
     with _page_lock(drama_id):
-        # The older form too: a chapter saved before repeated titles were dropped
-        # must not be appended again when the same page is captured once more.
-        if any(_block_already_saved(drama_id, heading, _as_written(
-                _novel_block(text, heading, keep_repeated_heading=old)))
-               for old in (False, True)):
+        # The older forms too: a chapter saved before repeated titles or edge notices
+        # were dropped must not be appended again when the same page is captured once more.
+        if any(_block_already_saved(drama_id, heading, _as_written(_novel_block(text, heading, **old)))
+               for old in ({}, *_SAVED_BEFORE)):
             return False
         save_novel_text(drama_id, text, append=True, heading=heading, url=url, source=source)
         import novel_text
@@ -405,23 +415,29 @@ def _append_chapter_text(source: str, ch, drama_id: int, text: str) -> str:
             size = os.path.getsize(path) if os.path.exists(path) else -1
             offset = size
             if earlier is not None and size >= max(earlier, 0):
-                want = payload(earlier)
-                # An attempt that wrote its block before repeated titles were dropped
-                # left a longer one.
-                older = _novel_block(text, ch.title, keep_repeated_heading=True)
-                older_want = payload_of(earlier, older)
+                # An attempt that wrote its block before repeated titles or edge notices
+                # were dropped left another form. Longest first: the new form can be a byte
+                # prefix of an older one, and matching it would record a short length.
+                forms = sorted(((block, payload(earlier) if block == loaded else payload_of(earlier, block))
+                                for block in dict.fromkeys(
+                                    [loaded, *(_novel_block(text, ch.title, **old) for old in _SAVED_BEFORE)])),
+                               key=lambda form: len(form[1]), reverse=True)
                 with open(path, "rb") as f:
                     f.seek(max(earlier, 0))
-                    tail = f.read(max(len(want), len(older_want)) + 1)
-                if tail[:len(want)] == want:
-                    _note_block(drama_id, earlier, loaded, ch.title, source, ch.url)
-                    return ""   # the interrupted attempt wrote all of it
-                if older != loaded and tail[:len(older_want)] == older_want:
-                    _note_block(drama_id, earlier, older, ch.title, source, ch.url)
-                    return ""
-                if len(tail) < len(want) and want.startswith(tail):
-                    os.truncate(path, max(earlier, 0))
-                    offset = earlier
+                    tail = f.read(len(forms[0][1]) + 1)
+                gap = _as_written("\n\n")
+                for block, want in forms:
+                    # A shorter form only ends the block when the file stops there or the next
+                    # chapter's separator follows; otherwise it is the start of a torn longer one.
+                    rest = tail[len(want):]
+                    if tail[:len(want)] == want and (gap.startswith(rest) or rest.startswith(gap)):
+                        _note_block(drama_id, earlier, block, ch.title, source, ch.url)
+                        return ""   # the interrupted attempt wrote all of it
+                for _, want in forms:
+                    if len(tail) < len(want) and want.startswith(tail):
+                        os.truncate(path, max(earlier, 0))
+                        offset = earlier
+                        break
         except OSError:
             _warn("Could not check a chapter's text")
             return _NOT_SAVED

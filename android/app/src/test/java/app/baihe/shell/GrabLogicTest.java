@@ -93,6 +93,25 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void aSavedSendCountsPagesThatCameBackWithoutEnglish() throws Exception {
+        org.json.JSONObject answer = new org.json.JSONObject("{\"pages\":["
+                + "{\"untranslated_lines\":0,\"regions\":[{\"untranslated\":true,\"left_alone\":true}],\"notes\":[]},"
+                + "{\"untranslated_lines\":2,\"notes\":[[\"info\",\"cover page\"],"
+                + "[\"warning\",\"translation failed (the key was refused); the source text below was still read\"]]},"
+                + "{\"regions\":[],\"notes\":[[\"warning\",\"no text found\"]]},"
+                + "{\"untranslated_lines\":1},"
+                + "{\"already_stored\":true,\"regions\":[{\"untranslated\":true}]},"
+                + "{\"already_stored\":true,\"regions\":[{\"untranslated\":true,\"left_alone\":true},{}]}]}");
+        assertEquals(3, BaiheClient.pagesWithoutEnglish(answer));
+        assertEquals("translation failed (the key was refused); the source text below was still read",
+                BaiheClient.englishProblem(answer));
+        org.json.JSONObject fine = new org.json.JSONObject("{\"pages\":[{\"regions\":[{}]}],\"stored\":1}");
+        assertEquals(0, BaiheClient.pagesWithoutEnglish(fine));
+        assertEquals("", BaiheClient.englishProblem(fine));
+        assertEquals(0, BaiheClient.pagesWithoutEnglish(new org.json.JSONObject()));
+    }
+
+    @Test
     public void refusalShowsTheServersTextNotTheRawBody() {
         assertEquals("no such drama", BaiheClient.refusalText(404, "{\"error\":\"no such drama\"}"));
         assertEquals(BaiheClient.TOKEN_HELP, BaiheClient.refusalText(401, "<html>secret</html>"));
@@ -178,6 +197,51 @@ public class GrabLogicTest {
         strips.add("p5", "e");
         strips.clear();
         assertTrue(strips.take("p5").isEmpty());
+    }
+
+    @Test
+    public void whyPagesWereNotPhotographedIsCountedAndOnlyShortWordsAreKept() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray links, String next) {}
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        bridge.why("secret", "off screen");
+        bridge.why("secret", "off screen");
+        bridge.why("secret", "kept moving");
+        bridge.why("secret", "x'); evil(");
+        bridge.why("wrong", "photo failed");
+        assertEquals("kept moving 1, off screen 2", bridge.skipReasons());
+    }
+
+    @Test
+    public void picturesLeftOutBeforeReadingAreNamedAndBadCountsAreIgnored() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray links, String next) {}
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        assertEquals("", bridge.leftOutNote());
+        bridge.leftOut("wrong", 5, 5);
+        bridge.leftOut("secret", -1, 2);
+        assertEquals("", bridge.leftOutNote());
+        bridge.leftOut("secret", 28, 3);
+        assertEquals("28 not drawn yet, 3 dropped by shape", bridge.leftOutNote());
+        bridge.start("secret");
+        assertEquals("", bridge.leftOutNote());
+    }
+
+    @Test
+    public void aStripTakenWhileThePageMovedCanBeRemovedAlone() {
+        PageStrips<String> strips = new PageStrips<>();
+        strips.add("p1", "a");
+        strips.add("p1", "b");
+        assertEquals("b", strips.removeLast("p1"));
+        assertNull(strips.removeLast("p2"));
+        assertEquals(java.util.Collections.singletonList("a"), strips.take("p1"));
+        assertNull(strips.removeLast("p1"));
     }
 
     @Test
@@ -378,6 +442,7 @@ public class GrabLogicTest {
         assertEquals(GrabUi.Kind.OK, GrabUi.kindOf("Sent 12 pages", true));
         assertEquals(GrabUi.Kind.OK, GrabUi.kindOf("Opened 5 of 5 pages", false));
         assertEquals(GrabUi.Kind.INFO, GrabUi.kindOf("Sent 9 pages. Not sent: 3", true));
+        assertEquals(GrabUi.Kind.INFO, GrabUi.kindOf("Sent 9 pages to Owl. 9 pages saved without English", true));
         assertEquals(GrabUi.Kind.BAD, GrabUi.kindOf("Could not read the pages.", false));
     }
 
@@ -429,6 +494,18 @@ public class GrabLogicTest {
         assertNull(QuickRead.original(batch, "b"));
         assertNull(QuickRead.original(batch, "missing"));
         assertNull(QuickRead.original(batch, ""));
+    }
+
+    @Test
+    public void aPictureOnlyThePcDownloadedIsFetchedByAddressForItsOriginal() {
+        List<PageImage> batch = new ArrayList<>();
+        batch.add(new PageImage("a", "https://img.example/a.jpg", "image/jpeg", "", true));
+        batch.add(new PageImage("b", "https://img.example/b.jpg", "image/jpeg", "AQID"));
+        batch.add(new PageImage("c", "", "image/jpeg", ""));
+        assertEquals("https://img.example/a.jpg", QuickRead.addressOnly(batch, "a").url);
+        assertNull(QuickRead.addressOnly(batch, "b"));
+        assertNull(QuickRead.addressOnly(batch, "c"));
+        assertNull(QuickRead.addressOnly(batch, "missing"));
     }
 
     @Test
@@ -563,10 +640,12 @@ public class GrabLogicTest {
         List<GrabQueue.Done> history = new ArrayList<>();
         history.add(new GrabQueue.Done(1, "Ch 5", "Sent 12 pages", "https://a.example.com/c/5/", false));
         history.add(new GrabQueue.Done(2, "Ch 6", "Cancelled.", "https://a.example.com/c/6", false));
-        assertTrue(SeriesRun.alreadyDone("https://www.a.example.com/c/5?x=1", history));
-        assertFalse(SeriesRun.alreadyDone("https://a.example.com/c/6", history));
-        assertFalse(SeriesRun.alreadyDone("https://a.example.com/c/7", history));
-        assertFalse(SeriesRun.alreadyDone("", history));
+        java.util.Set<String> done = SeriesRun.doneKeys(SeriesRun.withDone("", "https://a.example.com/c/7"));
+        assertTrue(SeriesRun.alreadyDone("https://www.a.example.com/c/5?x=1", done, history));
+        assertFalse(SeriesRun.alreadyDone("https://a.example.com/c/6", done, history));
+        assertTrue(SeriesRun.alreadyDone("https://a.example.com/c/7", done, history));
+        assertFalse(SeriesRun.alreadyDone("https://a.example.com/c/8", done, history));
+        assertFalse(SeriesRun.alreadyDone("", done, history));
     }
 
     @Test

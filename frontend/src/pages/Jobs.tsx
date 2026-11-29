@@ -32,6 +32,7 @@ import { ActivityLog } from './jobs/ActivityLog'
 import { JobQueue } from './jobs/JobQueue'
 import { QuickReadRuns } from './jobs/QuickReadRuns'
 import { Tabs } from '../components/Tabs'
+import { Toggle } from '../components/Toggle'
 import { tabButtonId, tabPanelId } from '../components/tabIds'
 import { RunSettings } from './jobs/RunSettings'
 import {
@@ -70,6 +71,8 @@ export default function JobsPage() {
   const sort = useMemo(() => normalizeSort(storedSort), [storedSort])
   const [limit, setLimit] = useState(PAGE)
   const [tab, setTab] = useState<'jobs' | 'quick'>('jobs')
+  const [queueShown, setQueueShown] = useState(false)
+  const [addSignal, setAddSignal] = useState(0)
   const [titles, setTitles] = useState<ReadonlyMap<number, string>>(new Map())
   const [actionError, setActionError] = useState<unknown>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -154,8 +157,7 @@ export default function JobsPage() {
     onDelete: (id: string) => void run(() => deleteJob(id)),
   }
 
-  const noJobsYet = jobs !== null && all.length === 0 && refused === null
-  const tabs = <Tabs label="Jobs" idPrefix="jobs" tabs={JOB_TABS} active={tab} onSelect={setTab} />
+  const tabs = <Tabs label="Jobs" idPrefix="jobs" tabs={JOB_TABS} active={tab} onSelect={(t) => { setTab(t); setAddSignal(0) }} />
   if (tab === 'quick') {
     return (
       <PageShell width="wide" title="Jobs" label="Jobs" className="jobs-page" tabs={tabs}>
@@ -172,12 +174,12 @@ export default function JobsPage() {
       label="Jobs"
       className="jobs-page"
       meta={jobs ? `${counts.active} active · ${counts.all} in all` : undefined}
+      actions={queueShown && (
+        <button type="button" className={buttonClass('primary')} onClick={() => setAddSignal((n) => n + 1)}>+ Add to queue</button>
+      )}
       tabs={tabs}
     >
       <div id={tabPanelId('jobs', 'jobs')} role="tabpanel" aria-labelledby={tabButtonId('jobs', 'jobs')} className="page-shell-body">
-      {/* A person with no jobs yet reads the empty state before the queue form. */}
-      {!noJobsYet && <JobQueue titles={titles} />}
-
       {refused !== null ? (
         <p className="muted" role="status" data-testid="jobs-refused">{REFUSED_TEXT[refused]}</p>
       ) : (
@@ -234,10 +236,10 @@ export default function JobsPage() {
                   </select>
                 </label>
                 {authOn && (
-                  <label className="jobs-mine">
-                    <input type="checkbox" checked={filters.mine} onChange={(e) => patch({ mine: e.target.checked })} />
-                    Mine
-                  </label>
+                  <span className="jobs-mine">
+                    <Toggle id="jobs-mine" checked={filters.mine} onChange={(mine) => patch({ mine })} />
+                    <label htmlFor="jobs-mine">Mine</label>
+                  </span>
                 )}
               </div>
 
@@ -292,7 +294,7 @@ export default function JobsPage() {
                     name="all finished jobs"
                     label="Delete all finished…"
                     ariaLabel="Delete all finished jobs"
-                    confirmLabel={`Confirm delete ${finishedCount} finished`}
+                    confirmLabel="Confirm delete all finished"
                     onConfirm={() => void run(() => clearFinishedJobs())}
                   />
                   <span className="muted">Permanent: removes the finished jobs from the history. Running and queued jobs stay.</span>
@@ -302,7 +304,7 @@ export default function JobsPage() {
           )}
         </>
       )}
-      {noJobsYet && <JobQueue titles={titles} />}
+      <JobQueue titles={titles} addSignal={addSignal} onShown={setQueueShown} />
       <ActivityLog />
       </div>
     </PageShell>
@@ -354,7 +356,7 @@ function StatusCell({ job, place }: { job: JobRecord; place?: number }) {
   )
 }
 
-function JobActions({ job, props, expanded }: { job: JobRecord; props: RowProps; expanded: boolean }) {
+function JobActions({ job, props, expanded, hideStage = false }: { job: JobRecord; props: RowProps; expanded: boolean; hideStage?: boolean }) {
   const name = jobTitledName(job, props.titles)
   const links = jobLinks(job)
   return (
@@ -372,7 +374,7 @@ function JobActions({ job, props, expanded }: { job: JobRecord; props: RowProps;
           <span className="muted">{FORCE_STOP_HINT}</span>
         </>
       )}
-      {links.stage && (
+      {links.stage && !hideStage && (
         <ButtonLink href={routeHref(links.stage.route)} variant="secondary" size="sm" aria-label={`Open ${links.stage.label.toLowerCase()} for ${name}`}>
           Open {links.stage.label.toLowerCase()}
         </ButtonLink>
@@ -495,27 +497,60 @@ function JobTable({ jobs, sort, onSort, ...props }: TableProps) {
   )
 }
 
+// A couple of waiting jobs stay inline; a long queue folds up so the page stays short without a scroll box inside it.
+const WAITING_FOLD_FROM = 4
+const WAITING_STEP = 10
+
 function JobCards({ jobs, ...props }: RowProps & { jobs: JobRecord[] }) {
+  const [waitingShown, setWaitingShown] = useState(WAITING_STEP)
+  const [foldOpen, setFoldOpen] = useState(false)
+  const waiting = jobs.filter((j) => j.status === 'queued')
+  const folds = waiting.length >= WAITING_FOLD_FROM
+  // A job opened from a link or its Details must not hide in the closed fold or past the page.
+  const lastOpened = waiting.reduce((last, j, i) => (props.open.has(j.job_id) ? i : last), -1)
+  const shownCount = Math.max(waitingShown, lastOpened + 1)
+  const mustOpen = lastOpened >= 0
+  const main = folds ? jobs.filter((j) => j.status !== 'queued') : jobs
+  const card = (j: JobRecord, compact = false) => {
+    const links = jobLinks(j)
+    const title = j.drama_id != null ? props.titles.get(j.drama_id) ?? `#${j.drama_id}` : null
+    const expanded = props.open.has(j.job_id)
+    const note = jobDetail(j)
+    return (
+      <li key={j.job_id} data-testid={`job-row-${j.job_id}`}>
+        {title && links.title ? <a className="jobs-card-title" href={routeHref(links.title)}>{title}</a> : null}
+        <strong>{jobBaseName(j)}</strong>
+        <div className="jobs-card-status"><StatusCell job={j} place={props.places.get(j.job_id)} /><span className="muted">{formatJobDuration(j, props.now)}</span></div>
+        <ProgressBar job={j} titles={props.titles} now={props.now} />
+        {note && <p className="muted jobs-note">{plainJobText(note)}</p>}
+        {props.authOn && <p className="muted">{j.owned_by_me ? 'You' : 'Someone else'}</p>}
+        <JobActions job={j} props={props} expanded={expanded} hideStage={compact && Boolean(title && links.title)} />
+        {expanded && <Details job={j} now={props.now} />}
+      </li>
+    )
+  }
+  const fold = folds && (
+    <li key="waiting-fold" className="jobs-waiting-item">
+      <details className="jobs-waiting" data-testid="jobs-waiting" open={foldOpen || mustOpen} onToggle={(e) => setFoldOpen(e.currentTarget.open)}>
+        <summary>Waiting in the queue <span className="muted">{waiting.length}</span></summary>
+        <ul className="jobs-cards jobs-cards-compact" data-testid="jobs-waiting-cards" aria-label="Waiting jobs">{waiting.slice(0, shownCount).map((j) => card(j, true))}</ul>
+        {shownCount < waiting.length && (
+          <p className="actions">
+            <span className="muted">Showing {shownCount} of {waiting.length}.</span>
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setWaitingShown(shownCount + WAITING_STEP)}>Show {Math.min(WAITING_STEP, waiting.length - shownCount)} more</button>
+          </p>
+        )}
+      </details>
+    </li>
+  )
+  // Sorted, the running jobs come first, then the waiting ones: the fold sits where they would, above the finished jobs.
+  const firstFinished = main.findIndex((j) => isFinished(j.status))
+  const at = firstFinished === -1 ? main.length : firstFinished
   return (
     <ul className="jobs-cards" data-testid="jobs-cards" aria-label="Jobs">
-      {jobs.map((j) => {
-        const links = jobLinks(j)
-        const title = j.drama_id != null ? props.titles.get(j.drama_id) ?? `#${j.drama_id}` : null
-        const expanded = props.open.has(j.job_id)
-        const note = jobDetail(j)
-        return (
-          <li key={j.job_id} data-testid={`job-row-${j.job_id}`}>
-            {title && links.title ? <a className="jobs-card-title" href={routeHref(links.title)}>{title}</a> : null}
-            <strong>{jobBaseName(j)}</strong>
-            <div className="jobs-card-status"><StatusCell job={j} place={props.places.get(j.job_id)} /><span className="muted">{formatJobDuration(j, props.now)}</span></div>
-            <ProgressBar job={j} titles={props.titles} now={props.now} />
-            {note && <p className="muted jobs-note">{plainJobText(note)}</p>}
-            {props.authOn && <p className="muted">{j.owned_by_me ? 'You' : 'Someone else'}</p>}
-            <JobActions job={j} props={props} expanded={expanded} />
-            {expanded && <Details job={j} now={props.now} />}
-          </li>
-        )
-      })}
+      {main.slice(0, at).map((j) => card(j))}
+      {fold}
+      {main.slice(at).map((j) => card(j))}
     </ul>
   )
 }

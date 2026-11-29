@@ -334,7 +334,7 @@ def init_db():
         _create_job_tables(conn)
         _create_activity_table(conn)
         _create_metadata_research_tables(conn)
-        _create_core_indexes(conn)
+        index_built = _create_core_indexes(conn)
         _migrate_job_records_columns(conn)
         _create_auth_tables(conn)
         _migrate_line_columns(conn)
@@ -352,6 +352,7 @@ def init_db():
         _migrate_auth_session_columns(conn)
         _grant_lines_read_for_reader_page(conn)
         _grant_library_create_to_members(conn)
+        _grant_live_delayed_player_to_members(conn)
         import device_tokens   # owns its table; imports db, so not at the top
         device_tokens.create_tables(conn)
         import member_keys     # owns its table; imports db, so not at the top
@@ -365,6 +366,9 @@ def init_db():
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value
             """, (APP_VERSION_SETTING, json.dumps(stamp)))
         conn.commit()
+    if index_built:
+        import applog  # local import: applog imports db, so this can't be top-level
+        applog.get_logger().info(index_built)
     _init_benchmark_lab_schema()
     _migrate_gpu_lock_slots()
     _migrate_line_refs_to_ids()
@@ -388,7 +392,7 @@ from db.schema_system import (  # noqa: E402,F401
 
 
 from db.migrations import (  # noqa: E402,F401
-    _grant_library_create_to_members, _grant_lines_read_for_reader_page, _migrate_auth_session_columns, _migrate_bulk_job_columns,
+    _grant_library_create_to_members, _grant_live_delayed_player_to_members, _grant_lines_read_for_reader_page, _migrate_auth_session_columns, _migrate_bulk_job_columns,
     _add_topic_chapters_column, _add_glossary_inbox_column, _add_media_hash_column, _migrate_chapter_marks_per_account, _migrate_profiles_per_account, _migrate_drama_columns, _migrate_gpu_lock_slots, _migrate_job_records_columns,
     _create_account_reading_indexes, _create_line_ref_indexes, _migrate_line_columns, _migrate_line_refs_to_ids, _migrate_off_removed_test_engine, _migrate_min_silence_to_new_default,
     _migrate_ownership_columns, _migrate_progress_view_prefs, _migrate_scanlate_columns,
@@ -495,7 +499,7 @@ from db.library_folder import (  # noqa: E402,F401
 
 from db.dramas import (  # noqa: E402,F401
     count_dramas_owned_by, create_drama, delete_drama, drama_has_translated_lines, drama_visible_sql, earlier_episode_summaries,
-    get_drama, series_cover_title_id,
+    get_drama, has_at_least_dramas, series_cover_title_id,
     get_library_stats, line_progress_by_drama, list_dramas, list_dramas_by_series, list_dramas_by_series_ids,
     list_dramas_recently_active,
     search_lines_globally, set_status_if, set_media_hash_if_unchanged, clear_media_hash, restore_source_video, clear_source_video, update_drama, ORGANIZATIONAL_TAGS, MERGED_TAG,
@@ -765,6 +769,7 @@ from db.job_records import (  # noqa: F401
 from db.bulk_jobs import (  # noqa: E402,F401
     BULK_PENDING_STATUSES, count_bulk_job_lines, create_bulk_job, get_bulk_job,
     list_bulk_job_lines, list_bulk_jobs, list_unbilled_bulk_estimates, unbilled_bulk_usd_by_user,
+    unbilled_bulk_usd_for_user,
     set_bulk_job_line_result_texts, set_bulk_job_status_if, update_bulk_job)
 
 
@@ -772,8 +777,6 @@ from db.benchmark import (  # noqa: F401
     create_benchmark_case,
     list_benchmark_cases,
     delete_benchmark_case,
-    save_benchmark_run,
-    list_benchmark_runs,
     create_benchmark_lab_case,
     update_benchmark_case_texts,
     list_benchmark_case_edits,

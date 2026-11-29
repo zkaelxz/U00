@@ -39,7 +39,7 @@ def standalone_direction_support(engine_name: str, source_language: str, target_
         target_name = LANGUAGE_NAMES.get(target_language, target_language)
         return True, (
             f"Ollama's quality translating English -> {target_name} depends entirely on "
-            "which local model you have loaded -- some handle it well, some not at all. "
+            "which hosted model you pick -- some handle it well, some not at all. "
             "Check the output carefully.")
     return True, None
 
@@ -126,6 +126,14 @@ def standalone_requests(text: str, batch_size: int = 8) -> list:
     return requests
 
 
+def _answer_alone(send, line, position):
+    """A line its batch left blank, asked again alone: a reply of the wrong length blanks
+    a whole batch, and one line is much likelier to be answered. The caller stops asking
+    after the first single that fails, so a dead engine costs one extra call."""
+    reply = send([line], position)
+    return reply[0] if reply and reply[0] and reply[0].strip() else None
+
+
 def standalone_translate_partial(text: str, engine, source_language: str, target_language: str,
                                  batch_size: int = 8, budget=None) -> tuple:
     """(translated text, message or None): standalone_translate, plus why the
@@ -182,10 +190,16 @@ def standalone_translate_partial(text: str, engine, source_language: str, target
             reply = send([lines[i] for i in ids], position)
             if reply is None:
                 return None
+            single_failed = len(ids) == 1
             for i, value in zip(ids, reply):
                 if value and value.strip():
                     out[i] = value
+                    continue
+                alone = None if single_failed else _answer_alone(send, lines[i], position)
+                if alone:
+                    out[i] = alone
                 else:
+                    single_failed = True
                     out[i] = f"[untranslated] {lines[i]}"
                     missing += 1
         rebuilt, n = [], 0

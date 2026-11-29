@@ -239,7 +239,8 @@ def authenticated():
     device tokens (`GET /api/auth/device-tokens` and
     `POST /api/auth/device-tokens/{device_token_id}/revoke`), and removing
     the caller's own Ollama key (`DELETE /api/auth/ollama-key`, so a member
-    who lost `jobs.start` can still take their key back); the static test
+    who lost `jobs.start` can still take their key back), and saving the caller's
+    own account preferences (`PUT /api/auth/preferences`); the static test
     pins it to those.
     With auth off, the caller is the local owner as usual."""
     def dependency(request: Request):
@@ -464,8 +465,7 @@ def require_cloud_model_allowed(request: Request, *engine_models):
         return
     raise ForbiddenError("Ollama cloud models send your text off this PC and use the "
                          "owner's Ollama quota, so they need paid-engine permission or your "
-                         "own Ollama key (Settings > Your Ollama key). "
-                         "Pick a local model instead.")
+                         "own Ollama key (Settings > Your Ollama key).")
 
 
 def require_paid_engines(request: Request):

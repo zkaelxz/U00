@@ -82,8 +82,6 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         setTheme(GrabUi.Palette.saved(this).themeRes());
         super.onCreate(state);
         bridge = new GrabBridge(this);
-        // Pages left by a Quick read that was cut off (the app was killed) are not kept.
-        QuickReadActivity.clear(this);
         // Android 13 hides the "reading in the background" notice until this is allowed; the grab
         // keeps running either way.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
@@ -238,6 +236,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 if (desktop != null && (!desktopAgent || !desktop.equals(url))) {
                     desktopAgent = true;
                     view.getSettings().setUserAgentString(DesktopSite.AGENT);
+                    fitDesktopPage(view, true);
                     view.stopLoading();
                     view.loadUrl(desktop);
                     return;
@@ -245,6 +244,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 if (desktop == null && desktopAgent) {
                     desktopAgent = false;
                     view.getSettings().setUserAgentString(null);
+                    fitDesktopPage(view, false);
                     view.stopLoading();
                     view.loadUrl(url);
                     return;
@@ -316,10 +316,21 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         }
     }
 
+    /**
+     * A desktop layout is wider than the phone: without the wide viewport it shows zoomed in with a
+     * sideways scrollbar, and Grab skips its pages as wider than the screen.
+     */
+    private static void fitDesktopPage(WebView view, boolean fit) {
+        WebSettings settings = view.getSettings();
+        settings.setUseWideViewPort(fit);
+        settings.setLoadWithOverviewMode(fit);
+    }
+
     private android.widget.FrameLayout sitesHolder;
 
     /** Until a page opens the web view is a black rectangle, so the supported sites are listed there instead. */
     private void showSites() {
+        sitesHolder.setVisibility(android.view.View.VISIBLE);
         String saved = prefs().getString(GrabSites.KEY_SITES, "");
         String server = prefs().getString(KEY_SERVER, "");
         String token = prefs().getString(KEY_TOKEN, "");
@@ -593,6 +604,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item("Follow this series", this::followSeries);
         menu.item("Grab whole series", this::askWholeSeries);
         menu.section("My lists");
+        menu.item("Site list", this::openSiteList);
         menu.item("Pick up where I left off", this::pickUp);
         menu.item(marks.isEmpty() ? "Bookmarks" : "Bookmarks (" + marks.size() + ")", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
         menu.item("Recent pages", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)
@@ -743,7 +755,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             try {
                 String title = new BaiheClient(server, token).follow(link);
                 say("Following " + (title.isEmpty() ? "this series" : title)
-                        + ". Your phone will tell you when a new chapter comes out.", GrabUi.Kind.OK);
+                        + ". With alerts on and the Studio tab signed in, your phone tells you when a new chapter comes out.", GrabUi.Kind.OK);
             } catch (BaiheClient.BridgeException e) {
                 say(e.getMessage(), GrabUi.Kind.BAD);
             }
@@ -930,7 +942,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 say("Open the series page, the one that lists its chapters, first.");
                 return;
             }
-            SeriesRun.Plan plan = SeriesRun.plan(links, GrabStore.history(prefs()), GrabStore.queue(prefs()));
+            SeriesRun.Plan plan = SeriesRun.plan(links, GrabStore.doneChapters(prefs()), GrabStore.doneHistory(prefs()), GrabStore.queue(prefs()));
             int room = GrabQueue.MAX_QUEUED - GrabStore.queue(prefs()).size();
             if (plan.fresh.isEmpty() || room <= 0) {
                 say(plan.fresh.isEmpty() ? "Every chapter listed here is already done or waiting." : "The queue is full.");
@@ -1028,6 +1040,14 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         // The reader is destroyed after this screen is shown again, so it reports being left.
         QuickReadSession.onDetach(() -> runOnUiThread(this::showReaderLeft));
         showReaderLeft();
+        showReaderKept();
+    }
+
+    /** A finished chapter whose reader was closed can be opened again from here and from More. */
+    private void showReaderKept() {
+        if (grabbing || uploading || QuickReadSession.isDetached() || !QuickReadSession.hasPages()) return;
+        chip.showTappable("Last Quick read: " + QuickReadSession.snapshot().size() + " pages. Tap here to open it.",
+                GrabUi.Kind.OK, this::openReader);
     }
 
     /** A reader left mid-grab: the grab shows it is still working, and Quick read opens the reader again. */
@@ -1067,6 +1087,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // The list opened from the menu sits over a page that is still loaded; Back closes it first.
+        if (keyCode == KeyEvent.KEYCODE_BACK && sitesHolder.getVisibility() == android.view.View.VISIBLE
+                && ServerAddress.browsable(web.getUrl()) != null) {
+            sitesHolder.setVisibility(android.view.View.GONE);
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && web.canGoBack()) {
             web.goBack();
             return true;
@@ -1083,7 +1109,18 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         return getSharedPreferences(PREFS, MODE_PRIVATE);
     }
 
+    /** The list covers a page a running grab is still reading, so it waits for the grab. */
+    private void openSiteList() {
+        if (grabbing) say("Wait for the current grab to finish.");
+        else showSites();
+    }
+
     private void go() {
+        // Go on an empty box is the way back to the list of sites.
+        if (address.getText().toString().trim().isEmpty()) {
+            openSiteList();
+            return;
+        }
         String url = ServerAddress.browsable(address.getText().toString());
         if (url != null) web.loadUrl(url);
     }
@@ -1146,6 +1183,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             return;
         }
         grabbing = true;
+        holdZoom(true);
         GrabKeepAlive.start(getApplicationContext());
         if (!loadingNext && !queueRunning) {
             runName = GrabQueue.nameFor(web.getTitle(), current);
@@ -1261,6 +1299,26 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 .show();
     }
 
+    /**
+     * A pinched-in page makes the page's measurements disagree with the photo of it, so a grab
+     * un-pinches the page and refuses pinching until it ends.
+     */
+    private void holdZoom(boolean hold) {
+        runOnUiThread(() -> {
+            if (web == null) return;
+            web.getSettings().setBuiltInZoomControls(!hold);
+            if (!hold) return;
+            web.evaluateJavascript("window.visualViewport ? document.documentElement.clientWidth / window.visualViewport.width : 1", value -> {
+                try {
+                    float scale = Float.parseFloat(value.replace("\"", ""));
+                    if (scale > 1.02f && scale < 50f) web.zoomBy(1f / scale);
+                } catch (RuntimeException ignored) {
+                    // No scale to undo: the page is left as it is.
+                }
+            });
+        });
+    }
+
     /** Ends one grab; when following chapters and this one went through, opens the next. */
     private void finishGrab(String message) {
         finishGrab(message, false);
@@ -1268,6 +1326,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void finishGrab(String message, boolean sent) {
         grabbing = false;
+        // A later Cancel must not cut the request of a grab that has already ended.
+        activeClient = null;
+        holdZoom(false);
         uploading = false;
         bridge.cancel();
         strips.clear();
@@ -1279,7 +1340,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 next = ServerAddress.nextChapterUrl(pageUrl, pageNext);
                 if (next == null) {
                     message = message + (toEnd ? ". That was the last chapter." : ". No next chapter link was found.");
-                } else if (toEnd && SeriesRun.alreadyDone(next, GrabStore.history(prefs()))) {
+                } else if (toEnd && SeriesRun.stopsBefore(next, pageUrl, GrabStore.doneChapters(prefs()), GrabStore.doneHistory(prefs()))) {
                     // An earlier run already sent everything from here on; going further would only repeat it.
                     next = null;
                     message = message + ". The next chapter was grabbed before, so it stopped here.";
@@ -1346,12 +1407,15 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     // From the web view, not the page: a page can claim any address.
     private volatile String pageUrl = "";
     private volatile String pageAgent = "";
+    private static final java.util.concurrent.atomic.AtomicInteger readCounter = new java.util.concurrent.atomic.AtomicInteger();
     private List<String> pageTitles = new ArrayList<>();
 
     // A site that keeps its comic canvases from being read gets its pages from what the web view
     // shows on screen: strips are cropped here, joined here, and filed as the page. Nothing leaves
     // the app except to the running grab, by its secret callback name.
     private final PageStrips<Bitmap> strips = new PageStrips<>();
+    // Why pages the phone could not photograph were left out, for the closing summary.
+    private volatile String notPhotographed = "";
     private boolean desktopAgent;
 
     @Override
@@ -1398,6 +1462,15 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 answerSnap(run, id, 0);
             }
         });
+    }
+
+    @Override
+    public void onDropStrip(String id, String key) {
+        final String run = runningGrab;
+        Bitmap removed = strips.removeLast(key);
+        if (removed != null) removed.recycle();
+        final boolean ok = removed != null;
+        runOnUiThread(() -> answerSnap(run, id, ok ? 1 : 0));
     }
 
     @Override
@@ -1467,9 +1540,13 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     @Override
     public void onDone(List<PageImage> images, int unreadable, boolean truncated) {
+        String reasons = bridge.skipReasons();
+        String left = bridge.leftOutNote();
+        notPhotographed = (reasons.isEmpty() ? "" : ". Not photographed: " + reasons)
+                + (left.isEmpty() ? "" : ". Not counted: " + left);
         if (images.isEmpty()) {
             finishGrab(unreadable > 0
-                    ? "Found " + unreadable + " pictures but the site would not let Baihe read them."
+                    ? "Found " + unreadable + " pictures but the site would not let Baihe read them." + notPhotographed
                     : "No page images were found on this page.");
             return;
         }
@@ -1559,7 +1636,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             sender.execute(() -> saveNovel(client, url, titles, chapterLinks, text));
             return;
         }
-        sender.execute(() -> readNovel(client, text, language));
+        String nextPage = ServerAddress.nextChapterUrl(pageUrl, pageNext);
+        sender.execute(() -> readNovel(client, text, language, nextPage));
     }
 
     /** Grab on a text chapter: its raw text is saved into a novel title, where the PC's novel tools translate it. */
@@ -1581,6 +1659,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 novelAdded = 0;
             }
             if (added) novelAdded++;
+            if (!cancelRequested) GrabStore.markDone(prefs(), url);
             finishGrab((added ? "Saved the chapter to " : "Already saved in ") + where, true);
             // Translating waits for the last chapter of this run, and a run that saved nothing new asks for nothing.
             if (!cancelRequested && chaptersLeft == 0 && !loadingNext && novelAdded > 0) {
@@ -1590,7 +1669,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 novelAdded = 0;
             }
         } catch (BaiheClient.BridgeException e) {
-            finishGrab(cancelRequested ? "Cancelled." : e.getMessage());
+            endSend(cancelRequested ? "Cancelled." : e.getMessage(), false, GrabQueue.refusesTheRest(e.status));
         } catch (Exception e) {
             finishGrab("Could not save the chapter.");
         }
@@ -1611,9 +1690,19 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         watchTranslating(dramaId, name);
     }
 
-    private void readNovel(BaiheClient client, String text, String language) {
+    private void readNovel(BaiheClient client, String text, String language, String nextPage) {
         List<String> parts = NovelText.split(text, NovelText.PART_CHARS);
         NovelReadSession.begin(parts.size());
+        // The page is opened and read the way Quick read always starts, once it has loaded.
+        // A chapter run or the queue owns the page; loading under it would cut that run short.
+        if (nextPage != null) NovelReadSession.setNext(() -> runOnUiThread(() -> {
+            if (loadingNext || chaptersLeft > 0 || queueRunning) {
+                say("Stop the chapter run first.");
+                return;
+            }
+            quickAfterLoad = true;
+            web.loadUrl(nextPage);
+        }));
         NovelReadSession.onCancel(this::cancelGrab);
         runOnUiThread(() -> startActivity(new Intent(this, NovelReadActivity.class)));
         // Two parts at a time, shown in order: the next part is usually ready by the time the last is read.
@@ -1637,7 +1726,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     // A token the server refused, or a spent limit, would refuse every later part too.
                     if (cause instanceof BaiheClient.BridgeException) {
                         int status = ((BaiheClient.BridgeException) cause).status;
-                        if (status == 401 || status == 403 || status == 429) {
+                        if (GrabQueue.refusesTheRest(status)) {
                             stoppedBy = why;
                             break;
                         }
@@ -1673,6 +1762,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         QuickReadSession.onCancel(this::cancelGrab);
         long readStarted = System.currentTimeMillis();
         java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(QUICK_READ_STREAMS);
+        java.util.concurrent.ExecutorService originals = Executors.newSingleThreadExecutor();
+        // A new read clears the folder and reuses page names, so a queued download from this one must not write into it.
+        final int readNumber = continuing ? readCounter.get() : readCounter.incrementAndGet();
         try {
             // A typeset answer is large, so the batch stays small however many the server allows.
             JSONObject health = client.health();
@@ -1690,6 +1782,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             java.util.Map<byte[], String> metaOf = new java.util.IdentityHashMap<>();
             // The picture as the phone sent it, kept beside the redraw so a tap can show the original art.
             java.util.Map<byte[], byte[]> originalOf = new java.util.IdentityHashMap<>();
+            // A redraw whose picture only the PC downloaded: the phone fetches the art itself, after the page shows.
+            java.util.Map<byte[], PageImage> addressOf = new java.util.IdentityHashMap<>();
             List<List<byte[]>> held = new ArrayList<>();
             boolean[] finished = new boolean[n];
             for (int i = 0; i < n; i++) held.add(new ArrayList<>());
@@ -1732,6 +1826,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 if (meta != null) QuickReadActivity.writeReportText(this, name, meta);
                 byte[] originalArt = originalOf.remove(jpeg);
                 if (originalArt != null) QuickReadActivity.writeOriginal(this, name, originalArt);
+                PageImage wanted = addressOf.remove(jpeg);
+                if (wanted != null) fetchOriginal(originals, wanted, url, name, readNumber);
                 shown[0]++;
                 QuickReadSession.add(name);
                 say(QuickReadSession.isDetached() ? backgroundLine(shown[0]) : readyLine.get());
@@ -1779,9 +1875,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                     jpegs = java.util.Collections.singletonList(original);
                                 }
                                 byte[] originalArt = redrawn ? QuickRead.original(batches.get(index), page.optString("key", "")) : null;
+                                PageImage byAddress = redrawn && originalArt == null
+                                        ? QuickRead.addressOnly(batches.get(index), page.optString("key", "")) : null;
                                 for (byte[] jpeg : jpegs) {
                                     metaOf.put(jpeg, meta);
                                     if (originalArt != null) originalOf.put(jpeg, originalArt);
+                                    if (byAddress != null) addressOf.put(jpeg, byAddress);
                                     if (index == frontier[0]) show.accept(jpeg);
                                     else held.get(index).add(jpeg);
                                 }
@@ -1852,7 +1951,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                         synchronized (lock) {
                             if (firstError[0].isEmpty()) firstError[0] = e.getMessage();
                             // A token the server refused, or a spent limit, would refuse every later batch too.
-                            if (e.status == 401 || e.status == 403 || e.status == 429) refused[0] = true;
+                            if (GrabQueue.refusesTheRest(e.status)) refused[0] = true;
                         }
                     }
                     synchronized (lock) {
@@ -1894,7 +1993,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     : (cancelRequested ? "Cancelled. " : "")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
                             QuickRead.withFailedPages(errorIsFailedPage[0] ? "" : firstError[0], failedPages))
-                    + (truncated ? ". Some pages were left out." : "") + timing;
+                    + (truncated ? ". Some pages were left out." : "") + notPhotographed + timing;
             boolean awayFromReader = QuickReadSession.isDetached() || !BaiheApp.inFront();
             if (!carryOn) QuickReadSession.finish(message);
             if (!carryOn) QuickReadSession.onCancel(null);
@@ -1917,7 +2016,24 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             finishGrab("Could not read the pages.");
         } finally {
             pool.shutdown();
+            originals.shutdown();
         }
+    }
+
+    /**
+     * Downloads the site's picture for a page whose redraw is already showing, so a tap can flip to the
+     * art. The page file is checked again before writing: a new read reuses the names.
+     */
+    private void fetchOriginal(java.util.concurrent.ExecutorService originals, PageImage wanted, String pageUrl,
+                               String name, int readNumber) {
+        String agent = pageAgent;
+        android.content.Context app = getApplicationContext();
+        originals.execute(() -> {
+            if (QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
+            PageImage got = ImageFetch.download(wanted, pageUrl, android.webkit.CookieManager.getInstance()::getCookie, agent);
+            if (got == null || QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
+            QuickReadActivity.writeOriginal(app, name, android.util.Base64.decode(got.base64, android.util.Base64.DEFAULT));
+        });
     }
 
     /**
@@ -2086,30 +2202,53 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             List<List<PageImage>> batches = Batches.plan(images, max);
             int stored = 0;
             int failed = 0;
+            int noEnglish = 0;
             String firstError = "";
+            String englishProblem = "";
+            boolean refused = false;
             for (int i = 0; i < batches.size() && !cancelRequested; i++) {
                 say("Sending " + (i + 1) + " of " + batches.size());
                 try {
                     JSONObject answer = client.sendPages(dramaId, url, batches.get(i));
                     stored += answer.optInt("stored", 0) + answer.optInt("already_stored", 0);
                     failed += answer.optJSONArray("failed") == null ? 0 : answer.optJSONArray("failed").length();
+                    noEnglish += BaiheClient.pagesWithoutEnglish(answer);
+                    if (englishProblem.isEmpty()) englishProblem = BaiheClient.englishProblem(answer);
                 } catch (BaiheClient.BridgeException e) {
+                    // Cancel cuts the batch in flight; that is the person's stop, not a failed send.
+                    if (cancelRequested) break;
                     failed += batches.get(i).size();
                     if (firstError.isEmpty()) firstError = e.getMessage();
-                    // A token the server refused would be refused again by every later batch.
-                    if (e.status == 401 || e.status == 403) break;
+                    if (GrabQueue.refusesTheRest(e.status)) {
+                        refused = true;
+                        break;
+                    }
                 }
             }
             failed += unreadable;
             StringBuilder out = new StringBuilder((cancelRequested ? "Cancelled. " : "") + "Sent " + stored + " pages to " + title.optString("title", "Baihe"));
             if (failed > 0 || truncated) out.append(". Not sent: ").append(failed + (truncated ? " or more" : ""));
+            if (noEnglish > 0) {
+                out.append(". ").append(noEnglish).append(noEnglish == 1 ? " page" : " pages").append(" saved without English");
+                if (!englishProblem.isEmpty()) out.append(" (").append(englishProblem).append(")");
+            }
             if (!firstError.isEmpty()) out.append(". ").append(firstError);
+            if (stored > 0 && failed == 0 && noEnglish == 0 && !truncated && !cancelRequested) {
+                GrabStore.markDone(prefs(), url);
+            }
             // A chapter where every page was refused must not send the chain on to the next.
-            finishGrab(out.toString(), stored > 0);
+            endSend(out.toString(), stored > 0, refused);
         } catch (BaiheClient.BridgeException e) {
-            finishGrab(e.getMessage());
+            endSend(e.getMessage(), false, GrabQueue.refusesTheRest(e.status));
         } catch (Exception e) {
             finishGrab("Could not send the pages.");
         }
+    }
+
+    private void endSend(String message, boolean sent, boolean refused) {
+        boolean moreDue = chaptersLeft > 1 || (queueRunning && !GrabStore.queue(prefs()).isEmpty());
+        GrabQueue.AfterSend end = GrabQueue.afterSend(message, sent, refused, queueRunning, moreDue);
+        queueRunning = end.queueRunning;
+        finishGrab(end.message, end.goOn);
     }
 }

@@ -10,11 +10,13 @@ plainly that it couldn't -- never a crash, never a silent empty import.
 Comic pages: every <img> candidate (incl. lazy-load attributes and
 srcset) in reading order, then a content-vs-chrome filter before
 anything is kept:
-  1. too short to be a page (icons, buttons, avatars);
-  2. off the dominant shape/width cluster (a banner or logo among pages);
-  3. the same image already seen on a *different* chapter of this site
+  1. served by a known ad network, too short to be a page (icons, emoji,
+     buttons, avatars) or shaped like a banner;
+  2. inside an ad, sidebar or related-series box (by its id/class);
+  3. off the dominant shape/width cluster (a banner or logo among pages);
+  4. the same image already seen on a *different* chapter of this site
      (logos, nav art, recurring ad creatives);
-  4. served from a third-party domain that's neither the page's own nor
+  5. served from a third-party domain that's neither the page's own nor
      the domain the real pages are coming from (a common ad signal).
 None of that is per-site knowledge.
 
@@ -47,6 +49,30 @@ MIN_PAGE_HEIGHT = 400
 MIN_PAGE_WIDTH = 200
 MAX_CANDIDATES = 300
 MIN_NOVEL_CHARS = 200
+
+# The widest a page can be: height/width below this is a banner, not a page
+# (a two-page spread is about 0.7).
+MIN_PAGE_RATIO = 1 / 3
+
+# Ad, tracker and pop-under networks. Their images can outnumber a page's
+# own, which would make one of them the "dominant" domain the third-party
+# rule keeps, so they are refused by name, before any download.
+AD_HOSTS = frozenset({
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
+    "amazon-adsystem.com", "adnxs.com", "criteo.com", "criteo.net", "taboola.com",
+    "outbrain.com", "pubmatic.com", "rubiconproject.com", "openx.net", "adsrvr.org",
+    "exoclick.com", "exosrv.com", "juicyads.com", "trafficjunky.net", "trafficjunky.com",
+    "popads.net", "popcash.net", "propellerads.com", "adsterra.com", "hilltopads.net",
+    "clickadu.com", "adcash.com", "mgid.com", "revcontent.com", "realsrv.com",
+    "magsrv.com", "tsyndicate.com", "a-ads.com", "bidgear.com", "adskeeper.com",
+    "scorecardresearch.com", "quantserve.com", "facebook.net",
+})
+
+# Ids and classes of page parts that hold ads, links to other series or site
+# chrome rather than the chapter.
+_JUNK_CONTAINER = re.compile(r"sidebar|footer|\bnav\b|navbar|\bmenu\b|related|recommend|"
+                             r"advert|\bads?\b|\bad[-_]|banner|sponsor|promo|comment|"
+                             r"\bshare\b|social", re.I)
 
 _LAZY_ATTRS = ("data-src", "data-original", "data-lazy-src", "data-lazy", "data-url",
                "data-echo", "src")
@@ -256,6 +282,49 @@ def _domain(url: str) -> str:
     return ".".join(parts[-2:]) if len(parts) >= 2 else host
 
 
+def is_ad_host(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    return any(host == h or host.endswith("." + h) for h in AD_HOSTS)
+
+
+def _junk_containers(tag) -> list:
+    """The tag's nearest ancestors (up to eight) that are an ad, sidebar or
+    related-series box by tag name, id or class."""
+    out, node = [], getattr(tag, "parent", None)
+    for _ in range(8):
+        if node is None or node.name in (None, "[document]", "html", "body"):
+            break
+        ident = " ".join([attr_str(node, "id"), attr_str(node, "class")])
+        if node.name in ("aside", "nav", "footer") or (ident.strip() and _JUNK_CONTAINER.search(ident)):
+            out.append(node)
+        node = node.parent
+    return out
+
+
+def _drop_junk_containers(kept: list, rejected: list) -> list:
+    # A box holding at least half the kept images is a layout wrapper (a
+    # "has-sidebar" column around the chapter itself), not an ad box.
+    boxes = {id(c): _junk_containers(c.tag) for c in kept if c.tag is not None}
+    holds: dict[int, int] = {}
+    for found in boxes.values():
+        for node in found:
+            holds[id(node)] = holds.get(id(node), 0) + 1
+    junk = {id(c) for c in kept
+            if any(holds[id(n)] * 2 < len(kept) for n in boxes.get(id(c), ()))}
+    # Pages split over several small wrappers with a nav-like class would
+    # all match; ads are never most of a chapter, so then nothing is dropped.
+    if len(junk) * 2 >= len(kept):
+        return kept
+    still = []
+    for c in kept:
+        if id(c) in junk:
+            c.reject_reason = "in an ad, sidebar or related-series box"
+            rejected.append(c)
+        else:
+            still.append(c)
+    return still
+
+
 def _cluster(values, tolerance: float):
     """Indices of the largest group of values within ±tolerance of a
     shared centre (centre = each value in turn; small n, so O(n²) is fine)."""
@@ -280,8 +349,12 @@ def filter_page_images(candidates, page_url: str, seen_elsewhere: set | frozense
         if c.reject_reason:
             rejected.append(c)
             continue
-        if c.height < MIN_PAGE_HEIGHT or c.width < MIN_PAGE_WIDTH:
+        if is_ad_host(c.url):
+            c.reject_reason = "served by an ad network"
+        elif c.height < MIN_PAGE_HEIGHT or c.width < MIN_PAGE_WIDTH:
             c.reject_reason = f"too small to be a page ({c.width}x{c.height})"
+        elif c.height / c.width < MIN_PAGE_RATIO:
+            c.reject_reason = f"shaped like a banner ({c.width}x{c.height})"
         elif c.sha256 in seen_elsewhere:
             c.reject_reason = "same image appears on other chapters (logo/ad/nav)"
         elif c.sha256 in within:
@@ -291,6 +364,8 @@ def filter_page_images(candidates, page_url: str, seen_elsewhere: set | frozense
         else:
             within.add(c.sha256)
             kept.append(c)
+
+    kept = _drop_junk_containers(kept, rejected)
 
     # Third-party domains: keep the page's own domain and whichever domain
     # most of the surviving page-sized images come from (a site's own CDN).
@@ -480,6 +555,9 @@ def download_candidates(candidates, page_url: str, client,
             continue
         if budget.images >= budget.max_images:
             c.reject_reason = "not downloaded (too many images on the page)"
+            continue
+        if is_ad_host(c.url):
+            c.reject_reason = "served by an ad network"
             continue
         budget.images += 1                      # every attempt counts, even a failed one
         referer = image_referer(c.url, page_url)

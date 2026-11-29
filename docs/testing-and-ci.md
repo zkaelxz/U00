@@ -7,7 +7,7 @@ Role files (`.claude/agents/*.md`) link here instead of restating it.
 
 1. **While iterating:** run the test file or selection for what you touched (`python run_tests.py <path>` or `-k`; `run_tests.py` forwards arguments to pytest).
 2. **When a change crosses a shared module** (database layer, `background_jobs`, `engine_backends`, API schemas, `services/`): also run the relevant subsystem tests.
-3. **Before pushing:** the area's tests plus the guard set ("Guard set and lean output" below; `python tools/check_change.py` prints both for your diff); for the frontend also `npx tsc -b` (`tsc --noEmit` checks nothing here: the root tsconfig only has project references) and `npx vitest run` from `frontend/`, and the one Playwright spec for a changed UI flow. CI then runs the jobs the change needs (see "Which jobs a change runs"; the full suite is `python run_tests.py -q -n auto`) on the PR; don't repeat the full suite locally. Run it locally only when CI is not the gate (below) or a reviewer asks for it: `python -m pytest -q -n auto -p no:cacheprovider -o addopts=""`, and for the frontend `npm run lint`, `npm test`, `npm run build` and `npm run e2e` from `frontend/`.
+3. **Before pushing:** the area's tests plus the guard set ("Guard set and lean output" below; `python tools/check_change.py` prints both for your diff); for the frontend also `npx tsc -b` (`tsc --noEmit` checks nothing here: the root tsconfig only has project references), `npm run lint` (it also type-checks `e2e/`) and `npx vitest run` from `frontend/`, and the one Playwright spec for a changed UI flow. CI then runs the jobs the change needs (see "Which jobs a change runs"; the full suite is `python run_tests.py -q -n auto`) on the PR; don't repeat the full suite locally. Run it locally only when CI is not the gate (below) or a reviewer asks for it: `python -m pytest -q -n auto -p no:cacheprovider -o addopts=""`, and for the frontend `npm run lint`, `npm test`, `npm run build` and `npm run e2e` from `frontend/`.
    `npm run e2e` runs three Playwright projects: `desktop` (every spec except files matching `mobile.spec.ts` and the tests tagged `@catalogue`), `catalogue` (only the `@catalogue` tests in `e2e/discover.spec.ts`, against a second build with the Discover Catalogue tab switched on: that flag is compiled into the bundle, so the default build cannot show the tab; `E2E_CATALOGUE_PORT` moves its server off 4175) and `phone` (390x844, touch, every `e2e/*mobile.spec.ts` match, such as `mobile.spec.ts`, `settings.mobile.spec.ts` and `review-results-mobile.spec.ts`: no sideways scroll and 44px nav links, stage tabs and primary buttons on Library, each workspace stage, Settings and Diagnostics). `--project=phone` runs just the phone checks. In CI the e2e job also writes `test-results/results.json` and `tools/check_e2e_skips.py` fails the shard on any skipped test not listed in `e2e/skip-allowlist.json` (Playwright counts a skip as a pass, so a dropped OpenCV install would otherwise go unnoticed); add an entry only for a skip that is meant to stay. With a preinstalled Chromium set `PLAYWRIGHT_CHROMIUM_PATH` (e.g. `/opt/pw-browsers/chromium`); `E2E_API_PORT`/`E2E_WEB_PORT` move the servers off the default 8611/4174. With `E2E_PREBUILT=1` the web servers only run `vite preview` on an existing `dist` and `dist-catalogue` (CI builds both in a step of its own, so a slow build can't run out a server's start-up timeout).
 4. Do not re-run an identical check on an unchanged tree without a reason. Never weaken, skip or narrow a required check to save time or CI minutes.
 5. A failure is not "environmental" or "flaky" until the mechanism is confirmed (a real background thread left running by an earlier test was the cause of the "database is locked" errors fixed in PR #259).
@@ -32,8 +32,8 @@ access), and ownership checks. When in doubt, treat a PR as risky. Release tags 
 
 1. **Finished.** The thread that opened a PR owns it until it is merged or closed. When the work is done, that thread merges the
    base in once, has the change reviewed (`docs/engineering-standards.md`, section 3) and marks the PR ready. That starts the
-   full run ("Draft PRs" below). Marking a PR ready is not a merge order. Start a run, and turn auto-merge on (which starts
-   the full one), only while fewer than two other PR runs are going: more than that queue behind each other.
+   full run ("Draft PRs" below). Marking a PR ready is not a merge order. Start the run and turn auto-merge on
+   straight away once the review has passed; there is no wait for other PR runs (owner, 2026-11-28).
 2. **The order.** Once the independent review passes (and, for a risky PR, the security review), the owning thread checks the lane
    (step 3), merges the base in first if the lane is overlap, and turns auto-merge on; GitHub merges it when the checks are
    green. No typed "Merge NNNN" or other word from the owner is needed, and none is a merge order.
@@ -72,7 +72,7 @@ head commit it read, to hold against the commit of the green run, and the reason
 overlap lane", and which files the PR shares with what the base has merged since. The merge report quotes its output. Exit
 status 0 is clear, 1 is overlap and 2 is "could not decide" (for example, a shallow clone that does not reach the last base
 commit the branch merged: deepen it, as the message says); the first line then still reads `overlap`, because a failure never
-clears a PR. It does not read the run: the owner still checks for a full green run at the exact head. It reads a database schema
+clears a PR. It does not read the run: the owner still checks for a full green run at the exact head (after a reuse on approval, that run plus the earlier green run of the same tree it names in its `changes` log). It reads a database schema
 change as any edit to `db/__init__.py`, `db/migrations.py`, `db/schema.py`, `db/schema_system.py` or `sources/store.py`, or to
 any other Python file outside `tests/` that holds a `CREATE`, `ALTER` or `DROP` of a table, index, view or trigger, whichever
 line changed (a column added inside a multi-line statement changes no line that names it); and a dependency file by its name
@@ -108,7 +108,7 @@ through `--ff` and a restored `.pytest_cache`), `optional-tests` (installs jieba
 matrix was skipped, and fails if any shard failed or `changes` did; it exists so branch protection keeps its `test` name),
 `frontend` (build, vitest, lint), `e2e` (Playwright in seven jobs: five for the desktop and Catalogue projects, two for the phone project, which `E2E_PROJECT_GROUP` in `frontend/playwright.config.ts` picks; Playwright shards by test count and a phone test takes about twice as long), `smoke` (see "Real-app smoke test" below; `test` fails if it failed), `windows-scripts` (see "Windows script checks" below; `test`
 also fails if it failed, and passes when it was skipped) and `caddy` (see "Caddy check" below; the same rule). `windows-bootstrap.yml` (its own workflow with one job,
-`bootstrap`, path-filtered to `start.bat`, `requirements-core.txt`, `constraints.txt`, `check_setup.py`, `api/**`, `frontend/**` and itself)
+`bootstrap`, path-filtered to `start.bat`, `requirements-core.txt`, `constraints.txt`, `check_setup.py`, `api/**`, `frontend/**` and itself; on a PR it waits, as the browser tests do, until auto-merge is on or the `full-ci` label is added)
 and `windows-installer.yml` (job `installer`, plus `release` for a tag, which publishes a pre-release) cover the installer; `promote-release.yml` (run by hand, behind the `release-main` environment) makes a tested pre-release the full release. `dependency-canary.yml` and
 `dependency-audit.yml` are weekly scheduled runs, never a PR gate (see "Testing a dependency upgrade" below). The four guard files are ignored only in the workflow's `test-shard` command lines;
 `python run_tests.py` and the local commands above still run everything.
@@ -142,7 +142,7 @@ ordered to merge. On a pull request without auto-merge on, `changes` holds them 
 `browser-gate` job sets the required commit status `browser-tests` to pending ("Waiting for the merge order"), so the PR
 cannot merge without them but nothing turns red and no failure email goes out. Turning auto-merge on (the
 `auto_merge_enabled` trigger) starts a new run that includes them, and so does every push while auto-merge stays on; the
-status turns green when they pass, or at once when the change needs none. The `full-ci` label runs them at once. Pushes to the
+status turns green when they pass, or at once when the change needs none. That run skips what the newest earlier run of the same PR head already passed, by the same tree match as "After a merge" below (`tools/ci_tested_tree.py --on-approval`): only a green run from this repo that tested the identical merge tree on the identical base counts, never the run itself, and anything else (no such run, a newer run that failed or is still running, an API error, a PR that changes an "everything" file, the `full-ci` label) runs everything the PR needs. Its record lists what the tree needed, so the push after the merge can still shorten its run. The `full-ci` label runs them at once. Pushes to the
 base, the merge queue and the nightly run never hold them back. A pending `browser-tests` is expected on a PR that has no merge
 order yet. The status is set by the workflow's token. A Dependabot PR's own runs have a read-only one and set none, but the run
 that a person starts by turning auto-merge on can set it. A fork's PR never can: run its tests on a branch of this repo instead. Re-running an older run that held
@@ -257,7 +257,10 @@ squash commit carries them), or the message, author or committer of a commit the
 owner's private terms (real names, family nicknames, PC names, personal emails, the LAN IP). Tests calls it from `.github/workflows/privacy.yml`, which also runs by itself on every push to a `claude/` branch, since such a branch is public as soon as it is pushed, PR or not. The terms live only in the
 `PRIVATE_TERMS` repository secret, one per line, matched as whole words in any case; the job prints the file and line,
 the commit or which PR field, never the term. Fix a hit by using a made-up value (`Alex Example`, `DESKTOP-EXAMPLE`,
-`C:\Users\alex`) and, for a commit, by rewording it or committing with the GitHub no-reply email. Dependabot runs get
+`C:\Users\alex`) and, for a commit, by rewording it or committing with the GitHub no-reply email. A public VTuber stage name in the
+language packs that holds a term (owner's choice, 2026-11-28) is allowed by listing that exact phrase in the
+`PRIVATE_ALLOW` secret, one per line, matched in any case and honoured only under `language_pack_data/`: a line still
+fails when any term is left once the listed phrases are taken out. Dependabot runs get
 no secrets and skip it; any other run without the secret fails, which includes fork PRs. The secret is only as private
 as push access, since a branch of this repository can change the workflow. Keep very short or common words out of the
 list: the runner masks each term in the log. To change the list, update the secret (`gh secret set PRIVATE_TERMS <
@@ -479,6 +482,9 @@ no version a floor allows. Its output lists each package to bump. By hand:
 2. Regenerate the installer lock (`python installer/build_installer.py --update-lock`, see
    `docs/windows-installer-design.md`) so `tests/test_constraints_lock_parity.py` still passes.
 3. Run `python scripts/check_constraints.py` and `tests/test_constraints_lock_parity.py`; CI runs the full suite on the PR.
+
+`scripts/check_install_wheels.py` (another `tests.yml` step) asks PyPI whether each exact pin the app installs by name
+(`install_registry`) has a win_amd64 wheel for the shipped CPython; a pin that doesn't fails the PR.
 
 The weekly `dependency-canary.yml` workflow installs the newest versions the requirements and the caps in
 `constraints.txt` allow (exact pins dropped) into a clean venv, runs the mocked suite and

@@ -40,6 +40,39 @@ def test_two_columns_of_one_balloon_become_one_box():
     assert (out[0]["x"], out[0]["y"]) == (115, 75)
 
 
+def test_a_stray_mark_labelled_differently_joins_its_balloons_text():
+    img = _page([(150, 150, 80, 110)])
+    _letters(img, 120, 80, 60, 100)
+    img[196:212, 150:162] = 0
+    text, mark = _box(115, 75, 70, 110), _box(148, 192, 16, 24, label="text_free")
+    out = scanlate_box_merge.merge_fragment_boxes([text, mark], img)
+    assert len(out) == 1 and out[0]["h"] >= 141
+
+
+def test_a_mark_of_another_balloon_stays_apart_whatever_its_label():
+    img = _page([(90, 150, 60, 100), (250, 150, 60, 100)])
+    _letters(img, 70, 90, 40, 100)
+    img[160:176, 245:257] = 0
+    out = scanlate_box_merge.merge_fragment_boxes(
+        [_box(65, 80, 50, 120), _box(243, 158, 16, 22, label="text_free")], img)
+    assert len(out) == 2
+
+
+def test_a_short_column_of_a_second_sentence_keeps_its_old_gap_limit():
+    img = _page([(150, 150, 140, 110)], size=(300, 400))
+    _letters(img, 100, 80, 100, 150)
+    _letters(img, 228, 100, 22, 64)
+    out = scanlate_box_merge.merge_fragment_boxes([_box(100, 80, 100, 150), _box(228, 100, 22, 64)], img)
+    assert len(out) == 2
+
+
+def test_two_full_size_boxes_of_different_labels_on_plain_paper_stay_apart():
+    img = np.full((300, 400), 255, np.uint8)
+    out = scanlate_box_merge.merge_fragment_boxes(
+        [_box(60, 80, 70, 110), _box(150, 80, 70, 110, label="text_free")], img)
+    assert len(out) == 2
+
+
 def test_boxes_of_two_separate_balloons_stay_apart():
     img = _page([(90, 150, 60, 100), (215, 150, 60, 100)])
     _letters(img, 80, 90, 24, 120)
@@ -389,6 +422,20 @@ def test_art_in_the_notch_of_two_lobes_cut_off_by_the_page_edge_is_not_erased():
     notch &= img[:100, 110:310] < 128
     assert notch.any() and not mask[notch].any()
     assert mask[:22, 25:53][img[:22, 135:163] == 0].all()
+
+
+def test_lettering_the_interior_missed_is_erased_when_only_a_speck_of_paper_lies_outside(monkeypatch):
+    img = np.full((200, 300), 255, np.uint8)
+    strokes = np.zeros((200, 300), bool)
+    for x in (60, 120, 180):                        # glyphs cut by the page's bottom edge
+        strokes[150:200, x:x + 5] = strokes[150:200, x + 30:x + 35] = strokes[150:155, x:x + 35] = True
+    img[strokes] = 0
+    filled = (~strokes).astype(np.uint8)
+    outside = np.zeros_like(filled)
+    outside[0:3, 0:3] = 1                           # the speck
+    monkeypatch.setattr(scanlate_balloons, "_balloon_interior", lambda roi: (filled.copy(), outside.copy()))
+    mask = scanlate_balloons.bubble_erase_mask("x.png", {"x": 0, "y": 0, "w": 300, "h": 200}, image=img)
+    assert mask is not None and mask[strokes].all()
 
 
 def test_box_nearly_inside_a_balloon_keeps_the_dark_corners_it_cuts_across():

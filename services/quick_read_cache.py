@@ -15,6 +15,8 @@ from lib import atomic_write
 
 MAX_BYTES = 400 * 1024 * 1024
 MAX_AGE_SECONDS = 14 * 24 * 3600
+# Names and he/she cost a read of the whole series to relearn, and hold no pages.
+MEMORY_MAX_AGE_SECONDS = 180 * 24 * 3600
 DIRNAME = "quick_read_cache"
 _lock = threading.Lock()
 
@@ -26,32 +28,14 @@ def _dir() -> str:
     return path
 
 
-# The code that decides what a cached page looks like: reading, translating, erasing, lettering.
-# An entry made by older code of these is never served, so an upgrade (or an edit while developing)
-# shows the new result instead of the old redraw.
-_PIPELINE_FILES = ("ocr.py", "ocr_layout.py", "page_turns.py", "page_capture_checks.py", "en_cleanup.py",
-                   "services/page_server.py", "services/extension_bridge_service.py",
-                   "services/page_reread_service.py", "services/comic_glossary_service.py",
-                   "services/comic_fixes_service.py", "translation_guide.py")
-_PIPELINE_DIRS = ("scanlate", "engine_backends")
+# Bump when a change makes a cached page or translation wrong to serve again (reading, translating,
+# erasing or lettering code under ocr*, page_turns, scanlate/, engine_backends/, translation_guide).
+# Hand-set so an app update that leaves those results alone keeps every chapter already paid for.
+PIPELINE_VERSION = "1"
 
 
-@functools.cache
 def pipeline_version() -> str:
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    paths = [os.path.join(root, name) for name in _PIPELINE_FILES]
-    for folder in _PIPELINE_DIRS:
-        base = os.path.join(root, folder)
-        paths += [os.path.join(base, n) for n in sorted(os.listdir(base)) if n.endswith(".py")] \
-            if os.path.isdir(base) else []
-    digest = hashlib.sha256()
-    for path in paths:
-        try:
-            with open(path, "rb") as f:
-                digest.update(os.path.relpath(path, root).encode() + b"\0" + f.read())
-        except OSError:
-            digest.update(b"missing\0")   # a changed file set still changes the version
-    return digest.hexdigest()[:16]
+    return PIPELINE_VERSION
 
 
 def make_key(*parts) -> str:
@@ -71,7 +55,7 @@ def get(key: str | None) -> dict | None:
             stored = json.load(f)
         # Age counts from the first save: the touch below only orders the size sweep, so an entry
         # that keeps being read still expires and its page is read again with current code.
-        if time.time() - float(stored["saved_at"]) > MAX_AGE_SECONDS:
+        if time.time() - float(stored["saved_at"]) > float(stored.get("max_age", MAX_AGE_SECONDS)):
             return None
         os.utime(path)   # the sweep drops the least recently used first
         return stored["result"]
@@ -79,7 +63,7 @@ def get(key: str | None) -> dict | None:
         return None
 
 
-def put(key: str | None, result: dict) -> None:
+def put(key: str | None, result: dict, max_age: int = MAX_AGE_SECONDS) -> None:
     if not key:
         return
     path = _path(key)
@@ -87,7 +71,7 @@ def put(key: str | None, result: dict) -> None:
     try:
         with _lock:
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"saved_at": time.time(), "result": result}, f)
+                json.dump({"saved_at": time.time(), "max_age": max_age, "result": result}, f)
             atomic_write.replace_file(tmp, path)
             _sweep()
     except OSError:
@@ -104,7 +88,9 @@ def _sweep() -> None:
             stat = os.stat(full)
         except OSError:
             continue
-        if name.endswith(".part") or now - stat.st_mtime > MAX_AGE_SECONDS:
+        # A file's own limit is inside it; the sweep only needs the longest one, and get() refuses
+        # a page entry once it is past its own.
+        if name.endswith(".part") or now - stat.st_mtime > MEMORY_MAX_AGE_SECONDS:
             try:
                 os.remove(full)
             except OSError:
@@ -179,4 +165,4 @@ def title_memory(title: str) -> dict:
 
 def remember_title(title: str, memory: dict) -> None:
     if title:
-        put(_memory_key(title), memory)
+        put(_memory_key(title), memory, MEMORY_MAX_AGE_SECONDS)

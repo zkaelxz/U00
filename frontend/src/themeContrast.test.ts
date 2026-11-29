@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8')
+const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const reviewCss = readFileSync(new URL('./pages/workspace/stages/review/review.css', import.meta.url), 'utf8')
 
 /** Declarations of the first rule whose selector is exactly `selector` (outside any @media). */
@@ -171,6 +171,23 @@ describe('status text on its own soft tint', () => {
       }
     }
   }
+})
+
+// The warning bar is an opaque yellow, not the translucent --warn-soft (which went grey-tan over the blue page).
+describe('warning bar (--warn-bar-bg)', () => {
+  for (const [name, theme] of Object.entries({ ...THEMES, soft: { ...LIGHT, ...SOFT_LIGHT } })) {
+    it(`${name}: --text on the bar`, () => {
+      expect(contrast(resolve(theme, '--text'), resolve(theme, '--warn-bar-bg'))).toBeGreaterThanOrEqual(4.5)
+    })
+    it(`${name}: the bar is a warm yellow, not a grey`, () => {
+      const [r, g, b] = rgb(resolve(theme, '--warn-bar-bg'))
+      expect(r).toBeGreaterThan(b + 20)
+      expect(g).toBeGreaterThan(b + 10)
+    })
+  }
+  it('the bar uses the token', () => {
+    expect(css).toMatch(/\n\.warn-bar \{[^}]*background: var\(--warn-bar-bg\)/)
+  })
 })
 
 // Glass panels are translucent, so the colour under the text is the glass blended over the wash blob over the page.
@@ -447,10 +464,9 @@ describe('disabled buttons (3:1)', () => {
   }
   const generic = mixOf('.btn.btn-primary:disabled,\n.btn.btn-secondary:disabled,\n.btn.btn-ghost:disabled,\n.btn.btn-danger:disabled,\n.btn.btn-ok:disabled')
   const primary = mixOf('.btn.btn-primary:disabled')
-  const legacyPrimary = mixOf('button.primary:disabled')
 
   for (const [name, theme] of Object.entries(THEMES)) {
-    for (const [label, fill] of Object.entries({ generic, primary, legacyPrimary })) {
+    for (const [label, fill] of Object.entries({ generic, primary })) {
       it(`${name}: ${label} disabled text on its fill`, () => {
         const under = over(resolve(theme, fill.token), fill.pct, resolve(theme, fill.base))
         expect(contrast(resolve(theme, '--muted'), under)).toBeGreaterThanOrEqual(3)
@@ -460,6 +476,5 @@ describe('disabled buttons (3:1)', () => {
 
   it('no disabled button variant fades with opacity', () => {
     expect(css).not.toMatch(/\.btn:disabled \{[^}]*opacity/)
-    expect(css).not.toMatch(/button\.primary:disabled \{[^}]*opacity/)
   })
 })

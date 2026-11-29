@@ -11,6 +11,9 @@ final class NovelReadSession {
     private static String summary = "";
     private static int total;
     private static Runnable cancelHook;
+    private static Runnable nextHook;
+    // A reader closing late must not end a newer chapter's session: Android may destroy it after the next begin().
+    private static int generation;
     private static Runnable listener;
 
     private NovelReadSession() {}
@@ -21,6 +24,31 @@ final class NovelReadSession {
         stopped = false;
         summary = "";
         total = partCount;
+        nextHook = null;
+        generation++;
+    }
+
+    static synchronized int generation() {
+        return generation;
+    }
+
+    /** What the reader's Next chapter button does; null when the page gave no next link. */
+    static synchronized void setNext(Runnable hook) {
+        nextHook = hook;
+    }
+
+    static synchronized boolean hasNext() {
+        return nextHook != null;
+    }
+
+    /** Runs the Next chapter hook once; a second tap before the reader closes does nothing. */
+    static void openNext() {
+        Runnable hook;
+        synchronized (NovelReadSession.class) {
+            hook = nextHook;
+            nextHook = null;
+        }
+        if (hook != null) hook.run();
     }
 
     static synchronized void add(String translated) {
@@ -51,9 +79,11 @@ final class NovelReadSession {
     }
 
     /** The reader was closed: the translating stops too. */
-    static void abandon() {
+    static void abandon(int openedGeneration) {
         Runnable hook = null;
         synchronized (NovelReadSession.class) {
+            if (openedGeneration != generation) return;
+            nextHook = null;
             if (!complete) hook = cancelHook;
             stopped = true;
             complete = true;

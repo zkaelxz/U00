@@ -9,7 +9,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { probeLink } from '../../api/linkDetails'
 import { deleteQuickVideoTitle, getQuickVideoRuns, getQuickVideoSettings, startQuickVideo } from '../../api/quickVideo'
 import { ButtonLink } from '../../components/Button'
-import { Card } from '../../components/Card'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { HelpTip } from '../../components/HelpTip'
@@ -19,7 +18,7 @@ import { useHolds } from '../../hooks/useHolds'
 import { usePcOnly } from '../../hooks/usePcOnly'
 import { routeHref } from '../../router'
 import type { QuickVideoRun, QuickVideoSettings } from '../../types/quickVideo'
-import { foundForLink, linkCanRun, previewRows, NO_CAP_PLAN, NO_PROFILE_PLAN, planForLink, type LinkProbeState } from './addBoxModel'
+import { foundForLink, linkCanRun, previewRows, startingLanguage, LINK_KINDS, LINK_LANGUAGES, NO_CAP_PLAN, NO_PROFILE_PLAN, planForLink, type LinkKind, type LinkLanguage, type LinkProbeState } from './addBoxModel'
 import { settingText } from './makeSubtitlesFlow'
 import { canDeleteWatched, runText, visibleRuns } from './quickVideoRuns'
 
@@ -39,6 +38,9 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
   const holdsJobs = useHolds('jobs.start')
   const allowed = holdsImport && holdsJobs
   const [watchOnce, setWatchOnce] = useState(false)
+  // null = still the profile's language; picking one sends it, so the run never says "Not set".
+  const [pickedLanguage, setPickedLanguage] = useState<LinkLanguage | null>(null)
+  const [kind, setKind] = useState<LinkKind>('drama')
   const [settings, setSettings] = useState<QuickVideoSettings | null>(null)
   const [probe, setProbe] = useState<LinkProbeState>({ state: 'reading' })
   const [busy, setBusy] = useState(false)
@@ -59,6 +61,7 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
   const profile = settings?.profiles.find((p) => p.id === settings.profile_id) ?? null
   const summary = settings?.summary ?? []
   // The native tooltip on the button itself; the (i) under Change options is the same text for touch and keyboard.
+  const language = pickedLanguage ?? startingLanguage(summary)
   const summaryText = summary.map(settingText).join('\n')
   const probeShown: LinkProbeState = allowed ? probe : { state: 'off' }
   const canRun = linkCanRun(allowed, probeShown)
@@ -71,7 +74,7 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
   const go = () => {
     setBusy(true)
     setError(null)
-    startQuickVideo(url, watchOnce).then(
+    startQuickVideo(url, watchOnce, undefined, { language, kind }).then(
       () => { setBusy(false); onStarted() },
       (e: unknown) => { setBusy(false); setError(e) },
     )
@@ -88,10 +91,32 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
       </div>
       {canRun && profile && (
         <dl className="add-box-preview" data-testid="add-preview">
-          {previewRows(probeShown, summary).map((r) => (
+          {previewRows(probeShown, summary, { language, kind }).map((r) => (
             <div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>
           ))}
         </dl>
+      )}
+      {canRun && profile && (
+        <div className="stack">
+          <fieldset className="segmented">
+            <legend className="visually-hidden">Language of the speech</legend>
+            {LINK_LANGUAGES.map(([v, text]) => (
+              <label key={v}>
+                <input type="radio" name="link-language" value={v} checked={language === v} onChange={() => setPickedLanguage(v)} />
+                <span>{text}</span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="segmented">
+            <legend className="visually-hidden">Kind of video</legend>
+            {LINK_KINDS.map(([v, text]) => (
+              <label key={v}>
+                <input type="radio" name="link-kind" value={v} checked={kind === v} onChange={() => setKind(v)} />
+                <span>{text}</span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
       )}
       {canRun && (
         <div className="make-subtitles-go">
@@ -165,18 +190,19 @@ export function QuickVideoRuns({ refreshKey }: { refreshKey: number }) {
   }
 
   return (
-    <Card title="From a link" aria-label="From a link">
+    <section className="add-runs" aria-label="From a link">
+      <h2 className="add-runs-title">From a link</h2>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      <ul className="stack">
+      <ul className="add-runs-list">
         {shownRuns.map((run) => (
-          <li key={run.drama_id}>
-            <strong>{run.title}</strong> · {runText(run)}
-            <div className="actions">
-              <ButtonLink size="sm" variant="ghost" href={routeHref({ name: 'drama', id: run.drama_id, stage: run.state === 'done' ? 'review' : null })}>
+          <li key={run.drama_id} className="add-run">
+            <span className="add-run-name"><strong>{run.title}</strong> <span className="muted">· {runText(run)}</span></span>
+            <div className="add-run-actions">
+              <ButtonLink size="sm" variant="secondary" href={routeHref({ name: 'drama', id: run.drama_id, stage: run.state === 'done' ? 'review' : null })}>
                 Open
               </ButtonLink>
               {pc !== 'remote' && canDeleteWatched(run) && (
-                <ConfirmButton name={run.title} label="Done watching, delete…" confirmLabel="Confirm delete" onConfirm={() => remove(run)} />
+                <ConfirmButton size="sm" name={run.title} label="Done watching, delete…" confirmLabel="Confirm delete" onConfirm={() => remove(run)} />
               )}
             </div>
           </li>
@@ -185,6 +211,6 @@ export function QuickVideoRuns({ refreshKey }: { refreshKey: number }) {
       {shownRuns.length < runs.length && (
         <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setAllRuns(true)}>Show more</button>
       )}
-    </Card>
+    </section>
   )
 }

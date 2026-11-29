@@ -83,6 +83,13 @@
 .live-namefix .live-namefix-save { display: flex; align-items: center; gap: var(--space-2); }
 .live-namefix-actions { display: flex; gap: var(--space-2); }
 .live-stopbar button { flex: 1; min-height: 48px; }
+/* A fixed height squeezed the lines to nothing once the picture and its options filled it, and what overflowed sat under the bottom bar with no way to scroll to it. Here the page grows to its content and the lines box keeps its own height. */
+@media (max-width: 899px) {
+  .live-watch[data-running]:not([data-tv]) { height: auto; min-height: max(24rem, calc(100dvh - var(--bar-h, 0px) - var(--live-chrome, 8rem))); }
+  .live-watch[data-running]:not([data-tv]) .live-cues-box { max-height: max(14rem, 45dvh); }
+  .live-watch[data-running]:not([data-tv]):not(.has-video) .live-cues-box { max-height: max(14rem, 60dvh); }
+  .live-focus .live-watch[data-running]:not([data-tv]) .live-cues-box { max-height: max(14rem, calc(100dvh - var(--bar-h, 0px) - var(--phone-bar-h, 0px) - 16rem)); }
+}
 @media (min-width: 900px) {
   .live-watch[data-running] { display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'bar bar' 'video feed'; }
   .live-watch[data-running] .live-chips, .live-watch[data-running] > .live-stopbar { grid-area: bar; align-self: center; }
@@ -113,6 +120,8 @@ html.shell-pip .live-video { position: fixed; inset: 0; z-index: 2147483000; pad
 html.shell-pip .live-video > :not(.live-video-frame) { display: none; }
 html.shell-pip .live-video-frame { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
 html.shell-pip body { overflow: hidden; }
+/* Temporary: shows whether this page draws in the small window while the picture is black. */
+html.shell-pip .live-video::after { content: 'Small window'; position: absolute; top: var(--space-1); left: var(--space-1); z-index: 1; padding: var(--space-1) var(--space-2); background: #ff0; color: #000; font-size: var(--text-sm); }
 
 /* TV mode: the session fills the screen (fixed, so it also covers the app's own bar and menu where full screen is refused),
    black with white lines for a room's distance. The picture goes beside or above the lines (data-tv='off' when there is none,
@@ -130,6 +139,8 @@ html.shell-pip body { overflow: hidden; }
 .live-watch[data-tv] .live-cues { max-inline-size: 34em; }
 .live-watch[data-tv] .live-cues li { background: transparent; border: 0; padding: var(--space-2) 0 !important; }
 .live-watch[data-tv] .live-ts { display: none; }
+/* Routine notes only: the Unmute offer and failure notes stay, a remote cannot reach the embed's own controls. */
+.live-watch[data-tv] .live-video-note[data-routine] { display: none; }
 /* The newest translated line is the one to read: it scales with the screen's height, and pending or failed rows stay small and grey. */
 .live-watch[data-tv] .live-lines { --tv-scale: 1; }
 .live-watch[data-tv] .live-lines[data-tv-size='s'] { --tv-scale: 0.55; }
@@ -160,6 +171,17 @@ html.shell-pip body { overflow: hidden; }
 .live-tv-menu { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 1001; min-width: 56px; min-height: 56px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.12); color: white; opacity: 0.45; font-size: var(--text-md); }
 .live-tv-menu:focus-visible { opacity: 1; }
 .live-watch:fullscreen { background: black; }
+/* A phone held sideways is about 400px tall: TV-sized targets would cover half the picture. */
+@media (max-height: 520px) and (pointer: coarse) {
+  .live-tv-bar { gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+  .live-tv-bar button { min-height: 40px; font-size: var(--text-md); padding-inline: var(--space-3); }
+  .live-tv-hint { font-size: var(--text-md); }
+  .live-watch[data-tv] .live-lines { --tv-scale: 0.8; }
+  .live-watch[data-tv] .live-lines[data-tv-size='s'] { --tv-scale: 0.45; }
+  .live-watch[data-tv] .live-lines[data-tv-size='m'] { --tv-scale: 0.6; }
+  .live-watch[data-tv] .live-lines[data-tv-size='xl'] { --tv-scale: 1; }
+  .live-tv-menu { min-width: 44px; min-height: 40px; }
+}
 @media (prefers-reduced-motion: reduce) { .live-tv-bar { transition: none; } }
 
 /* Viewing options: the lines' text size and whether the original shows under each translation. */
@@ -183,8 +205,22 @@ html.shell-pip body { overflow: hidden; }
 .live-follow-original { overflow-wrap: anywhere; }
 .live-follow-nickname { display: grid; gap: var(--space-2); justify-items: start; }
 
-.live-check-all { margin-bottom: var(--space-3); display: grid; gap: var(--space-2); }
+.live-check-all { display: grid; gap: var(--space-2); justify-items: end; }
+.live-check-all p { margin: 0; max-width: min(24rem, 80vw); text-align: right; }
 .live-check-all button { min-height: 44px; }
+
+/* Start on the left, followed channels on the right; one column on narrow screens. */
+.live-columns { display: grid; gap: var(--space-5); min-width: 0; }
+.live-start { display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
+.live-start-row { align-items: center; }
+.live-start-row p { margin: 0; }
+.live-follows-col { display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
+.live-follows-head { margin: 0; font-size: var(--text-lg); display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.live-follows-head .muted { font-size: var(--text-sm); font-weight: normal; }
+@media (min-width: 1024px) {
+  .live-columns { grid-template-columns: 1.25fr 1fr; gap: 48px; }
+  .live-follows-col { border-left: 1px solid var(--border); padding-left: var(--space-6); }
+}
 
 /* Focus: the player and the lines only. The page title goes too, so the picture gets the height. */
 .live-focus .page-head { display: none; }

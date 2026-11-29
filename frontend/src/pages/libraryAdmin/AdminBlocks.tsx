@@ -6,6 +6,7 @@ import {
 } from '../../api/libraryAdmin'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
+import { Toggle } from '../../components/Toggle'
 import { TypedConfirm } from '../../components/TypedConfirm'
 import { useJobs } from '../../hooks/useJobs'
 import type { AdminUser } from '../../types/adminUsers'
@@ -16,6 +17,7 @@ import { AdminJobLine } from './AdminJobLine'
 import { ORIGINALS_HELP, ORIGINALS_LABEL, anyJobActive, describeClean, describeScan, formatDecimalBytes } from './libraryAdmin'
 import { useAdminJob, type AdminJob } from './useAdminJob'
 import { useCancellableEffect } from '../../hooks/useCancellableEffect'
+import { buttonClass } from '../../components/uiClasses'
 
 const SERVER = { pcOnly: true, serverText: true } as const
 
@@ -28,7 +30,7 @@ export function ExportBlock({ exportable, job }: { exportable: number; job: Admi
           Export all translated ({exportable})
         </button>
         <label className="muted" title={ORIGINALS_HELP}>
-          <input type="checkbox" checked={withOriginals} onChange={(e) => setWithOriginals(e.target.checked)} />{' '}
+          <Toggle checked={withOriginals} onChange={setWithOriginals} />{' '}
           {ORIGINALS_LABEL}
         </label>
       </div>
@@ -169,7 +171,7 @@ export function RestoreBlock() {
               ` This library kept its own accounts, so ${titlesReassigned} title${titlesReassigned === 1 ? '' : 's'}` +
                 ` went to the account with the same email, or to the PC owner where there was none.`}
           </span>
-          <button type="button" className="primary" onClick={() => window.location.reload()}>
+          <button type="button" className={buttonClass('primary')} onClick={() => window.location.reload()}>
             Reload
           </button>
         </div>
@@ -279,7 +281,7 @@ export function CleanupBlock() {
       </div>
       <div className="actions">
         <button type="button" disabled={busy} onClick={runScan}>Scan</button>
-        <button type="button" className="danger" disabled={busy || !scan} onClick={() => setCleaning(true)}>
+        <button type="button" className={buttonClass('danger')} disabled={busy || !scan} onClick={() => setCleaning(true)}>
           Clean up…
         </button>
       </div>

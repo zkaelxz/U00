@@ -11,6 +11,7 @@ import { dramaName } from '../components/libraryView'
 import { canReadSettings, canUpdateApp } from '../hooks/useSession'
 import { PC_ONLY_CARDS, SETTINGS_INDEX, SETTINGS_TABS } from '../pages/settings/settingsIndex'
 import { showOllamaKey } from '../pages/settings/ollamaKeyModel'
+import { myLimits } from '../pages/settings/limitsModel'
 import { routeHref, type Route } from '../router'
 import { STAGE_IDS, STAGE_LABELS } from '../pages/workspace/stages'
 import { navId, visibleNavItemsFor, type NavContext } from './navItems'
@@ -34,10 +35,9 @@ const PAGE_KEYWORDS: Record<string, string> = {
   diagnostics: 'health logs disk',
   jobs: 'queue progress running',
   translate: 'translate text',
-  'make-subtitles': 'find add search sources discover transcribe srt whisper audio video file link new title quick translate',
+  'make-subtitles': 'find add search sources discover updates new chapters live channels scheduled streams whats new transcribe srt whisper audio video file link new title quick translate',
   discover: 'find titles online discover sources download novel chapters comics sites',
   live: 'stream youtube captions',
-  updates: 'new chapters live channels scheduled streams whats new',
   benchmark: 'compare models arena golden',
   assistant: 'help maintain fix',
 }
@@ -64,6 +64,7 @@ export function settingsEntries(ctx: NavContext): PaletteEntry[] {
     (s) =>
       (reads || MEMBER_CARDS.has(s.cardId)) &&
       (ownKey || s.cardId !== 'ollama-key') &&
+      (s.cardId !== 'limits' || myLimits(ctx.session) !== null) &&
       (inPhoneShell() || s.cardId !== 'phone-app') &&
       (s.cardId !== 'updates' || canUpdateApp(ctx.session)) &&
       !(away && PC_ONLY_CARDS.has(s.cardId)),
@@ -188,6 +189,16 @@ export function isPaletteShortcut(e: KeyLike): boolean {
 }
 
 const SEARCH_ROUTES: ReadonlySet<Route['name']> = new Set(['library', 'settings', 'sources', 'discover'])
+
+// Library, Find & Add and its tabs, Jobs and Settings have a search box of their own: the header's search button
+// would be a second one (Ctrl+K still works).
+const OWN_SEARCH_ROUTES: ReadonlySet<Route['name']> = new Set([
+  'library', 'make-subtitles', 'discover', 'sources', 'updates', 'jobs', 'settings',
+])
+
+export function pageHasOwnSearch(route: Route): boolean {
+  return OWN_SEARCH_ROUTES.has(route.name)
+}
 
 type GlobalShortcut = 'search' | 'sheet'
 

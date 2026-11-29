@@ -40,7 +40,10 @@ import db
 # wrote source_health rows into its sources.db. So the whole run is
 # pointed at a temp library here, before any test module is imported, and
 # isolated_db still gives each test that asks a fresh one on top.
-REAL_LIBRARY_DIR = os.path.abspath(db.LIBRARY_DIR)
+# Set once per process: a test that imports `tests.conftest` runs this file a
+# second time after db is already redirected, and the guard would then treat the
+# session's temp library as the real one.
+REAL_LIBRARY_DIR = os.environ.setdefault("BAIHE_TEST_REAL_LIBRARY_DIR", os.path.abspath(db.LIBRARY_DIR))
 def rmtree_retrying(path, tries=5, pause=0.5):
     """Windows can't delete a sqlite file something still has open, and
     ignore_errors=True then leaves the folder in %TEMP% for good. The
@@ -299,6 +302,18 @@ def _echo_engine_off_after_each_test():
 
 
 @pytest.fixture(autouse=True)
+def _faster_whisper_stub_forgotten():
+    """Many tests put a plain-module faster_whisper stub straight into sys.modules;
+    left there, a later test's `import faster_whisper.vad` fails with "not a package"."""
+    before = sys.modules.get("faster_whisper")
+    yield
+    if before is None:
+        sys.modules.pop("faster_whisper", None)
+    else:
+        sys.modules["faster_whisper"] = before
+
+
+@pytest.fixture(autouse=True)
 def _home_addresses_forgotten():
     """url_guard refuses the home's own public addresses process-wide; one
     test's remote-health check must not make the next test's fetch refused."""
@@ -367,6 +382,24 @@ def _live_whisper_not_loaded():
         yield
     finally:
         live_whisper.warm_up = saved
+
+
+@pytest.fixture(autouse=True)
+def _no_warm_transcription_worker():
+    """A GPU transcription runs in a warm worker that outlives the test by 90 s, and a test's
+    patched target can't hand that worker objects shared only by inheritance (a spawn Event).
+    Every run gets a fresh process instead; tests/test_warm_worker.py puts `claim.real` back."""
+    from jobs import warm_worker
+    saved = warm_worker.claim
+
+    def stub(*args, **kwargs):
+        return None
+    stub.real = saved
+    warm_worker.claim = stub
+    try:
+        yield
+    finally:
+        warm_worker.claim = saved
 
 
 @pytest.fixture(autouse=True)
@@ -466,14 +499,6 @@ def _template_library(tmp_path_factory):
     finally:
         db.configure_library_dir(previous)
     return template
-
-
-@pytest.fixture
-def local_ollama_default(isolated_db):
-    """Makes Ollama's default a model on this PC (qwen3:4b), for a test that is
-    about the free, GPU-bound path; the built-in default is hosted and billed."""
-    from engine_backends import engine_registry
-    isolated_db.set_app_setting(engine_registry.MODEL_OVERRIDE_DEFAULTS_KEY, {"ollama": "qwen3:4b"})
 
 
 @pytest.fixture
@@ -741,25 +766,29 @@ def _isolated_page_server_config():
             page_server._config_provider = saved[1]
 
 
+@pytest.fixture(scope="session")
+def _default_app():
+    """One app with default settings for every `client` and `local_client`: a new app's first request
+    builds every route and the middleware stack, about a second each time. The app keeps no state a test
+    could leave behind: the library is opened per request and cookies live on each TestClient. A test that
+    adds routes or changes `app.state` builds its own app."""
+    from api.server import create_app
+    from api.api_config import ApiSettings
+    return create_app(ApiSettings())
+
+
 @pytest.fixture
-def client(isolated_db):
+def client(isolated_db, _default_app):
     """API client with a fresh database; a file that needs another setup defines its own `client`."""
     from fastapi.testclient import TestClient
-
-    from api.server import create_app
-    from api.api_config import ApiSettings
-    return TestClient(create_app(ApiSettings()), raise_server_exceptions=False)
+    return TestClient(_default_app, raise_server_exceptions=False)
 
 
 @pytest.fixture
-def local_client(isolated_db):
+def local_client(isolated_db, _default_app):
     """Like `client`, but sends X-Baihe-Local on every request, as the React client does."""
     from fastapi.testclient import TestClient
-
-    from api.server import create_app
-    from api.api_config import ApiSettings
-    return TestClient(create_app(ApiSettings()), raise_server_exceptions=False,
-                      headers={"X-Baihe-Local": "1"})
+    return TestClient(_default_app, raise_server_exceptions=False, headers={"X-Baihe-Local": "1"})
 
 
 @pytest.fixture

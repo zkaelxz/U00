@@ -31,6 +31,7 @@ One machine, one process owning each job: not a distributed job queue.
 
 import math
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -261,7 +262,24 @@ DRAMA_JOB_PREFIXES = LINE_WRITING_JOB_PREFIXES + (
     "bulk_consistency_", "bulk_emotion_", "bulk_notes_", "bulk_flag_", "resegpreview_", "scanlate_",
     "lncrawl_",
     "comparetx_", "retime_", "speechcov_", "restructure_", "hardsub_reference_",
+    "earmarks_",
 )
+
+
+def drama_id_of_job(job_id):
+    """The drama a `<prefix><drama_id>` job id (DRAMA_JOB_PREFIXES) is for,
+    else None. Only an exact prefix followed by digits counts."""
+    job_id = str(job_id or "")
+    for prefix in DRAMA_JOB_PREFIXES:
+        rest = job_id[len(prefix):]
+        if job_id.startswith(prefix) and re.fullmatch(r"[0-9]{1,18}", rest):
+            return int(rest)
+    return None
+# Drama jobs that start without being asked for, only read the title's media and write
+# their own cache file (ear marks for Watch). Busy checks don't count them, so opening
+# Watch never blocks an edit; whatever removes or replaces the title's files stops them
+# first (stop_side_jobs), and a finished one is not announced.
+SIDE_JOB_PREFIXES = ("earmarks_",)
 
 
 def active_job_ids() -> list:
@@ -284,10 +302,11 @@ def any_job_running_for_drama(drama_id, exclude_job_id=None) -> bool:
     """True if any job scoped to this drama is currently running or
     queued -- for warning before a destructive, whole-drama action (e.g.
     deleting it) rather than letting that job error out against a drama
-    that no longer exists. exclude_job_id: a job checking for others."""
+    that no longer exists. exclude_job_id: a job checking for others.
+    SIDE_JOB_PREFIXES jobs are not counted."""
     with _lock:
         for prefix in DRAMA_JOB_PREFIXES:
-            if f"{prefix}{drama_id}" == exclude_job_id:
+            if f"{prefix}{drama_id}" == exclude_job_id or prefix in SIDE_JOB_PREFIXES:
                 continue
             job = _jobs.get(f"{prefix}{drama_id}")
             if (job and job["status"] in ("running", "queued")
@@ -296,14 +315,38 @@ def any_job_running_for_drama(drama_id, exclude_job_id=None) -> bool:
         return False
 
 
+SIDE_JOB_STOP_SECONDS = 15.0
+
+
+def stop_side_jobs(drama_id, wait_seconds: float = SIDE_JOB_STOP_SECONDS) -> bool:
+    """Cancels this process's SIDE_JOB_PREFIXES jobs on the title and waits for them to
+    end, for a caller about to remove or replace the title's files. False when one is
+    still running after wait_seconds."""
+    ids = [f"{prefix}{drama_id}" for prefix in SIDE_JOB_PREFIXES]
+    for job_id in ids:
+        if _is_active(job_id):
+            request_cancel(job_id)
+    deadline = time.monotonic() + wait_seconds
+    while any(_is_active(job_id) for job_id in ids):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+    return True
+
+
 # A model load or one inference call can't be interrupted, so the job stops at
 # its next cancel check rather than at once.
 CANCELLING_MESSAGE = "Cancelling... (finishes the current step first)"
 # A queued/running job_records row whose owner process is gone (closed by
 # services/jobs_service.py's sweep, at startup and on every job list).
-INTERRUPTED_MESSAGE = "Interrupted: Baihe restarted while this was running."
+# Nothing restarts such a job (a bulk batch's poll, which auto-resume may
+# start again, takes over the row under the same id), so the message says so.
+_NOT_RESTARTED = " It was not started again: run it again from its page."
+INTERRUPTED_MESSAGE = "Interrupted: Baihe restarted while this was running." + _NOT_RESTARTED
 # A job the clean stop itself cancelled (Stop Baihe, closing its window).
-STOPPED_MESSAGE = "Interrupted: Baihe was stopped while this was running."
+STOPPED_MESSAGE = "Interrupted: Baihe was stopped while this was running." + _NOT_RESTARTED
+# bulk/bulk_poll.poll_job_id: the one job a startup can start again on its own.
+BULK_POLL_JOB_PREFIX = "bulkpoll_"
 
 
 def owner_process_alive(pid) -> bool:

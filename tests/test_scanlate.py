@@ -1311,6 +1311,22 @@ class TestFlattenAroundLettering:
         assert (out == ghost).all()
 
 
+    def test_dark_art_beside_the_lettering_stops_the_flatten(self):
+        roi, mask = self._page()
+        roi[10:110, 195:235] = 40        # hair or a rail within reach of the lettering, well over the share limit
+        ghost = roi.copy()
+        ghost[40:70, 40:200] = 232
+        out = scanlate_inpaint._flatten_around_lettering(roi, ghost, mask)
+        assert (out == ghost).all()
+
+    def test_a_thin_art_line_beside_the_halo_keeps_its_pixels(self):
+        roi, mask = self._page()
+        roi[34, 60:120] = 90             # a hair line just outside the mask, under the share limit
+        ghost = roi.copy()
+        out = scanlate_inpaint._flatten_around_lettering(roi, ghost, mask)
+        assert (out[34, 60:120] == 90).all()
+
+
 class TestLetteringMask:
     def test_pale_gray_strokes_are_masked_and_the_mask_grows_past_a_hard_stroke(self):
         roi = np.full((60, 120), 250, np.uint8)

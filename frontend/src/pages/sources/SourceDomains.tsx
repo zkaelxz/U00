@@ -15,6 +15,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import { isComposingKey } from '../../hooks/useShortcut'
 import type { SourceDomainEntry, SourceDomainProposal } from '../../types/sourceDomains'
+import type { ExtensionSite } from '../../types/sources'
 import {
   addDomain,
   domainMarker,
@@ -31,7 +32,7 @@ const CONFIRM_WARNING = 'Confirming makes requests for this source go to that ho
 const DESCRIBE = { pcOnly: true, serverText: true }
 
 /** Per-source address lists (PC only). Renders nothing when the server has no such routes. */
-export function SourceDomains() {
+export function SourceDomains({ extensionSites = [] }: { extensionSites?: ExtensionSite[] }) {
   const [entries, setEntries] = useState<SourceDomainEntry[] | null>(null)
   const [proposals, setProposals] = useState<SourceDomainProposal[]>([])
   const [error, setError] = useState<unknown>(null)
@@ -79,6 +80,22 @@ export function SourceDomains() {
           onRefresh={load}
         />
       ))}
+      {extensionSites.length > 0 && (
+        <div className="sources-subsection" role="group" aria-label="Browser extension only sites" data-testid="extension-only-addresses">
+          <h2 className="subhead">Browser extension only</h2>
+          <p className="muted">Baihe does not fetch these itself, so there is no address to edit. The extension reads them in your own browser, at whatever address the site uses now.</p>
+          <ul className="sources-rows">
+            {extensionSites.map((x) => (
+              <li key={x.host}>
+                <span>
+                  {x.name} · <code>{x.host}</code>
+                </span>
+                <Badge tone="neutral">Extension only</Badge>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </ManageCard>
   )
 }

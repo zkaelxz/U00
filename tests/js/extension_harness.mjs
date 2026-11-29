@@ -50,7 +50,13 @@ function container(children) {
   return parent;
 }
 
-function loadContent({ images = [], canvases = [], fetchImage, screenshot = null, onSend = null, frames = true, readable = false, serverUrl = "", sendReply = null, pictureAddresses = true }) {
+function classes() {
+  const on = new Set();
+  return { toggle: (c, force) => ((force ?? !on.has(c)) ? on.add(c) : on.delete(c)), add: (c) => on.add(c),
+           remove: (c) => on.delete(c), contains: (c) => on.has(c) };
+}
+
+function loadContent({ images = [], canvases = [], fetchImage, screenshot = null, onSend = null, frames = true, readable = false, serverUrl = "", sendReply = null, sendAnswer = null, pictureAddresses = true, onProgress = null }) {
   const sent = [];
   const shots = [];
   const marks = [];
@@ -76,12 +82,16 @@ function loadContent({ images = [], canvases = [], fetchImage, screenshot = null
       setAttribute: (name) => marks.push(`set ${name}`), removeAttribute: (name) => marks.push(`remove ${name}`) },
     images, head: { appendChild() {} },
     querySelectorAll: (sel) => (sel === "canvas" ? canvases : []),
-    createElement: (tag) => (tag === "canvas" ? cropCanvas() : { style: {}, dataset: {}, append() {}, addEventListener() {}, remove() {}, appendChild() {},
-                                                                 classList: { toggle() {}, add() {}, remove() {} } }),
+    createElement: (tag) => (tag === "canvas" ? cropCanvas() : { style: {}, dataset: {}, children: [], append() {}, addEventListener() {}, remove() {}, appendChild() {},
+                                                                 classList: classes() }),
     getElementById: () => null,
   };
   const sandbox = {
-    document, console, URL, setTimeout, clearTimeout, setInterval, clearInterval, performance, crypto: globalThis.crypto,
+    document, console, URL, clearTimeout, setInterval, clearInterval, performance, crypto: globalThis.crypto,
+    // A whole-chapter capture paces its scroll steps and waits for each page to settle; the script's timers
+    // run 20 times faster so those waits keep their order without taking real seconds. Date, performance
+    // and setInterval stay on real time.
+    setTimeout: (fn, ms = 0, ...args) => setTimeout(fn, ms / 20, ...args),
     atob, btoa, Blob, Uint8Array, TextEncoder, Promise, Map, Set, WeakMap, WeakSet, Math, Number, String, Array, Error, Date,
     // A background tab never runs animation frames.
     requestAnimationFrame: (cb) => { if (frames) setTimeout(cb, 0); },
@@ -109,10 +119,14 @@ function loadContent({ images = [], canvases = [], fetchImage, screenshot = null
           if (message.type === "send") {
             sent.push(message);
             if (onSend) await onSend(message, (m) => new Promise((resolve) => listener(m, {}, resolve)));
+            if (sendAnswer) return sendAnswer(message, sent.length);
             return { ok: true, data: sendReply ? sendReply(message, sent.length) : { pages: [] } };
           }
           if (message.type === "health") return { ok: true, data: { picture_addresses: pictureAddresses } };
-          if (message.type === "progress") progress.push(message);
+          if (message.type === "progress") {
+            progress.push(message);
+            if (onProgress) onProgress(message);
+          }
           if (message.type === "captureSummary") summaries.push(message);
           return { ok: true };
         },
@@ -121,7 +135,8 @@ function loadContent({ images = [], canvases = [], fetchImage, screenshot = null
   };
   sandbox.window = sandbox;
   sandbox.addEventListener = () => {};
-  document.addEventListener = () => {};
+  document.loadListeners = [];
+  document.addEventListener = (type, fn) => { if (type === "load") document.loadListeners.push(fn); };
   sandbox.innerHeight = 800;
   sandbox.scrollY = 0;
   sandbox.scrollTo = () => {};
@@ -250,6 +265,94 @@ async function content(scenario) {
       const result = await h.ask(visible);
       return { ok: result.ok, error: result.error, shots: h.shots.length, sent: h.sent.flatMap((m) => m.images).length };
     }
+    case "capture_keeps_reading_while_a_batch_is_out": {
+      // Three pages at first; two more load while the first batch is out, and two more while the second is.
+      const urls = [1, 2, 3, 4, 5, 6, 7].map((n) => `https://s1.bzcdn.net/p/${n}.jpg`);
+      const distinct = async ({ url }) => ({
+        ok: true, data: { data: Buffer.concat([Buffer.from(JPEG), Buffer.from(url)]).toString("base64"),
+                          content_type: "image/jpeg", url } });
+      const images = urls.slice(0, 3).map((u, i) => placed(fakeImg(u), i * 100));
+      const readWhileOut = [];
+      let h = null;
+      const onSend = async () => {
+        const n = h.sent.length;
+        if (n > 2) return;
+        const more = urls.slice(1 + 2 * n, 3 + 2 * n);
+        more.forEach((u, k) => images.push(placed(fakeImg(u), (1 + 2 * n + k) * 100)));
+        const until = Date.now() + 1500;
+        while (Date.now() < until && !more.every((u) => h.fetched.includes(u))) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        readWhileOut.push(more.every((u) => h.fetched.includes(u)));
+      };
+      const sendReply = (message) => ({ pages: message.images.map((i) => ({ key: i.key, regions: [] })) });
+      h = loadContent({ images, fetchImage: distinct, onSend, sendReply });
+      const result = await h.ask(capture);
+      return { ok: result.ok, readWhileOut, batches: h.sent.map((m) => m.images.map((i) => i.url)),
+               progress: h.progress.map((m) => m.text) };
+    }
+    case "capture_answer_for_a_recycled_element_draws_when_its_picture_returns": {
+      // A recycling reader moves the <img> on to the next page while its batch is out, then shows
+      // the first page again later: its English is drawn then, and not while the picture still loads.
+      const page = placed(img(), 0);
+      page.getAttribute = (name) => (name === "src" ? page.src : null);
+      const showPage = (url, complete) => Object.assign(page, { src: url, currentSrc: complete ? url : page.currentSrc, complete });
+      const h = loadContent({ images: [page], fetchImage: okImage(),
+        sendReply: (message) => {
+          // The reader has set the next page's src, which has not loaded yet: currentSrc still names this page.
+          showPage(IMG_URL_2, false);
+          return { pages: message.images.map((i) => ({ key: i.key, regions: [{ translated_text: "Hi", box: [0, 0, 10, 10] }] })) };
+        } });
+      const result = await h.ask(capture);
+      const drawnFor = () => [...h.sandbox.__baihe.state.active.values()].map((e) => e.picture);
+      const afterAnswer = drawnFor();
+      const load = () => h.sandbox.document.loadListeners.forEach((fn) => fn({ target: page }));
+      showPage(IMG_URL, false);
+      load();
+      const whileLoading = drawnFor();
+      showPage(IMG_URL, true);
+      load();
+      return { ok: result.ok, afterAnswer, whileLoading, returned: drawnFor() };
+    }
+    case "capture_reads_an_unreadable_canvas_by_screenshot_once": {
+      // A long strip of canvases the site will not let anyone read, with no picture address: each
+      // page is shot once, not again on every scroll step.
+      let scrollY = 0;
+      const canvases = [0, 1, 2, 3].map((n) => {
+        const c = fakeCanvas(800, 700);
+        c.getBoundingClientRect = () => ({ top: 40 + n * 700 - scrollY, left: 0, width: 800, height: 700 });
+        c.scrollIntoView = () => {};
+        return c;
+      });
+      const h = loadContent({ canvases, fetchImage: okImage(), screenshot: { on: true } });
+      h.sandbox.document.documentElement.scrollHeight = 3200;
+      h.sandbox.scrollTo = (_x, y) => { scrollY = Math.max(0, Math.min(y, 2400)); };
+      Object.defineProperty(h.sandbox, "scrollY", { get: () => scrollY });
+      const result = await h.ask(capture);
+      return { ok: result.ok, shots: h.shots.length, message: result.data && result.data.message };
+    }
+    case "capture_a_canvas_that_never_answers_is_left_out": {
+      const hung = fakeCanvas(800, 700);
+      hung.toBlob = () => {};
+      const h = loadContent({ canvases: [hung], fetchImage: okImage() });
+      const result = await h.ask(capture);
+      return { ok: result.ok, error: result.error, sent: h.sent.length };
+    }
+    case "capture_first_batch_size": {
+      // Eight pages on screen: the first request is as many pages as the app translates at once.
+      const sizes = {};
+      for (const store of [false, true]) {
+        const urls = Array.from({ length: 8 }, (_, n) => `https://s1.bzcdn.net/p/${n + 1}.jpg`);
+        const distinct = async ({ url }) => ({
+          ok: true, data: { data: Buffer.concat([Buffer.from(JPEG), Buffer.from(url)]).toString("base64"),
+                            content_type: "image/jpeg", url } });
+        const sendReply = (message) => ({ pages: message.images.map((i) => ({ key: i.key, regions: [] })) });
+        const h = loadContent({ images: urls.map((u, i) => placed(fakeImg(u), i * 100)), fetchImage: distinct, sendReply });
+        await h.ask(store ? { ...capture, dramaId: 5, store: true } : capture);
+        sizes[store ? "saved" : "overlay"] = h.sent.map((m) => m.images.length);
+      }
+      return sizes;
+    }
     case "page_drawn_before_its_batch_answers": {
       // The worker forwards a finished page while its batch is still out; the batch's own
       // answer then carries no pages. The page must be drawn before that answer arrives.
@@ -262,6 +365,54 @@ async function content(scenario) {
       const h = loadContent({ images: [img()], fetchImage: okImage(), onSend });
       const result = await h.ask(visible);
       return { ok: result.ok, sends: h.sent.length, drawnWhileOut };
+    }
+    case "a_refused_later_batch_names_the_apps_reason":
+    case "a_dropped_later_batch_names_only_the_place": {
+      // A 413 that names a cap of 1 splits the two pages into two sends; the second is then refused
+      // by the app (a status and its text) or lost on the way (no status).
+      const refused = scenario === "a_refused_later_batch_names_the_apps_reason";
+      const images = [placed(fakeImg(IMG_URL), 0), placed(fakeImg(IMG_URL_2), 1200)];
+      container(images);
+      const sendAnswer = (message, n) => (n === 1 ? { ok: false, status: 413, error: "at most 1 images" }
+        : n === 2 ? { ok: true, data: { pages: message.images.map((i) => ({ key: i.key, regions: [] })), received: 1 } }
+        : refused ? { ok: false, status: 429, error: "This month's limit for the extension is reached." }
+        : { ok: false, error: "Failed to fetch" });
+      const h = loadContent({ images, fetchImage: byUrl, sendAnswer });
+      const result = await h.ask({ ...visible, all: true });
+      return { ok: result.ok, sends: h.sent.length, stopped: result.data && result.data.stopped && result.data.stopped.message };
+    }
+    case "a_page_swapped_in_place_hides_the_old_english": {
+      // The reader keeps the <img> and changes its src; the old page's boxes must not show over the new one,
+      // and come back when a reader that unloads far pages puts the old picture back.
+      const page = img();
+      page.getAttribute = (name) => (name === "src" ? page.src : null);
+      const h = loadContent({ images: [page], fetchImage: okImage(),
+        sendReply: (message) => ({ pages: message.images.map((i) => ({ key: i.key, regions: [{ translated_text: "Hi", box: [0, 0, 10, 10] }] })) }) });
+      const result = await h.ask(visible);
+      const hidden = () => [...h.sandbox.__baihe.state.active.values()].map((e) => e.layer.classList.contains("baihe-hidden"));
+      h.sandbox.__baihe.setOverlaysVisible(true);
+      const shown = hidden();
+      page.src = IMG_URL_2;
+      h.sandbox.__baihe.setOverlaysVisible(true);
+      const swapped = hidden();
+      page.src = IMG_URL;
+      h.sandbox.__baihe.setOverlaysVisible(true);
+      const back = hidden();
+      // Unloaded to a blank, zero-size picture, as long-strip readers do with far pages.
+      Object.assign(page, { src: "", naturalWidth: 0, naturalHeight: 0, width: 0, height: 0 });
+      h.sandbox.__baihe.setOverlaysVisible(true);
+      return { ok: result.ok, shown, swapped, back, unloaded: hidden() };
+    }
+    case "a_page_swapped_while_its_batch_is_out_is_not_drawn": {
+      const page = img();
+      page.getAttribute = (name) => (name === "src" ? page.src : null);
+      const h = loadContent({ images: [page], fetchImage: okImage(),
+        sendReply: (message) => {
+          page.src = IMG_URL_2;
+          return { pages: message.images.map((i) => ({ key: i.key, regions: [{ translated_text: "Hi", box: [0, 0, 10, 10] }] })) };
+        } });
+      const result = await h.ask(visible);
+      return { ok: result.ok, drawn: h.sandbox.__baihe.state.active.size };
     }
     case "canvas_tainted_no_url": {
       const canvas = fakeCanvas(800, 1200);
@@ -308,6 +459,21 @@ async function content(scenario) {
       return run(capture, { images: [img()], fetchImage: okImage() });
     case "capture_tainted_img_needs_permission":
       return run(capture, { images: [img()], fetchImage: needsPermission });
+    case "capture_waits_for_a_page_still_loading":
+    case "capture_gives_up_on_a_page_that_never_loads": {
+      // At the end of the sweep a picture is still loading; the reader only mounts page 2 once it has.
+      const arrives = scenario === "capture_waits_for_a_page_still_loading";
+      const loading = Object.assign(fakeImg(""), { complete: false, naturalWidth: 0, addEventListener() {} });
+      const images = [placed(fakeImg(IMG_URL), 0), loading];
+      container(images);
+      const onProgress = (m) => {
+        if (!arrives || !/ — waiting for more pages/.test(m.text) || loading.complete) return;
+        loading.complete = true;
+        images.push(placed(fakeImg(IMG_URL_2), 1200));
+      };
+      const result = await run(capture, { images, fetchImage: byUrl, onProgress });
+      return { ok: result.ok, fetched: result.fetched };
+    }
     case "capture_tainted_canvas_no_url": {
       const canvas = fakeCanvas(800, 1200);
       container([canvas]);
@@ -822,7 +988,8 @@ async function novel(scenario) {
     }
     case "worker_series": {
       // A site of numbered chapters; `pages` says what each chapter's page does when asked.
-      const run = async ({ chapters, limit, kind = "novel", saved = new Set(), gatedAt = 0, brokenAt = 0, loop = false }) => {
+      const run = async ({ chapters, limit, kind = "novel", saved = new Set(), gatedAt = 0, brokenAt = 0, loop = false,
+                           comicData = { stored: 12, translated: 12 } }) => {
         let at = 1;
         const calls = [];
         const updated = [];
@@ -851,7 +1018,7 @@ async function novel(scenario) {
                   const fresh = !saved.has(at); saved.add(at);
                   return { ok: true, data: { saved: fresh } };
                 }
-                if (m.type === "captureChapter") return { ok: true, data: { stored: 12, translated: 12, reason: "end", message: "ok" } };
+                if (m.type === "captureChapter") return { ok: true, data: { ...comicData, reason: "end", message: "ok" } };
                 return { ok: true, data: {} };
               },
             },
@@ -902,6 +1069,9 @@ async function novel(scenario) {
         broken: await run({ chapters: 5, limit: 5, brokenAt: 2 }),
         loop: await run({ chapters: 5, limit: 5, loop: true }),
         comic: await run({ chapters: 2, limit: 2, kind: "comic" }),
+        // Pages the library already has come back as stored too, with none newly translated.
+        comicReused: await run({ chapters: 2, limit: 2, kind: "comic", comicData: { stored: 12, translated: 0, alreadyStored: 12 } }),
+        comicEmpty: await run({ chapters: 2, limit: 2, kind: "comic", comicData: { stored: 0, translated: 0, alreadyStored: 0 } }),
         cancelled,
       };
     }
@@ -929,7 +1099,7 @@ async function novel(scenario) {
     }
     case "popup_health_failure": {
       const noop = () => {};
-      const run = async (failure) => {
+      const run = async (failure, settings = {}, line = false) => {
         const els = new Map();
         const el = (id) => {
           if (!els.has(id)) els.set(id, { addEventListener: noop, classList: { toggle: noop }, appendChild: noop,
@@ -938,19 +1108,23 @@ async function novel(scenario) {
         };
         const sandbox = {
           document: { getElementById: el, querySelectorAll: () => [] },
-          chrome: { runtime: { sendMessage: async () => failure, onMessage: { addListener: noop } },
+          chrome: { runtime: { sendMessage: async (m) => (m && m.type === "getSettings" ? { ok: true, data: settings } : failure),
+                               onMessage: { addListener: noop } },
                     tabs: { query: async () => [] } },
           console, JSON, URL, Promise, Math, Object, Array, Number, String, Error, Map, Set,
         };
         vm.createContext(sandbox);
         vm.runInContext(`${read("shared.js")}\n${read("site_access.js")}\n${read("popup.js")}`, sandbox);
         await new Promise((resolve) => setTimeout(resolve, 20));
-        return el("noticeText").textContent;
+        return line ? el("status").textContent : el("noticeText").textContent;
       };
       return {
         revoked: await run({ ok: false, status: 401, error: "a valid token header is required" }),
         refused: await run({ ok: false, status: 403, error: "no" }),
+        refusedLine: await run({ ok: false, status: 403, error: "Your account can't send pages from this device." }, {}, true),
         down: await run({ ok: false, error: "Couldn't reach Baihe" }),
+        downLine: await run({ ok: false, error: "Couldn't reach Baihe" }, {}, true),
+        downRemoteLine: await run({ ok: false, error: "Couldn't reach Baihe" }, { serverUrl: "https://baihe.example" }, true),
       };
     }
     case "popup_labels": {
@@ -983,6 +1157,41 @@ function popupExpression(expression) {
   vm.createContext(sandbox);
   vm.runInContext(`${read("shared.js")}\n${read("popup.js")}\n;this.__out = JSON.stringify(${expression});`, sandbox);
   return JSON.parse(sandbox.__out);
+}
+
+// The popup's own controls, with their listeners kept so a test can fire them.
+async function popupControls() {
+  const noop = () => {};
+  const byId = new Map();
+  const el = (id) => {
+    if (!byId.has(id)) byId.set(id, { id, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; },
+      classList: { toggle: noop }, appendChild: noop, setAttribute: noop,
+      options: [], value: "", checked: true, textContent: "", hidden: false, disabled: false, href: "" });
+    return byId.get(id);
+  };
+  const stored = [];
+  const toTab = [];
+  const sandbox = {
+    document: { getElementById: el, querySelectorAll: () => [] },
+    chrome: { runtime: { sendMessage: async () => ({ ok: false, error: "x" }), onMessage: { addListener: noop } },
+              storage: { local: { set: async (v) => { stored.push(v); }, get: async () => ({}) } },
+              scripting: { executeScript: async () => {} },
+              tabs: { query: async () => [{ id: 7 }], sendMessage: async (tabId, m) => { toTab.push([tabId, m]); return { ok: true, data: {} }; } } },
+    console, JSON, URL, Promise, Math, Object, Array, Number, String, Error, Map, Set,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${read("shared.js")}\n${read("site_access.js")}\n${read("popup.js")}\n;this.__setSaveMode = setSaveMode;`, sandbox);
+  await new Promise((r) => setTimeout(r, 20));
+  const shown = () => ({ continueComic: !el("continueComic").hidden, seriesCountRow: !el("seriesCountRow").hidden,
+                         continueQuickNote: !el("continueQuickNote").hidden });
+  sandbox.__setSaveMode(false, { remember: false });
+  const quick = shown();
+  sandbox.__setSaveMode(true, { remember: false });
+  const save = shown();
+  stored.length = 0; toTab.length = 0;
+  el("overlay").checked = false;
+  await el("overlay").listeners.change();
+  return { quick, save, stored, toTab };
 }
 
 // Two presses of "Subtitle this video" while the first is on its way, then the result line and link.
@@ -1134,6 +1343,7 @@ const handlers = {
   content, background, popup, novel,
   popup_expression: async (e) => popupExpression(e),
   popup_video: async () => popupVideo(),
+  popup_controls: async () => popupControls(),
   content_expression: async (e) => JSON.parse(await contentExpression(e)),
   batching,
   reload_after_update: reloadAfterUpdate,

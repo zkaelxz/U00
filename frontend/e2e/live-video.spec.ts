@@ -177,6 +177,7 @@ test('a stream that cannot be rewound says so and is left at the live edge', asy
   await expect(page.locator('iframe')).toHaveCount(1)
   await expect(live.getByTestId('live-video-note')).toHaveText(
     "This stream can't be delayed, so the picture runs ahead of the lines.", { timeout: 20_000 })
+  await expect(live.getByTestId('live-delay-blocked')).toBeVisible()
 })
 
 test('an unsupported site shows one calm line and no iframe', async ({ page }) => {
@@ -253,10 +254,24 @@ test('captions are not held back for a stream the player cannot delay', async ({
   test.setTimeout(60_000)
   const { m, live } = await startRunning(page, YT, ytHtml(300, 99, { elapsedS: 43_826 }))
   await expect(live.getByTestId('live-video-note')).toContainText("can't be delayed", { timeout: 40_000 })
-  await live.getByLabel('Video delay', { exact: true }).fill('20')
+  await expect(live.getByTestId('live-delay-blocked')).toBeVisible()
+  await expect(live.getByLabel('Video delay', { exact: true })).toHaveCount(0)
   // A line that arrives now shows at once; the first two were shown (and cleared) while the probe ran.
   m.state.cues = [cue(0), cue(1), cue(2)]
   await expect(live.getByTestId('live-caption')).toContainText('Line 2:', { timeout: 10_000 })
+})
+
+test('when the picture cannot be delayed, Hold captions makes the captions wait', async ({ page }) => {
+  test.setTimeout(60_000)
+  const { m, live } = await startRunning(page, YT, ytHtml(300, 99, { elapsedS: 43_826 }))
+  await expect(live.getByTestId('live-video-note')).toContainText("can't be delayed", { timeout: 40_000 })
+  await live.getByLabel('Hold captions', { exact: true }).fill('6')
+  // Lines shown while the player was being probed clear first.
+  await expect(live.getByTestId('live-caption')).toHaveCount(0, { timeout: 20_000 })
+  m.state.cues = [...m.state.cues, cue(10)]
+  await page.waitForTimeout(2_500)
+  await expect(live.getByTestId('live-caption')).toHaveCount(0)
+  await expect(live.getByTestId('live-caption')).toContainText('Line 10:', { timeout: 15_000 })
 })
 
 test('captions wait only as long as the picture really is behind live when the window is shorter than the slider', async ({ page }) => {

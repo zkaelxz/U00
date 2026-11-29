@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures'
 import { hitHeight, installHitArea } from './hitArea'
-import { mockLibraryOrder } from './libraryOrderMocks'
+import { DRAMAS, mockLibraryOrder } from './libraryOrderMocks'
 
 // Phone (390x844): the Library's first title is on screen, the filters sit in a sheet, the new title
 // sheet keeps Create and Clear and close in reach, and small controls keep a 44px hit area.
@@ -22,7 +22,8 @@ test('the first title card starts above the fold and the filters open in a sheet
   await expect(page.getByRole('button', { name: 'Favorite' })).toBeVisible()
   await page.getByRole('button', { name: 'Filters' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Filters' })
-  for (const name of ['Status', 'Group by']) await expect(sheet.getByLabel(name)).toBeVisible()
+  await expect(sheet.getByLabel('Status')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'By series' })).toBeVisible()
   await sheet.getByLabel('Status').selectOption('translated')
   await sheet.getByRole('button', { name: 'Close' }).tap()
   await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible()
@@ -49,4 +50,17 @@ test('help and small buttons keep a 44px hit area', async ({ page }) => {
     expect(await hitHeight(page.getByRole('link', { name: new RegExp(`^${name}`) }).or(page.getByRole('button', { name: new RegExp(`^${name}`) })).first())).toBeGreaterThanOrEqual(44)
   }
   expect(await hitHeight(page.getByRole('button', { name: 'Select', exact: true }))).toBeGreaterThanOrEqual(44)
+})
+
+test('300 titles show 20 cards, then 20 more per Show more', async ({ page }) => {
+  const many = Array.from({ length: 300 }, (_, i) => ({ ...DRAMAS[0], id: 1000 + i, title_en: `Title ${i}`, series_id: null }))
+  await page.route('**/api/library/dramas**', (route) => {
+    if (new URL(route.request().url()).pathname !== '/api/library/dramas') return route.fallback()
+    return route.fulfill({ json: { items: many, count: many.length } })
+  })
+  await page.goto('/')
+  await expect(page.locator('.drama-card')).toHaveCount(20)
+  await page.getByTestId('library-more').getByRole('button', { name: 'Show more' }).tap()
+  await expect(page.locator('.drama-card')).toHaveCount(40)
+  await expect(page.getByTestId('library-more')).toContainText('Showing 40 of 300')
 })

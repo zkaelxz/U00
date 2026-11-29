@@ -264,3 +264,97 @@ def test_a_retry_of_a_block_written_with_its_title_doubled_does_not_append_again
         assert pipeline._append_chapter_text("novel.example", ch, title, DOUBLED) == ""
     assert pipeline._append_chapter_text("novel.example", ch, title, DOUBLED) == ""
     assert _raw(title).count("雨下了一整夜") == 60
+
+
+WITH_NOTICES = ("“关闭小说连续阅读模式，阅读体验更佳”\n第三章 夜雨\n\n" + "雨下了一整夜。\n" * 60
+                + "内容未完，请继续阅读下一页")
+
+
+def test_a_new_capture_is_saved_without_the_sites_notices(token, title):
+    assert _save(token, title, text=WITH_NOTICES).payload["saved"] is True
+    assert "连续阅读" not in _raw(title) and "内容未完" not in _raw(title)
+    assert _raw(title).count("雨下了一整夜") == 60
+
+
+def test_a_chapter_saved_with_its_notices_is_still_found_on_a_second_capture(token, title, monkeypatch):
+    import novel_text
+    with monkeypatch.context() as before:
+        before.setattr(novel_text, "drop_edge_notices", lambda text: text)
+        assert _save(token, title, text=WITH_NOTICES).payload["saved"] is True
+    assert "连续阅读" in _raw(title)
+    again = _save(token, title, text=WITH_NOTICES)
+    assert again.payload["saved"] is False and again.payload["already_saved"] is True
+    assert len(chapter_manifest.load(title)["chapters"]) == 1
+
+
+def test_a_retry_of_a_block_written_with_its_notices_does_not_append_again(title, monkeypatch):
+    import types
+    import novel_text
+    ch = types.SimpleNamespace(title="第三章 夜雨", series_id="s1", chapter_id="c3", url="")
+    with monkeypatch.context() as before:
+        before.setattr(novel_text, "drop_edge_notices", lambda text: text)
+        assert pipeline._append_chapter_text("novel.example", ch, title, WITH_NOTICES) == ""
+    assert pipeline._append_chapter_text("novel.example", ch, title, WITH_NOTICES) == ""
+    assert _raw(title).count("雨下了一整夜") == 60
+
+
+END_NOTICE_ONLY = "第三章 夜雨\n\n" + "雨下了一整夜。\n" * 60 + "内容未完，请继续阅读下一页"
+
+
+def test_a_retry_of_a_block_whose_only_notice_was_at_the_end_keeps_the_chapter_list(title, monkeypatch):
+    import types
+    import novel_text
+    ch = types.SimpleNamespace(title="第三章 夜雨", series_id="s1", chapter_id="c3", url="")
+    with monkeypatch.context() as before:
+        before.setattr(novel_text, "drop_edge_notices", lambda text: text)
+        assert pipeline._append_chapter_text("novel.example", ch, title, END_NOTICE_ONLY) == ""
+    known = chapter_manifest.load(title)
+    assert pipeline._append_chapter_text("novel.example", ch, title, END_NOTICE_ONLY) == ""
+    assert chapter_manifest.load(title) == known
+    assert _raw(title).count("雨下了一整夜") == 60
+
+
+def test_a_torn_block_written_with_its_notices_is_cut_off_and_written_again(title, monkeypatch):
+    import types
+    import novel_text
+    ch = types.SimpleNamespace(title="第三章 夜雨", series_id="s1", chapter_id="c3", url="")
+    with monkeypatch.context() as before:
+        before.setattr(novel_text, "drop_edge_notices", lambda text: text)
+        assert pipeline._append_chapter_text("novel.example", ch, title, WITH_NOTICES) == ""
+    path = chapter_manifest.raw_path(title)
+    os.truncate(path, 120)
+    assert pipeline._append_chapter_text("novel.example", ch, title, WITH_NOTICES) == ""
+    assert _raw(title).count("雨下了一整夜") == 60 and "内容未完" not in _raw(title)
+
+
+def test_a_torn_old_block_cut_past_the_new_blocks_end_is_cut_off(title, monkeypatch):
+    import types
+    import novel_text
+    ch = types.SimpleNamespace(title="第三章 夜雨", series_id="s1", chapter_id="c3", url="")
+    with monkeypatch.context() as before:
+        before.setattr(novel_text, "drop_edge_notices", lambda text: text)
+        assert pipeline._append_chapter_text("novel.example", ch, title, END_NOTICE_ONLY) == ""
+    new_size = len(pipeline._as_written(pipeline._novel_block(END_NOTICE_ONLY, ch.title)))
+    path = chapter_manifest.raw_path(title)
+    os.truncate(path, new_size + 4)
+    assert pipeline._append_chapter_text("novel.example", ch, title, END_NOTICE_ONLY) == ""
+    known = chapter_manifest.load(title)
+    assert os.path.getsize(path) == known["size"] and "内容未完" not in _raw(title)
+
+
+TAILED = ("開啟閱讀模式\n第三章 夜雨\n\n" + "雨下了一整夜。\n" * 60 + "提交錯誤\n每日推薦\n【20260101】今日書單")
+
+
+def test_a_new_capture_is_saved_without_the_comment_tail(token, title):
+    assert _save(token, title, text=TAILED).payload["saved"] is True
+    assert "每日推薦" not in _raw(title) and "今日書單" not in _raw(title)
+
+
+def test_a_chapter_saved_with_notices_dropped_but_its_tail_kept_is_still_found(token, title, monkeypatch):
+    import novel_text
+    with monkeypatch.context() as before:
+        before.setattr(novel_text, "drop_page_tail", lambda text: text)
+        assert _save(token, title, text=TAILED).payload["saved"] is True
+    assert "每日推薦" in _raw(title) and "開啟閱讀模式" not in _raw(title)
+    again = _save(token, title, text=TAILED)
+    assert again.payload["saved"] is False and again.payload["already_saved"] is True

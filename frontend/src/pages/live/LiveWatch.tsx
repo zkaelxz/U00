@@ -6,10 +6,10 @@
  */
 import { useEffect, useRef, useState } from 'react'
 
-import { feedCues, isActive, lagLine, statusLine, statusTone } from '../../api/live'
+import { EXTEND_OFFER_SECONDS, describeLiveError, extendLabel, extendLive, feedCues, isActive, lagLine, statusLine, statusTone } from '../../api/live'
 import { buttonClass } from '../../components/uiClasses'
 import { cancelsAnyJob, useSession } from '../../hooks/useSession'
-import { usePcOnly } from '../../hooks/usePcOnly'
+import { useHolds } from '../../hooks/useHolds'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { canPopOut, popOut, setLiveWatching } from '../../phoneShell'
 import { DelayedPlayer } from './DelayedPlayer'
@@ -17,6 +17,7 @@ import { DEFAULT_DELAY, autoDelay, canDelay, sessionStream, steadyDelay } from '
 import { LinesPane } from './LinesPane'
 import { LiveCaptions } from './LiveCaptions'
 import { LiveChatSection } from './LiveChat'
+import { canSpeak } from './newestLine'
 import { NameFix } from './NameFix'
 import { SaveSession } from './SaveSession'
 import { StreamEmbed } from './StreamEmbed'
@@ -44,7 +45,7 @@ type Props = {
 }
 
 export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch, focus, onFocus, language, segmentSeconds }: Props) {
-  const pc = usePcOnly()
+  const holdsPlayer = useHolds('live.delayed_player')
   const status = session.status?.status ?? 'queued'
   const active = isActive(status)
   const running = useRunningSessions(session.id, cancelsAnyJob(useSession()))
@@ -59,18 +60,24 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
   const showVideo = storedShowVideo && !held && !(tv.on && tv.video === 'off')
   const [captionsOn, setCaptionsOn] = usePersistedState<boolean>('live.captions', true)
   const [videoDelay, setVideoDelay] = usePersistedState<number>('live.videoDelay', DEFAULT_DELAY)
+  const [captionHold, setCaptionHold] = usePersistedState<number>('live.captionHold', 0)
   const [delayAuto, setDelayAuto] = usePersistedState<boolean>('live.videoDelayAuto', true)
   const [textSize, setTextSize] = usePersistedState<TextSize>('live.textSize', 'm')
   const [tvSplit, setTvSplit] = usePersistedState<TvSplit>('live.tvSplit', 'wide')
   const [tvTextSize, setTvTextSize] = usePersistedState<TvTextSize>('live.tvTextSize', 'l')
   const [showOriginal, setShowOriginal] = usePersistedState<boolean>('live.showOriginal', true)
+  const [speak, setSpeak] = usePersistedState<boolean>('live.speak', false)
   const [tab, setTab] = useState<'lines' | 'chat'>('lines')
+  const [extending, setExtending] = useState(false)
+  const [extendError, setExtendError] = useState<string | null>(null)
+  // The status after a press arrives with the next push; until then the press's own answer hides the offer.
+  const [extendedFor, setExtendedFor] = useState<string | null>(null)
 
   // The picture exists only while the session runs and Stop has not been
   // pressed: leaving it mounted would keep the stream's audio playing.
-  // What the running session records, not the form. Its files are served to the PC only.
+  // What the running session records, not the form. Its files are served to accounts with the Delayed Live player right.
   // A player that stopped with a stream break and could not start again gives way to the site's embed.
-  const ownPlayer = session.status?.delayed_player === true && session.status.player_stopped !== true && pc !== 'remote'
+  const ownPlayer = session.status?.delayed_player === true && session.status.player_stopped !== true && holdsPlayer
   const videoLive = status === 'running' && !stopping && (!!session.url || !!session.status?.stream || ownPlayer)
   const streamRef = videoLive ? sessionStream(session.url, session.status?.stream) : null
   const [feed, total] = [feedCues(session.cues), session.next ?? 0]
@@ -90,6 +97,8 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
   if (steadyValue !== autoValue) setAutoValue(steadyValue)
   // What the player reports it really runs behind live; the chat panel waits that long.
   const [pictureDelay, setPictureDelay] = useState(0)
+  // The embedded player said the stream has no rewind buffer, so a delay setting would do nothing.
+  const [cannotDelay, setCannotDelay] = useState(false)
   const delay = delayAuto ? (autoValue ?? estimate) : videoDelay
   const lang = session.status?.source_language ?? language
   const hasChat = session.status?.chat === true
@@ -110,10 +119,11 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
   // Beside the picture when there is one; above the lines otherwise, so the text options never depend on a video.
   const options = (
     <ViewingOptions textSize={textSize} onTextSize={setTextSize} showOriginal={showOriginal} onShowOriginal={setShowOriginal}
+      speak={canSpeak() ? { on: speak, onChange: setSpeak } : null}
       captionsOn={captionsOn} onCaptions={setCaptionsOn} showVideo={showVideo} onShowVideo={(v) => (v && held ? setForced(true) : setShowVideo(v))} dataSaver={dataSaver} onDataSaver={setDataSaver} hasPicture={videoLive} onTv={tv.enter}
       onFloat={pictureShown && canPopOut() ? popOut : null}
       delay={delayable ? {
-        seconds: delay, auto: delayAuto, manual: videoDelay,
+        blocked: cannotDelay && !ownPlayer, hold: captionHold, onHold: setCaptionHold, seconds: delay, auto: delayAuto, manual: videoDelay,
         onSlide: (v) => { setDelayAuto(false); setVideoDelay(v) }, onAuto: setDelayAuto,
       } : null} />
   )
@@ -123,6 +133,14 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
   // A warning (reconnecting, lines left untranslated) keeps the status, lag and notes on screen; routine ones fold away.
   const calm = !session.status || (statusTone(session.status) === 'muted' && !/untranslated/.test(lag ?? ''))
   const focused = focus && active && !tv.on && calm
+  if (extendedFor === session.id && (session.status?.time_left_seconds ?? 0) >= EXTEND_OFFER_SECONDS) setExtendedFor(null)
+  const extend = !stopping && extendedFor !== session.id && session.status ? extendLabel(session.status) : null
+  const addTime = () => {
+    setExtending(true)
+    setExtendError(null)
+    extendLive(session.id).then(() => setExtendedFor(session.id), (err: unknown) => setExtendError(describeLiveError(err)))
+      .finally(() => setExtending(false))
+  }
   const stopBar = active && !tv.on && (
     <div className="live-stopbar">
       <button type="button" className={buttonClass('secondary')} onClick={onStop} disabled={stopping === 'now'} aria-busy={stopping === 'now' || undefined}>
@@ -131,13 +149,18 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
       <button type="button" className={buttonClass('secondary')} data-testid="live-focus-toggle" onClick={() => onFocus(!focus)}>
         {focus ? 'Show controls' : 'Hide controls'}
       </button>
+      {extend && (
+        <button type="button" className={buttonClass('secondary')} data-testid="live-extend" onClick={addTime} disabled={extending} aria-busy={extending || undefined}>
+          {extend}
+        </button>
+      )}
     </div>
   )
 
   return (
     <div ref={root} className={videoLive ? 'live-watch has-video' : 'live-watch'} data-running={active || undefined}
       data-tv={tv.on ? (tvPicture ? tv.video : 'off') : undefined} data-tv-bar={tv.on && tv.barShown ? '' : undefined} data-tv-split={tv.on ? tvSplit : undefined}>
-      {tv.on && <TvBar shown={tv.barShown} hasPicture={tvPicture} video={tv.video} onVideo={tv.setVideo} showOriginal={showOriginal} onShowOriginal={setShowOriginal} split={tvSplit} onSplit={setTvSplit} textSize={tvTextSize} onTextSize={setTvTextSize} onExit={tv.exit} />}
+      {tv.on && <TvBar shown={tv.barShown} hasPicture={tvPicture} video={tv.video} onVideo={tv.setVideo} showOriginal={showOriginal} onShowOriginal={setShowOriginal} split={tvSplit} onSplit={setTvSplit} textSize={tvTextSize} onTextSize={setTvTextSize} onExit={tv.exit} onHide={active ? tv.hideBar : undefined} />}
       {tv.on && !tv.barShown && <button type="button" className="live-tv-menu" aria-label="TV mode menu" onClick={tv.showBar}>Menu</button>}
       {running.length > 1 && !tv.on && !focused && (
         <div className="live-chips" role="tablist" aria-label="Running streams">
@@ -155,7 +178,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
           {(streamRef || ownPlayer) && showVideo && (
             ownPlayer
               ? <DelayedPlayer sessionId={session.id} ready={session.status?.player_ready === true} delay={delay} onPictureDelay={setPictureDelay} captions={captions} />
-              : streamRef && <StreamEmbed stream={streamRef} delay={delay} onPictureDelay={setPictureDelay} captions={captions} />
+              : streamRef && <StreamEmbed stream={streamRef} delay={delay} onPictureDelay={setPictureDelay} onCannotDelay={setCannotDelay} captionHold={captionHold} captions={captions} />
           )}
           {stopBar}
           {!tv.on && !focused && options}
@@ -163,10 +186,11 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
       )}
       {!(videoLive && !(tv.on && !pictureShown)) && stopBar}
       <div className="live-feed">
-        {/* Only the status line is announced: the lines below change every chunk. */}
+        {/* The status line is announced, and LinesPane announces the newest English only: the list changes every chunk. */}
         <p className={session.status ? statusTone(session.status) : 'muted'} data-testid="live-status" role="status" hidden={focused}>
           {session.status ? statusLine(session.status, total) : 'Connecting…'}
         </p>
+        {extendError && <p className="error" role="alert">{extendError}</p>}
         {lag && !focused && <p className="muted" data-testid="live-lag">{lag}</p>}
         {!focused && !!session.status?.notes?.length && (
           <ul className="muted live-notes" data-testid="live-notes" aria-label="Live events">
@@ -186,7 +210,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
           </div>
         )}
         <div className="live-pane" hidden={hasChat && tab === 'chat' && !tv.on}>
-          {feed.length > 0 && <LinesPane cues={feed} total={total} lang={lang} waiting={active} size={tv.on ? 'xl' : textSize} tvSize={tv.on ? tvTextSize : undefined} showOriginal={showOriginal} />}
+          {feed.length > 0 && <LinesPane cues={feed} total={total} lang={lang} waiting={active} size={tv.on ? 'xl' : textSize} tvSize={tv.on ? tvTextSize : undefined} showOriginal={showOriginal} speak={speak && canSpeak()} />}
           {total > feed.length && <p className="muted">Showing the newest {feed.length} of {total} lines.</p>}
         </div>
         {/* Mounted while hidden: the chat keeps reading, and its messages keep their timing. */}
@@ -196,7 +220,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
           </div>
         )}
         {total > 0 && !tv.on && !focused && <SaveSession cues={session.cues} />}
-        {!active && total > 0 && !tv.on && <button type="button" className="secondary" data-testid="live-clear-lines" onClick={onClear}>Clear lines</button>}
+        {!active && total > 0 && !tv.on && <button type="button" className={buttonClass('secondary')} data-testid="live-clear-lines" onClick={onClear}>Clear lines</button>}
       </div>
     </div>
   )

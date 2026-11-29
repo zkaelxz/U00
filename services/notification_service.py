@@ -118,6 +118,12 @@ PC_NAME_KEY = "pc_name"                   # also inside the CATEGORY_SETTING blo
 PC_NAME_MAX = 40
 PRIVATE_TITLES_KEY = "private_titles"   # kept inside the CATEGORY_SETTING blob, off unless True
 CHAPTER_CHECK_JOB_ID = "sources_chapter_check"   # services.chapter_check_service.CHECK_JOB_ID
+# background_jobs.SIDE_JOB_PREFIXES: jobs nobody asked for, so only a failure is worth telling.
+QUIET_DONE_JOB_PREFIXES = ("earmarks_",)
+
+
+def quiet_when_done(job_id, status) -> bool:
+    return status == "done" and str(job_id or "").startswith(QUIET_DONE_JOB_PREFIXES)
 RECENT_MAX = 50          # events returned to one viewer
 RECENT_KEEP = 500        # events kept in memory for everyone
 ENV_VARS = {"discord": ("BAIHE_DISCORD_WEBHOOK_URL",), "ntfy": ("BAIHE_NTFY_TOPIC_URL",)}
@@ -769,6 +775,10 @@ _EXTRA_KEYS = ("follow_id", "action", "starts_at", "target")
 TARGET_PAGES = {"glossary": "drama_id", "review": "drama_id", "series": "series_id",
                 "jobs": None, "watch": "drama_id", "title": "drama_id", "live": "follow_id"}
 WAITING_PREFIX = "Waiting for you: "
+# The restart notice's "Run them again" (POST /api/queue/retry-interrupted).
+RETRY_QUEUE_ACTION = "retry_queue"
+_ACTIONS = (RETRY_QUEUE_ACTION,)
+_RESTART_NAMED = 5
 _WAITING_MAX = 300
 
 
@@ -816,8 +826,8 @@ def _waiting_text(text) -> str:
     """The prefix, then the text with every link that starts with a scheme
     ("https://...") taken out and secrets redacted, cut to length last: a
     key cut in half by the limit would no longer match the redaction."""
-    from services import jobs_service
-    text = redact_secrets(jobs_service.URL_PATTERN.sub("[link removed]", str(text)))
+    from jobs import job_results
+    text = redact_secrets(job_results.URL_PATTERN.sub("[link removed]", str(text)))
     return WAITING_PREFIX + _tidy(text, _WAITING_MAX)
 
 
@@ -885,7 +895,12 @@ def list_recent(principal=None, limit=RECENT_MAX) -> list:
     out = []
     admin_ids = None
     for e in reversed(events):
-        if e["kind"] == "chapters" and not ownership_service.sees_every_job(principal):
+        if e["kind"] == "device_token":
+            # With sign-in on, the key's own account alone; with it off, the one person at the PC.
+            if principal is not None and not principal.get("is_local_owner") \
+                    and ownership_service.user_id(principal) != e["owner_user_id"]:
+                continue
+        elif e["kind"] == "chapters" and not ownership_service.sees_every_job(principal):
             # A member hears only of the series they track.
             uid = ownership_service.user_id(principal)
             mine = (e.get("chapter_counts") or {}).get(uid, 0) if uid is not None else 0
@@ -915,8 +930,8 @@ def _one_sentence(text):
     """The first sentence of `text`, scrubbed of keys, paths and addresses."""
     if not text:
         return None
-    from services import jobs_service
-    clean = redact_secrets(jobs_service.scrub_text(str(text)))
+    from jobs import job_results
+    clean = redact_secrets(job_results.scrub_text(str(text)))
     first = re.split(r"(?<=[.!?])\s", _tidy(clean, 400), maxsplit=1)[0]
     return _tidy(first, 160) or None
 
@@ -1105,10 +1120,10 @@ def notify_job_finished(description, status, job_id=None, owner_user_id=None,
                         with_errors=False, reason=None, waiting=None):
     """Record a job-ended event in the in-app list and queue a push for the
     configured channels. `waiting`: the waiting note a done job's result
-    left (jobs_service.waiting_note); the job then says "Waiting for you"
+    left (job_results.waiting_note); the job then says "Waiting for you"
     instead of "Finished". Never raises, never blocks on the network."""
     try:
-        if status not in ("done", "error"):
+        if status not in ("done", "error") or quiet_when_done(job_id, status):
             return
         if status == "done" and isinstance(waiting, dict) and job_id != CHAPTER_CHECK_JOB_ID:
             notify_waiting(_waiting_job_text(description, waiting, False),
@@ -1156,6 +1171,60 @@ def notify_job_finished(description, status, job_id=None, owner_user_id=None,
             pass
 
 
+def _restart_sentence(records, queue_items, shared_only) -> str:
+    """The counts and the closing sentences always fit; the job names take
+    what is left of _WAITING_MAX, so a long title list is what gets cut."""
+    head = "Baihe restarted while work was running."
+    counts = []
+    if records:
+        n = len(records)
+        counts.append(f"{n} job{'s were' if n != 1 else ' was'} cut off")
+    if queue_items:
+        counts.append(f"{queue_items} queue item{'s' if queue_items != 1 else ''} stopped")
+    tail = " Nothing started again by itself."
+    if queue_items and not shared_only:   # the button is the bell's; a push has none
+        tail += " Run them again puts every interrupted queue item back."
+    fixed = f"{head} {' and '.join(counts)}.{tail}"
+    room = _WAITING_MAX - len(WAITING_PREFIX) - len(fixed) - len(" ()")
+    names, shown = [], 0
+    for rec in records[:_RESTART_NAMED]:
+        title = _drama_title(rec.get("description"), shared_only)
+        kind = _job_kind(rec.get("description"))
+        name = f"{kind} - {title}" if title else kind
+        more = f"; {len(records) - shown - 1} more" if shown + 1 < len(records) else ""
+        if len("; ".join(names + [name])) + len(more) > room:
+            break
+        names.append(name)
+        shown += 1
+    if names and shown < len(records):
+        names.append(f"{len(records) - shown} more")
+    listed = f" ({'; '.join(names)})" if names else ""
+    first = counts[0] + (listed if records else "")
+    rest = (" and " + counts[1]) if len(counts) > 1 else ""
+    return redact_secrets(f"{head} {first}{rest}.{tail}")
+
+
+def notify_restart(records, queue_items: int) -> None:
+    """After a restart (startup, once): the jobs the sweep closed as
+    interrupted (their job_records rows) and the queue items the restart
+    stopped. One entry for the PC owner and admins (no job id, no owner),
+    opening the Jobs page, with "Run them again" when queue items stopped;
+    and a push that names only titles the household may see. Nothing is
+    started here. Never raises."""
+    try:
+        if not records and not queue_items:
+            return
+        notify_waiting(_restart_sentence(records, queue_items, False),
+                       push_text=_restart_sentence(records, queue_items, True),
+                       target={"page": "jobs"},
+                       action=RETRY_QUEUE_ACTION if queue_items else None)
+    except Exception as exc:
+        try:
+            _log().warning(f"notification: could not queue ({type(exc).__name__})")
+        except Exception:
+            pass
+
+
 def notify_remote_access(text) -> None:
     """A remote-access health change (remote_health_service, once per
     change): the in-app list, and Discord/ntfy when the "remote" category is
@@ -1166,6 +1235,56 @@ def notify_remote_access(text) -> None:
         if os.environ.get(DISABLED_ENV) == "1" or not get_categories()["remote"]:
             return
         if not configured_channels():
+            return
+        _enqueue(("remote", message, "remote"))
+    except Exception as exc:
+        try:
+            _log().warning(f"notification: could not queue ({type(exc).__name__})")
+        except Exception:
+            pass
+
+
+AWAY_IMPORT_REPEAT_SECONDS = 600
+AWAY_IMPORT_MAX_PER_HOUR = 30
+_away_import_lock = threading.Lock()
+_away_import_seen: dict = {}
+_away_import_times: collections.deque = collections.deque()
+
+
+def _away_import_due(key, now) -> bool:
+    """One line per (account, site, outcome) per AWAY_IMPORT_REPEAT_SECONDS and
+    AWAY_IMPORT_MAX_PER_HOUR lines in all, so a stolen sign-in retrying links
+    cannot flood the bell or the channel."""
+    with _away_import_lock:
+        for k, at in list(_away_import_seen.items()):
+            if now - at >= AWAY_IMPORT_REPEAT_SECONDS:
+                del _away_import_seen[k]
+        while _away_import_times and now - _away_import_times[0] >= 3600:
+            _away_import_times.popleft()
+        if key in _away_import_seen or len(_away_import_times) >= AWAY_IMPORT_MAX_PER_HOUR:
+            return False
+        _away_import_seen[key] = now
+        _away_import_times.append(now)
+        return True
+
+
+def notify_import_from_away(owner_user_id, host, refused: bool) -> None:
+    """A link import asked for from another device: an in-app entry for the PC
+    owner and admins, and a push only when the "remote" category is on and
+    the PC owner marked the channel as theirs alone, since it names who
+    imported and from which site. Never raises, never blocks on the network."""
+    try:
+        if not _away_import_due((owner_user_id, str(host or ""), bool(refused)), time.time()):
+            return
+        who = _run_by(owner_user_id) or "Someone away from the PC"
+        site = _tidy(str(host or "an unknown site"), 80)
+        message = redact_secrets(_tidy(
+            f"{who} tried to import a link from {site}; it was refused (not an allowed site)."
+            if refused else f"{who} imported a link from {site} from away from the PC.", 200))
+        _record("remote", message, None, None)
+        if os.environ.get(DISABLED_ENV) == "1" or not get_categories()["remote"]:
+            return
+        if not show_private_titles() or not configured_channels():
             return
         _enqueue(("remote", message, "remote"))
     except Exception as exc:
@@ -1195,8 +1314,40 @@ def notify_resource_alert(text, recovered=False) -> None:
             pass
 
 
+SELF_RESTART_WINDOW_SECONDS = 3600
+_PROCESS_STARTED = time.time()
+_self_restart_lock = threading.Lock()
+_self_restart_noticed = False
+
+
+def notify_self_restart(restarted_at, now=None) -> bool:
+    """The port watchdog (a separate SYSTEM process) restarted the service
+    and reports it once the port answers again: one in-app entry and a push.
+    Any local process can call the route, so the text is built here, the
+    time must be one a real restart can have (before this process started,
+    within the last hour) and only one notice per process is taken: a real
+    restart always means a new process, a loop of calls gets one line.
+    True when it was recorded. Never raises."""
+    global _self_restart_noticed
+    try:
+        now = time.time() if now is None else now
+        if not isinstance(restarted_at, (int, float)) or isinstance(restarted_at, bool):
+            return False
+        with _self_restart_lock:
+            if _self_restart_noticed:
+                return False
+            if not max(now - SELF_RESTART_WINDOW_SECONDS, 0) <= restarted_at <= _PROCESS_STARTED:
+                return False
+            _self_restart_noticed = True
+        clock = time.strftime("%H:%M", time.localtime(restarted_at))
+        notify_resource_alert(f"Baihe Studio restarted itself at {clock} because it stopped answering.")
+        return True
+    except Exception:
+        return False
+
+
 def notify_waiting(text, *, push_text, owner_user_id=None, job_id=None, target=None,
-                   names_drama_id=None) -> None:
+                   names_drama_id=None, action=None) -> None:
     """A run stopped and waits for the person: "Waiting for you: <text>" in
     the in-app list, seen like a job event (`job_id`, `owner_user_id`;
     neither: the PC owner and admins only), and Discord/ntfy when the
@@ -1207,13 +1358,16 @@ def notify_waiting(text, *, push_text, owner_user_id=None, job_id=None, target=N
     anything else is dropped). `names_drama_id`: the title `text` names,
     which matters where the target points at its series instead: the entry
     then also needs that title visible (_sees_target). Only a positive int
-    is kept.
+    is kept. `action`: a button the bell shows on the entry (_ACTIONS).
     Never raises, never blocks on the network."""
     try:
         clean = clean_target(target)
         named = names_drama_id if type(names_drama_id) is int and names_drama_id > 0 else None
-        _record("waiting", _waiting_text(text), job_id, owner_user_id,
-                {"target": clean} if clean else None, names_drama_id=named)
+        extra: dict = {"target": clean} if clean else {}
+        if action in _ACTIONS:
+            extra["action"] = action
+        _record("waiting", _waiting_text(text), job_id, owner_user_id, extra or None,
+                names_drama_id=named)
         if os.environ.get(DISABLED_ENV) == "1" or not get_categories()["jobs"]:
             return
         if not configured_channels():
@@ -1224,6 +1378,17 @@ def notify_waiting(text, *, push_text, owner_user_id=None, job_id=None, target=N
             _log().warning(f"notification: could not queue ({type(exc).__name__})")
         except Exception:
             pass
+
+
+def notify_device_token_expiring(owner_user_id, text) -> None:
+    """A remote access key of `owner_user_id` is about to stop working
+    (device_token_service.warn_expiring). The in-app list only, for that
+    account alone: no push, since a channel may be the household's, and an
+    admin has no use for another account's key. Never raises."""
+    try:
+        _record("device_token", redact_secrets(_tidy(text, 200)), None, owner_user_id)
+    except Exception:
+        pass
 
 
 def notify_live_follow(text, owner_user_id, follow_id, starts_at=None, start_action=False,
@@ -1295,7 +1460,8 @@ def send_test() -> dict:
 
 
 def reset_for_tests():
-    global _timer, _last_id
+    global _timer, _last_id, _self_restart_noticed
+    _self_restart_noticed = False
     with _lock:
         if _timer is not None:
             _timer.cancel()
@@ -1305,3 +1471,6 @@ def reset_for_tests():
     with _recent_lock:
         _recent.clear()
         _last_id = 0
+    with _away_import_lock:
+        _away_import_seen.clear()
+        _away_import_times.clear()

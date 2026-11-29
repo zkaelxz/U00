@@ -58,7 +58,6 @@ import {
   buildPresetBody,
   buildRunBody,
   bulkAvailable,
-  bulkReflectAvailable,
   FALLBACK_KIND_MESSAGE,
   fallbackKindMismatch,
   fallbackOptions,
@@ -78,6 +77,7 @@ import {
   withSavedEngine,
   memberEngine,
   memberRunForm,
+  parseCap,
   type RunForm,
 } from '../translateForm'
 import { StyleField } from './StartFromPicker'
@@ -112,9 +112,7 @@ const REVIEW_GLOSSARY_HELP = `Changes what the Translate button does. ${REVIEW_G
 export function EstimateView({ e }: { e: TranslateRunEstimate }) {
   const check = e.alignment_check_usd ?? null
   const total = e.estimated_usd === null ? null : e.estimated_usd + (check ?? 0)
-  const cost = e.free ? 'free' : total === null ? 'unknown'
-    : e.estimate_is_lower_bound ? `at least $${total.toFixed(2)} (thinking adds hidden output, so the real cost is higher)`
-      : `about $${total.toFixed(2)}`
+  const cost = e.free ? 'free' : total === null ? 'unknown' : `about $${total.toFixed(2)}`
   const parts = check !== null && e.estimated_usd !== null && !e.free
     ? ` (translation $${e.estimated_usd.toFixed(2)}, Source match check ${check < 0.01 ? 'under $0.01' : `$${check.toFixed(2)}`})`
     : ''
@@ -130,6 +128,11 @@ export function EstimateView({ e }: { e: TranslateRunEstimate }) {
       )}
       {e.estimate_above_cap && !e.monthly_refusal && (
         <span className="error" role="alert">The estimate is above the cap, so the run would stop early.</span>
+      )}
+      {e.balance_too_low && (
+        <span className="warn" role="status" data-testid="balance-low">
+          DeepSeek's balance looks too low for this run. Top up at platform.deepseek.com, or Gemma will take over when it runs out.
+        </span>
       )}
     </span>
   )
@@ -149,7 +152,7 @@ function advancedSummary(f: RunForm, base: RunForm, reviewFirst: boolean): strin
   if (f.context_window !== base.context_window || f.context_window_ahead !== base.context_window_ahead) {
     parts.push(`context ${f.context_window}/${f.context_window_ahead}`)
   }
-  if (f.cost_cap.trim()) parts.push(`cap $${f.cost_cap.trim()}`)
+  if ((parseCap(f.cost_cap) ?? 0) > 0) parts.push(`cap $${f.cost_cap.trim()}`)
   if (f.chapter_from.trim() || f.chapter_to.trim()) parts.push(`chapters ${f.chapter_from.trim() || 1}-${f.chapter_to.trim() || 'end'}`)
   if (f.genre_notes !== base.genre_notes) parts.push(f.genre_notes ? 'genre notes on' : 'genre notes off')
   if (f.female_pronouns !== base.female_pronouns) parts.push(f.female_pronouns ? 'she/her default' : 'no she/her default')
@@ -157,7 +160,6 @@ function advancedSummary(f: RunForm, base: RunForm, reviewFirst: boolean): strin
   if (f.fallbacks.length) parts.push(`${f.fallbacks.length} fallback${f.fallbacks.length === 1 ? '' : 's'}`)
   if (f.reflect) parts.push('reflect')
   if (f.bulk) parts.push('bulk')
-  if (f.thinking !== base.thinking) parts.push(f.thinking ? 'thinking on' : 'thinking off')
   if (f.force) parts.push('re-translate existing')
   return parts.length ? parts.join(' · ') : 'defaults'
 }
@@ -214,7 +216,7 @@ function SavePreset({ f, defaultEngine }: { f: RunForm; defaultEngine: string })
               onKeyDown={(e) => { if (e.key === 'Enter' && !isComposingKey(e)) save(false) }}
             />
           </Field>
-          <button type="button" className="primary" disabled={pending} onClick={() => save(false)}>Save profile</button>
+          <button type="button" className={buttonClass('primary')} disabled={pending} onClick={() => save(false)}>Save profile</button>
           <button type="button" className={buttonClass('ghost')} onClick={() => { setOpen(false); setTaken(null); setProblem(null) }}>Cancel</button>
         </div>
       )}
@@ -328,7 +330,6 @@ function RunPanel({
     return e ? engineOptionLabel(e) : name
   }
   const effEngine = member ? memberEngine(config.translation_engine, config.engines, holdsPaid) : f.engine || config.translation_engine
-  const canBulk = bulkAvailable(effEngine, config.bulk_supported_engines) && !(f.reflect && !bulkReflectAvailable(effEngine, config.bulk_supported_engines))
   const scanFirst = reviewFirst && canReview
   const lineCount = f.force && f.forceConfirmed ? config.line_count : config.untranslated_count
   const engineBatch = defaultBatchSize(config, f)
@@ -468,7 +469,7 @@ function RunPanel({
         {!(folded && blocker?.kind === 'all-translated') && (
           <button
             type="button"
-            className={blocker?.kind === 'all-translated' ? buttonClass('secondary') : 'primary'}
+            className={buttonClass(blocker?.kind === 'all-translated' ? 'secondary' : 'primary')}
             disabled={busy || starting || reviewing > 0 || blocker !== null || gate !== null}
             aria-describedby={blocker ? 'translate-blocker' : gate ? 'translate-gate' : busy ? 'translate-busy' : undefined}
             onClick={() => start()}
@@ -563,7 +564,7 @@ function RunPanel({
             </div>
           )}
           <div className="advanced-wide">
-            <Field label="Style note" help="Optional extra instruction for this run only.">
+            <Field label="Style note" help="Optional extra instruction. It is kept on this title, so later runs, the Queue and Library batches use it too.">
               <textarea rows={2} value={f.style_note} onChange={(e) => set('style_note', e.target.value)} />
             </Field>
           </div>
@@ -581,7 +582,7 @@ function RunPanel({
           <Field
             label="Cost cap"
             unit="$"
-            help={`Stop this run at this many dollars; blank means no cap. ${monthSpendText(config.month_spend, config.monthly_cap_usd)}`}
+            help={`Stop this run at this many dollars; blank or 0 means no cap. ${monthSpendText(config.month_spend, config.monthly_cap_usd)}`}
           >
             <input type="number" min={0} step="0.01" value={f.cost_cap} onChange={(e) => set('cost_cap', e.target.value)} />
           </Field>
@@ -663,9 +664,9 @@ function RunPanel({
             {bulkAvailable(effEngine, config.bulk_supported_engines) && (
               <Field
                 label="Bulk"
-                help={`Send the whole title as one discounted batch (Claude/Gemini batch API or DeepSeek off-peak). Results can take up to 24 hours; needs no line selection or fallbacks.${!canBulk && !f.bulk ? ' Not with Reflect on this engine.' : ''}`}
+                help="Send the whole title as one discounted batch (Claude/Gemini batch API or DeepSeek off-peak). Results can take up to 24 hours; needs no line selection or fallbacks."
               >
-                <Toggle checked={f.bulk} disabled={!canBulk && !f.bulk} onChange={(v) => set('bulk', v)} />
+                <Toggle checked={f.bulk} onChange={(v) => set('bulk', v)} />
               </Field>
             )}
             {!member && <Field
@@ -694,7 +695,7 @@ function RunPanel({
             </Field>
             {bySentenceSaved !== null && (
               <span className="muted" aria-live="polite" data-testid="by-sentence-saved">
-                {bySentenceSaved ? 'Saved for this title; every later run uses it.' : 'Could not save this choice for the title; it will not apply to later runs.'}
+                {bySentenceSaved ? 'Saved for this title; every later run uses it.' : 'Could not save this choice for the title, so it is back as it was.'}
               </span>
             )}
             {savedNote && <span className="muted" aria-live="polite" data-testid="toggle-saved">{savedNote.trim()}</span>}

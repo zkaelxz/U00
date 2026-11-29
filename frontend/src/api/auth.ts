@@ -26,27 +26,18 @@ export interface AuthMe {
   paid_limit_reached?: boolean
   // What the account saved on any device; absent until it has saved something.
   preferences?: AccountPreferences
+  // A signed-in member's own limits; absent for an admin and the PC owner.
+  limits?: MemberLimits
 }
 
-// Past this the name would crowd the header's other controls, so the button says "Account" and the name shows in the open panel.
-const ACCOUNT_WORDS_MAX = 24
-
-// Kanji, kana, Hangul, fullwidth forms and emoji are about twice as wide as a Latin letter; combining joiners add nothing.
-// The whole Katakana block is listed because the long mark and the middle dot belong to no script yet are as wide as a kana.
-const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30a0-\u30ff\p{Script=Hangul}\p{Extended_Pictographic}\u3000-\u303f\uff01-\uff60\uffe0-\uffe6]/u
-const JOINER = /\u200d|\ufe0e|\ufe0f/u
-
-/** A name's width in Latin-letter units: wide characters count as two. */
-export function nameWidth(name: string): number {
-  let width = 0
-  for (const ch of name) width += JOINER.test(ch) ? 0 : WIDE.test(ch) ? 2 : 1
-  return width
-}
-
-/** What the header's account button says: the display name when it is short enough to show whole, never a cut-off one. */
-export function accountWords(displayName: string | null | undefined): string {
-  const name = displayName?.trim() ?? ''
-  return name !== '' && nameWidth(name) <= ACCOUNT_WORDS_MAX ? name : 'Account'
+/** A limit is null when the PC owner set none. */
+export interface MemberLimits {
+  daily_job_limit: number | null
+  jobs_today: number
+  monthly_paid_cap_usd: number | null
+  month_paid_spend_usd: number
+  title_limit: number
+  titles_owned: number
 }
 
 export const me = (f?: Fetch) => getJson<AuthMe>('/api/auth/me', f)

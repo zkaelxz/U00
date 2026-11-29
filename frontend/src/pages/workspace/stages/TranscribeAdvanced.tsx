@@ -258,7 +258,7 @@ export function TranscribeAdvanced(p: Props) {
       toggle(
         'Difficult audio',
         'difficult_audio',
-        'For screaming, whispering or very uneven volume, or if Sensitivity is not enough. Slower; may add a few false lines.',
+        'For quiet or ASMR audio, screaming, whispering or very uneven volume, or if Sensitivity is not enough. Slower; may add a few false lines. Picking Quiet or ASMR under a pasted link turns it on; Drama and Video or stream do not.',
       ),
     vocabulary_hint: () =>
       toggle(
@@ -293,7 +293,7 @@ export function TranscribeAdvanced(p: Props) {
       ),
     }),
     beam_size: () => num('Beam size', 'beam_size', 1, `${rangeHint(RANGES.beam_size.min, RANGES.beam_size.max, { default: BEAM_SIZE_DEFAULT })} Higher is slower and a little more accurate.`, undefined, 'beam_size'),
-    separation_backend: () => select('Separation backend', 'separation_backend', ['auto', 'audio_separator'], 'Used when vocals are separated first.'),
+    separation_backend: () => select('Separation backend', 'separation_backend', ['auto', 'mel_roformer_fv4', 'mel_roformer_original'], 'Used when vocals are separated first. Automatic uses FV4, or the original model when only that one is downloaded.'),
     hardsub_ocr_backend: () =>
       select('Hardsub OCR', 'hardsub_ocr_backend', ['tesseract', 'paddle', 'rapidocr', 'qwen3_vl_4b', 'qwen3_vl_8b', 'auto']),
     separate_vocals_first: () =>
@@ -305,7 +305,7 @@ export function TranscribeAdvanced(p: Props) {
         p.needs?.separation,
       ),
     hallucination_silence_sec: () =>
-      num('Skip invented text over silence', 'hallucination_silence_sec', 0.5, `Experimental. Also called the hallucination guard. Off (0) by default: 0 or ${rangeHint(0.5, 10, { unit: 's' })} Titles that were at exactly 2.0, the old default, were reset to 0 once. Whisper skips a line with this much silence inside it, which stops invented text over silence or music. Lower is stricter and can drop real lines after a pause. Local Whisper only: ignored by Qwen3-ASR, Groq, Mixed languages and Fast mode.`, 's', 'hallucination_guard'),
+      num('Skip invented text over silence', 'hallucination_silence_sec', 0.5, `Experimental. Also called the hallucination guard. Off (0) by default: 0 or ${rangeHint(0.5, 10, { unit: 's' })} Titles that were at exactly 2.0, the old default, were reset to 0 once. Whisper skips a line with this much silence inside it, which stops invented text over silence or music. Lower is stricter and can drop real lines after a pause. Local Whisper only: ignored by Qwen3-ASR, Groq, Mixed languages, Fast mode, kotoba-v2 and the Thai model.`, 's', 'hallucination_guard'),
     whisper_repeat_guard: () =>
       toggle(
         'Whisper repeat guard',

@@ -51,6 +51,15 @@ final class QuickRead {
         return null;
     }
 
+    /** The picture under `key` when the phone has only its address (the PC downloaded it), else null. */
+    static PageImage addressOnly(List<PageImage> batch, String key) {
+        if (key == null || key.isEmpty()) return null;
+        for (PageImage image : batch) {
+            if (key.equals(image.key) && image.base64.isEmpty() && image.url.startsWith("http")) return image;
+        }
+        return null;
+    }
+
     /** The address the phone grabbed the picture under `key` from, for a report; empty when unknown. */
     static String sourceUrl(List<PageImage> batch, String key) {
         if (key == null || key.isEmpty()) return "";

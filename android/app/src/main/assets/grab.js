@@ -203,10 +203,39 @@
     box = scrollBox();
     try { box.scrollTo({ top: box.scrollHeight, behavior: "instant" }); } catch (e) { box.scrollTop = box.scrollHeight; }
     await new Promise(function (r) { setTimeout(r, 700); });
-    var known = items.length;
+    var found = items.length;
     collect();
-    quiet = items.length > known ? 0 : quiet + 1;
+    quiet = items.length > found ? 0 : quiet + 1;
   }
+  // A reader that sizes a page's canvas only when it draws it, near the screen, leaves some pages
+  // uncounted however the walk went, and the count then changes from run to run. Each canvas that
+  // is in the page but not yet counted is brought on screen and given a moment to draw.
+  async function drawUnsized() {
+    var until = Date.now() + 60 * 1000;
+    var before = items.length;
+    var unsized = Array.prototype.filter.call(document.querySelectorAll("canvas"), function (c) {
+      // Icons and counters are small by design; only a canvas laid out at page size is waiting to draw.
+      return !known.has(c) && (c.width < MIN_SIDE || c.height < MIN_SIDE) && c.getBoundingClientRect().width >= 100;
+    });
+    var misses = 0;
+    for (var k = 0; k < unsized.length && k < 150 && Date.now() < until && misses < 8; k++) {
+      try { unsized[k].scrollIntoView({ block: "center" }); } catch (e) { continue; }
+      for (var waited = 0; waited < 1500 && (unsized[k].width < MIN_SIDE || unsized[k].height < MIN_SIDE); waited += 150) {
+        await new Promise(function (r) { setTimeout(r, 150); });
+      }
+      var found = items.length;
+      collect();
+      misses = items.length > found ? 0 : misses + 1;
+    }
+    // Found late, a page would be filed after the ones that follow it. Elements outside the main
+    // document (shadow roots, frames, detached ones) have no order against it, so those keep the
+    // order they were found in.
+    var ordered = items.every(function (item) { return item.el && item.el.isConnected && item.el.getRootNode() === document; });
+    if (items.length > before && ordered) {
+      items.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
+    }
+  }
+  await drawUnsized();
   box.scrollTop = 0;
   var CHAPTER_TEXT = /第\s*[\d０-９一二三四五六七八九十百零]+\s*[章话話回集卷期]|(?:chapter|chap|ch|episode|ep|vol)\.?\s*[\d.]+|[\d.]+\s*[화話话章]|^\s*#?\d+\s*$/i;
   var NEXT_TEXT = /^\s*(下一章|下一话|下一話|下一回|下章|下一頁|下一页|次の話|次へ|次話|다음\s*화|다음화|next\s*(chapter|ch\.?|episode)?|next\s*›|›|»)\s*$/i;
@@ -297,7 +326,9 @@
     if (dropped * 2 > list.length) return list;
     return list.filter(function (item, i) { return !drop[i]; });
   }
+  var beforeShape = items.length;
   items = pagesOnly(items);
+  var byShape = beforeShape - items.length;
   var titles = [document.title, first('meta[property="og:title"]', "content"), first("h1")]
     .map(function (t) { return t.replace(/\s+/g, " ").trim(); })
     .filter(function (t) { return t; });
@@ -324,6 +355,13 @@
     author: meta(['meta[property="og:novel:author"]', 'meta[property="book:author"]', 'meta[name="author"]']).slice(0, 200),
     summary: meta(['meta[property="og:novel:description"]', 'meta[property="og:description"]', 'meta[name="description"]']).slice(0, 2000),
     cover: /^https:\/\//.test(cover) && cover.length <= 2048 ? cover : "" }));
+  // Counts only: a chapter that reports far fewer pictures than the reader's own page count is
+  // explained by canvases not yet sized (the reader draws them as they come near) or by the shape filter.
+  var unsized = 0;
+  Array.prototype.forEach.call(document.querySelectorAll("canvas"), function (c) {
+    if (!known.has(c) && (c.width < MIN_SIDE || c.height < MIN_SIDE)) unsized++;
+  });
+  Baihe.leftOut(nonce, unsized, byShape);
   // A novel chapter has no comic pictures: its prose is the container with the most text of its own
   // (text nodes and paragraphs directly inside it), so menus and comment lists around it are not taken.
   function chapterText() {
@@ -459,29 +497,76 @@
     }
     return false;
   }
-  // A canvas taller than the screen is scrolled a screen at a time. False when the page cannot be
-  // shown whole.
-  async function screenshotOf(el, box, key) {
-    // The page is brought on screen first: a reader only fetches the pages it is near.
-    el.scrollIntoView({ block: "center" });
+  async function waitDrawn(el) {
     for (var waited = 0; waited < 20000 && drawBudget > 0 && stillDrawing(el); waited += 500) {
       await new Promise(function (resolve) { setTimeout(resolve, 500); });
       drawBudget -= 500;
     }
+  }
+  // A reader that scrolls smoothly or re-lays out as neighbours draw is still moving after a fixed
+  // wait, and a strip measured then would be photographed somewhere else, losing rows at the join.
+  async function settle(el) {
+    var last = el.getBoundingClientRect().top;
+    for (var waited = 0; waited < 2000; waited += 100) {
+      await new Promise(function (resolve) { setTimeout(resolve, 100); });
+      var now = el.getBoundingClientRect().top;
+      if (Math.abs(now - last) < 0.5 && waited >= 300) return;
+      last = now;
+    }
+  }
+  // Why the last page could not be photographed: the app counts the reasons for the closing summary.
+  var why = "";
+  function fail(reason) { why = reason; return false; }
+  // A canvas taller than the screen is scrolled a screen at a time. False when the page cannot be
+  // shown whole.
+  // Pinched in, the page's measurements are in the layout viewport but the photo shows the zoomed
+  // one, so every crop would land on the wrong rows. Compared with the layout width, not scale 1: a
+  // desktop page fitted to the screen starts well below scale 1.
+  function zoomedIn() {
+    return !!window.visualViewport && document.documentElement.clientWidth > window.visualViewport.width + 2;
+  }
+  // Brings the first row not yet taken to the top of the screen. Some readers ignore a script
+  // scroll or re-lay out once their neighbours draw, so a miss is retried another way before the
+  // page is given up on. At the end of the chapter the reader stops short and the row stays lower
+  // down, which the caller's y accounts for.
+  async function align(el, box, done) {
+    var r, y;
+    for (var tries = 0; tries < 3; tries++) {
+      r = el.getBoundingClientRect();
+      if (tries === 0) {
+        box.scrollTop = Math.max(0, box.scrollTop + r.top + done);
+      } else if (tries === 1) {
+        el.scrollIntoView({ block: "start" });
+        box.scrollTop = Math.max(0, box.scrollTop + el.getBoundingClientRect().top + done);
+      } else {
+        try {
+          var target = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2) || document.body;
+          target.dispatchEvent(new WheelEvent("wheel", { deltaY: r.top + done, bubbles: true, cancelable: true }));
+        } catch (e) { /* the reader does not take wheel scrolling either */ }
+      }
+      await settle(el);
+      await waitDrawn(el);
+      r = el.getBoundingClientRect();
+      y = r.top + done;
+      if (y >= 0 && y < window.innerHeight) return { r: r, y: y };
+    }
+    return { r: r, y: y, side: y < 0 ? "above" : "below" };
+  }
+  async function screenshotOf(el, box, key) {
+    if (zoomedIn()) return fail("zoomed in");
+    // The page is brought on screen first: a reader only fetches the pages it is near.
+    el.scrollIntoView({ block: "center" });
+    await waitDrawn(el);
     var first = el.getBoundingClientRect();
-    if (first.width > window.innerWidth + 2) return false;
-    var height = first.height, done = 0, startTop = box.scrollTop, strips = 0;
+    if (first.width > window.innerWidth + 2) return fail("wider than screen");
+    var height = first.height, done = 0, startTop = box.scrollTop, strips = 0, moves = 0;
     hideOverlays(box, el);
     try {
       for (var guard = 0; done < height - 1 && guard < 40; guard++) {
-        var r = el.getBoundingClientRect();
-        // Bring the first row not yet taken to the top of the screen; at the end of the chapter the
-        // reader stops short and the row is lower down, which y below accounts for.
-        box.scrollTop = Math.max(0, box.scrollTop + r.top + done);
-        await new Promise(function (resolve) { setTimeout(resolve, 350); });
-        r = el.getBoundingClientRect();
-        var y = r.top + done;
-        if (y < 0 || y >= window.innerHeight) return false;
+        var at = await align(el, box, done);
+        if (zoomedIn()) return fail("zoomed in");
+        var r = at.r, y = at.y;
+        if (at.side) return fail("off screen " + at.side);
         var rows = Math.min(height - done, window.innerHeight - y);
         // A page that looks undrawn is asked for again, up to about eight seconds, then taken as it is.
         var code = 2;
@@ -490,7 +575,7 @@
             // The reader may have swapped its placeholder for the picture, which moves the page.
             r = el.getBoundingClientRect();
             y = r.top + done;
-            if (y < 0 || y >= window.innerHeight) return false;
+            if (y < 0 || y >= window.innerHeight) return fail("off screen " + (y < 0 ? "above" : "below"));
             rows = Math.min(height - done, window.innerHeight - y);
           }
           code = await ask(function (id) { Baihe.snap(nonce, id, key, r.left, y, r.width, rows, window.innerWidth, attempt >= 6 || drawBudget <= 0); });
@@ -499,7 +584,17 @@
             drawBudget -= 1300;
           }
         }
-        if (code !== 1) return false;
+        if (code !== 1) return fail("photo failed");
+        // The photo must show the rows that were measured: if the page moved meanwhile the strip is
+        // discarded and taken again, and a page that keeps moving is skipped rather than joined with a gap.
+        if (Math.abs(el.getBoundingClientRect().top + done - y) > 1) {
+          // A strip that could not be removed would be joined twice, so the page is given up on.
+          if ((await ask(function (id) { Baihe.drop(nonce, id, key); })) !== 1) return fail("photo failed");
+          if (++moves > 3) return fail("kept moving");
+          guard--;
+          continue;
+        }
+        moves = 0;
         strips++;
         done += rows;
       }
@@ -508,8 +603,8 @@
       // Shown again after every page, not once at the end: a grab that is cancelled or fails never reaches the end.
       showOverlays();
     }
-    if (strips === 0 || done < height - 1) return false;
-    return (await ask(function (id) { Baihe.stitch(nonce, id, key); })) === 1;
+    if (strips === 0 || done < height - 1) return fail("incomplete");
+    return (await ask(function (id) { Baihe.stitch(nonce, id, key); })) === 1 || fail("join failed");
   }
 
   // Pictures are read four at a time, but handed over in page order.
@@ -534,7 +629,7 @@
           continue;
         }
         // The site disabled reading its canvas: take what the web view shows on screen instead.
-        if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) Baihe.skipped(nonce, "p" + i);
+        if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); }
         continue;
       }
       var img = item.el;

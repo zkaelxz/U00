@@ -125,11 +125,24 @@ export function lengthText(seconds: number): string {
 
 const PREVIEW_LABELS = ['Source language', 'Speech recognizer', 'Engine and model', 'Cost'] as const
 
+/** The Add box's own choices for a link run; the rest of the run's settings come from the profile. */
+export type LinkLanguage = 'zh' | 'ja' | 'ko'
+export type LinkKind = 'video' | 'drama' | 'quiet'
+export interface LinkChoice { language: LinkLanguage; kind: LinkKind }
+export const LINK_LANGUAGES: [LinkLanguage, string][] = [['zh', 'Chinese'], ['ja', 'Japanese'], ['ko', 'Korean']]
+export const LINK_KINDS: [LinkKind, string][] = [['drama', 'Drama'], ['video', 'Video or stream'], ['quiet', 'Quiet or ASMR']]
+
+/** The language the profile already uses, as the chip's starting choice; Chinese when it leaves one unset. */
+export function startingLanguage(summary: ReadonlyArray<{ label: string; value: string }>): LinkLanguage {
+  const value = summary.find((r) => r.label === 'Source language')?.value
+  return LINK_LANGUAGES.find(([, name]) => name === value)?.[0] ?? 'zh'
+}
+
 /** What a run will use before Start: the video's length from the link, then the profile's language,
  *  recognizer, translation engine and cost, as plain label/value rows. A language the profile leaves
  *  unset is worked out from the speech when the run starts, which is not a detection made here. */
 export function previewRows(
-  probe: LinkProbeState, summary: ReadonlyArray<{ label: string; value: string }>,
+  probe: LinkProbeState, summary: ReadonlyArray<{ label: string; value: string }>, choice?: LinkChoice,
 ): Array<{ label: string; value: string }> {
   const rows: Array<{ label: string; value: string }> = []
   if (probe.state === 'read' && probe.probe.kind === 'video') {
@@ -139,8 +152,11 @@ export function previewRows(
   for (const label of PREVIEW_LABELS) {
     const row = summary.find((r) => r.label === label)
     if (!row) continue
-    rows.push({ label, value: label === 'Source language' && row.value === 'Not set' ? 'Worked out from the speech' : row.value })
+    const chosen = label === 'Source language' && choice ? languageLabel(choice.language) : null
+    rows.push({ label, value: chosen ?? (label === 'Source language' && row.value === 'Not set' ? 'Worked out from the speech' : row.value) })
   }
+  // Said here because the app can't hear quiet audio by itself: this is the one setting the type turns on.
+  if (choice?.kind === 'quiet') rows.push({ label: 'Difficult audio', value: 'On, for whispered or very quiet speech' })
   return rows
 }
 
@@ -170,14 +186,14 @@ export function planForLink(o: { pc: PcMode; allowed: boolean; source: boolean; 
   return `Download it ${where}, transcribe it, then translate it${engine}${profile}, through the Queue.`
 }
 
-type Handoff = { kind: 'run-file'; request: FileRunRequest } | { kind: 'new-title'; start: NewTitleStart }
+type Handoff = { kind: 'new-title'; start: NewTitleStart }
 
-// A File can't go through the URL or storage, so the choice waits here for the page it opens.
+// A chosen file's name and type can't go through the URL, so the choice waits here for the Library.
 // Reading is separate from clearing so React's doubled first render in development reads the same value.
 let pending: { handoff: Handoff; at: number } | null = null
 
-/** Only the page being opened now may take a hand-off: going Back before it loads must not leave a run
- *  that a much later visit starts with no press. */
+/** Only the page being opened now may take a hand-off: going Back before it loads must not leave a New
+ *  title that a much later visit opens with no press. */
 export const HANDOFF_LIFE_MS = 30_000
 
 export function handOff(h: Handoff): void {

@@ -20,6 +20,9 @@ APP_DISPLAY_NAME = "Baihe Studio"
 CADDY_DISPLAY_NAME = "Baihe Studio remote access (Caddy)"
 UPDATE_DISPLAY_NAME = "Baihe Studio app updates"
 ADMIN_FOLDER_NAME = "Baihe Studio Services"
+# Also the name installer/install_port_watchdog.ps1 registers, so Setup replaces
+# that hand-made task instead of adding a second one.
+WATCHDOG_TASK = "Baihe Studio port watchdog"
 
 
 STATE_FILE_NAME = "remote-access.json"
@@ -227,6 +230,9 @@ class Layout:
         self.update_logs = admin / "update-logs"
         self.lock_marker = admin / "install-folder-locked.txt"
         self.service_dir = admin / "service"
+        self.watchdog_dir = admin / "watchdog"
+        self.watchdog_script = self.helper / "lib" / "installer" / "port_watchdog.py"
+        self.watchdog_task_xml = self.watchdog_dir / "task.xml"
         self.caddy_dir = admin / "caddy"
         self.caddy_exe = self.caddy_dir / "caddy.exe"
         self.caddyfile = self.caddy_dir / "Caddyfile"

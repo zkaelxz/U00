@@ -32,13 +32,11 @@ export function CoverGrid({ items, selectedId, onSelect, selectMode, checked, on
           </span>
         )
         if (selecting) {
-          // The cell toggles selection; the checkbox stops the click so it is not counted twice.
+          // The cell toggles on click; the hidden checkbox is the keyboard and screen-reader control and stops its own click so it is not counted twice.
           return (
             <li key={d.id} className={on ? 'cover-cell selected' : 'cover-cell'} onClick={() => onToggle(d.id)}>
               {cover}
-              <label className="card-check" onClick={(e) => e.stopPropagation()}>
-                <input type="checkbox" checked={on} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
-              </label>
+              <input type="checkbox" className="visually-hidden" checked={on} onClick={(e) => e.stopPropagation()} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
               <span className="cover-title" lang={nameLang(title, d)}>{title}</span>
               {bar}
             </li>

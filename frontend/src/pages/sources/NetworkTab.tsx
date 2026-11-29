@@ -5,6 +5,7 @@ import { listProfiles, rollbackProfile } from '../../api/sources'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import type { SourceProfileDomain, SourcesSettings } from '../../types/sources'
+import { AwaySitesForm } from './AwaySitesForm'
 import { ManageCard } from './ManageCard'
 import { ProxyForm } from './ProxyForm'
 import { SourceDomains } from './SourceDomains'
@@ -46,7 +47,8 @@ export function NetworkTab({ settings, onSaved }: { settings: SourcesSettings; o
   return (
     <>
       <ProxyForm settings={settings} onSaved={onSaved} />
-      <SourceDomains />
+      <AwaySitesForm settings={settings} onSaved={onSaved} />
+      <SourceDomains extensionSites={settings.extension_sites} />
       {domains.length > 0 && (
         <ManageCard tab="network" card="layouts" title="Saved page layouts" count={domains.length}>
           <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true, serverText: true }} />

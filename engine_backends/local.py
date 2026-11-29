@@ -22,7 +22,7 @@ from .shared import (
     request_translations_with_retry,
 )
 from .temperature import ollama_sampling
-from .thinking import ollama_chat_with_think, thinking_choice
+from .thinking import ollama_chat_with_think
 from .translation_guard import allowed_source_runs
 from .ollama_server import (  # noqa: F401  (re-exported; callers and tests use local.*)
     OLLAMA_REACHABILITY_CACHE_SECONDS,
@@ -339,7 +339,7 @@ def ollama_task_reply(chat, engine, messages: list, max_tokens: int, expect: str
                "options": {"num_ctx": num_ctx, "num_predict": num_predict, **ollama_sampling()}}
     if expect == "json_object":
         payload["format"] = "json"
-    data = ollama_chat_with_think(chat, engine.base_url, payload, False)
+    data = ollama_chat_with_think(chat, engine.base_url, payload)
     if usage_cb:
         usage = ollama_usage(data)
         usage_cb(usage["input_tokens"], usage["output_tokens"])
@@ -518,9 +518,9 @@ def _ollama_chat_request(post, base_url: str, payload: dict, timeout: int | None
         payload = dict(payload, model=direct_cloud_model(model))
         unreachable = ("ollama_cloud_unreachable",
                        "Couldn't reach Ollama's servers. Check this PC's internet connection, "
-                       "or pick a local model.")
+                       "or pick another engine.")
         too_slow = ("ollama_timeout", "Ollama's servers took too long to answer. Try again later, "
-                                      "or pick a local model.")
+                                      "or pick another engine.")
     else:
         url, kwargs = f"{base_url}/api/chat", {}
         unreachable = ("ollama_unreachable",
@@ -551,11 +551,11 @@ def _ollama_chat_request(post, base_url: str, payload: dict, timeout: int | None
                 raise OllamaUnavailableError(
                     "ollama_cloud_key_refused",
                     "Ollama refused your API key. Paste a new one under Settings > Your Ollama "
-                    "key, or pick a local model.") from None
+                    "key, or pick another engine.") from None
             raise OllamaUnavailableError(
                 "ollama_cloud_signin",
-                "Ollama cloud models need you to be signed in. Run \"ollama signin\", "
-                "or pick a local model in Settings.") from None
+                "Ollama cloud models need you to be signed in. Run \"ollama signin\" on this PC, "
+                "or pick another engine.") from None
         if status != 404:
             # Closing a streamed response discards its body, and the caller
             # needs the server's wording to tell "can't think" from other 400s.
@@ -594,7 +594,7 @@ class OllamaCloudLimitError(Exception):
                  if own_key else
                  "Ollama's cloud models are rate-limited or over its usage limit right now. ")
         super().__init__(
-            whose + "Wait and resume the run later, use a local model, or check your Ollama plan."
+            whose + "Wait and resume the run later, use another engine, or check your Ollama plan."
             + (f" Ollama said: {detail}" if detail else ""))
 
 
@@ -710,17 +710,16 @@ class OllamaEngine:
             return TruncatedReply(text) if resp.get("done_reason") == "length" else text
 
         def send(payload):
-            choice = thinking_choice(context)
-            if choice is None:
+            if not context.get("reply_without_thinking"):
                 return _ollama_chat(self.base_url, payload)
-            return ollama_chat_with_think(_ollama_chat, self.base_url, payload, choice)
+            return ollama_chat_with_think(_ollama_chat, self.base_url, payload)
 
         rejected = {}
         line_ids = context.get("line_ids") or []
         try:
             return request_translations_with_retry(
                 zh_lines, context.get("speaker_labels"), call_model,
-                line_ids=line_ids, engine_name="ollama",
+                engine_name="ollama",
                 line_languages=context.get("line_languages"),
                 sentence_groups=context.get("sentence_groups"), recover_replies=True,
                 # The reply guard set to Off in Settings switches these off too. Its

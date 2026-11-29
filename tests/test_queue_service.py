@@ -12,11 +12,11 @@ from jobs import job_launch, job_runner
 import db
 from engine_backends import local
 from core import Line
-from lib.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError
+from lib.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UnsupportedOperationError
 from services import (auth_service, queue_service as q, settings_service, transcribe_service,
                       translate_run_service)
 
-pytestmark = pytest.mark.usefixtures("local_ollama_default", "free_engine")
+pytestmark = pytest.mark.usefixtures("isolated_db", "free_engine")
 
 
 WAIT = 10
@@ -273,6 +273,28 @@ def test_restart_marks_the_running_item_interrupted_and_runs_nothing(jobs):
     assert _items()[0]["status"] == "waiting"
 
 
+def test_restart_logs_each_interrupted_item_once(jobs, monkeypatch):
+    from tests.test_jobs_store import app_log_lines
+    logged = app_log_lines(monkeypatch, "Interrupted queue item")
+    a, b, c = _drama("A"), _drama("B"), _drama("C")
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.add_item(None, c, "transcribe", True, at_pc=True)
+    q.start(None)
+    q.tick()
+    q._append_items(None, b, [("transcribe", {})], True, now=True)
+    first, _, second = (i["id"] for i in _items())
+    db.save_job_record(f"transcribe_{a}", "cancelled", error=background_jobs.INTERRUPTED_MESSAGE)
+    q.restore_at_startup()
+    q.restore_at_startup()
+    assert logged == [
+        f"Interrupted queue item {first} (transcribe, title #{a}): was running (job transcribe_{a}) "
+        "when Baihe stopped; marked interrupted, left for the person to press Retry.",
+        f"Interrupted queue item {second} (transcribe, title #{b}): was due to start, not started "
+        "when Baihe stopped; marked interrupted, left for the person to press Retry.",
+    ]
+    assert [i["status"] for i in _items()] == ["interrupted", "waiting", "interrupted"]
+
+
 def test_restart_marks_a_passed_schedule_missed_and_never_runs_it(jobs):
     did = _drama()
     now = 1_900_000_000.0
@@ -462,6 +484,8 @@ def test_reorder_remove_and_clear_finished(jobs):
 
 def test_runner_exits_on_shutdown_and_holds_no_lock_while_a_job_runs(jobs, monkeypatch):
     monkeypatch.setattr(q, "POLL_SECONDS", 0.05)
+    # The runner's night tick would start the real self-check when the suite runs inside the night window.
+    monkeypatch.setattr(q.queue_night, "maybe_start_self_check", lambda night, now: False)
     did = _drama()
     q.add_item(None, did, "transcribe", True, at_pc=True)
     assert q.start_runner()
@@ -1167,3 +1191,535 @@ def test_a_members_add_never_starts_another_accounts_waiting_items(jobs):
     q.add_item(member, mine, "transcribe", False, at_pc=True)
     q.tick()
     assert q.get_queue(None)["state"] == "idle" and jobs.started == []
+
+
+# --- the overnight lane (services/queue_night.py) ------------------------------
+
+def _at(hour, minute=0, day=28):
+    import datetime
+    return datetime.datetime(2026, 11, day, hour, minute).timestamp()
+
+
+@pytest.fixture
+def idle(monkeypatch):
+    from services import queue_night
+    seconds = {"value": None}
+    monkeypatch.setattr(queue_night, "pc_idle_seconds", lambda: seconds["value"])
+    return seconds
+
+
+def test_a_tonight_item_waits_for_the_window_while_the_rest_runs_now(jobs, idle, monkeypatch):
+    a, b = _drama("A"), _drama("B")
+    q.add_item(None, a, "transcribe", True, at_pc=True, tonight=True)
+    q.add_item(None, b, "transcribe", True, at_pc=True)
+    monkeypatch.setattr(q, "_clock", lambda: _at(15))
+    q.tick(now=_at(15))
+    assert jobs.started == [f"transcribe_{b}"]
+    jobs.finish(f"transcribe_{b}")
+    q.tick(now=_at(15, 1))
+    first = _items()[0]
+    assert first["tonight"] and first["status"] == "waiting"
+    assert first["reason"] == "Waits for tonight, 1:00-7:00."
+    # Still waiting, so the queue doesn't go idle and forget it.
+    assert q.get_queue(None)["state"] == "running"
+    q.tick(now=_at(1, 5, day=29))
+    assert jobs.started == [f"transcribe_{b}", f"transcribe_{a}"]
+
+
+def test_a_tonight_item_waits_for_ten_idle_minutes_inside_the_window(jobs, idle, monkeypatch):
+    a = _drama("A")
+    q.add_item(None, a, "transcribe", True, at_pc=True, tonight=True)
+    monkeypatch.setattr(q, "_clock", lambda: _at(2))
+    idle["value"] = 60.0
+    q.tick(now=_at(2))
+    assert jobs.started == []
+    assert _items()[0]["reason"] == "Waits until no one has used this PC's keyboard or mouse for 10 minutes."
+    idle["value"] = 600.0
+    q.tick(now=_at(2, 1))
+    assert jobs.started == [f"transcribe_{a}"]
+
+
+def test_run_now_clears_tonight_and_the_item_runs_in_turn(jobs, idle):
+    a = _drama("A")
+    q.add_item(None, a, "transcribe", True, at_pc=True, tonight=True)
+    q.tick(now=_at(15))
+    assert jobs.started == []
+    item_id = _items()[0]["id"]
+    assert q.set_item_tonight(None, item_id, False)["items"][0]["tonight"] is False
+    q.tick(now=_at(15, 1))
+    assert jobs.started == [f"transcribe_{a}"]
+    with pytest.raises(ConflictError):
+        q.set_item_tonight(None, item_id, True)     # running now
+
+
+def test_a_window_past_midnight_and_a_same_day_one():
+    from services import queue_night as n
+    late = {"start": "23:00", "end": "05:00", "self_check": True}
+    assert n.in_window(late, _at(23, 30)) and n.in_window(late, _at(4, 59))
+    assert not n.in_window(late, _at(5)) and not n.in_window(late, _at(22, 59))
+    # 23:30 on the 27th and 04:00 on the 28th are the same night.
+    assert n.night_key(late, _at(23, 30, day=27)) == n.night_key(late, _at(4, day=28)) == "2026-11-27"
+    day = dict(n.DEFAULT_NIGHT)
+    assert n.in_window(day, _at(1)) and not n.in_window(day, _at(7))
+    assert n.night_key(day, _at(3)) == "2026-11-28"
+
+
+def test_set_night_checks_times_and_who_may_change_it(jobs):
+    out = q.set_night(None, "22:30", "06:00", False)
+    assert out["night"] == {"start": "22:30", "end": "06:00", "self_check": False}
+    with pytest.raises(InvalidInputError):
+        q.set_night(None, "02:00", "02:00", True)
+    with pytest.raises(ForbiddenError):
+        q.set_night(_member(), "01:00", "07:00", True)
+    # A hand-edited window falls back to the default rather than guessing.
+    with q._lock:
+        doc = q._load()
+        doc["night"] = {"start": "9am", "end": "07:00", "self_check": False}
+        q._save(doc)
+    assert q.get_queue(None)["night"] == {"start": "01:00", "end": "07:00", "self_check": False}
+
+
+def test_bulk_and_all_steps_adds_can_wait_for_tonight(jobs):
+    a, b = _drama("A"), _drama("B")
+    q.add_bulk(None, [a], "transcribe", True, at_pc=True, tonight=True)
+    q.add_all_steps(None, b, True, at_pc=True, tonight=True)
+    assert [i["tonight"] for i in _items()] == [True, True, True, True]
+
+
+def test_a_titles_later_steps_wait_behind_its_tonight_transcribe(jobs, idle, monkeypatch):
+    a, b = _drama("A"), _drama("B")
+    q.add_all_steps(None, a, True, at_pc=True)
+    q.add_item(None, b, "transcribe", True, at_pc=True)
+    transcribe_a = _items()[0]["id"]
+    q.set_item_tonight(None, transcribe_a, True)
+    monkeypatch.setattr(q, "_clock", lambda: _at(15))
+    q.tick(now=_at(15))
+    # Title B goes ahead; A's Translate and Export must not start before A's Transcribe.
+    assert jobs.started == [f"transcribe_{b}"]
+    jobs.finish(f"transcribe_{b}")
+    q.tick(now=_at(15, 1))
+    assert jobs.started == [f"transcribe_{b}"]
+    assert _status() == [("transcribe", "waiting"), ("translate", "waiting"), ("export", "waiting"),
+                         ("transcribe", "done")]
+    assert [i["reason"] for i in _items()[1:3]] == ["Waits for this title's earlier step, which runs tonight."] * 2
+    q.tick(now=_at(1, 5, day=29))
+    assert jobs.started == [f"transcribe_{b}", f"transcribe_{a}"]
+    jobs.finish(f"transcribe_{a}")
+    q.tick(now=_at(1, 6, day=29))
+    assert jobs.started == [f"transcribe_{b}", f"transcribe_{a}", f"translate_{a}"]
+
+
+def test_run_now_on_a_later_step_is_refused_while_its_titles_earlier_step_waits_for_tonight(jobs, idle):
+    a = _drama("A")
+    q.add_all_steps(None, a, True, at_pc=True, tonight=True)
+    transcribe_a, translate_a, _export_a = (i["id"] for i in _items())
+    with pytest.raises(ConflictError, match="Press Run now on that step first"):
+        q.set_item_tonight(None, translate_a, False)
+    assert [i["tonight"] for i in _items()] == [True, True, True]
+    q.tick(now=_at(15))
+    assert jobs.started == []
+    # Run now on the Transcribe lets it, and then the Translate, run in turn by day.
+    q.set_item_tonight(None, transcribe_a, False)
+    q.set_item_tonight(None, translate_a, False)
+    q.tick(now=_at(15, 1))
+    assert jobs.started == [f"transcribe_{a}"]
+    jobs.finish(f"transcribe_{a}")
+    q.tick(now=_at(15, 2))
+    assert jobs.started == [f"transcribe_{a}", f"translate_{a}"]
+
+
+def test_a_titles_later_steps_wait_behind_its_paused_transcribe(jobs):
+    a, b = _drama("A"), _drama("B")
+    q.add_all_steps(None, a, True, at_pc=True)
+    q.add_item(None, b, "transcribe", True, at_pc=True)
+    transcribe_a = _items()[0]["id"]
+    q.hold_item(None, transcribe_a, True)
+    q.tick()
+    assert jobs.started == [f"transcribe_{b}"]
+    jobs.finish(f"transcribe_{b}")
+    q.tick()
+    assert jobs.started == [f"transcribe_{b}"]
+    assert [i["reason"] for i in _items()[1:3]] == ["Waits for this title's earlier step, which is paused."] * 2
+    q.hold_item(None, transcribe_a, False)
+    q.tick()
+    assert jobs.started == [f"transcribe_{b}", f"transcribe_{a}"]
+    jobs.finish(f"transcribe_{a}")
+    q.tick()
+    assert jobs.started == [f"transcribe_{b}", f"transcribe_{a}", f"translate_{a}"]
+
+
+def test_resuming_a_paused_step_restarts_the_queue_when_another_accounts_later_step_waits(jobs):
+    member = _member()
+    a = _drama("A", owner_user_id=member["user_id"], is_private=1)
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.add_item(member, a, "translate", True, at_pc=True)
+    transcribe_a = _items()[0]["id"]
+    q.hold_item(None, transcribe_a, True)
+    q.tick()
+    assert jobs.started == []
+    # The member's Translate still waits, so the queue stays running and Resume needs no Start.
+    assert q.get_queue(None)["state"] == "running"
+    q.hold_item(None, transcribe_a, False)
+    q.tick()
+    assert jobs.started == [f"transcribe_{a}"]
+
+
+@pytest.mark.parametrize("refusal", ["returns False", "raises"])
+def test_a_self_check_that_did_not_start_leaves_the_night_unrecorded(jobs, idle, monkeypatch, refusal):
+    from jobs import job_launch
+    from services import library_admin_service, queue_night
+    started = {"value": False}
+    ran = []
+
+    def start_job(job_id, target, *a, **kw):
+        ran.append(job_id)
+        if not started["value"] and refusal == "raises":
+            raise ConflictError("Baihe is stopping.")
+        return started["value"]
+    monkeypatch.setattr(job_launch, "start_job", start_job)
+    monkeypatch.setattr(library_admin_service, "any_job_running", lambda: False)
+    if refusal == "raises":
+        with pytest.raises(ConflictError):
+            q.night_tick(now=_at(2))
+    else:
+        q.night_tick(now=_at(2))
+    assert ran == ["nightly_check"]
+    assert queue_night._state()["night"] is None
+    started["value"] = True
+    q.night_tick(now=_at(2, 5))
+    q.night_tick(now=_at(2, 10))
+    assert ran == ["nightly_check"] * 2
+    assert queue_night._state()["night"] == "2026-11-28"
+
+
+def test_the_morning_summary_is_sent_once_after_the_window(jobs, idle, monkeypatch):
+    from services import notification_service, queue_night
+    told = []
+    monkeypatch.setattr(notification_service, "notify_resource_alert",
+                        lambda text, recovered=False: told.append(text))
+    monkeypatch.setattr(queue_night, "maybe_start_self_check", lambda night, now: False)
+    a, b, c = _drama("A"), _drama("B"), _drama("C")
+    for did in (a, b, c):
+        q.add_item(None, did, "transcribe", True, at_pc=True, tonight=True)
+    jobs.fail.add(f"transcribe_{b}")
+    q.night_tick(now=_at(1))
+    for did in (a, b):
+        q.tick(now=_at(2))
+        jobs.finish(f"transcribe_{did}")
+    q.tick(now=_at(3))
+    q.night_tick(now=_at(6))
+    assert told == []
+    q.night_tick(now=_at(7, 1))
+    q.night_tick(now=_at(7, 2))
+    assert told == ["Overnight queue: 1 done, 1 skipped or failed, 1 still running."]
+
+
+def test_a_night_with_no_tonight_items_sends_no_summary(jobs, monkeypatch):
+    from services import notification_service, queue_night
+    told = []
+    monkeypatch.setattr(notification_service, "notify_resource_alert", lambda text, recovered=False: told.append(text))
+    monkeypatch.setattr(queue_night, "maybe_start_self_check", lambda night, now: False)
+    q.night_tick(now=_at(2))
+    q.night_tick(now=_at(8))
+    assert told == []
+
+
+def test_the_self_check_starts_once_a_night_only_when_idle_and_nothing_runs(jobs, idle, monkeypatch):
+    from jobs import job_launch
+    from services import library_admin_service
+    ran = []
+    monkeypatch.setattr(job_launch, "start_job", lambda job_id, target, *a, **kw: ran.append((job_id, kw)) or True)
+    busy = {"value": False}
+    monkeypatch.setattr(library_admin_service, "any_job_running", lambda: busy["value"])
+    q.night_tick(now=_at(15))
+    idle["value"] = 30.0
+    q.night_tick(now=_at(2))
+    busy["value"], idle["value"] = True, None
+    q.night_tick(now=_at(2, 5))
+    assert ran == []
+    busy["value"] = False
+    q.night_tick(now=_at(2, 10))
+    q.night_tick(now=_at(3))
+    assert [job_id for job_id, _ in ran] == ["nightly_check"]
+    assert ran[0][1]["gpu_touching"] is True and ran[0][1]["line_fields"] == ()
+    q.night_tick(now=_at(2, day=29))
+    assert len(ran) == 2
+    q.set_night(None, "01:00", "07:00", False)
+    q.night_tick(now=_at(2, day=30))
+    assert len(ran) == 2
+
+
+def test_the_self_check_waits_for_tonights_own_items(jobs, idle, monkeypatch):
+    from services import queue_night
+    tried = []
+    monkeypatch.setattr(queue_night, "maybe_start_self_check", lambda night, now: tried.append(now))
+    q.add_item(None, _drama("A"), "transcribe", True, at_pc=True, tonight=True)
+    q.night_tick(now=_at(2))
+    assert tried == []
+
+
+def test_a_check_alerts_only_on_its_second_failed_night_in_a_row(isolated_db):
+    from services import queue_night as n
+    fail = {"id": "asr", "label": "Transcription", "status": "fail", "reason": "bad key sk-abcdefghijklmnopqrstuvwx"}
+    ok = {**fail, "status": "pass", "reason": "ok"}
+    skip = {**fail, "status": "skipped", "reason": "not installed"}
+    assert n.record_results([fail]) == []
+    assert n.record_results([skip]) == []          # a skipped night neither breaks nor extends the run
+    alerts = n.record_results([fail])
+    assert len(alerts) == 1 and "two nights in a row" in alerts[0] and "Transcription" in alerts[0]
+    assert "sk-abcdefghijklmnopqrstuvwx" not in alerts[0]
+    assert n.record_results([fail]) == []          # one alert per run of failures
+    assert n.record_results([ok]) == []
+    assert n.record_results([fail]) == []
+
+
+class _NightEngine:
+    name, model, free_tier, last_usage = "deepseek", "deepseek-chat", False, None
+    error = None
+
+    def translate_batch(self, texts, context=None):
+        if self.error:
+            raise RuntimeError(self.error)
+        self.last_usage = {"input_tokens": 20, "output_tokens": 5}
+        return ["Hello" for _ in texts]
+
+
+@pytest.fixture
+def night_engine(isolated_db, monkeypatch):
+    from engine_backends import engine_registry
+    from services import engine_routing_service, translate_run_service, translate_service
+    engine = _NightEngine()
+    status = {"needs_key": True, "key_configured": True}
+    cap = {"usd": 5.0}
+    monkeypatch.setattr(engine_routing_service, "resolve_capability", lambda c: "deepseek")
+    monkeypatch.setattr(engine_routing_service, "engine_status", lambda e: status)
+    monkeypatch.setattr(translate_service, "resolve_api_key", lambda e: "sk-test")
+    monkeypatch.setattr(engine_registry, "get_engine", lambda *a, **kw: engine)
+    monkeypatch.setattr(translate_run_service, "month_cap_usd", lambda: cap["usd"])
+    return engine, status, cap
+
+
+def _usage_rows():
+    import contextlib
+    with contextlib.closing(db.get_conn()) as c:
+        return c.execute("select count(*) from usage_log").fetchone()[0]
+
+
+def test_the_paid_check_is_one_call_counted_in_the_monthly_cap(night_engine):
+    from services import queue_night as n
+    from services.engine_routing_service import ENGINE_TEST_PREFIX
+    assert n._paid_check()["status"] == "pass"
+    assert _usage_rows() == 1 and db.get_month_spend() > 0
+    assert db.get_app_setting(ENGINE_TEST_PREFIX + "deepseek")["ok"] is True
+
+
+def test_the_paid_check_is_skipped_without_a_key_a_cap_or_room_under_it(night_engine, monkeypatch):
+    from services import queue_night as n
+    engine, status, cap = night_engine
+    status["key_configured"] = False
+    assert n._paid_check() is None
+    status["key_configured"] = True
+    cap["usd"] = 0.0
+    assert n._paid_check() is None
+    cap["usd"] = 5.0
+    monkeypatch.setattr(db, "get_month_spend", lambda *a, **k: 5.0)
+    assert n._paid_check() is None
+    assert _usage_rows() == 0
+
+
+def test_a_keyless_engine_is_still_checked_and_metered(night_engine):
+    from services import queue_night as n
+    _engine, status, _cap = night_engine
+    status["needs_key"] = False      # a hosted Ollama model is billed though it needs no key
+    assert n._paid_check()["status"] == "pass" and _usage_rows() == 1
+
+
+def test_the_self_check_makes_no_unmetered_translation_call(night_engine, monkeypatch):
+    import background_jobs
+    from services import queue_night as n, real_model_check_service as checks
+    ran = []
+    monkeypatch.setattr(checks, "_CHECKS", tuple(
+        (cid, label, lambda cid=cid, **_kw: ran.append(cid) or "ok")
+        for cid, label in (("asr", "Transcription"), ("ocr", "OCR"), ("translate", "Translation (Ollama)"))))
+    monkeypatch.setattr(checks.whisper_models, "release_gpu_models", lambda: None)
+    monkeypatch.setattr(background_jobs, "update_progress", lambda *a, **k: None)
+    monkeypatch.setattr(background_jobs, "set_result", lambda *a, **k: None)
+    n.run_self_check()
+    assert ran == ["asr", "ocr"] and _usage_rows() == 1
+
+
+def test_a_blank_answer_fails_the_paid_check(night_engine, monkeypatch):
+    from services import queue_night as n
+    engine, _status, _cap = night_engine
+    monkeypatch.setattr(engine, "translate_batch", lambda texts, context=None: ["" for _ in texts])
+    assert n._paid_check()["status"] == "fail"
+
+
+def test_a_refused_key_fails_the_paid_check_without_showing_it(night_engine):
+    from services import queue_night as n
+    engine, _status, _cap = night_engine
+    engine.error = "401 refused for key sk-abcdefghijklmnopqrstuvwx"
+    result = n._paid_check()
+    assert result["status"] == "fail" and "401 refused" in result["reason"]
+    assert "sk-abcdefghijklmnopqrstuvwx" not in result["reason"]
+
+
+def test_an_unreadable_idle_time_counts_as_idle(monkeypatch):
+    from services import queue_night as n
+    monkeypatch.setattr(n, "pc_idle_seconds", lambda: None)
+    assert n.pc_idle()
+    monkeypatch.setattr(n, "pc_idle_seconds", lambda: 599.0)
+    assert not n.pc_idle()
+
+
+def test_the_morning_summary_counts_a_tonight_item_started_on_the_windows_first_poll(jobs, idle, monkeypatch):
+    from services import notification_service, queue_night
+    told = []
+    monkeypatch.setattr(notification_service, "notify_resource_alert", lambda text, recovered=False: told.append(text))
+    monkeypatch.setattr(queue_night, "maybe_start_self_check", lambda night, now: False)
+    a = _drama("A")
+    q.add_item(None, a, "transcribe", True, at_pc=True, tonight=True)
+    q.tick(now=_at(23, day=27))
+    q.night_tick(now=_at(23, day=27))
+    q.tick(now=_at(1, 0, day=28))           # the runner ticks first, then night_tick reads its own clock
+    q.night_tick(now=_at(1, 0, day=28) + 0.01)
+    jobs.finish(f"transcribe_{a}")
+    q.tick(now=_at(3, day=28))
+    q.night_tick(now=_at(7, 5, day=28))
+    assert told == ["Overnight queue: 1 done, 0 skipped or failed."]
+
+
+def test_a_tonight_step_holds_back_the_rest_of_its_run(jobs, idle):
+    a = _drama("A")
+    q._append_items(None, a, [("transcribe", {}), ("translate", {})], True, chain="c1")
+    q.set_item_tonight(None, _items()[0]["id"], True)
+    q.tick(now=_at(15))
+    assert [i["status"] for i in _items()] == ["waiting", "waiting"] and jobs.started == []
+    q.tick(now=_at(1, 30, day=28))
+    assert jobs.started == [f"transcribe_{a}"]
+
+
+def test_a_page_started_step_offers_no_run_tonight(jobs):
+    a = _drama("A")
+    q._append_items(None, a, [("transcribe", {}), ("translate", {})], True, chain="c1", now=True)
+    q._append_items(None, _drama("B"), [("transcribe", {})], True)
+    assert [i["page_run"] for i in q.get_queue(None)["items"]] == [True, True, False]
+
+
+def _restart(jobs):
+    """Two items, the first running, then a restart in this test's process."""
+    a, b = _drama("A"), _drama("B")
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.add_item(None, b, "transcribe", True, at_pc=True)
+    q.start(None)
+    q.tick()
+    db.save_job_record(f"transcribe_{a}", "cancelled", error=background_jobs.INTERRUPTED_MESSAGE)
+    jobs.finish(f"transcribe_{a}")
+    return a, b
+
+
+def test_a_restart_counts_the_items_it_stopped(jobs):
+    import time
+    before = time.time() - 1
+    a, _b = _restart(jobs)
+    q.restore_at_startup()
+    assert q.interrupted_since(before) == [f"transcribe_{a}"]
+    assert q.interrupted_since(time.time() + 60) == []
+
+
+def test_run_them_again_puts_interrupted_items_back_and_starts_the_queue(jobs):
+    a, _b = _restart(jobs)
+    q.restore_at_startup()
+    assert q.get_queue(None)["state"] == "idle"
+    out = q.retry_interrupted(None, holds_paid=True, at_pc=True)
+    assert out == {"retried": 1, "skipped_paid": 0, "skipped_stale": 0, "started": True}
+    state = q.get_queue(None)
+    assert state["state"] == "running"
+    assert [i["status"] for i in state["items"]] == ["waiting", "waiting"]
+
+
+def test_run_them_again_leaves_a_paid_item_for_a_presser_without_engines_paid(jobs):
+    free, paid = _drama("Free", engine="echo"), _drama("Paid", engine="claude")
+    q.add_item(None, free, "translate", True, at_pc=True)
+    q.add_item(None, paid, "translate", True, at_pc=True)
+    with q._lock:
+        doc = q._load()
+        for item in doc["items"]:
+            q._finish(item, q.INTERRUPTED, q._INTERRUPTED, 0.0)
+        q._save(doc)
+    out = q.retry_interrupted(None, holds_paid=False, at_pc=True)
+    assert out["retried"] == 1 and out["skipped_paid"] == 1
+    by_title = {i["title"]: i["status"] for i in q.get_queue(None)["items"]}
+    assert by_title == {"Free": "waiting", "Paid": "interrupted"}
+
+
+def _interrupt_all():
+    with q._lock:
+        doc = q._load()
+        for item in doc["items"]:
+            q._finish(item, q.INTERRUPTED, q._INTERRUPTED, 0.0)
+        q._save(doc)
+
+
+def test_the_paid_check_follows_the_engine_the_item_would_run_on(monkeypatch):
+    def item(step, settings=None, did=0):
+        return {"step": step, "settings": settings or {}, "drama_id": did}
+    paid_title = _drama("Paid", engine="claude")
+    # A free engine of the item's own wins over the title's saved paid one.
+    assert q._may_use_paid(item("run_translate", {"engine": "echo"}, paid_title)) is False
+    assert q._may_use_paid(item("translate", {}, paid_title)) is True
+    # Ollama is open to every account on its members' hosted tag, not on another hosted tag.
+    assert q._may_use_paid(item("names", {"engine": "ollama", "model": "gemma4:31b-cloud"}, paid_title)) is False
+    assert q._may_use_paid(item("names", {"engine": "ollama", "model": "qwen3-coder:480b-cloud"}, paid_title)) is True
+    # An engine without a model is judged on that engine's default, as the start is.
+    monkeypatch.setattr(q.engine_registry, "effective_default_model",
+                        lambda e: "qwen3-coder:480b-cloud" if e == "ollama" else None)
+    assert q._may_use_paid(item("names", {"engine": "ollama"}, paid_title)) is True
+    # Page-run steps count too.
+    assert q._may_use_paid(item("run_scanlate", {"engine": "claude"}, paid_title)) is True
+    assert q._may_use_paid(item("lines", {}, paid_title)) is True
+    assert q._may_use_paid(item("export", {}, paid_title)) is False
+
+
+def test_run_them_again_skips_an_item_whose_settings_no_longer_apply(jobs, monkeypatch):
+    a, b = _drama("A"), _drama("B")
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.add_item(None, b, "transcribe", True, at_pc=True)
+    _interrupt_all()
+
+    def stale(drama, settings):
+        if drama["id"] == a:
+            raise InvalidInputError("That Whisper model is no longer offered.")
+        return dict(drama)
+    monkeypatch.setattr(q.transcribe_options_service, "apply_run_overrides", stale)
+    out = q.retry_interrupted(None, holds_paid=False, at_pc=True)
+    assert out["retried"] == 1 and out["skipped_stale"] == 1 and out["skipped_paid"] == 0
+    assert [i["status"] for i in q.get_queue(None)["items"]] == ["interrupted", "waiting"]
+
+
+def test_run_them_again_skips_an_item_whose_transcriber_is_gone(jobs, monkeypatch):
+    a, b = _drama("A"), _drama("B")
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.add_item(None, b, "transcribe", True, at_pc=True)
+    _interrupt_all()
+
+    def gone(drama, settings):
+        if drama["id"] == a:
+            raise UnsupportedOperationError("That transcriber isn't available on this PC.")
+        return dict(drama)
+    monkeypatch.setattr(q.transcribe_options_service, "apply_run_overrides", gone)
+    out = q.retry_interrupted(None, holds_paid=False, at_pc=True)
+    assert out["retried"] == 1 and out["skipped_stale"] == 1
+
+
+def test_run_them_again_touches_only_the_callers_items(jobs):
+    member = auth_service.add_user("member@example.com")
+    theirs = _drama("Theirs")
+    q.add_item(None, theirs, "transcribe", True, at_pc=True)
+    with q._lock:
+        doc = q._load()
+        q._finish(doc["items"][0], q.INTERRUPTED, q._INTERRUPTED, 0.0)
+        q._save(doc)
+    principal = {"user_id": member["id"], "is_admin": False, "permissions": ("jobs.start",)}
+    assert q.retry_interrupted(principal, holds_paid=True, at_pc=False)["retried"] == 0
+    assert q.get_queue(None)["items"][0]["status"] == "interrupted"

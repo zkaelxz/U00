@@ -41,17 +41,24 @@ public class MainActivity extends Activity {
     private static final int ALERT_PERMISSION_REQUEST = 41;
 
     private WebView web;
+    private ShellSettings.Bridge bridge;
     /** Covers the WebView when the page could not load, so Android's raw error page is never shown. */
     private View failureView;
     private TextView failureMessage;
     private Button failureRetry;
+    private Button failureChange;
+    private AlertDialog addressDialog;
     private boolean loadFailed;
     private int autoRetries;
-    /** When the server was last asked for a newer build; 0 before the first ask. */
-    private static final long UPDATE_RECHECK_MS = 60_000;
-    /** While the app stays open, a build the PC fetches later is still noticed. */
-    private static final long UPDATE_POLL_MS = 5 * 60_000;
-    private long updateCheckedAt;
+    /** When the server last answered an update check, and whether the latest check got no answer (kept across launches). */
+    private static final String UPDATE_ANSWERED_AT = "update_answered_at";
+    private static final String UPDATE_CHECK_FAILED = "update_check_failed";
+    /** The person was sent to Android's "Install unknown apps" setting; the update continues when they come back. */
+    private static final String UPDATE_WAITS_FOR_ALLOW = "update_waits_for_allow";
+    /** When this process last asked for a newer build; 0 before the first ask. */
+    private long updateTriedAt;
+    // Static: a theme switch recreates the activity mid-download, and the new one must still see it.
+    private static volatile boolean updateDownloading;
     private long declinedVersion;
     private boolean updateOffered;
     private View customView;
@@ -82,7 +89,8 @@ public class MainActivity extends Activity {
      */
     private void showCrash(String trace) {
         TextView text = new TextView(this);
-        text.setText("Baihe hit a problem. Copy this and send it so it can be fixed:\n\n" + trace);
+        text.setText("Baihe hit a problem. Copy this and paste it into Report a problem "
+                + "(Grab > More), or send it to whoever runs your Baihe, so it can be fixed:\n\n" + trace);
         text.setTextIsSelectable(true);
         text.setPadding(32, 32, 32, 32);
         ScrollView scroll = new ScrollView(this);
@@ -104,6 +112,7 @@ public class MainActivity extends Activity {
     }
 
     private void startUp() {
+        clearInstalledUpdate();
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -122,6 +131,8 @@ public class MainActivity extends Activity {
                 barsHidden = false;
                 showStrip();
                 loadFailed = false;
+                // The page that was playing is gone, and its cleanup never ran.
+                MediaPlayback.report(MainActivity.this, null);
             }
 
             @Override
@@ -140,7 +151,12 @@ public class MainActivity extends Activity {
                 // A fresh load has not re-announced a Live picture yet, and the old page's cleanup never ran.
                 setLiveWatching(false);
                 String address = savedAddress();
-                if (address != null && ServerAddress.sameOrigin(address, url)) checkForUpdate(address);
+                if (address != null && ServerAddress.sameOrigin(address, url)) {
+                    // evaluateJavascript runs in the top page only, so no iframe ever sees the key.
+                    view.evaluateJavascript("window.__baiheSaveKey=" + org.json.JSONObject.quote(bridge.newSaveKey())
+                            + ";window.dispatchEvent(new Event('baihekey'))", null);
+                    checkForUpdate(address);
+                }
             }
 
             @Override
@@ -211,8 +227,8 @@ public class MainActivity extends Activity {
             }
         });
         // Baihe's own pages read and set the phone app's switches (Settings > Phone app). Only Baihe's
-        // address loads in this WebView, so no other site can reach it.
-        web.addJavascriptInterface(new ShellSettings.Bridge(this, new ShellSettings.Host() {
+        // address loads as the page, but the bridge also reaches its iframes, so saveFile needs a key.
+        bridge = new ShellSettings.Bridge(this, new ShellSettings.Host() {
             @Override
             public void alertsSwitchedOn() {
                 askForAlertPermission();
@@ -225,7 +241,8 @@ public class MainActivity extends Activity {
 
             @Override
             public void popOut() {
-                runOnUiThread(() -> enterPip());
+                // Pressed on purpose, so the "when I leave the app" switch does not apply.
+                runOnUiThread(() -> enterPip(true));
             }
 
             @Override
@@ -243,13 +260,25 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void changeAddress() {
+                runOnUiThread(() -> askAddress(new Intent(), savedAddress(), null));
+            }
+
+            @Override
             public void setBarsHidden(boolean hidden) {
                 runOnUiThread(() -> {
                     barsHidden = hidden;
                     showStrip();
                 });
             }
-        }), "BaiheShell");
+            @Override
+            public void mediaState(String json) {
+                MediaState state = MediaState.parse(json);
+                if (state != null) runOnUiThread(() -> MediaPlayback.report(MainActivity.this, state));
+            }
+        });
+        web.addJavascriptInterface(bridge, "BaiheShell");
+        MediaPlayback.attach(mediaPage);
         setContentView(page());
         open(getIntent());
         try {
@@ -280,6 +309,11 @@ public class MainActivity extends Activity {
         root.setFitsSystemWindows(true);
         root.setBackgroundColor(palette.surface);
         strip = ShellTabs.strip(this, palette, false);
+        // An address that answers with some other site never reaches the failure screen's button.
+        ((ViewGroup) strip).getChildAt(0).setOnLongClickListener(v -> {
+            askAddress(new Intent(), savedAddress(), null);
+            return true;
+        });
         root.addView(strip, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         showStrip();
@@ -310,6 +344,11 @@ public class MainActivity extends Activity {
             autoRetries = 0;
             retryLoad();
         });
+        // A typo or a moved PC would otherwise leave clearing the app's storage as the only way out.
+        Button change = new Button(this);
+        failureChange = change;
+        change.setText("Change address");
+        change.setOnClickListener(v -> askAddress(new Intent(), savedAddress(), null));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(android.view.Gravity.CENTER);
@@ -317,6 +356,7 @@ public class MainActivity extends Activity {
         box.setBackgroundColor(palette.surface);
         box.addView(message);
         box.addView(retry);
+        box.addView(change);
         // Opaque and tappable so the WebView's own error page behind it can't be seen or touched.
         box.setClickable(true);
         box.setVisibility(View.GONE);
@@ -329,10 +369,14 @@ public class MainActivity extends Activity {
         failureView.setVisibility(View.VISIBLE);
         long delay = LoadFailure.retryDelayMs(autoRetries);
         // While quiet retries remain it reads as a wait, not a failure: the PC may just be busy.
+        String host = Uri.parse(String.valueOf(savedAddress())).getHost();
         failureMessage.setText(delay < 0
-                ? "Can't reach Baihe right now.\nYour PC may be busy or restarting."
+                ? "Can't reach Baihe" + (host == null ? "" : " at " + host)
+                        + " right now.\nYour PC may be busy or restarting, or its address may have changed."
                 : "Connecting to Baihe…\nThe PC is taking longer than usual.");
         failureRetry.setVisibility(delay < 0 ? View.VISIBLE : View.GONE);
+        // Shown during the quiet retries too: a mistyped address would otherwise wait them all out first.
+        failureChange.setVisibility(View.VISIBLE);
         if (delay < 0) return;
         autoRetries++;
         web.postDelayed(() -> {
@@ -410,8 +454,9 @@ public class MainActivity extends Activity {
         return builder.build();
     }
 
-    private void enterPip() {
-        if (!pipAllowed() || isInPictureInPictureMode()) return;
+    private void enterPip(boolean asked) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isInPictureInPictureMode()) return;
+        if (!asked && !pipAllowed()) return;
         try {
             enterPictureInPictureMode(pipParams(false));
         } catch (RuntimeException ignored) {
@@ -422,7 +467,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (liveWatching && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) enterPip();
+        if (liveWatching && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) enterPip(false);
     }
 
     /** The page hides everything but the picture and its captions while the window is this small. */
@@ -436,6 +481,19 @@ public class MainActivity extends Activity {
         // in after returning, black picture): ask for the layout and the page's viewport again once it settles.
         refreshAfterResize();
         web.postDelayed(this::refreshAfterResize, 350);
+        web.postDelayed(this::repaintLivePicture, 700);
+        web.postDelayed(this::repaintLivePicture, 1800);
+    }
+
+    /**
+     * A cross-origin player draws on its own surface, which can stay black after the window changes size; taking the
+     * frame out of the layout for a moment makes the web view build that surface again. The delay has to span a painted frame.
+     */
+    private void repaintLivePicture() {
+        if (web == null) return;
+        web.evaluateJavascript("(function(){var f=document.querySelector('.live-video-frame iframe,.live-video-frame video');"
+                + "if(!f)return;f.style.display='none';setTimeout(function(){f.style.display='';"
+                + "window.dispatchEvent(new Event('resize'));},80);})()", null);
     }
 
     private void refreshAfterResize() {
@@ -483,6 +541,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // A tap on the playback controls only brings the app back; opening the address again would stop the sound.
+        if (MediaPlayback.SHOW_PLAYER.equals(intent.getAction())) return;
         if (web != null) open(intent);
     }
 
@@ -541,23 +601,49 @@ public class MainActivity extends Activity {
     }
 
     private void askAddress(Intent intent) {
+        askAddress(intent, null, null);
+    }
+
+    /** First run has no address to keep, so only a change (current != null) can be cancelled. */
+    private void askAddress(Intent intent, String current, String typed) {
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         input.setHint("https://");
-        new AlertDialog.Builder(this)
+        input.setSingleLine(true);
+        String shown = typed != null ? typed : current;
+        if (shown != null) input.setText(shown);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle("Baihe address")
                 .setView(input)
-                .setCancelable(false)
+                .setCancelable(current != null)
                 .setPositiveButton("OK", (d, w) -> {
-                    String a = ServerAddress.shellAddress(input.getText().toString());
+                    String text = input.getText().toString();
+                    String a = ServerAddress.shellAddress(text);
                     if (a == null) {
-                        askAddress(intent);
+                        askAddress(intent, current, text);
                         return;
                     }
-                    prefs().edit().putString(ADDRESS, a).apply();
+                    if (!a.equals(current)) {
+                        prefs().edit().putString(ADDRESS, a).apply();
+                        // Another PC's alert list starts from other numbers, so old marks would misread it.
+                        AlertPoller.forget(prefs());
+                        // Another PC may hold a newer build than the one that last answered.
+                        prefs().edit().remove(UPDATE_ANSWERED_AT).remove(UPDATE_CHECK_FAILED).apply();
+                        updateTriedAt = 0;
+                    }
+                    autoRetries = 0;
+                    loadFailed = false;
+                    if (failureView != null) failureView.setVisibility(View.GONE);
                     open(intent);
-                })
-                .show();
+                });
+        if (typed != null) {
+            dialog.setMessage("That isn't a Baihe address. Use https://, for example https://studio.example.com "
+                    + "(http:// only for an address on your home network).");
+        }
+        if (current != null) dialog.setNegativeButton("Cancel", null);
+        // A second tap or long-press would otherwise stack another dialog on top.
+        if (addressDialog != null && addressDialog.isShowing()) addressDialog.dismiss();
+        addressDialog = dialog.show();
     }
 
     /**
@@ -612,34 +698,51 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Once per launch, after Baihe has loaded (so the session cookie exists): asks the server
-     * whether it holds a newer build. A server that offers none, or a signed-out one, is silent.
+     * After Baihe has loaded (so the session cookie exists), on each return to the app and hourly while it
+     * stays open: asks the server whether it holds a newer build, when {@link AppUpdate#checkDue} says a
+     * check is due. A server that offers none, or a signed-out one, is silent.
      */
     private void checkForUpdate(String address) {
-        // Reopening the app resumes the same process and WebView, so no page load fires again;
-        // onResume asks again, at most once a minute, so a build fetched meanwhile is offered.
         long now = System.currentTimeMillis();
-        if (updateOffered || now - updateCheckedAt < UPDATE_RECHECK_MS) return;
-        updateCheckedAt = now;
+        SharedPreferences p = prefs();
+        if (updateOffered || !AppUpdate.checkDue(now, p.getLong(UPDATE_ANSWERED_AT, 0),
+                p.getBoolean(UPDATE_CHECK_FAILED, false), updateTriedAt)) return;
+        updateTriedAt = now;
         String cookie = CookieManager.getInstance().getCookie(address);
         new Thread(() -> {
             // The PC only looks at GitHub when asked, so an unforced ask would hear the old build first.
             long offered = AppUpdate.check(address, cookie, true);
-            // A failed ask (no network, a restarting PC) is tried again at the next chance, not a minute later.
-            if (offered == AppUpdate.CHECK_FAILED) updateCheckedAt = 0;
+            if (!stillAddress(address)) return;
+            noteCheck(offered);
             if (offered <= 0 || !AppUpdate.isNewer(installedVersion(), offered) || offered == declinedVersion) return;
             runOnUiThread(() -> offerUpdate(address, cookie, offered));
         }).start();
     }
 
+    /** A check that was asked of a PC the person has since moved away from says nothing about the current one. */
+    private boolean stillAddress(String address) {
+        return address.equals(prefs().getString(ADDRESS, null));
+    }
+
+    private void noteCheck(long offered) {
+        SharedPreferences.Editor e = prefs().edit().putBoolean(UPDATE_CHECK_FAILED, offered == AppUpdate.CHECK_FAILED);
+        if (offered != AppUpdate.CHECK_FAILED) e.putLong(UPDATE_ANSWERED_AT, System.currentTimeMillis());
+        e.apply();
+    }
+
     /** The Check for updates button: asks right away, and answers either way instead of staying silent. */
     private void checkForUpdateNow() {
         String address = savedAddress();
-        if (address == null) return;
+        if (address == null) {
+            toast("Set your PC's address first, then check for updates.");
+            return;
+        }
         String cookie = CookieManager.getInstance().getCookie(address);
         toast("Checking for updates…");
         new Thread(() -> {
             long offered = AppUpdate.check(address, cookie, true);
+            if (!stillAddress(address)) return;
+            noteCheck(offered);
             if (offered == AppUpdate.CHECK_FAILED) {
                 runOnUiThread(() -> toast("Could not reach Baihe to check. Try again in a minute."));
             } else if (offered <= 0 || !AppUpdate.isNewer(installedVersion(), offered)) {
@@ -666,30 +769,165 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** The build of a saved APK as Android reads it, or 0 when it is missing or not an APK. */
+    @SuppressWarnings("deprecation")
+    private long apkVersion(File apk) {
+        if (!apk.isFile()) return 0;
+        PackageInfo info = getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+        return info == null ? 0 : info.versionCode;
+    }
+
+    /** Why the saved APK must not be installed, or null when it is a newer build of this app. */
+    @SuppressWarnings("deprecation")
+    private String apkProblem(File apk) {
+        PackageInfo info = apk.isFile() ? getPackageManager().getPackageArchiveInfo(apk.getPath(), 0) : null;
+        return AppUpdate.apkProblem(getPackageName(), info == null ? null : info.packageName,
+                info == null ? 0 : info.versionCode, installedVersion());
+    }
+
     private void offerUpdate(String address, String cookie, long offered) {
         if (isFinishing() || isDestroyed()) return;
         updateOffered = true;
         new AlertDialog.Builder(this)
                 .setTitle("Update Available")
-                .setPositiveButton("Install update", (d, w) -> new Thread(() -> {
-                    File apk = updateFile();
-                    if (AppUpdate.download(address, cookie, apk)) AppUpdate.install(getApplicationContext(), apk);
-                    else runOnUiThread(() -> android.widget.Toast.makeText(this,
-                            "Could not download the update. Try again in a minute.", android.widget.Toast.LENGTH_LONG).show());
-                }).start())
+                .setMessage("A newer Baihe app is on your PC. It downloads from there, then Android asks you to install it.")
+                .setPositiveButton("Install update", (d, w) -> downloadAndInstall(address, cookie, offered))
                 // Asking again at every return to the app would nag; the Check for updates button still offers it.
                 .setNegativeButton(android.R.string.cancel, (d, w) -> declinedVersion = offered)
                 .setOnDismissListener(d -> updateOffered = false)
                 .show();
     }
 
+    /** Install update: downloads (or reuses a saved copy of the same build), checks the file, then installs. */
+    private void downloadAndInstall(String address, String cookie, long offered) {
+        // A second press would write into the file the first download is still filling.
+        if (updateDownloading) {
+            toast("The update is already downloading.");
+            return;
+        }
+        updateDownloading = true;
+        toast("Downloading the update…");
+        new Thread(() -> {
+            File apk = AppUpdate.savedApk(this);
+            String problem = null;
+            try {
+                if (!AppUpdate.reuseSavedApk(apkVersion(apk), offered)) {
+                    apk.delete();
+                    problem = AppUpdate.download(address, cookie, apk);
+                }
+                if (problem == null) problem = apkProblem(apk);
+            } catch (RuntimeException e) {
+                // The flag is static now, so it must not outlive a thread that died.
+                updateDownloading = false;
+                throw e;
+            }
+            if (problem != null) apk.delete();
+            String failed = problem;
+            runOnUiThread(() -> {
+                updateDownloading = false;
+                if (failed != null) updateFailed(failed);
+                else installOrAskToAllow(apk);
+            });
+        }).start();
+    }
+
+    /**
+     * Android refuses an install from an app the person has not allowed under "Install unknown apps", and its
+     * own prompt for that can drop the install on the way back, so Baihe sends the person to the setting
+     * itself and continues from onResume.
+     */
+    private void installOrAskToAllow(File apk) {
+        if (isFinishing() || isDestroyed()) {
+            // The file is kept, and Install update reuses it while the PC still offers this build.
+            InstallResult.tell(getApplicationContext(),
+                    "Update downloaded. Open Baihe and press Check for updates in Settings > Phone app to install it.");
+            return;
+        }
+        if (getPackageManager().canRequestPackageInstalls()) {
+            install(apk);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Allow Baihe to install its update")
+                .setMessage("Android asks you once to allow app installs from Baihe. On the next screen turn on "
+                        + "\"Allow from this source\", then come back: the update carries on.")
+                .setPositiveButton("Open setting", (d, w) -> {
+                    prefs().edit().putBoolean(UPDATE_WAITS_FOR_ALLOW, true).apply();
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (RuntimeException e) {
+                        prefs().edit().remove(UPDATE_WAITS_FOR_ALLOW).apply();
+                        updateFailed("This phone did not open the setting. In Android's Settings, open Apps > Special app "
+                                + "access > Install unknown apps > Baihe, turn it on, then press Check for updates again.");
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, (d, w) -> toast(
+                        "The update was not installed. Check for updates in Settings > Phone app offers it again."))
+                .show();
+    }
+
+    /** Back from the "Install unknown apps" setting: installs the saved update, or says why it can't. */
+    private void resumeAfterAllow() {
+        if (!prefs().getBoolean(UPDATE_WAITS_FOR_ALLOW, false)) return;
+        prefs().edit().remove(UPDATE_WAITS_FOR_ALLOW).apply();
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            updateFailed("Baihe still isn't allowed to install apps, so the update was not installed. "
+                    + "Press Check for updates in Settings > Phone app to try again.");
+            return;
+        }
+        new Thread(() -> {
+            File apk = AppUpdate.savedApk(this);
+            String problem = apkProblem(apk);
+            if (problem != null) {
+                apk.delete();
+                runOnUiThread(() -> updateFailed(problem));
+            } else {
+                runOnUiThread(() -> install(apk));
+            }
+        }).start();
+    }
+
+    private void install(File apk) {
+        new Thread(() -> {
+            String reason = AppUpdate.install(getApplicationContext(), apk);
+            if (reason != null) {
+                runOnUiThread(() -> updateFailed("Android would not start installing the update (" + reason + "). "
+                        + "Press Check for updates in Settings > Phone app to try again."));
+            }
+        }).start();
+    }
+
+    private void updateFailed(String text) {
+        toast(text);
+        if (isFinishing() || isDestroyed()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Update not installed")
+                .setMessage(text)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    /** Once this app is on the saved APK's build or newer, the file has served its purpose. */
+    private void clearInstalledUpdate() {
+        new Thread(() -> {
+            if (updateDownloading) return; // the half-written file reads as version 0, which counts as done
+            File apk = AppUpdate.savedApk(this);
+            if (apk.isFile() && AppUpdate.savedApkDone(apkVersion(apk), installedVersion())) {
+                apk.delete();
+                InstallResult.clear(getApplicationContext());
+            }
+        }).start();
+    }
+
+    /** Hourly while the app is in front; each return to the app also asks, from onResume. */
     private final Runnable poll = new Runnable() {
         @Override
         public void run() {
             String address = savedAddress();
             String shown = web.getUrl();
             if (address != null && shown != null && ServerAddress.sameOrigin(address, shown)) checkForUpdate(address);
-            web.postDelayed(this, UPDATE_POLL_MS);
+            web.postDelayed(this, AppUpdate.POLL_EVERY_MS);
         }
     };
 
@@ -699,21 +937,34 @@ public class MainActivity extends Activity {
         if (web == null) return;
         // Coming back to the front is what cleared a stale layout by hand; do it without the person having to.
         refreshAfterResize();
+        // A start Android refused while the app was in the background can go through now that it is in front.
+        MediaPlayback.retryIfRefused(this);
+        resumeAfterAllow();
         web.removeCallbacks(poll);
         poll.run();
     }
 
+    // Only the update poll stops here: pausing the WebView or its timers would stop the Watch page's sound
+    // on the lock screen.
     @Override
     protected void onPause() {
         super.onPause();
         if (web != null) web.removeCallbacks(poll);
     }
 
-    private File updateFile() {
-        File dir = new File(getCacheDir(), "updates");
-        dir.mkdirs();
-        return new File(dir, "baihe-shell.apk");
+    @Override
+    protected void onDestroy() {
+        MediaPlayback.detach(mediaPage);
+        // The WebView is not destroyed with the activity, so a player still going would play on with no controls.
+        mediaPage.send(MediaState.PAUSE, 0);
+        super.onDestroy();
     }
+
+    /** Hands a press on the lock screen, notification or headset to the Watch page. */
+    private final MediaPlayback.Page mediaPage = (action, value) -> {
+        String script = MediaState.pageScript(action, value);
+        if (web != null && script != null) web.evaluateJavascript(script, null);
+    };
 
     @Override
     protected void onStart() {

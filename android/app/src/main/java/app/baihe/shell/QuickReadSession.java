@@ -11,6 +11,8 @@ final class QuickReadSession {
     private static boolean cancelled;
     // The reader was left while the grab was still running: the grab carries on without it.
     private static boolean detached;
+    // A finished chapter whose reader was closed: its pages stay until the next Quick read starts.
+    private static boolean kept;
     private static String summary = "";
     private static String title = "";
     // Pages the grab will send, for "12 of 54 ready"; 0 while not known yet.
@@ -31,6 +33,7 @@ final class QuickReadSession {
         abandoned = false;
         cancelled = false;
         detached = false;
+        kept = false;
         summary = "";
         title = "";
         total = 0;
@@ -153,6 +156,18 @@ final class QuickReadSession {
         return true;
     }
 
+    /**
+     * The reader was closed on a chapter that had already finished: its pages are kept so the
+     * reader can be opened again. False when there is nothing worth keeping (cancelled, abandoned, empty).
+     */
+    static synchronized boolean keep() {
+        if (!complete || abandoned || cancelled || names.isEmpty()) return false;
+        kept = true;
+        listener = null;
+        nextHook = null;
+        return true;
+    }
+
     /** What Grab does when the reader is left mid-grab (shows that it is still working); null to forget it. */
     static synchronized void onDetach(Runnable hook) {
         detachHook = hook;
@@ -167,9 +182,9 @@ final class QuickReadSession {
         return detached && !complete;
     }
 
-    /** Whether there are pages from a Quick read the reader was left on, to open again. */
+    /** Whether there are pages from a Quick read the reader was left on (running or finished), to open again. */
     static synchronized boolean hasPages() {
-        return detached && !names.isEmpty() && !abandoned && !cancelled;
+        return (detached || kept) && !names.isEmpty() && !abandoned && !cancelled;
     }
 
     /** The reader was closed with nothing left to wait for: its pages are dropped. */
@@ -181,6 +196,7 @@ final class QuickReadSession {
             if (!complete) hook = cancelHook;
             abandoned = true;
             detached = false;
+            kept = false;
             complete = true;
             names.clear();
             summary = "";

@@ -91,11 +91,16 @@
     unsaved: new Set(),
     // element -> { layer, regions, naturalWidth }
     active: new Map(),
+    // Picture key -> regions for answers that came back after a recycling reader
+    // had moved the element on to another page: drawn when an element shows it again.
+    byPicture: new Map(),
     observer: null,
     // The running chapter capture ({cancelled, text}), or null.
     capture: null,
     visible: null,
     missed: null,
+    // The running Baihe subs over the page's player, or null.
+    subs: null,
   };
   // A Quick translate answer has no copy in the library, so a later save of the same picture
   // must go to the app instead of being treated as done.
@@ -300,7 +305,8 @@
 
   // A picture of the tab, cropped to the page element. Hidden Baihe boxes and the capture chip keep
   // their own drawing out of the picture. It sees only what is on screen, so a page taller than the
-  // window is refused rather than cut. The browser allows about two tab pictures a second.
+  // window is stitched from several pictures and one wider than it is refused. The browser allows
+  // about two tab pictures a second.
   const SCREENSHOT_GAP_MS = 600;
   let screenshotAsked = { at: 0, on: false };
 
@@ -353,6 +359,9 @@
     canvas.height = height;
     canvas.getContext("2d").drawImage(shot, Math.round(rect.left * scale), Math.round(rect.top * scale),
                                       width, height, 0, 0, width, height);
+    // A page the reader has not painted yet is a flat colour; keeping that picture would stand in
+    // for the real page for as long as the capture remembers the read.
+    if (looksUnpainted(canvas)) throw refuse("the page was still blank in the screenshot");
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw refuse("the screenshot could not be cropped");
     const buffer = await blob.arrayBuffer();
@@ -430,6 +439,8 @@
              hash: await sha256Hex(buffer), url: el.currentSrc || el.src || location.href, screenshot: true };
   }
 
+  const CANVAS_READ_TIMEOUT_MS = 15000;
+
   async function extractPixels(el) {
     const { width, height } = elementSize(el);
     if (!width || !height) throw new Error("that image hasn't finished loading");
@@ -450,11 +461,18 @@
       // toBlob throws a SecurityError on a canvas tainted by a cross-origin
       // image drawn without CORS: the browser will not let any script read
       // those pixels, and nothing here tries to get around that.
+      // A reader that wraps toBlob can leave it unanswered; without a limit one such page holds
+      // the whole capture.
       blob = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("the page did not hand over its picture")),
+                                 CANVAS_READ_TIMEOUT_MS);
         try {
-          source.toBlob((b) => (b ? resolve(b) : reject(new Error("the image could not be read"))),
-                        "image/png");
+          source.toBlob((b) => {
+            clearTimeout(timer);
+            return b ? resolve(b) : reject(new Error("the image could not be read"));
+          }, "image/png");
         } catch (e) {
+          clearTimeout(timer);
           reject(e);
         }
       });
@@ -710,9 +728,13 @@
     return entry;
   }
 
+  // The src attribute, not currentSrc: a srcset can switch resolution on a resize, which is the same page.
+  const pictureOf = (el) => (el.tagName === "IMG" && typeof el.getAttribute === "function" ? el.getAttribute("src") || "" : null);
+
   function drawOverlay(el, regions) {
     const entry = layerFor(el);
     entry.naturalWidth = elementSize(el).width;
+    entry.picture = pictureOf(el);
     entry.layer.textContent = "";
     if (regions.typesetImage) {
       // Baihe's own cleaned and typeset page replaces the preview boxes: it erases the lettering,
@@ -761,17 +783,20 @@
   function positionOverlay(el) {
     const entry = state.active.get(el);
     if (!entry) return;
+    const layer = entry.layer;
+    // A reader that pages in place swaps the element's picture, and one that unloads far pages blanks it
+    // (often to zero size) and puts it back later: the English shows only while its picture is there.
+    const swapped = entry.picture != null && pictureOf(el) !== entry.picture;
+    layer.classList.toggle("baihe-hidden", !state.overlaysVisible || swapped);
     const rect = el.getBoundingClientRect();
     const natural = elementSize(el);
     if (!natural.width || !natural.height) return;
     const scaleX = rect.width / natural.width;
     const scaleY = rect.height / natural.height;
-    const layer = entry.layer;
     layer.style.left = `${rect.left + window.scrollX}px`;
     layer.style.top = `${rect.top + window.scrollY}px`;
     layer.style.width = `${rect.width}px`;
     layer.style.height = `${rect.height}px`;
-    layer.classList.toggle("baihe-hidden", !state.overlaysVisible);
     const boxes = layer.children;
     const visible = entry.regions.filter((r) => (r.translated_text || r.source_text) && !r.left_alone);
     for (let i = 0; i < boxes.length && i < visible.length; i += 1) {
@@ -816,8 +841,8 @@
 
   function repositionAll() {
     for (const el of state.active.keys()) {
+      const entry = state.active.get(el);
       if (!el.isConnected) {
-        const entry = state.active.get(el);
         if (entry) entry.layer.remove();
         state.active.delete(el);
         continue;
@@ -841,11 +866,48 @@
 
   // A viewer that paginates in place (mangaz's own does exactly this)
   // swaps the image without a navigation, so a load handler would never
-  // fire. Watch the DOM instead, and re-translate the new page -- from
-  // the cache when it is one we have already done.
+  // fire. Watch the DOM instead, so the old page's English is taken off
+  // the new picture (repositionAll); pressing Translate again draws it.
+  // Bounded: a long chapter on a recycling reader would otherwise keep every page's boxes.
+  const MAX_REMEMBERED_PICTURES = 400;
+  function rememberPicture(key, regions) {
+    // A data: address can be megabytes; such a page is simply not remembered.
+    if (key.length > 2048) return;
+    state.byPicture.delete(key);
+    state.byPicture.set(key, regions);
+    if (state.byPicture.size > MAX_REMEMBERED_PICTURES) state.byPicture.delete(state.byPicture.keys().next().value);
+  }
+
+  // Until the new src has loaded, currentSrc still names the old picture, so the key would match the old page.
+  const showsLoadedPicture = (img) => img.complete && img.naturalWidth > 0;
+
+  function drawRememberedPicture(el) {
+    if (!el || el.tagName !== "IMG" || !state.byPicture.size || !showsLoadedPicture(el)) return;
+    const regions = state.byPicture.get(elementKey(el));
+    if (!regions) return;
+    const entry = state.active.get(el);
+    if (entry && entry.picture === pictureOf(el) && entry.regions === regions) return;
+    drawOverlay(el, regions);
+  }
+
+  // The answer's own element went on to another page, but the reader may already show
+  // this page in a different element of its pool.
+  function drawWherePictureShows(key, regions) {
+    let drawn = false;
+    for (const img of document.images) {
+      if (img.isConnected && showsLoadedPicture(img) && elementKey(img) === key) {
+        drawOverlay(img, regions);
+        drawn = true;
+      }
+    }
+    return drawn;
+  }
+
   function watchForPageChanges() {
     if (state.observer) return;
     state.observer = new MutationObserver(() => scheduleReposition());
+    // currentSrc, part of the picture key, changes only once the new picture has loaded.
+    document.addEventListener("load", (event) => drawRememberedPicture(event.target), true);
     state.observer.observe(document.body, {
       subtree: true, attributes: true, childList: true,
       attributeFilter: ["src", "style", "class"],
@@ -1194,8 +1256,8 @@
     if (!captured.text) {
       return {
         ok: false,
-        error: "No selectable text found here. Try selecting a passage first, or scroll to " +
-              "the part of the page you want translated.",
+        // The block is picked by length from the whole page, so scrolling would change nothing.
+        error: "No story text found on this page. Select the passage you want and press Translate text again.",
       };
     }
     const response = await chrome.runtime.sendMessage({
@@ -1275,7 +1337,7 @@
         continue;
       }
       return { sentAny, limit: size, failure: { done, reason: response.error || "That didn't work.",
-                                                status: response.status } };
+                                                status: response.status, timedOut: !!response.timedOut } };
     }
     return { sentAny, failure: null, limit: size };
   }
@@ -1430,6 +1492,9 @@
     const unverified = new Set();
     const fromCache = [];
     const byAddress = await fetchByAddressWanted(store);
+    // A reader that pages in place can swap a picture while its batch is out; that answer is for the old page.
+    const readAs = new Map();
+    const stillShows = (el) => { const p = readAs.get(el); return p == null || pictureOf(el) === p; };
     for (const [position, el] of chosen.entries()) {
       try {
         const extracted = byAddress && addressOnly(el) ? await addressEntry(el) : await extractBytes(el);
@@ -1439,6 +1504,7 @@
           fromCache.push(el);
           continue;
         }
+        readAs.set(el, pictureOf(el));
         if (extracted.unverified) unverified.add(extracted.hash);
         const entry = pending.get(extracted.hash);
         if (entry) {
@@ -1481,7 +1547,7 @@
       if (!entry || run.cancelled) return;
       const regions = regionsOf(page);
       rememberAnswer(page.key, regions, store);
-      for (const el of entry.elements) drawOverlay(el, regions);
+      for (const el of entry.elements) if (stillShows(el)) drawOverlay(el, regions);
       drawnEarly.add(page.key);
     };
     const sendRange = async (batch, range) => {
@@ -1506,6 +1572,7 @@
         if (!regions) continue;
         rememberAnswer(extracted.hash, regions, store);
         for (const el of elements) {
+          if (!stillShows(el)) continue;
           if (!drawnEarly.has(extracted.hash)) drawOverlay(el, regions);
           drawn += 1;
         }
@@ -1557,10 +1624,10 @@
       }
       data.stopped = {
         done: f.done, total: images.length, at: f.done + 1, reason: f.reason,
-        // The reason can be a raw network error, so the message names the
-        // place only.
-        message: `Translated ${f.done} of ${images.length} pages; stopped at page ` +
-                 `${f.done + 1} because the app stopped answering`,
+        // Without a status the reason can be a raw network error, so only the place is named; with one, the
+        // app answered and its own reason (a limit, a removed right, a deleted title) is what to act on.
+        message: `Translated ${f.done} of ${images.length} pages; stopped at page ${f.done + 1}` +
+                 (f.status || f.timedOut ? `: ${f.reason}` : " because the app stopped answering"),
       };
     }
     if (serverStop) {
@@ -1569,7 +1636,7 @@
     if (outcome.cancelled) {
       data.stopped = { reason: "cancelled",
                        message: `Cancelled after ${pages.length + skipped.length + failedPages.length} ` +
-                                `of ${images.length} pages; the pages already saved are kept.` };
+                                `of ${images.length} pages; ${store ? "the pages already saved are kept" : "the pages already drawn stay"}.` };
     }
     return { ok: true, data };
   }
@@ -1596,6 +1663,14 @@
   // Backstop independent of the page cap: duplicates and unreadable pages
   // add no page, so a reader looping the same images must still stop.
   const CAPTURE_MAX_STEPS = 700;
+  // Steps that find nothing are not the only way a capture goes quiet: a reader whose pages are
+  // read one slow screenshot at a time can sit in a single step for minutes, so time without a
+  // new page ends the run too.
+  const CAPTURE_IDLE_LIMIT_MS = 180000;
+  // A reader that paints its canvases late hands back nothing for a page still loading. Scrolling on
+  // would leave that page behind, so the capture holds and tries again, this many times in a row.
+  const CAPTURE_PAINT_WAITS = 6;
+  const CAPTURE_PAINT_WAIT_MS = 1500;
   const CAPTURE_MUTATION_WAIT_MS = 800;
   const CAPTURE_LOAD_WAIT_MS = 1500;
   // A slow lazy-loader can go quiet for longer than a few scroll steps. Before ending short of
@@ -1603,6 +1678,12 @@
   // again, a bounded number of times so a wrong counter only costs a few seconds.
   const CAPTURE_PATIENT_WAIT_MS = 3000;
   const CAPTURE_PATIENT_TRIES = 3;
+  // The first batch of a capture goes out small, so English shows early; later ones
+  // fill the request. It is as many pages as the app translates at once (6 when
+  // nothing is saved, 2 when saving: extension_bridge_service), so it costs no
+  // extra round. Scrolling and reading go on while a batch is out, at most one more
+  // batch ahead, so the page images held stay bounded.
+  const CAPTURE_FIRST_BATCH = { overlay: 6, store: 2 };
   // Attributes a list renderer uses to number its rows. Used only to order
   // pages, and only when every page in the comparison has one.
   const READER_INDEX_KEYS = ["pageIndex", "pageNum", "pageNumber", "page", "index", "idx"];
@@ -1615,6 +1696,7 @@
     end: "Reached the end of the chapter.",
     stalled: `No new pages after ${CAPTURE_STALL_STEPS} scroll steps.`,
     cap: `Stopped at the ${CAPTURE_MAX_PAGES}-page limit.`,
+    idle: `No new page for ${CAPTURE_IDLE_LIMIT_MS / 60000} minutes.`,
     cancelled: "Cancelled.",
   };
 
@@ -1657,6 +1739,17 @@
       to: (y) => window.scrollTo(0, y),
       positionOf: (el) => el.getBoundingClientRect().top + window.scrollY,
     };
+  }
+
+  // A canvas the reader has made unreadable and gave no picture address has nothing to key its
+  // read on, so every step would shoot it again. In a reader that scrolls, each page keeps its own
+  // place in the chapter, so the place stands in. A reader that repaints one canvas in the same
+  // place (a paged one) does not scroll, so it never gets this key.
+  function placeKey(el, scroller) {
+    if (scroller.max() <= scroller.view()) return null;
+    if (!taintedIds.has(el)) taintedIds.set(el, ++nextTaintedId);
+    const place = readerIndexOf(el) ?? Math.round(scroller.positionOf(el));
+    return `placed:${taintedIds.get(el)}:${el.width}x${el.height}:${place}`;
   }
 
   function readerIndexOf(el) {
@@ -1863,7 +1956,8 @@
 
   // The closing line of a chapter capture: every page found is either
   // counted in it or named as unreadable, so a shortfall is never silent.
-  function captureTally(found, counts, firstFailure, unreadablePages, firstSkip = "", englishProblem = "") {
+  function captureTally(found, counts, firstFailure, unreadablePages, firstSkip = "", englishProblem = "", store = true) {
+    const kept = store ? "saved " : "";
     const tally = [`${found} page${found === 1 ? "" : "s"} found`];
     if (counts.translated) tally.push(`${counts.translated} translated`);
     if (counts.cached) tally.push(`${counts.cached} already done`);
@@ -1871,9 +1965,9 @@
     if (counts.skipped) {
       tally.push(`${counts.skipped} skipped as not a page (${firstSkip || "no reason was given"})`);
     }
-    if (counts.noText) tally.push(`${counts.noText} saved with no text found on them (notice pages and art without lettering look like this)`);
+    if (counts.noText) tally.push(`${counts.noText} ${kept}with no text found on them (notice pages and art without lettering look like this)`);
     if (counts.noEnglish) {
-      tally.push(`${counts.noEnglish} saved with text read but no English back` +
+      tally.push(`${counts.noEnglish} ${kept}with text read but no English back` +
                  (englishProblem ? ` (${englishProblem})` : " (check the engine under Settings > Browser extension)"));
     }
     if (counts.failed) tally.push(`${counts.failed} failed (${firstFailure})`);
@@ -1897,11 +1991,12 @@
 
   // The line that accounts for every page found: saved, typeset, and each one that is neither, by
   // its place in the chapter and the reason, so a short count is never unexplained.
-  function completenessLine(found, entries, repeats, unreadable, counts, timing, expected = 0) {
+  // Quick translate stores nothing, so its pages are "translated" and live only in this tab's drawing.
+  function completenessLine(found, entries, repeats, unreadable, counts, timing, expected = 0, store = true) {
     const place = (list, why) => list.slice(0, 6).map((e) => `page ${e.position} (${why(e)})`).join(", ") +
                                  (list.length > 6 ? `, and ${list.length - 6} more` : "");
     const saved = entries.filter((e) => e.status === "saved" || e.status === "read").length;
-    const parts = [`Saved ${saved} of ${found} pages`];
+    const parts = [store ? `Saved ${saved} of ${found} pages` : `Translated ${saved} of ${found} pages, drawn on this page only`];
     if (expected && expected !== found) parts.push(`the reader shows ${expected} pages, found ${found}`);
     const drawn = entries.filter((e) => e.typeset !== undefined);
     if (drawn.length) parts.push(`typeset ${drawn.filter((e) => e.typeset === true).length} of ${drawn.length}`);
@@ -1961,12 +2056,15 @@
     let serverStop = "";
     let seq = 0;
     let limit = MAX_IMAGES_PER_REQUEST;
+    const firstBatch = store ? CAPTURE_FIRST_BATCH.store : CAPTURE_FIRST_BATCH.overlay;
     let capHit = false;
     let unreadable = "";
     const needAccess = new Set();
     // A tainted canvas has no element key to skip it by, so without this every step would download,
     // re-encode and re-hash it again (up to 12 MB each).
     const taintedReads = new Map();
+    let shotReads = 0;
+    let lastNewAt = Date.now();
     // Pages that could not be read, numbered in the order they were met, so
     // the closing summary can name them like Translate-visible does.
     const unreadablePages = [];
@@ -1975,6 +2073,8 @@
 
     let line = "";
     let fraction = null;
+    // What the batch out for translation says while the scroll goes on.
+    let sendingNote = "";
     const emit = () => {
       // After a cancel the line stays "Cancelling…" however late a batch reports back.
       if (run.cancelled) return;
@@ -1985,7 +2085,7 @@
     run.tick = emit;
     line = fromHere ? "Looking for pages from here" : "Scrolling to the top to start";
     emit();
-    const report = (suffix = "") => {
+    const report = (suffix = sendingNote) => {
       const counter = readerCounter();
       line = (counter ? `Page ${counter.current} of ${counter.total}`
                       : `${seen.size} page${seen.size === 1 ? "" : "s"} found`) + suffix;
@@ -1996,8 +2096,10 @@
     // New pages among the currently mounted elements, in DOM order. Reads
     // pixels the reader already drew; a page that was unmounted by the
     // time we look is simply not there, which is why this runs every step.
+    let unreadableNow = 0;
     async function collectNew() {
       let found = 0;
+      unreadableNow = 0;
       for (const el of candidateElements()) {
         if (run.cancelled) break;
         if (seen.size >= CAPTURE_MAX_PAGES) { capHit = true; break; }
@@ -2005,14 +2107,16 @@
         if (key !== null && handled.get(el) === key) continue;
         let extracted;
         try {
-          const taintedId = el.tagName === "CANVAS" ? taintedKey(el) : null;
+          const taintedId = el.tagName === "CANVAS" ? (taintedKey(el) || placeKey(el, scroller)) : null;
           extracted = taintedId && taintedReads.get(taintedId);
           if (!extracted) {
             extracted = await extractBytes(el);
+            if (extracted.screenshot) shotReads += 1;
             if (taintedCanvases.has(el) && taintedId) taintedReads.set(taintedId, extracted);
           }
         } catch (e) {
           unreadable = errorText(e);
+          if (el.tagName === "CANVAS" && !(e && e.code === "NEEDS_PERMISSION")) unreadableNow += 1;
           if (e && e.code === "NEEDS_PERMISSION") needAccess.add(e.origin);
           const signature = key !== null ? key
             : canvasSignature(el, readerIndexOf(el) ?? Math.round(scroller.positionOf(el)));
@@ -2055,7 +2159,8 @@
     // same sendInBatches the visible-pages path uses. Returns a failure
     // reason, or "".
     const sendRange = async (items, range) => {
-      report(` — translating ${range.from}-${range.to} of ${range.total}`);
+      sendingNote = ` — translating ${range.from}-${range.to} of ${range.total}`;
+      report();
       return sendBatch(items, { dramaId, store, filterPages: items.length > 1 });
     };
     const onBatch = async (items, data) => {
@@ -2069,8 +2174,17 @@
         // later page while this batch was in flight; drawing then
         // would put these bubbles on the wrong page.
         for (const el of elements) {
-          if (srcKey && el.isConnected && await currentDrawTargetKey(el) === srcKey) {
+          const isImg = el.tagName === "IMG";
+          // Kept even when drawn here: the element may show another page and then this one again.
+          if (srcKey && isImg) {
+            rememberPicture(srcKey, regions);
+            // The load that would draw it may come before this batch ends.
+            watchForPageChanges();
+          }
+          if (srcKey && el.isConnected && (!isImg || showsLoadedPicture(el)) && await currentDrawTargetKey(el) === srcKey) {
             drawOverlay(el, regions);
+            counts.drawn += 1;
+          } else if (srcKey && isImg && drawWherePictureShows(srcKey, regions)) {
             counts.drawn += 1;
           }
         }
@@ -2127,10 +2241,12 @@
       }
     }
 
-    async function flush(force) {
-      while (!run.cancelled && (queue.length >= limit || (force && queue.length))) {
+    async function flush(force, first = 0) {
+      let size = first || limit;
+      while (!run.cancelled && (queue.length >= size || (force && queue.length))) {
         queue.sort(byReadingOrder);
-        const batch = queue.splice(0, limit);
+        const batch = queue.splice(0, size);
+        size = limit;
         const outcome = await sendInBatches(batch, sendRange, onBatch, limit, () => run.cancelled);
         limit = outcome.limit || limit;
         if (outcome.sentAny) watchForPageChanges();
@@ -2160,6 +2276,29 @@
       await sleep(stepDelay());
     }
 
+    // The batch out for translation while the scroll goes on: batches still go one at a
+    // time and in reading order, so saved pages keep chapter order.
+    let sending = null;
+    let sendFailure = "";
+    let sentAny = false;
+    // Two steps in a row with no new page send what is queued, so the last pages translate while the
+    // scroll makes sure the chapter has ended. Not a lone page (the app filters out non-pages only in
+    // requests of two or more), and not when saving, where a page found later must still be stored in
+    // chapter order with the rest.
+    const startSending = (quiet) => {
+      if (quiet && (store || queue.length < 2)) return;
+      if (sending || !queue.length) return;
+      const size = quiet ? queue.length : sentAny ? limit : Math.min(limit, firstBatch);
+      if (queue.length < size) return;
+      sentAny = true;
+      sending = flush(false, size).then((r) => {
+        sendFailure = r;
+        lastNewAt = Date.now();
+        sendingNote = "";
+        sending = null;
+      });
+    };
+
     let reason = "";
     let stalls = 0;
     let steps = 0;
@@ -2167,6 +2306,7 @@
     let expected = 0;
     let patientTries = 0;
     let nudges = 0;
+    let paintWaits = 0;
     while (!reason) {
       if (run.cancelled) { reason = "cancelled"; break; }
       if (looksLikeChallengePage()) {
@@ -2183,14 +2323,18 @@
       // Scrolling the whole chapter cannot help until the person allows the site.
       if (needAccess.size && !seen.size) { reason = "end"; break; }
       stalls = found ? 0 : stalls + 1;
+      if (found) lastNewAt = Date.now();
       const counter = readerCounter();
       if (counter) expected = Math.max(expected, counter.total);
       report();
-      if (queue.length >= limit) {
-        failure = await flush(false);
-        if (failure) { reason = "error"; break; }
-        if (run.cancelled) { reason = "cancelled"; break; }
-      }
+      const firstGoesOut = !sentAny;
+      startSending(stalls >= 2);
+      // The first batch is waited for while its pages are still on screen: scrolling on would put a
+      // recycling reader's elements on later pages before the first answer arrives, and no English
+      // would show until the person scrolled back.
+      if (sending && (firstGoesOut || queue.length >= 2 * limit)) await sending;
+      if (sendFailure) { failure = sendFailure; reason = "error"; break; }
+      if (run.cancelled) { reason = "cancelled"; break; }
       const atBottom = scroller.top() >= scroller.max() - 4;
       // A page that cannot be moved by scrollTop (or stopped short of its end) may still answer
       // the reader's own wheel and key handling; a few tries, so a real end costs nothing extra.
@@ -2201,7 +2345,16 @@
         lastMoved = true;
         continue;
       }
+      if (found) paintWaits = 0;
+      if (!found && !capHit && unreadableNow && paintWaits < CAPTURE_PAINT_WAITS &&
+          Date.now() - lastNewAt <= CAPTURE_IDLE_LIMIT_MS) {
+        paintWaits += 1;
+        report(" — waiting for the reader to draw this page");
+        await sleep(CAPTURE_PAINT_WAIT_MS);
+        continue;
+      }
       if (capHit) reason = "cap";
+      else if (!found && Date.now() - lastNewAt > CAPTURE_IDLE_LIMIT_MS) reason = "idle";
       else if (!found && (atBottom || !lastMoved)) reason = "end";
       else if (stalls >= CAPTURE_STALL_STEPS || steps >= CAPTURE_MAX_STEPS) reason = "stalled";
       if ((reason === "end" || reason === "stalled") && !capHit && steps < CAPTURE_MAX_STEPS
@@ -2226,6 +2379,11 @@
       lastMoved = scroller.top() !== before;
     }
 
+    if (sending) await sending;
+    if (sendFailure && reason !== "cancelled" && reason !== "error") {
+      failure = sendFailure;
+      reason = "error";
+    }
     // Cancelled means stop sending as well as scrolling; any other stop
     // still delivers the pages already read.
     if (reason !== "cancelled" && reason !== "error") {
@@ -2242,14 +2400,14 @@
         ? unreadableResult(unreadable, needAccess)
         : { ok: false, error: "No page-sized images found here. If the page is still loading, try again." };
     }
-    const tally = captureTally(seen.size, counts, firstFailure, unreadablePages, firstSkip, firstEnglishProblem);
+    const tally = captureTally(seen.size, counts, firstFailure, unreadablePages, firstSkip, firstEnglishProblem, store);
     const entries = [...ledger.values()];
-    const complete = completenessLine(seen.size, entries, repeats, unreadablePages, counts, timing, expected);
+    const complete = completenessLine(seen.size, entries, repeats, unreadablePages, counts, timing, expected, store);
     const missedItems = entries.filter((e) => e.status !== "saved" && e.status !== "read" && e.item)
                                .map((e) => e.item);
     state.missed = missedItems.length ? { items: missedItems, dramaId, store } : null;
     const message = `${reason === "error" ? failure : CAPTURE_STOP_MESSAGES[reason]} ${complete} (${tally}). ` +
-                    `Took ${formatElapsed(Date.now() - run.startedAt)}.`;
+                    (shotReads ? `${shotReads} read by screenshot. ` : "") + `Took ${formatElapsed(Date.now() - run.startedAt)}.`;
     reportProgress(message);
     if (store && dramaId) {
       try { chrome.runtime.sendMessage({ type: "captureSummary", dramaId, message }).catch(() => {}); } catch (e) { /* worker asleep */ }
@@ -2280,10 +2438,207 @@
     return true;
   }
 
+  // -- Baihe subs over the page's own player ---------------------------
+  //
+  // Only <video>/<audio> and currentTime are read, never a site's player markup, so a site
+  // redesign can't break it.
+
+  const SUBS_NUDGE_STEP = 0.5;
+  const SUBS_COLORS = ["#ffffff", "#ffe27a", "#9ee6ff", "#ffb3c7", "#b8f5a6", "#d7c2ff"];
+
+  // What makes the page one video, as the app matches it: a site that changes video without
+  // reloading (YouTube) must not keep showing the last one's lines.
+  function subsPageKey() {
+    const page = new URL(location.href);
+    // Bilibili's part 1 is also its page with no ?p.
+    const ids = ["v", "id", "p"].map((k) => `${k}=${page.searchParams.get(k) || (k === "p" ? "1" : "")}`).join("&");
+    return `${page.host}${page.pathname.replace(/\/+$/, "")}?${ids}`;
+  }
+
+  function mainMedia() {
+    const all = [...document.querySelectorAll("video, audio")];
+    const area = (el) => {
+      if (el.tagName !== "VIDEO") return 0;
+      const r = el.getBoundingClientRect();
+      return Math.max(0, r.width) * Math.max(0, r.height);
+    };
+    const rank = (el) => [el.paused ? 0 : 1, area(el), Number.isFinite(el.duration) ? el.duration : 0];
+    all.sort((a, b) => {
+      const ra = rank(a), rb = rank(b);
+      for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return rb[i] - ra[i];
+      return 0;
+    });
+    return all.find((el) => el.tagName === "AUDIO" || area(el) > 0) || null;
+  }
+
+  function subsColor(name) {
+    if (!name) return SUBS_COLORS[0];
+    let h = 0;
+    for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return SUBS_COLORS[1 + (h % (SUBS_COLORS.length - 1))];
+  }
+
+  // The lines showing at media time t; a cue list is sorted by start, so the scan stops early.
+  function cuesAt(cues, t) {
+    const out = [];
+    for (const cue of cues) {
+      if (cue.start > t) break;
+      if (cue.end > t) out.push(cue);
+    }
+    return out;
+  }
+
+  function ensureSubsStyles() {
+    if (document.getElementById("baihe-subs-styles")) return;
+    const style = document.createElement("style");
+    style.id = "baihe-subs-styles";
+    style.textContent = `
+      #baihe-subs { position: fixed; z-index: 2147483400; pointer-events: none;
+                    display: flex; flex-direction: column; justify-content: space-between; }
+      #baihe-subs.baihe-subs-audio { left: 0; right: 0; bottom: 0; height: auto; min-height: 64px;
+                                     background: rgba(0,0,0,0.78); }
+      .baihe-subs-chip { align-self: flex-start; pointer-events: auto; display: flex; gap: 4px;
+                         align-items: center; margin: 8px; padding: 3px 6px; border-radius: 6px;
+                         background: rgba(0,0,0,0.62); color: #fff; font: 12px/1.3 "Segoe UI", sans-serif; }
+      .baihe-subs-chip button { font: inherit; cursor: pointer; background: rgba(255,255,255,0.18);
+                                color: #fff; border: none; border-radius: 4px; padding: 2px 6px; }
+      .baihe-subs-lines { text-align: center; padding: 0 6% 7%; }
+      #baihe-subs.baihe-subs-audio .baihe-subs-lines { padding: 4px 16px 12px; }
+      .baihe-subs-line { display: inline-block; margin: 2px 0; padding: 2px 8px; border-radius: 4px;
+                         background: rgba(0,0,0,0.72); font: 600 clamp(14px, 2.2vw, 26px)/1.3 "Segoe UI", sans-serif;
+                         white-space: pre-wrap; text-shadow: 0 1px 2px #000; }
+    `;
+    document.documentElement.appendChild(style);
+  }
+
+  function stopSubs(subs, note) {
+    if (!subs || subs.stopped) return;
+    subs.stopped = true;
+    if (state.subs === subs) state.subs = null;
+    clearInterval(subs.timer);
+    for (const [target, name, fn] of subs.listeners) target.removeEventListener(name, fn);
+    subs.root.remove();
+    if (note) toast(note);
+  }
+
+  // Returns false when the lines can't be shown: a <video> or <audio> that is itself fullscreen
+  // draws none of its children, so there is nowhere to put them.
+  function placeSubs(subs) {
+    const full = document.fullscreenElement;
+    if (full && (full.tagName === "VIDEO" || full.tagName === "AUDIO")) return false;
+    // In fullscreen only the fullscreen element's own children are drawn.
+    const host = full || document.documentElement;
+    if (subs.root.parentNode !== host) host.appendChild(subs.root);
+    if (subs.media.tagName !== "VIDEO") return true;
+    const r = subs.media.getBoundingClientRect();
+    Object.assign(subs.root.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    return true;
+  }
+
+  function drawSubs(subs) {
+    if (subs.stopped) return;
+    if (subsPageKey() !== subs.pageKey) {
+      stopSubs(subs, "Baihe subs turned off: this is a different video.");
+      return;
+    }
+    if (!subs.media.isConnected) subs.media = mainMedia() || subs.media;
+    const showing = subs.media.isConnected && placeSubs(subs);
+    subs.root.style.display = showing ? "" : "none";
+    if (!showing) return;
+    const shown = cuesAt(subs.cues, subs.media.currentTime - subs.nudge);
+    const key = shown.map((c) => `${c.start}|${c.en}`).join("\n");
+    if (key === subs.shownKey) return;
+    subs.shownKey = key;
+    subs.lines.textContent = "";
+    for (const cue of shown) {
+      const line = document.createElement("div");
+      const text = document.createElement("span");
+      text.className = "baihe-subs-line";
+      text.style.color = subsColor(cue.speaker);
+      text.textContent = cue.en;
+      line.appendChild(text);
+      subs.lines.appendChild(line);
+    }
+  }
+
+  function subsChip(subs) {
+    const chip = document.createElement("div");
+    chip.className = "baihe-subs-chip";
+    const label = document.createElement("span");
+    const nudge = (step) => {
+      subs.nudge = Math.round((subs.nudge + step) * 10) / 10;
+      label.textContent = subs.nudge ? `Baihe subs: on (${subs.nudge > 0 ? "+" : ""}${subs.nudge} s)` : "Baihe subs: on";
+      subs.shownKey = null;
+      drawSubs(subs);
+    };
+    const button = (text, title, onClick) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.title = title;
+      b.addEventListener("click", (event) => { event.stopPropagation(); onClick(); });
+      return b;
+    };
+    label.textContent = "Baihe subs: on";
+    chip.append(label,
+      button("−0.5 s", "Show the lines half a second earlier", () => nudge(-SUBS_NUDGE_STEP)),
+      button("+0.5 s", "Show the lines half a second later", () => nudge(SUBS_NUDGE_STEP)),
+      button("Off", "Turn Baihe subs off", () => stopSubs(subs)));
+    return chip;
+  }
+
+  // Bumped by every on and off, so an answer that arrives after a later switch is dropped.
+  let subsGeneration = 0;
+
+  function turnOffSubs() {
+    subsGeneration++;
+    stopSubs(state.subs);
+  }
+
+  async function startSubs() {
+    const generation = ++subsGeneration;
+    stopSubs(state.subs);
+    const media = mainMedia();
+    if (!media) return { ok: true, data: { media: false } };
+    const pageKey = subsPageKey();
+    const answer = await chrome.runtime.sendMessage({ type: "fetchSiteSubs", url: location.href });
+    if (generation !== subsGeneration) return { ok: true, data: { superseded: true } };
+    if (!answer || !answer.ok) return answer || { ok: false, error: "No answer from the extension." };
+    const data = answer.data || {};
+    if (!data.found || !Array.isArray(data.cues) || !data.cues.length) {
+      return { ok: true, data: { media: true, found: !!data.found, title: data.title || "", count: 0 } };
+    }
+    ensureSubsStyles();
+    const root = document.createElement("div");
+    root.id = "baihe-subs";
+    if (media.tagName !== "VIDEO") root.className = "baihe-subs-audio";
+    const lines = document.createElement("div");
+    lines.className = "baihe-subs-lines";
+    const subs = { media, root, lines, pageKey, nudge: 0, shownKey: null, listeners: [],
+                   cues: [...data.cues].sort((a, b) => a.start - b.start) };
+    root.append(subsChip(subs), lines);
+    state.subs = subs;
+    const redraw = () => drawSubs(subs);
+    for (const [target, name] of [[media, "timeupdate"], [media, "seeked"], [window, "resize"],
+                                  [window, "scroll"], [document, "fullscreenchange"]]) {
+      target.addEventListener(name, redraw, { passive: true });
+      subs.listeners.push([target, name, redraw]);
+    }
+    // timeupdate comes only about four times a second, too coarse for a line's start.
+    subs.timer = setInterval(redraw, 150);
+    redraw();
+    return { ok: true, data: { media: true, found: true, title: data.title || "", count: subs.cues.length,
+                               cutOff: !!data.cut_off } };
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     (async () => {
       try {
         switch (message && message.type) {
+          case "showSiteSubs":
+            if (message.on) respond(await startSubs());
+            else { turnOffSubs(); respond({ ok: true, data: { on: false } }); }
+            break;
           case "translateVisible":
             respond(await translateVisible(message));
             break;
@@ -2329,6 +2684,7 @@
               visibleRun: state.visible ? { running: true, text: state.visible.text } : null,
               textPage: isTextPage(),
               hasSelection: !!selectedText(),
+              siteSubs: !!state.subs,
               // The page's own host. The popup uses this to key "which
               // drama does this site go to", rather than reading
               // `tab.url` -- that needs the `tabs` permission or an
@@ -2353,5 +2709,6 @@
                      isTextPage, chapterHeading, saveNovelText, pageFacts, chapterTitles,
                      looksLikeChallengePage, sampleSignature, waitForStableSignature,
                      captureChapter, cancelCapture, captureTally, keepWaiting, unreadableLog, placeBox, regionsByKey, requestCancel,
-                     completenessLine, nextChapterUrl, looksGated, rememberAnswer, answerFor };
+                     completenessLine, nextChapterUrl, looksGated, rememberAnswer, answerFor,
+                     cuesAt, subsPageKey, mainMedia, startSubs, stopSubs, turnOffSubs };
 })();

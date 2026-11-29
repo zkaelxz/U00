@@ -1,13 +1,9 @@
-/* Library parity: More filters (LibraryList). */
-.more-filters { margin-bottom: var(--space-2); }
-.more-filters > summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); min-height: 32px; display: flex; align-items: center; }
-.more-filters[open] > summary { margin-bottom: var(--space-2); }
 .tag-filter { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); border: 0; padding: 0; margin: 0 0 var(--space-2); }
 .tag-filter legend { font-size: var(--text-sm); color: var(--muted); padding: 0; margin-bottom: var(--space-1); }
 .tag-filter .check { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; }
-.tag-filter .check input { width: auto; margin: 0; }
+.tag-filter .check input { width: 1.1rem; margin: 0; }
 @media (max-width: 640px) {
-  .more-filters > summary, .tag-filter .check { min-height: 44px; }
+  .tag-filter .check { min-height: 44px; }
 }
 /* Library loading grid (LibraryList SkeletonGrid): real card parts with their text hidden. */
 .drama-grid.skeleton .skeleton-text { color: transparent; background: var(--surface-2); border-radius: var(--radius-sm); width: 80%; }
@@ -18,7 +14,7 @@
 .cover-cell { position: relative; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .cover-link { display: block; text-decoration: none; }
 .cover-cell .drama-tile { flex: none; width: 100%; height: auto; aspect-ratio: 3 / 4; margin: 0; border-radius: var(--radius-lg); font-size: var(--text-2xl); box-shadow: var(--shadow-1); }
-.cover-cell.selected .drama-tile { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cover-cell.selected .drama-tile { outline: 3px solid var(--accent); outline-offset: 2px; }
 .cover-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-top: var(--space-1); color: var(--text); font-family: var(--font-lang, var(--font-title)); font-weight: var(--weight-title); line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
 a.cover-title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .cover-sub { color: var(--muted); font-size: var(--text-sm); }
@@ -26,16 +22,27 @@ a.cover-title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .cover-bar > span { display: block; height: 100%; background: var(--accent); }
 .cover-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 calc(-1 * var(--space-2)); }
 .cover-grid.selecting .cover-cell { cursor: pointer; }
-.cover-grid .card-check { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--surface) 85%, transparent); cursor: pointer; }
-.cover-grid .card-check input { width: 22px; height: 22px; margin: 0; }
+.cover-grid.selecting .cover-cell:focus-within .drama-tile { outline: 2px dashed var(--accent); outline-offset: 2px; }
 @media (max-width: 640px) {
   .cover-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-  .cover-grid .card-check { top: var(--space-3); left: var(--space-3); width: 56px; height: 56px; }
 }
 
 .sort-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control-h, 44px); height: var(--control-h, 44px); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); }
 .sort-icon select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .sort-icon:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.quick-chips { display: flex; gap: var(--space-2); overflow-x: auto; padding: 4px; }
+.quick-chips { align-items: center; display: flex; gap: var(--space-2); overflow-x: auto; padding: 4px; }
 .quick-chip { flex: none; min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .quick-chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); font-weight: var(--weight-bold); }
+.quick-sep { flex: none; width: 1px; align-self: stretch; margin: 6px var(--space-2); background: var(--border); }
+.quick-group { display: flex; gap: var(--space-2); }
+.covers-switch { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.covers-switch label { cursor: pointer; }
+/* View picker, Show covers and Select need about 425px; beside the docked menu at 660px they wrap rather than push
+   the page sideways. */
+.library-toolbar .toolbar-end { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; row-gap: var(--space-2); }
+/* On a PC the grouping buttons wrap to a second line instead of hiding off the end of the row; a phone keeps the
+   sideways swipe. */
+@media (min-width: 641px) {
+  .quick-chips { flex-wrap: wrap; overflow-x: visible; }
+  .quick-group { flex-wrap: wrap; }
+}

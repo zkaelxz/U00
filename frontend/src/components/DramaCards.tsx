@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 
-import { coverUrl } from '../api/metadata'
+import { coverThumbUrl } from '../api/metadata'
 import type { DramaSummary } from '../api/types'
 import { nameLang } from '../hanScript'
 import { mediaTypeLabel } from '../labels'
 import { Badge } from './Badge'
 import { ButtonLink } from './Button'
-import { cardNext, cardProgress, dramaName, newChaptersText, unreadChaptersText, readAction, shownTags, tileHue, tileText, workspaceHref } from './libraryView'
+import { cardNext, cardProgress, dramaName, newChaptersText, unreadChaptersText, readAction, ShowCoversContext, shownTags, tileHue, tileText, workspaceHref } from './libraryView'
 import { SharingControl } from './SharingControl'
 import { buttonClass } from './uiClasses'
 
@@ -29,6 +29,7 @@ interface Props {
 // Watch, Listen or Read / Details buttons above it. No primaries.
 // On phones the CSS turns each card into a row (tile left, text right).
 export function DramaCards({ items, selectedId, onSelect, selectMode, checked, onToggle, continuing }: Props) {
+  const showCovers = useContext(ShowCoversContext)
   if (selectMode && onToggle) return <SelectCards items={items} checked={checked} onToggle={onToggle} />
   return (
     <ul className="drama-grid">
@@ -38,7 +39,7 @@ export function DramaCards({ items, selectedId, onSelect, selectMode, checked, o
         const read = readAction(d, continuing?.has(d.id))
         return (
           <li key={d.id} className={d.id === selectedId ? 'drama-card selected' : 'drama-card'}>
-            <DramaTile d={d} />
+            {showCovers && <DramaTile d={d} />}
             <div className="drama-card-main">
               <a className="drama-card-title" href={workspaceHref(d.id)} title={title} lang={nameLang(title, d)}>{title}</a>
               <CardText d={d} />
@@ -67,10 +68,11 @@ export function DramaCards({ items, selectedId, onSelect, selectMode, checked, o
 // A cover that fails to load falls back to the letter tile, so a missing file never leaves a blank card.
 export function DramaTile({ d }: { d: DramaSummary }) {
   const [broken, setBroken] = useState(false)
+  const showCovers = useContext(ShowCoversContext)
   return (
     <div className={`drama-tile ${tileHue(d.id)}`} aria-hidden="true" lang={d.title_zh ? nameLang(d.title_zh, d) : undefined}>
-      {d.has_cover_art && !broken
-        ? <img src={coverUrl(d.id)} alt="" loading="lazy" onError={() => setBroken(true)} />
+      {showCovers && d.has_cover_art && !broken
+        ? <img src={coverThumbUrl(d.id)} alt="" loading="lazy" onError={() => setBroken(true)} />
         : tileText(d)}
     </div>
   )
@@ -105,18 +107,17 @@ function CardText({ d }: { d: DramaSummary }) {
 function SelectCards({ items, checked, onToggle }: {
   items: DramaSummary[]; checked?: ReadonlySet<number>; onToggle: (id: number) => void
 }) {
+  const showCovers = useContext(ShowCoversContext)
   return (
     <ul className="drama-grid selecting">
       {items.map((d) => {
         const title = dramaName(d)
         const on = !!checked?.has(d.id)
-        // The card (li) toggles selection on click; without stopPropagation on the checkbox label a click on it would toggle twice.
+        // The card toggles on click; the checkbox is hidden but stays the keyboard and screen-reader control, so its own click must not reach the card or it would toggle twice.
         return (
           <li key={d.id} className={on ? 'drama-card selected' : 'drama-card'} onClick={() => onToggle(d.id)}>
-            <DramaTile d={d} />
-            <label className="card-check" onClick={(e) => e.stopPropagation()}>
-              <input type="checkbox" checked={on} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
-            </label>
+            {showCovers && <DramaTile d={d} />}
+            <input type="checkbox" className="visually-hidden" checked={on} onClick={(e) => e.stopPropagation()} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
             <div className="drama-card-main">
               <span className="drama-card-title" lang={nameLang(title, d)}>{title}</span>
               <CardText d={d} />

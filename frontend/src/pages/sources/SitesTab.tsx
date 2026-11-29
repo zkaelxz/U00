@@ -146,7 +146,7 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
                 <th scope="col">Site</th>
                 <th scope="col">Status</th>
                 <th scope="col">On</th>
-                <th scope="col">Rules</th>
+                <th scope="col">Pace</th>
                 <th scope="col">
                   <span className="visually-hidden">Details</span>
                 </th>
@@ -178,6 +178,12 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
             </tbody>
           </table>
         </div>
+      )}
+      {!!settings?.extension_sites.length && (
+        <p className="muted" data-testid="extension-sites">
+          Works through the browser extension only (not searched or counted here):{' '}
+          {settings.extension_sites.map((x) => `${x.name} (${x.host})`).join(', ')}.
+        </p>
       )}
     </ManageCard>
   )

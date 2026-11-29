@@ -101,6 +101,30 @@ class TestDramaCRUD:
         results = isolated_db.list_dramas(search="dragons")
         assert len(results) == 1
 
+    def test_search_matches_people_tags_and_series_every_viewer_sees(self, isolated_db):
+        sid = isolated_db.get_or_create_series("Night Radio")
+        found = {
+            "Alex Writer": isolated_db.create_drama(title_en="One", author="Alex Writer"),
+            "Sam Romaji": isolated_db.create_drama(title_en="Two", author="山本", author_romanized="Sam Romaji"),
+            "Echo Studio": isolated_db.create_drama(title_en="Three", studio="Echo Studio"),
+            "Kim Voice": isolated_db.create_drama(title_en="Four", voice_actors="Kim Voice, Lee Voice"),
+            "Lee Roman": isolated_db.create_drama(title_en="Five", voice_actors_romanized="Lee Roman"),
+            "slowburn": isolated_db.create_drama(title_en="Six", custom_tags="Favorite,slowburn"),
+            "Night Radio": isolated_db.create_drama(title_en="Seven", series_id=sid),
+        }
+        for term, did in found.items():
+            assert [d["id"] for d in isolated_db.list_dramas(search=term)] == [did], term
+
+    def test_search_never_reads_old_private_notes_or_another_members_private_title(self, isolated_db):
+        isolated_db.create_drama(title_en="Noted", personal_notes="secretword")
+        assert isolated_db.list_dramas(search="secretword") == []
+        a = isolated_db.auth_create_user("a@example.com")
+        b = isolated_db.auth_create_user("b@example.com")
+        mine = isolated_db.create_drama(title_en="Private", author="Hidden Writer",
+                                        owner_user_id=a, is_private=1)
+        assert [d["id"] for d in isolated_db.list_dramas(search="Hidden Writer", visible_to=a)] == [mine]
+        assert isolated_db.list_dramas(search="Hidden Writer", visible_to=b) == []
+
 
 class TestDramaColumnCheck:
     BAD_KEYS = ["nope", "title en", "title_en'", "title_en;", "title_en -- ", "Title_en", "id"]
@@ -449,30 +473,16 @@ class TestBenchmarkCasesAndRuns:
         isolated_db.delete_benchmark_case(case_id)
         assert isolated_db.list_benchmark_cases() == []
 
-    def test_save_and_list_runs_for_a_case(self, isolated_db):
+    def test_deleting_a_case_cascades_to_its_old_runs(self, isolated_db):
+        # Upgraded libraries can still hold rows from the removed benchmark runner.
+        import contextlib
         case_id = isolated_db.create_benchmark_case("a", "transcription", "audio_drama")
-        isolated_db.save_benchmark_run(case_id, {"output_text": "hi", "score": 0.9,
-                                                  "duration_seconds": 1.2, "error": None},
-                                        run_label="first try")
-        runs = isolated_db.list_benchmark_runs(case_id)
-        assert len(runs) == 1
-        assert runs[0]["score"] == 0.9
-        assert runs[0]["run_label"] == "first try"
-
-    def test_deleting_a_case_cascades_to_its_runs(self, isolated_db):
-        case_id = isolated_db.create_benchmark_case("a", "transcription", "audio_drama")
-        isolated_db.save_benchmark_run(case_id, {"output_text": "hi", "score": 0.9,
-                                                  "duration_seconds": 1.0, "error": None})
+        with contextlib.closing(isolated_db.get_conn()) as conn:
+            conn.execute("INSERT INTO benchmark_runs (case_id, output_text) VALUES (?, 'hi')", (case_id,))
+            conn.commit()
         isolated_db.delete_benchmark_case(case_id)
-        assert isolated_db.list_benchmark_runs(case_id) == []
-
-
-    def test_cost_defaults_to_zero_when_omitted(self, isolated_db):
-        case_id = isolated_db.create_benchmark_case("a", "translation", "novel")
-        isolated_db.save_benchmark_run(case_id, {"output_text": "x", "score": 1.0,
-                                                  "duration_seconds": 0.5, "error": None})
-        runs = isolated_db.list_benchmark_runs(case_id)
-        assert runs[0]["cost_usd"] == 0.0
+        with contextlib.closing(isolated_db.get_conn()) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM benchmark_runs").fetchone()[0] == 0
 
 
 class TestImportTimeSafety:
@@ -1192,6 +1202,29 @@ class TestInitDbSchema:
                 "SELECT engine, input_tokens, output_tokens FROM usage_log WHERE drama_id = 1")
             ] == [("claude", 10, 5)]
 
+    def test_an_old_library_gains_the_line_progress_index_and_keeps_its_counts(self, isolated_db):
+        from core import Line
+        did = isolated_db.create_drama(title_en="Old")
+        isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="一", en="one"),
+                                     Line(idx=1, start=1, end=2, zh="二", en=" ")])
+        with contextlib.closing(isolated_db.get_conn()) as conn:
+            conn.execute("DROP INDEX idx_lines_drama_en")
+            conn.commit()
+        before = isolated_db.line_progress_by_drama()
+
+        isolated_db.init_db()
+
+        import applog
+        for h in applog.get_logger().handlers:
+            h.flush()
+        with open(os.path.join(isolated_db.LIBRARY_DIR, "logs", "app.log"), encoding="utf-8") as f:
+            assert "built the line count index over 2 lines" in f.read()
+
+        with contextlib.closing(isolated_db.get_conn()) as conn:
+            assert conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'index' "
+                                "AND name = 'idx_lines_drama_en'").fetchone()
+        assert isolated_db.line_progress_by_drama() == before == {did: (2, 1)}
+
     def test_a_new_database_has_no_bug_reports_table(self, isolated_db):
         with contextlib.closing(isolated_db.get_conn()) as conn:
             assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'bug_reports'").fetchone() is None
@@ -1374,6 +1407,27 @@ class TestInitDbSchema:
         isolated_db.auth_revoke_permission(member, "library.create")
         isolated_db.init_db()
         assert "library.create" not in isolated_db.auth_get_permissions(member)
+
+    def test_library_read_holders_get_live_delayed_player_once(self, isolated_db):
+        from services import auth_service
+        member = auth_service.add_user("member@example.com")["id"]
+        nobody = auth_service.add_user("nobody@example.com")["id"]
+        for p in auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS:
+            isolated_db.auth_revoke_permission(nobody, p)
+        isolated_db.auth_revoke_permission(member, "live.delayed_player")   # as before this right was a default
+        conn = sqlite3.connect(isolated_db.DB_PATH)
+        try:
+            conn.execute("DELETE FROM app_settings WHERE key = 'migrations.members_live_delayed_player'")
+            conn.commit()
+        finally:
+            conn.close()
+        isolated_db.init_db()
+        assert "live.delayed_player" in isolated_db.auth_get_permissions(member)
+        assert not isolated_db.auth_get_permissions(nobody)
+        # Once only: a later revoke of one person survives the next start.
+        isolated_db.auth_revoke_permission(member, "live.delayed_player")
+        isolated_db.init_db()
+        assert "live.delayed_player" not in isolated_db.auth_get_permissions(member)
 
     def test_library_create_grant_with_no_accounts_still_sets_its_marker(self, isolated_db):
         # A revoke made after the first account appears must survive the next start.

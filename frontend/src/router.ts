@@ -12,7 +12,7 @@ import { isBenchmarkTab, type BenchmarkTab } from './pages/benchmark/benchmarkTa
 import { isSeriesTab, type SeriesTab } from './pages/series/seriesModel'
 import { isDiagnosticsCard, isDiagnosticsTab, type DiagnosticsCard, type DiagnosticsTab } from './pages/diagnostics/diagnosticsTabs'
 
-export const ADMIN_CARDS = ['people', 'activity', 'address', 'uploads', 'pc-profiles'] as const
+export const ADMIN_CARDS = ['people', 'activity', 'remote', 'address', 'uploads', 'pc-profiles'] as const
 export type AdminCard = (typeof ADMIN_CARDS)[number]
 const isAdminCard = (v: unknown): v is AdminCard => ADMIN_CARDS.includes(v as AdminCard)
 
@@ -34,7 +34,7 @@ export type Route =
   // section: "#/settings?section=developer-mode" (or "uploads") opens that card's fold and scrolls to it.
   // card: "#/settings?card=display" does the same for any card id in the settings index; an unknown id is dropped.
   | { name: 'settings'; section?: 'developer-mode' | 'uploads'; card?: string }
-  // card: "#/admin?card=uploads" opens that card of People and access and scrolls to it; an unknown id is dropped.
+  // card: "#/admin?card=uploads" shows the pane holding that part of People and access and scrolls to it; an unknown id is dropped.
   | { name: 'admin'; card?: AdminCard }
   // card: "#/diagnostics?card=ports" opens the tab that holds that card and scrolls to it;
   // tab alone opens that tab. install=transcription (Before-you-run) lands on the Packages card.
@@ -62,13 +62,16 @@ export type Route =
   | { name: 'live'; url?: string; follow?: number }
   // Everything new in one list: new chapters and followed channels that are live or scheduled.
   | { name: 'updates' }
+  // Every title and series with who can see it and its owner, for admins (linked from Settings > Sharing).
+  | { name: 'sharing' }
   | { name: 'assistant' }
   // tab: "#/series/3?tab=glossary" opens that tab of a series' page.
   | { name: 'series'; id: number; tab?: SeriesTab }
   // "#/series": every series as a folder, each opening its Series page; once any series has a
   // streamer, the streamers come first. streamer: one streamer's series ("" for the series with none).
   | { name: 'series-list'; streamer?: string }
-  | { name: 'read'; id: number; page: number | null }
+  // `line`: open the page that holds this line (a chapter's first line, a resume point).
+  | { name: 'read'; id: number; page: number | null; line?: number }
   // "#/follow/3": a title's lines on their own clock, for audio played in another app.
   | { name: 'follow'; id: number }
   // "#/watch/3": the title's own sound or video with its lines following it.
@@ -173,6 +176,7 @@ export function parseRoute(hash: string): Route {
   }
   if (head === 'discover' && parts.length === 1) return { name: 'discover' }
   if (head === 'updates' && parts.length === 1) return { name: 'updates' }
+  if (head === 'sharing' && parts.length === 1) return { name: 'sharing' }
   if (head === 'assistant' && parts.length === 1) return { name: 'assistant' }
   if (head === 'series' && parts.length === 1) {
     const streamer = new URLSearchParams(qs).get('streamer')
@@ -189,8 +193,11 @@ export function parseRoute(hash: string): Route {
   if (head === 'follow' && a && /^\d+$/.test(a) && Number(a) >= 1 && parts.length === 2) return { name: head, id: Number(a) }
   if ((head === 'read' || head === 'comic') && a && /^\d+$/.test(a) && Number(a) >= 1 && parts.length === 2) {
     // "#/read/3?page=2", "#/comic/3?page=2"; a missing or bad page means "resume where I left off".
-    const p = new URLSearchParams(qs).get('page')
+    const q = new URLSearchParams(qs)
+    const p = q.get('page')
     const page = p && /^\d+$/.test(p) && Number(p) >= 1 ? Number(p) : null
+    const line = q.get('line')
+    if (head === 'read' && page === null && line && /^\d+$/.test(line)) return { name: head, id: Number(a), page, line: Number(line) }
     return { name: head, id: Number(a), page }
   }
   if (head === 'comic' && a && /^\d+$/.test(a) && Number(a) >= 1 && parts.length === 3 && parts[2] === 'edit') {
@@ -253,6 +260,7 @@ export function routeHref(r: Route): string {
   if (r.name === 'comic-edit') return `#/comic/${r.id}/edit${r.page ? `?page=${r.page}` : ''}`
   if (r.name === 'watch') return `#/watch/${r.id}${r.party ? `?party=${r.party}` : ''}`
   if (r.name === 'follow') return `#/follow/${r.id}`
+  if (r.name === 'read' && !r.page && r.line !== undefined) return `#/read/${r.id}?line=${r.line}`
   if (r.name === 'read' || r.name === 'comic') return `#/${r.name}/${r.id}${r.page ? `?page=${r.page}` : ''}`
   if (r.name === 'manga-series') return `#/manga/${encodeURIComponent(r.source)}/${encodeURIComponent(r.series)}`
   if (r.name === 'manga-read') {

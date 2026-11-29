@@ -3,7 +3,7 @@ import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
-import { DELAY_RANGE } from './embedLogic'
+import { DELAY_RANGE, HOLD_RANGE_S } from './embedLogic'
 
 export type TextSize = 's' | 'm' | 'l' | 'xl'
 const SIZES: { value: TextSize; label: string; name: string }[] = [
@@ -18,6 +18,8 @@ type Props = {
   onTextSize: (s: TextSize) => void
   showOriginal: boolean
   onShowOriginal: (v: boolean) => void
+  /** Read each new English line aloud with the browser's voice; null where the browser has none. */
+  speak: { on: boolean; onChange: (v: boolean) => void } | null
   captionsOn: boolean
   onCaptions: (v: boolean) => void
   showVideo: boolean
@@ -28,13 +30,13 @@ type Props = {
   /** Whether a picture can be shown at all (the video options mean nothing without one). */
   hasPicture: boolean
   /** The delay slider: set when the picture can be held back, with its current state. */
-  delay: { seconds: number; auto: boolean; manual: number; onSlide: (s: number) => void; onAuto: (v: boolean) => void } | null
+  delay: { blocked: boolean; hold: number; onHold: (s: number) => void; seconds: number; auto: boolean; manual: number; onSlide: (s: number) => void; onAuto: (v: boolean) => void } | null
   onFloat: (() => void) | null
   /** Full-screen layout for a TV or other big screen. */
   onTv: () => void
 }
 
-export function ViewingOptions({ textSize, onTextSize, showOriginal, onShowOriginal, captionsOn, onCaptions, showVideo, onShowVideo, dataSaver, onDataSaver, hasPicture, delay, onFloat, onTv }: Props) {
+export function ViewingOptions({ textSize, onTextSize, showOriginal, onShowOriginal, speak, captionsOn, onCaptions, showVideo, onShowVideo, dataSaver, onDataSaver, hasPicture, delay, onFloat, onTv }: Props) {
   return (
     <Section storageKey="live.viewing" title="Viewing options" defaultOpen>
       <Field label="Text size" help="How large the lines are in the list. For a TV across the room, use TV mode. It does not change the captions drawn over the picture.">
@@ -53,6 +55,11 @@ export function ViewingOptions({ textSize, onTextSize, showOriginal, onShowOrigi
       <Field label="Show original" help="Keeps the spoken-language line under each translation. Turn it off to read the translation alone.">
         <Toggle checked={showOriginal} onChange={onShowOriginal} />
       </Field>
+      {speak && (
+        <Field label="Speak the English" help="Reads each new line aloud with your browser's own voice, so you can follow without looking. When lines come faster than it can read, it skips ahead to the newest. Not needed with a screen reader, which already reads each new line.">
+          <Toggle checked={speak.on} onChange={speak.onChange} data-testid="live-speak" />
+        </Field>
+      )}
       {hasPicture && (
         <>
           <Field label="Captions over video" help="Draws the current line over the picture, the translation once it is ready and the transcript until then.">
@@ -65,7 +72,18 @@ export function ViewingOptions({ textSize, onTextSize, showOriginal, onShowOrigi
           <Field label="Save data" help="On mobile data (where your browser reports it) the picture stays off until you turn Show video on; the lines and captions still arrive as text.">
             <Toggle checked={dataSaver} onChange={onDataSaver} />
           </Field>
-          {delay && (
+          {delay?.blocked && (
+            <>
+              <p className="muted" data-testid="live-delay-blocked">
+                This stream's player can't be delayed, so the picture runs ahead of the lines.
+              </p>
+              <Field label="Hold captions" unit="s" help="The app can't measure how far this player runs behind the stream, so if captions show before the speech, raise this until they line up. It is remembered on this device.">
+                <input type="range" min={0} max={HOLD_RANGE_S} step={1} value={delay.hold} aria-valuetext={`${delay.hold} s`}
+                  onChange={(e) => delay.onHold(e.target.valueAsNumber)} />
+              </Field>
+            </>
+          )}
+          {delay && !delay.blocked && (
             <>
               <Field label="Video delay" unit="s" help="The translation arrives several seconds after the speech. The picture plays this far behind live so they line up. Moving the slider sets it by hand.">
                 <input type="range" min={DELAY_RANGE[0]} max={DELAY_RANGE[1]} step={1} value={delay.seconds} aria-valuetext={`${delay.seconds} s`}

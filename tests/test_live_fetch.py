@@ -158,6 +158,48 @@ def test_parse_numbers_segments_from_the_media_sequence_and_resolves_uris():
     assert p["target"] == 4.0 and not p["endlist"] and not p["variants"]
 
 
+AD_PLAYLIST = (
+    "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:10\n"
+    '#EXT-X-DATERANGE:ID="stitched-ad-1-0",CLASS="twitch-stitched-ad",START-DATE="2026-01-01T00:00:00Z",'
+    'DURATION=30.2,X-TV-TWITCH-AD-ROLL-TYPE="PREROLL"\n'
+    "#EXT-X-DISCONTINUITY\n#EXTINF:2.0,Amazon|1\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2.0,live\nb.ts\n")
+
+
+def test_a_twitch_stitched_ad_range_is_listed_with_its_seconds():
+    p = live_fetch.parse_playlist(AD_PLAYLIST, "http://h.example/p.m3u8")
+    assert p["ads"] == {"stitched-ad-1-0|2026-01-01T00:00:00Z": 30.2}
+    assert [s["uri"] for s in p["segments"]] == ["http://h.example/a.ts", "http://h.example/b.ts"]
+
+
+def test_two_ranges_without_an_id_are_counted_separately():
+    two = AD_PLAYLIST.replace('ID="stitched-ad-1-0",', "").replace(
+        "#EXTINF:2.0,Amazon|1", '#EXT-X-DATERANGE:CLASS="twitch-stitched-ad",START-DATE="2026-01-01T00:01:00Z",'
+        "DURATION=15\n#EXTINF:2.0,Amazon|1")
+    assert sorted(live_fetch.parse_playlist(two, "http://h.example/p.m3u8")["ads"].values()) == [15.0, 30.2]
+
+
+def test_other_date_ranges_and_plain_playlists_list_no_ad():
+    other = AD_PLAYLIST.replace('CLASS="twitch-stitched-ad"', 'CLASS="program"').replace(
+        'ID="stitched-ad-1-0"', 'ID="show-1"').replace("X-TV-TWITCH-AD-ROLL-TYPE", "X-OTHER")
+    assert live_fetch.parse_playlist(other, "http://h.example/p.m3u8")["ads"] == {}
+    plain = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\na.ts\n"
+    assert live_fetch.parse_playlist(plain, "http://h.example/p.m3u8")["ads"] == {}
+
+
+def test_a_bad_ad_duration_counts_as_zero_seconds():
+    text = AD_PLAYLIST.replace("DURATION=30.2", "DURATION=soon")
+    assert live_fetch.parse_playlist(text, "http://h.example/p.m3u8")["ads"] == {"stitched-ad-1-0|2026-01-01T00:00:00Z": 0.0}
+
+
+def test_the_pump_reports_a_listed_ad_without_skipping_any_segment(serve):
+    s = serve({"/live.m3u8": lambda: (200, _M3U8, (AD_PLAYLIST.replace(
+        "#EXT-X-MEDIA-SEQUENCE:10", "#EXT-X-MEDIA-SEQUENCE:10\n#EXT-X-ENDLIST").replace(
+        "a.ts", "ad.ts").replace("b.ts", "live.ts")).encode()), **_seg_routes(["ad.ts", "live.ts"])})
+    pump, sink = _run(f"{s.base}/live.m3u8")
+    assert pump.ad_info() == (True, {"stitched-ad-1-0|2026-01-01T00:00:00Z": 30.2})
+    assert bytes(sink.data) == b"ad.ts;live.ts;"
+
+
 @pytest.mark.parametrize("line", [
     "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"",
     "#EXT-X-KEY:METHOD=AES-128,URI=\"k\",KEYFORMAT=\"com.apple.streamingkeydelivery\"",
@@ -381,6 +423,88 @@ def test_a_live_playlist_that_stops_growing_ends_as_stalled(serve, monkeypatch):
     assert bytes(sink.data) == b"a.ts;"
     assert time.monotonic() - started < 6
     assert s.hits.count("/live.m3u8") >= 2  # it kept polling until then
+
+
+def _run_settled(url, timeout=10, **kw):
+    sink = _Sink()
+    pump = live_fetch.StreamPump(url, sink, **kw)
+    pump.settle()
+    pump.start()
+    try:
+        assert sink.closed.wait(timeout), "the pump never closed ffmpeg's stdin"
+    finally:
+        pump.halt()
+        pump.join(5)
+    return pump, sink
+
+
+def _then_refused(status):
+    """The playlist once, then `status` on every reload (an expired link)."""
+    hits = []
+
+    def route():
+        hits.append(1)
+        if len(hits) == 1:
+            return 200, _M3U8, _segments(["a.ts"], end=False)
+        return status, {}, b""
+    return route
+
+
+@pytest.mark.parametrize("status", [403, 404, 410])
+def test_a_settled_pump_ends_after_three_refused_reloads(serve, monkeypatch, status):
+    _only_request_deadline(monkeypatch)
+    s = serve({"/live.m3u8": _then_refused(status), **_seg_routes(["a.ts"])})
+    started = time.monotonic()
+    pump, sink = _run_settled(f"{s.base}/live.m3u8")
+    assert pump.error == live_fetch.LINK_REFUSED
+    assert time.monotonic() - started < 6
+    assert s.hits.count("/live.m3u8") == 1 + live_fetch.SETTLED_REFUSALS
+
+
+def test_before_settling_refused_reloads_wait_for_the_full_stall(serve, monkeypatch):
+    _only_request_deadline(monkeypatch)
+    s = serve({"/live.m3u8": _then_refused(404), **_seg_routes(["a.ts"])})
+    pump, sink = _run(f"{s.base}/live.m3u8", stall_timeout=2.5)
+    assert pump.error == live_fetch.STALLED
+    assert s.hits.count("/live.m3u8") > 1 + live_fetch.SETTLED_REFUSALS
+
+
+def test_a_refusal_between_good_reloads_does_not_count_towards_three(serve, monkeypatch):
+    _only_request_deadline(monkeypatch)
+    hits = []
+
+    def route():
+        hits.append(1)
+        if len(hits) % 3 == 0:
+            return 404, {}, b""
+        names = [f"s{i}.ts" for i in range(len(hits))]
+        return 200, _M3U8, _segments(names, end=len(hits) >= 9)
+    s = serve({"/live.m3u8": route, **_seg_routes([f"s{i}.ts" for i in range(10)])})
+    pump, sink = _run_settled(f"{s.base}/live.m3u8", timeout=15)
+    assert pump.error is None
+
+
+def test_a_settled_pump_notices_a_frozen_playlist_sooner(serve, monkeypatch):
+    _only_request_deadline(monkeypatch)
+    monkeypatch.setattr(live_fetch, "SETTLED_STALL_MIN", 1.5)
+    s = serve({"/live.m3u8": (200, _M3U8, _segments(["a.ts"], end=False)),
+               **_seg_routes(["a.ts"])})
+    started = time.monotonic()
+    pump, sink = _run_settled(f"{s.base}/live.m3u8")  # stall_timeout stays 60 s
+    assert pump.error == live_fetch.STALLED
+    assert time.monotonic() - started < 8
+
+
+def test_the_settled_stall_is_a_few_segment_lengths_with_a_floor_and_the_full_stall_as_cap():
+    pump = live_fetch.StreamPump("http://x.example/", _Sink())
+    assert pump._hls_stall(2) == live_fetch.STALL_TIMEOUT
+    pump.settle()
+    assert pump._hls_stall(2) == 15.0
+    assert pump._hls_stall(6) == 24.0
+    assert pump._hls_stall(30) == live_fetch.STALL_TIMEOUT
+    short = live_fetch.StreamPump("http://x.example/", _Sink(), stall_timeout=1.5)
+    short.settle()
+    assert short._hls_stall(6) == 1.5
 
 
 def test_a_body_that_stops_arriving_ends_as_stalled(serve, monkeypatch):

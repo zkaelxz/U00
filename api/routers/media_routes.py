@@ -132,6 +132,10 @@ class _CappedFileResponse(FileResponse):
     drops writes after a disconnect, so the send would otherwise go on reading
     the file to its end."""
 
+    # A subclass with its own table and cap gives another kind of stream its own allowance.
+    open_streams = _open_streams
+    max_streams = None   # the module's MAX_STREAMS_PER_USER, read when a response is sent
+
     def __init__(self, *args, user_id=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.user_id = user_id
@@ -140,12 +144,13 @@ class _CappedFileResponse(FileResponse):
         if self.user_id is None:
             return await super().__call__(scope, receive, send)
         with _streams_lock:
-            busy = _open_streams.get(self.user_id, 0) >= MAX_STREAMS_PER_USER
+            cap = MAX_STREAMS_PER_USER if self.max_streams is None else self.max_streams
+            busy = self.open_streams.get(self.user_id, 0) >= cap
             if not busy:
-                _open_streams[self.user_id] = _open_streams.get(self.user_id, 0) + 1
+                self.open_streams[self.user_id] = self.open_streams.get(self.user_id, 0) + 1
         if busy:
             refused = JSONResponse(status_code=429, content=error_body(
-                "rate_limited", f"You already have {MAX_STREAMS_PER_USER} media streams open. "
+                "rate_limited", f"You already have {cap} media streams open. "
                                 "Close one, then try again."))
             return await refused(scope, receive, send)
         try:
@@ -160,11 +165,11 @@ class _CappedFileResponse(FileResponse):
                 tasks.cancel_scope.cancel()
         finally:
             with _streams_lock:
-                left = _open_streams.get(self.user_id, 1) - 1
+                left = self.open_streams.get(self.user_id, 1) - 1
                 if left > 0:
-                    _open_streams[self.user_id] = left
+                    self.open_streams[self.user_id] = left
                 else:
-                    _open_streams.pop(self.user_id, None)
+                    self.open_streams.pop(self.user_id, None)
 
 
 def _play(request: Request, drama_id: int, kind: str) -> FileResponse:

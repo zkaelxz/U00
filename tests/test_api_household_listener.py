@@ -617,19 +617,21 @@ class TestAdminOverrideIsPcOnly:
 
 # --- admin uploads from away (media.upload) ---------------------------------------
 
-def _remote_uploads(on=True, on_at=None):
+def _remote_uploads(on=True, on_at=None, auto_off=False):
     from services import settings_service
     if on:
-        settings_service.set_settings({"remote_uploads": True})
+        settings_service.set_settings({"remote_uploads": True, "remote_uploads_auto_off": auto_off})
     else:
         db.set_app_setting("remote_uploads", on)
     if on_at is not None:
         db.set_app_setting("remote_uploads.since", on_at)
+        if auto_off and on_at:
+            db.set_app_setting("remote_uploads.auto_off_from", on_at)
 
 
 class TestRemoteUploads:
     """An admin may upload from away only while the PC's switch is on
-    (turned on in the last 7 days); members never may, and
+    (and, with the opt-in auto-off, turned on in the last 7 days); members never may, and
     a refused upload is refused before its body is read."""
 
     @pytest.fixture
@@ -692,6 +694,31 @@ class TestRemoteUploads:
         assert "remote_uploads.on" in actions
         assert "raw-novel/text" in next(r["detail_redacted"] for r in rows if r["action"] == "upload.away")
 
+    def test_an_accepted_away_upload_logs_counts_only(self, isolated_db):
+        import applog
+        _remote_uploads()
+        s = _admin_session()
+        remote_uploads.away_counts.admin = remote_uploads.away_counts.member = 0
+        assert self._paste(s).status_code == 200
+        for handler in applog.get_logger().handlers:
+            handler.flush()
+        import os
+        with open(os.path.join(str(db.LIBRARY_DIR), "logs", "app.log"), encoding="utf-8") as f:
+            text = f.read()
+        line = next(ln for ln in text.splitlines() if "upload from away accepted" in ln)
+        assert "1 by admins and 0 by members" in line
+        assert "raw-novel" not in line
+
+    def test_a_stay_on_switch_still_allows_an_admin_after_a_month(self, isolated_db):
+        _remote_uploads()
+        db.set_app_setting("remote_uploads.since", time.time() - 30 * 86400)
+        assert self._paste(_admin_session()).status_code == 200
+
+    def test_the_auto_off_choice_refuses_after_seven_days(self, isolated_db):
+        _remote_uploads(auto_off=True, on_at=time.time() - 8 * 86400)
+        db.set_app_setting("remote_uploads.auto_off_from", time.time() - 8 * 86400)
+        assert self._paste(_admin_session()).status_code == 403
+
     def test_switch_on_allows_an_admin(self, isolated_db, parsed):
         _remote_uploads()
         s = _admin_session()
@@ -706,7 +733,7 @@ class TestRemoteUploads:
 
     @pytest.mark.parametrize("state", [
         dict(on=False),
-        dict(on_at=time.time() - 8 * 86400),
+        dict(on_at=time.time() - 8 * 86400, auto_off=True),
         dict(on_at=0.0),
     ], ids=["switch-off", "lapsed", "never-stamped"])
     def test_switch_off_or_lapsed_refuses(self, isolated_db, state):
@@ -1241,7 +1268,7 @@ def test_startup_sweeps_stale_sessions_on_the_admin_listener_only(isolated_db, m
     for name in ("start_background_services", "start_gpu_queue_poller",
                  "start_reeval_scheduler", "stop_gpu_queue_poller", "stop_reeval_scheduler"):
         monkeypatch.setattr(background, name, lambda *_: None)
-    monkeypatch.setattr(jobs_service, "sweep_stale_job_records", lambda: 0)
+    monkeypatch.setattr(jobs_service, "sweep_at_startup", lambda: [])
     swept = []
     monkeypatch.setattr(auth_service, "sweep_stale_sessions", lambda: swept.append(1) or 0)
     with TestClient(create_app(replace(ADMIN, background_services=True), listener="household")):
@@ -1250,6 +1277,32 @@ def test_startup_sweeps_stale_sessions_on_the_admin_listener_only(isolated_db, m
     with TestClient(create_app(replace(ADMIN, background_services=True))):
         pass
     assert swept == [1]
+
+
+def test_startup_tells_the_restart_notice_each_cut_off_piece_of_work_once(isolated_db, monkeypatch):
+    from dataclasses import replace
+    from api import background
+    from services import jobs_service, notification_service, queue_service
+    for name in ("start_background_services", "start_gpu_queue_poller",
+                 "start_reeval_scheduler", "stop_gpu_queue_poller", "stop_reeval_scheduler"):
+        monkeypatch.setattr(background, name, lambda *_: None)
+    did = db.create_drama(title_en="T", source_language="zh")
+    queued = {"job_id": f"transcribe_{did}", "description": f"Transcription (drama #{did})"}
+    alone = {"job_id": "library_export", "description": "Library export"}
+    monkeypatch.setattr(jobs_service, "sweep_at_startup", lambda: [queued, alone])
+    db.set_app_setting(queue_service.QUEUE_KEY, {
+        "version": queue_service.QUEUE_VERSION, "next_id": 3, "items": [
+            {"id": 1, "drama_id": did, "step": "transcribe", "status": "running",
+             "job_id": queued["job_id"]},
+            {"id": 2, "drama_id": did, "step": "translate", "status": "waiting"}]})
+    # The runner's restore, without its thread.
+    monkeypatch.setattr(queue_service, "start_runner", queue_service.restore_at_startup)
+    monkeypatch.setattr(queue_service, "stop_runner", lambda *_: None)
+    told = []
+    monkeypatch.setattr(notification_service, "notify_restart", lambda *a: told.append(a))
+    with TestClient(create_app(replace(ADMIN, background_services=True))):
+        pass
+    assert told == [([alone], 1)]
 
 
 # --- one job list ----------------------------------------------------------------

@@ -145,6 +145,54 @@ def test_chapter_starts_keeps_a_volume_heading_with_its_first_chapter():
     assert [t for _o, t in starts] == ["第一章 开始", "第三章 后来"]
     assert book[starts[0][0]:].startswith("第一卷 风起\n第一章")
     assert book[starts[1][0]:].startswith("第二章 空\n第三章")
+    # A bare 卷N is only a volume heading, and still opens the chapter under it.
+    book = "第一章 开始\n一段。\n卷二\n第二章 后来\n二段。\n"
+    starts = novel_text.chapter_starts(book)
+    assert [t for _o, t in starts] == ["第一章 开始", "第二章 后来"]
+    assert book[starts[1][0]:].startswith("卷二\n第二章")
+
+
+HEADING_SHAPES = [
+    "正文 第一章 重生", "正文第一章 重生", "【第一章】重生", "【番外】", "☆第3章 夜行", "★第十章",
+    "最終話", "最终话", "最终章", "最終章 別れ", "番外一 夏天", "番外1", "番外篇2 夏天",
+    "閑話 休日", "间章", "間章", "後日談", "后日谈", "卷一 第一章",
+    "Episode 3", "Episode 3: The Bridge", "EP.1", "Ep 12 - Rain", "Ch. 5", "Ch.5: Home",
+    "[Chapter 2]", "후기", "후기: 감사합니다", "【후기】", "작가의 말",
+]
+
+
+@pytest.mark.parametrize("text", HEADING_SHAPES)
+def test_common_heading_shapes_are_headings(text):
+    assert novel_text.is_heading_text(text)
+
+
+# Ordinary sentences that open with the same words as a heading marker.
+_SENTENCE_OPENERS = ["第一部电影", "番外的故事", "番外篇的故事", "正文开始", "最终话题", "闲话少说",
+                     "閑話休題", "卷起袖子", "卷一卷", "后日谈起", "최종화를", "후기를", "작가의 말을",
+                     "Episode 3 was boring", "Episode three was", "EP.1 was the pilot",
+                     "Ch. 5 was the best part", "Ep is short for", "Chapter and verse",
+                     "最終章まで", "후기 좋았어요", "작가의 말 듣고 왔어요"]
+# Half end without a sentence mark (a line cut by a hard wrap), so the marker's own boundary
+# rule is what keeps them out, not the end-of-sentence check.
+_SENTENCE_TAILS = ["，他说完就走了。", "，我们走吧。", "真的很好看。", "は面白かった！", ", and it was fine.",
+                   "，他说完就走了", "真的很好看", "だった", "남겨 주세요", " and then"]
+ORDINARY_SENTENCES = [head + tail for head in _SENTENCE_OPENERS for tail in _SENTENCE_TAILS]
+
+
+def test_ordinary_sentences_that_start_like_a_heading_are_not_headings():
+    assert len(ORDINARY_SENTENCES) == 220
+    assert [s for s in ORDINARY_SENTENCES if novel_text.is_heading_text(s)] == []
+
+
+def test_a_bare_juan_number_is_a_volume_heading_not_a_chapter():
+    assert novel_text.is_volume_heading_text("卷三") and novel_text.is_volume_heading_text("卷一 风起")
+    assert not novel_text.is_heading_text("卷三")
+    assert not novel_text.is_volume_heading_text("卷起袖子干活")
+
+
+def test_chapter_starts_finds_every_chapter_of_a_txt_with_mixed_heading_shapes():
+    book = "".join(f"{title}\n这一章的正文。\n他们说了很多话。\n\n" for title in HEADING_SHAPES)
+    assert [t for _o, t in novel_text.chapter_starts(book)] == HEADING_SHAPES
 
 
 def test_best_decoding_keeps_gbk_full_of_decoration_symbols():
@@ -173,3 +221,78 @@ def test_best_decoding_reads_big5_that_gb18030_also_decodes():
         ("「今天要去山裡嗎？」隔壁的王嬸探出頭來問。", "big5")
     gbk = "隔壁的王婶探出头来问。".encode("gbk")
     assert novel_text.best_decoding(gbk, ("gb18030", "big5"))[1] == "gb18030"
+
+
+_PROSE = ["她推开门，屋里很安静。", "窗外下着雨，他没有回头。", "桌上放着一封旧信。"] * 3
+
+
+def test_reader_notices_at_the_edges_of_a_long_text_are_dropped():
+    text = "\n".join(["“关闭小说连续阅读模式，阅读体验更佳”", "第四十一章 逛超市", *_PROSE,
+                      "内容未完，请继续阅读下一页"])
+    out = novel_text.drop_edge_notices(text).split("\n")
+    assert out == ["第四十一章 逛超市", *_PROSE]
+
+
+@pytest.mark.parametrize("notice", ["続きは次のページで", "다음 페이지에서 계속", "Continue reading on the next page."])
+def test_japanese_korean_and_english_edge_notices_are_dropped(notice):
+    assert notice not in novel_text.drop_edge_notices("\n".join([*_PROSE, notice]))
+
+
+def test_notice_words_in_the_middle_or_in_a_short_text_are_kept():
+    middle = [*_PROSE[:4], "他说：“请继续阅读下一页吧。”", *_PROSE[:4], *_PROSE[:4]]
+    assert novel_text.drop_edge_notices("\n".join(middle)) == "\n".join(middle)
+    short = "内容未完，请继续阅读下一页\n他说好。"
+    assert novel_text.drop_edge_notices(short) == short
+
+
+def test_a_long_edge_line_that_mentions_the_words_is_kept():
+    line = "他想了很久，最后还是决定关闭手机里那个小说的连续阅读模式，因为那个提示总是打断他读下去的心情，后来他又换了一本书，再也没有打开过那个应用，也没有再想起它。"
+    assert novel_text.drop_edge_notices("\n".join([line, *_PROSE])).split("\n")[0] == line
+
+
+def test_prose_about_a_mode_or_dialogue_at_the_edges_is_kept():
+    for line in ["他关闭了省电模式。", "“请继续阅读吧。”她笑着说。"]:
+        text = "\n".join([line, *_PROSE])
+        assert novel_text.drop_edge_notices(text).split("\n")[0] == line
+
+
+def test_only_the_first_and_last_three_lines_are_checked_and_traditional_is_matched():
+    notice = "內容未完，請繼續閱讀下一頁"
+    deep = "\n".join([*_PROSE[:5], notice, *_PROSE[:4]])
+    assert novel_text.drop_edge_notices(deep) == deep
+    assert notice not in novel_text.drop_edge_notices("\n".join([*_PROSE, notice]))
+
+
+def test_page_notices_leave_a_short_selection_alone():
+    short = "上一章 目录 下一章\n他说好。"
+    assert novel_text.drop_page_notices(short) == short
+
+
+_CHAPTER = ["她推開門，屋裏很安靜。", "窗外下著雨，他沒有回頭。", "桌上放著一封舊信。"] * 4
+
+
+def test_a_comment_and_recommendation_block_under_the_chapter_is_cut_off():
+    tail = ["提交錯誤", "下一章：第二章", "每日推薦", "更多>>", "每次打開一本書，都是為自己開一扇小窗。",
+            "【20260101】今日書單｜六本完結好書", "2026-01-01 12:00", "閱讀全文"]
+    out = novel_text.drop_page_tail("\n".join([*_CHAPTER, *tail]))
+    assert out == "\n".join(_CHAPTER)
+
+
+def test_a_dated_recommendation_list_alone_is_cut_off_too():
+    tail = ["【20260101】今日書單｜六本完結好書", "2026-01-01 12:00", "閱讀全文"]
+    assert novel_text.drop_page_tail("\n".join([*_CHAPTER, *tail])) == "\n".join(_CHAPTER)
+
+
+def test_a_tail_marker_in_the_first_half_is_prose_and_stays():
+    text = "\n".join(["更多>>", *_CHAPTER])
+    assert novel_text.drop_page_tail(text) == text
+
+
+def test_a_single_dated_line_late_in_a_chapter_is_prose_and_stays():
+    text = "\n".join([*_CHAPTER, "【20240102】今天又下雨了。", *_CHAPTER[:3]])
+    assert novel_text.drop_page_tail(text) == text
+
+
+def test_a_notice_just_above_the_tail_is_dropped_with_it():
+    text = "\n".join([*_CHAPTER, "内容未完，请继续阅读下一页", "提交錯誤", "每日推薦"])
+    assert novel_text.drop_page_notices(text) == "\n".join(_CHAPTER)

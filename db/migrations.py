@@ -13,7 +13,7 @@ def _migrate_job_records_columns(conn):
     jr_cols = {r[1] for r in conn.execute("PRAGMA table_info(job_records)").fetchall()}
     if "cancel_requested" not in jr_cols:
         db._safe_alter(conn, "ALTER TABLE job_records ADD COLUMN cancel_requested INTEGER DEFAULT 0")
-    # A job's redacted, allowlisted result (services/jobs_service.project_result),
+    # A job's redacted, allowlisted result (jobs/job_results.project_result),
     # JSON-encoded, so the API can tell a "done" job that failed from one that worked.
     if "result_json" not in jr_cols:
         db._safe_alter(conn, "ALTER TABLE job_records ADD COLUMN result_json TEXT")
@@ -557,6 +557,19 @@ def _grant_library_create_to_members(conn):
     conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')", (marker,))
 
 
+def _grant_live_delayed_player_to_members(conn):
+    # live.delayed_player became a household default (owner decision 2026-11-29):
+    # granted once to every account that can read the library. The marker is
+    # written even with no accounts yet, so a later per-person revoke survives restarts.
+    marker = "migrations.members_live_delayed_player"
+    if conn.execute("SELECT 1 FROM app_settings WHERE key = ?", (marker,)).fetchone() is not None:
+        return
+    conn.execute("INSERT OR IGNORE INTO user_permissions (user_id, permission) "
+                 "SELECT user_id, 'live.delayed_player' FROM user_permissions "
+                 "WHERE permission = 'library.read'")
+    conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')", (marker,))
+
+
 def _migrate_progress_view_prefs(conn):
     cols = {r[1] for r in conn.execute("PRAGMA table_info(progress)").fetchall()}
     if "view_prefs" not in cols:
@@ -570,10 +583,9 @@ def _migrate_auth_session_columns(conn):
         # the only device detail the signed-in-devices list shows.
         db._safe_alter(conn, "ALTER TABLE auth_sessions ADD COLUMN device_label TEXT DEFAULT ''")
     if "signed_in_at" not in session_cols:
-        # When the Google sign-in behind a session happened, for a session
-        # handed to another device (NULL: its own created_at). The absolute
-        # timeout counts from it, so a shortened timeout ends the hand-off's
-        # session no later than the browser session it came from.
+        # Set only on a session handed to another device (the phone app), as
+        # the time of the hand-off (NULL: its own created_at). Non-NULL marks a
+        # hand-off session, which can't vouch for another hand-off.
         db._safe_alter(conn, "ALTER TABLE auth_sessions ADD COLUMN signed_in_at REAL")
     # Sessions from before the label kept the first 60 characters of the
     # user agent: label them from it, then drop it, so no raw user agent

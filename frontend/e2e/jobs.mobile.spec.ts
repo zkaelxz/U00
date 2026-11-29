@@ -113,3 +113,61 @@ for (const scheme of ['light', 'dark'] as const) {
     if (process.env.JOBS_SCREENS_DIR) await page.screenshot({ path: `${process.env.JOBS_SCREENS_DIR}/jobs-phone-failed-${scheme}.png`, fullPage: true })
   })
 }
+
+test('phone: a long queue folds up, opens ten at a time and nothing scrolls inside the page', async ({ page }) => {
+  const [running, queued] = pageJobs()
+  const jobs = [
+    running,
+    ...Array.from({ length: 47 }, (_, i) => ({ ...queued, job_id: `dub_${100 + i}`, description: `Dub Title ${i}`, owned_by_me: false })),
+  ]
+  await mockJobsApi(page, jobs, true)
+  await page.goto('/#/jobs')
+  await expect(page.getByTestId('jobs-cards').locator('> li')).toHaveCount(2)
+  const fold = page.getByTestId('jobs-waiting')
+  await expect(fold).toContainText('Waiting in the queue')
+  await expect(fold).toContainText('47')
+  await expect(fold).not.toHaveAttribute('open', '')
+  const closedHeight = await page.evaluate(() => document.documentElement.scrollHeight)
+  expect(closedHeight).toBeLessThan(2500)
+
+  await fold.locator('summary').click()
+  const waiting = page.getByTestId('jobs-waiting-cards').locator('> li')
+  await expect(waiting).toHaveCount(10)
+  await fold.getByRole('button', { name: 'Show 10 more' }).click()
+  await expect(waiting).toHaveCount(20)
+  await expect(page.locator('.jobs-page .scroll-box')).toHaveCount(0)
+  const first = waiting.first()
+  expect((await first.boundingBox())!.height).toBeLessThan(110)
+  await noSideways(page)
+})
+
+test('phone: a few waiting jobs stay in the list', async ({ page }) => {
+  await mockJobsApi(page, pageJobs(), true)
+  await page.goto('/#/jobs')
+  await expect(page.getByTestId('jobs-waiting')).toHaveCount(0)
+  await expect(page.getByTestId('jobs-cards').locator('> li')).toHaveCount(2)
+})
+
+test('phone: the waiting fold sits under the running jobs, above the finished ones', async ({ page }) => {
+  const [running, queued, done] = pageJobs()
+  const jobs = [running, ...Array.from({ length: 4 }, (_, i) => ({ ...queued, job_id: `dub_${200 + i}`, description: `Dub Title ${i}` })), done]
+  await mockJobsApi(page, jobs, true)
+  await page.goto('/#/jobs')
+  await page.getByRole('group', { name: 'Status' }).getByRole('button', { name: /^All/ }).click()
+  const rows = page.getByTestId('jobs-cards').locator('> li')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toContainText('Translate Signal')
+  await expect(rows.nth(1).getByTestId('jobs-waiting')).toBeVisible()
+  await expect(rows.nth(2)).toContainText('Transcribe Signal')
+})
+
+test('phone: a waiting job without a title page keeps its stage button', async ({ page }) => {
+  const [, queued] = pageJobs()
+  const jobs = Array.from({ length: 4 }, (_, i) => ({ ...queued, job_id: `dub_${300 + i}`, description: `Dub Title ${i}`, ...(i === 0 ? { drama_id: null, kind: 'other' as const, page: 'sources' as const } : {}) }))
+  await mockJobsApi(page, jobs, true)
+  await page.goto('/#/jobs')
+  await page.getByTestId('jobs-waiting').locator('summary').click()
+  const withTitle = page.getByTestId('job-row-dub_301')
+  await expect(withTitle.getByRole('link', { name: /^Open / })).toHaveCount(0)
+  await expect(page.getByTestId('job-row-dub_300').getByRole('link', { name: /^Open sources/ })).toBeVisible()
+})

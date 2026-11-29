@@ -29,6 +29,7 @@ import inspect
 import re
 import shutil
 import threading
+import unicodedata
 import uuid
 from typing import Optional
 from urllib.parse import urlsplit
@@ -52,9 +53,10 @@ import whisper_models
 from engine_backends import thinking
 from core import LANGUAGE_NAMES, SOURCE_LANGUAGES
 from lib import url_guard
-from services import (egress_proxy, job_stage_service, jobs_service, language_pack_service,
+from jobs import job_results
+from services import (egress_proxy, job_stage_service, language_pack_service,
                       live_spend_service, ownership_service, run_settings_service, settings_service,
-                      translate_run_service, translate_service)
+                      translate_run_service, translate_service, vdb_names_service)
 from services import glossary_service
 from lib.errors import (
     ConflictError,
@@ -93,9 +95,25 @@ def language_chunk(language: str, captions=None) -> dict:
 MAX_MINUTES_RANGE = (1, 240)
 WHISPER_NAME_TERMS = 20
 DEFAULT_MAX_MINUTES = 60
+EXTEND_MINUTES = 60
 LIVE_DEFAULT_ENGINE = "ollama"
 # A glossary note is advice for a translator, not text to repeat per chunk.
 HINT_NOTE_CHARS = 120
+# The downloaded list holds names only, with no English spelling to give, so the row says how
+# to write one instead.
+KNOWN_NAME_EN = "(romanised)"
+KNOWN_NAME_HINT = "a VTuber's name: write it romanised, never translate its meaning"
+# The downloaded list is mostly Chinese and Japanese names; its Latin spellings would match
+# ordinary capitalised words in other languages.
+KNOWN_NAME_LANGUAGES = ("zh", "ja")
+# A stream with nothing picked gets the built-in names pack and the downloaded list, and most
+# one- and two-character names there are everyday words too (a poetic "toward evening", an
+# animal, a surname), which the "keep the name" hint would turn into a streamer. A shorter
+# name is hinted only when it stands alone between punctuation, spaces or line ends.
+MIN_FREE_NAME_CHARS = 3
+# Downloaded names hinted per chunk. A few seconds of speech names a handful of people at
+# most, and every row costs prompt tokens and is one more line a weak model may echo.
+LIVE_KNOWN_NAMES = 10
 MAX_SESSIONS = 32
 # Two streams share the one loaded Whisper and take turns (live_whisper._turn); a third would only add lag.
 MAX_LIVE_SESSIONS = 2
@@ -127,9 +145,9 @@ def clean_message(text) -> str:
     a client (a yt-dlp or proxy error can name the stream or proxy URL)."""
     if not text:
         return ""
-    # Not jobs_service.scrub_text: its username redaction rewrites ordinary
+    # Not job_results.scrub_text: its username redaction rewrites ordinary
     # words in transcripts and errors ("li" -> "[USER]kely").
-    text = jobs_service.URL_PATTERN.sub("[URL]", str(text))
+    text = job_results.URL_PATTERN.sub("[URL]", str(text))
     text = _PATH_RE.sub("<path>", shared.redact_secrets(text))
     return text.splitlines()[0][:500] if text.strip() else ""
 
@@ -316,15 +334,21 @@ def form_options() -> dict:
     }
 
 
-def add_note(session_id: str, text: str, key: Optional[str] = None) -> None:
+def add_note(session_id: str, text: Optional[str], key: Optional[str] = None) -> None:
     """Keeps a short event for the session's status. The text is fixed wording
     the job composes from numbers, passed through clean_message anyway. A note
     with a key replaces the earlier one with that key and becomes the newest,
-    so a running count of skips is never the first note to scroll out."""
+    so a running count of skips is never the first note to scroll out. A
+    keyed note with no text is taken down."""
     with _lock:
         entry = _sessions.get(session_id)
         if entry is not None:
             notes = entry.setdefault("notes", [])
+            if text is None:
+                gone = entry.setdefault("note_keys", {}).pop(key, None)
+                if gone in notes:
+                    notes.remove(gone)
+                return
             if key is not None:
                 keyed = entry.setdefault("note_keys", {})
                 if keyed.get(key) in notes:
@@ -555,10 +579,37 @@ def _series_term_hints(principal, series_id, source_language, own_terms=()):
     return _hint_function(int(series_id), pack_title, source_language, own_terms=own_terms)
 
 
-def _hint_function(series_id, pack_title, source_language, glossary_title=None, own_terms=()):
+def _default_packs(source_language) -> dict:
+    """The built-in packs a stream with no title or series picked uses: VTuber names and stream terms."""
+    known = language_packs.all_packs()
+    return {pid: None for pid in (f"{source_language}-vtuber-names", f"{source_language}-vtuber-core")
+            if pid in known}
+
+
+def _boundary(ch: str) -> bool:
+    return ch.isspace() or unicodedata.category(ch)[0] in "PSZ"
+
+
+def _name_matches(name: str, text: str) -> bool:
+    """Whether a default-path name is clearly the name in `text`, not part of a word."""
+    if len(name) >= MIN_FREE_NAME_CHARS:
+        return True
+    pos = text.find(name)
+    while pos >= 0:
+        end = pos + len(name)
+        if (pos == 0 or _boundary(text[pos - 1])) and (end == len(text) or _boundary(text[end])):
+            return True
+        pos = text.find(name, pos + 1)
+    return False
+
+
+def _hint_function(series_id, pack_title, source_language, glossary_title=None, own_terms=(),
+                   default_packs=None):
     """`pack_title`: the title whose packs apply, or None for glossary only.
     `glossary_title`: set when the hints are for one title, so its own terms count too.
-    `own_terms`: a followed channel's word list, which wins over a glossary entry for the same source text."""
+    `own_terms`: a followed channel's word list, which wins over a glossary entry for the same source text.
+    `default_packs`: {pack id: style} for a stream with no title or series picked; such a stream
+    also gets the downloaded VTuber name list, when there is one."""
     terms = (db.list_run_glossary_terms(glossary_title) if glossary_title
              else db.list_effective_glossary_terms(series_id) if series_id else [])
     own = [{"term_original": t["original"], "term_translation": t["translation"], "notes": ""} for t in own_terms]
@@ -575,9 +626,23 @@ def _hint_function(series_id, pack_title, source_language, glossary_title=None, 
         found = [(t["term_original"], t["term_translation"], (t.get("notes") or "")[:HINT_NOTE_CHARS])
                  for t in llm_tasks.matching_glossary_terms(text, glossary, cross_script=False)]
         if packs_apply and drama is not None:
-            for e in language_pack_service.entries_for_text(drama, text, glossary):
-                found.append((e["source"], e["en"], "; ".join(
-                    p for p in (e["context"], e["note"]) if p)[:HINT_NOTE_CHARS]))
+            entries = language_pack_service.entries_for_text(drama, text, glossary)
+        elif default_packs:
+            names_pack = f"{source_language}-vtuber-names"
+            entries = [e for e in language_packs.matching_entries(default_packs, text, glossary,
+                                                                  language=source_language)
+                       if e["pack"] != names_pack or e["category"] != "streamer"
+                       or _name_matches(e["source"], text)]
+        else:
+            entries = []
+        for e in entries:
+            found.append((e["source"], e["en"], "; ".join(
+                p for p in (e["context"], e["note"]) if p)[:HINT_NOTE_CHARS]))
+        if default_packs is not None and source_language in KNOWN_NAME_LANGUAGES:
+            covered = [row[0] for row in found]
+            names = [n for n in vdb_names_service.entries_for_text(text)
+                     if not any(n in c for c in covered) and _name_matches(n, text)]
+            found.extend((n, KNOWN_NAME_EN, KNOWN_NAME_HINT) for n in names[:LIVE_KNOWN_NAMES])
         # Same cap the packs have; a glossary term is listed first, so it is
         # the one kept when the cap cuts.
         return [tuple(re.sub(r"\s+", " ", v) for v in row) for row in found[:language_packs.MAX_PROMPT_ENTRIES]]
@@ -651,8 +716,9 @@ def start_session(url, source_language="zh", whisper_size="small", segment_secon
         term_hints = _title_term_hints(principal, glossary_drama_id, source_language, own_terms)
     elif series_id is not None:
         term_hints = _series_term_hints(principal, series_id, source_language, own_terms)
-    elif own_terms:
-        term_hints = _hint_function(None, None, source_language, own_terms=own_terms)
+    else:
+        term_hints = _hint_function(None, None, source_language, own_terms=own_terms,
+                                    default_packs=_default_packs(source_language))
     glossary_target = (("drama", int(glossary_drama_id)) if glossary_drama_id is not None
                        else ("series", int(series_id)) if series_id is not None else None)
     _reap()
@@ -677,7 +743,8 @@ def start_session(url, source_language="zh", whisper_size="small", segment_secon
                                  segment_seconds, overlap_seconds, max_minutes, eng, engine_name,
                                  use_gpu, use_saved_cookies, reply_without_thinking, term_hints,
                                  player_height if delayed_player else 0, chat_video, model,
-                                 spend_limit_usd, glossary_target)
+                                 spend_limit_usd, glossary_target,
+                                 private_terms=bool(glossary_drama_id is not None or series_id is not None or own_terms))
 
 
 def _reads_saved_cookies(use_saved_cookies) -> bool:
@@ -691,8 +758,8 @@ def _start_registered(session_id, out_dir, url, source_language, whisper_size, s
                       use_saved_cookies, reply_without_thinking, term_hints=None,
                       player_height=0, chat_video=None, requested_model=None,
                       spend_limit_usd=live_spend_service.DEFAULT_SESSION_LIMIT_USD,
-                      glossary_target=None):
-    private = _reads_saved_cookies(use_saved_cookies) or term_hints is not None
+                      glossary_target=None, private_terms=False):
+    private = _reads_saved_cookies(use_saved_cookies) or private_terms
     # Every session can take a name fixed mid-stream, glossary or not.
     term_hints = term_hints or live_translate.TermHints()
     budget = live_spend_service.session_budget(eng, engine_name, spend_limit_usd)
@@ -806,8 +873,8 @@ def _require(session_id, principal=None) -> dict:
 
 def player_file(session_id, name, principal=None) -> str:
     """The path of one file of the session's delayed player (a playlist or a
-    segment); a 404 for a finished session or any other name. The route is
-    local_only(), so the caller is the local owner, who sees every session."""
+    segment); a 404 for a finished session or any other name. The ownership
+    check below is what keeps one member out of another's recording."""
     _require(session_id, principal)
     with _lock:
         folder = (_sessions.get(session_id) or {}).get("dir")
@@ -835,6 +902,7 @@ def stop_session(session_id, principal=None) -> dict:
             return {"session_id": session_id, "stopping": False, "finishing": False}
     ownership_service.require_job_changeable(principal, session_id, entry.get("owner_user_id"))
     if (job or {}).get("status") == "running" and live_pipeline.request_finish(session_id):
+        live_translate.mark_finishing(session_id)
         add_note(session_id, FINISHING_NOTE, key="finishing")
         return {"session_id": session_id, "stopping": True, "finishing": True}
     # A finished run has dropped its generation; bumping would only add it back.
@@ -847,6 +915,28 @@ def stop_session(session_id, principal=None) -> dict:
     else:
         background_jobs.request_cancel(session_id)
     return {"session_id": session_id, "stopping": True, "finishing": False}
+
+
+def extend_session(session_id, principal=None) -> dict:
+    """Moves a running session's time limit EXTEND_MINUTES later, never past
+    MAX_MINUTES_RANGE's longest from now; nothing restarts, and the spend limit
+    still applies. Its starter only (_started): it keeps an engine busy longer."""
+    job = _require(session_id, principal)
+    with _lock:
+        entry = _sessions.get(session_id) or {}
+    if not _started(principal, entry):
+        raise ForbiddenError("Only whoever started this session can give it more time.")
+    running = (job or {}).get("status") == "running"
+    if running and live_translate.is_finishing(session_id):
+        raise ConflictError("This session is already finishing.")
+    left = None
+    if running:
+        left = live_translate.extend_time_limit(session_id, EXTEND_MINUTES * 60,
+                                                MAX_MINUTES_RANGE[1] * 60)
+    if left is None:
+        raise ConflictError("This session is not running with a time limit.")
+    add_note(session_id, f"Time limit moved: stops in about {round(left / 60)} min.", key="time-limit")
+    return {"session_id": session_id, "time_left_seconds": int(left)}
 
 
 def add_name_fix(session_id, source, english, save_to_glossary=False, principal=None) -> dict:
@@ -915,6 +1005,18 @@ def _may_fix_names(principal, session_id, entry) -> bool:
     return uid is not None and uid == owner
 
 
+def _started(principal, entry) -> bool:
+    """Only the session's starter: an admin or the PC owner may not lengthen someone else's
+    session (owner, 2026-11-28: every session is independent). No owner means the PC started it,
+    so whoever acts as the PC may: the local owner, or with sign-in on an admin on the PC's own
+    listener (the household listener clears admin_override)."""
+    owner = entry.get("owner_user_id")
+    if owner is None:
+        return ownership_service.may_override(principal)
+    uid = ownership_service.user_id(principal)
+    return uid is not None and uid == owner
+
+
 def _may_save_fix(principal, target) -> bool:
     """Whether a fix by this caller can also go into the session's glossary, so the page offers it."""
     if target is None:
@@ -943,6 +1045,11 @@ def _status(job) -> str:
 # errors and the stream address check (check_stream_url).
 _FIXED_TEXT_PREFIXES = tuple(f"{cls.__name__}: " for cls in (
     live_translate.LiveCaptureError, InvalidInputError, DependencyUnavailableError))
+
+
+def _time_left(status, session_id) -> Optional[int]:
+    left = live_translate.time_left(session_id) if status == "running" else None
+    return None if left is None else int(left)
 
 
 def get_session(session_id, after=0, principal=None) -> dict:
@@ -996,6 +1103,8 @@ def get_session(session_id, after=0, principal=None) -> dict:
             "stream": entry.get("stream"),
             "name_fixes": name_fixes(session_id),
             "can_fix_names": _may_fix_names(principal, session_id, entry),
+            "time_left_seconds": (left := _time_left(status, session_id)),
+            "can_extend": left is not None and status == "running" and _started(principal, entry),
             "has_glossary": _may_save_fix(principal, entry.get("glossary_target")),
             **{name: cast((entry.get("stats") or {}).get(name, 0)) for name, cast in STAT_FIELDS.items()},
             "cues": out, "next_index": max(after, len(cues))}

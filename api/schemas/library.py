@@ -85,6 +85,7 @@ __all__ = [
     "RomanizeCreditsRequest",
     "RomanizeCreditsResult",
     "CoverArtResult",
+    "SiteCoverResult",
     "DramaSourceLink",
     "DramaFolderOpened",
     "BurnPreviewStart",
@@ -119,6 +120,10 @@ class ExportReadiness(BaseModel):
     overlap_count: int
     auto_qc_issue_count: int
     dense_line_count: int
+    # Lines the audio tags give a sound caption ([laughs], [music]); 0 when the title was never tagged.
+    sound_captioned_lines: int = 0
+    # Lines with a current left or right ear mark: Export offers ASS placement only then.
+    ear_marked_lines: int = 0
 
 
 class FlagActionResult(BaseModel):
@@ -137,8 +142,11 @@ class ReadingSpeedModeUpdate(BaseModel):
 
 class ClearReadingSpeedFlagsResult(BaseModel):
     """flagged_count is the re-check's count (0 unless recheck was asked
-    for); history_id is None when no line carried the flag."""
+    for); history_id is None when no line carried the flag. still_flagged_count
+    is the part of cleared_count that was a note hidden under a source-match flag,
+    which stays on the line."""
     cleared_count: int
+    still_flagged_count: int = 0
     flagged_count: int
     history_id: Optional[int] = None
 
@@ -425,6 +433,7 @@ class LibrarySearchHit(BaseModel):
 
 class LibrarySearchResponse(BaseModel):
     count: int
+    more: bool = False
     items: List[LibrarySearchHit]
 
 
@@ -768,6 +777,12 @@ class CoverArtResult(BaseModel):
     size_bytes: int
 
 
+class SiteCoverResult(BaseModel):
+    drama_id: int
+    # fetched, kept (the page names no cover-shaped picture), unreachable or no_link
+    outcome: str
+
+
 class BurnPreviewStart(BaseModel):
     model_config = ConfigDict(extra="forbid")
     line_id: int = Field(ge=1)
@@ -778,6 +793,10 @@ class BurnPreviewStart(BaseModel):
     per_speaker_colors: bool = False
     wrap_chars_en: Optional[int] = Field(default=None, ge=0, le=200)
     wrap_chars_source: Optional[int] = Field(default=None, ge=0, le=200)
+    ear_placement: bool = False
+    field: Optional[Literal["en", "zh", "bilingual"]] = None
+    reading_line: bool = False
+    karaoke: bool = False
 
 
 class BurnPreviewStarted(BaseModel):

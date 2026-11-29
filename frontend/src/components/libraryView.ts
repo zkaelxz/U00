@@ -1,7 +1,9 @@
 // Pure helpers for the Library page's cards and Continue shelf (kept out of
 // the component files so React fast refresh stays happy).
 
-import { pluralLocale } from '../labels'
+import { createContext } from 'react'
+
+import { pluralLocale, visibleTags } from '../labels'
 import { isComicType } from '../pages/comic/comicLogic'
 import { checkActionLabel } from '../pages/workspace/stepModel'
 import { titleKind } from '../pages/workspace/titleKind'
@@ -16,6 +18,8 @@ const CJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/
 
 // No stage by default: the workspace opens on the drama's current stage.
 export const workspaceHref = (id: number, stage: string | null = null) => routeHref({ name: 'drama', id, stage })
+/** Review searched for the same words, as the top-bar search opens a line: Review has no line-jump URL. */
+export const lineHitHref = (dramaId: number, term: string) => routeHref({ name: 'drama', id: dramaId, stage: 'review', find: term })
 export const readHref = (d: { id: number; media_type: string | null }) =>
   routeHref({ name: isComicType(d.media_type) ? 'comic' : 'read', id: d.id, page: null })
 
@@ -49,7 +53,8 @@ export function tileText(d: Titled): string {
 export const tileHue = (id: number) => `tile-h${Math.abs(id) % 6}`
 
 /** Up to `max` tags plus how many more there are. */
-export function shownTags(tags: string[], max = 2): { shown: string[]; more: number } {
+export function shownTags(all: string[], max = 2): { shown: string[]; more: number } {
+  const tags = visibleTags(all)
   return { shown: tags.slice(0, max), more: Math.max(0, tags.length - max) }
 }
 
@@ -134,25 +139,6 @@ export function unreadChaptersText(n: number | undefined): string | null {
   return n === 1 ? '1 unread chapter' : `${n.toLocaleString()} unread chapters`
 }
 
-export type ReadingFilter = '' | 'unread' | 'started' | 'finished' | 'new'
-export const READING_FILTERS: [ReadingFilter, string][] = [
-  ['', 'Any reading state'], ['unread', 'Unread'], ['started', 'Started'], ['finished', 'Finished'], ['new', 'Has new chapters'],
-]
-// The Continue shelf's line: a title this far along counts as finished (the last page or line is rarely reached exactly).
-const FINISHED_PERCENT = 99
-
-type Reading = { read_percent?: number; new_chapters?: number }
-
-/** Whether a title belongs under a Reading filter. Unread, Started and Finished go by how far the household has got. */
-export function matchesReading(d: Reading, filter: ReadingFilter): boolean {
-  const percent = d.read_percent ?? 0
-  if (filter === 'unread') return percent <= 0
-  if (filter === 'started') return percent > 0 && percent < FINISHED_PERCENT
-  if (filter === 'finished') return percent >= FINISHED_PERCENT
-  if (filter === 'new') return (d.new_chapters ?? 0) > 0
-  return true
-}
-
 /** The stage a card offers next: Translate while lines wait, Review once they are all done, nothing once exported. */
 export function cardNext(d: Progress & { id: number }): { label: string; href: string } | null {
   const total = d.line_count ?? 0
@@ -206,3 +192,12 @@ export function continueAction(x: ContinueItem, row: ShelfRow | undefined, riskC
       return readAction({ id, media_type: row?.media_type ?? null, content_mode: row?.content_mode })
   }
 }
+
+/** The server stops at its cap and says so (`more`); the count must not read as the total. */
+export function lineHitCount({ count, more }: { count: number; more: boolean }): string {
+  if (more) return `First ${count} matches, newest titles first. Add words to narrow the search.`
+  return `${count} ${count === 1 ? 'match' : 'matches'}`
+}
+
+/** Library > Show covers. Off, no cover picture is asked for: a card drops its tile and the Covers view shows letters. */
+export const ShowCoversContext = createContext(true)

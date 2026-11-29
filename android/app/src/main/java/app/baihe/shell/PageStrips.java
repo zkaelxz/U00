@@ -24,6 +24,12 @@ final class PageStrips<T> {
         return out;
     }
 
+    /** Removes and returns the newest strip of {@code forPage}; null when it holds none for that page. */
+    synchronized T removeLast(String forPage) {
+        if (!page.equals(forPage) || strips.isEmpty()) return null;
+        return strips.remove(strips.size() - 1);
+    }
+
     synchronized void clear() {
         strips.clear();
         page = "";

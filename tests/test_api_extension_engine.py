@@ -174,6 +174,19 @@ def test_stale_saved_engine_reads_as_none(env):
     assert extension_service.resolved_translation_config()["engine"] is None
 
 
+def test_a_saved_local_ollama_model_reads_as_the_hosted_default(env):
+    db.set_app_setting(extension_service.ENGINE_SETTING, {"engine": "ollama", "model": "qwen3:8b"})
+    assert extension_service.get_translation_settings()["model"] is None
+    config = extension_service.resolved_translation_config()
+    assert config["engine"] == "ollama" and config["model"] is None
+    assert page_server._build_engine(config).model == "gemma4:31b-cloud"
+
+
+def test_a_saved_hosted_ollama_model_is_kept(env):
+    db.set_app_setting(extension_service.ENGINE_SETTING, {"engine": "ollama", "model": "gpt-oss:120b-cloud"})
+    assert extension_service.resolved_translation_config()["model"] == "gpt-oss:120b-cloud"
+
+
 def test_text_block_translates_or_says_why_not(env):
     extension_service.set_translation_settings("claude")
     out = page_server.translate_text_block("你好", "zh", "en", store=False)
@@ -183,6 +196,14 @@ def test_text_block_translates_or_says_why_not(env):
     out = page_server.translate_text_block("你好", "zh", "en", store=False)
     assert out["engine"] == "fake" and out["translated_text"]
     assert not out["notes"]
+
+
+def test_text_block_drops_site_notices_before_translating(env):
+    extension_service.set_translation_settings("fake")
+    body = ["她推开门，屋里很安静。"] * 8
+    page = "\n".join(["关闭小说连续阅读模式，阅读体验更佳", *body, "内容未完，请继续阅读下一页"])
+    out = page_server.translate_text_block(page, "zh", "en", store=False)
+    assert out["source_text"] == "\n".join(body)
 
 
 def test_broken_provider_keeps_pushed_config(env):

@@ -1,5 +1,5 @@
 /*
- * Sources page (#/sources).
+ * Find & Add's Sources tab (#/sources).
  *
  * One "Search or paste a link" card with a two-way switch
  * (FindModeSwitch): search the enabled sources by title (a paced
@@ -19,7 +19,8 @@
  * New chapters stay mounted when hidden so a search, its results and a
  * running Check now survive a switch; Manage mounts on first visit. Searching
  * works from any device; importing and tracking need the sources.import right
- * away from the PC; Manage sources and the link box stay PC only.
+ * away from the PC, and so does the link box (the server limits it to the sites
+ * allowed at the PC); Manage sources stays PC only.
  *
  * Find, desktop (>=1024 px): search and results left, the open series right.
  * Narrower: one column, and an open series replaces the results until "‹ Results".
@@ -27,7 +28,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { listNotifications, listSources, listTracked, SEARCH_JOB_ID, seriesJobId, startSeries, untrackSeries } from '../api/sources'
-import { PageShell } from '../components/PageShell'
 import { routeHref } from '../router'
 import { Card } from '../components/Card'
 import { RetryBanner } from '../components/RetryBanner'
@@ -46,6 +46,7 @@ import type {
   SourceSummary,
   TrackedSeries,
 } from '../types/sources'
+import { FindAddShell } from './FindAddShell'
 import SourcesManagePanel from './SourcesManage'
 import { SourcesReadList } from './sources/SourcesReadList'
 import { FindModeSwitch, type FindMode } from './sources/FindModeSwitch'
@@ -229,11 +230,12 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   const openTracked = open
     ? tracked.find((t) => t.source === open.source && t.series_id === open.series_id) ?? null
     : null
-  // The link box reads a page on the PC itself (UrlBox), so only the PC gets it; search and chapter import run through
-  // routes the server already gates by permission, so a phone gets them when its account holds the right.
-  const canLink = !remote
-  const canSearch = true
+  // Link and chapter import run through routes the server gates by `sources.import`; from another device
+  // a link must also be on the sites allowed at the PC, which the server enforces, so the box is shown to any
+  // account holding the right.
   const canImport = !remote || canImportSources(session)
+  const canLink = canImport
+  const canSearch = true
   const mode: FindMode = !canSearch ? 'link' : !canLink ? 'search' : storedMode === 'link' ? 'link' : 'search'
   const useWebLink = canLink
     ? (url: string) => {
@@ -269,20 +271,14 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   )
 
   return (
-    <PageShell
-      width="wide"
-      title="Find"
-      className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}
-      tabs={(
-        <Tabs
-          label="Sources"
-          idPrefix={PREFIX}
-          tabs={tabs.map((t) => (t.id === 'new' && notifications.length > 0 ? { ...t, count: notifications.length } : t))}
-          active={shownTab}
-          onSelect={selectTab}
-        />
-      )}
-    >
+    <FindAddShell current="sources" className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}>
+      <Tabs
+        label="Sources"
+        idPrefix={PREFIX}
+        tabs={tabs.map((t) => (t.id === 'new' && notifications.length > 0 ? { ...t, count: notifications.length } : t))}
+        active={shownTab}
+        onSelect={selectTab}
+      />
       <RetryBanner error={loadError} what="the sources" onRetry={loadSources} />
 
       {panel('find', (
@@ -313,7 +309,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
                 />
               </div>
             )}
-            {!canLink && <p className="muted">Importing from a link is PC only for now.</p>}
+            {!canLink && <p className="muted">Importing from a link needs the Sources import right. Ask the admin to turn it on for you.</p>}
           </Card>
 
           {seriesShown && open && (
@@ -388,6 +384,6 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
 
       {!remote && manageVisited && panel('manage', <SourcesManagePanel area={area} />, 'sources-manage-panel')}
       {remote && panel('manage', sources ? <SourcesReadList sources={sources} onSearchOnly={searchOnly} /> : loadError ? null : <p className="muted" role="status">Loading…</p>, 'sources-list-panel')}
-    </PageShell>
+    </FindAddShell>
   )
 }

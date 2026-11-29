@@ -92,7 +92,7 @@ class TestHttpCallsHaveTimeouts:
         files += [os.path.join(PROJECT_ROOT, n) for n in (
             "bulk/bulk_translate.py", "voice/dub.py", "navigator.py", "page_fetch.py", "title_library.py",
             "core.py", "whisper_transcribe.py", "diagnostics.py", "dependency_updates.py",
-            "diagnostics_report.py", "memory_headroom.py", "video_download.py",
+            "diagnostics_report.py", "tools/self_test.py", "video_download.py",
             "sources/pipeline.py", "sources/front_door.py", "sources/generic_import.py",
             "sources/store.py", "sources/adaptive.py", "sources/novel_follow.py",
             "sources/domains.py", "tools/ci_tested_tree.py")]
@@ -107,11 +107,6 @@ class TestHttpCallsHaveTimeouts:
 
     def test_asmr_vad_model_download(self):
         problems = _find_requests_calls_missing_timeout(os.path.join(PROJECT_ROOT, "asmr_vad.py"))
-        assert problems == [], f"requests call(s) missing timeout= at line(s): {problems}"
-
-    def test_memory_headroom(self):
-        problems = _find_requests_calls_missing_timeout(
-            os.path.join(PROJECT_ROOT, "memory_headroom.py"))
         assert problems == [], f"requests call(s) missing timeout= at line(s): {problems}"
 
     def test_sources_http_and_dictionary(self):
@@ -392,7 +387,7 @@ class TestConstraintsFile:
     minimum versions (>=), so a fresh install could silently pull in a
     new major version -- exactly how pyannote 4 broke diarization.
     constraints.txt pins known-risky packages' major versions; this
-    checks it exists, caps what it's supposed to, and that the README's
+    checks it exists, caps what it's supposed to, and that the setup guide's
     install command actually uses it."""
 
     def _read_constraints(self):
@@ -427,9 +422,9 @@ class TestConstraintsFile:
             assert not line.lower().startswith("yt-dlp"), line
             assert not line.lower().startswith("edge-tts"), line
 
-    def test_readme_install_command_uses_constraints_txt(self):
-        readme = open(os.path.join(PROJECT_ROOT, "README.md"), encoding="utf-8").read()
-        assert "-c constraints.txt" in readme
+    def test_setup_guide_install_command_uses_constraints_txt(self):
+        guide = open(os.path.join(PROJECT_ROOT, "docs", "user-guide-setup.md"), encoding="utf-8").read()
+        assert "-c constraints.txt" in guide
 
 
 def _requirements_package_names(filename):
@@ -499,7 +494,7 @@ class TestRequirementsFilesConsolidation:
         offenders = []
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in (
-                ".git", "venv", "library", "__pycache__", "node_modules")]
+                ".git", "venv", "library", "__pycache__", "node_modules", "voice_engines")]
             for fname in files:
                 if not fname.endswith((".md", ".bat", ".ps1", ".sh")):
                     continue
@@ -705,7 +700,7 @@ def _find_ffmpeg_runs_missing_timeout(source):
 
 class TestFfmpegRunsHaveTimeouts:
     def test_production_ffmpeg_runs_have_a_timeout(self):
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         problems = {}
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in skip]
@@ -749,7 +744,7 @@ def _find_text_captures_missing_decoding(source):
 
 class TestSubprocessTextDecoding:
     def test_no_text_capture_without_explicit_decoding(self):
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         problems = {}
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in skip]
@@ -778,7 +773,7 @@ SOFT_MODULE_BYTES = 64 * 1024
 class TestModuleSize:
     def test_large_modules_are_reported_not_failed(self):
         import warnings
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         large = {}
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in skip]
@@ -810,9 +805,8 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "asr_backend.py::Qwen3ASRVadBackend.transcribe": 144,
     "services/workspace_job_service.py::run_translate_job": 119,
     "video_download.py::download": 138,
-    "voice/dub_narration.py::build_narration_track": 128,
     "db/schema_system.py::_init_benchmark_lab_schema": 126,
-    "jobs/job_launch.py::start_process_job": 121,
+    "jobs/job_launch.py::start_process_job": 114,
     "db/schema_system.py::_create_job_tables": 118,
     "segment_splitting.py::split_long_segments": 116,
     "db/schema.py::_create_library_tables": 115,
@@ -821,14 +815,13 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "epub_io.py::export_epub": 105,
     "services/title_restructure_service.py::_move_novel": 104,
     "sources/adapters/kuaikan.py::_decode_nuxt_state": 103,
-    "installer/service.py::Services.set_port": 101,
 }
 
 
 class TestFunctionLength:
     @staticmethod
     def _function_lengths():
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         lengths = {}
 
         def visit(node, prefix, rel):
@@ -904,7 +897,7 @@ class TestSubprocessNoWindow:
     one runner that sets the flag."""
 
     def test_no_subprocess_call_without_creationflags(self):
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         problems = {}
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in skip]
@@ -964,6 +957,7 @@ _CAPTURE_ALLOWED = {
     "lib/proc_kill.py::kill_tree": "taskkill, 10 s",
     # sc / netsh / icacls calls, timeout= COMMAND_TIMEOUT (120 s); no grandchildren.
     "installer/service_control.py::__call__": "probe: sc/netsh, timeout=120",
+    "installer/port_watchdog.py::_sc": "probe: sc query/stop/start, timeout=30",
     # pending: ffmpeg runs bounded by timeout= only.
     "audio_extract.py::_run_ffmpeg": "pending: ffmpeg",
     "voice/dub_narration.py::export_narration_m4b": "pending: ffmpeg",

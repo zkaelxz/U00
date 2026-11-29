@@ -23,7 +23,7 @@ test('read chat is sent with Start and the chat shows beside the lines', async (
   m.state.status = 'running'
   m.state.chat = { state: 'reading', message: 'Reading the chat.', next_id: 2, messages: [
     { id: 1, author: 'Ann', text: '今天好开心', paid: '', sent_at: 0, translation: 'So happy today', state: 'done' },
-    { id: 2, author: 'Bo', text: '加油', paid: '$5.00', translation: '', state: 'pending' },
+    { id: 2, author: 'Bo', text: '加油', paid: '$5.00', sent_at: 0, translation: '', state: 'pending' },
   ] }
   const live = await openLive(page)
   await openMoreOptions(live)
@@ -100,6 +100,16 @@ test('start, see lines arrive, stop', async ({ page }) => {
   expect(m.polls).toContain('after=2')
   await page.screenshot({ path: `${SCREENS}/desktop-running.png`, fullPage: true })
 
+  // Near the time limit the stop bar offers more time; once moved, the offer goes.
+  await expect(live.getByTestId('live-extend')).toHaveCount(0)
+  m.state.figures = { time_left_seconds: 290, can_extend: true }
+  m.state.cues = [cue(0), cue(1), cue(2)]
+  const extend = live.getByRole('button', { name: 'Add 60 min (5 min left)' })
+  await expect(extend).toBeVisible()
+  await extend.click()
+  await expect.poll(() => m.extends).toBe(1)
+  await expect(live.getByTestId('live-extend')).toHaveCount(0)
+
   await live.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(live.getByTestId('live-status')).toHaveText('Stopped · 3 lines')
   expect(m.posts[1].url).toContain(`/api/live/sessions/${SID}/stop`)
@@ -133,6 +143,19 @@ test('a refused start is explained', async ({ page }) => {
   expect(m.unmocked).toEqual([])
 })
 
+test('away from the PC, an account with the Delayed Live player right may choose it, and it starts off', async ({ page }) => {
+  const m = await mockLive(page, { remote: true, permissions: [...HOUSEHOLD, 'media.import_url', 'engines.paid', 'live.delayed_player'] })
+  const live = await openLive(page)
+  await live.getByLabel('Stream link', { exact: true }).fill('https://www.youtube.com/watch?v=abc')
+  const option = live.getByLabel('Delayed player', { exact: true })
+  await expect(option).not.toBeChecked()
+  await option.click()
+  await live.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect.poll(() => m.posts.length).toBe(1)
+  expect(m.posts[0].body).toHaveProperty('delayed_player', true)
+  expect(m.unmocked).toEqual([])
+})
+
 test('away from the PC, an account that may import links sees no permission hint and no delayed player', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('baihe.pref.live.options', JSON.stringify({ delayed_player: true })))
   const m = await mockLive(page, { remote: true, permissions: [...HOUSEHOLD, 'media.import_url', 'engines.paid'] })
@@ -151,7 +174,7 @@ test('a member gets the link, language and glossary only; Start sends the defaul
   await page.addInitScript(() => localStorage.setItem('baihe.pref.live.options', JSON.stringify({ engine: 'deepseek', segment_seconds: 3, source_language: 'ja' })))
   const m = await mockLive(page, { remote: true, permissions: [...HOUSEHOLD, 'media.import_url'] })
   const live = await openLive(page)
-  await expect(live.getByTestId('live-chosen-note')).toHaveText('The engine and the rest of the caption settings are chosen for you.')
+  await expect(live.getByTestId('live-chosen-note')).toHaveText('The engine and the rest of the caption settings are chosen for you. Each session stops after 60 minutes.')
   await expect(live.getByText('Advanced')).toHaveCount(0)
   await expect(live.getByRole('radio', { name: 'Japanese' })).toBeChecked()
   await expect(live.getByTestId('live-glossary-title')).toBeVisible()
@@ -166,11 +189,11 @@ test('a member gets the link, language and glossary only; Start sends the defaul
 test('a refusal with its own reason shows that reason, not the permission text', async ({ page }) => {
   const m = await mockLive(page, { remote: true, permissions: [...HOUSEHOLD, 'media.import_url', 'engines.paid'] })
   m.state.startStatus = 403
-  m.state.startMessage = 'Ollama cloud models send your text off this PC and use the owner\'s Ollama quota, so they need paid-engine permission or your own Ollama key (Settings > Your Ollama key). Pick a local model instead.'
+  m.state.startMessage = 'Ollama cloud models send your text off this PC and use the owner\'s Ollama quota, so they need paid-engine permission or your own Ollama key (Settings > Your Ollama key).'
   const live = await openLive(page)
   await live.getByLabel('Stream link', { exact: true }).fill('https://www.youtube.com/watch?v=abc')
   await live.getByRole('button', { name: 'Start', exact: true }).click()
-  await expect(live.getByRole('alert')).toContainText('Pick a local model instead.')
+  await expect(live.getByRole('alert')).toContainText('need paid-engine permission or your own Ollama key')
   await expect(live.getByRole('alert')).not.toContainText('import from a link')
   expect(m.unmocked).toEqual([])
 })
@@ -550,7 +573,7 @@ test('the form offers and starts on what the server says, and a remembered choic
     ollama: true,
     liveOptions: {
       whisper_sizes: ['small', 'medium'], max_minutes_range: [1, 30], default_model: 'translategemma:27b',
-      defaults: { source_language: 'ja', whisper_size: 'medium', segment_seconds: 10, overlap_seconds: 3, max_minutes: 20, player_height: 480 },
+      defaults: { source_language: 'ja', whisper_size: 'medium', segment_seconds: 10, overlap_seconds: 3, max_minutes: 20, player_height: 480, spend_limit_usd: 2 },
     },
   })
   const live = await openLive(page)
