@@ -161,7 +161,50 @@ def _sampled_inks(page, regions: list, match_color: bool):
     inks = [sampled_ink_color(page, b) if match_color else None for b in regions]
     fades = [sampled_ink_fade(page, b) if match_color and chosen_color(b) is None else None
              for b in regions]
+    # A fade is dropped with its faint start colour: otherwise it recolours the black fallback.
+    fades = [None if fade and _faint_on(fade[0], _ground_median_bgr(page, b)) else fade
+             for fade, b in zip(fades, regions)]
     return [fade[0] if fade else ink for ink, fade in zip(inks, fades)], fades
+
+
+# Lettering sampled from a pale original (tan or yellow on cream) is unreadable once set in the
+# balloon's own paper; below this contrast ratio the automatic black or white is used instead.
+# The large-text ratio: bold shouts in pure red, green or orange on white sit near 3 and are
+# the colours the person turned matching on for.
+_MIN_SAMPLED_CONTRAST = 3.0
+
+
+def _luminance(rgb) -> float:
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+              for c in (float(v) / 255.0 for v in rgb[:3])]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _too_faint(colour, ground) -> bool:
+    """Whether `colour` has a contrast ratio under _MIN_SAMPLED_CONTRAST against `ground` (RGB)."""
+    a, b = sorted((_luminance(colour), _luminance(ground)))
+    return (b + 0.05) / (a + 0.05) < _MIN_SAMPLED_CONTRAST
+
+
+def _ground_median(pil_img, box: dict):
+    """Median RGB of `box` clipped to the page; the part past the page edge is not ground."""
+    width, height = pil_img.size
+    x0, y0 = max(0, box["x"]), max(0, box["y"])
+    x1, y1 = min(width, box["x"] + box["w"]), min(height, box["y"] + box["h"])
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return np.median(np.asarray(pil_img.crop((x0, y0, x1, y1)).convert("RGB")).reshape(-1, 3), axis=0)
+
+
+def _ground_median_bgr(page_bgr, box: dict):
+    h, w = page_bgr.shape[:2]
+    x0, y0 = max(0, box["x"]), max(0, box["y"])
+    roi = page_bgr[y0:min(h, box["y"] + box["h"]), x0:min(w, box["x"] + box["w"])]
+    return np.median(roi.reshape(-1, 3), axis=0)[::-1] if roi.size else None
+
+
+def _faint_on(colour, ground) -> bool:
+    return ground is not None and _too_faint(colour, ground)
 
 
 def _text_fill(pil_img, box: dict, sampled=None):
@@ -171,10 +214,12 @@ def _text_fill(pil_img, box: dict, sampled=None):
     chosen = chosen_color(box)
     if chosen is not None:
         return chosen
-    if sampled is not None:
-        return sampled
     x, y = max(0, box["x"]), max(0, box["y"])
-    roi = np.asarray(pil_img.crop((x, y, x + box["w"], y + box["h"])).convert("L"))
+    roi = np.asarray(pil_img.crop((x, y, min(pil_img.width, box["x"] + box["w"]),
+                                   min(pil_img.height, box["y"] + box["h"]))).convert("L"))
+    ground = _ground_median(pil_img, box)
+    if sampled is not None and not _faint_on(sampled, ground):
+        return sampled
     if roi.size and (background_is_dark(roi) or is_flat_dark_balloon(roi)):
         return (255, 255, 255)
     return (0, 0, 0)
