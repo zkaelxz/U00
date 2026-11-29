@@ -803,6 +803,7 @@ public class GrabLogicTest {
         assertEquals(40 + " 11-29 16.30".length(), GallerySave.folderName("x".repeat(80), "11-29 16.30").length());
         assertEquals("page-007.jpg", GallerySave.fileName(7));
         assertEquals("page-123.jpg", GallerySave.fileName(123));
+        assertEquals("not-a-page-007.jpg", GallerySave.notAPageName(7));
     }
 
     @Test

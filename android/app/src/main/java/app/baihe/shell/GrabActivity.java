@@ -1628,6 +1628,25 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         }
     }
 
+    /**
+     * Keeps a copy of a picture the PC left out, named "not-a-page", beside the page photos, so a real page
+     * thrown out by the PC's filter can be looked at. A repeat of an earlier page is not worth a copy.
+     */
+    private void saveNotAPage(String run, List<PageImage> pages, String key, String reason) {
+        try {
+            if (!prefs().getBoolean(KEY_SAVE_ORIGINALS, DEFAULT_SAVE_ORIGINALS) || !run.equals(originalsRun)
+                    || !key.matches("p[0-9]{1,5}") || reason.startsWith("same picture")) return;
+            for (PageImage image : pages) {
+                if (!key.equals(image.key) || image.base64.isEmpty()) continue;
+                GallerySave.save(getApplicationContext(), originalsFolder, GallerySave.notAPageName(Integer.parseInt(key.substring(1)) + 1),
+                        Base64.decode(image.base64, Base64.DEFAULT));
+                return;
+            }
+        } catch (RuntimeException ignored) {
+            // The copy is only for checking; the grab goes on without it.
+        }
+    }
+
     /** 0 failed, 1 kept, 2 looked undrawn and was not kept. */
     private void answerSnap(String run, String id, int code) {
         if (web == null || run.isEmpty() || !run.equals(runningGrab)) return;
@@ -2095,6 +2114,10 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                             }
                             JSONArray skipped = done.optJSONArray("skipped");
                             if (skipped != null) leftOutByPc[0] += skipped.length();
+                            for (int k = 0; skipped != null && k < skipped.length(); k++) {
+                                JSONObject left = skipped.optJSONObject(k);
+                                if (left != null) saveNotAPage(runningGrab, pages, left.optString("key", ""), left.optString("reason", ""));
+                            }
                             if (firstError[0].isEmpty() && skipped != null && skipped.length() > 0) {
                                 firstError[0] = skipped.length() + " pictures were not pages ("
                                         + (skipped.optJSONObject(0) == null ? "" : skipped.optJSONObject(0).optString("reason", "")) + ")";
