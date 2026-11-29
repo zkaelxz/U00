@@ -370,8 +370,9 @@ def _learn_page_language(bubbles, language: str, source_url: str) -> str:
 
 
 # Quick read is timed per page, so the extra caption pass runs only on pages with
-# few balloons: title pages, banners and splash art.
-_ART_CAPTION_MAX_REGIONS = 4
+# few balloons: title pages, banners and splash art. Tall strips carry more balloons than
+# a page, and under a lower cap their titles and credits were left untranslated.
+_ART_CAPTION_MAX_REGIONS = 8
 
 
 def _reads_art_captions(lang: str, ocr_backend) -> bool:
