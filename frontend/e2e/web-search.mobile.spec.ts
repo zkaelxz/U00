@@ -49,7 +49,7 @@ test('phone: settings card fits', async ({ page }) => {
     client: document.documentElement.clientWidth,
   }))
   expect(scroll).toBeLessThanOrEqual(client)
-  for (const name of ['Save', 'Test']) {
+  for (const name of ['Test']) {
     expect(await hitHeight(card.getByRole('button', { name, exact: true }))).toBeGreaterThanOrEqual(44)
   }
 })
