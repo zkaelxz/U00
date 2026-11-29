@@ -48,7 +48,8 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay, onCannotD
   // Seconds the picture really plays behind live; the captions wait that long, not the slider's figure.
   const [pictureDelay, setPictureDelay] = useState(0)
   const [cannot, setCannot] = useState(!canDelay(stream))
-  const waited = cannot ? captionHold : pictureDelay
+  // Only YouTube reports whether it can be delayed; other embeds have no slider for the hold.
+  const waited = cannot && canDelay(stream) ? captionHold : pictureDelay
   const captionNode = captions?.(waited)
   useEffect(() => onPictureDelay?.(waited), [waited, onPictureDelay])
   useEffect(() => {
