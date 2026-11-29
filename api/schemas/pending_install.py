@@ -16,6 +16,8 @@ __all__ = [
     "PendingInstallRestartRequest",
     "PendingInstallRestartStarted",
     "PendingInstallStatus",
+    "PendingInstallCheck",
+    "PendingInstallCheckedPackage",
 ]
 
 _KEY = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"     # the shape pending_install accepts
@@ -101,6 +103,19 @@ class PendingInstallLastRestart(BaseModel):
     install_status: Optional[str] = None
 
 
+class PendingInstallCheckedPackage(BaseModel):
+    name: str
+    version: Optional[str] = Field(None, description="What is installed now; None when it is not.")
+
+
+class PendingInstallCheck(BaseModel):
+    """What Baihe found when it came back up after a restart for an install."""
+    at: float
+    ok: bool
+    text: str
+    packages: List[PendingInstallCheckedPackage]
+
+
 class PendingInstallStatus(BaseModel):
     packages: List[str]
     created: Optional[int] = None
@@ -111,3 +126,5 @@ class PendingInstallStatus(BaseModel):
     restart: PendingInstallRestart
     last_restart: Optional[PendingInstallLastRestart] = Field(
         None, description="The service helper's last automatic restart, until it is dismissed.")
+    last_check: Optional[PendingInstallCheck] = Field(
+        None, description="The check Baihe made after coming back up, until it is dismissed.")

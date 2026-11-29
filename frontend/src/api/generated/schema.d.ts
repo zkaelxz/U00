@@ -11604,6 +11604,8 @@ export interface components {
         NotificationCategoriesRequest: {
             /** Chapters */
             chapters?: boolean | null;
+            /** Installs */
+            installs?: boolean | null;
             /** Jobs */
             jobs?: boolean | null;
             /** Pc Name */
@@ -11666,6 +11668,8 @@ export interface components {
             pc_name_default: string;
             /** Send Chapters */
             send_chapters: boolean;
+            /** Send Installs */
+            send_installs: boolean;
             /** Send Jobs */
             send_jobs: boolean;
             /** Send Remote */
@@ -12237,6 +12241,30 @@ export interface components {
             /** To Version */
             to_version: string;
         };
+        /**
+         * PendingInstallCheck
+         * @description What Baihe found when it came back up after a restart for an install.
+         */
+        PendingInstallCheck: {
+            /** At */
+            at: number;
+            /** Ok */
+            ok: boolean;
+            /** Packages */
+            packages: components["schemas"]["PendingInstallCheckedPackage"][];
+            /** Text */
+            text: string;
+        };
+        /** PendingInstallCheckedPackage */
+        PendingInstallCheckedPackage: {
+            /** Name */
+            name: string;
+            /**
+             * Version
+             * @description What is installed now; None when it is not.
+             */
+            version: string | null;
+        };
         /** PendingInstallLastRestart */
         PendingInstallLastRestart: {
             /** At */
@@ -12406,6 +12434,8 @@ export interface components {
             };
             /** Created */
             created: number | null;
+            /** @description The check Baihe made after coming back up, until it is dismissed. */
+            last_check: components["schemas"]["PendingInstallCheck"] | null;
             /** @description The service helper's last automatic restart, until it is dismissed. */
             last_restart: components["schemas"]["PendingInstallLastRestart"] | null;
             /** Packages */

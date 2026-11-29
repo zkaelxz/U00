@@ -11,6 +11,7 @@ const STATUS = {
   send_jobs: false,
   send_chapters: true,
   send_remote: true,
+  send_installs: true,
   show_private_titles: false,
   pc_name: '',
   pc_name_default: 'PC',
