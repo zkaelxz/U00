@@ -149,7 +149,7 @@ def _in_rooms(regions: list, rooms: list) -> list:
 def process_page(image_path: str, bubbles: list, out_path: str, font_path: str | None = None,
                   custom_fonts: dict | None = None, notes: list | None = None,
                   match_color: bool = False, rect_layout: bool = False,
-                  look: TypesetStyle = _PLAIN, png_compress_level: int = 6):
+                  look: TypesetStyle = _PLAIN, png_compress_level: int = 6, gloss_art: bool = True):
     """
     Full render pass: inpaint every bubble that has real translated text,
     then draw that text into the cleaned box. `bubbles` is a list of dicts
@@ -184,7 +184,8 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
     `rect_layout` sets balloon text in the largest rectangle inside the balloon (see
     _roomiest_rectangle) instead of following its outline. `match_color` letters a balloon in the colour of its original lettering when that was
     a real colour (see sampled_ink_color); black and white lettering stays automatic.
-    `look` (TypesetStyle) sets the lettering's alignment, minimum size and outline.
+    `look` (TypesetStyle) sets the lettering's alignment, minimum size and outline. `gloss_art=False`
+    leaves art taken for a sign as drawn.
     """
     import tempfile
 
@@ -238,7 +239,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         _note_missing_cjk_font(notes, to_render)
         _letter_balloons(pil_img, image_path, _in_rooms(to_render, letter_rooms), gray,
                          font_path, custom_fonts, inks, rect_layout, look, angles, fades, lines)
-        _draw_glosses(pil_img, page, bubbles, art_signs, font_path)
+        _draw_glosses(pil_img, page, bubbles, art_signs if gloss_art else [], font_path)
         pil_img.save(result_path, "PNG", compress_level=png_compress_level)
         replace_file(result_path, out_path)
     finally:
