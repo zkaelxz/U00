@@ -6,7 +6,7 @@
  *   <UrlDownload dramaId={3} hasAudio hasSourceVideo busy={busy} onStarted={setJobId} />
  *   <UrlDownload ... url={pastedUrl} />   // fixed link: no link field
  *
- * Remote viewers get one muted line instead ("PC only for now").
+ * Remote viewers get nothing here: the Source stage shows a PC-only note instead of the switch.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 

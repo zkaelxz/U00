@@ -69,6 +69,28 @@ const keptMediaNote = (m: MediaStatus | null) =>
       `${formatDecimalBytes(m.kept_media_bytes)}. Removing audio/video doesn't delete them; clear them in Library tools → Storage.`
     : null
 
+// The link download is PC only, so a remote viewer gets a note instead of a switch that opens an empty form.
+function SourceFromSwitch({ dramaId, remote, fromUrl, setFrom }: {
+  dramaId: number
+  remote: boolean
+  fromUrl: boolean
+  setFrom: (from: 'file' | 'url') => void
+}) {
+  if (remote) return <p className="muted" data-testid="url-pc-only">Download from a link on the PC.</p>
+  return (
+    <div className="segmented source-from" role="radiogroup" aria-label="Get audio or video">
+      <label className={!fromUrl ? 'segmented-on' : undefined}>
+        <input type="radio" name={`source-from-${dramaId}`} checked={!fromUrl} onChange={() => setFrom('file')} />
+        Upload a file
+      </label>
+      <label className={fromUrl ? 'segmented-on' : undefined}>
+        <input type="radio" name={`source-from-${dramaId}`} checked={fromUrl} onChange={() => setFrom('url')} />
+        From a URL
+      </label>
+    </div>
+  )
+}
+
 export default function SourceStage() {
   const { dramaId, drama, onJobDone } = useStage()
   const simple = useSimple()
@@ -95,7 +117,7 @@ export default function SourceStage() {
   useEffect(() => {
     saveDraft({ from })
   }, [saveDraft, from])
-  const fromUrl = from === 'url'
+  const fromUrl = from === 'url' && pc !== 'remote'
 
   // The sub-tab: a link's ?tab= first, Library's "Create + fill with AI" (Fill in details is on Details), then the
   // one this title was last left on.
@@ -229,16 +251,7 @@ export default function SourceStage() {
   const mediaSlot = (
     <>
       <div className="source-media-row">
-        <div className="segmented source-from" role="radiogroup" aria-label="Get audio or video">
-          <label className={!fromUrl ? 'segmented-on' : undefined}>
-            <input type="radio" name={`source-from-${dramaId}`} checked={!fromUrl} onChange={() => setFrom('file')} />
-            Upload a file
-          </label>
-          <label className={fromUrl ? 'segmented-on' : undefined}>
-            <input type="radio" name={`source-from-${dramaId}`} checked={fromUrl} onChange={() => setFrom('url')} />
-            From a URL
-          </label>
-        </div>
+        <SourceFromSwitch dramaId={dramaId} remote={pc === 'remote'} fromUrl={fromUrl} setFrom={setFrom} />
         {media && (
           <p className="source-media-status" data-testid="media-status">
             <Badge tone={media.has_audio ? 'ok' : 'neutral'}>{media.has_audio ? 'Audio attached' : 'No audio'}</Badge>
