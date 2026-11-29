@@ -10290,6 +10290,8 @@ export interface components {
         };
         /** LiveSessionStarted */
         LiveSessionStarted: {
+            /** Gpu */
+            gpu: boolean | null;
             /**
              * Joined
              * @default false

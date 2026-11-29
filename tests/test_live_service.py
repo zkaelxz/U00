@@ -262,8 +262,15 @@ def test_same_stream_start_joins_the_running_session(live):
     a = _start(url="https://www.youtube.com/watch?v=abcdefghijk")
     assert _wait(lambda: "out_dir" in live)
     again = live_service.start_session("https://youtu.be/abcdefghijk", engine="fake")
-    assert again == {"session_id": a, "joined": True}
+    assert again == {"session_id": a, "joined": True, "gpu": False}
     assert list(live_service._sessions) == [a]
+
+
+def test_joining_a_gpu_session_says_it_runs_on_the_gpu_whatever_the_form_asked(live):
+    a = _start(url="https://www.youtube.com/watch?v=abcdefghijk", use_gpu=True)
+    assert _wait(lambda: "out_dir" in live)
+    again = live_service.start_session("https://youtu.be/abcdefghijk", engine="fake", use_gpu=False)
+    assert again == {"session_id": a, "joined": True, "gpu": True}
 
 
 def test_viewer_sees_the_session_and_stop_only_leaves(live):
@@ -1052,7 +1059,7 @@ def test_a_start_at_the_pc_is_joinable_unless_saved_cookies_are_really_set(live,
     assert _wait(lambda: "out_dir" in live)
     assert live_service._sessions[a]["private"] is False
     joined = live_service.start_session(url, engine="fake", principal=member)
-    assert joined == {"session_id": a, "joined": True}
+    assert joined == {"session_id": a, "joined": True, "gpu": False}
     monkeypatch.setattr(live_service.settings_service, "get_cookie_settings",
                         lambda: {"cookies_browser": "firefox", "cookies_file": None})
     assert live_service._reads_saved_cookies(True) and not live_service._reads_saved_cookies(False)
