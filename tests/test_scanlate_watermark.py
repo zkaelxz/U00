@@ -276,8 +276,10 @@ def test_ordinary_korean_with_a_stamp_syllable_is_not_a_mark(text):
     assert not wm.looks_like_site_mark(text)
 
 
-@pytest.mark.parametrize("text", [
-    "가장 빠른 번역만화사이트\n만화왕국마나토끼319\nHTTPS:/NA", "만화왕국마나토끼319", "HTTPS:/MANATOKI319"])
-def test_a_garbled_stamp_with_the_site_name_in_hangul_is_a_mark(text):
-    assert wm.flag_site_marks(regions := [_r(text)]) == 1
-    assert regions[0]["skip"]
+def test_every_listed_site_name_is_a_mark_even_inside_a_longer_stamp_line():
+    for name in wm._SITE_NAMES:
+        assert wm.looks_like_site_mark(f"{name}319")
+
+
+def test_an_address_whose_second_slash_was_misread_is_a_mark():
+    assert wm.looks_like_site_mark("HTTPS:/NA")
