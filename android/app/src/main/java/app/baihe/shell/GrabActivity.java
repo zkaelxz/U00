@@ -1146,6 +1146,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             return;
         }
         grabbing = true;
+        holdZoom(true);
         GrabKeepAlive.start(getApplicationContext());
         if (!loadingNext && !queueRunning) {
             runName = GrabQueue.nameFor(web.getTitle(), current);
@@ -1261,6 +1262,26 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 .show();
     }
 
+    /**
+     * A pinched-in page makes the page's measurements disagree with the photo of it, so a grab
+     * un-pinches the page and refuses pinching until it ends.
+     */
+    private void holdZoom(boolean hold) {
+        runOnUiThread(() -> {
+            if (web == null) return;
+            web.getSettings().setBuiltInZoomControls(!hold);
+            if (!hold) return;
+            web.evaluateJavascript("window.visualViewport ? window.visualViewport.scale : 1", value -> {
+                try {
+                    float scale = Float.parseFloat(value.replace("\"", ""));
+                    if (scale > 1.02f && scale < 50f) web.zoomBy(1f / scale);
+                } catch (RuntimeException ignored) {
+                    // No scale to undo: the page is left as it is.
+                }
+            });
+        });
+    }
+
     /** Ends one grab; when following chapters and this one went through, opens the next. */
     private void finishGrab(String message) {
         finishGrab(message, false);
@@ -1268,6 +1289,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void finishGrab(String message, boolean sent) {
         grabbing = false;
+        holdZoom(false);
         uploading = false;
         bridge.cancel();
         strips.clear();
@@ -1352,6 +1374,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     // shows on screen: strips are cropped here, joined here, and filed as the page. Nothing leaves
     // the app except to the running grab, by its secret callback name.
     private final PageStrips<Bitmap> strips = new PageStrips<>();
+    // Why pages the phone could not photograph were left out, for the closing summary.
+    private volatile String notPhotographed = "";
     private boolean desktopAgent;
 
     @Override
@@ -1398,6 +1422,15 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 answerSnap(run, id, 0);
             }
         });
+    }
+
+    @Override
+    public void onDropStrip(String id, String key) {
+        final String run = runningGrab;
+        Bitmap removed = strips.removeLast(key);
+        if (removed != null) removed.recycle();
+        final boolean ok = removed != null;
+        runOnUiThread(() -> answerSnap(run, id, ok ? 1 : 0));
     }
 
     @Override
@@ -1467,9 +1500,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     @Override
     public void onDone(List<PageImage> images, int unreadable, boolean truncated) {
+        String reasons = bridge.skipReasons();
+        notPhotographed = reasons.isEmpty() ? "" : ". Not photographed: " + reasons;
         if (images.isEmpty()) {
             finishGrab(unreadable > 0
-                    ? "Found " + unreadable + " pictures but the site would not let Baihe read them."
+                    ? "Found " + unreadable + " pictures but the site would not let Baihe read them." + notPhotographed
                     : "No page images were found on this page.");
             return;
         }
@@ -1895,7 +1930,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     : (cancelRequested ? "Cancelled. " : "")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
                             QuickRead.withFailedPages(errorIsFailedPage[0] ? "" : firstError[0], failedPages))
-                    + (truncated ? ". Some pages were left out." : "") + timing;
+                    + (truncated ? ". Some pages were left out." : "") + notPhotographed + timing;
             boolean awayFromReader = QuickReadSession.isDetached() || !BaiheApp.inFront();
             if (!carryOn) QuickReadSession.finish(message);
             if (!carryOn) QuickReadSession.onCancel(null);

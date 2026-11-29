@@ -459,18 +459,39 @@
     }
     return false;
   }
-  // A canvas taller than the screen is scrolled a screen at a time. False when the page cannot be
-  // shown whole.
-  async function screenshotOf(el, box, key) {
-    // The page is brought on screen first: a reader only fetches the pages it is near.
-    el.scrollIntoView({ block: "center" });
+  async function waitDrawn(el) {
     for (var waited = 0; waited < 20000 && drawBudget > 0 && stillDrawing(el); waited += 500) {
       await new Promise(function (resolve) { setTimeout(resolve, 500); });
       drawBudget -= 500;
     }
+  }
+  // A reader that scrolls smoothly or re-lays out as neighbours draw is still moving after a fixed
+  // wait, and a strip measured then would be photographed somewhere else, losing rows at the join.
+  async function settle(el) {
+    var last = el.getBoundingClientRect().top;
+    for (var waited = 0; waited < 2000; waited += 100) {
+      await new Promise(function (resolve) { setTimeout(resolve, 100); });
+      var now = el.getBoundingClientRect().top;
+      if (Math.abs(now - last) < 0.5 && waited >= 300) return;
+      last = now;
+    }
+  }
+  // Why the last page could not be photographed: the app counts the reasons for the closing summary.
+  var why = "";
+  function fail(reason) { why = reason; return false; }
+  // A canvas taller than the screen is scrolled a screen at a time. False when the page cannot be
+  // shown whole.
+  // Pinched in, the page's measurements are in the layout viewport but the photo shows the zoomed
+  // one, so every crop would land on the wrong rows.
+  function zoomedIn() { return !!window.visualViewport && window.visualViewport.scale > 1.02; }
+  async function screenshotOf(el, box, key) {
+    if (zoomedIn()) return fail("zoomed in");
+    // The page is brought on screen first: a reader only fetches the pages it is near.
+    el.scrollIntoView({ block: "center" });
+    await waitDrawn(el);
     var first = el.getBoundingClientRect();
-    if (first.width > window.innerWidth + 2) return false;
-    var height = first.height, done = 0, startTop = box.scrollTop, strips = 0;
+    if (first.width > window.innerWidth + 2) return fail("wider than screen");
+    var height = first.height, done = 0, startTop = box.scrollTop, strips = 0, moves = 0;
     hideOverlays(box, el);
     try {
       for (var guard = 0; done < height - 1 && guard < 40; guard++) {
@@ -478,10 +499,12 @@
         // Bring the first row not yet taken to the top of the screen; at the end of the chapter the
         // reader stops short and the row is lower down, which y below accounts for.
         box.scrollTop = Math.max(0, box.scrollTop + r.top + done);
-        await new Promise(function (resolve) { setTimeout(resolve, 350); });
+        await settle(el);
+        await waitDrawn(el);
+        if (zoomedIn()) return fail("zoomed in");
         r = el.getBoundingClientRect();
         var y = r.top + done;
-        if (y < 0 || y >= window.innerHeight) return false;
+        if (y < 0 || y >= window.innerHeight) return fail("off screen");
         var rows = Math.min(height - done, window.innerHeight - y);
         // A page that looks undrawn is asked for again, up to about eight seconds, then taken as it is.
         var code = 2;
@@ -490,7 +513,7 @@
             // The reader may have swapped its placeholder for the picture, which moves the page.
             r = el.getBoundingClientRect();
             y = r.top + done;
-            if (y < 0 || y >= window.innerHeight) return false;
+            if (y < 0 || y >= window.innerHeight) return fail("off screen");
             rows = Math.min(height - done, window.innerHeight - y);
           }
           code = await ask(function (id) { Baihe.snap(nonce, id, key, r.left, y, r.width, rows, window.innerWidth, attempt >= 6 || drawBudget <= 0); });
@@ -499,7 +522,17 @@
             drawBudget -= 1300;
           }
         }
-        if (code !== 1) return false;
+        if (code !== 1) return fail("photo failed");
+        // The photo must show the rows that were measured: if the page moved meanwhile the strip is
+        // discarded and taken again, and a page that keeps moving is skipped rather than joined with a gap.
+        if (Math.abs(el.getBoundingClientRect().top + done - y) > 1) {
+          // A strip that could not be removed would be joined twice, so the page is given up on.
+          if ((await ask(function (id) { Baihe.drop(nonce, id, key); })) !== 1) return fail("photo failed");
+          if (++moves > 3) return fail("kept moving");
+          guard--;
+          continue;
+        }
+        moves = 0;
         strips++;
         done += rows;
       }
@@ -508,8 +541,8 @@
       // Shown again after every page, not once at the end: a grab that is cancelled or fails never reaches the end.
       showOverlays();
     }
-    if (strips === 0 || done < height - 1) return false;
-    return (await ask(function (id) { Baihe.stitch(nonce, id, key); })) === 1;
+    if (strips === 0 || done < height - 1) return fail("incomplete");
+    return (await ask(function (id) { Baihe.stitch(nonce, id, key); })) === 1 || fail("join failed");
   }
 
   // Pictures are read four at a time, but handed over in page order.
@@ -534,7 +567,7 @@
           continue;
         }
         // The site disabled reading its canvas: take what the web view shows on screen instead.
-        if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) Baihe.skipped(nonce, "p" + i);
+        if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); }
         continue;
       }
       var img = item.el;

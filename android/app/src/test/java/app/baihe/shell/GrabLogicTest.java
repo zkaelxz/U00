@@ -200,6 +200,33 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void whyPagesWereNotPhotographedIsCountedAndOnlyShortWordsAreKept() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray links, String next) {}
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        bridge.why("secret", "off screen");
+        bridge.why("secret", "off screen");
+        bridge.why("secret", "kept moving");
+        bridge.why("secret", "x'); evil(");
+        bridge.why("wrong", "photo failed");
+        assertEquals("kept moving 1, off screen 2", bridge.skipReasons());
+    }
+
+    @Test
+    public void aStripTakenWhileThePageMovedCanBeRemovedAlone() {
+        PageStrips<String> strips = new PageStrips<>();
+        strips.add("p1", "a");
+        strips.add("p1", "b");
+        assertEquals("b", strips.removeLast("p1"));
+        assertNull(strips.removeLast("p2"));
+        assertEquals(java.util.Collections.singletonList("a"), strips.take("p1"));
+        assertNull(strips.removeLast("p1"));
+    }
+
+    @Test
     public void aPageNotDrawnYetIsToldFromARealOne() {
         int[] flat = new int[256];
         java.util.Arrays.fill(flat, 255);
