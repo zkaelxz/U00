@@ -58,6 +58,21 @@ def test_a_mark_of_another_balloon_stays_apart_whatever_its_label():
     assert len(out) == 2
 
 
+def test_a_short_column_of_a_second_sentence_keeps_its_old_gap_limit():
+    img = _page([(150, 150, 140, 110)], size=(300, 400))
+    _letters(img, 100, 80, 100, 150)
+    _letters(img, 228, 100, 22, 64)
+    out = scanlate_box_merge.merge_fragment_boxes([_box(100, 80, 100, 150), _box(228, 100, 22, 64)], img)
+    assert len(out) == 2
+
+
+def test_two_full_size_boxes_of_different_labels_on_plain_paper_stay_apart():
+    img = np.full((300, 400), 255, np.uint8)
+    out = scanlate_box_merge.merge_fragment_boxes(
+        [_box(60, 80, 70, 110), _box(150, 80, 70, 110, label="text_free")], img)
+    assert len(out) == 2
+
+
 def test_boxes_of_two_separate_balloons_stay_apart():
     img = _page([(90, 150, 60, 100), (215, 150, 60, 100)])
     _letters(img, 80, 90, 24, 120)
