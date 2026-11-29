@@ -455,7 +455,10 @@ def _notify(event) -> None:
     """The default `notify`: the log, the bell and the push channels."""
     _log("resource monitor: %s", redact_secrets(event["text"]))
     from services import notification_service
-    notification_service.notify_resource_alert(event["text"], recovered=event["kind"] == "recovered")
+    # Only a low-disk alert has a place to act on: the cleanup it names.
+    target = {"page": "storage"} if event["metric"] == "disk_free" else None
+    notification_service.notify_resource_alert(event["text"], recovered=event["kind"] == "recovered",
+                                               target=target)
 
 
 def reset_for_tests() -> None:

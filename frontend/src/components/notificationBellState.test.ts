@@ -119,6 +119,7 @@ describe('labels', () => {
     expect(targetLink({ page: 'watch', drama_id: 4, series_id: null, follow_id: null })?.href).toBe('#/watch/4')
     expect(targetLink({ page: 'title', drama_id: 4, series_id: null, follow_id: null })?.href).toBe('#/drama/4')
     expect(targetLink({ page: 'jobs', drama_id: null, series_id: null, follow_id: null })?.href).toBe('#/jobs')
+    expect(targetLink({ page: 'storage', drama_id: null, series_id: null, follow_id: null })?.href).toBe('#/library-tools?tab=storage')
     expect(targetLink({ page: 'live', drama_id: null, series_id: null, follow_id: 7 })?.href).toBe('#/live?follow=7')
     expect(targetLink({ page: 'live', drama_id: null, series_id: null, follow_id: null })).toBeNull()
     expect(targetLink(null)).toBeNull()
