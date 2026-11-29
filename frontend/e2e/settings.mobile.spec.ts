@@ -10,9 +10,9 @@ test.beforeEach(async ({ page }) => {
 // and the page has no sideways scroll.
 test('settings switches have 44px touch targets on a phone', async ({ page }) => {
   await page.goto('/#/settings')
-  for (const tab of ['Engines and keys', 'Costs', 'Transcription and jobs', 'Connections', 'Updates', 'My account and look', 'Advanced'] as const) {
+  for (const tab of ['Engines and keys', 'Costs', 'Transcription and jobs', 'Alerts and connections', 'Updates', 'My account and look', 'Advanced'] as const) {
     await openSettingsGroups(page, tab)
-    if (tab === 'Connections') await expect(page.getByRole('switch', { name: 'Extension bridge' })).toBeVisible() // the seeded API leaves the bridge off or on; either way it is a switch
+    if (tab === 'Alerts and connections') await expect(page.getByRole('switch', { name: 'Extension bridge' })).toBeVisible() // the seeded API leaves the bridge off or on; either way it is a switch
     const switches = page.locator('.settings-panel:not([hidden])').getByRole('switch')
     for (const sw of await switches.all()) {
       // elementFromPoint only sees the viewport; centre it so the +-21px probes stay on screen.

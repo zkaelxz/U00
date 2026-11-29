@@ -83,9 +83,11 @@ function RemoteUploadsControls() {
           {uploads && (
             <p className="muted">{onSince(since, autoOff)}</p>
           )}
-          <Field label="Turn off automatically after 7 days" help="Off by default. When on, the switch above turns itself off 7 days after it was turned on (or after you chose this).">
-            <Toggle checked={autoOff} disabled={busy} onChange={(v) => flip('remote_uploads_auto_off', v)} />
-          </Field>
+          {uploads && (
+            <Field label="Turn off automatically after 7 days" help="Off by default. When on, the switch above turns itself off 7 days after it was turned on (or after you chose this).">
+              <Toggle checked={autoOff} disabled={busy} onChange={(v) => flip('remote_uploads_auto_off', v)} />
+            </Field>
+          )}
         </div>
       )}
       {error && (

@@ -31,7 +31,7 @@ type AdminPane = 'people' | 'activity' | 'remote' | 'pc-profiles'
 // `pcOnly`: everything in the pane renders nothing away from the main PC, so the item is left out there.
 const PANES: { id: AdminPane; label: string; pcOnly?: boolean }[] = [
   { id: 'people', label: 'People' },
-  { id: 'activity', label: 'Activity' },
+  { id: 'activity', label: 'Activity log' },
   { id: 'remote', label: 'Remote access', pcOnly: true },
   { id: 'pc-profiles', label: 'PC profiles', pcOnly: true },
 ]

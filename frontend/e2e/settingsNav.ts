@@ -5,7 +5,7 @@ export type SettingsTabName =
   | 'Engines and keys'
   | 'Costs'
   | 'Transcription and jobs'
-  | 'Connections'
+  | 'Alerts and connections'
   | 'Updates'
   | 'My account and look'
   | 'Advanced'

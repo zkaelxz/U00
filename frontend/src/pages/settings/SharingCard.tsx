@@ -6,7 +6,6 @@
 import { useEffect, useState } from 'react'
 
 import { getShareByDefault, setShareByDefault } from '../../api/sharing'
-import { ButtonLink } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Field } from '../../components/Field'
 import { Toggle } from '../../components/Toggle'
@@ -108,8 +107,7 @@ export function SharingCard() {
       )}
       {admin && (
         <div className="settings-actions">
-          <span className="settings-note">Who can see each title and series, and who owns it.</span>
-          <ButtonLink size="sm" href={routeHref({ name: 'sharing' })}>Open the Sharing page</ButtonLink>
+          <span className="settings-note">Who can see each title and series, and who owns it. <a href={routeHref({ name: 'sharing' })}>Open the Sharing page</a></span>
         </div>
       )}
     </Card>

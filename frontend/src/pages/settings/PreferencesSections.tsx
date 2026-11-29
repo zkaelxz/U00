@@ -231,7 +231,7 @@ export function AdvancedCard(props: AdvancedProps) {
         />
       ))}
       {other.length > 0 && (
-        <SchemaCard {...common} keys={other} title="Other" summary={`${other.length} setting${other.length === 1 ? '' : 's'}`} openSignal={openSignal} />
+        <SchemaCard {...common} keys={other} title="Narration" summary={`${other.length} setting${other.length === 1 ? '' : 's'}`} openSignal={openSignal} />
       )}
     </Card>
   )

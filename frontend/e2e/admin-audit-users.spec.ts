@@ -231,7 +231,7 @@ test('Activity log: newest first, filters by action and user, pages back and for
     return r.fulfill({ json: { events: [event(9), event(8)], next_before_id: 8, actions: ['login.denied', 'login.success', 'user.deactivate'] } })
   })
   await page.goto('/#/admin')
-  await openPane(page, 'Activity')
+  await openPane(page, 'Activity log')
   const rows = page.getByRole('table', { name: 'Activity log' }).locator('tbody tr')
   await expect(rows).toHaveCount(2)
   await expect(rows.first()).toContainText('2026-09-30 12:09 UTC')
@@ -270,7 +270,7 @@ test('Activity log: a failed filter change drops the old rows and the next filte
     return r.fulfill({ json: { events: [event(9), event(8)], next_before_id: 8, actions: ['login.success', 'user.deactivate'] } })
   })
   await page.goto('/#/admin')
-  await openPane(page, 'Activity')
+  await openPane(page, 'Activity log')
   const rows = page.getByRole('table', { name: 'Activity log' }).locator('tbody tr')
   await expect(rows).toHaveCount(2)
   await page.getByRole('combobox', { name: /^Action/ }).selectOption('user.deactivate')
@@ -291,7 +291,7 @@ test('Activity log on a phone: rows stack, nothing clipped or scrolled sideways'
     json: { events: [event(9, { detail: long })], next_before_id: null, actions: ['login.success'] },
   }))
   await page.goto('/#/admin')
-  await openPane(page, 'Activity')
+  await openPane(page, 'Activity log')
   const detail = page.getByTestId('audit-log').locator('.audit-detail').first()
   await expect(detail).toBeVisible()
   const { scroll, client } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
@@ -330,7 +330,7 @@ test('People and access: a list down the left, People first, the pane remembered
   await expect(navLink(page, 'People and access')).toBeVisible()
   const list = page.getByRole('tablist', { name: 'People and access' })
   // PC profiles is only for the PC window with sign-in off, which this mocked sign-in is not.
-  await expect(list.getByRole('tab')).toHaveText(['People0', 'Activity', 'Remote access'])
+  await expect(list.getByRole('tab')).toHaveText(['People0', 'Activity log', 'Remote access'])
   await expect(list.getByRole('tab', { name: /^People/ })).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('section[aria-label="People and access"]')).toHaveAttribute('data-page-shell', 'standard')
   // Empty text names no command.
@@ -351,14 +351,14 @@ test('People and access: a list down the left, People first, the pane remembered
   await expect(list.getByRole('tab', { name: 'Remote access' })).toHaveAttribute('aria-selected', 'true')
 
   // ?card=remote is new; the older card links still land on their part of a pane, once: switching back later leaves focus alone.
-  for (const [card, tab, heading] of [['people', /^People/, 'People'], ['remote', 'Remote access', 'Set up remote access'], ['address', 'Remote access', 'Public address check'], ['activity', 'Activity', 'Activity log']] as const) {
+  for (const [card, tab, heading] of [['people', /^People/, 'People'], ['remote', 'Remote access', 'Set up remote access'], ['address', 'Remote access', 'Public address check'], ['activity', 'Activity log', 'Activity log']] as const) {
     await page.goto(`/#/admin?card=${card}`)
     await expect(list.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('heading', { name: heading, level: 2 })).toBeFocused()
   }
   await openPane(page, 'People')
-  await openPane(page, 'Activity')
-  await expect(list.getByRole('tab', { name: 'Activity' })).toBeFocused()
+  await openPane(page, 'Activity log')
+  await expect(list.getByRole('tab', { name: 'Activity log' })).toBeFocused()
   expect(unmocked).toEqual([])
 })
 
@@ -382,7 +382,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(client)
     }
     await noSideScroll()
-    for (const pane of ['Activity', 'Remote access']) {
+    for (const pane of ['Activity log', 'Remote access']) {
       await openPane(page, pane)
       await noSideScroll()
     }
@@ -550,7 +550,7 @@ test('People: on the PC, adds a person; away from the PC there is no form', asyn
   await expect(page.getByRole('list', { name: 'People' }).locator(':scope > li')).toHaveCount(3)
   await expect(page.getByRole('button', { name: '+ Add person' })).toHaveCount(0)
   // Away from the PC: People and Activity only.
-  await expect(page.getByRole('tablist', { name: 'People and access' }).getByRole('tab')).toHaveText(['People3', 'Activity'])
+  await expect(page.getByRole('tablist', { name: 'People and access' }).getByRole('tab')).toHaveText(['People3', 'Activity log'])
 })
 
 test('People: with 8 or more people a search narrows the list and the grid', async ({ page }) => {
@@ -596,6 +596,9 @@ test('PC profiles: shown at the PC window with sign-in off; the hide-all switch 
   await page.goto('/#/admin?card=pc-profiles')
   await expect(page.getByRole('tab', { name: 'PC profiles' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tab', { name: /^People/ })).toBeVisible()
+  await page.getByRole('tab', { name: /^People/ }).click()
+  await expect(page.getByRole('link', { name: 'Set up remote access' })).toHaveAttribute('href', '#/admin?card=remote')
+  await page.getByRole('tab', { name: 'PC profiles' }).click()
   const hideAll = page.getByRole('switch', { name: 'When profiles turn on, also mark all my current titles private' })
   await hideAll.click()
   await expect(hideAll).toHaveAttribute('aria-checked', 'true')

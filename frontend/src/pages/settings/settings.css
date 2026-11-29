@@ -124,3 +124,6 @@
   background: var(--accent, #2563eb); color: #fff;
 }
 .settings-card[data-change='moved']::after { content: 'Moved'; }
+.settings-group-head { margin: var(--space-4) 0 var(--space-1); }
+.gpu-limit-row { display: inline-flex; align-items: center; gap: var(--space-3); }
+.gpu-limit-row input[type="number"] { width: 5rem; }
