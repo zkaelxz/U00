@@ -138,51 +138,55 @@
   // Everything already in the page (loaded or with a lazy address) is taken before the walk, so
   // it is not lost if the page stops loading when the app is put away mid-walk.
   collect();
-  var lastHeight = -1;
   var box = scrollBox();
-  var stale = 0;
-  var lastGrowthStep = 0;
-  // A long chapter is a hundred screens, so the walk is bounded by time as well as by steps.
-  var deadline = Date.now() + 6 * 60 * 1000;
-  for (var step = 0; step < 800 && Date.now() < deadline; step++) {
-    if (step % 10 === 0) box = scrollBox();
-    var topBefore = box.scrollTop;
-    // A page with CSS smooth scrolling would glide for half a second per step and look stuck
-    // (scrollTop has not moved yet), so the jump is made instant.
-    var nextTop = box.scrollTop + Math.max(400, box.clientHeight * 0.95);
-    try { box.scrollTo({ top: nextTop, behavior: "instant" }); } catch (e) { box.scrollTop = nextTop; }
-    await new Promise(function (r) { setTimeout(r, 90); });
-    var room = box.scrollHeight - box.clientHeight;
-    // A box that cannot be scrolled by scrollTop (or did not move) may still be driven by its
-    // reader's own wheel and key handling.
-    if (room < 50 || box.scrollTop === topBefore) {
-      nudge(box);
-      await new Promise(function (r) { setTimeout(r, 250); });
-    }
-    for (var waited = 0; waited < 800 && stillLoading(); waited += 100) {
-      await new Promise(function (r) { setTimeout(r, 100); });
-    }
-    // Some readers keep only the pictures near the screen in the page, so they are taken as
-    // the walk passes instead of once at the end.
-    var before = items.length;
-    collect();
-    var grew = items.length > before;
-    if (grew) lastGrowthStep = step;
-    var atEnd = room >= 50 && box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
-    var stuck = room < 50 || (atEnd && box.scrollHeight === lastHeight);
-    if (grew || !stuck) {
-      stale = 0;
-    } else {
-      // The next pictures of a reader that adds them on reaching the end need a moment to come.
-      await new Promise(function (r) { setTimeout(r, 600); });
+  // Walks down the chapter one screen at a time, collecting what each screen shows, until the end or `until`.
+  async function walkDown(until) {
+    var lastHeight = -1;
+    var stale = 0;
+    var lastGrowthStep = 0;
+    // A long chapter is a hundred screens, so the walk is bounded by time as well as by steps.
+    for (var step = 0; step < 800 && Date.now() < until; step++) {
+      if (step % 10 === 0) box = scrollBox();
+      var topBefore = box.scrollTop;
+      // A page with CSS smooth scrolling would glide for half a second per step and look stuck
+      // (scrollTop has not moved yet), so the jump is made instant.
+      var nextTop = box.scrollTop + Math.max(400, box.clientHeight * 0.95);
+      try { box.scrollTo({ top: nextTop, behavior: "instant" }); } catch (e) { box.scrollTop = nextTop; }
+      await new Promise(function (r) { setTimeout(r, 90); });
+      var room = box.scrollHeight - box.clientHeight;
+      // A box that cannot be scrolled by scrollTop (or did not move) may still be driven by its
+      // reader's own wheel and key handling.
+      if (room < 50 || box.scrollTop === topBefore) {
+        nudge(box);
+        await new Promise(function (r) { setTimeout(r, 250); });
+      }
+      for (var waited = 0; waited < 800 && stillLoading(); waited += 100) {
+        await new Promise(function (r) { setTimeout(r, 100); });
+      }
+      // Some readers keep only the pictures near the screen in the page, so they are taken as
+      // the walk passes instead of once at the end.
+      var before = items.length;
       collect();
-      if (++stale >= 4) break;
+      var grew = items.length > before;
+      if (grew) lastGrowthStep = step;
+      var atEnd = room >= 50 && box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+      var stuck = room < 50 || (atEnd && box.scrollHeight === lastHeight);
+      if (grew || !stuck) {
+        stale = 0;
+      } else {
+        // The next pictures of a reader that adds them on reaching the end need a moment to come.
+        await new Promise(function (r) { setTimeout(r, 600); });
+        collect();
+        if (++stale >= 4) break;
+      }
+      // A page whose height keeps shifting at the bottom (a footer or ad that loads late) never
+      // looks "stuck" above, so reaching the end with nothing new for a while also finishes.
+      if (atEnd && step - lastGrowthStep >= 8) break;
+      lastHeight = box.scrollHeight;
     }
-    // A page whose height keeps shifting at the bottom (a footer or ad that loads late) never
-    // looks "stuck" above, so reaching the end with nothing new for a while also finishes.
-    if (atEnd && step - lastGrowthStep >= 8) break;
-    lastHeight = box.scrollHeight;
   }
+  // A long chapter is a hundred screens, so the walk is bounded by time as well as by steps.
+  await walkDown(Date.now() + 6 * 60 * 1000);
   collect();
   // A reader that is still fetching its pages looks stuck: the walk above ends with a handful of
   // pictures while it says it is loading, or says it holds more pages than were found. Wait for it,
@@ -206,6 +210,15 @@
     var found = items.length;
     collect();
     quiet = items.length > found ? 0 : quiet + 1;
+  }
+  // A reader that loads a page only while it is near the screen can still be missing pages after one pass
+  // (the settle wait above only jumps to the end). When it says it holds more pages than were found, or still
+  // says it is loading, go back to the top and walk down once more, slowly enough for it to load them.
+  if (items.length < pageTotalHint() || readerLoading()) {
+    box = scrollBox();
+    try { box.scrollTo({ top: 0, behavior: "instant" }); } catch (e) { box.scrollTop = 0; }
+    await new Promise(function (r) { setTimeout(r, 400); });
+    await walkDown(Date.now() + 2 * 60 * 1000);
   }
   // A reader that sizes a page's canvas only when it draws it, near the screen, leaves some pages
   // uncounted however the walk went, and the count then changes from run to run. Each canvas that
