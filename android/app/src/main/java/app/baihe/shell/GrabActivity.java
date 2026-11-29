@@ -1171,6 +1171,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     /** Forgets this chapter on the PC and here, then saves it, so the pages cannot come from a cache. */
     private boolean clearingForFresh;
+    // Shown at the end of the grab: a status chip would be replaced by the grab's own first message.
+    private String freshNote = "";
 
     private void saveFresh() {
         if (grabbing || translateRestoring || clearingForFresh) {
@@ -1199,9 +1201,25 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     else say("The page changed while clearing, so nothing was saved. Tap Save this chapter fresh again.");
                 });
             } catch (BaiheClient.BridgeException e) {
+                // A PC too old to know the clear still saves; the closing line then comes from a plain Save.
+                boolean saveAnyway = BaiheClient.clearMayBeUnknown(e.status);
+                if (saveAnyway) {
+                    try {
+                        GrabStore.forget(prefs(), GrabClear.keysToForget(java.util.Collections.singletonList(current), false,
+                                GrabStore.doneChapters(prefs()), GrabStore.history(prefs())));
+                    } catch (RuntimeException ignored) {
+                        // The phone's marks are a convenience; the save below still runs.
+                    }
+                }
                 runOnUiThread(() -> {
                     clearingForFresh = false;
-                    say("The PC did not answer, so nothing was cleared and nothing was saved: " + e.getMessage());
+                    if (saveAnyway && current.equals(web.getUrl())) {
+                        freshNote = " Could not clear the PC's saved pages (it may need a new Baihe release), so pages may have come from its cache.";
+                        android.widget.Toast.makeText(this, "The PC cannot clear saved pages; saving without clearing.", android.widget.Toast.LENGTH_LONG).show();
+                        startGrab();
+                    } else {
+                        say("The PC did not answer, so nothing was cleared and nothing was saved: " + e.getMessage());
+                    }
                 });
             }
         }).start();
@@ -2106,7 +2124,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     : (cancelRequested ? "Cancelled. " : lost.isEmpty() ? "" : lost + " ")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
                             QuickRead.withFailedPages(errorIsFailedPage[0] ? "" : firstError[0], failedPages))
-                    + (account.isEmpty() ? "" : ". " + account) + arrivedOutOfOrder(orders) + (truncated ? ". Some pages were left out." : "") + notPhotographed + timing;
+                    + (account.isEmpty() ? "" : ". " + account) + arrivedOutOfOrder(orders) + (truncated ? ". Some pages were left out." : "") + notPhotographed + freshNote + timing;
+            freshNote = "";
             boolean awayFromReader = QuickReadSession.isDetached() || !BaiheApp.inFront();
             if (!carryOn) QuickReadSession.finish(message);
             if (!carryOn) QuickReadSession.onCancel(null);
