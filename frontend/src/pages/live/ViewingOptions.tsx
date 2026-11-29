@@ -74,7 +74,7 @@ export function ViewingOptions({ textSize, onTextSize, showOriginal, onShowOrigi
           </Field>
           {delay?.blocked && (
             <p className="muted" data-testid="live-delay-blocked">
-              This stream keeps no rewind buffer, so its picture can't be delayed here and runs ahead of the lines. The PC's Delayed player can hold it back.
+              This stream's player can't be delayed, so the picture runs ahead of the lines.
             </p>
           )}
           {delay && !delay.blocked && (

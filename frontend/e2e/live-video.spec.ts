@@ -177,6 +177,7 @@ test('a stream that cannot be rewound says so and is left at the live edge', asy
   await expect(page.locator('iframe')).toHaveCount(1)
   await expect(live.getByTestId('live-video-note')).toHaveText(
     "This stream can't be delayed, so the picture runs ahead of the lines.", { timeout: 20_000 })
+  await expect(live.getByTestId('live-delay-blocked')).toBeVisible()
 })
 
 test('an unsupported site shows one calm line and no iframe', async ({ page }) => {

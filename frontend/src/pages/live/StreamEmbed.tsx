@@ -84,6 +84,7 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay, onCannotD
     let unsupported = false
     // Set when the seeks never brought the player to the wanted delay, so no figure is shown for it.
     let unreachable = false
+    let cannotDelay = false
     // How far `duration` sits past the playhead's clock; found once by a probe seek to the live edge.
     let offset = 0
     let probed = false
@@ -99,7 +100,9 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay, onCannotD
     const show = () => {
       setPictureDelay(captionDelay(info, delayRef.current, { unsupported, moving, unreachable, offset }))
       const gaveUp = unreachable && !moving && !delayReached(info, delayRef.current, offset)
-      setCannot(unsupported || gaveUp)
+      // Kept for this stream: a delay change restarts the seeks, which must not bring the slider back for a few seconds.
+      cannotDelay ||= unsupported || gaveUp
+      setCannot(cannotDelay)
       if (gaveUp) setNote(UNREACHABLE_NOTE)
       else setNote(delayNote(info, delayRef.current, { unsupported, moving, offset }))
     }
