@@ -642,7 +642,7 @@ def _light_frame_round(page, box: dict):
     bottom = first_line(range(y1, min(h, y1 + _FRAME_REACH_PX)), lambda y: dark[y, x0:x1])
     left = first_line(range(x0 - 1, max(-1, x0 - _FRAME_REACH_PX), -1), lambda x: dark[y0:y1, x])
     right = first_line(range(x1, min(w, x1 + _FRAME_REACH_PX)), lambda x: dark[y0:y1, x])
-    if None in (top, bottom, left, right):
+    if top is None or bottom is None or left is None or right is None:
         return None
     inner = (left + 1 + _FRAME_INSET_PX, top + 1 + _FRAME_INSET_PX, right - _FRAME_INSET_PX, bottom - _FRAME_INSET_PX)
     if inner[2] <= inner[0] or inner[3] <= inner[1]:
