@@ -55,6 +55,12 @@ def require_installable_here() -> None:
     either, pip would fail part-way after removing files, so queueing is refused."""
     if service_can_restart():
         return
+    if not source_update_service.runs_as_service() and app_update_service.updater_restarts_for_packages():
+        # Same folder lock, different remedy: the helper is fine, this copy just isn't the service.
+        raise admin_svc.AdminActionNotPossible(
+            "This Baihe was started by hand, not as the Windows service, so it can't write its "
+            "locked install folder. Close it and start Baihe from the Start menu (Baihe Studio "
+            "service), then queue the install again.")
     from services import diagnostics_installs_service
     diagnostics_installs_service._require_writable_site_packages()
 
