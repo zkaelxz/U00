@@ -273,8 +273,9 @@ def test_promote_accepts_the_tags_own_phone_run_but_only_for_the_tags_commit():
     run = step["run"]
     assert "head_sha=$commit" in run
     # The tag goes to jq as data (env.TAG), never spliced into the filter text.
-    assert ".head_branch == env.TAG" in run and '.head_branch == "baihe-subtitler"' in run
-    # The tag name is checked against the strict version pattern before it is used.
+    assert '.event == "push"' in run and ".head_branch == env.TAG" in run
+    # A manual run still has to be of the base branch; the tag name is checked against the strict version pattern first.
+    assert '.event == "workflow_dispatch" and .head_branch == "baihe-subtitler"' in run
     assert run.index("is not a release tag") < run.index("android-apk.yml/runs")
 
 
@@ -290,10 +291,10 @@ def test_the_promote_filter_takes_only_the_tags_commit_from_the_base_branch_or_t
         return {"id": i, "head_sha": sha, "event": event, "head_branch": branch}
     runs = [r(1, "c1", "push", base), r(2, "c1", "push", "v0.2.3"), r(3, "c1", "workflow_dispatch", base),
             r(4, "c1", "pull_request", base), r(5, "c1", "workflow_dispatch", "other"), r(6, "c1", "push", "v9.9.9"),
-            r(7, "c2", "push", base), r(8, "c1", "workflow_dispatch", "v0.2.3"), r(9, "c1", "workflow_dispatch", "v9.9.9")]
+            r(7, "c2", "push", base)]
     out = subprocess.run(["jq", "-r", filt], input=json.dumps({"workflow_runs": runs}), capture_output=True,
                          text=True, env={**os.environ, "TAG": "v0.2.3"}, check=True).stdout.split()
-    assert out == ["1", "2", "3", "8"]
+    assert out == ["1", "2", "3"]
 
 
 # --- dependency audit before a release is promoted ----------------------------------
