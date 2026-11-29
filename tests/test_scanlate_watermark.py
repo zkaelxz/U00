@@ -274,3 +274,10 @@ def test_a_stamp_line_missing_its_first_syllable_is_still_a_mark(text):
 @pytest.mark.parametrize("text", ["빠른 말이야", "공사 중이야", "이 사이로 가자", "빠른 웹소설 추천해줘", "공공 사이에 끼었어", "정보 제공 사이트"])
 def test_ordinary_korean_with_a_stamp_syllable_is_not_a_mark(text):
     assert not wm.looks_like_site_mark(text)
+
+
+@pytest.mark.parametrize("text", [
+    "가장 빠른 번역만화사이트\n만화왕국마나토끼319\nHTTPS:/NA", "만화왕국마나토끼319", "HTTPS:/MANATOKI319"])
+def test_a_garbled_stamp_with_the_site_name_in_hangul_is_a_mark(text):
+    assert wm.flag_site_marks(regions := [_r(text)]) == 1
+    assert regions[0]["skip"]
