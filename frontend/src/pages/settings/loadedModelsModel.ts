@@ -1,8 +1,9 @@
 // Pure helpers for the "Models in memory" card (LoadedModelsCard.tsx).
 import type { LoadedModels } from '../../api/loadedModels'
+import { activityDuration } from '../jobs/activityFormat'
 import { formatDecimalBytes } from '../libraryAdmin/libraryAdmin'
 
-type LoadedRow = { key: string; name: string; where: string; size: string }
+type LoadedRow = { key: string; name: string; where: string; size: string; loaded: string; state: string }
 
 export const OLLAMA_EMPTY: Record<LoadedModels['ollama']['state'], string> = {
   running: 'Nothing loaded in Ollama.',
@@ -24,12 +25,18 @@ export function loadedRows(d: LoadedModels): LoadedRow[] {
     name: m.name,
     where: ollamaWhere(m.size_bytes, m.vram_bytes),
     size: formatDecimalBytes(m.size_bytes),
+    // Ollama reports when it will unload the model, not when it loaded it.
+    loaded: '—',
+    state: m.unloads_in_seconds == null ? 'stays loaded' : m.unloads_in_seconds < 60 ? 'unloads soon' : `unloads in ${activityDuration(m.unloads_in_seconds)}`,
   }))
   const app = d.app.models.map((m, i) => ({
     key: `app:${i}:${m.name}`,
     name: m.name,
     where: `This app · ${m.device === 'Unknown' ? 'device unknown' : m.device}`,
-    size: '—',
+    // An estimate for planning, so "about".
+    size: m.size_bytes == null ? '—' : `about ${formatDecimalBytes(m.size_bytes)}`,
+    loaded: m.loaded_seconds == null ? '—' : activityDuration(m.loaded_seconds),
+    state: m.idle_seconds == null ? '—' : m.idle_seconds < 10 ? 'in use just now' : `idle ${activityDuration(m.idle_seconds)}`,
   }))
   return [...ollama, ...app]
 }
@@ -66,5 +73,9 @@ export function refreshedLine(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? 'Last refreshed just now' : `Last refreshed ${d.toLocaleTimeString()}`
 }
+
+/** Said under the table while a GPU job runs: which model it uses is not tracked, so it is not put against a row. */
+export const gpuJobLine = (seconds: number | null | undefined) =>
+  seconds == null ? '' : `A GPU job has been running for ${activityDuration(seconds)}. Times reset when the app restarts.`
 
 export const FREE_BUSY_NOTE = 'A transcription or other GPU job is running; freeing is paused until it finishes.'

@@ -5,6 +5,7 @@ import os
 import threading
 import time
 
+import model_activity
 import model_pins
 from lib import device_use
 
@@ -250,6 +251,8 @@ def _lama_on_gpu(generator, pixels: int, torch):
     if "cuda" not in _lama_gpu:
         import copy
         _lama_gpu["cuda"] = copy.deepcopy(generator).to("cuda")
+        model_activity.loaded(_lama_gpu["cuda"])
+    model_activity.used(_lama_gpu["cuda"])
     return _lama_gpu["cuda"]
 
 

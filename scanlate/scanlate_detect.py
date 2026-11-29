@@ -15,6 +15,7 @@ from typing import Literal, overload
 
 import numpy as np
 
+import model_activity
 from lib import device_use
 from scanlate import scanlate_tuning
 from scanlate.scanlate_box_merge import _LOOSE_TEXT_LABEL, _form_cells, dedupe_overlapping_boxes
@@ -352,6 +353,8 @@ def _detector_on_gpu(model, torch):
             return None
         import copy
         _bubble_ml_gpu["cuda"] = copy.deepcopy(model).to("cuda")
+        model_activity.loaded(_bubble_ml_gpu["cuda"])
+    model_activity.used(_bubble_ml_gpu["cuda"])
     return _bubble_ml_gpu["cuda"]
 
 
