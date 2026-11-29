@@ -42,7 +42,7 @@ export function RightsGrid({ members, rights, canChange, pending, onRight }: {
                     const on = m.permissions.includes(p)
                     const cell = `${m.id}:${p}`
                     return (
-                      <td key={m.id}>
+                      <td key={m.id} data-member={personShortName(m)}>
                         <Toggle checked={on} disabled={!canChange} aria-label={`${rightName(p)} for ${userName(m)}`}
                           aria-busy={pending === cell || undefined}
                           onChange={(next) => { if (pending === null) onRight(m, p, next) }} />
