@@ -33,10 +33,13 @@ function picture(n) {
   return { tagName: "IMG", naturalWidth: 800, naturalHeight: 800, width: 800, height: 800, complete: true, src: url,
     currentSrc: url, className: "", parentElement: null, getAttribute: (k) => (k === "src" ? url : null),
     getBoundingClientRect: () => ({ top: n * 800 - top, bottom: n * 800 + 800 - top, left: 0, width: 400, height: 800 }),
-    querySelector: () => null, scrollIntoView() {}, contains: () => false };
+    querySelector: () => null, scrollIntoView() {}, contains: () => false,
+    isConnected: true, getRootNode: () => globalThis.document,
+    compareDocumentPosition: (other) => (other.currentSrc > url ? 4 : 2) };
 }
 const pics = [picture(0), picture(1), picture(2)];
-const shown = () => (process.argv[1] === "all" || backAtTop ? pics : pics.slice(0, 2));
+// "lazy": the middle page is missing until the reader has been taken back to the top.
+const shown = () => (process.argv[1] === "all" || backAtTop ? pics : [pics[0], pics[2]]);
 globalThis.innerHeight = 800;
 globalThis.innerWidth = 400;
 globalThis.scrollBy = () => {};
@@ -60,12 +63,15 @@ def _count(mode):
     assert done.returncode == 0, done.stderr
     calls = json.loads(done.stdout.strip().splitlines()[-1])
     begin = next(c for c in calls if c[0] == "begin")
-    return json.loads(begin[1])["count"]
+    return json.loads(begin[1])["count"], [c for c in calls if c[0] != "begin"]
 
 
 def test_a_reader_that_shows_fewer_pages_than_it_says_it_holds_is_walked_a_second_time():
-    assert _count("lazy") == 3
+    count, calls = _count("lazy")
+    assert count == 3
+    # The page found only on the second walk is filed in its place, not after the last page.
+    assert [c[2][-5:] for c in calls if c[0] == "pending"] == ["0.jpg", "1.jpg", "2.jpg"]
 
 
 def test_a_reader_that_shows_every_page_the_first_time_is_not_walked_again():
-    assert _count("all") == 3
+    assert _count("all")[0] == 3

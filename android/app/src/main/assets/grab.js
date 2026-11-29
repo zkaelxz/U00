@@ -218,11 +218,22 @@
     box = scrollBox();
     try { box.scrollTo({ top: 0, behavior: "instant" }); } catch (e) { box.scrollTop = 0; }
     await new Promise(function (r) { setTimeout(r, 400); });
+    var beforeSecond = items.length;
     await walkDown(Date.now() + 2 * 60 * 1000);
+    putInPageOrder(beforeSecond);
   }
   // A reader that sizes a page's canvas only when it draws it, near the screen, leaves some pages
   // uncounted however the walk went, and the count then changes from run to run. Each canvas that
   // is in the page but not yet counted is brought on screen and given a moment to draw.
+  // Found late, a page would be filed after the ones that follow it. Elements outside the main
+  // document (shadow roots, frames, detached ones) have no order against it, so those keep the
+  // order they were found in.
+  function putInPageOrder(countBefore) {
+    var ordered = items.every(function (item) { return item.el && item.el.isConnected && item.el.getRootNode() === document; });
+    if (items.length > countBefore && ordered) {
+      items.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
+    }
+  }
   async function drawUnsized() {
     var until = Date.now() + 60 * 1000;
     var before = items.length;
@@ -240,13 +251,7 @@
       collect();
       misses = items.length > found ? 0 : misses + 1;
     }
-    // Found late, a page would be filed after the ones that follow it. Elements outside the main
-    // document (shadow roots, frames, detached ones) have no order against it, so those keep the
-    // order they were found in.
-    var ordered = items.every(function (item) { return item.el && item.el.isConnected && item.el.getRootNode() === document; });
-    if (items.length > before && ordered) {
-      items.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
-    }
+    putInPageOrder(before);
   }
   await drawUnsized();
   box.scrollTop = 0;
