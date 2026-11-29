@@ -14,7 +14,14 @@ public class PictureRequestCountTest {
         PictureRequestCount.note("img.example.com", "/static/app.js");
         PictureRequestCount.note(null, "/a/003.png");
         assertEquals(2, PictureRequestCount.count());
-        assertEquals("reader loaded 2 pictures", PictureRequestCount.describe());
+        assertEquals("reader asked for about 2 pictures", PictureRequestCount.describe());
+    }
+
+    @Test
+    public void singularForOnePicture() {
+        PictureRequestCount.reset();
+        PictureRequestCount.note("img.example.com", "/a/001.jpg");
+        assertEquals("reader asked for about 1 picture", PictureRequestCount.describe());
     }
 
     @Test

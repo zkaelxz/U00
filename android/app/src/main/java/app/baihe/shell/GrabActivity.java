@@ -201,8 +201,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (!AdHosts.blocks(request.getUrl().getHost())) {
-                    PictureRequestCount.note(request.getUrl().getHost(), request.getUrl().getPath());
+                String host = request.getUrl().getHost();
+                if (!AdHosts.blocks(host)) {
+                    PictureRequestCount.note(host, request.getUrl().getPath());
                     return null;
                 }
                 return new android.webkit.WebResourceResponse("text/plain", "utf-8",
@@ -254,7 +255,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     view.loadUrl(url);
                     return;
                 }
-                // Not at the grab's start: a reader asks for its pictures while the page loads.
+                // After the agent switches above, which reload the page and would otherwise be counted twice.
                 PictureRequestCount.reset();
                 address.setText(url);
                 sitesHolder.setVisibility(android.view.View.GONE);

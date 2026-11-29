@@ -1,6 +1,6 @@
 package app.baihe.shell;
 
-/** Counts the distinct page pictures a reader asks for while Grab walks it, so a chapter's true length is known. */
+/** Approximate count of the distinct picture files a reader asks for (covers and thumbnails included, extensionless pages missed): a check on a chapter's length, not the length. */
 final class PictureRequestCount {
     private static final java.util.Set<String> SEEN = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private static final int CAP = 5000;
@@ -31,6 +31,6 @@ final class PictureRequestCount {
     /** The closing line's part, or empty when the reader asked for no pictures. */
     static String describe() {
         int n = count();
-        return n == 0 ? "" : "reader loaded " + n + " pictures";
+        return n == 0 ? "" : "reader asked for about " + n + (n == 1 ? " picture" : " pictures");
     }
 }
