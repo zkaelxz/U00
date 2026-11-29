@@ -1738,7 +1738,7 @@ def test_a_square_picture_the_phone_did_not_photograph_is_still_not_a_page():
     assert len(kept) == 4 and "shape doesn't match" in rejected[0][1]
 
 
-@pytest.mark.parametrize("size", [(360, 360), (1500, 700)], ids=["thumbnail", "keyboard-help-canvas"])
+@pytest.mark.parametrize("size", [(360, 360), (1271, 490)], ids=["thumbnail", "keyboard-help-canvas"])
 def test_photographed_thumbnails_and_the_landscape_help_canvas_stay_out(size):
     kept, rejected = page_capture_checks.select_page_images(
         _batch_with_one_odd_picture(*size), "https://reader.example/chapter/1")
