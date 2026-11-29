@@ -82,8 +82,6 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         setTheme(GrabUi.Palette.saved(this).themeRes());
         super.onCreate(state);
         bridge = new GrabBridge(this);
-        // Pages left by a Quick read that was cut off (the app was killed) are not kept.
-        QuickReadActivity.clear(this);
         // Android 13 hides the "reading in the background" notice until this is allowed; the grab
         // keeps running either way.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
@@ -1042,6 +1040,14 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         // The reader is destroyed after this screen is shown again, so it reports being left.
         QuickReadSession.onDetach(() -> runOnUiThread(this::showReaderLeft));
         showReaderLeft();
+        showReaderKept();
+    }
+
+    /** A finished chapter whose reader was closed can be opened again from here and from More. */
+    private void showReaderKept() {
+        if (grabbing || uploading || QuickReadSession.isDetached() || !QuickReadSession.hasPages()) return;
+        chip.showTappable("Last Quick read: " + QuickReadSession.snapshot().size() + " pages. Tap here to open it.",
+                GrabUi.Kind.OK, this::openReader);
     }
 
     /** A reader left mid-grab: the grab shows it is still working, and Quick read opens the reader again. */

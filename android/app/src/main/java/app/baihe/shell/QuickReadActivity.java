@@ -21,8 +21,8 @@ import java.io.File;
 
 /**
  * Shows the typeset pages Grab's Quick read got back, one after another. The pages are temporary
- * files in the app's cache that are deleted when this screen closes, so nothing reaches the
- * library and nothing stays on the phone.
+ * files in the app's cache, kept after this screen closes until the next Quick read starts or the
+ * app is restarted, so nothing reaches the library.
  */
 public class QuickReadActivity extends Activity {
     private final java.util.List<File> files = new java.util.ArrayList<>();
@@ -569,8 +569,9 @@ public class QuickReadActivity extends Activity {
     @Override
     protected void onDestroy() {
         decoder.shutdownNow();
-        // A chapter still being translated keeps going without the reader; its pages stay for the next open.
-        if (!savedMode && !QuickReadSession.detach()) {
+        // A chapter still being translated keeps going without the reader; a finished one keeps its
+        // pages too. Both stay for the next open and go when the next Quick read starts.
+        if (!savedMode && !QuickReadSession.detach() && !QuickReadSession.keep()) {
             QuickReadSession.abandon();
             clear(this);
         }
