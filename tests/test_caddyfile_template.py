@@ -522,6 +522,18 @@ def test_home_cloud_sites_are_imported_before_the_baihe_site_and_never_touched_b
             assert "Home Cloud" not in path.read_text(encoding="utf-8", errors="ignore"), path
 
 
+def test_a_sites_file_inside_an_imported_folder_is_refused():
+    """Caddy fails with "ambiguous site definition" when a file is imported
+    twice, so Setup must not write a Caddyfile that does it."""
+    from installer import service_config
+    template = TEMPLATE.read_text(encoding="utf-8")
+    inside = "c:\\program files\\home cloud\\caddy\\extra.caddy"
+    with pytest.raises(Exception, match="can't sit in a folder"):
+        service_config.render_caddyfile(template, "baihe.example.com", 8610, "C:/caddy/logs", inside)
+    service_config.render_caddyfile(template, "baihe.example.com", 8610, "C:/caddy/logs",
+                                    "C:/caddy-data/extra-sites.caddy")
+
+
 def _filter_rules(log):
     (fmt,) = [n for n in _walk(log) if n["tokens"][:2] == ["format", "filter"]]
     return [c["tokens"] for c in fmt["children"]]
