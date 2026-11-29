@@ -170,6 +170,20 @@ final class AppUpdate {
      * otherwise a short reason Android gave for not starting it.
      */
     static String install(Context context, File apk) {
+        return retryOnce(() -> installOnce(context, apk));
+    }
+
+    /**
+     * Android can close an installer session while the app is still writing into it (for example a
+     * leftover prompt from an earlier attempt); a fresh session usually goes through, so one failed
+     * start is tried again before the person is told.
+     */
+    static String retryOnce(java.util.function.Supplier<String> start) {
+        String reason = start.get();
+        return reason == null ? null : start.get();
+    }
+
+    private static String installOnce(Context context, File apk) {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         int id = -1;
         boolean committed = false;
@@ -217,7 +231,7 @@ final class AppUpdate {
         if (committed) return null;
         // The message can hold the saved file's path, so only its leading words are kept.
         String detail = e.getMessage() == null ? "" : e.getMessage().replaceAll("/\\S+", "").trim();
-        if (detail.length() > 80) detail = detail.substring(0, 80);
+        if (detail.length() > 200) detail = detail.substring(0, 200);
         return detail.isEmpty() ? e.getClass().getSimpleName() : e.getClass().getSimpleName() + ": " + detail;
     }
 
