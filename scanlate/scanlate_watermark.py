@@ -11,7 +11,7 @@ import unicodedata
 from collections.abc import Sequence
 
 _DOMAIN = re.compile(
-    r"(https?://|www\.|\b[a-z0-9][a-z0-9-]{1,}\.(?:com|net|org|co|kr|cc|me|tv|xyz|top|site|"
+    r"(https?:/|www\.|\b[a-z0-9][a-z0-9-]{1,}\.(?:com|net|org|co|kr|cc|me|tv|xyz|top|site|"
     r"info|io|jp|cn|tw|to|app|vip|club|moe)\b)", re.I)
 
 # Scanlators' credit lines come out of OCR as one Latin run with a dot inside ("Feaserasa.cripmon"),
@@ -32,7 +32,9 @@ _CJK_DOMAIN = re.compile(
 # of a stamped address often enough that the bare name has to match as well.
 _SITE_NAMES = ("marumaru", "마루마루", "newtoki", "뉴토끼", "newtojuso", "뉴토주소", "toonkor", "툰코",
                "copymanga",
-               "newtokki", "manatoki", "webtoonkingdom", "fastestwebtoon", "웹툰왕국", "빠른웹툰", "빠른웹튼", "웹툰공급",
+               "newtokki", "manatoki",
+               "마나토끼", "만화왕국", "번역만화사이트",
+               "webtoonkingdom", "fastestwebtoon", "웹툰왕국", "빠른웹툰", "빠른웹튼", "웹툰공급",
                "拷贝漫画", "拷貝漫畫", "mangadex", "twmanga", "kuaikan", "快看漫画", "快看漫畫")
 
 # Reader-site ads read as dialogue once translated. "Fastest webtoon" and

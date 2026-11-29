@@ -274,3 +274,12 @@ def test_a_stamp_line_missing_its_first_syllable_is_still_a_mark(text):
 @pytest.mark.parametrize("text", ["빠른 말이야", "공사 중이야", "이 사이로 가자", "빠른 웹소설 추천해줘", "공공 사이에 끼었어", "정보 제공 사이트"])
 def test_ordinary_korean_with_a_stamp_syllable_is_not_a_mark(text):
     assert not wm.looks_like_site_mark(text)
+
+
+def test_every_listed_site_name_is_a_mark_even_inside_a_longer_stamp_line():
+    for name in wm._SITE_NAMES:
+        assert wm.looks_like_site_mark(f"{name}319")
+
+
+def test_an_address_whose_second_slash_was_misread_is_a_mark():
+    assert wm.looks_like_site_mark("HTTPS:/NA")
