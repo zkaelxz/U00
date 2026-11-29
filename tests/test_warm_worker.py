@@ -61,6 +61,14 @@ def crashes_on_gpu(use_gpu, result_queue):
     result_queue.put(("ok", {"pid": os.getpid(), "on_gpu": use_gpu}))
 
 
+def crashes_when_reused(use_gpu, result_queue):
+    global _runs_here
+    _runs_here += 1
+    if use_gpu and _runs_here > 1:
+        os.kill(os.getpid(), signal.SIGSEGV)
+    result_queue.put(("ok", {"pid": os.getpid(), "on_gpu": use_gpu}))
+
+
 def reports_a_failure(result_queue):
     result_queue.put(("ok", {"failed_reason": "vocal_separation", "pid": os.getpid()}))
 
@@ -254,6 +262,22 @@ def test_a_native_crash_still_runs_once_more_on_the_cpu_in_a_fresh_process():
     assert status["result"]["pid"] != warm_pid and _gone(warm_pid)
     after = _run("warm_after_crash", tagged_worker, ("next", False))
     assert after["status"] == "done" and after["result"]["runs_here"] == 1
+
+
+def test_a_reused_worker_that_crashes_reruns_on_a_fresh_gpu_process_before_the_cpu():
+    _run("reuse_first", crashes_when_reused, (True,), cpu_retry_args=(False,))
+    status = _run("reuse_second", crashes_when_reused, (True,), cpu_retry_args=(False,))
+    assert status["status"] == "done", status
+    assert status["result"]["on_gpu"] is True
+    assert crash_retry.REASON_KEY not in status["result"]
+
+
+def test_a_job_that_crashes_in_the_fresh_gpu_process_too_goes_to_the_cpu_once():
+    warm_pid = _run("loop_before", tagged_worker, ("warm", False))["result"]["pid"]
+    status = _run("loop_crash", crashes_on_gpu, (True,), cpu_retry_args=(False,))
+    assert status["status"] == "done", status
+    assert status["result"]["on_gpu"] is False
+    assert status["result"]["pid"] != warm_pid
 
 
 def test_a_failed_outcome_ends_the_worker_instead_of_keeping_it():

@@ -28,7 +28,7 @@ import types
 
 import gpu_probe
 import job_process_result
-from jobs import process_worker
+from jobs import crash_retry, process_worker
 from lib import proc_kill
 
 # The parent retires a worker idle this long, so it never sits on VRAM with no
@@ -731,6 +731,13 @@ class WarmJob:
         the job's: before it took the job, or by a clean exit. The job can run
         again in a fresh process."""
         return self.worker_gone and (not self.began or self._worker.proc.exitcode == 0)
+
+    def crashed_in_reused_worker(self) -> bool:
+        """A worker that had already served a job died of a native crash during this
+        one. Its state from the earlier jobs may be what broke it, so the job gets
+        one run in a fresh GPU process before the CPU retry."""
+        return (self.worker_gone and self.began and self.seq > 1
+                and crash_retry.is_native_crash(self._worker.proc.exitcode))
 
     def start(self):
         if self._stale is not None:
