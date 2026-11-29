@@ -1877,6 +1877,13 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 }
             };
 
+            // The PC reads a batch's pictures in parallel and answers as each finishes; the reader gets them in sent order.
+            List<BatchOrder<Runnable>> orders = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                List<String> sentKeys = new ArrayList<>();
+                for (PageImage sent : batches.get(i)) sentKeys.add(sent.key);
+                orders.add(new BatchOrder<>(sentKeys));
+            }
             List<java.util.concurrent.Future<?>> running = new ArrayList<>();
             for (int i = 0; i < n; i++) {
                 final int index = i;
@@ -1908,6 +1915,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                     if (original == null) {
                                         // Nothing to show for this page: say so, never leave the hole silent.
                                         if (firstError[0].isEmpty()) firstError[0] = "A page came back without a picture.";
+                                        for (Runnable ready : orders.get(index).arrive(page.optString("key", ""), mergedKeys(page), null)) ready.run();
                                         return;
                                     }
                                     jpegs = java.util.Collections.singletonList(original);
@@ -1915,14 +1923,20 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                 byte[] originalArt = redrawn ? QuickRead.original(batches.get(index), page.optString("key", "")) : null;
                                 PageImage byAddress = redrawn && originalArt == null
                                         ? QuickRead.addressOnly(batches.get(index), page.optString("key", "")) : null;
-                                for (byte[] jpeg : jpegs) {
-                                    metaOf.put(jpeg, meta);
-                                    if (originalArt != null) originalOf.put(jpeg, originalArt);
-                                    if (byAddress != null) addressOf.put(jpeg, byAddress);
-                                    if (index == frontier[0]) show.accept(jpeg);
-                                    else held.get(index).add(jpeg);
-                                }
-                                if (index != frontier[0] && !QuickReadSession.isDetached()) say(readyLine.get());
+                                final List<byte[]> placing = jpegs;
+                                final byte[] placedArt = originalArt;
+                                final PageImage placedAddress = byAddress;
+                                Runnable place = () -> {
+                                    for (byte[] jpeg : placing) {
+                                        metaOf.put(jpeg, meta);
+                                        if (placedArt != null) originalOf.put(jpeg, placedArt);
+                                        if (placedAddress != null) addressOf.put(jpeg, placedAddress);
+                                        if (index == frontier[0]) show.accept(jpeg);
+                                        else held.get(index).add(jpeg);
+                                    }
+                                    if (index != frontier[0] && !QuickReadSession.isDetached()) say(readyLine.get());
+                                };
+                                for (Runnable ready : orders.get(index).arrive(page.optString("key", ""), mergedKeys(page), place)) ready.run();
                             }
                         };
                         // A batch that lost the PC for longer than the stream's own retries is asked again,
@@ -1993,6 +2007,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                         }
                     }
                     synchronized (lock) {
+                        for (Runnable ready : orders.get(index).flush()) ready.run();
                         finished[index] = true;
                         advance(frontier, finished, held, show);
                     }
@@ -2035,7 +2050,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     : (cancelRequested ? "Cancelled. " : lost.isEmpty() ? "" : lost + " ")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
                             QuickRead.withFailedPages(errorIsFailedPage[0] ? "" : firstError[0], failedPages))
-                    + (truncated ? ". Some pages were left out." : "") + notPhotographed + timing;
+                    + (truncated ? ". Some pages were left out." : "") + notPhotographed
+                    + arrivedOutOfOrder(orders) + timing;
             boolean awayFromReader = QuickReadSession.isDetached() || !BaiheApp.inFront();
             if (!carryOn) QuickReadSession.finish(message);
             if (!carryOn) QuickReadSession.onCancel(null);
@@ -2172,6 +2188,19 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     }
 
     /** With the read lock held: shows what earlier batches held back, moving on past each finished batch. */
+    private static List<String> mergedKeys(JSONObject page) {
+        List<String> keys = new ArrayList<>();
+        JSONArray merged = page.optJSONArray("merged_keys");
+        for (int i = 0; merged != null && i < merged.length(); i++) keys.add(merged.optString(i, ""));
+        return keys;
+    }
+
+    private static String arrivedOutOfOrder(List<BatchOrder<Runnable>> orders) {
+        int total = 0;
+        for (BatchOrder<Runnable> order : orders) total += order.outOfOrder();
+        return total == 0 ? "" : ". Pages came back from the PC out of order " + total + " times (shown in page order)";
+    }
+
     private static void advance(int[] frontier, boolean[] finished, List<List<byte[]>> held,
                                 java.util.function.Consumer<byte[]> show) {
         while (frontier[0] < finished.length) {

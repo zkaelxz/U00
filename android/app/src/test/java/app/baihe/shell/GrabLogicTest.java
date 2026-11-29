@@ -792,4 +792,32 @@ public class GrabLogicTest {
         assertEquals("p13-p14 20 rows", seams.text());
         assertEquals(0, PageSeams.rowHash(new int[] {0xFFFFFF, 0xFFFFFF}, 2) - PageSeams.rowHash(new int[] {0xFFFFFE, 0xFFFFFF}, 2));
     }
+
+    @Test
+    public void aBatchReleasesItsPagesInSentOrderWhateverOrderTheyComeBack() {
+        BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3", "p4"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p3", java.util.Collections.emptyList(), "three"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p2", java.util.Collections.emptyList(), "two"));
+        assertEquals(java.util.Arrays.asList("one", "two", "three"), order.arrive("p1", java.util.Collections.emptyList(), "one"));
+        assertEquals(java.util.Arrays.asList("four"), order.arrive("p4", java.util.Collections.emptyList(), "four"));
+        assertEquals(2, order.outOfOrder());
+    }
+
+    @Test
+    public void aJoinedChunkAndAPageWithNothingToShowDoNotHoldTheRest() {
+        BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3", "p4"));
+        assertEquals(java.util.Arrays.asList("chunk"), order.arrive("p1", java.util.Arrays.asList("p2"), "chunk"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p3", java.util.Collections.emptyList(), null));
+        assertEquals(java.util.Arrays.asList("four"), order.arrive("p4", java.util.Collections.emptyList(), "four"));
+        assertEquals(java.util.Arrays.asList("unsent"), order.arrive("p9", java.util.Collections.emptyList(), "unsent"));
+    }
+
+    @Test
+    public void aPageThatNeverComesBackIsSkippedWhenTheBatchEnds() {
+        BatchOrder<String> order = new BatchOrder<>(java.util.Arrays.asList("p1", "p2", "p3"));
+        assertEquals(java.util.Collections.emptyList(), order.arrive("p3", java.util.Collections.emptyList(), "three"));
+        assertEquals(java.util.Arrays.asList("one"), order.arrive("p1", java.util.Collections.emptyList(), "one"));
+        assertEquals(java.util.Arrays.asList("three"), order.flush());
+        assertEquals(java.util.Collections.emptyList(), order.flush());
+    }
 }
