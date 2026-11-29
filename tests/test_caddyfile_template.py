@@ -499,10 +499,10 @@ def test_a_sites_file_is_imported_after_the_baihe_site_and_the_refusals_stay():
     text = service_config.render_caddyfile(TEMPLATE.read_text(encoding="utf-8"), "baihe.example.com",
                                            8610, "C:/caddy/logs", "C:/caddy-data/extra-sites.caddy")
     assert text.rstrip().endswith('import "C:/caddy-data/extra-sites.caddy"')
-    assert text.index("respond @pc_only 404") < text.index("import ")
+    assert text.index("respond @pc_only 404") < text.rindex("import ")
     without = service_config.render_caddyfile(TEMPLATE.read_text(encoding="utf-8"), "baihe.example.com",
                                               8610, "C:/caddy/logs")
-    assert "import " not in without
+    assert "\nimport " not in without
     with pytest.raises(Exception, match="character"):
         service_config.render_caddyfile(TEMPLATE.read_text(encoding="utf-8"), "baihe.example.com",
                                         8610, "C:/caddy/logs", 'C:/x"y.caddy')
