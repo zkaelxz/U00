@@ -70,7 +70,7 @@ const MEASURE_SLACK_S = 4
  */
 export function captionWait(goal: number | null, measured: number): number {
   const base = goal ?? measured
-  return Math.max(0, Math.round(base + Math.max(0, measured - base - MEASURE_SLACK_S) + RECORDER_LAG_S))
+  return Math.max(0, Math.round((measured - base > MEASURE_SLACK_S ? measured : base) + RECORDER_LAG_S))
 }
 
 /** Seconds the captions wait while the player reports no seekable range to measure the picture's delay from. */

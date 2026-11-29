@@ -74,7 +74,7 @@ describe('captionWait', () => {
   })
 
   it('follows a picture that really fell behind its goal, so captions never run ahead of it', () => {
-    expect(captionWait(7, 20)).toBe(18)
+    expect(captionWait(7, 20)).toBe(22)
   })
 
   it('uses the measure when no goal is held yet', () => {
