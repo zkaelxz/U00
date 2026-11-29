@@ -420,6 +420,24 @@ jobs:
       - name: No unexpected skips
         run: python tools/check_pytest_skips.py optional-tests.xml
 
+  # A red guard (stale API types, a broken rule, a type error) already blocks the merge, and the
+  # author pushes a fix, which cancels the run anyway; until then the other jobs would burn runner
+  # minutes against the shared job cap. Pull requests only: a push to the base is never cancelled.
+  # The job runs no PR code, so the write token never meets it.
+  cancel-on-guards-failure:
+    needs: guards
+    if: ${{ failure() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the rest of the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID" || echo "::warning::Could not cancel the run (a read-only token); the other jobs run on."
+
   # The one required check name. It stays `test` so branch protection does not
   # change: it passes when every shard passed or the whole matrix was skipped,
   # and fails if any shard failed or was cancelled, or
