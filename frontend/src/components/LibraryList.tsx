@@ -50,9 +50,8 @@ interface Props {
   onSelect: (id: number) => void
   // Bump to refetch after a create/delete elsewhere on the page.
   reloadKey?: number
-  // Library admin selection (omit for a plain list). List view on desktop:
-  // a checkbox column; grid (and phone): a Select button that turns cards
-  // into checkboxes.
+  // Library admin selection (omit for a plain list): a Select button turns
+  // cards and rows into pick-on-click items.
   checked?: ReadonlySet<number>
   onCheckedChange?: (next: Set<number>) => void
   selectMode?: boolean
@@ -206,8 +205,7 @@ export function LibraryList({
     setMore(NO_MORE_FILTERS)
   }
 
-  // Select mode works the same in both views: the cards turn into
-  // checkboxes, or the List view shows its checkbox column.
+  // Select mode works the same in every view: a click or tap on a card or row picks it, and a hidden checkbox keeps it keyboard and screen-reader reachable.
   const checking = selecting && !!selectMode
   const selectControls = selecting && items && items.length > 0 && scope === 'titles' && (
     selectMode ? (
@@ -229,7 +227,7 @@ export function LibraryList({
   )
 
   // One group's titles (or the whole list): cards, or on desktop the table.
-  const listView = (list: DramaSummary[], label = '') => covers ? (
+  const listView = (list: DramaSummary[]) => covers ? (
     <CoverGrid
       items={list}
       selectedId={selectedId}
@@ -254,13 +252,6 @@ export function LibraryList({
                   <table>
                     <thead>
                       <tr>
-                        {checking && (
-                          <th className="check-col">
-                            <label className="check-hit">
-                              <input type="checkbox" aria-label={label ? `Select all visible in ${label}` : 'Select all visible'} checked={!!checked && allSelected(checked, list)} onChange={() => checked && onCheckedChange?.(selectIds(checked, list))} />
-                            </label>
-                          </th>
-                        )}
                         <th className="title-col">Title</th>
                         <th>Type</th>
                         <th>Language</th>
@@ -275,20 +266,15 @@ export function LibraryList({
                         const title = dramaName(d)
                         const read = readAction(d)
                         return (
-                          <tr key={d.id} className={d.id === selectedId ? 'selected' : undefined}>
-                            {checking && (
-                              <td className="check-col">
-                                <label className="check-hit">
-                                  <input
-                                    type="checkbox"
-                                    aria-label={`Select ${title}`}
-                                    checked={!!checked?.has(d.id)}
-                                    onChange={() => toggle(d.id)}
-                                  />
-                                </label>
-                              </td>
-                            )}
+                          <tr
+                            key={d.id}
+                            className={rowClass(d.id === selectedId, checking, checking && !!checked?.has(d.id))}
+                            onClick={checking ? (e) => { if (!(e.target as HTMLElement).closest('a, button, input, select, summary')) toggle(d.id) } : undefined}
+                          >
                             <td className="title-col">
+                              {checking && (
+                                <input type="checkbox" className="visually-hidden" aria-label={`Select ${title}`} checked={!!checked?.has(d.id)} onChange={() => toggle(d.id)} />
+                              )}
                               <a className="table-title" href={workspaceHref(d.id)} lang={nameLang(title, d)}>{title}</a>
                               {d.title_en && d.title_zh && <div className="muted" lang={nameLang(d.title_zh, d)}>{d.title_zh}</div>}
                               <SharingControl kind="drama" id={d.id} title={title} isPrivate={d.is_private} ownedByMe={d.owned_by_me} seriesId={d.series_id} />
@@ -446,7 +432,7 @@ export function LibraryList({
                         <SeriesGroupLinks id={g.seriesId} label={g.label} />
                       )}
                     </h3>
-                    {!collapsed.has(g.key) && listView(g.items, g.label)}
+                    {!collapsed.has(g.key) && listView(g.items)}
                   </section>
                 )
               ))}
@@ -596,6 +582,10 @@ function SearchBox({ lines, value, onChange }: { lines: boolean; value: string; 
       {lines && <button type="submit" className={buttonClass('secondary')}>Search</button>}
     </div>
   )
+}
+
+function rowClass(open: boolean, pickable: boolean, picked: boolean): string | undefined {
+  return [open && 'selected', pickable && 'pickable', picked && 'picked'].filter(Boolean).join(' ') || undefined
 }
 
 // Language, status, author and type in one menu, so the toolbar stays one row on a computer.
