@@ -387,20 +387,90 @@ def _ground_is_dark(page, box: dict) -> bool:
     return background_is_dark(gray[ring])
 
 
+# Lettering strokes are thinner than this; a bright area wider than it is art (a face, a moon).
+_STROKE_KERNEL_PX = 21
+_STROKE_LIFT = 45               # how much brighter than the ground round it a stroke is
+_LETTER_COLOUR_DISTANCE = 22    # Lab a*b* distance from the lettering's colour
+_LETTER_GROUND_DISTANCE = 40    # Lab distance the lettering's colour keeps from the art's
+_LETTER_MARGIN_PX = 8           # strokes may cross the box edge by this much
+_LETTER_GLOW_PX = 17            # neon lettering's glow spreads this far round the strokes
+
+
+def _neon_letters(crop):
+    """uint8 mask of thin lettering brighter than the dark art round it, in one colour that
+    differs from the art's own (neon pink lettering, too saturated to pass as pale), with its
+    pale cores and glow; None when there is none, or when the marks are as wide as art (thick
+    outlined display lettering), so the caller falls back to the pale-stroke mask."""
+    import cv2
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    brightest = crop.max(axis=2)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_STROKE_KERNEL_PX, _STROKE_KERNEL_PX))
+    thin = cv2.morphologyEx(brightest, cv2.MORPH_TOPHAT, kernel) > _STROKE_LIFT
+    if not thin.any():
+        return None
+    lab = cv2.cvtColor(crop, cv2.COLOR_BGR2LAB).astype(np.float32)
+    dark = ~thin & (gray < 150)
+    ground = np.median(lab[dark] if dark.any() else lab.reshape(-1, 3), axis=0)
+    # Highlights on a curtain's folds are thin and bright too, but in the art's own colour.
+    thin &= np.linalg.norm(lab - ground, axis=2) >= _LETTER_GROUND_DISTANCE
+    if not thin.any():
+        return None
+    # The median of the thin marks is pulled toward stray hair or rays; re-centring on the
+    # marks near it settles on the lettering, which is most of them.
+    colour = np.median(lab[thin], axis=0)
+    for _ in range(3):
+        hue = thin & (np.linalg.norm(lab[..., 1:] - colour[1:], axis=2) < _LETTER_COLOUR_DISTANCE)
+        if not hue.any():
+            return None
+        colour = np.median(lab[hue], axis=0)
+    saturation = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 1]
+    near_hue = cv2.dilate(hue.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    marks = thin & (hue | ((gray > 200) & (saturation < 60) & near_hue))
+    bright_area = cv2.morphologyEx(brightest, cv2.MORPH_OPEN, kernel) > 150
+    wide = cv2.dilate(bright_area.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    letters = (marks & ~wide).astype(np.uint8) * 255
+    if int((letters > 0).sum()) <= int((marks & wide).sum()):
+        return None
+    glow = cv2.dilate(letters, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_LETTER_GLOW_PX, _LETTER_GLOW_PX)))
+    # The glow's reach stops at wide bright art, or a face beside the lettering was repainted.
+    glow[cv2.dilate(bright_area.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
+    return glow
+
+
+def _bright_art_leaving(crop):
+    """Bool mask of bright areas wider than a stroke that run out of the crop, with a small
+    margin: art such as a face that the caption's box cuts through. The crop is the box plus a
+    margin, so lettering, however thick, stays inside it."""
+    import cv2
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_STROKE_KERNEL_PX, _STROKE_KERNEL_PX))
+    bright = (cv2.morphologyEx(crop.max(axis=2), cv2.MORPH_OPEN, kernel) > 150).astype(np.uint8)
+    count, labels = cv2.connectedComponents(bright, connectivity=8)
+    edge = np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]])
+    leaving = [i for i in np.unique(edge) if i]
+    if not leaving:
+        return np.zeros(bright.shape, bool)
+    return cv2.dilate(np.isin(labels, leaving).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+
+
 def _dark_art_letter_mask(page, box: dict):
-    """Page-sized uint8 mask (255 = erase) of pale lettering over textured dark art: its strokes,
-    the fill they enclose and a thin margin, taken from the box widened by _MASK_GROW so strokes
-    that cross the box's edge go too. None on a plain dark ground (the tone fill is exact there)
-    or when there are no pale strokes."""
+    """Page-sized uint8 mask (255 = erase) of the lettering over textured dark art, from the box
+    plus a small margin so strokes crossing its edge go too: the pale strokes with the fill they
+    enclose, except bright art running out of the box, and neon lettering with its glow. None on a plain dark ground (the tone fill
+    is exact there) or when there is no lettering to find."""
     import cv2
     from scanlate.scanlate_inpaint import _channel_spread, _dark_art_stroke_mask, _on_plain_dark_ground
     ph, pw = page.shape[:2]
-    x0, y0 = max(0, box["x"] - _MASK_GROW), max(0, box["y"] - _MASK_GROW)
-    x1, y1 = min(pw, box["x"] + box["w"] + _MASK_GROW), min(ph, box["y"] + box["h"] + _MASK_GROW)
+    x0, y0 = max(0, box["x"] - _LETTER_MARGIN_PX), max(0, box["y"] - _LETTER_MARGIN_PX)
+    x1 = min(pw, box["x"] + box["w"] + _LETTER_MARGIN_PX)
+    y1 = min(ph, box["y"] + box["h"] + _LETTER_MARGIN_PX)
     crop = page[y0:y1, x0:x1]
-    if _on_plain_dark_ground(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), _channel_spread(crop)):
+    if crop.size == 0 or _on_plain_dark_ground(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), _channel_spread(crop)):
         return None
     letters = _dark_art_stroke_mask(crop)
+    letters[_bright_art_leaving(crop)] = 0
+    neon = _neon_letters(crop)
+    if neon is not None:
+        letters |= neon
     if not letters.any():
         return None
     mask = np.zeros((ph, pw), np.uint8)
@@ -446,10 +516,10 @@ def _model_paint(page, mask) -> None:
 
 def paint_out_captions(page, boxes: list, backend: str = "auto"):
     """Erases each caption's lettering from `page` (a BGR array, changed in
-    place) with the LaMa-manga model. Returns True when the model painted every
-    caption, False when OpenCV or the tone fill did for any (its result is
-    ghostier or blurred): the model isn't downloaded or can't load, or a caption
-    was too large for it. Nothing is raised: the caller shows the result with a note."""
+    place) with the LaMa-manga model. Returns False when OpenCV painted any
+    caption (its result is ghostier): the model isn't downloaded or can't load,
+    or a caption off dark art was too large for it. The tone fill on dark art
+    doesn't count. Nothing is raised: the caller shows the result with a note."""
     import cv2
     from scanlate.scanlate_inpaint import _resolve_inpaint_backend
     model_usable = _resolve_inpaint_backend(backend) == "ml"

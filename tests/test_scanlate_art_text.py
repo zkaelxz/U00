@@ -970,3 +970,26 @@ def test_caption_english_over_art_is_plain_white_or_black_not_the_sampled_colour
     drawn = cv2.imread(str(out))[110:220, 140:380].reshape(-1, 3).astype(int)
     assert ((drawn.min(axis=1) > 220)).sum() > 300          # white English
     assert ((np.abs(drawn - (220, 120, 255)) < 30).all(axis=1)).sum() < 50   # not the sampled pink
+
+
+def test_neon_lettering_is_masked_and_a_face_beside_it_is_kept():
+    # Saturated pink lettering on a red cover stayed as ghosts, and the pale-stroke mask took
+    # the skin of a face the caption's box cut through.
+    page = _curtain()
+    cv2.putText(page, "NEON", (120, 200), cv2.FONT_HERSHEY_SIMPLEX, 2.6, (230, 80, 255), 5)
+    letters = (page[..., 1] == 80) & (page[..., 0] == 230)
+    cv2.circle(page, (520, 180), 45, (215, 225, 250), -1)
+    face = np.zeros(letters.shape, np.uint8)
+    cv2.circle(face, (520, 180), 38, 1, -1)
+    mask = art._dark_art_letter_mask(page, {"x": 100, "y": 120, "w": 430, "h": 110})
+    assert (mask[letters] > 0).mean() > 0.95
+    assert not (mask[face > 0] > 0).any()
+
+
+def test_pale_art_just_outside_the_caption_box_is_not_masked():
+    page, _, _ = _white_title_on_curtain()
+    cv2.circle(page, (412, 160), 22, (235, 240, 245), -1)
+    disc = np.zeros(page.shape[:2], np.uint8)
+    cv2.circle(disc, (412, 160), 20, 1, -1)
+    mask = art._dark_art_letter_mask(page, {"x": 140, "y": 120, "w": 230, "h": 100})
+    assert not (mask[disc > 0] > 0).any()
