@@ -42,14 +42,18 @@ GPU_KEYS = frozenset({"medium", "ko"})
 # The helper held 2.25 GB on the V100 while reading Chinese pages (two models, CUDA's own
 # share, a page's working memory); a little over that so it only goes on a card with room.
 GPU_NEED_MB = 2500
+# What a starting GPU job is assumed to need beside the helper (the V100 run measured a large
+# transcription at about 8.4 GB peak); no job states its size before it loads, so this is a rough floor.
+GPU_JOB_ROOM_MB = 9216
 # A card without room is asked again at most this often: each nvidia-smi
 # reading can take seconds, and a Quick read makes several reads a page.
 GPU_RECHECK_SECONDS = 60
 IDLE_EXIT_SECONDS = 600
-# The GPU helper gives its memory back sooner: a Whisper job runs in its own process, where
-# freeing the app's models can't reach this one. Loading again takes about 11 s on the V100,
-# during which reads go to the CPU helper, so a short wait costs little.
-GPU_IDLE_EXIT_SECONDS = 120
+# The GPU helper gives its memory back sooner than the CPU one. Loading again takes about 11 s
+# on the V100, during which reads go to the CPU helper; waiting longer keeps the next page
+# after a reading pause fast. A GPU job starting ends it only when the card would run short
+# (stop_gpu_unless_room), so the longer wait never holds the card against that job.
+GPU_IDLE_EXIT_SECONDS = 300
 # The first CPU read also loads its models.
 READ_TIMEOUT_SECONDS = 300
 _PARENT_CHECK_SECONDS = 5
@@ -184,6 +188,23 @@ def stop() -> None:
     _params_cache.clear()
     with _inline_lock():
         _inline_engines().clear()
+
+
+def stop_gpu_unless_room(room_mb: float = GPU_JOB_ROOM_MB) -> bool:
+    """For a GPU job that is starting: ends the GPU helper only when the card, with the helper
+    still on it, has less than room_mb free (or cannot be read), so the job can start beside
+    it otherwise. True when it ended the helper. The CPU one keeps reading either way."""
+    if not _gpu.alive():
+        return False
+    import vram
+    free = vram.free_vram_mb()
+    if free is not None and free >= room_mb:
+        return False
+    _log(f"Text reader: freeing the GPU engine for a starting job ({'unreadable' if free is None else f'{free:.0f} MB'} "
+         f"free, {room_mb:.0f} MB wanted)")
+    flush_read_stats()
+    _stop_helper(_gpu)
+    return True
 
 
 def _stop_helper(helper: _Helper) -> None:
