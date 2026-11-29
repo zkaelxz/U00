@@ -214,6 +214,15 @@ def test_a_change_to_the_pipeline_code_changes_the_cache_key(monkeypatch):
     assert bridge._quick_read_key(image, job) != before
 
 
+def test_a_page_cached_before_the_caption_and_lettering_fixes_is_not_served_again(monkeypatch):
+    job = {"drama_id": None, "source_language": "", "typeset": True, "typeset_style": None,
+           "typeset_max_width": None, "glossary_version": "", "store": False, "member": False}
+    image = {"content": b"page"}
+    now = bridge._quick_read_key(image, job)
+    monkeypatch.setattr(quick_read_cache, "PIPELINE_VERSION", "1")
+    assert bridge._quick_read_key(image, job) != now
+
+
 def test_editing_pipeline_code_keeps_the_version_until_it_is_bumped(monkeypatch):
     first = quick_read_cache.pipeline_version()
     monkeypatch.setattr(quick_read_cache, "_PIPELINE_FILES", ("ocr.py",), raising=False)
