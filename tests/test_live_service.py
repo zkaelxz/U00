@@ -1089,9 +1089,9 @@ def test_list_shows_only_your_own_sessions_unless_an_admin_asks_for_everyone(liv
     assert live_service.get_session(sid, principal=admin)["session_id"] == sid
 
 
-def test_twitch_never_gets_a_delayed_player(live):
+def test_twitch_gets_a_delayed_player_when_asked(live):
     sid = _start(url="https://www.twitch.tv/some_streamer", delayed_player=True)
-    assert live_service.get_session(sid)["delayed_player"] is False
+    assert live_service.get_session(sid)["delayed_player"] is True
 
 
 def test_a_keyed_note_with_no_text_is_taken_down(live):
