@@ -26,17 +26,20 @@ test('the help (i) button has a 44px hit area', async ({ page }) => {
   await page.goto('/#/settings')
   await openSection(page)
   const help = page.locator('.field-help-btn').first()
-  await help.scrollIntoViewIfNeeded()
   const b = (await help.boundingBox())!
   // The button itself stays small; the hit area is the ::after outset, so points 21px away on every side still hit it.
   expect(b.width).toBeLessThan(30)
-  const hits = await help.evaluate((el) => {
-    const r = el.getBoundingClientRect()
-    const cx = r.left + r.width / 2
-    const cy = r.top + r.height / 2
-    return [[0, -21], [0, 21]].map(([dx, dy]) => el.contains(document.elementFromPoint(cx + dx, cy + dy)))
-  })
-  expect(hits).toEqual([true, true])
+  // Settings fills in after it loads and moves the button, and a point outside the viewport hits nothing: scroll it in
+  // again on every try so the check reads the settled layout.
+  await expect.poll(async () => {
+    await help.scrollIntoViewIfNeeded()
+    return help.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      return [[0, -21], [0, 21]].map(([dx, dy]) => el.contains(document.elementFromPoint(cx + dx, cy + dy)))
+    })
+  }).toEqual([true, true])
 })
 
 test('a radio or checkbox row is a 44px target', async ({ page }) => {
