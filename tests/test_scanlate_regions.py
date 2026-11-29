@@ -636,13 +636,13 @@ class TestWordySfxBecomesSign:
         region = {"kind": "sfx", "source_text": text}
         assert scanlate_regions.reclassify_wordy_sfx([region]) == 0
 
-    @pytest.mark.parametrize("text", ["我知道了。", "好吧，我去。", "你不要过来", "不是吧，真的", "眼睛。"])
+    @pytest.mark.parametrize("text", ["我知道了。", "好吧，我去。", "你不要过来", "不是吧，真的", "眼睛。", "什么？不会吧"])
     def test_a_chinese_sentence_taken_for_an_effect_is_a_sign(self, text):
         region = {"kind": "sfx", "source_text": text}
         assert scanlate_regions.reclassify_wordy_sfx([region]) == 1
         assert region["kind"] == "sign"
 
-    @pytest.mark.parametrize("text", ["轰隆隆", "砰砰", "啪", "咚咚咚！", "嘶——", "咔嚓", "哈!?"])
+    @pytest.mark.parametrize("text", ["轰隆隆", "砰砰", "啪", "咚咚咚！", "嘶——", "咔嚓", "哈!?", "吧唧吧唧", "吧嗒吧嗒", "滴答，滴答", "轰隆，轰隆", "嘀，嗒"])
     def test_a_chinese_sound_effect_stays(self, text):
         region = {"kind": "sfx", "source_text": text}
         assert scanlate_regions.reclassify_wordy_sfx([region]) == 0

@@ -74,22 +74,26 @@ def _reads_as_korean_sentence(text: str) -> bool:
 
 
 _HAN = re.compile(r"[一-鿿]")
-_SENTENCE_PUNCTUATION = re.compile(r"[。，；：]")
+_SENTENCE_PUNCTUATION = re.compile(r"[。；：]")
 # Words a Chinese sentence carries and a sound effect does not ("的", "了", "是", "我", "你" ...).
-_CHINESE_FUNCTION_WORDS = re.compile(r"[的了是我你他她吗吧呢不没就在这那有被把]")
+_CHINESE_FUNCTION_WORDS = re.compile(r"[的了是我你他她吗呢不没就在这那有被把么]")
 
 
 def _reads_as_chinese_sentence(text: str) -> bool:
-    """Chinese said or narrated rather than a sound effect: hanzi alone with a sentence mark, or
-    three or more of them with a function word. A sound effect repeats one character or is a
+    """Chinese said or narrated rather than a sound effect: hanzi alone with a full stop, or three or
+    more of them with a function word, or four or more with a comma. A sound effect repeats one character or is a
     short run ("轰隆隆", "砰砰"), so a single distinct character never counts."""
     if _KANA_OR_HANGUL.search(text):
         return False
     han = _HAN.findall(text)
     if len(set(han)) < 2:
         return False
+    # One unit said again, even with a comma between ("滴答，滴答"), is a sound.
+    if re.fullmatch(r"(.{1,3})\1+", "".join(han)):
+        return False
     return bool(_SENTENCE_PUNCTUATION.search(text)) or (
-        len(han) >= 3 and bool(_CHINESE_FUNCTION_WORDS.search(text)))
+        len(han) >= 3 and bool(_CHINESE_FUNCTION_WORDS.search(text))) or (
+        len(han) >= 4 and "，" in text)
 
 
 _KATAKANA_EFFECT = re.compile(r"^[゠-ヿー・…！？!?\s]*([゠-ヿ])\1{2,}[゠-ヿー・…！？!?\s]*$")
