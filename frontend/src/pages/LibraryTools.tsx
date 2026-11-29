@@ -24,6 +24,7 @@ import { useHolds } from '../hooks/useHolds'
 import { useLoad } from '../hooks/useLoad'
 import { usePersistedState } from '../hooks/usePersistedState'
 import { CardFoldContext } from '../components/cardFold'
+import { Section } from '../components/Section'
 import { SaveFolderCard } from './manga/SaveFolder'
 import { isComicType } from './comic/comicLogic'
 import { usePcOnly, usePcPendingNote, type PcMode } from '../hooks/usePcOnly'
@@ -555,26 +556,22 @@ export default function LibraryToolsPage() {
           </div>
         )}
         {pc !== 'remote' && (
-          <div className="tools-export">
-            <h2 className="tools-group-title">Export</h2>
+          <Section title="Export" storageKey="library.tools.export" defaultOpen>
             <ExportBlock exportable={exportableCount(stats.data?.by_status)} job={exporter} />
-          </div>
+          </Section>
         )}
         {pc !== 'remote' && hasComic && (
-          <div className="tools-export">
-            <h2 className="tools-group-title">Typeset all comics again</h2>
+          <Section title="Typeset all comics again" storageKey="library.tools.typeset-comics" defaultOpen>
             <TypesetComicsCard />
-          </div>
+          </Section>
         )}
-        <div className="tools-export">
-          <h2 className="tools-group-title">Find duplicate titles</h2>
+        <Section title="Find duplicate titles" storageKey="library.tools.find-duplicates" defaultOpen>
           <DuplicatesCard canScan={pc === 'local'} />
-        </div>
+        </Section>
         {pc !== 'remote' && (
-          <div className="tools-export">
-            <h2 className="tools-group-title">Check old titles from links</h2>
+          <Section title="Check old titles from links" storageKey="library.tools.check-links" defaultOpen>
             <LinkCheckCard pc={pc} />
-          </div>
+          </Section>
         )}
           </>
         ))}

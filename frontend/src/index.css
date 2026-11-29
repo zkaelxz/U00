@@ -1187,7 +1187,6 @@ a.drama-card-title:focus-visible { outline: none; box-shadow: none; }
 .tools-group-title { margin: var(--space-4) 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .tools-export { margin-top: var(--page-gap); }
 .tools-export:first-child { margin-top: 0; }
-.tools-export .tools-group-title { margin-top: 0; }
 .tool-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .tool-body > p { margin: 0; }
 .tool-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
