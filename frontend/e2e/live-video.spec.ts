@@ -253,7 +253,8 @@ test('captions are not held back for a stream the player cannot delay', async ({
   test.setTimeout(60_000)
   const { m, live } = await startRunning(page, YT, ytHtml(300, 99, { elapsedS: 43_826 }))
   await expect(live.getByTestId('live-video-note')).toContainText("can't be delayed", { timeout: 40_000 })
-  await live.getByLabel('Video delay', { exact: true }).fill('20')
+  await expect(live.getByTestId('live-delay-blocked')).toBeVisible()
+  await expect(live.getByLabel('Video delay', { exact: true })).toHaveCount(0)
   // A line that arrives now shows at once; the first two were shown (and cleared) while the probe ran.
   m.state.cues = [cue(0), cue(1), cue(2)]
   await expect(live.getByTestId('live-caption')).toContainText('Line 2:', { timeout: 10_000 })

@@ -30,7 +30,7 @@ type Props = {
   /** Whether a picture can be shown at all (the video options mean nothing without one). */
   hasPicture: boolean
   /** The delay slider: set when the picture can be held back, with its current state. */
-  delay: { seconds: number; auto: boolean; manual: number; onSlide: (s: number) => void; onAuto: (v: boolean) => void } | null
+  delay: { blocked: boolean; seconds: number; auto: boolean; manual: number; onSlide: (s: number) => void; onAuto: (v: boolean) => void } | null
   onFloat: (() => void) | null
   /** Full-screen layout for a TV or other big screen. */
   onTv: () => void
@@ -72,7 +72,12 @@ export function ViewingOptions({ textSize, onTextSize, showOriginal, onShowOrigi
           <Field label="Save data" help="On mobile data (where your browser reports it) the picture stays off until you turn Show video on; the lines and captions still arrive as text.">
             <Toggle checked={dataSaver} onChange={onDataSaver} />
           </Field>
-          {delay && (
+          {delay?.blocked && (
+            <p className="muted" data-testid="live-delay-blocked">
+              This stream keeps no rewind buffer, so its picture can't be delayed here and runs ahead of the lines. The PC's Delayed player can hold it back.
+            </p>
+          )}
+          {delay && !delay.blocked && (
             <>
               <Field label="Video delay" unit="s" help="The translation arrives several seconds after the speech. The picture plays this far behind live so they line up. Moving the slider sets it by hand.">
                 <input type="range" min={DELAY_RANGE[0]} max={DELAY_RANGE[1]} step={1} value={delay.seconds} aria-valuetext={`${delay.seconds} s`}
