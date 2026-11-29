@@ -32,12 +32,16 @@ globalThis.Baihe = new Proxy({}, { get: (_, name) => (...args) => {
     setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], 1));
   }
 } });
-const box = { scrollTop: 0, scrollHeight: 2400, clientHeight: 800, scrollTo(o) { this.scrollTop = 0; } };
+const stubborn = process.argv[2] === "stubborn" ? 1 : process.argv[2] === "deaf" ? 99 : 0;
+let ignored = 0;
+let top = 0;
+const box = { get scrollTop() { return top; }, set scrollTop(v) { if (v === 1000 && ignored < stubborn) { ignored++; return; } top = v; },
+  scrollHeight: 2400, clientHeight: 800, scrollTo(o) { top = 0; } };
 const canvas = {
   tagName: "CANVAS", width: 400, height: 1600, className: "", parentElement: null,
   toDataURL: () => "data:,",
-  getBoundingClientRect: () => { const top = 100 - box.scrollTop + offset; return { top, bottom: top + 1600, left: 0, width: 400, height: 1600 }; },
-  scrollIntoView() { box.scrollTop = 0; }, contains: () => false, querySelector: () => null, querySelectorAll: () => [],
+  getBoundingClientRect: () => { const top = 1000 - box.scrollTop + offset; return { top, bottom: top + 1600, left: 0, width: 400, height: 1600 }; },
+  scrollIntoView() { if (!stubborn) box.scrollTop = 1000; }, contains: () => false, querySelector: () => null, querySelectorAll: () => [],
 };
 globalThis.visualViewport = { width: process.argv[2] === "zoomed" ? 200 : 400 };
 globalThis.innerHeight = 800;
@@ -103,3 +107,22 @@ def test_a_strip_that_cannot_be_dropped_is_not_retaken_on_top_of_it():
 def test_a_zoomed_in_page_is_skipped_with_its_reason_and_never_photographed():
     names = _grab(0, drop="zoomed")
     assert "snap" not in names and "stitch" not in names and "why" in names and "skipped" in names
+
+
+def _stubborn(kind):
+    script = FAKE_PAGE + GRAB_JS.read_text(encoding="utf-8")
+    done = subprocess.run([NODE, "-e", script, "0", kind], capture_output=True, text=True,
+                          timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def test_a_reader_that_ignores_the_first_scroll_is_scrolled_another_way_before_giving_up():
+    calls = _stubborn("stubborn")
+    names = [c[0] for c in calls]
+    assert "stitch" in names and "skipped" not in names
+
+
+def test_a_reader_that_never_scrolls_is_skipped_with_which_side_it_missed():
+    calls = _stubborn("deaf")
+    assert ["why", "off screen below"] in calls and "stitch" not in [c[0] for c in calls]

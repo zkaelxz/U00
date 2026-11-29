@@ -496,6 +496,33 @@
   function zoomedIn() {
     return !!window.visualViewport && document.documentElement.clientWidth > window.visualViewport.width + 2;
   }
+  // Brings the first row not yet taken to the top of the screen. Some readers ignore a script
+  // scroll or re-lay out once their neighbours draw, so a miss is retried another way before the
+  // page is given up on. At the end of the chapter the reader stops short and the row stays lower
+  // down, which the caller's y accounts for.
+  async function align(el, box, done) {
+    var r, y;
+    for (var tries = 0; tries < 3; tries++) {
+      r = el.getBoundingClientRect();
+      if (tries === 0) {
+        box.scrollTop = Math.max(0, box.scrollTop + r.top + done);
+      } else if (tries === 1) {
+        el.scrollIntoView({ block: "start" });
+        box.scrollTop = Math.max(0, box.scrollTop + el.getBoundingClientRect().top + done);
+      } else {
+        try {
+          var target = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2) || document.body;
+          target.dispatchEvent(new WheelEvent("wheel", { deltaY: r.top + done, bubbles: true, cancelable: true }));
+        } catch (e) { /* the reader does not take wheel scrolling either */ }
+      }
+      await settle(el);
+      await waitDrawn(el);
+      r = el.getBoundingClientRect();
+      y = r.top + done;
+      if (y >= 0 && y < window.innerHeight) return { r: r, y: y };
+    }
+    return { r: r, y: y, side: y < 0 ? "above" : "below" };
+  }
   async function screenshotOf(el, box, key) {
     if (zoomedIn()) return fail("zoomed in");
     // The page is brought on screen first: a reader only fetches the pages it is near.
@@ -507,16 +534,10 @@
     hideOverlays(box, el);
     try {
       for (var guard = 0; done < height - 1 && guard < 40; guard++) {
-        var r = el.getBoundingClientRect();
-        // Bring the first row not yet taken to the top of the screen; at the end of the chapter the
-        // reader stops short and the row is lower down, which y below accounts for.
-        box.scrollTop = Math.max(0, box.scrollTop + r.top + done);
-        await settle(el);
-        await waitDrawn(el);
+        var at = await align(el, box, done);
         if (zoomedIn()) return fail("zoomed in");
-        r = el.getBoundingClientRect();
-        var y = r.top + done;
-        if (y < 0 || y >= window.innerHeight) return fail("off screen");
+        var r = at.r, y = at.y;
+        if (at.side) return fail("off screen " + at.side);
         var rows = Math.min(height - done, window.innerHeight - y);
         // A page that looks undrawn is asked for again, up to about eight seconds, then taken as it is.
         var code = 2;
@@ -525,7 +546,7 @@
             // The reader may have swapped its placeholder for the picture, which moves the page.
             r = el.getBoundingClientRect();
             y = r.top + done;
-            if (y < 0 || y >= window.innerHeight) return fail("off screen");
+            if (y < 0 || y >= window.innerHeight) return fail("off screen " + (y < 0 ? "above" : "below"));
             rows = Math.min(height - done, window.innerHeight - y);
           }
           code = await ask(function (id) { Baihe.snap(nonce, id, key, r.left, y, r.width, rows, window.innerWidth, attempt >= 6 || drawBudget <= 0); });
