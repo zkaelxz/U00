@@ -21,6 +21,8 @@ public class BaiheApp extends Application {
     public void onCreate() {
         super.onCreate();
         CrashLog.install(this);
+        // Pages kept after a reader closed belong to a session that died with the previous process.
+        new Thread(() -> QuickReadActivity.clear(this), "quickread-clear").start();
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityStarted(Activity activity) {
                 inFront = true;

@@ -569,8 +569,9 @@ public class QuickReadActivity extends Activity {
     @Override
     protected void onDestroy() {
         decoder.shutdownNow();
-        // A chapter still being translated keeps going without the reader; its pages stay for the next open.
-        if (!savedMode && !QuickReadSession.detach()) {
+        // A chapter still being translated keeps going without the reader; a finished one keeps its
+        // pages too. Both stay for the next open and go when the next Quick read starts.
+        if (!savedMode && !QuickReadSession.detach() && !QuickReadSession.keep()) {
             QuickReadSession.abandon();
             clear(this);
         }
