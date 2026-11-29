@@ -128,9 +128,19 @@ def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_font
 
 
 def _caption_styles(page, captions: list) -> list:
-    """Each caption's sampled style, with its hand-set colour over the sampled fill."""
+    """Each caption's sampled style, with its hand-set colour over the sampled fill; without
+    one, the fill is set after the erase from the cleaned ground."""
     styles = [scanlate_art_text.caption_style(page, b) for b in captions]
     return [dict(s, fill=chosen_color(b)) if chosen_color(b) else s for b, s in zip(captions, styles)]
+
+
+def _readable_caption_style(pil_img, caption: dict, style: dict, room: dict) -> dict:
+    """`style` with a white or black fill picked from the cleaned ground, unless the caption has
+    a hand-set colour. The sampled colour of title lettering is often the art's own (pink kana on
+    a red curtain), and English drawn in it read as a faint ghost."""
+    if chosen_color(caption):
+        return style
+    return dict(style, fill=scanlate_halo.colours(pil_img, room)[0], glow=None)
 
 
 def _letter_rooms(page, regions: list) -> list:
@@ -234,8 +244,8 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
 
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
         for b, style, room in zip(captions, caption_styles, caption_rooms):
-            scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style,
-                                           font_path=font_path)
+            style = _readable_caption_style(pil_img, b, style, room)
+            scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style, font_path=font_path)
         _note_missing_cjk_font(notes, to_render)
         _letter_balloons(pil_img, image_path, _in_rooms(to_render, letter_rooms), gray,
                          font_path, custom_fonts, inks, rect_layout, look, angles, fades, lines)
