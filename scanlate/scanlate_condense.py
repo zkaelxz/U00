@@ -14,8 +14,9 @@ _NOTE = (" Keep every fact: each name, number, place and what happens. Drop only
 _KINDS = {"sign": ("signs", "a sign or notice", "the sign's band"),
           "bubble": ("speech balloons", "the speaker, in natural complete sentences someone would "
                                         "say aloud, never a headline or fragment", "the balloon")}
-# Speech is trimmed, not cut to a telegram: a balloon keeps at least this share of its text, and a
-# line that would need more cut than that stays at the small size it fits at.
+# Speech is trimmed, never cut (owner's choice): a balloon keeps at least this share of its text, a
+# line that would need more cut than that stays at the small size it fits at, and an answer that
+# cut more is not used.
 _MIN_KEPT_SHARE = {"sign": 0.0, "bubble": 0.6}
 
 
@@ -51,7 +52,9 @@ def condense_long_texts(bubbles: list, measure, ask, kind: str = "sign") -> list
     changed = []
     for key, short in (ask(wanted) or {}).items():
         short = short.strip() if isinstance(short, str) else ""
-        if key in wanted and short and len(short) < len(wanted[key][0]):
+        # The floor is checked on the answer too: a model asked to trim can still cut whole clauses.
+        if (key in wanted and short and len(short) < len(wanted[key][0])
+                and len(short) >= _MIN_KEPT_SHARE[kind] * len(wanted[key][0])):
             bubbles[int(key)]["translated_text"] = short
             changed.append(bubbles[int(key)])
     return changed

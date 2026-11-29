@@ -143,7 +143,7 @@ def test_only_a_balloon_is_shortened_when_asked_for_balloons():
     sizes = {id(bubbles[0]): 9, id(bubbles[2]): 12}
     asked = {}
     changed = scanlate_condense.condense_long_texts(
-        bubbles, lambda b: sizes.get(id(b)), lambda wanted: asked.update(wanted) or {"2": "Short line"}, "bubble")
+        bubbles, lambda b: sizes.get(id(b)), lambda wanted: asked.update(wanted) or {"2": "A long line of dialogue, not on a sign."}, "bubble")
     assert changed == [bubbles[2]] and list(asked) == ["2"]
     assert bubbles[0]["translated_text"].startswith("Traffic")
 
@@ -186,11 +186,11 @@ def test_the_run_shortens_a_cramped_balloon_and_says_so(monkeypatch):
     monkeypatch.setattr(scanlate_page_decode, "decode_page", lambda path: object())
     monkeypatch.setattr(scanlate_page_decode, "page_gray", lambda path, page: object())
     monkeypatch.setattr(scanlate_render, "balloon_fitted_size", lambda *a, **k: 12)
-    monkeypatch.setattr(scanlate_condense, "ask_for_shorter", lambda *a, **k: {"0": "Trains stopped"})
+    monkeypatch.setattr(scanlate_condense, "ask_for_shorter", lambda *a, **k: {"0": "Traffic's jammed. All AB trains have stopped."})
     bubbles = [{"kind": "bubble", "translated_text": "Traffic is jammed. All AB line trains have stopped."}]
     notes = []
     run._condense_signs(1, 2, bubbles, object(), "claude", {"source_language": "ko"}, notes)
-    assert bubbles[0]["translated_text"] == "Trains stopped"
+    assert bubbles[0]["translated_text"] == "Traffic's jammed. All AB trains have stopped."
     assert "balloon" in notes[0][1] and "shortened" in notes[0][1]
 
 
@@ -201,3 +201,11 @@ def test_a_balloon_that_would_need_more_than_a_trim_is_left_at_its_small_size():
     assert asked == []
     scanlate_condense.condense_long_texts(bubbles, lambda b: 12, lambda wanted: asked.append(wanted) or {}, "bubble")
     assert len(asked) == 1 and asked[0]["0"][1] >= 0.6 * len(bubbles[0]["translated_text"])
+
+
+def test_a_balloon_answer_that_cuts_more_than_a_trim_keeps_the_full_text():
+    line = "So, what's the deal with the Manticores at the pass?"
+    bubbles = [{"kind": "bubble", "translated_text": line}]
+    changed = scanlate_condense.condense_long_texts(
+        bubbles, lambda b: 12, lambda wanted: {"0": "Manticores at the pass?"}, "bubble")
+    assert changed == [] and bubbles[0]["translated_text"] == line
