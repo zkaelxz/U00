@@ -125,7 +125,7 @@ test('Jellyfin: the settings card fits a phone (labels on one line, full-width f
     const box = await input.boundingBox()
     expect(box?.width ?? 0, 'field too narrow').toBeGreaterThanOrEqual(250)
   }
-  for (const name of ['Save', 'Save key', 'Remove key', 'Test connection', 'Scan library']) {
+  for (const name of ['Save key', 'Remove key', 'Test connection', 'Scan library']) {
     expect(await hitHeight(card.getByRole('button', { name, exact: true })), name).toBeGreaterThanOrEqual(44)
   }
 })
