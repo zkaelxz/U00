@@ -348,6 +348,11 @@ def render_caddyfile(template_text: str, domain: str, household_port: int, log_d
     if template_text.count(TEMPLATE_LOG_TOKEN) != 1:
         raise ServiceError("The Caddy template's access log line has changed; "
                            "update installer/service.py with it.")
+    # Caddy refuses a file it imports twice ("ambiguous site definition"), so
+    # the sites file must stay outside every folder the template imports.
+    for imported in re.findall(r'^import "([^"]+)/[^/"]*"\s*$', template_text, re.M):
+        if sites.lower().startswith(imported.lower().rstrip("/") + "/"):
+            raise ServiceError("The sites file can't sit in a folder the Caddy template imports.")
     text = template_text.replace(TEMPLATE_LOG_TOKEN, f'"{log}/baihe-access.log"')
     text = text.replace("{$BAIHE_DOMAIN}", domain)
     text = text.replace("{$BAIHE_API_HOUSEHOLD_PORT}", str(household_port))

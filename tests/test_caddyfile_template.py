@@ -31,6 +31,7 @@ DECISION_DOC = ROOT / "docs" / "route-permissions.md"
 
 UPSTREAM = "127.0.0.1:{$BAIHE_API_HOUSEHOLD_PORT}"
 SITE = "{$BAIHE_DOMAIN}"
+HOME_CLOUD_IMPORT = 'import "C:/Program Files/Home Cloud/caddy/*.caddy"'
 # Household-permission routes the proxy refuses on purpose. None today: bulk
 # translate, the last one, passes since members may bulk translate from their
 # own device (owner decision 2026-10-14).
@@ -80,7 +81,7 @@ def _walk(node):
 def _site():
     tree = _parse(TEMPLATE.read_text(encoding="utf-8"))
     # The global options block is the one with no tokens before its brace.
-    sites = [n for n in tree["children"] if n["tokens"]]
+    sites = [n for n in tree["children"] if n["tokens"] and n["tokens"][0] != "import"]
     assert [n["tokens"] for n in sites] == [[SITE]], sites
     return sites[0]
 
@@ -482,7 +483,7 @@ def test_the_generated_config_keeps_admin_off_and_the_pc_only_refusals():
     tree = _parse(text)
     assert ["admin", "off"] in [c["tokens"] for n in tree["children"] if not n["tokens"]
                                 for c in n["children"]]
-    (site,) = [n for n in tree["children"] if n["tokens"]]
+    (site,) = [n for n in tree["children"] if n["tokens"] and n["tokens"][0] != "import"]
     (route,) = _directive(site, "route")
     assert [c["tokens"] for c in _directive(route, "respond")] == [
         ["respond", UNCLEAN, "400"], ["respond", "@pc_only", "404"],
@@ -502,10 +503,35 @@ def test_a_sites_file_is_imported_after_the_baihe_site_and_the_refusals_stay():
     assert text.index("respond @pc_only 404") < text.rindex("import ")
     without = service_config.render_caddyfile(TEMPLATE.read_text(encoding="utf-8"), "baihe.example.com",
                                               8610, "C:/caddy/logs")
-    assert "\nimport " not in without
+    assert [t for t in re.findall(r"^import .*$", without, re.M)] == [HOME_CLOUD_IMPORT]
     with pytest.raises(Exception, match="character"):
         service_config.render_caddyfile(TEMPLATE.read_text(encoding="utf-8"), "baihe.example.com",
                                         8610, "C:/caddy/logs", 'C:/x"y.caddy')
+
+
+def test_home_cloud_sites_are_imported_before_the_baihe_site_and_never_touched_by_the_installer():
+    """The home cloud's own folder is read through a glob (no match is fine);
+    nothing in the installer may name it, so no uninstall, Setup or reset can
+    delete it."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    assert text.count(HOME_CLOUD_IMPORT) == 1
+    assert text.index(HOME_CLOUD_IMPORT) < text.index(SITE + " {")
+    root = TEMPLATE.parents[2] / "installer"
+    for path in root.rglob("*"):
+        if path.is_file() and path.suffix in {".py", ".iss", ".ps1", ".go"}:
+            assert "Home Cloud" not in path.read_text(encoding="utf-8", errors="ignore"), path
+
+
+def test_a_sites_file_inside_an_imported_folder_is_refused():
+    """Caddy fails with "ambiguous site definition" when a file is imported
+    twice, so Setup must not write a Caddyfile that does it."""
+    from installer import service_config
+    template = TEMPLATE.read_text(encoding="utf-8")
+    inside = "c:\\program files\\home cloud\\caddy\\extra.caddy"
+    with pytest.raises(Exception, match="can't sit in a folder"):
+        service_config.render_caddyfile(template, "baihe.example.com", 8610, "C:/caddy/logs", inside)
+    service_config.render_caddyfile(template, "baihe.example.com", 8610, "C:/caddy/logs",
+                                    "C:/caddy-data/extra-sites.caddy")
 
 
 def _filter_rules(log):
