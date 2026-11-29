@@ -635,6 +635,30 @@ div.section-flat div.section-flat > .section-flat-head .section-title { font-siz
 .table-scroll { overflow-x: auto; }
 .table-scroll table { min-width: 28rem; }
 .process-table td { overflow-wrap: anywhere; vertical-align: top; }
+
+/* Phone: a table with no card alternative stacks each row (labels from data-label); the header row stays for screen readers. */
+@media (max-width: 640px) {
+  .table-scroll.stack-table { overflow-x: visible; }
+  .table-scroll.stack-table table, .table-scroll.stack-table tbody { display: block; width: 100%; min-width: 0; }
+  .table-scroll.stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .table-scroll.stack-table tr { display: block; padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+  .table-scroll.stack-table tbody > tr:first-child { border-top: 0; padding-top: 0; }
+  .table-scroll.stack-table td { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); justify-content: space-between; padding: var(--space-1) 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .table-scroll.stack-table td[data-label]::before { content: attr(data-label); flex: none; color: var(--muted); font-size: var(--text-sm); }
+  .table-scroll.stack-table td.stack-title { font-weight: var(--weight-bold); }
+  /* Tables that keep their columns scroll sideways: edge shadows show there is more to the side. */
+  .table-scroll:not(.stack-table, :has(> .card-table, > .audit-table, > .torch-table)) {
+    background-image:
+      linear-gradient(to right, var(--surface), transparent),
+      linear-gradient(to left, var(--surface), transparent),
+      linear-gradient(to right, rgb(128 128 128 / 0.35), transparent),
+      linear-gradient(to left, rgb(128 128 128 / 0.35), transparent);
+    background-position: left center, right center, left center, right center;
+    background-size: 1.5rem 100%, 1.5rem 100%, 0.6rem 100%, 0.6rem 100%;
+    background-repeat: no-repeat;
+    background-attachment: local, local, scroll, scroll;
+  }
+}
 .process-command { font-family: var(--font-mono); font-size: 0.85em; }
 
 /* ---- touch / phone pass: 44px targets, scrollable stage tabs ---- */
