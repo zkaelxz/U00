@@ -1,5 +1,5 @@
 """Workspace video-URL download: POST /api/media/dramas/{id}/download-url
-(local_only). yt_dlp is a fake module in sys.modules, ffmpeg is a fake
+(a member needs media.import_url and jobs.start). yt_dlp is a fake module in sys.modules, ffmpeg is a fake
 run_cancellable and DNS is patched: no network, no real yt-dlp or ffmpeg."""
 from lib import http
 import importlib.machinery
@@ -485,24 +485,60 @@ def test_a_second_press_for_the_same_title_and_delete_are_refused(client, env):
     assert "urlmedia_" in background_jobs.DRAMA_JOB_PREFIXES
 
 
-def test_remote_and_cross_site_refused(env):
-    did = _drama()
-    body = {"url": URL, "audio_only": True}
-    path = f"/api/media/dramas/{did}/download-url"
-    remote = TestClient(create_app(ApiSettings(auth_mode="on")),
-                        base_url="https://baihe.example.com", raise_server_exceptions=False)
-    u = auth_service.grant_admin_local("admin@example.com")
+def _away(email, *perms):
+    u = auth_service.add_user(email)
+    for p in perms:
+        auth_service.grant_permission(u["id"], p)
     s = auth_service.create_session(u["id"])
-    h = {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}",
-         api_auth.CSRF_HEADER: s["csrf_token"]}
-    assert remote.post(path, json=body, headers=h).status_code == 403
+    return u, {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}",
+               api_auth.CSRF_HEADER: s["csrf_token"]}
+
+
+def _remote():
+    return TestClient(create_app(ApiSettings(auth_mode="on")),
+                      base_url="https://baihe.example.com", raise_server_exceptions=False)
+
+
+def test_remote_start_needs_import_from_a_link_and_leaves_out_the_pcs_cookies(env, monkeypatch):
+    seen = []
+    real = svc.start_url_download
+    monkeypatch.setattr(svc, "start_url_download",
+                        lambda *a, **kw: seen.append(kw["use_saved_cookies"]) or real(*a, **kw))
+    path = lambda did: f"/api/media/dramas/{did}/download-url"
+    body = {"url": URL, "audio_only": True}
+    _, plain = _away("plain@example.com")
+    did = _drama()
+    assert _remote().post(path(did), json=body, headers=plain).status_code == 403
+    assert seen == [] and FakeYDL.calls == []
+
+    u, allowed = _away("ok@example.com", "media.import_url")
+    mine = _drama(owner_user_id=u["id"])
+    r = _remote().post(path(mine), json=body, headers=allowed)
+    assert r.status_code == 200 and r.json() == {"job_id": f"urlmedia_{mine}"}, r.text
+    wait_for_job(f"urlmedia_{mine}", missing_ok=True)
+    assert seen == [False]
+    theirs = _drama(owner_user_id=auth_service.add_user("other@example.com")["id"], is_private=1)
+    assert _remote().post(path(theirs), json=body, headers=allowed).status_code == 404
+
+
+def test_cross_site_refused_and_the_pc_keeps_its_cookies(env, monkeypatch):
+    seen = []
+    real = svc.start_url_download
+    monkeypatch.setattr(svc, "start_url_download",
+                        lambda *a, **kw: seen.append(kw["use_saved_cookies"]) or real(*a, **kw))
+    did = _drama()
+    path = f"/api/media/dramas/{did}/download-url"
     local = TestClient(create_app(ApiSettings()), base_url="http://127.0.0.1:8600",
                        client=("127.0.0.1", 5000), raise_server_exceptions=False)
     other = {"Origin": "http://127.0.0.1:5173"}
     assert local.post(path, content=b'{"url": "x"}',
                       headers={**other, "Content-Type": "text/plain"}).status_code == 403
-    assert local.post(path, json=body, headers={"Origin": "https://evil.example"}).status_code == 403
-    assert FakeYDL.calls == []
+    assert local.post(path, json={"url": URL, "audio_only": True},
+                      headers={"Origin": "https://evil.example"}).status_code == 403
+    assert FakeYDL.calls == [] and seen == []
+    assert local.post(path, json={"url": URL, "audio_only": True}, headers=LOCAL_HEADERS).status_code == 200
+    wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert seen == [True]
 
 
 # ---------------------------------------------------------------------------
@@ -938,6 +974,16 @@ def test_a_refused_stream_with_cookie_login_on_says_why_instead_of_handing_cooki
     assert st["status"] == "error" and st["error"].endswith(svc._HLS_NO_COOKIES)
     assert len(attempts) == 1
     _no_tmp(did)
+
+
+def test_a_part_with_saved_cookies_is_refused_at_the_pc_but_not_from_away(client, env, monkeypatch):
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings",
+                        lambda: {"cookies_browser": None, "cookies_file": "cookies.txt"})
+    did = _drama()
+    assert _start(client, did, part_start="0:00:01").status_code == 422
+    assert svc.start_url_download(did, URL, True, part_start="0:00:01",
+                                  use_saved_cookies=False) == {"job_id": f"urlmedia_{did}"}
+    wait_for_job(f"urlmedia_{did}", missing_ok=True)
 
 
 def test_a_stream_ffmpeg_cannot_fetch_either_says_so(client, env, monkeypatch):

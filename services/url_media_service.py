@@ -975,7 +975,8 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     url, _ = _check_request(drama_id, url, audio_only, confirm_replace_audio)
     if direct_media_ext(url) is not None and (ranged or exact_cuts):
         raise InvalidInputError("Choosing a part works for video-site links, not direct file links.")
-    if ranged:
+    # A request from away runs without the saved cookies, so they can't conflict with a part.
+    if ranged and use_saved_cookies is True:
         cookies = settings_service.get_cookie_settings()
         if cookies.get("cookies_browser") or cookies.get("cookies_file"):
             raise InvalidInputError(_PART_NO_COOKIES)

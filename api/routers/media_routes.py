@@ -1,6 +1,6 @@
 """
 api/routers/media_routes.py -- audio/video upload, Range playback and
-the PC-only URL download (yt-dlp; services/url_media_service.py) for one drama. Multipart body; see services/media_upload_service.py for the
+the URL download (yt-dlp, run on the PC; services/url_media_service.py) for one drama. Multipart body; see services/media_upload_service.py for the
 filename/size/atomic-write rules. Returns name, size, kind and, for a
 video, the job_id of the background audio extraction.
 """
@@ -13,7 +13,7 @@ import anyio
 from fastapi import APIRouter, File, Form, Path, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
-from api.auth import local_only, require_permission
+from api.auth import is_at_pc, require_permission
 from api.error_handlers import error_body
 from api.llm_slots import caller_key
 from api.routers.transcribe_routes import check_run_allowed
@@ -92,11 +92,13 @@ def post_upload_and_transcribe(
     return {"upload": upload, "job_id": run_job_id}
 
 
-@router.post("/dramas/{drama_id}/download-url", dependencies=[local_only()],
+@router.post("/dramas/{drama_id}/download-url",
+             dependencies=[require_permission("media.import_url", "jobs.start")],
              response_model=MediaUrlDownloadStarted,
-             summary="Job: download a drama's audio/video from a URL with yt-dlp (PC only)",
+             summary="Job: download a drama's audio/video from a URL with yt-dlp, on the PC",
              description="The URL must be a public http(s) address (checked before anything "
-                         "starts). Replacing existing audio needs confirm_replace_audio=true "
+                         "starts). The download always runs on the PC; a request from away "
+                         "leaves out the PC owner's saved yt-dlp cookies. Replacing existing audio needs confirm_replace_audio=true "
                          "(422 with details.reason \"confirm_replace_audio\" otherwise). Poll "
                          "GET /api/jobs/{job_id}; cancel with POST /api/jobs/{job_id}/cancel. Up to 3 "
                          "downloads run at once, started at least 20 s apart; more wait in line "
@@ -110,11 +112,11 @@ def post_upload_and_transcribe(
                          "download also saves the site's own captions as hints; use_site_captions makes "
                          "them the title's lines when it has none.",
              responses=error_responses(404, 409, 422, 503))
-def post_download_url(body: MediaUrlDownloadRequest, drama_id: int = Path(ge=1)):
+def post_download_url(request: Request, body: MediaUrlDownloadRequest, drama_id: int = Path(ge=1)):
     return url_media_service.start_url_download(
         drama_id, body.url, body.audio_only, body.confirm_replace_audio, body.allow_long,
         body.part_start, body.part_end, body.exact_cuts, body.max_height, body.keep_lines,
-        use_site_captions=body.use_site_captions)
+        use_site_captions=body.use_site_captions, use_saved_cookies=is_at_pc(request))
 
 
 # Each open stream holds a connection and a file read, so one signed-in user
