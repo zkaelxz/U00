@@ -1004,6 +1004,19 @@ def _erase_mask(gray_roi, keep, spare_art: bool, on_art: bool, roi=None):
     return mask, False
 
 
+def _padded_box(box: dict, padding: int, shape) -> tuple[int, int, int, int]:
+    h, w = shape[:2]
+    x, y = max(0, box["x"] - padding), max(0, box["y"] - padding)
+    return x, y, min(w - x, box["w"] + 2 * padding), min(h - y, box["h"] + 2 * padding)
+
+
+def _never_darker(painted, original):
+    """Erasing dark lettering from light paper only ever lightens a pixel. The model continued
+    a balloon's outline into the mask beside it, and the balloon got a second, fainter outline
+    just inside its own."""
+    return np.maximum(painted, original)
+
+
 def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padding: int = 4,
                     backend: str = "auto", hf_token: str | None = None, image=None, inside=None,
                     spare_art: bool = False, on_art: bool = False, grow: float = 1.0):
@@ -1047,13 +1060,9 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
     that survive the default), by about 2px per 0.1 step, still only inside `inside`."""
     import cv2
     img = image if image is not None else cv2.imread(image_path)
-    h, w = img.shape[:2]
-    x = max(0, box["x"] - padding)
-    y = max(0, box["y"] - padding)
-    bw = min(w - x, box["w"] + 2 * padding)
-    bh = min(h - y, box["h"] + 2 * padding)
-
+    x, y, bw, bh = _padded_box(box, padding, img.shape)
     roi = img[y:y + bh, x:x + bw]
+    original = roi.copy()
     gray_roi = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
     keep = _inside_in_crop(inside, box, x, y, bw, bh) if inside is not None else None
     if keep is not None:
@@ -1088,7 +1097,7 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
     if inpainted_roi is None:
         inpainted_roi = cv2.inpaint(roi, mask, 5, cv2.INPAINT_TELEA)
     if inside is not None and not background_is_dark(gray_roi):
-        inpainted_roi = _paint_paper(inpainted_roi, paper_fill)
+        inpainted_roi = _never_darker(_paint_paper(inpainted_roi, paper_fill), original)
     elif inside is None and on_art and not line_only and not background_is_dark(gray_roi) and mask.any():
         inpainted_roi = _flatten_around_lettering(roi, inpainted_roi, mask)
     img[y:y + bh, x:x + bw] = inpainted_roi

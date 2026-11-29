@@ -643,3 +643,23 @@ def test_mid_tone_balloon_with_white_lettering_is_not_read_as_paper_or_art():
     bright_corners = balloon.copy()
     bright_corners[:, :20] = 255
     assert not scanlate_inpaint._has_light_lettering_on_midtone(bright_corners)
+
+
+def test_erasing_a_balloon_never_darkens_its_paper_beside_the_outline(tmp_path, monkeypatch):
+    # The model continued the outline into the mask pixels beside it, and the balloon showed
+    # a second, fainter outline just inside its own.
+    page = np.full((300, 360, 3), 255, np.uint8)
+    cv2.ellipse(page, (180, 150), (160, 130), 0, 0, 360, (20, 20, 20), 3)
+    for x0 in range(40, 330, 14):
+        cv2.rectangle(page, (x0, 135), (x0 + 6, 165), (15, 15, 15), -1)
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "ml")
+    monkeypatch.setattr(scanlate_inpaint, "_run_ml_inpaint",
+                        lambda roi, mask, hf_token=None, allow_download=True: np.full_like(roi, 90))
+    path = _save(tmp_path, page)
+    gray = scanlate_page_decode.page_gray(path, None)
+    box = {"x": 0, "y": 0, "w": 360, "h": 300}
+    inside = scanlate_balloons.bubble_erase_mask(path, box, image=gray)
+    out = page.copy()
+    inpaint_region(path, box, image=out, inside=inside, backend="ml")
+    assert (out.astype(int) >= page.astype(int)).all()
+    assert out[135:165, 40:330].min() > 200
