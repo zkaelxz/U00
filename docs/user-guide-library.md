@@ -419,7 +419,7 @@ Raw and translated text side by side, for proofing and language learning.
   (admins and the PC owner see it, marked Private); someone who can't see the title a voice was saved from
   doesn't see that title's name or what the clip says, and gets no Details button for it; the **Save to voice
   bank** box on a speaker says the voice starts private), series, costs and reading history. It has six tabs:
-  Organize, Voices (every person with a voice print: how many samples went into it, how well each linked
+  Organize (under thin headings Lists, Comics and Maintenance), Voices (every person with a voice print: how many samples went into it, how well each linked
   speaker matches it, and, at the PC, **Retrain** (rebuild the print from the speakers linked to that person),
   **Clear print** (forget the print, keep the person) and **Remove** on a speaker (unlink it and rebuild
   without it); each asks for a second press. Individual samples are not stored, so a retrain rebuilds from the
