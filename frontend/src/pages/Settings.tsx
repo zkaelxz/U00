@@ -464,14 +464,17 @@ export default function SettingsPage() {
         ))}
         {panel('account', (
           <>
+            <h2 className="settings-subhead subhead settings-group-head">Look</h2>
+            {shown('display') && <SettingsCard id="display"><DisplayCard /></SettingsCard>}
+            <SettingsCard id="customize-menu"><CustomizeMenuCard /></SettingsCard>
+            <h2 className="settings-subhead subhead settings-group-head">Account</h2>
             <SettingsCard id="sharing"><SharingCard /></SettingsCard>
             {shown('limits') && <SettingsCard id="limits"><YourLimitsCard /></SettingsCard>}
-            {shown('display') && <SettingsCard id="display"><DisplayCard /></SettingsCard>}
-            {shown('phone-app') && <SettingsCard id="phone-app"><PhoneAppCard /></SettingsCard>}
-            <SettingsCard id="customize-menu"><CustomizeMenuCard /></SettingsCard>
+            <SettingsCard id="ollama-key"><OllamaKeyCard /></SettingsCard>
+            <h2 className="settings-subhead subhead settings-group-head">Devices</h2>
             <SettingsCard id="devices"><DevicesCard /></SettingsCard>
             <SettingsCard id="extension-devices"><ExtensionDevicesCard /></SettingsCard>
-            <SettingsCard id="ollama-key"><OllamaKeyCard /></SettingsCard>
+            {shown('phone-app') && <SettingsCard id="phone-app"><PhoneAppCard /></SettingsCard>}
           </>
         ))}
         {settings && prefProps && panel('advanced', (
