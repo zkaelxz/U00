@@ -355,7 +355,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
 
 
 BALLOON_KINDS = SHAPE_FITTED_KINDS + ("narration",)
-BALLOON_FONT_CATEGORY = "regular"
+BALLOON_FONT_CATEGORY = "bold"
 
 
 def _font_category(region: dict, style: dict) -> str:
