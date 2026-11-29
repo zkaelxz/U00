@@ -79,7 +79,7 @@ export function UserBackup() {
   return (
     <div className="admin-block">
       <Field
-        label="Backup of just my stuff"
+        label="Whose items"
         help="Only these titles and series, with their media. No other person's items and no sign-in data. Restore it into a new install."
       >
         <select value={owner} onChange={(e) => setOwner(e.target.value)}>

@@ -1,3 +1,4 @@
+import { Section } from '../../components/Section'
 import { BackupBlock, RestoreBlock, UserBackup } from '../libraryAdmin/AdminBlocks'
 import { SnapshotBlock } from '../libraryAdmin/SnapshotBlock'
 import { AutoBackupBlock } from './AutoBackupBlock'
@@ -10,7 +11,9 @@ export function BackupTab() {
       <h2 className="tools-group-title">Backup and restore</h2>
       <TabCard card="backup">
         <BackupBlock />
-        <UserBackup />
+        <Section title="Back up one person's items" summary="Only their titles and series, to move to their own install">
+          <UserBackup />
+        </Section>
       </TabCard>
       <TabCard card="restore"><RestoreBlock /></TabCard>
       <TabCard card="auto-backup"><AutoBackupBlock /></TabCard>

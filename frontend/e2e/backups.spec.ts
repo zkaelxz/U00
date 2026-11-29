@@ -151,7 +151,7 @@ test.describe('Back up now and the copies (mocked)', () => {
     await expect(start).toBeDisabled()
     await list.getByRole('checkbox', { name: /Manual backup title/ }).check()
     await list.getByRole('checkbox', { name: /Second title/ }).check()
-    await block.getByRole('checkbox', { name: /Add each series to the one of the same name here/ }).check()
+    await block.getByRole('switch', { name: /Add each series to the one of the same name here/ }).click()
     await start.click()
     const notes = block.getByTestId('import-notes')
     await expect(notes).toContainText('no title you have is replaced')
