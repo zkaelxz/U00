@@ -1387,6 +1387,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     // From the web view, not the page: a page can claim any address.
     private volatile String pageUrl = "";
     private volatile String pageAgent = "";
+    private static final java.util.concurrent.atomic.AtomicInteger readCounter = new java.util.concurrent.atomic.AtomicInteger();
     private List<String> pageTitles = new ArrayList<>();
 
     // A site that keeps its comic canvases from being read gets its pages from what the web view
@@ -1739,6 +1740,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         QuickReadSession.onCancel(this::cancelGrab);
         long readStarted = System.currentTimeMillis();
         java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(QUICK_READ_STREAMS);
+        java.util.concurrent.ExecutorService originals = Executors.newSingleThreadExecutor();
+        // A new read clears the folder and reuses page names, so a queued download from this one must not write into it.
+        final int readNumber = continuing ? readCounter.get() : readCounter.incrementAndGet();
         try {
             // A typeset answer is large, so the batch stays small however many the server allows.
             JSONObject health = client.health();
@@ -1756,6 +1760,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             java.util.Map<byte[], String> metaOf = new java.util.IdentityHashMap<>();
             // The picture as the phone sent it, kept beside the redraw so a tap can show the original art.
             java.util.Map<byte[], byte[]> originalOf = new java.util.IdentityHashMap<>();
+            // A redraw whose picture only the PC downloaded: the phone fetches the art itself, after the page shows.
+            java.util.Map<byte[], PageImage> addressOf = new java.util.IdentityHashMap<>();
             List<List<byte[]>> held = new ArrayList<>();
             boolean[] finished = new boolean[n];
             for (int i = 0; i < n; i++) held.add(new ArrayList<>());
@@ -1798,6 +1804,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 if (meta != null) QuickReadActivity.writeReportText(this, name, meta);
                 byte[] originalArt = originalOf.remove(jpeg);
                 if (originalArt != null) QuickReadActivity.writeOriginal(this, name, originalArt);
+                PageImage wanted = addressOf.remove(jpeg);
+                if (wanted != null) fetchOriginal(originals, wanted, url, name, readNumber);
                 shown[0]++;
                 QuickReadSession.add(name);
                 say(QuickReadSession.isDetached() ? backgroundLine(shown[0]) : readyLine.get());
@@ -1845,9 +1853,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                     jpegs = java.util.Collections.singletonList(original);
                                 }
                                 byte[] originalArt = redrawn ? QuickRead.original(batches.get(index), page.optString("key", "")) : null;
+                                PageImage byAddress = redrawn && originalArt == null
+                                        ? QuickRead.addressOnly(batches.get(index), page.optString("key", "")) : null;
                                 for (byte[] jpeg : jpegs) {
                                     metaOf.put(jpeg, meta);
                                     if (originalArt != null) originalOf.put(jpeg, originalArt);
+                                    if (byAddress != null) addressOf.put(jpeg, byAddress);
                                     if (index == frontier[0]) show.accept(jpeg);
                                     else held.get(index).add(jpeg);
                                 }
@@ -1983,7 +1994,24 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             finishGrab("Could not read the pages.");
         } finally {
             pool.shutdown();
+            originals.shutdown();
         }
+    }
+
+    /**
+     * Downloads the site's picture for a page whose redraw is already showing, so a tap can flip to the
+     * art. The page file is checked again before writing: a new read reuses the names.
+     */
+    private void fetchOriginal(java.util.concurrent.ExecutorService originals, PageImage wanted, String pageUrl,
+                               String name, int readNumber) {
+        String agent = pageAgent;
+        android.content.Context app = getApplicationContext();
+        originals.execute(() -> {
+            if (QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
+            PageImage got = ImageFetch.download(wanted, pageUrl, android.webkit.CookieManager.getInstance()::getCookie, agent);
+            if (got == null || QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
+            QuickReadActivity.writeOriginal(app, name, android.util.Base64.decode(got.base64, android.util.Base64.DEFAULT));
+        });
     }
 
     /**
