@@ -44,9 +44,17 @@ describe('NavDrawer', () => {
     expect(button).toContain('aria-label="Menu"')
     expect(button).toContain('aria-expanded="false"')
     expect(button).toContain('aria-controls="nav-drawer"')
-    const html = renderToStaticMarkup(createElement(NavDrawer, { route: library, context: ctx, open: false, onOpenChange: () => {}, viewMode: 'advanced', onViewMode: () => {} }))
+    const html = renderToStaticMarkup(createElement(NavDrawer, { route: library, context: ctx, open: false, onOpenChange: () => {}, viewMode: 'advanced', onViewMode: () => {}, session }))
     expect(html).toContain('<dialog id="nav-drawer"')
     expect(html).not.toContain('<a ')
+  })
+
+  it('puts Sign out for a signed-in account in the More menu, which the phone header no longer carries', () => {
+    const signedIn: SessionState = { status: 'ready', me: { ...(session as Extract<SessionState, { status: 'ready' }>).me, auth_enabled: true } }
+    const open = (s: SessionState) =>
+      renderToStaticMarkup(withJobs(0, createElement(NavDrawer, { route: library, context: ctx, open: true, onOpenChange: () => {}, viewMode: 'advanced', onViewMode: () => {}, session: s })))
+    expect(open(signedIn)).toContain('Sign out')
+    expect(open(session)).not.toContain('Sign out')
   })
 })
 
