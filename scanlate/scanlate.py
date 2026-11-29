@@ -564,9 +564,13 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
     first = caption_line_backend(source_language,
                                  ocr_backend or auto_ocr_backend(source_language)) or "paddle"
     # A PC without the first reader (PaddleOCR is a separate install) must not lose the page's
-    # captions without a word: the other reader gets a turn before the page is left as it was.
-    found, failure = None, None
-    for backend in (first, "paddle" if first == "rapidocr" else "rapidocr"):
+    # captions without a word: the other reader gets a turn, but RapidOCR only with its models
+    # already on disk, so a run never starts a download.
+    second = "paddle" if first == "rapidocr" else caption_line_backend(source_language, "manga_ocr")
+    found, failures = None, []
+    for backend in (first, second):
+        if backend is None:
+            continue
         try:
             found = scanlate_art_text.find_art_captions(image_path, source_language, bubbles,
                                                         image=page, backend=backend,
@@ -575,10 +579,10 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
         except HeadroomError:
             raise
         except Exception as exc:
-            failure = failure or exc
+            failures.append(exc)
     if found is None:
         reason = ("no reader for them is installed (RapidOCR's models or PaddleOCR; see Diagnostics)"
-                  if isinstance(failure, ImportError) else type(failure).__name__)
+                  if all(isinstance(f, ImportError) for f in failures) else type(failures[-1]).__name__)
         notes.append(("warning", f"Captions on the art could not be read ({reason}); "
                                  f"the bubbles were still translated."))
         return []
