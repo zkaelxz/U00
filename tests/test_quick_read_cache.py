@@ -81,3 +81,7 @@ def test_the_cache_folder_holds_hashes_not_links(isolated_db):
     qrc.put("p1", {"page": 1}, labels=qrc.labels_for(CH1))
     with open(qrc._path("p1"), encoding="utf-8") as f:
         assert "site.example" not in f.read()
+
+
+def test_a_chapter_link_with_and_without_www_is_one_chapter():
+    assert qrc.chapter_label("https://www.site.example/c/1?x=1") == qrc.chapter_label("https://site.example/c/1/")

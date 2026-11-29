@@ -69,7 +69,10 @@ def chapter_label(url: str) -> str:
     with another query string or a trailing slash is still the one cleared."""
     split = urlsplit(str(url or "").strip())
     path = split.path.rstrip("/")
-    return hashlib.sha256(f"{(split.hostname or '').lower()}{path}".encode()).hexdigest()[:16]
+    host = (split.hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]   # the phone's done list drops it too, so both name one chapter the same way
+    return hashlib.sha256(f"{host}{path}".encode()).hexdigest()[:16]
 
 
 def series_label(url: str) -> str:

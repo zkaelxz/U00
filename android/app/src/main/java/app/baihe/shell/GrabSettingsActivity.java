@@ -315,7 +315,7 @@ public class GrabSettingsActivity extends Activity {
                 GrabStore.forget(prefs(), keys);
                 String kept = "";
                 if (QuickReadSession.hasPages()) kept = " A chapter is still open in the reader: close it to clear its pages here.";
-                else QuickReadActivity.clearKept(this, withOriginals);
+                else { QuickReadActivity.clearKept(this, withOriginals); kept = " The pages kept for the reader here are cleared too."; }
                 line = "Cleared " + pages + (pages == 1 ? " page" : " pages") + " on the PC and forgot " + keys.size()
                         + (keys.size() == 1 ? " chapter" : " chapters") + " here. Originals "
                         + (withOriginals ? "deleted." : "kept.") + kept + " Nothing is redone until you grab again.";
