@@ -390,16 +390,18 @@ function EndpointForm({ name, label, help, placeholder, current, configured, onR
       },
     )
   }
+  // Saves on Enter only: an address decides where Baihe talks, so a half-typed one must not be kept by clicking away; an unchanged or empty box sends nothing.
   const save = () => {
+    if (busy || !draft.trim() || draft.trim() === current) return
     const problem = checkEndpointUrl(draft)
     setFieldError(problem)
-    if (!problem) run(() => setEndpointUrl(name, draft.trim()), 'Saved.')
+    if (!problem) run(() => setEndpointUrl(name, draft.trim()), '✓ Saved')
   }
   const clearNote = configured && !current ? 'Set in .env in a form not shown here.' : null
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-2)' }} data-testid={`endpoint-${name}`}>
-      <Field label={label} help={help} error={fieldError}>
+      <Field label={label} help={`${help} Press Enter to save.`} error={fieldError}>
         <input
           type="url"
           inputMode="url"
@@ -411,15 +413,13 @@ function EndpointForm({ name, label, help, placeholder, current, configured, onR
             setFieldError(null)
             setNote(null)
           }}
+          onKeyDown={(e) => { if (e.key === 'Enter') save() }}
         />
       </Field>
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />
       <div className="settings-actions">
-        <button type="button" className={buttonClass('secondary')} disabled={busy || !draft.trim() || draft.trim() === current} onClick={save}>
-          Save
-        </button>
         <ConfirmButton name={label} label="Clear…" verb="clear" confirmLabel="Confirm clear" size="sm"
-          disabled={busy || !configured} onConfirm={() => run(() => clearEndpointUrl(name), 'Cleared.')} />
+          disabled={busy || !configured} onConfirm={() => run(() => clearEndpointUrl(name), '✓ Cleared')} />
         <span className="muted" role="status">{note ?? clearNote ?? ''}</span>
       </div>
     </div>

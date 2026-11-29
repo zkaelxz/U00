@@ -25,7 +25,7 @@ function view(over: Partial<TimingViewProps> = {}) {
     groups: timingGroups(SCHEMA, developerMode), developerMode,
     saved: { qwen_vad_threshold: 0.5, split_max_seconds: 8, scene_break_gap_seconds: 3 },
     draft: {}, errors: {}, busy: false, note: null,
-    onChange: noop, onReset: noop, onSave: noop, onUndo: noop, ...over,
+    onChange: noop, onReset: noop, onCommit: noop, ...over,
   }
   return renderToStaticMarkup(<TimingSettingsView {...props} />)
 }
@@ -72,13 +72,15 @@ describe('TimingSettingsView', () => {
     expect(view()).toContain('A changed value only affects runs you start afterwards.')
   })
 
-  it('enables Save and offers Undo only after an edit, and shows a row\'s error', () => {
-    const clean = view()
-    expect(clean).toMatch(/<button[^>]*disabled=""[^>]*>Save<\/button>/)
-    expect(clean).not.toContain('Undo changes')
+  it('has no Save or Undo button, and shows a row\'s error', () => {
     const edited = view({ draft: { split_max_seconds: '3' }, errors: { split_max_seconds: 'Enter an amount from 4 to 20.' } })
-    expect(edited).not.toMatch(/<button[^>]*disabled=""[^>]*>Save<\/button>/)
-    expect(edited).toContain('Undo changes')
+    expect(edited).not.toContain('>Save<')
+    expect(edited).not.toContain('Undo changes')
     expect(edited).toContain('Enter an amount from 4 to 20.')
+  })
+
+  it('shows Saved only once the PC has confirmed', () => {
+    expect(view({ note: 'Saved' })).toContain('✓ Saved')
+    expect(view()).not.toContain('✓ Saved')
   })
 })

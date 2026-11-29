@@ -66,10 +66,12 @@ function WebSearchControls() {
     )
   }
 
+  // Saves when Enter is pressed or focus leaves the field.
+  const dirty = !!cfg && url.trim() !== (cfg.base_url ?? '')
   const save = () =>
-    call('save', saveWebSearchConfig({ base_url: url.trim(), confirm: true }), (c) => {
+    dirty && busy !== 'save' && call('save', saveWebSearchConfig({ base_url: url.trim(), confirm: true }), (c) => {
       load(c)
-      setNote('Saved.')
+      setNote('✓ Saved')
     })
   // Only the switch changes: an address typed but not saved yet stays in the box.
   const toggle = (enabled: boolean) => call('toggle', saveWebSearchConfig({ enabled }), setCfg)
@@ -78,14 +80,13 @@ function WebSearchControls() {
       setNote(`SearXNG answered with ${r.result_count} result${r.result_count === 1 ? '' : 's'}.`),
     )
 
-  const dirty = !!cfg && url.trim() !== (cfg.base_url ?? '')
 
   return (
     <Card
       title={TITLE}
       meta={cfg ? webSearchSummary(cfg) : undefined}
       aria-label={TITLE}
-      actions={cfg && <Toggle checked={cfg.enabled} disabled={!!busy} onChange={toggle} aria-label="Use web search" />}
+      actions={cfg && <Toggle checked={cfg.enabled} disabled={busy === 'toggle'} onChange={toggle} aria-label="Use web search" />}
     >
       <p className="settings-note">
         Optional. When no source has a title, Sources offers “Search the web” through your own SearXNG
@@ -97,14 +98,12 @@ function WebSearchControls() {
         <div className="settings-form">
           <Field
             label="SearXNG address"
-            help="For example http://localhost:8888. Its settings.yml must list json under search.formats. Change it only on the Baihe PC, with saving keys allowed."
+            help="For example http://localhost:8888. Press Enter to save it. Its settings.yml must list json under search.formats. Change it only on the Baihe PC, with saving keys allowed."
           >
-            <input type="url" value={url} placeholder="http://localhost:8888" onChange={(e) => setUrl(e.target.value)} />
+            <input type="url" value={url} placeholder="http://localhost:8888" onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
           </Field>
           <div className="settings-actions">
-            <button type="button" className={buttonClass('primary')} disabled={!!busy || !dirty} onClick={save}>
-              Save
-            </button>
             <button type="button" className={buttonClass('secondary')} disabled={!!busy || !cfg.base_url || dirty} onClick={test}>
               {busy === 'test' ? 'Testing…' : 'Test'}
             </button>

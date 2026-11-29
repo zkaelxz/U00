@@ -38,12 +38,10 @@ export interface TimingViewProps {
   onDismissError?: () => void
   onChange: (key: string, text: string) => void
   onReset: (row: SettingsSchemaRow) => void
-  onSave: () => void
-  onUndo: () => void
+  onCommit: () => void
 }
 
 export function TimingSettingsView(p: TimingViewProps) {
-  const dirty = p.groups.some((g) => g.rows.some((r) => p.draft[r.key] !== undefined && p.draft[r.key] !== draftText(p.saved[r.key])))
   return (
     <Card title={TITLE} meta={SUMMARY} aria-label={TITLE}>
       <div className="settings-form">
@@ -64,6 +62,8 @@ export function TimingSettingsView(p: TimingViewProps) {
                       spellCheck={false}
                       value={text}
                       onChange={(e) => p.onChange(row.key, e.target.value)}
+                      onBlur={p.onCommit}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
                     />
                   </Field>
                   <div className="timing-default">
@@ -72,7 +72,7 @@ export function TimingSettingsView(p: TimingViewProps) {
                       type="button"
                       className={buttonClass('ghost')}
                       aria-label={`Reset ${row.label} to default`}
-                      disabled={p.busy || (isDefault(row, saved) && text === draftText(saved))}
+                      disabled={(isDefault(row, saved) && text === draftText(saved))}
                       onClick={() => p.onReset(row)}
                     >
                       Reset
@@ -84,17 +84,7 @@ export function TimingSettingsView(p: TimingViewProps) {
           </div>
         ))}
         {!p.developerMode && <p className="settings-note">{DEV_ONLY_NOTE}</p>}
-        <div className="settings-actions">
-          <button type="button" className={buttonClass('primary')} disabled={p.busy || !dirty} onClick={p.onSave}>
-            {p.busy ? 'Saving…' : 'Save'}
-          </button>
-          {dirty && !p.busy && (
-            <button type="button" className={buttonClass('ghost')} onClick={p.onUndo}>
-              Undo changes
-            </button>
-          )}
-          <span className="muted" role="status">{p.note ?? ''}</span>
-        </div>
+        <p className="muted settings-saved" role="status">{p.busy ? 'Saving…' : p.note ? `✓ ${p.note}` : ''}</p>
       </div>
     </Card>
   )
@@ -125,7 +115,7 @@ export function TimingSettingsCard({ schema, settings, onSettings }: {
       (s) => {
         setBusy(false)
         done()
-        setNote('Saved.')
+        setNote('Saved')
         onSettings(s)
       },
       (e: unknown) => {
@@ -151,10 +141,11 @@ export function TimingSettingsCard({ schema, settings, onSettings }: {
     if (Object.keys(found).length) return
     if (Object.keys(patch).length === 0) {
       setDraft({})
-      setNote('Nothing to change.')
       return
     }
-    send(patch as Partial<SettingsPreferences>, () => setDraft({}))
+    // Only the fields that were sent are cleared; text typed meanwhile stays.
+    send(patch as Partial<SettingsPreferences>, () =>
+      setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !(k in patch)))))
   }
 
   const reset = (row: SettingsSchemaRow) =>
@@ -179,11 +170,7 @@ export function TimingSettingsCard({ schema, settings, onSettings }: {
         setNote(null)
       }}
       onReset={reset}
-      onSave={save}
-      onUndo={() => {
-        setDraft({})
-        setErrors({})
-      }}
+      onCommit={save}
     />
   )
 }

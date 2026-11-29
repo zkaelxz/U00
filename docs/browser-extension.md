@@ -299,7 +299,7 @@ On the PC the extension talks to the bridge (127.0.0.1:8756, one shared
 token). Remote mode lets a household member's own computer (desktop Chrome or
 Edge) reach Baihe through the household address, in three parts:
 
-1. **Per-device tokens (built).** Settings > Sharing and devices > Remote access keys: a
+1. **Per-device tokens (built).** Settings > Sharing and devices > Extension and Grab devices: a
    signed-in member with the `extension.send` permission names a device
    and gets a token once (`baihe_dt_…`, 256 random bits; Baihe stores only
    its SHA-256). They see when each was last used (time and a coarse
@@ -348,7 +348,7 @@ Edge) reach Baihe through the household address, in three parts:
    loopback only), and the worker then calls `<address>/api/ext-bridge/*` with
    `Authorization: Bearer <device token>`, no cookies and no redirects. "Open
    in Baihe" opens that address. Remote setup: a signed-in member makes a token
-   under Settings > Sharing and devices > Remote access keys, downloads the
+   under Settings > Sharing and devices > Extension and Grab devices, downloads the
    extension there (`GET /api/extension/download`: any signed-in member with `extension.send`; the
    zip holds no token), loads it unpacked, and pastes the household address and token. That copy is
    not updated by itself: the popup and options say when Baihe ships a newer version and give the

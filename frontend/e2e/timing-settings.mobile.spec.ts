@@ -12,7 +12,7 @@ test('the timing card fits a phone', async ({ page }) => {
   await expect(card).toBeVisible()
   const longest = card.getByLabel('Longest line (time)', { exact: true })
   await longest.fill('6')
-  for (const name of ['Save', 'Reset Longest line (time) to default']) {
+  for (const name of ['Reset Longest line (time) to default']) {
     const box = await card.getByRole('button', { name }).boundingBox()
     expect(box && box.height).toBeGreaterThanOrEqual(44)
   }

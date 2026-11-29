@@ -132,16 +132,14 @@ test('defaults for new titles save only what changed', async ({ page }) => {
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Engines and keys')
   const s = await open(page, 'Translation style')
-  const save = s.getByRole('button', { name: 'Save' })
-  await expect(save).toBeDisabled()
   await s.getByLabel('English variant', { exact: true }).selectOption('en-GB')
   await s.getByLabel('Style note', { exact: true }).fill('Keep it short.')
-  await save.click()
-  await expect(s.getByRole('status')).toHaveText('Saved.')
+  await page.keyboard.press('Tab')
+  await expect(s.getByRole('status')).toHaveText('✓ Saved')
   expect(posts).toEqual([
-    { path: '/api/settings', body: { default_locale: 'en-GB', default_style_note: 'Keep it short.' } },
+    { path: '/api/settings', body: { default_locale: 'en-GB' } },
+    { path: '/api/settings', body: { default_style_note: 'Keep it short.' } },
   ])
-  await expect(save).toBeDisabled()
   await expect(s.locator('.card-meta')).toHaveText('English (UK) · style note')
   expect(unmocked).toEqual([])
 })
@@ -153,59 +151,63 @@ test('spending, offline and OCR fields check input before saving', async ({ page
 
   const spend = await open(page, 'Spending')
   await spend.getByLabel('Monthly cap', { exact: true }).fill('lots')
-  await spend.getByRole('button', { name: 'Save' }).click()
+  await page.keyboard.press('Tab')
   await expect(spend.getByRole('alert')).toContainText('Enter an amount')
   expect(posts).toEqual([])
   await spend.getByLabel('Monthly cap', { exact: true }).fill('12.50')
-  await spend.getByRole('button', { name: 'Save' }).click()
+  await page.keyboard.press('Tab')
   await expect(spend.getByTestId('cap-effective')).toHaveText('Cap in effect: $12.50 a month.')
 
   await openSettingsGroups(page, 'Advanced')
   const offline = await open(page, 'Offline models')
   await offline.getByLabel('Ollama context window', { exact: true }).fill('1.5')
-  await offline.getByRole('button', { name: 'Save' }).click()
+  await page.keyboard.press('Tab')
   await expect(offline.getByRole('alert')).toContainText('whole number')
   await offline.getByLabel('Ollama context window', { exact: true }).fill('16384')
+  await page.keyboard.press('Tab')
+  await expect(offline.getByRole('status')).toHaveText('✓ Saved')
   await offline.getByLabel('Offline Whisper model folder', { exact: true }).fill('D:\\models\\whisper-small')
-  await offline.getByRole('button', { name: 'Save' }).click()
-  await expect(offline.getByRole('status')).toHaveText('Saved.')
+  await page.keyboard.press('Tab')
+  await expect(offline.getByRole('status')).toHaveText('✓ Saved')
 
   // The keep-free-memory limits live in the Jobs and GPU card, in this one place.
   await openSettingsGroups(page, 'Transcription and jobs')
   const keepFree = await open(page, 'Keep free memory')
   await keepFree.getByLabel('Keep free graphics memory', { exact: true }).fill('4')
-  await keepFree.getByRole('button', { name: 'Save' }).click()
-  await expect(keepFree.getByRole('status')).toHaveText('Saved.')
+  await page.keyboard.press('Tab')
+  await expect(keepFree.getByRole('status')).toHaveText('✓ Saved')
   await expect(page.getByLabel('Keep free graphics memory', { exact: true })).toHaveCount(1)
   // So do the pause-when-short-or-hot rows.
   await keepFree.getByLabel('Stop a running job after', { exact: true }).fill('5')
-  await keepFree.getByRole('button', { name: 'Save' }).click()
-  await expect(keepFree.getByRole('status')).toHaveText('Saved.')
+  await page.keyboard.press('Tab')
+  await expect(keepFree.getByRole('status')).toHaveText('✓ Saved')
   await expect(keepFree.getByRole('switch', { name: 'Pause GPU jobs when the GPU is short of memory or hot' })).toBeChecked()
 
   await openSettingsGroups(page, 'Advanced')
   const ocr = await open(page, 'OCR')
   await ocr.getByLabel('Default backend', { exact: true }).selectOption('manga_ocr')
+  await expect(ocr.getByRole('status')).toHaveText('✓ Saved')
   await ocr.getByRole('switch', { name: 'Japanese: prefer PaddleOCR-VL' }).click()
-  await ocr.getByRole('button', { name: 'Save' }).click()
-  await expect(ocr.getByRole('status')).toHaveText('Saved.')
+  await expect(ocr.getByRole('status')).toHaveText('✓ Saved')
 
   const locations = await open(page, 'Program locations')
   await locations.getByLabel('Tesseract program', { exact: true }).fill('  C:\\Tess\\tesseract.exe ')
-  await locations.getByRole('button', { name: 'Save' }).click()
-  await expect(locations.getByRole('status')).toHaveText('Saved.')
+  await page.keyboard.press('Tab')
+  await expect(locations.getByRole('status')).toHaveText('✓ Saved')
 
   const dl = await open(page, 'Downloads')
   await dl.getByLabel('Cookies from browser', { exact: true }).selectOption('firefox')
-  await dl.getByRole('button', { name: 'Save' }).click()
-  await expect(dl.getByRole('status')).toHaveText('Saved.')
+  await page.keyboard.press('Tab')
+  await expect(dl.getByRole('status')).toHaveText('✓ Saved')
 
   expect(posts.map((p) => p.body)).toEqual([
     { monthly_cap_usd: 12.5 },
-    { whisper_model_path: 'D:\\models\\whisper-small', ollama_num_ctx_override: 16384 },
+    { ollama_num_ctx_override: 16384 },
+    { whisper_model_path: 'D:\\models\\whisper-small' },
     { keep_free_vram_gb: 4 },
     { gpu_guard_stop_minutes: 5 },
-    { ocr_backend: 'manga_ocr', ocr_prefer_paddle_vl_manga: true },
+    { ocr_backend: 'manga_ocr' },
+    { ocr_prefer_paddle_vl_manga: true },
     { tesseract_cmd: 'C:\\Tess\\tesseract.exe' },
     { cookies_browser: 'firefox' },
   ])
@@ -219,15 +221,15 @@ test('server addresses: a URL with a password is refused client-side; save and c
   const s = await open(page, 'Server addresses')
   const ollama = s.getByTestId('endpoint-ollama_url')
   await ollama.getByLabel('Ollama URL', { exact: true }).fill('http://me:hunter2@192.168.1.5:11434')
-  await ollama.getByRole('button', { name: 'Save' }).click()
+  await page.keyboard.press('Enter')
   await expect(ollama.getByRole('alert')).toContainText('user name or password')
   expect(posts).toEqual([])
   await ollama.getByLabel('Ollama URL', { exact: true }).fill('http://192.168.1.5:11434')
-  await ollama.getByRole('button', { name: 'Save' }).click()
-  await expect(ollama.getByRole('status')).toHaveText('Saved.')
+  await page.keyboard.press('Enter')
+  await expect(ollama.getByRole('status')).toHaveText('✓ Saved')
   await ollama.getByRole('button', { name: 'Clear' }).click()
   await ollama.getByRole('button', { name: 'Confirm clear' }).click()
-  await expect(ollama.getByRole('status')).toHaveText('Cleared.')
+  await expect(ollama.getByRole('status')).toHaveText('✓ Cleared')
   await expect(ollama.getByLabel('Ollama URL', { exact: true })).toHaveValue('')
   expect(posts).toEqual([
     { path: '/api/settings/endpoints/ollama_url', body: { url: 'http://192.168.1.5:11434', confirm: true } },
@@ -264,5 +266,18 @@ test('away from the PC the PC-only preference blocks and their tabs are left out
   for (const name of ['Jobs and GPU', 'Offline, paths and limits', 'Developer Mode']) {
     await expect(page.getByRole('region', { name })).toHaveCount(0)
   }
+  expect(unmocked).toEqual([])
+})
+
+test('a switch saves even while another field in the card holds a value that is not valid yet', async ({ page }) => {
+  const { posts, unmocked } = await mockSettings(page)
+  await page.goto('/#/settings')
+  await openSettingsGroups(page, 'Transcription and jobs')
+  const keepFree = await open(page, 'Keep free memory')
+  await keepFree.getByLabel('Keep free graphics memory', { exact: true }).fill('lots')
+  const guard = keepFree.getByRole('switch', { name: 'Pause GPU jobs when the GPU is short of memory or hot' })
+  await guard.click()
+  await expect(keepFree.getByRole('status')).toHaveText('✓ Saved')
+  expect(posts.map((p) => p.body)).toEqual([{ gpu_guard: false }])
   expect(unmocked).toEqual([])
 })

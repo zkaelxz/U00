@@ -162,7 +162,7 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
   )
   const engines = (
     <>
-      <h2 className="routing-heading subhead">Engines and keys</h2>
+      <h2 className="routing-heading subhead">Keys</h2>
       <p className="settings-note">
         {SAVED_ON_PC_NOTE} Test makes one short real call and may cost a fraction of a cent on a paid engine.
       </p>
@@ -190,7 +190,7 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                   <Badge tone={keyState === 'set' ? 'ok' : 'neutral'}>{KEY_BADGE[keyState]}</Badge>
                 </span>
                 {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
-                {e && (
+                {e && (keyState !== 'missing' ? (
                   <button
                     type="button"
                     className={buttonClass('secondary', 'sm')}
@@ -201,7 +201,10 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                   >
                     {busy ? 'Testing…' : 'Test'}
                   </button>
-                )}
+                ) : (
+                  // Keeps the place of Test so Set key lines up from row to row.
+                  <button type="button" className={buttonClass('secondary', 'sm')} style={{ visibility: 'hidden' }} tabIndex={-1} aria-hidden="true" disabled>Test</button>
+                ))}
                 {row.writable && !remote && (
                   <button
                     type="button"
@@ -215,6 +218,13 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                 )}
               </div>
               {details && <p className="settings-note" id={`engine-note-${engine}`}>{details}</p>}
+              {engine === 'gemini' && keyState === 'set' && (
+                <div className="setting-list">
+                  <Field label="My Gemini key is free-tier" help="Turn on only for a free-tier Gemini key. Baihe then slows Gemini requests to stay inside its rate limits, counts Gemini as $0, leaves it out of the monthly cap, and turns off Bulk and online research on Gemini. With a paid key leave this off: Google would bill you while Baihe shows $0.">
+                    <Toggle checked={geminiFreeTier} onChange={onGeminiFreeTier} />
+                  </Field>
+                </div>
+              )}
               {e && e.status === 'failed' && e.last_test?.error && (
                 <div className="routing-error-block">
                   <p className="error routing-error">{summarizeEngineFailure(engine, e.last_test.error, label).summary}</p>
@@ -239,11 +249,6 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
       aria-label={TITLE}
       className="routing-card"
     >
-      <div className="setting-list">
-        <Field label="My Gemini key is free-tier" help="Turn on only for a free-tier Gemini key. Baihe then slows Gemini requests to stay inside its rate limits, counts Gemini as $0, leaves it out of the monthly cap, and turns off Bulk and online research on Gemini. With a paid key leave this off: Google would bill you while Baihe shows $0.">
-          <Toggle checked={geminiFreeTier} onChange={onGeminiFreeTier} />
-        </Field>
-      </div>
       <ErrorBanner error={loadError} />
       {!routing && !loadError && <p className="muted">Loading…</p>}
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />

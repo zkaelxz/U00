@@ -243,7 +243,7 @@ def _expiry_text(label: str, seconds_left: float) -> str:
     days = max(1, math.ceil(seconds_left / 86400))
     when = "tomorrow" if days == 1 else f"in {days} days"
     return (f'The remote access key "{label}" stops working {when}. '
-            "Make a new one in Settings > Remote access keys and paste it into that device.")
+            "Make a new one in Settings > Extension and Grab devices and paste it into that device.")
 
 
 def warn_expiring(now: float | None = None) -> int:
