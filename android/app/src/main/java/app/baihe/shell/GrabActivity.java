@@ -615,7 +615,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item("Pictures from my gallery", this::pickGallery);
         menu.section("This series");
         menu.item("Follow this series", this::followSeries);
-        menu.item("Grab whole series", this::askWholeSeries);
+        menu.item("Save whole series", this::askWholeSeries);
         menu.section("My lists");
         menu.item("Site list", this::openSiteList);
         menu.item("Pick up where I left off", this::pickUp);
@@ -962,7 +962,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 return;
             }
             new AlertDialog.Builder(this)
-                    .setTitle("Grab the whole series?")
+                    .setTitle("Save the whole series?")
                     .setMessage(SeriesRun.warning(plan, room))
                     .setPositiveButton("Add " + Math.min(plan.fresh.size(), room) + " chapters", (d, w) -> addSeries(plan, room))
                     .setNegativeButton("Cancel", null)
@@ -988,7 +988,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("A grab is running")
+                .setTitle("A save is running")
                 .setMessage("Add " + GrabQueue.siteOf(url) + " to the queue, or open it now (that cuts the grab short)?")
                 .setPositiveButton("Add to queue", (d, w) -> addToQueue(url, 1, GrabQueue.nameFor(null, url)))
                 .setNegativeButton("Open now", (d, w) -> web.loadUrl(url))
@@ -1259,7 +1259,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             say("Wait for the current grab to finish.");
             return;
         }
-        askChapterCount("Grab this chapter and the next ones", "How many chapters in all (up to " + MAX_CHAPTERS + ")?",
+        askChapterCount("Save this chapter and the next ones", "How many chapters in all (up to " + MAX_CHAPTERS + ")?",
                 "3", "Start", n -> {
                     chaptersLeft = n;
                     showChapterState();

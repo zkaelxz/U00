@@ -590,7 +590,7 @@ final class BaiheClient {
 
     /** Shown for a refused token, because the server's own text ("Authentication required.") says nothing to do. */
     static final String TOKEN_HELP = "Baihe didn't accept this key. Make a new one in Baihe "
-            + "(Settings > Remote access keys) and paste it in Grab > Settings.";
+            + "(Settings > Extension and Grab devices) and paste it in Grab > Settings.";
 
     private static final java.util.regex.Pattern ENGINE_NOTE =
             java.util.regex.Pattern.compile("translat|engine|key", java.util.regex.Pattern.CASE_INSENSITIVE);
