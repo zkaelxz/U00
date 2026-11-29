@@ -1054,6 +1054,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     @Override
     protected void onStart() {
         super.onStart();
+        shownNow = true;
         // The reader is destroyed after this screen is shown again, so it reports being left.
         QuickReadSession.onDetach(() -> runOnUiThread(this::showReaderLeft));
         showReaderLeft();
@@ -1094,6 +1095,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     @Override
     protected void onStop() {
         super.onStop();
+        shownNow = false;
         // Android writes cookies to disk on its own schedule; a login made just before the app is killed would be lost.
         android.webkit.CookieManager.getInstance().flush();
     }
@@ -1282,8 +1284,23 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         pageUrl = web.getUrl() == null ? "" : web.getUrl();
         pageAgent = web.getSettings().getUserAgentString();
         runningGrab = nonce;
-        web.postDelayed(() -> {
-            if (grabbing && !uploading && nonce.equals(runningGrab)) finishGrab("The page did not finish.");
+        awayStartedAt = 0;
+        awayTotal = 0;
+        awayCounted = 0;
+        photoNoticeShown = false;
+        web.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!grabbing || uploading || !nonce.equals(runningGrab)) return;
+                // Time spent waiting for the person to come back is not the page's fault.
+                long away = awayTotal + (awayStartedAt > 0 ? System.currentTimeMillis() - awayStartedAt : 0);
+                if (away > awayCounted) {
+                    long extra = away - awayCounted;
+                    awayCounted = away;
+                    web.postDelayed(this, extra);
+                    return;
+                }
+                finishGrab("The page did not finish.");
+            }
         }, GRAB_TIMEOUT_MS);
         try (InputStream in = getAssets().open("grab.js")) {
             // InputStream.readAllBytes needs API 33; the app runs on API 26.
@@ -1407,6 +1424,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void finishGrab(String message, boolean sent) {
         grabbing = false;
+        awayStartedAt = 0;
+        GrabKeepAlive.clearWaiting(getApplicationContext());
         running = false;
         // A later Cancel must not cut the request of a grab that has already ended.
         activeClient = null;
@@ -1480,6 +1499,13 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     private JSONArray pageChapters = new JSONArray();
 
     private static final long GRAB_TIMEOUT_MS = 9 * 60 * 1000;
+    // Photographing needs Baihe on screen; the time the person spends elsewhere is added to the limit.
+    private long awayStartedAt;
+    private long awayTotal;
+    private long awayCounted;
+    private boolean photoNoticeShown;
+    // This screen itself, not just any Baihe screen: another Baihe screen on top hides the page being photographed.
+    private volatile boolean shownNow;
     private volatile String runningGrab = "";
     // Names this grab's batches on the server so Cancel can stop the pages it has not started.
     private volatile String runId;
@@ -1507,6 +1533,24 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             if (web == null || run.isEmpty() || !grabbing || web.getWidth() <= 0 || web.getHeight() <= 0) {
                 answerSnap(run, id, 0);
                 return;
+            }
+            // The screen cannot be photographed from another app: the page waits and asks again.
+            if (!shownNow) {
+                if (awayStartedAt == 0) {
+                    awayStartedAt = System.currentTimeMillis();
+                    GrabKeepAlive.notifyWaiting(getApplicationContext());
+                }
+                answerSnap(run, id, 4);
+                return;
+            }
+            if (!photoNoticeShown) {
+                photoNoticeShown = true;
+                say("Photographing pages: keep Baihe open on screen until it finishes.");
+            }
+            if (awayStartedAt > 0) {
+                awayTotal += System.currentTimeMillis() - awayStartedAt;
+                awayStartedAt = 0;
+                GrabKeepAlive.clearWaiting(getApplicationContext());
             }
             int[] at = new int[2];
             web.getLocationInWindow(at);

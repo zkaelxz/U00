@@ -471,13 +471,38 @@
     var waiter = snapWaiters[id];
     if (waiter) { delete snapWaiters[id]; waiter(Number(code) || 0); }
   };
+  var timedOut = false;
   function ask(send) {
     return new Promise(function (resolve) {
       var id = "s" + (++snapCount);
-      var timer = setTimeout(function () { delete snapWaiters[id]; resolve(0); }, 20000);
+      var timer = setTimeout(function () { delete snapWaiters[id]; timedOut = true; resolve(0); }, 20000);
       snapWaiters[id] = function (code) { clearTimeout(timer); resolve(code); };
       send(id);
     });
+  }
+  // The phone cannot photograph the screen while Baihe is not in front (answer 4), and a page left in
+  // the background may be frozen until the person returns, so its 20 s timer answers late. Either way
+  // the photo is asked for again, for up to ten minutes, and that time is not charged to the walk.
+  var AWAY_LIMIT_MS = 10 * 60 * 1000;
+  var pausedTotal = 0, lastPause = 0;
+  async function askOnScreen(send) {
+    // One allowance for the whole walk: a person who never comes back must not cost ten minutes per page.
+    var gaveUpAt = Date.now() + Math.max(0, AWAY_LIMIT_MS - pausedTotal);
+    var away = 0;
+    lastPause = 0;
+    for (;;) {
+      var started = Date.now();
+      timedOut = false;
+      var code = await ask(send);
+      if (code === 0 && timedOut && Date.now() - started > 25000) code = 4;
+      if (code !== 4 || Date.now() > gaveUpAt) {
+        lastPause = away;
+        pausedTotal += away;
+        return code === 4 ? 0 : code;
+      }
+      await new Promise(function (resolve) { setTimeout(resolve, 1500); });
+      away += Date.now() - started;
+    }
   }
   // Toolbars, page counters and floating buttons sit over the pages on screen and would be
   // pictured with them, so they are hidden while strips are taken and shown again after.
@@ -658,7 +683,8 @@
             if (y < 0 || y >= window.innerHeight) return fail("off screen " + (y < 0 ? "above" : "below"));
             rows = Math.min(height - done, window.innerHeight - y);
           }
-          code = await ask(function (id) { Baihe.snap(nonce, id, key, r.left, y, r.width, rows, window.innerWidth, attempt >= 6 || drawBudget <= 0); });
+          code = await askOnScreen(function (id) { Baihe.snap(nonce, id, key, r.left, y, r.width, rows, window.innerWidth, attempt >= 6 || drawBudget <= 0); });
+          pageUntil += lastPause;
           if (code === 2) {
             await new Promise(function (resolve) { setTimeout(resolve, 1300); });
             drawBudget -= 1300;
@@ -755,7 +781,7 @@
         }
         // The site disabled reading its canvas: take what the web view shows on screen instead.
         // A page that could not be photographed is tried again once the walk is over, not given up on.
-        if (Date.now() > photoUntil) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + i); continue; }
+        if (Date.now() > photoUntil + pausedTotal) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + i); continue; }
         if (!(await screenshotOf(item.el, scrollBox(), "p" + i))) {
           // A photo that cannot hold the strip is a fixed geometry problem: a second look fails the same way.
           if (dropFailed || why === "cut short") { Baihe.why(nonce, why); Baihe.skipped(nonce, "p" + i); } else retry.push({ i: i, el: item.el, slot: slot });
@@ -781,7 +807,7 @@
   // stops well before that and names the pages it did not reach.
   var retryUntil = walkStartedAt + RETRY_WINDOW_MS;
   for (var r = 0; r < retry.length; r++) {
-    if (Date.now() > retryUntil) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + retry[r].i); continue; }
+    if (Date.now() > retryUntil + pausedTotal) { Baihe.why(nonce, "out of time"); Baihe.skipped(nonce, "p" + retry[r].i); continue; }
     try {
       var again = await screenshotOf(retry[r].el, scrollBox(), "p" + retry[r].i);
       // A page the reader would not scroll to is tried once more after jumping there by its slider.

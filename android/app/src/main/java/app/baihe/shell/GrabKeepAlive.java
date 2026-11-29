@@ -71,6 +71,42 @@ public class GrabKeepAlive extends Service {
         }
     }
 
+    private static final int WAITING_NOTIFICATION_ID = 9;
+
+    /** Tells the person a grab is waiting for Baihe to be on screen again. Never throws. */
+    static void notifyWaiting(Context context) {
+        try {
+            NotificationManager manager = (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(new NotificationChannel(
+                        READY_CHANNEL, "Baihe chapter ready", NotificationManager.IMPORTANCE_DEFAULT));
+            }
+            PendingIntent open = PendingIntent.getActivity(context, 2,
+                    new Intent(context, GrabActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(context, READY_CHANNEL) : new Notification.Builder(context);
+            manager.notify(WAITING_NOTIFICATION_ID, builder
+                    .setSmallIcon(R.drawable.ic_grab)
+                    .setContentTitle("Grab is waiting")
+                    .setContentText("Open Baihe to continue photographing the pages")
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build());
+        } catch (RuntimeException ignored) {
+            // Notifications may be off; the grab still resumes when the app comes back.
+        }
+    }
+
+    static void clearWaiting(Context context) {
+        try {
+            ((NotificationManager) context.getSystemService(NOTIFICATION_SERVICE)).cancel(WAITING_NOTIFICATION_ID);
+        } catch (RuntimeException ignored) {
+            // Nothing to clear.
+        }
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
