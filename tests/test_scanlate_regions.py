@@ -850,7 +850,7 @@ def test_a_box_that_was_not_split_keeps_its_empty_region_for_hand_entry(tmp_path
 
 
 @pytest.mark.parametrize("kind, face", [
-    ("bubble", "regular"), ("thought", "regular"), ("narration", "regular"),
+    ("bubble", "bold"), ("thought", "bold"), ("narration", "bold"),
     ("sign", "handwritten"), ("sfx", "handwritten"),
 ])
 def test_balloons_share_one_face_and_art_lettering_keeps_its_guess(tmp_path, monkeypatch, kind, face):
