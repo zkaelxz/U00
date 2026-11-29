@@ -1298,9 +1298,6 @@ class TestJobs:
         # The session's own starter without the right is refused, an admin and a member who holds it are not.
         assert client.get(url, headers=world["a"]).status_code == 403
         assert client.get(url, headers=world["admin"]).status_code == 200
-        started = client.post("/api/live/sessions", headers=world["a"],
-                              json={"url": "https://example.com/live", "delayed_player": True})
-        assert started.status_code == 403
         auth_service.grant_permission(world["a_id"], "live.delayed_player")
         assert client.get(url, headers=world["a"]).status_code == 200
         # Another member holding the right still cannot read a session that isn't theirs.

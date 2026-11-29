@@ -115,20 +115,6 @@ def test_every_picker_whisper_size_passes_the_start_schema():
         assert LiveSessionStart(url=URL, whisper_size=size).whisper_size == size
 
 
-def test_the_delayed_player_can_only_be_started_at_the_pc(client, fake_live, monkeypatch):
-    from api.routers import live_routes
-    with monkeypatch.context() as away:
-        away.setattr(live_routes, "is_at_pc", lambda request: False)
-        refused = client.post("/api/live/sessions", json={"url": URL, "engine": "fake", "delayed_player": True})
-    assert refused.status_code == 403
-    assert client.get("/api/live/sessions").json() == []
-    # An ordinary session at the PC does not report a player.
-    ok = client.post("/api/live/sessions", json={"url": URL, "engine": "fake"})
-    assert ok.status_code == 200
-    assert client.get(f"/api/live/sessions/{ok.json()['session_id']}").json()["delayed_player"] is False
-    client.post(f"/api/live/sessions/{ok.json()['session_id']}/stop")
-
-
 def test_the_delayed_player_option_reaches_the_job_and_the_status_at_the_pc(client, fake_live):
     started = client.post("/api/live/sessions", json={"url": URL, "engine": "fake", "delayed_player": True})
     assert started.status_code == 200, started.text
@@ -223,6 +209,27 @@ def _headers(*perms, email="kid@example.com", revoke=()):
     s = auth_service.create_session(u["id"])
     return {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}",
             api_auth.CSRF_HEADER: s["csrf_token"]}
+
+
+def test_the_delayed_player_from_away_needs_its_right(fake_live, monkeypatch):
+    from services import model_readiness_service
+    monkeypatch.setattr(model_readiness_service, "whisper_ready", lambda *a: True)
+    c = _on_client()
+    body = {"url": URL, "engine": "fake", "delayed_player": True}
+    importer = _headers("media.import_url", email="imp@example.com")
+    refused = c.post("/api/live/sessions", json=body, headers=importer)
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "forbidden"
+    assert c.get("/api/live/sessions", headers=importer).json() == []
+    # An ordinary session does not report a player.
+    plain = c.post("/api/live/sessions", json={"url": URL, "engine": "fake"}, headers=importer)
+    assert plain.status_code == 200
+    assert c.get(f"/api/live/sessions/{plain.json()['session_id']}", headers=importer).json()["delayed_player"] is False
+    c.post(f"/api/live/sessions/{plain.json()['session_id']}/stop", headers=importer)
+    allowed = _headers("media.import_url", "live.delayed_player", email="own@example.com")
+    ok = c.post("/api/live/sessions", json=body, headers=allowed)
+    assert ok.status_code == 200
+    assert c.get(f"/api/live/sessions/{ok.json()['session_id']}", headers=allowed).json()["delayed_player"] is True
+    c.post(f"/api/live/sessions/{ok.json()['session_id']}/stop", headers=allowed)
 
 
 def test_auth_on_permissions(fake_live, monkeypatch):
