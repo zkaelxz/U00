@@ -125,20 +125,21 @@ export function ChatCard({ settings, engine, model, onEngine, onModel, onSetting
   return (
     <section aria-label="Ask the assistant">
       <Section title="Ask">
-      <p className="muted">Questions about this app&apos;s code, logs and settings. Answers can take a minute.</p>
-      <div className="assistant-actions">
-        <button
-          type="button"
-          className={buttonClass('ghost', 'sm')}
-          disabled={asking || exchanges.length === 0}
-          onClick={() => {
-            setExchanges([])
-            setOffer(null)
-          }}
-        >
-          New chat
-        </button>
-      </div>
+      {exchanges.length > 0 && (
+        <div className="assistant-actions">
+          <button
+            type="button"
+            className={buttonClass('ghost', 'sm')}
+            disabled={asking}
+            onClick={() => {
+              setExchanges([])
+              setOffer(null)
+            }}
+          >
+            New chat
+          </button>
+        </div>
+      )}
       {exchanges.length > 0 && (
         <ol className="assistant-chat" aria-label="Conversation" aria-busy={asking || undefined}>
           {exchanges.map((x, i) => (
@@ -176,7 +177,7 @@ export function ChatCard({ settings, engine, model, onEngine, onModel, onSetting
           ask()
         }}
       >
-        <Field label="Question" help="Ctrl+Enter asks. The assistant sees the last 20 messages of this chat.">
+        <Field label="Question" help="Questions about this app's code, logs and settings. Answers can take a minute. Ctrl+Enter asks. The assistant sees the last 20 messages of this chat.">
           <textarea
             rows={3}
             maxLength={MAX_QUESTION}
