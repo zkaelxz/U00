@@ -395,4 +395,5 @@ def test_the_default_notify_gives_only_the_disk_alert_a_storage_target(monkeypat
                         lambda text, recovered=False, target=None: seen.append((recovered, target)))
     rms._notify({"metric": "disk_free", "kind": "alert", "text": "low"})
     rms._notify({"metric": "gpu_temp", "kind": "alert", "text": "hot"})
-    assert seen == [(False, {"page": "storage"}), (False, None)]
+    rms._notify({"metric": "disk_free", "kind": "recovered", "text": "fine"})
+    assert seen == [(False, {"page": "storage"}), (False, None), (True, None)]

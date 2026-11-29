@@ -456,7 +456,7 @@ def _notify(event) -> None:
     _log("resource monitor: %s", redact_secrets(event["text"]))
     from services import notification_service
     # Only a low-disk alert has a place to act on: the cleanup it names.
-    target = {"page": "storage"} if event["metric"] == "disk_free" else None
+    target = {"page": "storage"} if event["metric"] == "disk_free" and event["kind"] != "recovered" else None
     notification_service.notify_resource_alert(event["text"], recovered=event["kind"] == "recovered",
                                                target=target)
 
