@@ -126,4 +126,14 @@ public class QuickReadSessionTest {
         assertEquals(1, stopped[0]);
         assertTrue(QuickReadSession.isAbandoned());
     }
+
+    @Test
+    public void aFinishedChapterKeptAfterTheReaderClosesCanBeClosedForGood() {
+        open(5);
+        assertTrue(QuickReadSession.keep());
+        assertTrue(QuickReadSession.hasPages());
+        QuickReadSession.abandon();
+        assertFalse(QuickReadSession.hasPages());
+        assertTrue(QuickReadSession.snapshot().isEmpty());
+    }
 }
