@@ -40,6 +40,24 @@ def test_two_columns_of_one_balloon_become_one_box():
     assert (out[0]["x"], out[0]["y"]) == (115, 75)
 
 
+def test_a_stray_mark_labelled_differently_joins_its_balloons_text():
+    img = _page([(150, 150, 80, 110)])
+    _letters(img, 120, 80, 60, 100)
+    img[196:212, 150:162] = 0
+    text, mark = _box(115, 75, 70, 110), _box(148, 192, 16, 24, label="text_free")
+    out = scanlate_box_merge.merge_fragment_boxes([text, mark], img)
+    assert len(out) == 1 and out[0]["h"] >= 141
+
+
+def test_a_mark_of_another_balloon_stays_apart_whatever_its_label():
+    img = _page([(90, 150, 60, 100), (250, 150, 60, 100)])
+    _letters(img, 70, 90, 40, 100)
+    img[160:176, 245:257] = 0
+    out = scanlate_box_merge.merge_fragment_boxes(
+        [_box(65, 80, 50, 120), _box(243, 158, 16, 22, label="text_free")], img)
+    assert len(out) == 2
+
+
 def test_boxes_of_two_separate_balloons_stay_apart():
     img = _page([(90, 150, 60, 100), (215, 150, 60, 100)])
     _letters(img, 80, 90, 24, 120)
