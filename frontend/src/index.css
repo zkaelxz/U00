@@ -1166,6 +1166,10 @@ a.drama-card-title:focus-visible { outline: none; box-shadow: none; }
 .drama-table th, .drama-table td { overflow-wrap: normal; white-space: nowrap; }
 .drama-table .title-col, .drama-table .tags-col { white-space: normal; overflow-wrap: break-word; }
 .drama-table .title-col { min-width: 12rem; }
+.drama-table tbody tr.picked { background: color-mix(in srgb, var(--accent) 12%, transparent); cursor: pointer; }
+.drama-table tbody tr.picked .title-col { box-shadow: inset 4px 0 0 var(--accent); }
+.drama-table tbody tr.picked .table-title::before { content: "\2713  "; color: var(--accent); font-weight: 700; }
+.drama-table tbody tr:has(.visually-hidden:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .drama-table .tags-col { min-width: 8rem; }
 .table-title { color: var(--text); font-family: var(--font-lang, var(--font-title)); font-weight: var(--weight-title); text-decoration: none; }
 .table-title:hover { text-decoration: underline; text-underline-offset: 2px; }

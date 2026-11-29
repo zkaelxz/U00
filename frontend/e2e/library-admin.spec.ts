@@ -36,13 +36,14 @@ test.describe('selection bar (real API)', () => {
     await page.goto('/')
     await page.getByLabel('Search titles, people, tags and series').fill('Admin E2E')
     await expect(page.getByTestId('drama-count')).toHaveText('2 titles')
-    // List view: Select shows the checkbox column (select mode works in both views).
+    // List view: select mode works there too; a picked row is highlighted.
     await page.getByRole('radio', { name: 'List' }).check()
     await expect(page.getByRole('checkbox', { name: 'Select Admin E2E One' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Select', exact: true }).click()
 
-    await page.getByRole('checkbox', { name: 'Select Admin E2E One' }).check()
-    await page.getByRole('checkbox', { name: 'Select Admin E2E Two' }).check()
+    await page.locator('tbody tr', { hasText: 'Admin E2E One' }).click()
+    await page.locator('tbody tr', { hasText: 'Admin E2E Two' }).click()
+    await expect(page.locator('tbody tr.picked')).toHaveCount(2)
     const bar = page.getByRole('region', { name: 'Selection' })
     await expect(bar.getByTestId('selected-count')).toHaveText('2 selected')
     // Clicking a checkbox does not open the drama's details.
