@@ -1170,8 +1170,10 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     }
 
     /** Forgets this chapter on the PC and here, then saves it, so the pages cannot come from a cache. */
+    private boolean clearingForFresh;
+
     private void saveFresh() {
-        if (grabbing || translateRestoring) {
+        if (grabbing || translateRestoring || clearingForFresh) {
             say("Wait for the current grab to finish.");
             return;
         }
@@ -1182,6 +1184,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             startGrab();
             return;
         }
+        clearingForFresh = true;
         new Thread(() -> {
             try {
                 // The PC goes first: a phone that forgot the chapter while the PC still answered from its cache would redo nothing.
@@ -1189,9 +1192,17 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 new BaiheClient(server, token).clearQuickReadCache(java.util.Collections.singletonList(current), none);
                 GrabStore.forget(prefs(), GrabClear.keysToForget(java.util.Collections.singletonList(current), false,
                         GrabStore.doneChapters(prefs()), GrabStore.history(prefs())));
-                runOnUiThread(this::startGrab);
-            } catch (Exception e) {
-                runOnUiThread(() -> say("The PC did not answer, so nothing was cleared and nothing was saved: " + e.getMessage()));
+                runOnUiThread(() -> {
+                    clearingForFresh = false;
+                    // Another chapter on screen by now was not cleared, so it must not be saved as if it were.
+                    if (current.equals(web.getUrl())) startGrab();
+                    else say("The page changed while clearing, so nothing was saved. Tap Save this chapter fresh again.");
+                });
+            } catch (BaiheClient.BridgeException e) {
+                runOnUiThread(() -> {
+                    clearingForFresh = false;
+                    say("The PC did not answer, so nothing was cleared and nothing was saved: " + e.getMessage());
+                });
             }
         }).start();
     }
