@@ -205,10 +205,11 @@ def _as_written(text: str) -> bytes:
 
 # Earlier ways a chapter was saved, newest first, as chapter_body keywords: the same page
 # captured or retried again must still match what is already in the file.
-_SAVED_BEFORE = ({"keep_edge_notices": True}, {"keep_repeated_heading": True})
+_SAVED_BEFORE = ({"keep_page_tail": True}, {"keep_edge_notices": True}, {"keep_repeated_heading": True})
 
 
-def chapter_body(text: str, *, keep_repeated_heading: bool = False, keep_edge_notices: bool = False) -> str:
+def chapter_body(text: str, *, keep_repeated_heading: bool = False, keep_edge_notices: bool = False,
+                 keep_page_tail: bool = False) -> str:
     """A fetched chapter's text as it is saved: through the same loader an
     uploaded .txt goes through, without the site's navigation and address lines
     and without a title printed twice in a row. The keep_ flags give the text as it
@@ -217,6 +218,9 @@ def chapter_body(text: str, *, keep_repeated_heading: bool = False, keep_edge_no
     loaded = novel_text.load_novel_text_for_context(text.encode("utf-8"), "imported.txt")
     loaded = novel_text.drop_site_chrome(loaded)
     if not (keep_edge_notices or keep_repeated_heading):
+        # The tail goes first so a notice just above it is at the end of what is left.
+        if not keep_page_tail:
+            loaded = novel_text.drop_page_tail(loaded)
         loaded = novel_text.drop_edge_notices(loaded)
     return loaded if keep_repeated_heading else novel_text.drop_repeated_heading(loaded)
 

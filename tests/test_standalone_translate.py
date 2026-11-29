@@ -291,6 +291,32 @@ class TestOneTranslatedLinePerInputLine:
         assert result == "[untranslated] a\n[untranslated] b"
         assert "2 lines" in message
 
+    def test_lines_of_a_batch_the_engine_blanked_are_asked_again_one_at_a_time(self):
+        class _BlanksBatches:
+            name = "claude"
+
+            def translate_batch(self, zh_lines, context):
+                return [f"OUT:{z}" for z in zh_lines] if len(zh_lines) == 1 else [""] * len(zh_lines)
+
+        result, message = engine_standalone.standalone_translate_partial(
+            "a\nb\nc", _BlanksBatches(), "ja", "en")
+        assert result == "OUT:a\nOUT:b\nOUT:c" and message is None
+
+    def test_a_dead_engine_costs_one_extra_call_per_batch_not_one_per_line(self):
+        class _Dead:
+            name = "claude"
+
+            def __init__(self):
+                self.calls = 0
+
+            def translate_batch(self, zh_lines, context):
+                self.calls += 1
+                return [""] * len(zh_lines)
+
+        engine = _Dead()
+        result, _ = engine_standalone.standalone_translate_partial("a\nb\nc\nd", engine, "ja", "en")
+        assert result.count("[untranslated]") == 4 and engine.calls == 2
+
     def test_a_budget_stop_mid_run_returns_the_finished_lines(self):
         class _StopAfterOne:
             def __init__(self):
