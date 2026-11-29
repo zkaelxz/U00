@@ -732,4 +732,64 @@ public class GrabLogicTest {
         assertTrue(StripCheck.clipped(0, 800, 1600, 700, 1600, 2.0));
         assertTrue(StripCheck.clipped(-10, 800, 1600, 800, 1600, 2.0));
     }
+
+    @Test
+    public void pageShapeNoteNamesOnlyPagesWhoseJoinedShapeDiffersFromTheirCanvas() {
+        PageShapeNote note = new PageShapeNote();
+        assertEquals("", note.text());
+        note.record("p0", "411,1150,760,2.63,2.63|0+760,0+390", 1081, 3025);
+        assertEquals("all 1 photographed pages match their canvas", note.text());
+        note.record("p1", "411,1150,760,2.63,2.60|0+760,0+390", 1081, 2840);
+        note.record("p2", "411,1150,760,2.63,2.63|0+760", 1081, 3300);
+        note.record("p3", "garbage", 1081, 3025);
+        note.record("p4", "0,1150,760,2.63,2.63|", 1081, 3025);
+        String text = note.text();
+        assertTrue(text, text.startsWith("2 of 3 off ("));
+        assertTrue(text, text.contains("p1 short 6%: canvas 411x1150, screen 760, scale 2.63>2.60, strips 0+760,0+390, got 1081x2840"));
+        assertTrue(text, text.contains("p2 tall 9%"));
+        assertTrue(text, text.indexOf("p2 tall") < text.indexOf("p1 short"));
+        note.reset();
+        assertEquals("", note.text());
+    }
+
+    @Test
+    public void bridgeJudgesTheJoinedPageOnlyAgainstItsOwnPageInfo() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray links, String next) {}
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        bridge.pageInfo("wrong", "p0", "411,1150,760,2.63,2.63|0+760");
+        bridge.pageInfo("secret", "p0", "<script>");
+        bridge.pageJoined("p0", 1081, 3025);
+        assertEquals("", bridge.pageShapeNote());
+        bridge.pageInfo("secret", "p1", "411,1150,760,2.63,2.63|0+760,0+390");
+        bridge.pageJoined("p2", 1081, 1000);
+        assertEquals("", bridge.pageShapeNote());
+        bridge.pageInfo("secret", "p1", "411,1150,760,2.63,2.63|0+760,0+390");
+        bridge.pageJoined("p1", 1081, 3025);
+        assertEquals("all 1 photographed pages match their canvas", bridge.pageShapeNote());
+    }
+
+    @Test
+    public void rowsRepeatedAcrossASeamAreFoundButFlatOrDifferentEndsAreNot() {
+        int[] prev = new int[100];
+        for (int i = 0; i < 100; i++) prev[i] = i * 7;
+        int[] next = new int[60];
+        for (int i = 0; i < 60; i++) next[i] = i < 20 ? prev[80 + i] : 1000 + i;
+        assertEquals(20, PageSeams.repeatedRows(prev, next));
+        int[] other = new int[60];
+        for (int i = 0; i < 60; i++) other[i] = 5000 + i;
+        assertEquals(0, PageSeams.repeatedRows(prev, other));
+        int[] flatPrev = new int[100];
+        int[] flatNext = new int[60];
+        assertEquals(0, PageSeams.repeatedRows(flatPrev, flatNext));
+        PageSeams seams = new PageSeams();
+        seams.add(13, prev);
+        seams.add(14, next);
+        seams.add(16, next);
+        assertEquals("p13-p14 20 rows", seams.text());
+        assertEquals(0, PageSeams.rowHash(new int[] {0xFFFFFF, 0xFFFFFF}, 2) - PageSeams.rowHash(new int[] {0xFFFFFE, 0xFFFFFF}, 2));
+    }
 }

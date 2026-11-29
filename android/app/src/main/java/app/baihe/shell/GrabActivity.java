@@ -1520,6 +1520,14 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     top += strip.getHeight();
                 }
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
+                bridge.pageJoined(key, width, height);
+                int[] rowPixels = new int[width];
+                int[] rows = new int[height];
+                for (int y = 0; y < height; y++) {
+                    page.getPixels(rowPixels, 0, width, 0, y, width, 1);
+                    rows[y] = PageSeams.rowHash(rowPixels, width);
+                }
+                bridge.pageRows(key, rows);
                 page.compress(Bitmap.CompressFormat.JPEG, 90, out);
                 page.recycle();
                 bridge.image(run, key, "", "image/jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
@@ -1568,8 +1576,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     public void onDone(List<PageImage> images, int unreadable, boolean truncated) {
         String reasons = bridge.skipReasons();
         String left = bridge.leftOutNote();
+        String shapeCheck = bridge.pageShapeNote();
+        String repeats = bridge.seamRepeats();
         notPhotographed = (reasons.isEmpty() ? "" : ". Not photographed: " + reasons)
-                + (left.isEmpty() ? "" : ". Not counted: " + left);
+                + (left.isEmpty() ? "" : ". Not counted: " + left)
+                + (shapeCheck.isEmpty() ? "" : ". Page shape check: " + shapeCheck)
+                + (repeats.isEmpty() ? "" : ". Rows repeated across page seams: " + repeats);
         if (images.isEmpty()) {
             finishGrab(unreadable > 0
                     ? "Found " + unreadable + " pictures but the site would not let Baihe read them." + notPhotographed

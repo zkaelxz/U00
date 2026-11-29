@@ -565,6 +565,9 @@
   // Pinched in, the page's measurements are in the layout viewport but the photo shows the zoomed
   // one, so every crop would land on the wrong rows. Compared with the layout width, not scale 1: a
   // desktop page fitted to the screen starts well below scale 1.
+  function viewScale() {
+    return (window.visualViewport && window.visualViewport.scale) || 1;
+  }
   function zoomedIn() {
     return !!window.visualViewport && document.documentElement.clientWidth > window.visualViewport.width + 2;
   }
@@ -618,6 +621,8 @@
     var first = el.getBoundingClientRect();
     if (first.width > window.innerWidth + 2) return fail("wider than screen");
     var height = first.height, done = 0, strips = 0, moves = 0, resizes = 0;
+    // What the walk saw, for the closing line's shape check: the app compares the joined picture with it.
+    var scale0 = viewScale(), trace = [];
     var pageUntil = Date.now() + PAGE_LIMIT_MS;
     hideOverlays(box, el);
     try {
@@ -630,7 +635,7 @@
             if ((await ask(function (id) { Baihe.drop(nonce, id, key); })) !== 1) { dropFailed = true; return fail("photo failed"); }
           }
           if (++resizes > 3) return fail("kept resizing");
-          height = nowHeight; done = 0; strips = 0;
+          height = nowHeight; done = 0; strips = 0; trace = [];
           // The restart is not charged to the step cap or the page's time, or a tall page that grew late could never be redone.
           guard = -1;
           pageUntil = Date.now() + PAGE_LIMIT_MS;
@@ -672,6 +677,7 @@
         }
         moves = 0;
         strips++;
+        trace.push(Math.round(y) + "+" + Math.round(rows));
         keptStrips = strips;
         done += rows;
       }
@@ -682,6 +688,8 @@
       showOverlays();
     }
     if (strips === 0 || done < height - 1) return fail("incomplete");
+    Baihe.pageInfo(nonce, key, [Math.round(first.width), Math.round(height), Math.round(window.innerHeight),
+      scale0.toFixed(2), viewScale().toFixed(2)].join(",") + "|" + trace.slice(0, 40).join(","));
     return (await ask(function (id) { Baihe.stitch(nonce, id, key); })) === 1 || fail("join failed");
   }
   // A page that fails leaves no strips behind, so the second attempt cannot join onto the first's rows.

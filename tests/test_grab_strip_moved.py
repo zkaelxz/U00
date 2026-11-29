@@ -149,3 +149,11 @@ def test_a_page_that_grows_after_the_first_strip_is_taken_again_whole():
 def test_a_page_that_never_stops_growing_is_skipped_and_named():
     calls = _stubborn("keepgrowing")
     assert ["why", "kept resizing"] in calls and "stitch" not in [c[0] for c in calls]
+
+
+def test_the_walk_reports_what_it_measured_for_the_shape_check_before_joining():
+    calls = _stubborn("ok")
+    names = [c[0] for c in calls]
+    info = next(c[1] for c in calls if c[0] == "pageInfo")
+    assert names.index("pageInfo") < names.index("stitch")
+    assert info.startswith("400,1600,800,1.00,1.00|") and info.endswith("0+800,0+800")

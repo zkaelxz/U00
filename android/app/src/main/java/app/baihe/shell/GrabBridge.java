@@ -99,6 +99,10 @@ final class GrabBridge {
     private int leftOutUnsized;
     private int leftOutByShape;
     private String shapeSizes = "";
+    private final PageShapeNote pageShapes = new PageShapeNote();
+    private final PageSeams seams = new PageSeams();
+    private String lastPageKey = "";
+    private String lastPageInfo = "";
     private final java.util.Map<String, Integer> skipReasons = new java.util.TreeMap<>();
     private final java.util.SortedSet<Integer> missingPages = new java.util.TreeSet<>();
     private boolean truncated;
@@ -120,6 +124,10 @@ final class GrabBridge {
         leftOutUnsized = 0;
         leftOutByShape = 0;
         shapeSizes = "";
+        pageShapes.reset();
+        seams.reset();
+        lastPageKey = "";
+        lastPageInfo = "";
         truncated = false;
         begun = false;
         novelText = null;
@@ -259,6 +267,34 @@ final class GrabBridge {
     public synchronized void shapeSizes(String given, String sizes) {
         if (!accepts(given) || sizes == null || !sizes.matches("[0-9x?, ]{0,120}")) return;
         shapeSizes = sizes;
+    }
+
+    /** What the page script measured for the page about to be joined; judged against the joined picture by {@link #pageJoined}. */
+    @JavascriptInterface
+    public synchronized void pageInfo(String given, String key, String info) {
+        if (!accepts(given) || key == null || !key.matches("p[0-9]{1,5}") || info == null || !info.matches("[0-9.,|+ -]{1,700}")) return;
+        lastPageKey = key;
+        lastPageInfo = info;
+    }
+
+    /** Called with the joined picture's size; compares its shape with what {@link #pageInfo} gave for the same page. */
+    synchronized void pageJoined(String key, int width, int height) {
+        if (key.equals(lastPageKey)) pageShapes.record(key, lastPageInfo, width, height);
+        lastPageKey = "";
+        lastPageInfo = "";
+    }
+
+    /** Row fingerprints of the joined page {@code key} ("p12"), for the seam repeat check. */
+    synchronized void pageRows(String key, int[] rows) {
+        if (key.matches("p[0-9]{1,5}") && rows.length > 0) seams.add(Integer.parseInt(key.substring(1)), rows);
+    }
+
+    synchronized String seamRepeats() {
+        return seams.text();
+    }
+
+    synchronized String pageShapeNote() {
+        return pageShapes.text();
     }
 
     /** "28 not drawn yet, 3 dropped by shape", or empty when nothing was left out. */
