@@ -528,6 +528,33 @@ class TestRestore:
         with open(os.path.join(db.drama_dir(gone), "chapters.json"), encoding="utf-8") as f:
             assert f.read() == old
 
+    def test_restoring_a_full_backup_brings_back_chapters_json_and_media(self, client):
+        import tempfile
+        did = _new("Kept")
+        folder = db.drama_dir(did)
+        body = '{"version": 1, "chapters": [{"key": "a"}], "hidden": []}'
+        for name, text in (("chapters.json", body), ("page.png", "png")):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        path = os.path.join(tempfile.mkdtemp(), "full.zip")
+        lbs.write_backup_zip(path, include_media=True)
+        with open(path, "rb") as f:
+            data = f.read()
+        shutil.rmtree(folder)
+        background_jobs.clear_all_jobs()
+        r = _clean(_restore(client, data))
+        assert r.status_code == 200, r.text
+        for name, text in (("chapters.json", body), ("page.png", "png")):
+            with open(os.path.join(db.drama_dir(did), name), encoding="utf-8") as f:
+                assert f.read() == text
+
+    def test_a_chapters_json_for_a_title_the_restored_database_lacks_is_not_written(self, client):
+        from services import library_restore_service as lrs
+        did = _new("Kept")
+        lrs._put_chapter_manifests(db.LIBRARY_DIR, {str(did): b"{}", str(did + 50): b"{}"})
+        assert os.path.isfile(os.path.join(db.drama_dir(did), "chapters.json"))
+        assert not os.path.exists(os.path.join(db.DRAMAS_DIR, str(did + 50)))
+
     def test_the_response_says_how_many_accounts_came_and_which_folders_stayed(self, client):
         from services import auth_service
         auth_service.add_user("a@example.com")

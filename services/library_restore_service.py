@@ -608,22 +608,23 @@ def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
     top-level names and {title id: bytes} of the chapters.json files a database-only backup
     carries. Those are held back and not counted as `dramas`: a zip that holds nothing else
     under dramas/ has no media, and the current pages and audio must survive the restore."""
+    names = [(info, info.filename.replace("\\", "/").lstrip("/")) for info in infos]
+    media_under_dramas = any(norm.startswith("dramas/") and not _MANIFEST_MEMBER.fullmatch(norm)
+                             for _, norm in names)
     zipped = set()
     manifests = {}
-    media_under_dramas = False
-    for info in infos:
-        norm = info.filename.replace("\\", "/")
-        top = norm.lstrip("/").split("/", 1)[0]
+    for info, norm in names:
+        top = norm.split("/", 1)[0]
         zipped.add(top)
         if top in kept or norm in _RESTORE_SKIPPED_SIDECARS:
             continue
-        found = _MANIFEST_MEMBER.fullmatch(norm.lstrip("/"))
-        if found and info.file_size <= comic_chapters.MAX_MANIFEST_BYTES:
-            manifests[found.group(1)] = zf.read(info)
+        found = _MANIFEST_MEMBER.fullmatch(norm)
+        if found and not media_under_dramas:
+            if info.file_size <= comic_chapters.MAX_MANIFEST_BYTES:
+                manifests[found.group(1)] = zf.read(info)
             continue
-        media_under_dramas = media_under_dramas or top == "dramas"
         zf.extract(info, staging_dir)
-    if manifests and not media_under_dramas:
+    if not media_under_dramas:
         zipped.discard("dramas")
     # Whatever the filesystem maps to a kept name (./backups, BACKUPS,
     # "extension_token.txt." on Windows) is removed from staging.
@@ -631,8 +632,6 @@ def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
         path = os.path.join(staging_dir, name)
         if os.path.lexists(path):
             _remove_entry(path)
-    if media_under_dramas:
-        manifests = {}   # a full backup's own dramas/ folder already holds them
     return zipped, manifests
 
 
