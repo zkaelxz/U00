@@ -587,8 +587,10 @@ def _quick_read_key(image: dict, job: dict) -> str | None:
         return None
     config = page_server.get_translation_config()
     # No member in the key: a page one household member read is the same answer for the next.
+    # A chunk's cut edges change what is left as drawn, so the same bytes cut otherwise read otherwise.
+    cut = ("cut", *image["cut_edges"]) if image.get("cut_edges") else ()
     return quick_read_cache.make_key("bytes", hashlib.sha256(image["content"]).hexdigest(),
-                                     *_key_settings(job, config))
+                                     *_key_settings(job, config), *cut)
 
 
 def _style_key(style) -> str:

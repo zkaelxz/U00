@@ -34,8 +34,9 @@ def test_slices_join_in_order_up_to_the_height():
     assert chunks[0]["cut_edges"] == ("bottom",) and chunks[1]["cut_edges"] == ("top",)
 
 
-def _plain_slice(key, height=600, drawn_rows=()):
-    """A slice of plain paper with a drawn band over `drawn_rows` (a balloon crossing its edge)."""
+def _plain_slice(key, height=600, drawn_rows=(), outline_rows=()):
+    """A slice of plain paper with a drawn band over `drawn_rows`, or only a balloon's two thin
+    side outlines over `outline_rows` (a balloon crossing its edge between lines of lettering)."""
     out = io.BytesIO()
     image = Image.new("RGB", (800, height), (250, 250, 250))
     for x in range(0, 800, 40):
@@ -43,6 +44,9 @@ def _plain_slice(key, height=600, drawn_rows=()):
     for top, bottom in drawn_rows:
         for x in range(0, 800, 40):
             image.paste((0, 0, 0), (x, top, x + 10, bottom))
+    for top, bottom in outline_rows:
+        for x in (200, 600):
+            image.paste((0, 0, 0), (x, top, x + 3, bottom))
     image.save(out, "PNG")
     return {"key": key, "url": f"u/{key}", "content_type": "image/png", "content": out.getvalue()}
 
@@ -174,3 +178,30 @@ def test_lettering_on_a_cut_edge_is_left_as_drawn_and_named():
     untouched = [{"x": 10, "y": 0, "w": 100, "h": 50}]
     page_capture_checks.leave_cut_lines(untouched, (), picture, notes)
     assert not untouched[0].get("skip") and len(notes) == 2
+
+
+def test_a_balloons_thin_outlines_across_a_slice_edge_make_it_no_quiet_edge():
+    # The height runs out at k2|k3, which a balloon crosses with only its two side outlines.
+    slices = [_plain_slice("k0"), _plain_slice("k1"), _plain_slice("k2", outline_rows=[(560, 600)]),
+              _plain_slice("k3", outline_rows=[(0, 40)])]
+    chunks = quick_read_stitch.stitch(slices, 12 * 1024 * 1024, target_height=2000)
+    assert [c["key"] for c in chunks] == ["k0", "k2"]
+    assert chunks[0]["merged_keys"] == ["k1"] and not any(c.get("cut_edges") for c in chunks)
+
+
+def test_slices_left_unjoined_still_carry_the_cut_edges(monkeypatch):
+    monkeypatch.setattr(quick_read_stitch, "_join", lambda parts: (_ for _ in ()).throw(MemoryError()))
+    slices = [_slice(f"k{i}", height=600, colour=(100 + i * 20, 0, 0)) for i in range(5)]
+    out = quick_read_stitch.stitch(slices, 12 * 1024 * 1024, target_height=2000)
+    assert [(i["key"], i.get("cut_edges")) for i in out] == [
+        ("k0", None), ("k1", None), ("k2", ("bottom",)), ("k3", ("top",)), ("k4", None)]
+
+
+def test_the_same_chunk_cut_otherwise_is_remembered_apart(isolated_db):
+    job = {"store": False, "source_language": "", "typeset": False, "typeset_style": None,
+           "typeset_max_width": None, "member": False, "drama_id": None, "source_url": "",
+           "glossary_version": 0}
+    chunk = {"content": b"same bytes"}
+    keys = {bridge._quick_read_key(dict(chunk, **extra), job)
+            for extra in ({}, {"cut_edges": ("top",)}, {"cut_edges": ("bottom",)})}
+    assert len(keys) == 3
