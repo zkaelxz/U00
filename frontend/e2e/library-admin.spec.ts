@@ -186,7 +186,8 @@ test.describe('Backup and Storage tabs (mocked)', () => {
     await page.goto('/#/library')
     // Grid view: Select turns the cards into checkboxes.
     await page.getByRole('button', { name: 'Select', exact: true }).click()
-    await page.getByRole('checkbox', { name: 'Select Signal' }).check()
+    await page.locator('.drama-grid li', { hasText: 'Signal' }).click()
+    await expect(page.getByRole('checkbox', { name: 'Select Signal' })).toBeChecked()
     const bar = page.getByRole('region', { name: 'Selection' })
     await expect(bar.getByTestId('selected-count')).toHaveText('1 selected')
     await expect(bar.getByRole('button', { name: 'Delete…' })).toHaveCount(0)

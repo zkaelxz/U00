@@ -8,14 +8,14 @@ test.beforeEach(async ({ page }) => {
   await installHitArea(page)
 })
 
-// Phone (390x844): the More filters fold and the Continue shelf fit the width
+// Phone (390x844): the filter selects and the Continue shelf fit the width
 // and keep 44px touch targets.
 
 async function heightOf(page: Page, selector: string) {
   return (await hitHeight(page.locator(selector).first()))
 }
 
-test('More filters and Continue fit a phone', async ({ page }) => {
+test('Filters and Continue fit a phone', async ({ page }) => {
   await page.route('**/api/library/continue', (r) =>
     r.fulfill({
       json: {
@@ -33,10 +33,9 @@ test('More filters and Continue fit a phone', async ({ page }) => {
   await expect(shelf.getByRole('listitem')).toHaveCount(2)
   await expect(shelf.getByRole('button', { name: /^More/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Filters' }).tap()
-  await page.getByText('More filters', { exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'wuxia' })).toBeVisible()
   await expectNoSidewaysScroll(page)
-  expect(await heightOf(page, '.more-filters > summary')).toBeGreaterThanOrEqual(44)
+  expect(await heightOf(page, '.filter-sheet select')).toBeGreaterThanOrEqual(44)
   expect(await heightOf(page, '.tag-filter .check')).toBeGreaterThanOrEqual(44)
   await page.getByRole('button', { name: 'Close' }).tap()
   expect(await heightOf(page, '.continue-item .btn')).toBeGreaterThanOrEqual(44)
