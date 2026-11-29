@@ -19,7 +19,7 @@ import { webResultsHeader, webSearchErrorMessage } from './webSearchFormat'
 
 type Props = {
   query: string
-  // Null: the Paste a link box is not available here (PC only).
+  // Null: the Paste a link box is not available here (no import right).
   onUseLink: ((url: string) => void) | null
 }
 
