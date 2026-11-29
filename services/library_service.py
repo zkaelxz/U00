@@ -73,7 +73,8 @@ READING_STATES = ("not_started", "reading", "finished")
 
 
 def _reading_state(percent: float) -> str:
-    if percent >= 100:
+    # 99 matches the Continue shelf, so a title is on exactly one of "reading" and "finished".
+    if percent >= 99:
         return "finished"
     return "reading" if percent > 0 else "not_started"
 

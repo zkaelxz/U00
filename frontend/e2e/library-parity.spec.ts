@@ -45,7 +45,9 @@ test('Filters: Reading state goes through the API', async ({ page }) => {
   await more.getByLabel('Reading state', { exact: true }).selectOption('not_started')
   await expect(page.locator('.filters-menu > summary')).toHaveText('Filters (1)')
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
+  const sent = page.waitForRequest((r) => r.url().includes('/api/library/dramas') && r.url().includes('reading_state=finished'))
   await more.getByLabel('Reading state', { exact: true }).selectOption('finished')
+  await sent
   await expect(page.getByText('No titles match.')).toBeVisible()
 })
 

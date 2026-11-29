@@ -658,7 +658,7 @@ function FilterFields({ status, onStatus, value, onChange, reloadKey, active }: 
           {withCurrent(options?.studios ?? [], value.studio).map((c) => (
             <option key={c} value={c}>{c}</option>
           ))}
-          </select>
+        </select>
         <select aria-label="Reading state" value={value.reading_state} onChange={set('reading_state')}>
           {READING_STATES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
