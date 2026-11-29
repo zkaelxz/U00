@@ -47,6 +47,10 @@ test('follow a channel, check it now and remove it', async ({ page }) => {
   await row.getByRole('button', { name: 'Remove' }).click()
   await row.getByRole('button', { name: 'Confirm remove' }).click()
   await expect(live.getByTestId('live-follow-row')).toHaveCount(0)
+  // The full-page screenshot above briefly shrinks the window to 1px, which swaps the phone and wide layouts and
+  // remounts the add fold at its default (closed once a channel exists), so open it again.
+  const addFold = live.locator('details', { has: page.getByRole('heading', { name: 'Follow a channel' }) })
+  if (!(await addFold.evaluate((d) => (d as HTMLDetailsElement).open))) await addFold.locator('summary').click()
   // Several at once, one per line.
   await live.getByLabel('Channels', { exact: true }).fill('@first_ch\n@second_ch\n@first_ch')
   await follow.click()

@@ -1,10 +1,10 @@
 # Agent role guides
 
-Last reviewed: 2026-11-28
+Last reviewed: 2026-11-29
 
 Short briefs for the three jobs a session can have, so a new session needs no re-briefing. They point at the rules in `CLAUDE.md`, `docs/testing-and-ci.md` and `docs/engineering-standards.md` instead of restating them; if a rule changes there, change it there, not here. "The coordinator" is the session that starts threads and talks to the owner; "the owner" is the person who decides what merges.
 
-A session that writes code never reviews its own change.
+A session that writes code never reviews its own change, but only risky PRs get an independent review at all (Coder, step 6).
 
 ## Working rules (every role, owner 2026-11-27)
 
@@ -19,8 +19,8 @@ A session that writes code never reviews its own change.
 3. Stay in scope: no new files, settings or abstractions the task didn't ask for. Pre-existing problems go in the summary, not the diff.
 4. Test while iterating with the area's test file; before pushing run the command `python tools/check_change.py` prints for your diff. CI runs the full suite; don't.
 5. When a coordinator session is running the work, check in with it before opening or merging a PR, before moving, renaming or deleting files or folders, and before any change on a PC, and tell it about anything that could affect another session's work. `python tools/pr_lane.py` (quoted in the merge report) does not replace the check-in.
-6. Every PR gets an independent review (below). Fix what it finds, have it re-reviewed, then re-run the area's tests and the guard set.
-7. Once the review passes, turn auto-merge on without waiting for the owner; GitHub merges when the checks are green. A risky PR (database schema or data, sign-in or auth including remote access, ownership) also needs an independent security review (`security-reviewer`) and is held only if that review finds problems. Merging follows `CLAUDE.md`, "Merging" and `docs/testing-and-ci.md`, "Merge flow". Keep code comments and PR text minimal and to the point.
+6. Independent review only for a risky PR: auth, database or migrations, installer or Windows service, Android, comic pipeline logic. One round, on Sonnet unless the change is risky enough for Opus; fix what it finds, then re-run the area's tests and the guard set. A small PR (text, CSS, layout, tests) gets a self-check plus CI only.
+7. Once the review passes (or, for a small PR, your self-check is done), turn auto-merge on without waiting for the owner; GitHub merges when the checks are green. A PR that changes auth, secrets, permissions or file or network access also needs a `security-reviewer` pass and is held only if that review finds problems. Merging follows `CLAUDE.md`, "Merging" and `docs/testing-and-ci.md`, "Merge flow". Keep code comments and PR text minimal and to the point.
 8. No comment, review or reply is posted on a GitHub PR or issue without the owner's OK; send the exact text to the coordinator first.
 9. Search before opening, and bound it: `python tools/repo_map.py --find "<word>"` or `--callers <name>`. A task brief's allowed files are binding; more than about four files means say how to split the task.
 10. Stop and ask before touching: auth, sessions, permissions policy or remote access; keys, secrets, redaction or anything that logs or returns outbound error text; `db/` splits, table rebuilds or any migration that is not a plain `ADD COLUMN`; `background_jobs.py`, process-job workers, locks, threads or GPU slots; a test to skip, delete or loosen.
@@ -29,7 +29,7 @@ A session that writes code never reviews its own change.
 
 ## Reviewer
 
-A fresh session (a subagent or `/code-review`) that did not write the change. In short: every finding is verified and carries file:line evidence, with no quota. The full policy is `docs/engineering-standards.md`, section 3, and the roles in `.claude/agents/` (for example `security-reviewer`, which runs on Opus) apply it; read those only if you have room for them.
+Used for risky PRs only, one round (`CLAUDE.md`, "Usage"). A fresh session (a subagent or `/code-review`) that did not write the change. In short: every finding is verified and carries file:line evidence, with no quota. The full policy is `docs/engineering-standards.md`, section 3, and the roles in `.claude/agents/` (for example `security-reviewer`, which runs on Opus) apply it; read those only if you have room for them.
 
 - Check correctness, scope (nothing beyond the task), tests that can fail, and the privacy rule (real names, nicknames, emails, usernames, PC names, LAN IPs, work titles, in code, tests, docs, commit messages, PR text).
 - If the diff changes how Quick read reads, translates, erases or letters a page (`ocr*`, `page_turns.py`, `scanlate/`, `engine_backends/`, `translation_guide.py`) and the cached result would now be wrong, `PIPELINE_VERSION` in `services/quick_read_cache.py` must be bumped.
@@ -47,8 +47,13 @@ Runs real-hardware checks that mocked tests can't. It reports results; it does n
 - Installs go into a separate test folder (`pip install --target`) for a comparison only, never into the live environment.
 - Deletes, stops, key changes, tags and installs outside the test folder need the owner's typed OK in that session.
 - Comparison only: a change that makes a run slower is not shipped, and no speed gain comes from lowering Whisper or voice-model precision.
-- Pause GPU test runs while the owner is using the app.
+- Never disturb a live Live session: before a GPU test, check the GPU and the live job list, then wait or run a CPU test. Pause GPU test runs while the owner is using the app.
 - Report numbers (what, how many, how long) without sample names or work titles.
+
+## Usage (every role, owner 2026-11-29)
+
+- Default model Sonnet 5.5 at medium effort; Opus only for hard code or risky PC work.
+- Keep 3 to 4 threads active and close finished ones; batch small PRs; avoid needless image reads; leave no idle watchers running.
 
 ## Keeping these guides current
 
