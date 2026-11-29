@@ -44,7 +44,7 @@ test('Settings: an all-collapsed state saved by an earlier version does not beco
   expect(await openTitles(page, '.settings-panel')).toHaveLength(1)
 })
 
-test('Diagnostics: only the long blocks (voice cloning engines, Packages, Models) fold, and they start closed on a fresh browser', async ({ page }) => {
+test('Diagnostics: only the long blocks (Packages, Models) fold, and they start closed on a fresh browser', async ({ page }) => {
   await guardWrites(page)
   await mockDiagnostics(page)
   await page.addInitScript(() => {
@@ -58,7 +58,7 @@ test('Diagnostics: only the long blocks (voice cloning engines, Packages, Models
     const folds = page.locator('.diag-panel:not([hidden]) details.section')
     for (const fold of await folds.all()) {
       const title = (await fold.locator(':scope > summary .section-title').textContent()) ?? ''
-      expect(['Packages', 'Models', 'Voice cloning: OmniVoice', 'Voice cloning: Qwen3-TTS', 'Voice cloning: Chatterbox', 'Installed packages', 'Output']).toContain(title)
+      expect(['Packages', 'Models', 'Installed packages', 'Output']).toContain(title)
       await expect(fold).not.toHaveAttribute('open', '')
     }
   }

@@ -128,7 +128,7 @@ function DiagnosticsContent() {
     // After the tab's panel is no longer hidden.
     const frame = requestAnimationFrame(() => {
       scroll()
-      const heading = document.getElementById(cardAnchorId(target.card))?.querySelector<HTMLElement>('.section-title')
+      const heading = document.getElementById(cardAnchorId(target.card))?.querySelector<HTMLElement>('.section-title, .install-bar-title')
       // A fold's title is not focusable by default, so give it a roving tabindex first.
       heading?.setAttribute('tabindex', '-1')
       heading?.focus({ preventScroll: true })
