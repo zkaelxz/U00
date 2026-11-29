@@ -12313,7 +12313,7 @@ export interface components {
             packages: string[];
             /**
              * Repair
-             * @description Queue even when the plan could run now: the packages are damaged or missing and the app must be stopped to replace them.
+             * @description Queue even when the plan could run now, so the app is stopped while the packages are put back. Names may be pip distributions; those with no registry key are dropped.
              * @default false
              */
             repair?: boolean;

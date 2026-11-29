@@ -507,3 +507,11 @@ def test_files_without_an_install_record_show_as_needing_repair(monkeypatch):
     monkeypatch.setattr(pkgs.dependency_updates, "installed_dist_version", lambda name: (name, "7.2.0"))
     assert pkgs._package_info("pypdf", True, {"pypdf"})["needs_repair"] is False
     assert pkgs._package_info("pypdf", False, {"pypdf"})["needs_repair"] is False
+
+
+def test_a_repair_maps_failed_restore_dist_names_to_registry_keys(client, env):
+    env["plan"] = make_plan(["pypdf"], mode="now")
+    r = queue(client, packages=("PyPDF", "numpy-not-a-key"), repair=True)
+    assert r.status_code == 200 and pending_install.read_pending()[0]["packages"] == ["pypdf"]
+    pending_install.cancel()
+    assert queue(client, packages=("numpy-not-a-key",), repair=True).status_code == 404

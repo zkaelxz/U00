@@ -414,7 +414,7 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
             onCancel={() => void cancelPendingInstall().then(loadQueued, setQueuedError)}
             onDismiss={() => void dismissInstallResult().then(loadQueued, setQueuedError)}
             onRestarted={loadQueued}
-            onRepair={(names) => void dismissInstallResult().then(() => queueRepair(names)).then(loadQueued, setQueuedError)} />
+            onRepair={(names) => void queueRepair(names).then(() => dismissInstallResult()).then(loadQueued, setQueuedError)} />
         )}
         <ErrorBanner error={queuedError} describe={{ pcOnly: true, serverText: true }} onDismiss={() => setQueuedError(null)} />
         {planView}

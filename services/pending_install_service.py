@@ -16,6 +16,7 @@ import time
 import background_jobs
 import db
 from jobs import job_launch
+import diagnostics
 import install_plan
 import install_registry
 import pending_install
@@ -64,6 +65,19 @@ def require_within_cap(keys) -> None:
     if len(keys) > MAX_QUEUED_KEYS:
         raise admin_svc.AdminActionNotPossible(
             f"At most {MAX_QUEUED_KEYS} packages can be queued at once; install the rest afterwards.")
+
+
+def _repair_keys(names) -> list:
+    """A failed restore names pip distributions; the queue takes registry keys.
+    Names with no key (a transitive dependency, torch) are left out."""
+    offered = install_registry.installable_packages()
+    by_dist = {diagnostics.canonical_dist(diagnostics.pip_install_name(k)): k for k in sorted(offered)}
+    keys = [n if n in offered else by_dist.get(diagnostics.canonical_dist(n)) for n in names]
+    keys = [k for k in dict.fromkeys(keys) if k]
+    if not keys:
+        raise admin_svc.AdminActionUnknownPackage(
+            "None of those packages can be reinstalled from here. Run Setup, or install them by hand.")
+    return keys
 
 
 def _keys(packages) -> list:
@@ -137,6 +151,8 @@ def queue(packages, confirm: bool = False, accept_risk: bool = False, repair: bo
 
 def _queue(packages, accept_risk: bool, repair: bool = False) -> dict:
     require_installable_here()
+    if repair:
+        packages = _repair_keys(packages)
     current, _problem = pending_install.read_pending()
     queued = (current or {}).get("packages", [])
     # The queue runs as one pip command, so it is planned (clash check, risks)
