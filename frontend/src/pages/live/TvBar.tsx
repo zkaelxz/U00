@@ -30,9 +30,9 @@ type Props = {
 
 export function TvBar({ shown, hasPicture, video, onVideo, showOriginal, onShowOriginal, split, onSplit, textSize, onTextSize, onExit, onHide }: Props) {
   const bar = useRef<HTMLDivElement>(null)
-  // A remote's arrow keys need a focused control to start from.
+  // A remote's arrow keys need a focused control to start from; Exit, so a bare Enter keeps its old meaning.
   useEffect(() => {
-    if (shown && !bar.current?.contains(document.activeElement)) bar.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+    if (shown && !bar.current?.contains(document.activeElement)) (bar.current?.querySelector<HTMLElement>('.live-tv-exit') ?? bar.current?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true })
   }, [shown])
   // Left and right walk the buttons: a remote has no pointer and may have no spatial navigation.
   const onKeyDown = (e: KeyboardEvent) => {

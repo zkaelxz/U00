@@ -31,6 +31,8 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
   const touchedRef = useRef(false)
   // Set by Hide controls: touches on the picture stop bringing the bar back, so a phone held in a hand shows only video and lines.
   const quiet = useRef(false)
+  // :hover sticks to the last tapped control on a touch screen, which would keep the bar up forever; only a mouse counts as resting on it.
+  const overBar = useRef(false)
   const wakeRef = useRef<() => void>(() => {})
 
   const leaveFullscreen = useCallback(() => {
@@ -125,11 +127,12 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
       clearTimeout(timer)
       if (pinned) return
       timer = setTimeout(() => {
-        if (document.querySelector('.live-tv-bar:hover')) arm()
+        if (overBar.current) arm()
         else setBarShown(false)
       }, BAR_SECONDS * 1000)
     }
     const wake = (e?: Event) => {
+      if (e instanceof PointerEvent && e.pointerType === 'mouse') overBar.current = !!(e.target as Element | null)?.closest?.('.live-tv-bar')
       if (quiet.current && e?.type === 'pointermove') return
       if (e) setTouched(true)
       quiet.current = false
