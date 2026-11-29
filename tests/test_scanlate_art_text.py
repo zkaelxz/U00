@@ -123,6 +123,12 @@ class TestFindArtCaptions:
         found = art.find_art_captions("p.png", "ja", [], image=np.full((700, 800, 3), (200, 80, 40), np.uint8))
         assert [c["source_text"] for c in found] == ["呪"]
 
+    def test_one_big_glyph_read_unsurely_is_not_a_caption(self, monkeypatch):
+        # A big shape of the art misread as one simple kanji would have its box erased.
+        self._fake(monkeypatch, [("口", 0.65, (300, 20, 200, 200))])
+        found = art.find_art_captions("p.png", "ja", [], image=np.full((700, 800, 3), (200, 80, 40), np.uint8))
+        assert found == []
+
     def test_a_small_site_stamp_is_found_so_it_can_be_skipped_and_painted_out(self, monkeypatch):
         self._fake(monkeypatch, [
             ("구글검색 뉴토끼", 0.9, (620, 520, 160, 18)),
@@ -1028,3 +1034,21 @@ def test_a_box_half_over_a_dark_coat_is_not_a_plain_dark_ground():
     box = {"x": 100, "y": 120, "w": 400, "h": 200}
     assert not art._plain_dark_surround(page, box)
     assert art._plain_dark_surround(np.full((400, 600, 3), 12, np.uint8), box)
+
+
+def test_a_black_notice_with_lines_of_lettering_is_still_a_plain_ground():
+    page = np.zeros((400, 600, 3), np.uint8)
+    for row in range(5):
+        cv2.putText(page, "NOTICE TEXT", (60, 70 + row * 70), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (255, 255, 255), 4)
+    assert art._plain_dark_surround(page, {"x": 0, "y": 0, "w": 600, "h": 400})
+    assert art._plain_dark_surround(page, {"x": 50, "y": 110, "w": 400, "h": 40})
+
+
+def test_a_wide_bright_sash_running_out_of_the_box_is_not_masked_as_a_big_glyph():
+    page = _curtain()
+    cv2.putText(page, "HI", (170, 220), cv2.FONT_HERSHEY_SIMPLEX, 3, (255, 255, 255), 6)
+    page[240:280, 300:600] = (40, 40, 250)
+    sash = np.zeros(page.shape[:2], bool)
+    sash[244:276, 300:390] = True
+    mask = art._dark_art_letter_mask(page, {"x": 150, "y": 100, "w": 240, "h": 200})
+    assert not (mask[sash] > 0).any()

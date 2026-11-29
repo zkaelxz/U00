@@ -66,6 +66,9 @@ _EDGE_PX = 24
 _MIN_CAPTION_CHARS = 3
 # A glyph this tall is a title character, not a speck, however few there are (one 呪 on a cover).
 _BIG_GLYPH_PX = 4 * _MIN_LINE_HEIGHT
+# One read character is taken from the art on surer reading only: a big shape of the art misread
+# as a simple kanji would have its box erased.
+_BIG_GLYPH_MIN_CONFIDENCE = 0.75
 
 
 def _overlap(a: dict, b: dict) -> float:
@@ -233,7 +236,8 @@ def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=No
             continue
         lines.append({**box, "text": text.strip(), "conf": conf})
     return [g for g in group_lines(lines)
-            if _is_caption_text(g["source_text"], big=min(g["w"], g["h"]) >= _BIG_GLYPH_PX)]
+            if _is_caption_text(g["source_text"], big=min(g["w"], g["h"]) >= _BIG_GLYPH_PX
+                                and (g.get("ocr_confidence") or 0) >= _BIG_GLYPH_MIN_CONFIDENCE)]
 
 
 def _with_connected_contrast(crop, ink, line_size):
@@ -376,13 +380,16 @@ def _inside(shape, box, x0, y0):
     return inside
 
 
-# A dark ground this even round the box is a plain banner or notice page, not art.
-_PLAIN_SURROUND_MAX_STD = 12.0
+# A dark ground this even round the box is a plain banner or notice page, not art: this share of
+# it lies within the spread of its median. A share, not a deviation, so lettering in the ring
+# (the next line of a notice) does not make the ground look uneven.
+_PLAIN_SURROUND_SPREAD = 12
+_PLAIN_SURROUND_SHARE = 0.8
 
 
 def _surround(page, box: dict):
-    """(BGR pixels) of the _MASK_GROW margin round `box` inside the page, or of the box itself
-    when the box fills the page."""
+    """The BGR pixels (an N x 3 array) of the _MASK_GROW margin round `box` inside the page, or
+    of the box itself when the box fills the page."""
     ph, pw = page.shape[:2]
     x0, y0 = max(0, box["x"] - _MASK_GROW), max(0, box["y"] - _MASK_GROW)
     x1, y1 = min(pw, box["x"] + box["w"] + _MASK_GROW), min(ph, box["y"] + box["h"] + _MASK_GROW)
@@ -398,7 +405,8 @@ def _plain_dark_surround(page, box: dict) -> bool:
     from scanlate.scanlate_inpaint import _channel_spread, _on_plain_dark_ground
     pixels = _surround(page, box)[None]
     gray = cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY)
-    return _on_plain_dark_ground(gray, _channel_spread(pixels)) and float(gray.std()) <= _PLAIN_SURROUND_MAX_STD
+    near = np.abs(gray.astype(np.int16) - int(np.median(gray))) <= _PLAIN_SURROUND_SPREAD
+    return _on_plain_dark_ground(gray, _channel_spread(pixels)) and float(near.mean()) >= _PLAIN_SURROUND_SHARE
 
 
 def _ground_is_dark(page, box: dict) -> bool:
@@ -415,7 +423,7 @@ _STROKE_LIFT = 45               # how much brighter than the ground round it a s
 _LETTER_COLOUR_DISTANCE = 22    # Lab a*b* distance from the lettering's colour
 _LETTER_GROUND_DISTANCE = 40    # Lab distance the lettering's colour keeps from the art's
 _LETTER_MARGIN_PX = 8           # strokes may cross the box edge by this much
-_BIG_STROKE_SHARE = 0.3        # of the box's short side
+_BIG_STROKE_SHARE = 0.3         # of the box's short side
 _BIG_STROKE_MAX_PX = 61
 _LETTER_GLOW_PX = 17            # neon lettering's glow spreads this far round the strokes
 
@@ -492,7 +500,6 @@ def _dark_art_letter_mask(page, box: dict):
     if crop.size == 0 or _plain_dark_surround(page, box):
         return None
     letters = _dark_art_stroke_mask(crop)
-    letters[_bright_art_leaving(crop, (x0 > 0, y0 > 0, x1 < pw, y1 < ph))] = 0
     # Big title glyphs have strokes far wider than body lettering's, so they are looked for again
     # at a stroke width that follows the box's size.
     big_px = min(_BIG_STROKE_MAX_PX, int(_BIG_STROKE_SHARE * min(box["w"], box["h"]))) | 1
@@ -500,6 +507,8 @@ def _dark_art_letter_mask(page, box: dict):
         neon = _neon_letters(crop, stroke_px)
         if neon is not None:
             letters |= neon
+    # After the neon search too: at a big glyph's stroke width it takes in art as wide as a sash.
+    letters[_bright_art_leaving(crop, (x0 > 0, y0 > 0, x1 < pw, y1 < ph))] = 0
     if not letters.any():
         return None
     mask = np.zeros((ph, pw), np.uint8)
