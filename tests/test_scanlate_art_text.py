@@ -866,3 +866,107 @@ def test_a_caption_at_the_page_edge_is_kept_inside_the_page():
     assert whole > 0
     assert lit(300, {"x": 0, "y": 20, "w": 12, "h": 40}) == whole
     assert lit(300, {"x": 288, "y": 20, "w": 12, "h": 40}) == whole
+
+
+def _curtain(h=400, w=600):
+    """Dark red art with folds and grain, the texture a box-wide tone fill blurs away."""
+    rng = np.random.default_rng(7)
+    fold = np.sin(np.arange(w) / 9.0)[None, :].repeat(h, 0) * 35
+    page = np.zeros((h, w, 3), np.float32)
+    page[..., 2] = 120 + fold + rng.normal(0, 14, (h, w))
+    page[..., 1] = 18 + fold * 0.2 + rng.normal(0, 6, (h, w))
+    page[..., 0] = 22 + fold * 0.2 + rng.normal(0, 6, (h, w))
+    return page.clip(0, 255).astype(np.uint8)
+
+
+def _white_title_on_curtain():
+    art_only = _curtain()
+    page = art_only.copy()
+    cv2.putText(page, "ABC", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 3.2, (255, 255, 255), 9)
+    lettering = (np.abs(page.astype(int) - art_only).sum(axis=2) > 30)
+    return page, art_only, lettering
+
+
+def _model_returning(art_only, seen):
+    def model(roi, mask, **kwargs):
+        seen.append(int((mask > 0).sum()))
+        return np.full_like(roi, 40)
+    return model
+
+
+def test_a_caption_on_textured_dark_art_is_repainted_by_the_model_letter_by_letter(monkeypatch):
+    # The tone fill blurred the whole box into a flat patch (texture 19.6 -> 4.5 on a curtain).
+    page, art_only, lettering = _white_title_on_curtain()
+    seen = []
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", _model_returning(art_only, seen))
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "ml")
+    box = {"x": 140, "y": 120, "w": 230, "h": 100}
+    assert art.paint_out_captions(page, [box]) is True
+    assert seen and seen[0] < 0.6 * box["w"] * box["h"]
+    inside = np.zeros(lettering.shape, bool)
+    inside[box["y"]:box["y"] + box["h"], box["x"]:box["x"] + box["w"]] = True
+    clear_of_letters = inside & ~cv2.dilate(lettering.astype(np.uint8), np.ones((25, 25), np.uint8)).astype(bool)
+    assert np.array_equal(page[clear_of_letters], art_only[clear_of_letters])
+    assert int(page[lettering].min(axis=1).max()) < 120
+
+
+def test_strokes_crossing_the_caption_box_edge_are_repainted_too(monkeypatch):
+    # The tone fill faded out at the box edge, and the letters' edges showed there as ghosts.
+    page, art_only, lettering = _white_title_on_curtain()
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", _model_returning(art_only, []))
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "ml")
+    ys, xs = np.nonzero(lettering)
+    tight = {"x": int(xs.min()) + 6, "y": int(ys.min()) + 6,
+             "w": int(xs.max() - xs.min()) - 12, "h": int(ys.max() - ys.min()) - 12}
+    art.paint_out_captions(page, [tight])
+    assert int(page[lettering].min(axis=1).max()) < 120
+
+
+def test_without_the_model_textured_dark_art_still_gets_the_tone_fill(monkeypatch):
+    page, art_only, lettering = _white_title_on_curtain()
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "cv")
+    art.paint_out_captions(page, [{"x": 140, "y": 120, "w": 230, "h": 100}])
+    assert int(page[lettering].min(axis=1).max()) < 160
+
+
+def test_a_model_failure_on_dark_art_falls_back_to_the_tone_fill_and_says_so(monkeypatch):
+    def broken(*a, **k):
+        raise RuntimeError("no weights")
+    page, art_only, lettering = _white_title_on_curtain()
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", broken)
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "ml")
+    assert art.paint_out_captions(page, [{"x": 140, "y": 120, "w": 230, "h": 100}]) is False
+    assert int(page[lettering].min(axis=1).max()) < 160
+
+
+def test_big_outlined_lettering_filling_its_box_is_judged_by_the_art_round_it():
+    # White outlines and pink bodies filled the box, its median read as a light ground, and
+    # the dark curtain round the letters was erased as ink while the letters stayed.
+    page = _curtain()
+    core = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(core, "ABC", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 3.2, 255, 9)
+    page[cv2.dilate(core, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))) > 0] = (255, 255, 255)
+    page[core > 0] = (150, 90, 235)
+    box = {"x": 145, "y": 105, "w": 200, "h": 105}
+    gray = cv2.cvtColor(page[105:210, 145:345], cv2.COLOR_BGR2GRAY)
+    assert not scanlate_inpaint.background_is_dark(gray)
+    assert art._ground_is_dark(page, box)
+    mask = art._dark_art_letter_mask(page, box)
+    assert mask[core > 0].min() == 255
+
+
+def test_caption_english_over_art_is_plain_white_or_black_not_the_sampled_colour(tmp_path, monkeypatch):
+    # Pink title lettering on a red curtain gave pink English that read as a faint ghost.
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda b: "cv")
+    page = _curtain()
+    cv2.putText(page, "ABC", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 3.2, (40, 30, 230), 12)
+    src, out = tmp_path / "p.png", tmp_path / "out.png"
+    cv2.imwrite(str(src), page)
+    box = {"x": 140, "y": 110, "w": 240, "h": 110, "kind": "caption", "skip": False,
+           "translated_text": "WOW", "font_size": 18, "source_text": "x"}
+    monkeypatch.setattr(art, "caption_style", lambda p, b: {"fill": (255, 120, 220), "glow": (255, 200, 240),
+                                                            "line_h": 60, "align": "center"})
+    scanlate_render.process_page(str(src), [box], str(out))
+    drawn = cv2.imread(str(out))[110:220, 140:380].reshape(-1, 3).astype(int)
+    assert ((drawn.min(axis=1) > 220)).sum() > 300          # white English
+    assert ((np.abs(drawn - (220, 120, 255)) < 30).all(axis=1)).sum() < 50   # not the sampled pink

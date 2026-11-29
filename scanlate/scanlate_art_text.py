@@ -372,17 +372,53 @@ def _inside(shape, box, x0, y0):
     return inside
 
 
+def _ground_is_dark(page, box: dict) -> bool:
+    """Whether the art round `box` is dark, read from the margin outside the box. Big pale
+    lettering filling the box pushed the box's own median over the cut-off, so the art itself
+    was taken for dark ink and erased while the letters stayed."""
+    import cv2
+    ph, pw = page.shape[:2]
+    x0, y0 = max(0, box["x"] - _MASK_GROW), max(0, box["y"] - _MASK_GROW)
+    x1, y1 = min(pw, box["x"] + box["w"] + _MASK_GROW), min(ph, box["y"] + box["h"] + _MASK_GROW)
+    gray = cv2.cvtColor(page[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+    ring = ~_inside(gray.shape, box, x0, y0)
+    if not ring.any():
+        return background_is_dark(gray)
+    return background_is_dark(gray[ring])
+
+
+def _dark_art_letter_mask(page, box: dict):
+    """Page-sized uint8 mask (255 = erase) of pale lettering over textured dark art: its strokes,
+    the fill they enclose and a thin margin, taken from the box widened by _MASK_GROW so strokes
+    that cross the box's edge go too. None on a plain dark ground (the tone fill is exact there)
+    or when there are no pale strokes."""
+    import cv2
+    from scanlate.scanlate_inpaint import _channel_spread, _dark_art_stroke_mask, _on_plain_dark_ground
+    ph, pw = page.shape[:2]
+    x0, y0 = max(0, box["x"] - _MASK_GROW), max(0, box["y"] - _MASK_GROW)
+    x1, y1 = min(pw, box["x"] + box["w"] + _MASK_GROW), min(ph, box["y"] + box["h"] + _MASK_GROW)
+    crop = page[y0:y1, x0:x1]
+    if _on_plain_dark_ground(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), _channel_spread(crop)):
+        return None
+    letters = _dark_art_stroke_mask(crop)
+    if not letters.any():
+        return None
+    mask = np.zeros((ph, pw), np.uint8)
+    mask[y0:y1, x0:x1] = letters
+    return mask
+
+
 def _paint_out_over_dark_art(page, box: dict) -> bool:
     """Paints `box`'s outlined lettering out of `page` with the art's own tone,
     and says whether it did. The brightness mask in caption_mask() finds only the
-    white outline, so both LaMa and OpenCV drew the glow and the letters' fill
-    back as a grey smudge on dark art."""
-    from scanlate.scanlate_inpaint import _dark_art_fill, background_is_dark
-    import cv2
+    white outline, so OpenCV drew the glow and the letters' fill back as a grey
+    smudge on dark art. The tone is a wide blur, so on textured art it is the
+    fallback for when the model can't run."""
+    from scanlate.scanlate_inpaint import _dark_art_fill
     ph, pw = page.shape[:2]
     x, y = max(0, box["x"]), max(0, box["y"])
     w, h = min(pw - x, box["w"]), min(ph - y, box["h"])
-    if w < 1 or h < 1 or not background_is_dark(cv2.cvtColor(page[y:y + h, x:x + w], cv2.COLOR_BGR2GRAY)):
+    if w < 1 or h < 1:
         return False
     filled = _dark_art_fill(page, x, y, w, h)
     if filled is None:
@@ -395,43 +431,66 @@ def _paint_out_over_dark_art(page, box: dict) -> bool:
 _CAPTION_CONTEXT_PX = 32
 
 
+def _model_paint(page, mask) -> None:
+    """Repaints the `mask` pixels of `page` with the LaMa-manga model from a crop that keeps
+    _CAPTION_CONTEXT_PX of untouched art round the mask. Raises what the model raises."""
+    from scanlate.scanlate_lama import _run_ml_inpaint
+    ys, xs = np.nonzero(mask)
+    h, w = mask.shape
+    y0, y1 = max(0, ys.min() - _CAPTION_CONTEXT_PX), min(h, ys.max() + 1 + _CAPTION_CONTEXT_PX)
+    x0, x1 = max(0, xs.min() - _CAPTION_CONTEXT_PX), min(w, xs.max() + 1 + _CAPTION_CONTEXT_PX)
+    roi, roi_mask = page[y0:y1, x0:x1], mask[y0:y1, x0:x1]
+    painted = _run_ml_inpaint(roi, roi_mask, allow_download=False)
+    roi[roi_mask > 0] = painted[roi_mask > 0]
+
+
 def paint_out_captions(page, boxes: list, backend: str = "auto"):
     """Erases each caption's lettering from `page` (a BGR array, changed in
     place) with the LaMa-manga model. Returns True when the model painted every
-    caption, False when OpenCV did for any (its result is ghostier): the model
-    isn't downloaded or can't load, or a caption was too large for it. Nothing
-    is raised: the caller shows the OpenCV result with a note."""
+    caption, False when OpenCV or the tone fill did for any (its result is
+    ghostier or blurred): the model isn't downloaded or can't load, or a caption
+    was too large for it. Nothing is raised: the caller shows the result with a note."""
     import cv2
     from scanlate.scanlate_inpaint import _resolve_inpaint_backend
-    from scanlate.scanlate_lama import _run_ml_inpaint
     model_usable = _resolve_inpaint_backend(backend) == "ml"
     all_by_model = model_usable
     for box in boxes:
         mask = caption_mask(page, box, for_erase=True)
-        ys, xs = np.nonzero(mask)
-        if not len(xs):
+        if not mask.any():
             continue
-        if _paint_out_over_dark_art(page, box):
-            continue
+        if _ground_is_dark(page, box):
+            # On textured dark art the model repaints just the letters and keeps the art's own
+            # texture; the tone fill blurred the whole box into a flat patch with the letters'
+            # edges showing where they crossed the box's edge.
+            letters = _dark_art_letter_mask(page, box) if model_usable else None
+            if letters is not None:
+                try:
+                    _model_paint(page, letters)
+                    continue
+                except ValueError:
+                    pass        # too large for the model: the tone fill for this caption only
+                except Exception:
+                    model_usable = all_by_model = False
+            if _paint_out_over_dark_art(page, box):
+                continue
         # The model repaints from the pixels the mask leaves clear; a crop cut tight round big
         # lettering has few, and it filled the area with a flat pale patch. The margin of
         # untouched art gives it the picture to continue, and only the masked pixels are taken
         # back, so the area round the lettering keeps its own texture.
-        h, w = mask.shape
-        y0, y1 = max(0, ys.min() - _CAPTION_CONTEXT_PX), min(h, ys.max() + 1 + _CAPTION_CONTEXT_PX)
-        x0, x1 = max(0, xs.min() - _CAPTION_CONTEXT_PX), min(w, xs.max() + 1 + _CAPTION_CONTEXT_PX)
-        roi, roi_mask = page[y0:y1, x0:x1], mask[y0:y1, x0:x1]
         if model_usable:
             try:
-                painted = _run_ml_inpaint(roi, roi_mask, allow_download=False)
-                roi[roi_mask > 0] = painted[roi_mask > 0]
+                _model_paint(page, mask)
                 continue
             except ValueError:
                 pass            # too large for the model: OpenCV for this caption only
             except Exception:
                 model_usable = False
         all_by_model = False
-        page[y0:y1, x0:x1] = cv2.inpaint(roi, roi_mask, 5, cv2.INPAINT_TELEA)
+        ys, xs = np.nonzero(mask)
+        h, w = mask.shape
+        y0, y1 = max(0, ys.min() - _CAPTION_CONTEXT_PX), min(h, ys.max() + 1 + _CAPTION_CONTEXT_PX)
+        x0, x1 = max(0, xs.min() - _CAPTION_CONTEXT_PX), min(w, xs.max() + 1 + _CAPTION_CONTEXT_PX)
+        page[y0:y1, x0:x1] = cv2.inpaint(page[y0:y1, x0:x1], mask[y0:y1, x0:x1], 5, cv2.INPAINT_TELEA)
     return all_by_model
 
 
