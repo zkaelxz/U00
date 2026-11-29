@@ -849,8 +849,8 @@ shade are still taken as not drawn yet, and a saved send refuses every flat page
 turns down whole (a run of banners, say) no longer stops the PC downloading the rest of the chapter's
 pictures; only two such batches in a row of pictures the PC downloaded itself (a sign the site gives it
 stand-in images) send the rest up from the phone. A Quick read is not queued. It is a release build (not
-debuggable), signed with the same key as earlier builds so phones update in place, from the manual Android APK
-workflow.
+debuggable), signed with the same key as earlier builds so phones update in place, from the Android APK
+workflow, which runs by itself when a merge changes the phone app.
 
 ### The Sources page
 

@@ -1,12 +1,13 @@
 name: Android APK
 
 # Builds the release APK (signed with the debug key, not debuggable) of the Android app (android/) and runs its unit tests.
-# It runs on demand, and on a PR that changes android/: a compile error merged on 11-09 failed 5 of the next 8 runs,
+# It runs on demand, on a PR that changes android/, on a merge to baihe-subtitler that changes android/ and on
+# every v* tag push (which only builds and smoke-tests, never signs or publishes): a compile error merged on 11-09 failed 5 of the next 8 runs,
 # and the server's tests never build the app. A PR run builds and tests only: it never reads the signing secret and
 # never publishes. The wrapper check also runs on those PRs, because gradle-wrapper.jar is a binary nobody can review
 # in a diff and it runs on the PC whenever the app is built there.
 # The apk job always signs with the runner's throwaway debug key: it can be sideloaded but no phone accepts it
-# as an update to an app signed with another key. On a manual run of baihe-subtitler the sign job re-signs that
+# as an update to an app signed with another key. On a manual run or a push of baihe-subtitler the sign job re-signs that
 # APK with ANDROID_DEBUG_KEYSTORE_BASE64 (a debug.keystore file, base64), and the publish job puts it on the
 # rolling "android-app" pre-release that Settings > App updates > "Get the newest phone app" fetches. The key
 # is read only by the sign job, which runs nothing from the repository. Other branches are kept from it only once
@@ -21,6 +22,16 @@ on:
       - "android/**"
       - "**/gradle-wrapper.jar"
       - ".github/workflows/android-apk.yml"
+  push:
+    # A merge that changes the phone app publishes the build by itself, so nobody starts it by hand. A tag
+    # run (every v* release tag) only builds and smoke-tests the tag's commit: that is the proof Promote
+    # Release asks for, and it never reaches the sign or publish jobs, whose `if` names the branch.
+    # No `paths` here: the gate job below reads the pushed files instead, so a tag push is built whatever
+    # GitHub does with a path filter next to a tags filter (not relied on: a tag run Promote needs must never be skipped).
+    branches:
+      - baihe-subtitler
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -32,7 +43,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A push to the branch runs the build only when it changed the phone app (what the pull request's `paths`
+  # say); every other trigger runs it. It runs nothing from the repository and sees a read-only token.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - name: Did this push change the phone app
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          run=true
+          if [ "$EVENT" = push ] && [[ "$REF" == refs/heads/* ]]; then
+            run=false
+            # A comparison that cannot be read (a first push, a rewritten branch) or that may be cut short (the API lists
+            # at most 300 files in a page) builds rather than skips.
+            if ! files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$SHA" --paginate --jq '.files[].filename' 2>/dev/null)" \
+                || [ "$(wc -l <<<"$files")" -ge 300 ] \
+                || grep -Eq '^android/|^\.github/workflows/android-apk\.yml$|gradle-wrapper\.jar$' <<<"$files"; then
+              run=true
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   wrapper:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -128,7 +174,7 @@ jobs:
   # own apksigner and runs nothing from the repository. Only the integration branch feeds the phone update channel.
   sign:
     needs: [apk, smoke]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/baihe-subtitler'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref == 'refs/heads/baihe-subtitler'
     environment: android-publish
     outputs:
       publish: ${{ steps.sign.outputs.publish }}
@@ -175,7 +221,7 @@ jobs:
   # Write access lives only here; nothing from the repository runs in this job.
   publish:
     needs: [apk, smoke, sign]
-    if: github.event_name == 'workflow_dispatch' && needs.sign.outputs.publish == 'true'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && needs.sign.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -189,9 +235,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name baihe-android-publish --dir out
+          # The concurrency group keeps one publish waiting, so two merges close together can leave an older run
+          # to publish after it has displaced the newer one. The newest run whose build was signed is therefore
+          # published whoever is running, so the newest build always reaches the release.
+          api="repos/$GITHUB_REPOSITORY/actions"
+          source="$GITHUB_RUN_ID"
+          newer="$(gh api "$api/workflows/android-apk.yml/runs?branch=baihe-subtitler&per_page=30" \
+            --jq '[.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and .run_number > '"$GITHUB_RUN_NUMBER"') | .id] | .[]')"
+          for id in $newer; do
+            signed="$(gh api "$api/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "sign") | .conclusion] | first // "missing"')"
+            if [ "$signed" = success ]; then source="$id"; break; fi
+          done
+          gh run download "$source" --repo "$GITHUB_REPOSITORY" --name baihe-android-publish --dir out
           version="$(cat out/baihe-shell.version)"
-          echo "App build $version sha256 $(cut -d ' ' -f 1 out/baihe-shell.apk.sha256)"
+          echo "App build $version (run $source) sha256 $(cut -d ' ' -f 1 out/baihe-shell.apk.sha256)"
+          # A run that finishes after a newer one already published must not put its build over it.
+          if gh release download android-app --repo "$GITHUB_REPOSITORY" --pattern baihe-shell.version --output current.version 2>/dev/null \
+              && [ "$(cat current.version)" -ge "$version" ] 2>/dev/null; then
+            echo "::notice title=Not published::build $(cat current.version) is already on the release; this is build $version."
+            exit 0
+          fi
           if ! gh release view android-app --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # A tag that does not start with "v" and a pre-release: the installer updater never offers it.
             gh release create android-app --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \

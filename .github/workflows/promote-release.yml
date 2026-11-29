@@ -99,9 +99,11 @@ jobs:
             echo "::error::Couldn't read the commit $TAG points at. Nothing was promoted."
             exit 1
           fi
-          # Only a run on baihe-subtitler counts: the workflow takes any branch's code on a manual run.
-          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-apk.yml/runs?head_sha=$commit&event=workflow_dispatch&branch=baihe-subtitler&per_page=100" \
-            --jq '[.workflow_runs[] | select(.head_sha == "'"$commit"'" and .head_branch == "baihe-subtitler" and .event == "workflow_dispatch") | .id] | .[]')"
+          # A run counts when it is of the tag's own commit and came from the reviewed branch (a manual run or a
+          # merge push there) or from the tag's own push: the workflow file it ran is the tagged commit's, and
+          # that commit must also have passed the Tests push run on baihe-subtitler (checked below).
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-apk.yml/runs?head_sha=$commit&per_page=100" \
+            --jq '[.workflow_runs[] | select(.head_sha == "'"$commit"'" and ((.event == "workflow_dispatch" and .head_branch == "baihe-subtitler") or (.event == "push" and (.head_branch == "baihe-subtitler" or .head_branch == env.TAG)))) | .id] | .[]')"
           for run in $runs; do
             result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
               --jq '[.jobs[] | select(.name == "Phone smoke test") | .conclusion] | first // "missing"')"
@@ -111,7 +113,7 @@ jobs:
               exit 0
             fi
           done
-          echo "::error::No passing phone smoke test for $TAG's commit $commit. Re-run the Android APK run at that commit if one exists (a new dispatch runs at the branch's newest commit, which is not the tag's), or fix the phone app and tag a new patch version (docs/runbook.md, section 1). Nothing was promoted."
+          echo "::error::No passing phone smoke test for $TAG's commit $commit. Re-run the Android APK run at that commit if one exists (the tag's own push starts one by itself), or fix the phone app and tag a new patch version (docs/runbook.md, section 1). Nothing was promoted."
           exit 1
 
   # Runs nothing from the repository (no checkout): only gh against the
