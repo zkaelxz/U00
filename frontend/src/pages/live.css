@@ -119,10 +119,7 @@ html.shell-pip .live-video { position: fixed; inset: 0; z-index: 2147483000; pad
 html.shell-pip .live-video > :not(.live-video-frame) { display: none; }
 html.shell-pip .live-video-frame { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
 html.shell-pip body { overflow: hidden; }
-/* The picture surface stays black in the small window while its sound plays (cause unproven, no device to test on), so the window shows the
-   caption large on black instead of an empty picture; the sound and the full-size picture are unaffected. */
-html.shell-pip .live-video-frame video, html.shell-pip .live-video-frame iframe { visibility: hidden; }
-html.shell-pip .live-caption { bottom: 50%; transform: translate(-50%, 50%); max-width: 96%; }
+/* The caption is the part of the picture that always reads in a window this small (the video surface can stay black there), so it is larger. */
 html.shell-pip .live-caption span { font-size: clamp(1rem, 7cqw, 1.75rem); }
 
 /* TV mode: the session fills the screen (fixed, so it also covers the app's own bar and menu where full screen is refused),
