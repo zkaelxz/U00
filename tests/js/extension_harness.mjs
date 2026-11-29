@@ -314,6 +314,30 @@ async function content(scenario) {
       load();
       return { ok: result.ok, afterAnswer, whileLoading, returned: drawnFor() };
     }
+    case "capture_reads_an_unreadable_canvas_by_screenshot_once": {
+      // A long strip of canvases the site will not let anyone read, with no picture address: each
+      // page is shot once, not again on every scroll step.
+      let scrollY = 0;
+      const canvases = [0, 1, 2, 3].map((n) => {
+        const c = fakeCanvas(800, 700);
+        c.getBoundingClientRect = () => ({ top: 40 + n * 700 - scrollY, left: 0, width: 800, height: 700 });
+        c.scrollIntoView = () => {};
+        return c;
+      });
+      const h = loadContent({ canvases, fetchImage: okImage(), screenshot: { on: true } });
+      h.sandbox.document.documentElement.scrollHeight = 3200;
+      h.sandbox.scrollTo = (_x, y) => { scrollY = Math.max(0, Math.min(y, 2400)); };
+      Object.defineProperty(h.sandbox, "scrollY", { get: () => scrollY });
+      const result = await h.ask(capture);
+      return { ok: result.ok, shots: h.shots.length, message: result.data && result.data.message };
+    }
+    case "capture_a_canvas_that_never_answers_is_left_out": {
+      const hung = fakeCanvas(800, 700);
+      hung.toBlob = () => {};
+      const h = loadContent({ canvases: [hung], fetchImage: okImage() });
+      const result = await h.ask(capture);
+      return { ok: result.ok, error: result.error, sent: h.sent.length };
+    }
     case "capture_first_batch_size": {
       // Eight pages on screen: the first request is as many pages as the app translates at once.
       const sizes = {};

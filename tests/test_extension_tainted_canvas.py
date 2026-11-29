@@ -50,6 +50,21 @@ class TestChapterCapture:
         assert sum(out["overlay"]) == sum(out["saved"]) == 8
 
 
+class TestScreenshotCapture:
+    def test_an_unreadable_canvas_strip_is_shot_once_per_page(self):
+        out = _run("content", "capture_reads_an_unreadable_canvas_by_screenshot_once")
+        assert out["ok"] is True
+        assert out["shots"] == 4, out
+        assert "4 read by screenshot" in out["message"], out["message"]
+
+
+    def test_a_canvas_whose_picture_never_arrives_does_not_hold_the_capture(self):
+        out = _run("content", "capture_a_canvas_that_never_answers_is_left_out")
+        assert out["ok"] is False
+        assert "did not hand over its picture" in out["error"], out
+        assert out["sent"] == 0
+
+
 class TestPageSideFallback:
     def test_a_tainted_img_is_downloaded_by_the_worker_and_sent(self):
         out = _run("content", "img_tainted_fetches_in_worker")
