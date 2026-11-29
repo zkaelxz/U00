@@ -24,6 +24,7 @@ NOTICE_GIVE_UP_SECONDS = 3300
 # job_records rows of a process that died are never closed, so only a recent
 # update counts as a job that is really running.
 JOB_FRESH_SECONDS = 600
+QUERY_SECONDS = 10
 START_GRACE_SECONDS = 120
 # A first start of a new version may compile its .pyc files for minutes
 # (installer/service_update.py HEALTH_WAIT_SECONDS is 300 s), and the service
@@ -162,7 +163,7 @@ def _close_held(handle) -> None:
 
 
 class _HeldFolders:
-    """Keeps a folder and everything above it open without delete sharing, so the path can't
+    """Keeps a file or folder and everything above it open without delete sharing, so the path can't
     be re-pointed between the link checks and the database open. Does nothing off Windows."""
 
     def __init__(self, path: str, is_windows=None, open_held=None, close_held=None):
@@ -196,7 +197,10 @@ def job_is_running(data_dir: str, now: float, hold=None) -> bool:
     # belongs to the user too. So every folder above is held first and then checked, and the
     # link checks and the open happen while they are held.
     try:
-        with (hold or _HeldFolders)(library):
+        # The database file is held too: an emptied library folder could otherwise be turned
+        # into a link after the checks, and a held file keeps it non-empty. Holding a missing
+        # file fails, which reads as "no job".
+        with (hold or _HeldFolders)(path):
             # SQLite also opens the WAL, shared-memory and journal files beside it.
             if any(_is_link(p) for p in (*_folders_above(library), path,
                                          *(path + suffix for suffix in ("-wal", "-shm", "-journal")))):
@@ -210,6 +214,10 @@ def job_is_running(data_dir: str, now: float, hold=None) -> bool:
 def _count_running(path: str, now: float) -> bool:
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        # The database is user-writable, so a query that never ends must not keep the
+        # folders above it held for the whole task time.
+        deadline = time.monotonic() + QUERY_SECONDS
+        conn.set_progress_handler(lambda: time.monotonic() > deadline, 10000)
         try:
             row = conn.execute("SELECT COUNT(*) FROM job_records WHERE status IN ('queued', 'running') "
                                "AND updated_at > ?", (now - JOB_FRESH_SECONDS,)).fetchone()
