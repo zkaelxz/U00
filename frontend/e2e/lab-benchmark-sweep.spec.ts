@@ -85,3 +85,11 @@ for (const theme of ['light', 'dark', 'sepia', 'oled']) {
     if (SHOTS) await card.screenshot({ path: `${SHOTS}/sweep-approved-${theme}-desktop.png`, style: NO_HEADER })
   })
 }
+
+test('Settings sweep: with no golden set, the note links to Add cases', async ({ page }) => {
+  await mockLab(page, () => null)
+  await page.route('**/api/benchmark/sets', (r) => r.fulfill({ json: { sets: [] } }))
+  await page.goto('/#/benchmark')
+  await openBenchTab(page, 'Settings sweep')
+  await expect(page.getByRole('link', { name: 'Add cases' })).toHaveAttribute('href', '#/benchmark?tab=add')
+})
