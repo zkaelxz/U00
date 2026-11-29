@@ -48,13 +48,15 @@ from jobs import user_caps
 # 2026-11-24, "members add a title and bulk import on phone"): a member makes
 # titles of their own, capped by `drama_service.MEMBER_TITLE_LIMIT`, and an admin
 # can still take it away per person. Accounts that existed then were granted it
-# once by a migration; any other account keeps what it holds.
+# once by a migration; any other account keeps what it holds. live.delayed_player is
+# a default too (owner decision 2026-11-29, "give it to members by default"): it only
+# matters to someone who can also start Live (media.import_url).
 HOUSEHOLD_DEFAULT_PERMISSIONS = (
     "library.read", "lines.read", "lines.edit", "jobs.start", "jobs.cancel", "review.use",
-    "media.stream", "sources.import", "library.create",
+    "media.stream", "sources.import", "library.create", "live.delayed_player",
 )
 OPT_IN_PERMISSIONS = (
-    "media.import_url", "engines.paid", "extension.send", "media.upload_member", "live.delayed_player",
+    "media.import_url", "engines.paid", "extension.send", "media.upload_member",
 )
 # What a member account can hold; an admin can give or take each from the People screen.
 MEMBER_PERMISSIONS = HOUSEHOLD_DEFAULT_PERMISSIONS + OPT_IN_PERMISSIONS

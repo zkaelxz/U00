@@ -216,7 +216,7 @@ def test_the_delayed_player_from_away_needs_its_right(fake_live, monkeypatch):
     monkeypatch.setattr(model_readiness_service, "whisper_ready", lambda *a: True)
     c = _on_client()
     body = {"url": URL, "engine": "fake", "delayed_player": True}
-    importer = _headers("media.import_url", email="imp@example.com")
+    importer = _headers("media.import_url", email="imp@example.com", revoke=("live.delayed_player",))
     refused = c.post("/api/live/sessions", json=body, headers=importer)
     assert refused.status_code == 403 and refused.json()["error"]["code"] == "forbidden"
     assert c.get("/api/live/sessions", headers=importer).json() == []
@@ -225,7 +225,7 @@ def test_the_delayed_player_from_away_needs_its_right(fake_live, monkeypatch):
     assert plain.status_code == 200
     assert c.get(f"/api/live/sessions/{plain.json()['session_id']}", headers=importer).json()["delayed_player"] is False
     c.post(f"/api/live/sessions/{plain.json()['session_id']}/stop", headers=importer)
-    allowed = _headers("media.import_url", "live.delayed_player", email="own@example.com")
+    allowed = _headers("media.import_url", email="own@example.com")   # the right is a household default
     ok = c.post("/api/live/sessions", json=body, headers=allowed)
     assert ok.status_code == 200
     assert c.get(f"/api/live/sessions/{ok.json()['session_id']}", headers=allowed).json()["delayed_player"] is True

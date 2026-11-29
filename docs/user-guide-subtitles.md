@@ -1240,7 +1240,7 @@ in Settings. Options you change are remembered in this browser; the rest follow 
   `python -m api grant <email> media.import_url` at the PC), and a paid engine also needs **paid engines**
   (`engines.paid`); Live's gemma4:31b-cloud needs no extra right. The note saying so shows only to an account
   that lacks it. **Delayed player** (records a delayed copy on the PC, so it uses more data and PC load) is offered there only
-  to an account with the **Delayed Live player** right (an admin has it; a member gets it in People and access >
+  to an account with the **Delayed Live player** right (every account has it unless an admin takes it away in People and access >
   People > Rights), and a refusal for another reason shows that reason.
 - Tested on real live news broadcasts (Korean and Japanese). Reconnecting after a real broadcast break has
   only been tested with simulated breaks.
