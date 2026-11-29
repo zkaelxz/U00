@@ -517,6 +517,7 @@ final class BaiheClient {
                     .put("key", image.key)
                     .put("url", image.url.startsWith("http") ? image.url : "")
                     .put("content_type", image.contentType);
+            if (image.photographed) entry.put("photographed", true);
             if (image.fetchFirst) {
                 entry.put("fetch_url", image.url);
                 asksPc = true;

@@ -1716,6 +1716,42 @@ def test_captured_pages_from_two_hosts_are_not_judged_third_party():
     assert len(kept) == 5 and rejected == []
 
 
+def _batch_with_one_odd_picture(width, height, photographed=True):
+    pages = [{"url": "", "content": _png_bytes(1000, 1350, colour=(240 - i, 240, 240)), "content_type": "image/png"}
+             for i in range(4)]
+    odd = {"url": "", "content": _png_bytes(width, height, colour=(200, 220, 240)), "content_type": "image/png"}
+    if photographed:
+        odd["photographed"] = True
+    return pages + [odd]
+
+
+def test_a_photographed_square_page_next_to_tall_ones_is_kept():
+    kept, rejected = page_capture_checks.select_page_images(
+        _batch_with_one_odd_picture(1152, 1152), "https://reader.example/chapter/1")
+    assert len(kept) == 5 and rejected == []
+    assert kept[-1].get("photographed") is True
+
+
+def test_a_square_picture_the_phone_did_not_photograph_is_still_not_a_page():
+    kept, rejected = page_capture_checks.select_page_images(
+        _batch_with_one_odd_picture(1152, 1152, photographed=False), "https://reader.example/chapter/1")
+    assert len(kept) == 4 and "shape doesn't match" in rejected[0][1]
+
+
+def test_a_rescued_square_page_keeps_its_place_between_the_others():
+    batch = _batch_with_one_odd_picture(1152, 1152)
+    batch.insert(2, batch.pop())
+    kept, _ = page_capture_checks.select_page_images(batch, "https://reader.example/chapter/1")
+    assert kept[2].get("photographed") is True and len(kept) == 5
+
+
+@pytest.mark.parametrize("size", [(360, 360), (1271, 490)], ids=["thumbnail", "keyboard-help-canvas"])
+def test_photographed_thumbnails_and_the_landscape_help_canvas_stay_out(size):
+    kept, rejected = page_capture_checks.select_page_images(
+        _batch_with_one_odd_picture(*size), "https://reader.example/chapter/1")
+    assert len(kept) == 4 and len(rejected) == 1
+
+
 @pytest.mark.parametrize("setting", [True, False])
 def test_the_overlay_typeset_follows_the_colour_matching_setting(isolated_db, monkeypatch, setting):
     import db

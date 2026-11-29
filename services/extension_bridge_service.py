@@ -554,6 +554,7 @@ def _decode_images(images, allow_fetch: bool = False) -> list:
             "url": page_capture_checks.short_url(image.get("url")),
             "content_type": str(image.get("content_type") or ""),
             "content": content,
+            "photographed": image.get("photographed") is True,
         })
     return decoded
 

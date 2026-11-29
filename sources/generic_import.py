@@ -53,6 +53,8 @@ MIN_NOVEL_CHARS = 200
 # The widest a page can be: height/width below this is a banner, not a page
 # (a two-page spread is about 0.7).
 MIN_PAGE_RATIO = 1 / 3
+# Callers match on the start of the reason to tell a shape rejection from the others.
+SHAPE_MISMATCH = "shape doesn't match"
 
 # Ad, tracker and pop-under networks. Their images can outnumber a page's
 # own, which would make one of them the "dominant" domain the third-party
@@ -398,7 +400,7 @@ def filter_page_images(candidates, page_url: str, seen_elsewhere: set | frozense
                 if i in ok:
                     still.append(c)
                 else:
-                    c.reject_reason = (f"shape doesn't match the other pages "
+                    c.reject_reason = (f"{SHAPE_MISMATCH} the other pages "
                                        f"({c.width}x{c.height}, median ratio {median(ratios):.2f})")
                     rejected.append(c)
             kept = still

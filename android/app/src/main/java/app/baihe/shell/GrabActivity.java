@@ -1636,6 +1636,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 page.compress(Bitmap.CompressFormat.JPEG, 90, out);
                 page.recycle();
                 byte[] jpeg = out.toByteArray();
+                bridge.markPhotographed(key);
                 bridge.image(run, key, "", "image/jpeg", Base64.encodeToString(jpeg, Base64.NO_WRAP));
                 ok = true;
                 // After the page is on its way, and only for a grab still running: a slow gallery write must not hold
@@ -2166,8 +2167,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                 if (left != null) saveNotAPage(runningGrab, pages, left.optString("key", ""), left.optString("reason", ""));
                             }
                             if (firstError[0].isEmpty() && skipped != null && skipped.length() > 0) {
+                                JSONObject firstLeftOut = skipped.optJSONObject(0);
+                                Integer leftOutNumber = firstLeftOut == null ? null : pageNumber.get(firstLeftOut.optString("key", ""));
                                 firstError[0] = skipped.length() + " pictures were not pages ("
-                                        + (skipped.optJSONObject(0) == null ? "" : skipped.optJSONObject(0).optString("reason", "")) + ")";
+                                        + (leftOutNumber == null ? "" : "picture " + leftOutNumber + ": ")
+                                        + (firstLeftOut == null ? "" : firstLeftOut.optString("reason", "")) + ")";
                             }
                         }
                     } catch (BaiheClient.BridgeException e) {
