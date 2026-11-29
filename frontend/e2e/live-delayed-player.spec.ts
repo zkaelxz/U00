@@ -49,6 +49,12 @@ test('the delayed player replaces the embed once the recording is ready', async 
   await expect(live.getByLabel('Video delay', { exact: true })).toBeVisible()
   await page.screenshot({ path: `${SCREENS}/desktop-delayed-player.png`, fullPage: true })
 
+  // The phone app's small window: the black picture gives way to the caption, and the full-size picture comes back after.
+  await page.evaluate(() => document.documentElement.classList.add('shell-pip'))
+  await expect(live.getByTestId('live-delayed-video')).toHaveCSS('visibility', 'hidden')
+  await page.evaluate(() => document.documentElement.classList.remove('shell-pip'))
+  await expect(live.getByTestId('live-delayed-video')).toHaveCSS('visibility', 'visible')
+
   // A stream break stopped the recorders and they could not start again: the site's embed takes over.
   m.state.figures = { delayed_player: true, player_ready: false, player_stopped: true }
   await expect(page.locator('iframe[title="Stream video"]')).toHaveCount(1)
