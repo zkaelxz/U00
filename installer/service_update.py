@@ -245,8 +245,14 @@ def _settle_earlier_update(root, run, sleep) -> None:
         except ServiceError:
             pass
     finally:
-        # Starting Caddy also starts the app it depends on, so only when the app is up.
-        _start_caddy_again(caddy_stopped and query_state(APP_SERVICE, run) == "RUNNING", run, sleep)
+        # Starting Caddy also starts the app it depends on, so only when the app is up. A failed
+        # state query here must not replace the error that is already on its way out.
+        if caddy_stopped:
+            try:
+                app_up = query_state(APP_SERVICE, run) == "RUNNING"
+            except ServiceError:
+                app_up = False
+            _start_caddy_again(app_up, run, sleep)
 
 
 def apply_update(layout, run, port, health=health_ok, sleep=time.sleep, owner=owner_sid,

@@ -457,6 +457,24 @@ def test_settling_an_earlier_update_stops_caddy_first_and_starts_it_again(env, m
     assert svc.caddy is True and svc.running is True
 
 
+def test_a_rollback_that_ends_broken_leaves_caddy_stopped_and_keeps_its_own_error(env, monkeypatch):
+    layout, svc, _ = env
+    svc.caddy = True
+    sw.work_dir(layout.root).mkdir()
+    sw.write_journal(layout.root, sw.CHECKING, OLD, "0.1.5", OLD)
+    monkeypatch.setattr(su.app_swap, "recover", lambda root, stop, sleep: (stop(), "broken")[1])
+    real_state = svc.state
+
+    def state_fails_for_the_app(name, run):
+        if name == service_layout.APP_SERVICE and not svc.running:
+            raise service_layout.ServiceError("Reading the BaiheStudio service's state failed")
+        return real_state(name, run)
+    monkeypatch.setattr(su, "query_state", state_fails_for_the_app)
+    with pytest.raises(service_layout.ServiceError, match="couldn't be settled"):
+        su._settle_earlier_update(layout.root, Log(), lambda s: None)
+    assert svc.caddy is False and ("start", "BaiheCaddy") not in svc.order
+
+
 def test_an_earlier_update_that_cannot_be_settled_blocks_a_new_one(env, key):
     layout, svc, _ = env
     sw.work_dir(layout.root).mkdir()
