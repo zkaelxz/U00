@@ -22,7 +22,7 @@ from services import auth_service, settings_service
 from lib import url_guard
 from services import discover_lookup_service as discover_svc
 from services import sources_tools_service as svc
-from sources import generic_import, ladder, pipeline, profiles, registry
+from sources import generic_import, ladder, pipeline, profiles, registry, store
 from sources.ladder import LadderResult
 from sources.models import AccessTier
 from tests.job_helpers import wait_for_job
@@ -72,6 +72,8 @@ class FakeFetch:
 def env(isolated_db, monkeypatch):
     monkeypatch.setattr(registry, "adapter_classes", lambda: {})
     _dns(monkeypatch)
+    # These sites have no reader; a request from away needs them on the allowed list.
+    store.set_setting("import_allowed_hosts", ["novel.example", "video.example"])
     fetch = FakeFetch()
     monkeypatch.setattr(generic_import, "fetch_page", fetch)
     yield fetch

@@ -59,6 +59,8 @@ DEFAULT_SETTINGS = {
     "source_pace": {},              # source -> careful|normal|fast; absent means the profile's default
     "adult_sources": [],            # sources the person opted in to adult-flagged works for
     "extraction_diagnostics": False,  # Always show Review Extraction + diagnostics
+    # Sites without a reader that links may be imported from away from the PC.
+    "import_allowed_hosts": [],
     # An HTTP(S) proxy URL (e.g. "http://127.0.0.1:8080") every
     # source adapter's requests go through. Empty (the default) means no
     # proxy -- direct connections, unchanged from before this setting

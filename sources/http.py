@@ -33,7 +33,7 @@ import time
 from collections.abc import Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import NoReturn
+from typing import Callable, NoReturn
 from urllib.parse import urlsplit
 
 from lib import cancellable_lock
@@ -43,7 +43,7 @@ from . import detect, health, pacing, store
 from .cache import RawCache
 from .http_transport import (DEFAULT_TIMEOUT, MAX_IMAGE_BYTES, MAX_PAGE_BYTES, REQUEST_DEADLINE,
                              Cancelled, FetchLimits, Response, ResponseRefused, ResponseTooLarge,
-                             UnsafeRedirect, _requests_transport)
+                             UnsafeRedirect, _requests_transport, REDIRECT_NOT_ALLOWED)
 from .limiter import Limiter
 from .models import (AccessTier, AttemptRecord, ChallengeDetected, CHALLENGE_REASONS,
                      FailureReason, FetchFailed, SourceUnavailable)
@@ -295,6 +295,10 @@ class SourceClient:
         self.default_headers = {"User-Agent": DEFAULT_USER_AGENT}
         self.default_headers.update(default_headers or {})
         self.cancel_check = cancel_check
+        # Set by a pasted-link import from away: a page that redirected to a
+        # host this refuses is not read (images are not checked: they come
+        # from CDNs on other hosts).
+        self.page_host_check: Callable[[str], bool] | None = None
         self.status_cb = status_cb
         self.timeout = timeout
         self.max_page_bytes = max_page_bytes
@@ -463,6 +467,10 @@ class SourceClient:
                 except Exception as e:     # network-level failure
                     resp, exc = None, e
                 latency = self.clock() - started
+            if (self.page_host_check is not None and classify_body and resp is not None
+                    and resp.url and _host_key(resp.url) != host
+                    and not self.page_host_check(resp.url)):
+                raise UnsafeRedirect(REDIRECT_NOT_ALLOWED)
 
             if conditional and poll is not None and resp is not None \
                     and resp.status_code == 304 and resp.url != url:

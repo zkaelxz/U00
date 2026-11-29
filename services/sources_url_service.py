@@ -25,12 +25,12 @@ from urllib.parse import urlsplit
 import background_jobs
 from lib import url_guard
 from lib.errors import (ConflictError, DependencyUnavailableError,
-                                     InvalidInputError)
+                                     ForbiddenError, InvalidInputError)
 from services.sources_extension_service import require_url_not_extension_only
 from services.sources_registry_service import scrub, safe_url
 from services.sources_search_service import (URL_PREVIEW_JOB_ID, error_view, JobFailed,
                                              start_job)
-from sources import front_door, generic_import
+from sources import front_door, generic_import, registry, store
 from sources.http_transport import Cancelled
 
 MAX_URL_LEN = 2000
@@ -73,7 +73,47 @@ def check_public_url(url) -> str:
     return text
 
 
-def source_client(url: str, job_id: str):
+IMPORT_HOSTS_SETTING = "import_allowed_hosts"
+_SITE_NOT_ALLOWED = ("From away from the PC, links can be imported only from sites the app has a "
+                     "reader for, or sites added at the PC under Manage sources, Network, "
+                     "\"Sites allowed from away\".")
+
+
+def _host(url) -> str:
+    try:
+        return (urlsplit(str(url)).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+def import_site_allowed(url) -> bool:
+    """A registered site reader's address (switched off or not), or a host
+    the PC owner added (its subdomains included)."""
+    if registry.adapter_class_for_url(url) is not None:
+        return True
+    host = _host(url)
+    extra = store.get_setting(IMPORT_HOSTS_SETTING) or []
+    return bool(host) and any(host == h or host.endswith("." + h) for h in extra)
+
+
+def require_import_allowed(url, local: bool, principal=None, alert_allowed: bool = True) -> None:
+    """From another device, a pasted link must be on the allowed sites (a
+    stolen member sign-in can otherwise fill the library from any site); at
+    the PC every public link is accepted. The PC owner hears of every refused
+    link, and with `alert_allowed` of an accepted one too (False for a check
+    that imports nothing, or one whose import alerts later)."""
+    if local:
+        return
+    allowed = import_site_allowed(url)
+    if not allowed or alert_allowed:
+        from services import notification_service, ownership_service
+        notification_service.notify_import_from_away(ownership_service.user_id(principal),
+                                                     _host(url), refused=not allowed)
+    if not allowed:
+        raise ForbiddenError(_SITE_NOT_ALLOWED, details={"reason": "SITE_NOT_ALLOWED"})
+
+
+def source_client(url: str, job_id: str, local: bool = True):
     """The paced SourceClient a pasted-URL fetch runs through (the matching
     adapter's source name, or the generic one), cancellable from the job,
     under the pasted-URL body caps and deadline (checked between chunks)."""
@@ -82,6 +122,8 @@ def source_client(url: str, job_id: str):
     client.max_image_bytes = PASTED_MAX_IMAGE_BYTES
     client.request_deadline = PASTED_REQUEST_DEADLINE
     client.cancel_check = lambda: background_jobs.is_cancel_requested(job_id)
+    if not local:
+        client.page_host_check = import_site_allowed
     return client
 
 
@@ -157,7 +199,7 @@ def _preview_job(job_id: str, url: str, local: bool):
     cancel_check = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     background_jobs.update_progress(job_id, 0.1, "Looking at the page...")
     try:
-        p = front_door.preview(url, client=source_client(url, job_id),
+        p = front_door.preview(url, client=source_client(url, job_id, local),
                                allow_signed_in=local, allow_browser=local,
                                cancel_check=cancel_check, video_probe=_video_probe(cancel_check))
     except (Cancelled, background_jobs.JobCancelled):
@@ -175,5 +217,6 @@ def start_preview(url, local: bool = True) -> dict:
     (a request at this PC) allows the signed-in profile and the browser."""
     url = check_public_url(url)
     require_url_not_extension_only(url)
+    require_import_allowed(url, local, alert_allowed=False)
     return start_job(URL_PREVIEW_JOB_ID, _preview_job, URL_PREVIEW_JOB_ID, url, bool(local),
                   description="Sources URL preview")

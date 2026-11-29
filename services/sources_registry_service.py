@@ -42,8 +42,10 @@ SETTING_KEYS = (
     "session_break_min_requests", "session_break_max_requests",
     "session_break_min_delay", "session_break_max_delay",
     "cache_mode", "cache_max_mb", "check_interval_hours", "auto_queue_new_chapters",
-    "demo_source_enabled", "extraction_diagnostics",
+    "demo_source_enabled", "extraction_diagnostics", "import_allowed_hosts",
 )
+MAX_IMPORT_HOSTS = 100
+_HOST_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 
 # ---------------------------------------------------------------------------
 # Scrubbing
@@ -406,6 +408,30 @@ def set_extension_only(name: str, extension_only: bool, note=None, principal=Non
     return extension_marker.view(name, ladder.load_capabilities(name).to_dict().get("tiers"))
 
 
+def _import_hosts(value) -> list:
+    """Hosts, lower-cased and de-duplicated; a pasted link is cut to its host."""
+    if not isinstance(value, list) or len(value) > MAX_IMPORT_HOSTS:
+        raise InvalidInputError(f"Give a list of at most {MAX_IMPORT_HOSTS} sites.")
+    out = []
+    for item in value:
+        text = str(item or "").strip().lower() if isinstance(item, str) else ""
+        if "//" in text:
+            try:
+                text = urlsplit(text).hostname or ""
+            except ValueError:
+                text = ""
+        text = text.split("/", 1)[0].rstrip(".")
+        if text.startswith("www."):
+            text = text[4:]
+        labels = text.split(".")
+        if (len(text) > 253 or len(labels) < 2
+                or not all(_HOST_LABEL.match(label) for label in labels)):
+            raise InvalidInputError("Each allowed site is a web address such as example.com.")
+        if text not in out:
+            out.append(text)
+    return out
+
+
 def update_settings(changes: dict) -> dict:
     """Partial update of the whitelisted settings. Unknown keys (including
     http_proxy_url and page_server_enabled) are rejected. The pacing floor:
@@ -426,6 +452,8 @@ def update_settings(changes: dict) -> dict:
             if not isinstance(v, bool):
                 raise InvalidInputError(f"{k} must be true or false.")
             clean[k] = v
+        elif k == "import_allowed_hosts":
+            clean[k] = _import_hosts(v)
         elif k == "cache_mode":
             if v not in src_cache.MODES:
                 raise InvalidInputError("cache_mode must be one of: " + ", ".join(src_cache.MODES))
