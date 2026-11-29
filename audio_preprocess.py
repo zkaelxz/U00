@@ -335,8 +335,7 @@ def _load_with_download_guard(model: str, load, cancel_check_cb=None, fetch=None
                 try:
                     if fetch is not None:
                         fetch()
-                        if os.path.isfile(final) and _checkpoint_ok(final):
-                            _require_pinned(model)
+                        _require_pinned(model)  # even a non-zip file: torch would unpickle it
                     load()
                     _require_pinned(model)
                     if os.path.isfile(final) and not _checkpoint_ok(final):

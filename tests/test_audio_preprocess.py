@@ -986,6 +986,18 @@ class TestSeparationModel:
             guarded()
         assert calls == [] and not (tmp_path / model).exists()
 
+    def test_a_fetched_pinned_model_that_is_not_a_zip_is_refused_before_load(self, models, monkeypatch, tmp_path):
+        calls = []
+        self._fake_separator(monkeypatch, tmp_path, calls)
+        model = audio_preprocess.MEL_ROFORMER_FV4_MODEL
+        separator = sys.modules["audio_separator.separator"].Separator()
+        monkeypatch.setattr(type(separator), "download_model_and_data",
+                            lambda self, name: (tmp_path / name).write_bytes(b"not a zip"))
+        with pytest.raises(audio_preprocess.VocalSeparationError, match="checksum"):
+            audio_preprocess._load_with_download_guard(
+                model, lambda: calls.append("load"), fetch=lambda: separator.download_model_and_data(model))
+        assert calls == [] and not (tmp_path / model).exists()
+
     def test_a_run_loads_a_pinned_model_whose_bytes_match_without_hashing_twice(self, models, monkeypatch, tmp_path):
         calls = []
         self._fake_separator(monkeypatch, tmp_path, calls)
