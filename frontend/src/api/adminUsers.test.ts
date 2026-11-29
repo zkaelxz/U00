@@ -18,7 +18,7 @@ describe('admin users api', () => {
     const { mock, f } = reply(200, { users: [], events: [], next_before_id: null, actions: [] })
     await listAdminUsers(f)
     await listAudit({}, f)
-    expect(mock.mock.calls.map(([u]) => u)).toEqual(['/api/admin/users', '/api/admin/audit?limit=50'])
+    expect(mock.mock.calls.map(([u]) => u)).toEqual(['/api/admin/users', '/api/admin/audit?limit=25'])
     for (const [, init] of mock.mock.calls) expect(init.method ?? 'GET').toBe('GET')
   })
 
@@ -57,11 +57,11 @@ describe('admin users api', () => {
   })
 
   it('builds the audit query, leaving empty filters out', () => {
-    expect(auditQuery()).toBe('?limit=50')
+    expect(auditQuery()).toBe('?limit=25')
     expect(auditQuery({ before_id: 40, action: 'login.success', user_id: 3, limit: 10 }))
       .toBe('?limit=10&before_id=40&action=login.success&user_id=3')
-    expect(auditQuery({ action: '', user_id: null, before_id: null })).toBe('?limit=50')
-    expect(auditQuery({ action: 'a&b=c' })).toBe('?limit=50&action=a%26b%3Dc')
+    expect(auditQuery({ action: '', user_id: null, before_id: null })).toBe('?limit=25')
+    expect(auditQuery({ action: 'a&b=c' })).toBe('?limit=25&action=a%26b%3Dc')
   })
 
   it('a 403 or 409 is an ApiError and does not switch the page to remote mode', async () => {
