@@ -123,12 +123,14 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
   const [error, setError] = useState<string | null>(null)
   // The error sits under the whole form: on a phone a refused or failed Start would otherwise look like nothing happened.
   const errorRef = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    if (error) errorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
-  }, [error])
   const [busy, setBusy] = useState(false)
   const [focus, setFocus] = useLiveFocus()
   const { session, stopping, joined, began, stop, adoptRunning, showEveryone, clearLines, switchTo } = useLiveSession(setError)
+  // Not while a session runs: a network blip must not pull a viewer off the picture.
+  const running = session?.status?.status === 'running'
+  useEffect(() => {
+    if (error && !running) errorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }, [error, running])
 
   // A remembered title or series that was deleted or hidden is not sent.
   const glossaryOptions = glossaryChoices(seriesList ?? [], titles ?? [])

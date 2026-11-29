@@ -276,8 +276,9 @@ def clean_options(options, principal=None) -> dict:
     # An explicit null time limit means no limit; for every other option null means the default.
     # A follow that never chose starts on the GPU where there is one: a CPU cannot keep up with a stream,
     # and a start from the follow card does not read the Live form's toggle.
-    out = {**_OPTION_DEFAULTS, "use_gpu": live_service.gpu_available(),
-           **{k: v for k, v in options.items() if v is not None or k == "max_minutes"}}
+    out = {**_OPTION_DEFAULTS, **{k: v for k, v in options.items() if v is not None or k == "max_minutes"}}
+    if options.get("use_gpu") is None:
+        out["use_gpu"] = live_service.gpu_available()
     if out["source_language"] not in SOURCE_LANGUAGES:
         raise InvalidInputError(f"source_language must be one of {', '.join(SOURCE_LANGUAGES)}.")
     if out["whisper_size"] not in live_service.WHISPER_SIZES:
