@@ -11599,6 +11599,8 @@ export interface components {
             private_titles?: boolean | null;
             /** Remote */
             remote?: boolean | null;
+            /** Installs */
+            installs?: boolean | null;
         };
         /** NotificationChannelResult */
         NotificationChannelResult: {
@@ -11657,6 +11659,8 @@ export interface components {
             send_jobs: boolean;
             /** Send Remote */
             send_remote: boolean;
+            /** Send Installs */
+            send_installs: boolean;
             /** Show Private Titles */
             show_private_titles: boolean;
         };

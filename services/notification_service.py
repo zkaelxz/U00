@@ -112,7 +112,7 @@ from lib import url_guard
 from lib.errors import InvalidInputError, RateLimitedError
 
 CHANNELS = ("discord", "ntfy")
-CATEGORIES = ("jobs", "chapters", "remote")
+CATEGORIES = ("jobs", "chapters", "remote", "installs")
 CATEGORY_SETTING = "notify_categories"
 PC_NAME_KEY = "pc_name"                   # also inside the CATEGORY_SETTING blob; empty means use the Windows name
 PC_NAME_MAX = 40
@@ -196,8 +196,8 @@ def configured_channels():
 
 
 def get_categories() -> dict:
-    """{"jobs": bool, "chapters": bool, "remote": bool}; each on unless
-    switched off."""
+    """{"jobs": bool, "chapters": bool, "remote": bool, "installs": bool}; each
+    on unless switched off."""
     try:
         import db
         stored = db.get_app_setting(CATEGORY_SETTING, None)
@@ -230,13 +230,13 @@ def saved_pc_name() -> str:
 
 
 def set_categories(jobs=None, chapters=None, remote=None, private_titles=None,
-                   pc_name=None) -> dict:
+                   pc_name=None, installs=None) -> dict:
     """Switches the external-push categories and the private-titles switch,
     and sets the PC name ("" clears it). None leaves one unchanged."""
     import db
     changes: dict = {name: bool(value) for name, value in
                (("jobs", jobs), ("chapters", chapters), ("remote", remote),
-                (PRIVATE_TITLES_KEY, private_titles)) if value is not None}
+                ("installs", installs), (PRIVATE_TITLES_KEY, private_titles)) if value is not None}
     if pc_name is not None:
         changes[PC_NAME_KEY] = _tidy(pc_name, PC_NAME_MAX)
 
@@ -259,6 +259,7 @@ def get_status() -> dict:
             "send_jobs": categories["jobs"],
             "send_chapters": categories["chapters"],
             "send_remote": categories["remote"],
+            "send_installs": categories["installs"],
             "show_private_titles": show_private_titles(),
             "pc_name": saved_pc_name(),
             "pc_name_default": _windows_name()}
@@ -1307,6 +1308,35 @@ def notify_resource_alert(text, recovered=False) -> None:
             return
         card = {"description": message, "color": COLOR_OK if recovered else COLOR_WARN}
         _enqueue(("resource", message, "resource", None, card))
+    except Exception as exc:
+        try:
+            _log().warning(f"notification: could not queue ({type(exc).__name__})")
+        except Exception:
+            pass
+
+
+INSTALL_FLUSH_WAIT_SECONDS = 8.0
+
+
+def notify_install_restart(text, *, ok=True, send_now=False) -> None:
+    """Baihe is about to restart to run a queued package install, or is back
+    from it: an in-app entry for the PC owner and admins and, when the
+    "installs" category is on and a Discord or ntfy channel is set up, a push.
+    `send_now` sends before returning (bounded by INSTALL_FLUSH_WAIT_SECONDS),
+    since the process is about to stop and a timer would never fire. Never
+    raises."""
+    try:
+        message = redact_secrets(_tidy(text, 300))
+        _record("resource", message, None, None)
+        if (os.environ.get(DISABLED_ENV) == "1" or not get_categories()["installs"]
+                or not configured_channels()):
+            return
+        _enqueue(("resource", message, "installs", None,
+                  {"description": message, "color": COLOR_OK if ok else COLOR_WARN}))
+        if send_now:
+            sender = threading.Thread(target=flush, daemon=True, name="install-notice-flush")
+            sender.start()
+            sender.join(INSTALL_FLUSH_WAIT_SECONDS)
     except Exception as exc:
         try:
             _log().warning(f"notification: could not queue ({type(exc).__name__})")

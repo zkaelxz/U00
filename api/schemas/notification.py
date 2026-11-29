@@ -25,6 +25,7 @@ class NotificationSettingsStatus(NotificationStatus):
     send_jobs: bool
     send_chapters: bool
     send_remote: bool
+    send_installs: bool
     show_private_titles: bool
     pc_name: str
     pc_name_default: str
@@ -36,6 +37,7 @@ class NotificationCategoriesRequest(BaseModel):
     jobs: Optional[StrictBool] = None
     chapters: Optional[StrictBool] = None
     remote: Optional[StrictBool] = None
+    installs: Optional[StrictBool] = None
     private_titles: Optional[StrictBool] = None
     # "" clears the name, which then falls back to the Windows computer name.
     pc_name: Optional[StrictStr] = Field(default=None, max_length=40)

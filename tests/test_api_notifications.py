@@ -827,7 +827,8 @@ def test_status_is_booleans_only(env):
     assert r.status_code == 200
     assert r.json() == {"discord_configured": True, "ntfy_configured": True,
                         "ntfy_allow_local": False, "send_jobs": True, "send_chapters": True,
-                        "send_remote": True, "show_private_titles": False,
+                        "send_remote": True, "send_installs": True,
+                        "show_private_titles": False,
                         "pc_name": "", "pc_name_default": ns._windows_name()}
     _no_secret(r.text)
 

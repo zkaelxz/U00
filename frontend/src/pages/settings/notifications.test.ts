@@ -29,16 +29,16 @@ afterEach(() => resetPcModeForTests())
 
 describe('notification text helpers', () => {
   it('summarises which channels are on', () => {
-    expect(notificationSummary({ discord_configured: false, ntfy_configured: false, ntfy_allow_local: false, send_jobs: true, send_chapters: true, send_remote: true, show_private_titles: false, pc_name: '', pc_name_default: 'PC' })).toBe('Off')
+    expect(notificationSummary({ discord_configured: false, ntfy_configured: false, ntfy_allow_local: false, send_jobs: true, send_chapters: true, send_remote: true, send_installs: true, show_private_titles: false, pc_name: '', pc_name_default: 'PC' })).toBe('Off')
     expect(
-      notificationSummary({ discord_configured: true, ntfy_configured: true, ntfy_allow_local: false, send_jobs: false, send_chapters: false, send_remote: false, show_private_titles: false, pc_name: '', pc_name_default: 'PC' }),
+      notificationSummary({ discord_configured: true, ntfy_configured: true, ntfy_allow_local: false, send_jobs: false, send_chapters: false, send_remote: false, send_installs: false, show_private_titles: false, pc_name: '', pc_name_default: 'PC' }),
     ).toBe(
       'On: Discord, ntfy',
     )
   })
 
   it('counts the PC pop-up in the summary', () => {
-    const none = { discord_configured: false, ntfy_configured: false, ntfy_allow_local: false, send_jobs: true, send_chapters: true, send_remote: true, show_private_titles: false, pc_name: '', pc_name_default: 'PC' }
+    const none = { discord_configured: false, ntfy_configured: false, ntfy_allow_local: false, send_jobs: true, send_chapters: true, send_remote: true, send_installs: true, show_private_titles: false, pc_name: '', pc_name_default: 'PC' }
     expect(notificationSummary(none, true)).toBe('On: Pop-up on this PC')
     expect(notificationSummary(null, true)).toBe('On: Pop-up on this PC')
     expect(notificationSummary({ ...none, ntfy_configured: true }, true)).toBe('On: Pop-up on this PC, ntfy')
@@ -59,11 +59,13 @@ describe('notification text helpers', () => {
     expect(categoryChange('send_jobs', false)).toEqual({ jobs: false })
     expect(categoryChange('send_chapters', true)).toEqual({ chapters: true })
     expect(categoryChange('send_remote', false)).toEqual({ remote: false })
+    expect(categoryChange('send_installs', false)).toEqual({ installs: false })
     expect(categoryChange('show_private_titles', true)).toEqual({ private_titles: true })
     expect(CATEGORIES.map((c) => c.label)).toEqual([
       'Jobs finished, failed or waiting for you',
       'New chapters found',
       'Remote access problems',
+      'Package installs that restart Baihe',
       'This channel is only mine: show private titles',
     ])
   })
