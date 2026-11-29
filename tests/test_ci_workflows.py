@@ -209,6 +209,9 @@ esac
 
 
 def _publish(tmp_path, mine, on_release=None, newer="", signed=""):
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("needs bash")
     step = _load("android-apk.yml")["jobs"]["publish"]["steps"][0]
     (tmp_path / "gh").write_text(FAKE_PUBLISH_GH)
     (tmp_path / "gh").chmod(0o755)
@@ -216,10 +219,10 @@ def _publish(tmp_path, mine, on_release=None, newer="", signed=""):
     rel.mkdir()
     if on_release:
         (rel / "baihe-shell.version").write_text(str(on_release))
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "REL": str(rel), "NEWER": newer, "SIGNED": signed,
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "REL": str(rel), "NEWER": newer, "SIGNED": signed,
            "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": str(mine), "GITHUB_RUN_NUMBER": "5", "GITHUB_SHA": "abc",
            "GH_TOKEN": "t"}
-    done = subprocess.run(["bash", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
+    done = subprocess.run([bash, "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
     version = (rel / "baihe-shell.version").read_text().strip()
     uploads = (rel / "uploads").read_text().count("x") if (rel / "uploads").exists() else 0
     return done.returncode, version, uploads
@@ -240,6 +243,15 @@ def test_a_run_that_displaced_a_newer_signed_run_publishes_the_newer_build(tmp_p
 
 def test_a_newer_run_that_was_not_signed_is_not_published(tmp_path):
     assert _publish(tmp_path, 1353, on_release=1352, newer="1354", signed="") == (0, "1353", 1)
+
+
+def test_the_publish_lookup_finds_the_sign_job_by_the_name_it_has():
+    # The fake gh ignores jq, so pin what the real filters rely on: the job's display name and the event filter.
+    jobs = _load("android-apk.yml")["jobs"]
+    assert "name" not in jobs["sign"]  # a display name would make `.name == "sign"` miss it
+    run = jobs["publish"]["steps"][0]["run"]
+    assert 'select(.name == "sign")' in run
+    assert '.event == "push" or .event == "workflow_dispatch"' in run and ".run_number >" in run
 
 
 def test_publishing_is_serialised_so_two_uploads_never_mix_their_files():
