@@ -5068,12 +5068,6 @@ export interface components {
              * @default false
              */
             below_min: boolean;
-            /**
-             * Needs Repair
-             * @description Its files are there but pip has no record of the package, as after an install that failed half-way; reinstalling fixes it.
-             * @default false
-             */
-            needs_repair?: boolean;
             /** Dist */
             dist: string;
             /** Installable */
@@ -11610,6 +11604,8 @@ export interface components {
         NotificationCategoriesRequest: {
             /** Chapters */
             chapters?: boolean | null;
+            /** Installs */
+            installs?: boolean | null;
             /** Jobs */
             jobs?: boolean | null;
             /** Pc Name */
@@ -11618,8 +11614,6 @@ export interface components {
             private_titles?: boolean | null;
             /** Remote */
             remote?: boolean | null;
-            /** Installs */
-            installs?: boolean | null;
         };
         /** NotificationChannelResult */
         NotificationChannelResult: {
@@ -11674,12 +11668,12 @@ export interface components {
             pc_name_default: string;
             /** Send Chapters */
             send_chapters: boolean;
+            /** Send Installs */
+            send_installs: boolean;
             /** Send Jobs */
             send_jobs: boolean;
             /** Send Remote */
             send_remote: boolean;
-            /** Send Installs */
-            send_installs: boolean;
             /** Show Private Titles */
             show_private_titles: boolean;
         };
@@ -12233,7 +12227,24 @@ export interface components {
              */
             pin_set: boolean;
         };
-        /** @description What Baihe found when it came back up after a restart for an install. */
+        /** PendingInstallChange */
+        PendingInstallChange: {
+            /** From Version */
+            from_version: string | null;
+            /**
+             * Kind
+             * @description install, upgrade, downgrade or change (a version pip can't order)
+             */
+            kind: string;
+            /** Name */
+            name: string;
+            /** To Version */
+            to_version: string;
+        };
+        /**
+         * PendingInstallCheck
+         * @description What Baihe found when it came back up after a restart for an install.
+         */
         PendingInstallCheck: {
             /** At */
             at: number;
@@ -12248,22 +12259,11 @@ export interface components {
         PendingInstallCheckedPackage: {
             /** Name */
             name: string;
-            /** @description What is installed now; None when it is not. */
-            version: string | null;
-        };
-        /** PendingInstallChange */
-        PendingInstallChange: {
-            /** From Version */
-            from_version: string | null;
             /**
-             * Kind
-             * @description install, upgrade, downgrade or change (a version pip can't order)
+             * Version
+             * @description What is installed now; None when it is not.
              */
-            kind: string;
-            /** Name */
-            name: string;
-            /** To Version */
-            to_version: string;
+            version: string | null;
         };
         /** PendingInstallLastRestart */
         PendingInstallLastRestart: {
