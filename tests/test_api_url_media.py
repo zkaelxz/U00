@@ -706,6 +706,34 @@ def test_direct_link_byte_cap(client, env, direct, monkeypatch):
     _no_tmp(did)
 
 
+def test_a_members_direct_link_is_held_to_their_upload_limit(env, direct, monkeypatch):
+    monkeypatch.setattr(media_upload_service, "max_upload_bytes", lambda: 10_000)
+    monkeypatch.setattr(media_upload_service, "member_upload_bytes", lambda: 100)
+    direct.script[DIRECT] = _Resp(chunks=[b"x" * 60] * 5)
+    u, h = _away("lim@example.com", "media.import_url")
+    did = _drama(owner_user_id=u["id"])
+    r = _remote().post(f"/api/media/dramas/{did}/download-url", json={"url": DIRECT, "audio_only": True}, headers=h)
+    assert r.status_code == 200, r.text
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "error" and st["error"].endswith(svc._TOO_LARGE)
+    assert env.writes == []
+
+
+def test_a_queued_download_stops_when_the_starters_right_or_title_is_gone(env):
+    u, _ = _away("wait@example.com", "media.import_url")
+    mine = _drama(owner_user_id=u["id"])
+    svc._recheck_at_start(f"urlmedia_{mine}", mine, URL, True, False, u["id"])
+    auth_service.revoke_permission(u["id"], "media.import_url")
+    with pytest.raises(RuntimeError, match="can no longer do this"):
+        svc._recheck_at_start(f"urlmedia_{mine}", mine, URL, True, False, u["id"])
+    auth_service.grant_permission(u["id"], "media.import_url")
+    db.update_drama(mine, owner_user_id=None)
+    with pytest.raises(RuntimeError):
+        svc._recheck_at_start(f"urlmedia_{mine}", mine, URL, True, False, u["id"])
+    # No starter (the PC owner, or another feature's job) is not checked.
+    svc._recheck_at_start(f"urlmedia_{mine}", mine, URL, True, False, None)
+
+
 def test_direct_media_ext():
     assert svc.direct_media_ext("https://a.example/x/ep.MP3?t=1") == ".mp3"
     assert svc.direct_media_ext("https://a.example/watch?v=x.mp4") is None

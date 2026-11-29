@@ -118,7 +118,8 @@ def post_download_url(request: Request, body: MediaUrlDownloadRequest, drama_id:
     return url_media_service.start_url_download(
         drama_id, body.url, body.audio_only, body.confirm_replace_audio, body.allow_long,
         body.part_start, body.part_end, body.exact_cuts, body.max_height, body.keep_lines,
-        use_site_captions=body.use_site_captions, use_saved_cookies=is_at_pc(request))
+        use_site_captions=body.use_site_captions, use_saved_cookies=is_at_pc(request),
+        principal=request.state.principal)
 
 
 # Each open stream holds a connection and a file read, so one signed-in user

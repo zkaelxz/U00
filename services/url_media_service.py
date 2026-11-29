@@ -88,6 +88,7 @@ from services import (
     cover_art_service,
     drama_service,
     egress_proxy,
+    auth_service,
     link_details_service,
     media_upload_service,
     ownership_service,
@@ -95,7 +96,7 @@ from services import (
     site_captions_service,
     ytdlp_child,
 )
-from lib.errors import (ConflictError, DependencyUnavailableError,
+from lib.errors import (ConflictError, DependencyUnavailableError, ForbiddenError,
                                      InvalidInputError, NotFoundError)
 from services.sources_url_service import check_public_url
 
@@ -221,7 +222,7 @@ def direct_media_ext(url: str):
     return ext if ext in DIRECT_MEDIA_EXTENSIONS else None
 
 
-def _direct_download(job_id: str, url: str, tmp: str, ext: str, clock=time.monotonic) -> str:
+def _direct_download(job_id: str, url: str, tmp: str, ext: str, clock=time.monotonic, limit: int | None = None) -> str:
     """A direct media link, without yt-dlp: each hop (first included) must
     be http(s) with only public addresses and is connected to the checked
     address; at most MAX_DIRECT_REDIRECTS hops. The body is streamed into
@@ -234,7 +235,7 @@ def _direct_download(job_id: str, url: str, tmp: str, ext: str, clock=time.monot
     from lib import http
     from services import metadata_service as ms
     from sources import http_transport as shttp
-    limit = media_upload_service.max_upload_bytes()
+    limit = limit or media_upload_service.max_upload_bytes()
     started = clock()
     current = url
     for _ in range(MAX_DIRECT_REDIRECTS + 1):
@@ -788,14 +789,30 @@ def check_link(url) -> str:
     return url
 
 
-def _recheck_at_start(job_id, drama_id, url, audio_only, confirm_replace_audio):
+def _recheck_starter(drama_id, starter_id) -> None:
+    """The member who queued the download, as they are now: a download may wait a long
+    time, so a revoked right, a deactivated account or a title that stopped being theirs
+    ends it. None (the PC owner, or a job started by another feature) is not checked."""
+    if starter_id is None:
+        return
+    row = db.auth_get_user(starter_id)
+    if not row or not row["is_active"]:
+        raise ForbiddenError("The account that queued this download can no longer start jobs.")
+    held = auth_service.working_permissions(starter_id)
+    if not all(p in held for p in ("jobs.start", "media.import_url")):
+        raise ForbiddenError("The account that queued this download can no longer do this.")
+    ownership_service.require_own_drama({"user_id": starter_id, "is_admin": bool(row["is_admin"])}, drama_id)
+
+
+def _recheck_at_start(job_id, drama_id, url, audio_only, confirm_replace_audio, starter_id=None):
     """A queued download may start long after it was asked for: the title may
     have got a job or an upload, new audio, or been deleted since. Fails the
     job with the same plain text the request would have got. Also the free-disk
     floor, which counts the downloads already running."""
     try:
+        _recheck_starter(drama_id, starter_id)
         _check_request(drama_id, url, audio_only, confirm_replace_audio, own_job_id=job_id)
-    except (ConflictError, InvalidInputError, NotFoundError, DependencyUnavailableError) as exc:
+    except (ConflictError, InvalidInputError, NotFoundError, DependencyUnavailableError, ForbiddenError) as exc:
         raise RuntimeError(str(exc)) from None
     try:
         free = shutil.disk_usage(storage.temp_root()).free
@@ -809,7 +826,7 @@ def _download_job(job_id: str, drama_id: int, url: str, audio_only: bool,
                   confirm_replace_audio: bool = False, options: dict | None = None):
     try:
         _wait_for_slot(job_id, lambda: _recheck_at_start(
-            job_id, drama_id, url, audio_only, confirm_replace_audio))
+            job_id, drama_id, url, audio_only, confirm_replace_audio, (options or {}).get("starter_id")))
         _run_download_job(job_id, drama_id, url, audio_only, options)
     finally:
         _leave_queue(job_id)
@@ -835,7 +852,7 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
         background_jobs.update_progress(job_id, 0.02, "Starting the download...")
         direct_ext = direct_media_ext(url)
         if direct_ext:
-            path, title, link = _direct_download(job_id, url, tmp, direct_ext), None, None
+            path, title, link = _direct_download(job_id, url, tmp, direct_ext, limit=(options or {}).get("max_bytes")), None, None
         else:
             path, title, link = _download(job_id, url, tmp, audio_only, options)
         ext = os.path.splitext(path)[1].lower()
@@ -924,7 +941,7 @@ def _title_link(drama_id) -> str:
 
 def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, allow_long=False,
                        part_start=None, part_end=None, exact_cuts=False, max_height=None,
-                       keep_lines=False, use_saved_cookies=True, use_site_captions=False) -> dict:
+                       keep_lines=False, use_saved_cookies=True, use_site_captions=False, principal=None) -> dict:
     """Starts `urlmedia_<drama_id>`; poll GET /api/jobs/{job_id}. The job
     waits in line when MAX_PARALLEL_DOWNLOADS are running or the last start
     was under START_SPACING_SECONDS ago. 422 bad or private URL, wrong
@@ -942,7 +959,9 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     (a link given from away from the PC). The site's own captions come with every
     video-site download of a whole video and are kept as hints for recognition and
     translation; use_site_captions also makes them the lines of a title that has none,
-    which skips recognition."""
+    which skips recognition. principal is the request's: a member's own upload size limit
+    holds for a direct file link, and their rights are checked again when a queued
+    download starts."""
     flags = (audio_only, confirm_replace_audio, allow_long, exact_cuts, keep_lines, use_site_captions)
     if not all(isinstance(f, bool) for f in flags):
         raise InvalidInputError("audio_only, confirm_replace_audio, allow_long, exact_cuts, "
@@ -983,6 +1002,8 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     options = {"allow_long": allow_long, "part_start": start if ranged else None,
                "part_end": end, "exact_cuts": exact_cuts if ranged else None,
                "max_height": None if audio_only else max_height, "keep_lines": keep_lines,
+               "starter_id": (principal or {}).get("user_id"),
+               "max_bytes": media_upload_service.upload_limit_bytes(principal),
                "use_saved_cookies": use_saved_cookies is True, "use_site_captions": use_site_captions,
                # A part's cues would start at the part's zero, and a direct file has no site.
                "captions": () if ranged or direct_media_ext(url) is not None else ytdlp_child.caption_languages(
