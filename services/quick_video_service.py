@@ -49,6 +49,12 @@ VIDEO_HEIGHT = 1080
 DEFAULT_PROFILE_NAME = "Default"
 _DEFAULT_OPTIONS = {"quick_source_language": "zh"}
 _NEVER_CHOSEN = object()
+LANGUAGES = ("zh", "ja", "ko")
+# What the Add box's type choice makes of the new title. No test separates a stream from a drama, so
+# the two share every setting and differ only in the label. "quiet" is for whispered or ASMR audio:
+# Difficult audio heard it best by ear (owner, 2026-11-28; not a scored test) and the app cannot
+# tell such audio apart on its own, so only the person's choice turns it on.
+KIND_MEDIA_TYPES = {"drama": "video_drama", "video": "streamer_vod", "quiet": "asmr"}
 
 
 def _presets() -> list:
@@ -202,9 +208,19 @@ def _export_settings(options: dict) -> dict:
             "language": options.get("quick_export_language", "en")}
 
 
-def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bool) -> dict:
+def _check_choice(language, kind) -> None:
+    if language is not None and language not in LANGUAGES:
+        raise InvalidInputError("language is zh, ja or ko.")
+    if kind is not None and kind not in KIND_MEDIA_TYPES:
+        raise InvalidInputError("kind is video, drama or quiet.")
+
+
+def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bool,
+          language=None, kind=None) -> dict:
     """Creates the title and queues Download, Transcribe, Translate and Export for it, then starts the
-    queue. A refused request creates nothing. Returns {"drama_id", "watch_once"}."""
+    queue. A refused request creates nothing. `language` and `kind` are the Add box's choices: they
+    replace the profile's source language and set the title's type; every other setting still comes from
+    the profile. Returns {"drama_id", "watch_once"}."""
     from services import ownership_service, queue_service
     if not isinstance(watch_once, bool):
         raise InvalidInputError("watch_once must be true or false.")
@@ -214,8 +230,9 @@ def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bo
     preset = _preset(profile_id) if profile_id is not None else None
     if preset is None:
         raise InvalidInputError(_NO_PROFILE)
+    _check_choice(language, kind)
     options = profile_service.stored_options(preset)
-    language = options.get("quick_source_language")
+    language = language or options.get("quick_source_language")
     if not language:
         raise InvalidInputError(_NO_LANGUAGE)
     engine = preset.get("translation_engine")
@@ -225,7 +242,7 @@ def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bo
         raise InvalidInputError(_NO_CAP)
     drama_service.check_title_room(principal)
 
-    created = drama_service.create_drama(source_language=language, media_type="video_drama",
+    created = drama_service.create_drama(source_language=language, media_type=KIND_MEDIA_TYPES[kind or "drama"],
                                          preset_id=preset["id"], principal=principal)
     drama_id = created["id"]
     chain = uuid.uuid4().hex
@@ -236,6 +253,8 @@ def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bo
             raise NotFoundError("Title not found.")
         if not drama.get("transcript_mode"):
             db.update_drama(drama_id, transcript_mode="whisper")
+        if kind == "quiet":
+            db.update_drama(drama_id, difficult_audio=1)
         packs = options.get("quick_language_packs") or []
         if packs:
             language_pack_service.set_title_packs(drama_id, {"packs": {p: None for p in packs}}, principal)

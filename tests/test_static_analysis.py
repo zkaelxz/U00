@@ -494,7 +494,7 @@ class TestRequirementsFilesConsolidation:
         offenders = []
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in (
-                ".git", "venv", "library", "__pycache__", "node_modules")]
+                ".git", "venv", "library", "__pycache__", "node_modules", "voice_engines")]
             for fname in files:
                 if not fname.endswith((".md", ".bat", ".ps1", ".sh")):
                     continue
@@ -700,7 +700,7 @@ def _find_ffmpeg_runs_missing_timeout(source):
 
 class TestFfmpegRunsHaveTimeouts:
     def test_production_ffmpeg_runs_have_a_timeout(self):
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         problems = {}
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in skip]
@@ -744,7 +744,7 @@ def _find_text_captures_missing_decoding(source):
 
 class TestSubprocessTextDecoding:
     def test_no_text_capture_without_explicit_decoding(self):
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         problems = {}
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in skip]
@@ -773,7 +773,7 @@ SOFT_MODULE_BYTES = 64 * 1024
 class TestModuleSize:
     def test_large_modules_are_reported_not_failed(self):
         import warnings
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         large = {}
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in skip]
@@ -806,7 +806,7 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "services/workspace_job_service.py::run_translate_job": 119,
     "video_download.py::download": 138,
     "db/schema_system.py::_init_benchmark_lab_schema": 126,
-    "jobs/job_launch.py::start_process_job": 121,
+    "jobs/job_launch.py::start_process_job": 114,
     "db/schema_system.py::_create_job_tables": 118,
     "segment_splitting.py::split_long_segments": 116,
     "db/schema.py::_create_library_tables": 115,
@@ -815,14 +815,13 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "epub_io.py::export_epub": 105,
     "services/title_restructure_service.py::_move_novel": 104,
     "sources/adapters/kuaikan.py::_decode_nuxt_state": 103,
-    "installer/service.py::Services.set_port": 101,
 }
 
 
 class TestFunctionLength:
     @staticmethod
     def _function_lengths():
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         lengths = {}
 
         def visit(node, prefix, rel):
@@ -898,7 +897,7 @@ class TestSubprocessNoWindow:
     one runner that sets the flag."""
 
     def test_no_subprocess_call_without_creationflags(self):
-        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library"}
+        skip = {"tests", "frontend", "node_modules", ".claude", ".git", "venv", ".venv", "__pycache__", "library", "voice_engines"}
         problems = {}
         for root, dirs, files in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in skip]
@@ -958,6 +957,7 @@ _CAPTURE_ALLOWED = {
     "lib/proc_kill.py::kill_tree": "taskkill, 10 s",
     # sc / netsh / icacls calls, timeout= COMMAND_TIMEOUT (120 s); no grandchildren.
     "installer/service_control.py::__call__": "probe: sc/netsh, timeout=120",
+    "installer/port_watchdog.py::_sc": "probe: sc query/stop/start, timeout=30",
     # pending: ffmpeg runs bounded by timeout= only.
     "audio_extract.py::_run_ffmpeg": "pending: ffmpeg",
     "voice/dub_narration.py::export_narration_m4b": "pending: ffmpeg",

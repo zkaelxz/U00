@@ -57,7 +57,8 @@ public class MainActivity extends Activity {
     private static final String UPDATE_WAITS_FOR_ALLOW = "update_waits_for_allow";
     /** When this process last asked for a newer build; 0 before the first ask. */
     private long updateTriedAt;
-    private boolean updateDownloading;
+    // Static: a theme switch recreates the activity mid-download, and the new one must still see it.
+    private static volatile boolean updateDownloading;
     private long declinedVersion;
     private boolean updateOffered;
     private View customView;
@@ -480,6 +481,15 @@ public class MainActivity extends Activity {
         // in after returning, black picture): ask for the layout and the page's viewport again once it settles.
         refreshAfterResize();
         web.postDelayed(this::refreshAfterResize, 350);
+        web.postDelayed(this::repaintLivePicture, 700);
+    }
+
+    /** The picture can stay black after the window changes size until its layer is rebuilt; a short-lived transform does that (it has to last past a painted frame). */
+    private void repaintLivePicture() {
+        if (web == null) return;
+        web.evaluateJavascript("(function(){var f=document.querySelector('.live-video-frame');if(!f)return;"
+                + "f.style.transform='translateZ(0)';setTimeout(function(){f.style.transform='';"
+                + "window.dispatchEvent(new Event('resize'));},80);})()", null);
     }
 
     private void refreshAfterResize() {
@@ -796,11 +806,17 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             File apk = AppUpdate.savedApk(this);
             String problem = null;
-            if (!AppUpdate.reuseSavedApk(apkVersion(apk), offered)) {
-                apk.delete();
-                problem = AppUpdate.download(address, cookie, apk);
+            try {
+                if (!AppUpdate.reuseSavedApk(apkVersion(apk), offered)) {
+                    apk.delete();
+                    problem = AppUpdate.download(address, cookie, apk);
+                }
+                if (problem == null) problem = apkProblem(apk);
+            } catch (RuntimeException e) {
+                // The flag is static now, so it must not outlive a thread that died.
+                updateDownloading = false;
+                throw e;
             }
-            if (problem == null) problem = apkProblem(apk);
             if (problem != null) apk.delete();
             String failed = problem;
             runOnUiThread(() -> {
@@ -891,8 +907,12 @@ public class MainActivity extends Activity {
     /** Once this app is on the saved APK's build or newer, the file has served its purpose. */
     private void clearInstalledUpdate() {
         new Thread(() -> {
+            if (updateDownloading) return; // the half-written file reads as version 0, which counts as done
             File apk = AppUpdate.savedApk(this);
-            if (apk.isFile() && AppUpdate.savedApkDone(apkVersion(apk), installedVersion())) apk.delete();
+            if (apk.isFile() && AppUpdate.savedApkDone(apkVersion(apk), installedVersion())) {
+                apk.delete();
+                InstallResult.clear(getApplicationContext());
+            }
         }).start();
     }
 

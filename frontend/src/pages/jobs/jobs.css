@@ -45,6 +45,12 @@
 .jobs-cards { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .jobs-cards > li { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field-bg); overflow-wrap: anywhere; }
 .jobs-cards p { margin: 0; }
+.jobs-waiting { margin-top: var(--space-3); }
+.jobs-waiting > summary { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; font-weight: 600; }
+.jobs-waiting[open] > summary { margin-bottom: var(--space-2); }
+.jobs-cards-compact > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.jobs-cards-compact > li > .jobs-actions { flex-wrap: nowrap; margin-left: auto; }
+.jobs-cards-compact > li > .jobs-details { flex: 1 1 100%; }
 .jobs-card-title { font-size: var(--text-sm); }
 .jobs-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .jobs-cards .jobs-actions { justify-content: flex-end; }
@@ -93,7 +99,9 @@
 .activity-log { margin-top: var(--space-4); }
 .activity-chart { margin: var(--space-2) 0; }
 .activity-bars { display: flex; align-items: flex-end; gap: 2px; height: 6rem; border-bottom: 1px solid var(--border); }
-.activity-bar { flex: 1 1 0; min-width: 2px; background: var(--accent); border-radius: 2px 2px 0 0; }
+.activity-bar { flex: 1 1 0; min-width: 2px; align-self: stretch; display: flex; align-items: flex-end; }
+.activity-bar > i { display: block; width: 100%; background: var(--accent); border-radius: 2px 2px 0 0; }
+.activity-bar:hover > i, .activity-bar:focus-visible > i { background: var(--text); }
 .activity-axis { display: flex; justify-content: space-between; font-size: var(--text-sm, 0.85rem); }
 .activity-list { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: var(--space-2); }
 .activity-list li { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr auto; gap: var(--space-2); align-items: baseline; }
@@ -101,3 +109,8 @@
 
 .jobs-sort { display: inline-flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .jobs-sort > span { flex: none; }
+/* A waiting row with a title link drops its stage button (the title is one tap away); one without keeps it. */
+.jobs-cards > li.jobs-waiting-item { padding: 0; border: 0; background: none; }
+.jobs-waiting > summary::before { content: '▸'; }
+.jobs-waiting[open] > summary::before { content: '▾'; }
+.jobs-waiting > summary > .muted { margin-left: auto; }

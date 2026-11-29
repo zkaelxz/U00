@@ -23,7 +23,7 @@ from api.api_config import ApiSettings
 from api.server import create_app
 from services import auth_service, settings_service
 from lib import url_guard
-from sources import generic_import, registry
+from sources import generic_import, registry, store
 from sources.ladder import LadderResult
 from sources.models import AccessTier, AttemptRecord
 
@@ -77,6 +77,8 @@ class Engines:
 def env(isolated_db, monkeypatch, fake_llm):  # noqa: F811
     monkeypatch.setattr(registry, "adapter_classes", lambda: {})
     _dns(monkeypatch)
+    # These sites have no reader; a request from away needs them on the allowed list.
+    store.set_setting("import_allowed_hosts", ["novel.example", "comic.example"])
     fetch = FakeFetch()
     monkeypatch.setattr(generic_import, "fetch_page", fetch)
     keys = {"claude": SECRET}
@@ -287,7 +289,7 @@ def comic(env, monkeypatch):
     images.files["https://comic.example/icon.png"] = ("image/png", _png(48, 48, 10))
     for i in range(1, 7):
         images.files[f"https://img.comic.example/77/5/{i:03d}.png"] = ("image/png", _png(800, 1200, 20 * i))
-    monkeypatch.setattr(imp, "source_client", lambda url, job_id: images)
+    monkeypatch.setattr(imp, "source_client", lambda url, job_id, local=True: images)
     env["fetch"].pages[COMIC_URL] = comic_page_html()
     return images
 

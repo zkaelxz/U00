@@ -359,6 +359,9 @@
     canvas.height = height;
     canvas.getContext("2d").drawImage(shot, Math.round(rect.left * scale), Math.round(rect.top * scale),
                                       width, height, 0, 0, width, height);
+    // A page the reader has not painted yet is a flat colour; keeping that picture would stand in
+    // for the real page for as long as the capture remembers the read.
+    if (looksUnpainted(canvas)) throw refuse("the page was still blank in the screenshot");
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw refuse("the screenshot could not be cropped");
     const buffer = await blob.arrayBuffer();
@@ -436,6 +439,8 @@
              hash: await sha256Hex(buffer), url: el.currentSrc || el.src || location.href, screenshot: true };
   }
 
+  const CANVAS_READ_TIMEOUT_MS = 15000;
+
   async function extractPixels(el) {
     const { width, height } = elementSize(el);
     if (!width || !height) throw new Error("that image hasn't finished loading");
@@ -456,11 +461,18 @@
       // toBlob throws a SecurityError on a canvas tainted by a cross-origin
       // image drawn without CORS: the browser will not let any script read
       // those pixels, and nothing here tries to get around that.
+      // A reader that wraps toBlob can leave it unanswered; without a limit one such page holds
+      // the whole capture.
       blob = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("the page did not hand over its picture")),
+                                 CANVAS_READ_TIMEOUT_MS);
         try {
-          source.toBlob((b) => (b ? resolve(b) : reject(new Error("the image could not be read"))),
-                        "image/png");
+          source.toBlob((b) => {
+            clearTimeout(timer);
+            return b ? resolve(b) : reject(new Error("the image could not be read"));
+          }, "image/png");
         } catch (e) {
+          clearTimeout(timer);
           reject(e);
         }
       });
@@ -1651,6 +1663,14 @@
   // Backstop independent of the page cap: duplicates and unreadable pages
   // add no page, so a reader looping the same images must still stop.
   const CAPTURE_MAX_STEPS = 700;
+  // Steps that find nothing are not the only way a capture goes quiet: a reader whose pages are
+  // read one slow screenshot at a time can sit in a single step for minutes, so time without a
+  // new page ends the run too.
+  const CAPTURE_IDLE_LIMIT_MS = 180000;
+  // A reader that paints its canvases late hands back nothing for a page still loading. Scrolling on
+  // would leave that page behind, so the capture holds and tries again, this many times in a row.
+  const CAPTURE_PAINT_WAITS = 6;
+  const CAPTURE_PAINT_WAIT_MS = 1500;
   const CAPTURE_MUTATION_WAIT_MS = 800;
   const CAPTURE_LOAD_WAIT_MS = 1500;
   // A slow lazy-loader can go quiet for longer than a few scroll steps. Before ending short of
@@ -1676,6 +1696,7 @@
     end: "Reached the end of the chapter.",
     stalled: `No new pages after ${CAPTURE_STALL_STEPS} scroll steps.`,
     cap: `Stopped at the ${CAPTURE_MAX_PAGES}-page limit.`,
+    idle: `No new page for ${CAPTURE_IDLE_LIMIT_MS / 60000} minutes.`,
     cancelled: "Cancelled.",
   };
 
@@ -1718,6 +1739,17 @@
       to: (y) => window.scrollTo(0, y),
       positionOf: (el) => el.getBoundingClientRect().top + window.scrollY,
     };
+  }
+
+  // A canvas the reader has made unreadable and gave no picture address has nothing to key its
+  // read on, so every step would shoot it again. In a reader that scrolls, each page keeps its own
+  // place in the chapter, so the place stands in. A reader that repaints one canvas in the same
+  // place (a paged one) does not scroll, so it never gets this key.
+  function placeKey(el, scroller) {
+    if (scroller.max() <= scroller.view()) return null;
+    if (!taintedIds.has(el)) taintedIds.set(el, ++nextTaintedId);
+    const place = readerIndexOf(el) ?? Math.round(scroller.positionOf(el));
+    return `placed:${taintedIds.get(el)}:${el.width}x${el.height}:${place}`;
   }
 
   function readerIndexOf(el) {
@@ -2031,6 +2063,8 @@
     // A tainted canvas has no element key to skip it by, so without this every step would download,
     // re-encode and re-hash it again (up to 12 MB each).
     const taintedReads = new Map();
+    let shotReads = 0;
+    let lastNewAt = Date.now();
     // Pages that could not be read, numbered in the order they were met, so
     // the closing summary can name them like Translate-visible does.
     const unreadablePages = [];
@@ -2062,8 +2096,10 @@
     // New pages among the currently mounted elements, in DOM order. Reads
     // pixels the reader already drew; a page that was unmounted by the
     // time we look is simply not there, which is why this runs every step.
+    let unreadableNow = 0;
     async function collectNew() {
       let found = 0;
+      unreadableNow = 0;
       for (const el of candidateElements()) {
         if (run.cancelled) break;
         if (seen.size >= CAPTURE_MAX_PAGES) { capHit = true; break; }
@@ -2071,14 +2107,16 @@
         if (key !== null && handled.get(el) === key) continue;
         let extracted;
         try {
-          const taintedId = el.tagName === "CANVAS" ? taintedKey(el) : null;
+          const taintedId = el.tagName === "CANVAS" ? (taintedKey(el) || placeKey(el, scroller)) : null;
           extracted = taintedId && taintedReads.get(taintedId);
           if (!extracted) {
             extracted = await extractBytes(el);
+            if (extracted.screenshot) shotReads += 1;
             if (taintedCanvases.has(el) && taintedId) taintedReads.set(taintedId, extracted);
           }
         } catch (e) {
           unreadable = errorText(e);
+          if (el.tagName === "CANVAS" && !(e && e.code === "NEEDS_PERMISSION")) unreadableNow += 1;
           if (e && e.code === "NEEDS_PERMISSION") needAccess.add(e.origin);
           const signature = key !== null ? key
             : canvasSignature(el, readerIndexOf(el) ?? Math.round(scroller.positionOf(el)));
@@ -2255,6 +2293,7 @@
       sentAny = true;
       sending = flush(false, size).then((r) => {
         sendFailure = r;
+        lastNewAt = Date.now();
         sendingNote = "";
         sending = null;
       });
@@ -2267,6 +2306,7 @@
     let expected = 0;
     let patientTries = 0;
     let nudges = 0;
+    let paintWaits = 0;
     while (!reason) {
       if (run.cancelled) { reason = "cancelled"; break; }
       if (looksLikeChallengePage()) {
@@ -2283,6 +2323,7 @@
       // Scrolling the whole chapter cannot help until the person allows the site.
       if (needAccess.size && !seen.size) { reason = "end"; break; }
       stalls = found ? 0 : stalls + 1;
+      if (found) lastNewAt = Date.now();
       const counter = readerCounter();
       if (counter) expected = Math.max(expected, counter.total);
       report();
@@ -2304,7 +2345,16 @@
         lastMoved = true;
         continue;
       }
+      if (found) paintWaits = 0;
+      if (!found && !capHit && unreadableNow && paintWaits < CAPTURE_PAINT_WAITS &&
+          Date.now() - lastNewAt <= CAPTURE_IDLE_LIMIT_MS) {
+        paintWaits += 1;
+        report(" — waiting for the reader to draw this page");
+        await sleep(CAPTURE_PAINT_WAIT_MS);
+        continue;
+      }
       if (capHit) reason = "cap";
+      else if (!found && Date.now() - lastNewAt > CAPTURE_IDLE_LIMIT_MS) reason = "idle";
       else if (!found && (atBottom || !lastMoved)) reason = "end";
       else if (stalls >= CAPTURE_STALL_STEPS || steps >= CAPTURE_MAX_STEPS) reason = "stalled";
       if ((reason === "end" || reason === "stalled") && !capHit && steps < CAPTURE_MAX_STEPS
@@ -2357,7 +2407,7 @@
                                .map((e) => e.item);
     state.missed = missedItems.length ? { items: missedItems, dramaId, store } : null;
     const message = `${reason === "error" ? failure : CAPTURE_STOP_MESSAGES[reason]} ${complete} (${tally}). ` +
-                    `Took ${formatElapsed(Date.now() - run.startedAt)}.`;
+                    (shotReads ? `${shotReads} read by screenshot. ` : "") + `Took ${formatElapsed(Date.now() - run.startedAt)}.`;
     reportProgress(message);
     if (store && dramaId) {
       try { chrome.runtime.sendMessage({ type: "captureSummary", dramaId, message }).catch(() => {}); } catch (e) { /* worker asleep */ }

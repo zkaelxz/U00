@@ -200,6 +200,51 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void whyPagesWereNotPhotographedIsCountedAndOnlyShortWordsAreKept() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray links, String next) {}
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        bridge.why("secret", "off screen");
+        bridge.why("secret", "off screen");
+        bridge.why("secret", "kept moving");
+        bridge.why("secret", "x'); evil(");
+        bridge.why("wrong", "photo failed");
+        assertEquals("kept moving 1, off screen 2", bridge.skipReasons());
+    }
+
+    @Test
+    public void picturesLeftOutBeforeReadingAreNamedAndBadCountsAreIgnored() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray links, String next) {}
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        assertEquals("", bridge.leftOutNote());
+        bridge.leftOut("wrong", 5, 5);
+        bridge.leftOut("secret", -1, 2);
+        assertEquals("", bridge.leftOutNote());
+        bridge.leftOut("secret", 28, 3);
+        assertEquals("28 not drawn yet, 3 dropped by shape", bridge.leftOutNote());
+        bridge.start("secret");
+        assertEquals("", bridge.leftOutNote());
+    }
+
+    @Test
+    public void aStripTakenWhileThePageMovedCanBeRemovedAlone() {
+        PageStrips<String> strips = new PageStrips<>();
+        strips.add("p1", "a");
+        strips.add("p1", "b");
+        assertEquals("b", strips.removeLast("p1"));
+        assertNull(strips.removeLast("p2"));
+        assertEquals(java.util.Collections.singletonList("a"), strips.take("p1"));
+        assertNull(strips.removeLast("p1"));
+    }
+
+    @Test
     public void aPageNotDrawnYetIsToldFromARealOne() {
         int[] flat = new int[256];
         java.util.Arrays.fill(flat, 255);
@@ -449,6 +494,18 @@ public class GrabLogicTest {
         assertNull(QuickRead.original(batch, "b"));
         assertNull(QuickRead.original(batch, "missing"));
         assertNull(QuickRead.original(batch, ""));
+    }
+
+    @Test
+    public void aPictureOnlyThePcDownloadedIsFetchedByAddressForItsOriginal() {
+        List<PageImage> batch = new ArrayList<>();
+        batch.add(new PageImage("a", "https://img.example/a.jpg", "image/jpeg", "", true));
+        batch.add(new PageImage("b", "https://img.example/b.jpg", "image/jpeg", "AQID"));
+        batch.add(new PageImage("c", "", "image/jpeg", ""));
+        assertEquals("https://img.example/a.jpg", QuickRead.addressOnly(batch, "a").url);
+        assertNull(QuickRead.addressOnly(batch, "b"));
+        assertNull(QuickRead.addressOnly(batch, "c"));
+        assertNull(QuickRead.addressOnly(batch, "missing"));
     }
 
     @Test

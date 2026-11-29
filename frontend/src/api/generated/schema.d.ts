@@ -6994,6 +6994,13 @@ export interface components {
             /** Opened */
             opened: boolean;
         };
+        /** ExtensionSite */
+        ExtensionSite: {
+            /** Host */
+            host: string;
+            /** Name */
+            name: string;
+        };
         /**
          * ExtensionStatus
          * @description No port and no token, ever.
@@ -10507,6 +10514,34 @@ export interface components {
             memory: components["schemas"]["MemoryHeadroom"];
             ollama: components["schemas"]["OllamaLoaded"];
         };
+        /** LogCopySettings */
+        LogCopySettings: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Folder Name
+             * @description The saved folder's own name ("" while off), never its path.
+             */
+            folder_name: string;
+            /**
+             * Keep
+             * @description How many weekly copies are kept.
+             */
+            keep: number;
+            /**
+             * Last Copy At
+             * @description Epoch seconds of the last copy.
+             */
+            last_copy_at: number | null;
+        };
+        /**
+         * LogCopyUpdate
+         * @description folder "" turns the weekly copy off.
+         */
+        LogCopyUpdate: {
+            /** Folder */
+            folder: string;
+        };
         /** LogoutResponse */
         LogoutResponse: {
             /** Signed In */
@@ -12186,6 +12221,26 @@ export interface components {
             /** To Version */
             to_version: string;
         };
+        /** PendingInstallLastRestart */
+        PendingInstallLastRestart: {
+            /** At */
+            at: number | null;
+            /** Downtime Seconds */
+            downtime_seconds: number | null;
+            /** Install Status */
+            install_status: string | null;
+            /**
+             * Outcome
+             * @description ok, install_failed, not_healthy, start_failed, stop_failed or refused.
+             */
+            outcome: string;
+            /** Packages */
+            packages: number | null;
+            /** Restore Failed */
+            restore_failed: number | null;
+            /** Restored */
+            restored: number | null;
+        };
         /** PendingInstallOutcome */
         PendingInstallOutcome: {
             /** Finished */
@@ -12267,6 +12322,12 @@ export interface components {
         /** PendingInstallRestart */
         PendingInstallRestart: {
             /**
+             * Automatic
+             * @description Baihe restarts itself to run the queued install once no job or Live session is running.
+             * @default false
+             */
+            automatic: boolean;
+            /**
              * Available
              * @description Baihe can restart itself (a start.bat copy on Windows).
              */
@@ -12323,6 +12384,8 @@ export interface components {
             };
             /** Created */
             created: number | null;
+            /** @description The service helper's last automatic restart, until it is dismissed. */
+            last_restart: components["schemas"]["PendingInstallLastRestart"] | null;
             /** Packages */
             packages: string[];
             /**
@@ -13059,6 +13122,10 @@ export interface components {
         };
         /** QuickVideoStart */
         QuickVideoStart: {
+            /** Kind */
+            kind?: ("video" | "drama" | "quiet") | null;
+            /** Language */
+            language?: ("zh" | "ja" | "ko") | null;
             /** Profile Id */
             profile_id?: number | null;
             /** Url */
@@ -15907,6 +15974,22 @@ export interface components {
             /** Strips Sliced */
             strips_sliced: number;
         };
+        /**
+         * SelfRestartNotice
+         * @description What the port watchdog reports after it restarted the service.
+         */
+        SelfRestartNotice: {
+            /**
+             * Restarted At
+             * @description Epoch seconds of the restart.
+             */
+            restarted_at: number;
+        };
+        /** SelfRestartRecorded */
+        SelfRestartRecorded: {
+            /** Recorded */
+            recorded: boolean;
+        };
         /** SenseVoiceRow */
         SenseVoiceRow: {
             /** Audio Emotion */
@@ -16573,6 +16656,13 @@ export interface components {
              */
             remote_uploads: boolean;
             /**
+             * Remote Uploads Auto Off
+             * @default false
+             */
+            remote_uploads_auto_off: boolean;
+            /** Remote Uploads Since */
+            remote_uploads_since: number | null;
+            /**
              * Upload Max Mb From Env
              * @default false
              */
@@ -17146,6 +17236,8 @@ export interface components {
             realign_pause_seconds?: number | null;
             /** Remote Uploads */
             remote_uploads?: boolean | null;
+            /** Remote Uploads Auto Off */
+            remote_uploads_auto_off?: boolean | null;
             /** Repeat Loop Min Repeats */
             repeat_loop_min_repeats?: number | null;
             /** Retime Window Pad Seconds */
@@ -17487,6 +17579,13 @@ export interface components {
              * @description `stopping`: jobs were asked to stop and the server exits shortly.
              */
             status: string;
+        };
+        /** SiteCoverResult */
+        SiteCoverResult: {
+            /** Drama Id */
+            drama_id: number;
+            /** Outcome */
+            outcome: string;
         };
         /** SnapshotCopy */
         SnapshotCopy: {
@@ -18690,8 +18789,18 @@ export interface components {
             check_interval_hours: number;
             /** Demo Source Enabled */
             demo_source_enabled: boolean;
+            /**
+             * Extension Sites
+             * @description Sites that work only through the browser extension, shown read-only.
+             */
+            extension_sites: components["schemas"]["ExtensionSite"][];
             /** Extraction Diagnostics */
             extraction_diagnostics: boolean;
+            /**
+             * Import Allowed Hosts
+             * @description Sites without a reader that links may be imported from away from the PC.
+             */
+            import_allowed_hosts: string[];
             /** Max Concurrent */
             max_concurrent: number;
             /** Max Retries */
@@ -18733,6 +18842,8 @@ export interface components {
             demo_source_enabled?: boolean | null;
             /** Extraction Diagnostics */
             extraction_diagnostics?: boolean | null;
+            /** Import Allowed Hosts */
+            import_allowed_hosts?: string[] | null;
             /** Max Concurrent */
             max_concurrent?: number | null;
             /** Max Retries */

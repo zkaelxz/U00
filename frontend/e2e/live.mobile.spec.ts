@@ -62,3 +62,21 @@ test('a switch inside a field keeps its own size on a phone', async ({ page }) =
   await live.getByText('Advanced').tap()
   await expectSwitchKeepsItsSize(live)
 })
+
+test('live page on a phone: the Save row clears the bottom bar at the end of a running session', async ({ page }) => {
+  const m = await mockLive(page)
+  const live = await openLive(page)
+  await live.getByLabel('Stream link', { exact: true }).fill('https://www.youtube.com/watch?v=abc')
+  await live.getByRole('button', { name: 'Start', exact: true }).tap()
+  m.state.status = 'running'
+  m.state.message = 'Listening'
+  m.state.cues = [cue(0), cue(1)]
+  await expect(live.getByTestId('live-status')).toHaveText('Listening · 2 lines')
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const save = live.getByRole('button', { name: 'Save as SRT' })
+  await expect(save).toBeVisible()
+  const bar = await page.locator('.phone-bar').boundingBox()
+  const box = await save.boundingBox()
+  expect(box!.y + box!.height, 'Save is under the bottom bar').toBeLessThanOrEqual(bar!.y)
+  expect(m.unmocked).toEqual([])
+})

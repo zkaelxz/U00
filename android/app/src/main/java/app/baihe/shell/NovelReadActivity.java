@@ -29,6 +29,8 @@ public class NovelReadActivity extends Activity {
     private TextView status;
     private Button cancel;
     private Button play;
+    private Button next;
+    private int openedGeneration;
     private ScrollView scroll;
 
     // Read aloud. Each utterance id carries a generation, so callbacks for speech a pause flushed are ignored.
@@ -52,6 +54,7 @@ public class NovelReadActivity extends Activity {
     protected void onCreate(Bundle state) {
         setTheme(GrabUi.Palette.saved(this).themeRes());
         super.onCreate(state);
+        openedGeneration = NovelReadSession.generation();
         // Reading has long stretches with no touch, and the screen would otherwise dim mid-paragraph.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         GrabUi.Palette palette = GrabUi.Palette.saved(this);
@@ -97,6 +100,14 @@ public class NovelReadActivity extends Activity {
         cancel.setText("Cancel");
         cancel.setOnClickListener(v -> NovelReadSession.cancel());
         buttons.addView(cancel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        next = new Button(this);
+        next.setText("Next chapter");
+        // Closing the reader stops its speech; Grab then opens the next page and a new reader.
+        next.setOnClickListener(v -> {
+            NovelReadSession.openNext();
+            finish();
+        });
+        buttons.addView(next, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         footer.addView(buttons, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(footer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -128,6 +139,8 @@ public class NovelReadActivity extends Activity {
         if (!speechNote.isEmpty()) line = line.isEmpty() ? speechNote : line + "\n" + speechNote;
         status.setText(line);
         cancel.setVisibility(running ? View.VISIBLE : View.GONE);
+        // Only once the grab has ended: a cancel still running keeps the grab busy and would skip the next read.
+        next.setVisibility(!NovelReadSession.isComplete() || !NovelReadSession.hasNext() ? View.GONE : View.VISIBLE);
         play.setVisibility(body.length() == 0 || speechMissing ? View.GONE : View.VISIBLE);
         status.setVisibility(line.isEmpty() ? View.GONE : View.VISIBLE);
         // A part that arrives while reading is read on into, with no new press of the button.
@@ -352,7 +365,7 @@ public class NovelReadActivity extends Activity {
             tts.shutdown();
             tts = null;
         }
-        if (isFinishing()) NovelReadSession.abandon();
+        if (isFinishing()) NovelReadSession.abandon(openedGeneration);
         super.onDestroy();
     }
 }

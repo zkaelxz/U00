@@ -198,6 +198,14 @@ def test_text_block_translates_or_says_why_not(env):
     assert not out["notes"]
 
 
+def test_text_block_drops_site_notices_before_translating(env):
+    extension_service.set_translation_settings("fake")
+    body = ["她推开门，屋里很安静。"] * 8
+    page = "\n".join(["关闭小说连续阅读模式，阅读体验更佳", *body, "内容未完，请继续阅读下一页"])
+    out = page_server.translate_text_block(page, "zh", "en", store=False)
+    assert out["source_text"] == "\n".join(body)
+
+
 def test_broken_provider_keeps_pushed_config(env):
     page_server.set_translation_config(engine="fake", api_key="offline")
 

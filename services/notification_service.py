@@ -826,8 +826,8 @@ def _waiting_text(text) -> str:
     """The prefix, then the text with every link that starts with a scheme
     ("https://...") taken out and secrets redacted, cut to length last: a
     key cut in half by the limit would no longer match the redaction."""
-    from services import jobs_service
-    text = redact_secrets(jobs_service.URL_PATTERN.sub("[link removed]", str(text)))
+    from jobs import job_results
+    text = redact_secrets(job_results.URL_PATTERN.sub("[link removed]", str(text)))
     return WAITING_PREFIX + _tidy(text, _WAITING_MAX)
 
 
@@ -930,8 +930,8 @@ def _one_sentence(text):
     """The first sentence of `text`, scrubbed of keys, paths and addresses."""
     if not text:
         return None
-    from services import jobs_service
-    clean = redact_secrets(jobs_service.scrub_text(str(text)))
+    from jobs import job_results
+    clean = redact_secrets(job_results.scrub_text(str(text)))
     first = re.split(r"(?<=[.!?])\s", _tidy(clean, 400), maxsplit=1)[0]
     return _tidy(first, 160) or None
 
@@ -1120,7 +1120,7 @@ def notify_job_finished(description, status, job_id=None, owner_user_id=None,
                         with_errors=False, reason=None, waiting=None):
     """Record a job-ended event in the in-app list and queue a push for the
     configured channels. `waiting`: the waiting note a done job's result
-    left (jobs_service.waiting_note); the job then says "Waiting for you"
+    left (job_results.waiting_note); the job then says "Waiting for you"
     instead of "Finished". Never raises, never blocks on the network."""
     try:
         if status not in ("done", "error") or quiet_when_done(job_id, status):
@@ -1244,6 +1244,56 @@ def notify_remote_access(text) -> None:
             pass
 
 
+AWAY_IMPORT_REPEAT_SECONDS = 600
+AWAY_IMPORT_MAX_PER_HOUR = 30
+_away_import_lock = threading.Lock()
+_away_import_seen: dict = {}
+_away_import_times: collections.deque = collections.deque()
+
+
+def _away_import_due(key, now) -> bool:
+    """One line per (account, site, outcome) per AWAY_IMPORT_REPEAT_SECONDS and
+    AWAY_IMPORT_MAX_PER_HOUR lines in all, so a stolen sign-in retrying links
+    cannot flood the bell or the channel."""
+    with _away_import_lock:
+        for k, at in list(_away_import_seen.items()):
+            if now - at >= AWAY_IMPORT_REPEAT_SECONDS:
+                del _away_import_seen[k]
+        while _away_import_times and now - _away_import_times[0] >= 3600:
+            _away_import_times.popleft()
+        if key in _away_import_seen or len(_away_import_times) >= AWAY_IMPORT_MAX_PER_HOUR:
+            return False
+        _away_import_seen[key] = now
+        _away_import_times.append(now)
+        return True
+
+
+def notify_import_from_away(owner_user_id, host, refused: bool) -> None:
+    """A link import asked for from another device: an in-app entry for the PC
+    owner and admins, and a push only when the "remote" category is on and
+    the PC owner marked the channel as theirs alone, since it names who
+    imported and from which site. Never raises, never blocks on the network."""
+    try:
+        if not _away_import_due((owner_user_id, str(host or ""), bool(refused)), time.time()):
+            return
+        who = _run_by(owner_user_id) or "Someone away from the PC"
+        site = _tidy(str(host or "an unknown site"), 80)
+        message = redact_secrets(_tidy(
+            f"{who} tried to import a link from {site}; it was refused (not an allowed site)."
+            if refused else f"{who} imported a link from {site} from away from the PC.", 200))
+        _record("remote", message, None, None)
+        if os.environ.get(DISABLED_ENV) == "1" or not get_categories()["remote"]:
+            return
+        if not show_private_titles() or not configured_channels():
+            return
+        _enqueue(("remote", message, "remote"))
+    except Exception as exc:
+        try:
+            _log().warning(f"notification: could not queue ({type(exc).__name__})")
+        except Exception:
+            pass
+
+
 def notify_resource_alert(text, recovered=False) -> None:
     """A resource alert or recovery (resource_monitor_service): the in-app
     list (PC owner and admins, like remote access) and, whenever a Discord or
@@ -1262,6 +1312,38 @@ def notify_resource_alert(text, recovered=False) -> None:
             _log().warning(f"notification: could not queue ({type(exc).__name__})")
         except Exception:
             pass
+
+
+SELF_RESTART_WINDOW_SECONDS = 3600
+_PROCESS_STARTED = time.time()
+_self_restart_lock = threading.Lock()
+_self_restart_noticed = False
+
+
+def notify_self_restart(restarted_at, now=None) -> bool:
+    """The port watchdog (a separate SYSTEM process) restarted the service
+    and reports it once the port answers again: one in-app entry and a push.
+    Any local process can call the route, so the text is built here, the
+    time must be one a real restart can have (before this process started,
+    within the last hour) and only one notice per process is taken: a real
+    restart always means a new process, a loop of calls gets one line.
+    True when it was recorded. Never raises."""
+    global _self_restart_noticed
+    try:
+        now = time.time() if now is None else now
+        if not isinstance(restarted_at, (int, float)) or isinstance(restarted_at, bool):
+            return False
+        with _self_restart_lock:
+            if _self_restart_noticed:
+                return False
+            if not max(now - SELF_RESTART_WINDOW_SECONDS, 0) <= restarted_at <= _PROCESS_STARTED:
+                return False
+            _self_restart_noticed = True
+        clock = time.strftime("%H:%M", time.localtime(restarted_at))
+        notify_resource_alert(f"Baihe Studio restarted itself at {clock} because it stopped answering.")
+        return True
+    except Exception:
+        return False
 
 
 def notify_waiting(text, *, push_text, owner_user_id=None, job_id=None, target=None,
@@ -1378,7 +1460,8 @@ def send_test() -> dict:
 
 
 def reset_for_tests():
-    global _timer, _last_id
+    global _timer, _last_id, _self_restart_noticed
+    _self_restart_noticed = False
     with _lock:
         if _timer is not None:
             _timer.cancel()
@@ -1388,3 +1471,6 @@ def reset_for_tests():
     with _recent_lock:
         _recent.clear()
         _last_id = 0
+    with _away_import_lock:
+        _away_import_seen.clear()
+        _away_import_times.clear()

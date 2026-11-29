@@ -56,6 +56,38 @@ def test_the_profile_chosen_in_settings_is_used_when_none_is_given(jobs, started
     assert qv.get_settings()["profile_id"] == pid
 
 
+def test_the_add_boxs_language_and_type_replace_the_profiles_and_label_the_title(jobs, started_downloads):
+    pid = _profile()
+    drama = db.get_drama(qv.start(None, URL, pid, False, holds_paid=True, at_pc=True,
+                                  language="ko", kind="video")["drama_id"])
+    assert drama["source_language"] == "ko" and drama["media_type"] == "streamer_vod"
+    assert not drama.get("difficult_audio")
+    assert drama["translation_engine"] == "echo"
+
+
+def test_a_drama_is_the_default_type_and_a_profile_without_a_language_runs_when_one_is_chosen(jobs, started_downloads):
+    pid = db.save_preset("Bare", translation_engine="echo")
+    drama = db.get_drama(qv.start(None, URL, pid, False, holds_paid=True, at_pc=True, language="zh")["drama_id"])
+    assert drama["source_language"] == "zh" and drama["media_type"] == "video_drama"
+
+
+def test_quiet_audio_turns_difficult_audio_on_for_that_title_only(jobs, started_downloads):
+    pid = _profile()
+    quiet = db.get_drama(qv.start(None, URL, pid, False, holds_paid=True, at_pc=True,
+                                  language="ja", kind="quiet")["drama_id"])
+    plain = db.get_drama(qv.start(None, URL, pid, False, holds_paid=True, at_pc=True,
+                                  language="ja", kind="drama")["drama_id"])
+    assert quiet["media_type"] == "asmr" and quiet["difficult_audio"] == 1
+    assert not plain["difficult_audio"]
+
+
+@pytest.mark.parametrize("language,kind", [("en", None), ("zh", "film"), ("", None)])
+def test_an_unknown_language_or_type_creates_nothing(jobs, started_downloads, language, kind):
+    with pytest.raises(InvalidInputError):
+        qv.start(None, URL, _profile(), False, holds_paid=True, at_pc=True, language=language, kind=kind)
+    assert db.list_dramas() == [] and q.get_queue(None)["items"] == []
+
+
 @pytest.mark.parametrize("make", ["cleared", "no_language"])
 def test_a_missing_profile_or_language_creates_nothing(jobs, started_downloads, make):
     pid = db.save_preset("Bare", translation_engine="echo") if make == "no_language" else None

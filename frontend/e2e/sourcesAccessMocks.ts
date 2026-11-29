@@ -114,9 +114,10 @@ export async function mockAccess(page: Page, s: MockState, over: Partial<AccessM
       session_break_min_requests: 8, session_break_max_requests: 20,
       session_break_min_delay: 30, session_break_max_delay: 90,
       cache_mode: 'keep_originals', cache_max_mb: 0, check_interval_hours: 24,
-      auto_queue_new_chapters: false, demo_source_enabled: false, extraction_diagnostics: false,
+      auto_queue_new_chapters: false, demo_source_enabled: false, extraction_diagnostics: false, import_allowed_hosts: [],
       proxy_configured: m.proxyConfigured,
       cache_modes: ['none', 'temporary', 'keep_originals', 'keep_translated', 'keep_both'],
+      extension_sites: [],
       cache: { entries: 120, bytes: 45_200_000 },
     })
   })

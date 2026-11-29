@@ -186,6 +186,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/diagnostics/gpu-torch/setup` | local_only() |
 | `GET /api/diagnostics/install-presets` | admin.diagnostics |
 | `GET /api/diagnostics/log` | admin.diagnostics |
+| `GET /api/diagnostics/log-copy` | local_only() |
+| `PUT /api/diagnostics/log-copy` | local_only() |
 | `GET /api/diagnostics/model-cache` | admin.diagnostics |
 | `POST /api/diagnostics/model-cache/files/{kind}/{name}/delete` | local_only() |
 | `POST /api/diagnostics/model-cache/hf/{revision}/delete` | local_only() |
@@ -213,6 +215,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/diagnostics/remote-setup/sign-in` | local_only() |
 | `POST /api/diagnostics/reset-library` | local_only() |
 | `GET /api/diagnostics/resources` | admin.diagnostics.read |
+| `POST /api/diagnostics/self-restart` | local_only() |
 | `GET /api/diagnostics/setup-checks` | admin.diagnostics |
 | `GET /api/diagnostics/support-bundle` | admin.diagnostics |
 | `GET /api/diagnostics/support-report` | admin.diagnostics |
@@ -242,12 +245,14 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/dramas` | library.create |
 | `POST /api/dramas/by-links` | library.read |
 | `POST /api/dramas/covers/backfill` | admin.library |
+| `POST /api/dramas/covers/from-site` | admin.library |
 | `GET /api/dramas/duplicates` | library.read |
 | `POST /api/dramas/duplicates/scan` | admin.library |
 | `POST /api/dramas/same` | library.create |
 | `DELETE /api/dramas/{drama_id}` | local_only() |
 | `GET /api/dramas/{drama_id}/cover` | library.read |
 | `POST /api/dramas/{drama_id}/cover` | media.upload |
+| `POST /api/dramas/{drama_id}/cover/from-site` | admin.library |
 | `POST /api/dramas/{drama_id}/cover/from-video` | admin.library |
 | `POST /api/dramas/{drama_id}/delete-mine` | lines.edit |
 | `POST /api/dramas/{drama_id}/duplicate` | library.create |

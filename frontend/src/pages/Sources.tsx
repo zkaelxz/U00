@@ -19,7 +19,8 @@
  * New chapters stay mounted when hidden so a search, its results and a
  * running Check now survive a switch; Manage mounts on first visit. Searching
  * works from any device; importing and tracking need the sources.import right
- * away from the PC; Manage sources and the link box stay PC only.
+ * away from the PC, and so does the link box (the server limits it to the sites
+ * allowed at the PC); Manage sources stays PC only.
  *
  * Find, desktop (>=1024 px): search and results left, the open series right.
  * Narrower: one column, and an open series replaces the results until "‹ Results".
@@ -229,11 +230,12 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   const openTracked = open
     ? tracked.find((t) => t.source === open.source && t.series_id === open.series_id) ?? null
     : null
-  // The link box reads a page on the PC itself (UrlBox), so only the PC gets it; search and chapter import run through
-  // routes the server already gates by permission, so a phone gets them when its account holds the right.
-  const canLink = !remote
-  const canSearch = true
+  // Link and chapter import run through routes the server gates by `sources.import`; from another device
+  // a link must also be on the sites allowed at the PC, which the server enforces, so the box is shown to any
+  // account holding the right.
   const canImport = !remote || canImportSources(session)
+  const canLink = canImport
+  const canSearch = true
   const mode: FindMode = !canSearch ? 'link' : !canLink ? 'search' : storedMode === 'link' ? 'link' : 'search'
   const useWebLink = canLink
     ? (url: string) => {
@@ -307,7 +309,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
                 />
               </div>
             )}
-            {!canLink && <p className="muted">Importing from a link is PC only for now.</p>}
+            {!canLink && <p className="muted">Importing from a link needs the Sources import right. Ask the admin to turn it on for you.</p>}
           </Card>
 
           {seriesShown && open && (

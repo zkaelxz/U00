@@ -193,6 +193,45 @@ def update_service_xml(layout: Layout) -> str:
     return _winsw_xml(fields, {}, layout.update_logs)
 
 
+def watchdog_task_xml(layout: Layout, api_port: int) -> str:
+    """The scheduled task that runs the port watchdog every minute as SYSTEM
+    (docs/runbook.md, "Port watchdog"). From an XML file, not /TR, whose
+    261-character limit a long data-folder path can pass. It runs the admin
+    copy of the script with the admin copy of the interpreter, so nothing a
+    normal user can edit runs with those rights."""
+    ns = "http://schemas.microsoft.com/windows/2004/02/mit/task"
+    ET.register_namespace("", ns)
+    root = ET.Element(f"{{{ns}}}Task", {"version": "1.2"})
+
+    def add(parent, tag, text=None, **attrs):
+        node = ET.SubElement(parent, f"{{{ns}}}{tag}", attrs)
+        node.text = text
+        return node
+
+    trigger = add(add(root, "Triggers"), "TimeTrigger")
+    repetition = add(trigger, "Repetition")
+    add(repetition, "Interval", "PT1M")
+    add(trigger, "StartBoundary", "2000-01-01T00:00:00")
+    add(trigger, "Enabled", "true")
+    principal = add(add(root, "Principals"), "Principal", id="Author")
+    add(principal, "UserId", "S-1-5-18")
+    add(principal, "RunLevel", "HighestAvailable")
+    settings = add(root, "Settings")
+    add(settings, "MultipleInstancesPolicy", "IgnoreNew")
+    add(settings, "DisallowStartIfOnBatteries", "false")
+    add(settings, "StopIfGoingOnBatteries", "false")
+    add(settings, "StartWhenAvailable", "true")
+    add(settings, "ExecutionTimeLimit", "PT5M")
+    add(settings, "Enabled", "true")
+    script = layout.watchdog_dir / "port_watchdog.py"
+    exe = add(add(root, "Actions", Context="Author"), "Exec")
+    add(exe, "Command", str(layout.helper_python))
+    add(exe, "Arguments", f'-I "{script}" --data-dir "{layout.data}" --state-dir "{layout.watchdog_dir}" '
+                          f'--api-port {int(api_port)}')
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode") + "\n"
+
+
 def caddy_service_xml(layout: Layout) -> str:
     # Caddy keeps its certificates and ACME account key under XDG_DATA_HOME,
     # in a folder only it and administrators can open.

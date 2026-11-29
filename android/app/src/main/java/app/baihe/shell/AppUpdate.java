@@ -170,41 +170,88 @@ final class AppUpdate {
      * otherwise a short reason Android gave for not starting it.
      */
     static String install(Context context, File apk) {
+        return retryOnce(() -> installOnce(context, apk));
+    }
+
+    /**
+     * Android can close an installer session while the app is still writing into it (for example a
+     * leftover prompt from an earlier attempt); a fresh session usually goes through, so one failed
+     * start is tried again before the person is told.
+     */
+    static String retryOnce(java.util.function.Supplier<String> start) {
+        String reason = start.get();
+        return reason == null ? null : start.get();
+    }
+
+    private static String installOnce(Context context, File apk) {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        int id = -1;
+        boolean committed = false;
         try {
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            int id = installer.createSession(params);
+            id = installer.createSession(params);
             try (PackageInstaller.Session session = installer.openSession(id);
-                 InputStream in = new FileInputStream(apk);
-                 OutputStream out = session.openWrite("baihe-shell", 0, apk.length())) {
-                byte[] buffer = new byte[16 * 1024];
-                int n;
-                while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-                session.fsync(out);
-                out.close();
+                 InputStream in = new FileInputStream(apk)) {
+                // Not a try-with-resources item: Android's session stream refuses a second close
+                // (EBADF), which used to throw after the commit and look like a failed start.
+                OutputStream out = session.openWrite("baihe-shell", 0, apk.length());
+                try {
+                    byte[] buffer = new byte[16 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                    session.fsync(out);
+                } finally {
+                    out.close();
+                }
                 // The installer fills this intent in, so it must be mutable.
                 PendingIntent result = PendingIntent.getBroadcast(context, id,
                         new Intent(context, InstallResult.class).setPackage(context.getPackageName()),
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
                 session.commit(result.getIntentSender());
+                committed = true;
             }
             return null;
         } catch (IOException | RuntimeException e) {
-            // The message can hold the saved file's path, so only its leading words are kept.
-            String detail = e.getMessage() == null ? "" : e.getMessage().replaceAll("/\\S+", "").trim();
-            if (detail.length() > 80) detail = detail.substring(0, 80);
-            Log.w("BaiheUpdate", "install session failed: " + e.getClass().getSimpleName() + " " + detail);
-            return detail.isEmpty() ? e.getClass().getSimpleName() : e.getClass().getSimpleName() + ": " + detail;
+            // An uncommitted session otherwise lingers until Android expires it.
+            if (id >= 0 && !committed) {
+                try {
+                    installer.abandonSession(id);
+                } catch (RuntimeException ignored) {
+                    // already gone or committed
+                }
+            }
+            String reason = startFailure(committed, e);
+            Log.w("BaiheUpdate", "install session " + (reason == null ? "ended with an error after the hand-over: " : "failed: ") + e.getClass().getSimpleName());
+            return reason;
         }
     }
 
+    /**
+     * What to tell the person when the install call threw, or null when it must not count as a failure:
+     * past the commit Android owns the install and Play Protect may be scanning it, so a late error from
+     * closing the session is not a reason to say the update did not start.
+     */
+    static String startFailure(boolean committed, Exception e) {
+        if (committed) return null;
+        // The message can hold the saved file's path, so only its leading words are kept.
+        String detail = e.getMessage() == null ? "" : e.getMessage().replaceAll("/\\S+", "").trim();
+        if (detail.length() > 200) detail = detail.substring(0, 200);
+        return detail.isEmpty() ? e.getClass().getSimpleName() : e.getClass().getSimpleName() + ": " + detail;
+    }
+
+    /** Whether the last fetchText got any HTTP answer, so a caller can tell a silent PC from a refusal. */
+    static volatile boolean lastFetchAnswered;
+
     /** A small text answer (at most 64 KB) from the signed-in server, or null when it could not be had. */
     static String fetchText(String url, String cookie) {
+        lastFetchAnswered = false;
         try {
             HttpURLConnection conn = open(url, cookie);
             try {
-                if (conn.getResponseCode() != 200) return null;
+                int status = conn.getResponseCode();
+                lastFetchAnswered = true;
+                if (status != 200) return null;
                 try (InputStream in = conn.getInputStream()) {
                     byte[] buffer = new byte[64 * 1024];
                     int filled = 0;

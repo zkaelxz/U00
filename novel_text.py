@@ -394,6 +394,16 @@ _SITE_WORDS = re.compile(r"本站|本[书書]首[发發]|首[发發]域名|手[�
 _PAGING = re.compile(r"本章未完|[点點]击下一[页頁]|[请請][点點]击下一|章[节節]错误|章[节節]錯誤|"
                      r"[点點]此[举舉][报報]")
 _MAX_JUNK_LINE = 120
+# Notices a reader site prints above or below the chapter. Their words also occur in prose
+# ("please continue reading"), so they only count in the first and last lines of a long text.
+_EDGE_NOTICE = re.compile(
+    r"[关關][闭閉].{0,12}[阅閱][读讀]模式|[开開][启啟].{0,12}[阅閱][读讀]模式|[连連][续續][阅閱][读讀]模式|"
+    r"[阅閱][读讀][体體][验驗]|[内內]容未完|[请請][继繼][续續][阅閱][读讀]下一[页頁]|"
+    r"求(?:月票|推[荐薦]票|收藏|[订訂][阅閱])|"
+    r"続きは次の(?:ページ|頁)|다음\s*페이지(?:에서)?\s*계속|"
+    r"continue reading on the next page|continuous reading mode", re.IGNORECASE)
+_EDGE_LINES = 3
+_MIN_LINES_FOR_EDGE = 8   # a short capture or selection is left exactly as the person chose it
 
 
 def is_site_chrome_line(line: str) -> bool:
@@ -416,6 +426,30 @@ def is_site_chrome_line(line: str) -> bool:
 
 def drop_site_chrome(text: str) -> str:
     return "\n".join(line for line in (text or "").split("\n") if not is_site_chrome_line(line))
+
+
+def _is_edge_notice(line: str) -> bool:
+    text = line.strip()
+    return 0 < len(text) <= 60 and bool(_EDGE_NOTICE.search(text))
+
+
+def drop_page_notices(text: str) -> str:
+    """A captured page's text without the site's own lines. Short texts are returned
+    as they are: a selection is exactly what the person chose."""
+    text = text or ""
+    if sum(1 for line in text.split("\n") if line.strip()) < _MIN_LINES_FOR_EDGE:
+        return text
+    return drop_edge_notices(drop_site_chrome(text))
+
+
+def drop_edge_notices(text: str) -> str:
+    """`text` without reader-site notices in its first and last lines."""
+    lines = (text or "").split("\n")
+    filled = [i for i, line in enumerate(lines) if line.strip()]
+    if len(filled) < _MIN_LINES_FOR_EDGE:
+        return text or ""
+    edges = set(filled[:_EDGE_LINES] + filled[-_EDGE_LINES:])
+    return "\n".join(line for i, line in enumerate(lines) if not (i in edges and _is_edge_notice(line)))
 
 
 def drop_repeated_heading(text: str) -> str:

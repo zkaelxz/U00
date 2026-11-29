@@ -1076,6 +1076,29 @@ class TestSessionLog:
         log.broke("The stream stopped sending audio.", 4, 4, 40.0, 0)
         assert notes.count(live_pipeline.STALLING_NOTE) == 1
 
+    def test_a_twitch_ad_shows_one_note_and_its_seconds_in_the_stats_line(self):
+        log, _, notes, _ = self._log()
+        log.ads(False, {})
+        assert live_pipeline.AD_NOTE not in notes
+        log.ads(True, {"stitched-ad-1-0": 30.2})
+        log.ads(True, {"stitched-ad-1-0": 30.2, "stitched-ad-2-0": 15.0})
+        log.ads(False, {"stitched-ad-1-0": 30.2})
+        assert notes.count(live_pipeline.AD_NOTE) == 1
+        assert "ads 45 s" in self._stats_line(log)
+
+    def test_a_session_without_ads_has_no_ad_figure_in_the_stats_line(self):
+        log, _, notes, _ = self._log()
+        log.ads(False, {})
+        assert "ads" not in self._stats_line(log).split("errors:")[1]
+        assert live_pipeline.AD_NOTE not in notes
+
+    @staticmethod
+    def _stats_line(log):
+        lines = []
+        log._log = lambda text, level="info": lines.append(text)
+        log.session_stats("end")
+        return lines[0]
+
     def test_reconnects_spread_over_more_than_ten_minutes_show_no_note(self):
         log, _, notes, clock = self._log()
         for n in range(1, 6):

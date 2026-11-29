@@ -118,4 +118,31 @@ public class AppUpdateTest {
         assertNotEquals(general, InstallResult.failureText(PackageInstaller.STATUS_FAILURE_INVALID));
         assertNotEquals(general, InstallResult.failureText(PackageInstaller.STATUS_FAILURE_BLOCKED));
     }
+
+    @Test
+    public void anErrorAfterTheHandOverIsNotAFailure() {
+        assertNull(AppUpdate.startFailure(true, new IllegalStateException("closed")));
+    }
+
+    @Test
+    public void anErrorBeforeTheHandOverNamesTheCauseWithoutPaths() {
+        assertEquals("IOException: no space", AppUpdate.startFailure(false, new java.io.IOException("no space /data/x/y.apk")));
+        assertEquals("SecurityException", AppUpdate.startFailure(false, new SecurityException()));
+    }
+
+    @Test
+    public void aFailedStartIsTriedOnceMore() {
+        int[] calls = {0};
+        assertNull(AppUpdate.retryOnce(() -> ++calls[0] == 1 ? "IOException: write failed" : null));
+        assertEquals(2, calls[0]);
+    }
+
+    @Test
+    public void aStartThatWorksIsNotRepeatedAndTwoFailuresReportTheSecond() {
+        int[] calls = {0};
+        assertNull(AppUpdate.retryOnce(() -> { calls[0]++; return null; }));
+        assertEquals(1, calls[0]);
+        calls[0] = 0;
+        assertEquals("second", AppUpdate.retryOnce(() -> ++calls[0] == 1 ? "first" : "second"));
+    }
 }

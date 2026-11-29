@@ -90,7 +90,7 @@ from services.sources_search_service import (IMPORT_JOB_PREFIX, MAX_ID_LEN, SERI
                                              error_view, JobFailed, plain_text, clean_series_id,
                                              start_job)
 from services.sources_url_service import (check_public_url, fail_job, handoff_error,
-                                          source_client)
+                                          require_import_allowed, source_client)
 from sources import adaptive, chapter_order, generic_import, ladder, novel_follow, pipeline, registry, store
 from sources.http_transport import Cancelled
 from sources.models import AccessTier, ChallengeDetected, ContentHidden, TermsProhibited
@@ -524,7 +524,7 @@ def _follow_import_job(job_id: str, url: str, drama_id: int, local: bool, engine
                                         f"Reading page {done + 1} of up to {cap}...")
     try:
         chain = novel_follow.follow_novel(
-            url, follow_pages, engine=engine, client=source_client(url, job_id),
+            url, follow_pages, engine=engine, client=source_client(url, job_id, local),
             allow_signed_in=local, allow_browser=local, hold_profiles=not local,
             url_check=_is_public, progress=progress,
             cancel_check=lambda: background_jobs.is_cancel_requested(job_id))
@@ -566,7 +566,7 @@ def _url_import_job(job_id: str, url: str, drama_id: int, local: bool, engine=No
         _follow_import_job(job_id, url, drama_id, local, engine, follow_pages)
         return
     background_jobs.update_progress(job_id, 0.1, "Reading the page...")
-    client = source_client(url, job_id)
+    client = source_client(url, job_id, local)
     try:
         res, report = adaptive.import_novel(url, engine=engine, client=client,
                                             allow_signed_in=local, allow_browser=local,
@@ -635,6 +635,7 @@ def start_url_import(url, drama_id, local: bool = True, principal=None,
                                 "or create one first.")
     require_idle(drama_id)
     engine = extraction.build_ai_engine(ai_engine)
+    require_import_allowed(url, local, principal)
     job_id = import_job_id(drama_id)
     return start_job(job_id, _url_import_job, job_id, url, drama_id, bool(local), engine,
                   bool(review), follow_pages, description="Import novel text from a pasted URL")
@@ -722,7 +723,7 @@ def _adapter_chapter(url: str, job_id: str = "", local: bool = True):
     is the desktop page, because the mobile one carries no image list."""
     try:
         # The job's own client, so the adapter's fetch is capped, paced and cancelled with it.
-        adapter = registry.find_for_url(url, client=source_client(url, job_id))
+        adapter = registry.find_for_url(url, client=source_client(url, job_id, local))
         if adapter is not None:
             adapter.allow_browser = local
         parsed = adapter.parse_url(url) if adapter is not None else None
@@ -768,7 +769,7 @@ def _comic_url_import_job(job_id: str, url: str, drama_id: int, local: bool, eng
     budget = dataclasses.replace(generic_import.default_budget(),
                                  max_image_pixels=limits.MAX_IMAGE_PIXELS,
                                  allowed_formats=limits.ALLOWED_IMAGE_TYPES)
-    client = source_client(url, job_id)
+    client = source_client(url, job_id, local)
     client.max_image_bytes = limits.MAX_IMAGE_BYTES
     found = _adapter_chapter(url, job_id, local)
     try:
@@ -825,6 +826,7 @@ def start_comic_url_import(url, drama_id, local: bool = True, principal=None,
                                 "Pick one of those, or create one first.")
     require_idle(drama_id)
     engine = extraction.build_ai_engine(ai_engine)
+    require_import_allowed(url, local, principal)
     job_id = import_job_id(drama_id)
     return start_comic_job(job_id, _comic_url_import_job, job_id, url, drama_id, bool(local),
                            engine, bool(review), description="Import comic pages from a pasted URL")

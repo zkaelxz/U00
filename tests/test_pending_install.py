@@ -398,6 +398,23 @@ def test_derive_refuses_names_the_registry_does_not_offer(arg):
     assert out["ok"] is False and "Nothing was changed" in out["message"]
 
 
+@pytest.mark.parametrize("wanted,runs", [("1.1.0", False), ("1.2.0", True), ("1.10.0", True),
+                                         ("1.2.0rc1", False), ("not-a-version", False)])
+def test_derive_refuses_a_pin_older_than_the_installed_version(monkeypatch, wanted, runs):
+    import diagnostics
+    monkeypatch.setattr(diagnostics, "get_installed_version", lambda d: "1.2.0" if d == "pypdf" else None)
+    out = child.derive("pypdf", f"pypdf={wanted}")
+    assert out["ok"] is runs
+    if not runs:
+        assert "older version" in out["message"] and "Nothing was changed" in out["message"]
+
+
+def test_derive_takes_a_pin_for_a_package_that_is_not_installed(monkeypatch):
+    import diagnostics
+    monkeypatch.setattr(diagnostics, "get_installed_version", lambda d: None)
+    assert child.derive("pypdf", "pypdf=0.0.1")["ok"] is True
+
+
 def test_derive_refuses_torch_on_an_nvidia_pc(monkeypatch):
     import install_registry
     monkeypatch.setattr(install_registry.shutil, "which", lambda n: "/usr/bin/nvidia-smi")

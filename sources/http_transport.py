@@ -110,6 +110,7 @@ MAX_REDIRECTS = 5
 _REDIRECT_CODES = (301, 302, 303, 307, 308)
 REDIRECT_REFUSED = "Refused: the address is not a public web address."
 TOO_MANY_REDIRECTS = "Refused: too many redirects."
+REDIRECT_NOT_ALLOWED = "Refused: the link led to a site that is not allowed from away from the PC."
 
 
 class UnsafeRedirect(FetchFailed):

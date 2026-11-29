@@ -1,7 +1,7 @@
 """api/schemas/sources.py -- Sources, Discover and tracked-series shapes.
 """
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
@@ -41,6 +41,7 @@ __all__ = [
     "SourceTrackRequest",
     "DiscoverTranslateQueryRequest",
     "DiscoverTranslateQueryResult",
+    "ExtensionSite",
     "DiscoverBaihehubSearchRequest",
     "DiscoverBaihehubHit",
     "DiscoverBaihehubResult",
@@ -237,6 +238,11 @@ class SourceCacheStats(BaseModel):
     bytes: int
 
 
+class ExtensionSite(BaseModel):
+    name: str
+    host: str
+
+
 class SourcesSettings(BaseModel):
     pace_min_delay: float
     pace_max_delay: float
@@ -252,9 +258,11 @@ class SourcesSettings(BaseModel):
     auto_queue_new_chapters: bool
     demo_source_enabled: bool
     extraction_diagnostics: bool
+    import_allowed_hosts: List[str] = Field(default_factory=list, description="Sites without a reader that links may be imported from away from the PC.")
     proxy_configured: bool = Field(description="Whether a proxy is set. The URL is never returned.")
     cache_modes: List[str]
     cache: SourceCacheStats
+    extension_sites: List[ExtensionSite] = Field(default_factory=list, description="Sites that work only through the browser extension, shown read-only.")
 
 
 class SourceProfileVersion(BaseModel):
@@ -340,6 +348,7 @@ class SourcesSettingsUpdate(BaseModel):
     auto_queue_new_chapters: Optional[StrictBool] = None
     demo_source_enabled: Optional[StrictBool] = None
     extraction_diagnostics: Optional[StrictBool] = None
+    import_allowed_hosts: Optional[List[Annotated[str, Field(max_length=300)]]] = Field(None, max_length=100)
 
 
 class SourceCacheClearRequest(ConfirmRequest):

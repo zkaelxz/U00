@@ -50,6 +50,7 @@ class FakeWindows:
         self.logs = []
         self.fail = set()       # (verb) sc verbs, or "icacls", that exit 1
         self.rule = False       # the owner's firewall rule exists
+        self.tasks = {}         # schtasks: task name -> the XML it was created from
 
     def log(self, text):
         self.logs.append(text)
@@ -63,6 +64,15 @@ class FakeWindows:
         exe = _exe_name(cmd[0])
         if exe == "icacls.exe":
             return self._result(cmd, 1 if "icacls" in self.fail else 0)
+        if exe == "schtasks.exe":
+            if "schtasks" in self.fail:
+                return self._result(cmd, 1)
+            name = cmd[cmd.index("/TN") + 1]
+            if cmd[1] == "/Create":
+                self.tasks[name] = Path(cmd[cmd.index("/XML") + 1]).read_text(encoding="utf-16")
+                return self._result(cmd)
+            assert cmd[1] == "/Delete", cmd
+            return self._result(cmd, 0 if self.tasks.pop(name, None) is not None else 1)
         if exe == "netsh.exe":
             # Only reading the owner's rule is allowed; never adding one.
             assert cmd[1:4] == ["advfirewall", "firewall", "show"], cmd
@@ -133,6 +143,7 @@ def source(tmp_path):
     src = tmp_path / "setup-service"
     for rel, text in (("helper/python/python.exe", "py"), ("helper/lib/installer/service.py", "new"),
                       ("helper/lib/installer/release_public_key.txt", "# key"),
+                      ("helper/lib/installer/port_watchdog.py", "# watchdog"),
                       ("wrapper/BaiheStudio.exe", "winsw"), ("wrapper/BaiheUpdate.exe", "winsw"),
                       ("caddy/BaiheCaddy.exe", "winsw"),
                       ("caddy/caddy.exe", "caddy")):
@@ -528,6 +539,31 @@ class TestStopAndUninstall:
         svc.stop(for_update=True)
         assert not layout.lock_marker.exists()
         assert win.commands("icacls.exe")[-1][1:] == [str(layout.root), "/reset", "/T", "/L"]
+
+    def test_install_registers_the_port_watchdog_as_system_from_the_admin_copy(self, layout, source):
+        win = FakeWindows()
+        _services(layout, win, source).install()
+        xml = win.tasks[service_layout.WATCHDOG_TASK]
+        assert (layout.watchdog_dir / "port_watchdog.py").read_text(encoding="utf-8") == "# watchdog"
+        assert "<UserId>S-1-5-18</UserId>" in xml
+        assert str(layout.helper_python) in xml and str(layout.watchdog_dir / "port_watchdog.py") in xml
+        assert f'--data-dir "{layout.data}"' in xml and "--api-port 8600" in xml
+        assert "<Interval>PT1M</Interval>" in xml
+
+    def test_a_watchdog_that_cannot_be_registered_does_not_fail_the_install(self, layout, source):
+        win = FakeWindows()
+        win.fail.add("schtasks")
+        svc = _services(layout, win, source)
+        svc.install()
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+        assert any("port watchdog" in line for line in win.logs)
+
+    def test_uninstall_removes_the_watchdog_task(self, layout, source):
+        win = FakeWindows()
+        svc = _services(layout, win, source)
+        svc.install()
+        svc.uninstall()
+        assert win.tasks == {}
 
     def test_install_locks_the_install_folder_to_administrators(self, layout, source):
         win = FakeWindows()

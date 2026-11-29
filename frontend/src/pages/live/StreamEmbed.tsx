@@ -26,12 +26,14 @@ const PROBE_BACK_S = 30
 /** Below this a step back is too small to tell an obeyed seek from playback drift. */
 const PROBE_MIN_STEP_S = 5
 
-export function StreamEmbed({ stream, delay, captions, onPictureDelay }: {
+export function StreamEmbed({ stream, delay, captions, onPictureDelay, onCannotDelay }: {
   stream: StreamRef
   delay: number
   captions?: (effectiveDelay: number) => ReactNode
   /** Reports the picture's real delay so the chat panel can wait as long. */
   onPictureDelay?: (seconds: number) => void
+  /** True once the player is known to keep no rewind buffer, so the delay setting can't take effect. */
+  onCannotDelay?: (cannot: boolean) => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -43,8 +45,13 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay }: {
   const applyRef = useRef<() => void>(() => {})
   // Seconds the picture really plays behind live; the captions wait that long, not the slider's figure.
   const [pictureDelay, setPictureDelay] = useState(0)
+  const [cannot, setCannot] = useState(!canDelay(stream))
   const captionNode = captions?.(pictureDelay)
   useEffect(() => onPictureDelay?.(pictureDelay), [pictureDelay, onPictureDelay])
+  useEffect(() => {
+    onCannotDelay?.(cannot)
+    return () => onCannotDelay?.(false)
+  }, [cannot, onCannotDelay])
   const key = stream.kind === 'twitch-channel' ? stream.name : stream.id
   // With captions on, the player's own full-screen button is hidden so the one that keeps them
   // is the only one (a phone user reaches for the player's). Fixed at mount: changing the
@@ -60,6 +67,7 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay }: {
       setNote(WAITING_NOTE)
       setPictureDelay(0)
       setMuted(false)
+      setCannot(false)
     }
   }
 
@@ -76,6 +84,7 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay }: {
     let unsupported = false
     // Set when the seeks never brought the player to the wanted delay, so no figure is shown for it.
     let unreachable = false
+    let cannotDelay = false
     // How far `duration` sits past the playhead's clock; found once by a probe seek to the live edge.
     let offset = 0
     let probed = false
@@ -90,7 +99,11 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay }: {
     const send = (msg: string) => frame.current?.contentWindow?.postMessage(msg, YT_ORIGIN)
     const show = () => {
       setPictureDelay(captionDelay(info, delayRef.current, { unsupported, moving, unreachable, offset }))
-      if (unreachable && !moving && !delayReached(info, delayRef.current, offset)) setNote(UNREACHABLE_NOTE)
+      const gaveUp = unreachable && !moving && !delayReached(info, delayRef.current, offset)
+      // Kept for this stream: a delay change restarts the seeks, which must not bring the slider back for a few seconds.
+      cannotDelay ||= unsupported || gaveUp
+      setCannot(cannotDelay)
+      if (gaveUp) setNote(UNREACHABLE_NOTE)
       else setNote(delayNote(info, delayRef.current, { unsupported, moving, offset }))
     }
     const apply = () => {
@@ -236,7 +249,7 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay }: {
       </div>
       {/* Kept after captions are turned off while the player's own button is hidden, or there would be none. */}
       {(captionNode || noFullscreen) && canFullscreenWithCaptions() && <FullscreenWithCaptions box={box} />}
-      <p className="muted live-video-note" data-testid="live-video-note" aria-live="polite">{note}</p>
+      <p className="muted live-video-note" data-testid="live-video-note" data-routine={/ behind live/.test(note) || undefined} aria-live="polite">{note}</p>
       {muted && (
         <p className="muted live-video-note" data-testid="live-video-muted">
           {MUTED_NOTE} <button type="button" onClick={() => unmuteRef.current()}>Unmute</button>
