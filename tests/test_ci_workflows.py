@@ -100,7 +100,8 @@ def test_only_a_manual_run_of_the_base_branch_reads_the_signing_key_or_publishes
     readers = [name for name, job in jobs.items() if "ANDROID_DEBUG_KEYSTORE_BASE64" in str(job)]
     assert readers == ["sign"]
     sign = jobs["sign"]
-    assert sign["if"] == "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/baihe-subtitler'"
+    assert sign["if"] == ("(github.event_name == 'workflow_dispatch' || github.event_name == 'push')"
+                          " && github.ref == 'refs/heads/baihe-subtitler'")
     assert sign["environment"] == "android-publish"
     assert set(sign["needs"]) == {"apk", "smoke"}
     # The key never meets the repository's code: the only actions are the artifact hand-offs.
@@ -109,7 +110,85 @@ def test_only_a_manual_run_of_the_base_branch_reads_the_signing_key_or_publishes
     assert "baihe-android-publish" not in str(jobs["apk"])
     publish = jobs["publish"]
     assert "sign" in publish["needs"]
-    assert publish["if"] == "github.event_name == 'workflow_dispatch' && needs.sign.outputs.publish == 'true'"
+    assert publish["if"] == ("(github.event_name == 'workflow_dispatch' || github.event_name == 'push')"
+                             " && needs.sign.outputs.publish == 'true'")
+
+
+def test_a_tag_push_or_a_pull_request_can_never_reach_the_signing_key_or_the_release():
+    """A v* tag run exists to smoke-test the tag's commit for Promote Release; the key and the release
+    upload are for the branch only. The sign job's condition must name the branch ref (a tag's ref is
+    refs/tags/...), must not name a pull request event, and publish may only follow sign."""
+    wf = _load("android-apk.yml")
+    triggers = _on(wf)
+    assert "pull_request_target" not in triggers and "workflow_run" not in triggers
+    assert triggers["push"]["branches"] == ["baihe-subtitler"]
+    assert triggers["push"]["tags"] == ["v*"]
+    sign, publish = wf["jobs"]["sign"], wf["jobs"]["publish"]
+    assert "github.ref == 'refs/heads/baihe-subtitler'" in sign["if"]
+    assert "pull_request" not in sign["if"] and "tags" not in sign["if"]
+    assert "pull_request" not in publish["if"]
+    assert "sign" in publish["needs"]
+    # No other job may be given the key, the release write permission or a ref-free condition.
+    for name, job in wf["jobs"].items():
+        if name not in ("sign", "publish"):
+            assert "secrets." not in str(job) and "contents': 'write'" not in str(job), name
+
+
+FAKE_COMPARE_GH = """#!/usr/bin/env bash
+set -eu
+if [ "${GH_FAIL:-}" = 1 ]; then exit 1; fi
+printf '%s\\n' $GH_FILES
+"""
+
+
+def _gate(tmp_path, event, ref, files="", fail=False):
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("needs bash")
+    step = _load("android-apk.yml")["jobs"]["gate"]["steps"][0]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    gh = bin_dir / "gh"
+    gh.write_text(FAKE_COMPARE_GH, encoding="utf-8")
+    gh.chmod(0o755)
+    out = tmp_path / "out"
+    out.unlink(missing_ok=True)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "GH_FILES": files, "GH_FAIL": "1" if fail else "",
+           "GITHUB_REPOSITORY": "o/r", "EVENT": event, "REF": ref, "BEFORE": "a" * 40, "SHA": "b" * 40,
+           "GITHUB_OUTPUT": str(out), "GH_TOKEN": "x"}
+    proc = subprocess.run([bash, "-c", step["run"]], env=env, capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0, proc.stderr
+    return out.read_text(encoding="utf-8").strip()
+
+
+def test_a_merge_builds_the_phone_app_only_when_it_changed_the_phone_app(tmp_path):
+    branch = "refs/heads/baihe-subtitler"
+    assert _gate(tmp_path, "push", branch, "services/x.py docs/a.md") == "run=false"
+    assert _gate(tmp_path, "push", branch, "services/x.py android/app/src/main/java/A.java") == "run=true"
+    assert _gate(tmp_path, "push", branch, ".github/workflows/android-apk.yml") == "run=true"
+    assert _gate(tmp_path, "push", branch, "android-notes.md") == "run=false"
+
+
+def test_a_tag_a_manual_run_and_an_unreadable_comparison_always_build(tmp_path):
+    assert _gate(tmp_path, "push", "refs/tags/v0.2.3", "docs/a.md") == "run=true"
+    assert _gate(tmp_path, "workflow_dispatch", "refs/heads/baihe-subtitler") == "run=true"
+    assert _gate(tmp_path, "push", "refs/heads/baihe-subtitler", fail=True) == "run=true"
+
+
+def test_the_gate_reads_nothing_from_the_repository_and_gates_the_whole_build():
+    wf = _load("android-apk.yml")
+    gate = wf["jobs"]["gate"]
+    assert all("uses" not in s for s in gate["steps"])
+    assert gate["permissions"] == {"contents": "read"}
+    assert "push" in _on(wf) and "paths" not in _on(wf)["push"]
+    assert wf["jobs"]["wrapper"]["needs"] == "gate"
+    assert wf["jobs"]["apk"]["needs"] == "wrapper"  # a skipped wrapper skips the build, smoke test, sign and publish
+
+
+def test_an_older_run_cannot_put_its_build_over_a_newer_one_on_the_release():
+    step = str(_load("android-apk.yml")["jobs"]["publish"]["steps"])
+    assert "gh release download android-app" in step and "baihe-shell.version" in step
+    assert step.index("Not published") < step.index("gh release upload")
 
 
 # --- phone smoke test before a phone build is published or a release promoted ----------
@@ -136,6 +215,17 @@ def test_promoting_needs_a_passing_phone_smoke_test_at_the_tags_commit():
     (step,) = check["steps"]
     for needle in ("android-apk.yml/runs", "baihe-subtitler", "Phone smoke test", "Nothing was promoted"):
         assert needle in step["run"], needle
+
+
+def test_promote_accepts_the_tags_own_phone_run_but_only_for_the_tags_commit():
+    (step,) = _load("promote-release.yml")["jobs"]["phone-check"]["steps"]
+    run = step["run"]
+    assert "head_sha=$commit" in run
+    tag_branch = '.head_branch == "' + "'" + '"$TAG"' + "'" + '"'
+    assert '.event == "push"' in run and tag_branch in run
+    # A manual run still has to be of the base branch; the tag name is checked against the strict version pattern first.
+    assert '.event == "workflow_dispatch" and .head_branch == "baihe-subtitler"' in run
+    assert run.index("is not a release tag") < run.index("android-apk.yml/runs")
 
 
 # --- dependency audit before a release is promoted ----------------------------------
