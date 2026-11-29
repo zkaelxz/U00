@@ -377,7 +377,7 @@ file with it); Translate says its engine, style and English variant in one line 
 opens the four choices, Estimate cost and Re-translate, and leaves out More options and the Characters and
 Reference novel tabs (a link that names one of those tabs, such as the Reader's **Edit in Translate** under
 Characters, still opens it); Export offers only Video with a subtitle track and Subtitle file (where the title
-has a source video). All tools shows everything. Novels and comics have the switch too: a novel opens on its
+has a source video); on a phone only the first is open and Subtitle file is a folded row under it. All tools shows everything, with Subtitle file second for a video title. Novels and comics have the switch too: a novel opens on its
 novel page (Guided) and All tools is the stage workspace; a comic's Guided page has **Open in Scanlate**,
 **Add pages**, **Glossary** and **Export** above its **Chapters** (each with its page count and how many pages
 have text; one opens the reader on that chapter) and the **Titles in this series**, and All tools is the
