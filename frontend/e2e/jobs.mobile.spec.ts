@@ -171,3 +171,22 @@ test('phone: a waiting job without a title page keeps its stage button', async (
   await expect(withTitle.getByRole('link', { name: /^Open / })).toHaveCount(0)
   await expect(page.getByTestId('job-row-dub_300').getByRole('link', { name: /^Open sources/ })).toBeVisible()
 })
+
+test('phone: filter rows share one left edge and a stale Failed chip is not remembered', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('jobs.filters', JSON.stringify({ status: 'failed', search: '', kind: 'all', range: 'all', mine: false })))
+  await mockJobsApi(page, pageJobs(), true)
+  await page.goto('/#/jobs')
+  await expect(page.getByTestId('jobs-cards').locator('> li').first()).toBeVisible()
+  const status = page.getByRole('group', { name: 'Status' })
+  await expect(status.getByRole('button', { name: /^Failed/ })).toHaveAttribute('aria-pressed', 'false')
+
+  const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!
+  const search = await box(page.getByPlaceholder('Search jobs'))
+  const kind = await box(page.getByRole('combobox', { name: 'Kind' }))
+  const range = await box(page.getByRole('combobox', { name: 'Time range' }))
+  const chips = await box(status)
+  expect(Math.abs(search.x - chips.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(kind.x - chips.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(kind.width - range.width)).toBeLessThanOrEqual(1)
+  expect(Math.abs(search.x + search.width - (range.x + range.width))).toBeLessThanOrEqual(1)
+})

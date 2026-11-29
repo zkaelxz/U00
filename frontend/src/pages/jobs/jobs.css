@@ -12,6 +12,14 @@
 .jobs-search { flex: 0 1 14rem; min-width: 0; margin-left: auto; }
 .jobs-search input { width: 100%; }
 .jobs-mine { display: inline-flex; align-items: center; gap: var(--space-1); }
+/* On a phone every filter row starts at the same left edge: chips, search and Mine take the full width, the two selects share a row. */
+@media (max-width: 640px) {
+  .jobs-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jobs-filters > * { min-width: 0; }
+  .jobs-filters > .jobs-chips, .jobs-filters > .jobs-search, .jobs-filters > .jobs-mine { grid-column: 1 / -1; }
+  .jobs-search { margin-left: 0; }
+  .jobs-filters select { width: 100%; }
+}
 .jobs-empty { display: grid; gap: var(--space-2); justify-items: start; }
 .jobs-empty p { margin: 0; }
 .jobs-skeleton { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
