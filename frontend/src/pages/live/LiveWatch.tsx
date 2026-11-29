@@ -60,6 +60,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
   const showVideo = storedShowVideo && !held && !(tv.on && tv.video === 'off')
   const [captionsOn, setCaptionsOn] = usePersistedState<boolean>('live.captions', true)
   const [videoDelay, setVideoDelay] = usePersistedState<number>('live.videoDelay', DEFAULT_DELAY)
+  const [captionHold, setCaptionHold] = usePersistedState<number>('live.captionHold', 0)
   const [delayAuto, setDelayAuto] = usePersistedState<boolean>('live.videoDelayAuto', true)
   const [textSize, setTextSize] = usePersistedState<TextSize>('live.textSize', 'm')
   const [tvSplit, setTvSplit] = usePersistedState<TvSplit>('live.tvSplit', 'wide')
@@ -122,7 +123,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
       captionsOn={captionsOn} onCaptions={setCaptionsOn} showVideo={showVideo} onShowVideo={(v) => (v && held ? setForced(true) : setShowVideo(v))} dataSaver={dataSaver} onDataSaver={setDataSaver} hasPicture={videoLive} onTv={tv.enter}
       onFloat={pictureShown && canPopOut() ? popOut : null}
       delay={delayable ? {
-        blocked: cannotDelay && !ownPlayer, seconds: delay, auto: delayAuto, manual: videoDelay,
+        blocked: cannotDelay && !ownPlayer, hold: captionHold, onHold: setCaptionHold, seconds: delay, auto: delayAuto, manual: videoDelay,
         onSlide: (v) => { setDelayAuto(false); setVideoDelay(v) }, onAuto: setDelayAuto,
       } : null} />
   )
@@ -177,7 +178,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
           {(streamRef || ownPlayer) && showVideo && (
             ownPlayer
               ? <DelayedPlayer sessionId={session.id} ready={session.status?.player_ready === true} delay={delay} onPictureDelay={setPictureDelay} captions={captions} />
-              : streamRef && <StreamEmbed stream={streamRef} delay={delay} onPictureDelay={setPictureDelay} onCannotDelay={setCannotDelay} captions={captions} />
+              : streamRef && <StreamEmbed stream={streamRef} delay={delay} onPictureDelay={setPictureDelay} onCannotDelay={setCannotDelay} captionHold={captionHold} captions={captions} />
           )}
           {stopBar}
           {!tv.on && !focused && options}

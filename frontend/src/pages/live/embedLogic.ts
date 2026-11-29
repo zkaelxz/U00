@@ -11,6 +11,8 @@ export type StreamRef =
 export const YT_ORIGIN = 'https://www.youtube-nocookie.com'
 export const DELAY_RANGE = [0, 90] as const
 export const DEFAULT_DELAY = 15
+/** The longest caption hold (s) offered when the picture can't be delayed. */
+export const HOLD_RANGE_S = 30
 /**
  * Processing seconds assumed per chunk until the session has measured one:
  * Whisper small took about 7 s for a 20 s chunk on a 4-core CPU in
