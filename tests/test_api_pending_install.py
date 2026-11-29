@@ -564,10 +564,10 @@ def _bell():
 
 def test_restart_says_baihe_is_going_down_with_the_packages_and_a_time(client, env, monkeypatch, sent):
     _restart_env(monkeypatch)
-    queue(client, packages=("paddleocr", "librosa"), accept_risk=True)
+    queue(client, packages=("pypdf", "budoux"), accept_risk=True)
     client.post(f"{BASE}/restart", json={"confirm": True})
     assert len(sent) == 1
-    assert "going down to install paddleocr, librosa" in sent[0] and "about 4 minutes" in sent[0]
+    assert "going down to install pypdf, budoux" in sent[0] and "about 4 minutes" in sent[0]
     assert sent[0] in _bell()
 
 
@@ -670,3 +670,17 @@ def test_a_helper_record_of_another_install_is_not_reported(env, monkeypatch, se
     monkeypatch.setattr(svc.app_update_service, "read_package_restart_result",
                         lambda: {"at": 1100, "queued_created": 1, "outcome": "ok"})
     assert _back_up(now=1200.0) is False
+
+
+def test_the_check_line_lists_versions_and_is_cleared_by_dismiss(client, env, monkeypatch, sent):
+    monkeypatch.setattr(svc.diagnostics, "get_installed_version", lambda d: "7.2.0" if d == "pypdf" else None)
+    svc.announce_going_down(["pypdf", "budoux"], now=1000.0)
+    pending_install._write_json("result", {"status": "ok", "packages": ["pypdf"], "finished": 1100,
+                                           "message": "Installed", "tail": [], "restored": [],
+                                           "restore_failed": []})
+    _back_up(now=1150.0)
+    check = client.get(BASE).json()["last_check"]
+    assert check["ok"] is True and check["packages"] == [{"name": "pypdf", "version": "7.2.0"},
+                                                          {"name": "budoux", "version": None}]
+    assert client.post(f"{BASE}/dismiss", json={}).status_code == 200
+    assert client.get(BASE).json()["last_check"] is None

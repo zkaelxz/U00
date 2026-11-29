@@ -12212,6 +12212,24 @@ export interface components {
              */
             pin_set: boolean;
         };
+        /** @description What Baihe found when it came back up after a restart for an install. */
+        PendingInstallCheck: {
+            /** At */
+            at: number;
+            /** Ok */
+            ok: boolean;
+            /** Packages */
+            packages: components["schemas"]["PendingInstallCheckedPackage"][];
+            /** Text */
+            text: string;
+        };
+        /** PendingInstallCheckedPackage */
+        PendingInstallCheckedPackage: {
+            /** Name */
+            name: string;
+            /** @description What is installed now; None when it is not. */
+            version: string | null;
+        };
         /** PendingInstallChange */
         PendingInstallChange: {
             /** From Version */
@@ -12395,6 +12413,8 @@ export interface components {
             };
             /** Created */
             created: number | null;
+            /** @description The check Baihe made after coming back up, until it is dismissed. */
+            last_check: components["schemas"]["PendingInstallCheck"] | null;
             /** @description The service helper's last automatic restart, until it is dismissed. */
             last_restart: components["schemas"]["PendingInstallLastRestart"] | null;
             /** Packages */

@@ -29,6 +29,7 @@ DISMISSED_RESTART_KEY = "pending_install.dismissed_restart_at"
 # Stored in the database, not memory: the server that sends the "going down"
 # notice is gone by the time the "back up" one is owed.
 NOTICE_OWED_KEY = "pending_install.notice_owed"
+LAST_CHECK_KEY = "pending_install.last_check"
 LAST_DOWNTIME_KEY = "pending_install.last_downtime_seconds"
 NAMED_PACKAGES = 8
 PLAN_CACHE_SECONDS = 600
@@ -189,6 +190,7 @@ def cancel() -> dict:
 
 def dismiss_result() -> dict:
     pending_install.clear_result()
+    db.set_app_setting(LAST_CHECK_KEY, None)
     last = app_update_service.read_package_restart_result()
     if last and isinstance(last.get("at"), int):
         db.set_app_setting(DISMISSED_RESTART_KEY, last["at"])
@@ -253,6 +255,17 @@ def announce_going_down(packages, now=None) -> None:
             send_now=True)
     except Exception as exc:
         log.warning("install going-down notice failed: %s", type(exc).__name__)
+
+
+def _record_check(owed: dict, text: str, ok: bool, now: float) -> None:
+    """The "Check install" line on Packages: what is installed now for each package
+    that was queued, read from the installed metadata. Being able to answer at all
+    is the health check: this process is the restarted app."""
+    packages = []
+    for name in owed.get("packages") or []:
+        version = diagnostics.get_installed_version(diagnostics.pip_install_name(name))
+        packages.append({"name": name, "version": version})
+    db.set_app_setting(LAST_CHECK_KEY, {"at": now, "ok": ok, "text": text, "packages": packages})
 
 
 def _withdraw_notice() -> None:
@@ -349,6 +362,7 @@ def announce_back_up(now=None) -> bool:
         if ok and isinstance(seconds, (int, float)) and seconds >= 30:
             db.set_app_setting(LAST_DOWNTIME_KEY, int(seconds))
         db.set_app_setting(NOTICE_OWED_KEY, None)
+        _record_check(owed, text, ok, now)
         notification_service.notify_install_restart(text, ok=ok)
         return True
     except Exception as exc:
@@ -454,4 +468,5 @@ def get_status() -> dict:
             "before": pending.get("before", {}),
             "problem": _PROBLEMS.get(state["problem"]),
             "result": state["result"], "applying": state["applying"], "restart": restart_info(),
-            "last_restart": _visible_restart()}
+            "last_restart": _visible_restart(),
+            "last_check": db.get_app_setting(LAST_CHECK_KEY, None)}

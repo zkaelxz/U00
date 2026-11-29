@@ -169,6 +169,12 @@ function restartLine(r: NonNullable<PendingInstallStatus['last_restart']>): stri
   return 'Baihe tried to restart itself to install packages but it did not finish cleanly, and the queued install was removed. Check Packages, run Setup again to repair, then queue it again.'
 }
 
+/** What is installed now for the packages that were queued, then Baihe's own answer. */
+function checkLine(c: NonNullable<PendingInstallStatus['last_check']>): string {
+  const versions = c.packages.map((p) => `${p.name} ${p.version ?? 'not installed'}`).join(', ')
+  return `${versions}. ${c.text}`
+}
+
 /** The queued install (with Cancel) and the last start-up outcome (with Dismiss). */
 export function PendingInstallBanner({ status, onCancel, onDismiss, onRestarted, onRepair }: {
   status: PendingInstallStatus
@@ -201,6 +207,11 @@ export function PendingInstallBanner({ status, onCancel, onDismiss, onRestarted,
       {status.last_restart && (
         <p className={status.last_restart.outcome === 'ok' ? undefined : 'error'} role="status" data-testid="pending-install-last-restart">
           {restartLine(status.last_restart)}
+        </p>
+      )}
+      {status.last_check && (
+        <p className={status.last_check.ok ? undefined : 'error'} role="status" data-testid="pending-install-check">
+          Check install: {checkLine(status.last_check)}
         </p>
       )}
       {status.problem && <p className="error" role="alert" data-testid="pending-install-problem">{status.problem}</p>}

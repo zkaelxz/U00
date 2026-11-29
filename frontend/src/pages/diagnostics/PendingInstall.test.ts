@@ -174,7 +174,7 @@ it('says a queue not written by Baihe itself was not run', () => {
 })
 
 const status = (o: Partial<PendingInstallStatus> = {}): PendingInstallStatus => ({
-  packages: [], created: null, before: {}, problem: null, result: null, applying: false, last_restart: null,
+  packages: [], created: null, before: {}, problem: null, result: null, applying: false, last_restart: null, last_check: null,
   restart: { available: true, reason: null, running_jobs: [], other_jobs: false, service: false, automatic: false }, ...o,
 })
 
