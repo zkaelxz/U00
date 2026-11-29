@@ -9,6 +9,7 @@ sizes and booleans only -- never a path or a URL.
 
 import ipaddress
 import json
+import time
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 import background_jobs
+import model_activity
 import whisper_models
 import memory_headroom
 from lib import http
@@ -75,8 +77,28 @@ def _ollama_rows() -> dict:
         size = int(item.get("size") or 0)
         models.append({"name": str(item.get("name") or item.get("model") or "?")[:120],
                        "size_bytes": size,
-                       "vram_bytes": min(int(item.get("size_vram") or 0), size)})
+                       "vram_bytes": min(int(item.get("size_vram") or 0), size),
+                       "unloads_in_seconds": _seconds_until(item.get("expires_at"))})
     return {"state": "running", "models": models}
+
+
+def _seconds_until(stamp) -> int | None:
+    """Seconds until an Ollama keep-alive deadline; None when absent, unreadable or "never" (year 1)."""
+    try:
+        text = str(stamp)
+        head, dot, rest = text.partition(".")
+        if dot:
+            digits = "".join(ch for ch in rest if ch.isdigit())[:6]
+            tail = rest[len("".join(ch for ch in rest if ch.isdigit())):]
+            text = f"{head}.{digits.ljust(6, '0')}{tail}"
+        when = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if when.year < 2000:
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return max(0, int((when - datetime.now(timezone.utc)).total_seconds()))
+    except Exception:
+        return None
 
 
 def _device_label(device: str) -> str:
@@ -88,39 +110,59 @@ def _model_label(name: str) -> str:
     return name.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
 
 
+def _app_model(name: str, kind: str, device: str, model=None, estimate=None) -> dict:
+    """One app row. estimate: (vram_mb, ram_mb) from memory_headroom, a figure for planning, not a measurement."""
+    row = {"name": name, "kind": kind, "device": device, "size_bytes": None,
+           "loaded_seconds": None, "idle_seconds": None}
+    if estimate:
+        row["size_bytes"] = int(estimate[0 if device == "GPU" else 1] * memory_headroom.MB)
+    seen = model_activity.seconds(model) if model is not None else None
+    if seen:
+        row["loaded_seconds"], row["idle_seconds"] = int(seen[0]), int(seen[1])
+    return row
+
+
 def _app_rows() -> dict:
     """Reads the caches as they are; loads nothing and imports nothing new."""
-    models = []
+    models, held = [], []
     try:
-        for key in list(whisper_models._whisper_model_cache):
+        for key, model in list(whisper_models._whisper_model_cache.items()):
             target = key.rsplit("_", 1)[0]
             info = whisper_models._whisper_device_info.get(key) or {}
             device = info.get("device") or ("cuda" if key.endswith("_gpu") else "cpu")
-            models.append({"name": _model_label(target), "kind": "Whisper",
-                           "device": _device_label(device)})
+            models.append(_app_model(_model_label(target), "Whisper", _device_label(device), model,
+                                     memory_headroom.estimate_mb("whisper", target)))
+            held.append(model)
         asr = sys.modules.get("asr_backend")
-        for key in list(getattr(asr, "_asr_model_cache", {})):
+        for key, model in list(getattr(asr, "_asr_model_cache", {}).items()):
             device = key.rsplit("_", 1)[-1]
-            name = "Moss transcribe + diarize" if key.startswith("moss_") \
-                else f"Qwen3-ASR {key.rsplit('_', 1)[0]}"
-            models.append({"name": name, "kind": "Speech recognition",
-                           "device": _device_label(device)})
+            size = key.rsplit("_", 1)[0]
+            moss = key.startswith("moss_")
+            models.append(_app_model("Moss transcribe + diarize" if moss else f"Qwen3-ASR {size}",
+                                     "Speech recognition", _device_label(device), model,
+                                     None if moss else memory_headroom.estimate_mb("qwen_asr", size)))
+            held.append(model)
         aligner = sys.modules.get("forced_align")
-        for key in list(getattr(aligner, "_aligner_model_cache", {})):
-            models.append({"name": "Qwen3 forced aligner", "kind": "Alignment",
-                           "device": _device_label(key)})
-        if getattr(sys.modules.get("scanlate.scanlate_detect"), "_bubble_ml_gpu", None):
-            models.append({"name": "Comic text and bubble detector", "kind": "Comic balloon finder",
-                           "device": _device_label("cuda")})
-        if getattr(sys.modules.get("scanlate.scanlate_lama"), "_lama_gpu", None):
-            models.append({"name": "LaMa-manga", "kind": "Comic text eraser",
-                           "device": _device_label("cuda")})
+        for key, model in list(getattr(aligner, "_aligner_model_cache", {}).items()):
+            models.append(_app_model("Qwen3 forced aligner", "Alignment", _device_label(key), model,
+                                     memory_headroom.estimate_mb("aligner", "qwen3")))
+            held.append(model)
+        detector = getattr(sys.modules.get("scanlate.scanlate_detect"), "_bubble_ml_gpu", None)
+        if detector:
+            models.append(_app_model("Comic text and bubble detector", "Comic balloon finder", "GPU",
+                                     detector.get("cuda")))
+            held.append(detector.get("cuda"))
+        lama = getattr(sys.modules.get("scanlate.scanlate_lama"), "_lama_gpu", None)
+        if lama:
+            models.append(_app_model("LaMa-manga", "Comic text eraser", "GPU", lama.get("cuda")))
+            held.append(lama.get("cuda"))
         ocr_module = sys.modules.get("ocr")
-        for name, device in (ocr_module.loaded_gpu_models() if ocr_module else []):
-            models.append({"name": name, "kind": "Text reading (OCR)",
-                           "device": _device_label(device)})
+        for name, device, model in (ocr_module.loaded_gpu_models(with_objects=True) if ocr_module else []):
+            models.append(_app_model(name, "Text reading (OCR)", _device_label(device), model))
+            held.append(model)
     except Exception:
         return {"state": "unavailable", "models": []}
+    model_activity.prune(m for m in held if m is not None)
     return {"state": "ok", "models": models}
 
 
@@ -179,6 +221,15 @@ def _gpu_job_running() -> bool:
                for job in background_jobs.list_all_jobs().values())
 
 
+def _gpu_job_seconds() -> int | None:
+    """How long the longest-running GPU job has gone. Which app model it uses is not tracked, so this
+    is shown beside the table rather than against a row."""
+    now = time.time()
+    started = [job.get("started_at") for job in background_jobs.list_all_jobs().values()
+               if job.get("gpu_touching") and job.get("status") == "running" and job.get("started_at")]
+    return int(now - min(started)) if started else None
+
+
 def _memory_row() -> dict:
     # Reads the same source the loaders' keep-free check uses, so the panel
     # shows what that check will see.
@@ -202,6 +253,7 @@ def get_loaded_models() -> dict:
         "llama_cpp_running": _guarded(_llama_cpp_running, False),
         # Unknown job state must not read as "idle" for the free action.
         "gpu_job_running": _guarded(_gpu_job_running, True),
+        "gpu_job_seconds": _guarded(_gpu_job_seconds, None),
     }
 
 

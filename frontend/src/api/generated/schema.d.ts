@@ -295,10 +295,16 @@ export interface components {
              * @enum {string}
              */
             device: "GPU" | "CPU" | "Unknown";
+            /** Idle Seconds */
+            idle_seconds: number | null;
             /** Kind */
             kind: string;
+            /** Loaded Seconds */
+            loaded_seconds: number | null;
             /** Name */
             name: string;
+            /** Size Bytes */
+            size_bytes: number | null;
         };
         /** AppUpdateApplyResponse */
         AppUpdateApplyResponse: {
@@ -10509,6 +10515,8 @@ export interface components {
             gpu: components["schemas"]["GpuMemory"];
             /** Gpu Job Running */
             gpu_job_running: boolean;
+            /** Gpu Job Seconds */
+            gpu_job_seconds: number | null;
             /** Llama Cpp Running */
             llama_cpp_running: boolean;
             memory: components["schemas"]["MemoryHeadroom"];
@@ -12137,6 +12145,8 @@ export interface components {
             name: string;
             /** Size Bytes */
             size_bytes: number;
+            /** Unloads In Seconds */
+            unloads_in_seconds: number | null;
             /** Vram Bytes */
             vram_bytes: number;
         };

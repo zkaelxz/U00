@@ -23,6 +23,8 @@ class OllamaLoadedModel(BaseModel):
     name: str
     size_bytes: int
     vram_bytes: int
+    # Seconds until Ollama unloads it (its keep-alive); None when it stays loaded or the time is unknown.
+    unloads_in_seconds: Optional[int] = None
 
 
 class OllamaLoaded(BaseModel):
@@ -34,6 +36,11 @@ class AppLoadedModel(BaseModel):
     name: str
     kind: str
     device: Literal["GPU", "CPU", "Unknown"]
+    # An estimate for planning from memory_headroom; None where no figure is known.
+    size_bytes: Optional[int] = None
+    # Since this app process loaded the model / last handed it out; both reset when the app restarts.
+    loaded_seconds: Optional[int] = None
+    idle_seconds: Optional[int] = None
 
 
 class AppLoaded(BaseModel):
@@ -70,6 +77,7 @@ class LoadedModels(BaseModel):
     memory: MemoryHeadroom
     llama_cpp_running: bool
     gpu_job_running: bool
+    gpu_job_seconds: Optional[int] = None
 
 
 class FreeAppModelsRequest(BaseModel):

@@ -21,6 +21,7 @@ import sys
 import threading
 from typing import Any, NamedTuple, Optional
 
+import model_activity
 import model_pins
 import ocr_layout
 from lib import device_use, proc
@@ -621,8 +622,10 @@ def extract_text_paddle_vl_manga(image_path: str) -> str:
                 model = model.to("cuda")
             model.eval()
             globals()["_paddle_vl_manga_model"] = model
+            model_activity.loaded(model)
 
         model = globals()["_paddle_vl_manga_model"]
+        model_activity.used(model)
         processor = globals()["_paddle_vl_manga_processor"]
         image = Image.open(image_path).convert("RGB")
         messages = [{"role": "user", "content": [{"type": "image", "image": image},
@@ -731,7 +734,9 @@ def extract_text_qwen3_vl(image_path: str, backend: str = "qwen3_vl_4b", should_
                     repo, trust_remote_code=False, revision=model_pins.revision(repo),
                     dtype=qwen3_native.pick_dtype(torch, True), **qwen3_native._offline_kwargs())
             cache[backend] = (processor, model.to("cuda").eval())
+            model_activity.loaded(cache[backend][1])
         processor, model = cache[backend]
+        model_activity.used(model)
         image = Image.open(image_path).convert("RGB")
         messages = [{"role": "user", "content": [{"type": "image", "image": image},
                                                  {"type": "text", "text": _QWEN3_VL_PROMPT}]}]
@@ -770,6 +775,8 @@ def _manga_ocr_loaded():
     from manga_ocr import MangaOcr
     if "_manga_ocr_instance" not in globals():
         globals()["_manga_ocr_instance"] = MangaOcr(*_manga_ocr_source())
+        model_activity.loaded(globals()["_manga_ocr_instance"])
+    model_activity.used(globals()["_manga_ocr_instance"])
     return globals()["_manga_ocr_instance"]
 
 
@@ -781,22 +788,23 @@ def manga_ocr_on_disk() -> bool:
             and model_offline.hf_snapshot(MANGA_OCR_REPO, model_pins.revision(MANGA_OCR_REPO)) is not None)
 
 
-def loaded_gpu_models() -> list:
-    """The GPU-capable OCR models this process holds, as (name, device) pairs.
-    Reads the caches as they are and loads nothing."""
+def loaded_gpu_models(with_objects: bool = False) -> list:
+    """The GPU-capable OCR models this process holds, as (name, device) pairs, or
+    (name, device, model) triples with `with_objects` (None for the reader that lives in its own
+    process). Reads the caches as they are and loads nothing."""
     out = []
     with _MODEL_LOCK:
-        for backend in globals().get("_qwen3_vl_models", {}):
-            out.append((f"Qwen3-VL ({backend.removeprefix('qwen3_vl_')})", "cuda"))
+        for backend, (_processor, held) in globals().get("_qwen3_vl_models", {}).items():
+            out.append((f"Qwen3-VL ({backend.removeprefix('qwen3_vl_')})", "cuda", held))
         model = globals().get("_paddle_vl_manga_model")
         if model is not None:
-            out.append(("PaddleOCR-VL for manga", str(getattr(model, "device", "cpu"))))
+            out.append(("PaddleOCR-VL for manga", str(getattr(model, "device", "cpu")), model))
         if "_manga_ocr_instance" in globals():
-            out.append(("Manga OCR", "cuda" if _manga_ocr_on_gpu() else "cpu"))
+            out.append(("Manga OCR", "cuda" if _manga_ocr_on_gpu() else "cpu", globals()["_manga_ocr_instance"]))
     ocr_worker = sys.modules.get("ocr_worker")
     if ocr_worker is not None and ocr_worker.on_gpu():
-        out.append(("RapidOCR text reader", "cuda"))
-    return out
+        out.append(("RapidOCR text reader", "cuda", None))
+    return out if with_objects else [(name, device) for name, device, _model in out]
 
 
 def _manga_ocr_on_gpu() -> bool:

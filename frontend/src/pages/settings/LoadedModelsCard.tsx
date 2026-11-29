@@ -13,7 +13,7 @@ import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcOnly } from '../../hooks/usePcOnly'
-import { FREE_BUSY_NOTE, OLLAMA_EMPTY, gpuLine, llamaLine, loadedRows, memoryLine, refreshedLine, unreadableReserveNote } from './loadedModelsModel'
+import { FREE_BUSY_NOTE, OLLAMA_EMPTY, gpuJobLine, gpuLine, llamaLine, loadedRows, memoryLine, refreshedLine, unreadableReserveNote } from './loadedModelsModel'
 
 const TITLE = 'Models in memory'
 
@@ -69,11 +69,11 @@ export function LoadedModelsCard({ openSignal = 0 }: { openSignal?: number }) {
             <div className="table-scroll">
               <table data-testid="loaded-table">
                 <thead>
-                  <tr><th>Model</th><th>Runs on</th><th>Size</th></tr>
+                  <tr><th>Model</th><th>Runs on</th><th>Size</th><th>Loaded for</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.key}><td>{r.name}</td><td>{r.where}</td><td>{r.size}</td></tr>
+                    <tr key={r.key}><td>{r.name}</td><td>{r.where}</td><td>{r.size}</td><td>{r.loaded}</td><td>{r.state}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -81,6 +81,7 @@ export function LoadedModelsCard({ openSignal = 0 }: { openSignal?: number }) {
           )}
           {rows.length > 0 && data.ollama.state !== 'running' && <p className="muted">{OLLAMA_EMPTY[data.ollama.state]}</p>}
           {rows.length > 0 && data.app.state === 'unavailable' && <p className="muted">App models are unavailable.</p>}
+          {rows.length > 0 && gpuJobLine(data.gpu_job_seconds) && <p className="muted" data-testid="loaded-job">{gpuJobLine(data.gpu_job_seconds)}</p>}
           <p data-testid="loaded-gpu">{gpuLine(data.gpu)}</p>
           <p data-testid="loaded-memory">{memoryLine(data.memory)}</p>
           {unreadableReserveNote(data.memory) && (
