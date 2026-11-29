@@ -611,6 +611,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             menu.item("Close reader for good", this::closeReaderForGood);
         }
         menu.item(here != null && GrabBookmarks.has(marks, here) ? "Remove bookmark" : "Bookmark this page", this::toggleBookmark);
+        menu.item("Save this chapter fresh", this::saveFresh);
         menu.item("Add to queue", this::askAddToQueue);
         menu.item("Pictures from my gallery", this::pickGallery);
         menu.section("This series");
@@ -1166,6 +1167,44 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void startGrab() {
         startGrab(false);
+    }
+
+    /** Forgets this chapter on the PC and here, then saves it, so the pages cannot come from a cache. */
+    private boolean clearingForFresh;
+
+    private void saveFresh() {
+        if (grabbing || translateRestoring || clearingForFresh) {
+            say("Wait for the current grab to finish.");
+            return;
+        }
+        String server = prefs().getString(KEY_SERVER, "");
+        String token = prefs().getString(KEY_TOKEN, "");
+        String current = web.getUrl();
+        if (server.isEmpty() || token.isEmpty() || current == null || current.isEmpty() || current.startsWith("about:")) {
+            startGrab();
+            return;
+        }
+        clearingForFresh = true;
+        new Thread(() -> {
+            try {
+                // The PC goes first: a phone that forgot the chapter while the PC still answered from its cache would redo nothing.
+                java.util.List<String> none = new java.util.ArrayList<>();
+                new BaiheClient(server, token).clearQuickReadCache(java.util.Collections.singletonList(current), none);
+                GrabStore.forget(prefs(), GrabClear.keysToForget(java.util.Collections.singletonList(current), false,
+                        GrabStore.doneChapters(prefs()), GrabStore.history(prefs())));
+                runOnUiThread(() -> {
+                    clearingForFresh = false;
+                    // Another chapter on screen by now was not cleared, so it must not be saved as if it were.
+                    if (current.equals(web.getUrl())) startGrab();
+                    else say("The page changed while clearing, so nothing was saved. Tap Save this chapter fresh again.");
+                });
+            } catch (BaiheClient.BridgeException e) {
+                runOnUiThread(() -> {
+                    clearingForFresh = false;
+                    say("The PC did not answer, so nothing was cleared and nothing was saved: " + e.getMessage());
+                });
+            }
+        }).start();
     }
 
     private void startGrab(boolean readOnly) {
