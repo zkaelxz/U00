@@ -649,7 +649,7 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
         x = box["x"] if align == "left" and box["h"] <= 1.4 * box["w"] else cx - width / 2
         # A caption centred on a box at the page edge ran off the page and was cut.
         margin = max(_CAPTION_EDGE_MARGIN, size // 10 + 1)
-        if width + 2 * margin <= pil_img.width:
+        if (x < 0 or x + width > pil_img.width) and width + 2 * margin <= pil_img.width:
             x = min(max(x, margin), pil_img.width - width - margin)
         placed.append((x, top + i * line_h, line))
         layer_draw.text((x, top + i * line_h), line, font=font, fill=255)
