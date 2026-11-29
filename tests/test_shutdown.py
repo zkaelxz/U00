@@ -646,6 +646,7 @@ def test_fortran_console_handler_is_off_by_default_and_a_set_value_stays(monkeyp
 
 
 def test_python_m_api_sets_it_before_any_library_import():
-    source = open(os.path.join(os.path.dirname(__file__), "..", "api", "__main__.py"), encoding="utf-8").read()
+    with open(os.path.join(os.path.dirname(__file__), "..", "api", "__main__.py"), encoding="utf-8") as f:
+        source = f.read()
     head = source.split("import argparse")[0]
     assert head.index("disable_fortran_ctrl_handler") < head.index("app_tools.activate")

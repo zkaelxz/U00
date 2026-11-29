@@ -208,7 +208,7 @@ def breakaway_allowed():
                 _set_own_job_limits(_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
 
 
-# Intel's Fortran runtime (bundled with MKL-linked wheels) registers its own
+# Intel's Fortran runtime (shipped inside some numpy/torch/onnx builds) registers its own
 # console handler when it loads; on a window close it prints "forrtl: error
 # (200)" and aborts, before ours can run the clean stop. Read at DLL load, so
 # it has to be set before numpy/torch/onnxruntime are imported.

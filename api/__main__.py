@@ -21,6 +21,7 @@ print no tokens or hashes:
     python -m api list-users
 """
 
+# Must stay above every library import: the Fortran runtime reads it at load.
 import process_guard
 process_guard.disable_fortran_ctrl_handler()
 import portable
