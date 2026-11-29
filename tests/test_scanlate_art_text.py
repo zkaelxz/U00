@@ -1052,3 +1052,39 @@ def test_a_wide_bright_sash_running_out_of_the_box_is_not_masked_as_a_big_glyph(
     sash[244:276, 300:390] = True
     mask = art._dark_art_letter_mask(page, {"x": 150, "y": 100, "w": 240, "h": 200})
     assert not (mask[sash] > 0).any()
+
+
+def _print_behind_a_framed_box():
+    """Pale-blue paper with grey print, and a see-through white box drawn over it, lettered."""
+    rng = np.random.default_rng(3)
+    page = np.full((400, 600, 3), (210, 200, 170), np.uint8)
+    for y in range(10, 400, 18):
+        for x in range(0, 600, 9):
+            if rng.random() < 0.6:
+                cv2.rectangle(page, (x, y), (x + 5, y + 8), (150, 140, 120), -1)
+    inside = page[130:290, 60:540].astype(np.float32)
+    page[130:290, 60:540] = (inside * 0.35 + 255 * 0.65).astype(np.uint8)
+    cv2.rectangle(page, (58, 128), (541, 291), (40, 40, 40), 2)
+    cv2.putText(page, "ABCDEFG", (110, 230), cv2.FONT_HERSHEY_SIMPLEX, 2.4, (20, 20, 20), 7)
+    return page
+
+
+def test_a_see_through_box_over_print_is_made_even_not_left_in_patches(monkeypatch):
+    # The model could not repaint the print under a box of lettering and left flat grey
+    # patches; the box's paper is now taken toward its own tint inside the frame.
+    page = _print_behind_a_framed_box()
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", lambda roi, mask, **k: np.full_like(roi, 160))
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "ml")
+    box = {"x": 100, "y": 150, "w": 400, "h": 110}
+    assert art._light_frame_round(page, box) is not None
+    art.paint_out_captions(page, [box])
+    inner = cv2.cvtColor(page[140:280, 70:530], cv2.COLOR_BGR2GRAY)
+    assert float(inner.std()) < 12 and float(inner.min()) > 200
+    assert np.array_equal(page[:100], _print_behind_a_framed_box()[:100])
+
+
+def test_a_caption_without_a_frame_round_it_gets_no_panel():
+    page = _print_behind_a_framed_box()
+    page[120:300, 50:550] = (250, 250, 250)
+    cv2.putText(page, "ABCDEFG", (110, 230), cv2.FONT_HERSHEY_SIMPLEX, 2.4, (20, 20, 20), 7)
+    assert art._light_frame_round(page, {"x": 100, "y": 150, "w": 400, "h": 110}) is None

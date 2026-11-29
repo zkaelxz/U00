@@ -562,6 +562,7 @@ def paint_out_captions(page, boxes: list, backend: str = "auto"):
     from scanlate.scanlate_inpaint import _resolve_inpaint_backend
     model_usable = _resolve_inpaint_backend(backend) == "ml"
     all_by_model = model_usable
+    panels = [f for f in (_light_frame_round(page, box) for box in boxes) if f is not None]
     for box in boxes:
         mask = caption_mask(page, box, for_erase=True)
         if not mask.any():
@@ -599,7 +600,64 @@ def paint_out_captions(page, boxes: list, backend: str = "auto"):
         y0, y1 = max(0, ys.min() - _CAPTION_CONTEXT_PX), min(h, ys.max() + 1 + _CAPTION_CONTEXT_PX)
         x0, x1 = max(0, xs.min() - _CAPTION_CONTEXT_PX), min(w, xs.max() + 1 + _CAPTION_CONTEXT_PX)
         page[y0:y1, x0:x1] = cv2.inpaint(page[y0:y1, x0:x1], mask[y0:y1, x0:x1], 5, cv2.INPAINT_TELEA)
+    for frame, tint in panels:
+        _even_panel(page, frame, tint)
     return all_by_model
+
+
+# A drawn frame lies within this far of the caption's box, and holds at most this many times its area.
+_FRAME_REACH_PX = 120
+_FRAME_MAX_AREA = 2.0
+_FRAME_LINE_SHARE = 0.6     # of a frame side's length that is dark
+_FRAME_PAPER_MIN_GRAY = 200
+_FRAME_INSET_PX = 3
+# How far the frame's inside is taken toward its own tint: the print behind a see-through box
+# stays faintly, and the patches where the lettering was are no longer seen.
+_PANEL_EVENNESS = 0.75
+
+
+def _light_frame_round(page, box: dict):
+    """((x0, y0, x1, y1) inside a drawn rectangle round `box`, its paper's BGR tint), or None.
+    A narration box drawn over printed art lets the print show through its pale paper; the model
+    cannot repaint that print under a page of lettering and filled it with flat, patchy blotches."""
+    import cv2
+    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+    dark = gray < 90
+    h, w = gray.shape
+    x0, y0, x1, y1 = box["x"], box["y"], box["x"] + box["w"], box["y"] + box["h"]
+    if x0 < 1 or y0 < 1 or x1 >= w or y1 >= h or _ground_is_dark(page, box):
+        return None
+
+    def first_line(positions, line_at):
+        for pos in positions:
+            line = line_at(pos)
+            if line.size and float(line.mean()) >= _FRAME_LINE_SHARE:
+                return pos
+        return None
+
+    top = first_line(range(y0, max(-1, y0 - _FRAME_REACH_PX), -1), lambda y: dark[y, x0:x1])
+    bottom = first_line(range(y1, min(h, y1 + _FRAME_REACH_PX)), lambda y: dark[y, x0:x1])
+    left = first_line(range(x0, max(-1, x0 - _FRAME_REACH_PX), -1), lambda x: dark[y0:y1, x])
+    right = first_line(range(x1, min(w, x1 + _FRAME_REACH_PX)), lambda x: dark[y0:y1, x])
+    if None in (top, bottom, left, right):
+        return None
+    inner = (left + 1 + _FRAME_INSET_PX, top + 1 + _FRAME_INSET_PX, right - _FRAME_INSET_PX, bottom - _FRAME_INSET_PX)
+    if inner[2] <= inner[0] or inner[3] <= inner[1]:
+        return None
+    if (inner[2] - inner[0]) * (inner[3] - inner[1]) > _FRAME_MAX_AREA * box["w"] * box["h"]:
+        return None
+    paper = page[inner[1]:inner[3], inner[0]:inner[2]].reshape(-1, 3)
+    shade = gray[inner[1]:inner[3], inner[0]:inner[2]].reshape(-1)
+    if float(np.median(shade)) < _FRAME_PAPER_MIN_GRAY:
+        return None
+    tint = np.median(paper[shade >= np.percentile(shade, 40)], axis=0)
+    return inner, tint
+
+
+def _even_panel(page, frame, tint) -> None:
+    x0, y0, x1, y1 = frame
+    inside = page[y0:y1, x0:x1].astype(np.float32)
+    page[y0:y1, x0:x1] = (inside * (1 - _PANEL_EVENNESS) + tint * _PANEL_EVENNESS).round().astype(np.uint8)
 
 
 def _line_layout(ink, box: dict) -> tuple:
