@@ -225,19 +225,28 @@ def _settle_earlier_update(root, run, sleep) -> None:
     don't say what happened."""
     if app_swap.read_journal(root) is None:
         return
-    code = app_swap.recover(root, stop=lambda: stop_service(APP_SERVICE, run, sleep=sleep),
-                            sleep=sleep)
-    if code == "queued":
-        app_swap.clear_journal(root)
-        code = "not_started"
-    if code in ("busy", "broken") or app_swap.read_journal(root) is not None:
-        raise ServiceError("An earlier app update is still unfinished and couldn't be settled. "
-                           "Run Setup again to repair it.")
+    caddy_stopped = False
+
+    def stop():
+        nonlocal caddy_stopped
+        caddy_stopped = _stop_app_with_caddy(run, sleep) or caddy_stopped
+
     try:
-        if query_state(APP_SERVICE, run) == "STOPPED":
-            start_service(APP_SERVICE, run, sleep=sleep)
-    except ServiceError:
-        pass
+        code = app_swap.recover(root, stop=stop, sleep=sleep)
+        if code == "queued":
+            app_swap.clear_journal(root)
+            code = "not_started"
+        if code in ("busy", "broken") or app_swap.read_journal(root) is not None:
+            raise ServiceError("An earlier app update is still unfinished and couldn't be settled. "
+                               "Run Setup again to repair it.")
+        try:
+            if query_state(APP_SERVICE, run) == "STOPPED":
+                start_service(APP_SERVICE, run, sleep=sleep)
+        except ServiceError:
+            pass
+    finally:
+        # Starting Caddy also starts the app it depends on, so only when the app is up.
+        _start_caddy_again(caddy_stopped and query_state(APP_SERVICE, run) == "RUNNING", run, sleep)
 
 
 def apply_update(layout, run, port, health=health_ok, sleep=time.sleep, owner=owner_sid,

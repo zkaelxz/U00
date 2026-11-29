@@ -441,6 +441,22 @@ def test_an_update_cut_short_earlier_is_settled_and_the_next_one_goes_ahead(env,
     assert _app_text(layout) == "new"
 
 
+def test_settling_an_earlier_update_stops_caddy_first_and_starts_it_again(env, monkeypatch):
+    layout, svc, _ = env
+    svc.caddy = True
+    sw.work_dir(layout.root).mkdir()
+    sw.write_journal(layout.root, sw.CHECKING, OLD, "0.1.5", OLD)
+
+    def roll_back_after_stopping(root, stop, sleep):
+        stop()   # recover stops the app only for an update cut short after the switch began
+        sw.clear_journal(root)
+        return "recovered"
+    monkeypatch.setattr(su.app_swap, "recover", roll_back_after_stopping)
+    su._settle_earlier_update(layout.root, Log(), lambda s: None)
+    assert svc.order[:2] == [("stop", "BaiheCaddy"), ("stop", "BaiheStudio")]
+    assert svc.caddy is True and svc.running is True
+
+
 def test_an_earlier_update_that_cannot_be_settled_blocks_a_new_one(env, key):
     layout, svc, _ = env
     sw.work_dir(layout.root).mkdir()
