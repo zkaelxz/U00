@@ -852,3 +852,22 @@ def test_an_app_that_will_not_start_still_gets_caddy_back(env, monkeypatch):
     with pytest.raises(service_layout.ServiceError, match="didn't start"):
         _install(layout, svc, FakeRun(OK_RESULT))
     assert _restart_result(layout)["outcome"] == "start_failed" and svc.caddy is True
+
+
+def test_an_app_update_stops_a_running_caddy_first_and_starts_it_again(env, key):
+    layout, svc, _ = env
+    svc.caddy = True
+    _release(layout, key)
+    assert "0.1.0 to 0.2.0" in _apply(layout, svc)
+    assert svc.order[:2] == [("stop", "BaiheCaddy"), ("stop", "BaiheStudio")]
+    assert svc.running and svc.caddy is True and svc.order[-1] == ("start", "BaiheCaddy")
+
+
+def test_a_rolled_back_app_update_still_gets_caddy_back(env, key, monkeypatch):
+    layout, svc, _ = env
+    svc.caddy = True
+    svc.healthy_after_start = False
+    _release(layout, key)
+    with pytest.raises(service_layout.ServiceError):
+        _apply(layout, svc)
+    assert svc.caddy is True and _app_text(layout) == "old"

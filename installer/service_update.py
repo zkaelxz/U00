@@ -166,10 +166,11 @@ class ServiceLauncher:
 
     def __init__(self, run, port, health=health_ok, sleep=time.sleep):
         self.run, self.port, self.health, self.sleep = run, port, health, sleep
+        self.caddy_stopped = False
 
     def stop(self) -> bool:
         try:
-            stop_service(APP_SERVICE, self.run, sleep=self.sleep)
+            self.caddy_stopped = _stop_app_with_caddy(self.run, self.sleep) or self.caddy_stopped
         except ServiceError:
             return False
         # Nothing may answer on the port, so whatever answers after the
@@ -327,7 +328,11 @@ def _apply_requested(layout, run, port, health, sleep, installed, old, version, 
         raise
     app_swap.log(root, f"service staged {version} over {old}")
     launcher = ServiceLauncher(run, port, health, sleep)
-    code = app_swap.apply(root, launcher, sleep, notify=lambda text: run.log(text), recovery=False)
+    try:
+        code = app_swap.apply(root, launcher, sleep, notify=lambda text: run.log(text), recovery=False)
+    finally:
+        # Whatever the outcome (new app, rolled back, cut short), remote access comes back.
+        _start_caddy_again(launcher.caddy_stopped, run, sleep)
     if code == "queued":
         # A queued switch is finished by the Start-menu launcher's next start,
         # which the service never has; forget it (a crash before this line is
