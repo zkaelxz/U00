@@ -71,6 +71,15 @@ public class GrabSettingsActivity extends Activity {
                 13, false, palette.muted, 8));
         list.addView(reading);
 
+        list.addView(section("Start a chapter or series anew"));
+        LinearLayout anew = card();
+        anew.addView(text("Forgets the cleaned and translated pages of chapters you pick, here and on the PC, so the next grab "
+                + "reads them again from the start. The original pictures stay unless you ask for them to go. "
+                + "Nothing is redone until you grab the chapter or series again. Titles saved in Studio are not touched.",
+                13, false, palette.muted, 0));
+        anew.addView(button("Choose chapters", palette.accent, v -> pickToClear()));
+        list.addView(anew);
+
         list.addView(section("English lettering"));
         LinearLayout style = card();
         TextStyle now = GrabActivity.textStyle(prefs());
@@ -242,5 +251,84 @@ public class GrabSettingsActivity extends Activity {
         view.setLayoutParams(params);
         view.setOnClickListener(onClick);
         return view;
+    }
+
+    private void pickToClear() {
+        java.util.List<GrabClear.Choice> choices = GrabClear.choices(GrabStore.history(prefs()));
+        if (choices.isEmpty()) {
+            toast("Nothing finished on this phone yet.");
+            return;
+        }
+        String[] names = new String[choices.size()];
+        boolean[] on = new boolean[choices.size()];
+        for (int i = 0; i < names.length; i++) names[i] = choices.get(i).name;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Which chapters?")
+                .setMultiChoiceItems(names, on, (d, which, checked) -> on[which] = checked)
+                .setPositiveButton("Next", (d, w) -> {
+                    java.util.List<String> urls = new java.util.ArrayList<>();
+                    for (int i = 0; i < on.length; i++) if (on[i]) urls.add(choices.get(i).url);
+                    if (urls.isEmpty()) toast("Nothing chosen.");
+                    else chooseHowMuch(urls);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void chooseHowMuch(java.util.List<String> urls) {
+        String[] how = {"Just these chapters", "The whole series of each", "The whole series, and delete the original pictures too"};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Start anew")
+                .setItems(how, (d, which) -> {
+                    boolean whole = which >= 1;
+                    if (which < 2) {
+                        clearNow(urls, whole, false);
+                        return;
+                    }
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle("Delete the original pictures too?")
+                            .setMessage("The pictures this phone kept of the original pages are deleted and cannot come back. "
+                                    + "The site is read again on the next grab.")
+                            .setPositiveButton("Delete", (d2, w) -> clearNow(urls, true, true))
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void clearNow(java.util.List<String> urls, boolean wholeSeries, boolean withOriginals) {
+        String server = prefs().getString(GrabActivity.KEY_SERVER, "");
+        String token = prefs().getString(GrabActivity.KEY_TOKEN, "");
+        if (server.isEmpty() || token.isEmpty()) {
+            toast("Set the server and key above first.");
+            return;
+        }
+        new Thread(() -> {
+            String line;
+            try {
+                // The PC goes first: forgetting the phone's marks while the PC still answers from its cache would redo nothing.
+                java.util.List<String> none = new java.util.ArrayList<>();
+                int pages = new BaiheClient(server, token).clearQuickReadCache(wholeSeries ? none : urls, wholeSeries ? urls : none);
+                java.util.Set<String> keys = GrabClear.keysToForget(urls, wholeSeries, GrabStore.doneChapters(prefs()),
+                        GrabStore.history(prefs()));
+                GrabStore.forget(prefs(), keys);
+                String kept = "";
+                if (QuickReadSession.hasPages()) kept = " A chapter is still open in the reader: close it to clear its pages here.";
+                else QuickReadActivity.clearKept(this, withOriginals);
+                line = "Cleared " + pages + (pages == 1 ? " page" : " pages") + " on the PC and forgot " + keys.size()
+                        + (keys.size() == 1 ? " chapter" : " chapters") + " here. Originals "
+                        + (withOriginals ? "deleted." : "kept.") + kept + " Nothing is redone until you grab again.";
+            } catch (BaiheClient.BridgeException e) {
+                line = "The PC did not answer, so nothing was cleared: " + e.getMessage();
+            }
+            String shown = line;
+            runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setMessage(shown)
+                    .setPositiveButton("OK", null).show());
+        }).start();
+    }
+
+    private void toast(String message) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
     }
 }

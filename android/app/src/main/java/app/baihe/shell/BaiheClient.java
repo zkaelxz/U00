@@ -329,6 +329,18 @@ final class BaiheClient {
         }
     }
 
+    /** Makes the PC forget the finished pages of these chapters (and of the whole series of each `series` link); how many it removed. */
+    int clearQuickReadCache(java.util.List<String> chapters, java.util.List<String> series) throws BridgeException {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("chapters", new JSONArray(chapters));
+            body.put("series", new JSONArray(series));
+            return call("POST", "/quick-reads/clear-cache", body).optInt("cleared_pages", 0);
+        } catch (JSONException e) {
+            throw new BridgeException(0, "Could not build the request.");
+        }
+    }
+
     /** Sends a Quick read page the reader found wrong, with what the PC read on it, to the PC's reports. */
     void sendReport(JSONObject body) throws BridgeException {
         call("POST", "/report", body);

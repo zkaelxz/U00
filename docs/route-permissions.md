@@ -297,6 +297,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/ext-bridge/page` | device_token (extension.send) |
 | `POST /api/ext-bridge/pages` | device_token (extension.send) |
 | `POST /api/ext-bridge/quick-reads` | device_token (extension.send) |
+| `POST /api/ext-bridge/quick-reads/clear-cache` | device_token (extension.send) |
 | `POST /api/ext-bridge/quick-reads/drop` | device_token (extension.send) |
 | `POST /api/ext-bridge/report` | device_token (extension.send) |
 | `GET /api/ext-bridge/sites` | device_token (extension.send) |

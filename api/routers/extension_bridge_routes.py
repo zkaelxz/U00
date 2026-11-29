@@ -454,6 +454,12 @@ def _drop_quick_reads(payload: dict, principal) -> dict:
     return {"dropped_runs": 1, "dropped_pages": dropped["dropped_pages"]}
 
 
+@router.post("/quick-reads/clear-cache", dependencies=[require_device_token()],
+             summary="Device token: forget the finished pages of chapters (chapters) and whole series (series) so the next grab starts anew")
+async def post_quick_reads_clear_cache(request: Request):
+    return await _handle(request, extension_bridge_service.clear_quick_read_cache)
+
+
 _VIDEO_NEEDS = ("media.import_url", "jobs.start")
 
 
