@@ -87,6 +87,8 @@ class FakeService:
         self.healthy_after_start = healthy_after_start
         # None: Caddy is not installed. True/False: it is, and runs or not.
         self.caddy = caddy
+        # True: an install from before Caddy's dependency on the app was cleared.
+        self.linked = False
         self.order = []
 
     def stop(self, name, run, sleep=None):
@@ -94,7 +96,7 @@ class FakeService:
         if name == service_layout.CADDY_SERVICE:
             self.caddy = False
             return
-        if self.caddy:
+        if self.caddy and self.linked:
             # What `sc stop` does while a dependent service runs.
             raise service_layout.ServiceError("Stopping the BaiheStudio service failed (exit code 1051).")
         self.stops += 1
@@ -444,6 +446,7 @@ def test_an_update_cut_short_earlier_is_settled_and_the_next_one_goes_ahead(env,
 def test_settling_an_earlier_update_stops_caddy_first_and_starts_it_again(env, monkeypatch):
     layout, svc, _ = env
     svc.caddy = True
+    svc.linked = True
     sw.work_dir(layout.root).mkdir()
     sw.write_journal(layout.root, sw.CHECKING, OLD, "0.1.5", OLD)
 
@@ -453,13 +456,14 @@ def test_settling_an_earlier_update_stops_caddy_first_and_starts_it_again(env, m
         return "recovered"
     monkeypatch.setattr(su.app_swap, "recover", roll_back_after_stopping)
     su._settle_earlier_update(layout.root, Log(), lambda s: None)
-    assert svc.order[:2] == [("stop", "BaiheCaddy"), ("stop", "BaiheStudio")]
+    assert svc.order[:3] == [("stop", "BaiheStudio"), ("stop", "BaiheCaddy"), ("stop", "BaiheStudio")]
     assert svc.caddy is True and svc.running is True
 
 
 def test_a_rollback_that_ends_broken_leaves_caddy_stopped_and_keeps_its_own_error(env, monkeypatch):
     layout, svc, _ = env
     svc.caddy = True
+    svc.linked = True
     sw.work_dir(layout.root).mkdir()
     sw.write_journal(layout.root, sw.CHECKING, OLD, "0.1.5", OLD)
     monkeypatch.setattr(su.app_swap, "recover", lambda root, stop, sleep: (stop(), "broken")[1])
@@ -826,9 +830,10 @@ def test_a_waiting_app_update_is_applied_before_a_requested_package_restart(env,
 def test_a_running_caddy_is_stopped_first_and_started_again_after_the_install(env):
     layout, svc, _ = env
     svc.caddy = True
+    svc.linked = True
     _queue_file(layout)
     _install(layout, svc, FakeRun(OK_RESULT))
-    assert svc.order == [("stop", "BaiheCaddy"), ("stop", "BaiheStudio"),
+    assert svc.order == [("stop", "BaiheStudio"), ("stop", "BaiheCaddy"), ("stop", "BaiheStudio"),
                          ("start", "BaiheStudio"), ("start", "BaiheCaddy")]
     assert _restart_result(layout)["outcome"] == "ok"
 
@@ -844,10 +849,11 @@ def test_a_stopped_caddy_is_left_stopped(env):
 def test_a_failed_app_stop_puts_caddy_back(env, monkeypatch):
     layout, svc, _ = env
     svc.caddy = True
+    svc.linked = True
     real_stop = svc.stop
 
     def stuck(name, run, sleep=None):
-        if name == service_layout.APP_SERVICE:
+        if name == service_layout.APP_SERVICE and svc.caddy is False:
             raise service_layout.ServiceError("Stopping the BaiheStudio service failed (exit code 5).")
         real_stop(name, run, sleep)
     monkeypatch.setattr(su, "stop_service", stuck)
@@ -889,12 +895,13 @@ def test_an_app_that_will_not_start_still_gets_caddy_back(env, monkeypatch):
     assert _restart_result(layout)["outcome"] == "start_failed" and svc.caddy is True
 
 
-def test_an_app_update_stops_a_running_caddy_first_and_starts_it_again(env, key):
+def test_an_app_update_on_an_old_install_stops_a_running_caddy_first_and_starts_it_again(env, key):
     layout, svc, _ = env
     svc.caddy = True
+    svc.linked = True
     _release(layout, key)
     assert "0.1.0 to 0.2.0" in _apply(layout, svc)
-    assert svc.order[:2] == [("stop", "BaiheCaddy"), ("stop", "BaiheStudio")]
+    assert svc.order[:3] == [("stop", "BaiheStudio"), ("stop", "BaiheCaddy"), ("stop", "BaiheStudio")]
     assert svc.running and svc.caddy is True and svc.order[-1] == ("start", "BaiheCaddy")
 
 
@@ -916,3 +923,33 @@ def test_a_broken_app_update_does_not_start_the_app_through_caddy(env, key, monk
     with pytest.raises(service_layout.ServiceError):
         _apply(layout, svc)
     assert ("start", "BaiheCaddy") not in svc.order and svc.running is False
+
+
+def test_an_app_update_leaves_caddy_serving_once_the_link_is_cleared(env, key):
+    layout, svc, _ = env
+    svc.caddy = True
+    _release(layout, key)
+    assert "0.1.0 to 0.2.0" in _apply(layout, svc)
+    assert ("stop", "BaiheCaddy") not in svc.order and ("start", "BaiheCaddy") not in svc.order
+    assert svc.running and svc.caddy is True
+
+
+def test_a_package_install_leaves_caddy_serving_once_the_link_is_cleared(env):
+    layout, svc, _ = env
+    svc.caddy = True
+    _queue_file(layout)
+    _install(layout, svc, FakeRun(OK_RESULT))
+    assert svc.order == [("stop", "BaiheStudio"), ("start", "BaiheStudio")]
+    assert svc.caddy is True
+
+
+def test_a_stop_that_fails_for_another_reason_does_not_touch_caddy(env, monkeypatch):
+    layout, svc, _ = env
+    svc.caddy = True
+
+    def stuck(name, run, sleep=None):
+        raise service_layout.ServiceError("Stopping the BaiheStudio service failed (exit code 5).")
+    monkeypatch.setattr(su, "stop_service", stuck)
+    with pytest.raises(service_layout.ServiceError):
+        su._stop_app_with_caddy(FakeRun(OK_RESULT), lambda s: None)
+    assert svc.caddy is True

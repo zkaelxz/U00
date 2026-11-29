@@ -29,7 +29,7 @@ from installer import app_swap, ed25519_verify
 from installer.service_checks import health_ok, wait_until
 from installer.service_lock import (ADMINISTRATORS_SID, OWNER_SIDS, SYSTEM_SID, hold_directory, locked_problem, owner_sid,
                                     security_sddl, write_access_problem)
-from installer.service_control import query_state, service_sid, start_service, stop_service
+from installer.service_control import ERROR_DEPENDENT_SERVICES_RUNNING, query_state, service_sid, start_service, stop_service
 from installer.service_layout import APP_SERVICE, CADDY_SERVICE, ServiceError, is_reparse_point, refuse_reparse_point
 
 REQUEST_NAME = "app-update-request.json"
@@ -575,9 +575,16 @@ def _install_folder_problem(layout, owner, sddl) -> str | None:
 
 
 def _stop_app_with_caddy(run, sleep) -> bool:
-    """Stops the app service. Caddy depends on it, and `sc stop` refuses (1051)
-    while a dependent runs, so a running Caddy goes first. True when Caddy was
-    stopped here and must be started again afterwards."""
+    """Stops the app service and leaves Caddy serving. An install that predates
+    clearing Caddy's dependency on the app still answers 1051 to the stop, so
+    Caddy goes first there. True when Caddy was stopped here and must be
+    started again afterwards."""
+    try:
+        stop_service(APP_SERVICE, run, sleep=sleep)
+        return False
+    except ServiceError as exc:
+        if str(ERROR_DEPENDENT_SERVICES_RUNNING) not in str(exc):
+            raise
     caddy_was_running = query_state(CADDY_SERVICE, run) == "RUNNING"
     try:
         if caddy_was_running:

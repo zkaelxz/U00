@@ -53,6 +53,7 @@ _START_TYPES = ("BOOT_START", "SYSTEM_START", "AUTO_START", "DEMAND_START", "DIS
 ERROR_SERVICE_DOES_NOT_EXIST = 1060
 ERROR_SERVICE_ALREADY_RUNNING = 1056
 ERROR_SERVICE_NOT_ACTIVE = 1062
+ERROR_DEPENDENT_SERVICES_RUNNING = 1051
 
 
 def service_sid(name: str) -> str:
@@ -215,9 +216,9 @@ def configure_service_commands(name: str, wrapper: Path) -> list:
         [SC, "failureflag", name, "1"],
     ]
     if name == CADDY_SERVICE:
-        # A stop through the service manager stops Caddy first. If Baihe's
-        # process exits on its own, Caddy keeps running until the restart.
-        cmds.append([SC, "config", name, "depend=", APP_SERVICE])
+        # Earlier installs made Caddy depend on the app, which forced Caddy down
+        # for every app stop; clearing it lets Caddy keep serving other sites.
+        cmds.append([SC, "config", name, "depend=", "/"])
     return cmds
 
 

@@ -86,6 +86,7 @@ from installer.service_checks import health_ok, household_is_baihe, port_answers
 from installer.service_config import (
     ADMIN_PORT,
     DEFAULT_HOUSEHOLD_PORT,
+    EXTRA_SITES_DEFAULT,
     EXTENSION_BRIDGE_PORT,
     HTTPS_PORT,
     _replace_text,
@@ -202,8 +203,17 @@ class Services:
                                       self.api_port())
         config["caddyfile"] = render_caddyfile(
             self.layout.template.read_text(encoding="utf-8"), config["domain"],
-            config["household_port"], self.layout.caddy_logs)
+            config["household_port"], self.layout.caddy_logs, self.layout.sites_file)
         return config
+
+    def _write_caddyfile(self, config: dict) -> None:
+        """Caddy refuses to start when an imported file is missing, so the sites
+        file exists before every Caddyfile that names it; an existing one is kept."""
+        lay = self.layout
+        lay.caddy_storage.mkdir(parents=True, exist_ok=True)
+        if not lay.sites_file.exists():
+            lay.sites_file.write_text(EXTRA_SITES_DEFAULT, encoding="utf-8")
+        lay.caddyfile.write_text(config["caddyfile"], encoding="utf-8")
 
     def _rule_present(self) -> bool:
         return self.run(firewall_show_command()).returncode == 0
@@ -502,7 +512,7 @@ class Services:
                 self._write_app_xml(0)
                 self._restart_app()
             elif config:
-                lay.caddyfile.write_text(config["caddyfile"], encoding="utf-8")
+                self._write_caddyfile(config)
                 _check(self.run([SC, "config", CADDY_SERVICE, "start=", "auto"]),
                        f"Setting the {CADDY_SERVICE} service's start")
                 start_service(CADDY_SERVICE, self.run, sleep=self.sleep)
@@ -803,7 +813,7 @@ class Services:
                                    f"127.0.0.1:{port} (or what answers there isn't Baihe "
                                    "Studio). Its log is in library\\logs\\service in the data "
                                    "folder.")
-            lay.caddyfile.write_text(config["caddyfile"], encoding="utf-8")
+            self._write_caddyfile(config)
             lay.wrapper_xml(CADDY_SERVICE).write_text(caddy_service_xml(lay), encoding="utf-8")
             self._create_service(CADDY_SERVICE, "auto")
             self._grant(caddy_only=True)

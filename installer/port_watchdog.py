@@ -289,21 +289,30 @@ def _process_age(now: float) -> float | None:
 
 
 def _stop_and_wait(name: str) -> None:
-    _sc("stop", name)
+    if "1051" in _sc("stop", name):
+        return
     deadline = time.time() + 60
     while time.time() < deadline and service_state(name) != "STOPPED":
         time.sleep(2)
 
 
 def restart_service() -> str:
-    # Caddy depends on the app service, and `sc stop` refuses (error 1051) while a
-    # dependent runs or is starting or stopping: without this a hung app on a machine
-    # with remote access never stops.
-    caddy_was_up = service_state(CADDY_SERVICE) in ("RUNNING", "START_PENDING", "STOP_PENDING")
+    # Installs that predate clearing Caddy's dependency on the app refuse the stop
+    # (error 1051) while Caddy runs, so Caddy goes first only when the plain stop
+    # didn't take; otherwise it keeps serving.
+    _stop_and_wait(SERVICE)
+    caddy_was_up = False
+    if service_state(SERVICE) != "STOPPED":
+        caddy_was_up = service_state(CADDY_SERVICE) in ("RUNNING", "START_PENDING", "STOP_PENDING")
+        try:
+            if caddy_was_up:
+                _stop_and_wait(CADDY_SERVICE)
+            _stop_and_wait(SERVICE)
+        except Exception:
+            if caddy_was_up:
+                _sc("start", CADDY_SERVICE)
+            raise
     try:
-        if caddy_was_up:
-            _stop_and_wait(CADDY_SERVICE)
-        _stop_and_wait(SERVICE)
         _sc("start", SERVICE)
     finally:
         # Whatever failed above, remote access is not left off for good.

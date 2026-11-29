@@ -318,7 +318,12 @@ def remote_access_config(env_values: dict, household_port, api_port: int = ADMIN
     return {"domain": domain, "household_port": household_port}
 
 
-def render_caddyfile(template_text: str, domain: str, household_port: int, log_dir) -> str:
+EXTRA_SITES_DEFAULT = ("# Other sites this Caddy should serve go here (see docs/household-access.md,\n"
+                       "# \"Add another site\"). Setup never overwrites this file; restart BaiheCaddy after a change.\n")
+
+
+def render_caddyfile(template_text: str, domain: str, household_port: int, log_dir,
+                     sites_file=None) -> str:
     """The template with its three settings written in, so the Caddy
     service needs no environment variables. It holds no secret: Google
     sign-in is Baihe's, never Caddy's. Refuses a template that no longer
@@ -331,7 +336,8 @@ def render_caddyfile(template_text: str, domain: str, household_port: int, log_d
     if problem:
         raise ConfigRefused(problem)
     log = str(log_dir).replace("\\", "/")
-    if not log or any(c in log for c in '"{}`\r\n\t'):
+    sites = str(sites_file).replace("\\", "/") if sites_file else ""
+    if not log or any(c in log + sites for c in '"{}`\r\n\t'):
         raise ServiceError("Caddy's log folder has a character a Caddyfile can't hold.")
     if not re.search(r"^\s*admin off\s*$", template_text, re.M):
         raise ServiceError("The Caddy template no longer turns Caddy's admin endpoint off; "
@@ -351,4 +357,6 @@ def render_caddyfile(template_text: str, domain: str, household_port: int, log_d
                            + ", ".join(leftover))
     if f"reverse_proxy 127.0.0.1:{household_port} " not in text:
         raise ServiceError("The Caddy template no longer forwards to the household listener.")
+    if sites:
+        text = text.rstrip("\n") + f'\n\nimport "{sites}"\n'
     return GENERATED_HEADER + text

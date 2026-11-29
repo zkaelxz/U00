@@ -237,6 +237,8 @@ class Layout:
         self.caddy_exe = self.caddy_dir / "caddy.exe"
         self.caddyfile = self.caddy_dir / "Caddyfile"
         self.caddy_storage = admin / "caddy-data"
+        # Setup replaces caddy\ but never caddy-data, so hand-added sites live here.
+        self.sites_file = self.caddy_storage / "extra-sites.caddy"
         self.caddy_logs = admin / "caddy-logs"
         self.state_file = admin / STATE_FILE_NAME
         self.log_file = admin / LOG_FILE_NAME
