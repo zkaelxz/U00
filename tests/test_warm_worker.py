@@ -532,6 +532,14 @@ def test_retiring_kills_the_workers_group_even_once_it_has_exited(monkeypatch):
     assert killed == [worker.proc.pid]
 
 
+def test_retiring_idle_workers_also_asks_the_text_reader_to_make_room(monkeypatch):
+    import ocr_worker
+    freed = []
+    monkeypatch.setattr(ocr_worker, "stop_gpu_unless_room", lambda: freed.append(True))
+    warm_worker.retire_idle("test")
+    assert freed == [True]
+
+
 @pytest.mark.parametrize("outcome", [{"gpu_fallback_msgs": ["CUDA error: out of memory"]},
                                      {"gpu_fallback_msgs": [], "device_msg": "GPU unavailable (no CUDA); using CPU"}])
 def test_a_run_that_fell_back_to_the_cpu_ends_the_worker(outcome):

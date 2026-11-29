@@ -324,6 +324,38 @@ def test_freeing_the_apps_models_stops_both_helpers(helpers):
     assert ("RapidOCR text reader", "cuda") not in ocr.loaded_gpu_models()
 
 
+def _loaded_gpu_helper(helpers):
+    gpu = _FakeConn([("ready",), ("ok", ("gpu",), None, None)])
+    cpu = _FakeConn([("ok", ("cpu",), None, None)])
+    helpers.scripts += [gpu, cpu]
+    ocr_worker.read("medium", "/fake/a.png")
+    ocr_worker.read("medium", "/fake/b.png")
+    assert ocr_worker.on_gpu()
+    return gpu, cpu
+
+
+def test_a_gpu_job_starting_beside_the_reader_leaves_it_when_the_card_has_room(helpers):
+    import vram
+    helpers.monkeypatch.setattr(vram, "free_vram_mb", lambda: ocr_worker.GPU_JOB_ROOM_MB + 1)
+    gpu, _ = _loaded_gpu_helper(helpers)
+    assert ocr_worker.stop_gpu_unless_room() is False
+    assert ocr_worker.on_gpu() and gpu.sent[-1] != ("stop",)
+
+
+@pytest.mark.parametrize("free", [ocr_worker.GPU_JOB_ROOM_MB - 1, None])
+def test_a_tight_or_unreadable_card_frees_only_the_gpu_helper_for_the_job(helpers, free):
+    import vram
+    helpers.monkeypatch.setattr(vram, "free_vram_mb", lambda: free)
+    gpu, cpu = _loaded_gpu_helper(helpers)
+    assert ocr_worker.stop_gpu_unless_room() is True
+    assert not ocr_worker.on_gpu() and gpu.sent[-1] == ("stop",)
+    assert ocr_worker._cpu.child is not None and cpu.sent[-1] != ("stop",)
+
+
+def test_the_gpu_helper_waits_five_minutes_for_the_next_page():
+    assert ocr_worker.GPU_IDLE_EXIT_SECONDS == 300
+
+
 def _fake_torch(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(
         set_num_threads=lambda n: None,
