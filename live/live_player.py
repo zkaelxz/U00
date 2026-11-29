@@ -3,7 +3,7 @@ live_player.py -- the rolling copy of a Live stream that the page plays
 instead of the YouTube embed, so the picture can be held back to match the
 captions on a stream the embed cannot rewind.
 
-Two recorders, each a live_fetch.StreamPump feeding one ffmpeg that copies
+One recorder for a stream that carries picture and sound together (Twitch), else two, each a live_fetch.StreamPump feeding one ffmpeg that copies
 (video) or re-encodes (audio, a few kbit/s) into a rolling HLS playlist in
 the session folder: video.m3u8 and audio.m3u8. The page's player joins them
 through the master.m3u8 written here. They are separate from the caption
@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 from typing import Any
+from urllib.parse import urlsplit
 
 import background_jobs
 from lib.no_window import NO_WINDOW
@@ -37,6 +38,22 @@ def video_ladder(height: int) -> list:
     """yt-dlp's format ladder for the picture: the best H.264 up to `height` (MPEG-TS holds
     H.264 but not the VP9 or AV1 a plain "best video" may pick), else the smallest, never the largest."""
     return [(f"bestvideo[height<={int(height)}][vcodec^=avc1]/worstvideo[vcodec^=avc1]", None)]
+
+
+def muxed_ladder(height: int) -> list:
+    """A stream that carries picture and sound together (Twitch) has no video-only formats: the
+    best combined H.264 rendition up to `height` (MPEG-TS and browsers need H.264, and Twitch may
+    also list HEVC or AV1), else any up to `height`, else the smallest."""
+    return [(f"best[height<={int(height)}][vcodec^=avc1]/best[height<={int(height)}]/worst", None)]
+
+
+def is_muxed_site(url: str) -> bool:
+    """True for sites whose renditions are muxed, so one recorder keeps picture and sound together."""
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return False
+    return host == "twitch.tv" or host.endswith(".twitch.tv")
 
 
 PLAYER_DIR = "player"
@@ -72,10 +89,11 @@ def player_dir(out_dir: str) -> str:
 
 
 def ffmpeg_cmd(kind: str, folder: str, whitelist: str) -> list:
-    """The ffmpeg command for "video" or "audio" writing into `folder`."""
-    tracks = ["-an", "-c:v", "copy"] if kind == "video" else ["-vn", "-c:a", "aac", "-b:a", "128k"]
-    prefix = "v" if kind == "video" else "a"
-    playlist = VIDEO_PLAYLIST if kind == "video" else AUDIO_PLAYLIST
+    """The ffmpeg command for "video", "audio" or "muxed" (both together) writing into `folder`."""
+    tracks = {"video": ["-an", "-c:v", "copy"], "audio": ["-vn", "-c:a", "aac", "-b:a", "128k"],
+              "muxed": ["-c:v", "copy", "-c:a", "aac", "-b:a", "128k"]}[kind]
+    prefix = "a" if kind == "audio" else "v"
+    playlist = AUDIO_PLAYLIST if kind == "audio" else VIDEO_PLAYLIST
     return ["ffmpeg", "-y", "-loglevel", "error", "-protocol_whitelist", "pipe",
             "-format_whitelist", whitelist, "-i", "pipe:0", *tracks,
             "-f", "hls", "-hls_time", str(SEGMENT_SECONDS), "-hls_list_size", str(LIST_SIZE),
@@ -123,6 +141,21 @@ class PlayerRecorders:
             stop_capture(rec, kill=kill)
 
 
+_MUXED_MASTER_TEXT = (
+    "#EXTM3U\n"
+    "#EXT-X-STREAM-INF:BANDWIDTH=2000000\n"
+    "%s\n") % VIDEO_PLAYLIST
+
+
+def start_muxed_player(url: str, out_dir: str, proxy: str | None = None) -> PlayerRecorders:
+    """One recorder for a stream whose picture and sound come in one rendition: nothing to line up."""
+    folder = player_dir(out_dir)
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, MASTER), "w", encoding="ascii") as fh:
+        fh.write(_MUXED_MASTER_TEXT)
+    return PlayerRecorders(folder, [start_recorder("muxed", url, folder, proxy)])
+
+
 def start_player(video_url: str, audio_url: str, out_dir: str, proxy: str | None = None) -> PlayerRecorders:
     folder = player_dir(out_dir)
     os.makedirs(folder, exist_ok=True)
@@ -151,7 +184,7 @@ def served_file(out_dir: str, name: str):
     return path
 
 
-UNAVAILABLE_NOTE = "Delayed player unavailable: no separate video stream could be recorded."
+UNAVAILABLE_NOTE = "Delayed player unavailable: the stream could not be recorded."
 STOPPED_NOTE = "The delayed player stopped; captions continue."
 RESTARTED_NOTE = "The delayed player started again after the reconnect."
 
@@ -166,11 +199,14 @@ def start_if_possible(height, url, audio_url, out_dir, note, should_stop, stream
         return None
     from live.live_translate import _run_abortable, resolve_stream_url
     try:
+        muxed = is_muxed_site(url)
         video_url = _run_abortable(lambda: resolve_stream_url(
             url, cookies_browser=cookies_browser, cookies_file=cookies_file, proxy=proxy,
-            ladder=video_ladder(height)), should_stop)
+            ladder=muxed_ladder(height) if muxed else video_ladder(height)), should_stop)
         if stream_url_check is not None:
             stream_url_check(video_url)
+        if muxed:
+            return start_muxed_player(video_url, out_dir, proxy=proxy)
         return start_player(video_url, audio_url, out_dir, proxy=proxy)
     except background_jobs.JobCancelled:
         raise
@@ -182,10 +218,18 @@ def start_if_possible(height, url, audio_url, out_dir, note, should_stop, stream
 
 
 def ready(out_dir) -> bool:
-    """True once both playlists list at least one segment, so the page can start playing."""
+    """True once every playlist the master lists has at least one segment, so the page can start playing."""
     if not out_dir:
         return False
-    for name in (VIDEO_PLAYLIST, AUDIO_PLAYLIST):
+    master = served_file(out_dir, MASTER)
+    wants_audio = True
+    if master is not None:
+        try:
+            with open(master, encoding="ascii", errors="replace") as fh:
+                wants_audio = AUDIO_PLAYLIST in fh.read(4096)
+        except OSError:
+            pass
+    for name in (VIDEO_PLAYLIST, AUDIO_PLAYLIST) if wants_audio else (VIDEO_PLAYLIST,):
         path = served_file(out_dir, name)
         if path is None:
             return False

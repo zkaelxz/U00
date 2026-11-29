@@ -73,6 +73,7 @@ EXPECTED_TOP_LEVEL_FILES = [
     "metadata_lookup.py",
     "misheard_finder.py",
     "mixed_language.py",
+    "model_activity.py",
     "model_pins.py",
     "navigator.py",
     "ocr.py",

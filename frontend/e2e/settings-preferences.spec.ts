@@ -28,6 +28,7 @@ const PREFS = {
   translate_alignment_check: true,
   episode_summary_engine: 'claude',
   monthly_cap_usd: null as number | null,
+  spend_warning_usd: 20,
   narration_pace: 0.9,
   max_upload_mb: 20480,
   member_upload_mb: 1024,

@@ -34,4 +34,9 @@ describe('hardwareLines', () => {
   it('FFmpeg that is missing reads Not found', () => {
     expect(hardwareLines(setup({ ffmpeg: { found: false, version: null, libass: null } }), gpu(true))[1].value).toBe('Not found')
   })
+
+  it('says "could not check", not "checking", once a read failed', () => {
+    const lines = hardwareLines(null, null, { setup: true, gpu: true })
+    expect(lines.every((l) => l.value === 'could not check')).toBe(true)
+  })
 })

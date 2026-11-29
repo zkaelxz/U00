@@ -60,7 +60,7 @@ _PACKAGE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
             response_model=DiagnosticsSetupChecks,
             summary="Python, ffmpeg, JS runtime, CUDA, project files, library writable")
 def get_setup_checks():
-    return svc.get_setup_checks()
+    return svc.get_setup_checks(wait_for_cuda=False)
 
 
 @router.get("/model-cache", dependencies=[require_permission("admin.diagnostics")],

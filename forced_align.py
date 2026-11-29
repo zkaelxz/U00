@@ -49,6 +49,7 @@ import tempfile
 
 import qwen3_native
 import memory_headroom
+import model_activity
 from whisper_models import ModelDownloadError, is_gpu_error, is_network_error, diagnose_hostname
 from core import CJK_LANGUAGES, Line, LANGUAGE_NAMES as _ALL_LANGUAGE_NAMES
 from line_alignment import lines_from_char_times, align_transcript_to_timing
@@ -98,6 +99,7 @@ def load_qwen3_aligner(use_gpu: bool = False, on_device=None, on_gpu_fallback=No
     if cache_key in _aligner_model_cache:
         if on_device:
             on_device("GPU" if use_gpu else "CPU")
+        model_activity.used(_aligner_model_cache[cache_key])
         return _aligner_model_cache[cache_key]
 
     qwen3_native.require_transformers("Qwen3 forced alignment")
@@ -133,6 +135,7 @@ def load_qwen3_aligner(use_gpu: bool = False, on_device=None, on_gpu_fallback=No
             raise
 
     _aligner_model_cache[cache_key] = model
+    model_activity.loaded(model)
     if on_device:
         on_device("GPU" if use_gpu else "CPU")
     return model

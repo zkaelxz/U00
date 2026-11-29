@@ -295,10 +295,16 @@ export interface components {
              * @enum {string}
              */
             device: "GPU" | "CPU" | "Unknown";
+            /** Idle Seconds */
+            idle_seconds: number | null;
             /** Kind */
             kind: string;
+            /** Loaded Seconds */
+            loaded_seconds: number | null;
             /** Name */
             name: string;
+            /** Size Bytes */
+            size_bytes: number | null;
         };
         /** AppUpdateApplyResponse */
         AppUpdateApplyResponse: {
@@ -5127,6 +5133,11 @@ export interface components {
             accessible: boolean;
             /** Model */
             model: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "token_missing" | "terms_needed" | "token_rejected" | "error";
         };
         /**
          * DiagnosticsPyannoteReadiness
@@ -10510,6 +10521,8 @@ export interface components {
             gpu: components["schemas"]["GpuMemory"];
             /** Gpu Job Running */
             gpu_job_running: boolean;
+            /** Gpu Job Seconds */
+            gpu_job_seconds: number | null;
             /** Llama Cpp Running */
             llama_cpp_running: boolean;
             memory: components["schemas"]["MemoryHeadroom"];
@@ -12138,6 +12151,8 @@ export interface components {
             name: string;
             /** Size Bytes */
             size_bytes: number;
+            /** Unloads In Seconds */
+            unloads_in_seconds: number | null;
             /** Vram Bytes */
             vram_bytes: number;
         };
@@ -16997,6 +17012,11 @@ export interface components {
              */
             speech_coverage_vad_threshold: number;
             /**
+             * Spend Warning Usd
+             * @default 20
+             */
+            spend_warning_usd: number;
+            /**
              * Split Max Cjk Chars
              * @default 40
              */
@@ -17281,6 +17301,8 @@ export interface components {
             speaker_model?: string | null;
             /** Speech Coverage Vad Threshold */
             speech_coverage_vad_threshold?: number | null;
+            /** Spend Warning Usd */
+            spend_warning_usd?: number | null;
             /** Split Max Cjk Chars */
             split_max_cjk_chars?: number | null;
             /** Split Max Seconds */

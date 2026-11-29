@@ -3,7 +3,7 @@ import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
-import { DELAY_RANGE } from './embedLogic'
+import { DELAY_RANGE, HOLD_RANGE_S } from './embedLogic'
 
 export type TextSize = 's' | 'm' | 'l' | 'xl'
 const SIZES: { value: TextSize; label: string; name: string }[] = [
@@ -30,7 +30,7 @@ type Props = {
   /** Whether a picture can be shown at all (the video options mean nothing without one). */
   hasPicture: boolean
   /** The delay slider: set when the picture can be held back, with its current state. */
-  delay: { blocked: boolean; seconds: number; auto: boolean; manual: number; onSlide: (s: number) => void; onAuto: (v: boolean) => void } | null
+  delay: { blocked: boolean; hold: number; onHold: (s: number) => void; seconds: number; auto: boolean; manual: number; onSlide: (s: number) => void; onAuto: (v: boolean) => void } | null
   onFloat: (() => void) | null
   /** Full-screen layout for a TV or other big screen. */
   onTv: () => void
@@ -73,9 +73,15 @@ export function ViewingOptions({ textSize, onTextSize, showOriginal, onShowOrigi
             <Toggle checked={dataSaver} onChange={onDataSaver} />
           </Field>
           {delay?.blocked && (
-            <p className="muted" data-testid="live-delay-blocked">
-              This stream's player can't be delayed, so the picture runs ahead of the lines.
-            </p>
+            <>
+              <p className="muted" data-testid="live-delay-blocked">
+                This stream's player can't be delayed, so the picture runs ahead of the lines.
+              </p>
+              <Field label="Hold captions" unit="s" help="The app can't measure how far this player runs behind the stream, so if captions show before the speech, raise this until they line up. It is remembered on this device.">
+                <input type="range" min={0} max={HOLD_RANGE_S} step={1} value={delay.hold} aria-valuetext={`${delay.hold} s`}
+                  onChange={(e) => delay.onHold(e.target.valueAsNumber)} />
+              </Field>
+            </>
           )}
           {delay && !delay.blocked && (
             <>

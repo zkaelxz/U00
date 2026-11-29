@@ -92,6 +92,8 @@ if not defined PYTHON_VERSION if exist PYTHON_VERSION (
 
 REM Loopback only until the API has authentication -- never 0.0.0.0.
 set BAIHE_API_HOST=127.0.0.1
+REM Closing this window must run the app's clean stop, not Intel Fortran's abort.
+if not defined FOR_DISABLE_CONSOLE_CTRL_HANDLER set FOR_DISABLE_CONSOLE_CTRL_HANDLER=1
 REM Turn on the PC-only API-key form in Settings (decided 2026-09-29).
 REM Key writes are still refused unless the request comes from this PC
 REM itself (loopback peer and Host, no proxy headers, and Origin, if sent,

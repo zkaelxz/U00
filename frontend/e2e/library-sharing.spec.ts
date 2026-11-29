@@ -59,7 +59,7 @@ test.describe('member without admin.library', () => {
     await expect(page.getByRole('button', { name: 'Add a title by hand' })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Select', exact: true }).click()
-    await page.getByRole('checkbox', { name: 'Select Hidden Letters' }).check()
+    await page.locator('li.drama-card', { hasText: 'Hidden Letters' }).click()
     const bar = page.getByRole('region', { name: 'Selection' })
     await expect(bar.getByText('Changing status and lists is for the library admin.')).toBeVisible()
     await expect(bar.getByRole('combobox', { name: 'Set status' })).toHaveCount(0)

@@ -515,3 +515,11 @@ def test_a_repair_maps_failed_restore_dist_names_to_registry_keys(client, env):
     assert r.status_code == 200 and pending_install.read_pending()[0]["packages"] == ["pypdf"]
     pending_install.cancel()
     assert queue(client, packages=("numpy-not-a-key",), repair=True).status_code == 404
+
+
+def test_a_copy_started_by_hand_beside_a_service_install_is_told_to_use_the_service(client, env, monkeypatch):
+    monkeypatch.setattr(svc.source_update_service, "runs_as_service", lambda: False)
+    monkeypatch.setattr(svc.app_update_service, "updater_restarts_for_packages", lambda: True)
+    monkeypatch.setattr(svc.app_update_service, "updater_present", lambda: False)
+    r = queue(client, accept_risk=True)
+    assert r.status_code == 422 and "started by hand" in r.text
