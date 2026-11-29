@@ -851,3 +851,18 @@ def test_a_caption_is_repainted_with_art_round_it_and_only_its_lettering_changes
     assert seen["masked"] and seen["shape"][0] > ys.max() - ys.min() + 1
     assert seen["shape"][1] > xs.max() - xs.min() + 1
     assert changed.sum() <= seen["masked"]
+
+
+def test_a_caption_at_the_page_edge_is_kept_inside_the_page():
+    from PIL import Image
+    style = {"fill": (255, 255, 255), "glow": None}
+
+    def lit(width, box):
+        img = Image.new("RGB", (width, 100), (0, 0, 0))
+        art.draw_caption(img, box, "Placeholder", style)
+        return int((np.asarray(img.convert("L")) > 200).sum())
+
+    whole = lit(300, {"x": 144, "y": 20, "w": 12, "h": 40})
+    assert whole > 0
+    assert lit(300, {"x": 0, "y": 20, "w": 12, "h": 40}) == whole
+    assert lit(300, {"x": 288, "y": 20, "w": 12, "h": 40}) == whole
