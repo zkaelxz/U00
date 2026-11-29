@@ -37,4 +37,26 @@ public class BaiheClientRetryTest {
         assertEquals(1, rest.size());
         assertEquals("b", rest.get(0).key);
     }
+
+    @Test
+    public void abortCutsATextTranslationThePcIsStillAnswering() throws Exception {
+        try (java.net.ServerSocket silent = new java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())) {
+            BaiheClient client = new BaiheClient("http://127.0.0.1:" + silent.getLocalPort(), "token");
+            String[] outcome = {"no answer"};
+            Thread asking = new Thread(() -> {
+                try {
+                    client.translateText("text", "zh", "en");
+                } catch (BaiheClient.BridgeException e) {
+                    outcome[0] = e.getMessage();
+                }
+            });
+            asking.start();
+            silent.accept();
+            Thread.sleep(200);
+            client.abort();
+            asking.join(3000);
+            assertFalse(asking.isAlive());
+            assertEquals("Cancelled.", outcome[0]);
+        }
+    }
 }

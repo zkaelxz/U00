@@ -402,6 +402,11 @@ _EDGE_NOTICE = re.compile(
     r"求(?:月票|推[荐薦]票|收藏|[订訂][阅閱])|"
     r"続きは次の(?:ページ|頁)|다음\s*페이지(?:에서)?\s*계속|"
     r"continue reading on the next page|continuous reading mode", re.IGNORECASE)
+# What a reader page prints under the chapter before its comments and recommended-book list. The
+# text from the first such line in the second half of the page on is not the chapter.
+_TAIL_MARKER = re.compile(r"\s*(?:【(?:19|20)\d{6}】|提交(?:錯誤|错误)|每日推[薦荐書书]|更多\s*[>＞»》]+|下一[章篇]\s*[:：])")
+_TAIL_STAMP = re.compile(r"\s*\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}\s*$")
+_TAIL_NEIGHBOURS = 6   # one marker alone could be prose; a second one close by is a page's list
 _EDGE_LINES = 3
 _MIN_LINES_FOR_EDGE = 8   # a short capture or selection is left exactly as the person chose it
 
@@ -439,7 +444,7 @@ def drop_page_notices(text: str) -> str:
     text = text or ""
     if sum(1 for line in text.split("\n") if line.strip()) < _MIN_LINES_FOR_EDGE:
         return text
-    return drop_edge_notices(drop_site_chrome(text))
+    return drop_edge_notices(drop_page_tail(drop_site_chrome(text)))
 
 
 def drop_edge_notices(text: str) -> str:
@@ -450,6 +455,23 @@ def drop_edge_notices(text: str) -> str:
         return text or ""
     edges = set(filled[:_EDGE_LINES] + filled[-_EDGE_LINES:])
     return "\n".join(line for i, line in enumerate(lines) if not (i in edges and _is_edge_notice(line)))
+
+
+def drop_page_tail(text: str) -> str:
+    """`text` without the comments and recommended-book list a reader page prints
+    under its chapter: from the first marker line in the second half of the text that
+    has another marker or a timestamp line close after it."""
+    lines = (text or "").split("\n")
+    filled = [i for i, line in enumerate(lines) if line.strip()]
+    if len(filled) < _MIN_LINES_FOR_EDGE:
+        return text or ""
+    for pos in range(len(filled) // 2, len(filled)):
+        if not _TAIL_MARKER.match(lines[filled[pos]]):
+            continue
+        near = filled[pos + 1:pos + 1 + _TAIL_NEIGHBOURS]
+        if any(_TAIL_MARKER.match(lines[i]) or _TAIL_STAMP.match(lines[i]) for i in near):
+            return "\n".join(lines[:filled[pos]]).rstrip("\n")
+    return text
 
 
 def drop_repeated_heading(text: str) -> str:

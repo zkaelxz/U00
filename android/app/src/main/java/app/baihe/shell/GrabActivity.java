@@ -1326,6 +1326,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void finishGrab(String message, boolean sent) {
         grabbing = false;
+        // A later Cancel must not cut the request of a grab that has already ended.
+        activeClient = null;
         holdZoom(false);
         uploading = false;
         bridge.cancel();
@@ -2213,6 +2215,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     noEnglish += BaiheClient.pagesWithoutEnglish(answer);
                     if (englishProblem.isEmpty()) englishProblem = BaiheClient.englishProblem(answer);
                 } catch (BaiheClient.BridgeException e) {
+                    // Cancel cuts the batch in flight; that is the person's stop, not a failed send.
+                    if (cancelRequested) break;
                     failed += batches.get(i).size();
                     if (firstError.isEmpty()) firstError = e.getMessage();
                     if (GrabQueue.refusesTheRest(e.status)) {
