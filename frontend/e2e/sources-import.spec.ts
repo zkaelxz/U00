@@ -179,7 +179,7 @@ test('video link: download into an audio drama (PC only), and the remote 403', a
   await expect(card.getByTestId('job-status')).toContainText('Done')
   await expect(card.getByRole('link', { name: 'Open Stream VOD in the workspace' })).toHaveAttribute('href', '#/drama/14/source')
 
-  // A 403 (not at the PC): plain message, then the link box turns into the PC-only note.
+  // A 403 (not at the PC): plain message, then the video form goes; the link box stays, as the server gates it.
   m.downloadForbidden = true
   await into.selectOption({ label: 'Radio Play' })
   // The finished download was Stream VOD's: it is not shown under Radio Play.
@@ -188,7 +188,8 @@ test('video link: download into an audio drama (PC only), and the remote 403', a
   await expect(card.getByRole('switch', { name: 'Audio only' })).not.toBeChecked()
   await card.getByRole('checkbox', { name: 'Replace the current audio' }).check()
   await card.getByRole('button', { name: 'Download' }).click()
-  await expect(page.getByText('Importing from a link is PC only for now.')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Paste a link' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Download video' })).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 
