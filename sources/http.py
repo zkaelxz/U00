@@ -33,7 +33,7 @@ import time
 from collections.abc import Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import NoReturn
+from typing import Callable, NoReturn
 from urllib.parse import urlsplit
 
 from lib import cancellable_lock
@@ -298,7 +298,7 @@ class SourceClient:
         # Set by a pasted-link import from away: a page that redirected to a
         # host this refuses is not read (images are not checked: they come
         # from CDNs on other hosts).
-        self.page_host_check = None
+        self.page_host_check: Callable[[str], bool] | None = None
         self.status_cb = status_cb
         self.timeout = timeout
         self.max_page_bytes = max_page_bytes
