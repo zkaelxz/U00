@@ -207,6 +207,35 @@
     collect();
     quiet = items.length > found ? 0 : quiet + 1;
   }
+  // A reader that sizes a page's canvas only when it draws it, near the screen, leaves some pages
+  // uncounted however the walk went, and the count then changes from run to run. Each canvas that
+  // is in the page but not yet counted is brought on screen and given a moment to draw.
+  async function drawUnsized() {
+    var until = Date.now() + 60 * 1000;
+    var before = items.length;
+    var unsized = Array.prototype.filter.call(document.querySelectorAll("canvas"), function (c) {
+      // Icons and counters are small by design; only a canvas laid out at page size is waiting to draw.
+      return !known.has(c) && (c.width < MIN_SIDE || c.height < MIN_SIDE) && c.getBoundingClientRect().width >= 100;
+    });
+    var misses = 0;
+    for (var k = 0; k < unsized.length && k < 150 && Date.now() < until && misses < 8; k++) {
+      try { unsized[k].scrollIntoView({ block: "center" }); } catch (e) { continue; }
+      for (var waited = 0; waited < 1500 && (unsized[k].width < MIN_SIDE || unsized[k].height < MIN_SIDE); waited += 150) {
+        await new Promise(function (r) { setTimeout(r, 150); });
+      }
+      var found = items.length;
+      collect();
+      misses = items.length > found ? 0 : misses + 1;
+    }
+    // Found late, a page would be filed after the ones that follow it. Elements outside the main
+    // document (shadow roots, frames, detached ones) have no order against it, so those keep the
+    // order they were found in.
+    var ordered = items.every(function (item) { return item.el && item.el.isConnected && item.el.getRootNode() === document; });
+    if (items.length > before && ordered) {
+      items.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
+    }
+  }
+  await drawUnsized();
   box.scrollTop = 0;
   var CHAPTER_TEXT = /第\s*[\d０-９一二三四五六七八九十百零]+\s*[章话話回集卷期]|(?:chapter|chap|ch|episode|ep|vol)\.?\s*[\d.]+|[\d.]+\s*[화話话章]|^\s*#?\d+\s*$/i;
   var NEXT_TEXT = /^\s*(下一章|下一话|下一話|下一回|下章|下一頁|下一页|次の話|次へ|次話|다음\s*화|다음화|next\s*(chapter|ch\.?|episode)?|next\s*›|›|»)\s*$/i;
@@ -496,6 +525,33 @@
   function zoomedIn() {
     return !!window.visualViewport && document.documentElement.clientWidth > window.visualViewport.width + 2;
   }
+  // Brings the first row not yet taken to the top of the screen. Some readers ignore a script
+  // scroll or re-lay out once their neighbours draw, so a miss is retried another way before the
+  // page is given up on. At the end of the chapter the reader stops short and the row stays lower
+  // down, which the caller's y accounts for.
+  async function align(el, box, done) {
+    var r, y;
+    for (var tries = 0; tries < 3; tries++) {
+      r = el.getBoundingClientRect();
+      if (tries === 0) {
+        box.scrollTop = Math.max(0, box.scrollTop + r.top + done);
+      } else if (tries === 1) {
+        el.scrollIntoView({ block: "start" });
+        box.scrollTop = Math.max(0, box.scrollTop + el.getBoundingClientRect().top + done);
+      } else {
+        try {
+          var target = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2) || document.body;
+          target.dispatchEvent(new WheelEvent("wheel", { deltaY: r.top + done, bubbles: true, cancelable: true }));
+        } catch (e) { /* the reader does not take wheel scrolling either */ }
+      }
+      await settle(el);
+      await waitDrawn(el);
+      r = el.getBoundingClientRect();
+      y = r.top + done;
+      if (y >= 0 && y < window.innerHeight) return { r: r, y: y };
+    }
+    return { r: r, y: y, side: y < 0 ? "above" : "below" };
+  }
   async function screenshotOf(el, box, key) {
     if (zoomedIn()) return fail("zoomed in");
     // The page is brought on screen first: a reader only fetches the pages it is near.
@@ -507,16 +563,10 @@
     hideOverlays(box, el);
     try {
       for (var guard = 0; done < height - 1 && guard < 40; guard++) {
-        var r = el.getBoundingClientRect();
-        // Bring the first row not yet taken to the top of the screen; at the end of the chapter the
-        // reader stops short and the row is lower down, which y below accounts for.
-        box.scrollTop = Math.max(0, box.scrollTop + r.top + done);
-        await settle(el);
-        await waitDrawn(el);
+        var at = await align(el, box, done);
         if (zoomedIn()) return fail("zoomed in");
-        r = el.getBoundingClientRect();
-        var y = r.top + done;
-        if (y < 0 || y >= window.innerHeight) return fail("off screen");
+        var r = at.r, y = at.y;
+        if (at.side) return fail("off screen " + at.side);
         var rows = Math.min(height - done, window.innerHeight - y);
         // A page that looks undrawn is asked for again, up to about eight seconds, then taken as it is.
         var code = 2;
@@ -525,7 +575,7 @@
             // The reader may have swapped its placeholder for the picture, which moves the page.
             r = el.getBoundingClientRect();
             y = r.top + done;
-            if (y < 0 || y >= window.innerHeight) return fail("off screen");
+            if (y < 0 || y >= window.innerHeight) return fail("off screen " + (y < 0 ? "above" : "below"));
             rows = Math.min(height - done, window.innerHeight - y);
           }
           code = await ask(function (id) { Baihe.snap(nonce, id, key, r.left, y, r.width, rows, window.innerWidth, attempt >= 6 || drawBudget <= 0); });
