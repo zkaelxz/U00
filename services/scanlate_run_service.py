@@ -597,9 +597,9 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
                                  "Fix them in the Review screen or use Redo this page."))
     unusable = set(scanlate_translate.unusable_answers(keyed, result))
     if unusable:
-        notes.append(("warning", f"{len(unusable)} of {len(by_key)} regions were left as drawn: "
-                                 "the answer was the original text or not words. Type the English "
-                                 "in the Review screen or use Redo this page."))
+        notes.append(("warning", f"{len(unusable)} of {len(by_key)} regions {_BLANK_ANSWER}, "
+                                 "an echo of the original text or not words, and were left as drawn. "
+                                 "Type the English in the Review screen or use Redo this page."))
     for key, text in result.items():
         by_key[key]["translated_text"] = "" if key in unusable else text
     # The picture request is told to answer "" for a watermark; a model can also do

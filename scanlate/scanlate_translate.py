@@ -429,12 +429,13 @@ def has_source_script(text, source: str = "") -> bool:
     return isinstance(text, str) and text != source and bool(_SOURCE_SCRIPT.search(text))
 
 
-_JUNK_SYMBOL = re.compile(r"[<>=|\\_#*^~`]")
+_JUNK_SYMBOL = re.compile(r"\d[<>|\\_^`]\d")
 
 
 def unusable_answers(texts_by_id: dict, result: dict) -> list:
     """Ids whose answer must not be drawn as English: the source itself echoed back, or digits
-    and symbols with no word ("13<3" for a title). The region is better left as drawn than
+    and a symbol between two digits with no word ("13<3" for a title; "<3", "#1" and "1+1=2" are
+    real answers). The region is better left as drawn than
     lettered with this. An answer that mixes a few source characters into real English is not
     here: the caller flags it, and it still reads."""
     bad = []
@@ -442,8 +443,7 @@ def unusable_answers(texts_by_id: dict, result: dict) -> list:
         if key not in texts_by_id or not isinstance(text, str) or not text.strip():
             continue
         source, answer = (texts_by_id[key] or "").strip(), text.strip()
-        wordless = (not any(ch.isalpha() for ch in answer) and any(ch.isdigit() for ch in answer)
-                    and bool(_JUNK_SYMBOL.search(answer)))
+        wordless = not any(ch.isalpha() for ch in answer) and bool(_JUNK_SYMBOL.search(answer))
         if (answer.casefold() == source.casefold() and bool(_SOURCE_SCRIPT.search(answer))) or wordless:
             bad.append(key)
     return bad
