@@ -534,7 +534,7 @@ and Reset library are left out away from the main PC.
   with start.bat): it lists any running jobs, stops none unless you tick that, and after "Confirm: restart and
   update" Baihe closes, installs the packages before anything loads them, and opens again by itself; a copy
   installed with Setup says so and keeps the close-and-reopen steps, and one running as the background service
-  says to restart the PC instead, since closing its window doesn't restart it; Packages > Install by task also
+  says to restart the PC instead, since closing its window doesn't restart it; after an install that could not put some packages back, **Reinstall these** queues them again, and an installed package whose files have no install record shows **Needs repair** with a Reinstall button; Packages > Install by task also
   has its own **Install all**, which adds every task's missing packages and, on an NVIDIA PC without PyTorch,
   sets up GPU PyTorch first (the GPU PyTorch card below picks another build); the task groups there stay in a
   fixed order, and only the tasks inside a group move, with the ones still to set up first) and the **Setup**
@@ -626,7 +626,8 @@ Run Diagnostics first whenever something isn't working.
 
 ### Costs
 
-Costs are estimates from the app's price table. Settings > Costs > Spending sets the caps. Settings > Costs >
+Costs are estimates from the app's price table. Settings > Costs > Spending sets the caps and the Spending warning (default $20):
+admins get a bar at the top of the app at 80% of it and again when it is reached; 0 turns it off. Settings > Costs >
 Past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
 model's rate; nothing changes until you press Apply, and "Undo re-cost" puts the old figures back. Settings >
 Costs > Spend history lists spend and calls by month for the last months, with By operation, By engine and

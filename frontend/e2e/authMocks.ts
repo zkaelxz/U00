@@ -54,6 +54,9 @@ export const REMOTE_HEALTH_OFF = {
 }
 
 /** The app shell's backup banner (PC only) reads this; healthy here, so no banner. */
+// What the app shell's spending banner reads: the warning off, so it stays hidden.
+export const SETTINGS_QUIET = { preferences: { spend_warning_usd: 0 }, month_spend_counted_usd: 0, effective_monthly_cap_usd: 0 }
+
 export const BACKUP_SETTINGS_QUIET = {
   enabled: true, frequency: 'daily', include_media: false, folder: '', frequencies: ['daily', 'weekly', 'monthly'],
   last_run_at: null, last_attempt_at: null, last_error: null, last_note: null, next_run_at: null, running: false,

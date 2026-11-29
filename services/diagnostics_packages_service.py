@@ -449,6 +449,9 @@ def _package_info(name: str, installed: bool, offered: set, mins: dict | None = 
         # installed version is below it.
         "min_version": min_version,
         "below_min": diagnostics.below_min_version(installed_version, min_version),
+        "needs_repair": bool(installed and dep and installed_version is None and not reason
+                             and name in offered and dep[0] not in diagnostics.EXTERNAL_PROGRAMS
+                             and dep[0] != diagnostics.ORT_GPU_SLOT),
         "installable": name in offered and not installed and reason is None,
         "powers": dep[1] if dep else "",
         "approx_mb": diagnostics.approx_download_mb(name),

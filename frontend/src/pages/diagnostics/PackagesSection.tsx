@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 
 import { checkPackageUpdates, getGpuTorch, getInstallPresets, installDependency, planUpgrade, planUpgradeOutdated, setupGpuTorch, upgradeDependency, upgradeOutdated } from '../../api/diagnostics'
 import { getCudaRuntimeStatus, getUpgradeCheck, testUpgrade } from '../../api/diagnosticsInstalls'
-import { cancelPendingInstall, queueOutdatedUpdate, dismissInstallResult, getPendingInstall } from '../../api/pendingInstall'
+import { cancelPendingInstall, queueOutdatedUpdate, queueRepair, dismissInstallResult, getPendingInstall } from '../../api/pendingInstall'
 import { Badge } from '../../components/Badge'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { ButtonLink } from '../../components/Button'
@@ -413,7 +413,8 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
           <PendingInstallBanner status={queuedStatus}
             onCancel={() => void cancelPendingInstall().then(loadQueued, setQueuedError)}
             onDismiss={() => void dismissInstallResult().then(loadQueued, setQueuedError)}
-            onRestarted={loadQueued} />
+            onRestarted={loadQueued}
+            onRepair={(names) => void queueRepair(names).then(() => dismissInstallResult()).then(loadQueued, setQueuedError)} />
         )}
         <ErrorBanner error={queuedError} describe={{ pcOnly: true, serverText: true }} onDismiss={() => setQueuedError(null)} />
         {planView}
@@ -524,6 +525,7 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
                 return (
                   <li key={d.name}>
                     <PackageText name={d.name} text={d.powers} info={info(d.name)} torchInstalled={torchInstalled} installed update={u} />
+                    {info(d.name)?.needs_repair && <NeedsRepair onReinstall={() => void queueRepair([d.name]).then(loadQueued, setQueuedError)} />}
                     {isInstallable(d.tier) && canUpdate(u) && testAction(d.name, u.target)}
                     {isInstallable(d.tier) && canUpdate(u) && action('upgrade', d.name, u.target)}
                     {isInstallable(d.tier) && canUpdate(u) && (
@@ -538,6 +540,15 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
         )}
       </div>
     </Section>
+  )
+}
+
+function NeedsRepair({ onReinstall }: { onReinstall: () => void }) {
+  return (
+    <>
+      <span className="warn" data-testid="pkg-needs-repair">Needs repair: its files are there but Baihe has no install record of it.</span>{' '}
+      <button type="button" className={buttonClass('secondary', 'sm')} onClick={onReinstall}>Reinstall</button>
+    </>
   )
 }
 

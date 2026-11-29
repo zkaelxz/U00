@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { cancelPendingInstall, dismissInstallResult, getPendingInstall, planInstall, queueInstall } from './pendingInstall'
+import { cancelPendingInstall, dismissInstallResult, getPendingInstall, planInstall, queueInstall, queueRepair } from './pendingInstall'
 import { getPcMode, resetPcModeForTests } from './pcOnly'
 
 function reply(status: number, body: unknown) {
@@ -48,4 +48,11 @@ describe('pending install api', () => {
     await expect(cancelPendingInstall(f)).rejects.toMatchObject({ status: 403 })
     expect(getPcMode()).toBe('remote')
   })
+})
+
+it('queueRepair asks for a repair and never accepts a risk', async () => {
+  const f = vi.fn(async () => new Response(JSON.stringify({ queued: true, install_now: false }), { status: 200 })) as unknown as typeof fetch
+  await queueRepair(['pypdf'], f)
+  const body = JSON.parse((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body)
+  expect(body).toEqual({ packages: ['pypdf'], confirm: true, accept_risk: false, repair: true })
 })

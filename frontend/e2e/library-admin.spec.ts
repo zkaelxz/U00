@@ -36,16 +36,26 @@ test.describe('selection bar (real API)', () => {
     await page.goto('/')
     await page.getByLabel('Search titles, people, tags and series').fill('Admin E2E')
     await expect(page.getByTestId('drama-count')).toHaveText('2 titles')
-    // List view: Select shows the checkbox column (select mode works in both views).
+    // List view: select mode works there too; a picked row is highlighted.
     await page.getByRole('radio', { name: 'List' }).check()
     await expect(page.getByRole('checkbox', { name: 'Select Admin E2E One' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Select', exact: true }).click()
 
-    await page.getByRole('checkbox', { name: 'Select Admin E2E One' }).check()
-    await page.getByRole('checkbox', { name: 'Select Admin E2E Two' }).check()
+    await page.locator('tbody tr', { hasText: 'Admin E2E One' }).click()
+    await page.locator('tbody tr', { hasText: 'Admin E2E Two' }).click()
+    await expect(page.locator('tbody tr.picked')).toHaveCount(2)
     const bar = page.getByRole('region', { name: 'Selection' })
     await expect(bar.getByTestId('selected-count')).toHaveText('2 selected')
-    // Clicking a checkbox does not open the drama's details.
+    // Links and buttons inside a row do not toggle it; Space on the hidden checkbox toggles once.
+    await page.locator('tbody tr', { hasText: 'Admin E2E One' }).getByRole('button', { name: /^Details/ }).click()
+    await page.keyboard.press('Escape')
+    await expect(bar.getByTestId('selected-count')).toHaveText('2 selected')
+    await page.getByRole('checkbox', { name: 'Select Admin E2E One' }).focus()
+    await page.keyboard.press('Space')
+    await expect(bar.getByTestId('selected-count')).toHaveText('1 selected')
+    await page.keyboard.press('Space')
+    await expect(bar.getByTestId('selected-count')).toHaveText('2 selected')
+    // Opening details does not change the selection.
     await expect(page.getByRole('dialog', { name: 'Admin E2E One' })).toHaveCount(0)
 
     await bar.getByRole('combobox', { name: 'Set status' }).selectOption('translated')
@@ -62,7 +72,7 @@ test.describe('selection bar (real API)', () => {
     await expect(lists).toHaveValue('')
 
     await expect(bar.getByRole('button', { name: 'Translate 0' })).toBeDisabled()
-    await expect(bar).toContainText("Still needed: a selected title with status 'aligned'.")
+    await expect(bar).toContainText("Translate is off. Still needed: a selected title with status 'aligned'.")
 
     await bar.getByRole('button', { name: 'Delete…' }).click()
     await expect(bar).toContainText('Delete 2 titles with lines and files. Can’t be undone.')
@@ -201,7 +211,7 @@ test.describe('Backup and Storage tabs (mocked)', () => {
     await expect(bar.getByRole('button', { name: /Export \.zip/ })).toHaveCount(0)
     // Members may bulk translate from their own device; Signal is not aligned yet.
     await expect(bar.getByRole('button', { name: 'Translate 0' })).toBeDisabled()
-    await expect(bar).toContainText("Still needed: a selected title with status 'aligned'.")
+    await expect(bar).toContainText("Translate is off. Still needed: a selected title with status 'aligned'.")
     await expect(bar).not.toContainText('PC only')
     await page.getByRole('button', { name: 'Done selecting' }).click()
     await expect(page.getByRole('region', { name: 'Selection' })).toHaveCount(0)

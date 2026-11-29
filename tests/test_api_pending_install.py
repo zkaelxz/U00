@@ -491,6 +491,32 @@ def test_the_helper_capability_is_read_from_the_module_that_holds_the_code(tmp_p
     assert aus.updater_restarts_for_packages() is True
 
 
+def test_a_repair_is_queued_even_when_the_plan_could_run_now(client, env):
+    env["plan"] = make_plan(["pypdf"], mode="now")
+    assert queue(client, packages=("pypdf",)).json()["install_now"] is True
+    r = queue(client, packages=("pypdf",), repair=True)
+    assert r.status_code == 200 and r.json()["queued"] is True
+    assert pending_install.read_pending()[0]["packages"] == ["pypdf"]
+
+
+def test_files_without_an_install_record_show_as_needing_repair(monkeypatch):
+    from services import diagnostics_packages_service as pkgs
+    monkeypatch.setattr(pkgs.dependency_updates, "installed_dist_version", lambda name: (name, None))
+    broken = pkgs._package_info("pypdf", True, {"pypdf"})
+    assert broken["needs_repair"] is True
+    monkeypatch.setattr(pkgs.dependency_updates, "installed_dist_version", lambda name: (name, "7.2.0"))
+    assert pkgs._package_info("pypdf", True, {"pypdf"})["needs_repair"] is False
+    assert pkgs._package_info("pypdf", False, {"pypdf"})["needs_repair"] is False
+
+
+def test_a_repair_maps_failed_restore_dist_names_to_registry_keys(client, env):
+    env["plan"] = make_plan(["pypdf"], mode="now")
+    r = queue(client, packages=("PyPDF", "numpy-not-a-key"), repair=True)
+    assert r.status_code == 200 and pending_install.read_pending()[0]["packages"] == ["pypdf"]
+    pending_install.cancel()
+    assert queue(client, packages=("numpy-not-a-key",), repair=True).status_code == 404
+
+
 def test_a_copy_started_by_hand_beside_a_service_install_is_told_to_use_the_service(client, env, monkeypatch):
     monkeypatch.setattr(svc.source_update_service, "runs_as_service", lambda: False)
     monkeypatch.setattr(svc.app_update_service, "updater_restarts_for_packages", lambda: True)

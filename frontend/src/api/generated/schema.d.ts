@@ -295,10 +295,16 @@ export interface components {
              * @enum {string}
              */
             device: "GPU" | "CPU" | "Unknown";
+            /** Idle Seconds */
+            idle_seconds: number | null;
             /** Kind */
             kind: string;
+            /** Loaded Seconds */
+            loaded_seconds: number | null;
             /** Name */
             name: string;
+            /** Size Bytes */
+            size_bytes: number | null;
         };
         /** AppUpdateApplyResponse */
         AppUpdateApplyResponse: {
@@ -5074,6 +5080,12 @@ export interface components {
             min_version: string | null;
             /** Name */
             name: string;
+            /**
+             * Needs Repair
+             * @description Its files are there but pip has no record of the package, as after an install that failed half-way; reinstalling fixes it.
+             * @default false
+             */
+            needs_repair: boolean;
             /** Not Offered Reason */
             not_offered_reason: string | null;
             /** Powers */
@@ -10509,6 +10521,8 @@ export interface components {
             gpu: components["schemas"]["GpuMemory"];
             /** Gpu Job Running */
             gpu_job_running: boolean;
+            /** Gpu Job Seconds */
+            gpu_job_seconds: number | null;
             /** Llama Cpp Running */
             llama_cpp_running: boolean;
             memory: components["schemas"]["MemoryHeadroom"];
@@ -12137,6 +12151,8 @@ export interface components {
             name: string;
             /** Size Bytes */
             size_bytes: number;
+            /** Unloads In Seconds */
+            unloads_in_seconds: number | null;
             /** Vram Bytes */
             vram_bytes: number;
         };
@@ -12310,6 +12326,12 @@ export interface components {
             confirm?: boolean;
             /** Packages */
             packages: string[];
+            /**
+             * Repair
+             * @description Queue even when the plan could run now, so the app is stopped while the packages are put back. Names may be pip distributions; those with no registry key are dropped.
+             * @default false
+             */
+            repair?: boolean;
         };
         /** PendingInstallQueued */
         PendingInstallQueued: {
@@ -16990,6 +17012,11 @@ export interface components {
              */
             speech_coverage_vad_threshold: number;
             /**
+             * Spend Warning Usd
+             * @default 20
+             */
+            spend_warning_usd: number;
+            /**
              * Split Max Cjk Chars
              * @default 40
              */
@@ -17274,6 +17301,8 @@ export interface components {
             speaker_model?: string | null;
             /** Speech Coverage Vad Threshold */
             speech_coverage_vad_threshold?: number | null;
+            /** Spend Warning Usd */
+            spend_warning_usd?: number | null;
             /** Split Max Cjk Chars */
             split_max_cjk_chars?: number | null;
             /** Split Max Seconds */

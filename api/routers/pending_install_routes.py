@@ -35,7 +35,8 @@ def post_plan(body: PendingInstallPlanRequest):
              summary="PC only: queue an install for the next start (confirm=true)",
              responses=_ERRS)
 def post_queue(body: PendingInstallQueueRequest):
-    return svc.queue(body.packages, confirm=body.confirm, accept_risk=body.accept_risk)
+    return svc.queue(body.packages, confirm=body.confirm, accept_risk=body.accept_risk,
+                     repair=body.repair)
 
 
 @router.post("/cancel", dependencies=[local_only()],

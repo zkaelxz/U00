@@ -30,6 +30,8 @@ class PendingInstallPlanRequest(BaseModel):
 class PendingInstallQueueRequest(PendingInstallPlanRequest):
     confirm: StrictBool = False
     accept_risk: StrictBool = False
+    repair: StrictBool = Field(False, description="Queue even when the plan could run now, so the app is stopped while "
+                               "the packages are put back. Names may be pip distributions; those with no registry key are dropped.")
 
 
 class PendingInstallChange(BaseModel):

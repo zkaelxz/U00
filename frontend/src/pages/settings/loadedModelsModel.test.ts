@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { LoadedModels } from '../../api/loadedModels'
-import { gpuLine, llamaLine, loadedRows, memoryLine, ollamaWhere, refreshedLine, unreadableReserveNote } from './loadedModelsModel'
+import { gpuJobLine, gpuLine, llamaLine, loadedRows, memoryLine, ollamaWhere, refreshedLine, unreadableReserveNote } from './loadedModelsModel'
 
 const base: LoadedModels = {
   checked_at: '2026-10-07T10:00:00+00:00',
@@ -34,6 +34,27 @@ describe('loadedRows', () => {
       ['large-v3-turbo', 'This app · GPU', '—'],
       ['Qwen3 forced aligner', 'This app · device unknown', '—'],
     ])
+  })
+  it('shows how long a model has been loaded, idle, or until Ollama unloads it', () => {
+    const rows = loadedRows({
+      ...base,
+      ollama: { state: 'running', models: [{ name: 'gemma4:12b', size_bytes: 8_000_000_000, vram_bytes: 8_000_000_000, unloads_in_seconds: 240 }] },
+      app: { state: 'ok', models: [
+        { name: 'ja-1.5b', kind: 'Whisper', device: 'GPU', size_bytes: 4_404_019_200, loaded_seconds: 780, idle_seconds: 180 },
+        { name: 'Manga OCR', kind: 'Text reading (OCR)', device: 'GPU', loaded_seconds: 5, idle_seconds: 2 },
+        { name: 'LaMa-manga', kind: 'Comic text eraser', device: 'GPU' },
+      ] },
+    })
+    expect(rows.map((r) => [r.size, r.loaded, r.state])).toEqual([
+      ['8.0 GB', '—', 'unloads in 4 min'],
+      ['about 4.4 GB', '13 min', 'idle 3 min'],
+      ['—', '5 s', 'in use just now'],
+      ['—', '—', '—'],
+    ])
+  })
+  it('names a running GPU job and says times reset on restart', () => {
+    expect(gpuJobLine(720)).toContain('12 min')
+    expect(gpuJobLine(null)).toBe('')
   })
   it('is empty when nothing is loaded', () => expect(loadedRows(base)).toEqual([]))
 })
