@@ -310,9 +310,9 @@ def _helper_text(owed: dict, last: dict) -> tuple:
         return (f"Baihe is back up, but the install of {names} did not work.{put_back} "
                 "Queue it again if you still want it."), False
     if outcome == "not_healthy":
-        how = {"ok": "The packages were installed",
-               "failed": "The install did not work" + put_back.rstrip("."),
-               }.get(last.get("install_status"), "The install result is unclear")
+        statuses = {"ok": "The packages were installed",
+                    "failed": "The install did not work" + put_back.rstrip(".")}
+        how = statuses.get(str(last.get("install_status")), "The install result is unclear")
         return (f"Baihe took longer than 5 minutes to answer after installing {names}, "
                 f"and is up now. {how}. Check Packages."), False
     if outcome == "stop_failed":
