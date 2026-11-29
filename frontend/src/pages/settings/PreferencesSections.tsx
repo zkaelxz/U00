@@ -390,10 +390,12 @@ function EndpointForm({ name, label, help, placeholder, current, configured, onR
       },
     )
   }
+  // Saves when Enter is pressed or focus leaves the field; an unchanged or empty box sends nothing.
   const save = () => {
+    if (busy || !draft.trim() || draft.trim() === current) return
     const problem = checkEndpointUrl(draft)
     setFieldError(problem)
-    if (!problem) run(() => setEndpointUrl(name, draft.trim()), 'Saved.')
+    if (!problem) run(() => setEndpointUrl(name, draft.trim()), '✓ Saved')
   }
   const clearNote = configured && !current ? 'Set in .env in a form not shown here.' : null
 
@@ -411,15 +413,14 @@ function EndpointForm({ name, label, help, placeholder, current, configured, onR
             setFieldError(null)
             setNote(null)
           }}
+          onBlur={save}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
         />
       </Field>
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />
       <div className="settings-actions">
-        <button type="button" className={buttonClass('secondary')} disabled={busy || !draft.trim() || draft.trim() === current} onClick={save}>
-          Save
-        </button>
         <ConfirmButton name={label} label="Clear…" verb="clear" confirmLabel="Confirm clear" size="sm"
-          disabled={busy || !configured} onConfirm={() => run(() => clearEndpointUrl(name), 'Cleared.')} />
+          disabled={busy || !configured} onConfirm={() => run(() => clearEndpointUrl(name), '✓ Cleared')} />
         <span className="muted" role="status">{note ?? clearNote ?? ''}</span>
       </div>
     </div>

@@ -85,8 +85,8 @@ test('settings: off by default, saves the address with confirm, Test, then turn 
   await expect(card.getByRole('button', { name: 'Test' })).toBeDisabled()
 
   await card.getByRole('textbox', { name: 'SearXNG address' }).fill('http://localhost:8888')
-  await card.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(card.getByRole('status')).toHaveText('Saved.')
+  await page.keyboard.press('Tab')
+  await expect(card.getByRole('status')).toHaveText('✓ Saved')
   expect(saved[0]).toEqual({ base_url: 'http://localhost:8888', confirm: true })
 
   await card.getByRole('button', { name: 'Test' }).click()
@@ -108,11 +108,11 @@ test('settings: a refused address change explains the key-write gate', async ({ 
   await openSettingsGroups(page, 'Connections')
   const card = page.getByRole('region', { name: 'Web search' })
   await card.getByRole('textbox', { name: 'SearXNG address' }).fill('http://localhost:8888')
-  await card.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.keyboard.press('Tab')
   await expect(card.getByRole('alert')).toContainText('with saving keys allowed')
 })
 
-test('settings: flipping the switch keeps an address typed but not saved', async ({ page }) => {
+test('settings: flipping the switch right after typing an address keeps the address', async ({ page }) => {
   let cfg = { enabled: false, base_url: null as string | null }
   await page.route('**/api/web-search/config', (route) => {
     if (route.request().method() === 'POST') cfg = { ...cfg, ...route.request().postDataJSON() }

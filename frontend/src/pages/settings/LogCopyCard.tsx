@@ -5,7 +5,7 @@ import { getLogCopy, setLogCopyFolder, type LogCopyState } from '../../api/logCo
 import { Card } from '../../components/Card'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
-import { buttonClass } from '../../components/uiClasses'
+import { Toggle } from '../../components/Toggle'
 import { useLoad } from '../../hooks/useLoad'
 
 function Form({ state, onSaved }: { state: LogCopyState; onSaved: (s: LogCopyState) => void }) {
@@ -28,16 +28,14 @@ function Form({ state, onSaved }: { state: LogCopyState; onSaved: (s: LogCopySta
       </p>
       <Field label="Folder on the Baihe PC"
         help={state.enabled ? `On: saving into ${state.folder_name}.` : 'Off. Full path, for example D:\\BaiheLogs.'}>
-        <input type="text" value={path} disabled={busy} onChange={(e) => setPath(e.target.value)} />
+        <input type="text" value={path} disabled={busy} onChange={(e) => setPath(e.target.value)}
+          onBlur={() => { if (path.trim()) save(path) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
       </Field>
-      <div className="actions">
-        <button type="button" className={buttonClass('primary')} disabled={busy || !path.trim()} onClick={() => save(path)}>
-          Save folder
-        </button>
-        {state.enabled && (
-          <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={() => save('')}>Turn off</button>
-        )}
-      </div>
+      {state.enabled && (
+        <Field label="Save a copy every week">
+          <Toggle checked disabled={busy} onChange={() => save('')} />
+        </Field>
+      )}
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
     </>
   )

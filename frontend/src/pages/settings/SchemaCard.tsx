@@ -16,7 +16,6 @@ import { Field } from '../../components/Field'
 import { humanize, humanizeValue } from '../../components/labels'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
-import { buttonClass } from '../../components/uiClasses'
 import type { SettingsOverview, SettingsPreferences, SettingsSchemaRow } from '../../types/settings'
 import { useDeveloperMode } from '../assistant/developerMode'
 import { changedPreferences, OCR_LABELS } from './preferences'
@@ -85,20 +84,13 @@ export function SchemaCard(props: SchemaCardProps) {
   // The schema arrives after the page; edits start from the saved values until the first change.
   const current: Draft = { ...base, ...draft }
   const dirty = rows.some((r) => base[r.key] !== current[r.key])
-  const set = (key: string, value: string | boolean) => {
-    setDraft({ ...current, [key]: value })
-    setNote(null)
-    setProblem(null)
-  }
-  const reset = () => {
-    setDraft(null)
-    setProblem(null)
-  }
-  const save = () => {
+  // Nothing waits for a Save button: a switch or choice saves as it changes, a text field when Enter is
+  // pressed or focus leaves it. Only what the PC confirmed shows as saved.
+  const commit = (next: Draft, immediate: string | null) => {
     const patch: Record<string, unknown> = {}
     for (const r of rows) {
       if (props.locked && r.key in props.locked) continue
-      const parsed = toSavedValue(r, current[r.key])
+      const parsed = toSavedValue(r, next[r.key])
       if (!parsed.ok) {
         setProblem(parsed.error)
         return
@@ -107,8 +99,7 @@ export function SchemaCard(props: SchemaCardProps) {
     }
     const changed = changedPreferences(settings.preferences, patch as Partial<SettingsPreferences>)
     if (Object.keys(changed).length === 0) {
-      reset()
-      setNote('Nothing to change.')
+      setDraft(null)
       return
     }
     setBusy(true)
@@ -116,15 +107,32 @@ export function SchemaCard(props: SchemaCardProps) {
     updatePreferences(changed).then(
       (s) => {
         setBusy(false)
-        setDraft(null)
-        setNote('Saved.')
+        // Keep what was typed into other fields while this request was in flight.
+        setDraft((cur) => {
+          if (!cur) return null
+          const left = Object.entries(cur).filter(([k, v]) => v !== next[k])
+          return left.length ? Object.fromEntries(left) : null
+        })
+        setNote('Saved')
         onSettings(s)
       },
       (e: unknown) => {
         setBusy(false)
+        // A switch or choice springs back; typed text stays so it can be fixed.
+        if (immediate) setDraft((cur) => (cur ? Object.fromEntries(Object.entries(cur).filter(([k]) => k !== immediate)) : null))
         setError(e)
       },
     )
+  }
+  const set = (key: string, value: string | boolean, now = false) => {
+    const next = { ...current, [key]: value }
+    setDraft(next)
+    setNote(null)
+    setProblem(null)
+    if (now) commit(next, key)
+  }
+  const leave = () => {
+    if (dirty && !busy) commit(current, null)
   }
 
   return (
@@ -133,28 +141,17 @@ export function SchemaCard(props: SchemaCardProps) {
         <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />
         {props.before}
         {rows.map((row) => (
-          <SchemaField key={row.key} row={row} props={props} value={current[row.key]} onChange={(v) => set(row.key, v)} />
+          <SchemaField key={row.key} row={row} props={props} value={current[row.key]} onChange={(v, now) => set(row.key, v, now)} onLeave={leave} />
         ))}
         {props.after}
         {problem && <p className="error" role="alert">{problem}</p>}
-        <div className="settings-actions">
-          {/* Save is a Card's main action; the Advanced Card holds several, so there it stays secondary. */}
-          <button type="button" className={buttonClass(as === 'card' ? 'primary' : 'secondary')} disabled={busy || !dirty} onClick={save}>
-            {busy ? 'Saving…' : 'Save'}
-          </button>
-          {dirty && !busy && (
-            <button type="button" className={buttonClass('ghost')} onClick={reset}>
-              Undo changes
-            </button>
-          )}
-          <span className="muted" role="status">{note ?? ''}</span>
-        </div>
+        <p className="muted settings-saved" role="status">{busy ? 'Saving…' : note ? `✓ ${note}` : ''}</p>
       </div>
     </Block>
   )
 }
 
-function SchemaField({ row, props, value, onChange }: { row: SettingsSchemaRow; props: SchemaCardProps; value: string | boolean; onChange: (v: string | boolean) => void }) {
+function SchemaField({ row, props, value, onChange, onLeave }: { row: SettingsSchemaRow; props: SchemaCardProps; value: string | boolean; onChange: (v: string | boolean, now?: boolean) => void; onLeave: () => void }) {
   const locked = props.locked?.[row.key]
   const help = props.helpOverride?.[row.key] ?? row.help
   const placeholder = props.placeholderOverride?.[row.key] ?? row.placeholder
@@ -162,7 +159,7 @@ function SchemaField({ row, props, value, onChange }: { row: SettingsSchemaRow; 
   const common = { value: locked ?? text, disabled: locked !== undefined, placeholder: placeholder || undefined }
   let control: ReactNode
   if (row.type === 'bool') {
-    control = <Toggle checked={value === true} onChange={onChange} />
+    control = <Toggle checked={value === true} onChange={(v) => onChange(v, true)} />
     return (
       <div className="setting-list">
         <Field label={row.label} help={help || undefined}>{control}</Field>
@@ -171,7 +168,7 @@ function SchemaField({ row, props, value, onChange }: { row: SettingsSchemaRow; 
   }
   if (row.type === 'choice') {
     control = (
-      <select value={text} title={help || undefined} onChange={(e) => onChange(e.target.value)}>
+      <select value={text} title={help || undefined} onChange={(e) => onChange(e.target.value, true)}>
         {row.default == null && <option value="">None</option>}
         {(row.choices ?? []).map((c) => {
           const why = c.value === text ? undefined : props.choiceReasons?.[row.key]?.[c.value]
@@ -191,6 +188,7 @@ function SchemaField({ row, props, value, onChange }: { row: SettingsSchemaRow; 
         spellCheck={row.type !== 'json'}
         {...common}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onLeave}
       />
     )
   } else {
@@ -204,6 +202,8 @@ function SchemaField({ row, props, value, onChange }: { row: SettingsSchemaRow; 
         spellCheck={numeric || row.type === 'path' ? false : undefined}
         {...common}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onLeave}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
       />
     )
   }

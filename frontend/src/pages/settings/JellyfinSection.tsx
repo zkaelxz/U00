@@ -82,14 +82,22 @@ function JellyfinControls() {
     )
   }
 
+  // Saves when Enter is pressed or focus leaves a field; nothing is sent while nothing changed.
+  const dirty = !!cfg && (url.trim() !== (cfg.server_url ?? '') || folder.trim() !== (cfg.library_dir ?? ''))
   const save = () => {
+    if (!dirty) return
+    const sentUrl = url
+    const sentFolder = folder
     const urlChanged = url.trim() !== (cfg?.server_url ?? '')
     const body = urlChanged
       ? { server_url: url.trim(), library_dir: folder.trim(), confirm: true }
       : { library_dir: folder.trim() }
     call(saveJellyfinConfig(body), (c) => {
-      load(c)
-      setNote('Saved.')
+      // A field edited while this save was in flight keeps what was typed.
+      setCfg(c)
+      setUrl((cur) => (cur === sentUrl ? (c.server_url ?? '') : cur))
+      setFolder((cur) => (cur === sentFolder ? (c.library_dir ?? '') : cur))
+      setNote('✓ Saved')
     }, urlChanged)
   }
   const toggle = (enabled: boolean) => call(saveJellyfinConfig({ enabled }), load)
@@ -106,7 +114,6 @@ function JellyfinControls() {
   const test = () => call(testJellyfin(), (r) => setNote(`Connected to ${r.server_name || 'Jellyfin'} ${r.version}.`))
   const scan = () => call(scanJellyfin(lang), setReport)
 
-  const dirty = !!cfg && (url.trim() !== (cfg.server_url ?? '') || folder.trim() !== (cfg.library_dir ?? ''))
 
   return (
     <Card
@@ -129,15 +136,14 @@ function JellyfinControls() {
             </div>
             <div className="status-form">
               <Field label="Server address" help="For example http://localhost:8096. Change it only on the Baihe PC, with saving keys allowed, since it decides where the key is sent.">
-                <input type="url" value={url} placeholder="http://localhost:8096" onChange={(e) => setUrl(e.target.value)} />
+                <input type="url" value={url} placeholder="http://localhost:8096" onChange={(e) => setUrl(e.target.value)}
+                  onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
               </Field>
               <Field label="Library folder" help="The folder Jellyfin reads on this PC (the one set in its library). Files are written only inside it.">
-                <input type="text" value={folder} placeholder="D:\Media\Titles" onChange={(e) => setFolder(e.target.value)} />
+                <input type="text" value={folder} placeholder="D:\Media\Titles" onChange={(e) => setFolder(e.target.value)}
+                  onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
               </Field>
               <div className="settings-actions">
-                <button type="button" className={buttonClass('primary', 'sm')} disabled={busy || !dirty} onClick={save}>
-                  Save
-                </button>
                 <button type="button" className={buttonClass('secondary', 'sm')}
                   disabled={busy || !cfg.server_url || !cfg.key_configured} onClick={test}>
                   Test connection

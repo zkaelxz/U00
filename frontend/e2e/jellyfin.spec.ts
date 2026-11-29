@@ -49,8 +49,10 @@ test('settings: off by default, saves the address, never shows the key, scan is 
 
   await card.getByRole('textbox', { name: 'Server address' }).fill('http://192.168.1.20:8096')
   await card.getByRole('textbox', { name: 'Library folder' }).fill('D:\\Media')
-  await card.getByRole('button', { name: 'Save', exact: true }).click()
-  expect(saved[0]).toEqual({ server_url: 'http://192.168.1.20:8096', library_dir: 'D:\\Media', confirm: true })
+  await page.keyboard.press('Tab')
+  await expect.poll(() => saved.length).toBe(2)
+  expect(saved[0]).toEqual({ server_url: 'http://192.168.1.20:8096', library_dir: '', confirm: true })
+  expect(saved[1]).toEqual(expect.objectContaining({ library_dir: 'D:\\Media' }))
 
   const keyBox = card.getByLabel('API key', { exact: true })
   await keyBox.fill('0123456789abcdef0123456789abcdef')
