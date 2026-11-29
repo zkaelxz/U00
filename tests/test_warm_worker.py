@@ -540,6 +540,15 @@ def test_retiring_idle_workers_also_asks_the_text_reader_to_make_room(monkeypatc
     assert freed == [True]
 
 
+def test_a_text_reader_that_fails_to_make_room_does_not_stop_the_job_starting(monkeypatch):
+    import ocr_worker
+
+    def boom():
+        raise RuntimeError("nvidia-smi hung")
+    monkeypatch.setattr(ocr_worker, "stop_gpu_unless_room", boom)
+    warm_worker.retire_idle("test")
+
+
 @pytest.mark.parametrize("outcome", [{"gpu_fallback_msgs": ["CUDA error: out of memory"]},
                                      {"gpu_fallback_msgs": [], "device_msg": "GPU unavailable (no CUDA); using CPU"}])
 def test_a_run_that_fell_back_to_the_cpu_ends_the_worker(outcome):
