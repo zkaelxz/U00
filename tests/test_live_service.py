@@ -1089,9 +1089,18 @@ def test_list_shows_only_your_own_sessions_unless_an_admin_asks_for_everyone(liv
     assert live_service.get_session(sid, principal=admin)["session_id"] == sid
 
 
-def test_twitch_never_gets_a_delayed_player(live):
+def test_twitch_gets_a_delayed_player_when_asked(live):
     sid = _start(url="https://www.twitch.tv/some_streamer", delayed_player=True)
-    assert live_service.get_session(sid)["delayed_player"] is False
+    assert live_service.get_session(sid)["delayed_player"] is True
+
+
+def test_a_keyed_note_with_no_text_is_taken_down(live):
+    sid = _start()
+    live_service.add_note(sid, "first", key="k")
+    live_service.add_note(sid, "other")
+    live_service.add_note(sid, None, key="k")
+    assert live_service.get_session(sid)["notes"] == ["other"]
+    live_service.add_note(sid, None, key="never-set")   # nothing to take down, no error
 
 
 def test_a_channels_own_words_lead_and_replace_a_glossary_entry_for_the_same_text(live, monkeypatch):

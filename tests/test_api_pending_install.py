@@ -533,3 +533,11 @@ def test_the_gpu_onnxruntime_is_not_below_the_cpu_minimum_and_not_damaged(monkey
                         lambda dist: "1.20.2" if dist == "onnxruntime-gpu" else None)
     info = pkgs._package_info("onnxruntime", True, {"onnxruntime"}, {"onnxruntime": "1.32.0"})
     assert info["below_min"] is False and info["needs_repair"] is False
+
+
+def test_a_copy_started_by_hand_beside_a_service_install_is_told_to_use_the_service(client, env, monkeypatch):
+    monkeypatch.setattr(svc.source_update_service, "runs_as_service", lambda: False)
+    monkeypatch.setattr(svc.app_update_service, "updater_restarts_for_packages", lambda: True)
+    monkeypatch.setattr(svc.app_update_service, "updater_present", lambda: False)
+    r = queue(client, accept_risk=True)
+    assert r.status_code == 422 and "started by hand" in r.text

@@ -82,19 +82,35 @@ def test_versions_order_as_the_app_orders_them():
 class FakeService:
     """The BaiheStudio service and what answers on its port."""
 
-    def __init__(self, healthy_after_start=True):
+    def __init__(self, healthy_after_start=True, caddy=None):
         self.running, self.stops, self.starts = True, 0, 0
         self.healthy_after_start = healthy_after_start
+        # None: Caddy is not installed. True/False: it is, and runs or not.
+        self.caddy = caddy
+        self.order = []
 
     def stop(self, name, run, sleep=None):
+        self.order.append(("stop", name))
+        if name == service_layout.CADDY_SERVICE:
+            self.caddy = False
+            return
+        if self.caddy:
+            # What `sc stop` does while a dependent service runs.
+            raise service_layout.ServiceError("Stopping the BaiheStudio service failed (exit code 1051).")
         self.stops += 1
         self.running = False
 
     def start(self, name, run, sleep=None):
+        self.order.append(("start", name))
+        if name == service_layout.CADDY_SERVICE:
+            self.caddy = True
+            return
         self.starts += 1
         self.running = True
 
     def state(self, name, run):
+        if name == service_layout.CADDY_SERVICE:
+            return None if self.caddy is None else ("RUNNING" if self.caddy else "STOPPED")
         return "RUNNING" if self.running else "STOPPED"
 
     def health(self, port):
@@ -770,3 +786,69 @@ def test_a_waiting_app_update_is_applied_before_a_requested_package_restart(env,
     assert "0.1.0 to 0.2.0" in _apply(layout, svc)
     assert run.calls == []
     assert (layout.data / "library" / "updates" / su.RESTART_REQUEST_NAME).exists()
+
+
+def test_a_running_caddy_is_stopped_first_and_started_again_after_the_install(env):
+    layout, svc, _ = env
+    svc.caddy = True
+    _queue_file(layout)
+    _install(layout, svc, FakeRun(OK_RESULT))
+    assert svc.order == [("stop", "BaiheCaddy"), ("stop", "BaiheStudio"),
+                         ("start", "BaiheStudio"), ("start", "BaiheCaddy")]
+    assert _restart_result(layout)["outcome"] == "ok"
+
+
+def test_a_stopped_caddy_is_left_stopped(env):
+    layout, svc, _ = env
+    svc.caddy = False
+    _queue_file(layout)
+    _install(layout, svc, FakeRun(OK_RESULT))
+    assert ("start", "BaiheCaddy") not in svc.order and svc.caddy is False
+
+
+def test_a_failed_app_stop_puts_caddy_back(env, monkeypatch):
+    layout, svc, _ = env
+    svc.caddy = True
+    real_stop = svc.stop
+
+    def stuck(name, run, sleep=None):
+        if name == service_layout.APP_SERVICE:
+            raise service_layout.ServiceError("Stopping the BaiheStudio service failed (exit code 5).")
+        real_stop(name, run, sleep)
+    monkeypatch.setattr(su, "stop_service", stuck)
+    _queue_file(layout)
+    run = FakeRun(OK_RESULT)
+    with pytest.raises(service_layout.ServiceError, match="nothing was installed"):
+        _install(layout, svc, run)
+    assert _restart_result(layout)["outcome"] == "stop_failed"
+    assert ("stop", "BaiheCaddy") in svc.order and svc.caddy is True and run.calls == []
+
+
+class _Boom(FakeRun):
+    def __call__(self, *a, **kw):
+        raise KeyboardInterrupt
+
+
+def test_an_install_cut_short_still_starts_the_app_and_caddy(env):
+    layout, svc, _ = env
+    svc.caddy = True
+    _queue_file(layout)
+    with pytest.raises(KeyboardInterrupt):
+        _install(layout, svc, _Boom())
+    assert svc.running and svc.caddy is True
+
+
+def test_an_app_that_will_not_start_still_gets_caddy_back(env, monkeypatch):
+    layout, svc, _ = env
+    svc.caddy = True
+    real_start = svc.start
+
+    def refuse(name, run, sleep=None):
+        if name == service_layout.APP_SERVICE:
+            raise service_layout.ServiceError("Starting failed")
+        real_start(name, run, sleep)
+    monkeypatch.setattr(su, "start_service", refuse)
+    _queue_file(layout)
+    with pytest.raises(service_layout.ServiceError, match="didn't start"):
+        _install(layout, svc, FakeRun(OK_RESULT))
+    assert _restart_result(layout)["outcome"] == "start_failed" and svc.caddy is True

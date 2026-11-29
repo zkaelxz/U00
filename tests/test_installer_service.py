@@ -206,6 +206,10 @@ class TestWinswXml:
         assert set(service_config.API_ENV_NAMES) <= set(env)
         assert env["BAIHE_DATA_DIR"] == str(layout.data)
 
+    def test_service_turns_off_the_fortran_console_handler(self, layout):
+        env = _xml_env_from(service_config.app_service_xml(layout))
+        assert env["FOR_DISABLE_CONSOLE_CTRL_HANDLER"] == "1"
+
     def test_key_form_is_off_unless_env_file_opts_in(self, layout):
         assert _xml_env_from(service_config.app_service_xml(layout))["BAIHE_API_ALLOW_KEY_WRITES"] == "0"
         on = _xml_env_from(service_config.app_service_xml(layout, allow_key_writes=True))

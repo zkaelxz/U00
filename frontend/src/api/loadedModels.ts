@@ -5,11 +5,14 @@ import { pcOnlyFetch } from './pcOnly'
 
 type OllamaLoaded = {
   state: 'running' | 'not_running' | 'not_local' | 'unavailable'
-  models: { name: string; size_bytes: number; vram_bytes: number }[]
+  models: { name: string; size_bytes: number; vram_bytes: number; unloads_in_seconds?: number | null }[]
 }
 type AppLoaded = {
   state: 'ok' | 'unavailable'
-  models: { name: string; kind: string; device: 'GPU' | 'CPU' | 'Unknown' }[]
+  models: {
+    name: string; kind: string; device: 'GPU' | 'CPU' | 'Unknown'
+    size_bytes?: number | null; loaded_seconds?: number | null; idle_seconds?: number | null
+  }[]
 }
 type GpuMemory = {
   state: 'ok' | 'unknown'
@@ -32,6 +35,7 @@ export type LoadedModels = {
   memory: { vram: KeepFreeMemory; ram: KeepFreeMemory }
   llama_cpp_running: boolean
   gpu_job_running: boolean
+  gpu_job_seconds?: number | null
 }
 
 const BASE = '/api/settings/loaded-models'

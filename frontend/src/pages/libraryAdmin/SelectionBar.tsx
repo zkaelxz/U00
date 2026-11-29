@@ -211,7 +211,7 @@ export function SelectionBar({
 
   const actions = (
     <div className="bar-actions">
-      {canEdit && <>
+      {canEdit && <div className="bar-cluster">
       <div className="bar-group">
         <select
           aria-label="Set status"
@@ -271,8 +271,9 @@ export function SelectionBar({
           </>
         )}
       </div>
-      </>}
+      </div>}
       {phone && editReason}
+      <div className="bar-cluster">
       {canTranslate && (
         <div className="bar-group">
           <select
@@ -321,7 +322,10 @@ export function SelectionBar({
           </label>
         )}
         {phone && exportReason}
-        {local && (
+      </div>
+      </div>
+      {local && (
+        <div className="bar-cluster bar-danger">
           <button
             type="button"
             className={buttonClass('danger')}
@@ -333,8 +337,8 @@ export function SelectionBar({
           >
             Delete…
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 
@@ -417,11 +421,13 @@ export function SelectionBar({
   return (
     <section className="selection-bar wide" aria-label="Selection">
       <div className="bar-row">
-        <strong data-testid="selected-count">{n} selected</strong>
+        <div className="bar-count">
+          <strong data-testid="selected-count">{n} selected</strong>
+          <button type="button" className="link" onClick={onClear}>Clear</button>
+        </div>
         {actions}
-        <button type="button" className="link" onClick={onClear}>Clear</button>
-        <div className="bar-hints">{translateReason}{exportReason}{editReason}</div>
       </div>
+      {(translateReason || exportReason || editReason) && <div className="bar-hints">{translateReason}{exportReason}{editReason}</div>}
       {statusLines}
     </section>
   )
