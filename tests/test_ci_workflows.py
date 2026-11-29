@@ -175,6 +175,11 @@ def test_a_tag_a_manual_run_and_an_unreadable_comparison_always_build(tmp_path):
     assert _gate(tmp_path, "push", "refs/heads/baihe-subtitler", fail=True) == "run=true"
 
 
+def test_a_comparison_that_may_be_cut_at_300_files_builds(tmp_path):
+    many = " ".join(f"docs/f{i}.md" for i in range(300))
+    assert _gate(tmp_path, "push", "refs/heads/baihe-subtitler", many) == "run=true"
+
+
 def test_the_gate_reads_nothing_from_the_repository_and_gates_the_whole_build():
     wf = _load("android-apk.yml")
     gate = wf["jobs"]["gate"]

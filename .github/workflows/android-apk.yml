@@ -66,8 +66,10 @@ jobs:
           run=true
           if [ "$EVENT" = push ] && [[ "$REF" == refs/heads/* ]]; then
             run=false
-            # A comparison that cannot be read (a first push, a rewritten branch) builds rather than skips.
+            # A comparison that cannot be read (a first push, a rewritten branch) or that may be cut short (the API lists
+            # at most 300 files in a page) builds rather than skips.
             if ! files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$SHA" --paginate --jq '.files[].filename' 2>/dev/null)" \
+                || [ "$(wc -l <<<"$files")" -ge 300 ] \
                 || grep -Eq '^android/|^\.github/workflows/android-apk\.yml$|gradle-wrapper\.jar$' <<<"$files"; then
               run=true
             fi
