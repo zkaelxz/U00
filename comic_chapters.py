@@ -6,9 +6,10 @@ Stored as `chapters.json` in the drama's own folder, keyed by the page's
 stored filename (e.g. "pages/page_0007.png"), not by page id. Why a file and
 not a table: the frozen db.py cannot grow, and the drama folder already
 travels with the title in media backups, restores and the disk-usage scan,
-while a filename survives a restore that renumbers page ids. A backup without
-media drops the file; those pages then read as "Chapter unknown", which is
-also what every title imported before this file existed shows.
+while a filename survives a restore that renumbers page ids. A whole-library
+backup keeps the file even without media; a single-title restore or a backup
+import without media drops it, and those pages then read as "Chapter unknown",
+which is also what every title imported before this file existed shows.
 
     {"version": 1,
      "chapters": [{"key", "id", "title", "url", "files": [filename, ...],
