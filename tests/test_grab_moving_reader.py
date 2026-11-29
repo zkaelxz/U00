@@ -15,6 +15,8 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 # argv[1] "steady": every photo is kept. "restless": the pages from the third on shift by 40 rows
 # every time a photo is taken, as a reader does when lazy pictures change the page height.
+# "fractional": pages sit at fractional positions (a reader scaling pages to the screen width) and
+# the scroll lands on whole pixels, as a real scroller's does.
 # Scroll moves are written to `moves`, so the test can see the view jump back.
 FAKE_PAGE = r"""
 let now = 1e12;
@@ -35,12 +37,14 @@ globalThis.Baihe = new Proxy({}, { get: (_, name) => (...args) => {
   }
 } });
 let top = 0;
-const box = { get scrollTop() { return top; }, set scrollTop(v) { if (snapped) moves.push(v); top = v; },
+const pitch = process.argv[1] === "fractional" ? 1000.6 : 1000;
+const whole = (v) => (process.argv[1] === "fractional" ? Math.round(v) : v);
+const box = { get scrollTop() { return top; }, set scrollTop(v) { if (snapped) moves.push(v); top = whole(v); },
   scrollHeight: 6400, clientHeight: 800, scrollTo(o) { top = Math.min(o.top, 5600); } };
 function canvas(n) {
   return { tagName: "CANVAS", width: 400, height: 800, className: "", parentElement: null, toDataURL: () => "data:,",
-    getBoundingClientRect: () => { const t = n * 1000 - top + (n >= 2 ? shift : 0); return { top: t, bottom: t + 800, left: 0, width: 400, height: 800 }; },
-    scrollIntoView() { top = n * 1000 - 100; }, contains: () => false, querySelector: () => null, querySelectorAll: () => [],
+    getBoundingClientRect: () => { const t = n * pitch - top + (n >= 2 ? shift : 0); return { top: t, bottom: t + 800, left: 0, width: 400, height: 800 }; },
+    scrollIntoView(o) { top = whole(n * pitch - (o && o.block === "start" ? 0 : 100)); }, contains: () => false, querySelector: () => null, querySelectorAll: () => [],
     isConnected: true, getRootNode: () => globalThis.document, compareDocumentPosition: () => 4 };
 }
 const all = [0, 1, 2, 3, 4, 5].map(canvas);
@@ -88,3 +92,12 @@ def test_a_reader_that_keeps_moving_ends_with_the_pages_named_and_inside_a_time_
     assert names[-1] == "done"
     # A walk plus the photographing pass and its one second look stay well inside the app's nine minutes.
     assert out["elapsed"] < 6 * 60 * 1000 + 3 * 60 * 1000
+
+
+def test_pages_at_fractional_positions_are_photographed_not_called_off_screen():
+    # The scroll lands on a whole pixel and left such a page's top a fraction above the screen, so
+    # most pages of a long chapter were named "off screen above" and never photographed.
+    out = _grab("fractional")
+    stitched = [c[1] for c in out["calls"] if c[0] == "stitch"]
+    assert sorted(stitched) == [f"p{i}" for i in range(6)]
+    assert not [c for c in out["calls"] if c[0] in ("skipped", "why")]
