@@ -94,10 +94,12 @@ final class GrabBridge {
     private String nonce;
     private List<PageImage> images = new ArrayList<>();
     private long totalChars;
+    private static final int MAX_MISSING_NAMED = 500;
     private int unreadable;
     private int leftOutUnsized;
     private int leftOutByShape;
     private final java.util.Map<String, Integer> skipReasons = new java.util.TreeMap<>();
+    private final java.util.SortedSet<Integer> missingPages = new java.util.TreeSet<>();
     private boolean truncated;
     private boolean begun;
     private String novelText;
@@ -113,6 +115,7 @@ final class GrabBridge {
         totalChars = 0;
         unreadable = 0;
         skipReasons.clear();
+        missingPages.clear();
         leftOutUnsized = 0;
         leftOutByShape = 0;
         truncated = false;
@@ -276,9 +279,23 @@ final class GrabBridge {
         return out.toString();
     }
 
+    /** Page numbers (from 1) that were skipped, so the closing line can name them. */
+    synchronized java.util.SortedSet<Integer> missingPages() {
+        return new java.util.TreeSet<>(missingPages);
+    }
+
+    /** How many pictures the page showed that Grab did not count because the reader had not drawn them. */
+    synchronized int notDrawn() {
+        return leftOutUnsized;
+    }
+
     @JavascriptInterface
     public synchronized void skipped(String given, String key) {
-        if (accepts(given)) unreadable++;
+        if (!accepts(given)) return;
+        unreadable++;
+        if (key != null && key.matches("p[0-9]{1,5}") && missingPages.size() < MAX_MISSING_NAMED) {
+            missingPages.add(Integer.parseInt(key.substring(1)) + 1);
+        }
     }
 
     @JavascriptInterface

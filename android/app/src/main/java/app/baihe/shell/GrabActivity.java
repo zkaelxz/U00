@@ -1989,15 +1989,17 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     (firstPageAt[0] - readStarted) / 1000, (ended - readStarted) / 1000);
             String link = client.stats == null ? "" : client.stats.describe();
             if (!link.isEmpty()) timing = timing.isEmpty() ? " (" + link + ")" : timing.substring(0, timing.length() - 1) + "; " + link + ")";
+            String lost = cancelRequested ? "" : QuickRead.incomplete(thisPart, pages.size() + unreadable,
+                    bridge.missingPages(), unreadable, bridge.notDrawn());
             String message = cancelRequested && thisPart == 0 ? "Cancelled."
-                    : (cancelRequested ? "Cancelled. " : "")
+                    : (cancelRequested ? "Cancelled. " : lost.isEmpty() ? "" : lost + " ")
                     + QuickRead.summary(thisPart, pages.size() + unreadable,
                             QuickRead.withFailedPages(errorIsFailedPage[0] ? "" : firstError[0], failedPages))
                     + (truncated ? ". Some pages were left out." : "") + notPhotographed + timing;
             boolean awayFromReader = QuickReadSession.isDetached() || !BaiheApp.inFront();
             if (!carryOn) QuickReadSession.finish(message);
             if (!carryOn) QuickReadSession.onCancel(null);
-            if (!carryOn && !cancelRequested && firstError[0].isEmpty() && awayFromReader && !QuickReadSession.isAbandoned()) {
+            if (!carryOn && !cancelRequested && firstError[0].isEmpty() && lost.isEmpty() && awayFromReader && !QuickReadSession.isAbandoned()) {
                 GrabKeepAlive.notifyReady(getApplicationContext(), runName);
             }
             // A refusal (a spent limit, a bad token) would refuse the next chapter too, so none is offered.

@@ -105,6 +105,33 @@ final class QuickRead {
         return out.toString();
     }
 
+    private static final int MISSING_PAGES_NAMED = 12;
+
+    /**
+     * Empty when every page the reader has was photographed. Otherwise the line that must lead the
+     * closing summary: a chapter that lost pages is a failure to read in full, never a quiet success.
+     */
+    static String incomplete(int shown, int found, java.util.SortedSet<Integer> missing, int unreadable, int notDrawn) {
+        if (missing.isEmpty() && unreadable <= 0 && notDrawn <= 0) return "";
+        StringBuilder out = new StringBuilder("INCOMPLETE: ").append(shown).append(" of ").append(found + notDrawn).append(" pages");
+        if (!missing.isEmpty()) {
+            out.append(", never photographed: page");
+            if (missing.size() > 1) out.append('s');
+            out.append(' ');
+            int named = 0;
+            for (int page : missing) {
+                if (named == MISSING_PAGES_NAMED) {
+                    out.append(" and ").append(missing.size() - named).append(" more");
+                    break;
+                }
+                if (named++ > 0) out.append(", ");
+                out.append(page);
+            }
+        } else if (unreadable > 0) out.append(", ").append(unreadable).append(unreadable == 1 ? " picture" : " pictures").append(" could not be read");
+        if (notDrawn > 0) out.append(missing.isEmpty() && unreadable <= 0 ? ", " : "; ").append(notDrawn).append(" the reader never drew");
+        return out.append(". Grab the chapter again to fill the gaps.").toString();
+    }
+
     private static final int FAILED_PAGES_NAMED = 10;
 
     /** `why` followed by each failed page (by number) and the PC's reason for it. */
