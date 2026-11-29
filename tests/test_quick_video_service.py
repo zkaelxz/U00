@@ -178,7 +178,31 @@ def test_the_download_keeps_a_video_no_taller_than_1080p(monkeypatch):
     monkeypatch.setattr(url_media_service, "start_url_download",
                         lambda drama_id, url, audio_only, *a, **kw: seen.append((a, kw)) or {"job_id": "j"})
     assert qv.start_download({"id": 7}, URL, True) == "j"
-    assert seen == [((), {"max_height": 1080, "use_saved_cookies": True})]
+    assert seen == [((), {"max_height": 1080, "use_saved_cookies": True, "principal": None})]
+
+
+def test_the_adders_principal_reaches_the_download_so_a_members_limits_apply(monkeypatch):
+    seen = []
+    monkeypatch.setattr(url_media_service, "start_url_download",
+                        lambda drama_id, url, audio_only, *a, **kw: seen.append(kw["principal"]) or {"job_id": "j"})
+    member = {"user_id": 5, "is_admin": False}
+    qv.start_download({"id": 7}, URL, False, member)
+    assert seen == [member]
+
+
+def test_a_members_queued_download_carries_their_principal_to_the_download(jobs, monkeypatch):
+    from services import auth_service
+    seen = []
+    monkeypatch.setattr(url_media_service, "check_link", lambda url: url)
+    monkeypatch.setattr(url_media_service, "start_url_download",
+                        lambda drama_id, url, audio_only, *a, **kw: seen.append(kw["principal"]) or {"job_id": f"urlmedia_{drama_id}"})
+    user = auth_service.add_user("queue@example.com")
+    auth_service.grant_permission(user["id"], "media.import_url")
+    principal = {"user_id": user["id"], "email": user["email"], "is_admin": False, "is_local_owner": False,
+                 "permissions": auth_service.working_permissions(user["id"])}
+    qv.start(principal, URL, _profile(), False, holds_paid=True, at_pc=True)
+    q.tick()
+    assert len(seen) == 1 and seen[0]["user_id"] == user["id"] and seen[0]["is_admin"] is False
 
 
 def _statuses(drama_id):
