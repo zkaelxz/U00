@@ -195,6 +195,9 @@ export const chosenForYou = (prefs: Partial<StoredLiveOptions>): Partial<StoredL
   if (prefs.source_language !== undefined) kept.source_language = prefs.source_language
   if (prefs.glossary_drama_id !== undefined) kept.glossary_drama_id = prefs.glossary_drama_id
   if (prefs.series_id !== undefined) kept.series_id = prefs.series_id
+  // Offered to everyone who holds the right, with or without the pickers.
+  if (prefs.delayed_player !== undefined) kept.delayed_player = prefs.delayed_player
+  if (prefs.player_height !== undefined) kept.player_height = prefs.player_height
   return kept
 }
 

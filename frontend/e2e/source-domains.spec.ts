@@ -13,6 +13,15 @@ async function open(page: Page, over: Partial<DomainsState> = {}) {
   return { s, d }
 }
 
+test('extension-only sites are listed read-only under the addresses', async ({ page }) => {
+  await open(page)
+  await page.getByText('Site web addresses').first().click()
+  const box = page.getByRole('group', { name: 'Browser extension only sites' })
+  await expect(box).toContainText('Blacktoon')
+  await expect(box).toContainText('blacktoon511.com')
+  await expect(box.getByRole('button')).toHaveCount(0)
+})
+
 test('edit order and add a host; save sends only the list', async ({ page }) => {
   const { s, d } = await open(page)
   await page.getByText('Site web addresses').first().click()

@@ -367,6 +367,7 @@ def test_user_backup_round_trip(isolated_db, tmp_path):
         # data-migration markers (the line rescoring's included), no carried-over setting.
         assert sorted(r[0] for r in conn.execute("SELECT key FROM app_settings")) == \
             [db.APP_VERSION_SETTING, "backfills.per_line_confidence", "migrations.members_library_create",
+             "migrations.members_live_delayed_player",
              "migrations.min_silence_unset", "migrations.separate_vocals_unset"]
     finally:
         conn.close()

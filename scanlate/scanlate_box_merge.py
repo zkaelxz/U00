@@ -115,10 +115,14 @@ def dedupe_overlapping_boxes(boxes: list, iou_threshold: float | None = None) ->
 
 
 _LOOSE_TEXT_LABEL = "text_free"
+# A box under this share of its neighbour's area is a stray mark (the "!?" or dash of a
+# line), not a column of its own.
+_STRAY_PIECE_AREA_SHARE = 0.15
+_STRAY_MARK_MAX_ASPECT = 2.0
 
 
-def _columns_of_one_balloon(gray, a: dict, b: dict) -> bool:
-    """Whether two boxes of one class, close side by side or one above the
+def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) -> bool:
+    """Whether two boxes, close side by side or one above the
     other, are lettering inside the same balloon. The detector sometimes draws
     one box per column of a vertical balloon, so the balloon would be read,
     translated and lettered twice, the halves in the wrong order and over each
@@ -130,6 +134,10 @@ def _columns_of_one_balloon(gray, a: dict, b: dict) -> bool:
     if gap_x > 0 and gap_y > 0:
         return False
     gap, narrow = (gap_x, min(a["w"], b["w"])) if gap_x > 0 else (gap_y, min(a["h"], b["h"]))
+    if stray_mark:
+        # A lone "!?" or dash beside a block is far narrower than the gap it sits across.
+        small = min((a, b), key=lambda box: box["w"] * box["h"])
+        narrow = max(narrow, small["w"], small["h"])
     if gap > scanlate_tuning.BALLOON_COLUMN_GAP * narrow:
         return False
     x0, y0 = max(0, min(a["x"], b["x"])), max(0, min(a["y"], b["y"]))
@@ -151,9 +159,21 @@ def _columns_of_one_balloon(gray, a: dict, b: dict) -> bool:
     return True
 
 
+def _is_stray_mark(a: dict, b: dict) -> bool:
+    """Whether the smaller box is a lone mark (a "!?" or dash): a sliver of the other's area
+    and not a column, so a short column of a second sentence is not taken for one."""
+    small, big = sorted((a, b), key=lambda box: box["w"] * box["h"])
+    return (small["w"] * small["h"] < _STRAY_PIECE_AREA_SHARE * big["w"] * big["h"]
+            and max(small["w"], small["h"]) <= _STRAY_MARK_MAX_ASPECT * min(small["w"], small["h"]))
+
+
 def _fragments_of_one_region(a: dict, b: dict, gray=None) -> bool:
     if a.get("label") != b.get("label"):
-        return False
+        # The detector often labels a stray mark in a balloon differently from its text; the
+        # outline test, not the label, says whether they share a balloon. Only a mark: two
+        # full-size boxes of different labels on plain paper have no outline to tell them apart.
+        return (gray is not None and a.get("label") in _TEXT_LABELS and b.get("label") in _TEXT_LABELS
+                and _is_stray_mark(a, b) and _columns_of_one_balloon(gray, a, b, stray_mark=True))
     if _contained_share(a, b) >= scanlate_tuning.FRAGMENT_OVERLAP:
         return True
     if gray is not None and a.get("label") != _LOOSE_TEXT_LABEL and _columns_of_one_balloon(gray, a, b):
