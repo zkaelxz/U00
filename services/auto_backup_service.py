@@ -338,7 +338,11 @@ def cleanup_stale_leftovers(max_age: float = STALE_LEFTOVER_SECONDS, now: float 
     removed = db.recover_media_imports(max_age, now)["settled"]
     # A crash leaves a partial file of hundreds of MB; waiting a day for it to go would leak
     # that disk space for as long as the service stays up.
-    partial_age = min(max_age, ORPHAN_PARTIAL_SECONDS) if not las.any_job_running() else max_age
+    try:
+        idle = not las.any_job_running()
+    except Exception:
+        idle = False   # not knowing means a job may be writing: keep the slow rule
+    partial_age = min(max_age, ORPHAN_PARTIAL_SECONDS) if idle else max_age
     targets = [(folder_path(get_settings()["folder"]), ".baihe_snapshot.partial-", False, partial_age),
                (db.DRAMAS_DIR, ".restoring-", True, max_age)]
     targets += [(os.path.join(db.LIBRARY_DIR, *sub), ".partial_", False, partial_age)

@@ -499,6 +499,21 @@ class TestCleanupStaleLeftovers:
             assert not os.path.exists(paths[label, "orphan"])
             assert os.path.exists(paths[label, "fresh"])     # too new to tell from a just-started backup
 
+    def test_a_fresh_job_row_or_an_unreadable_job_table_keeps_the_partial_files(self, isolated_db, monkeypatch):
+        from jobs import job_store
+        folder = abs_._target_dir(create=True)
+        path = os.path.join(folder, ".baihe_snapshot.partial-live.zip")
+        with open(path, "wb") as fh:
+            fh.write(b"x")
+        os.utime(path, (time.time() - 600, time.time() - 600))
+        monkeypatch.setattr(job_store, "fresh_active", lambda job_ids=None: True)   # another process's live job
+        assert abs_.cleanup_stale_leftovers() == 0 and os.path.exists(path)
+
+        def broken(job_ids=None):
+            raise RuntimeError("job table unreadable")
+        monkeypatch.setattr(job_store, "fresh_active", broken)
+        assert abs_.cleanup_stale_leftovers() == 0 and os.path.exists(path)
+
     def test_custom_folder_swept(self, isolated_db, tmp_path):
         abs_.set_settings(folder=str(tmp_path))
         p = tmp_path / ".baihe_snapshot.partial-x.zip"
