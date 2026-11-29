@@ -209,6 +209,18 @@
 .admin-rights-table tbody th { position: sticky; left: 0; z-index: 1; background: var(--bg); color: var(--text); font-weight: var(--weight-medium); white-space: nowrap; }
 .admin-rights-table td { text-align: center; }
 .admin-rights-table tbody tr:hover > * { background: var(--surface-2, var(--surface)); }
+/* A phone cannot hold the right names beside a column per member, so each right becomes a block: name on top, a line per member below. */
+@media (max-width: 640px) {
+  .admin-rights-table, .admin-rights-table tbody, .admin-rights-table tr, .admin-rights-table th, .admin-rights-table td { display: block; }
+  .admin-rights-table { width: 100%; min-width: 0; }
+  .admin-rights-table thead { display: none; }
+  .admin-rights-table tbody tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+  .admin-rights-table th, .admin-rights-table td { border-bottom: 0; }
+  .admin-rights-table tbody th { position: static; white-space: normal; padding: var(--space-1) 0; background: none; font-size: var(--text-md, 1rem); }
+  .admin-rights-table td { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; padding: 0; text-align: start; }
+  .admin-rights-table td::before { content: attr(data-member); min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
+  .admin-rights-table tbody tr:hover, .admin-rights-table tbody tr:hover > * { background: none; }
+}
 .admin-add-user { display: grid; gap: var(--space-2); min-width: 0; }
 
 /* Setup > models: an engine row with its downloads indented under it. */
