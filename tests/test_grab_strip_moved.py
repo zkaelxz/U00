@@ -23,7 +23,7 @@ globalThis.clearTimeout = () => {};
 const calls = [];
 let shifts = Number(process.argv[1]);
 let offset = 0;
-let awayLeft = 2;
+let awayLeft = process.argv[2] === "gone" ? 1e9 : 2;
 // The reader lays a page out at a placeholder size and grows it once drawn when argv[2] is "grow".
 let pageHeight = process.argv[2] === "grow" ? 800 : process.argv[2] === "keepgrowing" ? 800 : 1600;
 globalThis.window = globalThis;
@@ -35,7 +35,7 @@ globalThis.Baihe = new Proxy({}, { get: (_, name) => (...args) => {
     if (name === "drop" && process.argv[2] === "nodrop") { setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], 0)); return; }
     if (name === "snap" && shifts > 0) { shifts--; offset = 40; } else offset = 0;
     // Baihe is in another app for the first two photo requests when argv[2] is "away".
-    const code = name === "snap" && process.argv[2] === "away" && awayLeft > 0 ? (awayLeft--, 4)
+    const code = name === "snap" && (process.argv[2] === "away" || process.argv[2] === "gone") && awayLeft > 0 ? (awayLeft--, 4)
       : name === "snap" && process.argv[2] === "short" ? 3 : 1;
     setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], code));
   }
@@ -150,6 +150,13 @@ def test_a_page_asked_for_while_baihe_is_in_another_app_waits_and_is_photographe
     calls = _stubborn("away")
     names = [c[0] for c in calls]
     assert names.count("snap") == 4 and "stitch" in names and "skipped" not in names
+
+
+def test_a_person_who_never_returns_costs_one_wait_for_the_walk_not_one_per_page():
+    calls = _stubborn("gone")
+    names = [c[0] for c in calls]
+    assert "stitch" not in names and ["why", "photo failed"] in calls
+    assert names.count("snap") < 2000
 
 
 def test_a_photo_that_cannot_hold_the_whole_strip_is_never_joined_and_is_named():

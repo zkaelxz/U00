@@ -486,7 +486,8 @@
   var AWAY_LIMIT_MS = 10 * 60 * 1000;
   var pausedTotal = 0, lastPause = 0;
   async function askOnScreen(send) {
-    var gaveUpAt = Date.now() + AWAY_LIMIT_MS;
+    // One allowance for the whole walk: a person who never comes back must not cost ten minutes per page.
+    var gaveUpAt = Date.now() + Math.max(0, AWAY_LIMIT_MS - pausedTotal);
     var away = 0;
     lastPause = 0;
     for (;;) {

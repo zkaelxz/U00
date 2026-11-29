@@ -1051,6 +1051,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     @Override
     protected void onStart() {
         super.onStart();
+        shownNow = true;
         // The reader is destroyed after this screen is shown again, so it reports being left.
         QuickReadSession.onDetach(() -> runOnUiThread(this::showReaderLeft));
         showReaderLeft();
@@ -1091,6 +1092,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     @Override
     protected void onStop() {
         super.onStop();
+        shownNow = false;
         // Android writes cookies to disk on its own schedule; a login made just before the app is killed would be lost.
         android.webkit.CookieManager.getInstance().flush();
     }
@@ -1481,6 +1483,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     private long awayTotal;
     private long awayCounted;
     private boolean photoNoticeShown;
+    // This screen itself, not just any Baihe screen: another Baihe screen on top hides the page being photographed.
+    private volatile boolean shownNow;
     private volatile String runningGrab = "";
     // Names this grab's batches on the server so Cancel can stop the pages it has not started.
     private volatile String runId;
@@ -1510,7 +1514,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 return;
             }
             // The screen cannot be photographed from another app: the page waits and asks again.
-            if (!BaiheApp.inFront()) {
+            if (!shownNow) {
                 if (awayStartedAt == 0) {
                     awayStartedAt = System.currentTimeMillis();
                     GrabKeepAlive.notifyWaiting(getApplicationContext());
