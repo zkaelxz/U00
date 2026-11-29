@@ -2,12 +2,14 @@ import { expect, type Page } from '@playwright/test'
 
 import { pickTab } from './tabPicker'
 
-export type BenchPane = 'Golden sets' | 'Add cases' | 'Run a benchmark' | 'Transcription sweep' | 'Translation sweep' | 'Model re-evaluation' | 'Recent runs'
+export type BenchPane = 'Golden sets' | 'Add cases' | 'Run a benchmark' | 'Settings sweep' | 'Translation sweep' | 'Model re-evaluation' | 'Recent runs'
 
 // The Benchmark Lab sections are listed down the left (one scrolling row on a phone); specs that work inside one open it first.
 export async function openBenchTab(page: Page, title: BenchPane): Promise<void> {
-  await pickTab(page, title, 'Benchmark Lab')
-  await expect(page.getByRole('tab', { name: title, exact: true })).toHaveAttribute('aria-selected', 'true')
+  // The Golden sets section is the tab named Sets, under a Golden sets heading.
+  const tab = title === 'Golden sets' ? 'Sets' : title
+  await pickTab(page, tab, 'Benchmark Lab')
+  await expect(page.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tabpanel')).toBeVisible()
 }
 

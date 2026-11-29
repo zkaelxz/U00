@@ -722,7 +722,10 @@ def start_session(url, source_language="zh", whisper_size="small", segment_secon
     _reap()
     joined = _join_running(url, principal)
     if joined:
-        return {"session_id": joined, "joined": True}
+        with _lock:
+            on_gpu = bool((_sessions.get(joined) or {}).get("gpu"))
+        # The device is the running session's, not this form's: the form's GPU switch did not start it.
+        return {"session_id": joined, "joined": True, "gpu": on_gpu}
     # Refuse a second session before building the engine, so a start that
     # would be refused costs no key lookup or model load. Re-checked below
     # under the same lock hold as the reservation.

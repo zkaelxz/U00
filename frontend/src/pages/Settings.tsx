@@ -350,7 +350,7 @@ export default function SettingsPage() {
           </ul>
         </nav>
       )}
-      <SidePane nav={sectionList}>
+      <SidePane nav={sectionList} phoneList openKey={wantedCard ?? null}>
       <CardChangesProvider value={cardChanges}>
       <FoldSignalsProvider value={signals}>
       <VisibleCardsProvider value={searching ? match.cardIds : null}>

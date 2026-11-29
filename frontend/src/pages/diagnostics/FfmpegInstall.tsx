@@ -3,25 +3,24 @@ import { useId, useState } from 'react'
 import { getFfmpegInstallStatus, installFfmpeg } from '../../api/ffmpegInstall'
 import { cancelJob } from '../../api/jobs'
 import { ConfirmButton } from '../../components/ConfirmButton'
-import { Section } from '../../components/Section'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcPendingNote, type PcMode } from '../../hooks/usePcOnly'
 import { adminErrorText, installBlockedReason, type AdminBusy } from './diagnosticsAdmin'
 import { FFMPEG_INTRO, canOfferFfmpeg, ffmpegConfirm, ffmpegResultLine, ffmpegStatusLine, showFfmpeg } from './ffmpegInstallText'
 import { jobProgressLine } from './jobPoll'
+import { InstallBar } from './InstallBar'
 import { useServerJobStatus } from './useServerJobStatus'
 
 /**
  * Setup card: "Install ffmpeg" when none is found (PC only, two-step). The server
  * runs the download as a job; this polls its status, offers Cancel while it runs, then shows the result.
  */
-export function FfmpegInstall({ pc, jobsActive, busy, onStarted, onFinished, openSignal }: {
+export function FfmpegInstall({ pc, jobsActive, busy, onStarted, onFinished }: {
   pc: PcMode
   jobsActive: boolean
   busy: AdminBusy
   onStarted: () => void
   onFinished: () => void
-  openSignal?: number
 }) {
   const { status, running, refresh } = useServerJobStatus(getFfmpegInstallStatus, onFinished)
   const [error, setError] = useState<string | null>(null)
@@ -59,9 +58,24 @@ export function FfmpegInstall({ pc, jobsActive, busy, onStarted, onFinished, ope
   }
 
   return (
-    <Section title="ffmpeg" storageKey="diagnostics.ffmpeg" summary={line ?? 'Not found'} openSignal={openSignal}>
-    <div className="diag-subcard ffmpeg-install" data-testid="ffmpeg-install" role="group" aria-label="ffmpeg">
-      <p className="muted">{FFMPEG_INTRO}</p>
+    <InstallBar title="ffmpeg" testId="ffmpeg-install" className="ffmpeg-install" intro={FFMPEG_INTRO}
+      actions={local && canOfferFfmpeg(status) && (
+        <>
+          <ConfirmButton
+            name="ffmpeg"
+            label="Install ffmpeg…"
+            ariaLabel="Install ffmpeg"
+            verb="install"
+            tone="primary"
+            confirmLabel={ffmpegConfirm(status)}
+            disabled={!!blocked}
+            describedBy={blocked ? reasonId : undefined}
+            busy={starting}
+            onConfirm={() => void start()}
+          />
+          {blocked && <span className="muted" id={reasonId}>{blocked}</span>}
+        </>
+      )}>
       {line && <p className="muted" data-testid="ffmpeg-status">{line}</p>}
       {running && status.job && (
         <div className="diag-stack" data-testid="ffmpeg-progress">
@@ -84,24 +98,6 @@ export function FfmpegInstall({ pc, jobsActive, busy, onStarted, onFinished, ope
       )}
       {error && <p className="error" role="alert">{error}</p>}
       {pending && canOfferFfmpeg(status) && <p className="muted">{pending}</p>}
-      {local && canOfferFfmpeg(status) && (
-        <div className="actions">
-          <ConfirmButton
-            name="ffmpeg"
-            label="Install ffmpeg…"
-            ariaLabel="Install ffmpeg"
-            verb="install"
-            tone="primary"
-            confirmLabel={ffmpegConfirm(status)}
-            disabled={!!blocked}
-            describedBy={blocked ? reasonId : undefined}
-            busy={starting}
-            onConfirm={() => void start()}
-          />
-          {blocked && <span className="muted" id={reasonId}>{blocked}</span>}
-        </div>
-      )}
-    </div>
-    </Section>
+    </InstallBar>
   )
 }

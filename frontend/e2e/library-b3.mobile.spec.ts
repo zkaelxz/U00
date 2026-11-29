@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { hitHeight, installHitArea } from './hitArea'
-import { pickTab } from './tabPicker'
+import { openSection, pickTab } from './tabPicker'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
 test.beforeEach(async ({ page }) => {
@@ -23,6 +23,7 @@ test('dashboard, costs and series fit a phone', async ({ page }) => {
   }))
   await page.goto('/#/library-tools')
   await expect(page.getByRole('heading', { name: 'Library tools' })).toBeVisible()
+  await openSection(page, 'Organize')
   const tools = page.getByRole('region', { name: 'Library tools' })
   const open = tools.getByRole('link', { name: 'Open Second' })
   await expect(open).toBeVisible()

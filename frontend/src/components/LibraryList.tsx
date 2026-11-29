@@ -40,6 +40,7 @@ import { useLatest } from '../hooks/useLatest'
 // Status and quick-filter choices; '' means no filter.
 const STATUSES = ['', 'not started', 'aligned', 'translated', 'dubbed', 'exported']
 const QUICK_FILTERS = ['', 'Favorite']
+const READING_STATES: [string, string][] = [['', 'Any reading state'], ['not_started', 'Not started'], ['reading', 'In progress'], ['finished', 'Finished']]
 
 type Scope = 'titles' | 'lines'
 // 'grid' is the card list (tile left, text right); 'covers' is the big-cover shelf; 'list' is the desktop table.
@@ -310,8 +311,9 @@ export function LibraryList({
     />
   )
   const sortIcon = <SortIcon sort={sort} onSort={setSort} />
+  const groupSelect = <GroupSelect value={shownGroup} onChange={setGroupBy} />
   const quickChips = scope === 'titles' && !emptyLibrary && (
-    <QuickChips filter={quickFilter} onFilter={setQuickFilter} group={shownGroup} onGroup={setGroupBy} />
+    <QuickChips filter={quickFilter} onFilter={setQuickFilter} />
   )
   const searchBox = <SearchBox lines={scope === 'lines'} value={search} onChange={setSearch} />
   const viewControl = (
@@ -336,6 +338,7 @@ export function LibraryList({
               <>
                 {filtersMenu}
                 {sortIcon}
+                {groupSelect}
               </>
             )}
             <div className="toolbar-end">
@@ -367,7 +370,10 @@ export function LibraryList({
         <div className="filter-sheet">
           {scopeControl}
           {scope === 'titles' && (
-            filterFields(filtersOpen)
+            <>
+              {filterFields(filtersOpen)}
+              {groupSelect}
+            </>
           )}
         </div>
       </Sheet>
@@ -518,29 +524,28 @@ function SkeletonGrid() {
   )
 }
 
-// The quick filters, then the grouping choices, in one chip row.
-function QuickChips({ filter, onFilter, group, onGroup }: {
+function QuickChips({ filter, onFilter }: {
   filter: string
   onFilter: (next: string) => void
-  group: string
-  onGroup: (next: string) => void
 }) {
   return (
-    <div className="quick-chips" role="group" aria-label="Filter and group">
+    <div className="quick-chips" role="group" aria-label="Quick filter">
       {QUICK_FILTERS.map((q) => (
         <button key={q} type="button" className="quick-chip" aria-pressed={filter === q} onClick={() => onFilter(q)}>
           {q ? tagLabel(q) : 'All titles'}
         </button>
       ))}
-      <span className="quick-sep" aria-hidden="true" />
-      <span role="group" aria-label="Group by" className="quick-group">
-        {GROUP_BYS.map(([id, label]) => (
-          <button key={id} type="button" className="quick-chip" aria-pressed={group === id} onClick={() => onGroup(id)}>
-            {id === 'none' ? 'No grouping' : `By ${label.toLowerCase()}`}
-          </button>
-        ))}
-      </span>
     </div>
+  )
+}
+
+function GroupSelect({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  return (
+    <select className="group-select" aria-label="Group by" value={value} onChange={(e) => onChange(e.target.value)}>
+      {GROUP_BYS.map(([id, label]) => (
+        <option key={id} value={id}>{id === 'none' ? 'No grouping' : `By ${label.toLowerCase()}`}</option>
+      ))}
+    </select>
   )
 }
 
@@ -657,6 +662,9 @@ function FilterFields({ status, onStatus, value, onChange, reloadKey, active }: 
           {withCurrent(options?.studios ?? [], value.studio).map((c) => (
             <option key={c} value={c}>{c}</option>
           ))}
+        </select>
+        <select aria-label="Reading state" value={value.reading_state} onChange={set('reading_state')}>
+          {READING_STATES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
         <select aria-label="Author" value={value.author} onChange={set('author')}>
           <option value="">Any author</option>

@@ -2,7 +2,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 
 import { json } from './mockHelpers'
 
-// Workspace Source stage, "From a URL" (R5, PC only). Drama reads come from
+// Workspace Source stage, "From a URL" (R5; a remote viewer queues it on the PC). Drama reads come from
 // the seeded API; the download, its job and the media status are mocked,
 // and any other write is aborted and recorded (must stay empty).
 const expect = baseExpect.configure({ timeout: 15_000 })
@@ -157,14 +157,16 @@ test('From a URL: the note says when it also leaves reading burned-in subtitles'
   expect(s.unmocked).toEqual([])
 })
 
-test('From a URL on a remote viewer: no form', async ({ page }) => {
+test('From a URL on a remote viewer: queues the download on the PC and shows its progress', async ({ page }) => {
   const s = await mockUrlDownload(page, { local: false })
   await page.goto('/#/drama/1/source')
   await expect(page.getByTestId('media-status')).toBeVisible()
   await page.getByRole('radio', { name: 'From a URL' }).check()
-  await expect(page.getByText('Downloading from a link is PC only for now.')).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: 'Video or audio link' })).toHaveCount(0)
-  expect(s.bodies).toEqual([])
+  await page.getByRole('textbox', { name: 'Video or audio link' }).fill('https://video.example/watch?v=remote')
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
+  await expect.poll(() => s.bodies.length).toBe(1)
+  expect(s.bodies[0]).toEqual({ url: 'https://video.example/watch?v=remote', audio_only: false, confirm_replace_audio: false, max_height: 1080 })
+  await expect(page.getByText('Downloaded.')).toBeVisible()
   expect(s.unmocked).toEqual([])
 })
 

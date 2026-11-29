@@ -10290,6 +10290,8 @@ export interface components {
         };
         /** LiveSessionStarted */
         LiveSessionStarted: {
+            /** Gpu */
+            gpu: boolean | null;
             /**
              * Joined
              * @default false
@@ -11657,7 +11659,7 @@ export interface components {
              * Page
              * @enum {string}
              */
-            page: "glossary" | "review" | "series" | "jobs" | "watch" | "title" | "live";
+            page: "glossary" | "review" | "series" | "jobs" | "watch" | "title" | "live" | "storage";
             /** Series Id */
             series_id: number | null;
         };

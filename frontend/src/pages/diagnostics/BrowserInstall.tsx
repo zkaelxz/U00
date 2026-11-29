@@ -3,12 +3,12 @@ import { useId, useState } from 'react'
 import { getBrowserInstallStatus, installBrowser } from '../../api/browserInstall'
 import { cancelJob } from '../../api/jobs'
 import { ConfirmButton } from '../../components/ConfirmButton'
-import { Section } from '../../components/Section'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcPendingNote, type PcMode } from '../../hooks/usePcOnly'
 import { BROWSER_CONFIRM, BROWSER_INTRO, browserResultLine, browserStatusLine, canOfferBrowser, showBrowser } from './browserInstallText'
 import { adminErrorText, installBlockedReason, type AdminBusy } from './diagnosticsAdmin'
 import { jobProgressLine } from './jobPoll'
+import { InstallBar } from './InstallBar'
 import { useServerJobStatus } from './useServerJobStatus'
 
 /**
@@ -16,13 +16,12 @@ import { useServerJobStatus } from './useServerJobStatus'
  * (PC only, two-step). The server runs the download as a job; this polls
  * its status, offers Cancel while it runs, then shows the result.
  */
-export function BrowserInstall({ pc, jobsActive, busy, onStarted, onFinished, openSignal }: {
+export function BrowserInstall({ pc, jobsActive, busy, onStarted, onFinished }: {
   pc: PcMode
   jobsActive: boolean
   busy: AdminBusy
   onStarted: () => void
   onFinished: () => void
-  openSignal?: number
 }) {
   const { status, running, refresh } = useServerJobStatus(getBrowserInstallStatus, onFinished)
   const [error, setError] = useState<string | null>(null)
@@ -61,9 +60,24 @@ export function BrowserInstall({ pc, jobsActive, busy, onStarted, onFinished, op
   }
 
   return (
-    <Section title="Browser support" storageKey="diagnostics.browser" summary={line ?? 'No browser found'} openSignal={openSignal}>
-    <div className="diag-subcard browser-install" data-testid="browser-install" role="group" aria-label="Browser support">
-      <p className="muted">{BROWSER_INTRO}</p>
+    <InstallBar title="Browser support" testId="browser-install" className="browser-install" intro={BROWSER_INTRO}
+      actions={local && canOfferBrowser(status) && (
+        <>
+          <ConfirmButton
+            name="browser support"
+            label="Install browser support…"
+            ariaLabel="Install browser support"
+            verb="install"
+            tone="primary"
+            confirmLabel={BROWSER_CONFIRM}
+            disabled={!!blocked}
+            describedBy={blocked ? reasonId : undefined}
+            busy={starting}
+            onConfirm={() => void start()}
+          />
+          {blocked && <span className="muted" id={reasonId}>{blocked}</span>}
+        </>
+      )}>
       {line && <p className="muted" data-testid="browser-status">{line}</p>}
       {running && status.job && (
         <div className="diag-stack" data-testid="browser-progress">
@@ -92,24 +106,6 @@ export function BrowserInstall({ pc, jobsActive, busy, onStarted, onFinished, op
       )}
       {error && <p className="error" role="alert">{error}</p>}
       {pending && canOfferBrowser(status) && <p className="muted">{pending}</p>}
-      {local && canOfferBrowser(status) && (
-        <div className="actions">
-          <ConfirmButton
-            name="browser support"
-            label="Install browser support…"
-            ariaLabel="Install browser support"
-            verb="install"
-            tone="primary"
-            confirmLabel={BROWSER_CONFIRM}
-            disabled={!!blocked}
-            describedBy={blocked ? reasonId : undefined}
-            busy={starting}
-            onConfirm={() => void start()}
-          />
-          {blocked && <span className="muted" id={reasonId}>{blocked}</span>}
-        </div>
-      )}
-    </div>
-    </Section>
+    </InstallBar>
   )
 }

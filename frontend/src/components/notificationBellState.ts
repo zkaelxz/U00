@@ -86,6 +86,7 @@ export function targetLink(target: NotificationTarget | null | undefined): { hre
   if (target.page === 'live' && isId(target.follow_id))
     return { href: routeHref({ name: 'live', follow: target.follow_id }), title: 'Open Live with this channel picked' }
   if (target.page === 'jobs') return { href: routeHref({ name: 'jobs' }), title: 'Open the Jobs page' }
+  if (target.page === 'storage') return { href: routeHref({ name: 'library-tools', tab: 'storage' }), title: 'Open Storage in Library tools' }
   return null
 }
 

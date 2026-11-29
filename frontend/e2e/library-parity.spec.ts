@@ -38,6 +38,19 @@ test('Filters: language, studio, author, voice actor and custom tags go through 
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
 })
 
+test('Filters: Reading state goes through the API', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
+  const more = await openLibraryFilters(page)
+  await more.getByLabel('Reading state', { exact: true }).selectOption('not_started')
+  await expect(page.locator('.filters-menu > summary')).toHaveText('Filters (1)')
+  await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
+  const sent = page.waitForRequest((r) => r.url().includes('/api/library/dramas') && r.url().includes('reading_state=finished'))
+  await more.getByLabel('Reading state', { exact: true }).selectOption('finished')
+  await sent
+  await expect(page.getByText('No titles match.')).toBeVisible()
+})
+
 test('a Filters choice with no match: Clear filters resets it too', async ({ page }) => {
   await page.goto('/')
   const more = await openLibraryFilters(page)

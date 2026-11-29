@@ -560,7 +560,9 @@ and Reset library are left out away from the main PC.
   (on an NVIDIA PC without PyTorch, a task that needs it sets up GPU PyTorch first, then installs the rest),
   per-package Install / Update (PC only) with "Check for package updates", a "Test first" upgrade check and
   the GPU PyTorch set-up. **Browser support**, **ffmpeg**, **CUDA runtime for GPU Whisper** and **JavaScript
-  runtime** (Deno) cards appear at the top of Setup when those are missing; the Deno download is one tested
+  runtime** (Deno) appear at the top of Setup as thin yellow bars, each with its Install button, when those are
+  missing (**What this does** under the bar opens the explanation; the voice cloning engines below use the same
+  bar in Packages, plain once installed); the Deno download is one tested
   version, checked against a checksum built into Baihe (on Windows with winget, winget installs its own
   current version instead). **Voice cloning: Qwen3-TTS** (PC only) installs Qwen3-TTS and its own PyTorch,
   matched to your card, into `voice_engines/qwen3_tts` in the data folder, about 5 GB, so Baihe's own packages

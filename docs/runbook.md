@@ -134,7 +134,7 @@ For an installed copy (Setup .exe) that serves household users. "Data folder" is
 
 ## 5. Compare two hosted engines (Benchmark lab)
 1. Sign in to Ollama (its hosted Gemma is the default) and add a second engine key, for example OpenAI.
-2. Diagnostics -> Benchmark Lab -> "Golden sets": use "Import golden set" or "Add one case" (source text plus a reference translation, so it can be scored). Put both runs on the same set.
+2. Diagnostics -> Benchmark Lab -> Golden sets -> "Sets": use "Import golden set" or "Add one case" (source text plus a reference translation, so it can be scored). Put both runs on the same set.
 3. "Run a benchmark": Stage = translation; pick the golden set; under "Engines to compare" use "Add engine" for each engine to compare (for example Ollama's hosted Gemma and OpenAI).
 4. Press "Estimate cost" first. Paid engines are capped by the monthly cap and stop at it.
 5. Press "Start arena". When done, tick the runs in the recent-runs list and press "Compare" to see scores side by side (Model Arena).

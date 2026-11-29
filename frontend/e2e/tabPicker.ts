@@ -9,6 +9,9 @@ const pickerButton = (scope: Page | Locator, bar?: string | RegExp) =>
 export async function pickTab(scope: Page | Locator, name: string | RegExp, bar?: string | RegExp): Promise<void> {
   const tab = scope.getByRole('tab', { name }).first()
   const picker = pickerButton(scope, bar)
+  // A page that lists its sections on a phone (Settings, Library tools) shows a Back row while one is open.
+  const back = scope.locator('.ui-phone-back-btn')
+  if (await back.isVisible()) await back.click()
   await expect(tab.or(picker).first()).toBeVisible()
   if (await tab.isVisible()) {
     await tab.click()
@@ -22,11 +25,26 @@ export async function pickTab(scope: Page | Locator, name: string | RegExp, bar?
 export async function expectPickedTab(scope: Page | Locator, bar: string, name: string | RegExp): Promise<void> {
   const tab = scope.getByRole('tab', { name }).first()
   const picker = pickerButton(scope, bar)
-  await expect(tab.or(picker).first()).toBeVisible()
+  const current = scope.locator('.ui-phone-back-current')
+  await expect(tab.or(picker).or(current).first()).toBeVisible()
   if (await tab.isVisible()) {
     await expect(tab).toHaveAttribute('aria-selected', 'true')
     return
   }
+  if (await current.isVisible()) {
+    await expect(current).toHaveText(name)
+    return
+  }
   const wanted = name instanceof RegExp ? name.source.replace(/^\^/, '') : name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   await expect(picker).toHaveAccessibleName(new RegExp(`^${bar}: ${wanted}`))
+}
+
+// A phone lists a page's sections (Settings, Library tools) and opens one on its own page: opens `name`, or the first.
+export async function openSection(page: Page, name?: string | RegExp): Promise<void> {
+  const list = page.locator('.ui-phone-list')
+  if (!(await list.isVisible().catch(() => false))) {
+    await list.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined)
+    if (!(await list.isVisible())) return
+  }
+  await (name ? list.getByRole('tab', { name }) : list.getByRole('tab').first()).click()
 }

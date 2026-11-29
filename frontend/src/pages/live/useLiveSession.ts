@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { hasStatus } from '../../api/client'
 import {
-  POLL_MS, describeLiveError, getLive, hasPending, isActive, listLive, mergeCues, pickSession, readFrom, stopLive,
+  POLL_MS, describeLiveError, getLive, hasPending, isActive, listLive, mergeCues, pickSession, readFrom, startFailureText, stopLive,
 } from '../../api/live'
 import { LIVE_STARTED_EVENT } from '../../api/liveFollows'
 import { useLatest } from '../../hooks/useLatest'
@@ -48,6 +48,7 @@ export function useLiveSession(setError: (text: string | null) => void) {
   const sessionRef = useRef<Session | null>(null)
   const pollFailures = useRef(0)
   const pollErrorShown = useRef(false)
+  const failureShownFor = useRef<string | null>(null)
   // Declared before the polling effect so a new session is in the ref first.
   useEffect(() => {
     sessionRef.current = session
@@ -106,6 +107,11 @@ export function useLiveSession(setError: (text: string | null) => void) {
         pollErrorShown.current = false
         setError(null)
       }
+      const failure = startFailureText(s, startedLinkRef.current?.id === id)
+      if (failure && failureShownFor.current !== id) {
+        failureShownFor.current = id
+        setError(failure)
+      }
       // Merged by id: a reply that overlaps another changes nothing twice.
       setSession((prev) => {
         if (!prev || prev.id !== id) return prev
@@ -134,7 +140,7 @@ export function useLiveSession(setError: (text: string | null) => void) {
       }
       return true
     }
-  }, [gone, setError])
+  }, [gone, setError, startedLinkRef])
 
   // Pushed status (cues: [] -- the text stays behind the GET): show it, and
   // read the new lines from our cursor when the session has more.

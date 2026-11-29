@@ -27,7 +27,7 @@ test('header and defaults: the side list, the page help with the intro, one mute
   await expect(list.getByRole('tab')).toHaveText(SECTIONS)
   // Only the selected section's pane shows.
   await expect(page.getByRole('tabpanel')).toHaveCount(1)
-  await expect(page.getByRole('tab', { selected: true })).toHaveText('Golden sets')
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('Sets')
 })
 
 test('Add cases and Golden sets fold: the main part is open, the rest closed, and a choice is remembered', async ({ page }) => {
@@ -81,7 +81,7 @@ test('the last tab is remembered and a deep link wins over it', async ({ page })
 })
 
 test('deep links open the sweeps and Add cases in their own panes', async ({ page }) => {
-  for (const [tab, name] of [['sweep', 'Transcription sweep'], ['tsweep', 'Translation sweep'], ['add', 'Add cases']] as const) {
+  for (const [tab, name] of [['sweep', 'Settings sweep'], ['tsweep', 'Translation sweep'], ['add', 'Add cases']] as const) {
     await page.goto(`/#/benchmark?tab=${tab}`)
     await expect(benchTab(page, name)).toHaveAttribute('aria-selected', 'true')
   }
@@ -95,7 +95,7 @@ test('each heading has a purpose line and a help that lists the steps', async ({
   await checkHelp(page, 'Run a benchmark', /3\. Press Estimate cost/)
   await checkHelp(page, 'Model re-evaluation', /1\. Production is the model later re-evaluations compare against/)
   await checkHelp(page, 'Recent runs', /2\. Results shows one run/)
-  await checkHelp(page, 'Transcription sweep', /4\. Stop any time/)
+  await checkHelp(page, 'Settings sweep', /4\. Stop any time/)
   await checkHelp(page, 'Translation sweep', /5\. Stop any time/)
 })
 
@@ -104,6 +104,6 @@ test('away from the main PC: a View only line, and no Add cases pane', async ({ 
     r.fulfill({ json: { app: 'Baihe Studio', api_version: '0.1', environment: 'production', local: false } }))
   await page.goto('/#/benchmark?tab=add')
   await expect(page.getByTestId('bench-view-only')).toHaveText('View only: runs start on the main PC')
-  await expect(benchTab(page, 'Golden sets')).toHaveAttribute('aria-selected', 'true')
+  await expect(benchTab(page, 'Sets')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tab', { name: 'Add cases' })).toHaveCount(0)
 })

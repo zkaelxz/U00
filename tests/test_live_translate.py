@@ -196,6 +196,33 @@ class TestResolveStreamUrl:
         # The status shows only the first line, so the reason is on it.
         assert str(exc.value).splitlines()[0] == "Couldn't resolve that stream URL: Video unavailable"
 
+    def test_an_offline_channel_says_so_at_once_without_trying_every_player_client(self, monkeypatch):
+        import types
+        fake_module = types.ModuleType("yt_dlp")
+        tries = []
+
+        class FakeYDL:
+            def __init__(self, opts):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def extract_info(self, url, download=False):
+                tries.append(url)
+                raise RuntimeError("ERROR: [twitch:stream] example: The channel is not currently live")
+
+        fake_module.YoutubeDL = FakeYDL
+        monkeypatch.setitem(sys.modules, "yt_dlp", fake_module)
+
+        with pytest.raises(lt.LiveCaptureError) as exc:
+            lt.resolve_stream_url("https://www.twitch.tv/example")
+        assert str(exc.value).splitlines()[0] == "This stream is offline right now. Start again when it is live."
+        assert len(tries) == 1
+
     def test_missing_url_in_info_raises_clear_error(self, monkeypatch):
         import types
         fake_module = types.ModuleType("yt_dlp")
@@ -1037,6 +1064,39 @@ class TestTranslatorWarmUp:
             self._run(monkeypatch, sub, engine, [])
             assert ["好的"] not in engine.calls
 
+
+
+class TestGpuFallbackNote:
+    """A GPU request that loaded on the CPU is said so, and the device label follows."""
+
+    def _run(self, monkeypatch, info, use_gpu=True):
+        import whisper_models
+        from live import live_translate
+        monkeypatch.setattr(whisper_models, "get_whisper_device_info", lambda *a, **k: info)
+        notes = []
+        fake = type("Run", (), {"use_gpu": use_gpu, "whisper_size": "ja-1.5b", "device": "GPU",
+                                "note": lambda self, text: notes.append(text)})()
+        live_translate._LiveRun._note_gpu_fallback(fake)
+        return fake, notes
+
+    def test_a_card_that_could_not_be_used_is_named_with_its_reason(self, monkeypatch):
+        fake, notes = self._run(monkeypatch, {"device": "cpu", "gpu_error": "out of memory"})
+        assert fake.device == "CPU"
+        assert "out of memory" in notes[0] and "CPU" in notes[0]
+
+    def test_a_working_card_or_a_cpu_request_says_nothing(self, monkeypatch):
+        fake, notes = self._run(monkeypatch, {"device": "cuda"})
+        assert fake.device == "GPU" and notes == []
+        import diagnostics_torch
+        monkeypatch.setattr(diagnostics_torch, "nvidia_driver_info", lambda: None)
+        fake, notes = self._run(monkeypatch, {"device": "cpu"}, use_gpu=False)
+        assert fake.device == "GPU" and notes == []
+
+    def test_a_cpu_request_on_a_pc_with_a_gpu_says_so(self, monkeypatch):
+        import diagnostics_torch
+        monkeypatch.setattr(diagnostics_torch, "nvidia_driver_info", lambda: {"name": "card"})
+        _, notes = self._run(monkeypatch, {}, use_gpu=False)
+        assert "tick Use GPU" in notes[0]
 
 
 class TestHeldLinesMidSession:

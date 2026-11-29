@@ -119,8 +119,8 @@ html.shell-pip .live-video { position: fixed; inset: 0; z-index: 2147483000; pad
 html.shell-pip .live-video > :not(.live-video-frame) { display: none; }
 html.shell-pip .live-video-frame { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
 html.shell-pip body { overflow: hidden; }
-/* Temporary: shows whether this page draws in the small window while the picture is black. */
-html.shell-pip .live-video::after { content: 'Small window'; position: absolute; top: var(--space-1); left: var(--space-1); z-index: 1; padding: var(--space-1) var(--space-2); background: #ff0; color: #000; font-size: var(--text-sm); }
+/* The caption is the part of the picture that always reads in a window this small (the video surface can stay black there), so it is larger. */
+html.shell-pip .live-caption span { font-size: clamp(1rem, 7cqw, 1.75rem); }
 
 /* TV mode: the session fills the screen (fixed, so it also covers the app's own bar and menu where full screen is refused),
    black with white lines for a room's distance. The picture goes beside or above the lines (data-tv='off' when there is none,
@@ -162,19 +162,29 @@ html.shell-pip .live-video::after { content: 'Small window'; position: absolute;
 @media (orientation: portrait), (max-aspect-ratio: 4/3) {
   .live-watch[data-tv='side'] .live-video-frame, .live-watch[data-tv='above'] .live-video-frame { width: min(100%, calc(40dvh * 16 / 9)); margin-inline: auto; }
 }
-.live-tv-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 1001; display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); background: rgba(0, 0, 0, 0.9); color: white; opacity: 0; transform: translateY(-100%); transition: opacity 0.2s, transform 0.2s; }
+/* A slim translucent strip along the bottom edge, over the picture's lower edge only while it is up (it hides on its own, so the layout never jumps).
+   Colours follow the app's dark theme: neutral panel, the dark accent for the chosen option. */
+.live-tv-bar { --tv-fg: #e6ebf5; --tv-dim: #a9b4c9; --tv-line: rgba(255, 255, 255, 0.22); --tv-on: #8ec5ff; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001; display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: flex-end; justify-content: space-between; padding: var(--space-2) max(var(--space-4), 3vw) max(var(--space-2), env(safe-area-inset-bottom)); background: rgba(21, 26, 38, 0.86); backdrop-filter: blur(6px); border-top: 1px solid var(--tv-line); color: var(--tv-fg); opacity: 0; transform: translateY(100%); transition: opacity 0.2s, transform 0.2s; }
 .live-tv-bar[data-shown] { opacity: 1; transform: none; }
-.live-tv-bar button { min-height: max(56px, 6dvh); font-size: clamp(var(--text-lg), 3dvh, calc(var(--text-2xl) * 2)); padding-inline: var(--space-4); }
-.live-tv-bar [aria-checked='true'] { outline: 2px solid white; }
-.live-tv-hint { margin: 0; color: rgba(255, 255, 255, 0.8); font-size: var(--text-lg); }
+.live-tv-groups, .live-tv-end { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: flex-end; }
+.live-tv-group { display: grid; gap: var(--space-1); }
+.live-tv-label { color: var(--tv-dim); font-size: var(--text-sm); }
+.live-tv-seg { display: inline-flex; border: 1px solid var(--tv-line); border-radius: var(--radius-sm); overflow: hidden; }
+.live-tv-btn { min-height: 40px; min-width: 40px; padding: 0 var(--space-4); border: 0; background: transparent; color: var(--tv-fg); font: inherit; font-size: var(--text-md); cursor: pointer; }
+.live-tv-seg .live-tv-btn + .live-tv-btn { border-inline-start: 1px solid var(--tv-line); }
+.live-tv-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.live-tv-btn.is-on { background: var(--tv-on); color: #0b1220; font-weight: 600; }
+.live-tv-quiet, .live-tv-exit { border: 1px solid var(--tv-line); border-radius: var(--radius-sm); }
+.live-tv-quiet { color: var(--tv-dim); }
+.live-tv-hint { margin: 0; align-self: center; color: var(--tv-dim); font-size: var(--text-sm); max-inline-size: 18rem; }
 .live-tv-menu { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 1001; min-width: 56px; min-height: 56px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.12); color: white; opacity: 0.45; font-size: var(--text-md); }
 .live-tv-menu:focus-visible { opacity: 1; }
 .live-watch:fullscreen { background: black; }
 /* A phone held sideways is about 400px tall: TV-sized targets would cover half the picture. */
 @media (max-height: 520px) and (pointer: coarse) {
-  .live-tv-bar { gap: var(--space-2); padding: var(--space-2) var(--space-3); }
-  .live-tv-bar button { min-height: 40px; font-size: var(--text-md); padding-inline: var(--space-3); }
-  .live-tv-hint { font-size: var(--text-md); }
+  .live-tv-bar { gap: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-3); }
+  .live-tv-btn { min-height: 40px; padding-inline: var(--space-3); }
+  .live-tv-hint, .live-tv-label { display: none; }
   .live-watch[data-tv] .live-lines { --tv-scale: 0.8; }
   .live-watch[data-tv] .live-lines[data-tv-size='s'] { --tv-scale: 0.45; }
   .live-watch[data-tv] .live-lines[data-tv-size='m'] { --tv-scale: 0.6; }

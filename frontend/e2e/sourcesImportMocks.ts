@@ -94,7 +94,7 @@ export interface ImportMockState {
   dramas: unknown[]
   hasAudio: boolean
   urlmedia: 'none' | 'running' | 'done'
-  // POST download-url answers 403 (the viewer is not at the PC).
+  // POST download-url answers 403 (for example, the viewer lacks Import from a link).
   downloadForbidden: boolean
   // GET /api/sources/{name}/import-state, for any series and drama.
   importState: { imported_chapter_ids: string[]; retry: { chapter_id: string; title: string; status: string; error: string }[] }
@@ -275,7 +275,7 @@ export async function mockImports(page: Page, s: MockState, over: Partial<Import
   // R5 video download (PC only) and its job.
   await page.route(/\/api\/media\/dramas\/\d+\/download-url$/, (route) => {
     const url = record(route)
-    if (m.downloadForbidden) return json(route, { error: { code: 'forbidden', message: 'PC only.' } }, 403)
+    if (m.downloadForbidden) return json(route, { error: { code: 'forbidden', message: 'Not allowed.' } }, 403)
     m.urlmedia = 'running'
     return json(route, { job_id: `urlmedia_${url.pathname.split('/')[4]}` })
   })

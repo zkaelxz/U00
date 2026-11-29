@@ -491,7 +491,7 @@ export default function LibraryToolsPage() {
       meta="Series, saved manga, costs, reading history, profiles, backups, storage and the data folder. Titles and Continue stay on the Library page."
     >
       <ErrorBanner error={stats.error} />
-      <SidePane nav={<Tabs side label="Library tools" idPrefix="library-tools" tabs={tabs} active={tab} onSelect={selectTab} />}>
+      <SidePane phoneList openKey={route.name === 'library-tools' ? (route.tab ?? null) : null} nav={<Tabs side label="Library tools" idPrefix="library-tools" tabs={tabs} active={tab} onSelect={selectTab} />}>
       <section className="tools-stack" aria-label="Library tools">
         {panel('organize', (
           <>

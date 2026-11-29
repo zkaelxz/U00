@@ -198,6 +198,15 @@ def test_a_follow_can_have_no_time_limit(follows, isolated_db):
     assert v["options"]["max_minutes"] is None
 
 
+def test_a_follow_that_never_chose_uses_the_gpu_only_where_there_is_one(monkeypatch):
+    from services import live_service
+    monkeypatch.setattr(live_service, "gpu_available", lambda: True)
+    assert svc.clean_options({})["use_gpu"] is True
+    assert svc.clean_options({"use_gpu": False})["use_gpu"] is False
+    monkeypatch.setattr(live_service, "gpu_available", lambda: False)
+    assert svc.clean_options({})["use_gpu"] is False
+
+
 def test_options_are_bounded_like_a_live_start(follows, isolated_db):
     v = svc.add_follow("@name", principal=OWNER, options={
         "source_language": "ja", "whisper_size": "tiny", "engine": "fake", "max_minutes": 999,

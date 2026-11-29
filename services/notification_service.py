@@ -774,7 +774,8 @@ _EXTRA_KEYS = ("follow_id", "action", "starts_at", "target")
 # A waiting entry's target: the page the bell's Open goes to, and the one id
 # that page needs (None: the page needs none). The frontend builds the link.
 TARGET_PAGES = {"glossary": "drama_id", "review": "drama_id", "series": "series_id",
-                "jobs": None, "watch": "drama_id", "title": "drama_id", "live": "follow_id"}
+                "jobs": None, "watch": "drama_id", "title": "drama_id", "live": "follow_id",
+                "storage": None}
 WAITING_PREFIX = "Waiting for you: "
 # The restart notice's "Run them again" (POST /api/queue/retry-interrupted).
 RETRY_QUEUE_ACTION = "retry_queue"
@@ -1295,7 +1296,7 @@ def notify_import_from_away(owner_user_id, host, refused: bool) -> None:
             pass
 
 
-def notify_resource_alert(text, recovered=False) -> None:
+def notify_resource_alert(text, recovered=False, target=None) -> None:
     """A resource alert or recovery (resource_monitor_service): the in-app
     list (PC owner and admins, like remote access) and, whenever a Discord or
     ntfy channel is set up, a push. It has no category switch: a hot or full
@@ -1303,7 +1304,7 @@ def notify_resource_alert(text, recovered=False) -> None:
     the network."""
     try:
         message = redact_secrets(_tidy(f"This PC: {text}", 200))
-        _record("resource", message, None, None)
+        _record("resource", message, None, None, {"target": clean_target(target)} if target else None)
         if os.environ.get(DISABLED_ENV) == "1" or not configured_channels():
             return
         card = {"description": message, "color": COLOR_OK if recovered else COLOR_WARN}
