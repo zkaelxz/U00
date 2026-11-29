@@ -4,6 +4,7 @@ import { checkPackageUpdates, getGpuTorch, getInstallPresets, installDependency,
 import { getCudaRuntimeStatus, getUpgradeCheck, testUpgrade } from '../../api/diagnosticsInstalls'
 import { cancelPendingInstall, queueOutdatedUpdate, queueRepair, dismissInstallResult, getPendingInstall } from '../../api/pendingInstall'
 import { Badge } from '../../components/Badge'
+import { WarnBar } from '../../components/WarnBar'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { ButtonLink } from '../../components/Button'
 import { ConfirmButton } from '../../components/ConfirmButton'
@@ -397,12 +398,11 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
     <Section title="Packages" keepFold openSignal={openSignal} storageKey="diagnostics.packages" summary={`${deps.installed.length} installed, ${deps.missing.length} missing.`}>
       <div ref={(el) => { openRef(el); panelRef.current = el }} data-testid="dependency-panel" className="diag-stack">
         {local && (
-          <p className="banner banner-prose" role="note" data-testid="services-off-notice">
-            <strong>Running Baihe as a Windows service?</strong> Then its install folder is locked, and
-            packages can't be installed from this page. Turning the services off does not unlock it. To
-            install packages, unlock the folder (see "Locked install folder" in docs/runbook.md) or
-            reinstall Baihe without the service.
-          </p>
+          <WarnBar role="status" testId="services-off-notice"
+            title="Turning the services off does not unlock the folder. Unlock it (see &quot;Locked install folder&quot; in docs/runbook.md) or reinstall Baihe without the service.">
+            <strong>Running Baihe as a Windows service?</strong> Its install folder is locked, so packages can't be installed here.
+            See "Locked install folder" in docs/runbook.md.
+          </WarnBar>
         )}
         {pending && <p className="muted" data-testid="pc-pending">{pending}</p>}
         {local && blocked && !running && <p className="muted" id={reasonId}>{blocked}</p>}
