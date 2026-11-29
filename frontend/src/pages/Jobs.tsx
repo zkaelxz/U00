@@ -109,6 +109,13 @@ export default function JobsPage() {
 
   const status = effectiveStatus(filters, all)
   const counts = statusCounts(all)
+  // A remembered chip that matches nothing (Failed 0) would open the page on "No jobs match"; drop it once, when the first list arrives.
+  const staleChecked = useRef(false)
+  useEffect(() => {
+    if (jobs === null || staleChecked.current) return
+    staleChecked.current = true
+    if (filters.status && counts[filters.status] === 0) setStored({ ...filters, status: '' })
+  }, [jobs, filters, counts, setStored])
   const matching = sortJobs(filterJobs(all, filters, titles, now), sort.key, sort.dir, now)
   const shown = withLinkedJob(matching.slice(0, Math.max(limit, matching.filter((j) => isActive(j.status)).length)), all, linked)
   // A link to one job (a title page's "See details") opens its details once and brings them into view.

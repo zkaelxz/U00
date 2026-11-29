@@ -379,7 +379,19 @@ def _gpu_allowed(key: str) -> bool:
             return _gpu_skipped("the free GPU memory could not be read (no NVIDIA card, or "
                                 "nvidia-smi did not answer)")
         # Also honours Settings > Keep free memory for the GPU.
-        vram.check_fits("RapidOCR text reader", required_mb=GPU_NEED_MB, free_mb=free)
+        try:
+            vram.check_fits("RapidOCR text reader", required_mb=GPU_NEED_MB, free_mb=free)
+        except Exception:
+            # An idle warm transcription worker holds the card for a job that may never
+            # come; a page being read is waiting now, so the worker goes and the card is read again.
+            from jobs import warm_worker
+            if not warm_worker.has_idle():
+                raise
+            warm_worker.retire_idle("a page is being read")
+            free = vram.free_vram_mb()
+            if free is None:
+                raise
+            vram.check_fits("RapidOCR text reader", required_mb=GPU_NEED_MB, free_mb=free)
     except Exception as exc:
         return _gpu_skipped(f"not enough free GPU memory ({type(exc).__name__}: {exc})")
     _gpu_checked_at.pop(key, None)

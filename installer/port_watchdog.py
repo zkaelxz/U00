@@ -24,6 +24,7 @@ NOTICE_GIVE_UP_SECONDS = 3300
 # job_records rows of a process that died are never closed, so only a recent
 # update counts as a job that is really running.
 JOB_FRESH_SECONDS = 600
+QUERY_SECONDS = 10
 START_GRACE_SECONDS = 120
 # A first start of a new version may compile its .pyc files for minutes
 # (installer/service_update.py HEALTH_WAIT_SECONDS is 300 s), and the service
@@ -135,16 +136,88 @@ def _is_link(path: str) -> bool:
     return bool(getattr(st, "st_file_attributes", 0) & 0x400) or stat.S_ISLNK(st.st_mode)
 
 
-def job_is_running(data_dir: str, now: float) -> bool:
-    path = os.path.join(data_dir, "library", "library.db")
-    # The data folder is writable by the user, and this opens the file as SYSTEM:
-    # a link could point it at another machine's share.
-    # SQLite also opens the WAL, shared-memory and journal files beside it.
-    if any(_is_link(p) for p in (data_dir, os.path.dirname(path), path,
-                                 *(path + suffix for suffix in ("-wal", "-shm", "-journal")))):
+def _folders_above(path: str) -> list:
+    """`path` and every folder above it, outermost first."""
+    chain = [os.path.abspath(path)]
+    while os.path.dirname(chain[-1]) != chain[-1]:
+        chain.append(os.path.dirname(chain[-1]))
+    return chain[::-1]
+
+
+def _open_held(path: str):
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateFileW.restype = ctypes.c_void_p
+    # Read access, shared for read and write but not delete, so the folder can't be renamed,
+    # removed or re-pointed; backup semantics opens a directory, open-reparse-point stops the
+    # open from following a link.
+    handle = kernel32.CreateFileW(path, 0x80000000, 3, None, 3, 0x02000000 | 0x00200000, None)
+    if handle in (None, ctypes.c_void_p(-1).value):
+        raise OSError(f"{path} can't be held open")
+    return handle
+
+
+def _close_held(handle) -> None:
+    import ctypes
+    ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+
+
+class _HeldFolders:
+    """Keeps a file or folder and everything above it open without delete sharing, so the path can't
+    be re-pointed between the link checks and the database open. Does nothing off Windows."""
+
+    def __init__(self, path: str, is_windows=None, open_held=None, close_held=None):
+        self.path = path
+        self.active = (os.name == "nt") if is_windows is None else is_windows
+        self.open_held, self.close_held = open_held or _open_held, close_held or _close_held
+        self.held: list = []
+
+    def __enter__(self):
+        if not self.active:
+            return self
+        try:
+            for folder in _folders_above(self.path):
+                self.held.append(self.open_held(folder))
+        except OSError:
+            self.__exit__()
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        while self.held:
+            self.close_held(self.held.pop())
         return False
+
+
+def job_is_running(data_dir: str, now: float, hold=None) -> bool:
+    path = os.path.join(data_dir, "library", "library.db")
+    library = os.path.dirname(path)
+    # The data folder is writable by the user, and this opens the file as SYSTEM: a link could
+    # point it at another machine's share, and so could a folder above the data folder, which
+    # belongs to the user too. So every folder above is held first and then checked, and the
+    # link checks and the open happen while they are held.
+    try:
+        # The database file is held too: an emptied library folder could otherwise be turned
+        # into a link after the checks, and a held file keeps it non-empty. Holding a missing
+        # file fails, which reads as "no job".
+        with (hold or _HeldFolders)(path):
+            # SQLite also opens the WAL, shared-memory and journal files beside it.
+            if any(_is_link(p) for p in (*_folders_above(library), path,
+                                         *(path + suffix for suffix in ("-wal", "-shm", "-journal")))):
+                return False
+            return _count_running(path, now)
+    except OSError:
+        # A folder that can't be held can't be trusted either.
+        return False
+
+
+def _count_running(path: str, now: float) -> bool:
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        # The database is user-writable, so a query that never ends must not keep the
+        # folders above it held for the whole task time.
+        deadline = time.monotonic() + QUERY_SECONDS
+        conn.set_progress_handler(lambda: time.monotonic() > deadline, 10000)
         try:
             row = conn.execute("SELECT COUNT(*) FROM job_records WHERE status IN ('queued', 'running') "
                                "AND updated_at > ?", (now - JOB_FRESH_SECONDS,)).fetchone()

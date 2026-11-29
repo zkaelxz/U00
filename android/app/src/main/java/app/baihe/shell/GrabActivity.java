@@ -596,7 +596,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         GrabMenu menu = new GrabMenu(this, palette).section("This page");
         menu.item(translateOn ? "Show original page" : "Translate this page", () -> setTranslate(!translateOn));
         if (QuickReadSession.isDetached()) menu.item("Stop translating", this::cancelGrab);
-        else if (QuickReadSession.hasPages()) menu.item("Open reader (" + QuickReadSession.snapshot().size() + " pages)", this::openReader);
+        else if (QuickReadSession.hasPages()) {
+            menu.item("Open reader (" + QuickReadSession.snapshot().size() + " pages)", this::openReader);
+            // Leaving the reader keeps a finished chapter so Back never loses it; this is the way to let it go.
+            menu.item("Close reader for good", this::closeReaderForGood);
+        }
         menu.item(here != null && GrabBookmarks.has(marks, here) ? "Remove bookmark" : "Bookmark this page", this::toggleBookmark);
         menu.item("Add to queue", this::askAddToQueue);
         menu.item("Pictures from my gallery", this::pickGallery);
@@ -1062,6 +1066,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         int total = QuickReadSession.total();
         String count = total > ready ? ready + " of " + total + " ready" : ready + " pages ready";
         return "Reading: " + count + ". Tap here to open the reader. More > Stop translating cancels it.";
+    }
+
+    private void closeReaderForGood() {
+        QuickReadSession.abandon();
+        QuickReadActivity.clear(this);
+        say("Reader closed. Its pages are gone from this phone.");
     }
 
     private void openReader() {

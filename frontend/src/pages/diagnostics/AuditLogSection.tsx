@@ -7,16 +7,16 @@ import { buttonClass } from '../../components/uiClasses'
 import { useSession } from '../../hooks/useSession'
 import type { AdminUser, AuditEvent } from '../../types/adminUsers'
 import {
-  appendAudit, auditActionLabel, auditActor, auditTime, canViewUsers, userName,
+  auditActionLabel, auditActor, auditTime, canViewUsers, userName,
 } from './adminUsers'
 import { useDetailsOpen } from './diagnosticsAdmin'
 
 type Filter = { action: string; userId: number | null }
 
 /**
- * "Activity log": sign-ins and admin actions, newest first, read-only. Loads
- * one page when opened; "Show older" pages back. Hidden from anyone
- * without admin.users.read.
+ * "Activity log": sign-ins and admin actions, newest first, read-only. Shows
+ * one page at a time; Older/Newer replace the rows so the list never grows
+ * past a page. Hidden from anyone without admin.users.read.
  */
 export function AuditLogSection() {
   const session = useSession()
@@ -27,48 +27,64 @@ export function AuditLogSection() {
 function AuditBody() {
   const [events, setEvents] = useState<AuditEvent[] | null>(null)
   const [next, setNext] = useState<number | null>(null)
+  // before_id of every page opened so far (null = newest), so Newer needs no "newer" API.
+  const [cursors, setCursors] = useState<(number | null)[]>([null])
   const [actions, setActions] = useState<string[]>([])
   const [users, setUsers] = useState<AdminUser[] | null>(null)
   const [filter, setFilter] = useState<Filter>({ action: '', userId: null })
+  const [shown, setShown] = useState<Filter | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [openRef, open] = useDetailsOpen()
   // Only the newest request may fill the list (filters can change mid-load).
   const seq = useRef(0)
+  const shownRef = useRef<Filter | null>(null)
 
-  const load = useCallback((f: Filter) => {
+  // The stack is committed only when its page arrives, so a failed request leaves Older/Newer matching what is shown.
+  const load = useCallback((f: Filter, stack: (number | null)[]) => {
     const mine = ++seq.current
-    listAudit({ action: f.action || null, user_id: f.userId }).then((p) => {
+    listAudit({ before_id: stack[stack.length - 1], action: f.action || null, user_id: f.userId }).then((p) => {
       if (mine !== seq.current) return
+      setLoadingMore(false)
+      shownRef.current = f
+      setShown(f)
+      setCursors(stack)
       setEvents(p.events)
       setNext(p.next_before_id ?? null)
       setActions(p.actions)
       setError(null)
     }, (e: unknown) => {
-      if (mine === seq.current) setError(e)
+      if (mine !== seq.current) return
+      setLoadingMore(false)
+      // Rows of the previous filter would be mislabelled and Older/Newer stuck disabled, so drop them.
+      if (f !== shownRef.current) {
+        shownRef.current = f
+        setShown(f)
+        setEvents(null)
+      }
+      setError(e)
     })
   }, [])
 
   useEffect(() => {
     if (!open) return
-    load(filter)
+    load(filter, [null])
     listAdminUsers().then((r) => setUsers(r.users), () => undefined)
   }, [open, filter, load])
 
-  const older = async () => {
+  // Rows on screen belong to an older filter until the new one answers; paging from them would mix the two.
+  const busy = loadingMore || shown !== filter
+
+  const older = () => {
     if (next == null) return
-    const mine = seq.current
     setLoadingMore(true)
-    try {
-      const p = await listAudit({ before_id: next, action: filter.action || null, user_id: filter.userId })
-      if (mine !== seq.current) return
-      setEvents((cur) => appendAudit(cur ?? [], p.events))
-      setNext(p.next_before_id ?? null)
-    } catch (e) {
-      setError(e)
-    } finally {
-      setLoadingMore(false)
-    }
+    load(filter, [...cursors, next])
+  }
+
+  const newer = () => {
+    if (cursors.length < 2) return
+    setLoadingMore(true)
+    load(filter, cursors.slice(0, -1))
   }
 
   return (
@@ -95,10 +111,10 @@ function AuditBody() {
         {events === null ? (
           !error && <p className="muted">Loading…</p>
         ) : events.length === 0 ? (
-          <p className="muted">Nothing recorded{filter.action || filter.userId != null ? ' for this filter' : ''}.</p>
+          <p className="muted">Nothing recorded{shown?.action || shown?.userId != null ? ' for this filter' : ''}.</p>
         ) : (
           <div className="table-scroll">
-            <table aria-label="Activity log">
+            <table className="audit-table" aria-label="Activity log">
               <thead>
                 <tr>
                   <th>When</th>
@@ -110,9 +126,9 @@ function AuditBody() {
               <tbody>
                 {events.map((e) => (
                   <tr key={e.id}>
-                    <td>{auditTime(e.ts)}</td>
+                    <td className="audit-when">{auditTime(e.ts)}</td>
                     <td>{auditActor(e.user_id ?? null, users)}</td>
-                    <td title={e.action}>{auditActionLabel(e.action)}</td>
+                    <td className="audit-what" title={e.action}>{auditActionLabel(e.action)}</td>
                     <td className="audit-detail">{e.detail}</td>
                   </tr>
                 ))}
@@ -120,11 +136,15 @@ function AuditBody() {
             </table>
           </div>
         )}
-        {next != null && events && events.length > 0 && (
+        {events && events.length > 0 && (next != null || cursors.length > 1) && (
           <div className="actions">
-            <button type="button" className={buttonClass('ghost', 'sm')} disabled={loadingMore}
-              aria-busy={loadingMore || undefined} onClick={() => void older()}>
-              {loadingMore ? 'Loading…' : 'Show older'}
+            <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy || cursors.length < 2} aria-label="Newer events"
+              aria-busy={busy || undefined} onClick={newer}>
+              Newer
+            </button>
+            <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy || next == null} aria-label="Older events"
+              aria-busy={busy || undefined} onClick={older}>
+              Older
             </button>
           </div>
         )}

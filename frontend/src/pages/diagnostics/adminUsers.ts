@@ -3,7 +3,7 @@
 // PC); these only explain up front why a button is off.
 import type { PcMode } from '../../hooks/usePcOnly'
 import type { SessionState } from '../../hooks/useSession'
-import type { AdminUser, AuditEvent } from '../../types/adminUsers'
+import type { AdminUser } from '../../types/adminUsers'
 import { agoText } from '../settings/deviceSessionsModel'
 
 export function holds(s: SessionState, permission: string): boolean {
@@ -249,12 +249,6 @@ export function auditActionLabel(action: string): string {
 export function auditTime(ts: string): string {
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?Z$/.exec(ts)
   return m ? `${m[1]} ${m[2]} UTC` : ts
-}
-
-/** Append an older page, skipping any row already shown. */
-export function appendAudit(cur: AuditEvent[], older: AuditEvent[]): AuditEvent[] {
-  const seen = new Set(cur.map((e) => e.id))
-  return [...cur, ...older.filter((e) => !seen.has(e.id))]
 }
 
 /** What a self-saving field read from its text: the value to send, or why it can't be sent. */

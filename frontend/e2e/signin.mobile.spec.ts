@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { ME, USER, maybeScreenshot, mockAuth } from './authMocks'
+import { ME, maybeScreenshot, mockAuth } from './authMocks'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
 // Phone project (390x844, touch): the Login page and the signed-in header.
@@ -33,22 +33,16 @@ test('phone: sign-in not set up', async ({ page }) => {
   expect(s.unmocked).toEqual([])
 })
 
-test('phone: signed-in header keeps the menu on the title row, 44 px targets, Sign out works', async ({ page, context, baseURL }) => {
+test('phone: Sign out is in the More menu, 44 px target, and works', async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: 'baihe_csrf', value: 'phone-token', url: baseURL! }])
   const s = await mockAuth(page, ME.signedIn)
   await page.goto('/#/library')
-  const summary = page.locator('details.user-menu > summary')
-  await expect(summary).toHaveAttribute('aria-label', `Account: ${USER.display_name ?? USER.email}`)
-  await tall(page, 'details.user-menu > summary')
-  const title = await page.locator('.app-brand').boundingBox()
-  const menuBox = await summary.boundingBox()
-  // Same row as the title (the nav wraps below).
-  expect(Math.abs(menuBox!.y + menuBox!.height / 2 - (title!.y + title!.height / 2))).toBeLessThan(24)
+  await expect(page.locator('details.user-menu')).toHaveCount(0)
   await expectNoSidewaysScroll(page)
-  await summary.tap()
-  const signOut = page.getByRole('button', { name: 'Sign out' })
+  await page.getByRole('button', { name: /^(Menu|More)$/ }).tap()
+  const signOut = page.getByRole('dialog', { name: 'Main menu' }).getByRole('button', { name: 'Sign out' })
   await expect(signOut).toBeVisible()
-  await tall(page, '.user-menu-panel button')
+  await tall(page, '.nav-drawer-account button')
   await expectNoSidewaysScroll(page)
   await maybeScreenshot(page, 'phone-signed-in-menu')
   await signOut.tap()

@@ -13,8 +13,8 @@ describe('library filters', () => {
   })
 
   it('sends every filter the API takes, and only the set ones', () => {
-    const q = listQuery('x', '', 'Favorite', { ...NO_MORE_FILTERS, author: 'Wei', source_language: 'ja', tags: ['cozy', 'wuxia'] })
-    expect(buildDramaQuery(q)).toBe('?search=x&quick_filter=Favorite&author=Wei&source_language=ja&tag=cozy&tag=wuxia')
+    const q = listQuery('x', '', 'Favorite', { ...NO_MORE_FILTERS, studio: 'Moon', author: 'Wei', voice_actor: 'Ann', source_language: 'ja', tags: ['cozy', 'wuxia'] })
+    expect(buildDramaQuery(q)).toBe('?search=x&quick_filter=Favorite&studio=Moon&author=Wei&voice_actor=Ann&source_language=ja&tag=cozy&tag=wuxia')
     expect(buildDramaQuery(listQuery('', '', '', NO_MORE_FILTERS))).toBe('')
   })
 

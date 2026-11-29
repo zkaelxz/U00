@@ -11,7 +11,7 @@ import { deleteJson, getJson, postJson, type Fetch } from './client'
 const BASE = '/api/admin'
 
 // Server cap (services/auth_service.AUDIT_PAGE_MAX is 200).
-const AUDIT_PAGE_SIZE = 50
+const AUDIT_PAGE_SIZE = 25
 
 export const listAdminUsers = (f?: Fetch) => getJson<AdminUserList>(`${BASE}/users`, f)
 

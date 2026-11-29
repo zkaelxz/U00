@@ -652,9 +652,21 @@ function FilterFields({ status, onStatus, value, onChange, reloadKey, active }: 
             <option key={s} value={s}>{s ? statusLabel(s) : 'Any status'}</option>
           ))}
         </select>
+        <select aria-label="Studio" value={value.studio} onChange={set('studio')}>
+          <option value="">Any studio</option>
+          {withCurrent(options?.studios ?? [], value.studio).map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
         <select aria-label="Author" value={value.author} onChange={set('author')}>
           <option value="">Any author</option>
           {withCurrent(options?.authors ?? [], value.author).map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+        <select aria-label="Voice actor" value={value.voice_actor} onChange={set('voice_actor')}>
+          <option value="">Any voice actor</option>
+          {withCurrent(options?.voice_actors ?? [], value.voice_actor).map((c) => (
             <option key={c} value={c}>{c}</option>
           ))}
         </select>
@@ -680,7 +692,7 @@ function FilterFields({ status, onStatus, value, onChange, reloadKey, active }: 
           ))}
         </fieldset>
       )}
-      {error && <p className="muted">Couldn't load the author and tag choices.</p>}
+      {error && <p className="muted">Couldn't load the studio, author, voice actor and tag choices.</p>}
       {n > 0 && (
         <button type="button" className="link" onClick={() => { onStatus(''); onChange(NO_MORE_FILTERS) }}>
           Clear these filters
