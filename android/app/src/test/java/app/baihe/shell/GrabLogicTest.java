@@ -509,12 +509,65 @@ public class GrabLogicTest {
     }
 
     @Test
-    public void theClosingLineSaysWhatTheLinkCost() {
+    public void theClosingLineSaysWhatTheLinkCostWithoutAMadeUpSpeed() {
         UploadStats stats = new UploadStats();
         assertEquals("", stats.describe());
-        stats.add(2L * 1048576, 10_000, 4_000);
-        stats.add(2L * 1048576, 10_000, 8_000);
-        assertEquals("sent 4.0 MB in 2 requests at 205 KB/s each, PC first answer 6 s after", stats.describe());
+        stats.add(2L * 1048576, 4_000);
+        stats.add(2L * 1048576, 8_000);
+        assertEquals("sent 4.0 MB in 2 requests, PC first answer 6 s after", stats.describe());
+        assertFalse(stats.describe().contains("KB/s"));
+    }
+
+    private static java.util.SortedSet<Integer> pages(Integer... numbers) {
+        return new java.util.TreeSet<>(java.util.Arrays.asList(numbers));
+    }
+
+    @Test
+    public void aChapterThatLostPagesIsNeverReportedAsAQuietSuccess() {
+        String line = QuickRead.incomplete(35, 53, pages(3, 9, 10), 18);
+        assertTrue(line, line.startsWith("INCOMPLETE: 35 of 53 pages"));
+        assertTrue(line, line.contains("pictures 3, 9, 10"));
+    }
+
+    @Test
+    public void aChapterWithEveryPageSaysNothingIsMissing() {
+        assertEquals("", QuickRead.incomplete(53, 53, pages(), 0));
+    }
+
+    @Test
+    public void unreadablePicturesWithNoNamedPageStillMakeItIncomplete() {
+        String line = QuickRead.incomplete(4, 5, pages(), 1);
+        assertTrue(line, line.startsWith("INCOMPLETE: 4 of 5 pages"));
+        assertTrue(line, line.contains("1 picture could not be read"));
+    }
+
+    @Test
+    public void aLongMissingListNamesTheFirstFewAndCountsTheRest() {
+        Integer[] many = new Integer[20];
+        for (int i = 0; i < many.length; i++) many[i] = i + 1;
+        String line = QuickRead.incomplete(0, 20, pages(many), 20);
+        assertTrue(line, line.contains("and 8 more"));
+    }
+
+    @Test
+    public void theBridgeNamesEverySkippedPageByItsNumberAndForgetsThemOnTheNextGrab() {
+        GrabBridge bridge = new GrabBridge(new GrabBridge.Listener() {
+            public void onBegin(List<String> titles, int count, JSONArray chapters, String next) {}
+
+            public void onDone(List<PageImage> images, int unreadable, boolean truncated) {}
+
+            public void onText(String text) {}
+        });
+        bridge.start("secret");
+        bridge.begin("secret", "{\"titles\":[\"T\"],\"count\":5}");
+        bridge.skipped("secret", "p2");
+        bridge.skipped("secret", "p0");
+        bridge.skipped("wrong", "p4");
+        bridge.skipped("secret", "bad key");
+        assertEquals(pages(1, 3), bridge.missingPages());
+        bridge.start("again");
+        bridge.begin("again", "{\"titles\":[\"T\"],\"count\":1}");
+        assertTrue(bridge.missingPages().isEmpty());
     }
 
     @Test

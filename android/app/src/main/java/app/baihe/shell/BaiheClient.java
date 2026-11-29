@@ -410,14 +410,13 @@ final class BaiheClient {
             conn.setDoOutput(true);
             conn.setFixedLengthStreamingMode(bytes.length);
             conn.setRequestProperty("Content-Type", "application/json");
-            long sendStart = System.currentTimeMillis();
             try (OutputStream out = conn.getOutputStream()) {
                 out.write(bytes);
             }
             long sent = System.currentTimeMillis();
             int status = conn.getResponseCode();
             UploadStats record = stats;
-            if (record != null) record.add(bytes.length, sent - sendStart, System.currentTimeMillis() - sent);
+            if (record != null) record.add(bytes.length, System.currentTimeMillis() - sent);
             if (status >= 300) {
                 InputStream err = conn.getErrorStream();
                 String refusal = err == null ? "" : readCapped(err);
