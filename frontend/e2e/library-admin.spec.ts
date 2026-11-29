@@ -111,6 +111,7 @@ test.describe('Backup and Storage tabs (mocked)', () => {
         ? r.fulfill({ json: { kind: 'export', name: 'dramas_export_20260929.zip', size: 2048 } })
         : r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'No artifact available.' } } }))
     await openSection(page, 'organize')
+    await openFold(page, 'Export')
     await page.getByRole('button', { name: /Export all translated/ }).click()
     const link = page.getByTestId('download-export')
     await expect(link).toHaveText('Download dramas_export_20260929.zip')
