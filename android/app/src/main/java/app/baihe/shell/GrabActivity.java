@@ -238,6 +238,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 if (desktop != null && (!desktopAgent || !desktop.equals(url))) {
                     desktopAgent = true;
                     view.getSettings().setUserAgentString(DesktopSite.AGENT);
+                    fitDesktopPage(view, true);
                     view.stopLoading();
                     view.loadUrl(desktop);
                     return;
@@ -245,6 +246,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 if (desktop == null && desktopAgent) {
                     desktopAgent = false;
                     view.getSettings().setUserAgentString(null);
+                    fitDesktopPage(view, false);
                     view.stopLoading();
                     view.loadUrl(url);
                     return;
@@ -314,6 +316,16 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             handleShare(getIntent());
             handleCommand(getIntent());
         }
+    }
+
+    /**
+     * A desktop layout is wider than the phone: without the wide viewport it shows zoomed in with a
+     * sideways scrollbar, and Grab skips its pages as wider than the screen.
+     */
+    private static void fitDesktopPage(WebView view, boolean fit) {
+        WebSettings settings = view.getSettings();
+        settings.setUseWideViewPort(fit);
+        settings.setLoadWithOverviewMode(fit);
     }
 
     private android.widget.FrameLayout sitesHolder;
