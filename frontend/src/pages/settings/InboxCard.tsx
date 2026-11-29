@@ -50,9 +50,9 @@ export function Form({ state, series, onSaved }: { state: InboxState; series: Se
         <Toggle checked={on} onChange={(v) => { setOn(v); save({ on: v }) }} />
       </Field>
       <Field label="Folder on the Baihe PC"
-        help={state.folder_set ? `Saved folder: ${state.folder_name}. Leave blank to keep it.` : 'Full path, for example D:\\Inbox.'}>
+        help={state.folder_set ? `Saved folder: ${state.folder_name}. Press Enter to save a new one; leave blank to keep it.` : 'Full path, for example D:\\Inbox. Press Enter to save it.'}>
         <input type="text" value={path} onChange={(e) => setPath(e.target.value)}
-          onBlur={() => { if (path.trim()) save() }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' && path.trim()) save() }} />
       </Field>
       <Field label="Language of the audio">
         <select value={language} onChange={(e) => { const v = e.target.value as InboxState['source_language']; setLanguage(v); save({ language: v }) }}>

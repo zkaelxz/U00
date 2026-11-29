@@ -390,7 +390,7 @@ function EndpointForm({ name, label, help, placeholder, current, configured, onR
       },
     )
   }
-  // Saves when Enter is pressed or focus leaves the field; an unchanged or empty box sends nothing.
+  // Saves on Enter only: an address decides where Baihe talks, so a half-typed one must not be kept by clicking away; an unchanged or empty box sends nothing.
   const save = () => {
     if (busy || !draft.trim() || draft.trim() === current) return
     const problem = checkEndpointUrl(draft)
@@ -401,7 +401,7 @@ function EndpointForm({ name, label, help, placeholder, current, configured, onR
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-2)' }} data-testid={`endpoint-${name}`}>
-      <Field label={label} help={help} error={fieldError}>
+      <Field label={label} help={`${help} Press Enter to save.`} error={fieldError}>
         <input
           type="url"
           inputMode="url"
@@ -413,8 +413,7 @@ function EndpointForm({ name, label, help, placeholder, current, configured, onR
             setFieldError(null)
             setNote(null)
           }}
-          onBlur={save}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+          onKeyDown={(e) => { if (e.key === 'Enter') save() }}
         />
       </Field>
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />

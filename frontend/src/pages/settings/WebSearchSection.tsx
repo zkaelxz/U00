@@ -98,10 +98,10 @@ function WebSearchControls() {
         <div className="settings-form">
           <Field
             label="SearXNG address"
-            help="For example http://localhost:8888. Its settings.yml must list json under search.formats. Change it only on the Baihe PC, with saving keys allowed."
+            help="For example http://localhost:8888. Press Enter to save it. Its settings.yml must list json under search.formats. Change it only on the Baihe PC, with saving keys allowed."
           >
             <input type="url" value={url} placeholder="http://localhost:8888" onChange={(e) => setUrl(e.target.value)}
-              onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+              onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
           </Field>
           <div className="settings-actions">
             <button type="button" className={buttonClass('secondary')} disabled={!!busy || !cfg.base_url || dirty} onClick={test}>

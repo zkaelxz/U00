@@ -48,6 +48,7 @@ test('settings: off by default, saves the address, never shows the key, scan is 
   await expect(card.getByRole('button', { name: 'Scan library' })).toHaveCount(0)
 
   await card.getByRole('textbox', { name: 'Server address' }).fill('http://192.168.1.20:8096')
+  await page.keyboard.press('Enter')
   await card.getByRole('textbox', { name: 'Library folder' }).fill('D:\\Media')
   await page.keyboard.press('Tab')
   await expect.poll(() => saved.length).toBe(2)

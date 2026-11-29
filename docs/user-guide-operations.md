@@ -193,7 +193,7 @@ except jobs sent from the browser extension, which are held like a member's.
   home's address and refuse it), and ports are on Diagnostics > System.
 - Settings forms save by themselves: a switch or a choice saves the moment you change it, and a text field
   saves when you press Enter or click away, then shows "✓ Saved" once the PC has confirmed (a red message says
-  why when it can't). There are no Save or Undo changes buttons on plain fields; engine keys, webhooks and the
+  why when it can't). Server addresses (Ollama, Jellyfin, web search) and the Watch folder save on Enter only, so a half-typed one is never kept by clicking away. There are no Save or Undo changes buttons on plain fields; engine keys, webhooks and the
   Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
   Gemini has a key, and the engine list's second heading reads "Keys".
 - The top of Settings, and of Diagnostics, shows this copy's version and release date in one line on every
