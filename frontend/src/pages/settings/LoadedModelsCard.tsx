@@ -67,7 +67,7 @@ export function LoadedModelsCard({ openSignal = 0 }: { openSignal?: number }) {
             </p>
           ) : (
             <div className="table-scroll stack-table">
-              <table data-testid="loaded-table">
+              <table role="table" data-testid="loaded-table">
                 <thead>
                   <tr><th>Model</th><th>Runs on</th><th>Size</th><th>Loaded for</th><th>Status</th></tr>
                 </thead>

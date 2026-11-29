@@ -643,16 +643,20 @@ div.section-flat div.section-flat > .section-flat-head .section-title { font-siz
   .table-scroll.stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .table-scroll.stack-table tr { display: block; padding: var(--space-3) 0; border-top: 1px solid var(--border); }
   .table-scroll.stack-table tbody > tr:first-child { border-top: 0; padding-top: 0; }
-  .table-scroll.stack-table td { display: flex; gap: var(--space-3); justify-content: space-between; padding: var(--space-1) 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .table-scroll.stack-table td { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); justify-content: space-between; padding: var(--space-1) 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
   .table-scroll.stack-table td[data-label]::before { content: attr(data-label); flex: none; color: var(--muted); font-size: var(--text-sm); }
   .table-scroll.stack-table td.stack-title { font-weight: var(--weight-bold); }
   /* Tables that keep their columns scroll sideways: edge shadows show there is more to the side. */
-  .table-scroll:not(.stack-table) {
-    background:
-      linear-gradient(to right, var(--surface), transparent) left center / 1.5rem 100% no-repeat local,
-      linear-gradient(to left, var(--surface), transparent) right center / 1.5rem 100% no-repeat local,
-      linear-gradient(to right, rgb(0 0 0 / 0.18), transparent) left center / 0.6rem 100% no-repeat scroll,
-      linear-gradient(to left, rgb(0 0 0 / 0.18), transparent) right center / 0.6rem 100% no-repeat scroll;
+  .table-scroll:not(.stack-table, :has(> .card-table, > .audit-table, > .torch-table)) {
+    background-image:
+      linear-gradient(to right, var(--surface), transparent),
+      linear-gradient(to left, var(--surface), transparent),
+      linear-gradient(to right, rgb(128 128 128 / 0.35), transparent),
+      linear-gradient(to left, rgb(128 128 128 / 0.35), transparent);
+    background-position: left center, right center, left center, right center;
+    background-size: 1.5rem 100%, 1.5rem 100%, 0.6rem 100%, 0.6rem 100%;
+    background-repeat: no-repeat;
+    background-attachment: local, local, scroll, scroll;
   }
 }
 .process-command { font-family: var(--font-mono); font-size: 0.85em; }

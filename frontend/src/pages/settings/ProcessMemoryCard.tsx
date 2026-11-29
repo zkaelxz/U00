@@ -75,7 +75,7 @@ export function ProcessMemoryCard({ openSignal = 0 }: { openSignal?: number }) {
             <p className="muted" data-testid="process-empty">No such processes found.</p>
           ) : (
             <div className="table-scroll stack-table">
-              <table className="process-table" data-testid="process-table">
+              <table role="table" className="process-table" data-testid="process-table">
                 <thead>
                   <tr><th>Process</th><th>Started by</th><th>RAM</th><th>Graphics memory</th><th>Command</th></tr>
                 </thead>
