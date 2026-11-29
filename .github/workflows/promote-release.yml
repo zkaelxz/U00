@@ -100,10 +100,10 @@ jobs:
             exit 1
           fi
           # A run counts when it is of the tag's own commit and came from the reviewed branch (a manual run or a
-          # merge push there) or from the tag's own push: the workflow file it ran is the tagged commit's, and
+          # merge push there) or from the tag's own push or a manual run started on the tag itself: the workflow file it ran is the tagged commit's, and
           # that commit must also have passed the Tests push run on baihe-subtitler (checked below).
           runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-apk.yml/runs?head_sha=$commit&per_page=100" \
-            --jq '[.workflow_runs[] | select(.head_sha == "'"$commit"'" and ((.event == "workflow_dispatch" and .head_branch == "baihe-subtitler") or (.event == "push" and (.head_branch == "baihe-subtitler" or .head_branch == env.TAG)))) | .id] | .[]')"
+            --jq '[.workflow_runs[] | select(.head_sha == "'"$commit"'" and ((.event == "workflow_dispatch" or .event == "push") and (.head_branch == "baihe-subtitler" or .head_branch == env.TAG))) | .id] | .[]')"
           for run in $runs; do
             result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
               --jq '[.jobs[] | select(.name == "Phone smoke test") | .conclusion] | first // "missing"')"
