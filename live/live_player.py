@@ -222,11 +222,13 @@ def ready(out_dir) -> bool:
     if not out_dir:
         return False
     master = served_file(out_dir, MASTER)
-    try:
-        with open(master, encoding="ascii", errors="replace") as fh:
-            wants_audio = AUDIO_PLAYLIST in fh.read(4096)
-    except (OSError, TypeError):
-        wants_audio = True
+    wants_audio = True
+    if master is not None:
+        try:
+            with open(master, encoding="ascii", errors="replace") as fh:
+                wants_audio = AUDIO_PLAYLIST in fh.read(4096)
+        except OSError:
+            pass
     for name in (VIDEO_PLAYLIST, AUDIO_PLAYLIST) if wants_audio else (VIDEO_PLAYLIST,):
         path = served_file(out_dir, name)
         if path is None:
