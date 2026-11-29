@@ -36,10 +36,11 @@ globalThis.Baihe = new Proxy({}, { get: (_, name) => (...args) => {
     setImmediate(() => globalThis["__baiheSnap__NONCE__"](args[1], name === "snap" && process.argv[2] === "short" ? 3 : 1));
   }
 } });
-const stubborn = process.argv[2] === "stubborn" ? 1 : process.argv[2] === "deaf" ? 99 : 0;
+const stubborn = process.argv[2] === "stubborn" ? 1 : process.argv[2] === "deaf" || process.argv[2] === "slider" ? 99 : 0;
 let ignored = 0;
+let sliderTaps = 0;
 let top = 0;
-const box = { get scrollTop() { return top; }, set scrollTop(v) { if (v === 1000 && ignored < stubborn) { ignored++; return; } top = v; },
+const box = { get scrollTop() { return top; }, set scrollTop(v) { if (v === 1000 && ignored < stubborn && !(process.argv[2] === "slider" && sliderTaps)) { ignored++; return; } top = v; },
   scrollHeight: 2400, clientHeight: 800, scrollTo(o) { top = 0; } };
 const canvas = {
   tagName: "CANVAS", width: 400, height: 1600, className: "", parentElement: null,
@@ -58,8 +59,11 @@ const body = { innerText: "Page 1 / 1", dispatchEvent() {}, contains: () => true
 globalThis.document = {
   title: "Night Owl 1", body, scrollingElement: box, documentElement: { lang: "", clientWidth: 400 }, images: [],
   querySelectorAll: (sel) => (sel === "img, canvas, amp-img" || sel === "canvas" ? [canvas] : []),
-  querySelector: () => null, elementFromPoint: () => body,
+  querySelector: (sel) => sel === "div.page-slider .slider-component .slider-body" && process.argv[2] === "slider"
+    ? { getBoundingClientRect: () => ({ left: 0, top: 10, width: 300, height: 8 }), dispatchEvent(e) { if (e.type === "click") sliderTaps++; } } : null,
+  elementFromPoint: () => body,
 };
+globalThis.MouseEvent = class { constructor(type) { this.type = type; } };
 process.on("exit", () => console.log(JSON.stringify(calls)));
 """
 
@@ -130,6 +134,12 @@ def test_a_reader_that_ignores_the_first_scroll_is_scrolled_another_way_before_g
 def test_a_reader_that_never_scrolls_is_skipped_with_which_side_it_missed():
     calls = _stubborn("deaf")
     assert ["why", "off screen below"] in calls and "stitch" not in [c[0] for c in calls]
+
+
+def test_a_page_the_reader_will_not_scroll_to_is_reached_by_its_page_slider():
+    calls = _stubborn("slider")
+    names = [c[0] for c in calls]
+    assert "stitch" in names and "skipped" not in names
 
 
 def test_a_photo_that_cannot_hold_the_whole_strip_is_never_joined_and_is_named():
