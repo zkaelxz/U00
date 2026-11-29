@@ -145,6 +145,9 @@ def _fake_audio_separator(monkeypatch, fail=False, returns_relative=False):
             seen.update(output_dir=output_dir, stem=output_single_stem)
             self.output_dir = output_dir
 
+        def download_model_and_data(self, model_filename=None):
+            pass
+
         def load_model(self, model_filename=None):
             seen["model"] = model_filename
 

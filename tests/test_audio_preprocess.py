@@ -64,6 +64,9 @@ def _install_fake_audio_separator(monkeypatch, vocals_only=True, separate_exc=No
             captured["model_file_dir"] = model_file_dir
             captured["options"] = options
 
+        def download_model_and_data(self, model_filename):
+            pass
+
         def load_model(self, model_filename):
             captured["model"] = model_filename
 
@@ -179,6 +182,9 @@ def _install_reusable_fake_separator(monkeypatch, fail=False):
         def __init__(self, output_dir, model_file_dir, output_single_stem, **options):
             self.output_dir = output_dir
             built.append(self)
+
+        def download_model_and_data(self, model_filename):
+            pass
 
         def load_model(self, model_filename):
             self.model_instance = types.SimpleNamespace(output_dir=self.output_dir)
