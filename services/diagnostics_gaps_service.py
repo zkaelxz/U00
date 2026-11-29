@@ -91,16 +91,18 @@ def describe_job(job_id: str) -> str:
 
 # Reads
 
-def get_setup_checks(project_root: str | None = None, library_dir: str | None = None) -> dict:
+def get_setup_checks(project_root: str | None = None, library_dir: str | None = None,
+                     wait_for_cuda: bool = True) -> dict:
     """Core requirements and file checks, the same facts check_setup.py
     prints at launch plus file completeness. Paths are never returned:
-    ffmpeg/JS runtime report found/name/version only."""
+    ffmpeg/JS runtime report found/name/version only. wait_for_cuda=False is
+    for the page: a cold CUDA check answers unknown instead of holding every row."""
     project_root = project_root or default_project_root()
     library_dir = library_dir or db.LIBRARY_DIR
     py = diagnostics.check_python_version()
     ff = diagnostics.check_ffmpeg()
     js = diagnostics.check_js_runtime()
-    cuda = gpu_torch.check_cuda_isolated()
+    cuda = gpu_torch.check_cuda_isolated(wait=wait_for_cuda)
     browser = diagnostics.check_browser()
     files = diagnostics.check_file_completeness(project_root)
     writable = bool(diagnostics.check_library_writable(library_dir))

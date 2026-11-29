@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { getDiagnostics, getModelCache, getSetupChecks } from '../api/diagnostics'
+import { withTimeout } from '../api/client'
 import { AppVersionLine } from '../components/AppVersionLine'
 import { PageShell } from '../components/PageShell'
 import { ButtonLink } from '../components/Button'
@@ -35,6 +36,7 @@ import { ResourcesSection } from './diagnostics/ResourcesSection'
 import { PyannoteSection } from './diagnostics/PyannoteSection'
 import { RecommendedInstalls } from './diagnostics/RecommendedInstalls'
 import { RealModelCheck } from './diagnostics/RealModelCheck'
+import { SetupReadFailed } from './diagnostics/SetupReadFailed'
 import { SetupSection } from './diagnostics/SetupSection'
 import { headerBadges, headerLoading, setupRows, type AdminBusy } from './diagnostics/diagnosticsAdmin'
 import {
@@ -45,6 +47,8 @@ import { isActive, pollWhenSettled, shouldRefreshGpu, splitDependencies } from '
 import { useInterval } from '../hooks/useInterval'
 
 const POLL_MS = 3000
+// Longer than a normal read, shorter than the client's own limit, so a stuck check ends in a message with a Retry.
+const SETUP_READ_TIMEOUT_MS = 30_000
 const SHOWING = { showing: true }
 const HIDDEN = { showing: false }
 
@@ -81,6 +85,7 @@ function DiagnosticsContent() {
   const [checking, setChecking] = useState(false)
   const [cache, setCache] = useState<DiagnosticsModelCache | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const [setupError, setSetupError] = useState<unknown>(null)
   const [cacheError, setCacheError] = useState<unknown>(null)
   // One install, upgrade or reset at a time; every admin button waits for it.
   const [adminBusy, setAdminBusy] = useState<AdminBusy>(null)
@@ -150,18 +155,13 @@ function DiagnosticsContent() {
   }, [target])
   const signal = (card: DiagnosticsCard) => (target?.card === card ? target.n : 0)
 
+  // Read apart, so a slow or failed Setup check shows its own message and Retry instead of holding the overview.
   const refreshSetup = useCallback(() => {
-    const done = () => setChecking(false)
-    Promise.all([
-      getDiagnostics().then(setOverview),
-      getSetupChecks().then(setSetup),
-    ]).then(() => {
-      setError(null)
-      done()
-    }, (e: unknown) => {
-      setError(e)
-      done()
-    })
+    getDiagnostics().then((o) => { setOverview(o); setError(null) }, setError)
+    getSetupChecks(withTimeout(SETUP_READ_TIMEOUT_MS)).then(
+      (c) => { setSetup(c); setSetupError(null); setChecking(false) },
+      (e: unknown) => { setSetupError(e); setChecking(false) },
+    )
   }, [])
 
   const refreshCache = useCallback(() => {
@@ -259,7 +259,7 @@ function DiagnosticsContent() {
           <DenoInstall pc={pc} jobsActive={active} busy={adminBusy} openSignal={signal('deno')}
             onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
         ))}
-        {card('recommended', <RecommendedInstalls setup={setup} openSignal={signal('recommended')} />)}
+        {card('recommended', <RecommendedInstalls setup={setup} setupFailed={!!setupError && !setup} onRetry={refreshSetup} openSignal={signal('recommended')} />)}
         {card('setup', setup ? (
           <SetupSection
             checks={setup}
@@ -271,8 +271,10 @@ function DiagnosticsContent() {
               refreshSetup()
             }}
           />
+        ) : setupError ? (
+          <SetupReadFailed error={setupError} onRetry={refreshSetup} />
         ) : (
-          !error && <p className="muted">Loading…</p>
+          <p className="muted">Loading…</p>
         ))}
         </>
       ))}

@@ -65,7 +65,7 @@ def fakes(isolated_db, monkeypatch):
     monkeypatch.setattr(diagnostics, "check_browser",
                         lambda: {"found": True, "name": "Chrome", "path": ABS_PATH})
     monkeypatch.setattr(diagnostics_torch, "check_cuda_isolated",
-                        lambda: {"torch_installed": False, "cuda_available": None})
+                        lambda wait=True: {"torch_installed": False, "cuda_available": None})
     monkeypatch.setattr(diagnostics, "scan_hf_cache", lambda *a, **k: [
         {"repo_id": "org/model", "repo_type": "model", "revision": "abc123",
          "size_bytes": 10, "path": ABS_PATH}])
