@@ -331,8 +331,9 @@ def _apply_requested(layout, run, port, health, sleep, installed, old, version, 
     try:
         code = app_swap.apply(root, launcher, sleep, notify=lambda text: run.log(text), recovery=False)
     finally:
-        # Whatever the outcome (new app, rolled back, cut short), remote access comes back.
-        _start_caddy_again(launcher.caddy_stopped, run, sleep)
+        # Starting Caddy also starts the app it depends on, so only when the app is up: a
+        # broken switch leaves it stopped on purpose and must not be started half-switched.
+        _start_caddy_again(launcher.caddy_stopped and query_state(APP_SERVICE, run) == "RUNNING", run, sleep)
     if code == "queued":
         # A queued switch is finished by the Start-menu launcher's next start,
         # which the service never has; forget it (a crash before this line is
@@ -574,8 +575,8 @@ def _start_caddy_again(was_running: bool, run, sleep) -> None:
         return
     try:
         start_service(CADDY_SERVICE, run, sleep=sleep)
-    except ServiceError as exc:
-        run.log(f"package install: remote access (Caddy) did not start again: {exc}")
+    except Exception as exc:  # a failed restart must never replace the install or update result
+        run.log(f"remote access (Caddy) did not start again: {exc}")
 
 
 def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,

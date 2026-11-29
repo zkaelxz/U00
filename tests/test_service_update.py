@@ -871,3 +871,13 @@ def test_a_rolled_back_app_update_still_gets_caddy_back(env, key, monkeypatch):
     with pytest.raises(service_layout.ServiceError):
         _apply(layout, svc)
     assert svc.caddy is True and _app_text(layout) == "old"
+
+
+def test_a_broken_app_update_does_not_start_the_app_through_caddy(env, key, monkeypatch):
+    layout, svc, _ = env
+    svc.caddy = True
+    _release(layout, key)
+    monkeypatch.setattr(su.app_swap, "apply", lambda root, launcher, *a, **k: (launcher.stop(), "broken")[1])
+    with pytest.raises(service_layout.ServiceError):
+        _apply(layout, svc)
+    assert ("start", "BaiheCaddy") not in svc.order and svc.running is False
