@@ -205,8 +205,8 @@ _PANEL_ROW_GAP = 0.06
 # A label, logo or card that stays put: the same place and size in this share of the sampled frames.
 _STATIC_SHARE = 0.4
 _STATIC_TOL = 0.012
-ZONE_SAMPLE_FRAMES = 16
-_BAND_PAD = 0.03
+ZONE_SAMPLE_FRAMES = 24
+_BAND_PAD = 0.04
 
 
 def _same_place(a, b) -> bool:
@@ -278,8 +278,24 @@ def find_no_touch_zones(frames_boxes):
                             zone[0] = max(zone[0], cap[2])
             if zone[2] - zone[0] > 0.02:
                 zones.append(zone)
-    return [(max(0.0, z[0] - _ZONE_PAD), max(0.0, z[1] - _ZONE_PAD),
-             min(1.0, z[2] + _ZONE_PAD), min(1.0, z[3] + _ZONE_PAD)) for z in zones]
+    padded = [[max(0.0, z[0] - _ZONE_PAD), max(0.0, z[1] - _ZONE_PAD),
+               min(1.0, z[2] + _ZONE_PAD), min(1.0, z[3] + _ZONE_PAD)] for z in zones]
+    return [tuple(z) for z in _clear_of_text(padded, [b for boxes in frames_boxes for b in boxes])]
+
+
+def _clear_of_text(zones, boxes):
+    """Zones trimmed where they run over the edge of text that belongs to no zone, so a caption line
+    next to a ticker or panel is not cut by the blanking."""
+    for z in zones:
+        for b in boxes:
+            if _in_zone(b, zones):
+                continue
+            if b[0] < z[2] and b[2] > z[0] and b[1] < z[3] and b[3] > z[1]:
+                if (b[1] + b[3]) / 2 < (z[1] + z[3]) / 2:
+                    z[1] = max(z[1], b[3] + 0.002)
+                else:
+                    z[3] = min(z[3], b[1] - 0.002)
+    return [z for z in zones if z[3] - z[1] > 0.01 and z[2] - z[0] > 0.01]
 
 
 def _in_zone(box, zones) -> bool:
@@ -468,6 +484,36 @@ def _same_caption(a: str, b: str) -> bool:
     return matcher.quick_ratio() >= _FUZZY_SAME_RATIO and matcher.ratio() >= _FUZZY_SAME_RATIO
 
 
+# A caption this long that shows for a single sample is a real short caption, not a misread blip.
+_SOLO_MIN_CHARS = 8
+_SUBSET_MIN_CHARS = 4
+
+
+def _line_subset(a: str, b: str) -> bool:
+    """True when every line of the read with fewer lines is a line of the other: the same caption read
+    with one of its lines (the translation under the original, say) missing."""
+    a_lines = [n for n in (_normalize_for_compare(line) for line in a.split("\n")) if n]
+    b_lines = [n for n in (_normalize_for_compare(line) for line in b.split("\n")) if n]
+    short, long_ = sorted((a_lines, b_lines), key=len)
+    if not short or len(short) == len(long_) or sum(map(len, short)) < _SUBSET_MIN_CHARS:
+        return False
+    return all(any(_same_caption(line, other) for other in long_) for line in short)
+
+
+def _same_read(text: str, norm: str, ref_text: str, ref_norm: str) -> bool:
+    if not norm or not ref_norm:
+        return norm == ref_norm
+    return _same_caption(norm, ref_norm) or _line_subset(text, ref_text)
+
+
+def _best_read(votes) -> str:
+    """The read most samples back, counting a read that lacks a line of another as a vote for the
+    fuller one, so the caption keeps both its lines."""
+    def support(read):
+        return sum(n for other, n in votes.items() if other == read or _line_subset(other, read))
+    return max(votes, key=lambda read: (support(read), len(read)))
+
+
 def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
                       min_consecutive: int = 1):
     """
@@ -512,31 +558,42 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
                 raise ValueError("a confirmed caption always has an end time")
             # The read most samples agreed on, not the first one: a blurred first frame misreads
             # a character that the later frames of the same caption read correctly.
-            best = max(votes.items(), key=lambda item: (item[1], len(item[0])))[0] if votes else confirmed_text
             cues.append({"start": confirmed_start, "end": confirmed_end + interval_sec,
-                        "text": best})
+                        "text": _best_read(votes) if votes else confirmed_text})
 
+    pending_last = None
+    pending_votes = collections.Counter()
     for ts, text in timed_texts:
         text = (text or "").strip()
         norm = _normalize_for_compare(text)
-        if norm and _same_caption(norm, confirmed_norm) or norm == confirmed_norm:
+        pending_norm = _normalize_for_compare(pending_text or "")
+        if (pending_text is not None and len(pending_norm) >= _SOLO_MIN_CHARS
+                and not _same_read(text, norm, pending_text, pending_norm)):
+            flush()
+            cues.append({"start": pending_start, "end": pending_last + interval_sec,
+                         "text": _best_read(pending_votes)})
+            confirmed_text, confirmed_norm, votes = None, "", collections.Counter()
+            pending_text, pending_count = None, 0
+        if _same_read(text, norm, confirmed_text or "", confirmed_norm):
             confirmed_end = ts
             if norm:
                 votes[text] += 1
             pending_text, pending_count = None, 0
             continue
 
-        pending_norm = _normalize_for_compare(pending_text or "")
-        if pending_text is not None and _same_caption(norm, pending_norm):
+        if pending_text is not None and _same_read(text, norm, pending_text, pending_norm):
             pending_count += 1
+            pending_last = ts
+            pending_votes[text] += 1
         else:
-            pending_text, pending_start, pending_count = text, ts, 1
+            pending_text, pending_start, pending_count, pending_last = text, ts, 1, ts
+            pending_votes = collections.Counter({text: 1})
 
         if norm == "" or pending_count >= min_consecutive:
             flush()
             confirmed_text, confirmed_start, confirmed_end = pending_text, pending_start, ts
             confirmed_norm = _normalize_for_compare(confirmed_text or "")
-            votes = collections.Counter({confirmed_text: pending_count} if confirmed_text else {})
+            votes = pending_votes if confirmed_text else collections.Counter()
             pending_text, pending_count = None, 0
     flush()
     return cues

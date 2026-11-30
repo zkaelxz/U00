@@ -910,3 +910,43 @@ class TestZonesReachTheRead:
             raise RuntimeError("reader gone")
         monkeypatch.setattr(ocr_module, "rapidocr_lines", boom)
         assert hardsub_ocr._detect_zones([(0.0, path), (1.0, path)]) == ([], None)
+
+
+class TestDedupeMissingLinesAndShortCaptions:
+    def test_a_read_missing_one_line_of_the_same_caption_is_the_same_caption(self):
+        both = "那我们下次直播应该还是会看到吧\nBut guess we'll see these"
+        timed = [(0.0, "那我们下次直播应该还是会看到吧"), (1.0, both), (2.0, both)]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert cues == [{"start": 0.0, "end": 3.0, "text": both}]
+
+    def test_different_captions_that_share_words_do_not_merge_as_a_subset(self):
+        timed = [(0.0, "I don't know"), (1.0, "I don't know what to do"), (2.0, "I don't know what to do")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert [c["text"] for c in cues] == ["I don't know", "I don't know what to do"]
+
+    def test_a_long_caption_read_once_is_kept_not_dropped_as_a_blip(self):
+        timed = [(0.0, ""), (1.0, "不知道欸\nI don't know"), (2.0, ""), (3.0, "")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert cues == [{"start": 1.0, "end": 2.0, "text": "不知道欸\nI don't know"}]
+
+    def test_a_long_one_off_between_two_captions_is_its_own_cue(self):
+        timed = [(0.0, "first caption here"), (1.0, "first caption here"), (2.0, "something else entirely"),
+                 (3.0, "last caption words"), (4.0, "last caption words")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert [c["text"] for c in cues] == ["first caption here", "something else entirely", "last caption words"]
+        assert cues[1]["start"] == 2.0 and cues[1]["end"] == 3.0
+
+
+class TestZonesStayOffCaptionText:
+    def test_a_ticker_zone_is_trimmed_where_a_caption_line_sits_next_to_it(self):
+        ticker = (0.12, 0.943, 0.88, 0.993)
+        frames = []
+        for f in range(10):
+            boxes = [ticker, (0.01, 0.948, 0.11, 0.987)]
+            if f % 2:
+                boxes += [(0.3 - 0.02 * (f % 5), 0.90, 0.7 + 0.03 * (f % 4), 0.939)]
+            frames.append(boxes)
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert _covered(zones, (0.2, 0.95, 0.8, 0.99))
+        assert not _covered(zones, (0.3, 0.90, 0.7, 0.939))
+        assert all(z[1] >= 0.939 for z in zones if z[0] <= 0.5 <= z[2])
