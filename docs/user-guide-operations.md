@@ -751,7 +751,7 @@ default, shown only while the switch is on) brings the old 7-day limit back. A s
 they own once you turn on People > Rights > "Upload audio and video" for them (off by default, no switch
 needed, and it covers only audio and video, not covers, subtitles, novel text or comic pages). Their files are
 held to Settings > Advanced > Uploads > "Member upload limit" (1 GB unless you change it, never above the
-upload limit); the screen shows the limit before they choose a file, warns when a file will take long, and
+upload limit; the Uploads fold also says whether uploads from away are on, with a link to the switch); the screen shows the limit before they choose a file, warns when a file will take long, and
 shows the time left while it sends. Link downloads, using Sources chapters as narration text,
 lightnovel-crawler, chapter OCR and every delete stay at the PC.
 
