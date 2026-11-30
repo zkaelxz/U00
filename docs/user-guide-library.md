@@ -571,7 +571,7 @@ in a notice that fits the bottom of a phone screen.
 
 Comics are translated on the Comic page, not in the Workspace's Translate, Review and Export stages (those
 show "Comics are translated bubble by bubble in the reader" with a **Start reading** button). The page's **Translate** button
-opens the Scanlate panel. The Comic page loads a smaller JPEG copy of each page (made the first time the page
+opens the Translate panel at the right of the pages on a PC (a sheet on a phone); its **×** closes it and the pages do not move. The Comic page loads a smaller JPEG copy of each page (made the first time the page
 is opened and kept in the title's `reader_cache` folder) so pages appear faster over a slow link; the Editor
 still uses the full-size file.
 **Read translated** (on the Comic page) takes a title, its language and a chapter link, makes the comic, saves

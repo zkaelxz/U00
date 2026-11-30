@@ -6,6 +6,24 @@ import { mockScanlate } from './scanlateMocks'
 // The Comic page's Translate panel at the desktop viewport. All /api calls
 // are mocked (comicMocks + scanlateMocks); nothing may fall through.
 
+test('the Translate panel opens beside the pages and closes without moving them', async ({ page }) => {
+  await mockScanlate(page, { pageCount: 3, lastPage: 1 })
+  await page.goto('/#/comic/7?page=1')
+  await expect(page.getByTestId('comic-page-label')).toHaveText('Page 1 of 3')
+  const stage = page.getByTestId('comic-stage')
+  const before = (await stage.boundingBox())!
+  await page.getByRole('button', { name: 'Translate', exact: true }).click()
+  const panel = page.getByRole('region', { name: 'Translate pages' })
+  await expect(panel).toBeVisible()
+  const beside = (await panel.boundingBox())!
+  const shifted = (await stage.boundingBox())!
+  expect(beside.x).toBeGreaterThanOrEqual(shifted.x + shifted.width - 1)
+  expect(shifted.y).toBeCloseTo(before.y, 0)
+  await page.getByRole('button', { name: 'Close Translate' }).click()
+  await expect(panel).toHaveCount(0)
+  expect((await stage.boundingBox())!.y).toBeCloseTo(before.y, 0)
+})
+
 test('translate all pages, follow the job, then read the typeset pages', async ({ page }) => {
   const s = await mockScanlate(page, { pageCount: 3, lastPage: 1 })
   await page.goto('/#/comic/7?page=1')
