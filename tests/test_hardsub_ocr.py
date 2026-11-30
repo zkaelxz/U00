@@ -1009,3 +1009,11 @@ class TestTallBandReadsItsBottomStripToo:
             return "hi"
         assert hardsub_ocr._read_band(read, "f.png", (0.7, 1.0)) == "hi"
         assert calls == [(0.7, 1.0)]
+
+
+class TestStripReadDoesNotDuplicateMisreads:
+    def test_a_slightly_different_read_of_a_known_line_is_not_added(self):
+        def read(path, region):
+            return ("没什么好抱怨的\nWhat is there to complain about" if region == (0.1, 1.0)
+                    else "没什么好抱恋的\nWhat is there to complain about?")
+        assert hardsub_ocr._read_band(read, "f.png", (0.1, 1.0)) == "没什么好抱怨的\nWhat is there to complain about"

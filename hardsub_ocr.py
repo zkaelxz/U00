@@ -458,6 +458,8 @@ _SAME_BAND_MAX_DIFF = 12
 # the band is read again on its own and the lines it adds are kept.
 _TALL_BAND = 0.4
 _BOTTOM_STRIP = 0.25
+# The strip's misread of a line the band already read (a character or two off) is not a new line.
+_STRIP_DUPLICATE_RATIO = 0.5
 
 
 def _read_band(read, path, band) -> str:
@@ -469,7 +471,8 @@ def _read_band(read, path, band) -> str:
     known = [_normalize_for_compare(line) for line in lines]
     for line in read(path, (band[1] - _BOTTOM_STRIP, band[1])).split("\n"):
         norm = _normalize_for_compare(line)
-        if norm and not any(_same_caption(norm, other) for other in known):
+        if norm and not any(difflib.SequenceMatcher(None, norm, other).ratio() >= _STRIP_DUPLICATE_RATIO
+                            for other in known):
             lines.append(line.strip())
             known.append(norm)
     return "\n".join(lines)
