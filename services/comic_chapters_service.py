@@ -106,12 +106,13 @@ def set_marks(drama_id: int, chapter_ids, read=None, bookmarked=None, user_id: i
                          for g in groups]}
 
 
-def run_page_ids(drama_id: int, chapter_id=None) -> list:
+def run_page_ids(drama_id: int, chapter_id=None, with_covers: bool = False) -> list:
     """Ids of the pages an automatic run covers, in reading order: every
-    visible page that is not a cover, or only those of `chapter_id`."""
+    visible page that is not a cover (unless `with_covers`: pages the person
+    picked by hand), or only those of `chapter_id`."""
     pages, groups = _groups(drama_id)
     manifest = comic_chapters.load(drama_id)
-    hidden = set(manifest["hidden"]) | set(manifest["covers"])
+    hidden = set(manifest["hidden"]) | (set() if with_covers else set(manifest["covers"]))
     wanted = None if chapter_id is None else set(_chapter(groups, chapter_id)["filenames"])
     return [p["id"] for p in pages
             if p["filename"] not in hidden and (wanted is None or p["filename"] in wanted)]

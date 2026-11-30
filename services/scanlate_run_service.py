@@ -182,9 +182,9 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
         raise InvalidInputError("read_ahead_from only works with mode 'missing' and no chapter.")
     # Pages marked "not part of the story" are skipped, and a chapter limits the run.
     if mode == "pages":
-        # Reading order, and hidden pages stay out of the story.
+        # Reading order, and hidden pages stay out of the story; a cover the person picked by hand is run.
         wanted = set(page_ids or [])
-        targets = [pid for pid in comic_chapters_service.run_page_ids(drama_id) if pid in wanted]
+        targets = [pid for pid in comic_chapters_service.run_page_ids(drama_id, with_covers=True) if pid in wanted]
     else:
         targets = ([page_id] if mode == "page"
                    else comic_chapters_service.run_page_ids(drama_id, chapter_id))
