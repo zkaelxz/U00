@@ -502,9 +502,10 @@ class TestTranslatingAPage:
         page_server._translate_read_page(bubbles, page_server.get_translation_config(), None, None,
                                          "", [], False, cover=True)
         assert not bubbles[0]["skip"]
+        sent_before = len(fake_pipeline["translate"])
         page_server._translate_read_page(bubbles, page_server.get_translation_config(), None, None,
                                          "", [], False, cover_confirmed=True)
-        assert bubbles[0]["skip"] is True and fake_pipeline["translate"] == []
+        assert bubbles[0]["skip"] is True and len(fake_pipeline["translate"]) == sent_before
 
     def test_a_page_reports_where_its_time_went_inside_each_step(self, token, fake_pipeline, monkeypatch):
         monkeypatch.setattr(page_server, "_build_engine", lambda config: object())
