@@ -7,6 +7,7 @@ import { buttonClass } from '../../components/uiClasses'
 import type { BrowseResult, OpenSeries, SourceSummary } from '../../types/sources'
 import { openerKey } from './sourcesFormat'
 import { SearchCover } from './SearchCover'
+import { useAddToLibrary } from './useAddToLibrary'
 import type { SourcesJob } from './useSourcesJob'
 
 /**
@@ -20,6 +21,7 @@ export function BrowsePanel({ sources, job, onOpen }: {
 }) {
   const browsable = sources.filter((s) => s.enabled && !s.extension_only && (s.supports.popular || s.supports.latest))
   const [picked, setPicked] = useState('')
+  const library = useAddToLibrary(sources)
   if (browsable.length === 0) return null
   const source = browsable.find((s) => s.name === picked) ?? browsable[0]
   const running = job.status === 'running'
@@ -44,6 +46,7 @@ export function BrowsePanel({ sources, job, onOpen }: {
         )}
       </div>
       <ErrorBanner error={job.startError ?? job.error} onDismiss={job.clearStartError} describe={{ serverText: true }} />
+      <ErrorBanner error={library.addError} onDismiss={library.clearAddError} />
       {running && <p className="muted" role="status">Loading the list…</p>}
       {shownFor && (
         <>
@@ -52,6 +55,8 @@ export function BrowsePanel({ sources, job, onOpen }: {
               <li key={e.series_id}>
                 <SearchCover entry={e} />
                 <span className="source-result-text"><strong>{e.title}</strong></span>
+                <div className="actions">
+                {library.action(e, e.title)}
                 <button
                   type="button"
                   className={buttonClass('secondary', 'sm')}
@@ -60,6 +65,7 @@ export function BrowsePanel({ sources, job, onOpen }: {
                 >
                   Open on {source.display_name}
                 </button>
+                </div>
               </li>
             ))}
           </ul>
