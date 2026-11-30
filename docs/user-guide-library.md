@@ -36,7 +36,7 @@ Raw and translated text side by side, for proofing and language learning.
   beside it (under it on a narrower screen); the list follows the sound inside its own scroll area with the
   coming lines in view, waits a few seconds while you scroll it yourself, and clicking a line plays from
   there. While no one is speaking and the next line is at least four seconds away (an intro, music, a long
-  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. When the lines have
+  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes. When the lines have
   speakers, each line shows its speaker's name in that speaker's own colour with a bar of it beside the line
   (the first six speakers get different colours, a seventh repeats the first). **Listen** replays the line. If
   you may edit lines, **Fix Line**, a click on the English or the E key pauses the sound and opens that line's
@@ -841,8 +841,8 @@ ends. In Grab, Save chapters > Add to queue lines up this chapter (and the ones 
 the grab that is running; the queue runs one after another until you press Cancel or Stop, or until the PC
 refuses a chapter (a spent monthly cap or a refused key), which stops it and keeps its chapters waiting, and
 More > Queue and history opens a page of its own (it also lists the Quick reads still working on the PC, each
-with Drop, which stops its pages that have not started): what is waiting (Open page, Remove, Start the queue)
-and the last 50 runs with how each ended, tap a row (or Open page) to go back to where it started, and Read
+with Drop, which stops its pages that have not started): what is waiting (a small cross to remove, Start the queue beside the title, Back as the arrow)
+and the last 50 runs with how each ended (Clear history at the right of the heading, with Undo for five seconds), tap a row to go back to where it started, and Read
 again on it asks the PC for the Quick read again (it costs no tokens while the PC still remembers the page, 14
 days) and keeps nothing on the phone. Leaving the reader while a chapter is still being translated does not
 stop it: Grab shows "Reading: 12 of 54 ready" (tap it, or the Open reader button, to go back to the pages so
