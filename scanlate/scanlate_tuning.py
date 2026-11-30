@@ -99,6 +99,8 @@ BALLOON_STROKE_MAX_PX = 6
 # from edge to centre, and the strokes it rings are no thicker than BALLOON_STROKE_MAX_PX.
 BALLOON_HALO_LEVEL = 225
 BALLOON_HALO_MAX_PX = 5
+# Haloed lettering counts only within this many px of the balloon's interior.
+BALLOON_HALO_REACH_PX = 14
 # The page this many px beyond the box is looked at to tell a dark patch that is the outside of the
 # balloon from heavy lettering cut by the box edge, and how close in grey the two must be.
 BALLOON_OUTSIDE_LOOK_PX = 3

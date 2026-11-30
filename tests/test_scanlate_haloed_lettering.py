@@ -58,3 +58,25 @@ def test_erase_removes_the_strokes_and_their_halo():
     out = scanlate_inpaint.inpaint_region("", box, image=bgr, inside=inside, backend="cv")
     gray = cv2.cvtColor(out, cv2.COLOR_BGR2GRAY)
     assert (gray[strokes > 0] > 60).all()
+
+
+def _white_outlined_stripe():
+    page = np.full((100, 120), 128, np.uint8)
+    page[30:50, 20:100] = 255
+    page[34:46, 24:96] = 0
+    return page
+
+
+def test_haloed_patch_far_from_the_balloon_is_left_alone():
+    page = _white_outlined_stripe()
+    assert scanlate_balloons.haloed_lettering(page).any()
+    near = np.zeros(page.shape, bool)
+    near[80:, :] = True
+    assert not scanlate_balloons.haloed_lettering(page, near).any()
+
+
+def test_haloed_patch_beside_the_balloon_is_found():
+    page = _white_outlined_stripe()
+    near = np.zeros(page.shape, bool)
+    near[40:60, :] = True
+    assert scanlate_balloons.haloed_lettering(page, near).any()
