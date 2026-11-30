@@ -74,6 +74,7 @@ the router is the owner's own step, and so is the domain name
 Standard library only.
 """
 
+import filecmp
 import json
 import os
 import re
@@ -206,15 +207,41 @@ class Services:
             config["household_port"], self.layout.caddy_logs, self.layout.sites_file)
         return config
 
-    def _write_caddyfile(self, config: dict) -> None:
+    def _write_caddyfile(self, config: dict) -> bool:
         """Caddy refuses to start when an imported file is missing, so the sites
-        file exists before every Caddyfile that names it; an existing one is kept."""
+        file exists before every Caddyfile that names it; an existing one is kept.
+        True when the file on disk changed: a running Caddy has to restart to
+        read it (its admin endpoint is off, so there is no reload)."""
         lay = self.layout
         refuse_reparse_point(lay.caddy_storage)
         lay.caddy_storage.mkdir(parents=True, exist_ok=True)
         if not lay.sites_file.exists():
             lay.sites_file.write_text(EXTRA_SITES_DEFAULT, encoding="utf-8")
+        try:
+            if lay.caddyfile.read_text(encoding="utf-8") == config["caddyfile"]:
+                return False
+        except OSError:
+            pass
         lay.caddyfile.write_text(config["caddyfile"], encoding="utf-8")
+        return True
+
+    def _caddy_files_unchanged(self) -> bool:
+        """True when Setup's caddy\\ folder holds nothing new for the installed
+        one, so a running Caddy needn't stop for the swap. The Caddyfile and
+        the wrapper's xml are generated, not shipped, and are compared apart."""
+        lay, src = self.layout, self.source
+        if src is None or not (src / "caddy").is_dir() or not lay.caddy_dir.is_dir():
+            return False
+        for f in (src / "caddy").rglob("*"):
+            if f.is_file():
+                installed = lay.caddy_dir / f.relative_to(src / "caddy")
+                if not installed.is_file() or not filecmp.cmp(f, installed, shallow=False):
+                    return False
+        try:
+            return (lay.wrapper_xml(CADDY_SERVICE).read_text(encoding="utf-8")
+                    == caddy_service_xml(lay))
+        except OSError:
+            return False
 
     def _rule_present(self) -> bool:
         return self.run(firewall_show_command()).returncode == 0
@@ -223,12 +250,13 @@ class Services:
         return wait_until(lambda: self.is_baihe(config["household_port"], config["domain"]),
                           HOUSEHOLD_WAIT_SECONDS, sleep=self.sleep)
 
-    def _swap_in_admin_files(self, api_port: int, swapped: list) -> None:
+    def _swap_in_admin_files(self, api_port: int, swapped: list, keep_caddy: bool = False) -> None:
         """Replaces helper\\, service\\ and caddy\\ in the admin folder with
         Setup's fresh extraction (`source`), keeping what was there as *.old,
         and records the two per-user folders and the service's port in
         helper\\config.json (so a rollback puts the old port back with the
-        old files). Caddy's certificates, logs and
+        old files). With `keep_caddy` the caddy\\ folder stays as it is (a
+        running Caddy holds caddy.exe). Caddy's certificates, logs and
         the remote-access state are not touched. Appends the (new, old)
         pairs to `swapped` as it goes, for the caller's _restore or _discard.
         Refuses if another install on this PC owns the service."""
@@ -244,6 +272,8 @@ class Services:
                 "the background service. Uninstall it, or untick the service in this Setup.")
         sources = {"helper": self.source / "helper", "service": self.source / "wrapper",
                    "caddy": self.source / "caddy"}
+        if keep_caddy:
+            del sources["caddy"]
         for src in sources.values():
             if not src.is_dir():
                 raise ServiceError(f"Setup's files are incomplete: {src} is missing.")
@@ -425,6 +455,63 @@ class Services:
             self._start_again()
             raise
 
+    def _stop_for_install(self) -> tuple:
+        """Stops what the swap needs stopped. Caddy also serves the owner's
+        other sites, so it keeps running unless Setup brings a new caddy.exe
+        or wrapper. Returns (kept running, its Caddyfile as it was)."""
+        lay = self.layout
+        keep = (query_state(CADDY_SERVICE, self.run) == "RUNNING"
+                and self._caddy_files_unchanged())
+        if not keep:
+            stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
+            stop_service(APP_SERVICE, self.run, sleep=self.sleep)
+            return False, None
+        old = lay.caddyfile.read_text(encoding="utf-8") if lay.caddyfile.is_file() else None
+        from installer.service_update import _stop_app_with_caddy
+        # An install that still has Caddy depending on the app has to stop
+        # Caddy for this one update.
+        return not _stop_app_with_caddy(self.run, self.sleep), old
+
+    def _remote_off(self, caddy_running: bool) -> None:
+        self._write_state(0)
+        if caddy_running:
+            self._turn_off_caddy()
+
+    def _bring_caddy_up(self, config: dict, kept_running: bool) -> None:
+        """A Caddy that kept running restarts only to read a changed
+        Caddyfile, and only after Caddy itself accepts the new one: a refused
+        file leaves the old one in place and Caddy serving."""
+        lay = self.layout
+        if kept_running and self._caddyfile_differs(config):
+            candidate = lay.caddyfile.with_name("Caddyfile.new")
+            candidate.write_text(config["caddyfile"], encoding="utf-8")
+            try:
+                result = self.run([str(lay.caddy_exe), "validate", "--config", str(candidate),
+                                   "--adapter", "caddyfile"], timeout=60)
+                problem = ("" if result.returncode == 0
+                           else (result.stderr or result.stdout or "").strip()[-500:] or "no reason given")
+            except Exception as e:  # a validate that can't run must not fail an otherwise good update
+                problem = f"validate did not run: {e}"
+            finally:
+                candidate.unlink(missing_ok=True)
+            if problem:
+                self.run.log("Caddy refused the new Caddyfile, so Caddy was left running with the "
+                             f"old one: {problem}")
+                return
+        changed = self._write_caddyfile(config)
+        _check(self.run([SC, "config", CADDY_SERVICE, "start=", "auto"]),
+               f"Setting the {CADDY_SERVICE} service's start")
+        if kept_running and changed:
+            stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
+        if changed or not kept_running:
+            start_service(CADDY_SERVICE, self.run, sleep=self.sleep)
+
+    def _caddyfile_differs(self, config: dict) -> bool:
+        try:
+            return self.layout.caddyfile.read_text(encoding="utf-8") != config["caddyfile"]
+        except OSError:
+            return True
+
     def install(self, api_port=None) -> str:
         """Seeds the admin folder, creates both services or refreshes them
         after an update, and starts Baihe Studio's on the port config.json
@@ -459,11 +546,10 @@ class Services:
         caddy_was_running = (query_state(CADDY_SERVICE, self.run) == "RUNNING"
                              or query_start_type(CADDY_SERVICE, self.run) == "AUTO_START")
         old_household = self.remote_state().get("household_port", 0)
-        stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
-        stop_service(APP_SERVICE, self.run, sleep=self.sleep)
+        keep_caddy, old_caddyfile = self._stop_for_install()
         swapped = []
         try:
-            self._swap_in_admin_files(port_to_use, swapped)
+            self._swap_in_admin_files(port_to_use, swapped, keep_caddy)
         except Exception:
             # A refusal, or a copy into Program Files that failed (a full
             # disk, a file an antivirus scan holds): once the old files are
@@ -490,7 +576,8 @@ class Services:
                     note = f" Remote access was turned off: {e}"
                     port = 0
             self._write_app_xml(port)
-            lay.wrapper_xml(CADDY_SERVICE).write_text(caddy_service_xml(lay), encoding="utf-8")
+            if not keep_caddy:
+                lay.wrapper_xml(CADDY_SERVICE).write_text(caddy_service_xml(lay), encoding="utf-8")
             lay.wrapper_xml(UPDATE_SERVICE).write_text(update_service_xml(lay), encoding="utf-8")
             lay.update_logs.mkdir(exist_ok=True)
             # Caddy stays disabled here; it is set to start with Windows only
@@ -503,22 +590,20 @@ class Services:
             self._grant()
             self._lock_install_folder()
             if not config:
-                self._write_state(0)
+                self._remote_off(keep_caddy)
             self._start_and_wait()
             if config and not self._household_up(config):
                 note = (" Remote access was turned off: Baihe Studio's household listener "
                         "didn't start (its log is in library\\logs\\service in the data folder).")
                 port = 0
-                self._write_state(0)
+                self._remote_off(keep_caddy)
                 self._write_app_xml(0)
                 self._restart_app()
             elif config:
-                self._write_caddyfile(config)
-                _check(self.run([SC, "config", CADDY_SERVICE, "start=", "auto"]),
-                       f"Setting the {CADDY_SERVICE} service's start")
-                start_service(CADDY_SERVICE, self.run, sleep=self.sleep)
+                self._bring_caddy_up(config, keep_caddy)
         except Exception:
-            self._roll_back(swapped, created, caddy_was_running, old_household)
+            self._roll_back(swapped, created, caddy_was_running, old_household,
+                            keep_caddy, old_caddyfile)
             raise
         self._discard(swapped, port_to_use)
         where = f" on http://127.0.0.1:{port_to_use}"
@@ -552,8 +637,12 @@ class Services:
             self.run.log(f"Couldn't remove the port watchdog task: {e}")
 
     def _roll_back(self, swapped, created: list, caddy_was_running: bool,
-                   old_household: int = 0) -> None:
+                   old_household: int = 0, keep_caddy: bool = False,
+                   old_caddyfile=None) -> None:
+        lay = self.layout
         for name in (CADDY_SERVICE, APP_SERVICE):
+            if name == CADDY_SERVICE and keep_caddy:
+                continue
             try:
                 stop_service(name, self.run, sleep=self.sleep)
             except Exception:
@@ -571,6 +660,12 @@ class Services:
                 except Exception:
                     pass
         restored = self._restore(swapped)
+        if keep_caddy and old_caddyfile is not None:
+            # The caddy\\ folder was never swapped, so its Caddyfile isn't restored with it.
+            try:
+                lay.caddyfile.write_text(old_caddyfile, encoding="utf-8")
+            except OSError:
+                pass
         try:
             self._write_state(old_household)
         except Exception:
@@ -705,13 +800,16 @@ class Services:
 
     def stop(self, for_update: bool = False) -> str:
         """`for_update` (Setup, before it replaces files as the user) also
-        unlocks the install folder; install locks it again."""
-        stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
-        stop_service(APP_SERVICE, self.run, sleep=self.sleep)
-        if for_update:
-            self._unlock_install_folder()
-            return "Stopped Baihe Studio's services and unlocked the install folder for Setup."
-        return "Stopped Baihe Studio's services."
+        unlocks the install folder; install locks it again. Setup leaves
+        Caddy running; install stops it only if its files changed."""
+        if not for_update:
+            stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
+            stop_service(APP_SERVICE, self.run, sleep=self.sleep)
+            return "Stopped Baihe Studio's services."
+        from installer.service_update import _stop_app_with_caddy
+        _stop_app_with_caddy(self.run, self.sleep)
+        self._unlock_install_folder()
+        return "Stopped Baihe Studio's services and unlocked the install folder for Setup."
 
     def uninstall(self, install_root=None) -> str:
         """Stops and removes both services, takes BaiheStudio off the
