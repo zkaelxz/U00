@@ -302,8 +302,14 @@ def _clear_of_text(zones, boxes):
 
 
 def _in_zone(box, zones) -> bool:
-    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    return any(z[0] <= cx <= z[2] and z[1] <= cy <= z[3] for z in zones)
+    """True when half or more of the box lies in a zone: a wide caption line whose middle happens to
+    cross a small label is still a caption."""
+    area = max(1e-9, (box[2] - box[0]) * (box[3] - box[1]))
+    for z in zones:
+        w, h = min(box[2], z[2]) - max(box[0], z[0]), min(box[3], z[3]) - max(box[1], z[1])
+        if w > 0 and h > 0 and w * h >= 0.5 * area:
+            return True
+    return False
 
 
 def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3):
@@ -446,6 +452,27 @@ def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd:
 # changed glyph stroke moves hundreds of pixels by far more, so the largest single-pixel
 # difference separates "same picture" from "a character changed" where a mean would not.
 _SAME_BAND_MAX_DIFF = 12
+
+
+# A tall crop makes the reader overlook the small translation line under a caption; the bottom of
+# the band is read again on its own and the lines it adds are kept.
+_TALL_BAND = 0.4
+_BOTTOM_STRIP = 0.25
+
+
+def _read_band(read, path, band) -> str:
+    """read(path, region) over the band, plus its bottom strip when the band is tall."""
+    text = read(path, band)
+    if band[1] - band[0] <= _TALL_BAND:
+        return text
+    lines = [line for line in text.split("\n") if line.strip()]
+    known = [_normalize_for_compare(line) for line in lines]
+    for line in read(path, (band[1] - _BOTTOM_STRIP, band[1])).split("\n"):
+        norm = _normalize_for_compare(line)
+        if norm and not any(_same_caption(norm, other) for other in known):
+            lines.append(line.strip())
+            known.append(norm)
+    return "\n".join(lines)
 
 
 def _caption_band_gray(path: str, region, zones=()):
@@ -696,6 +723,13 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
             if info is not None:
                 info["dropped_frames"] += 1
 
+        def read_region(path, region):
+            # Only the vision model has a slow enough frame to need an early stop.
+            extra = ({"should_stop": _cancel_probe(cancel_check)}
+                     if ocr_backend in ocr_module.QWEN3_VL_REPOS else {})
+            return _ocr_frame_region(path, region, lang, ocr_backend, tesseract_cmd=tesseract_cmd,
+                                     on_timeout=_frame_dropped, **zone_args, **extra)
+
         # The band of the last frame actually read, not the previous one: comparing frame to
         # frame would let a slow fade drift away from what was read, one small step at a time.
         read_band, read_text = None, ""
@@ -710,11 +744,7 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                 continue
             timeouts_before = timeouts[0]
             try:
-                # Only the vision model has a slow enough frame to need an early stop.
-                extra = ({"should_stop": _cancel_probe(cancel_check)}
-                         if ocr_backend in ocr_module.QWEN3_VL_REPOS else {})
-                text = _ocr_frame_region(path, band, lang, ocr_backend, tesseract_cmd=tesseract_cmd,
-                                         on_timeout=_frame_dropped, **zone_args, **extra)
+                text = _read_band(read_region, path, band)
             except Exception as exc:
                 if ocr_backend not in ocr_module.QWEN3_VL_REPOS:
                     raise
@@ -724,8 +754,7 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                 ocr_backend = "rapidocr"
                 if info is not None:
                     info.update(backend=ocr_backend, note=QWEN3_VL_FALLBACK_NOTE.format(reason=reason))
-                text = _ocr_frame_region(path, band, lang, ocr_backend, tesseract_cmd=tesseract_cmd,
-                                         on_timeout=_frame_dropped, **zone_args)
+                text = _read_band(read_region, path, band)
             if cancel_check:
                 cancel_check()  # a frame stopped early by Cancel is partial text, never kept
             text = _to_title_script(text, language, chinese_script)

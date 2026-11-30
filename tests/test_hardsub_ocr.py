@@ -976,3 +976,36 @@ class TestBigPanelsAreNotTrimmedByCaptionsCrossingThem:
             frames.append(boxes)
         zones = hardsub_ocr.find_no_touch_zones(frames)
         assert _covered(zones, panel[0]) and _covered(zones, panel[-1])
+
+
+class TestWideCaptionOverASmallLabel:
+    def test_a_wide_line_crossing_a_small_zone_is_not_inside_it(self):
+        label_zone = (0.47, 0.56, 0.56, 0.63)
+        wide_line = (0.28, 0.563, 0.72, 0.685)
+        assert not hardsub_ocr._in_zone(wide_line, [label_zone])
+        assert hardsub_ocr._in_zone((0.48, 0.57, 0.55, 0.62), [label_zone])
+
+    def test_the_band_reaches_up_to_a_wide_line_that_crosses_a_label(self):
+        label_zone = (0.47, 0.56, 0.56, 0.63)
+        frames = [[(0.28, 0.563, 0.72, 0.685 + 0.01 * f), (0.3, 0.8, 0.7, 0.9)] for f in range(5)]
+        top, _bottom = hardsub_ocr.caption_band_from_boxes(frames, [label_zone])
+        assert top < 0.563
+
+
+class TestTallBandReadsItsBottomStripToo:
+    def test_a_line_only_the_strip_read_finds_is_added(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return "像什麼樣的" if region == (0.1, 1.0) else "像什麼樣的\nLike what kind of things"
+        text = hardsub_ocr._read_band(read, "f.png", (0.1, 1.0))
+        assert text == "像什麼樣的\nLike what kind of things"
+        assert calls == [(0.1, 1.0), (0.75, 1.0)]
+
+    def test_a_narrow_band_is_read_once(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return "hi"
+        assert hardsub_ocr._read_band(read, "f.png", (0.7, 1.0)) == "hi"
+        assert calls == [(0.7, 1.0)]
