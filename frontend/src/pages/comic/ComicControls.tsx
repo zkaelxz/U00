@@ -9,7 +9,7 @@ import { Field } from '../../components/Field'
 import { AaControl } from '../../components/AaControl'
 import { Toggle } from '../../components/Toggle'
 import { SCROLL_SPEEDS, type ScrollSpeed } from './useAutoScroll'
-import { BACKGROUND_OPTIONS, TAP_ZONE_OPTIONS, type ReaderBackground, type ReaderLook, type TapZones } from './readerLook'
+import { BACKGROUND_OPTIONS, COLOUR_OPTIONS, MIN_BRIGHTNESS, TAP_ZONE_OPTIONS, type PageColour, type ReaderBackground, type ReaderLook, type TapZones } from './readerLook'
 import { LOW_DATA_OPTIONS, type LowDataMode } from './lowData'
 import { clampPage, FIT_OPTIONS, MODE_OPTIONS, SPREAD_OPTIONS, type ComicFit, type ComicMode, type ComicPrefs, type SpreadMode } from './comicLogic'
 
@@ -77,6 +77,17 @@ function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onL
           <Field label="Tap zones" help="Where a tap turns the page. The middle of the page still shows or hides the bars with Thirds. Applies to this device only.">
             <select value={look.tapZones} onChange={(e) => onLook({ ...look, tapZones: e.target.value as TapZones })}>
               {TAP_ZONE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>
+          <Field label="Invert taps" help="Swaps the left and right tap zones, for a hand that reaches the other side. Applies to this device only.">
+            <input type="checkbox" checked={look.invertTaps} onChange={(e) => onLook({ ...look, invertTaps: e.target.checked })} />
+          </Field>
+          <Field label="Brightness" help="Dims the pages, not the bars, for reading in the dark. Applies to this device only.">
+            <input type="range" min={MIN_BRIGHTNESS} max={100} step={5} value={look.brightness} onChange={(e) => onLook({ ...look, brightness: Number(e.target.value) })} />
+          </Field>
+          <Field label="Colour filter" help="Shows the pages in grayscale or with inverted colours. Applies to this device only.">
+            <select value={look.colour} onChange={(e) => onLook({ ...look, colour: e.target.value as PageColour })}>
+              {COLOUR_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>
           <Field label="Background" help="The colour behind the pages. Follow theme keeps the app's own colours. Applies to this device only.">

@@ -26,11 +26,12 @@ interface Options {
   panelsFor?: number
   // Where a tap turns the page; thirds when left out.
   tapZones?: TapZones
+  invertTaps?: boolean
   // A phone reads full screen from the start: the app's own bars give way to the reader's.
   phone?: boolean
 }
 
-export function usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads = null, panelsFor, tapZones = 'thirds', phone = false }: Options) {
+export function usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads = null, panelsFor, tapZones = 'thirds', invertTaps = false, phone = false }: Options) {
   const paged = prefs.mode === 'paged'
   const rtl = paged && prefs.rtl
   const [chrome, setChrome] = useState(true)
@@ -88,12 +89,12 @@ export function usePagedReader({ stageRef, pages, prefs, current, count, go, src
 
   const onTap = useCallback(
     (fraction: number) => {
-      const a = tapAction(fraction, rtl, tapZones)
+      const a = tapAction(fraction, rtl, tapZones, invertTaps)
       if (a === 'chrome') setChrome((v) => !v)
       else if (paged) advance(a === 'next' ? 1 : -1)
       else window.scrollBy({ top: (a === 'next' ? 0.85 : -0.85) * window.innerHeight })
     },
-    [rtl, paged, advance, tapZones],
+    [rtl, paged, advance, tapZones, invertTaps],
   )
   const zoom = useZoom(stageRef, onTap, `${prefs.mode}:${paged ? current : ''}:${prefs.fit}`)
   const shownPage = current !== null ? (pages[current - 1] ?? null) : null

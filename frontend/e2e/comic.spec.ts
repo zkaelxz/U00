@@ -186,6 +186,9 @@ test('reader settings: tap zones, background and the page number are kept on thi
   await page.getByLabel('Background', { exact: true }).selectOption('black')
   await page.getByRole('checkbox', { name: 'Show page number' }).uncheck()
   await expect(page.locator('.comic')).toHaveClass(/comic-bg-black/)
+  await page.getByLabel('Colour filter', { exact: true }).selectOption('grayscale')
+  await page.getByLabel('Brightness', { exact: true }).fill('60')
+  await expect(stage(page)).toHaveCSS('filter', /brightness\(0\.6\) grayscale\(1\)/)
   await page.keyboard.press('Escape')
   // Left / right: a tap in the middle-left still turns the page (right to left, so left goes forward).
   const box = (await stage(page).boundingBox())!
@@ -202,6 +205,7 @@ test('reader settings: tap zones, background and the page number are kept on thi
   await expect(label(page)).toHaveText('Page 4 of 5')
   await page.reload()
   await expect(page.locator('.comic')).toHaveClass(/comic-bg-black/)
+  await expect(stage(page)).toHaveCSS('filter', /grayscale\(1\)/)
   expect(s.unmocked).toEqual([])
 })
 
