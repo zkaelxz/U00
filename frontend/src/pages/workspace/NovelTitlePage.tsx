@@ -146,6 +146,18 @@ export function NovelTitlePage({ id, drama, onView }: { id: number; drama: Drama
         </ButtonLink>
         <TitleViewSwitch view="simple" onChange={onView} />
       </header>
+      <SeriesHead id={id} drama={drama}>
+        <div className="actions title-actions">
+          <ButtonLink href={routeHref({ name: 'read', id, page: null })} variant={hasLines && !allTranslated ? 'primary' : 'secondary'}>Start reading</ButtonLink>
+          {allTranslated && <ButtonLink href={stage('review')} variant="primary">Review</ButtonLink>}
+          {hasLines || !list || list.total === 0 ? (
+            <ButtonLink href={hasLines ? stage('translate', 'translate') : stage('source')} variant="secondary">Translate</ButtonLink>
+          ) : (
+            <button type="button" className={buttonClass('primary')} onClick={() => setStartSignal((n) => n + 1)}>Translate</button>
+          )}
+          <button type="button" className={buttonClass('secondary')} aria-haspopup="dialog" aria-label="More actions" onClick={() => setMenu(true)}>⋯</button>
+        </div>
+      </SeriesHead>
       {list && lineCount !== null && lineCount > 0 && untranslated < lineCount && (
         <NovelAddChapters id={id} chapters={list.total} defaultUrl="" onProgress={refresh} />
       )}
@@ -161,18 +173,6 @@ export function NovelTitlePage({ id, drama, onView }: { id: number; drama: Drama
         />
       )}
       <NovelCastCard dramaId={id} scanDone={scanDone} />
-      <SeriesHead id={id} drama={drama}>
-        <div className="actions title-actions">
-          <ButtonLink href={routeHref({ name: 'read', id, page: null })} variant={hasLines && !allTranslated ? 'primary' : 'secondary'}>Start reading</ButtonLink>
-          {allTranslated && <ButtonLink href={stage('review')} variant="primary">Review</ButtonLink>}
-          {hasLines || !list || list.total === 0 ? (
-            <ButtonLink href={hasLines ? stage('translate', 'translate') : stage('source')} variant="secondary">Translate</ButtonLink>
-          ) : (
-            <button type="button" className={buttonClass('primary')} onClick={() => setStartSignal((n) => n + 1)}>Translate</button>
-          )}
-          <button type="button" className={buttonClass('secondary')} aria-haspopup="dialog" aria-label="More actions" onClick={() => setMenu(true)}>⋯</button>
-        </div>
-      </SeriesHead>
       <Sheet open={menu} title="More" onClose={() => setMenu(false)}>
         <div className="comic-more">
           <ButtonLink href={stage('source')}>Add chapters</ButtonLink>
