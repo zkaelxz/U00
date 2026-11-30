@@ -30,7 +30,7 @@ import { ago, isoTime, kindOf, sourceProgressPercent } from './sources/sourcesFo
 import { checkSummary } from './sources/sourcesSettings'
 import { useSourcesJob } from './sources/useSourcesJob'
 import { sourcesHref } from './sources/manageTabs'
-import { LibrarySegment } from './library/LibrarySegment'
+import { LibrarySegment } from './libraryNav/LibrarySegment'
 import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
 import './updates/updates.css'
 

@@ -17,7 +17,7 @@ import { dramaName, parseTime, readHref } from '../components/libraryView'
 import { useLoad } from '../hooks/useLoad'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { groupHistory } from './libraryForm'
-import { LibrarySegment } from './library/LibrarySegment'
+import { LibrarySegment } from './libraryNav/LibrarySegment'
 import { dayHeading } from './updates/updatesModel'
 import './history/history.css'
 

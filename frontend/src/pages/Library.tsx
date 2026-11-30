@@ -17,7 +17,7 @@ import { LibraryList } from '../components/LibraryList'
 import { SameTitleNote } from '../components/SameTitleNote'
 import { Section } from '../components/Section'
 import { PageShell } from '../components/PageShell'
-import { LibrarySegment } from './library/LibrarySegment'
+import { LibrarySegment } from './libraryNav/LibrarySegment'
 import { Sheet } from '../components/Sheet'
 import {
   continueAction, continueItems, dramaName, needsCheckCount, tileHue, tileText, workspaceHref,
