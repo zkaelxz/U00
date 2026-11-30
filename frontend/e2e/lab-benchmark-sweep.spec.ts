@@ -27,8 +27,7 @@ for (const theme of ['light', 'dark', 'sepia', 'oled']) {
     await expect(card.getByLabel('Golden set', { exact: true })).toHaveValue('My drama clips')
     // Only sets with audio clips are offered.
     await expect(card.getByLabel('Golden set', { exact: true }).locator('option')).toHaveCount(1)
-    await expect(card.getByTestId('sweep-start-reason')).toHaveText('Estimate this sweep first.')
-    await card.getByRole('button', { name: 'Estimate', exact: true }).click()
+    await expect(card.getByTestId('sweep-start-reason')).toHaveText('Working out the cost of this sweep…')
     const est = card.getByTestId('sweep-estimate')
     await expect(est).toContainText('9 passes to run, about 45 min')
     await expect(est).toContainText('3 passes have already run on these clips and will be skipped.')

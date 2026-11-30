@@ -345,7 +345,9 @@ class LiveSessionStart(BaseModel):
     0-8 s and at most half the segment, max_minutes 1-240)."""
     model_config = ConfigDict(extra="forbid")
     url: str = Field(min_length=1, max_length=2000)
-    source_language: str = Field("zh", max_length=5)
+    source_language: str = Field("zh", max_length=5, description="A language code, or auto to detect it chunk by chunk.")
+    auto_languages: Optional[List[str]] = Field(
+        None, max_length=5, description="With source_language auto: the languages it may hear, at least two (None = all).")
     whisper_size: str = Field("small", max_length=32)
     segment_seconds: float = 10
     overlap_seconds: float = 3
@@ -757,6 +759,8 @@ class CompareOptions(BaseModel):
     saved_alignment_method: str
     whisper_sizes: List[str]
     selectable_whisper_sizes: List[str] = []
+    # Of whisper_sizes, the ones already downloaded: Review's re-transcribe picker offers only these.
+    downloaded_whisper_sizes: List[str] = []
     source_language: str
     whisper_exclusions: Dict[str, Dict[str, str]]
     backends: List[CompareBackendOption]

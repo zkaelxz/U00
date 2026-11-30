@@ -223,7 +223,8 @@ test('phone: a tracked series with a long title wraps and its controls stay insi
     tracked: [{ source: 'alpha', series_id: 'a0', title, url: '', drama_id: null, last_checked: 1, last_check_error: 'Timed out waiting for the site to answer, try again later.', save_cbz: false }],
   })
   await mockAccess(page, s)
-  await page.goto('/#/sources?tab=new')
+  await page.goto('/#/updates')
+  await page.getByText('Followed series', { exact: true }).click()
   const row = page.locator('.sources-tracked > li')
   await expect(row.getByText(title)).toBeVisible()
   const cbz = row.getByText('Save new chapters as CBZ')

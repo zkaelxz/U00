@@ -80,6 +80,27 @@ test('opens at page 1, pages forward and updates ?page', async ({ page }) => {
   }
 })
 
+test('Both, English and Original show one or both sides of each line without reloading the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/read/2')
+  const row = frameRows(page).first()
+  await expect(row).toBeVisible()
+  await expect(row.locator('.raw-text')).toBeVisible()
+  await expect(row.locator('.en-text')).toBeVisible()
+  await page.getByRole('radio', { name: 'English' }).check({ force: true })
+  await expect(row.locator('.raw-text')).toBeHidden()
+  await expect(row.locator('.en-text')).toBeVisible()
+  await page.getByRole('radio', { name: 'Original' }).check({ force: true })
+  await expect(row.locator('.en-text')).toBeHidden()
+  await expect(row.locator('.raw-text')).toBeVisible()
+  // Kept in this browser: it comes back after a reload.
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Original' })).toBeChecked()
+  await expect(frameRows(page).first().locator('.en-text')).toBeHidden()
+  await page.getByRole('radio', { name: 'Both' }).check({ force: true })
+  await expect(frameRows(page).first().locator('.en-text')).toBeVisible()
+})
+
 test('the chapter list searches, shows translated state and jumps to the chapter page', async ({ page }) => {
   const chapter = (number: number, title: string, first_idx: number, line_count: number, translated: number) =>
     ({ number, title, title_en: number === 2 ? 'The Fox' : '', part: 'Volume 1', first_idx, line_count, translated, reviewed: number === 1 ? 50 : 0 })
@@ -209,11 +230,10 @@ test('a title with a video to play has the Watch / listen fold, closed until it 
   await expect(player.locator('video')).toBeVisible()
 })
 
-test('a Reading history name resumes reading', async ({ page }) => {
+test('a History name resumes reading', async ({ page }) => {
   python('db.save_progress(2, last_line_idx=45, last_page=2, percent_complete=51.1)')
-  await page.goto('/#/library-tools?tab=activity')
-  const tools = page.getByRole('region', { name: 'Library tools' })
-  const link = tools.getByRole('region', { name: 'Reading history' }).getByRole('link', { name: "Heaven Official's Blessing", exact: true })
+  await page.goto('/#/history')
+  const link = page.getByRole('main').getByRole('link', { name: "Heaven Official's Blessing", exact: true }).first()
   await expect(link).toHaveAttribute('href', '#/read/2')
   await link.click()
   await expect(page).toHaveURL(/#\/read\/2\?page=2$/)

@@ -1,0 +1,142 @@
+import { useState } from 'react'
+
+import { Paged } from '../../components/ShowMore'
+import { setTrackedDrama, setTrackedSave } from '../../api/sources'
+import { ConfirmButton } from '../../components/ConfirmButton'
+import { ErrorBanner } from '../../components/ErrorBanner'
+import type { SourceSummary, TrackedSeries } from '../../types/sources'
+import { ago, isoTime } from './sourcesFormat'
+import { trackedDramaChoices } from './sourcesSettings'
+import { dramaLabel } from './urlImportFormat'
+import { useDramaList } from './useDramaList'
+
+type Props = {
+  tracked: TrackedSeries[]
+  sources: SourceSummary[] | null
+  display: (source: string) => string
+  // False from another device while Sources writes are PC only: no drama link.
+  canAct: boolean
+  onUntrack: (t: TrackedSeries) => void
+  onTracked: (t: TrackedSeries[]) => void
+  untrackBusy: string | null
+  untrackError: unknown
+  clearUntrackError: () => void
+}
+
+const AUTO_HELP =
+  'Auto-import into: where a series’ new chapters go when auto-import is on. Otherwise they are only listed here.'
+
+/** The followed series: where each one's new chapters go, saving as CBZ, and Stop tracking. */
+export function FollowedSeries({
+  tracked, sources, display, canAct, onUntrack, onTracked, untrackBusy, untrackError, clearUntrackError,
+}: Props) {
+  const [error, setError] = useState<unknown>(null)
+  const [linking, setLinking] = useState<string | null>(null)
+  const dramas = useDramaList(canAct && tracked.length > 0)
+
+  async function saveCbz(t: TrackedSeries, on: boolean) {
+    const key = `${t.source}:${t.series_id}`
+    setError(null)
+    setLinking(key)
+    try {
+      onTracked(await setTrackedSave(t.source, t.series_id, on))
+    } catch (e) {
+      setError(e)
+    } finally {
+      setLinking(null)
+    }
+  }
+
+  async function link(t: TrackedSeries, value: string) {
+    const key = `${t.source}:${t.series_id}`
+    setError(null)
+    setLinking(key)
+    try {
+      onTracked(await setTrackedDrama(t.source, t.series_id, value ? Number(value) : null))
+    } catch (e) {
+      setError(e)
+    } finally {
+      setLinking(null)
+    }
+  }
+
+  return (
+    <>
+      <ErrorBanner error={error ?? untrackError} onDismiss={() => (error ? setError(null) : clearUntrackError())} />
+      <ErrorBanner error={dramas.error} />
+      {tracked.length > 0 && (
+        <>
+          {canAct && <p className="muted sources-auto-help">{AUTO_HELP}</p>}
+          <Paged items={tracked} testId="tracked-more">
+            {(visible) => (
+          <ul className="sources-rows sources-tracked">
+            {visible.map((t) => {
+              const key = `${t.source}:${t.series_id}`
+              const source = sources?.find((s) => s.name === t.source)
+              const choices = trackedDramaChoices(dramas.items ?? [], source)
+              const current = t.drama_id !== null && !choices.some((d) => d.id === t.drama_id)
+              return (
+                <li key={key}>
+                  <div className="sources-tracked-title">
+                    {t.title || t.series_id} · {display(t.source)}
+                    {t.extension_only ? (
+                      <span className="muted"> · extension only: skipped</span>
+                    ) : t.last_check_error ? (
+                      <span className="warn"> · last check failed: {t.last_check_error}</span>
+                    ) : !t.last_checked ? (
+                      ' · not checked yet'
+                    ) : (
+                      <>
+                        {' '}· checked <time dateTime={isoTime(t.last_checked)}>{ago(t.last_checked)}</time>
+                      </>
+                    )}
+                  </div>
+                  <div className="sources-tracked-controls">
+                    {canAct && (
+                      <label className="sources-autoimport">
+                        <span>Auto-import into</span>
+                        <select
+                          value={t.drama_id ?? ''}
+                          disabled={!dramas.items || linking === key}
+                          onChange={(e) => link(t, e.target.value)}
+                        >
+                          <option value="">None</option>
+                          {current && <option value={t.drama_id!}>Title #{t.drama_id}</option>}
+                          {choices.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {dramaLabel(d)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {canAct && source?.supports.get_pages && (
+                      <label className="sources-autoimport">
+                        <input
+                          type="checkbox"
+                          checked={t.save_cbz}
+                          disabled={linking === key}
+                          onChange={(e) => saveCbz(t, e.target.checked)}
+                        />
+                        <span>Save new chapters as CBZ</span>
+                      </label>
+                    )}
+                    <ConfirmButton
+                      label="Stop tracking…"
+                      verb="stop tracking"
+                      name={t.title || t.series_id}
+                      busy={untrackBusy === key}
+                      onConfirm={() => onUntrack(t)}
+                    />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+            )}
+          </Paged>
+        </>
+      )}
+    </>
+  )
+}

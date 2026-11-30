@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { nameLang } from '../../hanScript'
+import { Sheet } from '../../components/Sheet'
 import { OpenFolderButton } from '../../components/OpenFolderButton'
 import { openDramaFolder } from '../../api/library'
 import { getNovelGlossary } from '../../api/autotuneGlossary'
 import { getLineChapters, getRawChapters } from '../../api/novelChapters'
 import { getWorkflowProgress } from '../../api/workspace'
 import type { DramaDetail } from '../../api/types'
-import { Badge } from '../../components/Badge'
 import { ButtonLink } from '../../components/Button'
 import { buttonClass } from '../../components/uiClasses'
 import { ErrorBanner } from '../../components/ErrorBanner'
@@ -15,6 +14,7 @@ import { Tabs } from '../../components/Tabs'
 import { tabButtonId, tabPanelId } from '../../components/tabIds'
 import { routeHref } from '../../router'
 import type { NovelChapterList, NovelChapterRow, NovelLineChapterRow } from '../../types/novelChapters'
+import { SeriesHead } from './SeriesHead'
 import { TitleViewSwitch } from './TitleViewSwitch'
 import type { TitleView } from './titleView'
 import { NovelInstructionsTab } from './NovelInstructionsTab'
@@ -48,7 +48,7 @@ export function NovelTitlePage({ id, drama, onView }: { id: number; drama: Drama
   // Raised by Translate when the title has chapters but no lines, so the link chain starts from where the title is.
   const [startSignal, setStartSignal] = useState(0)
   const refresh = () => setTick((t) => t + 1)
-  const title = drama.title_en || drama.title_zh || `Title #${id}`
+  const [menu, setMenu] = useState(false)
 
   // Bumped by every first-page load, so a "Show more" page fetched for the old list is dropped.
   const listLoad = useRef(0)
@@ -135,7 +135,7 @@ export function NovelTitlePage({ id, drama, onView }: { id: number; drama: Drama
   // Everything has English: the next move is Review, so it takes the primary styling.
   const main = mainButton(lineCount, untranslated)
   const allTranslated = main === 'review'
-  const stage = (s: string, tab?: 'glossary' | 'translate') => routeHref({ name: 'drama', id, stage: s, ...(tab ? { tab } : {}) })
+  const stage = (s: string, tab?: 'glossary' | 'translate' | 'details') => routeHref({ name: 'drama', id, stage: s, ...(tab ? { tab } : {}) })
 
   return (
     <section className="workspace novel-title" aria-label={`Title ${id} workspace`}>
@@ -144,13 +144,20 @@ export function NovelTitlePage({ id, drama, onView }: { id: number; drama: Drama
           <span aria-hidden="true">‹</span>
           <span className="ws-back-text" aria-hidden="true">Library</span>
         </ButtonLink>
-        <h1 data-testid="drama-title" title={title} lang={nameLang(title, drama)}>{title}</h1>
-        <div className="ws-badges">
-          <Badge kind="mediaType" value={drama.media_type} />
-        </div>
         <TitleViewSwitch view="simple" onChange={onView} />
-        <OpenFolderButton open={() => openDramaFolder(id)} size="sm" className="ws-folder" title="Show this title's files on the PC" />
       </header>
+      <SeriesHead id={id} drama={drama}>
+        <div className="actions title-actions">
+          <ButtonLink href={routeHref({ name: 'read', id, page: null })} variant={hasLines && !allTranslated ? 'primary' : 'secondary'}>Start reading</ButtonLink>
+          {allTranslated && <ButtonLink href={stage('review')} variant="primary">Review</ButtonLink>}
+          {hasLines || !list || list.total === 0 ? (
+            <ButtonLink href={hasLines ? stage('translate', 'translate') : stage('source')} variant="secondary">Translate</ButtonLink>
+          ) : (
+            <button type="button" className={buttonClass('primary')} onClick={() => setStartSignal((n) => n + 1)}>Translate</button>
+          )}
+          <button type="button" className={buttonClass('secondary')} aria-haspopup="dialog" aria-label="More actions" onClick={() => setMenu(true)}>⋯</button>
+        </div>
+      </SeriesHead>
       {list && lineCount !== null && lineCount > 0 && untranslated < lineCount && (
         <NovelAddChapters id={id} chapters={list.total} defaultUrl="" onProgress={refresh} />
       )}
@@ -166,18 +173,15 @@ export function NovelTitlePage({ id, drama, onView }: { id: number; drama: Drama
         />
       )}
       <NovelCastCard dramaId={id} scanDone={scanDone} />
-      <div className="actions title-actions">
-        {allTranslated && <ButtonLink href={stage('review')} variant="primary">Review</ButtonLink>}
-        {hasLines || !list || list.total === 0 ? (
-          <ButtonLink href={hasLines ? stage('translate', 'translate') : stage('source')} variant={hasLines && !allTranslated ? 'primary' : 'secondary'}>Translate</ButtonLink>
-        ) : (
-          <button type="button" className={buttonClass('primary')} onClick={() => setStartSignal((n) => n + 1)}>Translate</button>
-        )}
-        <ButtonLink href={stage('source')}>Add chapters</ButtonLink>
-        <ButtonLink href={stage('translate', 'glossary')}>Glossary</ButtonLink>
-        <ButtonLink href={stage('export')}>Export</ButtonLink>
-        <ButtonLink href={routeHref({ name: 'read', id, page: null })}>Read</ButtonLink>
-      </div>
+      <Sheet open={menu} title="More" onClose={() => setMenu(false)}>
+        <div className="comic-more">
+          <ButtonLink href={stage('source')}>Add chapters</ButtonLink>
+          <ButtonLink href={stage('translate', 'glossary')}>Glossary</ButtonLink>
+          <ButtonLink href={stage('export')}>Export…</ButtonLink>
+          <ButtonLink href={stage('source', 'details')}>Edit details</ButtonLink>
+          <OpenFolderButton open={() => openDramaFolder(id)} title="Show this title's files on the PC" />
+        </div>
+      </Sheet>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <Tabs
         label="Title"

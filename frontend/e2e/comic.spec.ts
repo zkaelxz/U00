@@ -176,6 +176,35 @@ test('manga: one page at a time, right to left, keys, taps and the scrubber', as
   expect(s.unmocked).toEqual([])
 })
 
+test('reader settings: tap zones, background and the page number are kept on this device', async ({ page }) => {
+  await singlePage(page, 9)
+  const s = await mockComic(page, { id: 9, mediaType: 'manga', pageCount: 5, lastPage: 3 })
+  await page.goto('/#/comic/9?page=3')
+  await expect(label(page)).toHaveText('Page 3 of 5')
+  await page.getByRole('button', { name: 'View settings' }).click()
+  await page.getByLabel('Tap zones', { exact: true }).selectOption('sides')
+  await page.getByLabel('Background', { exact: true }).selectOption('black')
+  await page.getByRole('checkbox', { name: 'Show page number' }).uncheck()
+  await expect(page.locator('.comic')).toHaveClass(/comic-bg-black/)
+  await page.keyboard.press('Escape')
+  // Left / right: a tap in the middle-left still turns the page (right to left, so left goes forward).
+  const box = (await stage(page).boundingBox())!
+  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2)
+  await expect(label(page)).toHaveText('Page 4 of 5')
+  await expect(page.getByTestId('comic-page-badge')).toHaveCount(0)
+  // Off: taps only show or hide the bars.
+  await page.getByRole('button', { name: 'View settings' }).click()
+  await page.getByLabel('Tap zones', { exact: true }).selectOption('off')
+  await page.keyboard.press('Escape')
+  await page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2)
+  await expect(label(page)).toBeHidden()
+  await page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2)
+  await expect(label(page)).toHaveText('Page 4 of 5')
+  await page.reload()
+  await expect(page.locator('.comic')).toHaveClass(/comic-bg-black/)
+  expect(s.unmocked).toEqual([])
+})
+
 test('panel by panel: each key zooms to the next panel, then turns the page; back reads it backwards', async ({ page }) => {
   const s = await mockComic(page, { id: 9, mediaType: 'manga', pageCount: 4, lastPage: 1 })
   await page.goto('/#/comic/9?page=2')

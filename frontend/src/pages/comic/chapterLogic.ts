@@ -167,6 +167,8 @@ export interface ChapterRow {
   id: string
   label: string
   meta: string
+  read: boolean
+  bookmarked: boolean
   /** Ordinal the reader opens on: the chapter's first listed page. */
   page: number
 }
@@ -187,6 +189,8 @@ export function chapterRows(pages: ComicPageInfo[], chapters: ComicChapter[]): C
       id: c.id,
       label: chapterLabel(c, i),
       meta: n > 0 && translated > 0 ? `${count} · ${translated} translated` : count,
+      read: c.read,
+      bookmarked: c.bookmarked,
       page: chapterStart(c, visible),
     }
   })

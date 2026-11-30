@@ -25,7 +25,7 @@ test('phone: every tab fits in light and dark and its targets are 44 px', async 
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     await openManage(page)
-    for (const name of ['Find', 'New chapters', 'Manage sources']) {
+    for (const name of ['Sources', 'Sites']) {
       await page.getByRole('tab', { name }).click()
       await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
       await expectNoSidewaysScroll(page)
@@ -36,7 +36,7 @@ test('phone: every tab fits in light and dark and its targets are 44 px', async 
   expect(s.unmocked).toEqual([])
 })
 
-test('phone: the Advanced timing fields fit and the Save reason shows', async ({ page }) => {
+test('phone: the Advanced timing fields fit and say what to fix', async ({ page }) => {
   await mockSources(page)
   const manage = await openManage(page, 'timing')
   await manage.locator('summary', { hasText: 'Pacing' }).click()
@@ -48,13 +48,13 @@ test('phone: the Advanced timing fields fit and the Save reason shows', async ({
   await tallTargets(page)
 })
 
-test('phone: the Find tab link is 44 px and leads to the Manage sources tab', async ({ page }) => {
+test('phone: the Sources tab link is 44 px and leads to the Sites tab', async ({ page }) => {
   await mockSources(page)
   await page.goto('/#/sources')
-  const link = page.getByRole('tabpanel').getByRole('link', { name: 'Manage sources' })
+  const link = page.getByRole('tabpanel').getByRole('link', { name: 'Sites' })
   expect(await link.evaluate((e) => window.hitHeight(e as HTMLElement))).toBeGreaterThanOrEqual(44)
   await expectNoSidewaysScroll(page)
   await link.click()
-  await expect(page.getByRole('tab', { name: 'Manage sources' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Sites' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('.sources-manage-panel')).toBeVisible()
 })

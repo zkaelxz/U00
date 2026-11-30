@@ -9,6 +9,8 @@ final class ShellSettings {
     static final String ALERTS = "alerts_on";
     static final String CLIPBOARD = "clipboard_offer_on";
     static final String PIP = "pip_on";
+    static final String DIAG = "pip_diag_on";
+    static final String DEV_FIELDS = "dev_fields_on";
 
     private ShellSettings() {}
 
@@ -16,13 +18,13 @@ final class ShellSettings {
         return context.getSharedPreferences("baihe", Context.MODE_PRIVATE);
     }
 
-    /** Both switches start on: a person who never opens Settings still gets what the app is for. */
+    /** The switches start on, so a person who never opens Settings still gets what the app is for; the diagnostics and developer fields start off. */
     static boolean isOn(Context context, String name) {
-        return prefs(context).getBoolean(name, true);
+        return prefs(context).getBoolean(name, !DIAG.equals(name) && !DEV_FIELDS.equals(name));
     }
 
     static boolean known(String name) {
-        return ALERTS.equals(name) || CLIPBOARD.equals(name) || PIP.equals(name);
+        return ALERTS.equals(name) || CLIPBOARD.equals(name) || PIP.equals(name) || DIAG.equals(name) || DEV_FIELDS.equals(name);
     }
 
     /** What the app does when a Baihe page asks. */

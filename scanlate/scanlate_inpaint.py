@@ -24,6 +24,10 @@ _LIGHT_LETTERING_ABOVE_PAPER = 45
 _LETTERING_HALO_OF_PAPER = 0.9
 _LETTERING_HALO_GROW_ITERATIONS = 2
 _LETTERING_FINAL_GROW_ITERATIONS = 2
+# Textured backgrounds (screentone, watercolour) bleed into the halo and final grow,
+# smearing the art; on those the grow is reduced.
+_TEXTURED_BG_STD = 15
+_SMALL_MASK_THRESHOLD = 2000
 # A halo that more than doubles the mask is shading, not lettering.
 _LETTERING_HALO_MAX_GROWTH = 2.5
 
@@ -161,13 +165,19 @@ def _with_halo(gray_roi, paper: float, core_mask):
     kernel = np.ones((3, 3), np.uint8)
     _, halo = cv2.threshold(gray_roi, int(min(paper * _LETTERING_HALO_OF_PAPER, 245)), 255,
                             cv2.THRESH_BINARY_INV)
-    halo = cv2.dilate(halo, kernel, iterations=_LETTERING_HALO_GROW_ITERATIONS)
+    # On textured backgrounds (screentone, watercolour) the halo bleeds into the art's
+    # own texture; reduce the grow so the mask stays on the lettering.
+    bg_std = float(gray_roi[core_mask == 0].std()) if (core_mask == 0).any() else 0.0
+    textured = bg_std > _TEXTURED_BG_STD
+    halo_iters = 1 if textured else _LETTERING_HALO_GROW_ITERATIONS
+    final_iters = 1 if textured else _LETTERING_FINAL_GROW_ITERATIONS
+    halo = cv2.dilate(halo, kernel, iterations=halo_iters)
     _, labels = cv2.connectedComponents((halo > 0).astype(np.uint8), connectivity=8)
     touched = np.unique(labels[core_mask > 0])
     grown = np.isin(labels, touched[touched > 0]) | (core_mask > 0)
     if grown.sum() > _LETTERING_HALO_MAX_GROWTH * max(int((core_mask > 0).sum()), 1):
         return core_mask
-    return cv2.dilate(grown.astype(np.uint8) * 255, kernel, iterations=_LETTERING_FINAL_GROW_ITERATIONS)
+    return cv2.dilate(grown.astype(np.uint8) * 255, kernel, iterations=final_iters)
 
 
 _ART_MIN_EDGE_MARK_SHARE = 0.08
@@ -1088,6 +1098,25 @@ def _never_darker(painted, original):
     return out
 
 
+def _ml_inpaint_region(img, roi, mask, keep, inside, on_art, x, y, bw, bh, hf_token, backend):
+    """ML (LaMa) inpaint with small-mask widening: gives LaMa more context for
+    tiny masks, then composites only the original mask area."""
+    import cv2
+    context = _ML_CONTEXT_PX if inside is None and on_art else 0
+    small_mask = int(mask.astype(bool).sum()) < _SMALL_MASK_THRESHOLD
+    wide_mask = mask
+    if small_mask:
+        wide_mask = cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=2)
+        if keep is not None:
+            wide_mask[~keep.astype(bool)] = 0
+    inpainted_roi, fallback_error = _try_ml_inpaint_with_context(
+        img, (x, y, bw, bh), wide_mask, hf_token, backend, context)
+    if small_mask and inpainted_roi is not None:
+        original_mask = mask.astype(bool)
+        inpainted_roi[~original_mask] = roi[~original_mask]
+    return inpainted_roi, fallback_error
+
+
 def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padding: int = 4,
                     backend: str = "auto", hf_token: str | None = None, image=None, inside=None,
                     spare_art: bool = False, on_art: bool = False, grow: float = 1.0):
@@ -1161,9 +1190,8 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
         inpainted_roi = roi.copy()
     resolved = "cv" if inpainted_roi is not None else _resolve_inpaint_backend(backend)
     if resolved == "ml" and inpainted_roi is None:
-        context = _ML_CONTEXT_PX if inside is None and on_art else 0
-        inpainted_roi, fallback_error = _try_ml_inpaint_with_context(
-            img, (x, y, bw, bh), mask, hf_token, backend, context)
+        inpainted_roi, fallback_error = _ml_inpaint_region(
+            img, roi, mask, keep, inside, on_art, x, y, bw, bh, hf_token, backend)
 
     if inpainted_roi is None:
         inpainted_roi = cv2.inpaint(roi, mask, 5, cv2.INPAINT_TELEA)

@@ -25,13 +25,14 @@ from scanlate.scanlate_page_decode import page_bgr, page_gray
 @overload
 def detect_bubbles_cv(image_path: str, min_area_frac: float | None = None,
                       max_area_frac: float | None = None, debug: Literal[False] = False,
-                      image=None) -> list: ...
+                      image=None, threshold_floor: int | None = None) -> list: ...
 @overload
 def detect_bubbles_cv(image_path: str, min_area_frac: float | None = None,
                       max_area_frac: float | None = None, *, debug: Literal[True],
-                      image=None) -> tuple[list, list]: ...
+                      image=None, threshold_floor: int | None = None) -> tuple[list, list]: ...
 def detect_bubbles_cv(image_path: str, min_area_frac: float | None = None,
-                       max_area_frac: float | None = None, debug: bool = False, image=None):
+                       max_area_frac: float | None = None, debug: bool = False, image=None,
+                       threshold_floor: int | None = None):
     """
     Heuristic speech-bubble detector for a typical comic page.
 
@@ -66,10 +67,9 @@ def detect_bubbles_cv(image_path: str, min_area_frac: float | None = None,
     total_area = float(h * w)
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
-    # Otsu adapts to scans that aren't pure white, with a fixed floor so a
-    # dark page can't drag the threshold down into the artwork.
     otsu_val, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    _, light = cv2.threshold(gray, max(otsu_val, tune.CV_LIGHT_FLOOR), 255, cv2.THRESH_BINARY)
+    floor = threshold_floor if threshold_floor is not None else tune.CV_LIGHT_FLOOR
+    _, light = cv2.threshold(gray, max(otsu_val, floor), 255, cv2.THRESH_BINARY)
     seal = int(tune.CV_SEAL_PX)
     if seal > 0:
         light = cv2.erode(light, np.ones((2 * seal + 1, 2 * seal + 1), np.uint8))
@@ -125,6 +125,23 @@ def detect_bubbles_cv(image_path: str, min_area_frac: float | None = None,
     if debug:
         return boxes, rejected
     return boxes
+
+
+_CV_EXTRA_THRESHOLDS = (150, 120)
+
+
+def detect_bubbles_cv_multi(image_path: str, image=None) -> list:
+    """Runs the CV detector at multiple light-floor thresholds (default + lower)
+    and merges the results.  Lower thresholds catch tinted/grey balloons the
+    high threshold misses."""
+    from scanlate.scanlate_box_merge import dedupe_overlapping_boxes
+    primary = detect_bubbles_cv(image_path, image=image)
+    for floor in _CV_EXTRA_THRESHOLDS:
+        extra = detect_bubbles_cv(image_path, image=image, threshold_floor=floor)
+        primary.extend(extra)
+    if len(primary) <= 1:
+        return primary
+    return dedupe_overlapping_boxes(primary, iou_threshold=0.3)
 
 
 def _burst_rim(filled, outline) -> bool:

@@ -24,6 +24,7 @@ __all__ = [
     "AdminDeviceTokenCreateRequest",
     "DeviceTokenCreated",
     "DeviceTokenRevoked",
+    "DeviceTokenDeleted",
     "AdminDeviceToken",
     "AdminDeviceTokenList",
     "MemberKeyStatus",
@@ -135,6 +136,10 @@ class DeviceTokenCreated(BaseModel):
 
 class DeviceTokenRevoked(BaseModel):
     revoked: int
+
+
+class DeviceTokenDeleted(BaseModel):
+    deleted: int
 
 
 class AdminDeviceToken(DeviceToken):

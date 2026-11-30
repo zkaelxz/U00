@@ -364,6 +364,31 @@ final class BaiheClient {
         }
     }
 
+    /** The PC's finished Quick read pages: {bytes, pages, oldest_days}. */
+    JSONObject quickReadCacheStats() throws BridgeException {
+        try {
+            return call("POST", "/quick-reads/cache", new JSONObject());
+        } catch (BridgeException e) {
+            if (clearMayBeUnknown(e.status)) throw new BridgeException(e.status, CLEAR_NOT_KNOWN);
+            throw e;
+        }
+    }
+
+    /** Clears every finished page on the PC, or only those kept more than olderThanDays days (null = all); how many went. */
+    int clearQuickReadPages(Integer olderThanDays) throws BridgeException {
+        try {
+            JSONObject body = new JSONObject();
+            if (olderThanDays == null) body.put("all", true);
+            else body.put("older_than_days", olderThanDays.intValue());
+            return call("POST", "/quick-reads/clear-cache", body).optInt("cleared_pages", 0);
+        } catch (JSONException e) {
+            throw new BridgeException(0, "Could not build the request.");
+        } catch (BridgeException e) {
+            if (clearMayBeUnknown(e.status)) throw new BridgeException(e.status, CLEAR_NOT_KNOWN);
+            throw e;
+        }
+    }
+
     /** Sends a Quick read page the reader found wrong, with what the PC read on it, to the PC's reports. */
     void sendReport(JSONObject body) throws BridgeException {
         call("POST", "/report", body);

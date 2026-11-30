@@ -1,7 +1,7 @@
 /*
  * Bottom tab bar for screens 640px and narrower, outside title workspaces and readers (those keep the header's
  * Menu button, since their bottom edge belongs to their own actions), except the Simple check page, which asks for it
- * and keeps its own bar just above it (nav/phoneBarRequest.ts). Three destinations that the registry
+ * and keeps its own bar just above it (nav/phoneBarRequest.ts). Four destinations that the registry
  * and the person's permissions allow, and More, which opens the drawer with everything else, Jobs included;
  * More carries the running-jobs count so it stays in view.
  */
@@ -15,7 +15,7 @@ import { navIconPath } from './navIcons'
 import { Icon } from './navLinks'
 import './phoneBar.css'
 
-const BAR_LABELS = ['Library', 'Find & Add', 'Live']
+const BAR_LABELS = ['Library', 'Browse', 'Find & Add', 'Live']
 const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01'
 
 export function PhoneBar({ route, context, moreOpen, onMore, words = false }: { route: Route; context: NavContext; moreOpen: boolean; onMore: () => void; words?: boolean }) {

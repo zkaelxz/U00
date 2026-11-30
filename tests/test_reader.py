@@ -101,3 +101,15 @@ def test_page_reports_its_scroll_and_restores_it_for_the_live_refresh():
     html = reader.build_reader_html([L(idx=0, start=0, end=1, zh="你好", en="", id=1)], "zh", {})
     assert "baiheReader: 'scroll'" in html
     assert "m.baiheReader === 'restore'" in html
+
+
+def test_page_shows_both_english_or_original_on_the_hosts_message():
+    from types import SimpleNamespace as L
+    import reader
+    html = reader.build_reader_html([L(idx=0, start=0, end=1, zh="你好", en="Hello", id=1)], "zh", {})
+    # The host sends the choice; the frame only flips a data attribute, and the CSS hides the other side.
+    assert "m.baiheReader === 'show'" in html
+    assert 'body[data-show="en"] .raw-text' in html
+    assert 'body[data-show="raw"] .en-text' in html
+    # Both sides are always in the page, so switching never reloads it or loses the place.
+    assert "你好" in html and "Hello" in html

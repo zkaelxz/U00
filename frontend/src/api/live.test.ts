@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
-  extendLabel, chosenForYou, DEFAULT_FORM, DEFAULT_OPTIONS, FAST_CAPTIONS, BALANCED_CAPTIONS, captionPresetModel, applyCaptionPreset, checkOllama, LIVE_FORBIDDEN, LIVE_DEFAULT_MODEL, THINKING_SWITCH_ENGINES, pickEngine, advancedSummary, buildStartBody, glossaryChoices, glossaryIds, glossaryValue, hasPending, mergeCues, readFrom, checkLiveUrl, resolveModel,
+  extendLabel, chosenForYou, DEFAULT_FORM, DEFAULT_OPTIONS, FAST_CAPTIONS, BALANCED_CAPTIONS, captionPresetModel, applyCaptionPreset, checkOllama, LIVE_FORBIDDEN, LIVE_DEFAULT_MODEL, THINKING_SWITCH_ENGINES, pickEngine, advancedSummary, buildStartBody, whisperLanguageProblem, glossaryChoices, glossaryIds, glossaryValue, hasPending, mergeCues, readFrom, checkLiveUrl, resolveModel,
   LIVE_CLOUD_MODEL, LIVE_FORM_FALLBACK, SPEND_LIMIT_RANGE, liveEngineView, chatReadFrom, mergeChat, formDefaults, languageWhisperDefault, getLiveOptions, describeLiveError, feedCues, fmtTs, getLive, isActive, lagLine, pickSession, startLive, statusLine, statusTone, stopLive, fixLiveName, WHISPER_SIZES, joinedNote, startFailureText,
 } from './live'
 import { ApiError } from './client'
@@ -20,6 +20,21 @@ describe('checkLiveUrl', () => {
     expect(checkLiveUrl('ftp://x.test/a')).toMatch(/http/)
     expect(checkLiveUrl(`https://x.test/${'a'.repeat(2000)}`)).toMatch(/too long/)
     expect(checkLiveUrl(' https://www.youtube.com/watch?v=abc ')).toBeNull()
+  })
+})
+
+describe('auto language', () => {
+  it('sends auto with only the languages ticked, in the server order', () => {
+    const body = buildStartBody({ ...DEFAULT_FORM, url: 'https://a.test/live', source_language: 'auto', auto_languages: ['ko', 'ja'] })
+    expect(body.source_language).toBe('auto')
+    expect(body.auto_languages).toEqual(['ja', 'ko'])
+  })
+  it('leaves the list out when fewer than two are ticked, so the server listens for all', () => {
+    const body = buildStartBody({ ...DEFAULT_FORM, url: 'https://a.test/live', source_language: 'auto', auto_languages: ['ja'] })
+    expect(body.auto_languages).toBeUndefined()
+  })
+  it('sends no list for a fixed language', () => {
+    expect(buildStartBody({ ...DEFAULT_FORM, url: 'https://a.test/live', auto_languages: ['ja', 'ko'] }).auto_languages).toBeUndefined()
   })
 })
 
@@ -476,5 +491,19 @@ describe('joinedNote', () => {
 
   it('still says it joined when the device is unknown', () => {
     expect(joinedNote(null)).toBe("This stream was already being captioned, so you joined that session. The form's settings were not used.")
+  })
+})
+
+describe('whisperLanguageProblem', () => {
+  const opts = { ...LIVE_FORM_FALLBACK, whisper_exclusions: { 'ja-1.5b': { zh: 'Japanese only.', ko: 'Japanese only.' } } }
+  it('names the problem of any ticked language when auto', () => {
+    expect(whisperLanguageProblem(opts, 'ja-1.5b', 'auto', ['ja', 'ko'])).toBe('Japanese only.')
+    expect(whisperLanguageProblem(opts, 'ja-1.5b', 'auto', ['ja', 'id'])).toBeNull()
+  })
+  it('checks every language when fewer than two are ticked', () => {
+    expect(whisperLanguageProblem(opts, 'ja-1.5b', 'auto', [])).toBe('Japanese only.')
+  })
+  it('checks the one language otherwise', () => {
+    expect(whisperLanguageProblem(opts, 'ja-1.5b', 'ja')).toBeNull()
   })
 })

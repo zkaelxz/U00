@@ -60,6 +60,8 @@ ML_FORM_CELL_CONFIDENCE = 0.1
 # text inside it as separate classes.
 ML_MERGE_IOU = 0.5
 ML_MERGE_CONTAINED = 0.8
+ML_MERGE_CONTAINED_LARGE = 0.5
+ML_MERGE_LARGE_RATIO = 4.0
 
 # --- Fragments of one balloon (scanlate_box_merge.merge_fragment_boxes) ---
 # Two boxes of one class are one region when the smaller lies this far inside
@@ -214,6 +216,7 @@ TYPESET_START_MAX_PX = 64
 TYPESET_GROW_BELOW_FILL = 0.25
 TYPESET_GROW_MAX = 1.8
 TYPESET_SMALLEST_PX = 8
+TYPESET_MIN_READABLE_PX = 10
 # Below this height English is hard to read, so a word too wide for its
 # balloon is hyphenated before the text shrinks past it.
 TYPESET_COMFORT_PX = 13

@@ -77,8 +77,8 @@ test.describe('Library tools', () => {
     await page.goto('/#/library-tools?tab=organize')
     await expect(page.locator('.tools-panel:not([hidden]) [data-testid=tools-empty]')).toContainText('No shared series, profiles, voice-bank entries or saved manga yet')
     await expect(page.getByRole('heading', { name: 'Export' })).toBeVisible()
-    await page.getByRole('tab', { name: 'Costs and reading', exact: true }).click()
-    await expect(page.locator('.tools-panel:not([hidden]) [data-testid=tools-empty]')).toContainText('No translation costs or reading history yet')
+    await page.getByRole('tab', { name: 'Costs', exact: true }).click()
+    await expect(page.locator('.tools-panel:not([hidden]) [data-testid=tools-empty]')).toContainText('No translation costs yet')
   })
 
   test('an empty section stays hidden while another has content, and that one starts open', async ({ page }) => {

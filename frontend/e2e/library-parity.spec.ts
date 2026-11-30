@@ -10,7 +10,6 @@ import { navLink, openMenu } from './settingsNav'
 // The Library's own drama list, so a link or button elsewhere on the page
 // (Continue shelf, Library tools) never matches.
 const dramas = (page: Page) => page.getByRole('region', { name: 'Titles' })
-const tools = (page: Page) => page.getByRole('region', { name: 'Library tools' })
 
 test('Filters: language, studio, author, voice actor and custom tags go through the API', async ({ page }) => {
   await page.goto('/')
@@ -85,7 +84,7 @@ test('Continue resumes reading at the saved page (GET /api/library/continue)', a
   await expect(read).toHaveAttribute('href', '#/read/2')
 })
 
-test('Reading history Clear is a two-step PC-only action inside Library tools', async ({ page }) => {
+test('History: Clear is a two-step PC-only action', async ({ page }) => {
   let history = { items: [{ drama_id: 1, line_idx: 3, percent_complete: 10, accessed_at: '2026-09-29T12:00:00', title_en: 'Grandmaster of Demonic Cultivation', title_zh: null }] }
   const bodies: unknown[] = []
   await page.route('**/api/library/history', (r) => r.fulfill({ json: history }))
@@ -94,24 +93,25 @@ test('Reading history Clear is a two-step PC-only action inside Library tools', 
     history = { items: [] }
     return r.fulfill({ json: { cleared: true, removed: 1 } })
   })
-  await page.goto('/#/library-tools?tab=activity')
-  const section = tools(page).getByRole('region', { name: 'Reading history' })
+  await page.goto('/#/history')
+  const section = page.getByRole('main')
   await expect(section.getByRole('listitem')).toHaveCount(1)
   await section.getByRole('button', { name: 'Clear reading history' }).click()
   expect(bodies).toEqual([])
   await section.getByRole('button', { name: 'Confirm clear reading history' }).click()
-  await expect(tools(page).locator('summary', { hasText: 'Reading history' })).toHaveCount(0)
+  await expect(page.getByTestId('history-empty')).toBeVisible()
   expect(bodies).toEqual([{ confirm: true }])
 })
 
-test('Reading history on a remote device: no Clear button', async ({ page }) => {
+test('History on a remote device: no Clear button', async ({ page }) => {
   await page.route('**/api/meta', (r) => r.fulfill({ json: {
     app: 'Baihe Studio', api_version: '0.1', environment: 'production', local: false } }))
   await page.route('**/api/library/history', (r) => r.fulfill({ json: { items: [
     { drama_id: 1, line_idx: 3, percent_complete: 10, accessed_at: '2026-09-29T12:00:00', title_en: 'Grandmaster of Demonic Cultivation', title_zh: null },
   ] } }))
-  await page.goto('/#/library-tools?tab=activity')
-  const section = tools(page).getByRole('region', { name: 'Reading history' })
+  await page.goto('/#/history')
+  const section = page.getByRole('main')
+  await expect(section.getByRole('listitem')).toHaveCount(1)
   await expect(section).not.toContainText('PC only')
   await expect(section.getByRole('button', { name: 'Clear reading history' })).toHaveCount(0)
 })

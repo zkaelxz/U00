@@ -9,13 +9,13 @@ const ALL = Object.keys(CARDS) as LibraryToolsCard[]
 
 describe('Library tools tabs', () => {
   it('leaves out Backup, Storage and Data folder away from the PC only', () => {
-    expect(visibleLibraryToolsTabs('remote').map((t) => t.label)).toEqual(['Organize', 'Voices', 'Costs and reading'])
+    expect(visibleLibraryToolsTabs('remote').map((t) => t.label)).toEqual(['Organize', 'Voices', 'Costs'])
     expect(visibleLibraryToolsTabs('local')).toEqual(LIBRARY_TOOLS_TABS)
     expect(visibleLibraryToolsTabs('unknown')).toEqual(LIBRARY_TOOLS_TABS)
   })
 
   it('lists the six tabs in order', () => {
-    expect(LIBRARY_TOOLS_TABS.map((t) => t.label)).toEqual(['Organize', 'Voices', 'Costs and reading', 'Backup', 'Storage', 'Data folder'])
+    expect(LIBRARY_TOOLS_TABS.map((t) => t.label)).toEqual(['Organize', 'Voices', 'Costs', 'Backup', 'Storage', 'Data folder'])
   })
 
   it('puts every card on exactly one tab, and no tab is empty', () => {
@@ -30,7 +30,7 @@ describe('Library tools tabs', () => {
       'Back up', 'Restore', 'Automatic backups', 'Saved automatic copies',
     ])
     expect(cardsOf('storage').map((c) => CARDS[c].title)).toEqual(['Cleanup', 'Unused voice clips', 'Old source videos', 'Trash', 'Temp files', 'Previous library'])
-    expect(cardsOf('activity').map((c) => CARDS[c].title)).toEqual(['Cost by title', 'Reading history'])
+    expect(cardsOf('activity').map((c) => CARDS[c].title)).toEqual(['Cost by title'])
   })
 
   it('starts each tab with only its first card open', () => {

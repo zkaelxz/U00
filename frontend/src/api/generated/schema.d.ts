@@ -4322,6 +4322,11 @@ export interface components {
             aligner_reason: string | null;
             /** Backends */
             backends: components["schemas"]["CompareBackendOption"][];
+            /**
+             * Downloaded Whisper Sizes
+             * @default []
+             */
+            downloaded_whisper_sizes: string[];
             /** Has Audio */
             has_audio: boolean;
             /** Max Lines */
@@ -4698,6 +4703,11 @@ export interface components {
             device_token: components["schemas"]["DeviceToken"];
             /** Token */
             token: string;
+        };
+        /** DeviceTokenDeleted */
+        DeviceTokenDeleted: {
+            /** Deleted */
+            deleted: number;
         };
         /** DeviceTokenList */
         DeviceTokenList: {
@@ -10213,6 +10223,11 @@ export interface components {
          */
         LiveSessionStart: {
             /**
+             * Auto Languages
+             * @description With source_language auto: the languages it may hear, at least two (None = all).
+             */
+            auto_languages?: string[] | null;
+            /**
              * Delayed Player
              * @description Also record a rolling copy of the picture and sound for the page's own player, so the picture can be held back on a stream the embed cannot rewind.
              * @default false
@@ -10272,6 +10287,7 @@ export interface components {
             series_id?: number | null;
             /**
              * Source Language
+             * @description A language code, or auto to detect it chunk by chunk.
              * @default zh
              */
             source_language?: string;
@@ -13059,6 +13075,14 @@ export interface components {
             /** Tonight */
             tonight: boolean;
         };
+        /** QuickReadCacheClear */
+        QuickReadCacheClear: {
+            /**
+             * Older Than Days
+             * @description Only pages kept longer than this; all pages when left out.
+             */
+            older_than_days?: number | null;
+        };
         /** QuickReadDropResult */
         QuickReadDropResult: {
             /** Dropped Pages */
@@ -14867,8 +14891,12 @@ export interface components {
              * @default
              */
             initial_prompt?: string;
+            /** Language */
+            language?: string | null;
             /** Line Ids */
             line_ids: number[];
+            /** Whisper Size */
+            whisper_size?: string | null;
         };
         /** RetranscribeManyResult */
         RetranscribeManyResult: {

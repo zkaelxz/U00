@@ -4,7 +4,7 @@
  * Python packages (a count and a link to Diagnostics > Packages, where they are installed) and
  * the browser extension. The PC-only parts are left out away from the PC.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { getInstallPresets } from '../../api/diagnostics'
 import { fetchPhoneApp } from '../../api/update'
@@ -27,14 +27,24 @@ export function UpdatesCard() {
       <SourceUpdateCard />
       {pc === 'local' && <PhoneAppBlock />}
       {pc === 'local' && <PackagesBlock />}
-      <Card title="Browser extension" aria-label="Updates for the extension">
+      <UpdateRow title="Browser extension" label="Updates for the extension">
         <p className="muted">
           {EXTENSION_UPDATE_NOTE}
           {/* The Browser extension card is PC only, so away from the PC the link would lead nowhere. */}
           {pc === 'local' && <>{' '}<a href={routeHref({ name: 'settings', card: 'extension' })}>Open Browser extension</a></>}
         </p>
-      </Card>
+      </UpdateRow>
     </Card>
+  )
+}
+
+/** One thing that updates: a plain titled row separated by a thin line, not a box inside the card. */
+function UpdateRow({ title, label, children }: { title: string; label: string; children: ReactNode }) {
+  return (
+    <section className="update-row" aria-label={label}>
+      <h3 className="update-row-title">{title}</h3>
+      {children}
+    </section>
   )
 }
 
@@ -57,7 +67,7 @@ function PhoneAppBlock() {
   }
 
   return (
-    <Card title="Phone app" aria-label="Phone app">
+    <UpdateRow title="Phone app" label="Phone app">
       <ErrorBanner error={error} describe={SERVER} onDismiss={() => setError(null)} />
       <div className="settings-actions">
         <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={() => void fetchIt()}>
@@ -66,7 +76,7 @@ function PhoneAppBlock() {
       </div>
       {line && <p role="status" data-testid="update-phone-line">{line}</p>}
       <p className="muted">{PHONE_APP_NOTE}</p>
-    </Card>
+    </UpdateRow>
   )
 }
 
@@ -77,11 +87,11 @@ function PackagesBlock() {
     getInstallPresets().then((p) => setOutdated(p.outdated.length), () => undefined)
   }, [])
   return (
-    <Card title="Packages" aria-label="Packages">
+    <UpdateRow title="Packages" label="Packages">
       <p data-testid="update-packages-line">
         {packagesLine(outdated)}{' '}
         <a href={routeHref({ name: 'diagnostics', card: 'packages' })}>Open Diagnostics &gt; Packages</a>
       </p>
-    </Card>
+    </UpdateRow>
   )
 }

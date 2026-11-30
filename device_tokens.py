@@ -115,6 +115,21 @@ def revoke(token_id: int, now: float, user_id: int | None = None) -> bool:
         return cur.rowcount > 0
 
 
+def delete_revoked(token_id: int, user_id: int | None = None) -> bool:
+    """Deletes one already-revoked token row; `user_id` scopes it to that
+    user's own. A live token is never deleted here, so a delete can't be
+    used as a revoke that skips the audit line. False when no row matches."""
+    sql = "DELETE FROM extension_device_tokens WHERE id = ? AND revoked_at IS NOT NULL"
+    args = [token_id]
+    if user_id is not None:
+        sql += " AND user_id = ?"
+        args.append(user_id)
+    with contextlib.closing(db.get_conn()) as conn:
+        cur = conn.execute(sql, args)
+        conn.commit()
+        return cur.rowcount > 0
+
+
 def revoke_all_for_user(user_id: int, now: float) -> int:
     with contextlib.closing(db.get_conn()) as conn:
         cur = conn.execute("UPDATE extension_device_tokens SET revoked_at = ? "

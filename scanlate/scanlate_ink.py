@@ -26,24 +26,33 @@ _INK_MIN_PIXELS = 30
 _INK_MIN_DISTANCE = 90
 
 
+_INK_HSV_MIN_DISTANCE = 50
+_INK_HSV_MIN_HUE_DIFF = 15
+
+
 def sampled_ink_color(page_bgr, box: dict):
     """The typical colour of the region's original lettering as RGB, or None when it is
     plain black or white (or too little ink was found to say). Taken from the page before
     the lettering is erased."""
+    import cv2
     h, w = page_bgr.shape[:2]
     x, y = max(0, box["x"]), max(0, box["y"])
     roi = page_bgr[y:min(h, y + box["h"]), x:min(w, x + box["w"])]
     if roi.size == 0:
         return None
-    # Ink is whatever differs strongly from the balloon's own colour, so a saturated red on a
-    # dark balloon counts although its channel average is not bright.
     background = np.median(roi.reshape(-1, 3), axis=0)
     distance = np.abs(roi.astype(int) - background.astype(int)).max(axis=2)
     ink = distance > _INK_MIN_DISTANCE
     if int(ink.sum()) < _INK_MIN_PIXELS:
-        return None
-    # Anti-aliased edges blend toward the paper, so the median of all ink pixels reads washed
-    # out (a deep orange comes back pale); the pixels farthest from the paper are the pen colour.
+        # On colored balloons RGB distance is small; try HSV where hue separates ink
+        # from background even when both are saturated.
+        hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+        bg_hue = float(np.median(hsv.reshape(-1, 3)[:, 0]))
+        hue_diff = np.minimum(np.abs(hsv[:, :, 0].astype(int) - int(bg_hue)),
+                              180 - np.abs(hsv[:, :, 0].astype(int) - int(bg_hue)))
+        ink = (hue_diff > _INK_HSV_MIN_HUE_DIFF) & (distance > _INK_HSV_MIN_DISTANCE)
+        if int(ink.sum()) < _INK_MIN_PIXELS:
+            return None
     core = ink & (distance >= np.median(distance[ink]))
     b, g, r = (int(v) for v in np.median(roi[core], axis=0))
     if max(r, g, b) - min(r, g, b) < _INK_MIN_CHROMA:

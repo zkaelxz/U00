@@ -95,7 +95,19 @@ public class GrabSettingsActivity extends Activity {
                 + "Nothing is redone until you grab the chapter or series again. Titles saved in Studio are not touched.",
                 13, false, palette.muted, 0));
         anew.addView(button("Choose chapters", palette.accent, v -> pickToClear()));
+        cacheMeter = text("Checking the PC cache…", 13, false, palette.muted, 12);
+        anew.addView(cacheMeter);
+        anew.addView(button("Clear now", palette.accent, v -> clearPages(null)));
+        EditText olderDays = field("Days", "7", false);
+        olderDays.setInputType(InputType.TYPE_CLASS_NUMBER);
+        anew.addView(olderDays);
+        anew.addView(button("Clear pages older than these days", palette.accent, v -> {
+            int days = GrabClear.parseDays(olderDays.getText().toString());
+            if (days < 0) toast("Type a whole number of days, 0 to 3650.");
+            else clearPages(days);
+        }));
         list.addView(anew);
+        refreshCacheMeter();
 
         list.addView(section("English lettering"));
         LinearLayout style = card();
@@ -343,6 +355,49 @@ public class GrabSettingsActivity extends Activity {
             String shown = line;
             runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setMessage(shown)
                     .setPositiveButton("OK", null).show());
+        }).start();
+    }
+
+    private TextView cacheMeter;
+
+    private void refreshCacheMeter() {
+        String server = prefs().getString(GrabActivity.KEY_SERVER, "");
+        String token = prefs().getString(GrabActivity.KEY_TOKEN, "");
+        if (server.isEmpty() || token.isEmpty()) {
+            cacheMeter.setText("Set the server and key above to see the PC cache.");
+            return;
+        }
+        new Thread(() -> {
+            String line;
+            try {
+                org.json.JSONObject s = new BaiheClient(server, token).quickReadCacheStats();
+                line = GrabClear.cacheLine(s.optLong("bytes", 0), s.optInt("pages", 0), s.optInt("oldest_days", 0));
+            } catch (BaiheClient.BridgeException e) {
+                line = "The PC did not answer: " + e.getMessage();
+            }
+            String shown = line;
+            runOnUiThread(() -> cacheMeter.setText(shown));
+        }).start();
+    }
+
+    /** No confirmation: pages are rebuilt on the next read, and the choice was the owner's. */
+    private void clearPages(Integer olderThanDays) {
+        String server = prefs().getString(GrabActivity.KEY_SERVER, "");
+        String token = prefs().getString(GrabActivity.KEY_TOKEN, "");
+        if (server.isEmpty() || token.isEmpty()) {
+            toast("Set the server and key above first.");
+            return;
+        }
+        new Thread(() -> {
+            String line;
+            try {
+                int pages = new BaiheClient(server, token).clearQuickReadPages(olderThanDays);
+                line = "Cleared " + pages + (pages == 1 ? " page" : " pages") + " on the PC.";
+            } catch (BaiheClient.BridgeException e) {
+                line = "The PC did not answer, so nothing was cleared: " + e.getMessage();
+            }
+            String shown = line;
+            runOnUiThread(() -> { toast(shown); refreshCacheMeter(); });
         }).start();
     }
 

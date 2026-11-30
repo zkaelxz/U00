@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 
 import {
-  clearReadingHistory, getCosts, getHistory, getAllSeries, getPresets, getStats, getVoiceBank, renamePreset,
+  getCosts, getAllSeries, getPresets, getStats, getVoiceBank, renamePreset,
   addVoiceBankEntry, editVoiceBankDetails, renameVoiceBankEntry, replaceVoiceBankClip, setVoiceBankPrivate,
 } from '../api/library'
 import { deletePreset, deleteVoiceBankEntry } from '../api/libraryAdmin'
@@ -18,7 +18,7 @@ import { Tabs } from '../components/Tabs'
 import { SidePane } from '../components/SidePane'
 import { tabButtonId, tabPanelId } from '../components/tabIds'
 import { SharingControl } from '../components/SharingControl'
-import { countDramas, dramaName, parseTime, readHref, workspaceHref } from '../components/libraryView'
+import { countDramas, dramaName, workspaceHref } from '../components/libraryView'
 import { buttonClass } from '../components/uiClasses'
 import { useHolds } from '../hooks/useHolds'
 import { useLoad } from '../hooks/useLoad'
@@ -36,7 +36,7 @@ import { useDiskUsage } from './diskUsage/useDiskUsage'
 import { exportableCount } from './libraryAdmin/libraryAdmin'
 import { ExportBlock } from './libraryAdmin/AdminBlocks'
 import { useAdminJob } from './libraryAdmin/useAdminJob'
-import { RENAME_MAX, groupHistory, showFold, validateRename } from './libraryForm'
+import { RENAME_MAX, showFold, validateRename } from './libraryForm'
 import { costLabel, costMeta, countsLine, sharedLine, sharedSeries } from './libraryParity/libraryParity'
 import './libraryParity/libraryParity.css'
 import { listSavedSeries } from '../api/savedComics'
@@ -58,15 +58,12 @@ import { TypesetComicsCard } from './libraryTools/TypesetComicsCard'
 import { ProfileTools } from './libraryTools/ProfileTools'
 import { CARDS, LIBRARY_TOOLS_TABS, cardStorageKey, cardsOf, isLibraryToolsTab, visibleLibraryToolsTabs, type LibraryToolsCard, type LibraryToolsTab } from './libraryTools/libraryToolsTabs'
 
-const readTime = (iso: string) => new Date(parseTime(iso)).toLocaleString()
-
 const ORGANIZE_EMPTY =
   'No shared series, profiles, voice-bank entries or saved manga yet. Make a series from a title\'s Details, '
   + 'save a preset from the Translate stage, save a voice to the voice bank from a character\'s voice, '
   + 'and save manga chapters as CBZ from Sources.'
 const ACTIVITY_EMPTY =
-  'No translation costs or reading history yet. Costs appear once a title is translated with a paid engine; '
-  + 'reading history appears as you read a title.'
+  'No translation costs yet. Costs appear once a title is translated with a paid engine.'
 
 // What a tab shows when every one of its sections is empty (and none failed to load).
 function EmptyTab({ children }: { children: ReactNode }) {
@@ -275,38 +272,6 @@ function DeletableList({ pc, label, help, items, remove, rename, onDeleted, extr
   )
 }
 
-// Clear the reading history (PC only). Reading progress, and so the Continue
-// shelf, is kept.
-function ClearHistory({ pc, onCleared }: { pc: PcMode; onCleared: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  if (pc === 'remote') return null
-  const run = () => {
-    setBusy(true)
-    setError(null)
-    clearReadingHistory().then(
-      () => { setBusy(false); onCleared() },
-      (e: unknown) => { setBusy(false); setError(e) },
-    )
-  }
-  return (
-    <>
-      <div className="actions">
-        <ConfirmButton
-          name="reading history"
-          label="Clear history…"
-          ariaLabel="Clear reading history"
-          verb="clear"
-          busy={busy}
-          onConfirm={run}
-        />
-      </div>
-      <p className="muted">Where you left off in each title is kept.</p>
-      <ErrorBanner error={error} describe={{ pcOnly: true }} onDismiss={() => setError(null)} />
-    </>
-  )
-}
-
 // The open voice's details: what its clip says, notes and language, and a new clip.
 function VoiceDetails({ pc, voice, onChanged, onClose }: { pc: PcMode; voice: LibraryVoice; onChanged: () => void; onClose: () => void }) {
   const refTextInput = useRef<HTMLInputElement>(null)
@@ -431,7 +396,6 @@ export default function LibraryToolsPage() {
   // Every series with a title, one-title ones too, so the count matches the Library's Series link and the Series page.
   const series = useLoad(getAllSeries, reloadKey)
   const costs = useLoad(getCosts, reloadKey)
-  const history = useLoad(getHistory, reloadKey)
   const presets = useLoad(getPresets, reloadKey)
   const voices = useLoad(getVoiceBank, reloadKey)
   const saved = useLoad(listSavedSeries, reloadKey)
@@ -468,7 +432,6 @@ export default function LibraryToolsPage() {
       {children}
     </div>
   )
-  const grouped = history.data ? groupHistory(history.data.items) : undefined
   const shared = series.data ? sharedSeries(series.data.items) : undefined
   // Which sections of the two list tabs are on screen, in order: only the first starts open, and when
   // none are the tab shows one empty note instead of nothing.
@@ -476,11 +439,11 @@ export default function LibraryToolsPage() {
     showFold(shared?.length, series.error), showFold(presets.data?.items.length, presets.error),
     showFold(voices.data?.items.length, voices.error), showFold(saved.data?.length, saved.error),
   ]
-  const activityShown = [showFold(costs.data?.items.length, costs.error), showFold(grouped?.length, history.error)]
+  const activityShown = [showFold(costs.data?.items.length, costs.error)]
   const firstOf = (shown: boolean[]) => shown.indexOf(true)
   const settled = (...loads: { data: unknown; error: unknown }[]) => loads.every((l) => l.data !== null || !!l.error)
   const organizeReady = settled(series, presets, voices, saved)
-  const activityReady = settled(costs, history)
+  const activityReady = settled(costs)
   const totalCost = costs.data?.items.reduce((sum, c) => sum + c.estimated_cost_usd, 0)
   return (
     <PageShell
@@ -488,7 +451,7 @@ export default function LibraryToolsPage() {
       title="Library tools"
       className="library-page library-tools-page"
       back={<Breadcrumbs crumbs={routeCrumbs({ name: 'library-tools' })} />}
-      meta="Series, saved manga, costs, reading history, profiles, backups, storage and the data folder. Titles and Continue stay on the Library page."
+      meta="Series, saved manga, costs, profiles, backups, storage and the data folder. Titles and Continue stay on the Library page."
     >
       <ErrorBanner error={stats.error} />
       <SidePane phoneList openKey={route.name === 'library-tools' ? (route.tab ?? null) : null} nav={<Tabs side label="Library tools" idPrefix="library-tools" tabs={tabs} active={tab} onSelect={selectTab} />}>
@@ -614,28 +577,9 @@ export default function LibraryToolsPage() {
             <a href={routeHref({ name: 'settings', card: 'spend-history' })}>By month: Settings &gt; Costs</a>
           </p>
         </ToolSection>
-        <ToolSection card="history" ready={activityReady} first={firstOf(activityShown) === 1} count={grouped?.length} error={history.error}>
-          <ul className="tool-list scroll-box" tabIndex={0} aria-label="Reading history list">
-            {grouped?.map(({ entry: h, count }) => (
-              <li key={`${h.drama_id}-${h.accessed_at}`}>
-                <span className="tool-row">
-                  <a className="history-read" href={readHref({ id: h.drama_id, media_type: null })}>
-                    {dramaName({ ...h, id: h.drama_id })}
-                  </a>
-                  {count > 1 && <Badge>×{count}</Badge>}
-                </span>
-                <span className="muted">
-                  {h.percent_complete != null && `${Math.round(h.percent_complete)}%`}
-                  {h.percent_complete != null && h.accessed_at && ' · '}
-                  {h.accessed_at && `last read ${readTime(h.accessed_at)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <ClearHistory pc={pc} onCleared={onChanged} />
-        </ToolSection>
         {!activityReady && <p className="muted">Loading…</p>}
         {activityReady && !activityShown.some(Boolean) && <EmptyTab>{ACTIVITY_EMPTY}</EmptyTab>}
+        <p className="muted">Reading history has its own page: <a href={routeHref({ name: 'history' })}>History</a>.</p>
           </>
         ))}
         {pc !== 'remote' && panel('backup', <BackupTab />)}

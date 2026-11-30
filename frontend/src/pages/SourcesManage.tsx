@@ -1,5 +1,5 @@
 /*
- * The Manage sources tab of Sources (PC only): the site list, timing and cache, the network
+ * The Sites tab of Browse (PC only): the site list, timing and cache, the network
  * settings and the pasted-link log as one list of folds without boxes, the first open. Other devices see one line.
  * The old link "#/sources/manage?tab=network" lands here and scrolls to that area.
  */

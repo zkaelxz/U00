@@ -237,6 +237,19 @@ def revoke_own(user_id: int, token_id: int, ip: str = "", now: float | None = No
     return {"revoked": 1}
 
 
+def delete_own(user_id: int, token_id: int, ip: str = "") -> dict:
+    """Removes one of the caller's already-revoked tokens from the list.
+    404 for anything else (live, someone else's, unknown), so the id of
+    another member's token is never confirmed. Allowed from anywhere, admins
+    included: a revoked token grants nothing, so deleting its row is only
+    tidying."""
+    if not device_tokens.delete_revoked(token_id, user_id=user_id):
+        raise NotFoundError(_NOT_FOUND)
+    auth_service.write_audit(user_id, "device_token.delete",
+                             f"token {token_id} ip {auth_service.ip_prefix(ip)}")
+    return {"deleted": 1}
+
+
 # --- expiry warning -------------------------------------------------------------
 
 def _expiry_text(label: str, seconds_left: float) -> str:
@@ -305,6 +318,17 @@ def admin_revoke(token_id: int, actor_id=None, *, at_pc: bool, now: float | None
     auth_service.write_audit(actor_id, "device_token.admin_revoke",
                              f"token {token_id} user {row['user_id']}")
     return {"revoked": 1}
+
+
+def admin_delete(token_id: int, actor_id=None) -> dict:
+    """Removes anyone's already-revoked token row (PC-only route). No
+    admin-owner check: a revoked token grants nothing."""
+    row = device_tokens.get(token_id)
+    if row is None or not device_tokens.delete_revoked(token_id):
+        raise NotFoundError(_NOT_FOUND)
+    auth_service.write_audit(actor_id, "device_token.admin_delete",
+                             f"token {token_id} user {row['user_id']}")
+    return {"deleted": 1}
 
 
 def revoke_all_for_user(user_id: int, actor_id=None, now: float | None = None) -> int:

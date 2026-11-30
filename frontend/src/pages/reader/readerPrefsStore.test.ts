@@ -60,6 +60,8 @@ describe('reader prefs', () => {
     expect(sanitizePrefs({ fontSize: 2 }).fontSize).toBe(10)
     expect(sanitizePrefs({ readings: false }).readings).toBe(false)
     expect(sanitizePrefs({ readings: 'off' }).readings).toBe(true)
+    expect(sanitizePrefs({ show: 'en' }).show).toBe('en')
+    expect(sanitizePrefs({ show: 'neither' }).show).toBe('both')
   })
 
   it('keeps lines per page to 10-200 in steps of 10', () => {
