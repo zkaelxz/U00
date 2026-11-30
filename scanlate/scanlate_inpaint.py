@@ -1163,6 +1163,9 @@ def _erase_mask(gray_roi, keep, spare_art: bool, on_art: bool, roi=None):
         mask = _lettering_mask(_without_hatching(gray_roi, keep), wide=True)
         mask[~keep] = 0
         _drop_rim_rings(mask, keep)
+        # The lettering mask keys on the balloon's own paper level; a thin white halo on tone
+        # or black leaves the halo's white fringe behind as a ghost.
+        mask[haloed_lettering(gray_roi) & keep] = 255
         return mask, False
     mask = _lettering_mask(gray_roi)
     # Mid-tone art lettered in white is mostly "lettering" by the fixed cut-off, which is what
@@ -1282,10 +1285,6 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
     if keep is not None:
         _extend_inside_to_page_edge(keep, box, x, y, img.shape)
     mask, line_only = _erase_mask(gray_roi, keep, spare_art, on_art, roi)
-    if keep is not None:
-        # The lettering mask keys on the balloon's own paper level; a thin white halo on tone
-        # or black leaves the halo's white fringe behind as a ghost.
-        mask[haloed_lettering(gray_roi) & keep] = 255
     drop_colour_rules(mask, roi)
     mask = _grown_erase_mask(mask, grow, keep if inside is not None else None)
 
