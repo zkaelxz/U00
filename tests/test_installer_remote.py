@@ -1023,6 +1023,79 @@ class TestUpdateKeepsCaddyRunning:
         svc, win, source = live
         template = source / "helper" / "lib" / "deploy" / "caddy" / "Caddyfile.template"
         template.write_text(template.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
-        _, since = self._update(svc, win, source, layout)
-        validated = [c for c in win.calls[since:] if c[0].endswith("caddy.exe") and c[1] == "validate"]
-        assert len(validated) == 1
+        self._update(svc, win, source, layout)
+        assert win.validated == layout.caddyfile.read_text(encoding="utf-8")
+        assert "# changed" in win.validated
+
+    def test_a_failure_after_the_caddyfile_was_rewritten_puts_the_old_one_back(self, live, layout):
+        svc, win, source = live
+        old = layout.caddyfile.read_text(encoding="utf-8")
+        template = source / "helper" / "lib" / "deploy" / "caddy" / "Caddyfile.template"
+        template.write_text(template.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+        svc.stop(for_update=True)
+        real = win.__call__
+
+        starts = []
+
+        def fail_caddy_start(cmd, timeout=120):
+            # Only this install's start fails; the rollback's start works.
+            if [str(c) for c in cmd][1:3] == ["start", "BaiheCaddy"] and not starts:
+                starts.append(cmd)
+                return win._result(cmd, 1)
+            return real(cmd, timeout)
+        failing = _services(layout, fail_caddy_start_run(win, fail_caddy_start), source,
+                            port_check=lambda p: True, is_baihe=lambda p, d: True)
+        with pytest.raises(service_layout.ServiceError):
+            failing.install()
+        assert layout.caddyfile.read_text(encoding="utf-8") == old
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_a_validate_that_cannot_run_is_treated_as_a_refusal(self, live, layout):
+        svc, win, source = live
+        old = layout.caddyfile.read_text(encoding="utf-8")
+        template = source / "helper" / "lib" / "deploy" / "caddy" / "Caddyfile.template"
+        template.write_text(template.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+        real = win.__call__
+        svc.stop(for_update=True)
+
+        def run(cmd, timeout=120):
+            if str(cmd[0]).lower().endswith("caddy.exe"):
+                raise OSError("blocked")
+            return real(cmd, timeout)
+        message = _services(layout, fail_caddy_start_run(win, run), source,
+                            port_check=lambda p: True, is_baihe=lambda p, d: True).install()
+        assert "remote access is on" in message
+        assert layout.caddyfile.read_text(encoding="utf-8") == old
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_a_household_listener_that_does_not_start_turns_a_kept_caddy_off(self, live, layout):
+        svc, win, source = live
+        svc.stop(for_update=True)
+        message = _services(layout, win, source, port_check=lambda p: True,
+                            is_baihe=lambda p, d: False).install()
+        assert "household listener" in message
+        assert win.services["BaiheCaddy"]["state"] == "STOPPED"
+        assert win.services["BaiheCaddy"]["start"] == "DISABLED"
+        assert not layout.caddyfile.exists()
+
+    def test_the_old_link_with_a_new_binary_installs_it_and_restarts_caddy(self, live, layout):
+        svc, win, source = live
+        win.services["BaiheCaddy"]["depend"] = "BaiheStudio"
+        (source / "caddy" / "caddy.exe").write_text("caddy v3", encoding="utf-8")
+        svc.stop(for_update=True)
+        _services(layout, win, source, port_check=lambda p: True,
+                  is_baihe=lambda p, d: True).install()
+        assert layout.caddy_exe.read_text(encoding="utf-8") == "caddy v3"
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+        assert win.services["BaiheCaddy"]["depend"] == "/"
+
+
+def fail_caddy_start_run(win, fn):
+    """A runner that behaves like `win` but sends every command through `fn`."""
+    class Wrapped:
+        def __call__(self, cmd, timeout=120):
+            return fn(cmd, timeout)
+
+        def log(self, text):
+            win.log(text)
+    return Wrapped()

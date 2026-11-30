@@ -488,11 +488,15 @@ class Services:
             try:
                 result = self.run([str(lay.caddy_exe), "validate", "--config", str(candidate),
                                    "--adapter", "caddyfile"], timeout=60)
+                problem = ("" if result.returncode == 0
+                           else (result.stderr or result.stdout or "").strip()[-500:] or "no reason given")
+            except Exception as e:  # a validate that can't run must not fail an otherwise good update
+                problem = f"validate did not run: {e}"
             finally:
                 candidate.unlink(missing_ok=True)
-            if result.returncode != 0:
+            if problem:
                 self.run.log("Caddy refused the new Caddyfile, so Caddy was left running with the "
-                             "old one: " + (result.stderr or result.stdout or "").strip()[-500:])
+                             f"old one: {problem}")
                 return
         changed = self._write_caddyfile(config)
         _check(self.run([SC, "config", CADDY_SERVICE, "start=", "auto"]),
