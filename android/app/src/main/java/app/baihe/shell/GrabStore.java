@@ -93,6 +93,13 @@ final class GrabStore {
         }
     }
 
+    /** Puts back a history that Clear history just emptied. */
+    static void restoreHistory(android.content.SharedPreferences prefs, List<GrabQueue.Done> entries) {
+        synchronized (LOCK) {
+            prefs.edit().putString(KEY_HISTORY, GrabQueue.historyJson(entries)).apply();
+        }
+    }
+
     /** Forgets these chapters (by SeriesRun.key) so a grab reads them anew: their finished marks and history rows go. */
     static void forget(android.content.SharedPreferences prefs, java.util.Set<String> keys) {
         if (keys.isEmpty()) return;
