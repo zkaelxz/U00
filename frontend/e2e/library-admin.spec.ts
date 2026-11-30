@@ -236,7 +236,9 @@ test('preset delete is two-step: first press makes no call, second sends confirm
   })
   await page.goto('/#/library-tools')
   await openFold(page, 'Profiles')
-  await expect(page.getByText('Titles that used it keep their settings.')).toBeVisible()
+  await page.getByLabel('More for Wuxia preset', { exact: true }).click()
+  // The sentence about titles that used the profile is Delete's tooltip.
+  await expect(page.getByRole('button', { name: 'Delete Wuxia preset' })).toHaveAttribute('title', 'Titles that used it keep their settings.')
 
   await page.getByRole('button', { name: 'Delete Wuxia preset' }).click()
   const confirm = page.getByRole('button', { name: 'Confirm delete Wuxia preset' })
@@ -299,6 +301,7 @@ test('a failed delete re-enables the first step with focus; one press then only 
   })
   await page.goto('/#/library-tools')
   await openFold(page, 'Profiles')
+  await page.getByLabel('More for Slow preset', { exact: true }).click()
   await page.getByRole('button', { name: 'Delete Slow preset' }).click()
   await page.getByRole('button', { name: 'Confirm delete Slow preset' }).click()
   const first = page.getByRole('button', { name: 'Delete Slow preset' })

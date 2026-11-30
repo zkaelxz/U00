@@ -70,6 +70,7 @@ test('a preset and a voice can be renamed in the Library', async ({ page }) => {
   await page.goto('/#/library-tools')
 
   await openFold(page, 'Profiles')
+  await page.getByLabel('More for Wuxia preset', { exact: true }).click()
   await page.getByRole('button', { name: 'Rename Wuxia preset' }).click()
   const input = page.getByLabel('New name for Wuxia preset')
   await page.getByRole('button', { name: 'Save name' }).click()

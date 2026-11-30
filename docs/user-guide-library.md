@@ -414,7 +414,7 @@ Raw and translated text side by side, for proofing and language learning.
 - **Library tools** (page; the breadcrumb at the top leads back to the Library; its sections are listed down
   the left with the one you pick on the right, and on a phone they are one row of tabs that scrolls sideways):
   export all translated titles as a zip (Organize tab), per-drama export package (with a manifest of what was
-  included), translation setting profiles (pick one on New title; edit, rename or make one the default here),
+  included), translation setting profiles (pick one on New title; each row shows its name, a Default badge and Edit, and its ⋯ menu holds Make default, Rename and Delete),
   voice bank (Organize tab; **Add voice…** (at the PC only) adds a voice straight from a 1 to 30 second clip
   on your computer, with a name, language (Chinese, Japanese, Korean or English), voice engine and optional
   transcript, so a voice can be kept without any title; each row has Play, **Details** (what the clip says,
