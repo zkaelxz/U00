@@ -655,20 +655,29 @@ public class MainActivity extends Activity {
     private void offerGrabMove(String studioAddress) {
         SharedPreferences grab = getSharedPreferences(GrabActivity.PREFS, MODE_PRIVATE);
         String token = grab.getString(GrabActivity.KEY_TOKEN, "");
-        String target = ServerAddress.grabMoveTarget(studioAddress, grab.getString(GrabActivity.KEY_SERVER, ""), token);
+        String oldServer = grab.getString(GrabActivity.KEY_SERVER, "");
+        String target = ServerAddress.grabMoveTarget(studioAddress, oldServer, token);
         if (target == null) return;
         new AlertDialog.Builder(this)
                 .setTitle("Move Grab too?")
                 .setMessage("Grab still uses the old address. Move it to " + ServerAddress.hostOf(target)
-                        + " and send its saved key there? Grab checks that the new address accepts the key first.")
+                        + "? Grab sends its saved key there to check it, and moves only if that address accepts it.")
                 .setPositiveButton("Move Grab", (d, w) -> new Thread(() -> {
                     String line;
                     try {
                         new BaiheClient(target, token).health();
-                        grab.edit().putString(GrabActivity.KEY_SERVER, target).apply();
-                        line = "Grab now uses " + ServerAddress.hostOf(target) + ".";
+                        // Skipped when Grab Settings changed the key or address meanwhile, so the pair stays consistent.
+                        if (token.equals(grab.getString(GrabActivity.KEY_TOKEN, ""))
+                                && oldServer.equals(grab.getString(GrabActivity.KEY_SERVER, ""))) {
+                            grab.edit().putString(GrabActivity.KEY_SERVER, target).apply();
+                            line = "Grab now uses " + ServerAddress.hostOf(target) + ".";
+                        } else {
+                            line = "Grab was not moved: its settings changed meanwhile.";
+                        }
                     } catch (BaiheClient.BridgeException e) {
-                        line = "Grab was not moved: the new address did not accept its key. Grab still uses the old address.";
+                        line = e.status == 0 || e.dropped
+                                ? "Grab was not moved: the new address could not be reached. Grab still uses the old address."
+                                : "Grab was not moved: the new address did not accept its key. Grab still uses the old address.";
                     }
                     String shown = line;
                     runOnUiThread(() -> android.widget.Toast.makeText(this, shown, android.widget.Toast.LENGTH_LONG).show());
