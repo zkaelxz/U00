@@ -78,7 +78,12 @@ OPTIONAL_DEPENDENCIES = {
                                               "terms matching lines in either script", "feature"),
     "sudachidict_core": ("sudachidict_core", "Japanese word segmentation dictionary (sudachipy)",
                          "feature"),
-    "safetensors": ("safetensors", "ML inpainting (Scanlate, LaMa-manga checkpoint)", "feature"),
+    "rfdetr": ("rfdetr", "Koharu layout detection with pixel masks (Scanlate, RF-DETR 2XL)",
+               "feature"),
+    "supervision": ("supervision", "Koharu layout detection output (installed with rfdetr)",
+                    "feature"),
+    "safetensors": ("safetensors", "ML inpainting (Scanlate, LaMa-manga checkpoint), "
+                    "Koharu layout detection weights", "feature"),
     "huggingface_hub": ("huggingface_hub", "ML bubble detection/inpainting, voice cloning model downloads",
                         "feature"),
     "pypdf": ("pypdf", "Scanlate PDF import (splitting a PDF into pages)", "feature"),

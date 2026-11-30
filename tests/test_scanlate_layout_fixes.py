@@ -524,3 +524,116 @@ def test_an_erase_reaching_past_the_paper_fill_still_goes_to_the_inpainter(monke
     # A stronger erase grows its mask into the ring by the outline that the fill leaves.
     scanlate_inpaint.inpaint_region("", box, image=page, inside=inside, backend="ml", grow=1.5)
     assert len(calls) == 1
+
+
+# ---------------------------------------------------------------------------
+# Koharu RF-DETR 2XL detection
+# ---------------------------------------------------------------------------
+
+class _FakeDetections:
+    """Mimics supervision.Detections returned by rfdetr model.predict()."""
+    def __init__(self, xyxy, class_id, confidence, mask=None):
+        self.xyxy = np.array(xyxy, dtype=np.float32) if len(xyxy) else np.empty((0, 4), dtype=np.float32)
+        self.class_id = np.array(class_id, dtype=int) if len(class_id) else np.empty(0, dtype=int)
+        self.confidence = np.array(confidence, dtype=np.float32) if confidence is not None else None
+        self.mask = np.array(mask, dtype=bool) if mask is not None else None
+
+    def __len__(self):
+        return len(self.xyxy)
+
+
+class _FakeKoharuModel:
+    def __init__(self, detections):
+        self._detections = detections
+
+    def predict(self, image, threshold=0.5):
+        return self._detections
+
+
+class TestKoharuDetection:
+    def test_koharu_returns_boxes_with_masks(self, monkeypatch):
+        h, w = 200, 300
+        mask = np.zeros((1, h, w), dtype=bool)
+        mask[0, 50:100, 60:140] = True
+        dets = _FakeDetections(
+            xyxy=[[60.0, 50.0, 140.0, 100.0]],
+            class_id=[2],  # bubble
+            confidence=[0.9],
+            mask=mask,
+        )
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", lambda hf_token=None: _FakeKoharuModel(dets))
+        boxes = scanlate_detect.detect_bubbles_koharu("dummy.png",
+                                                       image=np.zeros((h, w, 3), np.uint8))
+        assert len(boxes) == 1
+        assert boxes[0]["label"] == "bubble"
+        assert boxes[0]["confidence"] == pytest.approx(0.9, abs=0.01)
+        assert boxes[0]["mask"].shape == (h, w)
+        assert boxes[0]["mask"].dtype == bool
+
+    def test_koharu_multiple_classes(self, monkeypatch):
+        h, w = 200, 300
+        masks = np.zeros((3, h, w), dtype=bool)
+        masks[0, 10:30, 10:50] = True   # text
+        masks[1, 40:60, 60:100] = True  # onomatopoeia
+        masks[2, 80:150, 20:280] = True  # panel
+        dets = _FakeDetections(
+            xyxy=[[10, 10, 50, 30], [60, 40, 100, 60], [20, 80, 280, 150]],
+            class_id=[0, 1, 3],
+            confidence=[0.85, 0.7, 0.95],
+            mask=masks,
+        )
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", lambda hf_token=None: _FakeKoharuModel(dets))
+        boxes = scanlate_detect.detect_bubbles_koharu("dummy.png",
+                                                       image=np.zeros((h, w, 3), np.uint8))
+        labels = {b["label"] for b in boxes}
+        assert labels == {"text", "onomatopoeia", "panel"}
+
+    def test_koharu_no_mask_still_returns_boxes(self, monkeypatch):
+        dets = _FakeDetections(
+            xyxy=[[10, 20, 50, 60]],
+            class_id=[2],
+            confidence=[0.8],
+            mask=None,
+        )
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", lambda hf_token=None: _FakeKoharuModel(dets))
+        boxes = scanlate_detect.detect_bubbles_koharu("dummy.png",
+                                                       image=np.zeros((100, 100, 3), np.uint8))
+        assert len(boxes) == 1
+        assert "mask" not in boxes[0]
+
+    def test_dispatcher_prefers_koharu_when_cached(self, monkeypatch):
+        dets = _FakeDetections(
+            xyxy=[[10, 10, 50, 50]],
+            class_id=[2],
+            confidence=[0.9],
+            mask=np.zeros((1, 100, 100), dtype=bool),
+        )
+        monkeypatch.setattr(scanlate_detect, "koharu_weights_cached", lambda: True)
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", lambda hf_token=None: _FakeKoharuModel(dets))
+        boxes = scanlate_detect.detect_bubbles("dummy.png", backend="auto",
+                                                image=np.zeros((100, 100, 3), np.uint8))
+        assert len(boxes) == 1
+
+    def test_dispatcher_koharu_fallback_on_import_error(self, monkeypatch):
+        def fails(hf_token=None):
+            raise ImportError("rfdetr not installed")
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", fails)
+        with pytest.raises(scanlate_detect.BubbleModelUnavailable, match="rfdetr"):
+            scanlate_detect.detect_bubbles("dummy.png", backend="koharu",
+                                            image=np.zeros((100, 100, 3), np.uint8))
+
+    def test_koharu_weights_cached_false_without_huggingface_hub(self, monkeypatch):
+        monkeypatch.setattr(scanlate_detect, "koharu_weights_cached",
+                            scanlate_detect.koharu_weights_cached)
+        import importlib
+        import sys
+        # Ensure huggingface_hub is not importable.
+        saved = sys.modules.get("huggingface_hub")
+        sys.modules["huggingface_hub"] = None
+        try:
+            assert scanlate_detect.koharu_weights_cached() is False
+        finally:
+            if saved is not None:
+                sys.modules["huggingface_hub"] = saved
+            else:
+                sys.modules.pop("huggingface_hub", None)

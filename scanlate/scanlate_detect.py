@@ -429,6 +429,111 @@ def bubble_ml_weights_cached() -> bool:
     return False
 
 
+_KOHARU_REPO = "mayocream/koharu-layout-rfdetr-seg-2xl-1152"
+_KOHARU_CLASSES = ["text", "onomatopoeia", "bubble", "panel"]
+# Weights + CUDA working memory, generous like the ogkalu detector.
+_GPU_KOHARU_MB = 1500
+
+
+def koharu_weights_cached() -> bool:
+    """True if the Koharu RF-DETR 2XL weights are in the local HF cache."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return False
+    import model_pins
+    hit = try_to_load_from_cache(repo_id=_KOHARU_REPO, filename="model.safetensors",
+                                 revision=model_pins.revision(_KOHARU_REPO))
+    return isinstance(hit, str) and os.path.exists(hit)
+
+
+def _load_koharu_model(hf_token: str | None = None):
+    """Load the Koharu RF-DETR 2XL segmentation model, caching globally."""
+    global _koharu_model
+    if "_koharu_model" in globals():
+        return globals()["_koharu_model"]
+
+    import os as _os
+    import torch
+    from rfdetr import RFDETRSeg2XLarge
+    from safetensors.torch import load_file
+    from huggingface_hub import hf_hub_download
+    import model_pins
+
+    _tok = hf_token or _os.environ.get("HF_TOKEN") or _os.environ.get("HUGGINGFACE_TOKEN")
+    revision = model_pins.revision(_KOHARU_REPO)
+
+    try:
+        import qwen3_native
+        offline = qwen3_native._offline_kwargs()
+    except (ImportError, AttributeError):
+        offline = {}
+
+    with model_pins.fetching(_KOHARU_REPO):
+        weights_path = hf_hub_download(
+            repo_id=_KOHARU_REPO, filename="model.safetensors",
+            revision=revision, token=_tok, **offline)
+
+    model = RFDETRSeg2XLarge(pretrain_weights=None, resolution=1152,
+                              num_select=160, num_classes=len(_KOHARU_CLASSES))
+    state_dict = load_file(weights_path)
+    model.model.model.load_state_dict(state_dict, strict=True)
+    model.model.class_names = list(_KOHARU_CLASSES)
+    model.model.model.eval()
+
+    globals()["_koharu_model"] = model
+    return model
+
+
+def detect_bubbles_koharu(image_path: str, confidence: float | None = None,
+                          hf_token: str | None = None, image=None):
+    """Koharu RF-DETR 2XL with pixel-level instance segmentation masks.
+
+    Returns boxes in the same format as detect_bubbles_ml, plus a 'mask' key
+    holding each detection's boolean pixel mask (H x W, full page size).
+    """
+    from PIL import Image as _PILImage
+
+    if confidence is None:
+        confidence = scanlate_tuning.ML_CONFIDENCE
+
+    try:
+        model = _load_koharu_model(hf_token)
+    except Exception as exc:
+        setattr(exc, "ml_load_failure", True)
+        raise
+
+    pil_image = (_PILImage.fromarray(np.ascontiguousarray(image[:, :, ::-1])) if image is not None
+                 else _PILImage.open(image_path).convert("RGB"))
+
+    detections = model.predict(pil_image, threshold=confidence)
+
+    boxes = []
+    for i in range(len(detections)):
+        x1, y1, x2, y2 = detections.xyxy[i]
+        class_id = int(detections.class_id[i])
+        class_name = _KOHARU_CLASSES[class_id] if class_id < len(_KOHARU_CLASSES) else str(class_id)
+        conf = float(detections.confidence[i]) if detections.confidence is not None else 1.0
+
+        box = {
+            "x": int(x1), "y": int(y1),
+            "w": int(x2 - x1), "h": int(y2 - y1),
+            "confidence": conf,
+            "label": class_name,
+        }
+        if detections.mask is not None and detections.mask[i] is not None:
+            box["mask"] = detections.mask[i].astype(bool)
+        boxes.append(box)
+
+    boxes.sort(key=_reading_order)
+    return boxes
+
+
+def release_koharu_model() -> None:
+    """Drops the cached Koharu model; it reloads on the next koharu page."""
+    globals().pop("_koharu_model", None)
+
+
 class BubbleModelUnavailable(RuntimeError):
     """The ML detector couldn't be loaded. Carries whether the free
     heuristic already ran as a fallback, so the UI can say what happened
@@ -453,10 +558,11 @@ ML_FALLBACK_SENTENCE = "Falling back to the free heuristic for this page."
 
 
 def release_bubble_model() -> None:
-    """Drops the cached ML bubble detector and its GPU copy; it reloads on the next ML page."""
+    """Drops the cached ML bubble detector(s) and GPU copies; they reload on the next ML page."""
     _bubble_ml_gpu.clear()
     globals().pop("_bubble_ml_model", None)
     globals().pop("_bubble_ml_processor", None)
+    release_koharu_model()
 
 
 def forget_ml_failure() -> None:
@@ -465,27 +571,46 @@ def forget_ml_failure() -> None:
 
 
 def detect_bubbles(image_path: str, backend: str = "auto", image=None, **kwargs):
-    """Dispatcher: backend='cv' (free heuristic), 'ml' (trained model,
-    better accuracy, heavier install), or 'auto' (default)
-    -- use the ML model if its weights are already cached locally,
-    the free heuristic otherwise. 'auto' never triggers a fresh
-    multi-hundred-MB download on its own; pick 'ml' explicitly for that.
+    """Dispatcher: backend='cv' (free heuristic), 'ml' (trained ogkalu model),
+    'koharu' (Koharu RF-DETR 2XL with pixel masks), or 'auto' (default).
 
-    If the ML backend can't run -- not installed, or the model can't be
-    downloaded -- this falls back to the heuristic and raises
-    BubbleModelUnavailable with the boxes still attached, so a network
-    problem degrades to a working-but-rougher result rather than failing
-    the page entirely.
+    'auto' prefers koharu when its weights are cached, then ml, then cv.
+    'auto' never triggers a download on its own.
 
-    The ML model's own boxes are deduped before being
-    returned -- its 3-class output otherwise reports the same balloon
-    twice, once as "bubble" and once as "text_bubble"/"text_free".
+    The koharu backend returns boxes with a 'mask' key (boolean pixel mask,
+    full page size) for each detection -- the other backends return boxes only.
+
+    If the ML/koharu backend can't run, this falls back to the heuristic and
+    raises BubbleModelUnavailable so a network problem degrades rather than
+    fails the page entirely.
 
     `image`: the page already decoded as BGR (see page_bgr()).
     """
     global _ml_failure
     if backend == "auto":
-        backend = "ml" if bubble_ml_weights_cached() else "cv"
+        if koharu_weights_cached():
+            backend = "koharu"
+        elif bubble_ml_weights_cached():
+            backend = "ml"
+        else:
+            backend = "cv"
+    if backend == "koharu":
+        try:
+            threshold = kwargs.pop("confidence", None) or scanlate_tuning.ML_CONFIDENCE
+            found = detect_bubbles_koharu(image_path, image=image, confidence=threshold, **kwargs)
+            return dedupe_overlapping_boxes(found)
+        except ImportError as exc:
+            message = ("The Koharu detector needs extra packages:\n"
+                       "    pip install rfdetr[plus] safetensors\n\n" + ML_FALLBACK_SENTENCE)
+            raise BubbleModelUnavailable(message) from exc
+        except Exception as exc:
+            from whisper_models import is_network_error
+            if is_network_error(exc):
+                message = ("Couldn't download the Koharu model.\n\n" + ML_FALLBACK_SENTENCE)
+            else:
+                message = (f"The Koharu detector failed: {type(exc).__name__}: {exc}\n\n"
+                           + ML_FALLBACK_SENTENCE)
+            raise BubbleModelUnavailable(message) from exc
     if backend != "ml":
         return detect_bubbles_cv(image_path, image=image)
 

@@ -65,6 +65,10 @@ REVISIONS = {
     "Qwen/Qwen3-VL-8B-Instruct": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
     "kha-white/manga-ocr-base": "aa6573bd10b0d446cbf622e29c3e084914df9741",
     "ogkalu/comic-text-and-bubble-detector": "16e8a622f91fabc6b5b65c96d32d1183f8843546",
+    # Koharu layout: RF-DETR 2XL with pixel-level instance segmentation masks, 4 classes
+    # (text, onomatopoeia, bubble, panel). PML 1.0 (Roboflow) for the 2XL architecture;
+    # weights trained on Manga109 Segmentation v2.0.0 (academic-use terms).
+    "mayocream/koharu-layout-rfdetr-seg-2xl-1152": "aed55fdb8ca953c6bec33cf6ed6dd52a9b72bfa2",
     "mayocream/lama-manga": "f91c85b26913b3e83f9877867b4c336da3675238",
 }
 

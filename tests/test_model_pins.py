@@ -43,7 +43,7 @@ def _repos_the_loaders_name():
               if size != "aligner"}
     repos |= {qwen3_native.ALIGNER_REPO, ocr.MANGA_OCR_REPO, ocr._PADDLE_VL_MANGA_REPO,
               ocr._PADDLE_VL_PROCESSOR_REPO, scanlate_detect._BUBBLE_ML_REPO,
-              scanlate_lama._LAMA_ML_REPO}
+              scanlate_detect._KOHARU_REPO, scanlate_lama._LAMA_ML_REPO}
     return repos
 
 
