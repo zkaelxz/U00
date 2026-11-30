@@ -331,9 +331,22 @@
     return values.slice().sort(function (a, b) { return a - b; })[Math.floor(values.length / 2)];
   }
   var droppedSizes = [];
+  // A series thumbnail above the chapter's title keeps the full-size file behind a small box, so the
+  // natural-size rule below cannot tell it from a page; the width it is laid out at can.
+  function shownWidth(item) {
+    // A lazy page still in a spinner or placeholder box has no picture yet, so its box says nothing.
+    if (item.kind !== "img" || !item.el || !item.el.getBoundingClientRect || !item.el.complete || !(item.el.naturalWidth > 0)) return 0;
+    return item.el.getBoundingClientRect().width || 0;
+  }
   function pagesOnly(list) {
     var sizes = list.map(sizeOf);
     var drop = list.map(function (item) { return NOISE.test(markup(item)); });
+    var shown = list.map(shownWidth);
+    var laidOut = shown.filter(function (w) { return w > 0; });
+    if (laidOut.length >= 5) {
+      var shownMedian = median(laidOut);
+      shown.forEach(function (w, i) { if (w > 0 && w < shownMedian * 0.6) drop[i] = true; });
+    }
     var known = sizes.filter(Boolean);
     // Fewer than five sized pictures give no reliable idea of what a page looks like.
     if (known.length >= 5) {
