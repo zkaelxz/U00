@@ -81,9 +81,10 @@ def test_all_off_still_serves_the_rest_of_the_app(isolated_db):
         "/api/sources/url/extractions", "/api/sources/url/identify-media",
         "/api/sources/url/identify-media/resource", "/api/sources/url/preflight"}
     assert "/api/discover/bulk-extract/pasted" in paths
-    # Device tokens stay revocable with the extension off.
+    # Device tokens stay revocable and deletable with the extension off.
     assert {p for p in paths if p.startswith("/api/extension")} == {
-        "/api/extension/devices", "/api/extension/devices/{device_token_id}/revoke"}
+        "/api/extension/devices", "/api/extension/devices/{device_token_id}",
+        "/api/extension/devices/{device_token_id}/revoke"}
     assert "/api/auth/device-tokens" in paths
     assert client.get("/api/health").status_code == 200
     assert client.get("/api/library/dramas").status_code == 200
