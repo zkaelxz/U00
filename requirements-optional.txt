@@ -15,7 +15,7 @@ sentencepiece>=0.2.3      # tokenizer PaddleOCR-VL-For-Manga declares (LlamaToke
                          # tokenizer.model)
 
 # --- download audio/video directly from a URL (video_download.py) ---
-yt-dlp>=2026.10.26          # YouTube and many other sites. Update often
+yt-dlp>=2026.11.23          # YouTube and many other sites. Update often
                           # (pip install -U yt-dlp) -- sites change and
                           # break older versions regularly.
 
