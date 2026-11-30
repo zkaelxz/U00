@@ -33,6 +33,7 @@ import {
   ocrInstallPackages,
   SAVED_ON_PC_NOTE,
 } from './preferences'
+import { routeHref } from '../../router'
 import { runInstallJob } from '../diagnostics/installJob'
 import { useInstallPlan } from '../diagnostics/useInstallPlan'
 import { formatSizeMb } from '../../labels'
@@ -210,6 +211,7 @@ const ADVANCED_TITLE = 'Offline, paths and limits'
 export function AdvancedCard(props: AdvancedProps) {
   const { schema, settings, onSettings, openSignal = 0, uploadsSignal = 0 } = props
   const p = settings.preferences
+  const pc = usePcOnly()
   const named = new Set([...ADVANCED_FOLDS.flatMap((f) => f.keys), ...KEEP_FREE_KEYS])
   const other = (schema ?? []).filter((r) => r.section === 'Advanced' && !r.custom && !r.dev_only && !named.has(r.key)).map((r) => r.key)
   const common = { schema, settings, onSettings, section: 'Advanced' }
@@ -237,12 +239,22 @@ export function AdvancedCard(props: AdvancedProps) {
           {...(fold.title === 'Downloads' ? { before: DOWNLOADS_NOTE } : {})}
           {...(fold.title === 'OCR' ? ocrAvailability(settings, onSettings) : {})}
           {...(fold.title === 'Uploads' ? uploadsEnv(settings) : {})}
+          {...(fold.title === 'Uploads' && pc === 'local' ? { after: <UploadsFromAway on={settings.remote_uploads} /> } : {})}
         />
       ))}
       {other.length > 0 && (
         <SchemaCard {...common} keys={other} title="Narration" summary={`${other.length} setting${other.length === 1 ? '' : 's'}`} openSignal={openSignal} />
       )}
     </Card>
+  )
+}
+
+// The switch lives in People and access; this keeps the limit's neighbours in one place without a second switch.
+function UploadsFromAway({ on }: { on: boolean }) {
+  return (
+    <p className="muted" data-testid="uploads-from-away">
+      Uploads from away: {on ? 'On' : 'Off'} · <a href={routeHref({ name: 'admin', card: 'remote' })}>change in People and access</a>
+    </p>
   )
 }
 
