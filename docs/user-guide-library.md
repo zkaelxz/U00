@@ -537,7 +537,9 @@ Raw and translated text side by side, for proofing and language learning.
   starter titles" and "Import to library") is currently hidden, and so is **Add titles** (add one title or
   bulk import from listing pages), since everything it adds goes into the Catalogue. Discover > "Find a title" >
   "Find on official platforms" builds site-scoped search links across known platforms. It deliberately never
-  asks a model to suggest titles, since a model invents plausible ones.
+  asks a model to suggest titles, since a model invents plausible ones. The **Genre** filter ("All genres"
+  and the JJWXC tag) is for admins and the PC owner; members always search baihe only, and the server refuses
+  the other-genre search from a member.
 - Baihehub search translates your query to Chinese first and is best effort; if it comes back empty you get a
   link to its own search page.
 - While the Catalogue is shown, Add titles adds a title by URL (a listing page), by hand, or by **bulk

@@ -61,8 +61,8 @@ def get_platforms(language: str = Query("", max_length=10),
 @router.get("/search-links", dependencies=[require_permission("library.read")], response_model=DiscoverSearchLinks,
             summary="Search links across platforms (built locally, no request made)",
             responses=_ERRS)
-def get_search_links(q: str = Query("", max_length=200),
+def get_search_links(request: Request, q: str = Query("", max_length=200),
                      format: str = Query("", max_length=40),
                      genre: str = Query("baihe", pattern="^(baihe|any)$"),
                      tag: str = Query("", max_length=40)):
-    return svc.search_links(q, format, genre, tag)
+    return svc.search_links(q, format, genre, tag, principal=request.state.principal)

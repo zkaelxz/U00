@@ -281,3 +281,16 @@ catalogueTest('the chosen Discover tab is remembered, and an old saved choice is
   await page.reload()
   await expect(page.getByRole('tab', { name: 'Find a title' })).toHaveAttribute('aria-selected', 'true')
 })
+
+test('a member does not see the Genre filter on Find a title', async ({ page }) => {
+  await mockDiscover(page)
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: {
+    auth_enabled: true, signed_in: true, sign_in_configured: true, zone: 'internet',
+    user: { id: 5, email: 'kim@example.com', display_name: 'Kim', is_admin: false, is_local_owner: false },
+    permissions: ['library.read'],
+  } }))
+  await page.goto('/#/discover')
+  await openTab(page, 'Find a title')
+  await expect(page.getByRole('searchbox', { name: 'Title to find' })).toBeVisible()
+  await expect(page.getByLabel('Genre')).toHaveCount(0)
+})

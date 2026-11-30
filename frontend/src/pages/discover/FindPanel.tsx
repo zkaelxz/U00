@@ -14,10 +14,12 @@ import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
+import { isMember, useSession } from '../../hooks/useSession'
 import type { Platform, SearchGenre, SearchLink } from '../../types/discover'
 import { LANGUAGES, LINK_FORMATS, PLATFORM_TYPES, hasChinese, mediaLabel } from './discoverFormat'
 
 export function FindPanel({ engine, canTranslate }: { engine: string; canTranslate: boolean }) {
+  const member = isMember(useSession())
   const [q, setQ] = useState('')
   const [format, setFormat] = useState('')
   const [genre, setGenre] = useState<SearchGenre>('baihe')
@@ -89,13 +91,15 @@ export function FindPanel({ engine, canTranslate }: { engine: string; canTransla
             ))}
           </select>
         </Field>
-        <Field label="Genre">
-          <select value={genre} onChange={(e) => setGenre(e.target.value as SearchGenre)}>
-            <option value="baihe">Baihe only</option>
-            <option value="any">All genres</option>
-          </select>
-        </Field>
-        {genre === 'any' && (
+        {!member && (
+          <Field label="Genre">
+            <select value={genre} onChange={(e) => setGenre(e.target.value as SearchGenre)}>
+              <option value="baihe">Baihe only</option>
+              <option value="any">All genres</option>
+            </select>
+          </Field>
+        )}
+        {!member && genre === 'any' && (
           <Field label="JJWXC tag" help="Optional. Leave blank for JJWXC's general listing.">
             <input type="text" value={tag} maxLength={40} onChange={(e) => setTag(e.target.value)} placeholder="言情" />
           </Field>
