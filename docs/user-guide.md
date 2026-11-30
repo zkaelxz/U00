@@ -269,6 +269,8 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
   from the start. Every native screen of the app (the Studio | Grab bar, Grab, Grab settings, history and
   bookmarks, the novel reader, and the app's dialogs) follows the look Baihe is showing: light, dark, Sepia or
   OLED (a newer app build is needed).
+- **Studio keeps its page (Android app).** Tapping the Studio tab from Grab brings Studio back as you left it,
+  instead of reloading its home page (a newer app build is needed).
 - **Screen readers.** Each page's headings go one level at a time (page title, then its sections, then their
   parts), so jumping by heading level never skips a level. On the Comic page each page's picture is described
   by its English lines in reading order (the same order as the page's text panel), so a screen reader reads

@@ -597,6 +597,9 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         // A tap on the playback controls only brings the app back; opening the address again would stop the sound.
         if (MediaPlayback.SHOW_PLAYER.equals(intent.getAction())) return;
+        // A tab tap from Grab only brings Studio forward; reloading would drop the page it was on.
+        if (!TabSwitch.reloadsHome(intent.getBooleanExtra(TabSwitch.EXTRA, false), intent.getAction(),
+                intent.getData() != null, intent.getStringExtra(EXTRA_ROUTE) != null)) return;
         if (web != null) open(intent);
     }
 
