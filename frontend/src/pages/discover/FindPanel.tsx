@@ -57,7 +57,7 @@ export function FindPanel({ engine, canTranslate }: { engine: string; canTransla
         }
         if (zh !== text) setNote(`Searching Chinese platforms for: ${zh}`)
       }
-      setLinks(await searchLinks(zh, format, genre, tag.trim()))
+      setLinks(await searchLinks(zh, format, member ? 'baihe' : genre, tag.trim()))
     } catch (err) {
       setError(err)
     } finally {
