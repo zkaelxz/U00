@@ -237,6 +237,33 @@ class TestDedupeIntoCues:
         assert hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0) == []
 
 
+class TestDedupeIntoCuesFuzzyMerge:
+    def test_one_misread_character_in_a_long_caption_stays_one_cue_with_the_majority_text(self):
+        timed = [(0.0, "我们明天早上八点出发"), (1.0, "我们明天早上八点出友"), (2.0, "我们明天早上八点出发"),
+                 (3.0, "我们明天早上八点出发")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert cues == [{"start": 0.0, "end": 4.0, "text": "我们明天早上八点出发"}]
+
+    def test_a_blurred_first_read_does_not_become_the_cue_text(self):
+        timed = [(0.0, "Where are you going now"), (1.0, "Where are you going now"),
+                 (2.0, "Where are you going now"), (3.0, "Where are you goinq now")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0)
+        assert [c["text"] for c in cues] == ["Where are you going now"]
+        timed = [(0.0, "Where are you goinq now"), (1.0, "Where are you going now"),
+                 (2.0, "Where are you going now")]
+        assert hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0)[0]["text"] == "Where are you going now"
+
+    def test_short_captions_differing_by_one_character_stay_separate(self):
+        timed = [(0.0, "第一章"), (1.0, "第一章"), (2.0, "第二章"), (3.0, "第二章")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert [c["text"] for c in cues] == ["第一章", "第二章"]
+
+    def test_different_long_captions_do_not_merge(self):
+        timed = [(0.0, "Where are you going now"), (1.0, "I will see you tomorrow ok")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0)
+        assert len(cues) == 2
+
+
 class TestDedupeIntoCuesStabilityFilter:
     """min_consecutive_samples: regression coverage for a real known
     limitation (see hardsub_ocr.py's module docstring) -- a single

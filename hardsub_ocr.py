@@ -32,6 +32,8 @@ None of these need to be solved before this is useful; they're places a
 person may need to intervene (pick a different sample interval, or a
 future manual region override) rather than bugs.
 """
+import collections
+import difflib
 import importlib.util
 import os
 import subprocess
@@ -303,6 +305,23 @@ def _normalize_for_compare(text: str) -> str:
     return "".join(text.split())
 
 
+# Two reads of one caption differ by a character when a frame is slightly blurred or compressed. Below
+# this many characters one differing character is a different caption (a name, a number), so short
+# text must match exactly.
+_FUZZY_MIN_CHARS = 6
+_FUZZY_SAME_RATIO = 0.85
+
+
+def _same_caption(a: str, b: str) -> bool:
+    """a and b are _normalize_for_compare forms."""
+    if a == b:
+        return True
+    if min(len(a), len(b)) < _FUZZY_MIN_CHARS:
+        return False
+    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return matcher.quick_ratio() >= _FUZZY_SAME_RATIO and matcher.ratio() >= _FUZZY_SAME_RATIO
+
+
 def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
                       min_consecutive: int = 1):
     """
@@ -336,6 +355,7 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
     confirmed_start = None
     confirmed_end = None
     confirmed_norm = ""
+    votes = collections.Counter()
     pending_text = None
     pending_start = None
     pending_count = 0
@@ -344,19 +364,24 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
         if confirmed_text and len(_normalize_for_compare(confirmed_text)) >= min_chars:
             if confirmed_end is None:
                 raise ValueError("a confirmed caption always has an end time")
+            # The read most samples agreed on, not the first one: a blurred first frame misreads
+            # a character that the later frames of the same caption read correctly.
+            best = max(votes.items(), key=lambda item: (item[1], len(item[0])))[0] if votes else confirmed_text
             cues.append({"start": confirmed_start, "end": confirmed_end + interval_sec,
-                        "text": confirmed_text})
+                        "text": best})
 
     for ts, text in timed_texts:
         text = (text or "").strip()
         norm = _normalize_for_compare(text)
-        if norm == confirmed_norm:
+        if norm and _same_caption(norm, confirmed_norm) or norm == confirmed_norm:
             confirmed_end = ts
+            if norm:
+                votes[text] += 1
             pending_text, pending_count = None, 0
             continue
 
         pending_norm = _normalize_for_compare(pending_text or "")
-        if pending_text is not None and norm == pending_norm:
+        if pending_text is not None and _same_caption(norm, pending_norm):
             pending_count += 1
         else:
             pending_text, pending_start, pending_count = text, ts, 1
@@ -365,6 +390,7 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
             flush()
             confirmed_text, confirmed_start, confirmed_end = pending_text, pending_start, ts
             confirmed_norm = _normalize_for_compare(confirmed_text or "")
+            votes = collections.Counter({confirmed_text: pending_count} if confirmed_text else {})
             pending_text, pending_count = None, 0
     flush()
     return cues
