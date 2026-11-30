@@ -916,3 +916,113 @@ class TestNothingBeyondLoopback:
 
     def test_every_command_has_a_time_limit(self):
         assert "timeout=timeout" in self.SOURCE and "timeout=2)" in self.SOURCE
+
+
+class TestUpdateKeepsCaddyRunning:
+    @pytest.fixture
+    def live(self, layout, source):
+        win = FakeWindows()
+        (layout.data / ".env").write_text(SIGN_IN, encoding="utf-8")
+        svc = _services(layout, win, source, port_check=lambda port: port == 443,
+                        is_baihe=lambda port, domain: True)
+        svc.install()
+        svc.enable_remote(8610)
+        return svc, win, source
+
+    @staticmethod
+    def _caddy_verbs(win, since):
+        return [c[1] for c in win.calls[since:] if c[2] == "BaiheCaddy" and c[1] in ("stop", "start")]
+
+    def _update(self, svc, win, source, layout, **kw):
+        since = len(win.calls)
+        # Setup's own step runs first and leaves Caddy alone.
+        svc.stop(for_update=True)
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+        message = _services(layout, win, source, port_check=lambda p: True,
+                            is_baihe=lambda p, d: True, **kw).install()
+        return message, since
+
+    def test_nothing_new_for_caddy_means_it_is_never_stopped(self, live, layout):
+        svc, win, source = live
+        marker = layout.caddy_dir / "marker.txt"
+        marker.write_text("kept", encoding="utf-8")
+        _, since = self._update(svc, win, source, layout)
+        assert self._caddy_verbs(win, since) == []
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+        assert win.services["BaiheCaddy"]["start"] == "AUTO_START"
+        # The caddy folder was not swapped, so the running binary's folder is as it was.
+        assert marker.read_text(encoding="utf-8") == "kept"
+        assert layout.caddyfile.is_file()
+
+    def test_a_new_caddy_binary_restarts_only_caddy_and_installs_it(self, live, layout):
+        svc, win, source = live
+        (source / "caddy" / "caddy.exe").write_text("caddy v2", encoding="utf-8")
+        _, since = self._update(svc, win, source, layout)
+        assert self._caddy_verbs(win, since) == ["stop", "start"]
+        assert (layout.caddy_exe).read_text(encoding="utf-8") == "caddy v2"
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_a_changed_caddyfile_restarts_caddy_without_swapping_its_folder(self, live, layout, source):
+        svc, win, _ = live
+        template = source / "helper" / "lib" / "deploy" / "caddy" / "Caddyfile.template"
+        template.write_text(template.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+        old = layout.caddyfile.read_text(encoding="utf-8")
+        _, since = self._update(svc, win, source, layout)
+        assert self._caddy_verbs(win, since) == ["stop", "start"]
+        assert layout.caddyfile.read_text(encoding="utf-8") != old
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_an_install_that_still_has_the_old_link_stops_caddy_once(self, live, layout):
+        svc, win, source = live
+        win.services["BaiheCaddy"]["depend"] = "BaiheStudio"
+        since = len(win.calls)
+        svc.stop(for_update=True)
+        # Windows refuses to stop the app while Caddy depends on it.
+        assert self._caddy_verbs(win, since) == ["stop"]
+        _services(layout, win, source, port_check=lambda p: True,
+                  is_baihe=lambda p, d: True).install()
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+        assert win.services["BaiheCaddy"]["depend"] == "/"
+
+    def test_a_failed_update_leaves_caddy_running_with_its_old_caddyfile(self, live, layout):
+        svc, win, source = live
+        old = layout.caddyfile.read_text(encoding="utf-8")
+        template = source / "helper" / "lib" / "deploy" / "caddy" / "Caddyfile.template"
+        template.write_text(template.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+        svc.stop(for_update=True)
+        with pytest.raises(service_layout.ServiceError):
+            _services(layout, win, source, health=False, port_check=lambda p: True,
+                      is_baihe=lambda p, d: True).install()
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+        assert layout.caddyfile.read_text(encoding="utf-8") == old
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+
+    def test_settings_gone_turns_caddy_off_even_though_it_was_kept(self, live, layout):
+        svc, win, source = live
+        (layout.data / ".env").write_text("", encoding="utf-8")
+        message, _ = self._update(svc, win, source, layout)
+        assert "turned off" in message
+        assert win.services["BaiheCaddy"]["state"] == "STOPPED"
+        assert win.services["BaiheCaddy"]["start"] == "DISABLED"
+
+    def test_a_caddyfile_caddy_refuses_is_not_installed_and_caddy_keeps_serving(self, live, layout):
+        svc, win, source = live
+        old = layout.caddyfile.read_text(encoding="utf-8")
+        template = source / "helper" / "lib" / "deploy" / "caddy" / "Caddyfile.template"
+        template.write_text(template.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+        win.fail.add("validate")
+        message, since = self._update(svc, win, source, layout)
+        assert self._caddy_verbs(win, since) == []
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+        assert layout.caddyfile.read_text(encoding="utf-8") == old
+        assert not layout.caddyfile.with_name("Caddyfile.new").exists()
+        assert any("refused the new Caddyfile" in line for line in win.logs)
+        assert "remote access is on" in message
+
+    def test_the_validated_file_is_the_one_installed(self, live, layout):
+        svc, win, source = live
+        template = source / "helper" / "lib" / "deploy" / "caddy" / "Caddyfile.template"
+        template.write_text(template.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+        _, since = self._update(svc, win, source, layout)
+        validated = [c for c in win.calls[since:] if c[0].endswith("caddy.exe") and c[1] == "validate"]
+        assert len(validated) == 1

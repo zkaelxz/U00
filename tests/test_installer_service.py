@@ -73,6 +73,9 @@ class FakeWindows:
                 return self._result(cmd)
             assert cmd[1] == "/Delete", cmd
             return self._result(cmd, 0 if self.tasks.pop(name, None) is not None else 1)
+        if exe == "caddy.exe":
+            assert cmd[1] == "validate", cmd
+            return self._result(cmd, 1 if "validate" in self.fail else 0)
         if exe == "netsh.exe":
             # Only reading the owner's rule is allowed; never adding one.
             assert cmd[1:4] == ["advfirewall", "firewall", "show"], cmd
