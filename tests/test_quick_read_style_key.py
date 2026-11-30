@@ -5,7 +5,7 @@ from services import extension_bridge_service as svc
 
 def _key(style):
     job = {"drama_id": 0, "source_language": "ko", "typeset": True, "typeset_style": style,
-           "typeset_max_width": 1080, "glossary_version": "g"}
+           "typeset_max_width": 1080, "glossary_version": "g", "cover_pages": frozenset()}
     return svc._key_settings(job, {"engine": "e", "model": "m"})
 
 

@@ -126,6 +126,20 @@ _STRAY_PIECE_AREA_SHARE = 0.15
 _STRAY_MARK_MAX_ASPECT = 2.0
 
 
+def _fill_leaks(gray, x0: int, y0: int, x1: int, y1: int) -> bool:
+    """Whether the paper round the boxes, seen with a margin that takes in a balloon's outline, runs to the edge
+    of that view: the fill then reached page paper outside, so a frame and a balloon on a blank page would
+    look like one balloon."""
+    pad = int(scanlate_tuning.BALLOON_COLUMN_VIEW_PAD * max(x1 - x0, y1 - y0))
+    ex0, ey0, ex1, ey1 = max(0, x0 - pad), max(0, y0 - pad), min(gray.shape[1], x1 + pad), min(gray.shape[0], y1 + pad)
+    found = _balloon_interior(gray[ey0:ey1, ex0:ex1])
+    if found is None:
+        return False
+    inside = found[0]
+    edge = np.concatenate([inside[0], inside[-1], inside[:, 0], inside[:, -1]])
+    return bool(edge.mean() > scanlate_tuning.BALLOON_COLUMN_MAX_LEAK)
+
+
 def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) -> bool:
     """Whether two boxes, close side by side or one above the
     other, are lettering inside the same balloon. The detector sometimes draws
@@ -139,6 +153,20 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
     if gap_x > 0 and gap_y > 0:
         return False
     gap, narrow = (gap_x, min(a["w"], b["w"])) if gap_x > 0 else (gap_y, min(a["h"], b["h"]))
+    if gap_x > 0:
+        along, shorter = -gap_y, min(a["h"], b["h"])
+    else:
+        along, shorter = -gap_x, min(a["w"], b["w"])
+    # A lone mark is judged by the stray-mark rule below, which has always allowed it off a block's corner.
+    if not stray_mark and along < scanlate_tuning.BALLOON_COLUMN_MIN_ALIGN * shorter:
+        return False
+    # The columns of one balloon are drawn about alike, the last often shorter: a box far smaller than its
+    # neighbour in area and not as wide across as it is a second balloon tucked against it.
+    across = sorted((a["w"], b["w"]) if gap_x > 0 else (a["h"], b["h"]))
+    areas = sorted((a["w"] * a["h"], b["w"] * b["h"]))
+    if (not stray_mark and areas[0] < scanlate_tuning.BALLOON_COLUMN_MIN_AREA * areas[1]
+            and across[0] < scanlate_tuning.BALLOON_COLUMN_SAME_ACROSS * across[1]):
+        return False
     if stray_mark:
         # A lone "!?" or dash beside a block is far narrower than the gap it sits across.
         small = min((a, b), key=lambda box: box["w"] * box["h"])
@@ -152,6 +180,8 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
         return False
     found = _balloon_interior(gray[y0:y1, x0:x1])
     if found is None:
+        return False
+    if _fill_leaks(gray, x0, y0, x1, y1):
         return False
     inside = found[0]
     for box in (a, b):

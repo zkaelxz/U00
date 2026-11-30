@@ -14,7 +14,7 @@ which is also what every title imported before this file existed shows.
     {"version": 1,
      "chapters": [{"key", "id", "title", "url", "files": [filename, ...],
                    "sources": {source_key: filename}}],
-     "hidden": [filename, ...]}
+     "hidden": [filename, ...], "covers": [filename, ...]}
 
 `url` is optional (the chapter's page on its source, display-safe); entries
 written before it existed read as having none. `sources` (optional) maps each
@@ -151,7 +151,7 @@ def _read(drama_id: int):
 
 
 def _read_file(path: str):
-    empty = {"version": 1, "chapters": [], "hidden": []}
+    empty = {"version": 1, "chapters": [], "hidden": [], "covers": []}
     if not os.path.exists(path):
         return empty, True
     try:
@@ -177,9 +177,11 @@ def _read_file(path: str):
                                 if isinstance(k, str) and len(k) == SOURCE_KEY_LEN
                                 and isinstance(f, str)}
         chapters.append(entry)
-    hidden = raw.get("hidden")
-    return {"version": 1, "chapters": chapters,
-            "hidden": [f for f in hidden if isinstance(f, str)] if isinstance(hidden, list) else []}, True
+    def names(key):
+        listed_names = raw.get(key)
+        return [f for f in listed_names if isinstance(f, str)] if isinstance(listed_names, list) else []
+
+    return {"version": 1, "chapters": chapters, "hidden": names("hidden"), "covers": names("covers")}, True
 
 
 def load(drama_id: int) -> dict:
@@ -284,6 +286,7 @@ def forget_pages(drama_id: int, filenames) -> None:
             _drop_files(c, gone)
         manifest["chapters"] = [c for c in manifest["chapters"] if c["files"]]
         manifest["hidden"] = [f for f in manifest["hidden"] if f not in gone]
+        manifest["covers"] = [f for f in manifest["covers"] if f not in gone]
         _save(drama_id, manifest)
 
 
@@ -293,6 +296,16 @@ def set_hidden(drama_id: int, filenames, hidden: bool) -> None:
         current = set(manifest["hidden"])
         current = current | set(filenames) if hidden else current - set(filenames)
         manifest["hidden"] = sorted(current)
+        _save(drama_id, manifest)
+
+
+def set_covers(drama_id: int, filenames, cover: bool) -> None:
+    """Marks pages as covers: shown as drawn, left alone by automatic runs."""
+    with _lock(drama_id):
+        manifest = _load_for_write(drama_id)
+        current = set(manifest["covers"])
+        current = current | set(filenames) if cover else current - set(filenames)
+        manifest["covers"] = sorted(current)
         _save(drama_id, manifest)
 
 
@@ -338,11 +351,13 @@ def move_labels(source_id: int, target_id: int, renames: dict, keep_both: bool) 
             entry["files"].extend(f for f in moved if f not in entry["files"])
         dst["hidden"] = sorted(set(dst["hidden"]) | {renames[f] for f in src["hidden"]
                                                        if f in renames})
+        dst["covers"] = sorted(set(dst["covers"]) | {renames[f] for f in src["covers"] if f in renames})
         _save(target_id, dst)
         for c in src["chapters"]:
             _drop_files(c, renames)
         src["chapters"] = [c for c in src["chapters"] if c["files"]]
         src["hidden"] = [f for f in src["hidden"] if f not in renames]
+        src["covers"] = [f for f in src["covers"] if f not in renames]
         _save(source_id, src)
 
 

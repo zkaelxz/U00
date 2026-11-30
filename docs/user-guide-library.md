@@ -600,6 +600,7 @@ read** / **Mark unread**, **Bookmark** / **Remove bookmark**, and **Mark this an
 are your own: each sign-in account keeps its own ticks and stars, and at the PC without sign-in they are the
 PC's. Marks made before accounts had their own went to the PC and to each admin account as a starting point.
 Deleting an account deletes its marks.
+- **Cover pages**: in **Chapters & pages**, type page numbers of the chapter (1-3, or 1, 4) and press **Mark as covers**. A cover stays visible as drawn, is marked "Cover" in the reader, and automatic Translate and Scanlate runs skip it; **Clear covers in this chapter** undoes it. None is marked by default. For Quick read from the phone, **Settings > Translation > Quick read cover pages** names the pages to leave as drawn (empty keeps the automatic check of page 1).
 
 **Your own reading data**: where you stopped in a title (the Continue shelf, the Library's Started and
 Finished, a comic's resume page), your reading history (**Clear reading history**, which is a PC-only button,

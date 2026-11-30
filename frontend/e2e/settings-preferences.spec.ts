@@ -16,6 +16,7 @@ const PREFS = {
   scanlate_chapter_brief: true,
   scanlate_page_image: true,
   scanlate_sfx_gloss: true,
+  quick_read_cover_pages: "",
   scanlate_match_text_color: false,
   scanlate_rect_layout: false,
   episode_brief: true,
@@ -132,6 +133,7 @@ test('defaults for new titles save only what changed', async ({ page }) => {
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Engines and keys')
   const s = await open(page, 'Translation style')
+  await expect(s.getByRole('heading', { level: 3 })).toHaveText(['Style', 'Comics', 'Checks', 'Speed', 'Model reasoning'])
   await s.getByLabel('English variant', { exact: true }).selectOption('en-GB')
   await s.getByLabel('Style note', { exact: true }).fill('Keep it short.')
   await page.keyboard.press('Tab')

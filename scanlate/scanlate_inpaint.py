@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from scanlate import scanlate_tuning
+from scanlate.scanlate_balloons import haloed_lettering
 from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
 
 
@@ -353,6 +354,114 @@ def _dark_strip_inpaint(roi):
     mask = cv2.dilate(mask, np.ones((5, 5), np.uint8))
     mask[~rows] = 0
     return cv2.inpaint(roi, mask, 3, cv2.INPAINT_TELEA)
+
+
+_BAND_MIN_SHARE = 0.3
+_BAND_MIN_SOLIDITY = 0.85
+_BAND_RIM_PX = 3
+_BAND_MERGE_PX = 9
+_BAND_LINE_PX = 9
+_BAND_RING_PX = 2
+_BAND_RING_SHARE = 0.7
+_BAND_MAX_STROKE_SHARE = 0.1
+_BAND_TEXT_RIM = 0.12
+_BAND_MIN_ELONGATION = 2.5
+_BAND_TEXT_OF_THICKNESS = 0.6
+_BAND_MIN_OUTSIDE = 0.1
+_BAND_PAPER_GRAY = 150
+
+
+def _dark_band(gray):
+    """(band mask, dark pixels) for the one big convex dark shape in a grayscale crop with light
+    paper beside it, or None. The band may be tilted, short and clipped by the crop edge, so the
+    long-strip test does not see it. A dark ground that fills the whole crop (dark art, a black
+    balloon) has no paper beside it and is not a band."""
+    import cv2
+    dark_pixels = gray < _STRIP_DARK_GRAY
+    dark = dark_pixels.astype(np.uint8) * 255
+    merged = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((_BAND_MERGE_PX, _BAND_MERGE_PX), np.uint8))
+    # A panel border or ruled line touching the band is thin; opening the merged band drops it
+    # before the band is judged as one convex shape.
+    merged = cv2.morphologyEx(merged, cv2.MORPH_OPEN, np.ones((_BAND_LINE_PX, _BAND_LINE_PX), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(merged)
+    if count < 2:
+        return None
+    biggest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    band = _fill_enclosed_holes(((labels == biggest) * 255).astype(np.uint8))
+    area = int(band.astype(bool).sum())
+    if area < _BAND_MIN_SHARE * gray.size:
+        return None
+    outside = gray[band == 0]
+    if outside.size < _BAND_MIN_OUTSIDE * gray.size or float(np.median(outside)) < _BAND_PAPER_GRAY:
+        return None
+    hull = cv2.convexHull(cv2.findNonZero(band))
+    if area < _BAND_MIN_SOLIDITY * cv2.contourArea(hull):
+        return None
+    # A half-panel or a dark oval with paper beside it is convex too; a band is long and thin.
+    (_, (rect_w, rect_h), _) = cv2.minAreaRect(hull)
+    if min(rect_w, rect_h) <= 0 or max(rect_w, rect_h) < _BAND_MIN_ELONGATION * min(rect_w, rect_h):
+        return None
+    return band.astype(bool), dark_pixels
+
+
+def _light_on_dark_band_inpaint(roi):
+    """`roi` (BGR) with light lettering painted out of the dark band it sits on, or None when
+    the crop holds no such band. Only specks inside the band are erased, so it stays a black
+    ground that the English can be set on in white."""
+    import cv2
+    found = _dark_band(cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY))
+    if found is None:
+        return None
+    band, dark_pixels = found
+    letters = _lettering_ringed_by_dark(dark_pixels) & band
+    if not letters.any():
+        return None
+    out = roi.copy()
+    # A flat fill: Telea drew the paper beyond the rim into the band as light streaks.
+    out[letters] = np.median(roi[dark_pixels & band], axis=0).astype(np.uint8)
+    return out
+
+
+def _dark_band_line(gray) -> tuple[np.ndarray, float, int] | None:
+    """(corridor, angle, size) of the English line to set along a dark band, as sign_text_line
+    returns for a pale one, or None when `gray` holds no dark band. The line follows the band's
+    long axis, so a tilted band is not lettered in the level box that spills onto the paper."""
+    import cv2
+    found = _dark_band(gray)
+    if found is None:
+        return None
+    band = found[0]
+    ys, xs = np.nonzero(band)
+    centred_x, centred_y = xs - xs.mean(), ys - ys.mean()
+    angle = 0.5 * np.degrees(np.arctan2(2 * (centred_x * centred_y).mean(),
+                                         (centred_x ** 2).mean() - (centred_y ** 2).mean()))
+    along = centred_x * np.cos(np.radians(angle)) + centred_y * np.sin(np.radians(angle))
+    thickness = band.sum() / max(float(along.max() - along.min()), 1.0)
+    rim = max(3, round(_BAND_TEXT_RIM * thickness)) | 1
+    corridor = cv2.erode(band.astype(np.uint8), np.ones((rim, rim), np.uint8)) > 0
+    return corridor, float(angle), round(_BAND_TEXT_OF_THICKNESS * thickness)
+
+
+def _lettering_ringed_by_dark(dark_pixels):
+    """Bool mask of the light specks (and a small margin round them) that sit inside dark
+    pixels: glyph strokes on a band. Paper that reaches the crop edge, or is only partly
+    bordered by dark (the gap between a band and a frame line), is not lettering."""
+    import cv2
+    light = (~dark_pixels).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(light, connectivity=4)
+    h, w = light.shape
+    kernel = np.ones((2 * _BAND_RING_PX + 1, 2 * _BAND_RING_PX + 1), np.uint8)
+    letters = np.zeros((h, w), np.uint8)
+    for k in range(1, count):
+        x, y, cw, ch, area = stats[k]
+        if x == 0 or y == 0 or x + cw >= w or y + ch >= h or area > _BAND_MAX_STROKE_SHARE * h * w:
+            continue
+        speck = (labels[y:y + ch, x:x + cw] == k).astype(np.uint8)
+        ring = cv2.dilate(speck, kernel) - speck
+        around = dark_pixels[y:y + ch, x:x + cw][ring > 0]
+        if around.size and around.mean() >= _BAND_RING_SHARE:
+            letters[y:y + ch, x:x + cw][speck > 0] = 255
+    return cv2.dilate(letters, np.ones((5, 5), np.uint8)).astype(bool)
 
 
 # Black lettering this close to its own darkest level is the letters' ink; the art's lines
@@ -966,9 +1075,9 @@ def _bright_strokes(gray_roi, roi=None):
     return strokes | ((saturated & reach).astype(np.uint8) * 255)
 
 
-def sign_text_line(page_bgr, box: dict):
+def sign_text_line(page_bgr, box: dict) -> tuple[np.ndarray, float, int] | None:
     """(corridor, angle, size) of the single line of lettering on a pale band over busy art, or
-    None. `corridor` is a bool array the size of `box`, True along the line's own strip, `angle`
+    on a dark band beside paper (a headline), or None. `corridor` is a bool array the size of `box`, True along the line's own strip, `angle`
     its slant in degrees (positive when it runs down to the right) and `size` the font size that
     fits the strip's height, so the English can be set along the band instead of in the level
     box that spills over the art. Read from the page
@@ -977,6 +1086,11 @@ def sign_text_line(page_bgr, box: dict):
     h, w = page_bgr.shape[:2]
     x, y = max(0, box["x"]), max(0, box["y"])
     gray = cv2.cvtColor(page_bgr[y:min(h, y + box["h"]), x:min(w, x + box["w"])], cv2.COLOR_BGR2GRAY)
+    return _pale_band_line(gray) or (_dark_band_line(gray) if gray.size else None)
+
+
+def _pale_band_line(gray) -> tuple[np.ndarray, float, int] | None:
+    import cv2
     if gray.size == 0 or (_lettering_mask(gray, below_paper=False) > 0).mean() <= scanlate_tuning.LINE_ONLY_MASK_SHARE:
         return None
     found = _strokes_on_a_line(gray)
@@ -987,7 +1101,7 @@ def sign_text_line(page_bgr, box: dict):
     corridor = cv2.morphologyEx(strokes, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (reach, reach)))
     margin = max(3, round(scanlate_tuning.LINE_CORRIDOR_MARGIN * typical)) | 1
     corridor = cv2.dilate(corridor, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (margin, margin)))
-    return corridor > 0, angle, round(scanlate_tuning.LINE_TEXT_SIZE_OF_GLYPH * typical)
+    return corridor > 0, float(angle), round(scanlate_tuning.LINE_TEXT_SIZE_OF_GLYPH * typical)
 
 
 _RULE_MAX_THICKNESS_PX = 6
@@ -1049,6 +1163,9 @@ def _erase_mask(gray_roi, keep, spare_art: bool, on_art: bool, roi=None):
         mask = _lettering_mask(_without_hatching(gray_roi, keep), wide=True)
         mask[~keep] = 0
         _drop_rim_rings(mask, keep)
+        # The lettering mask keys on the balloon's own paper level; a thin white halo on tone
+        # or black leaves the halo's white fringe behind as a ghost.
+        mask[haloed_lettering(gray_roi) & keep] = 255
         return mask, False
     mask = _lettering_mask(gray_roi)
     # Mid-tone art lettered in white is mostly "lettering" by the fixed cut-off, which is what
@@ -1172,6 +1289,10 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
     mask = _grown_erase_mask(mask, grow, keep if inside is not None else None)
 
     inpainted_roi = _dark_strip_inpaint(roi) if inside is None and on_art else None
+    on_band = False
+    if inpainted_roi is None and inside is None and on_art:
+        inpainted_roi = _light_on_dark_band_inpaint(roi)
+        on_band = inpainted_roi is not None
     if inpainted_roi is not None:
         pass
     elif inside is None and on_art and is_coloured_art(roi) and _pale_pixels(roi).any():
@@ -1197,7 +1318,8 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
         inpainted_roi = cv2.inpaint(roi, mask, 5, cv2.INPAINT_TELEA)
     if inside is not None and not background_is_dark(gray_roi):
         inpainted_roi = _never_darker(_paint_paper(inpainted_roi, paper_fill), original)
-    elif inside is None and on_art and not line_only and not background_is_dark(gray_roi) and mask.any():
+    elif (inside is None and on_art and not on_band and not line_only
+          and not background_is_dark(gray_roi) and mask.any()):
         inpainted_roi = _flatten_around_lettering(roi, inpainted_roi, mask)
     img[y:y + bh, x:x + bw] = inpainted_roi
 

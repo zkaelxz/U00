@@ -39,6 +39,7 @@ class SpendHistory(BaseModel):
     selected_month: Optional[str] = None
     cap_reset_at: Optional[str] = None
     max_months: int
+    by_category: List[SpendBreakdownRow]
     by_operation: List[SpendBreakdownRow]
     by_engine_model: List[SpendBreakdownRow]
     by_title: List[SpendBreakdownRow]

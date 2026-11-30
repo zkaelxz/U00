@@ -389,6 +389,65 @@ def _without_thick_dark_patches(filled, gray, area):
     return keep
 
 
+def haloed_lettering(roi, near=None):
+    """bool mask of lettering in `roi` that a thin white halo rings: the halo and the strokes
+    inside it. A balloon drawn as a glow of tone on black has no paper to find, so its lettering
+    sits in the halo alone. Thick white (paper, hair) and rings around dark patches wider than a
+    stroke are not halos. With `near`, only lettering touching that mask counts: a white-outlined
+    dark patch of art elsewhere in the box is as thin as a stroke and ringed just the same."""
+    import cv2
+
+    t = scanlate_tuning
+    white = (roi >= t.BALLOON_HALO_LEVEL).astype(np.uint8)
+    size = 2 * t.BALLOON_HALO_MAX_PX + 1
+    thick = cv2.dilate(cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((size, size), np.uint8)),
+                       np.ones((3, 3), np.uint8))
+    ring = cv2.morphologyEx(white & (1 - thick), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    outside = (1 - ring).astype(np.uint8)
+    _, labels = cv2.connectedComponents(outside, connectivity=4)
+    on_edge = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+    holes = (~np.isin(labels, on_edge)) & (ring == 0)
+    depth = cv2.distanceTransform(holes.astype(np.uint8), cv2.DIST_L2, 3)
+    n, comp = cv2.connectedComponents(holes.astype(np.uint8), connectivity=4)
+    keep = np.zeros(roi.shape, bool)
+    for i in range(1, n):
+        part = comp == i
+        if near is not None and not (part & near).any():
+            continue
+        if depth[part].max() < t.BALLOON_STROKE_MAX_PX and (roi[part] < t.CV_LIGHT_FLOOR).any():
+            keep |= part
+    near = cv2.dilate(keep.astype(np.uint8), np.ones((size, size), np.uint8)) > 0
+    return keep | (near & (ring > 0))
+
+
+def _leaked_tone(roi, filled):
+    """uint8 mask of flat grey tone that `filled` reached through a gap in the outline: tone is
+    darker than the balloon's paper yet lighter than CV_LIGHT_FLOOR, so the search counts it as
+    paper, and erasing it painted a white block over the art beside the balloon. Only tone that
+    touches the box edge and joins the paper through a neck much narrower than itself counts;
+    shading inside a balloon meets the paper along its whole width."""
+    import cv2
+
+    t = scanlate_tuning
+    paper = float(np.median(roi[filled > 0]))
+    tone = ((roi < paper - t.BALLOON_TONE_DROP) & (roi >= paper - 4 * t.BALLOON_TONE_DROP)
+            & (filled > 0)).astype(np.uint8)
+    tone = cv2.morphologyEx(tone, cv2.MORPH_OPEN, np.ones((t.ERASE_FLAT_TONE_PX,) * 2, np.uint8))
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(tone, connectivity=4)
+    rh, rw = tone.shape
+    leaked = np.zeros_like(tone)
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        if not (x == 0 or y == 0 or x + w == rw or y + h == rh) or area < t.BALLOON_TONE_MIN_SHARE * rh * rw:
+            continue
+        blob = (labels == i).astype(np.uint8)
+        rim = cv2.dilate(blob, np.ones((3, 3), np.uint8)) & (1 - blob) & filled
+        neck = int((rim.astype(bool) & (roi >= paper - t.BALLOON_TONE_DROP)).sum())
+        if neck < t.BALLOON_TONE_NECK * np.sqrt(area):
+            leaked |= blob
+    return leaked
+
+
 def bubble_erase_mask(image_path: str, box: dict, image=None):
     """Where cleanup may erase inside `box`: the balloon's interior plus any
     lettering joined to its outline (a stroke touching the outline bends the
@@ -414,6 +473,7 @@ def bubble_erase_mask(image_path: str, box: dict, image=None):
     if filled.sum() < 0.3 * box["w"] * box["h"]:
         return None
     filled, outside = _with_page_cut_lettering(filled, outside, area, gray.shape)
+    filled = filled & (1 - _leaked_tone(roi, filled))
     # A speck of outside paper in a box the balloon fills makes the outline's thickness read
     # as the distance to that speck, so no lettering is deep enough to count as joined to it.
     speck = (filled.mean() >= scanlate_tuning.BALLOON_FILLS_BOX
@@ -448,6 +508,9 @@ def bubble_erase_mask(image_path: str, box: dict, image=None):
         # than any stroke at the box's corner is the art outside the outline; filling it made
         # square white notches on the outline.
         filled = _without_thick_dark_patches(filled, gray, area)
+    reach = 2 * scanlate_tuning.BALLOON_HALO_REACH_PX + 1
+    glow = cv2.dilate(filled, np.ones((reach, reach), np.uint8)) > 0
+    filled = filled | haloed_lettering(roi, glow).astype(np.uint8)
     # Otherwise the balloon sits on dark art or tone, so no paper surrounds
     # it, yet part of the box is not balloon: only its interior is cleared.
     # Clearing the whole box wiped the outline and the art along it into a

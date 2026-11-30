@@ -461,17 +461,43 @@ def _draw_laid_out(draw, box: dict, laid_out, align: str, fill, style=_PLAIN) ->
         style.draw_text(draw, (box["x"] + lx - bbox[0], box["y"] + top), line, font, fill)
 
 
+# A balloon the page's bottom edge cuts goes on below it, so the middle of the part showing is above
+# the balloon's own middle; the text keeps this share of the room left in the part showing under it.
+_CUT_BALLOON_ROOM_BELOW = 1 / 3
+
+
+def _lowered_in_cut_balloon(laid_out, mask):
+    """`laid_out` moved down until the room under the text is _CUT_BALLOON_ROOM_BELOW of the room
+    round it, or as far as every line still stays inside `mask`'s row at its new height."""
+    font, placed = laid_out
+    rows = np.nonzero(mask.any(axis=1))[0]
+    if not placed or not len(rows):
+        return laid_out
+    line_h = font.size * 1.2
+    top = min(p[3] for p in placed)
+    bottom = max(p[3] for p in placed) + line_h
+    above, below = top - rows[0], rows[-1] + 1 - bottom
+    shift = int(below - _CUT_BALLOON_ROOM_BELOW * (above + below))
+    while shift > 0:
+        if all(mask[int(min(mask.shape[0] - 1, t + shift + font.size * 0.6)),
+                    max(0, int(l)):max(0, int(r))].all() for _, l, r, t in placed):
+            return font, [(ln, l, r, t + shift) for ln, l, r, t in placed]
+        shift -= 2
+    return laid_out
+
+
 def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
                         font_path: str | None = None, font_category: str = "regular",
                         custom_fonts: dict | None = None, fill=(0, 0, 0), align="center",
                         mask=None, report: dict | None = None, rect_layout: bool = False,
                         style: TypesetStyle = _PLAIN, dark=None, balance: bool = True,
-                        fonts: dict | None = None):
+                        fonts: dict | None = None, cut_bottom: bool = False):
     """
     image: PIL Image (already inpainted/cleaned) -- mutated in place.
     report: when given, receives {"size": the font size that was drawn}.
     balance: balance the wrapped lines so the last one is not a stub; a pass that only wants
     the size can turn it off, since balancing never changes the size or the line count.
+    cut_bottom: the page's bottom edge cuts the balloon (_lowered_in_cut_balloon).
     fonts: a dict the caller keeps over several calls for one page, so that they share the font
     objects and with them the widths already measured (_INK_WIDTHS).
     Auto-shrinks font_size until the wrapped text fits the box (a single
@@ -510,6 +536,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
         if laid_out is not None:
             if report is not None:
                 report["size"] = laid_out[0].size
+            laid_out = _lowered_in_cut_balloon(laid_out, mask) if cut_bottom else laid_out
             _draw_laid_out(draw, box, laid_out, align, fill, style)
             return image
 

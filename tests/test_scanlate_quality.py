@@ -619,6 +619,58 @@ class TestDarkStripErase:
         assert scanlate_inpaint._dark_strip_inpaint(np.zeros((200, 200, 3), np.uint8)) is None
 
 
+class TestLightLetteringOnATiltedBand:
+    @staticmethod
+    def _page():
+        page = np.full((300, 500, 3), 235, np.uint8)
+        cv2.fillPoly(page, [np.array([[100, 120], [330, 100], [338, 170], [108, 190]], np.int32)], (14, 12, 12))
+        for i, ch in enumerate("ABCDEFGH"):
+            cv2.putText(page, ch, (115 + i * 27, 168 - i * 2), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (250, 250, 250), 3)
+        return page
+
+    def test_a_sign_band_loses_its_lettering_and_stays_a_black_ground(self):
+        page = self._page()
+        out = scanlate_inpaint.inpaint_region(
+            "", {"x": 95, "y": 95, "w": 250, "h": 100, "kind": "sign"}, image=page.copy(),
+            backend="cv", on_art=True)
+        gray = cv2.cvtColor(out, cv2.COLOR_BGR2GRAY)
+        assert (gray[130:165, 120:300] < 60).all()                          # band still dark, no ghost glyphs
+        assert (out[:90] == page[:90]).all() and (out[200:] == page[200:]).all()
+
+    def test_paper_between_the_band_and_a_frame_line_is_not_blackened(self):
+        page = self._page()
+        cv2.line(page, (60, 92), (400, 92), (10, 10, 10), 5)                # panel frame above the band
+        out = scanlate_inpaint.inpaint_region(
+            "", {"x": 95, "y": 85, "w": 250, "h": 110, "kind": "sign"}, image=page.copy(),
+            backend="cv", on_art=True)
+        assert (cv2.cvtColor(out[96:103, 130:230], cv2.COLOR_BGR2GRAY) > 200).all()
+
+    def test_the_english_line_follows_the_tilted_band(self):
+        page = self._page()
+        box = {"x": 95, "y": 95, "w": 250, "h": 100, "kind": "sign"}
+        corridor, angle, size = scanlate_inpaint.sign_text_line(page, box)
+        assert -12 < angle < -2                                              # the band climbs to the right
+        gray = cv2.cvtColor(page[95:195, 95:345], cv2.COLOR_BGR2GRAY)
+        assert (gray[corridor] < 60).mean() > 0.6                           # the line stays on the band
+        assert 10 < size < 60
+
+    def test_a_dark_panel_beside_paper_is_not_a_band(self):
+        side = np.full((200, 300, 3), 235, np.uint8)
+        side[:, :140] = (14, 12, 12)
+        oval = np.full((200, 300, 3), 235, np.uint8)
+        cv2.ellipse(oval, (150, 100), (80, 70), 0, 0, 360, (14, 12, 12), -1)
+        for crop in (side, oval):
+            assert scanlate_inpaint._dark_band_line(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)) is None
+            assert scanlate_inpaint._light_on_dark_band_inpaint(crop) is None
+
+    def test_a_crop_with_no_single_convex_dark_shape_is_left_alone(self):
+        roi = np.full((80, 200, 3), 230, np.uint8)
+        for x in range(10, 190, 20):
+            cv2.line(roi, (x, 5), (x, 75), (10, 10, 10), 3)                 # scattered dark strokes
+        assert scanlate_inpaint._light_on_dark_band_inpaint(roi) is None
+        assert scanlate_inpaint._light_on_dark_band_inpaint(np.full((80, 200, 3), 230, np.uint8)) is None
+
+
 def test_light_lettering_mask_reaches_past_a_coloured_edge():
     import cv2
     import numpy as np

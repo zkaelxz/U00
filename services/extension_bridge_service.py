@@ -229,6 +229,27 @@ def _typeset_max_width(raw) -> int | None:
     return None
 
 
+def cover_page_numbers(text) -> frozenset:
+    """Page numbers from a range such as "1-3, 5". Anything unreadable is ignored: it is a
+    preference typed by hand, and a typo must not stop a page being read."""
+    pages = set()
+    for part in str(text or "").replace(";", ",").split(","):
+        first, dash, last = part.strip().partition("-")
+        if not first.strip().isdigit() or (dash and not last.strip().isdigit()):
+            continue
+        low, high = int(first), int(last or first)
+        if 1 <= low <= high <= low + 50:
+            pages.update(range(low, high + 1))
+    return frozenset(pages)
+
+
+def _marked_cover(key, cover_pages) -> bool:
+    """Grab names its pictures p0, p1, ... in page order, so p0 is page 1. A picture named any
+    other way has no page number to match."""
+    match = re.fullmatch(r"p(\d{1,5})", str(key or ""))
+    return bool(match) and int(match.group(1)) + 1 in cover_pages
+
+
 def _typeset_style(raw):
     """The look settings the popup sent, or None for the plain render. A bad value falls back
     to its default rather than refusing the page: it is a preference, not data."""
@@ -591,7 +612,19 @@ def _quick_read_key(image: dict, job: dict) -> str | None:
     # A chunk's cut edges change what is left as drawn, so the same bytes cut otherwise read otherwise.
     cut = ("cut", *image["cut_edges"]) if image.get("cut_edges") else ()
     return quick_read_cache.make_key("bytes", hashlib.sha256(image["content"]).hexdigest(),
-                                     *_key_settings(job, config), *cut)
+                                     *_key_settings(job, config), *cut, *_cover_key(image, job))
+
+
+def _called_a_cover(image: dict, job: dict) -> bool:
+    """The first page when the person confirmed it, or a page in their cover range (saved sends have none)."""
+    key = image.get("key")
+    return ((job.get("cover_key") is not None and key == job["cover_key"])
+            or (not job["store"] and _marked_cover(key, job.get("cover_pages", ()))))
+
+
+def _cover_key(image: dict, job: dict) -> tuple:
+    """A page the person called a cover is cached apart: their answer is not something the page's bytes decide."""
+    return ("cover",) if _called_a_cover(image, job) else ()
 
 
 def _style_key(style) -> str:
@@ -621,7 +654,8 @@ def _quick_read_url_key(image: dict, job: dict) -> str | None:
         # looked up or remembered by address; the bytes key still serves a later upload.
         return None
     return quick_read_cache.make_key("url", image["fetch_url"], image.get("fetch_origin", ""),
-                                     *_key_settings(job, page_server.get_translation_config()))
+                                     *_key_settings(job, page_server.get_translation_config()),
+                                     *_cover_key(image, job))
 
 
 def _disk_cached(key: str | None) -> dict | None:
@@ -863,7 +897,8 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             source_url=job["source_url"], source_language=job["source_language"], store=job["store"],
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
-            cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or ())
+            cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or (),
+            cover_confirmed=_called_a_cover(image, job))
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:
@@ -991,6 +1026,7 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
     still lists every page, in the order they were sent."""
     drama_id = payload.get("drama_id")
     store = bool(payload.get("store", True))
+    from services import settings_service
     typeset_style = _typeset_style(payload.get("typeset_style"))
     require_drama_access(principal, drama_id)
     source_url = str(payload.get("source_url") or "")
@@ -999,9 +1035,12 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
            "source_language": _comic_language(payload.get("source_language")),
            "typeset": payload.get("typeset") is True, "typeset_style": typeset_style,
            "typeset_max_width": _typeset_max_width(payload.get("typeset_max_width")),
+           "cover_pages": cover_page_numbers(settings_service.get("quick_read_cover_pages")),
            "glossary_version": _glossary_version(drama_id),
            "member": principal is not None, "single": False, "run_id": _run_id(payload),
-           "redo": payload.get("redo") is True and not store}
+           "redo": payload.get("redo") is True and not store,
+           # Keyed by the first image sent: the extension names pages by hash, the phone p0, p1...
+           "cover_key": (decoded[0]["key"] if decoded and payload.get("first_page_is_cover") is True else None)}
     unfetched = _prefetch(decoded, payload, job, member=_user_id(principal)) if any(i["content"] is None for i in decoded) else []
 
     # Let the existing page-image filter decide what is a real page,

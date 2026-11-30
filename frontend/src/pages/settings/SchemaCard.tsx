@@ -7,7 +7,7 @@
  *
  * Away from the PC the block shows "PC only", like every preference.
  */
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 
 import { updatePreferences } from '../../api/settings'
 import { Card } from '../../components/Card'
@@ -19,7 +19,7 @@ import { Toggle } from '../../components/Toggle'
 import type { SettingsOverview, SettingsPreferences, SettingsSchemaRow } from '../../types/settings'
 import { useDeveloperMode } from '../assistant/developerMode'
 import { changedPreferences, OCR_LABELS } from './preferences'
-import { toDraftValue, toSavedValue } from './schemaValues'
+import { groupRows, toDraftValue, toSavedValue } from './schemaValues'
 
 const grid = { display: 'grid', gap: 'var(--space-3)' } as const
 
@@ -32,6 +32,8 @@ type SchemaCardProps = {
   section: string
   // Limits the block to these rows, in this order; default: every row of the section, as declared.
   keys?: string[]
+  // Thin headings over runs of rows; rows no group names follow, without a heading.
+  groups?: { title: string; keys: string[] }[]
   as?: 'card' | 'section'
   title: string
   summary: string
@@ -143,8 +145,13 @@ export function SchemaCard(props: SchemaCardProps) {
       <div style={grid}>
         <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />
         {props.before}
-        {rows.map((row) => (
-          <SchemaField key={row.key} row={row} props={props} value={current[row.key]} onChange={(v, now) => set(row.key, v, now)} onLeave={leave} />
+        {groupRows(rows, props.groups).map((g, n) => (
+          <Fragment key={g.title ?? n}>
+            {g.title && <h3 className="schema-group-title">{g.title}</h3>}
+            {g.rows.map((row) => (
+              <SchemaField key={row.key} row={row} props={props} value={current[row.key]} onChange={(v, now) => set(row.key, v, now)} onLeave={leave} />
+            ))}
+          </Fragment>
         ))}
         {props.after}
         {problem && <p className="error" role="alert">{problem}</p>}

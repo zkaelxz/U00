@@ -389,3 +389,17 @@ def test_a_page_waiting_on_another_request_stops_when_its_own_request_halts(pipe
     release.set()
     first.join(5)
     assert len(answers["first"]["pages"]) == 1
+
+
+def test_a_page_one_confirmed_as_cover_is_sent_back_raw(pipeline):
+    answer = _send(3, first_page_is_cover=True)
+    first, second = answer["pages"][0], answer["pages"][1]
+    assert first["regions"][0]["left_alone"] and not first["regions"][0]["translated_text"]
+    assert second["regions"][0]["translated_text"] == "EN p1"
+
+
+def test_a_page_called_a_cover_is_cached_apart_from_the_same_page_called_a_story_page(pipeline):
+    image = {"key": "k0", "content": b"same bytes"}
+    plain = {"drama_id": None, "store": False, "source_language": "", "typeset": False, "typeset_style": None,
+             "typeset_max_width": None, "glossary_version": ""}
+    assert bridge._quick_read_key(image, plain) != bridge._quick_read_key(image, {**plain, "cover_key": "k0"})

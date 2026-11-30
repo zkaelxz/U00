@@ -186,7 +186,7 @@ except jobs sent from the browser extension, which are held like a member's.
   remote access" under Remote access (at the PC only): the setup steps in order, each marked Done, To do,
   Needs a fix or Yours to check (the router forward can't be seen from the PC, so the last step asks you to
   open the public name on a phone on mobile data; the public name's DNS record and, once remote access is on,
-  the firewall rule are checked for you), with the next one flagged, and a write-only form for the public name
+  the firewall rule are checked for you), with the next one flagged (done steps are one line, a "Yours to check" step opens when clicked, and once every step is done the list closes to "7 of 7 done" and opens again if a step turns into a problem), and a write-only form for the public name
   and the Google client id and secret (saved in the PC's .env, never shown back; Baihe says when it must be
   restarted to load them). The public address check and the sign-in accounts are on the People and access page
   (with a tunnel or CDN in front of the app, set the address check anyway: it is how link imports learn the
@@ -201,7 +201,8 @@ except jobs sent from the browser extension, which are held like a member's.
   setup status and the remote-access status into one line under the title.
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
   keys list comes first and each missing key is noted once), Server addresses (Ollama URL, where
-  "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style,
+  "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style (under the thin headings Style, Comics, Checks,
+  Speed and Model reasoning),
   Comic glossary (Quick read and Scanlate always carry a built-in glossary of forms of address, ranks and
   titles, fantasy and martial arts terms and sound effects for Japanese, Korean and Chinese comics, sending
   only the entries that appear on a page; write `source = English` lines there to change one, leave the
@@ -657,7 +658,8 @@ admins get a bar at the top of the app at 80% of it and again when it is reached
 Recalculate past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
 model's rate; nothing changes until you press Apply, and "Undo re-cost" puts the old figures back. Settings >
 Costs > Spend history lists spend and calls by month for the last months, with By operation, By engine and
-model, and By title breakdowns for a chosen month and a Download CSV. Recalculate past costs and Spend history are PC
+model, and By title breakdowns for a chosen month and a Download CSV. The chips above the breakdowns (Comics,
+Grab, Live, Videos and audio) show each category's spend and narrow every figure to it; All clears the filter. Recalculate past costs and Spend history are PC
 only; the Library tools page also lists estimated cost per title. The estimate before a paid Translate run
 counts a Chinese, Japanese or Korean character as a token, the style guide of the Style picked on the form (or
 the title's own), glossary and notes in every batch, the reply's hidden extra output, the whole-episode

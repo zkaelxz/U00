@@ -20,6 +20,7 @@ import {
   chapterIndex,
   chapterLabel,
   chapterStart,
+  coverPageIds,
   nextUnread,
   optionText,
   positionOf,
@@ -58,6 +59,7 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
   }
   const [edge, setEdge] = useState('1')
   const [newTitle, setNewTitle] = useState('')
+  const [coverRange, setCoverRange] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
@@ -102,6 +104,20 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
     }
   }
 
+  const setCovers = async (cover: boolean, pageIds: number[]) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await comicApi.setCovers(dramaId, { cover, page_ids: pageIds })
+      closeSheet()
+      onChanged()
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const mark = async (chapterIds: string[], change: { read?: boolean; bookmarked?: boolean }) => {
     setBusy(true)
     setError(null)
@@ -120,6 +136,8 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
   const sheetPage = target?.page
   const sheetChapter = target?.chapter ?? null
   const chapterHidden = sheetChapter?.hidden_count ?? 0
+  const coverIds = sheetChapter ? coverPageIds(pages, sheetChapter.id, coverRange) : []
+  const chapterCovers = sheetChapter ? pages.filter((p) => p.chapter_id === sheetChapter.id && p.cover).map((p) => p.id) : []
   return (
     <div className="comic-chapters" role="group" aria-label="Chapters" data-testid="comic-chapters">
       {multi && (
@@ -219,6 +237,20 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
           )}
           {sheetChapter && (
             <>
+              <Field
+                label={`Cover pages in ${chapterLabel(sheetChapter, target?.index ?? 0)}`}
+                help="Page numbers in this chapter, such as 1-3 or 1, 4. A cover stays as drawn and is skipped when translating."
+              >
+                <input type="text" maxLength={60} value={coverRange} onChange={(e) => setCoverRange(e.target.value)} />
+              </Field>
+              <div className="actions">
+                <button type="button" disabled={busy || coverIds.length === 0} onClick={() => void setCovers(true, coverIds)}>
+                  Mark as covers ({coverIds.length})
+                </button>
+                <button type="button" disabled={busy || chapterCovers.length === 0} onClick={() => void setCovers(false, chapterCovers)}>
+                  Clear covers in this chapter{chapterCovers.length ? ` (${chapterCovers.length})` : ''}
+                </button>
+              </div>
               <Field label={`Pages at the start or end of ${chapterLabel(sheetChapter, target?.index ?? 0)}`}>
                 <input type="number" min={1} max={100} inputMode="numeric" value={edge} onChange={(e) => setEdge(e.target.value)} />
               </Field>

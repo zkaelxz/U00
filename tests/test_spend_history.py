@@ -201,3 +201,31 @@ def test_routes(isolated_db):
 
 def test_csv_is_pc_only(isolated_db):
     assert _client(local=False).get("/api/settings/spend-history/export.csv").status_code == 403
+
+
+def _drama(media_type, content_mode="audio_drama"):
+    return db.create_drama(title_en="t", media_type=media_type, content_mode=content_mode)
+
+
+def test_categories_split_a_month_and_filter_every_figure(isolated_db):
+    comic, video, vod = _drama("manga"), _drama("video_drama"), _drama("other", "streamer_vod")
+    day = datetime.datetime(2026, 10, 3)
+    _log(1.0, day, comic, op="scanlate_translate")
+    _log(2.0, day, comic, op="extension_translate")  # a Grab call for a comic is Grab's
+    _log(4.0, day, None, op="live_translate")
+    _log(8.0, day, video)
+    _log(16.0, day, vod)
+    _log(32.0, day, None, op="metadata_research")
+    h = svc.get_spend_history(now=NOW)
+    assert {r["key"]: r["cost_usd"] for r in h["by_category"]} == {
+        "other": 32.0, "video_audio": 24.0, "live": 4.0, "grab": 2.0, "comics": 1.0}
+    only = svc.get_spend_history(now=NOW, category="video_audio")
+    assert only["months"][0]["cost_usd"] == 24.0
+    assert [r["cost_usd"] for r in only["by_title"]] == [24.0]
+    assert [r["cost_usd"] for r in only["by_operation"]] == [24.0]
+    assert len(only["by_category"]) == 5  # the chips still show every category's total
+
+
+def test_unknown_category_is_refused(isolated_db):
+    with pytest.raises(InvalidInputError):
+        svc.get_spend_history(now=NOW, category="nope")

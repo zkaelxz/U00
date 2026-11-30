@@ -91,19 +91,7 @@ function RemoteSetupBody() {
         !error && <p className="muted">Loading…</p>
       ) : (
         <>
-          <ol className="diag-rows diag-stack" data-testid="remote-setup-steps">
-            {setup.steps.map((s) => {
-              const badge = stepBadge(s)
-              return (
-                <li key={s.id} data-testid={`remote-setup-${s.id}`}>
-                  <strong>{s.title}</strong> <Badge tone={badge.tone}>{badge.label}</Badge>
-                  {s.id === setup.next && <Badge tone="neutral">Next</Badge>}
-                  <br />
-                  <span className="muted">{s.message}</span>
-                </li>
-              )
-            })}
-          </ol>
+          <StepList setup={setup} />
           <div className="status-form" data-testid="remote-sign-in-form">
             <h3>Sign-in settings</h3>
             <p className="settings-note">
@@ -154,5 +142,51 @@ function RemoteSetupBody() {
         </>
       )}
     </Section>
+  )
+}
+
+/** Done steps are one line; the next step and any problem show their sentence; "Yours to check" opens on click. */
+export function StepList({ setup }: { setup: RemoteSetup }) {
+  const allDone = setup.steps.length > 0 && setup.steps.every((s) => s.state === 'done')
+  const rows = (
+    <ol className="diag-rows diag-stack" data-testid="remote-setup-steps">
+      {setup.steps.map((s) => {
+        const badge = stepBadge(s)
+        const head = (
+          <>
+            <strong>{s.title}</strong> <Badge tone={badge.tone}>{badge.label}</Badge>
+            {s.id === setup.next && <Badge tone="neutral">Next</Badge>}
+          </>
+        )
+        return (
+          <li key={s.id} data-testid={`remote-setup-${s.id}`}>
+            {s.state === 'done' ? (
+              head
+            ) : s.state === 'manual' && s.id !== setup.next ? (
+              <details>
+                <summary>{head}</summary>
+                <span className="muted">{s.message}</span>
+              </details>
+            ) : (
+              <>
+                {head}
+                <br />
+                <span className="muted">{s.message}</span>
+              </>
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+  // A step that later turns into a problem is no longer "all done", so the list opens by itself then.
+  if (!allDone) return rows
+  return (
+    <details data-testid="remote-setup-all-done">
+      <summary>
+        {setup.steps.length} of {setup.steps.length} done
+      </summary>
+      {rows}
+    </details>
   )
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ComicChapter, ComicPageInfo } from '../../types/comic'
 import {
   chapterLabel,
+  coverPageIds,
   chapterRows,
   chapterStart,
   loadChapterPrefs,
@@ -144,5 +145,15 @@ describe('read marks', () => {
   it('lays the saved marks over the list and leaves other chapters alone', () => {
     const next = withMarks(chapters, [{ id: 'a', read: true, bookmarked: true }])
     expect(next.map((c) => [c.read, c.bookmarked])).toEqual([[true, true], [true, false], [false, false]])
+  })
+})
+
+describe('cover page ranges', () => {
+  const rows = [1, 2, 3].map((n) => page(n, 'a', { chapter_page: n })).concat([page(4, 'b', { chapter_page: 1 })])
+  it('names the chapter pages a range covers and ignores typos and other chapters', () => {
+    expect(coverPageIds(rows, 'a', '1-2')).toEqual([1, 2])
+    expect(coverPageIds(rows, 'a', '3; x, 2-')).toEqual([3])
+    expect(coverPageIds(rows, 'b', '1-3')).toEqual([4])
+    expect(coverPageIds(rows, 'a', '')).toEqual([])
   })
 })

@@ -32,7 +32,9 @@ def _dir() -> str:
 # erasing or lettering code under ocr*, page_turns, scanlate/, engine_backends/, translation_guide).
 # Hand-set so an app update that leaves those results alone keeps every chapter already paid for.
 # "2": caption, erase and lettering fixes that landed after "1" was set; a page cached before them kept the old look.
-PIPELINE_VERSION = "2"
+# "3": a sign on a dark band is erased inside the band and lettered along it.
+# "4": lettering ringed by a thin white halo on a tone glow over black is erased.
+PIPELINE_VERSION = "4"
 
 
 def pipeline_version() -> str:

@@ -12,6 +12,7 @@ export const OCT = {
   selected_month: '2026-10',
   cap_reset_at: '2026-10-05T00:00:00',
   max_months: 36,
+  by_category: [row('Comics', 7, 20, { key: 'comics' }), row('Live', 3.5, 10, { key: 'live' }), row('Videos and audio', 2, 10, { key: 'video_audio' })],
   by_operation: [row('Translate', 10, 30, { key: 'translate' }), row('Benchmark judge', 2.5, 10, { key: 'benchmark_judge' })],
   by_engine_model: [row('claude / claude-sonnet-5-5', 12.5, 40)],
   by_title: [row('Alpha', 9, 30), row('deleted title', 3.5, 10)],
@@ -26,7 +27,12 @@ export const SEP = {
 
 export async function mockSpendHistory(page: Page, data: unknown = OCT) {
   await page.route('**/api/settings/spend-history**', (route) => {
-    const month = new URL(route.request().url()).searchParams.get('month')
-    return route.fulfill({ json: month === '2026-09' ? SEP : data })
+    const params = new URL(route.request().url()).searchParams
+    const month = params.get('month')
+    const category = params.get('category')
+    const base = (month === '2026-09' ? SEP : data) as typeof OCT
+    if (!category) return route.fulfill({ json: base })
+    const hit = base.by_category.find((r) => r.key === category)
+    return route.fulfill({ json: { ...base, by_title: [row('Alpha', hit?.cost_usd ?? 0, hit?.calls ?? 0)] } })
   })
 }

@@ -16,6 +16,11 @@ fixed list. A principal who cannot see everything gets only calls logged
 against dramas they may see (the rule in db.drama_visible_sql); the admin view
 also includes calls whose drama was deleted.
 
+A fifth breakdown groups the month by category (comics, Grab, Live, video and
+audio, other) and `category` narrows every figure to one of them. The category
+is worked out when read, from the call's operation and its title's media type,
+so past rows are covered without a stored column.
+
 UI-free. Responses hold titles, labels and numbers only.
 """
 import contextlib
@@ -42,10 +47,25 @@ _SUMS = ("COALESCE(SUM(u.estimated_cost_usd), 0) AS cost, COUNT(*) AS calls, "
          "COALESCE(SUM(u.output_tokens), 0) AS output_tokens, "
          "COALESCE(SUM(u.cache_read_tokens), 0) AS cache_read_tokens")
 
+# Order matters: the first match wins. A Grab call is made for a comic title,
+# so it has to be checked before the media type.
+_CATEGORY_CASE = (
+    "CASE WHEN u.operation LIKE 'live\\_%' ESCAPE '\\' THEN 'live' "
+    "WHEN u.operation LIKE 'extension\\_%' ESCAPE '\\' THEN 'grab' "
+    "WHEN d.media_type IN ('manga', 'manhwa', 'manhua') "
+    "OR u.operation IN ('scanlate_translate', 'read_image_text') THEN 'comics' "
+    "WHEN d.media_type IN ('audio_drama', 'video_drama', 'asmr') "
+    "OR d.content_mode = 'streamer_vod' THEN 'video_audio' "
+    "ELSE 'other' END")
+CATEGORY_LABELS = {"comics": "Comics", "grab": "Grab", "live": "Live",
+                   "video_audio": "Videos and audio", "other": "Other"}
+
+
 # Fixed SQL per breakdown; the caller picks a name, never a column.
 _GROUPS = {
     "operation": "COALESCE(NULLIF(u.operation, ''), '') AS a, '' AS b",
     "engine_model": "COALESCE(u.engine, '') AS a, COALESCE(u.model, '') AS b",
+    "category": f"{_CATEGORY_CASE} AS a, '' AS b",
     "title": "d.id AS a, COALESCE(NULLIF(d.title_en, ''), NULLIF(d.title_zh, ''), '') AS b",
 }
 
@@ -92,6 +112,16 @@ def _scope(visible_to):
     return f" AND d.id IS NOT NULL AND {clause}", params
 
 
+def _with_category(scope, category):
+    """`scope` narrowed to one category; InvalidInputError for an unknown one."""
+    if category is None:
+        return scope
+    if category not in CATEGORY_LABELS:
+        raise InvalidInputError("That category is not one of: " + ", ".join(CATEGORY_LABELS) + ".")
+    where, params = scope
+    return f"{where} AND {_CATEGORY_CASE} = ?", [*params, category]
+
+
 def _money(value) -> float:
     return round(float(value or 0), 6)
 
@@ -127,6 +157,8 @@ def _breakdown(conn, group, start, end, scope) -> list:
     for row in _rows(conn, group, start, end, scope):
         if group == "operation":
             entries.append(_entry(_prettify(row["a"]), row, key=row["a"] or None))
+        elif group == "category":
+            entries.append(_entry(CATEGORY_LABELS[row["a"]], row, key=row["a"]))
         elif group == "engine_model":
             label = " / ".join(p for p in (row["a"], row["b"]) if p) or "Unknown"
             entries.append(_entry(label, row))
@@ -172,21 +204,26 @@ def _months(conn, now, scope, reset_at):
     return out
 
 
-def get_spend_history(month: str | None = None, principal=None, now: datetime.datetime | None = None) -> dict:
-    """Month table (newest first, at most MAX_MONTHS) plus the three
-    breakdowns for `month` ("YYYY-MM"; default the newest month with spend)."""
+def get_spend_history(month: str | None = None, principal=None, now: datetime.datetime | None = None,
+                      category: str | None = None) -> dict:
+    """Month table (newest first, at most MAX_MONTHS) plus the breakdowns for
+    `month` ("YYYY-MM"; default the newest month with spend). `category`
+    narrows all of them except by_category, which always shows the whole
+    month so the filter can show what each choice would hold."""
     if month is not None:
         month_window(month)
     now = now or clock.utcnow()
-    scope = _scope(ownership_service.visible_to_filter(principal))
+    whole = _scope(ownership_service.visible_to_filter(principal))
+    scope = _with_category(whole, category)
     reset_at = db.get_month_spend_reset_at(now)
     with contextlib.closing(db.get_conn()) as conn:
         months = _months(conn, now, scope, reset_at)
         selected = month or (months[0]["month"] if months else None)
-        breakdowns = {"by_operation": [], "by_engine_model": [], "by_title": []}
+        breakdowns = {"by_category": [], "by_operation": [], "by_engine_model": [], "by_title": []}
         if selected:
             lo, hi = month_window(selected)
-            breakdowns = {"by_operation": _breakdown(conn, "operation", lo, hi, scope),
+            breakdowns = {"by_category": _breakdown(conn, "category", lo, hi, whole),
+                          "by_operation": _breakdown(conn, "operation", lo, hi, scope),
                           "by_engine_model": _breakdown(conn, "engine_model", lo, hi, scope),
                           "by_title": _breakdown(conn, "title", lo, hi, scope)}
     return {"months": months, "selected_month": selected, "cap_reset_at": reset_at,

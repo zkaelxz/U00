@@ -195,3 +195,16 @@ export function chapterRows(pages: ComicPageInfo[], chapters: ComicChapter[]): C
     }
   })
 }
+
+/** Ids of a chapter's pages named by a range such as "1-3, 5", counted from the chapter's first page. */
+export function coverPageIds(pages: ComicPageInfo[], chapterId: string, text: string): number[] {
+  const wanted = new Set<number>()
+  for (const part of text.replace(/;/g, ',').split(',')) {
+    const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part)
+    if (!m) continue
+    const low = Number(m[1])
+    const high = m[2] === undefined ? low : Number(m[2])
+    for (let n = low; n <= high && n <= low + 50; n++) wanted.add(n)
+  }
+  return pages.filter((p) => p.chapter_id === chapterId && wanted.has(p.chapter_page ?? 0)).map((p) => p.id)
+}
