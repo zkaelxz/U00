@@ -509,7 +509,7 @@ public class MainActivity extends Activity {
                 + "+' frame='+(r?Math.round(r.width)+'x'+Math.round(r.height)+'@'+Math.round(r.left)+','+Math.round(r.top):'none')"
                 + "+' doc='+document.visibilityState;})()", value -> {
             if (!isInPictureInPictureMode()) return;
-            if (pipReport == null) {
+            if (pipReport == null || pipReport.getParent() == null) {
                 pipReport = new android.widget.TextView(this);
                 pipReport.setBackgroundColor(0xCCFF0000);
                 pipReport.setTextColor(0xFFFFFFFF);
