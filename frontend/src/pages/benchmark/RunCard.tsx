@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 
+import { FlatPaneContext } from '../../components/flatPane'
 import { estimateBenchmark, startBenchmarkRun } from '../../api/benchmark'
 import type { BenchmarkConfig, BenchmarkEstimate, BenchmarkOptions, BenchmarkRunStarted, BenchmarkSet, BenchmarkStage, BenchmarkTier } from '../../types/benchmark'
 import { modelOptionLabel } from '../../api/translate'
@@ -93,7 +94,9 @@ export function RunCard({ options, sets, pcRemote, job, running, onStarted, onSt
   const error = failure && failure.key === key ? failure.text : null
   const setError = (text: string | null) => setFailure(text ? { key, text } : null)
 
-  const needsEstimate = problems.length === 0 && !shown && !error && !running
+  // The card stays mounted under its hidden tab; estimating there would spend a call nobody looks at.
+  const onScreen = useContext(FlatPaneContext)?.showing ?? true
+  const needsEstimate = onScreen && problems.length === 0 && !shown && !error && !running
   // Waits for the choices to stop changing so typing in a field doesn't send one estimate per key.
   useEffect(() => {
     if (!needsEstimate) return
