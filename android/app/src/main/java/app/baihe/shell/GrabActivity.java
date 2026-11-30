@@ -561,6 +561,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 return;
             }
             BaiheClient client = new BaiheClient(server, token);
+            client.coverPage = askFirstPageCover(images);
             if (read) {
                 client.typesetMaxWidth = getResources().getDisplayMetrics().widthPixels;
                 client.textStyle = textStyle(prefs());
@@ -569,6 +570,29 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             }
             upload(client, "", java.util.Collections.singletonList(title), null, images, unreadable, truncated);
         });
+    }
+
+    /** The first of `images` when the person says it is a cover (left as drawn), else null. Waits for the answer on the sender thread. */
+    private PageImage askFirstPageCover(List<PageImage> images) {
+        if (images.isEmpty()) return null;
+        java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicBoolean cover = new java.util.concurrent.atomic.AtomicBoolean();
+        runOnUiThread(() -> new AlertDialog.Builder(this)
+                .setTitle("Is page 1 a cover?")
+                .setMessage("A cover is left as it is: no cleaning, no translation.")
+                .setPositiveButton("Yes", (d, w) -> { cover.set(true); answered.countDown(); })
+                .setNegativeButton("No", (d, w) -> answered.countDown())
+                .setOnCancelListener(d -> answered.countDown())
+                .show());
+        try {
+            while (!answered.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                if (cancelRequested) return null;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+        return cover.get() ? images.get(0) : null;
     }
 
     /** One shared image as base64, or null when it is not an image or is too large to send. */
@@ -1800,6 +1824,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             client.fetchUserAgent = agent;
             client.sourceLanguage = language;
             client.pageMeta = meta;
+            client.coverPage = askFirstPageCover(ready);
             if (readOnly) read(client, url, ready, bad, cut);
             else upload(client, url, titles, chapterLinks, ready, bad, cut);
         });
