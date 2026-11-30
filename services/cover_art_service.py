@@ -501,13 +501,15 @@ def _log_press(kind: str, client, outcome: str) -> None:
     applog.get_logger().info(f"site cover press ({kind}): 1 tried, outcome {outcome}, source {client.source}")
 
 
-def refresh_site_cover(drama_id: int, client=None, only_first_page: bool = False) -> str:
+def refresh_site_cover(drama_id: int, client=None, only_first_page: bool = False,
+                       allow_video_read: bool = True) -> str:
     """Replaces the cover with the picture the title's stored link names. A comic takes the series
     picture from its page and needs it cover-shaped; a video takes the platform's own thumbnail
     (yt-dlp's address, else the page's og:image), wide or not. Returns "fetched"; "kept" when the
     site gave nothing usable (the cover stays); "unreachable" when the page or picture couldn't be
     read; "skipped" when `only_first_page` and the cover is one the person chose; "no_link" when
-    the title has no stored link."""
+    the title has no stored link. `allow_video_read` False skips the yt-dlp read (a caller away
+    from the PC without media.import_url), leaving only the page's own picture tag."""
     drama = _require_drama(drama_id)
     link = (drama.get("source_url_full") or drama.get("source_url") or "").strip()
     if not link.startswith(("http://", "https://")):
@@ -516,7 +518,7 @@ def refresh_site_cover(drama_id: int, client=None, only_first_page: bool = False
     if only_first_page and drama.get("cover_art_filename") and not cover_is_first_page(drama_id):
         return "skipped"
     client = client or paced_client(link)
-    picture = _video_thumbnail_url(link) if not comic else ""
+    picture = _video_thumbnail_url(link) if not comic and allow_video_read else ""
     if not picture:
         picture = site_cover_url(link, client)
     if picture is None:

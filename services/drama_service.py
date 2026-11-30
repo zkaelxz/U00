@@ -289,6 +289,9 @@ def update_drama_metadata(drama_id, *, principal=None, **partial) -> dict:
     for key in partial:
         if key not in _UPDATABLE:
             raise InvalidInputError("That field cannot be updated here.")
+    if partial.get("keep_original") is not None:
+        # The pin decides what a backup carries, so only the title's maker or an admin may flip it.
+        ownership_service.require_own_drama(principal, drama_id)
     new_series_name = partial.pop("new_series_name", None)
     if new_series_name is not None:
         if partial.get("series_id") is not None:

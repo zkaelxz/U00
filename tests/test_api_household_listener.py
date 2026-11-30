@@ -613,6 +613,10 @@ class TestAdminOverrideIsPcOnly:
                       json={"media_type": "manga", "publication_status": "ongoing"}).status_code == 200
         assert h.post(f"/api/dramas/{mine}/cover/from-site", headers=_h(ms)).json()["outcome"] == "no_link"
         assert h.post(f"/api/dramas/{other}/metadata", headers=_h(ms), json={"studio": "x"}).status_code == 404
+        shared = db.create_drama(title_en="Shared", source_language="zh", owner_user_id=None)
+        assert h.post(f"/api/dramas/{shared}/cover/from-site", headers=_h(ms)).status_code == 403
+        assert h.post(f"/api/dramas/{shared}/metadata", headers=_h(ms), json={"keep_original": False}).status_code == 403
+        assert h.post(f"/api/dramas/{mine}/metadata", headers=_h(ms), json={"keep_original": True}).status_code == 200
         auth_service.revoke_permission(member["id"], "lines.edit")
         assert h.post(f"/api/dramas/{mine}/metadata", headers=_h(ms), json={"studio": "x"}).status_code == 403
 
