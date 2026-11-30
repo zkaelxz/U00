@@ -121,7 +121,7 @@ def _edge_row_profile(gray: np.ndarray) -> np.ndarray:
 
 
 def detect_caption_band(frame_paths, sample_count: int = 12, band_frac: float = 0.12,
-                         pad_frac: float = 0.6):
+                         pad_frac: float = 0.6, zones=()):
     """
     Looks at up to `sample_count` frames spread evenly across the video and
     scores every row band on two things: how much edge density it has
@@ -159,6 +159,7 @@ def detect_caption_band(frame_paths, sample_count: int = 12, band_frac: float = 
         img = cv2.imread(frame_paths[i], cv2.IMREAD_GRAYSCALE)
         if img is None:
             continue
+        img = _blank_zones(img, zones)
         if height is None:
             height = img.shape[0]
         elif img.shape[0] != height:
@@ -186,6 +187,85 @@ def detect_caption_band(frame_paths, sample_count: int = 12, band_frac: float = 
     best_start = max(0, best_start - pad)
     best_end = min(height, best_end + pad)
     return (best_start / height, best_end / height)
+
+
+# Chat or HUD text sits wholly in one half of the frame; a caption crosses the middle even when short.
+_CENTRE_MARGIN = 0.02
+_ZONE_PAD = 0.02
+# A chat panel is read in several of the sampled frames and holds several lines at once; a lone
+# label seen once is not worth blanking.
+_ZONE_MIN_FRAMES = 3
+_ZONE_MIN_SHARE = 0.25
+_ZONE_MIN_BOXES_PER_FRAME = 2
+ZONE_SAMPLE_FRAMES = 12
+
+
+def find_no_touch_zones(frames_boxes):
+    """frames_boxes: per sampled frame, its text boxes as (x0, y0, x1, y1) fractions of the frame.
+    Returns the rectangles (x0, y0, x1, y1) of text that is not the caption: chat panels and corner
+    labels, which keep to the left or right half while a caption crosses the middle. A zone is cut
+    short where a caption line reaches into it, so the caption is never blanked."""
+    frames_boxes = [list(boxes) for boxes in frames_boxes if boxes is not None]
+    if not frames_boxes:
+        return []
+    caption_boxes = [b for boxes in frames_boxes for b in boxes
+                     if b[0] < 0.5 - _CENTRE_MARGIN < 0.5 + _CENTRE_MARGIN < b[2]]
+    zones = []
+    for left in (True, False):
+        def on_side(b):
+            return b[2] <= 0.5 + _CENTRE_MARGIN if left else b[0] >= 0.5 - _CENTRE_MARGIN
+        per_frame = [[b for b in boxes if on_side(b) and not (b[0] < 0.5 < b[2])] for boxes in frames_boxes]
+        busy = [boxes for boxes in per_frame if len(boxes) >= _ZONE_MIN_BOXES_PER_FRAME]
+        if len(busy) < max(_ZONE_MIN_FRAMES, _ZONE_MIN_SHARE * len(frames_boxes)):
+            continue
+        side = [b for boxes in busy for b in boxes]
+        x0, x1 = float(np.percentile([b[0] for b in side], 2)), float(np.percentile([b[2] for b in side], 98))
+        y0, y1 = float(np.percentile([b[1] for b in side], 2)), float(np.percentile([b[3] for b in side], 98))
+        zone = [max(0.0, x0 - _ZONE_PAD), max(0.0, y0 - _ZONE_PAD), min(1.0, x1 + _ZONE_PAD), min(1.0, y1 + _ZONE_PAD)]
+        for cap in caption_boxes:
+            reaches = cap[0] < zone[2] and cap[2] > zone[0] and cap[1] < zone[3] and cap[3] > zone[1]
+            if not reaches:
+                continue
+            # Keep whichever part of the zone is taller, above or below the caption line.
+            above, below = cap[1] - zone[1], zone[3] - cap[3]
+            if above >= below:
+                zone[3] = cap[1]
+            else:
+                zone[1] = cap[3]
+        if zone[3] - zone[1] > 0.02:
+            zones.append(tuple(zone))
+    return zones
+
+
+def _blank_zones(img: np.ndarray, zones) -> np.ndarray:
+    """img with each zone filled with the frame's median grey, so no text stroke is left to read."""
+    if not zones:
+        return img
+    out = img.copy()
+    h, w = out.shape[:2]
+    for x0, y0, x1, y1 in zones:
+        out[int(y0 * h):int(y1 * h + 1), int(x0 * w):int(x1 * w + 1)] = np.median(out)
+    return out
+
+
+def _detect_zones(frames):
+    """No-touch zones of a video, found from a full-frame read of a few sampled frames. A reader
+    that fails or is absent means no zones, never a failed run."""
+    if len(frames) < 2:
+        return []
+    idxs = sorted(set(np.linspace(0, len(frames) - 1, min(ZONE_SAMPLE_FRAMES, len(frames))).astype(int)))
+    frames_boxes = []
+    for i in idxs:
+        img = cv2.imread(frames[i][1])
+        if img is None:
+            continue
+        h, w = img.shape[:2]
+        try:
+            lines = ocr_module.rapidocr_lines(img, "zh")
+        except Exception:
+            return []
+        frames_boxes.append([(x / w, y / h, (x + bw) / w, (y + bh) / h) for _t, _c, (x, y, bw, bh) in lines])
+    return find_no_touch_zones(frames_boxes)
 
 
 def _upscale_for_ocr(crop: np.ndarray, min_height: int = 120, max_scale: float = 3.0) -> np.ndarray:
@@ -252,13 +332,14 @@ def _cancel_probe(cancel_check):
 
 
 def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd: str | None = None,
-                      on_timeout=None, should_stop=None) -> str:
+                      on_timeout=None, should_stop=None, zones=()) -> str:
     """lang is in the chosen engine's own code: a Tesseract pack name, a
     PaddleOCR language for backend "paddle", or the source language for "rapidocr". on_timeout is called when
     Tesseract timed out on the frame (only Tesseract has a per-frame timeout)."""
     img = cv2.imread(path)
     if img is None:  # an unreadable frame reads as no caption, not a crash
         return ""
+    img = _blank_zones(img, zones)
     h, _w = img.shape[:2]
     y0, y1 = int(region[0] * h), int(region[1] * h)
     crop = _upscale_for_ocr(img[y0:y1, :])
@@ -284,10 +365,11 @@ def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd:
 _SAME_BAND_MAX_DIFF = 12
 
 
-def _caption_band_gray(path: str, region):
+def _caption_band_gray(path: str, region, zones=()):
     img = cv2.imread(path)
     if img is None:
         return None
+    img = _blank_zones(img, zones)
     h = img.shape[0]
     return cv2.cvtColor(img[int(region[0] * h):int(region[1] * h), :], cv2.COLOR_BGR2GRAY)
 
@@ -409,16 +491,17 @@ def _to_title_script(text: str, language: str, chinese_script: str) -> str:
         return text
 
 
-def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id):
-    """The sampled frames and the (top, bottom) band of the frame to read."""
+def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id, find_zones=False):
+    """The sampled frames, the (top, bottom) band of the frame to read, and the zones not to read."""
     if picture_track is not None:
         frames = extract_picture_subtitle_frames(
             video_path, picture_track["index"], frame_dir, sample_interval,
             picture_track["size"], picture_track["duration"], job_id=job_id)
-        return frames, (0.0, 1.0)
+        return frames, (0.0, 1.0), []
     frames = extract_frames(video_path, frame_dir, interval_sec=sample_interval, job_id=job_id)
-    band = detect_caption_band([p for _, p in frames]) if frames else None
-    return frames, band or (0.75, 1.0)  # fallback: bottom quarter, the common default
+    zones = _detect_zones(frames) if frames and find_zones else []
+    band = detect_caption_band([p for _, p in frames], **({"zones": zones} if zones else {})) if frames else None
+    return frames, band or (0.75, 1.0), zones  # fallback: bottom quarter, the common default
 
 
 def extract_hardsub_subtitles(video_path: str, language: str = "zh",
@@ -466,7 +549,11 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
     else:
         lang = ocr_module.resolve_tesseract_lang(language, chinese_script)
     with storage.job_workdir(job_id, dir=tmp_dir) as frame_dir:
-        frames, band = _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id)
+        frames, band, zones = _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id,
+                                               find_zones=ocr_backend == "rapidocr")
+        if info is not None and zones:
+            info["no_touch_zones"] = len(zones)
+        zone_args = {"zones": zones} if zones else {}
         if not frames:
             return []
 
@@ -486,7 +573,7 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
         for i, (ts, path) in enumerate(frames):
             if cancel_check:
                 cancel_check()
-            frame_band = _caption_band_gray(path, band)
+            frame_band = _caption_band_gray(path, band, zones)
             if _same_band(read_band, frame_band):
                 timed_texts.append((ts, read_text))
                 if progress_cb:
@@ -498,7 +585,7 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                 extra = ({"should_stop": _cancel_probe(cancel_check)}
                          if ocr_backend in ocr_module.QWEN3_VL_REPOS else {})
                 text = _ocr_frame_region(path, band, lang, ocr_backend, tesseract_cmd=tesseract_cmd,
-                                         on_timeout=_frame_dropped, **extra)
+                                         on_timeout=_frame_dropped, **zone_args, **extra)
             except Exception as exc:
                 if ocr_backend not in ocr_module.QWEN3_VL_REPOS:
                     raise
@@ -509,7 +596,7 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                 if info is not None:
                     info.update(backend=ocr_backend, note=QWEN3_VL_FALLBACK_NOTE.format(reason=reason))
                 text = _ocr_frame_region(path, band, lang, ocr_backend, tesseract_cmd=tesseract_cmd,
-                                         on_timeout=_frame_dropped)
+                                         on_timeout=_frame_dropped, **zone_args)
             if cancel_check:
                 cancel_check()  # a frame stopped early by Cancel is partial text, never kept
             text = _to_title_script(text, language, chinese_script)

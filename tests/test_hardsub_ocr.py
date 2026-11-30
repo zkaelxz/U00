@@ -785,3 +785,86 @@ class TestUnchangedBandIsNotReread:
         texts = {f"f{i}.png": "hi" for i in range(3)}
         _, reads = self._run(monkeypatch, tmp_path, [same] * 3, texts, on_timeout_names=("f0.png",))
         assert reads == ["f0.png", "f1.png"]
+
+
+def _chat_frames(chat_x1=0.2, chat_y1=0.8, n=8):
+    """Each frame: three chat lines in the left strip and one caption line across the middle."""
+    caption = (0.25, 0.88, 0.75, 0.95)
+    return [[(0.02, 0.4 + 0.02 * i, chat_x1, 0.42 + 0.02 * i + (chat_y1 - 0.8)) for i in range(3)] + [caption]
+            for _ in range(n)]
+
+
+class TestNoTouchZones:
+    def test_a_chat_strip_on_one_side_becomes_a_zone_and_the_caption_does_not(self):
+        zones = hardsub_ocr.find_no_touch_zones(_chat_frames())
+        assert len(zones) == 1
+        x0, y0, x1, y1 = zones[0]
+        assert x1 < 0.3 and y1 < 0.88  # nowhere near the caption line
+
+    def test_no_side_text_means_no_zones(self):
+        frames = [[(0.25, 0.88, 0.75, 0.95)] for _ in range(8)]
+        assert hardsub_ocr.find_no_touch_zones(frames) == []
+
+    def test_a_label_seen_in_a_single_frame_is_not_a_zone(self):
+        frames = [[(0.25, 0.88, 0.75, 0.95)] for _ in range(8)]
+        frames[3] = frames[3] + [(0.02, 0.1, 0.2, 0.14), (0.02, 0.2, 0.2, 0.24)]
+        assert hardsub_ocr.find_no_touch_zones(frames) == []
+
+    def test_a_short_centred_caption_is_never_taken_for_chat(self):
+        frames = [[(0.46, 0.88, 0.54, 0.95), (0.4, 0.8, 0.6, 0.86)] for _ in range(8)]
+        assert hardsub_ocr.find_no_touch_zones(frames) == []
+
+    def test_a_zone_is_cut_short_where_the_caption_reaches_into_it(self):
+        frames = [[(0.02, 0.4 + 0.1 * i, 0.3, 0.45 + 0.1 * i) for i in range(5)] + [(0.2, 0.88, 0.8, 0.95)]
+                  for _ in range(8)]
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert len(zones) == 1
+        assert zones[0][3] <= 0.88
+
+    def test_blanking_removes_the_text_inside_the_zone_only(self):
+        img = np.zeros((100, 100), dtype=np.uint8)
+        img[10:20, 10:30] = 255
+        img[80:90, 40:60] = 255
+        out = hardsub_ocr._blank_zones(img, [(0.0, 0.0, 0.5, 0.5)])
+        assert out[10:20, 10:30].max() == 0
+        assert out[80:90, 40:60].min() == 255
+        assert img[10:20, 10:30].min() == 255  # the original is left alone
+
+
+class TestZonesReachTheRead:
+    def test_rapidocr_reads_get_the_zones_and_the_band_is_found_with_them(self, monkeypatch, tmp_path):
+        fake_frames = [(0.0, "f0.png"), (1.0, "f1.png")]
+        zone = (0.0, 0.4, 0.3, 0.8)
+        monkeypatch.setattr(hardsub_ocr, "extract_frames",
+                            lambda video_path, out_dir, interval_sec, job_id=None: fake_frames)
+        monkeypatch.setattr(hardsub_ocr, "_detect_zones", lambda frames: [zone])
+        band_zones = []
+        monkeypatch.setattr(hardsub_ocr, "detect_caption_band",
+                            lambda paths, zones=(): band_zones.append(zones) or (0.8, 1.0))
+        seen = []
+        monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region",
+                            lambda path, region, lang, backend, tesseract_cmd=None, on_timeout=None, zones=():
+                            seen.append(zones) or "hi")
+        info = {}
+        hardsub_ocr.extract_hardsub_subtitles("/v.mp4", ocr_backend="rapidocr", tmp_dir=str(tmp_path), info=info)
+        assert band_zones == [[zone]]
+        assert seen and all(z == [zone] for z in seen)
+        assert info["no_touch_zones"] == 1
+
+    def test_other_backends_do_not_look_for_zones(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(hardsub_ocr, "extract_frames",
+                            lambda video_path, out_dir, interval_sec, job_id=None: [(0.0, "f0.png"), (1.0, "f1.png")])
+        monkeypatch.setattr(hardsub_ocr, "_detect_zones",
+                            lambda frames: pytest.fail("zones searched for a non-RapidOCR backend"))
+        monkeypatch.setattr(hardsub_ocr, "detect_caption_band", lambda paths, **k: (0.8, 1.0))
+        monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region", lambda *a, **k: "hi")
+        hardsub_ocr.extract_hardsub_subtitles("/v.mp4", ocr_backend="tesseract", tmp_dir=str(tmp_path))
+
+    def test_a_failing_reader_means_no_zones_not_a_failed_run(self, monkeypatch, tmp_path):
+        import cv2
+        path = str(tmp_path / "f.png")
+        cv2.imwrite(path, np.zeros((20, 20, 3), dtype=np.uint8))
+        def boom(*a, **k):
+            raise RuntimeError("reader gone")
+        monkeypatch.setattr(ocr_module, "rapidocr_lines", boom)
+        assert hardsub_ocr._detect_zones([(0.0, path), (1.0, path)]) == []
