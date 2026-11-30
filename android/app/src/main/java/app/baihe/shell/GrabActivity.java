@@ -666,10 +666,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item("Save whole series", this::askWholeSeries);
         menu.section("My lists");
         menu.item("Site list", this::openSiteList);
-        menu.item("Pick up where I left off", this::pickUp);
-        menu.item(marks.isEmpty() ? "Bookmarks" : "Bookmarks (" + marks.size() + ")", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
-        menu.item("Recent pages", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)
-                .putExtra(GrabBookmarksActivity.EXTRA_RECENT, true)));
+        menu.item(marks.isEmpty() ? "Recent and bookmarks" : "Recent and bookmarks (" + marks.size() + ")",
+                () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
         menu.item(savedCount == 0 ? "Saved chapters" : "Saved chapters (" + savedCount + ")", this::showSaved);
         menu.item(waiting == 0 ? "Queue and history" : "Queue and history (" + waiting + " waiting)",
                 () -> startActivity(new Intent(this, GrabHistoryActivity.class)));
@@ -701,46 +699,6 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 // Only a convenience: a missed save is not worth interrupting the reader.
             }
         });
-    }
-
-    /** Lists the page this account last read on each site, from any of its phones; tap one to open it. */
-    private void pickUp() {
-        String server = prefs().getString(KEY_SERVER, "");
-        String token = prefs().getString(KEY_TOKEN, "");
-        if (server.isEmpty() || token.isEmpty()) {
-            say("Set up Grab first: enter your server address and a key.");
-            showSettings();
-            return;
-        }
-        say("Asking Baihe where you left off...");
-        sender.execute(() -> {
-            try {
-                List<String[]> pages = new BaiheClient(server, token).lastPages();
-                runOnUiThread(() -> showPlaces(pages));
-            } catch (BaiheClient.BridgeException e) {
-                say(e.getMessage(), GrabUi.Kind.BAD);
-            }
-        });
-    }
-
-    private void showPlaces(List<String[]> pages) {
-        if (pages.isEmpty()) {
-            say("Nothing yet. Pages you read in Grab show up here, on every phone you sign in on.");
-            return;
-        }
-        String[] names = new String[pages.size()];
-        for (int i = 0; i < names.length; i++) {
-            String[] page = pages.get(i);
-            names[i] = page[0] + (page[2].isEmpty() ? "" : ": " + page[2]);
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("Where you left off")
-                .setItems(names, (d, which) -> {
-                    String link = ServerAddress.browsable(pages.get(which)[1]);
-                    if (link != null) web.loadUrl(link);
-                })
-                .setNegativeButton("Close", null)
-                .show();
     }
 
     /** Chapters saved for offline reading: tap to read, hold to delete. */
