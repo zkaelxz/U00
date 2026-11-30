@@ -757,12 +757,11 @@ browser, such as a Google account page, cannot be signed in to here. A full-scre
 "don't show today" buttons is closed for you while you browse (never during a grab). The bottom buttons are Save (saves this
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
-This page (Translate, Bookmark this page, Add to queue), This series (Follow, Save
-whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Pick up where I left off, Bookmarks, Recent pages, Saved chapters, Queue and
-history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Bookmarks is a screen of its own listing each bookmark's name and address: tap one to
-open it, Remove drops it, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
-adds it too, and reads Remove bookmark on a page already saved). Recent pages opens the same kind of screen
-(name, address, tap to open, Remove, Clear). Both lists are kept on this phone, not on your account. The
+This page (Translate, Bookmark this page), This series (Follow, Save
+whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Recent and bookmarks, Saved chapters, Queue and
+history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Recent and bookmarks is one screen with three lists: Where I left off (the page last read on each site, from any of your phones, asked from your PC), Recent on this phone and Bookmarks. Tap a name to
+open it; Remove drops a bookmark or recent page, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
+adds it too, and reads Remove bookmark on a page already saved). Recent has a Clear button. Bookmarks and Recent are kept on this phone, not on your account. The
 Android app has one icon. Baihe Grab opens from a long-press on the Baihe Studio icon (Baihe Grab), from a
 link to another site tapped in Baihe, or from Android's Share on a link or images. Sharing a screenshot or
 picture to Baihe Grab asks for a title to save it to, or **Read now** (the Quick read), which translates it
@@ -789,7 +788,7 @@ arrives. The menu entry **Save this chapter fresh** forgets this chapter's saved
 for the number you pick, up to 20; it stops at a chapter that sent nothing, and the button reads Stop while it
 runs. After Save or Save chapters, when the PC kept pages with lines that came back without English (no engine
 ready, the engine refused or failed, or lines it left empty), the closing line says how many pages, with the
-PC's reason when it gives one. The same question (Save chapters and Add to queue) has a tick box, **Keep going
+PC's reason when it gives one. The same question (Save chapters, where Add to queue is a button beside Start now) has a tick box, **Keep going
 until the last chapter**, which asks you to confirm (up to 500 chapters, with the time and cost) and then
 follows the next-chapter links until the site has none or the next chapter was already grabbed by an earlier
 run (the queue lists it as "to the last chapter"). Keep going stops at, and Save whole series leaves out, a
@@ -838,7 +837,7 @@ and starts Live captions on the PC for the open stream page, with the PC's defau
 from a link right, and a paid engine needs its own right. A link shared to Baihe Grab from another app while a
 save is running asks whether to add it to the queue or open it now; the queue holds pages from different sites
 in one list and each row names its site, and a page added while a save runs starts by itself when that save
-ends. In Grab, More > Add to queue lines up this chapter (and the ones after it, up to 20) to be saved after
+ends. In Grab, Save chapters > Add to queue lines up this chapter (and the ones after it, up to 20) to be saved after
 the grab that is running; the queue runs one after another until you press Cancel or Stop, or until the PC
 refuses a chapter (a spent monthly cap or a refused key), which stops it and keeps its chapters waiting, and
 More > Queue and history opens a page of its own (it also lists the Quick reads still working on the PC, each

@@ -661,16 +661,13 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         }
         menu.item(here != null && GrabBookmarks.has(marks, here) ? "Remove bookmark" : "Bookmark this page", this::toggleBookmark);
         menu.item("Save this chapter fresh", this::saveFresh);
-        menu.item("Add to queue", this::askAddToQueue);
         menu.section("This series");
         menu.item("Follow this series", this::followSeries);
         menu.item("Save whole series", this::askWholeSeries);
         menu.section("My lists");
         menu.item("Site list", this::openSiteList);
-        menu.item("Pick up where I left off", this::pickUp);
-        menu.item(marks.isEmpty() ? "Bookmarks" : "Bookmarks (" + marks.size() + ")", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
-        menu.item("Recent pages", () -> startActivity(new Intent(this, GrabBookmarksActivity.class)
-                .putExtra(GrabBookmarksActivity.EXTRA_RECENT, true)));
+        menu.item(marks.isEmpty() ? "Recent and bookmarks" : "Recent and bookmarks (" + marks.size() + ")",
+                () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
         menu.item(savedCount == 0 ? "Saved chapters" : "Saved chapters (" + savedCount + ")", this::showSaved);
         menu.item(waiting == 0 ? "Queue and history" : "Queue and history (" + waiting + " waiting)",
                 () -> startActivity(new Intent(this, GrabHistoryActivity.class)));
@@ -702,46 +699,6 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 // Only a convenience: a missed save is not worth interrupting the reader.
             }
         });
-    }
-
-    /** Lists the page this account last read on each site, from any of its phones; tap one to open it. */
-    private void pickUp() {
-        String server = prefs().getString(KEY_SERVER, "");
-        String token = prefs().getString(KEY_TOKEN, "");
-        if (server.isEmpty() || token.isEmpty()) {
-            say("Set up Grab first: enter your server address and a key.");
-            showSettings();
-            return;
-        }
-        say("Asking Baihe where you left off...");
-        sender.execute(() -> {
-            try {
-                List<String[]> pages = new BaiheClient(server, token).lastPages();
-                runOnUiThread(() -> showPlaces(pages));
-            } catch (BaiheClient.BridgeException e) {
-                say(e.getMessage(), GrabUi.Kind.BAD);
-            }
-        });
-    }
-
-    private void showPlaces(List<String[]> pages) {
-        if (pages.isEmpty()) {
-            say("Nothing yet. Pages you read in Grab show up here, on every phone you sign in on.");
-            return;
-        }
-        String[] names = new String[pages.size()];
-        for (int i = 0; i < names.length; i++) {
-            String[] page = pages.get(i);
-            names[i] = page[0] + (page[2].isEmpty() ? "" : ": " + page[2]);
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("Where you left off")
-                .setItems(names, (d, which) -> {
-                    String link = ServerAddress.browsable(pages.get(which)[1]);
-                    if (link != null) web.loadUrl(link);
-                })
-                .setNegativeButton("Close", null)
-                .show();
     }
 
     /** Chapters saved for offline reading: tap to read, hold to delete. */
@@ -975,14 +932,13 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         }, QUEUE_PAGE_LOAD_MS);
     }
 
-    private void askAddToQueue() {
+    private void addCountToQueue(int n) {
         String url = web.getUrl();
         if (url == null || ServerAddress.browsable(url) == null) {
             say(OPEN_FIRST);
             return;
         }
-        askChapterCount("Add to the queue", "This chapter and the ones after it, saved to your library. "
-                + "How many chapters in all (up to " + MAX_CHAPTERS + ")?", "1", "Add", n -> addToQueue(url, n));
+        addToQueue(url, n);
     }
 
     /** Reads the chapter list on the open series page and, after a warning, queues every chapter not yet done. */
@@ -1402,16 +1358,17 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             say("Stopped after this chapter.");
             return;
         }
-        if (grabbing) {
-            say("Wait for the current grab to finish.");
-            return;
-        }
+        // A save that is running only blocks Start now; a chapter can still be queued behind it.
         askChapterCount("Save this chapter and the next ones", "How many chapters in all (up to " + MAX_CHAPTERS + ")?",
-                "3", "Start", n -> {
+                "3", "Start now", n -> {
+                    if (grabbing) {
+                        say("Wait for the current save to finish, or add it to the queue.");
+                        return;
+                    }
                     chaptersLeft = n;
                     showChapterState();
                     startGrab();
-                });
+                }, this::addCountToQueue);
     }
 
     /** A run to the last chapter can be hundreds of chapters, so the size and cost are shown before it starts. */
@@ -1430,6 +1387,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     /** A chapter count, or the last chapter of the series, handed to onChosen; the same question wherever chapters are followed. */
     private void askChapterCount(String title, String message, String defaultCount, String confirm,
                                   java.util.function.IntConsumer onChosen) {
+        askChapterCount(title, message, defaultCount, confirm, onChosen, null);
+    }
+
+    /** With onQueue, the dialog also offers Add to queue: the same count, saved later instead of now. */
+    private void askChapterCount(String title, String message, String defaultCount, String confirm,
+                                  java.util.function.IntConsumer onChosen, java.util.function.IntConsumer onQueue) {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
@@ -1446,25 +1409,28 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 .setTitle(title)
                 .setMessage(message)
                 .setView(form)
-                .setPositiveButton(confirm, (d, w) -> {
-                    if (toEnd.isChecked()) {
-                        confirmUntilEnd(onChosen);
-                        return;
-                    }
-                    int n = 0;
-                    try {
-                        n = Integer.parseInt(count.getText().toString().trim());
-                    } catch (NumberFormatException ignored) {
-                        // Falls through to the range message below.
-                    }
-                    if (n < 1 || n > MAX_CHAPTERS) {
-                        say("Enter a number from 1 to " + MAX_CHAPTERS + ".");
-                        return;
-                    }
-                    onChosen.accept(n);
-                })
+                .setPositiveButton(confirm, (d, w) -> choose(count, toEnd, onChosen))
+                .setNeutralButton(onQueue == null ? null : "Add to queue", (d, w) -> choose(count, toEnd, onQueue))
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private void choose(EditText count, android.widget.CheckBox toEnd, java.util.function.IntConsumer onChosen) {
+        if (toEnd.isChecked()) {
+            confirmUntilEnd(onChosen);
+            return;
+        }
+        int n = 0;
+        try {
+            n = Integer.parseInt(count.getText().toString().trim());
+        } catch (NumberFormatException ignored) {
+            // Falls through to the range message below.
+        }
+        if (n < 1 || n > MAX_CHAPTERS) {
+            say("Enter a number from 1 to " + MAX_CHAPTERS + ".");
+            return;
+        }
+        onChosen.accept(n);
     }
 
     /**
