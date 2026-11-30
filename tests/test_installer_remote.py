@@ -1149,7 +1149,7 @@ class TestUpdateKeepsCaddyRunning:
         assert self._caddy_verbs(win, since) == ["stop", "start"]
         assert win.services["BaiheCaddy"]["state"] == "RUNNING"
 
-    def test_a_duplicate_site_name_makes_caddy_refuse_and_the_old_caddyfile_stays(self, live, layout):
+    def test_a_caddyfile_caddy_refuses_leaves_an_installed_one_with_an_old_import_alone(self, live, layout):
         svc, win, source = live
         old = self._with_old_import(layout)
         win.fail.add("validate")
