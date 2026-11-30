@@ -10,7 +10,7 @@ import { enableDeveloperMode } from './sourceHelpers'
 const heading = (page: import('@playwright/test').Page, title: RegExp) =>
   page.locator('.diag-panel .section-flat-head .section-title, .diag-panel summary .section-title', { hasText: title }).first()
 
-const PANES: DiagnosticsTabName[] = ['Setup', 'Packages and installs', 'Speaker detection', 'Cloud models', 'On disk', 'In memory', 'Test models',
+const PANES: DiagnosticsTabName[] = ['Setup', 'Packages and installs', 'Cloud models', 'On disk', 'In memory', 'Test models', 'Speaker detection',
   'Resources and ports', 'Log', 'Reset library']
 
 test('the panes are a list down the left; arrows, Home and End move between them; the choice survives a reload', async ({ page }) => {
@@ -20,13 +20,14 @@ test('the panes are a list down the left; arrows, Home and End move between them
   const list = page.getByRole('tablist', { name: 'Diagnostics' })
   await expect(list).toHaveAttribute('aria-orientation', 'vertical')
   await expect(list.getByRole('tab')).toHaveText(PANES)
+  await expect(list.locator('.ui-tab-group')).toHaveText(['Install', 'Models', 'This PC'])
   await expect(diagTab(page, 'Setup')).toHaveAttribute('aria-selected', 'true')
   await diagTab(page, 'Setup').focus()
   await page.keyboard.press('ArrowDown')
   await expect(diagTab(page, 'Packages and installs')).toHaveAttribute('aria-selected', 'true')
   await expect(diagTab(page, 'Packages and installs')).toBeFocused()
   await page.keyboard.press('ArrowRight')
-  await expect(diagTab(page, 'Speaker detection')).toHaveAttribute('aria-selected', 'true')
+  await expect(diagTab(page, 'Cloud models')).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('End')
   await expect(diagTab(page, 'Reset library')).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('ArrowDown')

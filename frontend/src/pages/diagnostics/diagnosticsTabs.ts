@@ -4,16 +4,16 @@ export type DiagnosticsTab =
   | 'setup' | 'packages' | 'speaker' | 'model-status' | 'models' | 'loaded' | 'test-models' | 'system' | 'log' | 'reset'
 
 // `pcOnly`: the pane's cards show nothing away from the main PC, so the item is left out there.
-export const DIAGNOSTICS_TABS: { id: DiagnosticsTab; label: string; short?: string; pcOnly?: boolean; danger?: boolean }[] = [
-  { id: 'setup', label: 'Setup' },
-  { id: 'packages', label: 'Packages and installs', short: 'Packages' },
-  { id: 'speaker', label: 'Speaker detection' },
-  { id: 'model-status', label: 'Cloud models' },
-  { id: 'models', label: 'On disk' },
-  { id: 'loaded', label: 'In memory' },
-  { id: 'test-models', label: 'Test models', pcOnly: true },
-  { id: 'system', label: 'Resources and ports' },
-  { id: 'log', label: 'Log' },
+export const DIAGNOSTICS_TABS: { id: DiagnosticsTab; label: string; short?: string; pcOnly?: boolean; danger?: boolean; group?: string }[] = [
+  { id: 'setup', label: 'Setup', group: 'Install' },
+  { id: 'packages', label: 'Packages and installs', short: 'Packages', group: 'Install' },
+  { id: 'model-status', label: 'Cloud models', group: 'Models' },
+  { id: 'models', label: 'On disk', group: 'Models' },
+  { id: 'loaded', label: 'In memory', group: 'Models' },
+  { id: 'test-models', label: 'Test models', pcOnly: true, group: 'Models' },
+  { id: 'speaker', label: 'Speaker detection', group: 'Models' },
+  { id: 'system', label: 'Resources and ports', group: 'This PC' },
+  { id: 'log', label: 'Log', group: 'This PC' },
   { id: 'reset', label: 'Reset library', pcOnly: true, danger: true },
 ]
 
