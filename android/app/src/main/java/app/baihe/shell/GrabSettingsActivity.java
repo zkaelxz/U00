@@ -44,21 +44,46 @@ public class GrabSettingsActivity extends Activity {
     }
 
     private void build() {
-        list.addView(text("Settings", 22, true, palette.text, 4));
-        list.addView(button("Back", palette.muted, v -> finish()));
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("\u2039", 30, true, palette.muted, 0);
+        back.setGravity(Gravity.CENTER);
+        back.setMinWidth(GrabUi.dp(this, 48));
+        back.setMinHeight(GrabUi.dp(this, 48));
+        back.setContentDescription("Back");
+        back.setOnClickListener(v -> finish());
+        titleRow.addView(back);
+        titleRow.addView(text("Settings", 22, true, palette.text, 0));
+        list.addView(titleRow);
 
         list.addView(section("Connection"));
         LinearLayout card = card();
-        EditText server = field("Server address", prefs().getString(GrabActivity.KEY_SERVER, ""), false);
+        String savedServer = prefs().getString(GrabActivity.KEY_SERVER, "");
+        boolean connected = !savedServer.isEmpty() && !prefs().getString(GrabActivity.KEY_TOKEN, "").isEmpty();
+        EditText server = field("Server address", ServerAddress.serverFieldStart(savedServer,
+                ShellSettings.prefs(this).getString("address", "")), false);
         // The saved token is never shown again; an empty field keeps the one already saved.
         boolean keySaved = !prefs().getString(GrabActivity.KEY_TOKEN, "").isEmpty();
         EditText token = field(keySaved ? "Key saved. Leave empty to keep it" : "Key (starts with baihe_dt_)", "", true);
-        card.addView(server);
-        card.addView(token);
-        card.addView(text("Make a key in Baihe: Settings > My account and look > Extension and Grab devices, then paste it here. An admin account's key must be made at the main PC: use \"Add a computer for the admin account\", copy the key before tapping Done.", 13, false, palette.muted, 8));
-        connectionStatus = text("", 14, false, palette.muted, 4);
+        connectionStatus = text(connected ? "Connected to " + ServerAddress.hostOf(savedServer) : "Not set up", 14, false, palette.muted, 4);
         card.addView(connectionStatus);
-        card.addView(button("Save and connect", palette.accent, v -> saveConnection(server, token)));
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        // Once connected the two fields fold into the status row; Change opens them again.
+        fields.setVisibility(connected ? View.GONE : View.VISIBLE);
+        if (connected) {
+            TextView change = button("Change", palette.accent, v -> {
+                fields.setVisibility(View.VISIBLE);
+                v.setVisibility(View.GONE);
+            });
+            card.addView(change);
+        }
+        card.addView(fields);
+        fields.addView(server);
+        fields.addView(token);
+        fields.addView(text("Make a key in Baihe: Settings > My account and look > Extension and Grab devices, then paste it here. An admin account's key must be made at the main PC: use \"Add a computer for the admin account\", copy the key before tapping Done.", 13, false, palette.muted, 8));
+        fields.addView(button("Save and connect", palette.accent, v -> saveConnection(server, token)));
         list.addView(card);
 
         list.addView(section("Quick read"));
@@ -113,9 +138,11 @@ public class GrabSettingsActivity extends Activity {
         LinearLayout style = card();
         TextStyle now = GrabActivity.textStyle(prefs());
         style.addView(text("Size", 14, true, palette.text, 0));
-        style.addView(choices(TextStyle.SIZES, now.size, i -> prefs().edit().putInt("text_size", i).apply()));
+        style.addView(segmented(new String[] {"Fit", "A little larger", "Larger", "Largest"}, now.size,
+                i -> prefs().edit().putInt("text_size", i).apply()));
         style.addView(text("Typeface", 14, true, palette.text, 12));
-        style.addView(choices(TextStyle.FONTS, now.font, i -> prefs().edit().putInt("text_font", i).apply()));
+        style.addView(segmented(new String[] {"Normal", "Comic"}, now.font,
+                i -> prefs().edit().putInt("text_font", i).apply()));
         style.addView(toggle("Outline the letters", now.outline, on -> prefs().edit().putBoolean("text_outline", on).apply()));
         style.addView(text("Larger text can get tight in small bubbles. Applies to pages you read with Read now from now on; "
                 + "pages saved into Baihe with Save use the title's own lettering on the PC.", 13, false, palette.muted, 8));
@@ -131,12 +158,11 @@ public class GrabSettingsActivity extends Activity {
         ads.addView(hosts);
         adStatus = text("Blocking one of these stops its pop-ups and its requests from loading.", 13, false, palette.muted, 8);
         ads.addView(adStatus);
-        ads.addView(button("Save list", palette.accent, v -> {
-            String saved = String.join("\n", AdHosts.parseExtra(hosts.getText().toString()));
-            prefs().edit().putString(GrabActivity.KEY_EXTRA_ADS, saved).apply();
-            AdHosts.setExtra(saved);
-            adStatus.setText("Blocking " + AdHosts.parseExtra(saved).size() + " more sites. Reload the page to see it.");
-        }));
+        pendingHosts = hosts;
+        // Saved when you leave the box or the screen, so there is no Save button to forget.
+        hosts.setOnFocusChangeListener((v, focused) -> {
+            if (!focused) saveHosts();
+        });
         list.addView(ads);
     }
 
@@ -172,34 +198,51 @@ public class GrabSettingsActivity extends Activity {
         }, "grab-settings-check").start();
     }
 
+    private EditText pendingHosts;
+
+    @Override
+    protected void onPause() {
+        saveHosts();
+        super.onPause();
+    }
+
+    private void saveHosts() {
+        if (pendingHosts == null) return;
+        String saved = String.join("\n", AdHosts.parseExtra(pendingHosts.getText().toString()));
+        if (saved.equals(prefs().getString(GrabActivity.KEY_EXTRA_ADS, ""))) return;
+        prefs().edit().putString(GrabActivity.KEY_EXTRA_ADS, saved).apply();
+        AdHosts.setExtra(saved);
+        adStatus.setText("Blocking " + AdHosts.parseExtra(saved).size() + " more sites. Reload the page to see it.");
+    }
+
     private interface IntChange { void on(int value); }
     private interface BoolChange { void on(boolean value); }
 
-    /** One tappable row per option, saved the moment it is chosen. */
-    private LinearLayout choices(String[] options, int selected, IntChange change) {
+    /** One row of options side by side, saved the moment one is chosen. */
+    private LinearLayout segmented(String[] options, int selected, IntChange change) {
         LinearLayout group = new LinearLayout(this);
-        group.setOrientation(LinearLayout.VERTICAL);
-        TextView[] rows = new TextView[options.length];
+        group.setOrientation(LinearLayout.HORIZONTAL);
+        group.setBackground(GrabUi.box(this, palette.surface, palette.border, 10, 1));
+        TextView[] cells = new TextView[options.length];
         for (int i = 0; i < options.length; i++) {
             int index = i;
-            rows[i] = optionRow(options[i]);
-            mark(rows[i], true, i == selected);
-            rows[i].setOnClickListener(v -> {
-                for (int j = 0; j < rows.length; j++) mark(rows[j], true, j == index);
+            cells[i] = text(options[i], 14, false, palette.text, 0);
+            cells[i].setGravity(Gravity.CENTER);
+            cells[i].setMinHeight(GrabUi.dp(this, 48));
+            cells[i].setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            cells[i].setOnClickListener(v -> {
+                for (int j = 0; j < cells.length; j++) shade(cells[j], j == index);
                 change.on(index);
             });
-            group.addView(rows[i]);
+            shade(cells[i], i == selected);
+            group.addView(cells[i]);
         }
         return group;
     }
 
-    /** Puts a themed radio or check mark before the row's text. */
-    private void mark(TextView row, boolean radio, boolean on) {
-        int size = GrabUi.dp(this, 22);
-        GrabMark mark = new GrabMark(radio, on, palette);
-        mark.setBounds(0, 0, size, size);
-        row.setCompoundDrawablesRelative(mark, null, null, null);
-        row.setCompoundDrawablePadding(GrabUi.dp(this, 12));
+    private void shade(TextView cell, boolean on) {
+        cell.setBackground(on ? GrabUi.box(this, palette.accent, palette.accent, 10, 0) : null);
+        cell.setTextColor(on ? palette.onAccent : palette.text);
     }
 
     private TextView optionRow(String shown) {
@@ -212,13 +255,21 @@ public class GrabSettingsActivity extends Activity {
     private TextView toggle(String label, boolean on, BoolChange change) {
         boolean[] state = {on};
         TextView row = optionRow(label);
-        mark(row, false, on);
+        flip(row, on);
         row.setOnClickListener(v -> {
             state[0] = !state[0];
-            mark(row, false, state[0]);
+            flip(row, state[0]);
             change.on(state[0]);
         });
         return row;
+    }
+
+    /** The switch sits at the end of its row, whatever the length of the text. */
+    private void flip(TextView row, boolean on) {
+        GrabSwitch mark = new GrabSwitch(on, palette);
+        mark.setBounds(0, 0, GrabUi.dp(this, 44), GrabUi.dp(this, 26));
+        row.setCompoundDrawablesRelative(null, null, mark, null);
+        row.setCompoundDrawablePadding(GrabUi.dp(this, 12));
     }
 
     private EditText field(String hint, String value, boolean secret) {
@@ -251,16 +302,22 @@ public class GrabSettingsActivity extends Activity {
         return view;
     }
 
-    private TextView section(String value) {
-        return text(value, 15, true, palette.muted, 16);
+    /** A grey heading under a thin line, in place of a bordered box around each group. */
+    private View section(String value) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        View line = new View(this);
+        line.setBackgroundColor(palette.border);
+        LinearLayout.LayoutParams thin = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, GrabUi.dp(this, 1));
+        thin.setMargins(0, GrabUi.dp(this, 16), 0, 0);
+        head.addView(line, thin);
+        head.addView(text(value.toUpperCase(java.util.Locale.ROOT), 13, true, palette.muted, 8));
+        return head;
     }
 
     private LinearLayout card() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        int pad = GrabUi.dp(this, 12);
-        card.setPadding(pad, pad, pad, pad);
-        card.setBackground(GrabUi.box(this, palette.surface, palette.border, 12, 1));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         params.setMargins(0, 0, 0, GrabUi.dp(this, 8));
