@@ -88,6 +88,10 @@ class UpdateStatus(BaseModel):
                                                                      "before that update started "
                                                                      "was made (ISO 8601), if that "
                                                                      "copy is still there.")
+    app_backup_stage: Optional[Literal["backing_up", "starting"]] = Field(
+        None, description="The update is making its backup (backing_up) or is going in now (starting).")
+    app_backup_error: Optional[str] = Field(
+        None, description="Why the update was not installed after its backup failed (fixed text).")
 
 
 class UpdateSettingsRequest(BaseModel):
@@ -113,12 +117,16 @@ class UpdateInstallResponse(BaseModel):
     launched: bool
     installer_name: str
     version: str
+    backing_up: bool = Field(False, description="Setup was not opened yet: the update is making a "
+                                                "backup first and opens it when it is done.")
 
 
 class AppUpdateApplyResponse(BaseModel):
     started: bool = Field(description="The swap helper took over: the app stops, switches and "
                                       "starts again (or goes back to this version).")
     version: str
+    backing_up: bool = Field(False, description="Not started yet: the update is making a backup "
+                                                "first and goes ahead when it is done.")
 
 
 # --- Diagnostics ports panel ---------------------------------------------------

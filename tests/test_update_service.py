@@ -1310,23 +1310,59 @@ def no_backup(verified, monkeypatch):
     from services import app_update_service
     monkeypatch.setattr(us, "_is_windows", lambda: True)
     monkeypatch.setattr(app_update_service, "_recent_backup", lambda now=None: False)
+    from services import auto_backup_service
+    started = []
+    monkeypatch.setattr(auto_backup_service, "start_now",
+                        lambda **kw: started.append(kw) or {"job_id": "x"})
+    monkeypatch.setattr(auto_backup_service, "job_running", lambda: bool(started))
+    app_update_service.started_backups = started
     return app_update_service
 
 
 def test_setup_needs_a_backup_when_the_schema_change_is_unknown(no_backup):
     # A release without the app zip's manifest copy says nothing about the schema.
-    with pytest.raises(ConflictError, match="may change the library database.*Back up the library first"):
-        us.install()
+    result = us.install()
+    assert result["backing_up"] is True and result["launched"] is False
+    assert no_backup.started_backups == [{"include_media": False}]
     assert FakePopen.calls == []
+    with pytest.raises(ConflictError, match="may change the library database.*Library tools > Backup"):
+        no_backup.check_database_before_setup("0.2.0")
 
 
 def test_setup_needs_a_backup_when_the_release_changes_the_schema(no_backup, monkeypatch):
     monkeypatch.setattr(no_backup, "_offer_schema", ("0.2.0", "0" * 64))
-    with pytest.raises(ConflictError, match="changes the library database"):
-        us.install()
+    assert us.install()["backing_up"] is True
     assert FakePopen.calls == []
     monkeypatch.setattr(no_backup, "_recent_backup", lambda now=None: True)
     assert us.install()["launched"] is True
+
+
+def test_setup_opens_by_itself_once_its_backup_has_finished(no_backup, monkeypatch):
+    monkeypatch.setattr(no_backup, "_offer_schema", ("0.2.0", "0" * 64))
+    assert us.install()["backing_up"] is True
+    from services import auto_backup_service
+    monkeypatch.setattr(auto_backup_service, "job_running", lambda: True)
+    no_backup.continue_after_backup()
+    assert FakePopen.calls == []
+    monkeypatch.setattr(auto_backup_service, "job_running", lambda: False)
+    monkeypatch.setattr(no_backup, "_recent_backup", lambda now=None: True)
+    no_backup.continue_after_backup()
+    assert len(FakePopen.calls) == 1
+    assert no_backup.status_fields()["app_backup_stage"] is None
+
+
+def test_setup_does_not_open_when_its_backup_failed(no_backup, monkeypatch):
+    monkeypatch.setattr(no_backup, "_offer_schema", ("0.2.0", "0" * 64))
+    us.install()
+    from services import auto_backup_service
+    monkeypatch.setattr(auto_backup_service, "job_running", lambda: False)
+    monkeypatch.setattr(auto_backup_service, "settings_overview",
+                        lambda: {"last_run_at": None, "last_error": "There is not enough free space."})
+    no_backup.continue_after_backup()
+    assert FakePopen.calls == []
+    fields = no_backup.status_fields()
+    assert fields["app_backup_stage"] is None
+    assert "not installed" in fields["app_backup_error"] and "free space" in fields["app_backup_error"]
 
 
 def test_setup_needs_no_backup_when_the_schema_is_unchanged(no_backup, monkeypatch):
@@ -1336,8 +1372,7 @@ def test_setup_needs_no_backup_when_the_schema_is_unchanged(no_backup, monkeypat
 
 def test_another_versions_schema_does_not_count_for_setup(no_backup, monkeypatch):
     monkeypatch.setattr(no_backup, "_offer_schema", ("0.1.9", no_backup._library_schema()))
-    with pytest.raises(ConflictError, match="Back up the library first"):
-        us.install()
+    assert us.install()["backing_up"] is True
 
 
 def test_download_deadline_grows_with_the_installer_size():

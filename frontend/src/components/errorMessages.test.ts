@@ -215,6 +215,11 @@ describe('describeError shows the real reason', () => {
     })
   })
 
+  it('a refused update state reads as its own sentence when the caller asks', () => {
+    const backup = 'This update changes the library database. Back up the library first.'
+    expect(describeError(api(409, 'conflict', backup, 'POST'), { conflictAsTitle: true })).toEqual({ title: backup, detail: null })
+  })
+
   it('a long server sentence that tells the user how to recover is still shown', () => {
     const stuck = 'A chapter move on this title was interrupted and can\'t be finished or undone safely '
       + '(its lines or text changed afterwards, or its record of the move is damaged). Restore the lines from the line history '

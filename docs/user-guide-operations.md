@@ -227,8 +227,8 @@ except jobs sent from the browser extension, which are held like a member's.
   "Check once a day for updates" turns it off) and an "Include pre-releases" switch, off by default, that also
   offers newer betas and each new release while it is still being tested, before it reaches everyone; an
   update that changes the library database (or, for the full installer, one whose release doesn't say whether
-  it does in a note signed with the release key) first asks for a library backup from the last day, so going
-  back stays possible; the full installer and the app-only update wait for each other: one is refused while
+  it does in a note signed with the release key) first needs a library backup from the last day (the Backup tab's "Back up now", "Database only" or "Back up library"), so going
+  back stays possible; pressing Install or Update app only makes a database-only backup itself, shows "Backing up your library, then updating", goes ahead when it is done and stops with the backup's reason if it fails; the full installer and the app-only update wait for each other: one is refused while
   the other is starting or Setup is still open; on a PC where Baihe runs as the background service, "Update
   app only" works once the full installer has been run after this version (which also makes the install folder
   administrator-owned, readable by everyone, so changing files in it needs an administrator prompt); an

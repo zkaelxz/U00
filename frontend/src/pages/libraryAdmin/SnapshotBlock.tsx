@@ -46,7 +46,7 @@ const SEARCH_FROM = 8
 
 type Mode = 'idle' | 'restore' | 'import' | 'delete'
 
-export function SnapshotBlock() {
+export function SnapshotBlock({ reloadKey = 0 }: { reloadKey?: number } = {}) {
   const [snapshot, setSnapshot] = useState<SnapshotInfo | null>(null)
   const [loadError, setLoadError] = useState<unknown>(null)
   const [mode, setMode] = useState<Mode>('idle')
@@ -68,6 +68,16 @@ export function SnapshotBlock() {
       live = false
     }
   }, [load])
+
+  // Bumped by the Automatic backups card when a backup finishes, so the new copy shows without a reload.
+  useEffect(() => {
+    if (reloadKey === 0 || getPcMode() === 'remote') return
+    let live = true
+    getSnapshot().then((s) => live && setSnapshot(s), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [reloadKey])
 
   const usable = !!snapshot?.exists && snapshot.readable !== false
   const copies = snapshot?.copies ?? []
