@@ -577,6 +577,17 @@ class TestDedupeOverlappingBoxes:
         assert len(merged) == 1
         assert merged[0]["confidence"] == 0.8
 
+    def test_same_class_containment_merges(self):
+        # Two same-class boxes where the smaller is mostly inside the larger
+        # used to stay separate (containment only worked cross-class),
+        # producing double translations.
+        pair = [
+            {"x": 10, "y": 10, "w": 200, "h": 100, "label": "text_bubble", "confidence": 0.9},
+            {"x": 20, "y": 20, "w": 180, "h": 80, "label": "text_bubble", "confidence": 0.8},
+        ]
+        result = scanlate_box_merge.dedupe_overlapping_boxes(pair)
+        assert len(result) == 1
+
     def test_below_threshold_overlap_is_not_merged(self):
         # Two boxes that only partly overlap (nearby panels, adjacent
         # bubbles) must survive as distinct regions.

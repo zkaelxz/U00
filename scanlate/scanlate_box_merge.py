@@ -85,11 +85,11 @@ def dedupe_overlapping_boxes(boxes: list, iou_threshold: float | None = None) ->
 
     if iou_threshold is None:
         iou_threshold = scanlate_tuning.ML_MERGE_IOU
+    contained_threshold = scanlate_tuning.ML_MERGE_CONTAINED
     for i in range(n):
         for j in range(i + 1, n):
             if (_box_iou(boxes[i], boxes[j]) >= iou_threshold
-                    or (boxes[i].get("label") != boxes[j].get("label")
-                        and _contained_share(boxes[i], boxes[j]) >= scanlate_tuning.ML_MERGE_CONTAINED)):
+                    or _contained_share(boxes[i], boxes[j]) >= contained_threshold):
                 union(i, j)
 
     def rank(b):
