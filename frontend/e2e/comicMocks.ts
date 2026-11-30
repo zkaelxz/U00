@@ -73,6 +73,13 @@ const HUES: RGB[] = [[214, 226, 245], [245, 222, 214], [220, 240, 222], [238, 22
 
 interface Box { x: number; y: number; w: number; h: number }
 
+/** A white page with a dark picture inset by `margin` px on every side, for testing the trimmed margin. */
+export function framedPng(w: number, h: number, margin: number): Buffer {
+  const px = new Uint8Array(w * h * 3).fill(255)
+  for (let y = margin; y < h - margin; y++) for (let x = margin; x < w - margin; x++) px.set([40, 40, 48], (y * w + x) * 3)
+  return encodePng(w, h, px)
+}
+
 export function pagePng(n: number, w: number, h: number, boxes: Box[], typeset: boolean): Buffer {
   const px = new Uint8Array(w * h * 3)
   const bg = HUES[(n - 1) % HUES.length]

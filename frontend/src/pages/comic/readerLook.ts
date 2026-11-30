@@ -24,9 +24,11 @@ export interface ReaderLook {
   colour: PageColour
   // Swaps the left and right tap zones.
   invertTaps: boolean
+  // Trims the flat blank margin around each scanned page.
+  cropBorders: boolean
 }
 
-export const DEFAULT_LOOK: ReaderLook = { tapZones: 'thirds', background: null, pageNumber: true, keepAwake: false, brightness: 100, colour: 'none', invertTaps: false }
+export const DEFAULT_LOOK: ReaderLook = { tapZones: 'thirds', background: null, pageNumber: true, keepAwake: false, brightness: 100, colour: 'none', invertTaps: false, cropBorders: false }
 
 export function sanitizeLook(raw: unknown): ReaderLook {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
@@ -39,6 +41,7 @@ export function sanitizeLook(raw: unknown): ReaderLook {
     brightness: typeof r.brightness === 'number' && Number.isFinite(r.brightness) ? Math.min(100, Math.max(MIN_BRIGHTNESS, Math.round(r.brightness))) : DEFAULT_LOOK.brightness,
     colour: has(r.colour, COLOUR_OPTIONS) ? r.colour : DEFAULT_LOOK.colour,
     invertTaps: typeof r.invertTaps === 'boolean' ? r.invertTaps : DEFAULT_LOOK.invertTaps,
+    cropBorders: typeof r.cropBorders === 'boolean' ? r.cropBorders : DEFAULT_LOOK.cropBorders,
   }
 }
 
