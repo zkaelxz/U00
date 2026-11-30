@@ -12,10 +12,13 @@ from scanlate import scanlate_lama
 def models(monkeypatch):
     import ocr
     state = {"detector_cached": True, "eraser_cached": True, "reader_cached": False, "detect": [],
-             "erase": [], "read": [], "manga_cached": False, "manga": []}
+             "erase": [], "read": [], "manga_cached": False, "manga": [],
+             "hayai_cached": False, "hayai": []}
     monkeypatch.setattr(scanlate, "_chinese_reader_on_disk", lambda: state["reader_cached"])
     monkeypatch.setattr(ocr, "manga_ocr_on_disk", lambda: state["manga_cached"])
     monkeypatch.setattr(ocr, "load_manga_ocr", lambda: state["manga"].append(1))
+    monkeypatch.setattr(ocr, "hayai_ocr_on_disk", lambda: state["hayai_cached"])
+    monkeypatch.setattr(ocr, "load_hayai_ocr", lambda: state["hayai"].append(1))
     monkeypatch.setattr(ocr, "_run_rapidocr",
                         lambda key, source, allow_download=True: state["read"].append((key, allow_download)))
     monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: state["detector_cached"])
@@ -42,6 +45,23 @@ def test_the_japanese_text_reader_is_loaded_when_it_is_on_disk(models):
     models["manga_cached"] = True
     assert scanlate.warm_models("auto")[-1] == "Japanese text reader"
     assert models["manga"] == [1]
+
+
+def test_hayai_ocr_is_preferred_over_manga_ocr_when_both_on_disk(models):
+    models["hayai_cached"] = True
+    models["manga_cached"] = True
+    warmed = scanlate.warm_models("auto")
+    assert "Japanese text reader (Hayai)" in warmed
+    assert "Japanese text reader" not in warmed
+    assert models["hayai"] == [1] and models["manga"] == []
+
+
+def test_manga_ocr_is_used_when_hayai_is_not_on_disk(models):
+    models["hayai_cached"] = False
+    models["manga_cached"] = True
+    warmed = scanlate.warm_models("auto")
+    assert warmed[-1] == "Japanese text reader"
+    assert models["manga"] == [1] and models["hayai"] == []
 
 
 def test_a_manga_ocr_model_already_on_disk_is_used_without_asking_the_server(tmp_path, monkeypatch):
