@@ -69,6 +69,8 @@ interface Props {
   onChanged: () => void
   // The job this panel follows (null once it has finished), for a parent that outlives the panel.
   onJob?: (jobId: string | null) => void
+  // English as I read: translating this page and the next ones while the reader reads.
+  readAhead?: { on: boolean; set: (on: boolean) => void }
 }
 
 const DETECTORS: { value: ScanlateDetectBackend; label: string }[] = [
@@ -80,7 +82,7 @@ const DETECTORS: { value: ScanlateDetectBackend; label: string }[] = [
 // The form is remembered per title, so leaving the page does not reset the engine, detector and scope.
 const SCANLATE_DRAFT = { engine: '', detector: 'auto' as string, slice: true, scope: 'all' as string }
 
-export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, scopes, onChanged, onJob, onGoToPage }: Props) {
+export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, scopes, onChanged, onJob, onGoToPage, readAhead }: Props) {
   const canUpload = useCanUpload()
   const { readiness } = useReadiness()
   const [config, setConfig] = useState<ScanlateConfig | null>(null)
@@ -331,6 +333,14 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
       )}
       {/* Until a page exists the engine, run and export controls would only show what is missing. */}
       {config?.page_count !== 0 && (<>
+
+      {readAhead && (
+        <div className="toggle-list">
+          <Field label="English as I read" help="Translates the page you are on and the next few while you read, using this title's glossary and characters. It starts by itself once a page has English; turn it off to translate only when you press Translate.">
+            <Toggle checked={readAhead.on} onChange={readAhead.set} />
+          </Field>
+        </div>
+      )}
 
       {scopes?.chapter && (
         <Field label="Translate" help="Pages marked as not part of the story are always skipped.">
