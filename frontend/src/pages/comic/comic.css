@@ -288,3 +288,8 @@
 .comic-page-badge-on { opacity: 1; }
 .comic-chrome-off .comic-page-badge-phone { bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px)); }
 @media (prefers-reduced-motion: reduce) { .comic-page-badge { transition: none; } }
+
+/* Page colour chosen in Reader settings, behind the pages only so the bars keep the app's own colours and contrast. */
+.comic-bg-white :is(.comic-stage, .comic-page-inner) { background: #fff; }
+.comic-bg-grey :is(.comic-stage, .comic-page-inner) { background: #4a4a4f; }
+.comic-bg-black :is(.comic-stage, .comic-page-inner) { background: #000; }

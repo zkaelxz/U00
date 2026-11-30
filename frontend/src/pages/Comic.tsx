@@ -74,6 +74,7 @@ import {
 } from './comic/comicLogic'
 import { useJumpRequest, usePageJump } from './comic/usePageJump'
 import { readerClasses, usePagedReader } from './comic/usePagedReader'
+import { useReaderLook } from './comic/readerLook'
 import { useSpreads } from './comic/useSpreads'
 import { useReadAhead } from './comic/useReadAhead'
 import './reader/reader.css'
@@ -292,13 +293,13 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   )
 
   const { warningMenu, flash, goToWarning } = useWarningMenu(id, data, current, go)
-  const lowData = useLowData()
+  const lowData = useLowData(), { look, setLook } = useReaderLook(phone)
   const srcFor = useCallback(
     (p: ComicPageInfo) => comicImageUrl(id, p.id, prefs.typeset && p.has_rendered && !original.originals.has(p.id) ? 'rendered' : 'original', p.image_version, lowData.active ? 'low' : 'reader'),
     [id, prefs.typeset, original.originals, lowData.active],
   )
   const { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
-  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id })
+  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones })
 
   usePageJump({
     activeJump,
@@ -433,7 +434,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   )
 
   const view = (
-    <ComicViewControl prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={canTypeset} phone={phone} lowData={lowData.mode} onLowData={lowData.setMode} panels={panels}>
+    <ComicViewControl look={look} onLook={setLook} prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={canTypeset} phone={phone} lowData={lowData.mode} onLowData={lowData.setMode} panels={panels}>
       {phone && current !== null && count > 1 && <ComicGoTo count={visible.length || count} onGo={goListed} />}
     </ComicViewControl>
   )
@@ -544,7 +545,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const label = current !== null && count ? spreadCounter(visible.length || count) : data === null ? '- / -' : ''
 
   return (
-    <div className={readerClasses(phone, chrome, prefs.mode)}>
+    <div className={readerClasses(phone, chrome, prefs.mode, look.background)}>
       {phone ? (
         <header className="reader-phone-head comic-head">
           <a href={libraryHref} className="reader-back" aria-label="Back to Library">‹</a>
@@ -570,7 +571,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
           {chapterBar}
         </div>
       )}
-      {!empty && current !== null && label && <ComicPageBadge label={label} phone={phone} />}
+      {!empty && look.pageNumber && current !== null && label && <ComicPageBadge label={label} phone={phone} />}
       {!phone && toolsOpen && !empty && (
         <div id="comic-scanlate" className="comic-scanlate" tabIndex={-1}>
           {panel}

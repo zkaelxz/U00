@@ -641,6 +641,12 @@ more compressed, which cost a fraction of the data. **Auto** (the default) uses 
 connection is mobile data or its data saver is on, which only some phone browsers report; **On** always uses
 them, **Off** never. The pictures keep their shape, so text boxes still line up. Quick read in the phone app
 and Live are not covered yet.
+
+**Tap zones**, **Background**, **Show page number** and (on a phone) **Keep screen on** are also in the comic
+viewer's View settings, and also this device only. **Tap zones** picks where a tap turns the page: **Thirds**
+(the middle shows or hides the bars), **Left / right** or **Off** (a tap only shows or hides the bars).
+**Background** sets the colour behind the pages (White, Grey, Black, or Follow theme, the default).
+**Show page number** controls the small page count that appears when the page changes.
 **Already in your Library**: while you type a title or paste a link in the New title form, Add a Comic or the
 Sources "New title…" box, Baihe lists the titles you can see that have the same name (ignoring capitals and
 spacing) or the same link, each with a link to open it. It is only a warning; you can still add a separate
