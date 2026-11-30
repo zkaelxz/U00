@@ -467,7 +467,7 @@ Raw and translated text side by side, for proofing and language learning.
   PC, **Check files** reads every older title's media once, in the background, so those titles can be matched
   by file too; links to titles added from a watched folder or a download are matched after the next Check
   files.
-- **Backup and restore**: a database-only snapshot or a full zip with media, streamed to disk; restore
+- **Backup and restore**: a line at the top says whether automatic backups are on and when the last one ran. A database-only snapshot or a full zip with media, streamed to disk; restore
   validates the zip first and needs a typed confirm. Signed-in browser sessions from Sources are not included,
   nor are API keys, members' own keys and sign-in sessions: enter the keys again after a restore. A full
   backup is read back and checked once written (the job shows the check's progress, and Cancel stops it); one
