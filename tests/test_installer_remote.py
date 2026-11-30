@@ -1103,15 +1103,14 @@ class TestUpdateKeepsCaddyRunning:
         assert win.services["BaiheCaddy"]["state"] == "RUNNING"
         assert win.services["BaiheCaddy"]["depend"] == "/"
 
-    def test_the_home_cloud_folder_is_only_imported_never_touched(self, live, layout, tmp_path):
+    def test_the_home_cloud_folder_is_no_longer_read_and_never_touched(self, live, layout, tmp_path):
         svc, win, source = live
         folder = tmp_path / "Home Cloud" / "caddy"
         folder.mkdir(parents=True)
         site = folder / "cloud.caddy"
         site.write_text("cloud.example.com { respond ok }\n", encoding="utf-8")
         before = site.stat().st_mtime_ns
-        assert 'import "C:/Program Files/Home Cloud/caddy/*.caddy"' in layout.caddyfile.read_text(
-            encoding="utf-8")
+        assert "Home Cloud" not in layout.caddyfile.read_text(encoding="utf-8")
         self._update(svc, win, source, layout)
         svc.disable_remote()
         assert site.read_text(encoding="utf-8") == "cloud.example.com { respond ok }\n"
@@ -1132,6 +1131,31 @@ class TestUpdateKeepsCaddyRunning:
         _, since = self._update(svc, win, source, layout)
         assert self._caddy_verbs(win, since) == ["stop", "start"]
         assert layout.caddy_exe.read_text(encoding="utf-8") == "caddy older"
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    OLD_IMPORT = 'import "C:/Program Files/Other Sites/caddy/*.caddy"\n'
+
+    def _with_old_import(self, layout):
+        old = layout.caddyfile.read_text(encoding="utf-8") + self.OLD_IMPORT
+        layout.caddyfile.write_text(old, encoding="utf-8")
+        return old
+
+    def test_an_installed_caddyfile_that_imports_another_folder_loses_it_with_one_restart(
+            self, live, layout):
+        svc, win, source = live
+        self._with_old_import(layout)
+        _, since = self._update(svc, win, source, layout)
+        assert self.OLD_IMPORT not in layout.caddyfile.read_text(encoding="utf-8")
+        assert self._caddy_verbs(win, since) == ["stop", "start"]
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_a_duplicate_site_name_makes_caddy_refuse_and_the_old_caddyfile_stays(self, live, layout):
+        svc, win, source = live
+        old = self._with_old_import(layout)
+        win.fail.add("validate")
+        _, since = self._update(svc, win, source, layout)
+        assert layout.caddyfile.read_text(encoding="utf-8") == old
+        assert self._caddy_verbs(win, since) == []
         assert win.services["BaiheCaddy"]["state"] == "RUNNING"
 
     def test_a_new_binary_that_will_not_start_is_replaced_by_the_old_one_and_caddy_runs(
