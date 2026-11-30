@@ -1149,6 +1149,11 @@ class TestReadAgainFragments:
         assert drop_read_again_fragments(regions) == 0
         assert len(regions) == 2
 
+    def test_a_line_half_outside_its_balloon_box_is_dropped_too(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        regions = [self._r(0, 1330, 560, 280, "A B\nC D"), self._r(400, 1400, 281, 164, "CD")]
+        assert drop_read_again_fragments(regions) == 1
+
 
 class TestOutlinelessGuesses:
     def _page(self):

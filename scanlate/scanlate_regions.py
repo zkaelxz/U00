@@ -129,7 +129,7 @@ def include_small_sfx(regions: list, page_area: int) -> int:
 
 
 def drop_read_again_fragments(regions: list) -> int:
-    """Removes a balloon region whose box lies wholly inside a bigger one's and whose text is a
+    """Removes a balloon region whose box lies mostly inside a bigger one's and whose text is a
     piece of the bigger one's: the same lettering read twice, which was erased, translated and
     lettered twice over itself. A different text inside a bigger box is its own balloon and stays.
     Returns how many it dropped."""
@@ -137,9 +137,9 @@ def drop_read_again_fragments(regions: list) -> int:
         return "".join((region.get("source_text") or "").split())
 
     def inside(small, big):
-        return (small["x"] >= big["x"] and small["y"] >= big["y"]
-                and small["x"] + small["w"] <= big["x"] + big["w"]
-                and small["y"] + small["h"] <= big["y"] + big["h"])
+        w = min(small["x"] + small["w"], big["x"] + big["w"]) - max(small["x"], big["x"])
+        h = min(small["y"] + small["h"], big["y"] + big["h"]) - max(small["y"], big["y"])
+        return w > 0 and h > 0 and w * h >= scanlate_tuning.READ_AGAIN_OVERLAP * small["w"] * small["h"]
 
     drop = []
     for i, small in enumerate(regions):

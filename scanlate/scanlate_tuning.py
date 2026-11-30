@@ -350,3 +350,7 @@ CUT_BALLOON_EDGE_SHARE = 0.3
 
 # A detector box under this confidence that holds no outlined balloon is a guess at lettering on the art.
 GUESS_MAX_CONFIDENCE = 0.5
+
+# A balloon region with this share of its box inside a bigger one, and a text that is part of the bigger one's, is the
+# same lettering read twice (scanlate_regions.drop_read_again_fragments).
+READ_AGAIN_OVERLAP = 0.5
