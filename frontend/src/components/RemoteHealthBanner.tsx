@@ -81,14 +81,16 @@ export function RemoteHealthBanner() {
   )
 }
 
-export function RemoteHealthLine() {
+export function RemoteHealthLine({ inline = false }: { inline?: boolean } = {}) {
   const health = useRemoteHealth(true)
   if (!health) return null
-  return (
-    <p className="page-meta" data-testid="remote-health-line">
+  const body = (
+    <>
       Remote access: <Badge tone={remoteHealthTone(health.state)}>{remoteHealthLabel(health.state)}</Badge>{' '}
       {diagnosticsText(health)}
       {health.state !== 'off' && <span className="muted"> {checkedLine(health)}</span>}
-    </p>
+    </>
   )
+  // `inline` is for Diagnostics, which joins its header lines into one.
+  return inline ? <span data-testid="remote-health-line">{' · '}{body}</span> : <p className="page-meta" data-testid="remote-health-line">{body}</p>
 }
