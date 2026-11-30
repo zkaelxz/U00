@@ -191,7 +191,7 @@ def detect_caption_band(frame_paths, sample_count: int = 12, band_frac: float = 
 
 # Chat or HUD text sits wholly in one half of the frame; a caption crosses the middle even when short.
 _CENTRE_MARGIN = 0.02
-_ZONE_PAD = 0.015
+_ZONE_PAD = 0.005
 # A chat panel is read in several of the sampled frames and holds several lines at once; a lone
 # label seen once is not worth blanking.
 _ZONE_MIN_FRAMES = 3
@@ -206,6 +206,7 @@ _PANEL_ROW_GAP = 0.06
 _STATIC_SHARE = 0.4
 _STATIC_TOL = 0.012
 ZONE_SAMPLE_FRAMES = 16
+_BAND_PAD = 0.03
 
 
 def _same_place(a, b) -> bool:
@@ -292,9 +293,11 @@ def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3):
     kept = [b for boxes in frames_boxes if boxes for b in boxes if not _in_zone(b, zones)]
     if len(kept) < min_boxes:
         return None
-    top = float(np.percentile([b[1] for b in kept], 3))
-    bottom = float(np.percentile([b[3] for b in kept], 97))
-    return max(0.0, top - 0.01), min(1.0, bottom + 0.01)
+    # The sampled frames show only some of the captions, so the extremes seen are padded: a band that
+    # clips the top or bottom line of a longer caption loses text, a band a little tall loses nothing.
+    top = min(b[1] for b in kept)
+    bottom = max(b[3] for b in kept)
+    return max(0.0, top - _BAND_PAD), min(1.0, bottom + _BAND_PAD)
 
 
 def _blank_zones(img: np.ndarray, zones) -> np.ndarray:
