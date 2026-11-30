@@ -70,6 +70,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
       { id: 'sharing' },
       { id: 'limits' },
       { id: 'display' },
+      { id: 'reading' },
       { id: 'phone-app' },
       { id: 'customize-menu' },
       { id: 'devices' },
@@ -127,6 +128,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
 
   e('sharing', 'Sharing', 'share new items household library'),
   e('display', 'Display', 'page width layout wide full text size font zoom bigger smaller density compact comfortable spacing tight style soft frost'),
+  e('reading', 'Reading', 'reader novel comic theme font text size spacing width lines per page pronunciation spoiler both english original tap zones background page number keep screen on low data library updates check followed titles auto import save folder cbz sites'),
   e('phone-app', 'Phone app', 'android alerts notifications notify phone tap open finished live channel clipboard link offer'),
   e('customize-menu', 'Menu items', 'customize menu navigation hide pages order'),
   e('devices', 'Signed-in devices', 'sessions sign out'),

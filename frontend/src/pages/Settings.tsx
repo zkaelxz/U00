@@ -51,6 +51,7 @@ import { showOllamaKey } from './settings/ollamaKeyModel'
 import { PastCostsCard } from './settings/PastCostsCard'
 import { SpendHistoryCard } from './settings/SpendHistoryCard'
 import { CustomizeMenuCard } from './settings/CustomizeMenuCard'
+import { ReadingCard } from './settings/ReadingCard'
 import { DisplayCard } from './settings/DisplayCard'
 import { PhoneAppCard } from './settings/PhoneAppCard'
 import { inPhoneShell } from '../phoneShell'
@@ -467,7 +468,7 @@ export default function SettingsPage() {
           <>
             <h2 className="settings-subhead subhead settings-group-head">Look</h2>
             {shown('display') && <SettingsCard id="display"><DisplayCard /></SettingsCard>}
-            <SettingsCard id="customize-menu"><CustomizeMenuCard /></SettingsCard>
+            <SettingsCard id="reading"><ReadingCard /></SettingsCard><SettingsCard id="customize-menu"><CustomizeMenuCard /></SettingsCard>
             <h2 className="settings-subhead subhead settings-group-head">Account</h2>
             <SettingsCard id="sharing"><SharingCard /></SettingsCard>
             {shown('limits') && <SettingsCard id="limits"><YourLimitsCard /></SettingsCard>}

@@ -146,7 +146,7 @@ describe('settingsEntries', () => {
 
   it('offers someone who cannot read settings only the account tab\'s cards', () => {
     const cards = settingsEntries(member).map((e) => e.href.split('card=')[1])
-    expect(new Set(cards)).toEqual(new Set(['sharing', 'display', 'customize-menu', 'devices', 'extension-devices']))
+    expect(new Set(cards)).toEqual(new Set(['sharing', 'display', 'reading', 'customize-menu', 'devices', 'extension-devices']))
   })
 
   it('offers Your limits only to someone the Settings page shows it to', () => {
