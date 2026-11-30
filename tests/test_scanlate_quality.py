@@ -654,6 +654,15 @@ class TestLightLetteringOnATiltedBand:
         assert (gray[corridor] < 60).mean() > 0.6                           # the line stays on the band
         assert 10 < size < 60
 
+    def test_a_dark_panel_beside_paper_is_not_a_band(self):
+        side = np.full((200, 300, 3), 235, np.uint8)
+        side[:, :140] = (14, 12, 12)
+        oval = np.full((200, 300, 3), 235, np.uint8)
+        cv2.ellipse(oval, (150, 100), (80, 70), 0, 0, 360, (14, 12, 12), -1)
+        for crop in (side, oval):
+            assert scanlate_inpaint._dark_band_line(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)) is None
+            assert scanlate_inpaint._light_on_dark_band_inpaint(crop) is None
+
     def test_a_crop_with_no_single_convex_dark_shape_is_left_alone(self):
         roi = np.full((80, 200, 3), 230, np.uint8)
         for x in range(10, 190, 20):

@@ -364,6 +364,7 @@ _BAND_RING_PX = 2
 _BAND_RING_SHARE = 0.7
 _BAND_MAX_STROKE_SHARE = 0.1
 _BAND_TEXT_RIM = 0.12
+_BAND_MIN_ELONGATION = 2.5
 _BAND_TEXT_OF_THICKNESS = 0.6
 _BAND_MIN_OUTSIDE = 0.1
 _BAND_PAPER_GRAY = 150
@@ -392,7 +393,12 @@ def _dark_band(gray):
     outside = gray[band == 0]
     if outside.size < _BAND_MIN_OUTSIDE * gray.size or float(np.median(outside)) < _BAND_PAPER_GRAY:
         return None
-    if area < _BAND_MIN_SOLIDITY * cv2.contourArea(cv2.convexHull(cv2.findNonZero(band))):
+    hull = cv2.convexHull(cv2.findNonZero(band))
+    if area < _BAND_MIN_SOLIDITY * cv2.contourArea(hull):
+        return None
+    # A half-panel or a dark oval with paper beside it is convex too; a band is long and thin.
+    (_, (rect_w, rect_h), _) = cv2.minAreaRect(hull)
+    if min(rect_w, rect_h) <= 0 or max(rect_w, rect_h) < _BAND_MIN_ELONGATION * min(rect_w, rect_h):
         return None
     return band.astype(bool), dark_pixels
 
@@ -1070,7 +1076,7 @@ def _bright_strokes(gray_roi, roi=None):
 
 def sign_text_line(page_bgr, box: dict):
     """(corridor, angle, size) of the single line of lettering on a pale band over busy art, or
-    None. `corridor` is a bool array the size of `box`, True along the line's own strip, `angle`
+    on a dark band beside paper (a headline), or None. `corridor` is a bool array the size of `box`, True along the line's own strip, `angle`
     its slant in degrees (positive when it runs down to the right) and `size` the font size that
     fits the strip's height, so the English can be set along the band instead of in the level
     box that spills over the art. Read from the page
