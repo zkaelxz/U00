@@ -4,6 +4,7 @@ import type { SetupReadiness } from '../../types/setup'
 import type { CapabilityRoute, EngineRouteStatus, EngineRouting } from '../../types/engineRouting'
 import {
   choiceFromSelect,
+  engineOrder,
   engineRows,
   keysSetCount,
   replaceCapability,
@@ -133,6 +134,11 @@ describe('merged engines and keys list', () => {
     expect(rows.map((r) => r.writable)).toEqual([true, false, false, true, true])
     expect(rows.map((r) => r.cost)).toEqual(['Paid', 'Paid · billed by Ollama', 'Free', 'Paid', 'Free'])
     expect(rows[3].status).toBeNull()
+  })
+
+  it('orders working engines, then keys set but untested, then missing keys, then engines that need none', () => {
+    const rows = engineRows({ ...routing, engines: [...routing.engines, eng({ engine: 'deepseek', status: 'working' })] }, { ...keys, deepseek: true })
+    expect(engineOrder(rows)).toEqual(['deepseek', 'groq', 'claude', 'hf_token', 'ollama', 'fake'])
   })
 
   it('takes key state from the settings overview so a saved key shows at once', () => {

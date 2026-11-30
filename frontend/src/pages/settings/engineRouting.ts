@@ -138,6 +138,12 @@ export function engineRows(routing: EngineRouting | null, engineKeys: Record<str
   return [...routed, ...extra]
 }
 
+/** Working engines first, then a key set but untested, then missing keys, then engines that need none. */
+export function engineOrder(rows: EngineRow[]): string[] {
+  const rank = (r: EngineRow) => (r.status?.status === 'working' ? 0 : r.keyState === 'set' ? 1 : r.keyState === 'missing' ? 2 : 3)
+  return rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(({ r }) => r.engine)
+}
+
 export function keysSetCount(rows: EngineRow[]): { set: number; total: number } {
   const keyed = rows.filter((r) => r.keyState !== 'none')
   return { set: keyed.filter((r) => r.keyState === 'set').length, total: keyed.length }
