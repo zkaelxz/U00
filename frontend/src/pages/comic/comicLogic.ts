@@ -217,8 +217,10 @@ export function keyAction(combo: string, mode: ComicMode, rtl: boolean): ComicAc
 
 type TapAction = 'next' | 'prev' | 'chrome'
 
-/** A tap at `fraction` (0..1) across the page: thirds; the middle shows or hides the bars. */
-export function tapAction(fraction: number, rtl: boolean): TapAction {
+/** A tap at `fraction` (0..1) across the page: thirds (the middle shows or hides the bars), halves, or only the bars. */
+export function tapAction(fraction: number, rtl: boolean, zones: 'thirds' | 'sides' | 'off' = 'thirds'): TapAction {
+  if (zones === 'off') return 'chrome'
+  if (zones === 'sides') return fraction < 0.5 ? (rtl ? 'next' : 'prev') : (rtl ? 'prev' : 'next')
   if (fraction < 1 / 3) return rtl ? 'next' : 'prev'
   if (fraction > 2 / 3) return rtl ? 'prev' : 'next'
   return 'chrome'
