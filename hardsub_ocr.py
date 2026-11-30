@@ -465,7 +465,8 @@ _STRIP_DUPLICATE_RATIO = 0.5
 def _read_band(read, path, band) -> str:
     """read(path, region) over the band, plus its bottom strip when the band is tall."""
     text = read(path, band)
-    if band[1] - band[0] <= _TALL_BAND:
+    # A frame with no caption has no small line to lose either; skipping it halves the cost of a tall band.
+    if band[1] - band[0] <= _TALL_BAND or not text.strip():
         return text
     lines = [line for line in text.split("\n") if line.strip()]
     known = [_normalize_for_compare(line) for line in lines]

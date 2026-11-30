@@ -1017,3 +1017,13 @@ class TestStripReadDoesNotDuplicateMisreads:
             return ("没什么好抱怨的\nWhat is there to complain about" if region == (0.1, 1.0)
                     else "没什么好抱恋的\nWhat is there to complain about?")
         assert hardsub_ocr._read_band(read, "f.png", (0.1, 1.0)) == "没什么好抱怨的\nWhat is there to complain about"
+
+
+class TestEmptyBandReadSkipsTheStrip:
+    def test_a_frame_with_no_text_is_read_once_even_when_the_band_is_tall(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return ""
+        assert hardsub_ocr._read_band(read, "f.png", (0.1, 1.0)) == ""
+        assert calls == [(0.1, 1.0)]
