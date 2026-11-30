@@ -105,6 +105,7 @@ test('translate scope: this chapter or all chapters, with counts, hidden pages n
   await expect(figures(page)).toHaveCount(7)
   await page.getByRole('button', { name: 'Translate', exact: true }).click()
   const panel = page.getByRole('region', { name: 'Translate pages' })
+  await panel.getByText('Chapters and hidden pages', { exact: true }).click()
   const scope = panel.getByLabel('Translate', { exact: true })
   await expect(scope.locator('option')).toHaveText(['This chapter: Chapter 1 (3 pages)', 'All chapters (7 pages)'])
   await expect(panel.getByRole('button', { name: 'Translate the rest' })).toBeVisible()

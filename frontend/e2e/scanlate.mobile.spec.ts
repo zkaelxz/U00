@@ -13,6 +13,7 @@ test('phone: the Translate panel opens in a sheet, fits the width, 44 px targets
   await expect(panel).toBeVisible()
   const start = panel.getByRole('button', { name: 'Translate the rest' })
   expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await panel.getByText('This page', { exact: true }).click()
   const redo = panel.getByRole('button', { name: 'Start fresh' })
   expect((await redo.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   const { scroll, client } = await page.evaluate(() => ({

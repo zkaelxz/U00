@@ -55,6 +55,7 @@ test('a failed settings read is shown and every run button stays off', async ({ 
   const panel = await openPanel(page)
   await expect(panel.getByRole('alert')).toContainText('Could not load this. Try again.')
   await expect(panel.getByRole('button', { name: 'Translate the rest' })).toBeDisabled()
+  await panel.getByText('This page', { exact: true }).click()
   await expect(panel.getByRole('button', { name: 'Start fresh' })).toBeDisabled()
   expect(s.runs).toEqual([])
   expect(s.unmocked).toEqual([])
