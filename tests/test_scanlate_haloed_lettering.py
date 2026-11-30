@@ -1,6 +1,8 @@
 """Lettering with a thin white halo on a tone glow over black: found, erased, and nothing else."""
-import cv2
 import numpy as np
+import pytest
+
+cv2 = pytest.importorskip("cv2")
 
 from scanlate import scanlate_balloons, scanlate_inpaint
 
