@@ -83,6 +83,7 @@ import sys
 import time
 from pathlib import Path
 
+from installer import caddy_files
 from installer.service_checks import health_ok, household_is_baihe, port_answers, wait_until
 from installer.service_config import (
     ADMIN_PORT,
@@ -202,28 +203,27 @@ class Services:
     def _checked_config(self, household_port) -> dict:
         config = remote_access_config(read_env_file(self.layout.env_file), household_port,
                                       self.api_port())
-        config["caddyfile"] = render_caddyfile(
+        rendered = render_caddyfile(
             self.layout.template.read_text(encoding="utf-8"), config["domain"],
             config["household_port"], self.layout.caddy_logs, self.layout.sites_file)
+        config["main"], config["site"] = caddy_files.split_rendered(
+            rendered, config["domain"], self.layout.caddy_site)
         return config
 
     def _write_caddyfile(self, config: dict) -> bool:
         """Caddy refuses to start when an imported file is missing, so the sites
         file exists before every Caddyfile that names it; an existing one is kept.
-        True when the file on disk changed: a running Caddy has to restart to
+        True when a file on disk changed: a running Caddy has to restart to
         read it (its admin endpoint is off, so there is no reload)."""
         lay = self.layout
         refuse_reparse_point(lay.caddy_storage)
         lay.caddy_storage.mkdir(parents=True, exist_ok=True)
         if not lay.sites_file.exists():
             lay.sites_file.write_text(EXTRA_SITES_DEFAULT, encoding="utf-8")
-        try:
-            if lay.caddyfile.read_text(encoding="utf-8") == config["caddyfile"]:
-                return False
-        except OSError:
-            pass
-        lay.caddyfile.write_text(config["caddyfile"], encoding="utf-8")
-        return True
+        changed, notes = caddy_files.apply(lay, config["main"], config["site"])
+        for note in notes:
+            self.run.log(note)
+        return changed
 
     def _caddy_files_unchanged(self) -> bool:
         """True when Setup's caddy\\ folder holds nothing new for the installed
@@ -278,6 +278,7 @@ class Services:
             if not src.is_dir():
                 raise ServiceError(f"Setup's files are incomplete: {src} is missing.")
         lay.admin.mkdir(parents=True, exist_ok=True)
+        carried = caddy_files.snapshot(lay)
         for sub, src in sources.items():
             dest, old = lay.admin / sub, lay.admin / f"{sub}.old"
             shutil.rmtree(old, ignore_errors=True)
@@ -285,6 +286,9 @@ class Services:
                 dest.rename(old)
             swapped.append((dest, old))
             shutil.copytree(src, dest, symlinks=True)
+            if sub == "caddy":
+                # The owner's Caddyfile and Setup's site file outlive a new caddy.exe.
+                caddy_files.restore({p: t for p, t in carried.items() if t is not None})
         lay.config_file.write_text(json.dumps({"install_root": str(lay.root),
                                                "data_dir": str(lay.data),
                                                "api_port": api_port}, indent=2) + "\n",
@@ -403,7 +407,7 @@ class Services:
             stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
         except Exception as e:
             errors.append(f"stopping Caddy: {e}")
-        self.layout.caddyfile.unlink(missing_ok=True)
+        caddy_files.remove_managed(self.layout)
         if errors:
             raise ServiceError("Turning Caddy off didn't fully work (" + "; ".join(errors) + ").")
 
@@ -462,15 +466,29 @@ class Services:
         lay = self.layout
         keep = (query_state(CADDY_SERVICE, self.run) == "RUNNING"
                 and self._caddy_files_unchanged())
+        snap = caddy_files.snapshot(lay)
         if not keep:
             stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
             stop_service(APP_SERVICE, self.run, sleep=self.sleep)
-            return False, None
-        old = lay.caddyfile.read_text(encoding="utf-8") if lay.caddyfile.is_file() else None
+            return False, snap
         from installer.service_update import _stop_app_with_caddy
         # An install that still has Caddy depending on the app has to stop
         # Caddy for this one update.
-        return not _stop_app_with_caddy(self.run, self.sleep), old
+        return not _stop_app_with_caddy(self.run, self.sleep), snap
+
+    def _caddy_validate_problem(self) -> str:
+        """Why Caddy refuses the files on disk, '' when it accepts them. A
+        validate that can't run counts as a refusal: it must not fail an
+        otherwise good update."""
+        lay = self.layout
+        try:
+            result = self.run([str(lay.caddy_exe), "validate", "--config", str(lay.caddyfile),
+                               "--adapter", "caddyfile"], timeout=60)
+        except Exception as e:
+            return f"validate did not run: {e}"
+        if result.returncode == 0:
+            return ""
+        return (result.stderr or result.stdout or "").strip()[-500:] or "no reason given"
 
     def _remote_off(self, caddy_running: bool) -> None:
         self._write_state(0)
@@ -478,39 +496,26 @@ class Services:
             self._turn_off_caddy()
 
     def _bring_caddy_up(self, config: dict, kept_running: bool) -> None:
-        """A Caddy that kept running restarts only to read a changed
-        Caddyfile, and only after Caddy itself accepts the new one: a refused
-        file leaves the old one in place and Caddy serving."""
-        lay = self.layout
-        if kept_running and self._caddyfile_differs(config):
-            candidate = lay.caddyfile.with_name("Caddyfile.new")
-            candidate.write_text(config["caddyfile"], encoding="utf-8")
-            try:
-                result = self.run([str(lay.caddy_exe), "validate", "--config", str(candidate),
-                                   "--adapter", "caddyfile"], timeout=60)
-                problem = ("" if result.returncode == 0
-                           else (result.stderr or result.stdout or "").strip()[-500:] or "no reason given")
-            except Exception as e:  # a validate that can't run must not fail an otherwise good update
-                problem = f"validate did not run: {e}"
-            finally:
-                candidate.unlink(missing_ok=True)
-            if problem:
-                self.run.log("Caddy refused the new Caddyfile, so Caddy was left running with the "
-                             f"old one: {problem}")
-                return
+        """A Caddy that kept running restarts only to read changed files, and
+        only after Caddy itself accepts them: a refusal puts the old files back
+        and leaves Caddy serving (or, when Caddy was stopped for the swap,
+        fails the install so it rolls back)."""
+        snap = caddy_files.snapshot(self.layout)
         changed = self._write_caddyfile(config)
+        problem = self._caddy_validate_problem() if changed or not kept_running else ""
+        if problem:
+            caddy_files.restore(snap)
+            if not kept_running:
+                raise ServiceError(f"Caddy refused its new configuration: {problem}")
+            self.run.log("Caddy refused the new configuration, so Caddy was left running with "
+                         f"the old one: {problem}")
+            return
         _check(self.run([SC, "config", CADDY_SERVICE, "start=", "auto"]),
                f"Setting the {CADDY_SERVICE} service's start")
         if kept_running and changed:
             stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
         if changed or not kept_running:
             start_service(CADDY_SERVICE, self.run, sleep=self.sleep)
-
-    def _caddyfile_differs(self, config: dict) -> bool:
-        try:
-            return self.layout.caddyfile.read_text(encoding="utf-8") != config["caddyfile"]
-        except OSError:
-            return True
 
     def install(self, api_port=None) -> str:
         """Seeds the admin folder, creates both services or refreshes them
@@ -546,7 +551,7 @@ class Services:
         caddy_was_running = (query_state(CADDY_SERVICE, self.run) == "RUNNING"
                              or query_start_type(CADDY_SERVICE, self.run) == "AUTO_START")
         old_household = self.remote_state().get("household_port", 0)
-        keep_caddy, old_caddyfile = self._stop_for_install()
+        keep_caddy, snap = self._stop_for_install()
         swapped = []
         try:
             self._swap_in_admin_files(port_to_use, swapped, keep_caddy)
@@ -603,7 +608,7 @@ class Services:
                 self._bring_caddy_up(config, keep_caddy)
         except Exception:
             self._roll_back(swapped, created, caddy_was_running, old_household,
-                            keep_caddy, old_caddyfile)
+                            keep_caddy, snap)
             raise
         self._discard(swapped, port_to_use)
         where = f" on http://127.0.0.1:{port_to_use}"
@@ -638,7 +643,7 @@ class Services:
 
     def _roll_back(self, swapped, created: list, caddy_was_running: bool,
                    old_household: int = 0, keep_caddy: bool = False,
-                   old_caddyfile=None) -> None:
+                   caddy_snapshot=None) -> None:
         lay = self.layout
         for name in (CADDY_SERVICE, APP_SERVICE):
             if name == CADDY_SERVICE and keep_caddy:
@@ -660,12 +665,9 @@ class Services:
                 except Exception:
                     pass
         restored = self._restore(swapped)
-        if keep_caddy and old_caddyfile is not None:
-            # The caddy\\ folder was never swapped, so its Caddyfile isn't restored with it.
-            try:
-                lay.caddyfile.write_text(old_caddyfile, encoding="utf-8")
-            except OSError:
-                pass
+        if caddy_snapshot:
+            # The caddy\\ folder may not have been swapped, so its files aren't restored with it.
+            caddy_files.restore(caddy_snapshot)
         try:
             self._write_state(old_household)
         except Exception:

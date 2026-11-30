@@ -165,9 +165,12 @@ class TestEnableRemote:
         assert win.services["BaiheCaddy"]["start"] == "AUTO_START"
         env = _xml_env(layout.wrapper_xml("BaiheStudio"))
         assert env["BAIHE_API_HOUSEHOLD_PORT"] == "8610" and env["BAIHE_API_HOST"] == "127.0.0.1"
-        text = layout.caddyfile.read_text(encoding="utf-8")
+        text = layout.caddy_site.read_text(encoding="utf-8")
         assert "baihe.example.com {" in text and "reverse_proxy 127.0.0.1:8610 " in text
-        assert "respond @pc_only 404" in text and "admin off" in text
+        main = layout.caddyfile.read_text(encoding="utf-8")
+        assert "baihe.example.com {" not in main
+        assert f'import "{layout.caddy_site.as_posix()}"' in main
+        assert "respond @pc_only 404" in text and "admin off" in main
         assert "not-a-real-secret" not in text and "{$" not in text
         assert service_config.read_config(layout.config_file)
         assert svc.remote_state() == {"household_port": 8610}
@@ -1015,8 +1018,8 @@ class TestUpdateKeepsCaddyRunning:
         assert self._caddy_verbs(win, since) == []
         assert win.services["BaiheCaddy"]["state"] == "RUNNING"
         assert layout.caddyfile.read_text(encoding="utf-8") == old
-        assert not layout.caddyfile.with_name("Caddyfile.new").exists()
-        assert any("refused the new Caddyfile" in line for line in win.logs)
+        assert not layout.caddy_site.read_text(encoding="utf-8").endswith("# changed\n")
+        assert any("refused the new configuration" in line for line in win.logs)
         assert "remote access is on" in message
 
     def test_the_validated_file_is_the_one_installed(self, live, layout):
@@ -1113,3 +1116,128 @@ def fail_caddy_start_run(win, fn):
         def log(self, text):
             win.log(text)
     return Wrapped()
+
+
+class TestSplitCaddyfile:
+    @pytest.fixture
+    def live(self, layout, source):
+        win = FakeWindows()
+        (layout.data / ".env").write_text(SIGN_IN, encoding="utf-8")
+        svc = _services(layout, win, source, port_check=lambda port: port == 443,
+                        is_baihe=lambda port, domain: True)
+        svc.install()
+        svc.enable_remote(8610)
+        return svc, win, source
+
+    def _update(self, layout, win, source, svc):
+        svc.stop(for_update=True)
+        return _services(layout, win, source, port_check=lambda p: True,
+                         is_baihe=lambda p, d: True).install()
+
+    def test_the_main_file_only_imports_and_keeps_the_other_sites(self, live, layout):
+        main = layout.caddyfile.read_text(encoding="utf-8")
+        assert 'import "C:/Program Files/Home Cloud/caddy/*.caddy"' in main
+        assert f'import "{layout.sites_file.as_posix()}"' in main
+        assert "reverse_proxy" not in main and "admin off" in main
+        assert "reverse_proxy 127.0.0.1:8610 " in layout.caddy_site.read_text(encoding="utf-8")
+
+    def test_an_edited_main_file_survives_an_update_and_a_new_binary(self, live, layout):
+        svc, win, source = live
+        edited = layout.caddyfile.read_text(encoding="utf-8") + "\nimport \"D:/more/*.caddy\"\n"
+        layout.caddyfile.write_text(edited, encoding="utf-8")
+        self._update(layout, win, source, svc)
+        assert layout.caddyfile.read_text(encoding="utf-8") == edited
+        (source / "caddy" / "caddy.exe").write_text("caddy v5", encoding="utf-8")
+        self._update(layout, win, source, svc)
+        assert layout.caddy_exe.read_text(encoding="utf-8") == "caddy v5"
+        assert layout.caddyfile.read_text(encoding="utf-8") == edited
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_an_unedited_main_file_follows_a_new_template(self, live, layout, source):
+        svc, win, _ = live
+        template = source / "helper" / "lib" / "deploy" / "caddy" / "Caddyfile.template"
+        template.write_text(template.read_text(encoding="utf-8").replace(
+            "protocols h1 h2", "protocols h1 h2 # new"), encoding="utf-8")
+        self._update(layout, win, source, svc)
+        assert "# new" in layout.caddyfile.read_text(encoding="utf-8")
+
+    def test_only_the_site_file_changes_when_only_the_site_changes(self, live, layout, source):
+        svc, win, _ = live
+        main = layout.caddyfile.read_text(encoding="utf-8")
+        template = source / "helper" / "lib" / "deploy" / "caddy" / "Caddyfile.template"
+        template.write_text(template.read_text(encoding="utf-8").replace(
+            "max_size 8MB", "max_size 9MB"), encoding="utf-8")
+        self._update(layout, win, source, svc)
+        assert layout.caddyfile.read_text(encoding="utf-8") == main
+        assert "max_size 9MB" in layout.caddy_site.read_text(encoding="utf-8")
+
+    def test_an_old_single_file_caddyfile_is_backed_up_and_replaced(self, live, layout):
+        svc, win, source = live
+        old = service_config.GENERATED_HEADER + "old single file\n"
+        layout.caddyfile.write_text(old, encoding="utf-8")
+        layout.caddy_main_sha.unlink()
+        layout.caddy_site.unlink()
+        self._update(layout, win, source, svc)
+        assert layout.caddyfile_bak.read_text(encoding="utf-8") == old
+        assert "old single file" not in layout.caddyfile.read_text(encoding="utf-8")
+        assert layout.caddy_site.is_file()
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_a_foreign_main_file_without_a_record_is_never_replaced(self, live, layout):
+        svc, win, source = live
+        layout.caddyfile.write_text("my own config\n", encoding="utf-8")
+        layout.caddy_main_sha.unlink()
+        self._update(layout, win, source, svc)
+        assert layout.caddyfile.read_text(encoding="utf-8") == "my own config\n"
+        assert not layout.caddyfile_bak.exists()
+
+    def test_a_refused_migration_puts_everything_back_and_caddy_keeps_serving(self, live, layout):
+        svc, win, source = live
+        old = service_config.GENERATED_HEADER + "old single file\n"
+        layout.caddyfile.write_text(old, encoding="utf-8")
+        layout.caddy_main_sha.unlink()
+        layout.caddy_site.unlink()
+        win.fail.add("validate")
+        self._update(layout, win, source, svc)
+        assert layout.caddyfile.read_text(encoding="utf-8") == old
+        assert not layout.caddy_site.exists() and not layout.caddyfile_bak.exists()
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_a_refusal_while_caddy_is_stopped_for_a_new_binary_rolls_the_install_back(
+            self, live, layout):
+        svc, win, source = live
+        before = layout.caddy_exe.read_text(encoding="utf-8")
+        (source / "caddy" / "caddy.exe").write_text("caddy v6", encoding="utf-8")
+        win.fail.add("validate")
+        svc.stop(for_update=True)
+        with pytest.raises(service_layout.ServiceError, match="refused"):
+            _services(layout, win, source, port_check=lambda p: True,
+                      is_baihe=lambda p, d: True).install()
+        assert layout.caddy_exe.read_text(encoding="utf-8") == before
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_an_older_release_is_a_change_and_restarts_caddy_normally(self, live, layout):
+        svc, win, source = live
+        (source / "caddy" / "caddy.exe").write_text("caddy older", encoding="utf-8")
+        self._update(layout, win, source, svc)
+        assert layout.caddy_exe.read_text(encoding="utf-8") == "caddy older"
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_the_home_cloud_folder_is_only_imported_never_touched(self, live, layout, tmp_path):
+        svc, win, source = live
+        folder = tmp_path / "Home Cloud" / "caddy"
+        folder.mkdir(parents=True)
+        site = folder / "cloud.caddy"
+        site.write_text("cloud.example.com { respond ok }\n", encoding="utf-8")
+        before = site.stat().st_mtime_ns
+        self._update(layout, win, source, svc)
+        svc.disable_remote()
+        assert site.read_text(encoding="utf-8") == "cloud.example.com { respond ok }\n"
+        assert site.stat().st_mtime_ns == before
+
+    def test_turning_remote_off_keeps_an_edited_main_file(self, live, layout):
+        svc, win, source = live
+        layout.caddyfile.write_text("my own config\n", encoding="utf-8")
+        svc.disable_remote()
+        assert layout.caddyfile.read_text(encoding="utf-8") == "my own config\n"
+        assert not layout.caddy_site.exists()

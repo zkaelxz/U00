@@ -236,6 +236,10 @@ class Layout:
         self.caddy_dir = admin / "caddy"
         self.caddy_exe = self.caddy_dir / "caddy.exe"
         self.caddyfile = self.caddy_dir / "Caddyfile"
+        self.caddy_site = self.caddy_dir / "baihe-site.caddy"
+        self.caddyfile_bak = self.caddy_dir / "Caddyfile.bak"
+        # What Setup last wrote to the main Caddyfile, outside caddy\ so a swap keeps it.
+        self.caddy_main_sha = admin / "caddy-main.sha256"
         self.caddy_storage = admin / "caddy-data"
         # Setup replaces caddy\ but never caddy-data, so hand-added sites live here.
         self.sites_file = self.caddy_storage / "extra-sites.caddy"
