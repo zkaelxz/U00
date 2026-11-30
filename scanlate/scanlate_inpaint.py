@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from scanlate import scanlate_tuning
+from scanlate.scanlate_balloons import haloed_lettering
 from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
 
 
@@ -1168,6 +1169,10 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
     if keep is not None:
         _extend_inside_to_page_edge(keep, box, x, y, img.shape)
     mask, line_only = _erase_mask(gray_roi, keep, spare_art, on_art, roi)
+    if keep is not None:
+        # The lettering mask keys on the balloon's own paper level; a thin white halo on tone
+        # or black leaves the halo's white fringe behind as a ghost.
+        mask[haloed_lettering(gray_roi) & keep] = 255
     drop_colour_rules(mask, roi)
     mask = _grown_erase_mask(mask, grow, keep if inside is not None else None)
 
