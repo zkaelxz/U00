@@ -52,11 +52,8 @@ public class GrabBookmarksActivity extends Activity {
 
     private void refresh() {
         list.removeAllViews();
-        list.addView(text("Recent and bookmarks", 22, true, palette.text, 4));
-        LinearLayout top = row();
-        top.addView(button("Back", palette.muted, v -> finish()));
-        top.addView(button("Bookmark the open page", palette.accent, v -> command("bookmark", "")));
-        list.addView(top);
+        list.addView(titleRow("Recent and bookmarks"));
+        if (undoRaw != null) list.addView(undoBar());
 
         list.addView(text("Where I left off", 17, true, palette.text, 12));
         LinearLayout places = new LinearLayout(this);
@@ -65,10 +62,18 @@ public class GrabBookmarksActivity extends Activity {
         showPlaces(places);
 
         list.addView(text("Recent on this phone", 17, true, palette.text, 12));
-        if (!GrabBookmarks.parse(prefs().getString(GrabActivity.KEY_RECENT, "")).isEmpty()) {
+        String recentRaw = prefs().getString(GrabActivity.KEY_RECENT, "");
+        if (!GrabBookmarks.parse(recentRaw).isEmpty()) {
             LinearLayout clear = row();
             clear.addView(button("Clear", palette.bad, v -> {
                 prefs().edit().remove(GrabActivity.KEY_RECENT).apply();
+                undoRaw = recentRaw;
+                int mine = ++undoToken;
+                list.postDelayed(() -> {
+                    if (undoToken != mine || undoRaw == null) return;
+                    undoRaw = null;
+                    refresh();
+                }, UNDO_MS);
                 refresh();
             }));
             list.addView(clear);
@@ -76,6 +81,9 @@ public class GrabBookmarksActivity extends Activity {
         addMarks(GrabActivity.KEY_RECENT, "Nothing yet. Pages you open in Grab show up here.");
 
         list.addView(text("Bookmarks", 17, true, palette.text, 12));
+        LinearLayout add = row();
+        add.addView(button("Bookmark the open page", palette.accent, v -> command("bookmark", "")));
+        list.addView(add);
         addMarks(GrabActivity.KEY_BOOKMARKS, "Nothing saved yet. Open a page in Grab and press Bookmark the open page.");
     }
 
@@ -108,13 +116,7 @@ public class GrabBookmarksActivity extends Activity {
                 for (String[] page : found == null ? new ArrayList<String[]>() : found) {
                     String link = ServerAddress.browsable(page[1]);
                     if (link == null) continue;
-                    LinearLayout card = card();
-                    card.setOnClickListener(v -> command("open", link));
-                    TextView heading = text(page[0] + (page[2].isEmpty() ? "" : ": " + page[2]), 16, true, palette.text, 4);
-                    heading.setMaxLines(2);
-                    heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    card.addView(heading);
-                    into.addView(card);
+                    into.addView(plainRow(page[0] + (page[2].isEmpty() ? "" : ": " + page[2]), null, link, null));
                 }
             });
         }).start();
@@ -127,29 +129,83 @@ public class GrabBookmarksActivity extends Activity {
             return;
         }
         for (GrabBookmarks.Mark mark : marks) {
-            LinearLayout card = card();
-            // The whole card opens the page: a small button is easy to miss on a phone.
-            card.setOnClickListener(v -> command("open", mark.url));
             String name = (GrabBookmarks.isSite(mark.url) ? "Site: " : "") + mark.name;
-            TextView heading = text(name, 16, true, palette.text, 4);
-            heading.setMaxLines(2);
-            heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            card.addView(heading);
-            TextView address = text(mark.url, 13, false, palette.muted, 4);
-            address.setMaxLines(2);
-            address.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-            card.addView(address);
-            LinearLayout actions = row();
-            actions.addView(button("Open", palette.accent, v -> command("open", mark.url)));
-            actions.addView(button("Remove", palette.bad, v -> {
+            list.addView(plainRow(name, mark.url, mark.url, () -> {
                 String left = GrabBookmarks.serialize(GrabBookmarks.without(
                         GrabBookmarks.parse(prefs().getString(key, "")), mark.url));
                 prefs().edit().putString(key, left).apply();
                 refresh();
             }));
-            card.addView(actions);
-            list.addView(card);
         }
+    }
+
+    private static final long UNDO_MS = 5000;
+    private String undoRaw;
+    private int undoToken;
+
+    private View undoBar() {
+        LinearLayout bar = row();
+        bar.addView(text("Recent pages cleared.", 14, false, palette.muted, 0));
+        bar.addView(button("Undo", palette.accent, v -> {
+            prefs().edit().putString(GrabActivity.KEY_RECENT, undoRaw).apply();
+            undoRaw = null;
+            refresh();
+        }));
+        return bar;
+    }
+
+    /** A back arrow beside the title, so the screen needs no row of its own for Back. */
+    private View titleRow(String title) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("\u2039", 30, true, palette.text, 0);
+        back.setGravity(Gravity.CENTER);
+        back.setMinWidth(GrabUi.dp(this, 48));
+        back.setMinHeight(GrabUi.dp(this, 48));
+        back.setContentDescription("Back");
+        back.setOnClickListener(v -> finish());
+        head.addView(back);
+        head.addView(text(title, 22, true, palette.text, 0));
+        return head;
+    }
+
+    /**
+     * A plain line: the whole row opens the page, the name wraps in full, and Remove is a small cross
+     * (absent for rows that belong to the PC).
+     */
+    private View plainRow(String name, String address, String url, Runnable remove) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(GrabUi.dp(this, 48));
+        row.setOnClickListener(v -> command("open", url));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(text(name, 16, true, palette.text, 4));
+        if (address != null) {
+            TextView grey = text(address, 13, false, palette.muted, 0);
+            grey.setMaxLines(1);
+            grey.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            words.addView(grey);
+        }
+        row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (remove != null) {
+            TextView cross = text("\u2715", 16, false, palette.muted, 0);
+            cross.setGravity(Gravity.CENTER);
+            cross.setMinWidth(GrabUi.dp(this, 48));
+            cross.setMinHeight(GrabUi.dp(this, 48));
+            cross.setContentDescription("Remove " + name);
+            cross.setOnClickListener(v -> remove.run());
+            row.addView(cross);
+        }
+        line.addView(row);
+        View rule = new View(this);
+        rule.setBackgroundColor(palette.border);
+        line.addView(rule, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        return line;
     }
 
     /** Back to Grab with a request for it; Grab is the one place that opens pages. */
@@ -180,19 +236,6 @@ public class GrabBookmarksActivity extends Activity {
         params.setMargins(0, GrabUi.dp(this, 4), 0, GrabUi.dp(this, 8));
         row.setLayoutParams(params);
         return row;
-    }
-
-    private LinearLayout card() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        int pad = GrabUi.dp(this, 12);
-        card.setPadding(pad, pad, pad, pad);
-        card.setBackground(GrabUi.box(this, palette.surface, palette.border, 12, 1));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.setMargins(0, 0, 0, GrabUi.dp(this, 8));
-        card.setLayoutParams(params);
-        return card;
     }
 
     private TextView button(String label, int color, View.OnClickListener onClick) {
