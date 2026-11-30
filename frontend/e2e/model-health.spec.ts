@@ -181,6 +181,8 @@ test('Compare in Benchmark Lab sets up both models in the run form', async ({ pa
   const unmocked = await guardWrites(page)
   // After the guard: the last route registered answers first.
   await enableDeveloperMode(page)
+  // The Run form works out its cost by itself; it is a read, not a write, and this test is about the form's setup.
+  await page.route('**/api/benchmark/estimate', (r) => r.fulfill({ status: 422, json: { detail: 'not part of this test' } }))
   await page.route('**/api/models/status', (r) => r.fulfill({ json: status() }))
   await page.goto('/#/diagnostics?card=model-status')
   const row = card(page).getByRole('list', { name: 'Models that need attention' }).locator(':scope > li', { hasText: 'Preset: Title A' })
