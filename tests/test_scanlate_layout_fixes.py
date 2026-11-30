@@ -568,6 +568,37 @@ class TestRingFunctions:
         mask[20:30, 20:30] = True
         assert scanlate_inpaint._tier_for_piece(gray, mask) == "ml"
 
+    def test_tier_telea_for_gradient_piece(self):
+        gray = np.zeros((60, 60), np.uint8)
+        for r in range(60):
+            gray[r, :] = min(255, r * 4)
+        mask = np.zeros((60, 60), bool)
+        mask[25:35, 25:35] = True
+        assert scanlate_inpaint._tier_for_piece(gray, mask) == "telea"
+
+    def test_ring_is_gradient_returns_false_on_linalg_error(self, monkeypatch):
+        vals = np.array([100, 110, 120, 130] * 10, dtype=np.uint8)
+        coords = (np.arange(40), np.arange(40))
+        monkeypatch.setattr(np.linalg, "lstsq",
+                            lambda *a, **k: (_ for _ in ()).throw(np.linalg.LinAlgError("singular")))
+        assert scanlate_inpaint._ring_is_gradient(vals, coords, (60, 60)) is False
+
+    def test_ring_pixels_too_few_returns_empty(self):
+        gray = np.full((20, 20), 200, np.uint8)
+        mask = np.zeros((20, 20), bool)
+        mask[0:20, 0:20] = True
+        vals = scanlate_inpaint._ring_pixels(gray, mask)
+        assert len(vals) == 0
+
+    def test_flat_fill_piece_no_op_when_ring_too_thin(self):
+        roi = np.full((20, 20, 3), 200, np.uint8)
+        gray = np.full((20, 20), 200, np.uint8)
+        mask = np.zeros((20, 20), bool)
+        mask[0:20, 0:20] = True
+        original = roi.copy()
+        scanlate_inpaint._flat_fill_piece(roi, gray, mask)
+        np.testing.assert_array_equal(roi, original)
+
 
 class TestTieredInpaint:
     def test_flat_pieces_skip_lama(self, monkeypatch):
