@@ -280,6 +280,15 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void grabFollowsStudioOnlyWithAKeyToAnHttpsAddressItIsNotAlreadyOn() {
+        assertEquals("https://new.example", ServerAddress.grabMoveTarget("https://new.example", "https://old.example", "key"));
+        assertNull(ServerAddress.grabMoveTarget("https://new.example", "https://old.example", ""));
+        assertNull(ServerAddress.grabMoveTarget("https://new.example", "https://old.example", null));
+        assertNull(ServerAddress.grabMoveTarget("https://old.example", "https://old.example", "key"));
+        assertNull(ServerAddress.grabMoveTarget("http://192.168.1.5:8600", "https://old.example", "key"));
+    }
+
+    @Test
     public void aSavedTokenIsNeverCarriedToAnotherServer() {
         assertEquals("new", ServerAddress.tokenToCheck(" new ", "old", "https://a.example", "https://a.example"));
         assertEquals("old", ServerAddress.tokenToCheck("", "old", "https://a.example", "https://a.example"));

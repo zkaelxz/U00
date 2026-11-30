@@ -241,8 +241,9 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
   a saved comic page) are saved to the phone's Downloads folder with a note saying so; on Android 9 and older,
   and for a file over 30 MB, the app says to open Baihe in the phone's browser instead. **Change address** (on
   the "Can't reach Baihe" screen, in Settings > My account and look > Phone app, or by pressing and holding
-  the Studio tab) lets you correct the address or point it at a new one (sign in again after a change; Grab
-  keeps its own server address in Grab > Settings); an address that isn't valid is shown again with what's
+  the Studio tab) lets you correct the address or point it at a new one (sign in again after a change; the
+  app then offers to move Grab to the new address too, sending its saved key only once that address accepts it,
+  and Grab > Settings still lets you set Grab's address by hand); an address that isn't valid is shown again with what's
   wrong.
 - **Quick read look and saved chapters (Android app).** Quick read follows Baihe's light, dark, sepia or black
   look like the other phone screens. The phone keeps your 20 newest saved chapters; saving one more removes
