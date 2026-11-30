@@ -30,6 +30,9 @@ test('saves a new upload limit and rejects out-of-range input', async ({ page })
   await page.keyboard.press('Tab')
   await expect(s.getByRole('status')).toHaveText('✓ Saved')
   expect(posts).toEqual([{ max_upload_mb: 4096 }])
+  // The away-upload switch is not here; the fold only says where it is.
+  await expect(s.getByTestId('uploads-from-away')).toContainText('Uploads from away: ')
+  await expect(s.getByRole('link', { name: 'change in People and access' })).toHaveAttribute('href', '#/admin?card=remote')
   expect(unmocked).toEqual([])
 })
 
