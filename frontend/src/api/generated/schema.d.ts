@@ -18275,6 +18275,17 @@ export interface components {
             /** Version */
             version: number | null;
         };
+        /** SourceProgressResult */
+        SourceProgressResult: {
+            /** Chapter Count */
+            chapter_count: number | null;
+            /** Drama Id */
+            drama_id: number;
+            /** Outcome */
+            outcome: string;
+            /** Publication Status */
+            publication_status: string | null;
+        };
         /** SourceSigninForgetRequest */
         SourceSigninForgetRequest: {
             /**

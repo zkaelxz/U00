@@ -37,7 +37,7 @@ from api.llm_slots import llm_slot
 from api.auth import holds, holds_paid_engines, is_at_pc, local_only, require_engines_allowed, require_permission
 from api.conditional_get import or_not_modified
 from api.routers.library_routes import to_detail
-from api.schemas import (CoverArtResult, SiteCoverResult, DramaCreateRequest, DramaCreateResult,
+from api.schemas import (CoverArtResult, SiteCoverResult, SourceProgressResult, DramaCreateRequest, DramaCreateResult,
                          DramaDeleteResult, DramaDetail, DramaFolderOpened, DramaMetadataUpdate,
                          DramaSeriesUpdate, NextEpisode, OwnTitleDelete, SameTitleList, SameTitleQuery, TitleLinkLookup, TitleLinkMatches, TitleSettingSources,
                          DramaSourceLink, DuplicateGroups, JobStarted, TitleRestructureApplyRequest, TitleRestructureInfo,
@@ -45,7 +45,7 @@ from api.schemas import (CoverArtResult, SiteCoverResult, DramaCreateRequest, Dr
                          error_responses)
 from lib.capped_request import read_capped_form
 from services import extension_bridge_service, extension_title_service, page_server
-from services import cover_backfill_service, media_fingerprint_service
+from services import cover_backfill_service, media_fingerprint_service, source_progress_service
 from services import (series_defaults_service, cover_art_service, drama_service, link_details_service, source_link_service,
                       next_episode_service, ownership_service, title_copy_service, title_restructure_service)
 from lib.errors import ForbiddenError, InvalidInputError
@@ -251,6 +251,17 @@ async def post_cover_from_site(request: Request, drama_id: int = Path(ge=1)):
             cover_art_service.refresh_site_cover, drama_id,
             allow_video_read=at_pc or holds(request, "media.import_url"))
     return SiteCoverResult(drama_id=drama_id, outcome=outcome)
+
+
+# sources.import as well: the read goes through the same site readers an import uses, which that
+# right already covers from any device.
+@router.post("/{drama_id}/source-progress", dependencies=[require_permission("lines.edit", "sources.import")],
+             response_model=SourceProgressResult,
+             summary="Fill a Manga or novel title's chapter count and publication status from its source link",
+             responses=error_responses(404, 422, 429))
+async def post_source_progress(request: Request, drama_id: int = Path(ge=1)):
+    with nullcontext() if is_at_pc(request) else llm_slot(request, _SITE_COVER_BUSY):
+        return await run_in_threadpool(source_progress_service.refresh, drama_id)
 
 
 # Revalidated on every use (a new cover keeps the same address), answered with a 304

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { hasStatus } from '../../../api/client'
-import { refreshCoverFromSite } from '../../../api/metadata'
+import { refreshCoverFromSite, refreshSourceProgress } from '../../../api/metadata'
 import { setDramaSeries, updateDramaMetadata } from '../../../api/library'
 import { listAllSeries, type SeriesListItem } from '../../../api/series'
 import { updateSourceConfig } from '../../../api/source'
@@ -40,6 +40,7 @@ import { ContentModeField } from './SourceModes'
 import { SERIES_HELP } from '../../../helpText'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 import { useHolds } from '../../../hooks/useHolds'
+import { readPref, writePref } from '../../../hooks/usePersistedState'
 import { changedKeys, useStageDraft } from '../../../hooks/useStageDraft'
 import { buttonClass } from '../../../components/uiClasses'
 
@@ -52,6 +53,14 @@ interface Props {
 }
 
 // One draft for the Details and Credits sub-tabs: a Save on either saves the whole form, and switching tabs keeps it.
+const PROGRESS_TYPES = ['manga', 'manhwa', 'manhua', 'novel']
+const PROGRESS_RECHECK_MS = 24 * 60 * 60 * 1000
+const PROGRESS_NOTICE: Record<string, string> = {
+  updated: 'Chapter count and status updated from the site.',
+  unchanged: 'Already matches the site.',
+  unsupported: "This site doesn't show them, so nothing changed.",
+  unreachable: "The site couldn't be reached.",
+}
 const DETAILS_READ_ONLY = 'You can look at these details but not change them. Ask an admin for edit rights.'
 
 export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
@@ -123,6 +132,33 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
     setErrors((x) => ({ ...x, [k]: undefined }))
     setForm((f) => ({ ...f, [k]: e.target.value }))
   }
+
+  const holdsImport = useHolds('sources.import')
+  const canReadProgress = !ro && holdsImport && !!drama.source_url && PROGRESS_TYPES.includes(drama.media_type ?? '')
+  const [readingProgress, setReadingProgress] = useState(false)
+  const readProgress = (manual: boolean) => {
+    setReadingProgress(true)
+    refreshSourceProgress(dramaId).then(
+      (r) => {
+        setReadingProgress(false)
+        if (r.outcome === 'updated') refetchDrama()
+        if (manual) setNotice(PROGRESS_NOTICE[r.outcome] ?? 'Done.')
+      },
+      (e: unknown) => {
+        setReadingProgress(false)
+        if (manual) setError(e)
+      },
+    )
+  }
+  // Opening an unfinished title re-checks it at most once a day; a finished one is never re-read on its own.
+  useEffect(() => {
+    if (!canReadProgress || drama.publication_status === 'completed') return
+    const key = `progress-checked-${dramaId}`
+    const last = readPref<number>(window.localStorage, key, 0)
+    if (Date.now() - last < PROGRESS_RECHECK_MS) return
+    writePref(window.localStorage, key, Date.now())
+    refreshSourceProgress(dramaId).then((r) => { if (r.outcome === 'updated') refetchDrama() }, () => undefined)
+  }, [dramaId, canReadProgress, drama.publication_status, refetchDrama])
 
   const save = () => {
     const bad = validateDetails(form, initial)
@@ -272,6 +308,13 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
                   </select>
                 </Field>
                 {kind !== 'audio' && count('chapter_count', 'How many chapters the original has. Leave empty if unknown.')}
+                {canReadProgress && (
+                  <div>
+                    <button type="button" className={buttonClass('ghost', 'sm')} disabled={readingProgress} onClick={() => readProgress(true)}>
+                      {readingProgress ? 'Asking the site…' : 'Refresh chapters and status from site'}
+                    </button>
+                  </div>
+                )}
                 <Field label={FIELD_LABELS.release_date} help="When the stream aired or the title came out. Lets the Library list titles in the order to watch them. Leave empty if unknown." error={errors.release_date}>
                   <input type="date" name="release_date" value={form.release_date} onChange={set('release_date')} disabled={ro} />
                 </Field>
