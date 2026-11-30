@@ -7,6 +7,8 @@ import type {
   ComicChapterMarksRequest,
   ComicPagePanels,
   ComicPagesResponse,
+  ComicCoverRequest,
+  ComicCoverResult,
   ComicProgress,
   ComicRegionsResponse,
   ComicViewPrefs,
@@ -78,6 +80,8 @@ export const comicApi = {
   sourceChapters: (id: number, f?: Fetch) => getJson<ComicSourceChapters>(`${root(id)}/source-chapters`, f),
   setVisibility: (id: number, body: ComicVisibilityRequest, f?: Fetch) =>
     postJson<ComicVisibilityResult>(`${root(id)}/pages/visibility`, body, f),
+  setCovers: (id: number, body: ComicCoverRequest, f?: Fetch) =>
+    postJson<ComicCoverResult>(`${root(id)}/pages/covers`, body, f),
   markChapters: (id: number, body: ComicChapterMarksRequest, f?: Fetch) =>
     postJson<ComicChapterMarks>(`${root(id)}/chapters/marks`, body, f),
   startChapter: (id: number, body: ComicStartChapterRequest, f?: Fetch) =>

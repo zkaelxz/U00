@@ -115,6 +115,7 @@ def list_pages(drama_id: int, user_id: int = 0) -> dict:
     groups = comic_chapters.group_pages(rows, manifest)
     owner = {name: (g["id"], g["first_page"]) for g in groups for name in g["filenames"]}
     hidden = set(manifest["hidden"])
+    covers = set(manifest["covers"])
     for i, page in enumerate(rows):
         gid, first = owner.get(page.get("filename"), (None, 1))
         original = safe_file(drama_id, page.get("filename"))
@@ -128,6 +129,7 @@ def list_pages(drama_id: int, user_id: int = 0) -> dict:
             "image_version": max(mtimes) if mtimes else 0,
             "chapter_id": gid, "chapter_page": i + 2 - first if gid else i + 1,
             "hidden": page.get("filename") in hidden,
+            "cover": page.get("filename") in covers,
         })
     media_type = drama.get("media_type") or "other"
     marks = db.get_chapter_marks(drama_id, user_id)

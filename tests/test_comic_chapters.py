@@ -471,3 +471,30 @@ def test_start_chapter_rejects_other_titles_pages_and_unreadable_data(client, dr
         f.write("{not json")
     second = isolated_db.list_pages(drama)[1]["id"]
     assert _start(client, drama, second).status_code == 409
+
+
+def test_cover_pages_stay_visible_but_automatic_runs_skip_them(client, drama):
+    from services import comic_chapters_service as svc
+    import db
+    _add(drama, ("c1", "One", "src"), 4)
+    ids = [p["id"] for p in db.list_pages(drama)]
+    assert svc.set_covers(drama, ids[:2], True) == {"changed": 2, "cover_count": 2}
+    assert svc.run_page_ids(drama) == ids[2:]
+    pages = _pages(client, drama)["pages"]
+    assert [p["cover"] for p in pages] == [True, True, False, False]
+    assert [p["hidden"] for p in pages] == [False] * 4
+    svc.set_covers(drama, [ids[0]], False)
+    assert svc.run_page_ids(drama) == [ids[0], *ids[2:]]
+
+
+def test_cover_marks_reject_a_page_of_another_title_and_follow_removed_pages(drama):
+    from services import comic_chapters_service as svc
+    from lib.errors import NotFoundError
+    import db
+    _add(drama, ("c1", "One", "src"), 2)
+    page = db.list_pages(drama)[0]
+    with pytest.raises(NotFoundError):
+        svc.set_covers(drama, [page["id"] + 999], True)
+    svc.set_covers(drama, [page["id"]], True)
+    comic_chapters.forget_pages(drama, [page["filename"]])
+    assert comic_chapters.load(drama)["covers"] == []

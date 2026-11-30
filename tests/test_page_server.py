@@ -496,6 +496,13 @@ class TestTranslatingAPage:
         assert seconds == 0.0 and fake_pipeline["translate"] == []
         assert bubbles[0]["skip"] is True and page_server._lines_without_english(bubbles) == []
 
+    def test_a_marked_cover_is_left_raw_even_with_a_balloon_on_it(self, token, fake_pipeline):
+        page_server.set_translation_config(engine="claude", api_key="test-key")
+        bubbles = [{"kind": "bubble", "source_text": "你好", "translated_text": "", "skip": False}]
+        seconds = page_server._translate_read_page(bubbles, page_server.get_translation_config(), None, None,
+                                                   "", [], False, cover_marked=True)
+        assert seconds == 0.0 and fake_pipeline["translate"] == [] and bubbles[0]["skip"] is True
+
     def test_a_page_reports_where_its_time_went_inside_each_step(self, token, fake_pipeline, monkeypatch):
         monkeypatch.setattr(page_server, "_build_engine", lambda config: object())
         handler = _post(token, {"images": [{"data": _b64(_png_bytes()),

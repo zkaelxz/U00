@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 __all__ = ["ComicPage", "ComicChapter", "ComicPageList", "ComicRegion", "ComicPageRegions", "ComicPanel", "ComicPagePanels", "ComicViewPrefs",
            "ComicProgress", "ComicViewPrefsView", "ComicProgressRequest", "ComicVisibilityRequest",
-           "ComicVisibilityResult", "ComicStartChapterRequest", "ComicStartChapterResult", "ComicSourceChapter",
+           "ComicVisibilityResult", "ComicCoverRequest", "ComicCoverResult", "ComicStartChapterRequest", "ComicStartChapterResult", "ComicSourceChapter",
            "ComicSourceChapters", "ComicChapterMarksRequest", "ComicChapterMark", "ComicChapterMarks"]
 
 
@@ -25,6 +25,7 @@ class ComicPage(BaseModel):
     chapter_id: Optional[str] = None
     chapter_page: int = 0
     hidden: bool = False
+    cover: bool = False
 
 
 class ComicChapter(BaseModel):
@@ -122,6 +123,18 @@ class ComicVisibilityRequest(BaseModel):
 class ComicVisibilityResult(BaseModel):
     changed: int
     hidden_count: int
+
+
+class ComicCoverRequest(BaseModel):
+    """Mark or unmark pages as covers: shown as drawn and left alone by automatic runs."""
+    model_config = ConfigDict(extra="forbid")
+    cover: bool
+    page_ids: List[int] = Field(min_length=1, max_length=2000)
+
+
+class ComicCoverResult(BaseModel):
+    changed: int
+    cover_count: int
 
 
 class ComicStartChapterRequest(BaseModel):

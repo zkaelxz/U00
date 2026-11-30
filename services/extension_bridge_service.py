@@ -229,6 +229,27 @@ def _typeset_max_width(raw) -> int | None:
     return None
 
 
+def cover_page_numbers(text) -> frozenset:
+    """Page numbers from a range such as "1-3, 5". Anything unreadable is ignored: it is a
+    preference typed by hand, and a typo must not stop a page being read."""
+    pages = set()
+    for part in str(text or "").replace(";", ",").split(","):
+        first, dash, last = part.strip().partition("-")
+        if not first.strip().isdigit() or (dash and not last.strip().isdigit()):
+            continue
+        low, high = int(first), int(last or first)
+        if 1 <= low <= high <= low + 50:
+            pages.update(range(low, high + 1))
+    return frozenset(pages)
+
+
+def _marked_cover(key, cover_pages) -> bool:
+    """Grab names its pictures p0, p1, ... in page order, so p0 is page 1. A picture named any
+    other way has no page number to match."""
+    match = re.fullmatch(r"p(\d{1,5})", str(key or ""))
+    return bool(match) and int(match.group(1)) + 1 in cover_pages
+
+
 def _typeset_style(raw):
     """The look settings the popup sent, or None for the plain render. A bad value falls back
     to its default rather than refusing the page: it is a preference, not data."""
@@ -610,7 +631,7 @@ def _key_settings(job: dict, config: dict) -> list:
             config.get("ocr_backend"), config.get("detect_backend"), bool(config.get("prefer_paddle_vl_manga")),
             job["drama_id"], job["source_language"], job["typeset"],
             _style_key(job["typeset_style"]), job["typeset_max_width"],
-            job["glossary_version"], quick_read_cache.pipeline_version(),
+            job["glossary_version"], quick_read_cache.pipeline_version(), sorted(job["cover_pages"]),
             config.get("engine"), config.get("model")]
 
 
@@ -863,7 +884,8 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             source_url=job["source_url"], source_language=job["source_language"], store=job["store"],
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
-            cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or ())
+            cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or (),
+            cover_marked=not job["store"] and _marked_cover(image["key"], job["cover_pages"]))
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:
@@ -991,6 +1013,7 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
     still lists every page, in the order they were sent."""
     drama_id = payload.get("drama_id")
     store = bool(payload.get("store", True))
+    from services import settings_service
     typeset_style = _typeset_style(payload.get("typeset_style"))
     require_drama_access(principal, drama_id)
     source_url = str(payload.get("source_url") or "")
@@ -999,6 +1022,7 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
            "source_language": _comic_language(payload.get("source_language")),
            "typeset": payload.get("typeset") is True, "typeset_style": typeset_style,
            "typeset_max_width": _typeset_max_width(payload.get("typeset_max_width")),
+           "cover_pages": cover_page_numbers(settings_service.get("quick_read_cover_pages")),
            "glossary_version": _glossary_version(drama_id),
            "member": principal is not None, "single": False, "run_id": _run_id(payload),
            "redo": payload.get("redo") is True and not store}

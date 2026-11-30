@@ -75,7 +75,7 @@ def test_list_pages_shape(client, comic):
                                    "read": False, "bookmarked": False}
     p1, p2 = body["pages"]
     assert set(p1) == {"id", "ordinal", "width", "height", "has_rendered", "has_regions",
-                       "image_version", "chapter_id", "chapter_page", "hidden"}
+                       "image_version", "chapter_id", "chapter_page", "hidden", "cover"}
     assert (p1["id"], p1["ordinal"], p1["width"], p1["height"]) == (comic["p1"], 1, 800, 1200)
     assert p1["has_rendered"] is True and p1["has_regions"] is True and p1["image_version"] > 0
     assert (p2["ordinal"], p2["has_rendered"], p2["has_regions"]) == (2, False, False)

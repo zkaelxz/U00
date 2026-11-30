@@ -19,6 +19,7 @@ const saved: SettingsPreferences = {
   scanlate_chapter_brief: true,
   scanlate_page_image: true,
   scanlate_sfx_gloss: true,
+  quick_read_cover_pages: "",
   scanlate_match_text_color: false,
   scanlate_rect_layout: false,
   episode_brief: true,
