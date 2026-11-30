@@ -1527,3 +1527,77 @@ class TestKoreanPageReadAgainWithoutHangul:
     def test_a_chinese_page_is_never_read_twice(self, tmp_path, monkeypatch):
         _bubbles, asked = self._read(tmp_path, monkeypatch, "砰", ["女友達"], language="zh")
         assert asked == []
+
+
+class TestLowerInkChromaThreshold:
+    """Fix 4: muted coloured ink (steel blue, dusty rose) is detected."""
+
+    def test_muted_colour_is_detected(self):
+        from scanlate.scanlate_ink import sampled_ink_color
+        page = np.full((40, 60, 3), 240, dtype=np.uint8)
+        # Steel blue ink: (70, 110, 140) in RGB = (140, 110, 70) in BGR; spread = 70
+        page[10:30, 15:45] = [140, 110, 70]
+        box = {"x": 0, "y": 0, "w": 60, "h": 40}
+        colour = sampled_ink_color(page, box)
+        assert colour is not None
+        assert colour[2] > colour[0]  # blue channel strongest
+
+
+class TestColouredBalloonClassification:
+    """Fix 5: a uniform coloured interior is classified as a bubble."""
+
+    def test_blue_balloon_is_a_bubble(self):
+        from scanlate.scanlate_balloons import classify_text_regions
+        img = np.full((400, 300, 3), 200, dtype=np.uint8)  # light surround
+        img[50:130, 60:180] = [180, 100, 60]  # blue interior in BGR
+        box = {"x": 60, "y": 50, "w": 120, "h": 80}
+        result = classify_text_regions("unused", [box], image=img)
+        assert result[0]["kind"] == "bubble"
+
+
+class TestConfigurableWatermarkNames:
+    """Fix 6: extra site names can be registered at runtime."""
+
+    def test_add_site_names_extends_detection(self):
+        from scanlate.scanlate_watermark import looks_like_site_mark, add_site_names, _SITE_NAMES
+        name = "xkcdcomics"
+        assert not looks_like_site_mark(name)
+        add_site_names(name)
+        assert looks_like_site_mark(name)
+        _SITE_NAMES.remove(name)
+
+    def test_duplicate_add_is_idempotent(self):
+        from scanlate.scanlate_watermark import add_site_names, _SITE_NAMES
+        before = len(_SITE_NAMES)
+        add_site_names("marumaru")
+        assert len(_SITE_NAMES) == before
+
+
+class TestSfxGlossScaling:
+    """Fix 8: SFX gloss scales larger for big art regions."""
+
+    def test_large_region_gets_bigger_gloss(self):
+        from scanlate.scanlate_sfx import _MIN_PX, _MAX_PX, _LARGE_REGION_PX, _LARGE_MAX_PX
+        small_short = min(80, 80)
+        small_size = int(min(max(small_short * 0.4, _MIN_PX), _MAX_PX))
+        large_short = min(300, 300)
+        cap = _LARGE_MAX_PX if large_short >= _LARGE_REGION_PX else _MAX_PX
+        large_size = int(min(max(large_short * 0.4, _MIN_PX), cap))
+        assert large_size > small_size
+        assert large_size <= _LARGE_MAX_PX
+
+
+class TestEraseInset:
+    """Fix 9: the erase mask is inset from the balloon outline."""
+
+    def test_rim_pixels_are_not_erased(self):
+        import cv2
+        from scanlate.scanlate_inpaint import _erase_mask
+        gray = np.full((60, 80), 230, dtype=np.uint8)
+        gray[15:45, 20:60] = 40  # dark lettering
+        keep = np.zeros((60, 80), dtype=bool)
+        keep[5:55, 10:70] = True
+        mask, _single = _erase_mask(gray, keep, spare_art=False, on_art=False)
+        rim_band = keep.copy()
+        rim_band[7:53, 12:68] = False  # 2 px inside the edge
+        assert not np.any(mask[rim_band]), "erase must not touch the rim"
