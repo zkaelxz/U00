@@ -132,6 +132,7 @@ test('defaults for new titles save only what changed', async ({ page }) => {
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Engines and keys')
   const s = await open(page, 'Translation style')
+  await expect(s.getByRole('heading', { level: 3 })).toHaveText(['Style', 'Comics', 'Checks', 'Speed', 'Model reasoning'])
   await s.getByLabel('English variant', { exact: true }).selectOption('en-GB')
   await s.getByLabel('Style note', { exact: true }).fill('Keep it short.')
   await page.keyboard.press('Tab')

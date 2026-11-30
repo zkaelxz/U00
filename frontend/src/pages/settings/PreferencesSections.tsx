@@ -53,6 +53,14 @@ type Props = {
 // `uploadsSignal` only Uploads (the Source stage's link). Section reacts to any change of its number.
 type AdvancedProps = Props & { openSignal?: number; uploadsSignal?: number }
 
+const TRANSLATION_STYLE_GROUPS = [
+  { title: 'Style', keys: ['default_locale', 'default_style_note'] },
+  { title: 'Comics', keys: ['scanlate_chapter_brief', 'scanlate_page_image', 'scanlate_sfx_gloss', 'scanlate_match_text_color', 'scanlate_rect_layout'] },
+  { title: 'Checks', keys: ['translate_alignment_check', 'translate_reply_guard'] },
+  { title: 'Speed', keys: ['scene_aware_batches', 'episode_brief', 'stream_plain_prompt', 'novel_parallel_chapters'] },
+  { title: 'Model reasoning', keys: ['ollama_cloud_default', 'claude_reasoning', 'openai_reasoning'] },
+]
+
 export function DefaultsCard({ schema, settings, onSettings }: Props) {
   const p = settings.preferences
   return (
@@ -62,6 +70,7 @@ export function DefaultsCard({ schema, settings, onSettings }: Props) {
         settings={settings}
         onSettings={onSettings}
         section="Translation style"
+        groups={TRANSLATION_STYLE_GROUPS}
         as="card"
         title="Translation style"
         summary={`${humanize('locale', p.default_locale)}${p.default_style_note ? ' · style note' : ''}`}

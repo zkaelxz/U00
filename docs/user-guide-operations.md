@@ -201,7 +201,8 @@ except jobs sent from the browser extension, which are held like a member's.
   setup status and the remote-access status into one line under the title.
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
   keys list comes first and each missing key is noted once), Server addresses (Ollama URL, where
-  "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style,
+  "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style (under the thin headings Style, Comics, Checks,
+  Speed and Model reasoning),
   Comic glossary (Quick read and Scanlate always carry a built-in glossary of forms of address, ranks and
   titles, fantasy and martial arts terms and sound effects for Japanese, Korean and Chinese comics, sending
   only the entries that appear on a page; write `source = English` lines there to change one, leave the
