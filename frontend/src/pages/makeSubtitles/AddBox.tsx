@@ -7,7 +7,6 @@ import { routeHref } from '../../router'
 import { MAX_URL_LEN } from '../libraryForm'
 import { UPLOAD_EXTENSIONS } from '../workspace/sourceForm'
 import { handOff, linkFrom, linkTaker, type NewTitleStart } from './addBoxModel'
-import { FindResults, type FindRequest } from './FindResults'
 import { FilePlan, FileRunNotice, FileRunStatus } from './MakeSubtitles'
 import { useFileRun } from './useFileRun'
 import { QuickVideoLinkPlan, QuickVideoRuns } from './QuickVideoLink'
@@ -33,21 +32,18 @@ export function AddBox({ initialLink = null }: {
   const taker = useMemo(() => linkTaker(setLink), [])
   useEffect(() => taker.cancel, [taker])
   const pasted = useRef(false)
-  // A name typed in the box is searched in Sources.
-  const [find, setFind] = useState<FindRequest | null>(null)
-
   const clearLink = () => {
     setText('')
     taker.clear()
   }
   const submit = () => {
-    if (text.trim() && !linkFrom(text)) setFind((f) => ({ query: text.trim(), n: (f?.n ?? 0) + 1 }))
+    // A name is searched in Browse, so only one search box ever runs a site search.
+    if (text.trim() && !linkFrom(text)) go({ name: 'sources', q: text.trim() })
     else taker.now(text)
   }
   const pickFile = (f: File | null | undefined) => {
     if (!f) return
     clearLink()
-    setFind(null)
     run.setFile(f)
   }
   // Back to the empty box. The remembered language, translator and English variant stay as they were.
@@ -110,7 +106,7 @@ export function AddBox({ initialLink = null }: {
               <input ref={fileInput} type="file" className="visually-hidden" tabIndex={-1} aria-label="Audio or video file"
                 accept={UPLOAD_EXTENSIONS.join(',')} onChange={(e) => pickFile(e.target.files?.[0])} />
             </div>
-            {!link && !run.file && <p className="muted">A name searches your comic and novel sites. A link to a video or a page is read and added.</p>}
+            {!link && !run.file && <p className="muted">A name opens Browse and searches your comic and novel sites. A link to a video or a page is read and added.</p>}
             {link ? (
               <QuickVideoLinkPlan key={link} url={link} onStarted={linkStarted} onOnlyAdd={canCreate ? () => newTitle({ link }) : undefined} onClear={clearLink} />
             ) : run.file || run.flow.phase === 'error' ? (
@@ -125,7 +121,6 @@ export function AddBox({ initialLink = null }: {
           </>
         )}
       </section>
-      {!link && !run.file && !run.showingRun && <FindResults request={find} />}
       <QuickVideoRuns refreshKey={runsKey} />
     </>
   )

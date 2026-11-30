@@ -4,19 +4,19 @@ import { TRACKED, mockAccess, openProxy } from './sourcesAccessMocks'
 import { mockSources, openManage, posted } from './sourcesMocks'
 
 // Desktop: Check now and the tracked series' auto-import drama (New
-// chapters), sign-in and per-tier tests (a source's Details) and the proxy
+// chapters on Updates), sign-in and per-tier tests (a source's Details) and the proxy
 // (Manage sources > Network). Every call is mocked (sourcesMocks.ts, sourcesAccessMocks.ts).
 
 test('a failed read of the tracked series says so and retries, not "No tracked series yet"', async ({ page }) => {
   const s = await mockSources(page, { tracked: TRACKED, trackedFail: true })
   await mockAccess(page, s)
-  await page.goto('/#/sources?tab=new')
+  await page.goto('/#/updates')
   const alert = page.getByRole('alert').filter({ hasText: 'Could not load this.' })
   await expect(alert).toBeVisible()
   await expect(page.getByText('No tracked series yet.')).toHaveCount(0)
   s.trackedFail = false
   await alert.getByRole('button', { name: 'Retry' }).click()
-  await expect(page.getByRole('region', { name: 'New chapters' })).toBeVisible()
+  await expect(page.getByText('Followed series', { exact: true })).toBeVisible()
   await expect(alert).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
@@ -24,8 +24,8 @@ test('a failed read of the tracked series says so and retries, not "No tracked s
 test('check now runs, reports, and reloads the lists; auto-import title is saved', async ({ page }) => {
   const s = await mockSources(page, { tracked: TRACKED })
   await mockAccess(page, s)
-  await page.goto('/#/sources?tab=new')
-  const news = page.getByRole('region', { name: 'New chapters' })
+  await page.goto('/#/updates')
+  const news = page.getByRole('main')
   await news.getByRole('button', { name: 'Check now' }).click()
   await expect(news.getByText('Checked 1 series · 1 new chapter.')).toBeVisible({ timeout: 15_000 })
   expect(posted(s, '/api/sources/check-now')).toHaveLength(1)
@@ -33,6 +33,7 @@ test('check now runs, reports, and reloads the lists; auto-import title is saved
   await expect.poll(() => s.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/api/sources/notifications')).length).toBeGreaterThan(1)
 
   // beta is a novel source: only novel dramas are offered.
+  await page.getByText('Followed series', { exact: true }).click()
   const select = news.getByRole('combobox', { name: 'Auto-import into' })
   await expect(select.locator('option')).toHaveText(['None', 'Heaven Novel'])
   await select.selectOption({ label: 'Heaven Novel' })
@@ -117,12 +118,13 @@ test('another device: no Check now, no title link, Manage sources is only a read
     user: { id: 5, email: 'kim@example.com', display_name: 'Kim', is_admin: false, is_local_owner: false },
     permissions: ['library.read', 'lines.read'],
   } }))
-  await page.goto('/#/sources?tab=new')
-  const news = page.getByRole('region', { name: 'New chapters' })
+  await page.goto('/#/updates')
+  const news = page.getByRole('main')
+  await page.getByText('Followed series', { exact: true }).click()
   await expect(news.getByText('Heaven Book 1 · Beta Novels')).toBeVisible()
   await expect(news.getByRole('button', { name: 'Check now' })).toHaveCount(0)
   await expect(news.getByRole('combobox', { name: 'Auto-import into' })).toHaveCount(0)
-  await expect(page.getByRole('tab', { name: 'Manage sources' })).toHaveCount(0)
+  await page.goto('/#/sources?tab=manage')
   await expect(page.locator('.sources-manage-panel')).toHaveCount(0)
   expect(s.calls.some((c) => c.path.includes('sources_chapter_check'))).toBe(false)
   expect(s.unmocked).toEqual([])

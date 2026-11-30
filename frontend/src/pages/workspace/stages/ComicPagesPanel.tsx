@@ -25,10 +25,10 @@ export function ComicPagesPanel({ dramaId, reloadKey = 0 }: { dramaId: number; r
       <h2 className="source-subhead">Pages</h2>
       <p className="muted" data-testid="comic-page-summary">{summary}</p>
       <p className="muted">
-        Pages are added and translated in Scanlate, or grabbed with the phone app or the browser extension. The chapter list is in Scanlate, in the ⋯ Chapters & pages menu, and under Chapters on the title's Guided page.
+        Pages are added and translated in the reader, or grabbed with the phone app or the browser extension. The chapter list is in the reader, in the ⋯ Chapters & pages menu, and under Chapters on the title's Guided page.
       </p>
       <div className="actions">
-        <ButtonLink variant="primary" href={routeHref({ name: 'comic', id: dramaId, page: null })}>Open in Scanlate</ButtonLink>
+        <ButtonLink variant="primary" href={routeHref({ name: 'comic', id: dramaId, page: null })}>Start reading</ButtonLink>
       </div>
     </section>
   )

@@ -1,17 +1,22 @@
-import { useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 
+import { createDrama } from '../../api/library'
 import { startSearch } from '../../api/sources'
+import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
+import { useHolds } from '../../hooks/useHolds'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { useReadiness } from '../../hooks/useReadiness'
+import { routeHref } from '../../router'
 import { browserTierNeed } from '../readiness/needs'
+import { newDramaRequest } from './urlImportFormat'
 import { NeedsInstall } from '../readiness/NeedsInstall'
 import type { OpenSeries, SearchResult, SourceSummary } from '../../types/sources'
-import { RESULTS_PAGE, browserHeldSources, describeSourceError, excludedAfterBulkPick, groupSourcesByKindAndLanguage, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, searchableSources, selectedSources } from './sourcesFormat'
+import { RESULTS_PAGE, kindOf, browserHeldSources, describeSourceError, excludedAfterBulkPick, groupSourcesByKindAndLanguage, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, searchableSources, selectedSources } from './sourcesFormat'
 import type { SourceErrorCopy } from './sourcesFormat'
 import { openerKey } from './sourcesFormat'
 import type { SourcesJob } from './useSourcesJob'
@@ -55,9 +60,11 @@ type Props = {
   onUseLink: ((url: string) => void) | null
   // A source picked from the Sources list: search just that one (n: a new pick each time).
   only?: { name: string; n: number } | null
+  // A name Find & Add typed: fills the box and runs the search once.
+  handoff?: string | null
 }
 
-export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUseLink, only = null }: Props) {
+export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUseLink, only = null, handoff = null }: Props) {
   const [query, setQuery] = useState('')
   // Unticked source names; everything else searchable is ticked.
   const [excluded, setExcluded] = usePersistedState<string[]>('sources.searchIn', [])
@@ -79,12 +86,37 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
   const running = job.status === 'running'
   const reason = searchDisabledReason(query, names.length, selected.length, remote)
   const display = (name: string) => sources.find((s) => s.name === name)?.display_name ?? name
+  // One tap makes the comic or novel title with its source link; audio and video series open in the list instead.
+  const canCreate = useHolds('library.create')
+  const [added, setAdded] = useState<Record<string, number>>({})
+  const [adding, setAdding] = useState<string | null>(null)
+  const [addError, setAddError] = useState<unknown>(null)
+  function addToLibrary(key: string, entry: { source: string; url: string }, title: string) {
+    const src = sources.find((x) => x.name === entry.source)
+    if (!src) return
+    setAdding(key)
+    setAddError(null)
+    createDrama({ ...newDramaRequest(title, src.languages[0] ?? null, kindOf(src) === 'comics'), source_url: entry.url, translate_title: true }).then(
+      (d) => { setAdding(null); setAdded((cur) => ({ ...cur, [key]: d.id })) },
+      (e: unknown) => { setAdding(null); setAddError(e) },
+    )
+  }
 
   function toggleSource(name: string, on: boolean) {
     const next = on ? selected.filter((n) => n !== name).concat(name) : selected.filter((n) => n !== name)
     // Remember only currently searchable names, so stale ones drop out.
     setExcluded(names.filter((n) => !next.includes(n)))
   }
+
+  useEffect(() => {
+    if (!handoff) return
+    setQuery(handoff)
+    if (names.length === 0 || selected.length === 0) return
+    setShown(RESULTS_PAGE)
+    job.start(() => startSearch(handoff, searchSourcesParam(names, selected)))
+    // A new name is the only trigger; the source lists have settled by the time this panel renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handoff])
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -203,6 +235,7 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
               onRetry={() => job.start(() => startSearch(result.query, searchSourcesParam(names, selected)))}
             />
           ))}
+          <ErrorBanner error={addError} onDismiss={() => setAddError(null)} />
           {result.results.length > 0 && (
             <ul className="source-results">
               {result.results.slice(0, shown).map((m) => (
@@ -212,7 +245,18 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
                     <span className="muted">on {m.sources.map(display).join(' · ')}</span>
                   </span>
                   <div className="actions">
-                    {m.entries.map((e) => (
+                    {m.entries.map((e) => {
+                      const key = `${e.source}:${e.series_id}`
+                      const src = sources.find((x) => x.name === e.source)
+                      return (
+                      <Fragment key={key}>
+                      {added[key] != null ? (
+                        <ButtonLink size="sm" variant="secondary" href={routeHref({ name: 'drama', id: added[key], stage: null })}>In your Library: Open</ButtonLink>
+                      ) : canCreate && src && kindOf(src) !== 'media' && e.url ? (
+                        <button type="button" className={buttonClass('primary', 'sm')} disabled={adding !== null} onClick={() => addToLibrary(key, e, e.title || m.title)}>
+                          {adding === key ? 'Adding…' : 'Add to Library'}
+                        </button>
+                      ) : null}
                       <button
                         key={`${e.source}:${e.series_id}`}
                         type="button"
@@ -225,7 +269,9 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
                       >
                         Open on {display(e.source)}
                       </button>
-                    ))}
+                      </Fragment>
+                      )
+                    })}
                   </div>
                 </li>
               ))}

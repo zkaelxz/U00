@@ -8,6 +8,7 @@ import { useShortcut } from '../../hooks/useShortcut'
 import { setShellBarsHidden } from '../../phoneShell'
 import type { ComicPageInfo } from '../../types/comic'
 import { keyAction, preloadWindow, spreadIndex, spreadStep, tapAction, ZOOM, type ComicAction, type ComicPrefs } from './comicLogic'
+import type { TapZones } from './readerLook'
 import { usePanels } from './usePanels'
 import { useZoom } from './useZoom'
 
@@ -23,9 +24,11 @@ interface Options {
   spreads?: number[][] | null
   // The title whose stored pages can be read panel by panel; left out where pages have no panels.
   panelsFor?: number
+  // Where a tap turns the page; thirds when left out.
+  tapZones?: TapZones
 }
 
-export function usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads = null, panelsFor }: Options) {
+export function usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads = null, panelsFor, tapZones = 'thirds' }: Options) {
   const paged = prefs.mode === 'paged'
   const rtl = paged && prefs.rtl
   const [chrome, setChrome] = useState(true)
@@ -83,12 +86,12 @@ export function usePagedReader({ stageRef, pages, prefs, current, count, go, src
 
   const onTap = useCallback(
     (fraction: number) => {
-      const a = tapAction(fraction, rtl)
+      const a = tapAction(fraction, rtl, tapZones)
       if (a === 'chrome') setChrome((v) => !v)
       else if (paged) advance(a === 'next' ? 1 : -1)
       else window.scrollBy({ top: (a === 'next' ? 0.85 : -0.85) * window.innerHeight })
     },
-    [rtl, paged, advance],
+    [rtl, paged, advance, tapZones],
   )
   const zoom = useZoom(stageRef, onTap, `${prefs.mode}:${paged ? current : ''}:${prefs.fit}`)
   const shownPage = current !== null ? (pages[current - 1] ?? null) : null
@@ -128,6 +131,6 @@ export function usePagedReader({ stageRef, pages, prefs, current, count, go, src
   return { paged, rtl, chrome, forbidden, figures, figureRef, onProblem, zoom, act, step, panels: panels.control }
 }
 
-export function readerClasses(phone: boolean, chrome: boolean, mode: ComicPrefs['mode']): string {
-  return ['comic', 'reader', phone ? 'comic-phone reader-phone' : '', chrome ? '' : 'comic-chrome-off', `comic-mode-${mode}`].filter(Boolean).join(' ')
+export function readerClasses(phone: boolean, chrome: boolean, mode: ComicPrefs['mode'], background?: string | null): string {
+  return ['comic', 'reader', phone ? 'comic-phone reader-phone' : '', chrome ? '' : 'comic-chrome-off', `comic-mode-${mode}`, background ? `comic-bg-${background}` : ''].filter(Boolean).join(' ')
 }

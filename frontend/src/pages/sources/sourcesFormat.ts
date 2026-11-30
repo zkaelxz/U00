@@ -125,7 +125,7 @@ export function searchDisabledReason(
   if (!query.trim()) return 'Still needed: a title.'
   if (looksLikeUrl(query)) return 'Enter a title, not a link.'
   if (searchable === 0) {
-    return `Still needed: a source that can search. Turn one on in Manage sources${remote ? ' on the main PC' : ''}.`
+    return `Still needed: a source that can search. Turn one on in Sites${remote ? ' on the main PC' : ''}.`
   }
   if (selected === 0) return 'Still needed: at least one source.'
   return null
@@ -164,7 +164,7 @@ export function describeSourceError(err: unknown, source: string, remote = false
   const d = detailsOf(e)
   const reason = d.reason
   if (reason === 'CONTENT_HIDDEN') {
-    return { text: `${source} hides some works. Turn on Adult works in Manage sources${remote ? ' on the main PC' : ''}.` }
+    return { text: `${source} hides some works. Turn on Adult works in Sites${remote ? ' on the main PC' : ''}.` }
   }
   if (reason === 'TOS_PROHIBITED') return { text: `${source}'s terms restrict automated access.` }
   if (reason === 'NOT_SUPPORTED') return { text: `${source} can't do that.` }

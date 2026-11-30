@@ -759,6 +759,8 @@ class CompareOptions(BaseModel):
     saved_alignment_method: str
     whisper_sizes: List[str]
     selectable_whisper_sizes: List[str] = []
+    # Of whisper_sizes, the ones already downloaded: Review's re-transcribe picker offers only these.
+    downloaded_whisper_sizes: List[str] = []
     source_language: str
     whisper_exclusions: Dict[str, Dict[str, str]]
     backends: List[CompareBackendOption]

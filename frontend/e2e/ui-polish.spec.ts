@@ -96,7 +96,7 @@ for (const width of WIDTHS) {
       const asRow = !listed && await tabs.isVisible()
       if (listed || asRow) await expectNoClippedLabels(tabs)
       else await expectInside(picker, page.locator('body'))
-      for (const name of ['Organize', 'Storage', 'Costs and reading']) {
+      for (const name of ['Organize', 'Storage', 'Costs']) {
         await pickTab(page, name)
         if (asRow) {
           await expectInside(page.getByRole('tab', { name }), tabs)
@@ -140,7 +140,7 @@ for (const width of WIDTHS) {
 
     test('Sources All sites: the Rules select stays in its cell, clear of Details', async ({ page }) => {
       await page.goto('/#/sources')
-      await page.getByRole('tab', { name: 'Manage sources' }).click()
+      await page.getByRole('tab', { name: 'Sites' }).click()
       const rows = page.locator('.sources-table tbody tr')
       if (width < 641) {
         // Phones list the sites as cards, not a table.

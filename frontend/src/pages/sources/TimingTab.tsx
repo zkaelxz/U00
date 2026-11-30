@@ -6,7 +6,6 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
-import { buttonClass } from '../../components/uiClasses'
 import type { SourcesSettings } from '../../types/sources'
 import { formatDecimalBytes } from '../libraryAdmin/libraryAdmin'
 import { ManageCard } from './ManageCard'
@@ -35,7 +34,7 @@ function useOpenOnError(keys: string[]): number {
   return signal
 }
 
-/** Timing & cache: one form, one Save, across the Pacing and Saved pages cards. */
+/** Timing & cache: each switch or select saves as it changes and each number box when it loses focus, so there is no Save button. */
 export function TimingTab({ settings, developerMode, onSaved, onClearCache, clearing }: Props) {
   const [base, setBase] = useState(() => JSON.stringify(draftFrom(settings)))
   const [draft, setDraft] = useState<PacingDraft>(() => draftFrom(settings))
@@ -58,17 +57,22 @@ export function TimingTab({ settings, developerMode, onSaved, onClearCache, clea
   const advancedSignal = useOpenOnError(advancedKeys)
   const cacheSignal = useOpenOnError(cacheKeys)
 
-  function set<K extends keyof PacingDraft>(key: K, value: PacingDraft[K]) {
+  // Typing only edits the draft; choosing from a list or a switch passes `commit` so it saves at once.
+  function set<K extends keyof PacingDraft>(key: K, value: PacingDraft[K], commit = false) {
     setSaved(false)
-    setDraft((d) => ({ ...d, [key]: value }))
+    const next = { ...draft, [key]: value }
+    setDraft(next)
+    if (commit) void save(next)
   }
 
-  async function save() {
-    if (!dirty || invalid) return
+  // A "to" below its "from" is an error, so a pair saves only once both boxes make sense together.
+  async function save(from: PacingDraft = draft) {
+    const toSave = settingsChanges(settings, from)
+    if (Object.keys(toSave).length === 0 || Object.keys(pacingErrors(from)).length > 0) return
     setError(null)
     setSaving(true)
     try {
-      const next = await updateSourcesSettings(changes)
+      const next = await updateSourcesSettings(toSave)
       setSaved(true)
       onSaved(next)
     } catch (e) {
@@ -88,6 +92,7 @@ export function TimingTab({ settings, developerMode, onSaved, onClearCache, clea
         step={f.step ?? 1}
         value={draft[f.key]}
         onChange={(e) => set(f.key, e.target.value)}
+        onBlur={() => void save()}
       />
     </Field>
   )
@@ -120,7 +125,7 @@ export function TimingTab({ settings, developerMode, onSaved, onClearCache, clea
       >
         <div className="field-row">
           <Field label="Saved pages" help="Stops re-downloading the same page.">
-            <select value={draft.cache_mode} onChange={(e) => set('cache_mode', e.target.value)}>
+            <select value={draft.cache_mode} onChange={(e) => set('cache_mode', e.target.value, true)}>
               {modes.map((m) => (
                 <option key={m} value={m}>
                   {cacheLabel(m)}
@@ -146,7 +151,7 @@ export function TimingTab({ settings, developerMode, onSaved, onClearCache, clea
           <div className="setting-list">
             {DEVELOPER_FIELDS.map((b) => (
               <Field key={b.key} label={b.label} help={b.help}>
-                <Toggle checked={draft[b.key]} onChange={(on) => set(b.key, on)} />
+                <Toggle checked={draft[b.key]} onChange={(on) => set(b.key, on, true)} />
               </Field>
             ))}
           </div>
@@ -154,15 +159,7 @@ export function TimingTab({ settings, developerMode, onSaved, onClearCache, clea
       )}
 
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true, serverText: true }} />
-      <div className="actions">
-        <button type="button" className={buttonClass(dirty && !invalid ? 'primary' : 'secondary')} disabled={!dirty || invalid || saving} onClick={save}>
-          {saving ? 'Saving…' : 'Save settings'}
-        </button>
-        <span aria-live="polite" className="muted">
-          {saved && !dirty ? 'Saved.' : ''}
-        </span>
-      </div>
-      {!dirty && !saved && <p className="muted">No changes to save.</p>}
+      <p aria-live="polite" className="muted">{saving ? 'Saving…' : saved && !dirty ? 'Saved.' : ''}</p>
       {dirty && invalid && <p className="muted">Fix the values marked in {where.join(' and ')} first.</p>}
     </div>
   )

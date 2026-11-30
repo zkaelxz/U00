@@ -4,8 +4,10 @@ import { followName } from '../../api/liveFollows'
 import type { LiveFollow } from '../../types/live'
 import type { OpenSeries, SourceNotification, TrackedSeries } from '../../types/sources'
 
+export type SourceKind = 'comics' | 'novels' | 'media'
+
 export type UpdateItem =
-  | { kind: 'chapter'; key: string; at: number; title: string; sourceName: string; series: OpenSeries }
+  | { kind: 'chapter'; key: string; at: number; title: string; sourceName: string; series: OpenSeries; ids: number[]; sourceKind: SourceKind }
   | { kind: 'live'; key: string; at: number; title: string; state: 'live' | 'upcoming'; detail: string; startsAt: number | null }
 
 /** Same wording as the Live page's followed-channels row, minus the bits that need a clock. */
@@ -25,20 +27,22 @@ export function buildUpdates(
   tracked: TrackedSeries[],
   follows: LiveFollow[],
   display: (source: string) => string,
+  kindOf: (source: string) => SourceKind = () => 'comics',
 ): UpdateItem[] {
   const items: UpdateItem[] = []
-  const bySeries = new Map<string, { n: SourceNotification; count: number }>()
+  const bySeries = new Map<string, { n: SourceNotification; count: number; ids: number[] }>()
   for (const n of notifications) {
     if (n.dismissed) continue
     const key = `${n.source}:${n.series_id}`
     const seen = bySeries.get(key)
-    if (!seen) bySeries.set(key, { n, count: 1 })
+    if (!seen) bySeries.set(key, { n, count: 1, ids: [n.id] })
     else {
       seen.count += 1
+      seen.ids.push(n.id)
       if (n.created_at > seen.n.created_at) seen.n = n
     }
   }
-  for (const [key, { n, count }] of bySeries) {
+  for (const [key, { n, count, ids }] of bySeries) {
     const title = n.title || tracked.find((t) => t.source === n.source && t.series_id === n.series_id)?.title || n.series_id
     items.push({
       kind: 'chapter',
@@ -47,6 +51,8 @@ export function buildUpdates(
       title: count > 1 ? `${title} · ${count} new chapters` : `${title} · new chapter`,
       sourceName: display(n.source),
       series: { source: n.source, series_id: n.series_id, title },
+      ids,
+      sourceKind: kindOf(n.source),
     })
   }
   for (const f of follows) {
@@ -62,4 +68,41 @@ export function buildUpdates(
     })
   }
   return items.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key))
+}
+
+export type UpdateFilter = 'all' | 'comics' | 'novels' | 'channels'
+
+export const UPDATE_FILTERS: { id: UpdateFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'comics', label: 'Comics' },
+  { id: 'novels', label: 'Novels' },
+  { id: 'channels', label: 'Channels' },
+]
+
+/** Channels are the live rows; a chapter of an audio or video series shows under All only. */
+export function filterUpdates(items: UpdateItem[], filter: UpdateFilter): UpdateItem[] {
+  if (filter === 'all') return items
+  if (filter === 'channels') return items.filter((i) => i.kind === 'live')
+  return items.filter((i) => i.kind === 'chapter' && i.sourceKind === filter)
+}
+
+/** Day heading by the viewer's local calendar: Today, Yesterday, This week (the last six days), then Earlier. */
+export function dayHeading(at: number, nowMs = Date.now()): string {
+  const startOfDay = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime() }
+  const days = Math.round((startOfDay(nowMs) - startOfDay(at * 1000)) / 86_400_000)
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  return days < 7 ? 'This week' : 'Earlier'
+}
+
+/** Consecutive rows under one heading; the list is already newest first. */
+export function groupByDay(items: readonly UpdateItem[], nowMs = Date.now()): { heading: string; items: UpdateItem[] }[] {
+  const out: { heading: string; items: UpdateItem[] }[] = []
+  for (const item of items) {
+    const heading = dayHeading(item.at, nowMs)
+    const last = out[out.length - 1]
+    if (last?.heading === heading) last.items.push(item)
+    else out.push({ heading, items: [item] })
+  }
+  return out
 }

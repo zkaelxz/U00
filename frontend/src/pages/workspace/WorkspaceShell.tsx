@@ -27,7 +27,7 @@ import { AddSourceLink } from './AddSourceLink'
 import { JobPill } from './JobPill'
 import { NovelTitlePage } from './NovelTitlePage'
 import { SimpleStagePage } from './SimpleStagePage'
-import { SimpleTitlePage } from './SimpleTitlePage'
+import { ComicSeriesPage } from './ComicSeriesPage'
 import { TitleViewSwitch } from './TitleViewSwitch'
 import { TITLE_VIEW_PREF, asTitleView, defaultTitleView, hasSimpleView, opensSimpleStage, titleViewPref, trimsStages, type TitleView } from './titleView'
 import { titleKind } from './titleKind'
@@ -145,7 +145,7 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
           className="ws-read"
           data-testid="header-open"
         >
-          {comic ? 'Open in Scanlate' : 'Read'}
+          {comic ? 'Start reading' : 'Read'}
         </ButtonLink>
       )}
       {drama && !comic && (
@@ -163,7 +163,7 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
   // The keys keep the title page and the stage pages apart, so opening the title page from a step reads its counts afresh.
   if (stage === null && drama && twoViews && view === 'simple') {
     if (kind === 'novel') return <NovelTitlePage id={id} drama={drama} onView={chooseView} />
-    if (kind === 'comic') return <SimpleTitlePage id={id} drama={drama} onView={chooseView} />
+    if (kind === 'comic') return <ComicSeriesPage id={id} drama={drama} onView={chooseView} />
     return <SimpleStagePage key="title" id={id} drama={drama} title={title} error={error} refetch={refetch} simple={simple} stage={null} onView={chooseView} />
   }
   if (stage !== null && drama && twoViews && view === 'simple' && slimStage) {

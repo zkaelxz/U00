@@ -1,28 +1,37 @@
 /*
- * Find & Add's Updates tab (#/updates): everything new in one list, newest first. New chapters of tracked series (the same notifications
- * as Sources > New chapters) and the viewer's followed Live channels that are live or scheduled. Each row is one
- * link: a chapter opens its series in Sources, a channel opens Live. Read-only: dismissing and checking stay
- * where they were, and nothing here is marked read.
+ * Updates (#/updates): everything new in one list, newest first, under day headings. New chapters of followed series
+ * and the viewer's followed Live channels that are live or scheduled. A chapter row opens its series (the title and
+ * Read), and Dismiss hides it with an Undo; Check now looks for new chapters. Away from the PC there is no Check now
+ * and no followed-series settings.
  */
-import { Paged } from '../components/ShowMore'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { listFollows } from '../api/liveFollows'
-import { listNotifications, listSources, listTracked } from '../api/sources'
+import { CHECK_JOB_ID, dismissNotification, listNotifications, listSources, listTracked, restoreNotification, startCheckNow, untrackSeries } from '../api/sources'
 import { featureOn } from '../api/features'
 import { Badge } from '../components/Badge'
 import { ButtonLink } from '../components/Button'
+import { ErrorBanner } from '../components/ErrorBanner'
+import { PageShell } from '../components/PageShell'
 import { RetryBanner } from '../components/RetryBanner'
+import { Section } from '../components/Section'
+import { Paged } from '../components/ShowMore'
 import { buttonClass } from '../components/uiClasses'
 import { useFeatures } from '../hooks/useFeatures'
 import { useHolds } from '../hooks/useHolds'
+import { usePcOnly } from '../hooks/usePcOnly'
+import { canImportSources, useSession } from '../hooks/useSession'
 import { routeHref } from '../router'
-import { FindAddShell } from './FindAddShell'
-import { sourcesHref } from './sources/manageTabs'
 import type { LiveFollow } from '../types/live'
-import type { SourceNotification, SourceSummary, TrackedSeries } from '../types/sources'
-import { ago, isoTime } from './sources/sourcesFormat'
-import { buildUpdates, type UpdateItem } from './updates/updatesModel'
+import type { CheckResult, SourceNotification, SourceSummary, TrackedSeries } from '../types/sources'
+import { AutoImportLine } from './sources/AutoImportLine'
+import { FollowedSeries } from './sources/FollowedSeries'
+import { ago, isoTime, kindOf, sourceProgressPercent } from './sources/sourcesFormat'
+import { checkSummary } from './sources/sourcesSettings'
+import { useSourcesJob } from './sources/useSourcesJob'
+import { sourcesHref } from './sources/manageTabs'
+import { LibrarySegment } from './libraryNav/LibrarySegment'
+import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
 import './updates/updates.css'
 
 type Loaded = { notifications: SourceNotification[]; tracked: TrackedSeries[]; sources: SourceSummary[]; follows: LiveFollow[] }
@@ -32,25 +41,29 @@ function startsText(at: number | null): string {
   return ` · starts ${new Date(at * 1000).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
 }
 
-function Row({ item }: { item: UpdateItem }) {
+function Row({ item, busy, onDismiss }: { item: UpdateItem; busy: boolean; onDismiss: (item: UpdateItem) => void }) {
   const href = item.kind === 'chapter' ? routeHref({ name: 'sources', open: item.series }) : routeHref({ name: 'live' })
   return (
-    <li>
-      <a className="updates-row" href={href} data-testid={`update-${item.key}`}>
-        <span className="updates-main">
-          <span className="updates-title">{item.title}</span>
-          <span className="muted updates-sub">
-            {item.kind === 'chapter' ? item.sourceName : `${item.detail}${item.state === 'upcoming' ? startsText(item.startsAt) : ''}`}
-            {' · '}
-            <time dateTime={isoTime(item.at)}>{ago(item.at)}</time>
-          </span>
+    <li className="updates-row" data-testid={`update-${item.key}`}>
+      <span className="updates-main">
+        <a className="updates-title" href={href}>{item.title}</a>
+        <span className="muted updates-sub">
+          {item.kind === 'chapter' ? item.sourceName : `${item.detail}${item.state === 'upcoming' ? startsText(item.startsAt) : ''}`}
+          {' · '}
+          <time dateTime={isoTime(item.at)}>{ago(item.at)}</time>
         </span>
-        {item.kind === 'live' ? (
+      </span>
+      {item.kind === 'live' ? (
+        <>
           <Badge tone={item.state === 'live' ? 'accent' : 'info'}>{item.state === 'live' ? 'Live' : 'Scheduled'}</Badge>
-        ) : (
-          <span className={buttonClass('secondary', 'sm')} aria-hidden="true">Read</span>
-        )}
-      </a>
+          <ButtonLink variant="secondary" size="sm" href={href}>Open</ButtonLink>
+        </>
+      ) : (
+        <span className="updates-actions">
+          <ButtonLink variant="secondary" size="sm" href={href}>Read</ButtonLink>
+          <button type="button" className={buttonClass('ghost', 'sm')} aria-label={`Dismiss ${item.title}`} title="Dismiss" disabled={busy} onClick={() => onDismiss(item)}>×</button>
+        </span>
+      )}
     </li>
   )
 }
@@ -58,10 +71,19 @@ function Row({ item }: { item: UpdateItem }) {
 export default function UpdatesPage() {
   const features = useFeatures()
   const sourcesOn = featureOn('sources', features)
+  const remote = usePcOnly() === 'remote'
+  const session = useSession()
+  const canAct = sourcesOn && (!remote || canImportSources(session))
   const [data, setData] = useState<Loaded | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [refreshing, setRefreshing] = useState(false)
+  const [filter, setFilter] = useState<UpdateFilter>('all')
   const canFollow = useHolds('media.import_url')
+  const [dismissBusy, setDismissBusy] = useState(false)
+  const [dismissError, setDismissError] = useState<unknown>(null)
+  const [undo, setUndo] = useState<{ title: string; ids: number[] } | null>(null)
+  const [untrackBusy, setUntrackBusy] = useState<string | null>(null)
+  const [untrackError, setUntrackError] = useState<unknown>(null)
+  const check = useSourcesJob<CheckResult>(canAct ? CHECK_JOB_ID : null)
 
   const load = useCallback(() => {
     // One failing list must not hide the other: chapters and channels come from different stores.
@@ -85,37 +107,160 @@ export default function UpdatesPage() {
     void load()
   }, [load])
 
-  const refresh = () => {
-    setRefreshing(true)
-    void load().finally(() => setRefreshing(false))
-  }
+  // The list reloads by itself when a check this page started ends.
+  const reloaded = useRef<CheckResult | null>(null)
+  useEffect(() => {
+    if (check.status === 'done' && check.startedHere && check.result && reloaded.current !== check.result) {
+      reloaded.current = check.result
+      void load()
+    }
+  }, [check.status, check.startedHere, check.result, load])
 
   const display = (name: string) => data?.sources.find((s) => s.name === name)?.display_name ?? name
-  const items = data ? buildUpdates(data.notifications, data.tracked, data.follows, display) : []
+  const sourceKind = (name: string) => {
+    const s = data?.sources.find((x) => x.name === name)
+    return s ? kindOf(s) : 'comics'
+  }
+  const all = data ? buildUpdates(data.notifications, data.tracked, data.follows, display, sourceKind) : []
+  const items = filterUpdates(all, filter)
+
+  async function dismiss(item: UpdateItem) {
+    if (item.kind !== 'chapter') return
+    setDismissError(null)
+    setDismissBusy(true)
+    try {
+      await Promise.all(item.ids.map((id) => dismissNotification(id)))
+      setData((d) => d && { ...d, notifications: d.notifications.filter((n) => !item.ids.includes(n.id)) })
+      setUndo({ title: item.series.title, ids: item.ids })
+    } catch (e) {
+      setDismissError(e)
+      void load()
+    } finally {
+      setDismissBusy(false)
+    }
+  }
+
+  async function restore(ids: number[]) {
+    setDismissError(null)
+    setDismissBusy(true)
+    try {
+      const back = await Promise.all(ids.map((id) => restoreNotification(id)))
+      setData((d) => d && { ...d, notifications: [...d.notifications, ...back.filter((b) => !d.notifications.some((n) => n.id === b.id))].sort((a, b) => b.id - a.id) })
+      setUndo(null)
+    } catch (e) {
+      setDismissError(e)
+    } finally {
+      setDismissBusy(false)
+    }
+  }
+
+  async function untrack(t: TrackedSeries) {
+    const key = `${t.source}:${t.series_id}`
+    setUntrackError(null)
+    setUntrackBusy(key)
+    try {
+      const tracked = await untrackSeries(t.source, t.series_id)
+      setData((d) => d && { ...d, tracked })
+    } catch (e) {
+      setUntrackError(e)
+    } finally {
+      setUntrackBusy(null)
+    }
+  }
+
+  const running = check.status === 'running'
+  const result = check.status === 'done' ? check.result : null
+  const failures = result ? Object.entries(result.errors) : []
+  const tracked = data?.tracked ?? []
 
   return (
-    <FindAddShell current="updates">
-      <div>
-        <button type="button" className={buttonClass('secondary')} onClick={refresh} disabled={refreshing || !data}>{refreshing ? 'Refreshing…' : 'Refresh'}</button>
+    <PageShell
+      width="wide"
+      title="Updates"
+      label="Updates"
+      meta={sourcesOn ? `${tracked.length} followed series` : 'New chapters and channels that are live or scheduled, newest first.'}
+      back={<LibrarySegment current="updates" />}
+      actions={canAct && tracked.length > 0 ? (
+        <button type="button" className={buttonClass('primary')} disabled={running} onClick={() => check.start(() => startCheckNow())}>
+          {running ? 'Checking…' : 'Check now'}
+        </button>
+      ) : undefined}
+    >
+      {(running || result || check.startError || check.error) && (
+        <div className="sources-check" data-testid="sources-check">
+          <p className="muted" aria-live="polite">
+            {running ? `${check.message ?? 'Checking followed series…'} ${sourceProgressPercent(check.progress)}`.trim() : result ? checkSummary(result) : ''}
+          </p>
+          {failures.length > 0 && (
+            <details>
+              <summary>Why {failures.length === 1 ? 'one' : `${failures.length}`} failed</summary>
+              <ul>{failures.map(([title, why]) => <li key={title}>{title}: {why}</li>)}</ul>
+            </details>
+          )}
+          <ErrorBanner error={check.startError ?? check.error} onDismiss={check.startError ? check.clearStartError : check.reset} describe={{ serverText: true }} />
+        </div>
+      )}
+      <RetryBanner error={error} what="updates" onRetry={() => void load()} />
+      <ErrorBanner error={dismissError} onDismiss={() => setDismissError(null)} />
+      <div className="updates-filters" role="group" aria-label="Show">
+        {UPDATE_FILTERS.map((f) => (
+          <button key={f.id} type="button" className={buttonClass(filter === f.id ? 'primary' : 'secondary', 'sm')} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
+        ))}
       </div>
-      <RetryBanner error={error} what="updates" onRetry={refresh} busy={refreshing} />
+      <p className="muted" role="status" data-testid="new-chapters-undo" hidden={!undo}>
+        {undo && (
+          <>
+            Dismissed {undo.title}.{' '}
+            <button type="button" className="link" data-undo-notice disabled={dismissBusy} onClick={() => void restore(undo.ids)}>Undo</button>
+          </>
+        )}
+      </p>
       {data && !error && items.length === 0 && (
         <>
           <p className="muted" data-testid="updates-empty">
-            Nothing new since the last check. Chapters of tracked series and your followed channels show up here once a check finds them; Refresh only reloads this list. Channels are checked when you press Check now on the Live page, or every hour if you turned that on.
+            {all.length > 0
+              ? 'Nothing of that kind in the list.'
+              : 'Nothing new since the last check. Chapters of followed series and your followed channels show up here once a check finds them. Channels are checked when you press Check now on the Live page, or every hour if you turned that on.'}
           </p>
-          <div className="actions">
-            {sourcesOn && <ButtonLink variant="secondary" href={sourcesHref()}>Track a series</ButtonLink>}
-            {canFollow && <ButtonLink variant="secondary" href={routeHref({ name: 'live' })}>Follow a channel</ButtonLink>}
-          </div>
+          {all.length === 0 && (
+            <div className="actions">
+              {sourcesOn && <ButtonLink variant="secondary" href={sourcesHref()}>Browse for a series</ButtonLink>}
+              {canFollow && <ButtonLink variant="secondary" href={routeHref({ name: 'live' })}>Follow a channel</ButtonLink>}
+            </div>
+          )}
         </>
       )}
       {items.length > 0 && (
         <Paged items={items} testId="updates-more">
-          {(visible) => <ul className="updates-list">{visible.map((i) => <Row key={i.key} item={i} />)}</ul>}
+          {(visible) => groupByDay(visible).map((g) => (
+            <section key={g.heading} className="updates-day" aria-label={g.heading}>
+              <h2 className="updates-day-title">{g.heading}</h2>
+              <ul className="updates-list">{g.items.map((i) => <Row key={i.key} item={i} busy={dismissBusy} onDismiss={dismiss} />)}</ul>
+            </section>
+          ))}
         </Paged>
       )}
       {!data && <p className="muted" role="status">Loading…</p>}
-    </FindAddShell>
+      {sourcesOn && canAct && (
+        <Section title="Update settings" storageKey="updates.settings" summary="Check interval, Download new chapters">
+          <AutoImportLine />
+        </Section>
+      )}
+      {sourcesOn && tracked.length > 0 && (
+        <Section title="Followed series" storageKey="updates.followed" count={tracked.length}>
+          <FollowedSeries
+            tracked={tracked}
+            sources={data?.sources ?? null}
+            display={display}
+            canAct={canAct}
+            onUntrack={(t) => void untrack(t)}
+            onTracked={(next) => setData((d) => d && { ...d, tracked: next })}
+            untrackBusy={untrackBusy}
+            untrackError={untrackError}
+            clearUntrackError={() => setUntrackError(null)}
+          />
+        </Section>
+      )}
+    </PageShell>
   )
 }

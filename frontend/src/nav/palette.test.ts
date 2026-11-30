@@ -109,9 +109,9 @@ const owner_: NavContext = {
 }
 
 describe('page keywords', () => {
-  it('finds Find & Add by the old names Sources and Discover', () => {
+  it('finds Browse by Sources and Find & Add by Discover', () => {
     const entries = paletteEntries(owner_, { name: 'library' })
-    expect(labels(filterEntries(entries, 'sources'))).toContain('Find & Add')
+    expect(labels(filterEntries(entries, 'sources'))).toContain('Browse')
     expect(labels(filterEntries(entries, 'discover'))).toContain('Find & Add')
   })
 
@@ -146,7 +146,7 @@ describe('settingsEntries', () => {
 
   it('offers someone who cannot read settings only the account tab\'s cards', () => {
     const cards = settingsEntries(member).map((e) => e.href.split('card=')[1])
-    expect(new Set(cards)).toEqual(new Set(['sharing', 'display', 'customize-menu', 'devices', 'extension-devices']))
+    expect(new Set(cards)).toEqual(new Set(['sharing', 'display', 'reading', 'customize-menu', 'devices', 'extension-devices']))
   })
 
   it('offers Your limits only to someone the Settings page shows it to', () => {
@@ -213,7 +213,7 @@ describe('line search', () => {
 
 describe('pageHasOwnSearch', () => {
   it('drops the header search on Library, Find & Add, Jobs and Settings only', () => {
-    for (const name of ['library', 'make-subtitles', 'discover', 'sources', 'updates', 'jobs', 'settings'] as const) {
+    for (const name of ['library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings'] as const) {
       expect(pageHasOwnSearch({ name } as never)).toBe(true)
     }
     expect(pageHasOwnSearch({ name: 'translate' } as never)).toBe(false)

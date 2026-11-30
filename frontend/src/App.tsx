@@ -60,6 +60,7 @@ const SeriesListPage = lazy(() => import('./pages/series/SeriesList'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const SourcesPage = lazy(() => import('./pages/Sources'))
 const UpdatesPage = lazy(() => import('./pages/Updates'))
+const HistoryPage = lazy(() => import('./pages/History'))
 const MakeSubtitlesPage = lazy(() => import('./pages/MakeSubtitlesPage'))
 const SharePage = lazy(() => import('./pages/SharePage'))
 const TranslatePage = lazy(() => import('./pages/Translate'))
@@ -235,11 +236,12 @@ export default function App() {
       {route.name === 'make-subtitles' && <MakeSubtitlesPage key={route.url ?? ''} link={route.url ?? null} />}
       {route.name === 'share' && <SharePage url={route.url ?? null} />}
       {(route.name === 'sources' || route.name === 'sources-manage') && featureOn('sources', features) && (
-        <SourcesPage tab={route.name === 'sources' ? route.tab : 'manage'} sharedUrl={route.name === 'sources' ? route.url : undefined} openSeries={route.name === 'sources' ? route.open : undefined} area={route.name === 'sources-manage' ? route.tab : undefined} />
+        <SourcesPage tab={route.name === 'sources' ? route.tab : 'manage'} sharedUrl={route.name === 'sources' ? route.url : undefined} openSeries={route.name === 'sources' ? route.open : undefined} query={route.name === 'sources' ? route.q : undefined} area={route.name === 'sources-manage' ? route.tab : undefined} />
       )}
       {route.name === 'discover' && <DiscoverPage />}
       {route.name === 'live' && <LivePage initialUrl={route.url} />}
       {route.name === 'updates' && <UpdatesPage />}
+      {route.name === 'history' && <HistoryPage />}
       {route.name === 'diagnostics' && <DiagnosticsPage />}
       {route.name === 'assistant' && <AssistantPage />}
       {route.name === 'benchmark' && <BenchmarkPage compare={route.compare} />}
