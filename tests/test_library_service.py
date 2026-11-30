@@ -76,6 +76,15 @@ class TestListLibraryDramas:
         rows = {d["id"]: d["new_chapters"] for d in library_service.list_library_dramas()}
         assert rows == {a: 1, b: 0}
 
+    def test_rows_say_which_titles_follow_a_source_series(self, isolated_db):
+        from sources import store
+        a = _make(isolated_db, title_en="A")
+        b = _make(isolated_db, title_en="B")
+        store.track_series("s", "1", "Linked", drama_id=a)
+        store.track_series("s", "2", "Unlinked")
+        rows = {d["id"]: d["followed"] for d in library_service.list_library_dramas()}
+        assert rows == {a: True, b: False}
+
     def test_name_only_listing_skips_the_line_scan(self, isolated_db, monkeypatch):
         from core import Line
         a = _make(isolated_db, title_en="A")
