@@ -890,7 +890,7 @@ takes it off only yours.
 "Search by title" or "Paste a link", and a name typed into Find & Add opens it with the search already running. Search asks each set-up
 source for the title (each source is paced, so it can take a minute, and Cancel keeps what already came back);
 picking a result opens its chapter list, where you choose chapters to import into a title or save as CBZ and
-can start tracking the series. Paste a link previews one page without importing anything (a "Check" reads it
+can start tracking the series. On MangaK and Rawkuma each chapter also has **Read**: it opens the chapter in the app's own reader without importing it or adding the series to the Library; the PC loads the pages as you go, a few ahead of the one you are on. Paste a link previews one page without importing anything (a "Check" reads it
 once and shows what it found), then imports it. "Will this site work?" reads one page and says whether it can
 be imported; where Baihe has the site's terms on record it shows them as information and never refuses because
 of them. New chapters are on the Updates page. "Auto-import

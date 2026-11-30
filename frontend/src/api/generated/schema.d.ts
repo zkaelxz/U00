@@ -18738,6 +18738,11 @@ export interface components {
             /** Series Id */
             series_id: string;
         };
+        /** SourcesChapterPages */
+        SourcesChapterPages: {
+            /** Page Count */
+            page_count: number;
+        };
         /**
          * SourcesChapterSaveRequest
          * @description Chapter ids of one comic series to save as CBZ files on this PC
