@@ -637,7 +637,7 @@ class TestTieredInpaint:
         page = np.zeros((200, 200, 3), np.uint8)
         for r in range(200):
             page[r, :] = min(255, r * 2)
-        page[80:120, 80:120] = 30  # dark lettering
+        page[80:120, 80:120] = 30
         mask = np.zeros((200, 200), np.uint8)
         mask[80:120, 80:120] = 255
         gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
@@ -649,6 +649,40 @@ class TestTieredInpaint:
             page, (0, 0, 200, 200), None, "ml", None, None, False)
         assert calls == [], "LaMa should not run for a gradient region"
         assert result is not None
+
+    def test_empty_mask_returns_copy(self, monkeypatch):
+        """An all-zero mask returns a copy of the ROI without touching LaMa."""
+        page = np.full((100, 100, 3), 180, np.uint8)
+        mask = np.zeros((100, 100), np.uint8)
+        gray = np.full((100, 100), 180, np.uint8)
+        calls = []
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda *a, **k: (calls.append(1), (None, None))[1])
+        result, err = scanlate_inpaint.tiered_inpaint(
+            page, mask, gray, page, (0, 0, 100, 100), None, "ml", None, None, False)
+        assert calls == []
+        assert result is not None
+        np.testing.assert_array_equal(result, page)
+
+    def test_lama_failure_keeps_flat_fills(self, monkeypatch):
+        """When LaMa fails, flat pieces are still filled and returned."""
+        page = np.full((200, 300, 3), 220, np.uint8)
+        rng = np.random.default_rng(42)
+        page[80:120, 200:260] = rng.integers(0, 256, (40, 60, 3), dtype=np.uint8)
+        page[80:120, 50:90] = 30
+
+        mask = np.zeros((200, 300), np.uint8)
+        mask[80:120, 50:90] = 255
+        mask[80:120, 200:240] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda *a, **k: (None, "LaMa unavailable"))
+        result, err = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:300], mask[0:200, 0:300], gray[0:200, 0:300],
+            page, (0, 0, 300, 200), None, "ml", None, None, False)
+        assert result is not None, "flat pieces should still be filled even when LaMa fails"
+        assert err == "LaMa unavailable"
 
     def test_inpaint_region_uses_tiered_path(self, monkeypatch):
         """inpaint_region() with backend='ml' calls tiered_inpaint, not _ml_inpaint_region directly."""
