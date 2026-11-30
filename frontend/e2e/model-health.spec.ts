@@ -13,6 +13,8 @@ import { enableDeveloperMode } from './sourceHelpers'
 const SHOTS = process.env.MODEL_HEALTH_SHOTS_DIR
 
 const card = (page: Page) => page.getByRole('region', { name: 'Model status' })
+// The heading's one-line status, which is the only place the health and last check are said.
+const summary = (page: Page) => page.locator(':is(.section-flat-head, summary):has(> .section-title:text-is("Model status")) .section-summary')
 
 
 test('the card reads the real status route and never checks providers by itself', async ({ page, request }) => {
@@ -28,7 +30,7 @@ test('the card reads the real status route and never checks providers by itself'
   })
   await page.goto('/#/diagnostics?card=model-status')
   await expect(page.locator('.diag-panel:not([hidden]) .section-title', { hasText: /^Model status/ })).toBeVisible()
-  await expect(card(page).getByTestId('model-health-badge')).toBeVisible()
+  await expect(summary(page)).toContainText('Providers not checked yet')
   await expect(card(page).getByRole('button', { name: 'Check providers now' })).toBeEnabled()
   expect(posts).toEqual([])
 })
@@ -39,9 +41,9 @@ test('retired and older rows come first with their notes; the rest fold away', a
   await page.goto('/#/diagnostics?card=model-status')
   const c = card(page)
 
-  await expect(c.getByTestId('model-health-badge')).toHaveText('2 warnings')
-  await expect(c.getByTestId('model-health-badge').locator('.pill')).toHaveClass(/pill-bad/)
-  await expect(c.getByTestId('model-health-checked')).toHaveText('Providers not checked yet')
+  // The status is said once, in the heading's summary.
+  await expect(summary(page)).toHaveText('2 warnings · Providers not checked yet')
+  await expect(c.getByTestId('model-health-badge')).toHaveCount(0)
   await expect(c).toContainText('Nothing switches automatically')
 
   const rows = c.getByRole('list', { name: 'Models that need attention' }).locator(':scope > li')
@@ -96,11 +98,11 @@ test('Check providers now shows the check time and per-engine errors; a second c
   })
   await page.goto('/#/diagnostics?card=model-status')
   const c = card(page)
-  await expect(c.getByTestId('model-health-badge')).toHaveText('2 warnings')
+  await expect(summary(page)).toContainText('2 warnings')
   expect(checks).toBe(0)
 
   await c.getByRole('button', { name: 'Check providers now' }).click()
-  await expect(c.getByTestId('model-health-checked')).toHaveText('Providers last checked 2026-09-30 14:03 UTC')
+  await expect(summary(page)).toHaveText('2 warnings · Providers last checked 2026-09-30 14:03 UTC')
   const lines = c.getByRole('list', { name: 'Last provider check' }).locator('li')
   await expect(lines).toHaveText([/^Gemini: Gemini rejected the key\. Check its key under Engines and keys, then test again\.\s*Details/, 'Claude: 12 models listed'])
   await expect(c.getByTestId('model-health-notice')).toHaveText('Checked. The list below is up to date.')
@@ -140,7 +142,7 @@ test('switching a preset takes a second press, sends the model seen, then refres
   expect(bodies).toEqual([{ url: '/api/models/presets/7/switch', body: { from_model: 'claude-sonnet-4-6', to_model: 'claude-sonnet-5', confirm: true } }])
   // Refreshed: the preset is current now, so only the retired row needs attention.
   await expect(c.getByRole('list', { name: 'Models that need attention' }).locator(':scope > li')).toHaveCount(1)
-  await expect(c.getByTestId('model-health-badge')).toHaveText('1 warning')
+  await expect(summary(page)).toContainText('1 warning')
   expect(unmocked).toEqual([])
 })
 

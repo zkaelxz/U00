@@ -27,7 +27,7 @@ test('phone: the card fits, targets are 44px, and a switch asks twice', async ({
   })
   await page.goto('/#/diagnostics?card=model-status')
   const card = page.getByRole('region', { name: 'Model status' })
-  await expect(card.getByTestId('model-health-badge')).toHaveText('2 warnings')
+  await expect(page.locator(':is(.section-flat-head, summary):has(> .section-title:text-is("Model status")) .section-summary')).toContainText('2 warnings')
   await card.scrollIntoViewIfNeeded()
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

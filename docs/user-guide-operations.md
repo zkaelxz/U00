@@ -579,7 +579,7 @@ and Reset library are left out away from the main PC.
   are ready, with an on-demand check that the token can open the gated models.
 - **Cloud models**, **On disk**, **In memory** and **Test models** -- **Cloud models** (the Model status list) lists every
   model the app is set up to use, flagged when it is retired, deprecated or no longer listed by its provider
-  (the provider check runs only when you press "Check providers now"; engines that need a key link to
+  (the heading says how many warnings there are and when providers were last checked; the provider check runs only when you press "Check providers now"; engines that need a key link to
   Settings). **Models** (on Models on disk) lists each engine with its version and the model files you have
   downloaded (size, Delete); an engine that isn't installed says what it is for and links to Packages and
   installs. An installed engine whose models can be fetched here (Qwen3-ASR with its aligner, SenseVoice,
