@@ -1141,6 +1141,13 @@ class TestSplitCaddyfile:
         assert "reverse_proxy" not in main and "admin off" in main
         assert "reverse_proxy 127.0.0.1:8610 " in layout.caddy_site.read_text(encoding="utf-8")
 
+    def test_every_file_the_main_file_imports_by_name_exists(self, live, layout):
+        # Caddy fails on a single-file import that is missing; only a glob may match nothing.
+        main = layout.caddyfile.read_text(encoding="utf-8")
+        named = [m for m in re.findall(r'^import "([^"]+)"$', main, re.M) if "*" not in m]
+        assert sorted(named) == sorted([layout.caddy_site.as_posix(), layout.sites_file.as_posix()])
+        assert all(Path(n).is_file() for n in named)
+
     def test_an_edited_main_file_survives_an_update_and_a_new_binary(self, live, layout):
         svc, win, source = live
         edited = layout.caddyfile.read_text(encoding="utf-8") + "\nimport \"D:/more/*.caddy\"\n"
