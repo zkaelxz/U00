@@ -75,7 +75,7 @@ import {
 } from './comic/comicLogic'
 import { useJumpRequest, usePageJump } from './comic/usePageJump'
 import { readerClasses, usePagedReader } from './comic/usePagedReader'
-import { useReaderLook } from './comic/readerLook'
+import { pageFilter, useReaderLook } from './comic/readerLook'
 import { useSpreads } from './comic/useSpreads'
 import { useReadAhead } from './comic/useReadAhead'
 import './reader/reader.css'
@@ -300,7 +300,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     [id, prefs.typeset, original.originals, lowData.active],
   )
   const { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
-  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones, phone })
+  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones, invertTaps: look.invertTaps, phone })
 
   usePageJump({
     activeJump,
@@ -462,6 +462,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
       ref={stageRef}
       className={`comic-stage comic-stage-${prefs.mode}${zoomed ? ' comic-zoomed' : ''}${spread && spread.length > 1 ? ' comic-stage-spread' : ''}`}
       data-testid="comic-stage"
+      style={{ filter: pageFilter(look) }}
       {...zoom.handlers}
     >
       <div

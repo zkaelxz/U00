@@ -21,6 +21,9 @@
   border-radius: var(--radius);
   background: var(--bg);
   box-shadow: 0 4px 16px color-mix(in srgb, var(--text) 18%, transparent);
+  /* The comic reader's settings run longer than a short window, so the popover scrolls inside itself. */
+  max-height: calc(100dvh - 12rem);
+  overflow-y: auto;
 }
 .reader-prefs-form { display: grid; gap: var(--space-3); }
 .reader-size-row { display: flex; align-items: flex-end; gap: var(--space-2); }

@@ -6,8 +6,11 @@ import { usePersistedState } from '../../hooks/usePersistedState'
 
 export type TapZones = 'thirds' | 'sides' | 'off'
 export type ReaderBackground = 'white' | 'grey' | 'black'
+export type PageColour = 'none' | 'grayscale' | 'invert'
 
 export const TAP_ZONE_OPTIONS: [TapZones, string][] = [['thirds', 'Thirds'], ['sides', 'Left / right'], ['off', 'Off']]
+export const COLOUR_OPTIONS: [PageColour, string][] = [['none', 'None'], ['grayscale', 'Grayscale'], ['invert', 'Invert']]
+export const MIN_BRIGHTNESS = 40
 export const BACKGROUND_OPTIONS: [ReaderBackground, string][] = [['white', 'White'], ['grey', 'Grey'], ['black', 'Black']]
 
 export interface ReaderLook {
@@ -16,9 +19,14 @@ export interface ReaderLook {
   background: ReaderBackground | null
   pageNumber: boolean
   keepAwake: boolean
+  // Percent of the page's own brightness, MIN_BRIGHTNESS to 100.
+  brightness: number
+  colour: PageColour
+  // Swaps the left and right tap zones.
+  invertTaps: boolean
 }
 
-export const DEFAULT_LOOK: ReaderLook = { tapZones: 'thirds', background: null, pageNumber: true, keepAwake: false }
+export const DEFAULT_LOOK: ReaderLook = { tapZones: 'thirds', background: null, pageNumber: true, keepAwake: false, brightness: 100, colour: 'none', invertTaps: false }
 
 export function sanitizeLook(raw: unknown): ReaderLook {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
@@ -28,7 +36,19 @@ export function sanitizeLook(raw: unknown): ReaderLook {
     background: has(r.background, BACKGROUND_OPTIONS) ? r.background : null,
     pageNumber: typeof r.pageNumber === 'boolean' ? r.pageNumber : DEFAULT_LOOK.pageNumber,
     keepAwake: typeof r.keepAwake === 'boolean' ? r.keepAwake : DEFAULT_LOOK.keepAwake,
+    brightness: typeof r.brightness === 'number' && Number.isFinite(r.brightness) ? Math.min(100, Math.max(MIN_BRIGHTNESS, Math.round(r.brightness))) : DEFAULT_LOOK.brightness,
+    colour: has(r.colour, COLOUR_OPTIONS) ? r.colour : DEFAULT_LOOK.colour,
+    invertTaps: typeof r.invertTaps === 'boolean' ? r.invertTaps : DEFAULT_LOOK.invertTaps,
   }
+}
+
+/** The CSS filter for the pages alone (never the bars), or undefined when nothing is changed. */
+export function pageFilter(look: ReaderLook): string | undefined {
+  const parts = [
+    look.brightness < 100 ? `brightness(${look.brightness}%)` : '',
+    look.colour === 'grayscale' ? 'grayscale(1)' : look.colour === 'invert' ? 'invert(1)' : '',
+  ].filter(Boolean)
+  return parts.length ? parts.join(' ') : undefined
 }
 
 // Keep screen on applies on a phone only; the setting itself is not offered elsewhere.

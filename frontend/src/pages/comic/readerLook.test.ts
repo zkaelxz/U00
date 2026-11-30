@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { tapAction } from './comicLogic'
-import { DEFAULT_LOOK, sanitizeLook } from './readerLook'
+import { DEFAULT_LOOK, pageFilter, sanitizeLook } from './readerLook'
 
 describe('tap zones', () => {
   it('thirds turn at the edges and leave the middle for the bars', () => {
@@ -22,6 +22,27 @@ describe('tap zones', () => {
   })
 })
 
+describe('invert taps and the page filter', () => {
+  it('invert swaps the sides and leaves the middle for the bars', () => {
+    expect(tapAction(0.1, false, 'thirds', true)).toBe('next')
+    expect(tapAction(0.9, false, 'thirds', true)).toBe('prev')
+    expect(tapAction(0.5, false, 'thirds', true)).toBe('chrome')
+    expect(tapAction(0.4, false, 'sides', true)).toBe('next')
+  })
+
+  it('filters only what was changed', () => {
+    expect(pageFilter(DEFAULT_LOOK)).toBeUndefined()
+    expect(pageFilter({ ...DEFAULT_LOOK, brightness: 60, colour: 'invert' })).toBe('brightness(60%) invert(1)')
+    expect(pageFilter({ ...DEFAULT_LOOK, colour: 'grayscale' })).toBe('grayscale(1)')
+  })
+
+  it('clamps brightness and refuses unknown colours', () => {
+    expect(sanitizeLook({ brightness: 5 }).brightness).toBe(40)
+    expect(sanitizeLook({ brightness: 500 }).brightness).toBe(100)
+    expect(sanitizeLook({ colour: 'sepia' }).colour).toBe('none')
+  })
+})
+
 describe('sanitizeLook', () => {
   it('falls back to the defaults for nothing or nonsense', () => {
     expect(sanitizeLook(null)).toEqual(DEFAULT_LOOK)
@@ -30,6 +51,6 @@ describe('sanitizeLook', () => {
 
   it('keeps valid choices', () => {
     expect(sanitizeLook({ tapZones: 'sides', background: 'black', pageNumber: false, keepAwake: true }))
-      .toEqual({ tapZones: 'sides', background: 'black', pageNumber: false, keepAwake: true })
+      .toEqual({ ...DEFAULT_LOOK, tapZones: 'sides', background: 'black', pageNumber: false, keepAwake: true })
   })
 })
