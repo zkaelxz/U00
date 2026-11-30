@@ -1068,6 +1068,20 @@ class TestUpdateKeepsCaddyRunning:
         assert layout.caddyfile.read_text(encoding="utf-8") == old
         assert win.services["BaiheCaddy"]["state"] == "RUNNING"
 
+    @pytest.mark.parametrize("changed_binary", [False, True])
+    def test_certificates_and_the_sites_file_are_never_touched(self, live, layout, changed_binary):
+        svc, win, source = live
+        cert = layout.caddy_storage / "caddy" / "certificates" / "site.crt"
+        cert.parent.mkdir(parents=True)
+        cert.write_text("cert", encoding="utf-8")
+        layout.sites_file.write_text("other.example.com {\n\trespond ok\n}\n", encoding="utf-8")
+        before = layout.sites_file.read_text(encoding="utf-8")
+        if changed_binary:
+            (source / "caddy" / "caddy.exe").write_text("caddy v4", encoding="utf-8")
+        self._update(svc, win, source, layout)
+        assert cert.read_text(encoding="utf-8") == "cert"
+        assert layout.sites_file.read_text(encoding="utf-8") == before
+
     def test_a_household_listener_that_does_not_start_turns_a_kept_caddy_off(self, live, layout):
         svc, win, source = live
         svc.stop(for_update=True)
