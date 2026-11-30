@@ -121,13 +121,13 @@ test('Simple leaves the advanced controls out of the stages, and Full brings the
 test('a novel opens on its page, and Full is the workspace; a comic gets a Simple page of its own', async ({ page }) => {
   await page.goto('/#/drama/2')
   await expect(page.getByRole('radio', { name: 'Guided', exact: true })).toBeChecked()
-  await expect(page.getByRole('link', { name: 'Add chapters' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'More actions' })).toBeVisible()
   await page.getByRole('radio', { name: 'All tools', exact: true }).check()
   await expect(page.getByRole('navigation', { name: 'Stages' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('radio', { name: 'All tools', exact: true })).toBeChecked()
   await page.getByRole('radio', { name: 'Guided', exact: true }).check()
-  await expect(page.getByRole('link', { name: 'Add chapters' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'More actions' })).toBeVisible()
 })
 
 test('with audio attached and no lines, the main button starts the flow instead of linking to a stage', async ({ page }) => {
