@@ -101,7 +101,5 @@ test.describe('Library tools', () => {
   test('every Library tools tab starts with one card open', async ({ page }) => {
     await page.goto('/#/library-tools?tab=storage')
     await expect.poll(() => openTitles(page, '.tools-panel')).toEqual(['Cleanup'])
-    await page.getByRole('tab', { name: 'Data folder', exact: true }).click()
-    await expect.poll(() => openTitles(page, '.tools-panel')).toEqual(['Folders and files'])
   })
 })

@@ -33,14 +33,14 @@ const BOX_W = 100
 const BOX_H = 56
 
 export function DataFolderPanel({ usage }: { usage: DiskUsage }) {
-  const { scan, loading, cancelled, error, done, here, setError, load, rescan, changed, cancel } = usage
+  const { scan, loading, cancelled, error, here, setError, load, rescan, changed, cancel } = usage
   const split = scan ? splitProgramFiles(scan.items) : null
   return (
     <TabCard card="data-folder" summary="What is using space in Baihe's data folder">
       <section aria-label="Data folder" className="du" aria-busy={loading}>
         <p className="muted du-intro">
           Only Baihe&apos;s own data folder is shown. Move to Trash puts an item in Baihe&apos;s own Trash
-          folder, so you can restore it, but nothing is freed until you delete it from the Trash card in the Storage tab.
+          folder, so you can restore it, but nothing is freed until you delete it from the Trash card above.
         </p>
         <nav aria-label="Folder path" className="du-crumbs">
           <ol>
@@ -73,7 +73,6 @@ export function DataFolderPanel({ usage }: { usage: DiskUsage }) {
         {loading && <p className="muted" role="status">Scanning…</p>}
         {cancelled && !loading && <p className="muted" role="status">Scan cancelled. Press Rescan to try again.</p>}
         <ErrorBanner error={error} describe={SERVER} onDismiss={() => setError(null)} />
-        {done && <p className="banner ok-banner du-done" role="status">{done}</p>}
         {scan?.partial && scan.partial_reason && (
           <p className="banner warn-banner" role="status">{PARTIAL_TEXT[scan.partial_reason]}</p>
         )}

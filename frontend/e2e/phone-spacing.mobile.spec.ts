@@ -104,7 +104,7 @@ for (const size of sizes) {
     for (const url of [...routes.filter((r) => !r.endsWith('/translate')), ...translateTabs]) {
       await load(page, url)
       // Diagnostics fetches per section; the speaker-detection one carries the dense "Check access online" button.
-      if (url.includes('/diagnostics')) await expect(page.getByTestId('pyannote-summary')).toBeAttached()
+      if (url.includes('/diagnostics')) await expect(page.locator('.section-summary', { hasText: 'pyannote' })).toBeAttached()
       // A hash-only navigation keeps the previous page's scroll, and the sticky back button would then sit over this page's content.
       await page.evaluate(() => window.scrollTo(0, 0))
       // Open the folds so their dense buttons are measured too.

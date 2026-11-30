@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ComicPageInfo } from '../../types/comic'
 import { ApiError } from '../../api/client'
-import { needsReadAhead, nothingToReadAhead } from './useReadAhead'
+import { needsReadAhead, nothingToReadAhead, readAheadOn } from './useReadAhead'
 
 const page = (id: number, has_regions: boolean, has_rendered = true) => ({ id, has_regions, has_rendered }) as ComicPageInfo
 
@@ -31,5 +31,16 @@ describe('nothingToReadAhead', () => {
     expect(nothingToReadAhead(err({ reason: 'NOTHING_TO_READ_AHEAD' }))).toBe(true)
     expect(nothingToReadAhead(err({ reason: 'no_key' }))).toBe(false)
     expect(nothingToReadAhead(new Error('x'))).toBe(false)
+  })
+})
+
+describe('readAheadOn', () => {
+  it('follows the title when the reader has made no choice', () => {
+    expect(readAheadOn('auto', true)).toBe(true)
+    expect(readAheadOn('auto', false)).toBe(false)
+  })
+  it('lets the reader turn it on before any page has English, or off after', () => {
+    expect(readAheadOn('on', false)).toBe(true)
+    expect(readAheadOn('off', true)).toBe(false)
   })
 })

@@ -315,7 +315,8 @@ def list_tracked(principal=None) -> list:
              "last_checked": r.get("last_checked"),
              "last_check_error": (registry.SOURCE_REMOVED if r["source"] in registry.REMOVED_SOURCES
                                   else scrub(r.get("last_check_error"))),
-             "save_cbz": bool(r.get("save_cbz"))}
+             "save_cbz": bool(r.get("save_cbz")),
+             "auto_import": None if r.get("auto_import") is None else bool(r["auto_import"])}
             for r in store.list_tracked_series()
             if keys is None or (r["source"], r["series_id"]) in keys]
 

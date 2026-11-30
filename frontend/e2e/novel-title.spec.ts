@@ -195,3 +195,22 @@ test('Review leads once every line has English', async ({ page }) => {
   await page.goto('/#/drama/2')
   await expect(page.getByRole('link', { name: 'Review', exact: true })).toHaveAttribute('href', '#/drama/2/review')
 })
+
+test('a followed series shows Download new chapters; its own choice is saved and wins over the global switch', async ({ page }) => {
+  const tracked = { source: 'alpha', series_id: 's1', title: 'T', url: '', drama_id: 2, last_checked: null, last_check_error: null, save_cbz: false, extension_only: false, auto_import: null }
+  const posted: unknown[] = []
+  await mockChapters(page, listBody([row(1)]))
+  await page.route('**/api/workflow/dramas/2/progress', (route) => route.fulfill({ json: progress(12) }))
+  await page.route('**/api/sources/tracked', (route) => route.fulfill({ json: [tracked] }))
+  await page.route('**/api/sources/tracked/auto-import', (route) => {
+    const body = route.request().postDataJSON() as { auto_import: boolean }
+    posted.push(body)
+    return route.fulfill({ json: [{ ...tracked, auto_import: body.auto_import }] })
+  })
+  await page.goto('/#/drama/2')
+  const sw = page.getByRole('switch', { name: 'Download new chapters' })
+  await expect(sw).not.toBeChecked()
+  await sw.click()
+  await expect(sw).toBeChecked()
+  expect(posted).toEqual([{ source: 'alpha', series_id: 's1', auto_import: true }])
+})

@@ -214,13 +214,16 @@ function DiagnosticsContent() {
       label="Diagnostics"
       className="diag-page"
       meta={(
-        <p className="page-meta muted" data-testid="diagnostics-summary">
-          {badges.length ? badges.map((b, i) => (
-            <span key={b.key}>{i > 0 && ' · '}<span className={b.tone === 'warn' ? 'diag-meta-warn' : undefined}>{b.text}</span></span>
-          )) : headerLoading(badges, !!(error || jobsError)) && 'Loading…'}
+        <p className="page-meta muted">
+          <span data-testid="diagnostics-summary">
+            {badges.length ? badges.map((b, i) => (
+              <span key={b.key}>{i > 0 && ' · '}<span className={b.tone === 'warn' ? 'diag-meta-warn' : undefined}>{b.text}</span></span>
+            )) : headerLoading(badges, !!(error || jobsError)) && 'Loading…'}
+          </span>
+          <AppVersionLine inline />
+          <RemoteHealthLine inline />
         </p>
       )}
-      headExtra={<><AppVersionLine /><RemoteHealthLine /></>}
     >
       <SidePane nav={(
         <Tabs
@@ -255,7 +258,7 @@ function DiagnosticsContent() {
           <DenoInstall pc={pc} jobsActive={active} busy={adminBusy}
             onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
         ))}
-        {card('recommended', <RecommendedInstalls setup={setup} setupFailed={!!setupError && !setup} onRetry={refreshSetup} openSignal={signal('recommended')} />)}
+        {card('recommended', <RecommendedInstalls openSignal={signal('recommended')} />)}
         {card('setup', setup ? (
           <SetupSection
             checks={setup}

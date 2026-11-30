@@ -11,6 +11,14 @@ import { scanlateApi } from '../../api/scanlate'
 import type { ComicPageInfo } from '../../types/comic'
 import { isActiveStatus, isTerminalStatus } from '../../types/jobs'
 import { isReadTranslated } from './comicLogic'
+import { usePersistedState } from '../../hooks/usePersistedState'
+
+export type EnglishAsIRead = 'auto' | 'on' | 'off'
+
+/** Whether reading ahead runs: the reader's own choice, else on once a page is typeset or the title was made with Read translated. */
+export function readAheadOn(choice: EnglishAsIRead, automatic: boolean): boolean {
+  return choice === 'auto' ? automatic : choice === 'on'
+}
 
 // Waits out a page flick so skimming through a chapter does not start a run per page.
 export const READ_AHEAD_DELAY_MS = 2000
@@ -41,12 +49,14 @@ interface Options {
 
 export function useReadAhead({ titleId, pages, visible, position, count, canTypeset, onFinished }: Options) {
   const readTranslated = isReadTranslated(browserStorage(), titleId)
+  const [choice, setChoice] = usePersistedState<EnglishAsIRead>(`comic.englishAsIRead.${titleId}`, 'auto')
+  const asIRead = readAheadOn(choice, canTypeset || readTranslated)
   const current = position > 0 ? pages[visible[position - 1] - 1] : undefined
   // The reader's page and the few after it.
   const ahead = visible.slice(Math.max(0, position - 1), position + 3).map((n) => pages[n - 1]).filter(Boolean)
   // Without jobs.start every page turn would send a request the server refuses.
   const canStart = useHolds('jobs.start')
-  const enabled = canStart && (canTypeset || readTranslated) && current !== undefined
+  const enabled = canStart && asIRead && current !== undefined
   const page = current
   // A title made with "Read translated" is still being imported: its pages arrive while the reader is open.
   useInterval(onFinished, count === 0 && readTranslated ? 4000 : null, { pauseWhenHidden: true })
@@ -131,4 +141,6 @@ export function useReadAhead({ titleId, pages, visible, position, count, canType
       }
     }
   }, [titleId])
+
+  return { on: asIRead, set: (on: boolean) => setChoice(on ? 'on' : 'off') }
 }
