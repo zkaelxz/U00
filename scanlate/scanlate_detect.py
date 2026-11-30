@@ -510,8 +510,12 @@ def detect_bubbles_koharu(image_path: str, confidence: float | None = None,
 
     boxes = []
     for i in range(len(detections)):
-        x1, y1, x2, y2 = detections.xyxy[i]
         class_id = int(detections.class_id[i])
+        # Panels are page layout, not text regions — including them puts
+        # placeholder text on art and suppresses real bubbles they overlap.
+        if class_id < len(_KOHARU_CLASSES) and _KOHARU_CLASSES[class_id] == "panel":
+            continue
+        x1, y1, x2, y2 = detections.xyxy[i]
         class_name = _KOHARU_CLASSES[class_id] if class_id < len(_KOHARU_CLASSES) else str(class_id)
         conf = float(detections.confidence[i]) if detections.confidence is not None else 1.0
 

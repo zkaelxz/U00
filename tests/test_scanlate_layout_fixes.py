@@ -575,10 +575,10 @@ class TestKoharuDetection:
         masks = np.zeros((3, h, w), dtype=bool)
         masks[0, 10:30, 10:50] = True   # text
         masks[1, 40:60, 60:100] = True  # onomatopoeia
-        masks[2, 80:150, 20:280] = True  # panel
+        masks[2, 80:150, 20:280] = True  # bubble
         dets = _FakeDetections(
             xyxy=[[10, 10, 50, 30], [60, 40, 100, 60], [20, 80, 280, 150]],
-            class_id=[0, 1, 3],
+            class_id=[0, 1, 2],
             confidence=[0.85, 0.7, 0.95],
             mask=masks,
         )
@@ -586,7 +586,50 @@ class TestKoharuDetection:
         boxes = scanlate_detect.detect_bubbles_koharu("dummy.png",
                                                        image=np.zeros((h, w, 3), np.uint8))
         labels = {b["label"] for b in boxes}
-        assert labels == {"text", "onomatopoeia", "panel"}
+        assert labels == {"text", "onomatopoeia", "bubble"}
+
+    def test_koharu_filters_out_panel_class(self, monkeypatch):
+        """Panel boxes are page layout, not text regions — returning them puts
+        placeholder text on art and suppresses real bubbles they overlap."""
+        h, w = 400, 300
+        masks = np.zeros((3, h, w), dtype=bool)
+        masks[0, 10:50, 10:100] = True    # bubble inside panel
+        masks[1, 200:250, 50:150] = True   # text region
+        masks[2, 0:300, 0:300] = True      # panel covering full page
+        dets = _FakeDetections(
+            xyxy=[[10, 10, 100, 50], [50, 200, 150, 250], [0, 0, 300, 300]],
+            class_id=[2, 0, 3],  # bubble, text, panel
+            confidence=[0.90, 0.80, 0.95],
+            mask=masks,
+        )
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", lambda hf_token=None: _FakeKoharuModel(dets))
+        boxes = scanlate_detect.detect_bubbles_koharu("dummy.png",
+                                                       image=np.zeros((h, w, 3), np.uint8))
+        labels = [b["label"] for b in boxes]
+        assert "panel" not in labels
+        assert "bubble" in labels
+        assert "text" in labels
+        assert len(boxes) == 2
+
+    def test_koharu_bubble_not_suppressed_by_panel_in_dispatcher(self, monkeypatch):
+        """A bubble that overlaps a panel must survive dedupe_overlapping_boxes
+        because panels are filtered before deduplication."""
+        h, w = 400, 300
+        masks = np.zeros((2, h, w), dtype=bool)
+        masks[0, 50:100, 50:150] = True   # bubble
+        masks[1, 0:300, 0:300] = True      # panel
+        dets = _FakeDetections(
+            xyxy=[[50, 50, 150, 100], [0, 0, 300, 300]],
+            class_id=[2, 3],  # bubble, panel
+            confidence=[0.84, 0.92],
+            mask=masks,
+        )
+        monkeypatch.setattr(scanlate_detect, "koharu_weights_cached", lambda: True)
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", lambda hf_token=None: _FakeKoharuModel(dets))
+        boxes = scanlate_detect.detect_bubbles("dummy.png", backend="auto",
+                                                image=np.zeros((h, w, 3), np.uint8))
+        assert len(boxes) == 1
+        assert boxes[0]["label"] == "bubble"
 
     def test_koharu_no_mask_still_returns_boxes(self, monkeypatch):
         dets = _FakeDetections(
