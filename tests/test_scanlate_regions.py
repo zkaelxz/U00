@@ -1108,3 +1108,70 @@ def test_a_white_balloon_tight_round_big_letters_on_grey_is_not_taken_for_glow(c
     page = _three_lines_of_big_letters(cv2, 225, glow=False, outline_gap=10, note=True)
     box = {"x": 0, "y": 0, "w": 600, "h": 400}
     assert len(scanlate_regions.split_separate_lettering(page, box)) == 2
+
+
+class TestSiblingSoundEffects:
+    def _box(self, x, kind, text="点赞", w=142, h=248, y=1203):
+        return {"x": x, "y": y, "w": w, "h": h, "kind": kind, "source_text": text, "include_sfx": False}
+
+    def test_a_short_speech_box_beside_identical_sound_effect_ribbons_joins_them(self):
+        from scanlate.scanlate_regions import join_sibling_sfx
+        regions = [self._box(160, "sfx"), self._box(480, "sfx", "收藏"), self._box(799, "bubble", "评论", w=144, h=252)]
+        assert join_sibling_sfx(regions) == 1
+        assert regions[2]["kind"] == "sfx"
+
+    def test_a_balloon_of_another_size_or_a_long_line_stays_a_balloon(self):
+        from scanlate.scanlate_regions import join_sibling_sfx
+        regions = [self._box(160, "sfx"), self._box(480, "bubble", w=300, h=120),
+                   self._box(799, "bubble", "这是一句很长的话要说完而且还没有说完", w=142)]
+        assert join_sibling_sfx(regions) == 0
+
+    def test_display_size_sound_effects_are_not_auto_included_but_small_ones_are(self):
+        from scanlate.scanlate_regions import include_small_sfx
+        regions = [self._box(0, "sfx", w=100, h=100), self._box(0, "sfx", w=900, h=600), self._box(0, "bubble")]
+        assert include_small_sfx(regions, 1000 * 1400) == 1
+        assert [r["include_sfx"] for r in regions] == [True, False, False]
+
+
+class TestReadAgainFragments:
+    def _r(self, x, y, w, h, text, kind="bubble"):
+        return {"x": x, "y": y, "w": w, "h": h, "source_text": text, "kind": kind}
+
+    def test_a_line_read_again_inside_its_balloon_is_dropped(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        regions = [self._r(563, 742, 474, 257, "A B\nC D"), self._r(627, 802, 282, 77, "AB")]
+        assert drop_read_again_fragments(regions) == 1
+        assert [r["source_text"] for r in regions] == ["A B\nC D"]
+
+    def test_another_balloon_inside_the_box_stays(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        regions = [self._r(563, 742, 474, 257, "A B\nC D"), self._r(627, 802, 282, 77, "XY")]
+        assert drop_read_again_fragments(regions) == 0
+        assert len(regions) == 2
+
+    def test_a_line_half_outside_its_balloon_box_is_dropped_too(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        regions = [self._r(0, 1330, 560, 280, "A B\nC D"), self._r(400, 1400, 281, 164, "CD")]
+        assert drop_read_again_fragments(regions) == 1
+
+
+class TestOutlinelessGuesses:
+    def _page(self):
+        import numpy as np
+        cv2 = pytest.importorskip("cv2")
+        page = np.full((300, 400), 120, np.uint8)               # grey art
+        cv2.ellipse(page, (290, 150), (80, 60), 0, 0, 360, 0, -1)
+        cv2.ellipse(page, (290, 150), (76, 56), 0, 0, 360, 255, -1)   # an outlined balloon
+        return page
+
+    def test_an_unsure_box_on_art_without_a_balloon_is_left_as_drawn(self):
+        from scanlate.scanlate_regions import flag_outlineless_guesses
+        regions = [{"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.4}]
+        assert flag_outlineless_guesses(regions, self._page()) == 1
+        assert regions[0]["skip"] is True
+
+    def test_an_unsure_box_in_a_balloon_and_a_sure_box_on_art_stay(self):
+        from scanlate.scanlate_regions import flag_outlineless_guesses
+        regions = [{"x": 215, "y": 95, "w": 150, "h": 110, "kind": "bubble", "confidence": 0.4},
+                   {"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.9}]
+        assert flag_outlineless_guesses(regions, self._page()) == 0

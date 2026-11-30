@@ -86,11 +86,34 @@ RULE_MAX_GAP_PX = 3
 # lies inside the one balloon found around them.
 BALLOON_COLUMN_GAP = 0.6
 BALLOON_COLUMN_INSIDE = 0.7
+# Columns of one balloon line up: side by side they share most of their height, stacked most of
+# their width. Two soft-edged balloons that overlap form one white region, and boxes offset
+# diagonally from each other were taken for columns of it and merged into one box.
+BALLOON_COLUMN_MIN_ALIGN = 0.5
+# The smaller of two boxes taken for columns of one balloon is at least this share of the larger's area.
+BALLOON_COLUMN_MIN_AREA = 0.5
+# ...unless it is this share as wide across as the other (a short last column or line of one balloon).
+BALLOON_COLUMN_SAME_ACROSS = 0.8
+# Most of the pair's crop edge may not be balloon interior; more means the fill leaked out onto page paper.
+BALLOON_COLUMN_MAX_LEAK = 0.2
+BALLOON_COLUMN_VIEW_PAD = 0.3
+# A sound effect larger than this share of the page is display lettering (a cover title) whose
+# erase left a blotchy patch on real pages, so it stays untouched rather than risk a smear.
+SFX_AUTO_MAX_PAGE_SHARE = 0.03
+SFX_START_MAX_PX = 120
+# Margin kept clear of a sound effect's box edge, as a share of its width and height, so the
+# lettering does not touch the ribbon or label's rim.
+SFX_BOX_INSET = 0.1
 # A balloon interior covering this share of its box means the box lies within
 # the balloon (there is no outline in it to spare).
 BALLOON_FILLS_BOX = 0.9
 # Below this share of a box, outside paper is a speck, not a measurable surround.
 BALLOON_OUTSIDE_MIN_SHARE = 0.01
+# Tone this much darker than a balloon's paper, joined to it through a neck under this share of its own
+# width, is the page's tone outside a gap in the outline (scanlate_balloons._leaked_tone).
+BALLOON_TONE_DROP = 15
+BALLOON_TONE_MIN_SHARE = 0.01
+BALLOON_TONE_NECK = 0.5
 # A dark patch with a disc this wide (px) inside it is art or the outside of the balloon, not a
 # stroke of lettering.
 BALLOON_STROKE_MAX_PX = 6
@@ -333,3 +356,13 @@ LINE_TEXT_SIZE_OF_GLYPH = 1.0
 # outline is not. A joined mark is kept only when this share of its surrounding ring is interior.
 BALLOON_JOINED_RING_PX = 3
 BALLOON_JOINED_INSIDE_SHARE = 0.6
+
+# A balloon's interior must fill this share of its bottom row for the page's bottom edge to count as cutting it.
+CUT_BALLOON_EDGE_SHARE = 0.3
+
+# A detector box under this confidence that holds no outlined balloon is a guess at lettering on the art.
+GUESS_MAX_CONFIDENCE = 0.5
+
+# A balloon region with this share of its box inside a bigger one, and a text that is part of the bigger one's, is the
+# same lettering read twice (scanlate_regions.drop_read_again_fragments).
+READ_AGAIN_OVERLAP = 0.5

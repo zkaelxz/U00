@@ -186,7 +186,7 @@ except jobs sent from the browser extension, which are held like a member's.
   remote access" under Remote access (at the PC only): the setup steps in order, each marked Done, To do,
   Needs a fix or Yours to check (the router forward can't be seen from the PC, so the last step asks you to
   open the public name on a phone on mobile data; the public name's DNS record and, once remote access is on,
-  the firewall rule are checked for you), with the next one flagged, and a write-only form for the public name
+  the firewall rule are checked for you), with the next one flagged (done steps are one line, a "Yours to check" step opens when clicked, and once every step is done the list closes to "7 of 7 done" and opens again if a step turns into a problem), and a write-only form for the public name
   and the Google client id and secret (saved in the PC's .env, never shown back; Baihe says when it must be
   restarted to load them). The public address check and the sign-in accounts are on the People and access page
   (with a tunnel or CDN in front of the app, set the address check anyway: it is how link imports learn the

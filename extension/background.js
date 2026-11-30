@@ -462,7 +462,7 @@ function stopAfterTimeout(merged, later) {
   merged.stopped = `Baihe is still working on the last batch. ${notSent} later pages were not sent; send them later.`;
 }
 
-async function sendImagesRun({ images, dramaId, sourceUrl, sourceLanguage, pageTitles, store, filterPages }, runId, onPage = () => {}) {
+async function sendImagesRun({ images, dramaId, sourceUrl, sourceLanguage, pageTitles, store, filterPages, firstPageIsCover }, runId, onPage = () => {}) {
   if (!images || !images.length) {
     return { ok: false, error: "No page images were found on this page." };
   }
@@ -489,6 +489,7 @@ async function sendImagesRun({ images, dramaId, sourceUrl, sourceLanguage, pageT
         store: store !== false,
         filter_pages: filterPages !== false,
         run_id: runId,
+        ...(firstPageIsCover && index === 0 ? { first_page_is_cover: true } : {}),
         // Only when a picture is named by address: the app downloads it with these, as the page's own
         // reader would have (a CDN that checks the referer or the browser).
         ...(batch.some((image) => image.fetch_url)
@@ -776,13 +777,13 @@ function seriesLine(done, stop) {
   return `${parts.join("; ")}. Stopped: ${SERIES_STOPS[stop] || stop}.`;
 }
 
-async function chapterOutcome(tabId, kind, { dramaId, store }) {
+async function chapterOutcome(tabId, kind, { dramaId, store, firstPageIsCover }) {
   if (kind === "novel") {
     const r = await tabAsk(tabId, { type: "saveNovelText", dramaId });
     if (!r.ok) return { status: "failed", reason: r.error || "no text saved" };
     return r.data.saved ? { status: "saved" } : { status: "skipped", reason: "already saved" };
   }
-  const r = await tabAsk(tabId, { type: "captureChapter", dramaId, store, fromHere: false });
+  const r = await tabAsk(tabId, { type: "captureChapter", dramaId, store, fromHere: false, firstPageIsCover });
   if (!r.ok) return { status: "failed", reason: r.error || "capture failed" };
   if (r.data.reason === "cancelled") return { status: "cancelled" };
   if (r.data.reason === "error") return { status: "failed", reason: r.data.message };
@@ -791,7 +792,7 @@ async function chapterOutcome(tabId, kind, { dramaId, store }) {
   return { status: "skipped", reason: r.data.alreadyStored ? "already in your library" : "no pages found" };
 }
 
-async function runSeries({ tabId, kind, dramaId, store, limit }) {
+async function runSeries({ tabId, kind, dramaId, store, limit, firstPageIsCover }) {
   if (series) return { ok: false, error: "A chapter run is already going." };
   if (!Number.isInteger(tabId) || !["novel", "comic"].includes(kind)) {
     return { ok: false, error: "Open the chapter's tab first." };
@@ -811,7 +812,7 @@ async function runSeries({ tabId, kind, dramaId, store, limit }) {
       seen.add(here.data.here);
       if (here.data.gated) { stop = "gated"; break; }
       seriesSay(`Chapter ${number} of up to ${max}…`);
-      const outcome = await chapterOutcome(tabId, kind, { dramaId, store });
+      const outcome = await chapterOutcome(tabId, kind, { dramaId, store, firstPageIsCover: firstPageIsCover && number === 1 });
       done.push({ number, name: here.data.heading, ...outcome });
       if (outcome.status === "cancelled" || series.cancelled) { stop = "cancelled"; break; }
       if (outcome.status === "failed") { stop = "failed"; break; }

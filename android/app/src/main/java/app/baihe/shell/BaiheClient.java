@@ -41,6 +41,8 @@ final class BaiheClient {
     volatile String fetchUserAgent;
     /** Quick read only: read the pages again even when the PC remembers them (a "Redo this page"). */
     volatile boolean redo;
+    /** The first picture of the chapter when the person said it is a cover; the PC leaves it as drawn. */
+    volatile PageImage coverPage;
     /** Quick read only: the page's language when its text showed it ("" lets the PC decide). */
     volatile String sourceLanguage = "";
     /** What the page said about its chapter (for the saved pages' chapter label) and its work. */
@@ -557,6 +559,8 @@ final class BaiheClient {
                 .put("store", store)
                 .put("filter_pages", true);
         if (runId != null) body.put("run_id", runId);
+        // The PC treats the first picture of a request as the cover, so only the batch holding it says so.
+        if (coverPage != null && !batch.isEmpty() && batch.get(0) == coverPage) body.put("first_page_is_cover", true);
         if (asksPc) {
             body.put("fetch_referer", pageUrl);
             if (fetchUserAgent != null) body.put("fetch_user_agent", fetchUserAgent);

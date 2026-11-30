@@ -591,7 +591,12 @@ def _quick_read_key(image: dict, job: dict) -> str | None:
     # A chunk's cut edges change what is left as drawn, so the same bytes cut otherwise read otherwise.
     cut = ("cut", *image["cut_edges"]) if image.get("cut_edges") else ()
     return quick_read_cache.make_key("bytes", hashlib.sha256(image["content"]).hexdigest(),
-                                     *_key_settings(job, config), *cut)
+                                     *_key_settings(job, config), *cut, *_cover_key(image, job))
+
+
+def _cover_key(image: dict, job: dict) -> tuple:
+    """A page the person called a cover is cached apart: their answer is not something the page's bytes decide."""
+    return ("cover",) if job.get("cover_key") is not None and image["key"] == job["cover_key"] else ()
 
 
 def _style_key(style) -> str:
@@ -621,7 +626,8 @@ def _quick_read_url_key(image: dict, job: dict) -> str | None:
         # looked up or remembered by address; the bytes key still serves a later upload.
         return None
     return quick_read_cache.make_key("url", image["fetch_url"], image.get("fetch_origin", ""),
-                                     *_key_settings(job, page_server.get_translation_config()))
+                                     *_key_settings(job, page_server.get_translation_config()),
+                                     *_cover_key(image, job))
 
 
 def _disk_cached(key: str | None) -> dict | None:
@@ -863,7 +869,8 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             source_url=job["source_url"], source_language=job["source_language"], store=job["store"],
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
-            cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or ())
+            cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or (),
+            cover_confirmed=job.get("cover_key") is not None and image["key"] == job["cover_key"])
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:
@@ -1001,7 +1008,9 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
            "typeset_max_width": _typeset_max_width(payload.get("typeset_max_width")),
            "glossary_version": _glossary_version(drama_id),
            "member": principal is not None, "single": False, "run_id": _run_id(payload),
-           "redo": payload.get("redo") is True and not store}
+           "redo": payload.get("redo") is True and not store,
+           # Keyed by the first image sent: the extension names pages by hash, the phone p0, p1...
+           "cover_key": (decoded[0]["key"] if decoded and payload.get("first_page_is_cover") is True else None)}
     unfetched = _prefetch(decoded, payload, job, member=_user_id(principal)) if any(i["content"] is None for i in decoded) else []
 
     # Let the existing page-image filter decide what is a real page,
