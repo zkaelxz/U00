@@ -524,3 +524,127 @@ def test_an_erase_reaching_past_the_paper_fill_still_goes_to_the_inpainter(monke
     # A stronger erase grows its mask into the ring by the outline that the fill leaves.
     scanlate_inpaint.inpaint_region("", box, image=page, inside=inside, backend="ml", grow=1.5)
     assert len(calls) == 1
+
+
+# -- Tiered inpainting (ring test) -------------------------------------------
+
+class TestRingFunctions:
+    def test_flat_ring_detected(self):
+        gray = np.full((50, 50), 200, np.uint8)
+        mask = np.zeros((50, 50), bool)
+        mask[20:30, 20:30] = True
+        vals = scanlate_inpaint._ring_pixels(gray, mask)
+        assert len(vals) >= scanlate_inpaint._RING_MIN_PIXELS
+        assert scanlate_inpaint._ring_is_flat(vals)
+
+    def test_noisy_ring_not_flat(self):
+        rng = np.random.default_rng(42)
+        gray = rng.integers(0, 256, (50, 50), dtype=np.uint8)
+        mask = np.zeros((50, 50), bool)
+        mask[20:30, 20:30] = True
+        vals = scanlate_inpaint._ring_pixels(gray, mask)
+        assert not scanlate_inpaint._ring_is_flat(vals)
+
+    def test_gradient_ring_detected(self):
+        gray = np.zeros((60, 60), np.uint8)
+        for r in range(60):
+            gray[r, :] = min(255, r * 4)
+        mask = np.zeros((60, 60), bool)
+        mask[25:35, 25:35] = True
+        vals = scanlate_inpaint._ring_pixels(gray, mask)
+        coords = scanlate_inpaint._ring_coords(gray, mask)
+        assert scanlate_inpaint._ring_is_gradient(vals, coords, gray.shape)
+
+    def test_tier_flat_for_uniform_piece(self):
+        gray = np.full((50, 50), 200, np.uint8)
+        mask = np.zeros((50, 50), bool)
+        mask[20:30, 20:30] = True
+        assert scanlate_inpaint._tier_for_piece(gray, mask) == "flat"
+
+    def test_tier_ml_for_noisy_piece(self):
+        rng = np.random.default_rng(7)
+        gray = rng.integers(0, 256, (50, 50), dtype=np.uint8)
+        mask = np.zeros((50, 50), bool)
+        mask[20:30, 20:30] = True
+        assert scanlate_inpaint._tier_for_piece(gray, mask) == "ml"
+
+
+class TestTieredInpaint:
+    def test_flat_pieces_skip_lama(self, monkeypatch):
+        """A balloon on plain paper: every piece is flat, LaMa never runs."""
+        page = np.full((200, 200, 3), 220, np.uint8)
+        page[80:120, 80:120] = 30  # dark lettering
+        mask = np.zeros((200, 200), np.uint8)
+        mask[80:120, 80:120] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+        calls = []
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda *a, **k: (calls.append(1), (None, None))[1])
+        result, err = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:200], mask[0:200, 0:200], gray[0:200, 0:200],
+            page, (0, 0, 200, 200), None, "ml", None, None, False)
+        assert calls == [], "LaMa should not run for a flat region"
+        assert result is not None
+
+    def test_noisy_pieces_go_to_lama(self, monkeypatch):
+        """A region with noisy surroundings must go to LaMa."""
+        rng = np.random.default_rng(99)
+        page = rng.integers(0, 256, (200, 200, 3), dtype=np.uint8)
+        mask = np.zeros((200, 200), np.uint8)
+        mask[80:120, 80:120] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+        calls = []
+
+        def fake_ml(*args, **kwargs):
+            calls.append(1)
+            return page[0:200, 0:200].copy(), None
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region", fake_ml)
+        result, _ = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:200], mask[0:200, 0:200], gray[0:200, 0:200],
+            page, (0, 0, 200, 200), None, "ml", None, None, False)
+        assert len(calls) == 1, "LaMa should run for a noisy region"
+
+    def test_mixed_pieces_only_noisy_to_lama(self, monkeypatch):
+        """Two mask pieces: one flat, one noisy. Only the noisy one goes to LaMa."""
+        page = np.full((200, 300, 3), 220, np.uint8)
+        rng = np.random.default_rng(42)
+        page[80:120, 200:260] = rng.integers(0, 256, (40, 60, 3), dtype=np.uint8)
+        page[80:120, 50:90] = 30  # dark text on white
+
+        mask = np.zeros((200, 300), np.uint8)
+        mask[80:120, 50:90] = 255   # flat piece
+        mask[80:120, 200:240] = 255  # noisy piece
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+
+        ml_masks = []
+
+        def fake_ml(img, roi, ml_mask, *args, **kwargs):
+            ml_masks.append(ml_mask.copy())
+            return roi.copy(), None
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region", fake_ml)
+
+        result, _ = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:300], mask[0:200, 0:300], gray[0:200, 0:300],
+            page, (0, 0, 300, 200), None, "ml", None, None, False)
+        assert len(ml_masks) == 1
+        # The flat piece (cols 50-90) should NOT be in the LaMa mask
+        assert ml_masks[0][90, 60] == 0, "Flat piece should not go to LaMa"
+        # The noisy piece (cols 200-240) should be in the LaMa mask
+        assert ml_masks[0][100, 220] == 255, "Noisy piece should go to LaMa"
+
+    def test_inpaint_region_uses_tiered_path(self, monkeypatch):
+        """inpaint_region() with backend='ml' calls tiered_inpaint, not _ml_inpaint_region directly."""
+        page = np.full((200, 200, 3), 220, np.uint8)
+        page[80:120, 80:120] = 30
+        box = {"x": 70, "y": 70, "w": 70, "h": 70}
+
+        tiered_calls = []
+        real_tiered = scanlate_inpaint.tiered_inpaint
+
+        def spy(*args, **kwargs):
+            tiered_calls.append(1)
+            return real_tiered(*args, **kwargs)
+        monkeypatch.setattr(scanlate_inpaint, "tiered_inpaint", spy)
+        monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda _: "ml")
+        scanlate_inpaint.inpaint_region("", box, image=page, backend="ml")
+        assert tiered_calls, "inpaint_region should call tiered_inpaint"
