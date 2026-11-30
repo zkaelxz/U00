@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { routeHref } from '../../router'
+import { useAutoEstimate } from './useAutoEstimate'
 import { decideTranslateSweep, estimateTranslateSweep, getTranslateSweep, getTranslateSweepDecisions, startTranslateSweep } from '../../api/benchmark'
 import type { BenchmarkOptions, BenchmarkSet, SweepDecisionRow, TranslateSweep, TranslateSweepEstimate } from '../../types/benchmark'
 import { modelOptionLabel } from '../../api/translate'
@@ -87,12 +88,15 @@ export function TranslateSweepCard({ options, sets, pc, job, running, onStarted,
     try {
       setEstimate(await estimateTranslateSweep(request))
       setEstimateFor(key)
+      return true
     } catch (e) {
       setError(plainError(e))
+      return false
     } finally {
       setBusy(null)
     }
   }
+  useAutoEstimate(!!setName && estimateFor !== key && !running && busy === null, key, runEstimate)
   const start = async () => {
     setBusy('start')
     setError(null)
@@ -168,9 +172,6 @@ export function TranslateSweepCard({ options, sets, pc, job, running, onStarted,
             </Field>
           </div>
           <div className="actions">
-            <button type="button" className={buttonClass('secondary')} disabled={busy !== null || !setName} onClick={() => void runEstimate()}>
-              {busy === 'estimate' ? 'Estimating…' : 'Estimate'}
-            </button>
             {!remote && (
               <button
                 type="button"
