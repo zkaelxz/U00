@@ -34,7 +34,6 @@ test('Benchmark Lab: transcription options start at the app defaults and travel 
   await expect(fold.locator('summary')).toContainText('1 changed')
 
   const sent = page.waitForRequest((r) => r.url().endsWith('/api/benchmark/estimate'))
-  await card.getByRole('button', { name: 'Estimate cost' }).click()
   const body = (await sent).postDataJSON()
   expect(body.configs[0].options).toEqual({ beam_size: 1 })
 
