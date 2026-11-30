@@ -637,6 +637,22 @@ class TestKoharuDetection:
         ys = [b["y"] for b in boxes]
         assert ys == sorted(ys)
 
+    def test_dispatcher_koharu_general_error_raises_unavailable(self, monkeypatch):
+        def fails(hf_token=None):
+            raise RuntimeError("GPU out of memory")
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", fails)
+        with pytest.raises(scanlate_detect.BubbleModelUnavailable, match="Koharu detector failed"):
+            scanlate_detect.detect_bubbles("dummy.png", backend="koharu",
+                                            image=np.zeros((100, 100, 3), np.uint8))
+
+    def test_release_koharu_model_clears_cache(self):
+        scanlate_detect.__dict__["_koharu_model"] = object()
+        try:
+            scanlate_detect.release_koharu_model()
+            assert "_koharu_model" not in scanlate_detect.__dict__
+        finally:
+            scanlate_detect.__dict__.pop("_koharu_model", None)
+
     def test_koharu_weights_cached_false_without_huggingface_hub(self, monkeypatch):
         monkeypatch.setattr(scanlate_detect, "koharu_weights_cached",
                             scanlate_detect.koharu_weights_cached)
@@ -748,3 +764,120 @@ class TestRoomSplitting:
                "confidence": 0.9, "mask": full_mask}
         rooms = scanlate_balloons.split_balloon_rooms(box)
         assert len(rooms) == 2
+
+    def test_sparse_mask_returns_original(self):
+        """A mask with <10% fill is returned as-is."""
+        full_mask = np.zeros((300, 200), dtype=bool)
+        full_mask[100, 100] = True
+        box = {"x": 50, "y": 50, "w": 100, "h": 200, "label": "bubble",
+               "confidence": 0.9, "mask": full_mask}
+        rooms = scanlate_balloons.split_balloon_rooms(box)
+        assert rooms == [box]
+
+
+# ---------------------------------------------------------------------------
+# Additional Koharu detection coverage
+# ---------------------------------------------------------------------------
+
+class TestKoharuDetectionExtra:
+    def test_dispatcher_koharu_non_network_error(self, monkeypatch):
+        """A non-import, non-network error in koharu still raises BubbleModelUnavailable."""
+        def fails(hf_token=None):
+            raise RuntimeError("GPU out of memory")
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", fails)
+        monkeypatch.setattr("whisper_models.is_network_error", lambda exc: False)
+        with pytest.raises(scanlate_detect.BubbleModelUnavailable, match="GPU out of memory"):
+            scanlate_detect.detect_bubbles("dummy.png", backend="koharu",
+                                            image=np.zeros((100, 100, 3), np.uint8))
+
+    def test_release_koharu_model_clears_cache(self):
+        scanlate_detect.__dict__["_koharu_model"] = object()
+        try:
+            scanlate_detect.release_koharu_model()
+            assert "_koharu_model" not in scanlate_detect.__dict__
+        finally:
+            scanlate_detect.__dict__.pop("_koharu_model", None)
+
+    def test_release_bubble_model_chains_to_koharu(self):
+        scanlate_detect.__dict__["_koharu_model"] = object()
+        try:
+            scanlate_detect.release_bubble_model()
+            assert "_koharu_model" not in scanlate_detect.__dict__
+        finally:
+            scanlate_detect.__dict__.pop("_koharu_model", None)
+
+    def test_koharu_uses_pil_open_when_no_image(self, monkeypatch, tmp_path):
+        """When image=None, detect_bubbles_koharu opens the file via PIL."""
+        h, w = 100, 100
+        img_path = str(tmp_path / "page.png")
+        cv2.imwrite(img_path, np.full((h, w, 3), 200, np.uint8))
+
+        pil_calls = []
+        dets = _FakeDetections(xyxy=[[10, 10, 50, 50]], class_id=[2],
+                               confidence=[0.9], mask=None)
+
+        class SpyModel:
+            def predict(self, image, threshold=0.5):
+                pil_calls.append(type(image).__name__)
+                return dets
+
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", lambda hf_token=None: SpyModel())
+        boxes = scanlate_detect.detect_bubbles_koharu(img_path, image=None)
+        assert len(boxes) == 1
+        assert pil_calls == ["Image"]
+
+    def test_koharu_explicit_confidence_is_passed(self, monkeypatch):
+        """An explicit confidence threshold is forwarded to model.predict."""
+        thresholds = []
+        dets = _FakeDetections(xyxy=[], class_id=[], confidence=[], mask=None)
+
+        class ThreshModel:
+            def predict(self, image, threshold=0.5):
+                thresholds.append(threshold)
+                return dets
+
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", lambda hf_token=None: ThreshModel())
+        scanlate_detect.detect_bubbles_koharu("dummy.png", confidence=0.42,
+                                               image=np.zeros((100, 100, 3), np.uint8))
+        assert thresholds == [pytest.approx(0.42)]
+
+
+# ---------------------------------------------------------------------------
+# _split_frames integration with pixel masks
+# ---------------------------------------------------------------------------
+
+class TestSplitFramesIntegration:
+    def test_mask_boxes_go_through_room_splitting(self):
+        """_split_frames calls split_balloon_rooms for boxes with a mask key."""
+        h, w = 200, 100
+        roi_mask = _hourglass_mask(h, w, waist_y=100, waist_width=8, lobe_width=80)
+        full_mask = np.zeros((300, 200), dtype=bool)
+        full_mask[50:250, 50:150] = roi_mask.astype(bool)
+        box = {"x": 50, "y": 50, "w": 100, "h": 200, "label": "bubble",
+               "confidence": 0.9, "mask": full_mask}
+        gray = np.full((300, 200), 200, np.uint8)
+        pieces, split_parts = scanlate._split_frames([box], gray)
+        assert len(pieces) == 2
+        assert len(split_parts) == 2
+
+    def test_maskless_boxes_use_lettering_heuristic(self, monkeypatch):
+        """Boxes without 'mask' fall through to split_separate_lettering."""
+        box = {"x": 10, "y": 10, "w": 100, "h": 100, "label": "bubble", "confidence": 0.9}
+        gray = np.full((200, 200), 200, np.uint8)
+        monkeypatch.setattr(scanlate, "split_separate_lettering", lambda g, b: [b])
+        pieces, split_parts = scanlate._split_frames([box], gray)
+        assert len(pieces) == 1
+        assert len(split_parts) == 0
+
+    def test_single_room_mask_falls_through_to_lettering(self, monkeypatch):
+        """A mask box that produces only one room falls through to lettering split."""
+        full_mask = np.zeros((200, 200), dtype=bool)
+        yy, xx = np.ogrid[:200, :200]
+        full_mask[((yy - 100) ** 2 + (xx - 100) ** 2) < 80 ** 2] = True
+        box = {"x": 0, "y": 0, "w": 200, "h": 200, "label": "bubble",
+               "confidence": 0.9, "mask": full_mask}
+        gray = np.full((200, 200), 200, np.uint8)
+        monkeypatch.setattr(scanlate, "split_separate_lettering", lambda g, b: [b])
+        pieces, split_parts = scanlate._split_frames([box], gray)
+        assert len(pieces) == 1
+        assert len(split_parts) == 0
