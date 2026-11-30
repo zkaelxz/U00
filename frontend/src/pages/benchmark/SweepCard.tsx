@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { routeHref } from '../../router'
+import { useAutoEstimate } from './useAutoEstimate'
 import { decideSweep, estimateSweep, getSweep, getSweepDecisions, startSweep } from '../../api/benchmark'
 import type { BenchmarkSet, Sweep, SweepDecisionRow, SweepEstimate, SweepLanguage, SweepRecommendation, SweepStep } from '../../types/benchmark'
 import { Badge } from '../../components/Badge'
@@ -74,12 +75,15 @@ export function SweepCard({ sets, pc, job, running, onStarted, onStop, onCompare
     try {
       setEstimate(await estimateSweep({ set_name: setName, language }))
       setEstimateFor(key)
+      return true
     } catch (e) {
       setError(plainError(e))
+      return false
     } finally {
       setBusy(null)
     }
   }
+  useAutoEstimate(!!setName && !fresh && !running && busy === null, key, runEstimate)
   const start = async () => {
     setBusy('start')
     setError(null)
@@ -127,9 +131,6 @@ export function SweepCard({ sets, pc, job, running, onStarted, onStop, onCompare
             </Field>
           </div>
           <div className="actions">
-            <button type="button" className={buttonClass('secondary')} disabled={busy !== null || !setName} onClick={() => void runEstimate()}>
-              {busy === 'estimate' ? 'Estimating…' : 'Estimate'}
-            </button>
             {!remote && (
               <button
                 type="button"
