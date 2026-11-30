@@ -591,7 +591,12 @@ def _quick_read_key(image: dict, job: dict) -> str | None:
     # A chunk's cut edges change what is left as drawn, so the same bytes cut otherwise read otherwise.
     cut = ("cut", *image["cut_edges"]) if image.get("cut_edges") else ()
     return quick_read_cache.make_key("bytes", hashlib.sha256(image["content"]).hexdigest(),
-                                     *_key_settings(job, config), *cut)
+                                     *_key_settings(job, config), *cut, *_cover_key(image, job))
+
+
+def _cover_key(image: dict, job: dict) -> tuple:
+    """A page the person called a cover is cached apart: their answer is not something the page's bytes decide."""
+    return ("cover",) if job.get("cover_key") is not None and image["key"] == job["cover_key"] else ()
 
 
 def _style_key(style) -> str:
@@ -621,7 +626,8 @@ def _quick_read_url_key(image: dict, job: dict) -> str | None:
         # looked up or remembered by address; the bytes key still serves a later upload.
         return None
     return quick_read_cache.make_key("url", image["fetch_url"], image.get("fetch_origin", ""),
-                                     *_key_settings(job, page_server.get_translation_config()))
+                                     *_key_settings(job, page_server.get_translation_config()),
+                                     *_cover_key(image, job))
 
 
 def _disk_cached(key: str | None) -> dict | None:

@@ -503,7 +503,7 @@ async function run(all) {
     await chrome.storage.local.set({ overlay: els.overlay.checked });
 
     const result = await chrome.tabs.sendMessage(tab.id, {
-      type: "translateVisible", dramaId, store: els.store.checked, all, firstPageIsCover: askFirstPageCover() });
+      type: "translateVisible", dramaId, store: els.store.checked, all });
     if (!result || !result.ok) {
       say((result && result.error) || "That didn't work.", true);
       if (result && result.code === "NEEDS_SITE_ACCESS") offerSiteAccess(result, { kind: "run", all });
@@ -587,7 +587,8 @@ async function startCapture(fromHere) {
     await chrome.tabs.sendMessage(tab.id, { type: "setOverlays", visible: els.overlay.checked });
     await chrome.storage.local.set({ overlay: els.overlay.checked });
     const result = await chrome.tabs.sendMessage(tab.id, {
-      type: "captureChapter", dramaId, store: els.store.checked, fromHere, firstPageIsCover: askFirstPageCover() });
+      type: "captureChapter", dramaId, store: els.store.checked, fromHere,
+      firstPageIsCover: fromHere ? false : askFirstPageCover() });
     if (!result || !result.ok) {
       say((result && result.error) || "That didn't work.", true);
       if (result && result.code === "NEEDS_SITE_ACCESS") offerSiteAccess(result, { kind: "capture", fromHere });

@@ -1371,8 +1371,12 @@
   // the worker sees the same shape from either.
   function sendBatch(items, { dramaId, store, filterPages }) {
     // Only the first send of a run can hold page 1; later batches must not treat their own first page as the cover.
-    const firstPageIsCover = state.coverPending === true;
-    state.coverPending = false;
+    // Tied to the picture, not the call, so a retry of the same first batch keeps the answer.
+    if (state.coverPending === true) {
+      state.coverItem = items[0].extracted.hash;
+      state.coverPending = false;
+    }
+    const firstPageIsCover = items.length > 0 && items[0].extracted.hash === state.coverItem;
     return chrome.runtime.sendMessage({
       type: "send",
       images: items.map(({ extracted }) => (extracted.fetch
@@ -1402,7 +1406,6 @@
   }
 
   async function translateVisible(options) {
-    state.coverPending = options.firstPageIsCover === true;
     // A capture sends the same pages itself; running both would save a page twice.
     if (state.capture) {
       return { ok: false, error: "A chapter capture is running on this page; wait for it or cancel it first." };
@@ -1924,10 +1927,11 @@
   }
 
   async function captureChapter({ dramaId, store, fromHere, firstPageIsCover }) {
-    state.coverPending = firstPageIsCover === true;
     if (state.capture) {
       return { ok: false, error: "A capture is already running on this page." };
     }
+    state.coverPending = firstPageIsCover === true;
+    state.coverItem = null;
     if (looksLikeChallengePage()) {
       return {
         ok: false, code: "CHALLENGE_DETECTED",

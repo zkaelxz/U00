@@ -138,7 +138,8 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
         along, shorter = -gap_y, min(a["h"], b["h"])
     else:
         along, shorter = -gap_x, min(a["w"], b["w"])
-    if along < scanlate_tuning.BALLOON_COLUMN_MIN_ALIGN * shorter:
+    # A lone mark is judged by the stray-mark rule below, which has always allowed it off a block's corner.
+    if not stray_mark and along < scanlate_tuning.BALLOON_COLUMN_MIN_ALIGN * shorter:
         return False
     if stray_mark:
         # A lone "!?" or dash beside a block is far narrower than the gap it sits across.

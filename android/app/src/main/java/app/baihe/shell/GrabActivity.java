@@ -577,22 +577,40 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         if (images.isEmpty()) return null;
         java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.atomic.AtomicBoolean cover = new java.util.concurrent.atomic.AtomicBoolean();
-        runOnUiThread(() -> new AlertDialog.Builder(this)
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                answered.countDown();
+                return;
+            }
+            coverDialog = new AlertDialog.Builder(this)
                 .setTitle("Is page 1 a cover?")
                 .setMessage("A cover is left as it is: no cleaning, no translation.")
                 .setPositiveButton("Yes", (d, w) -> { cover.set(true); answered.countDown(); })
                 .setNegativeButton("No", (d, w) -> answered.countDown())
-                .setOnCancelListener(d -> answered.countDown())
-                .show());
+                .setCancelable(false)
+                .show();
+        });
         try {
             while (!answered.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                if (cancelRequested) return null;
+                if (cancelRequested) {
+                    runOnUiThread(this::dismissCoverDialog);
+                    return null;
+                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
         }
         return cover.get() ? images.get(0) : null;
+    }
+
+    private AlertDialog coverDialog;
+
+    private void dismissCoverDialog() {
+        if (coverDialog != null) {
+            coverDialog.dismiss();
+            coverDialog = null;
+        }
     }
 
     /** One shared image as base64, or null when it is not an image or is too large to send. */
@@ -1126,6 +1144,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     @Override
     protected void onDestroy() {
+        dismissCoverDialog();
         QuickReadSession.onDetach(null);
         running = false;
         GrabKeepAlive.stop(getApplicationContext());
