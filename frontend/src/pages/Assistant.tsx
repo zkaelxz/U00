@@ -134,8 +134,8 @@ export default function AssistantPage() {
         ))}
         {panel('tools', (
           <>
-            <ToolsCard />
             <ReviewRolesSection settings={settings} implementEngine={engine} onSettings={(s) => setLoad({ state: 'ready', settings: s })} />
+            <ToolsCard />
           </>
         ))}
       </>
