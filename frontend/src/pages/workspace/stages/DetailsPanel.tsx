@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { hasStatus } from '../../../api/client'
+import { refreshCoverFromSite } from '../../../api/metadata'
 import { setDramaSeries, updateDramaMetadata } from '../../../api/library'
 import { listAllSeries, type SeriesListItem } from '../../../api/series'
 import { updateSourceConfig } from '../../../api/source'
@@ -147,6 +148,13 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
         // fields (a new series only gets its id then).
         setInitial(sent)
         refetchDrama()
+        // A new link on a title with no cover takes the site's series picture straight away;
+        // a miss is silent because Refresh cover from site reports it on demand.
+        const link = payload.metadata.source_url
+        const type = payload.metadata.media_type ?? drama.media_type
+        if (link && type !== 'novel' && !drama.has_cover_art) {
+          refreshCoverFromSite(dramaId).then(() => refetchDrama(), () => undefined)
+        }
       },
       (e: unknown) => {
         setBusy(false)

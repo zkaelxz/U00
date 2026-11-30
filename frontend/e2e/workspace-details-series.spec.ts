@@ -159,3 +159,14 @@ test('without lines.edit the details are read-only, but the series still saves',
   await expect(page.getByRole('button', { name: 'Save credits' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Romanize credits' })).toHaveCount(0)
 })
+
+test('a Manga title offers no video or audio tools', async ({ page }) => {
+  await stubDrama(page, { media_type: 'manga', has_cover_art: false })
+  await page.goto('/#/drama/2/source')
+  await openCreditsTab(page, true)
+  await expect(page.getByRole('button', { name: 'Pick a page and crop' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Make cover from video' })).toHaveCount(0)
+  await page.locator('summary', { has: page.locator(':scope > .section-title', { hasText: /^Fill in details$/ }) }).click()
+  await expect(page.getByRole('radio', { name: 'From a page or text' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'From the audio' })).toHaveCount(0)
+})
