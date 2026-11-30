@@ -28,6 +28,16 @@ final class ServerAddress {
         }
     }
 
+    /**
+     * What Grab's server field starts with: its own saved address, else Studio's when Grab can use it
+     * (https only), so a phone already signed in to Studio has one long field less to type.
+     */
+    static String serverFieldStart(String grabSaved, String studioAddress) {
+        if (grabSaved != null && !grabSaved.isEmpty()) return grabSaved;
+        String origin = normalizeServer(studioAddress);
+        return origin == null ? "" : origin;
+    }
+
     /** What the address bar loads: http(s) only (a bare name gets https://), else null. */
     static String browsable(String text) {
         String raw = text == null ? "" : text.trim();

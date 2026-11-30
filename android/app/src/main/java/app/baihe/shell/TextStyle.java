@@ -2,7 +2,6 @@ package app.baihe.shell;
 
 /** How the English lettering on a redrawn Quick read page should look: its smallest size, an outline, and the typeface. */
 final class TextStyle {
-    static final String[] SIZES = {"Fit the bubble (default)", "A little larger", "Larger", "Largest"};
     static final String[] FONTS = {"Normal", "Comic lettering"};
     // The PC treats this as the smallest size it will shrink the text to, so a bubble that cannot hold it gets tight.
     private static final int[] MIN_FONT = {0, 16, 22, 30};
