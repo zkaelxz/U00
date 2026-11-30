@@ -5,7 +5,7 @@ export type LibraryToolsTab = 'organize' | 'voices' | 'activity' | 'backup' | 's
 export const LIBRARY_TOOLS_TABS: { id: LibraryToolsTab; label: string }[] = [
   { id: 'organize', label: 'Organize' },
   { id: 'voices', label: 'Voices' },
-  { id: 'activity', label: 'Costs and reading' },
+  { id: 'activity', label: 'Costs' },
   { id: 'backup', label: 'Backup' },
   { id: 'storage', label: 'Storage' },
   { id: 'data', label: 'Data folder' },
@@ -29,7 +29,6 @@ export const CARDS = {
   'saved-manga': { tab: 'organize', title: 'Saved manga' },
   'enrolled-voices': { tab: 'voices', title: 'Enrolled voices' },
   cost: { tab: 'activity', title: 'Cost by title' },
-  history: { tab: 'activity', title: 'Reading history' },
   backup: { tab: 'backup', title: 'Back up' },
   restore: { tab: 'backup', title: 'Restore' },
   'auto-backup': { tab: 'backup', title: 'Automatic backups' },

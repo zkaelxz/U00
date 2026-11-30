@@ -52,10 +52,10 @@ describe('search form', () => {
     expect(searchDisabledReason('  ', 2, 2, false)).toBe('Still needed: a title.')
     expect(searchDisabledReason('https://x', 2, 2, false)).toBe('Enter a title, not a link.')
     expect(searchDisabledReason('abc', 0, 0, false)).toBe(
-      'Still needed: a source that can search. Turn one on in Manage sources.',
+      'Still needed: a source that can search. Turn one on in Sites.',
     )
     expect(searchDisabledReason('abc', 0, 0, true)).toBe(
-      'Still needed: a source that can search. Turn one on in Manage sources on the main PC.',
+      'Still needed: a source that can search. Turn one on in Sites on the main PC.',
     )
     expect(searchDisabledReason('abc', 2, 0, false)).toBe('Still needed: at least one source.')
     expect(searchDisabledReason('abc', 2, 1, false)).toBeNull()
@@ -95,9 +95,9 @@ describe('search form', () => {
 describe('describeSourceError', () => {
   it('maps each reason to plain copy', () => {
     const hidden = { status: 400, message: 'x', details: { reason: 'CONTENT_HIDDEN' } }
-    expect(describeSourceError(hidden, 'Foo').text).toBe('Foo hides some works. Turn on Adult works in Manage sources.')
+    expect(describeSourceError(hidden, 'Foo').text).toBe('Foo hides some works. Turn on Adult works in Sites.')
     expect(describeSourceError(hidden, 'Foo', true).text).toBe(
-      'Foo hides some works. Turn on Adult works in Manage sources on the main PC.',
+      'Foo hides some works. Turn on Adult works in Sites on the main PC.',
     )
     expect(describeSourceError({ status: 400, message: '', details: { reason: 'TOS_PROHIBITED' } }, 'Foo').text).toBe(
       "Foo's terms restrict automated access.",

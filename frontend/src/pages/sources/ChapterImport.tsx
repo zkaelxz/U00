@@ -208,7 +208,7 @@ export function TrackRow({ source, seriesId, dramaId, onTracked }: TrackProps) {
         <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={track}>
           {busy ? 'Tracking…' : 'Track for new chapters'}
         </button>
-        <span className="muted">New chapters are listed under New chapters.</span>
+        <span className="muted">New chapters are listed under Updates.</span>
       </div>
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ serverText: true }} />
     </>

@@ -10,7 +10,7 @@ import type { SourcesSettings, SourcesSettingsUpdate } from '../../types/sources
 import { CHECK_FIELD, fieldProblem } from './sourcesSettings'
 
 /**
- * The two settings that decide what happens to new chapters, on one line of the New chapters card.
+ * The two settings that decide what happens to new chapters, on one line of Updates' settings.
  * Each applies on its own (the switch at once, the number when its field is left or Enter is
  * pressed), so there is no Save button to find.
  */

@@ -28,7 +28,7 @@ test('dashboard, costs and series fit a phone', async ({ page }) => {
   const open = tools.getByRole('link', { name: 'Open Second' })
   await expect(open).toBeVisible()
   expect((await hitHeight(open))).toBeGreaterThanOrEqual(44)
-  await pickTab(page, 'Costs and reading', 'Library tools')
+  await pickTab(page, 'Costs', 'Library tools')
   const cost = tools.getByRole('region', { name: 'Cost by title' }).getByRole('link').first()
   expect((await hitHeight(cost))).toBeGreaterThanOrEqual(44)
   await expectNoSidewaysScroll(page)

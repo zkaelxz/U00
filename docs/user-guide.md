@@ -56,14 +56,12 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
 
 - **Folds.** A heading with a small triangle before it opens and closes when clicked; a closed one shows its
   current value in one line.
-- **Pages.** Library, Library tools (with Saved manga), Find & Add (one box for a title's name, which searches
-  your Sources and lists each match with **Add to Library** (one tap: it makes the comic or novel title with
-  its source link; **Chapters** opens the series in Sources to pick chapters), or **Open** and **In your
-  Library** when a title you can see already has that link, with All / Comics / Novels / Videos buttons, or a
-  link, a file or a title made by hand, with Manage sources as a button; Discover, Sources and Updates are
-  tabs beside Add on the same page, and their old links open their tab), Text, Live, Jobs, Settings, People
-  and access, Diagnostics, and Benchmark Lab and Assistant (both Developer Mode) in the nav, plus each drama's
-  Workspace stages, the Reader and Comic (`frontend/src/pages/`). In a title's stage tabs the underlined, bold
+- **Pages.** Library, Updates (new chapters and live channels), History (the titles you opened), Library tools (with
+  Saved manga), Browse (one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Find & Add (a
+  link, a file or a title made by hand, with Discover as a tab beside Add; a name typed in its box opens Browse with
+  the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab and Assistant
+  (both Developer Mode) in the nav, plus each drama's Workspace stages, the Reader and Comic
+  (`frontend/src/pages/`). In a title's stage tabs the underlined, bold
   tab is the open one; a ✓ marks a finished stage and the blue dot the title's next step.
 - **Sources that need the browser** (Fanjiao, Bilibili Manga) can only be read by a real browser render. Until
   the playwright package and a browser (Chrome, Edge or Playwright's Chromium) are found, their Search and

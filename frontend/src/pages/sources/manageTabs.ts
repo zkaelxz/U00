@@ -1,13 +1,12 @@
-// The Sources page tabs ("#/sources?tab=new"). Find has no query.
-export type SourcesTab = 'find' | 'new' | 'manage'
+// The Browse page tabs ("#/sources?tab=manage"). The source list has no query.
+export type SourcesTab = 'find' | 'manage'
 
 export const SOURCES_TABS: { id: SourcesTab; label: string }[] = [
-  { id: 'find', label: 'Find' },
-  { id: 'new', label: 'New chapters' },
-  { id: 'manage', label: 'Manage sources' },
+  { id: 'find', label: 'Sources' },
+  { id: 'manage', label: 'Sites' },
 ]
 
-export const isSourcesTab = (v: unknown): v is Exclude<SourcesTab, 'find'> => v === 'new' || v === 'manage'
+export const isSourcesTab = (v: unknown): v is Exclude<SourcesTab, 'find'> => v === 'manage'
 
 export const sourcesHref = (tab?: SourcesTab) => (tab && tab !== 'find' ? `#/sources?tab=${tab}` : '#/sources')
 
