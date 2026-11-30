@@ -73,6 +73,27 @@ class TestSearch:
             a.search("camp")
 
 
+class TestLatest:
+    PAGE = ('<html><body>'
+            '<a href="https://rawkuma.net/manga/test-camp/"><img src="https://rawkuma.net/wp-content/uploads/c1-320x320.jpg">'
+            '<h1>Test Camp</h1></a>'
+            '<a href="https://rawkuma.net/manga/test-camp/"><img src="https://rawkuma.net/wp-content/uploads/small.jpg"></a>'
+            '<a href="https://rawkuma.net/manga/other-title/"><h1>Other Title</h1></a>'
+            '<a href="https://rawkuma.net/manga/test-camp/chapter-2.200/">2</a></body></html>')
+
+    def test_latest_merges_the_two_cards_of_a_series_and_skips_chapter_links(self):
+        a, _ = _adapter({f"{BASE}/latest-update/?the_page=2": html(self.PAGE)})
+        rows = a.latest(2)
+        assert [(r.series_id, r.title) for r in rows] == [("test-camp", "Test Camp"), ("other-title", "Other Title")]
+        assert rows[0].cover_url.endswith("c1-320x320.jpg")
+        assert a.supports("latest") and not a.supports("popular")
+
+    def test_a_page_with_no_series_links_is_a_layout_change(self):
+        a, _ = _adapter({f"{BASE}/latest-update/?the_page=1": html("<html>new</html>")})
+        with pytest.raises(rawkuma.LayoutChanged):
+            a.latest()
+
+
 class TestSeries:
     def test_parses_details(self):
         a, _ = _adapter({SERIES_URL: html(SERIES)})

@@ -96,6 +96,19 @@ class NewXToonSource(PlainImageDownload, SourceAdapter):
         if page > 1 or not query.strip():
             return []
         html = self._page(f"/search?q={quote(query.strip())}", f"Searching NewXToon for {query!r}")
+        return self._cards(html)
+
+    def popular(self, page: int = 1):
+        return self._listing("/comics?sort=popular&page=", page, "popular")
+
+    def latest(self, page: int = 1):
+        return self._listing("/comics?page=", page, "latest")
+
+    def _listing(self, path: str, page: int, label: str):
+        return self._cards(self._page(f"{path}{int(page)}", f"Loading NewXToon's {label} list"))
+
+    def _cards(self, html: str):
+        # Sponsored cards link to /ads/..., which the series-path match drops.
         out, seen = [], set()
         for a in _soup(html).find_all("a", href=True):
             m = _SERIES_PATH.match(urlsplit(str(a["href"])).path)

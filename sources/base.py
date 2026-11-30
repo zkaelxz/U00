@@ -260,6 +260,14 @@ class SourceAdapter:
     def search(self, query: str, page: int = 1):
         raise NotSupportedError(f"{self.display_name or self.name} doesn't support search.")
 
+    def popular(self, page: int = 1):
+        """Optional: the site's most-read list, `page` counted from 1, as SearchResult rows."""
+        raise NotSupportedError(f"{self.display_name or self.name} doesn't have a popular list.")
+
+    def latest(self, page: int = 1):
+        """Optional: the site's most recently updated list, `page` counted from 1, as SearchResult rows."""
+        raise NotSupportedError(f"{self.display_name or self.name} doesn't have a latest list.")
+
     def get_series(self, series_id: str):
         raise NotSupportedError(f"{self.display_name or self.name} doesn't provide series details.")
 

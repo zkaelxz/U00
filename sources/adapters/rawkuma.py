@@ -28,7 +28,7 @@ import re
 from html import unescape
 from urllib.parse import quote, urljoin, urlsplit
 
-from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
+from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only, soup as _soup
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef,
                       SearchResult, SeriesInfo)
 from ..registry import register
@@ -41,6 +41,7 @@ HOST = "rawkuma.net"
 _SAFE_SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}")
 _NONCE = re.compile(r"name=['\"]search_nonce['\"]\s+value=['\"]([A-Za-z0-9]{4,40})['\"]")
 _CARD = re.compile(r"<a\s+href=\"https?://rawkuma\.net/manga/([^\"/]+)/\"[^>]*>(.*?)</a>", re.S)
+_MANGA_HREF = re.compile(r"^/manga/([^/]+)/?$")
 _CARD_IMG = re.compile(r"<img[^>]*\bsrc=\"([^\"]+)\"")
 _CARD_TITLE = re.compile(r"<h3[^>]*>(.*?)</h3>", re.S)
 _CHAPTER_LINK = re.compile(r"href=\"\s*https?://rawkuma\.net/manga/([^\"/]+)/(chapter-([\d.]+?)\.(\d+))/\s*\"")
@@ -128,6 +129,25 @@ class RawkumaSource(PlainImageDownload, SourceAdapter):
             out.append(SearchResult(self.name, slug, _text(title_m.group(1)),
                                     f"{BASE_URL}/manga/{slug}/", https_only(img.group(1)) if img else ""))
         return out
+
+    def latest(self, page: int = 1):
+        resp = self.client.get(f"{BASE_URL}/latest-update/?the_page={int(page)}",
+                               action="Loading Rawkuma's latest list", use_cache=False)
+        # Each series appears as a large and a small card, so the fields merge by slug.
+        rows = {}
+        for a in _soup(resp.text).find_all("a", href=True):
+            m = _MANGA_HREF.match(urlsplit(str(a["href"])).path)
+            if not m or not _SAFE_SLUG.fullmatch(m.group(1)):
+                continue
+            row = rows.setdefault(m.group(1), {"title": "", "cover": ""})
+            h1 = a.find("h1")
+            img = a.find("img")
+            row["title"] = row["title"] or _text(h1.get_text(" ") if h1 else "")
+            row["cover"] = row["cover"] or (https_only(img.get("src")) if img else "")
+        if not rows and "/manga/" not in resp.text:
+            raise LayoutChanged("the latest list")
+        return [SearchResult(self.name, slug, r["title"], f"{BASE_URL}/manga/{slug}/", r["cover"])
+                for slug, r in rows.items() if r["title"]]
 
     def _series_html(self, series_id: str) -> str:
         series_id = _safe_slug(series_id, "series id")

@@ -97,6 +97,20 @@ def _adapter(routes, clock=None, **kw):
     return baozimh.BaozimhSource(client=client, **kw), t
 
 
+class TestPopular:
+    CARDS = ("<html><body><div class='container'><div class='cardlist'>"
+             "<div class='pb-2'><a href='/manga/test-manhua'><img class='card' src='https://img.example.invalid/c.jpg'>"
+             "<h3 class='cardtitle'>Test Manhua Title</h3></a></div></div></div></body></html>")
+
+    def test_popular_reads_the_hots_page_with_the_search_card_markup(self):
+        a, t = _adapter({f"{MIRRORS[0]}/hots/page/2": html(self.CARDS)})
+        rows = a.popular(2)
+        assert [(r.series_id, r.title, r.cover_url) for r in rows] == [
+            ("test-manhua", "Test Manhua Title", "https://img.example.invalid/c.jpg")]
+        assert t.urls() == [f"{MIRRORS[0]}/hots/page/2"]
+        assert a.supports("popular") and not a.supports("latest")
+
+
 class TestSeries:
     def test_parses_title_status_author_genre_description(self):
         a, t = _adapter({f"{MIRRORS[0]}/manga/test-manhua": html(DETAIL_HTML)})

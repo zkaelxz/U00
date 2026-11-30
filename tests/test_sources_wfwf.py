@@ -59,6 +59,17 @@ class TestSearch:
         assert a.search("x", page=2) == [] and not t.calls
 
 
+class TestLists:
+    PAGE = "<html><body>" + _card(12, "Title Twelve") + _card(7, "Title Seven") + "</body></html>"
+
+    def test_popular_and_latest_read_the_ing_list_in_each_order(self):
+        a, t = _adapter({f"{BASE}/ing?t1=&t2=&t3=&o=f&pg=2": html(self.PAGE),
+                         f"{BASE}/ing?t1=&t2=&t3=&o=n&pg=1": html(self.PAGE)})
+        assert [r.series_id for r in a.popular(2)] == ["12", "7"]
+        assert [r.series_id for r in a.latest()] == ["12", "7"]
+        assert a.supports("popular") and a.supports("latest")
+
+
 class TestSeries:
     def test_reads_title_cover_and_summary(self):
         a, _ = _adapter({f"{BASE}/list?toon=12": html(_series([1]))})

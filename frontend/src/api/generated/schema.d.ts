@@ -18470,8 +18470,18 @@ export interface components {
             get_pages: boolean;
             /** Get Series */
             get_series: boolean;
+            /**
+             * Latest
+             * @default false
+             */
+            latest: boolean;
             /** Login */
             login: boolean;
+            /**
+             * Popular
+             * @default false
+             */
+            popular: boolean;
             /** Search */
             search: boolean;
         };
@@ -18701,6 +18711,19 @@ export interface components {
             engine: string;
             /** Series Id */
             series_id: string;
+        };
+        /** SourcesBrowseRequest */
+        SourcesBrowseRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "popular" | "latest";
+            /**
+             * Page
+             * @default 1
+             */
+            page?: number;
         };
         /**
          * SourcesChapterImportRequest

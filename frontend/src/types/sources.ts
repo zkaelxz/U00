@@ -108,6 +108,14 @@ interface SearchMatch {
   entries: SearchEntry[]
 }
 
+export interface BrowseResult {
+  kind: 'browse'
+  source: string
+  list: 'popular' | 'latest'
+  page: number
+  entries: { source: string; series_id: string; title: string; url: string; cover_url: string }[]
+}
+
 export interface SearchResult {
   kind: 'search'
   query: string

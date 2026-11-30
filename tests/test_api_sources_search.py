@@ -17,7 +17,7 @@ from api.server import create_app
 from services import auth_service
 from services import sources_search_service as svc
 from sources import registry
-from sources.models import ChallengeDetected, FailureReason, SourceUnavailable
+from sources.models import ChallengeDetected, FailureReason, SearchResult, SourceUnavailable
 from tests.test_sources_search_service import HOST, SECRET, _make, _ok_routes
 from tests.job_helpers import wait_for_job
 
@@ -142,3 +142,62 @@ def test_auth_on(fakes):
     assert c.post("/api/sources/alpha/series", json={"series_id": "s1"},
                   headers=h).status_code == 403
     assert c.get("/api/sources/jobs/sources_search/result", headers=h).status_code == 403
+
+
+def _listing(fakes, name="alpha", kinds=("popular", "latest")):
+    cls = _make(name)
+    for kind in kinds:
+        def lister(self, page=1, _kind=kind):
+            if page > 2:
+                return []
+            return [SearchResult(name, f"{_kind}{page}-{i}", f"{_kind} {page}.{i}",
+                                 f"{HOST}/{name}/series/{i}?sig={SECRET}", f"{HOST}/img/{i}.jpg?sig={SECRET}") for i in (1, 2)]
+        setattr(cls, kind, lister)
+    fakes[name] = cls
+
+
+def test_browse_lists_a_page_of_popular_without_site_addresses_or_secrets(client, fakes):
+    from services import sources_cover_service as covers
+    covers._remembered.clear()
+    _listing(fakes)
+    r = client.post("/api/sources/alpha/browse", json={"kind": "popular", "page": 2})
+    assert r.status_code == 200 and r.json() == {"job_id": "sources_browse"}
+    wait_for_job("sources_browse", missing_ok=True)
+    g = client.get("/api/sources/jobs/sources_browse/result")
+    b = _clean(g)
+    assert g.status_code == 200 and b["status"] == "done"
+    assert [e["series_id"] for e in b["result"]["entries"]] == ["popular2-1", "popular2-2"]
+    assert (b["result"]["list"], b["result"]["page"]) == ("popular", 2)
+    # Each row's cover is remembered for the one who asked, so the cover route can serve it.
+    assert {k[0] for k in covers._remembered} == {"pc"} and len(covers._remembered) == 2
+
+
+def test_browse_refuses_a_list_the_source_does_not_have_and_bad_pages(client, fakes):
+    _listing(fakes, kinds=("popular",))
+    assert client.post("/api/sources/alpha/browse", json={"kind": "latest"}).status_code == 400
+    assert client.post("/api/sources/alpha/browse", json={"kind": "popular", "page": 0}).status_code == 422
+    assert client.post("/api/sources/alpha/browse", json={"kind": "newest"}).status_code == 422
+    assert client.post("/api/sources/nope/browse", json={"kind": "popular"}).status_code == 404
+
+
+def test_the_source_list_says_which_lists_a_source_has(client, fakes):
+    _listing(fakes, kinds=("latest",))
+    row = next(r for r in client.get("/api/sources").json() if r["name"] == "alpha")
+    assert (row["supports"]["popular"], row["supports"]["latest"]) == (False, True)
+
+
+def test_browse_never_opens_a_browser_and_stays_private_to_who_started_it(client, fakes):
+    seen = []
+    cls = _make("alpha")
+
+    def popular(self, page=1):
+        seen.append(self.allow_browser)
+        return []
+    cls.popular = popular
+    fakes["alpha"] = cls
+    client.post("/api/sources/alpha/browse", json={"kind": "popular"})
+    wait_for_job("sources_browse", missing_ok=True)
+    assert seen == [False]
+    other = {"user_id": 9, "is_admin": False, "is_local_owner": False, "permissions": ["library.read"]}
+    shown = svc.get_job_result("sources_browse", principal=other)
+    assert shown["status"] == "idle" and shown["result"] is None

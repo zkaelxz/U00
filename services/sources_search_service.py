@@ -39,6 +39,10 @@ from sources.models import (ChallengeDetected, ContentHidden, FailureReason, Not
                             SourceError, SourceUnavailable, TermsProhibited)
 
 SEARCH_JOB_ID = "sources_search"
+# A source's Popular or Latest list, one at a time in the process like search.
+BROWSE_JOB_ID = "sources_browse"
+BROWSE_KINDS = ("popular", "latest")
+MAX_BROWSE_PAGE = 50
 SERIES_JOB_PREFIX = "sources_series_"
 # Chapter import (S-4) and pasted-URL novel import (S-5), one per drama.
 IMPORT_JOB_PREFIX = "sourceimport_"
@@ -287,6 +291,41 @@ def start_search(query, sources=None) -> dict:
                   description="Sources search")
 
 
+def _browse_job(job_id: str, name: str, kind: str, page: int):
+    cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
+    adapter = registry.get_adapter(name, cancel_check=cancelled)
+    adapter.allow_browser = False  # a list is read over plain HTTP; a browser tier is for what the person opens
+    try:
+        ladder.check_terms(name, adapter.capabilities())
+        background_jobs.update_progress(job_id, 0.2, "Loading the list...")
+        rows = getattr(adapter, kind)(page)
+    except Exception as e:
+        err = error_view(e, name)
+        background_jobs.set_result(job_id, {"kind": "browse", "source": name, "list": kind, "page": page, "error": err})
+        raise JobFailed(err["message"]) from None
+    owner = sources_cover_service.owner_key((background_jobs.get_status(job_id) or {}).get("owner_user_id"))
+    for r in rows:
+        sources_cover_service.remember(owner, r.source, r.series_id, r.cover_url, r.url)
+    background_jobs.set_result(job_id, {
+        "kind": "browse", "source": name, "list": kind, "page": page,
+        "entries": [{"source": r.source, "series_id": str(r.series_id), "title": scrub(r.title),
+                     "url": safe_url(r.url), "cover_url": safe_url(r.cover_url)} for r in rows],
+    })
+
+
+def start_browse(name: str, kind: str, page: int = 1) -> dict:
+    """Starts the fixed-id `sources_browse` job: one page of a source's Popular or Latest list.
+    404 for an unknown source, 400 when the source is switched off or has no such list."""
+    cls = enabled_source(name)
+    if kind not in BROWSE_KINDS:
+        raise InvalidInputError("Pick popular or latest.")
+    if not 1 <= int(page) <= MAX_BROWSE_PAGE:
+        raise InvalidInputError(f"The page must be from 1 to {MAX_BROWSE_PAGE}.")
+    if not cls().supports(kind):
+        raise UnsupportedOperationError(f"That source has no {kind} list.")
+    return start_job(BROWSE_JOB_ID, _browse_job, BROWSE_JOB_ID, name, kind, int(page), description="Sources browse")
+
+
 # ---------------------------------------------------------------------------
 # Series and chapters
 # ---------------------------------------------------------------------------
@@ -375,7 +414,7 @@ def _is_ours(job_id: str, local: bool = False) -> bool:
     from services import sources_signin_service as signin
     from services import sources_tools_service as tools
     from services.chapter_check_service import CHECK_JOB_ID
-    if job_id in (SEARCH_JOB_ID, URL_PREVIEW_JOB_ID, SAVE_JOB_ID, CHECK_JOB_ID) + tools.job_ids():
+    if job_id in (SEARCH_JOB_ID, BROWSE_JOB_ID, URL_PREVIEW_JOB_ID, SAVE_JOB_ID, CHECK_JOB_ID) + tools.job_ids():
         return True
     if signin.is_pc_only_job(job_id):
         # Sign-in and tier-test outcomes are for the owner at the PC.
