@@ -96,6 +96,8 @@ test('Both, English and Original show one or both sides of each line without rel
   // Kept in this browser: it comes back after a reload.
   await page.reload()
   await expect(page.getByRole('radio', { name: 'Original' })).toBeChecked()
+  // Hidden is also true before the lines load, and a click that early can be overwritten by the load.
+  await expect(frameRows(page).first().locator('.raw-text')).toBeVisible()
   await expect(frameRows(page).first().locator('.en-text')).toBeHidden()
   await page.getByRole('radio', { name: 'Both' }).check({ force: true })
   await expect(frameRows(page).first().locator('.en-text')).toBeVisible()

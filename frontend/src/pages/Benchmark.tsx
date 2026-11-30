@@ -17,7 +17,6 @@ import { cancelJob } from '../api/jobs'
 import { PageShell } from '../components/PageShell'
 import { Section } from '../components/Section'
 import { DeveloperModeOff } from '../components/DeveloperModeOff'
-import { ButtonLink } from '../components/Button'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { FlatPaneContext } from '../components/flatPane'
 import { HelpTip } from '../components/HelpTip'
@@ -30,7 +29,7 @@ import { useJob, useJobRun } from '../hooks/useJob'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { usePersistedState } from '../hooks/usePersistedState'
-import { routeHref, useRoute } from '../router'
+import { useRoute } from '../router'
 import { jobFailed, jobOutcomeText } from '../types/jobs'
 import { useDeveloperModeKnown } from './assistant/developerMode'
 import { ArenaView, type ArenaTarget } from './benchmark/ArenaView'
@@ -164,12 +163,7 @@ function BenchmarkContent({ compare }: { compare?: string }) {
       label="Benchmark Lab"
       className="bench-page"
       actions={(
-        <>
-          <BlindStart onStart={(ids) => setTarget({ kind: 'arena', runIds: ids })} onNote={setBlindNote} />
-          <ButtonLink href={routeHref({ name: 'diagnostics' })} variant="ghost" size="sm" aria-label="Back to Diagnostics" title="Back to Diagnostics">
-            <span aria-hidden="true">‹</span>
-          </ButtonLink>
-        </>
+        <BlindStart onStart={(ids) => setTarget({ kind: 'arena', runIds: ids })} onNote={setBlindNote} />
       )}
       meta={(
         <p className="page-meta muted" data-testid="bench-meta">
