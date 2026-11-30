@@ -139,6 +139,14 @@
   // it is not lost if the page stops loading when the app is put away mid-walk.
   collect();
   var box = scrollBox();
+  // A grab started after an earlier one (or after reading) finds the reader scrolled down; walking from
+  // there collects only the pages below, and a reader that keeps just the pages near the screen
+  // in the document shows two pages of a chapter of sixty.
+  if (box.scrollTop > 0) {
+    try { box.scrollTo({ top: 0, behavior: "instant" }); } catch (e) { box.scrollTop = 0; }
+    await new Promise(function (r) { setTimeout(r, 400); });
+    collect();
+  }
   // Walks down the chapter one screen at a time, collecting what each screen shows, until the end or `until`.
   async function walkDown(until) {
     var lastHeight = -1;
