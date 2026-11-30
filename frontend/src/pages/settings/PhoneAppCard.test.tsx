@@ -21,4 +21,8 @@ describe('PhoneAppCard', () => {
     expect(render(true, false)).not.toContain(ALERTS_BLOCKED.slice(0, 40))
     expect(render(false, true)).not.toContain(ALERTS_BLOCKED.slice(0, 40))
   })
+
+  it('offers the small-window diagnostics switch', () => {
+    expect(render(true, false)).toContain('Small-window diagnostics')
+  })
 })
