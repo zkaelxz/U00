@@ -36,7 +36,7 @@ test('phone: every tab fits in light and dark and its targets are 44 px', async 
   expect(s.unmocked).toEqual([])
 })
 
-test('phone: the Advanced timing fields fit and the Save reason shows', async ({ page }) => {
+test('phone: the Advanced timing fields fit and say what to fix', async ({ page }) => {
   await mockSources(page)
   const manage = await openManage(page, 'timing')
   await manage.locator('summary', { hasText: 'Pacing' }).click()
