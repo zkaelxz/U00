@@ -91,6 +91,10 @@ BALLOON_COLUMN_MIN_ALIGN = 0.5
 # A sound effect larger than this share of the page is display lettering (a cover title) whose
 # erase left a blotchy patch on real pages, so it stays untouched rather than risk a smear.
 SFX_AUTO_MAX_PAGE_SHARE = 0.03
+SFX_START_MAX_PX = 120
+# Margin kept clear of a sound effect's box edge, as a share of its width and height, so the
+# lettering does not touch the ribbon or label's rim.
+SFX_BOX_INSET = 0.1
 # A balloon interior covering this share of its box means the box lies within
 # the balloon (there is no outline in it to spare).
 BALLOON_FILLS_BOX = 0.9

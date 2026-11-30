@@ -377,7 +377,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                            fill=forced or _text_fill(target, b, ink), report=report, balance=balance,
                            fonts=fonts, **extra)
 
-    starts = [b.get("font_size", 18) for b in to_render]
+    starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in to_render]
     scratch = pil_img.copy()
     fitted = []
     for b, m, start, ink in zip(to_render, masks, starts, inks):
@@ -417,11 +417,23 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             pil_img.paste(lettered, region[:2])
 
 
+def _sfx_start(b: dict) -> int:
+    """Where a sound effect's size search starts: the box's own height, since the lettering shrinks to
+    fit but never grows past its start, and the size read off the source glyphs came out tiny in a
+    tall box and too large in a short one."""
+    return max(scanlate_tuning.TYPESET_SMALLEST_PX, min(b["h"], b["w"] * 2, scanlate_tuning.SFX_START_MAX_PX))
+
+
 def _lettering_box(gray, b: dict) -> dict:
     """`b` narrowed to where the original lettering stood, for a sign whose box is the round or
     spiked balloon it sits in: English wrapped to the whole box ran past a rim narrower than the box.
     Marks that touch the box edge or are huge (the rim, art) are not lettering. `b` itself when the
     lettering is not clearly narrower, or when none is found."""
+    # A sound effect's box is the label or ribbon it is printed on; narrowing it to the source glyphs
+    # set a lettering the size of those glyphs inside a much larger ribbon.
+    if b.get("kind") == "sfx":
+        pad_x, pad_y = int(b["w"] * scanlate_tuning.SFX_BOX_INSET), int(b["h"] * scanlate_tuning.SFX_BOX_INSET)
+        return dict(b, x=b["x"] + pad_x, y=b["y"] + pad_y, w=b["w"] - 2 * pad_x, h=b["h"] - 2 * pad_y)
     if gray is None or (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
         return b
     import cv2
