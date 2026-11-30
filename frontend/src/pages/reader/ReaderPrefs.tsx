@@ -46,7 +46,8 @@ type Props = {
   children?: ReactNode
 }
 
-function PrefsForm({ prefs, onChange, phone }: Omit<Props, 'children'>) {
+/** `showChoice` adds Both / English / Original where the reading bar has no segment (a phone's sheet, Settings). */
+export function PrefsForm({ prefs, onChange, phone, showChoice = phone }: Omit<Props, 'children'> & { showChoice?: boolean }) {
   const set = <K extends keyof ReaderPrefs>(k: K, v: ReaderPrefs[K]) => onChange({ ...prefs, [k]: v })
   const size = (n: number) => set('fontSize', Math.min(FONT_SIZE.max, Math.max(FONT_SIZE.min, n)))
   return (
@@ -128,7 +129,7 @@ function PrefsForm({ prefs, onChange, phone }: Omit<Props, 'children'>) {
         </Field>
       </div>
       {/* After the switches so the rest of the sheet keeps its place; a PC has the segment in the reading bar. */}
-      {phone && (
+      {showChoice && (
         <Field label="Show" help="Both shows the original beside the English; English or Original shows one side alone.">
           <select value={prefs.show} onChange={(e) => set('show', e.target.value as ReaderShow)}>
             {SHOW_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

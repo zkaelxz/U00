@@ -181,6 +181,8 @@ Raw and translated text side by side, for proofing and language learning.
   pinyin, furigana or romanization over each word; words stay clickable with it off) and a Reader theme (Match
   app, Light, Sepia, Dark), separate from the app theme in the You menu. On a phone the translation sits under
   its source line instead of beside it.
+  **Settings > Reading** sets the same novel choices and the comic reader's tap zones, background, page number and keep-screen-on
+  as this browser's defaults.
 - **Spoiler-free** (a toggle in the Reader's preferences, on by default) limits character lookups,
   explanations, relationship maps and the wiki to the lines up to the page you have reached. Ask about the
   story still uses the whole title.
