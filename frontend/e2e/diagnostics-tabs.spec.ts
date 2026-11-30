@@ -99,6 +99,11 @@ test('Models on disk has no Benchmark Lab link (the menu has it) and Test models
   await expect(page.getByText('Real-model check')).toHaveCount(0)
   await diagTab(page, 'Test models').click()
   await expect(heading(page, /^Test my models/)).toBeVisible()
+  // The long notes sit behind the (i); the first sentence and the main button stay on the page.
+  await expect(page.getByTestId('real-model-check').getByRole('button', { name: 'Help: Test my models' })).toBeVisible()
+  await expect(page.getByText('Hugging Face offline mode')).toBeHidden()
+  await page.getByRole('button', { name: 'Help: Test my models' }).click()
+  await expect(page.getByText('Hugging Face offline mode')).toBeVisible()
 })
 
 test('panes show a badge for what needs attention', async ({ page }) => {
