@@ -44,7 +44,7 @@ test('Comic text detector says the OpenCV heuristic will be used until the ML mo
   await page.goto('/#/comic/7?page=1')
   await page.getByRole('button', { name: 'Translate', exact: true }).click()
   const panel = page.getByRole('region', { name: 'Translate pages' })
-  await panel.getByText('Advanced').click()
+  await panel.getByText('Engine and options').click()
   await expect(panel.getByTestId('needs-ml_detector')).toContainText('needs torch')
   await panel.getByLabel('Text detector', { exact: true }).selectOption('cv')
   await expect(panel.getByTestId('needs-ml_detector')).toHaveCount(0)

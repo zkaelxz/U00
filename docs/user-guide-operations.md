@@ -197,7 +197,8 @@ except jobs sent from the browser extension, which are held like a member's.
   Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
   Gemini has a key, and the engine list's second heading reads "Keys". The engines are listed working first, then key set but untested, then missing keys, then engines that need none; the order is fixed when the page opens so a row never jumps while you use it.
 - The top of Settings, and of Diagnostics, shows this copy's version and release date in one line on every
-  device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date).
+  device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date). On Diagnostics that line is joined with the
+  setup status and the remote-access status into one line under the title.
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
   keys list comes first and each missing key is noted once), Server addresses (Ollama URL, where
   "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style,
