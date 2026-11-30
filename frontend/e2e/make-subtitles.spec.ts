@@ -301,6 +301,16 @@ test('Find & Add hands a name to Browse, whose result is added to the Library in
     created.push(r.request().postDataJSON() as Record<string, unknown>)
     return r.fulfill({ status: 201, json: { id: 77 } })
   })
+  const followed: Record<string, unknown>[] = []
+  await page.route('**/api/sources/tracked', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    followed.push(r.request().postDataJSON() as Record<string, unknown>)
+    return r.fulfill({ json: [] })
+  })
+  await page.route('**/api/sources/tracked/auto-import', (r) => {
+    followed.push(r.request().postDataJSON() as Record<string, unknown>)
+    return r.fulfill({ json: [] })
+  })
   await page.goto('/#/make-subtitles')
   await expect(page.getByRole('heading', { name: 'Find & Add', level: 1 })).toBeVisible()
   const box = page.getByRole('textbox', { name: 'Paste a link, or type a name to search' })
@@ -314,6 +324,12 @@ test('Find & Add hands a name to Browse, whose result is added to the Library in
   await expect(results.getByRole('button', { name: /^Open on / }).first()).toBeVisible()
   await results.getByRole('button', { name: 'Add to Library' }).first().click()
   await expect(results.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
+  // The same press follows the series for new chapters, with downloads on.
+  await expect(results.getByText('Following', { exact: true })).toBeVisible()
+  expect(followed).toEqual([
+    { source: 'alpha', series_id: 'a0', tracked: true, drama_id: 77 },
+    { source: 'alpha', series_id: 'a0', auto_import: true },
+  ])
   expect(created).toHaveLength(1)
   expect(created[0]).toMatchObject({ translate_title: true })
   expect(String(created[0].source_url)).toMatch(/^https?:\/\//)

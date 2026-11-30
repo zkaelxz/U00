@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState } from 'react'
 
 import { createDrama } from '../../api/library'
-import { searchCoverUrl, startSearch } from '../../api/sources'
+import { searchCoverUrl, setTrackedAutoImport, startSearch } from '../../api/sources'
+import { trackSeries } from '../../api/sourcesImport'
 import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -97,13 +98,27 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
   const [added, setAdded] = useState<Record<string, number>>({})
   const [adding, setAdding] = useState<string | null>(null)
   const [addError, setAddError] = useState<unknown>(null)
-  function addToLibrary(key: string, entry: { source: string; url: string }, title: string) {
+  // Adding a result also follows it with Download new chapters on, so one press is the whole of "add to library".
+  // The title shows at once; following reads the site's chapter list, which is slow, and may fail on its own.
+  const [following, setFollowing] = useState<Record<string, 'pending' | 'done' | 'failed'>>({})
+  function follow(key: string, entry: { source: string; series_id: string }, dramaId: number) {
+    setFollowing((cur) => ({ ...cur, [key]: 'pending' }))
+    const finish = (state: 'done' | 'failed') => setFollowing((cur) => ({ ...cur, [key]: state }))
+    trackSeries(entry.source, entry.series_id, dramaId)
+      .then(() => setTrackedAutoImport(entry.source, entry.series_id, true))
+      .then(() => finish('done'), () => finish('failed'))
+  }
+  function addToLibrary(key: string, entry: { source: string; series_id: string; url: string }, title: string) {
     const src = sources.find((x) => x.name === entry.source)
     if (!src) return
     setAdding(key)
     setAddError(null)
     createDrama({ ...newDramaRequest(title, src.languages[0] ?? null, kindOf(src) === 'comics'), source_url: entry.url, translate_title: true }).then(
-      (d) => { setAdding(null); setAdded((cur) => ({ ...cur, [key]: d.id })) },
+      (d) => {
+        setAdding(null)
+        setAdded((cur) => ({ ...cur, [key]: d.id }))
+        follow(key, entry, d.id)
+      },
       (e: unknown) => { setAdding(null); setAddError(e) },
     )
   }
@@ -258,7 +273,16 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
                       return (
                       <Fragment key={key}>
                       {added[key] != null ? (
-                        <ButtonLink size="sm" variant="secondary" href={routeHref({ name: 'drama', id: added[key], stage: null })}>In your Library: Open</ButtonLink>
+                        <>
+                          <ButtonLink size="sm" variant="secondary" href={routeHref({ name: 'drama', id: added[key], stage: null })}>In your Library: Open</ButtonLink>
+                          {following[key] === 'pending' && <span className="muted" role="status">Following for new chapters…</span>}
+                          {following[key] === 'done' && <span className="muted">Following</span>}
+                          {following[key] === 'failed' && (
+                            <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => follow(key, e, added[key])}>
+                              Follow for new chapters
+                            </button>
+                          )}
+                        </>
                       ) : canCreate && src && kindOf(src) !== 'media' && e.url ? (
                         <button type="button" className={buttonClass('primary', 'sm')} disabled={adding !== null} onClick={() => addToLibrary(key, e, e.title || m.title)}>
                           {adding === key ? 'Adding…' : 'Add to Library'}
