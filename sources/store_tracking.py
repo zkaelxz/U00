@@ -195,6 +195,16 @@ def set_tracked_save(source: str, series_id: str, on: bool, by_user_id: int | No
         return cur.rowcount > 0
 
 
+def set_tracked_auto_import(source: str, series_id: str, on: bool | None) -> bool:
+    """Whether the chapter check imports this series' new chapters into its
+    linked title: True or False overrides the global switch, None follows it
+    (what series tracked before this setting existed do). False if not tracked."""
+    with connect() as conn:
+        cur = conn.execute("UPDATE tracked_series SET auto_import=? WHERE source=? AND series_id=?",
+                           (None if on is None else (1 if on else 0), source, series_id))
+        return cur.rowcount > 0
+
+
 MAX_SAVE_PENDING = 500
 
 
@@ -329,10 +339,11 @@ def move_tracked_series(source: str, series_id: str, new_source: str, new_series
                           if drama_id is not None else (set(), set()))
         done = [m for m in matched if m[0] not in held]
         conn.execute("INSERT INTO tracked_series(source, series_id, title, url, drama_id, "
-                     "last_checked, linked_by_user_id, save_cbz, save_cbz_by_user_id) "
-                     "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     "last_checked, linked_by_user_id, save_cbz, save_cbz_by_user_id, auto_import) "
+                     "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                      (new_source, new_series_id, title, url, drama_id, now,
-                      old["linked_by_user_id"], old["save_cbz"], old["save_cbz_by_user_id"]))
+                      old["linked_by_user_id"], old["save_cbz"], old["save_cbz_by_user_id"],
+                      old["auto_import"]))
         conn.executemany("INSERT OR IGNORE INTO known_chapters(source, series_id, chapter_id, "
                          "title, first_seen) VALUES(?, ?, ?, ?, ?)",
                          [(new_source, new_series_id, str(n), t, now) for _, n, t in done])

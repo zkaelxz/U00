@@ -18510,6 +18510,18 @@ export interface components {
             url?: string;
         };
         /**
+         * SourceTrackedAutoImportRequest
+         * @description Whether one tracked series imports its new chapters automatically (null = follow the global switch).
+         */
+        SourceTrackedAutoImportRequest: {
+            /** Auto Import */
+            auto_import: boolean | null;
+            /** Series Id */
+            series_id: string;
+            /** Source */
+            source: string;
+        };
+        /**
          * SourceTrackedDramaRequest
          * @description Which drama a tracked series auto-imports into (null = none).
          */
@@ -19977,6 +19989,11 @@ export interface components {
         };
         /** TrackedSeries */
         TrackedSeries: {
+            /**
+             * Auto Import
+             * @description Import new chapters into the linked title; null follows the global Auto-import switch.
+             */
+            auto_import: boolean | null;
             /** Drama Id */
             drama_id: number | null;
             /**

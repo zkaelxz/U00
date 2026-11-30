@@ -207,3 +207,5 @@ a.chapters-row.series-chapter { display: grid; grid-template-columns: auto 1fr a
 @media (max-width: 640px) {
   .series-cover { width: 120px; max-width: 34%; }
 }
+.series-download { margin-top: var(--space-3); }
+.series-download .field-item { flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: var(--space-2); }

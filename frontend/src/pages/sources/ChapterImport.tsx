@@ -16,6 +16,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 
+import { setTrackedAutoImport } from '../../api/sources'
 import { trackSeries } from '../../api/sourcesImport'
 import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
@@ -191,7 +192,10 @@ export function TrackRow({ source, seriesId, dramaId, onTracked }: TrackProps) {
   const track = () => {
     setBusy(true)
     setError(null)
+    // A series followed from Browse downloads its new chapters by default; the switch on its page turns that off.
     trackSeries(source, seriesId, dramaId).then(
+      (list) => (dramaId ? setTrackedAutoImport(source, seriesId, true) : Promise.resolve(list)),
+    ).then(
       (list) => {
         setBusy(false)
         onTracked(list)
