@@ -470,15 +470,21 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
         data-testid="comic-zoom-layer"
       >
         {shownPages.map(([p, n]) => {
-          // A divider where a new chapter starts (not above the very first page).
+          // A divider where a new chapter starts (not above the very first page). Its pointer presses stay
+          // its own: the stage's pointer capture would otherwise take the click away from the Back button.
           const at = chapterIndex(chapters, p.chapter_id)
           const startsChapter = at > 0 && chapterStart(chapters[at], visibleAll) === n
           return (
             <Fragment key={`${p.id}:${paged ? 'p' : 'v'}`}>
             {startsChapter && (
-              <p className="comic-divider" role="separator" data-testid="comic-divider">
-                {chapterLabel(chapters[at], at)}
-              </p>
+              <div className="comic-divider" role="separator" data-testid="comic-divider" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+                <span className="muted">Finished {chapterLabel(chapters[at - 1], at - 1)}</span>
+                <strong>Next: {chapterLabel(chapters[at], at)}</strong>
+                <span className="muted">{chapters[at].page_count} {chapters[at].page_count === 1 ? 'page' : 'pages'}</span>
+                <button type="button" className="comic-divider-back" onClick={() => go(chapterStart(chapters[at - 1], visibleAll), false, true)}>
+                  Back to {chapterLabel(chapters[at - 1], at - 1)}
+                </button>
+              </div>
             )}
             {p.hidden && <p className="comic-hidden-note muted">Hidden: not part of the story</p>}
             {p.cover && <p className="comic-hidden-note muted">Cover: left as drawn when translating</p>}
