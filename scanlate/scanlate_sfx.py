@@ -55,6 +55,22 @@ def _origin(region: dict, width: int, height: int, page_w: int, page_h: int,
     area = bounds or {"x": 0, "y": 0, "w": page_w, "h": page_h}
     best = None
     spots = list(_candidates(region, width, height))
+    # When avoid boxes are present, also try placing just past each one's far edges aligned
+    # with the region's centre. The fixed offsets from _candidates can miss a zero-cost slot
+    # when avoid-box edges fall between them (e.g. a neighbour whose bottom clips the below row).
+    if avoid:
+        # _GAP_PX keeps the extra candidates clear of the bounds edge, so stroke bleed stays in bounds.
+        cx = max(region["x"] + (region["w"] - width) // 2, area["x"] + _GAP_PX)
+        cy = max(region["y"] + (region["h"] - height) // 2, area["y"] + _GAP_PX)
+        # Candidates just past each avoid box's far edge, also constrained past the region itself so
+        # the gloss is never placed over the art it annotates when bounds == region.
+        for other in avoid:
+            spots += [
+                (cx, max(region["y"] + region["h"] + _GAP_PX, other["y"] + other["h"] + _GAP_PX)),
+                (cx, min(region["y"] - height - _GAP_PX, other["y"] - height - _GAP_PX)),
+                (max(region["x"] + region["w"] + _GAP_PX, other["x"] + other["w"] + _GAP_PX), cy),
+                (min(region["x"] - width - _GAP_PX, other["x"] - width - _GAP_PX), cy),
+            ]
     # With nothing to avoid, only the first spot on each side is tried, as it always was.
     for left, top in (spots if (avoid or bounds) else spots[::3]):
         if not (0 <= left and left + width <= page_w and 0 <= top and top + height <= page_h):
