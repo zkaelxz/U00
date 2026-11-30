@@ -45,6 +45,7 @@ import {
   whisperModelWarning,
 } from '../sourceForm'
 import { useDeveloperMode } from '../../assistant/developerMode'
+import { shellSwitch } from '../../../phoneShell'
 import { GpuBanner } from '../../diagnostics/GpuBanner'
 import { PreflightCard } from '../../preflight/PreflightCard'
 import { NeedRows, type ListedNeed } from '../../readiness/NeedRows'
@@ -141,12 +142,18 @@ interface Props {
   retryRef?: MutableRefObject<(() => void) | null>
 }
 
+// The server's Developer Mode is PC-only and unreachable from a phone, so the phone app has its own switch for these fields.
+function useDeveloperFields(): boolean {
+  const serverMode = useDeveloperMode()
+  return serverMode || shellSwitch('dev_fields_on')
+}
+
 export default function TranscribeStage({
   tab, goTab, transcriptMode, media, file, confirmReplace, replaceUnconfirmed, onReplaceRefused, busy, showRawNovel = true, onJobStarted, onSendFailed, retryRef,
 }: Props) {
   const { dramaId, drama, refetchDrama } = useStage()
   const simple = useSimple()
-  const developerMode = useDeveloperMode()
+  const developerMode = useDeveloperFields()
   const pc = usePcOnly()
   const { readiness, refresh: refreshReadiness } = useReadiness()
   // Nemotron takes no speaker count: its boxes are hidden, and a value typed earlier isn't sent.
