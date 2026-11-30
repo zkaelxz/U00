@@ -88,7 +88,7 @@ public class GrabSettingsActivity extends Activity {
         }));
         list.addView(originals);
 
-        list.addView(section("Start a chapter or series anew"));
+        list.addView(section("Clear cache (start anew)"));
         LinearLayout anew = card();
         anew.addView(text("Forgets the cleaned and translated pages of chapters you pick, here and on the PC, so the next grab "
                 + "reads them again from the start. The original pictures stay unless you ask for them to go. "
