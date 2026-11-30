@@ -84,4 +84,20 @@ final class GrabClear {
         for (GrabQueue.Done row : history) if (!keys.contains(SeriesRun.key(row.url))) kept.add(row);
         return kept;
     }
+
+    /** The meter line under "Clear cache": what the PC keeps of finished Quick read pages. */
+    static String cacheLine(long bytes, int pages, int oldestDays) {
+        if (pages <= 0) return "The PC keeps no finished pages.";
+        long mb = Math.max(1, Math.round(bytes / (1024.0 * 1024.0)));
+        return "Quick read cache on the PC: " + mb + " MB in " + pages + (pages == 1 ? " page" : " pages")
+                + ", the oldest " + oldestDays + (oldestDays == 1 ? " day" : " days") + " old.";
+    }
+
+    /** Whole days typed for "older than"; -1 when it is not a number from 0 to 3650. */
+    static int parseDays(String typed) {
+        String t = typed == null ? "" : typed.trim();
+        if (!t.matches("\\d{1,4}")) return -1;
+        int days = Integer.parseInt(t);
+        return days <= 3650 ? days : -1;
+    }
 }
