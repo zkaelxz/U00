@@ -119,9 +119,13 @@ def webhook_url(data_dir: str | None) -> str | None:
         name, _, value = line.strip().partition("=")
         if name.strip() == ENV_NAME:
             value = value.strip().strip('"').strip("'")
-            parts = urllib.parse.urlsplit(value)
+            try:
+                parts = urllib.parse.urlsplit(value)
+                port = parts.port
+            except ValueError:
+                return None  # the .env is user-writable; a bad line must not stop the run
             if (parts.scheme == "https" and (parts.hostname or "").lower() in DISCORD_HOSTS
-                    and parts.port in (None, 443) and not parts.username and not parts.password
+                    and port in (None, 443) and not parts.username and not parts.password
                     and not parts.query and not parts.fragment and DISCORD_PATH.match(parts.path)):
                 return value
     return None

@@ -116,7 +116,8 @@ def test_webhook_url_takes_only_a_discord_webhook_address(tmp_path):
     assert pw.webhook_url(str(tmp_path)) == URL
     for bad in ("https://example.com/api/webhooks/123456789012/" + "a" * 30,
                 "http://discord.com/api/webhooks/123456789012/" + "a" * 30,
-                URL + "?x=1", "https://u:p@discord.com/api/webhooks/123456789012/" + "a" * 30):
+                URL + "?x=1", "https://[x/api/webhooks/123456789012/" + "a" * 30,
+                "https://discord.com:99999/api/webhooks/123456789012/" + "a" * 30, "https://u:p@discord.com/api/webhooks/123456789012/" + "a" * 30):
         _env(tmp_path, f"BAIHE_DISCORD_WEBHOOK_URL={bad}")
         assert pw.webhook_url(str(tmp_path)) is None
     assert pw.webhook_url(str(tmp_path / "missing")) is None

@@ -166,7 +166,20 @@ PAUSE_FLAG_NAME = "watchdog-pause.flag"
 EXTERNAL_PAUSE_DIR_FILE = "external-pause-dir.txt"
 
 
-def _pause_flag_paths(layout) -> list:
+def _external_dir_problem(folder: Path) -> str | None:
+    """Why LocalSystem must not create or delete files in `folder`, or None. The folder is outside
+    the install, so a user who can write it or a folder above it could redirect those by-path
+    operations onto a system file."""
+    for part in (folder, *folder.parents):
+        if is_reparse_point(part):
+            return f"{part} is a link"
+    if owner_sid(folder) not in OWNER_SIDS:
+        return "it is not owned by administrators"
+    trusted = frozenset({"SY", "BA", SYSTEM_SID, ADMINISTRATORS_SID})
+    return write_access_problem(security_sddl(folder), trusted, protected=False)
+
+
+def _pause_flag_paths(layout, run=None) -> list:
     paths = [layout.watchdog_dir / PAUSE_FLAG_NAME]
     try:
         named = (layout.admin / EXTERNAL_PAUSE_DIR_FILE).read_text(encoding="utf-8-sig").strip()
@@ -174,7 +187,12 @@ def _pause_flag_paths(layout) -> list:
         named = ""
     # Only an existing folder: a typo must not create folders as SYSTEM.
     if named and Path(named).is_dir():
-        paths.append(Path(named) / PAUSE_FLAG_NAME)
+        problem = _external_dir_problem(Path(named))
+        if problem:
+            if run is not None:
+                run.log(f"watchdog pause flag skipped in the external folder: {problem}")
+        else:
+            paths.append(Path(named) / PAUSE_FLAG_NAME)
     return paths
 
 
@@ -183,7 +201,7 @@ def _set_pause_flag(layout, run, on: bool) -> None:
     A flag left behind by a crash is ignored by readers once 30 minutes old."""
     if layout is None:
         return
-    for path in _pause_flag_paths(layout):
+    for path in _pause_flag_paths(layout, run):
         try:
             if on:
                 path.write_text("caddy stopped for an update\n", encoding="ascii")

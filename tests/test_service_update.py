@@ -961,6 +961,7 @@ def flag_dirs(env, tmp_path, monkeypatch):
     layout.watchdog_dir.mkdir(parents=True)
     external = tmp_path / "external-watchdog"
     external.mkdir()
+    monkeypatch.setattr(su, "_external_dir_problem", lambda folder: None)
     layout.admin.mkdir(parents=True, exist_ok=True)
     (layout.admin / su.EXTERNAL_PAUSE_DIR_FILE).write_text(str(external) + "\n")
     return layout, svc, [layout.watchdog_dir / su.PAUSE_FLAG_NAME, external / su.PAUSE_FLAG_NAME]
@@ -1011,3 +1012,23 @@ def test_a_missing_external_watchdog_folder_is_not_created(flag_dirs, monkeypatc
     _queue_file(layout)
     _install(layout, svc, FakeRun(OK_RESULT))
     assert not missing.exists()
+
+
+def test_an_external_folder_that_is_not_locked_down_gets_no_flag(flag_dirs, monkeypatch):
+    layout, svc, flags = flag_dirs
+    monkeypatch.setattr(su, "_external_dir_problem", lambda folder: "it is not owned by administrators")
+    lines = []
+    su._set_pause_flag(layout, type("Log", (), {"log": lambda self, text: lines.append(text)})(), True)
+    assert flags[0].exists() and not flags[1].exists()
+    assert any("not owned by administrators" in line for line in lines)
+
+
+def test_a_linked_external_folder_is_refused(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except OSError:
+        return
+    assert "is a link" in su._external_dir_problem(link)
