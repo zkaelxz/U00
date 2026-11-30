@@ -950,3 +950,29 @@ class TestZonesStayOffCaptionText:
         assert _covered(zones, (0.2, 0.95, 0.8, 0.99))
         assert not _covered(zones, (0.3, 0.90, 0.7, 0.939))
         assert all(z[1] >= 0.939 for z in zones if z[0] <= 0.5 <= z[2])
+
+
+class TestCuesDoNotHoldAcrossAGap:
+    def test_a_caption_gone_for_several_samples_and_back_is_two_cues(self):
+        cap = "宝贝\nBaby, it is you"
+        timed = [(0.0, cap), (1.0, cap), (2.0, "abc"), (3.0, "xyz"), (4.0, "qrs"), (5.0, cap), (6.0, cap)]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert [(c["start"], c["end"]) for c in cues] == [(0.0, 2.0), (5.0, 7.0)]
+
+    def test_one_flicker_sample_still_does_not_split_a_caption(self):
+        timed = [(0.0, "hello there"), (1.0, "hello there"), (2.0, "zzz"), (3.0, "hello there")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert len(cues) == 1 and cues[0]["end"] == 4.0
+
+
+class TestBigPanelsAreNotTrimmedByCaptionsCrossingThem:
+    def test_a_caption_crossing_a_large_zone_leaves_it_whole(self):
+        panel = [(0.01, 0.10 + 0.03 * i, 0.12, 0.125 + 0.03 * i) for i in range(20)]
+        frames = []
+        for f in range(10):
+            boxes = list(panel)
+            if f % 2:
+                boxes.append((0.05 + 0.02 * (f % 4), 0.3 + 0.1 * (f % 3), 0.9, 0.38 + 0.1 * (f % 3)))
+            frames.append(boxes)
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert _covered(zones, panel[0]) and _covered(zones, panel[-1])

@@ -207,6 +207,8 @@ _STATIC_SHARE = 0.4
 _STATIC_TOL = 0.012
 ZONE_SAMPLE_FRAMES = 24
 _BAND_PAD = 0.04
+# A caption line only grazing a zone's edge trims the zone; one that crosses a large panel does not.
+_EDGE_OVERLAP = 0.03
 
 
 def _same_place(a, b) -> bool:
@@ -290,7 +292,8 @@ def _clear_of_text(zones, boxes):
         for b in boxes:
             if _in_zone(b, zones):
                 continue
-            if b[0] < z[2] and b[2] > z[0] and b[1] < z[3] and b[3] > z[1]:
+            overlap = min(b[3], z[3]) - max(b[1], z[1])
+            if b[0] < z[2] and b[2] > z[0] and 0 < overlap <= _EDGE_OVERLAP:
                 if (b[1] + b[3]) / 2 < (z[1] + z[3]) / 2:
                     z[1] = max(z[1], b[3] + 0.002)
                 else:
@@ -486,6 +489,8 @@ def _same_caption(a: str, b: str) -> bool:
 
 # A caption this long that shows for a single sample is a real short caption, not a misread blip.
 _SOLO_MIN_CHARS = 8
+# Differing samples between two reads of one caption that are taken for flicker; more is another caption.
+_MAX_ABSORBED_SAMPLES = 2
 _SUBSET_MIN_CHARS = 4
 
 
@@ -575,6 +580,10 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
             confirmed_text, confirmed_norm, votes = None, "", collections.Counter()
             pending_text, pending_count = None, 0
         if _same_read(text, norm, confirmed_text or "", confirmed_norm):
+            if norm and ts - confirmed_end > _MAX_ABSORBED_SAMPLES * interval_sec:
+                # The caption was gone for several samples and came back: a new cue, not one long hold.
+                flush()
+                confirmed_start, votes = ts, collections.Counter()
             confirmed_end = ts
             if norm:
                 votes[text] += 1
