@@ -4322,6 +4322,11 @@ export interface components {
             aligner_reason: string | null;
             /** Backends */
             backends: components["schemas"]["CompareBackendOption"][];
+            /**
+             * Downloaded Whisper Sizes
+             * @default []
+             */
+            downloaded_whisper_sizes: string[];
             /** Has Audio */
             has_audio: boolean;
             /** Max Lines */
@@ -14880,8 +14885,12 @@ export interface components {
              * @default
              */
             initial_prompt?: string;
+            /** Language */
+            language?: string | null;
             /** Line Ids */
             line_ids: number[];
+            /** Whisper Size */
+            whisper_size?: string | null;
         };
         /** RetranscribeManyResult */
         RetranscribeManyResult: {

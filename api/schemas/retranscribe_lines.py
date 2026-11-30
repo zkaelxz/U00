@@ -30,6 +30,9 @@ class RetranscribeManyRequest(BaseModel):
     line_ids: List[StrictInt] = Field(..., min_length=1, max_length=200)
     initial_prompt: str = Field("", max_length=1000)
     extra_names: str = Field("", max_length=1000)
+    # Both optional: left out, the run hears with the title's saved model and each line's own language.
+    whisper_size: Optional[str] = Field(None, max_length=100)
+    language: Optional[str] = Field(None, max_length=10)
 
 
 class RetranscribeManyStarted(BaseModel):

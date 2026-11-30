@@ -1043,6 +1043,9 @@ they are; each fold remembers how you left it. "Extra names to expect" sits with
   themselves. It changes the source text only (a translated line is flagged Source changed), is one History
   step, and is never done by itself; **Keep as heard** hides that suggestion for the title ("Show N kept words
   again" brings them back); it needs the pypinyin and jieba packages and says so when they are missing.
+- **Re-transcribe selected lines** can hear the ticked lines with another already-downloaded Whisper model
+  and/or a chosen language for this run only (the title keeps its own); applying the new text ticks those lines so
+  **Retranslate selected** can redo their English.
 - A translation that failed in the background shows as a banner in the Workspace until dismissed; press
   Translate again and already-translated lines are skipped.
 - **Raw transcripts.** Every transcription run's untouched output is kept in the title's folder
