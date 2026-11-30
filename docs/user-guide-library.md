@@ -36,7 +36,7 @@ Raw and translated text side by side, for proofing and language learning.
   beside it (under it on a narrower screen); the list follows the sound inside its own scroll area with the
   coming lines in view, waits a few seconds while you scroll it yourself, and clicking a line plays from
   there. While no one is speaking and the next line is at least four seconds away (an intro, music, a long
-  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. When the lines have
+  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes. When the lines have
   speakers, each line shows its speaker's name in that speaker's own colour with a bar of it beside the line
   (the first six speakers get different colours, a seventh repeats the first). **Listen** replays the line. If
   you may edit lines, **Fix Line**, a click on the English or the E key pauses the sound and opens that line's
