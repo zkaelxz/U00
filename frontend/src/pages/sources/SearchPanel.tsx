@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 
 import { createDrama } from '../../api/library'
-import { startSearch } from '../../api/sources'
+import { searchCoverUrl, startSearch } from '../../api/sources'
 import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -62,6 +62,12 @@ type Props = {
   only?: { name: string; n: number } | null
   // A name Find & Add typed: fills the box and runs the search once.
   handoff?: string | null
+}
+
+function SearchCover({ entry }: { entry: SearchResult['results'][number]['entries'][number] | undefined }) {
+  const [broken, setBroken] = useState(false)
+  if (!entry || broken) return null
+  return <img className="source-cover" src={searchCoverUrl(entry.source, entry.series_id)} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
 }
 
 export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUseLink, only = null, handoff = null }: Props) {
@@ -240,6 +246,7 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
             <ul className="source-results">
               {result.results.slice(0, shown).map((m) => (
                 <li key={m.key}>
+                  <SearchCover entry={m.entries.find((e) => e.cover_url)} />
                   <span className="source-result-text">
                     <strong>{m.title}</strong>
                     <span className="muted">on {m.sources.map(display).join(' · ')}</span>

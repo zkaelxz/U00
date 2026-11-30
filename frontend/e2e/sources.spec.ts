@@ -83,7 +83,10 @@ test('search: running line, cancel, results, per-source errors, series', async (
   await expect(page.getByText('3 results · 2 sources had problems')).toBeVisible()
   await expect(page.getByText('Beta Novels is paused after repeated failures. Try again in 4 min.')).toBeVisible()
   await expect(page.getByText('Alpha Comics hides some works. Turn on Adult works in Sites.')).toBeVisible()
-  await expect(page.locator('img')).toHaveCount(0)
+  // Covers load only from the app's own route (the PC fetches them at the site's pace), never from the site's address.
+  await expect(page.locator('img.source-cover').first()).toHaveAttribute('src', /\/api\/sources\/alpha\/cover\?series_id=a0$/)
+  await expect(page.locator('img:not(.source-cover)')).toHaveCount(0)
+  expect(s.calls.some((c) => c.path.includes('alpha.example'))).toBe(false)
   await expect(page.getByRole('button', { name: /^Import|^Track/ })).toHaveCount(0)
 
   // Open a series: title, chapter count, focus on the heading.
@@ -102,7 +105,7 @@ test('search: running line, cancel, results, per-source errors, series', async (
   await expect(panel.getByRole('link', { name: 'Open on site ↗' })).toHaveAttribute('rel', 'noopener noreferrer')
   // Results stay visible next to the series on desktop.
   await expect(page.getByTestId('search-results')).toBeVisible()
-  await expect(page.locator('img')).toHaveCount(0)
+  await expect(page.locator('img:not(.source-cover)')).toHaveCount(0)
 
   // Close returns focus to the opener.
   await panel.getByRole('button', { name: 'Close' }).click()
