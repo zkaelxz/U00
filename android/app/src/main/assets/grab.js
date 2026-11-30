@@ -334,7 +334,8 @@
   // A series thumbnail above the chapter's title keeps the full-size file behind a small box, so the
   // natural-size rule below cannot tell it from a page; the width it is laid out at can.
   function shownWidth(item) {
-    if (item.kind !== "img" || !item.el || !item.el.getBoundingClientRect) return 0;
+    // A lazy page still in a spinner or placeholder box has no picture yet, so its box says nothing.
+    if (item.kind !== "img" || !item.el || !item.el.getBoundingClientRect || !item.el.complete || !(item.el.naturalWidth > 0)) return 0;
     return item.el.getBoundingClientRect().width || 0;
   }
   function pagesOnly(list) {

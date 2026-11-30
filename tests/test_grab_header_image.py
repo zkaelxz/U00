@@ -25,8 +25,9 @@ globalThis.fetch = () => Promise.reject(new Error("offline"));
 const box = { scrollTop: 0, scrollHeight: 800, clientHeight: 800, scrollTo() { this.scrollTop = 0; } };
 const widths = JSON.parse(process.argv[1]);
 const make = (shown, i) => ({
+  _i: i,
   tagName: "IMG", src: "https://cdn.example/p" + i + ".jpg", currentSrc: "https://cdn.example/p" + i + ".jpg",
-  naturalWidth: 800, naturalHeight: 1200, width: shown, height: 1200, complete: true, className: "", id: "",
+  naturalWidth: 800, naturalHeight: 1200, width: shown, height: 1200, complete: i !== 1 || !process.argv[2], className: "", id: "",
   parentElement: null, isConnected: true, getRootNode() { return document; },
   getAttribute: () => null,
   getBoundingClientRect: () => ({ top: 0, bottom: 800, left: 0, width: shown, height: 600 }),
@@ -68,3 +69,14 @@ def test_pages_laid_out_at_one_width_are_all_kept():
 
 def test_a_page_a_little_narrower_than_the_rest_is_kept():
     assert _count([400, 400, 400, 400, 400, 300]) == 6
+
+
+def _count_loading(widths):
+    script = FAKE_PAGE + GRAB_JS.read_text(encoding="utf-8")
+    done = subprocess.run([NODE, "-e", script, json.dumps(widths), "loading"], capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    return json.loads(json.loads(done.stdout.strip().splitlines()[-1])[0][1])["count"]
+
+
+def test_a_page_still_in_a_narrow_loading_box_is_kept():
+    assert _count_loading([400, 50, 400, 400, 400, 400]) == 6
