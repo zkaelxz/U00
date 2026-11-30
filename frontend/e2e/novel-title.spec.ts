@@ -13,7 +13,7 @@ const progress = (lineCount: number) => ({
   flagged_count: 0, has_audio: false, has_dub_track: false, exported: false, stages: [],
 })
 
-test('a novel opens on its chapter list with Translate, Add chapters, Glossary, Export and Read, and no stage tabs', async ({ page }) => {
+test('a novel opens on its series page with Start reading, Translate and a ⋯ menu, and no stage tabs', async ({ page }) => {
   await mockChapters(page, listBody([row(1, { in_translation: true }), row(2)], { translation_chars: 4001 }))
   await page.route('**/api/workflow/dramas/2/progress', (route) => route.fulfill({ json: progress(12) }))
   await page.goto('/#/drama/2')
@@ -25,10 +25,11 @@ test('a novel opens on its chapter list with Translate, Add chapters, Glossary, 
   await expect(list.getByRole('listitem').first()).toContainText('In translation text')
   await expect(page.getByRole('link', { name: 'Translate', exact: true })).toHaveAttribute('href', '#/drama/2/translate?tab=translate')
   await expect(page.getByRole('link', { name: 'Review', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Start reading' })).toHaveAttribute('href', '#/read/2')
+  await page.getByRole('button', { name: 'More actions' }).click()
   await expect(page.getByRole('link', { name: 'Add chapters' })).toHaveAttribute('href', '#/drama/2/source')
   await expect(page.getByRole('link', { name: 'Glossary' })).toHaveAttribute('href', '#/drama/2/translate?tab=glossary')
-  await expect(page.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '#/drama/2/export')
-  await expect(page.getByRole('link', { name: 'Read' })).toHaveAttribute('href', '#/read/2')
+  await expect(page.getByRole('link', { name: 'Export…' })).toHaveAttribute('href', '#/drama/2/export')
 })
 
 test('with lines, each chapter row shows how far it is translated and a Read link to its first line', async ({ page }) => {
