@@ -28,8 +28,7 @@ const SITE_COVER_NOTICE: Record<string, string> = {
 export function CreditsCover({ onAddCredits }: { onAddCredits?: () => void }) {
   const { dramaId, drama, refetchDrama } = useStage()
   const canUpload = useCanUpload()
-  // Romanizing saves the credits, which only admin.library may change.
-  const canEdit = useHolds('admin.library')
+  const canEdit = useHolds('lines.edit')
   const [romanizing, setRomanizing] = useState(false)
   const [file, setFile] = useState<File | null>(null)
   const [fileKey, setFileKey] = useState(0)
@@ -170,39 +169,47 @@ export function CreditsCover({ onAddCredits }: { onAddCredits?: () => void }) {
             ) : (
               <p className="muted">{drama.has_cover_art ? "The cover couldn't be shown." : 'No cover.'}</p>
             )}
-            {!canUpload ? null : (
+            {!canUpload && !canEdit ? null : (
               <div className="cover-upload">
-                <Field label="Cover image" help="PNG, JPEG or WebP, up to 10 MB. Location and camera details are removed.">
-                  <input
-                    key={fileKey}
-                    type="file"
-                    accept={COVER_ACCEPT}
-                    onChange={(e) => {
-                      setNotice(null)
-                      setFile(e.target.files?.[0] ?? null)
-                    }}
-                  />
-                </Field>
-                {problem && <p className="error" role="alert">{problem}</p>}
-                <div>
-                  <button type="button" disabled={!file || !!problem || uploading} onClick={upload}>
-                    {uploading ? 'Uploading…' : drama.has_cover_art ? 'Replace cover' : 'Upload cover'}
-                  </button>
-                </div>
-                {/* No video flag on the title: a title without one gets the server's "no video" message. */}
-                <div>
-                  <button type="button" className={buttonClass('ghost', 'sm')} disabled={grabbing} onClick={grabFrame}>
-                    {grabbing ? 'Making cover…' : 'Make cover from video'}
-                  </button>
-                </div>
-                {drama.media_type !== 'novel' && !!drama.source_url && (
-                  <div>
-                    <button type="button" className={buttonClass('ghost', 'sm')} disabled={refreshing} onClick={refreshFromSite}>
-                      {refreshing ? 'Asking the site…' : 'Refresh cover from site'}
-                    </button>
-                  </div>
+                {canUpload && (
+                  <>
+                    <Field label="Cover image" help="PNG, JPEG or WebP, up to 10 MB. Location and camera details are removed.">
+                      <input
+                        key={fileKey}
+                        type="file"
+                        accept={COVER_ACCEPT}
+                        onChange={(e) => {
+                          setNotice(null)
+                          setFile(e.target.files?.[0] ?? null)
+                        }}
+                      />
+                    </Field>
+                    {problem && <p className="error" role="alert">{problem}</p>}
+                    <div>
+                      <button type="button" disabled={!file || !!problem || uploading} onClick={upload}>
+                        {uploading ? 'Uploading…' : drama.has_cover_art ? 'Replace cover' : 'Upload cover'}
+                      </button>
+                    </div>
+                  </>
                 )}
-                {drama.media_type !== 'novel' && (
+                {canEdit && (
+                  <>
+                    {/* No video flag on the title: a title without one gets the server's "no video" message. */}
+                    <div>
+                      <button type="button" className={buttonClass('ghost', 'sm')} disabled={grabbing} onClick={grabFrame}>
+                        {grabbing ? 'Making cover…' : 'Make cover from video'}
+                      </button>
+                    </div>
+                    {drama.media_type !== 'novel' && !!drama.source_url && (
+                      <div>
+                        <button type="button" className={buttonClass('ghost', 'sm')} disabled={refreshing} onClick={refreshFromSite}>
+                          {refreshing ? 'Asking the site…' : 'Refresh cover from site'}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+                {canUpload && drama.media_type !== 'novel' && (
                   <div>
                     <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => setCropping((c) => !c)}>
                       {isComicType(drama.media_type) ? 'Pick a page and crop' : 'Pick a frame and crop'}

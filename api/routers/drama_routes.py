@@ -133,7 +133,7 @@ def post_titles_by_links(payload: TitleLinkLookup, request: Request):
         payload.urls, principal=request.state.principal))
 
 
-@router.post("/{drama_id}/metadata", dependencies=[require_permission("admin.library")], response_model=DramaDetail,
+@router.post("/{drama_id}/metadata", dependencies=[require_permission("lines.edit")], response_model=DramaDetail,
              summary="Update a drama's metadata (partial update)",
              responses=error_responses(404, 409, 422))
 def post_drama_metadata(payload: DramaMetadataUpdate, request: Request,
@@ -219,9 +219,9 @@ async def post_cover(request: Request, drama_id: int = Path(ge=1)):
         await form.close()
 
 
-# admin.library, not media.upload: nothing is uploaded (the frame comes from the title's own file), so the
+# lines.edit, not media.upload: nothing is uploaded (the frame comes from the title's own file), so the
 # remote-uploads switch and its upload size limits do not apply.
-@router.post("/{drama_id}/cover/from-video", dependencies=[require_permission("admin.library")], response_model=CoverArtResult,
+@router.post("/{drama_id}/cover/from-video", dependencies=[require_permission("lines.edit")], response_model=CoverArtResult,
              summary="Make the cover from one frame of the title's own video",
              responses=error_responses(404, 422, 503))
 async def post_cover_from_video(drama_id: int = Path(ge=1)):
@@ -231,7 +231,7 @@ async def post_cover_from_video(drama_id: int = Path(ge=1)):
 _SITE_COVER_BUSY = "Baihe is busy reading another link or running an AI tool. Try again in a moment."
 
 
-@router.post("/{drama_id}/cover/from-site", dependencies=[require_permission("admin.library")], response_model=SiteCoverResult,
+@router.post("/{drama_id}/cover/from-site", dependencies=[require_permission("lines.edit")], response_model=SiteCoverResult,
              summary="Replace the cover with the picture the title's own link names for the series",
              responses=error_responses(404, 429))
 async def post_cover_from_site(request: Request, drama_id: int = Path(ge=1)):

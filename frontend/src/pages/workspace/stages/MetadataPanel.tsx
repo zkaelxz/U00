@@ -422,9 +422,11 @@ export function FillInPanel({ hasMedia, onNeedMedia }: { hasMedia: boolean; onNe
   })
   const [savedMode, setMode] = usePersistedState<FillMode>('source.fillin.mode', 'page')
   const { dramaId } = useStage()
-  // A page or research lookup can spend on a paid engine, and only admin.library may apply
-  // what it finds, so without that right only the free audio mode is offered.
-  const canSave = useHolds('admin.library')
+  // A page or research lookup reads a link and can spend on a paid engine, so it needs the link
+  // right as well as the edit right that saves what it finds; otherwise only the free audio mode.
+  const holdsEdit = useHolds('lines.edit')
+  const holdsLink = useHolds('media.import_url')
+  const canSave = holdsEdit && holdsLink
   const modes = canSave ? FILL_MODES : FILL_MODES.filter(([m]) => m === 'audio')
   const mode = canSave ? savedMode : 'audio'
   return (

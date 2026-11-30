@@ -3,7 +3,7 @@ api/routers/metadata_routes.py -- Media analysis and metadata auto-fill.
 See services/metadata_service.py: autofill returns a
 suggestion only; apply writes whitelisted fields. Autofill fetches a page
 and calls an LLM, so it takes a slot from the shared LLM cap. Romanize credits
-writes only the *_romanized fields; it is admin.library plus
+writes only the *_romanized fields; it is lines.edit plus
 engines.paid for a paid engine, and takes a slot from the shared LLM cap
 (api/llm_slots.py; 429 when busy).
 """
@@ -39,12 +39,12 @@ def autofill(payload: AutofillRequest, request: Request, drama_id: int = Path(ge
             drama_id, url=payload.url, page_text=payload.page_text, engine_name=payload.engine)
 
 
-@router.post("/dramas/{drama_id}/romanize-credits", dependencies=[require_permission("admin.library")],
+@router.post("/dramas/{drama_id}/romanize-credits", dependencies=[require_permission("lines.edit")],
              response_model=RomanizeCreditsResult,
              summary="Romanize the credits with an LLM and store them beside the originals",
              responses=error_responses(404, 422, 503, 403, 429))
 def romanize_credits(payload: RomanizeCreditsRequest, request: Request, drama_id: int = Path(ge=1)):
-    # A drama-metadata write (admin.library) that also calls an engine: a
+    # A drama-metadata write (lines.edit) that also calls an engine: a
     # paid one needs engines.paid, checked against the engine that will run.
     # Resolved once, so the engine checked is the engine that runs.
     engine = metadata_service.romanize_engine_name(drama_id, payload.engine)
@@ -53,7 +53,7 @@ def romanize_credits(payload: RomanizeCreditsRequest, request: Request, drama_id
         return metadata_service.romanize_credits(drama_id, engine)
 
 
-@router.post("/dramas/{drama_id}/autofill/apply", dependencies=[require_permission("admin.library")],
+@router.post("/dramas/{drama_id}/autofill/apply", dependencies=[require_permission("lines.edit")],
              response_model=DramaDetail,
              summary="Write chosen autofill fields to the drama; returns drama detail",
              responses=_ERRS)

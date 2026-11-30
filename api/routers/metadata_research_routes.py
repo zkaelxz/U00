@@ -6,7 +6,7 @@ writes only the fields the user chose to replace.
 
 A lookup is media.import_url (an outbound search, like autofill) plus
 require_engines_allowed for Gemini, and takes a slot from the shared LLM cap
-(api/llm_slots.py; 429 when busy). Apply is admin.library (a drama-metadata
+(api/llm_slots.py; 429 when busy). Apply is lines.edit (a drama-metadata
 write). Budget and provenance are library.read.
 """
 
@@ -54,7 +54,7 @@ def cached_research(drama_id: int = Path(ge=1), mode: str = "quick", model: str 
     return metadata_research_service.cached_research(drama_id, mode=mode, model=model)
 
 
-@router.post("/dramas/{drama_id}/research/apply", dependencies=[require_permission("admin.library")],
+@router.post("/dramas/{drama_id}/research/apply", dependencies=[require_permission("lines.edit")],
              response_model=ResearchApplied,
              summary="Keep, replace or save-both each researched field (per-field provenance)",
              responses=_ERRS)
