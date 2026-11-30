@@ -81,8 +81,12 @@ def classify_text_regions(image_path: str, boxes, image=None):
         elif is_flat_dark_balloon(roi):
             kind = "bubble"
             conf = 0.6
+        elif fill_uniformity > 0.5 and abs(mean_val - outer_mean) > 20:
+            # Uniform interior that differs from surroundings: a coloured
+            # balloon (blue, red, yellow) that is neither light nor flat dark.
+            kind = "bubble"
+            conf = 0.55
         elif mean_val < 140 and fill_uniformity < 0.4:
-            # Dark and busy -- lettering laid over artwork.
             kind = "sfx"
             conf = 0.5
         elif abs(mean_val - outer_mean) < 12:

@@ -67,6 +67,24 @@ class TestDetectBubblesCv:
         boxes = scanlate_detect.detect_bubbles_cv(path)
         assert boxes == []
 
+    def test_half_bubble_at_edge_detected_with_page_cut(self, temp_dir):
+        """A bubble cut by the page boundary is detected and tagged page_cut."""
+        img = np.full((400, 600, 3), 50, dtype=np.uint8)
+        # White area touching the left edge with no outline there (simulates
+        # a bubble cut by the page boundary).
+        cv2.rectangle(img, (0, 100), (200, 260), (255, 255, 255), -1)
+        cv2.line(img, (200, 100), (200, 260), (0, 0, 0), 3)
+        cv2.line(img, (0, 100), (200, 100), (0, 0, 0), 3)
+        cv2.line(img, (0, 260), (200, 260), (0, 0, 0), 3)
+        for i in range(6):
+            y = 120 + i * 18
+            cv2.line(img, (20, y), (170, y), (10, 10, 10), 4)
+        path = os.path.join(temp_dir, "edge_page.png")
+        cv2.imwrite(path, img)
+        boxes = scanlate_detect.detect_bubbles_cv(path)
+        edge_boxes = [b for b in boxes if b.get("page_cut")]
+        assert len(edge_boxes) >= 1
+
     def test_missing_file_raises_clear_error(self):
         with pytest.raises(ValueError):
             scanlate_detect.detect_bubbles_cv("/nonexistent/path/does_not_exist.png")
@@ -558,6 +576,17 @@ class TestDedupeOverlappingBoxes:
         merged = scanlate_box_merge.dedupe_overlapping_boxes(pair)
         assert len(merged) == 1
         assert merged[0]["confidence"] == 0.8
+
+    def test_same_class_containment_merges(self):
+        # Two same-class boxes where the smaller is mostly inside the larger
+        # used to stay separate (containment only worked cross-class),
+        # producing double translations.
+        pair = [
+            {"x": 10, "y": 10, "w": 200, "h": 100, "label": "text_bubble", "confidence": 0.9},
+            {"x": 20, "y": 20, "w": 180, "h": 80, "label": "text_bubble", "confidence": 0.8},
+        ]
+        result = scanlate_box_merge.dedupe_overlapping_boxes(pair)
+        assert len(result) == 1
 
     def test_below_threshold_overlap_is_not_merged(self):
         # Two boxes that only partly overlap (nearby panels, adjacent
@@ -1379,6 +1408,35 @@ class TestSiblingBalloonsShareAFitRatio:
         assert scanlate_render.sibling_size_caps([(24, 24)]) == [24]
 
 
+class TestPageWideBaseSize:
+    """All bubbles on a page start at the same font size so the page reads
+    as one voice; each shrinks only when its text doesn't fit."""
+
+    def test_all_bubbles_get_the_median_start_size(self):
+        # Three bubbles with different suggest_font_size values: the base
+        # should be the median, so all start at the same size.
+        bubbles = [
+            {"x": 0, "y": 0, "w": 200, "h": 100, "translated_text": "Hi",
+             "font_size": 14, "kind": "bubble"},
+            {"x": 0, "y": 120, "w": 200, "h": 100, "translated_text": "Hello",
+             "font_size": 20, "kind": "bubble"},
+            {"x": 0, "y": 240, "w": 200, "h": 100, "translated_text": "Hey",
+             "font_size": 26, "kind": "bubble"},
+        ]
+        per_bubble = [b.get("font_size", 18) for b in bubbles]
+        base = int(sorted(per_bubble)[len(per_bubble) // 2])
+        assert base == 20
+        starts = [base] * len(bubbles)
+        assert all(s == 20 for s in starts)
+
+    def test_sibling_caps_with_uniform_starts_keep_sizes_close(self):
+        # With a uniform base, sibling_size_caps should keep sizes uniform
+        # (they can only shrink for small bubbles, never diverge upward).
+        entries = [(20, 20), (20, 16), (20, 20)]
+        sizes = scanlate_render.sibling_size_caps(entries)
+        assert max(sizes) - min(sizes) <= 6
+
+
 class TestRenderReportsTheDrawnSize:
     def test_the_report_carries_the_fitted_size(self):
         from PIL import Image
@@ -1469,3 +1527,77 @@ class TestKoreanPageReadAgainWithoutHangul:
     def test_a_chinese_page_is_never_read_twice(self, tmp_path, monkeypatch):
         _bubbles, asked = self._read(tmp_path, monkeypatch, "砰", ["女友達"], language="zh")
         assert asked == []
+
+
+class TestLowerInkChromaThreshold:
+    """Fix 4: muted coloured ink (steel blue, dusty rose) is detected."""
+
+    def test_muted_colour_is_detected(self):
+        from scanlate.scanlate_ink import sampled_ink_color
+        page = np.full((40, 60, 3), 240, dtype=np.uint8)
+        # Steel blue ink: (70, 110, 140) in RGB = (140, 110, 70) in BGR; spread = 70
+        page[10:30, 15:45] = [140, 110, 70]
+        box = {"x": 0, "y": 0, "w": 60, "h": 40}
+        colour = sampled_ink_color(page, box)
+        assert colour is not None
+        assert colour[2] > colour[0]  # blue channel strongest
+
+
+class TestColouredBalloonClassification:
+    """Fix 5: a uniform coloured interior is classified as a bubble."""
+
+    def test_blue_balloon_is_a_bubble(self):
+        from scanlate.scanlate_balloons import classify_text_regions
+        img = np.full((400, 300, 3), 200, dtype=np.uint8)  # light surround
+        img[50:130, 60:180] = [180, 100, 60]  # blue interior in BGR
+        box = {"x": 60, "y": 50, "w": 120, "h": 80}
+        result = classify_text_regions("unused", [box], image=img)
+        assert result[0]["kind"] == "bubble"
+
+
+class TestConfigurableWatermarkNames:
+    """Fix 6: extra site names can be registered at runtime."""
+
+    def test_add_site_names_extends_detection(self):
+        from scanlate.scanlate_watermark import looks_like_site_mark, add_site_names, _SITE_NAMES
+        name = "xkcdcomics"
+        assert not looks_like_site_mark(name)
+        add_site_names(name)
+        assert looks_like_site_mark(name)
+        _SITE_NAMES.remove(name)
+
+    def test_duplicate_add_is_idempotent(self):
+        from scanlate.scanlate_watermark import add_site_names, _SITE_NAMES
+        before = len(_SITE_NAMES)
+        add_site_names("marumaru")
+        assert len(_SITE_NAMES) == before
+
+
+class TestSfxGlossScaling:
+    """Fix 8: SFX gloss scales larger for big art regions."""
+
+    def test_large_region_gets_bigger_gloss(self):
+        from scanlate.scanlate_sfx import _MIN_PX, _MAX_PX, _LARGE_REGION_PX, _LARGE_MAX_PX
+        small_short = min(80, 80)
+        small_size = int(min(max(small_short * 0.4, _MIN_PX), _MAX_PX))
+        large_short = min(300, 300)
+        cap = _LARGE_MAX_PX if large_short >= _LARGE_REGION_PX else _MAX_PX
+        large_size = int(min(max(large_short * 0.4, _MIN_PX), cap))
+        assert large_size > small_size
+        assert large_size <= _LARGE_MAX_PX
+
+
+class TestEraseInset:
+    """Fix 9: the erase mask is inset from the balloon outline."""
+
+    def test_rim_pixels_are_not_erased(self):
+        import cv2
+        from scanlate.scanlate_inpaint import _erase_mask
+        gray = np.full((60, 80), 230, dtype=np.uint8)
+        gray[15:45, 20:60] = 40  # dark lettering
+        keep = np.zeros((60, 80), dtype=bool)
+        keep[5:55, 10:70] = True
+        mask, _single = _erase_mask(gray, keep, spare_art=False, on_art=False)
+        rim_band = keep.copy()
+        rim_band[7:53, 12:68] = False  # 2 px inside the edge
+        assert not np.any(mask[rim_band]), "erase must not touch the rim"

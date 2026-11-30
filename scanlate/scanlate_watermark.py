@@ -30,15 +30,24 @@ _CJK_DOMAIN = re.compile(
 
 # Names of reader sites whose stamp has no address in it. OCR drops the dots
 # of a stamped address often enough that the bare name has to match as well.
-_SITE_NAMES = ("marumaru", "마루마루", "newtoki", "뉴토끼", "newtojuso", "뉴토주소", "toonkor", "툰코",
-               "copymanga",
-               "newtokki", "manatoki",
-               "마나토끼", "만화왕국", "번역만화사이트",
-               "webtoonkingdom", "fastestwebtoon", "웹툰왕국", "빠른웹툰", "빠른웹튼", "웹툰공급",
-               "拷贝漫画", "拷貝漫畫", "mangadex", "twmanga", "kuaikan", "快看漫画", "快看漫畫",
-               "bilibili", "pixiv", "kakaopage", "naver", "ridibooks", "lofter",
-               "weibo", "dmzj", "dongmanmanhua", "manhua", "baozimanhua", "包子漫畫",
-               "奇漫屋", "六漫画", "mangabuddy", "mangakakalot", "manganato")
+_SITE_NAMES_DEFAULT = ("marumaru", "마루마루", "newtoki", "뉴토끼", "newtojuso", "뉴토주소", "toonkor", "툰코",
+                       "copymanga",
+                       "newtokki", "manatoki",
+                       "마나토끼", "만화왕국", "번역만화사이트",
+                       "webtoonkingdom", "fastestwebtoon", "웹툰왕국", "빠른웹툰", "빠른웹튼", "웹툰공급",
+                       "拷贝漫画", "拷貝漫畫", "mangadex", "twmanga", "kuaikan", "快看漫画", "快看漫畫",
+                       "bilibili", "pixiv", "kakaopage", "naver", "ridibooks", "lofter",
+                       "weibo", "dmzj", "dongmanmanhua", "manhua", "baozimanhua", "包子漫畫",
+                       "奇漫屋", "六漫画", "mangabuddy", "mangakakalot", "manganato")
+_SITE_NAMES: list[str] = list(_SITE_NAMES_DEFAULT)
+
+
+def add_site_names(*names: str) -> None:
+    """Register extra site names (lowercased, stripped) so `looks_like_site_mark` catches them."""
+    for name in names:
+        squashed = _STRIP.sub("", name).lower()
+        if squashed and squashed not in _SITE_NAMES:
+            _SITE_NAMES.append(squashed)
 
 # Reader-site ads read as dialogue once translated. "Fastest webtoon" and
 # "search on Google" are the ad's own phrases, rare in a story. OCR of a small
