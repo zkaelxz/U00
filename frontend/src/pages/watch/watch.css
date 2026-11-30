@@ -173,3 +173,5 @@ button.watch-row:hover:not(:disabled) { background: var(--surface-2); border: 0;
 /* Not a scroll anchor: when the line card above it changes height the browser would otherwise move the page to keep this card still, which
    scrolls the page while the list follows the sound. */
 .watch-sleep { overflow-anchor: none; }
+/* The translator's note for the line being spoken, at the top of the picture like the export's Notes line (alignment 8). */
+.watch-note-overlay { position: absolute; top: var(--space-2); left: 50%; transform: translateX(-50%); max-width: 90%; padding: 0.15rem var(--space-2); border-radius: var(--radius-2, 8px); background: rgb(0 0 0 / 0.65); color: #fff; font-size: 0.8rem; text-align: center; pointer-events: none; z-index: 1; }
