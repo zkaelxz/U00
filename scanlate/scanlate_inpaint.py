@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from scanlate import scanlate_tuning
+from scanlate.scanlate_balloons import haloed_lettering
 from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
 
 
@@ -1162,6 +1163,9 @@ def _erase_mask(gray_roi, keep, spare_art: bool, on_art: bool, roi=None):
         mask = _lettering_mask(_without_hatching(gray_roi, keep), wide=True)
         mask[~keep] = 0
         _drop_rim_rings(mask, keep)
+        # The lettering mask keys on the balloon's own paper level; a thin white halo on tone
+        # or black leaves the halo's white fringe behind as a ghost.
+        mask[haloed_lettering(gray_roi) & keep] = 255
         return mask, False
     mask = _lettering_mask(gray_roi)
     # Mid-tone art lettered in white is mostly "lettering" by the fixed cut-off, which is what
