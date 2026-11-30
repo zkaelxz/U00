@@ -101,8 +101,8 @@ describe('chapterRows', () => {
     const pages = [page(1, 'a', { hidden: true }), page(2, 'a', { has_regions: true }), page(3, 'a'), page(4, 'b', { has_regions: true })]
     const rows = chapterRows(pages, [chap('a', 1, 3, { title: 'Prologue', hidden_count: 1 }), chap('b', 4, 1)])
     expect(rows).toEqual([
-      { id: 'a', label: 'Prologue', meta: '2 pages · 1 translated', page: 2 },
-      { id: 'b', label: 'Chapter 2', meta: '1 page · 1 translated', page: 4 },
+      { id: 'a', label: 'Prologue', meta: '2 pages · 1 translated', read: false, bookmarked: false, page: 2 },
+      { id: 'b', label: 'Chapter 2', meta: '1 page · 1 translated', read: false, bookmarked: false, page: 4 },
     ])
   })
 

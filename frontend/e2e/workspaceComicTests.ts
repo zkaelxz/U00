@@ -35,19 +35,19 @@ export function defineComicWorkspaceTests() {
     test(`comic title: ${stage} shows the Scanlate notice instead of the line controls`, async ({ page }) => {
       await openAs(page, 'manhua', stage)
       const open = page.getByTestId('open-in-scanlate')
-      await expect(open).toHaveText('Open in Scanlate')
-      await expect(page.getByText('Comics are translated bubble by bubble in Scanlate, not as text lines.')).toBeVisible()
+      await expect(open).toHaveText('Start reading')
+      await expect(page.getByText('Comics are translated bubble by bubble in the reader, not as text lines.')).toBeVisible()
       await expect(open).toHaveAttribute('href', /#\/comic\/1$/)
       expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       await expect(page.getByText('Go to Media')).toHaveCount(0)
     })
   }
 
-  test('comic title: the header link is Open in Scanlate, the unused tabs are dimmed, Media stays', async ({ page }) => {
+  test('comic title: the header link is Start reading, the unused tabs are dimmed, Media stays', async ({ page }) => {
     await openAs(page, 'manhua', 'source')
     const header = page.locator('.workspace-header')
     await showActions(page)
-    const link = page.locator('.ws-actions').getByRole('link', { name: 'Open in Scanlate' })
+    const link = page.locator('.ws-actions').getByRole('link', { name: 'Start reading' })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute('href', /#\/comic\/1$/)
     await expect(link).toHaveClass(/btn-secondary/)

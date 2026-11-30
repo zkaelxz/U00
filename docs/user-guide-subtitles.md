@@ -378,10 +378,11 @@ opens the four choices, Estimate cost and Re-translate, and leaves out More opti
 Reference novel tabs (a link that names one of those tabs, such as the Reader's **Edit in Translate** under
 Characters, still opens it); Export offers only Video with a subtitle track and Subtitle file (where the title
 has a source video); on a phone only the first is open and Subtitle file is a folded row under it. All tools shows everything, with Subtitle file second for a video title. Novels and comics have the switch too: a novel opens on its
-novel page (Guided) and All tools is the stage workspace; a comic's Guided page has **Open in Scanlate**,
-**Add pages**, **Glossary** and **Export** above its **Chapters** (each with its page count and how many pages
-have text; one opens the reader on that chapter) and the **Titles in this series**, and All tools is the
-workspace; a comic's Media tab shows its **Pages** (how many pages and chapters, with **Open in Scanlate**)
+novel page (Guided) and All tools is the stage workspace; a comic's Guided page is its series page: the cover, title, details and **Start reading**, with a **⋯** button
+for **Add pages**, **Glossary and characters**, **Export…**, **Edit details** and Open folder. Below are its
+**Chapters** (an unread dot, page count and how many pages have text; **All / Unread / Bookmarked** and
+**Oldest first / Newest first** change the list; one opens the reader on that chapter) and the **Titles in this
+series**, and All tools is the workspace; a comic's Media tab shows its **Pages** (how many pages and chapters, with **Start reading**)
 and keeps the older text-only reading from page images in a fold named **Text only, from page images**, with
 no novel text or EPUB boxes. Each of the three groups remembers its own choice. On the Guided page of an audio
 or video title that has audio but no lines yet, **Transcribe and build glossary** puts a run on the PC's queue

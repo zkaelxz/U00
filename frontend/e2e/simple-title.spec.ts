@@ -142,7 +142,7 @@ test('with audio attached and no lines, the main button starts the flow instead 
   await expect(page.getByRole('link', { name: 'Transcribe and build glossary' })).toHaveCount(0)
 })
 
-test('a comic has a Simple page with Open in Scanlate and Add pages, and Full is the workspace', async ({ page }) => {
+test('a comic has a series page with Start reading, read marks and Add pages in the menu, and Full is the workspace', async ({ page }) => {
   await page.route('**/api/library/dramas/1', async (route) => {
     const resp = await route.fetch()
     await route.fulfill({ response: resp, json: { ...(await resp.json()), media_type: 'manhua' } })
@@ -165,8 +165,15 @@ test('a comic has a Simple page with Open in Scanlate and Add pages, and Full is
   await expect(page.getByRole('link', { name: /Prologue/ })).toHaveAttribute('href', '#/comic/1?page=1')
   await expect(page.getByRole('link', { name: /Chapter 2/ })).toHaveAttribute('href', '#/comic/1?page=3')
   await expect(page.getByText('2 pages · 1 translated')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open in Scanlate' })).toHaveAttribute('href', '#/comic/1')
+  await expect(page.getByRole('link', { name: 'Start reading' })).toHaveAttribute('href', '#/comic/1')
+  await expect(page.getByText('2 chapters · 2 unread')).toBeVisible()
+  await page.getByRole('button', { name: 'Bookmarked' }).click()
+  await expect(page.getByRole('link', { name: /Prologue/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
   await expect(page.getByRole('link', { name: 'Add pages' })).toHaveAttribute('href', '#/drama/1/source?tab=add')
+  await expect(page.getByRole('link', { name: 'Glossary and characters' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('link', { name: 'Review' })).toHaveCount(0)
   await page.getByRole('radio', { name: 'All tools', exact: true }).check()
   await expect(page.getByRole('navigation', { name: 'Stages' })).toBeVisible()

@@ -570,7 +570,7 @@ window, so the button shows that folder's full path with a **Copy path** button 
 in a notice that fits the bottom of a phone screen.
 
 Comics are translated on the Comic page, not in the Workspace's Translate, Review and Export stages (those
-show "Comics are translated in Scanlate" with an **Open in Scanlate** button). The page's **Translate** button
+show "Comics are translated bubble by bubble in the reader" with a **Start reading** button). The page's **Translate** button
 opens the Scanlate panel. The Comic page loads a smaller JPEG copy of each page (made the first time the page
 is opened and kept in the title's `reader_cache` folder) so pages appear faster over a slow link; the Editor
 still uses the full-size file.
