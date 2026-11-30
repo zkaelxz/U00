@@ -956,6 +956,7 @@ class TestClearQuickReadCache:
     def test_it_needs_a_device_token_and_refuses_odd_lists(self, isolated_db):
         _, token = _member("me@example.com")
         assert _client().post(f"{BASE}/quick-reads/clear-cache", json={}).status_code in (401, 403)
+        assert _client().post(f"{BASE}/quick-reads/cache", json={}).status_code in (401, 403)
         for body in ({"chapters": "x"}, {"series": [1]}, {"chapters": ["https://a.example/" + "x" * 3000]},
                      {"chapters": ["https://a.example/c"] * 101}, {"older_than_days": -1}, {"older_than_days": "7"},
                      {"older_than_days": True}):
