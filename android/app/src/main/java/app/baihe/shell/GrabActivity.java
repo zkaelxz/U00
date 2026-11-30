@@ -218,7 +218,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 rememberPlace(url, view.getTitle());
                 noteVisit(url, view.getTitle());
                 if (translateOn && !translateRestoring) web.evaluateJavascript(PageTranslate.ON, null);
-                if (!grabbing) closePopupAds();
+                if (browsingIdle() && !quickAfterLoad) closePopupAds();
                 if (quickAfterLoad) {
                     quickAfterLoad = false;
                     web.postDelayed(() -> {
@@ -1069,6 +1069,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 GrabUi.Kind.OK, this::openReader);
     }
 
+    /** True only when no grab, chapter hop or Quick read is under way, so a pop-up click never lands mid-run. */
+    private boolean browsingIdle() {
+        return !grabbing && !loadingNext && chaptersLeft == 0 && !QuickReadSession.isDetached();
+    }
+
     /** Ads often appear a moment after load, so the script is tried three times, and a clicked pop-up ends that try. */
     private void closePopupAds() {
         String script;
@@ -1082,7 +1087,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         }
         for (int delay : new int[] {800, 2500, 5000}) {
             web.postDelayed(() -> {
-                if (!grabbing) web.evaluateJavascript(script, null);
+                if (browsingIdle()) web.evaluateJavascript(script, null);
             }, delay);
         }
     }

@@ -23,6 +23,10 @@
     var el = all[n];
     var text = label(el);
     if (text.length > 12 || !CLOSE.test(text) || SKIP_TODAY.test(text)) continue;
+    // A wrapper has its button's text too, and clicking the wrapper would not reach the button.
+    var inner = false;
+    for (var c = 0; c < el.children.length; c++) if (label(el.children[c]) === text) inner = true;
+    if (inner) continue;
     var box = popupOf(el);
     if (!box) continue;
     var others = box.querySelectorAll("button, a, [role=button], span, div");

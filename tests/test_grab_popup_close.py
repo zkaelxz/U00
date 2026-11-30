@@ -64,3 +64,10 @@ def test_a_close_button_without_the_second_button_is_left_alone():
 def test_a_small_fixed_box_or_a_normal_page_box_is_left_alone():
     assert _clicked(_page(_popup("Close", "Don't show today", width=120, height=60))) == []
     assert _clicked(_page(_popup("Close", "Don't show today", position="static"))) == []
+
+
+def test_a_button_inside_a_wrapper_is_the_one_clicked():
+    wrapper = ["div", "", "static", 100, 40, [["button", "Close", "static", 80, 30]]]
+    box = ["div", "", "fixed", 380, 700, [wrapper, ["button", "Don't show today", "static", 80, 30]]]
+    # the fake click records the clicked element's own text, which only the button has
+    assert _clicked(_page(box)) == ["Close"]
