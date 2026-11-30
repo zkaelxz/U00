@@ -260,12 +260,11 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
                               "were painted out with plain OpenCV, which leaves faint ghosts."))
 
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
-        for b, style, room in zip(captions, caption_styles, caption_rooms):
-            style = _readable_caption_style(pil_img, b, style, room)
-            scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style, font_path=font_path)
+        _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path)
         _note_missing_cjk_font(notes, to_render)
         _letter_balloons(pil_img, image_path, _in_rooms(to_render, letter_rooms), gray,
-                         font_path, custom_fonts, inks, rect_layout, look, angles, fades, lines)
+                         font_path, custom_fonts, inks, rect_layout, look, angles, fades, lines,
+                         notes=notes)
         _draw_glosses(pil_img, page, bubbles, art_signs if gloss_art else [], font_path)
         pil_img.save(result_path, "PNG", compress_level=png_compress_level)
         replace_file(result_path, out_path)
@@ -273,6 +272,12 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         if os.path.exists(result_path):
             os.remove(result_path)
     return out_path, skipped_blank
+
+
+def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path):
+    for b, style, room in zip(captions, caption_styles, caption_rooms):
+        style = _readable_caption_style(pil_img, b, style, room)
+        scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style, font_path=font_path)
 
 
 # A balloon's tone or hatching bites a dent out of the light interior; filling a dent that small
@@ -354,7 +359,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      rect_layout: bool = False, style: TypesetStyle = _PLAIN,
                      angles: list | None = None,
                      fades: "list[tuple | None] | None" = None,
-                     lines: "list[tuple | None] | None" = None) -> None:
+                     lines: "list[tuple | None] | None" = None,
+                     notes: list | None = None) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
     whose original lettering was tilted (`angles`, degrees) is set at that angle."""
@@ -385,6 +391,11 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         # Only the size is kept from this pass, and balancing never changes it.
         draw(scratch, b, m, start, ink, rep, balance=False)
         fitted.append(rep.get("size", start))
+    if notes is not None:
+        for b, sz in zip(to_render, fitted):
+            if sz <= scanlate_tuning.TYPESET_MIN_READABLE_PX:
+                notes.append(("warning", f"Region {b.get('reading_order', '?')} text fits only "
+                                         f"at {sz}px — may be illegible. Review manually."))
     if style.bubble_fill:
         for b, m in zip(to_render, masks):
             if m is not None:
