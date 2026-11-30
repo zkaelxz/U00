@@ -19,7 +19,7 @@ export const EXPIRY_CHOICES: { days: number | null; label: string }[] = [
 export const DEFAULT_EXPIRY_DAYS = 90
 
 export const ADMIN_TOKENS_PC_ONLY =
-  "An admin account's extension devices can only be added on the main PC. You can revoke one from anywhere."
+  "An admin account's Grab key must be made at the main PC: open this card there, use \"Add a computer for the admin account\", copy the key before Done, then paste it in Grab > Settings > Key. You can revoke a device from anywhere."
 // The household bridge (/api/ext-bridge/*) checks every request's token
 // against this list, so revoking one cuts that computer off at once.
 export const DEVICES_NOTE =

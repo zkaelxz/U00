@@ -55,7 +55,7 @@ public class GrabSettingsActivity extends Activity {
         EditText token = field(keySaved ? "Key saved. Leave empty to keep it" : "Key (starts with baihe_dt_)", "", true);
         card.addView(server);
         card.addView(token);
-        card.addView(text("Make a key in Baihe: Settings > My account and look > Extension and Grab devices, then paste it here.", 13, false, palette.muted, 8));
+        card.addView(text("Make a key in Baihe: Settings > My account and look > Extension and Grab devices, then paste it here. An admin account's key must be made at the main PC: use \"Add a computer for the admin account\", copy the key before tapping Done.", 13, false, palette.muted, 8));
         connectionStatus = text("", 14, false, palette.muted, 4);
         card.addView(connectionStatus);
         card.addView(button("Save and connect", palette.accent, v -> saveConnection(server, token)));
