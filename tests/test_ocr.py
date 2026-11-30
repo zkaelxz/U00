@@ -390,6 +390,55 @@ class TestExtractTextFromImagesUsesResolvedLang:
                             lambda backend, *a, **k: None if backend == "tesseract" else object())
         assert ocr.auto_ocr_backend("zh") == ocr.auto_ocr_backend("ko") == "tesseract"
 
+    def test_auto_picks_hayai_ocr_for_ja_when_installed(self, monkeypatch):
+        monkeypatch.setattr(ocr, "backend_problem", lambda backend, *a, **k: None)
+        assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
+
+    def test_auto_falls_back_to_manga_ocr_when_hayai_missing(self, monkeypatch):
+        monkeypatch.setattr(ocr, "backend_problem",
+                            lambda backend, *a, **k: object() if backend == "hayai_ocr" else None)
+        assert ocr.auto_ocr_backend("ja") == "manga_ocr"
+
+    def test_hayai_ocr_backend_is_dispatched(self, monkeypatch):
+        called = []
+        monkeypatch.setattr(ocr, "extract_text_hayai_ocr", lambda p: (called.append(p), f"text of {p}")[1])
+        result = ocr.extract_text_from_images(["a.png"], backend="hayai_ocr")
+        assert called == ["a.png"]
+        assert result == "text of a.png"
+
+    def test_hayai_ocr_is_in_backend_options(self):
+        assert "hayai_ocr" in ocr.OCR_BACKEND_OPTIONS
+
+    def test_hayai_ocr_on_disk_false_when_not_installed(self, monkeypatch):
+        monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: object())
+        assert ocr.hayai_ocr_on_disk() is False
+
+    def test_hayai_ocr_on_disk_true_when_snapshot_exists(self, monkeypatch):
+        monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: None)
+        from lib import model_offline
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, **kw: "/fake/path")
+        assert ocr.hayai_ocr_on_disk() is True
+
+    def test_release_models_clears_hayai(self, monkeypatch):
+        import gc
+        monkeypatch.setattr(gc, "collect", lambda: None)
+        ocr.__dict__["_hayai_ocr_instance"] = object()
+        try:
+            ocr.release_models(empty_cuda=False)
+            assert "_hayai_ocr_instance" not in ocr.__dict__
+        finally:
+            ocr.__dict__.pop("_hayai_ocr_instance", None)
+
+    def test_loaded_gpu_models_includes_hayai(self):
+        sentinel = type("FakeHayai", (), {"model": type("M", (), {"device": "cpu"})()})()
+        ocr.__dict__["_hayai_ocr_instance"] = sentinel
+        try:
+            models = ocr.loaded_gpu_models()
+            names = [m[0] for m in models]
+            assert "Hayai OCR" in names
+        finally:
+            ocr.__dict__.pop("_hayai_ocr_instance", None)
+
     def test_hardsub_default_is_auto_for_zh_ko_ja(self):
         assert (ocr.default_hardsub_backend("ko") == ocr.default_hardsub_backend("zh")
                 == ocr.default_hardsub_backend("ja") == "auto")
