@@ -65,6 +65,7 @@ import {
   loadComicPrefs,
   sanitizePrefs,
   saveComicPrefs,
+  readTypeReading,
   savedComicPrefs,
   spreadDisplayOrder,
   textPages,
@@ -223,7 +224,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     setChapterPrefs(next)
     saveChapterPrefs(browserStorage(), id, next)
   }
-  const defaults = useMemo(() => defaultPrefs(data?.media_type, data?.reading_mode_default), [data])
+  const defaults = useMemo(() => defaultPrefs(data?.media_type, data?.reading_mode_default, readTypeReading(browserStorage(), data?.media_type)), [data])
   const prefs = useMemo(() => stored ?? loadComicPrefs(browserStorage(), id, defaults), [stored, id, defaults])
   const canTypeset = pages.some((p) => p.has_rendered)
   const scroller = useAutoScroll(prefs.mode === 'vertical')

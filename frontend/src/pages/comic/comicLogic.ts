@@ -52,16 +52,31 @@ export const FIT_OPTIONS: [ComicFit, string][] = [
   ['original', 'Original size'],
 ]
 
-// Manga reads one page at a time, right to left; manhua and manhwa scroll.
-export function defaultPrefs(mediaType: string | null | undefined, readingModeDefault?: string | null): ComicPrefs {
+// How a reader wants every title of one type to open (Settings > Reading); 'auto' keeps the built-in choice.
+export type TypeReading = 'auto' | 'long' | 'rtl' | 'ltr'
+export const TYPE_READING_OPTIONS: [TypeReading, string][] = [
+  ['auto', 'Built-in'],
+  ['long', 'Long strip'],
+  ['rtl', 'Pages, right to left'],
+  ['ltr', 'Pages, left to right'],
+]
+export const typeReadingKey = (type: string) => `comic.typeReading.${type.toLowerCase()}`
+
+export function readTypeReading(storage: StorageLike | null, mediaType: string | null | undefined): TypeReading {
+  return pickTypeReading(readPref<string>(storage, typeReadingKey(mediaType ?? ''), 'auto'))
+}
+
+const pickTypeReading = (v: unknown): TypeReading => (TYPE_READING_OPTIONS.some(([o]) => o === v) ? (v as TypeReading) : 'auto')
+
+// Manga reads one page at a time, right to left; manhua and manhwa scroll. The reader's per-type choice wins; the
+// server's `reading_mode_default` is only that same built-in rule, so it cannot outrank it.
+export function defaultPrefs(mediaType: string | null | undefined, readingModeDefault?: string | null, typeReading: TypeReading = 'auto'): ComicPrefs {
   const type = (mediaType ?? '').toLowerCase()
-  const mode: ComicMode =
-    readingModeDefault === 'vertical' || readingModeDefault === 'paged'
-      ? readingModeDefault
-      : type === 'manga'
-        ? 'paged'
-        : 'vertical'
-  return { mode, rtl: type === 'manga', fit: mode === 'paged' ? 'height' : 'width', typeset: true, text: false, spread: 'auto', coverAlone: true }
+  const hinted = readingModeDefault === 'vertical' || readingModeDefault === 'paged'
+  const chosen = typeReading === 'auto' ? null : typeReading
+  const mode: ComicMode = chosen ? (chosen === 'long' ? 'vertical' : 'paged') : hinted ? (readingModeDefault as ComicMode) : type === 'manga' ? 'paged' : 'vertical'
+  const rtl = chosen ? chosen === 'rtl' : type === 'manga'
+  return { mode, rtl, fit: mode === 'paged' ? 'height' : 'width', typeset: true, text: false, spread: 'auto', coverAlone: true }
 }
 
 function pick<T>(v: unknown, options: [T, string][], fallback: T): T {
