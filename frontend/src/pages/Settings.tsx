@@ -40,6 +40,7 @@ import { LanguagePacksCard } from './settings/LanguagePacksCard'
 import { KeysFileCard } from './settings/KeysFileCard'
 import { InboxCard } from './settings/InboxCard'
 import { LogCopyCard } from './settings/LogCopyCard'
+import { QuickReadCacheCard } from './settings/QuickReadCacheCard'
 import { QuickVideoCard } from './settings/QuickVideoCard'
 import { JellyfinSection } from './settings/JellyfinSection'
 import { NotificationsSection } from './settings/NotificationsSection'
@@ -50,6 +51,7 @@ import { showOllamaKey } from './settings/ollamaKeyModel'
 import { PastCostsCard } from './settings/PastCostsCard'
 import { SpendHistoryCard } from './settings/SpendHistoryCard'
 import { CustomizeMenuCard } from './settings/CustomizeMenuCard'
+import { ReadingCard } from './settings/ReadingCard'
 import { DisplayCard } from './settings/DisplayCard'
 import { PhoneAppCard } from './settings/PhoneAppCard'
 import { inPhoneShell } from '../phoneShell'
@@ -450,9 +452,9 @@ export default function SettingsPage() {
             {shown('jellyfin') && <SettingsCard id="jellyfin"><JellyfinSection /></SettingsCard>}
             {shown('web-search') && <SettingsCard id="web-search"><WebSearchSection /></SettingsCard>}
             {shown('extension') && <SettingsCard id="extension"><ExtensionSection /></SettingsCard>}
-            {(shown('inbox') || shown('log-copy')) && <h2 className="settings-subhead subhead settings-group-head">Folders on this PC</h2>}
+            {(shown('inbox') || shown('log-copy') || shown('quick-read-cache')) && <h2 className="settings-subhead subhead settings-group-head">Folders on this PC</h2>}
             {shown('inbox') && <SettingsCard id="inbox"><InboxCard /></SettingsCard>}
-            {shown('log-copy') && <SettingsCard id="log-copy"><LogCopyCard /></SettingsCard>}
+            {shown('log-copy') && <SettingsCard id="log-copy"><LogCopyCard /></SettingsCard>}{shown('quick-read-cache') && <SettingsCard id="quick-read-cache"><QuickReadCacheCard /></SettingsCard>}
           </>
         ))}
         {/* Outside the settings gate: every signed-in person has a share-new-items choice and
@@ -466,7 +468,7 @@ export default function SettingsPage() {
           <>
             <h2 className="settings-subhead subhead settings-group-head">Look</h2>
             {shown('display') && <SettingsCard id="display"><DisplayCard /></SettingsCard>}
-            <SettingsCard id="customize-menu"><CustomizeMenuCard /></SettingsCard>
+            <SettingsCard id="reading"><ReadingCard /></SettingsCard><SettingsCard id="customize-menu"><CustomizeMenuCard /></SettingsCard>
             <h2 className="settings-subhead subhead settings-group-head">Account</h2>
             <SettingsCard id="sharing"><SharingCard /></SettingsCard>
             {shown('limits') && <SettingsCard id="limits"><YourLimitsCard /></SettingsCard>}

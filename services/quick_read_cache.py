@@ -142,6 +142,57 @@ def clear(chapter_urls=(), series_urls=()) -> set:
     return removed
 
 
+_HEAD_TIMES = re.compile(r'"saved_at": ([0-9.]+), "max_age": ([0-9.]+)')
+_STATS_HEAD_BYTES = _HEAD_BYTES + 160   # the times follow up to MAX_LABELS labels
+
+
+def _page_entries() -> list:
+    """(path, size, saved_at) of every page entry. Title memory is left out: it holds no pages, is tiny and
+    costs a whole series to relearn. saved_at falls back to the file time when the head has no times."""
+    folder = _dir()
+    entries = []
+    for name in os.listdir(folder):
+        if not name.endswith(".json"):
+            continue
+        full = os.path.join(folder, name)
+        try:
+            stat = os.stat(full)
+            with open(full, "r", encoding="utf-8") as f:
+                times = _HEAD_TIMES.search(f.read(_STATS_HEAD_BYTES))
+        except (OSError, ValueError):
+            continue
+        saved_at, max_age = (float(times.group(1)), float(times.group(2))) if times else (stat.st_mtime, MAX_AGE_SECONDS)
+        if max_age < MEMORY_MAX_AGE_SECONDS:
+            entries.append((full, stat.st_size, saved_at))
+    return entries
+
+
+def stats() -> dict:
+    """What the page entries take on disk and how long the oldest has been kept."""
+    with _lock:
+        entries = _page_entries()
+    oldest = min((saved for _, _, saved in entries), default=None)
+    return {"bytes": sum(size for _, size, _ in entries), "pages": len(entries),
+            "oldest_days": 0 if oldest is None else max(0, int((time.time() - oldest) // 86400))}
+
+
+def clear_pages(older_than_days: int | None = None) -> set:
+    """Removes every page entry, or only those first saved more than older_than_days ago; the keys removed, so
+    the in-memory copies can go too."""
+    cutoff = None if older_than_days is None else time.time() - older_than_days * 86400
+    removed = set()
+    with _lock:
+        for full, _, saved_at in _page_entries():
+            if cutoff is not None and saved_at > cutoff:
+                continue
+            try:
+                os.remove(full)
+                removed.add(os.path.basename(full)[:-len(".json")])
+            except OSError:
+                continue
+    return removed
+
+
 def _expired(path: str, now: float) -> bool:
     try:
         with open(path, "r", encoding="utf-8") as f:

@@ -34,13 +34,13 @@ describe('Sources tabs and Manage sources areas', () => {
     expect(open).toEqual(['sites.sites'])
   })
 
-  it('names the three Sources tabs and writes links the parser reads back', () => {
-    expect(SOURCES_TABS.map((t) => t.label)).toEqual(['Find', 'New chapters', 'Manage sources'])
+  it('names the two Browse tabs and writes links the parser reads back', () => {
+    expect(SOURCES_TABS.map((t) => t.label)).toEqual(['Sources', 'Sites'])
     expect(sourcesHref()).toBe('#/sources')
     expect(sourcesHref('find')).toBe('#/sources')
-    expect(sourcesHref('new')).toBe('#/sources?tab=new')
     expect(sourcesHref('manage')).toBe('#/sources?tab=manage')
-    expect(isSourcesTab('new')).toBe(true)
+    expect(isSourcesTab('manage')).toBe(true)
+    expect(isSourcesTab('new')).toBe(false)
     expect(isSourcesTab('find')).toBe(false)
   })
 

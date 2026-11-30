@@ -279,16 +279,15 @@ there ends with an **Episodes** tab: the series' titles with how far each is, th
 opening that title; it is never remembered as the title's last tab and no link opens it. Pressing another step
 keeps the header and the step row above it, with the step itself in place of the lines, and the open step is
 outlined.
-A novel title opens on its saved chapters with **Translate**, **Add chapters**, **Glossary**, **Export** and
-**Read** above the list, and without the Media and Review tabs; each button opens the matching stage under a
+A novel title opens on its series page: the cover (when it has one), title, details, **Start reading**
+and **Translate**, with a **⋯** button for **Add chapters**, **Glossary**, **Export…**, **Edit details** and Open
+folder, above the chapter list, and without the Media and Review tabs; each button opens the matching stage under a
 slim header (a **‹ Title page** link back to the title page) with a row of **Steps**, **Media**, **Translate**
 and **Export** links under it, so you can move between stages without switching to All tools; the same goes
-for the buttons on the comic Guided page. On a novel title the main button is the next step: **Translate**
-once the title has lines (with saved chapters but no lines yet, **Translate** runs the same steps as
-**Continue** in the link box: lines, speaker tags and the glossary scan, then the glossary review), and
-**Review** (above Translate) once every line has English. Pasting novel text on a title with no saved chapters
+for the buttons on the comic Guided page. On a novel title the main button is **Start reading** once the title has lines, and **Translate** (the same button, which with saved chapters but no lines yet runs the same steps as
+**Continue** in the link box: lines, speaker tags and the glossary scan, then the glossary review) while it has none; **Review** takes the main place once every line has English. Pasting novel text on a title with no saved chapters
 saves it as that title's chapters (split at the chapter headings), and the attached count is chapters, not
-paragraphs. **Read** always opens the Reader. Once translation has started, the link box becomes **Add
+paragraphs. **Start reading** always opens the Reader. Once translation has started, the link box becomes **Add
 chapters from a link** with an **Add from link** button: it imports the chapter, appends only the new chapters
 to the translation text and adds lines for that new text after the saved ones (only the new lines get speakers
 tagged; every saved line, including ones you edited, merged or split in Review, is left exactly as it is); it
@@ -378,10 +377,11 @@ opens the four choices, Estimate cost and Re-translate, and leaves out More opti
 Reference novel tabs (a link that names one of those tabs, such as the Reader's **Edit in Translate** under
 Characters, still opens it); Export offers only Video with a subtitle track and Subtitle file (where the title
 has a source video); on a phone only the first is open and Subtitle file is a folded row under it. All tools shows everything, with Subtitle file second for a video title. Novels and comics have the switch too: a novel opens on its
-novel page (Guided) and All tools is the stage workspace; a comic's Guided page has **Open in Scanlate**,
-**Add pages**, **Glossary** and **Export** above its **Chapters** (each with its page count and how many pages
-have text; one opens the reader on that chapter) and the **Titles in this series**, and All tools is the
-workspace; a comic's Media tab shows its **Pages** (how many pages and chapters, with **Open in Scanlate**)
+novel page (Guided) and All tools is the stage workspace; a comic's Guided page is its series page: the cover, title, details and **Start reading**, with a **⋯** button
+for **Add pages**, **Glossary and characters**, **Export…**, **Edit details** and Open folder. Below are its
+**Chapters** (an unread dot, page count and how many pages have text; **All / Unread / Bookmarked** and
+**Oldest first / Newest first** change the list; one opens the reader on that chapter) and the **Titles in this
+series**, and All tools is the workspace; a comic's Media tab shows its **Pages** (how many pages and chapters, with **Start reading**)
 and keeps the older text-only reading from page images in a fold named **Text only, from page images**, with
 no novel text or EPUB boxes. Each of the three groups remembers its own choice. On the Guided page of an audio
 or video title that has audio but no lines yet, **Transcribe and build glossary** puts a run on the PC's queue
@@ -1043,6 +1043,9 @@ they are; each fold remembers how you left it. "Extra names to expect" sits with
   themselves. It changes the source text only (a translated line is flagged Source changed), is one History
   step, and is never done by itself; **Keep as heard** hides that suggestion for the title ("Show N kept words
   again" brings them back); it needs the pypinyin and jieba packages and says so when they are missing.
+- **Re-transcribe selected lines** can hear the ticked lines with another already-downloaded Whisper model
+  and/or a chosen language for this run only (the title keeps its own); applying the new text ticks those lines so
+  **Retranslate selected** can redo their English.
 - A translation that failed in the background shows as a banner in the Workspace until dismissed; press
   Translate again and already-translated lines are skipped.
 - **Raw transcripts.** Every transcription run's untouched output is kept in the title's folder

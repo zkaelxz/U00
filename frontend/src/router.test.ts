@@ -86,7 +86,9 @@ describe('parseRoute', () => {
     expect(routeHref({ name: 'make-subtitles' })).toBe('#/make-subtitles')
     expect(parseRoute('#/translate/extra')).toEqual({ name: 'library' })
     expect(parseRoute('#/sources')).toEqual({ name: 'sources' })
-    expect(parseRoute('#/sources?tab=new')).toEqual({ name: 'sources', tab: 'new' })
+    expect(parseRoute('#/sources?tab=new')).toEqual({ name: 'updates' })
+    expect(parseRoute('#/sources?q=Moon%20Court')).toEqual({ name: 'sources', q: 'Moon Court' })
+    expect(routeHref({ name: 'sources', q: 'Moon Court' })).toBe('#/sources?q=Moon%20Court')
     expect(parseRoute('#/sources?tab=manage')).toEqual({ name: 'sources', tab: 'manage' })
     expect(parseRoute('#/sources?tab=nope')).toEqual({ name: 'sources' })
     expect(parseRoute('#/sources?url=https%3A%2F%2Fsite.example%2Fc%2F1')).toEqual({ name: 'sources', url: 'https://site.example/c/1' })
@@ -95,6 +97,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/sources?source=../x&series=1')).toEqual({ name: 'sources' })
     expect(routeHref({ name: 'sources', open: { source: 'mh', series_id: 'a/b', title: 'X Y' } })).toBe('#/sources?source=mh&series=a%2Fb&title=X%20Y')
     expect(parseRoute('#/updates')).toEqual({ name: 'updates' })
+    expect(parseRoute('#/history')).toEqual({ name: 'history' })
+    expect(parseRoute('#/history/x')).toEqual({ name: 'library' })
     expect(parseRoute('#/updates/x')).toEqual({ name: 'library' })
     expect(parseRoute('#/sources/extra')).toEqual({ name: 'library' })
     expect(parseRoute('#/sources/manage')).toEqual({ name: 'sources-manage' })
@@ -206,7 +210,7 @@ describe('parseRoute', () => {
   })
 
   it('round-trips through routeHref', () => {
-    for (const r of [{ name: 'library' }, { name: 'jobs' }, { name: 'settings' }, { name: 'diagnostics' }, { name: 'benchmark' }, { name: 'sources' }, { name: 'sources', tab: 'new' }, { name: 'sources', tab: 'manage' }, { name: 'sources-manage' }, { name: 'sources-manage', tab: 'activity' }, { name: 'discover' }, { name: 'assistant' }, { name: 'drama', id: 4, stage: 'export' }, { name: 'drama', id: 4, stage: null }] as const) {
+    for (const r of [{ name: 'library' }, { name: 'jobs' }, { name: 'settings' }, { name: 'diagnostics' }, { name: 'benchmark' }, { name: 'sources' }, { name: 'sources', tab: 'manage' }, { name: 'sources-manage' }, { name: 'sources-manage', tab: 'activity' }, { name: 'discover' }, { name: 'assistant' }, { name: 'drama', id: 4, stage: 'export' }, { name: 'drama', id: 4, stage: null }] as const) {
       expect(parseRoute(routeHref(r))).toEqual(r)
     }
   })

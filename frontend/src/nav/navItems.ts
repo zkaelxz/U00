@@ -69,17 +69,33 @@ export const NAV_ITEMS: NavItem[] = [
     requires: 'library.read',
     rail: { group: 'library', active: ['library', 'drama', 'read', 'watch', 'comic', 'series-list', 'series'] },
   }),
+  // Updates and History follow Library: both are about titles you already have. Updates waits for the Sources switch
+  // like Browse, because its list is the new chapters of followed series.
+  item('Updates', { name: 'updates' }, {
+    requires: 'library.read',
+    feature: 'sources',
+    rail: { group: 'library', active: ['updates'] },
+  }),
+  item('History', { name: 'history' }, {
+    requires: 'library.read',
+    rail: { group: 'library', active: ['history'] },
+  }),
   item('Library tools', { name: 'library-tools' }, {
     requires: 'library.read',
     advanced: true,
     rail: { group: 'library', active: ['library-tools', 'manga', 'manga-series', 'manga-read'] },
   }),
-  // One page for finding a title by name and adding one from a link or file, with Discover, Sources and Updates as its
-  // tabs. Which actions it offers follows the person's rights (making a title, Import from a link, Sources import), so a
-  // read-only account still sees the search.
+  // The site list, one search across every site and each site's settings (Sources and Sites tabs).
+  item('Browse', { name: 'sources' }, {
+    requires: 'library.read',
+    feature: 'sources',
+    rail: { group: 'find', active: ['sources', 'sources-manage'] },
+  }),
+  // Adding a title from a link, a file or by hand, with Discover as its other tab. Which actions it offers follows the
+  // person's rights (making a title, Import from a link), so a read-only account still sees the page.
   item('Find & Add', { name: 'make-subtitles' }, {
     requires: 'library.read',
-    rail: { group: 'find', active: ['make-subtitles', 'discover', 'sources', 'sources-manage', 'updates'] },
+    rail: { group: 'find', active: ['make-subtitles', 'discover'] },
   }),
   item('Text', { name: 'translate' }, {
     requires: 'library.read',

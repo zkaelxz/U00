@@ -74,6 +74,7 @@ import {
 } from './comic/comicLogic'
 import { useJumpRequest, usePageJump } from './comic/usePageJump'
 import { readerClasses, usePagedReader } from './comic/usePagedReader'
+import { useReaderLook } from './comic/readerLook'
 import { useSpreads } from './comic/useSpreads'
 import { useReadAhead } from './comic/useReadAhead'
 import './reader/reader.css'
@@ -292,13 +293,13 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   )
 
   const { warningMenu, flash, goToWarning } = useWarningMenu(id, data, current, go)
-  const lowData = useLowData()
+  const lowData = useLowData(), { look, setLook } = useReaderLook(phone)
   const srcFor = useCallback(
     (p: ComicPageInfo) => comicImageUrl(id, p.id, prefs.typeset && p.has_rendered && !original.originals.has(p.id) ? 'rendered' : 'original', p.image_version, lowData.active ? 'low' : 'reader'),
     [id, prefs.typeset, original.originals, lowData.active],
   )
   const { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
-  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id })
+  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones })
 
   usePageJump({
     activeJump,
@@ -383,12 +384,8 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
       className="comic-tools-btn"
       aria-pressed={toolsOpen}
       aria-controls={toolsOpen ? 'comic-scanlate' : undefined}
-      onClick={() => {
-        setToolsOpen((v) => !v)
-        // Closing removes the panel above the stage and shifts every page; scroll back to the current
-        // one. Opening scrolls to the panel instead (see the effect on toolsOpen).
-        if (toolsOpen && current !== null) requestJump(current)
-      }}
+      // The panel sits beside the pages on a PC and in a sheet on a phone, so opening or closing it never moves the page.
+      onClick={() => setToolsOpen((v) => !v)}
     >
       Translate
     </button>
@@ -400,20 +397,6 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const editButton = canEdit && (
     <a className="comic-tools-btn" href={routeHref({ name: 'comic-edit', id, page: current })}>Editor</a>
   )
-  // The desktop panel renders above the pages, so a reader scrolled down would never see it open.
-  useEffect(() => {
-    if (!toolsOpen || phone) return
-    const el = document.getElementById('comic-scanlate')
-    // The sticky bar wraps to as many rows as the window width needs, so a fixed margin
-    // hides the panel's heading under it at some widths.
-    const bar = document.querySelector<HTMLElement>('.comic-top')
-    if (el && bar) {
-      const stuckAt = parseFloat(getComputedStyle(bar).top) || 0
-      el.style.scrollMarginTop = `${Math.ceil(stuckAt + bar.getBoundingClientRect().height) + 8}px`
-    }
-    el?.scrollIntoView({ block: 'start' })
-    el?.focus({ preventScroll: true })
-  }, [toolsOpen, phone])
   const scopes = useMemo(
     () => scopeCounts(pages, chapters, currentPage?.chapter_id ?? null),
     [pages, chapters, currentPage],
@@ -433,7 +416,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   )
 
   const view = (
-    <ComicViewControl prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={canTypeset} phone={phone} lowData={lowData.mode} onLowData={lowData.setMode} panels={panels}>
+    <ComicViewControl look={look} onLook={setLook} prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={canTypeset} phone={phone} lowData={lowData.mode} onLowData={lowData.setMode} panels={panels}>
       {phone && current !== null && count > 1 && <ComicGoTo count={visible.length || count} onGo={goListed} />}
     </ComicViewControl>
   )
@@ -544,7 +527,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const label = current !== null && count ? spreadCounter(visible.length || count) : data === null ? '- / -' : ''
 
   return (
-    <div className={readerClasses(phone, chrome, prefs.mode)}>
+    <div className={readerClasses(phone, chrome, prefs.mode, look.background)}>
       {phone ? (
         <header className="reader-phone-head comic-head">
           <a href={libraryHref} className="reader-back" aria-label="Back to Library">‹</a>
@@ -570,12 +553,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
           {chapterBar}
         </div>
       )}
-      {!empty && current !== null && label && <ComicPageBadge label={label} phone={phone} />}
-      {!phone && toolsOpen && !empty && (
-        <div id="comic-scanlate" className="comic-scanlate" tabIndex={-1}>
-          {panel}
-        </div>
-      )}
+      {!empty && look.pageNumber && current !== null && label && <ComicPageBadge label={label} phone={phone} />}
 
       {resumed !== null && (
         <div className="banner reader-note" role="status">
@@ -606,13 +584,23 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
       ) : !data || current === null ? (
         !error && <p className="muted">Loading…</p>
       ) : (
-        <div className={!phone && prefs.text ? 'comic-body comic-body-panel' : 'comic-body'}>
+        <div className={!phone && (prefs.text || toolsOpen) ? 'comic-body comic-body-panel' : 'comic-body'}>
           {stage}
-          {!phone && prefs.text && currentPage && (
-            <aside className="comic-panel" aria-label="Page text">
-              <h2>Page {current} text</h2>
-              <ComicLines page={current} state={regionsFor(currentPage)} onRetry={() => retryText(currentPage.id)} />
-            </aside>
+          {!phone && (toolsOpen || (prefs.text && currentPage)) && (
+            <div className="comic-side">
+              {toolsOpen && (
+                <aside id="comic-scanlate" className="comic-panel comic-panel-flat" aria-label="Translate" tabIndex={-1}>
+                  <button type="button" className="comic-panel-close" aria-label="Close Translate" onClick={() => setToolsOpen(false)}>×</button>
+                  {panel}
+                </aside>
+              )}
+              {prefs.text && currentPage && (
+                <aside className="comic-panel comic-panel-flat" aria-label="Page text">
+                  <h2>Page {current} text</h2>
+                  <ComicLines page={current} state={regionsFor(currentPage)} onRetry={() => retryText(currentPage.id)} />
+                </aside>
+              )}
+            </div>
           )}
         </div>
       )}

@@ -4322,6 +4322,11 @@ export interface components {
             aligner_reason: string | null;
             /** Backends */
             backends: components["schemas"]["CompareBackendOption"][];
+            /**
+             * Downloaded Whisper Sizes
+             * @default []
+             */
+            downloaded_whisper_sizes: string[];
             /** Has Audio */
             has_audio: boolean;
             /** Max Lines */
@@ -4698,6 +4703,11 @@ export interface components {
             device_token: components["schemas"]["DeviceToken"];
             /** Token */
             token: string;
+        };
+        /** DeviceTokenDeleted */
+        DeviceTokenDeleted: {
+            /** Deleted */
+            deleted: number;
         };
         /** DeviceTokenList */
         DeviceTokenList: {
@@ -13059,6 +13069,14 @@ export interface components {
             /** Tonight */
             tonight: boolean;
         };
+        /** QuickReadCacheClear */
+        QuickReadCacheClear: {
+            /**
+             * Older Than Days
+             * @description Only pages kept longer than this; all pages when left out.
+             */
+            older_than_days?: number | null;
+        };
         /** QuickReadDropResult */
         QuickReadDropResult: {
             /** Dropped Pages */
@@ -14867,8 +14885,12 @@ export interface components {
              * @default
              */
             initial_prompt?: string;
+            /** Language */
+            language?: string | null;
             /** Line Ids */
             line_ids: number[];
+            /** Whisper Size */
+            whisper_size?: string | null;
         };
         /** RetranscribeManyResult */
         RetranscribeManyResult: {

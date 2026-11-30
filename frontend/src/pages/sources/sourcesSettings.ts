@@ -53,7 +53,7 @@ export type NumKey =
 
 export type TimingKey = Exclude<NumKey, 'check_interval_hours'>
 
-// The two developer-only switches; auto-import lives on the New chapters card.
+// The two developer-only switches; auto-import lives in Updates' settings.
 type BoolKey = 'demo_source_enabled' | 'extraction_diagnostics'
 
 export interface NumField<K extends NumKey = NumKey> {
@@ -101,7 +101,7 @@ export const CACHE_MAX_FIELD: NumField<TimingKey> = {
   help: '0 = no limit. Oldest-used pages go first.',
 }
 
-// The Timing & cache form; the check interval is edited on the New chapters card.
+// The Timing & cache form; the check interval is edited in Updates' settings.
 const NUM_FIELDS: NumField<TimingKey>[] = [...PACING_ROWS.flat(), CACHE_MAX_FIELD]
 
 export const DEVELOPER_FIELDS: { key: BoolKey; label: string; help?: string }[] = [

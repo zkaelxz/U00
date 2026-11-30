@@ -54,6 +54,11 @@ export function PhoneAppCard() {
           label="Float Live in a small window when I leave the app"
           help="While a Live picture is playing, going Home keeps it in a small window over other apps, with the captions on it. Turn off Captions over video in Live and the window shows only the picture."
         />
+        <ShellToggle
+          name="pip_diag_on"
+          label="Small-window diagnostics"
+          help="For a problem report: while Live floats in a small window, shows a red box with the window's and the page's sizes, and a line about the video's state. Off unless asked."
+        />
         {canChangeAddress() && (
           <Field label="Baihe address" help="The address this app opens. Change it when your PC has a new address; you sign in again afterwards. Grab keeps its own server address in Grab > Settings.">
             <button type="button" className="btn" onClick={changeShellAddress}>Change address</button>

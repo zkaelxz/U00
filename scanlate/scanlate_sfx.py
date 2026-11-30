@@ -55,6 +55,22 @@ def _origin(region: dict, width: int, height: int, page_w: int, page_h: int,
     area = bounds or {"x": 0, "y": 0, "w": page_w, "h": page_h}
     best = None
     spots = list(_candidates(region, width, height))
+    # When avoid boxes are present, also try placing just past each one's far edges aligned
+    # with the region's centre. The fixed offsets from _candidates can miss a zero-cost slot
+    # when avoid-box edges fall between them (e.g. a neighbour whose bottom clips the below row).
+    if avoid:
+        # _GAP_PX keeps the extra candidates clear of the bounds edge, so stroke bleed stays in bounds.
+        cx = max(region["x"] + (region["w"] - width) // 2, area["x"] + _GAP_PX)
+        cy = max(region["y"] + (region["h"] - height) // 2, area["y"] + _GAP_PX)
+        # Candidates just past each avoid box's far edge, also constrained past the region itself so
+        # the gloss is never placed over the art it annotates when bounds == region.
+        for other in avoid:
+            spots += [
+                (cx, max(region["y"] + region["h"] + _GAP_PX, other["y"] + other["h"] + _GAP_PX)),
+                (cx, min(region["y"] - height - _GAP_PX, other["y"] - height - _GAP_PX)),
+                (max(region["x"] + region["w"] + _GAP_PX, other["x"] + other["w"] + _GAP_PX), cy),
+                (min(region["x"] - width - _GAP_PX, other["x"] - width - _GAP_PX), cy),
+            ]
     # With nothing to avoid, only the first spot on each side is tried, as it always was.
     for left, top in (spots if (avoid or bounds) else spots[::3]):
         if not (0 <= left and left + width <= page_w and 0 <= top and top + height <= page_h):
@@ -81,26 +97,30 @@ def draw_gloss(pil_img, region: dict, font_path: str | None = None, avoid: tuple
     from scanlate.scanlate_fonts import _find_font
     path = _find_font(font_path, category="regular")
     size = int(min(max(min(region["w"], region["h"]) * 0.4, _MIN_PX), _MAX_PX))
-    font = ImageFont.truetype(path, size) if path else ImageFont.load_default()
     draw = ImageDraw.Draw(pil_img)
     page_w, page_h = pil_img.size
-    line_h = int(size * 1.2)
     best = None
-    for share in ((_MAX_WIDTH_SHARE, _MAX_WIDTH_SHARE / 2, _MAX_WIDTH_SHARE / 4) if (avoid or bounds)
-                  else (_MAX_WIDTH_SHARE,)):
-        lines = _wrap(draw, region["translated_text"].strip(), font, int(page_w * share))
-        width = int(max(draw.textlength(line, font=font) for line in lines))
-        left, top = _origin(region, width, line_h * len(lines), page_w, page_h, avoid, bounds)
-        rect = (left, top, width, line_h * len(lines))
-        area = bounds or {"x": 0, "y": 0, "w": page_w, "h": page_h}
-        cost = width * line_h * len(lines) - _overlap(rect, area) + sum(_overlap(rect, o) for o in avoid)
-        if best is None or cost < best[0]:
-            best = (cost, lines, left, top)
-        if cost == 0:
+    for try_size in range(size, max(_MIN_PX - 1, size - 7), -2):
+        font = ImageFont.truetype(path, try_size) if path else ImageFont.load_default()
+        line_h = int(try_size * 1.2)
+        for share in ((_MAX_WIDTH_SHARE, _MAX_WIDTH_SHARE / 2, _MAX_WIDTH_SHARE / 4) if (avoid or bounds)
+                      else (_MAX_WIDTH_SHARE,)):
+            lines = _wrap(draw, region["translated_text"].strip(), font, int(page_w * share))
+            width = int(max(draw.textlength(line, font=font) for line in lines))
+            left, top = _origin(region, width, line_h * len(lines), page_w, page_h, avoid, bounds)
+            rect = (left, top, width, line_h * len(lines))
+            area = bounds or {"x": 0, "y": 0, "w": page_w, "h": page_h}
+            cost = width * line_h * len(lines) - _overlap(rect, area) + sum(_overlap(rect, o) for o in avoid)
+            if best is None or cost < best[0]:
+                best = (cost, lines, left, top, try_size)
+            if cost == 0:
+                break
+        if best is not None and best[0] == 0:
             break
-    assert best is not None  # the loop above always runs at least once
-    _, lines, left, top = best
-    stroke = max(2, size // 8)
+    assert best is not None
+    _, lines, left, top, final_size = best
+    line_h = int(final_size * 1.2)
+    stroke = max(2, final_size // 8)
     for i, line in enumerate(lines):
         # A white face with a dark outline reads on light and dark art alike.
         draw.text((left, top + i * line_h), line, font=font, fill=(255, 255, 255),

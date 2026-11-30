@@ -24,7 +24,8 @@ final class ShellTabs {
 
     /** Brings the other screen forward without restarting it: a running grab and the open page stay as they were. */
     static void show(Activity from, Class<? extends Activity> screen) {
-        from.startActivity(new Intent(from, screen).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        from.startActivity(new Intent(from, screen).putExtra(TabSwitch.EXTRA, true)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
         from.overridePendingTransition(0, 0);
     }
 

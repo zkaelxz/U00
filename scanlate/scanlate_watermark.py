@@ -12,7 +12,7 @@ from collections.abc import Sequence
 
 _DOMAIN = re.compile(
     r"(https?:/|www\.|\b[a-z0-9][a-z0-9-]{1,}\.(?:com|net|org|co|kr|cc|me|tv|xyz|top|site|"
-    r"info|io|jp|cn|tw|to|app|vip|club|moe)\b)", re.I)
+    r"info|io|jp|cn|tw|to|app|vip|club|moe)\b|@[a-z0-9_]{3,})", re.I)
 
 # Scanlators' credit lines come out of OCR as one Latin run with a dot inside ("Feaserasa.cripmon"),
 # which no list of domains covers. Two runs of four letters or more joined by a dot with no space
@@ -35,7 +35,10 @@ _SITE_NAMES = ("marumaru", "마루마루", "newtoki", "뉴토끼", "newtojuso", 
                "newtokki", "manatoki",
                "마나토끼", "만화왕국", "번역만화사이트",
                "webtoonkingdom", "fastestwebtoon", "웹툰왕국", "빠른웹툰", "빠른웹튼", "웹툰공급",
-               "拷贝漫画", "拷貝漫畫", "mangadex", "twmanga", "kuaikan", "快看漫画", "快看漫畫")
+               "拷贝漫画", "拷貝漫畫", "mangadex", "twmanga", "kuaikan", "快看漫画", "快看漫畫",
+               "bilibili", "pixiv", "kakaopage", "naver", "ridibooks", "lofter",
+               "weibo", "dmzj", "dongmanmanhua", "manhua", "baozimanhua", "包子漫畫",
+               "奇漫屋", "六漫画", "mangabuddy", "mangakakalot", "manganato")
 
 # Reader-site ads read as dialogue once translated. "Fastest webtoon" and
 # "search on Google" are the ad's own phrases, rare in a story. OCR of a small

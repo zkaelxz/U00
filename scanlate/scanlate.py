@@ -298,6 +298,18 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     return text
 
 
+def _post_classify_flags(bubbles: list, source_language: str, notes: list) -> None:
+    reclassify_wordy_sfx(bubbles)
+    _adjust_voice_hints(bubbles)
+    flag_katakana_effects(bubbles)
+    flag_site_marks(bubbles)
+    english_flagged = flag_english_text(bubbles, source_language)
+    flag_bare_numbers(bubbles, source_language)
+    _flag_already_english_page(bubbles, english_flagged, notes)
+    _note_skipped_sfx(bubbles, notes)
+    _warn_ambiguous_sfx(bubbles, notes)
+
+
 def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: str = "auto",
                         hf_token: str | None = None, ocr_backend: str | None = None,
                         tesseract_cmd: str | None = None, prefer_paddle_vl_manga: bool = False,
@@ -381,12 +393,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         bubbles.append(b)
     for order, b in enumerate(bubbles):
         b["reading_order"] = order
-    reclassify_wordy_sfx(bubbles)
-    flag_katakana_effects(bubbles)
-    flag_site_marks(bubbles)
-    flag_english_text(bubbles, source_language)
-    flag_bare_numbers(bubbles, source_language)
-    _note_skipped_sfx(bubbles, notes)
+    _post_classify_flags(bubbles, source_language, notes)
     if art_captions and _within_caption_limit(_balloons_with_lines(bubbles), art_captions_max_regions):
         if captions is None:
             captions = _art_caption_regions(image_path, source_language, bubbles, page, notes,
@@ -402,6 +409,29 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
 
 BALLOON_KINDS = SHAPE_FITTED_KINDS + ("narration",)
 BALLOON_FONT_CATEGORY = "bold"
+
+
+_VOICE_WHISPER_RATIO = 0.6
+_VOICE_SHOUT_RATIO = 1.6
+
+
+def _adjust_voice_hints(bubbles: list) -> None:
+    """Balloons whose source lettering is much smaller or larger than the page
+    median get a lighter or heavier face: a whisper uses regular, a shout uses
+    bold (kept as-is since bold is the default for balloons)."""
+    sizes = [b["font_size"] for b in bubbles
+             if (b.get("kind") or "bubble") in BALLOON_KINDS and b.get("font_size")]
+    if len(sizes) < 3:
+        return
+    median = sorted(sizes)[len(sizes) // 2]
+    if median < 1:
+        return
+    for b in bubbles:
+        if (b.get("kind") or "bubble") not in BALLOON_KINDS:
+            continue
+        fs = b.get("font_size") or 0
+        if fs and fs / median <= _VOICE_WHISPER_RATIO:
+            b["font_category"] = "regular"
 
 
 def _font_category(region: dict, style: dict) -> str:
@@ -470,6 +500,23 @@ def flag_bare_numbers(regions: list, source_language: str) -> int:
     return flagged
 
 
+_ENGLISH_PAGE_THRESHOLD = 0.7
+
+
+def _flag_already_english_page(regions: list, english_flagged: int, notes: list) -> bool:
+    """When >70% of a CJK page's non-SFX regions were flagged as already-English
+    by flag_english_text, the image is likely a rendered output or wrong-language
+    grab.  Emits a warning note so the person can review."""
+    non_sfx = sum(1 for r in regions if (r.get("kind") or "bubble") != "sfx")
+    if non_sfx < 3 or english_flagged < 1:
+        return False
+    if english_flagged / non_sfx >= _ENGLISH_PAGE_THRESHOLD:
+        notes.append(("warning", f"{english_flagged} of {non_sfx} regions are already "
+                                 "English — the page may be a rendered copy or wrong language."))
+        return True
+    return False
+
+
 def _split_frames(boxes: list, gray) -> tuple:
     """`boxes` with each large one cut into its blocks of lettering, and the set
     of (x, y, w, h) of the blocks that came from a cut."""
@@ -521,6 +568,24 @@ def _note_skipped_sfx(bubbles: list, notes: list) -> None:
     if skipped:
         notes.append(("info", "1 sound-effect region left as it is." if skipped == 1
                       else f"{skipped} sound-effect regions left as they are."))
+
+
+def _warn_ambiguous_sfx(bubbles: list, notes: list) -> None:
+    """Warns when an SFX region's text reads like a sentence: the classifier may
+    have mistaken dark-background dialogue for a sound effect."""
+    from scanlate.scanlate_regions import (
+        _reads_as_japanese_sentence, _reads_as_korean_sentence, _reads_as_chinese_sentence,
+    )
+    for b in bubbles:
+        if b.get("kind") != "sfx" or b.get("include_sfx"):
+            continue
+        conf = b.get("kind_confidence")
+        text = (b.get("source_text") or "").strip()
+        if conf is not None and conf < 0.5 and text and (
+                _reads_as_japanese_sentence(text) or _reads_as_korean_sentence(text)
+                or _reads_as_chinese_sentence(text)):
+            notes.append(("warning", f"Region {b.get('reading_order', '?')} may be dialogue "
+                                     "classified as SFX — review it."))
 
 
 def _note_no_bubbles(image_path: str, page, notes: list) -> None:

@@ -156,6 +156,7 @@ def get_options(drama_id: int) -> dict:
         "saved_alignment_method": drama.get("alignment_method") or "whisper_diff",
         "whisper_sizes": sizes,
         "selectable_whisper_sizes": selectable,
+        "downloaded_whisper_sizes": [x for x in sizes if whisper_models.is_whisper_model_cached(x)],
         "source_language": language,
         "whisper_exclusions": whisper_models.whisper_language_exclusions(),
         "backends": backends,

@@ -662,18 +662,29 @@ MAX_CLEAR_LINKS = 100
 
 def clear_quick_read_cache(payload: dict) -> dict:
     """Forgets the finished pages of the given chapters (chapters) and of the whole series each belongs to
-    (series), so the next grab reads them again. Saved titles in Studio are not touched."""
+    (series), so the next grab reads them again; every page when all is true, or those kept more than
+    older_than_days days. Saved titles in Studio are not touched."""
     def links(name: str) -> list:
         raw = payload.get(name) or []
         if not isinstance(raw, list) or len(raw) > MAX_CLEAR_LINKS or not all(
                 isinstance(u, str) and 0 < len(u) <= 2048 for u in raw):
             raise page_server.EndpointError(400, f"{name} must be a list of up to {MAX_CLEAR_LINKS} links")
         return raw
-    removed = quick_read_cache.clear(links("chapters"), links("series"))
+    days = payload.get("older_than_days")
+    if days is not None and (isinstance(days, bool) or not isinstance(days, int) or not 0 <= days <= 3650):
+        raise page_server.EndpointError(400, "older_than_days must be a whole number of days, 0 to 3650")
+    if payload.get("all") is True or days is not None:
+        removed = quick_read_cache.clear_pages(None if payload.get("all") is True else days)
+    else:
+        removed = quick_read_cache.clear(links("chapters"), links("series"))
     with _quick_read_cache_lock:
         for key in removed:
             _quick_read_cache.pop(key, None)
     return {"cleared_pages": len(removed)}
+
+
+def quick_read_cache_stats(payload: dict | None = None) -> dict:
+    return quick_read_cache.stats()
 
 
 def _remember_on_disk(key: str | None, url_key: str | None, result: dict, source_url: str = "") -> None:

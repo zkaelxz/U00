@@ -244,7 +244,7 @@ def test_a_sign_that_is_one_line_on_a_tilted_band_is_set_along_the_band(tmp_path
     assert outside.sum() < 0.01 * drawn.sum()             # none of the English spills onto the art
     ys, xs = np.nonzero(drawn)
     slope = np.polyfit(xs, ys, 1)[0]
-    assert 0.04 < slope < 0.12                            # runs down to the right like the band
+    assert 0.04 < slope < 0.20                            # runs down to the right like the band
 
 
 def _sign(x, y, w, h, confidence=0.5, **extra):

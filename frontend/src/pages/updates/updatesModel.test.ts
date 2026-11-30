@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { LiveFollow } from '../../types/live'
 import type { SourceNotification, TrackedSeries } from '../../types/sources'
-import { buildUpdates } from './updatesModel'
+import { buildUpdates, dayHeading, filterUpdates, groupByDay } from './updatesModel'
 
 const note = (id: number, series: string, at: number, extra: Partial<SourceNotification> = {}): SourceNotification => ({
   id, source: 'mh', series_id: series, chapter_id: `c${id}`, title: null, created_at: at, dismissed: false, ...extra,
@@ -41,5 +41,30 @@ describe('buildUpdates', () => {
     )
     expect(items.map((i) => i.key)).toEqual(['live:4'])
     expect(items[0]).toMatchObject({ detail: 'Scheduled stream', state: 'upcoming' })
+  })
+})
+
+describe('filters and day headings', () => {
+  const kindOf = (source: string) => (source === 'nv' ? 'novels' : 'comics')
+  const items = buildUpdates([note(1, 's1', 300), note(2, 's2', 200, { source: 'nv' })], tracked, [follow(1, { last_checked_at: 100 })], display, kindOf)
+
+  it('carries every notification id of a folded series so one dismiss clears them all', () => {
+    const folded = buildUpdates([note(1, 's1', 50), note(2, 's1', 80)], tracked, [], display)
+    expect(folded[0]).toMatchObject({ kind: 'chapter', ids: [1, 2] })
+  })
+
+  it('narrows to comics, novels or channels', () => {
+    expect(filterUpdates(items, 'all')).toHaveLength(3)
+    expect(filterUpdates(items, 'comics').map((i) => i.key)).toEqual(['chapter:mh:s1'])
+    expect(filterUpdates(items, 'novels').map((i) => i.key)).toEqual(['chapter:nv:s2'])
+    expect(filterUpdates(items, 'channels').map((i) => i.key)).toEqual(['live:1'])
+  })
+
+  it('heads rows Today, Yesterday, This week and Earlier by local day', () => {
+    const noon = new Date(2026, 10, 30, 12).getTime()
+    const at = (daysBack: number) => new Date(2026, 10, 30 - daysBack, 9).getTime() / 1000
+    expect([0, 1, 3, 6, 7].map((d) => dayHeading(at(d), noon))).toEqual(['Today', 'Yesterday', 'This week', 'This week', 'Earlier'])
+    const rows = [0, 0, 1, 9].map((d, i) => ({ ...items[0], key: `k${i}`, at: at(d) }))
+    expect(groupByDay(rows, noon).map((g) => [g.heading, g.items.length])).toEqual([['Today', 2], ['Yesterday', 1], ['Earlier', 1]])
   })
 })

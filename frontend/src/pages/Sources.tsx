@@ -1,5 +1,5 @@
 /*
- * Find & Add's Sources tab (#/sources).
+ * Browse (#/sources): the Sources tab (find a series, open it) and the Sites tab (each site's settings).
  *
  * One "Search or paste a link" card with a two-way switch
  * (FindModeSwitch): search the enabled sources by title (a paced
@@ -11,27 +11,23 @@
  * track the series for new chapters (SeriesPanel). Cover images are never
  * rendered: loading them would bypass pacing.
  *
- * One level of tabs (#/sources, #/sources?tab=new, #/sources?tab=manage):
- * Find (the above); New chapters (Check now, the notifications, and the
- * tracked series: stop tracking, which drama auto-import goes to); Manage
- * sources (PC only: sites, timing, network, activity; pages/SourcesManage.tsx).
- * The old page link #/sources/manage still works and opens that tab. Find and
- * New chapters stay mounted when hidden so a search, its results and a
- * running Check now survive a switch; Manage mounts on first visit. Searching
- * works from any device; importing and tracking need the sources.import right
- * away from the PC, and so does the link box (the server limits it to the sites
- * allowed at the PC); Manage sources stays PC only.
+ * One level of tabs (#/sources, #/sources?tab=manage): Sources (the above) and Sites (PC only: sites, timing,
+ * network, activity; pages/SourcesManage.tsx). The old page link #/sources/manage still works and opens Sites, and
+ * #/sources?tab=new opens Updates, where New chapters now lives. Sources stays mounted when hidden so a search and its
+ * results survive a switch; Sites mounts on first visit. "#/sources?q=Name" (Find & Add hands a typed name over) fills
+ * the search box and runs it. Searching works from any device; importing and tracking need the sources.import right
+ * away from the PC, and so does the link box (the server limits it to the sites allowed at the PC); Sites stays PC only.
  *
  * Find, desktop (>=1024 px): search and results left, the open series right.
  * Narrower: one column, and an open series replaces the results until "‹ Results".
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { listNotifications, listSources, listTracked, SEARCH_JOB_ID, seriesJobId, startSeries, untrackSeries } from '../api/sources'
+import { listSources, listTracked, SEARCH_JOB_ID, seriesJobId, startSeries, untrackSeries } from '../api/sources'
 import { routeHref } from '../router'
 import { Card } from '../components/Card'
+import { ErrorBanner } from '../components/ErrorBanner'
 import { RetryBanner } from '../components/RetryBanner'
-import { buttonClass } from '../components/uiClasses'
 import { Tabs } from '../components/Tabs'
 import { tabButtonId, tabPanelId } from '../components/tabIds'
 import { useMediaQuery } from '../hooks/useMediaQuery'
@@ -42,16 +38,14 @@ import type {
   OpenSeries,
   SearchResult,
   SeriesResult,
-  SourceNotification,
   SourceSummary,
   TrackedSeries,
 } from '../types/sources'
-import { FindAddShell } from './FindAddShell'
+import { PageShell } from '../components/PageShell'
 import SourcesManagePanel from './SourcesManage'
 import { SourcesReadList } from './sources/SourcesReadList'
 import { FindModeSwitch, type FindMode } from './sources/FindModeSwitch'
 import { SOURCES_TABS, sourcesHref, type ManageTab, type SourcesTab } from './sources/manageTabs'
-import { NewChapters } from './sources/NewChapters'
 import { SearchPanel } from './sources/SearchPanel'
 import { SeriesPanel } from './sources/SeriesPanel'
 import { UrlBox } from './sources/UrlBox'
@@ -69,7 +63,7 @@ function validSeries(v: unknown): OpenSeries | null {
 const PREFIX = 'sources'
 
 // tab comes from the URL; area is the old "#/sources/manage?tab=network" link's target within Manage.
-export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, openSeries: linkedSeries }: { tab?: SourcesTab; area?: ManageTab; sharedUrl?: string; openSeries?: OpenSeries }) {
+export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, openSeries: linkedSeries, query }: { tab?: SourcesTab; area?: ManageTab; sharedUrl?: string; openSeries?: OpenSeries; query?: string }) {
   const pc = usePcOnly()
   const remote = pc === 'remote'
   const session = useSession()
@@ -78,16 +72,12 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
 
   const [sources, setSources] = useState<SourceSummary[] | null>(null)
   const [tracked, setTracked] = useState<TrackedSeries[]>([])
-  const [notifications, setNotifications] = useState<SourceNotification[]>([])
   const [loadError, setLoadError] = useState<unknown>(null)
-  // Until the first answer the tracked list is empty, which must not read as "nothing tracked".
-  const [trackingLoaded, setTrackingLoaded] = useState(false)
-  const [trackingError, setTrackingError] = useState<unknown>(null)
   const [untrackBusy, setUntrackBusy] = useState<string | null>(null)
   const [untrackError, setUntrackError] = useState<unknown>(null)
 
-  // Mirrors the URL, but changes in the same render as the click, so a series opened from New chapters is
-  // already on a visible Find tab when it takes focus.
+  // Mirrors the URL, but changes in the same render as the click, so a series opened from a link is
+  // already on a visible Sources tab when it takes focus.
   const [tab, setTab] = useState(urlTab)
   const [seenUrlTab, setSeenUrlTab] = useState(urlTab)
   if (seenUrlTab !== urlTab) {
@@ -106,7 +96,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   const open = validSeries(storedSeries)
   const [cleared, setCleared] = useState(false)
   const [focusKey, setFocusKey] = useState(0)
-  // `tab` is where the opener lives, so closing the series can go back to it (New chapters is another tab).
+  // `tab` is where the opener lives, so closing the series can go back to it.
   const opener = useRef<{ key: string; scrollY: number; tab: SourcesTab } | null>(null)
   // A chapter to tick in the series opened from a pasted chapter link.
   const [preselect, setPreselect] = useState<{ source: string; series_id: string; chapter_id: string } | null>(null)
@@ -125,19 +115,9 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   const [wasBusy, setWasBusy] = useState(false)
   if (view.busyOther && !wasBusy) setWasBusy(true)
 
-  // Together, so New chapters mounts once with both (it opens when there is news).
+  // A failed read leaves the list empty: the series panel then offers Track, and the server refuses a duplicate.
   const loadTracking = useCallback(() => {
-    let failure: unknown = null
-    const keep = (e: unknown) => {
-      failure ??= e
-      return null
-    }
-    Promise.all([listTracked().catch(keep), listNotifications().catch(keep)]).then(([t, n]) => {
-      if (t) setTracked(t)
-      if (n) setNotifications(n)
-      setTrackingError(failure)
-      setTrackingLoaded(true)
-    })
+    listTracked().then(setTracked, () => undefined)
   }, [])
 
   const loadSources = useCallback(() => {
@@ -253,6 +233,16 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
     }
   }
 
+  // A name Find & Add handed over: show the search and let the box run it.
+  useEffect(() => {
+    if (!query) return
+    setStoredMode('search')
+    // A reload must not repeat a paced search, so the name leaves the address once the box has it.
+    window.history.replaceState(null, '', sourcesHref())
+    // Only a new name starts a search; the setter changes identity every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query])
+
   // A link from the Updates page names a series: open it once per link, as if its Open button had been pressed.
   const linkedKey = linkedSeries ? `${linkedSeries.source}:${linkedSeries.series_id}` : null
   useEffect(() => {
@@ -261,9 +251,8 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedKey])
 
-  // Editing sites is PC only, so away from the PC the Manage tab becomes a read-only list of the sources.
+  // Editing sites is PC only, so away from the PC the Sites tab is a read-only list of the sources.
   const shownTab = tab
-  const tabs = SOURCES_TABS.map((t) => (remote && t.id === 'manage' ? { ...t, label: 'Sources list' } : t))
   const panel = (id: SourcesTab, children: ReactNode, className?: string) => (
     <div id={tabPanelId(PREFIX, id)} role="tabpanel" aria-labelledby={tabButtonId(PREFIX, id)} className={`sources-panel${className ? ` ${className}` : ''}`} hidden={shownTab !== id}>
       {children}
@@ -271,15 +260,16 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   )
 
   return (
-    <FindAddShell current="sources" className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}>
+    <PageShell width="wide" title="Browse" label="Browse" className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}>
       <Tabs
-        label="Sources"
+        label="Browse"
         idPrefix={PREFIX}
-        tabs={tabs.map((t) => (t.id === 'new' && notifications.length > 0 ? { ...t, count: notifications.length } : t))}
+        tabs={SOURCES_TABS}
         active={shownTab}
         onSelect={selectTab}
       />
       <RetryBanner error={loadError} what="the sources" onRetry={loadSources} />
+      <ErrorBanner error={untrackError} onDismiss={() => setUntrackError(null)} />
 
       {panel('find', (
         <>
@@ -306,6 +296,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
                   onOpen={openSeries}
                   onUseLink={useWebLink}
                   only={onlyPick}
+                  handoff={query ?? null}
                 />
               </div>
             )}
@@ -345,45 +336,14 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
 
           {!remote && (
             <p className="muted sources-manage-link">
-              Site settings, timing and network: <a href={sourcesHref('manage')}>Manage sources</a>
+              Site settings, timing and network: <a href={sourcesHref('manage')}>Sites</a>
             </p>
           )}
         </>
       ), 'sources-find-panel')}
 
-      {panel('new', (
-        <>
-          <RetryBanner error={trackingError} what="your tracked series" onRetry={loadTracking} />
-          {notifications.length > 0 || tracked.length > 0 ? (
-            <NewChapters
-              notifications={notifications}
-              tracked={tracked}
-              sources={sources}
-              display={display}
-              canAct={canImport}
-              onOpen={openSeries}
-              onDismissed={(id) => setNotifications((ns) => ns.filter((n) => n.id !== id))}
-              onRestored={(n) => setNotifications((ns) => (ns.some((x) => x.id === n.id) ? ns : [...ns, n].sort((a, b) => b.id - a.id)))}
-              onUntrack={untrack}
-              onTracked={setTracked}
-              onChecked={loadTracking}
-              untrackBusy={untrackBusy}
-              untrackError={untrackError}
-              clearUntrackError={() => setUntrackError(null)}
-            />
-          ) : !trackingError && (trackingLoaded ? (
-            <>
-              <p className="muted">No tracked series yet. Open a series on the Find tab and track it to hear about new chapters here.</p>
-              <div className="actions"><button type="button" className={buttonClass('secondary')} onClick={() => selectTab('find')}>Go to Find</button></div>
-            </>
-          ) : (
-            <p className="muted" role="status">Loading…</p>
-          ))}
-        </>
-      ))}
-
       {!remote && manageVisited && panel('manage', <SourcesManagePanel area={area} />, 'sources-manage-panel')}
       {remote && panel('manage', sources ? <SourcesReadList sources={sources} onSearchOnly={searchOnly} /> : loadError ? null : <p className="muted" role="status">Loading…</p>, 'sources-list-panel')}
-    </FindAddShell>
+    </PageShell>
   )
 }

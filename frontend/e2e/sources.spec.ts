@@ -23,18 +23,18 @@ async function noInnerScroll(page: Page) {
 test('nav, header, empty-state and disabled reasons', async ({ page }) => {
   const s = await mockSources(page)
   await page.goto('/#/sources')
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Find & Add' })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('heading', { level: 1, name: 'Find' })).toBeVisible()
-  // One level of tabs; the sources summary lives on Manage sources, with one line leading there from Find.
-  await expect(page.getByRole('tab')).toHaveText(['Find', 'New chapters', 'Manage sources'])
-  await expect(page.getByRole('tab', { name: 'Find' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Browse', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { level: 1, name: 'Browse' })).toBeVisible()
+  // One level of tabs; the sites summary lives on Sites, with one line leading there from Sources.
+  await expect(page.getByRole('tab')).toHaveText(['Sources', 'Sites'])
+  await expect(page.getByRole('tab', { name: 'Sources' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('sources-summary')).toHaveCount(0)
-  await expect(page.getByRole('tabpanel').getByRole('link', { name: 'Manage sources' })).toBeVisible()
-  await page.getByRole('tab', { name: 'Manage sources' }).click()
+  await expect(page.getByRole('tabpanel').getByRole('link', { name: 'Sites' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Sites' }).click()
   await expect(page).toHaveURL(/#\/sources\?tab=manage$/)
   await expect(page.getByTestId('sources-summary')).toHaveText('3 sources on · 2 searchable · 1 paused · 3–8 s gap · cache: Keep originals')
   await expect(page.getByTestId('sources-summary').locator('.pill-warn')).toHaveText('1 paused')
-  await page.getByRole('tab', { name: 'Find' }).click()
+  await page.getByRole('tab', { name: 'Sources' }).click()
   await expect(page).toHaveURL(/#\/sources$/)
   // One card, one input at a time: Search by title first, Paste a link one tap away.
   await expect(page.getByRole('radio', { name: 'Search by title' })).toBeChecked()
@@ -63,8 +63,7 @@ test('nav, header, empty-state and disabled reasons', async ({ page }) => {
   await expect(page.getByRole('switch', { name: 'Beta Novels' })).toBeChecked()
   await expect(search).toBeEnabled()
 
-  // No New chapters panel with nothing tracked; no Import/Track anywhere.
-  await expect(page.getByRole('region', { name: 'New chapters' })).toHaveCount(0)
+  // No Import/Track anywhere.
   await expect(page.getByRole('button', { name: /Import|Track$/ })).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
@@ -83,7 +82,7 @@ test('search: running line, cancel, results, per-source errors, series', async (
   expect(posted(s, '/api/jobs/sources_search/cancel')).toHaveLength(1)
   await expect(page.getByText('3 results · 2 sources had problems')).toBeVisible()
   await expect(page.getByText('Beta Novels is paused after repeated failures. Try again in 4 min.')).toBeVisible()
-  await expect(page.getByText('Alpha Comics hides some works. Turn on Adult works in Manage sources.')).toBeVisible()
+  await expect(page.getByText('Alpha Comics hides some works. Turn on Adult works in Sites.')).toBeVisible()
   await expect(page.locator('img')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Import|^Track/ })).toHaveCount(0)
 
@@ -166,7 +165,7 @@ test('a 409 on start reattaches; a done job survives a reload; Clear empties', a
   await expect(page.getByTestId('search-results')).toHaveCount(0)
 })
 
-test('new chapters: dismiss and two-step stop tracking', async ({ page }) => {
+test('followed series: save as CBZ and two-step stop tracking', async ({ page }) => {
   const tracked = [{ source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false },
     { source: 'beta', series_id: 'b0', title: 'Old Book', url: '', drama_id: null, last_checked: 1, last_check_error: 'Timed out.', save_cbz: false }]
   const s = await mockSources(page, {
@@ -182,19 +181,10 @@ test('new chapters: dismiss and two-step stop tracking', async ({ page }) => {
     s.calls.push({ method: 'POST', path: '/api/sources/tracked', body: route.request().postDataJSON() })
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify([tracked[0]]) })
   })
-  await page.goto('/#/sources?tab=new')
-  const box = page.getByRole('region', { name: 'New chapters' })
-  await expect(box.getByText('Chapter 125 · Alpha Comics · 2 h ago')).toBeVisible()
+  await page.goto('/#/updates')
+  const box = page.getByRole('main')
+  await page.getByText('Followed series', { exact: true }).click()
   await expect(box.getByText('· last check failed: Timed out.')).toBeVisible()
-
-  // Open from New chapters, then Close: focus goes back to that Open button.
-  const openBtn = box.getByRole('button', { name: 'Open', exact: true })
-  await openBtn.click()
-  const panel = page.getByRole('region', { name: 'Series' })
-  await expect(panel.getByText('Alpha Comics · 124 chapters · Ongoing · Chinese')).toBeVisible()
-  await panel.getByRole('button', { name: 'Close' }).click()
-  await expect(panel).toHaveCount(0)
-  await expect(openBtn).toBeFocused()
 
   // Saving new chapters as CBZ: comic sources only.
   await page.route(/\/api\/sources\/tracked\/save-cbz$/, (route) => {
@@ -208,9 +198,6 @@ test('new chapters: dismiss and two-step stop tracking', async ({ page }) => {
   await expect(saveCbz).toBeChecked()
   expect(posted(s, '/api/sources/tracked/save-cbz')[0].body).toEqual({ source: 'alpha', series_id: 'a0', save_cbz: true })
 
-  await box.getByRole('button', { name: 'Dismiss' }).click()
-  await expect(box.getByText('Chapter 125 · Alpha Comics')).toHaveCount(0)
-
   await box.getByRole('button', { name: 'Stop tracking Old Book' }).click()
   expect(posted(s, '/api/sources/tracked')).toHaveLength(0)
   await box.getByRole('button', { name: 'Confirm stop tracking Old Book' }).click()
@@ -219,14 +206,13 @@ test('new chapters: dismiss and two-step stop tracking', async ({ page }) => {
   expect(s.unmocked).toEqual([])
 })
 
-test('remote: search is offered, Manage sources becomes a read-only Sources list, no settings request', async ({ page }) => {
+test('remote: search is offered, Sites is a read-only list, no settings request', async ({ page }) => {
   const s = await mockSources(page, { local: false })
   await page.goto('/#/sources')
   await expect(page.getByText('Searching sources is PC only for now.')).toHaveCount(0)
   await expect(page.getByRole('search')).toHaveCount(1)
-  await expect(page.getByRole('tab', { name: 'Manage sources' })).toHaveCount(0)
   await expect(page.locator('.sources-manage-panel')).toHaveCount(0)
-  await page.getByRole('tab', { name: 'Sources list' }).click()
+  await page.getByRole('tab', { name: 'Sites' }).click()
   const list = page.getByRole('list', { name: 'Sources' })
   await expect(list.getByText('Alpha Comics')).toBeVisible()
   await expect(list.getByRole('switch')).toHaveCount(0)
@@ -234,7 +220,7 @@ test('remote: search is offered, Manage sources becomes a read-only Sources list
   await expect(list.getByText('Access method')).toBeVisible()
   await expect(list.getByRole('button', { name: /Sign in|Test|Try again/ })).toHaveCount(0)
   // The page's own mount reads are issued in the same commit as a settings read would be.
-  await expect.poll(() => s.calls.some((c) => c.path === '/api/sources/notifications')).toBe(true)
+  await expect.poll(() => s.calls.some((c) => c.path === '/api/sources/tracked')).toBe(true)
   expect(s.calls.filter((c) => c.path.startsWith('/api/sources/settings'))).toEqual([])
   expect(s.unmocked).toEqual([])
 })
@@ -242,7 +228,7 @@ test('remote: search is offered, Manage sources becomes a read-only Sources list
 test('remote: tapping a source in the Sources list searches just that source', async ({ page }) => {
   const s = await mockSources(page, { local: false })
   await page.goto('/#/sources')
-  await page.getByRole('tab', { name: 'Sources list' }).click()
+  await page.getByRole('tab', { name: 'Sites' }).click()
   await page.getByRole('list', { name: 'Sources' }).getByRole('button', { name: 'Search Alpha Comics' }).click()
   await expect(page.getByText('Searching only Alpha Comics.')).toBeVisible()
   await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
@@ -434,7 +420,7 @@ test('manage sources, Timing & cache: one Save, validation, cache limit, Clear c
 
   const manage = await openManage(page)
   // One tab level through the shared Tabs: the Sources tabs, none inside Manage sources.
-  await expect(page.getByRole('tab')).toHaveCount(3)
+  await expect(page.getByRole('tab')).toHaveCount(2)
   await expect(manage.getByRole('tab')).toHaveCount(0)
 
   // The Pacing card is closed the first time (only All sites starts open), with one summary row; the rest is behind Advanced timing.
@@ -452,23 +438,20 @@ test('manage sources, Timing & cache: one Save, validation, cache limit, Clear c
     await expect(manage.getByRole('spinbutton', { name })).toBeVisible()
   }
 
-  // Save is the only primary on the tab, and says why it is off.
-  const save = manage.getByRole('button', { name: 'Save settings' })
-  await expect(save).toBeDisabled()
-  await expect(manage.getByText('No changes to save.')).toBeVisible()
+  // There is no Save button: a number box saves when it loses focus, and a pair that does not make sense saves nothing.
+  await expect(manage.getByRole('button', { name: 'Save settings' })).toHaveCount(0)
   await gapTo.fill('2')
+  await gapTo.blur()
   await expect(manage.getByText('Must be at least the min.')).toBeVisible()
   await expect(manage.getByText('Fix the values marked in Advanced timing first.')).toBeVisible()
-  await expect(save).toBeDisabled()
+  expect(posted(s, '/api/sources/settings')).toHaveLength(0)
   await gapTo.fill('10')
-  await expect(save).toBeEnabled()
-  await expect(save).toHaveClass(/primary/)
-  expect(await manage.locator('.btn-primary:visible').count()).toBe(1)
-  await save.click()
+  await gapTo.blur()
   await expect(manage.getByText("pace_min_delay can't be below 3 seconds.")).toBeVisible()
   expect(posted(s, '/api/sources/settings')[0].body).toEqual({ pace_max_delay: 10 })
   saveStatus = 200
-  await save.click()
+  await gapTo.focus()
+  await gapTo.blur()
   await expect(manage.getByText('Saved.')).toBeVisible()
 
   // Saved pages: mode, size limit (whole MB, 0 = no limit) and Clear cache, in a closed card.
@@ -476,7 +459,7 @@ test('manage sources, Timing & cache: one Save, validation, cache limit, Clear c
   const limit = manage.getByRole('spinbutton', { name: 'Saved pages limit (MB)' })
   await expect(limit).toHaveValue('0')
   await limit.fill('500')
-  await save.click()
+  await limit.blur()
   await expect.poll(() => posted(s, '/api/sources/settings').at(-1)?.body).toEqual({ cache_max_mb: 500 })
 
   // Clear cache: two presses, then the line updates.
@@ -494,7 +477,7 @@ test('manage sources, Timing & cache: one Save, validation, cache limit, Clear c
   expect(s.unmocked).toEqual([])
 })
 
-test('New chapters: auto-import and the check interval sit on the card and apply on their own', async ({ page }) => {
+test('Updates: auto-import and the check interval sit in the Updates settings and apply on their own', async ({ page }) => {
   const tracked = [{ source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: null, last_check_error: null }]
   const s = await mockSources(page, { tracked })
   let current = { ...SETTINGS }
@@ -505,8 +488,9 @@ test('New chapters: auto-import and the check interval sit on the card and apply
     current = { ...current, ...body }
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify(current) })
   })
-  await page.goto('/#/sources?tab=new')
-  const box = page.getByRole('region', { name: 'New chapters' })
+  await page.goto('/#/updates')
+  await page.getByText('Update settings', { exact: true }).click()
+  const box = page.getByRole('main')
   const auto = box.getByRole('switch', { name: 'Auto-import new chapters' })
   await expect(auto).not.toBeChecked()
   await auto.click()
@@ -524,8 +508,8 @@ test('New chapters: auto-import and the check interval sit on the card and apply
   await expect.poll(() => posted(s, '/api/sources/settings').at(-1)?.body).toEqual({ check_interval_hours: 12 })
   // Nothing about Sources settings is left on this page: the link on Find leads to the rest.
   await expect(page.getByRole('region', { name: 'Source settings' })).toHaveCount(0)
-  await page.getByRole('tab', { name: 'Find' }).click()
-  await expect(page.getByRole('link', { name: 'Manage sources' })).toHaveAttribute('href', '#/sources?tab=manage')
+  await page.goto('/#/sources')
+  await expect(page.getByRole('link', { name: 'Sites' })).toHaveAttribute('href', '#/sources?tab=manage')
   expect(s.unmocked).toEqual([])
 })
 

@@ -138,7 +138,8 @@ test('Settings has no theme select; the You menu is the only control', async ({ 
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Engines and keys')
   await expect(page.getByRole('region', { name: 'Translation style', exact: true })).toBeVisible()
-  await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0)
+  // The Reading card has its own Theme select for the novel reader; the app theme is not set anywhere in Settings.
+  await expect(page.locator('[aria-label="Display"]').getByLabel('Theme', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Appearance', exact: true })).toHaveCount(0)
   await pick(page, 'Sepia')
   await expect(html(page)).toHaveAttribute('data-theme', 'sepia')

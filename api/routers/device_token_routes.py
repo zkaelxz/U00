@@ -6,10 +6,12 @@ Thin: the rules live in `services/device_token_service.py`.
     POST /api/auth/device-tokens                     extension.send    add one (token shown once)
     POST /api/auth/device-tokens/{device_token_id}/revoke
                                                      authenticated()   revoke one of mine
+    DELETE /api/auth/device-tokens/{device_token_id} authenticated()   delete one of my revoked ones
     GET  /api/extension/devices                      local_only()      everyone's
     POST /api/extension/devices                      local_only()      add one for an admin account
     POST /api/extension/devices/{device_token_id}/revoke
                                                      local_only()      revoke anyone's
+    DELETE /api/extension/devices/{device_token_id}  local_only()      delete anyone's revoked one
 
 The own routes act only on the caller's tokens: the user id comes from the
 session, never the request, and an id that isn't one of the caller's live
@@ -29,7 +31,7 @@ from api.auth import (authenticated, client_ip, is_auth_enabled, is_local_reques
                       require_permission)
 from api.no_store import no_store_json
 from api.schemas import (AdminDeviceTokenCreateRequest, AdminDeviceTokenList, DeviceTokenCreated, DeviceTokenCreateRequest,
-                         DeviceTokenList, DeviceTokenRevoked, error_responses)
+                         DeviceTokenDeleted, DeviceTokenList, DeviceTokenRevoked, error_responses)
 from services import device_token_service as svc
 from lib.errors import NotFoundError
 
@@ -73,6 +75,15 @@ def revoke_own(request: Request, device_token_id: int = _TokenId):
         principal["user_id"], device_token_id, ip=client_ip(request))))
 
 
+@router.delete("/api/auth/device-tokens/{device_token_id}", dependencies=[authenticated()],
+               response_model=DeviceTokenDeleted,
+               summary="Delete one of my revoked browser-extension devices from the list")
+def delete_own(request: Request, device_token_id: int = _TokenId):
+    principal = _own(request)
+    return no_store_json(DeviceTokenDeleted(**svc.delete_own(
+        principal["user_id"], device_token_id, ip=client_ip(request))))
+
+
 @router.get("/api/extension/devices", dependencies=[local_only()],
             response_model=AdminDeviceTokenList, summary="PC only: every browser-extension device")
 def admin_list():
@@ -93,3 +104,11 @@ def admin_revoke(request: Request, device_token_id: int = _TokenId):
     return no_store_json(DeviceTokenRevoked(**svc.admin_revoke(
         device_token_id, request.state.principal.get("user_id"),
         at_pc=is_local_request(request))))
+
+
+@router.delete("/api/extension/devices/{device_token_id}", dependencies=[local_only()],
+               response_model=DeviceTokenDeleted,
+               summary="PC only: delete anyone's revoked extension device from the list")
+def admin_delete(request: Request, device_token_id: int = _TokenId):
+    return no_store_json(DeviceTokenDeleted(**svc.admin_delete(
+        device_token_id, request.state.principal.get("user_id"))))

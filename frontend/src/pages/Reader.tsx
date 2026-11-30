@@ -49,7 +49,8 @@ import { useSession } from '../hooks/useSession'
 import { useChosenForYou } from '../hooks/useChosenForYou'
 import { holds } from './diagnostics/adminUsers'
 import { useAction } from './reader/useReaderAction'
-import { ReaderPrefsControl } from './reader/ReaderPrefs'
+import { ReaderPrefsControl, ShowSegment } from './reader/ReaderPrefs'
+import { useFrameShow } from './reader/useFrameShow'
 import { StorySection } from './reader/ReaderStory'
 import { GlossarySection, VocabSection, WordsSection } from './reader/ReaderWords'
 import { firstLineOf, fixedStarts, lastLineOf } from './reader/chapterPages'
@@ -102,6 +103,16 @@ function Pager({ page, count, loading, onGo, goTo, chapters }: {
       {chapters}
       {goTo && <GoTo count={count} onGo={onGo} />}
     </nav>
+  )
+}
+
+// The Aa sheet on a phone also holds the reading metrics and the page box, which the top bar has no room for.
+function PhoneReadingExtras({ metrics, count, onGo }: { metrics: string | null; count: number; onGo: (n: number) => void }) {
+  return (
+    <>
+      {metrics && <p className="muted" data-testid="reader-metrics">{metrics}</p>}
+      <GoTo count={count} onGo={onGo} withLabel />
+    </>
   )
 }
 
@@ -447,16 +458,12 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     setEditing(null)
     goToPage(id, clampPage(n, count))
   }
+  const onFrameLoad = useFrameShow(frameRef, prefs.show, live.onFrameLoad)
   const workspaceHref = routeHref({ name: 'drama', id, stage: 'source' })
   const metrics = overview && !empty ? metricsLine(overview) : null
   const aa = (
     <ReaderPrefsControl prefs={prefs} onChange={setPrefs} phone={phone}>
-      {phone && page !== null && !empty && (
-        <>
-          {metrics && <p className="muted" data-testid="reader-metrics">{metrics}</p>}
-          <GoTo count={count} onGo={onGo} withLabel />
-        </>
-      )}
+      {phone && page !== null && !empty && <PhoneReadingExtras metrics={metrics} count={count} onGo={onGo} />}
     </ReaderPrefsControl>
   )
 
@@ -510,6 +517,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
           {!phone && page !== null && (
             <div className="reader-bar">
               <Pager page={page} count={count} loading={pageLoading} onGo={onGo} goTo chapters={<ChapterJump dramaId={id} page={page} starts={starts} onGo={onGo} />} />
+              <ShowSegment value={prefs.show} onChange={(show) => setPrefs({ ...prefs, show })} />
               {editToggle}
               {metrics && <span className="muted" data-testid="reader-metrics">{metrics}</span>}
             </div>
@@ -552,7 +560,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
               referrerPolicy="no-referrer"
               src={pageSrc.url}
               aria-busy={pageLoading}
-              onLoad={live.onFrameLoad}
+              onLoad={onFrameLoad}
             />
           )}
           {!data && !loadError && !pageError && <p className="muted">Loading…</p>}

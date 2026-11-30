@@ -485,22 +485,43 @@ public class MainActivity extends Activity {
         web.postDelayed(this::repaintLivePicture, 700);
         web.postDelayed(this::repaintLivePicture, 1800);
         if (inPip) {
-            web.postDelayed(this::rebuildWebSurface, 500);
-            web.postDelayed(this::rebuildWebSurface, 1500);
+            web.postDelayed(this::showPipReport, 2500);
+        } else {
+            hidePipReport();
         }
     }
 
+    private android.widget.TextView pipReport;
+
     /**
-     * Some phones leave the whole page blank in the floating window (no picture, captions or text) until the web view
-     * is shown again. Hiding it for a moment makes it build its drawing surface at the small size; it runs twice
-     * because the window may still be animating at the first pass.
+     * Diagnostics switch (Settings > Phone app): a native text over the floating window, which shows even when the web view draws nothing, so a
+     * screenshot says whether the web view has a size, is visible, and what the page thinks of itself.
      */
-    private void rebuildWebSurface() {
-        if (web == null || !isInPictureInPictureMode()) return;
-        web.setVisibility(View.INVISIBLE);
-        web.postDelayed(() -> {
-            if (web != null) web.setVisibility(View.VISIBLE);
-        }, 120);
+    private void showPipReport() {
+        if (web == null || !isInPictureInPictureMode() || !ShellSettings.isOn(this, ShellSettings.DIAG)) return;
+        final String native_ = "web " + web.getWidth() + "x" + web.getHeight() + " vis " + web.getVisibility()
+                + " shown " + web.isShown() + " | window " + getWindow().getDecorView().getWidth() + "x"
+                + getWindow().getDecorView().getHeight();
+        web.evaluateJavascript("(function(){var f=document.querySelector('.live-video-frame'),r=f&&f.getBoundingClientRect();"
+                + "return 'pip='+document.documentElement.classList.contains('shell-pip')+' inner='+innerWidth+'x'+innerHeight"
+                + "+' frame='+(r?Math.round(r.width)+'x'+Math.round(r.height)+'@'+Math.round(r.left)+','+Math.round(r.top):'none')"
+                + "+' doc='+document.visibilityState;})()", value -> {
+            if (!isInPictureInPictureMode()) return;
+            if (pipReport == null || pipReport.getParent() == null) {
+                pipReport = new android.widget.TextView(this);
+                pipReport.setBackgroundColor(0xCCFF0000);
+                pipReport.setTextColor(0xFFFFFFFF);
+                pipReport.setTextSize(9);
+                addContentView(pipReport, new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP));
+            }
+            pipReport.setText(native_ + "\n" + value);
+            pipReport.setVisibility(View.VISIBLE);
+        });
+    }
+
+    private void hidePipReport() {
+        if (pipReport != null) pipReport.setVisibility(View.GONE);
     }
 
     /**
@@ -561,6 +582,9 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         // A tap on the playback controls only brings the app back; opening the address again would stop the sound.
         if (MediaPlayback.SHOW_PLAYER.equals(intent.getAction())) return;
+        // A tab tap from Grab only brings Studio forward; reloading would drop the page it was on.
+        if (!TabSwitch.reloadsHome(intent.getBooleanExtra(TabSwitch.EXTRA, false), intent.getAction(),
+                intent.getData() != null, intent.getStringExtra(EXTRA_ROUTE) != null)) return;
         if (web != null) open(intent);
     }
 

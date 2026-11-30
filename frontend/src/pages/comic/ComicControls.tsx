@@ -9,6 +9,7 @@ import { Field } from '../../components/Field'
 import { AaControl } from '../../components/AaControl'
 import { Toggle } from '../../components/Toggle'
 import { SCROLL_SPEEDS, type ScrollSpeed } from './useAutoScroll'
+import { BACKGROUND_OPTIONS, TAP_ZONE_OPTIONS, type ReaderBackground, type ReaderLook, type TapZones } from './readerLook'
 import { LOW_DATA_OPTIONS, type LowDataMode } from './lowData'
 import { clampPage, FIT_OPTIONS, MODE_OPTIONS, SPREAD_OPTIONS, type ComicFit, type ComicMode, type ComicPrefs, type SpreadMode } from './comicLogic'
 
@@ -25,9 +26,12 @@ type PrefsProps = {
   onLowData?: (m: LowDataMode) => void
   // Panel by panel (left out where a reader has no panel data).
   panels?: { on: boolean; onChange: (on: boolean) => void }
+  // This device's touch and page-colour choices (left out where a reader keeps none).
+  look?: ReaderLook
+  onLook?: (next: ReaderLook) => void
 }
 
-function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onLowData, panels }: PrefsProps) {
+function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onLowData, panels, look, onLook }: PrefsProps) {
   const set = <K extends keyof ComicPrefs>(k: K, v: ComicPrefs[K]) => onChange({ ...prefs, [k]: v })
   return (
     <div className="reader-prefs-form">
@@ -68,7 +72,32 @@ function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onL
           </select>
         </Field>
       )}
+      {look && onLook && (
+        <>
+          <Field label="Tap zones" help="Where a tap turns the page. The middle of the page still shows or hides the bars with Thirds. Applies to this device only.">
+            <select value={look.tapZones} onChange={(e) => onLook({ ...look, tapZones: e.target.value as TapZones })}>
+              {TAP_ZONE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>
+          <Field label="Background" help="The colour behind the pages. Follow theme keeps the app's own colours. Applies to this device only.">
+            <select value={look.background ?? 'theme'} onChange={(e) => onLook({ ...look, background: e.target.value === 'theme' ? null : (e.target.value as ReaderBackground) })}>
+              <option value="theme">Follow theme</option>
+              {BACKGROUND_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>
+        </>
+      )}
       <div className="toggle-list">
+        {look && onLook && (
+          <Field label="Show page number" help="The small page count that appears when the page changes.">
+            <input type="checkbox" checked={look.pageNumber} onChange={(e) => onLook({ ...look, pageNumber: e.target.checked })} />
+          </Field>
+        )}
+        {look && onLook && phone && (
+          <Field label="Keep screen on" help="Stops the screen turning off while you read, where the browser allows it.">
+            <input type="checkbox" checked={look.keepAwake} onChange={(e) => onLook({ ...look, keepAwake: e.target.checked })} />
+          </Field>
+        )}
         {prefs.mode === 'paged' && panels && (
           <Field
             label="Panel by panel"

@@ -53,6 +53,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
       { id: 'extension' },
       { id: 'inbox' },
       { id: 'log-copy' },
+      { id: 'quick-read-cache' },
     ],
   },
   {
@@ -69,6 +70,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
       { id: 'sharing' },
       { id: 'limits' },
       { id: 'display' },
+      { id: 'reading' },
       { id: 'phone-app' },
       { id: 'customize-menu' },
       { id: 'devices' },
@@ -92,7 +94,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
 export const PC_ONLY_CARDS: ReadonlySet<string> = new Set([
   'server-addresses', 'defaults', 'quick-video', 'spending', 'spend-history', 'past-costs',
   'notifications', 'pc-alerts',
-  'jellyfin', 'web-search', 'inbox', 'log-copy', 'extension',
+  'jellyfin', 'web-search', 'inbox', 'log-copy', 'quick-read-cache', 'extension',
   'performance', 'advanced', 'keys-file', 'timing-splitting', 'blocked-phrases', 'transcription-experiments', 'developer-mode',
 ])
 
@@ -126,6 +128,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
 
   e('sharing', 'Sharing', 'share new items household library'),
   e('display', 'Display', 'page width layout wide full text size font zoom bigger smaller density compact comfortable spacing tight style soft frost'),
+  e('reading', 'Reading', 'reader novel comic theme font text size spacing width lines per page pronunciation spoiler both english original tap zones background page number keep screen on low data library updates check followed titles auto import save folder cbz sites'),
   e('phone-app', 'Phone app', 'android alerts notifications notify phone tap open finished live channel clipboard link offer'),
   e('customize-menu', 'Menu items', 'customize menu navigation hide pages order'),
   e('devices', 'Signed-in devices', 'sessions sign out'),
@@ -136,6 +139,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   e('jellyfin', 'Jellyfin', 'media server missing subtitles'),
   e('web-search', 'Web search', 'search lookup'),
   e('inbox', 'Watch folder', 'inbox drop files folder import automatically audio video'),
+  e('quick-read-cache', 'Quick read cache', 'quick read cache clear pages space disk size old days grab phone temporary'),
   e('log-copy', 'Weekly log copy', 'logs send logs scrubbed copy weekly folder support problems'),
   e('extension', 'Browser extension', 'bridge capture'),
 
@@ -207,7 +211,7 @@ export const ELSEWHERE_INDEX: ElsewhereEntry[] = [
   diag('log', 'Log', 'log errors app log'),
   tools('organize', 'Series and presets', 'series presets organize'),
   tools('voices', 'Voices', 'voices voice bank dubbing tts clone'),
-  tools('activity', 'Costs and reading', 'activity history log jobs cost'),
+  tools('activity', 'Library costs', 'costs history log jobs cost'),
   tools('backup', 'Backups: schedule, back up now, restore', 'backup restore copy automatic backups schedule frequency copies', true),
   tools('organize', 'Save folder', 'comic manga downloads folder saved chapters cbz', true),
   tools('storage', 'Storage', 'disk space storage size cleanup', true),
