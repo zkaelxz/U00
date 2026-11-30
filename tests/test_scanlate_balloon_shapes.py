@@ -149,17 +149,6 @@ def test_a_ruled_frame_and_a_balloon_on_a_blank_page_are_not_merged():
     assert len(scanlate_box_merge.merge_fragment_boxes(boxes, img)) == 2
 
 
-def test_a_fragment_wholly_inside_a_joined_balloon_box_is_not_kept_as_a_second_region():
-    from scanlate import scanlate_box_merge
-    joined = {"x": 563, "y": 742, "w": 474, "h": 257, "label": "bubble"}
-    line = {"x": 627, "y": 802, "w": 282, "h": 77, "label": "bubble"}
-    assert scanlate_box_merge._drop_boxes_inside_others([joined, line]) == [joined]
-    other_class = dict(line, label="text_free")
-    assert len(scanlate_box_merge._drop_boxes_inside_others([joined, other_class])) == 2
-    aside = {"x": 100, "y": 100, "w": 200, "h": 80, "label": "bubble"}
-    assert len(scanlate_box_merge._drop_boxes_inside_others([joined, aside])) == 2
-
-
 def _balloon_on_tone_with_gap_in_outline():
     page = np.full((320, 300), 224, np.uint8)
     cv2.ellipse(page, (150, 140), (120, 110), 0, 0, 360, 0, -1)

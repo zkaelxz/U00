@@ -128,6 +128,35 @@ def include_small_sfx(regions: list, page_area: int) -> int:
     return changed
 
 
+def drop_read_again_fragments(regions: list) -> int:
+    """Removes a balloon region whose box lies wholly inside a bigger one's and whose text is a
+    piece of the bigger one's: the same lettering read twice, which was erased, translated and
+    lettered twice over itself. A different text inside a bigger box is its own balloon and stays.
+    Returns how many it dropped."""
+    def squash(region):
+        return "".join((region.get("source_text") or "").split())
+
+    def inside(small, big):
+        return (small["x"] >= big["x"] and small["y"] >= big["y"]
+                and small["x"] + small["w"] <= big["x"] + big["w"]
+                and small["y"] + small["h"] <= big["y"] + big["h"])
+
+    drop = []
+    for i, small in enumerate(regions):
+        text = squash(small)
+        if len(text) < 2 or (small.get("kind") or "bubble") != "bubble":
+            continue
+        for j, big in enumerate(regions):
+            if (j != i and (big.get("kind") or "bubble") == "bubble"
+                    and small["w"] * small["h"] < big["w"] * big["h"]
+                    and inside(small, big) and text in squash(big)):
+                drop.append(i)
+                break
+    for i in reversed(drop):
+        del regions[i]
+    return len(drop)
+
+
 def join_sibling_sfx(regions: list) -> int:
     """Marks as a sound effect a speech region that is the same size and sits on the same row as one:
     a row of identical buttons or ribbons has one of them read as a balloon, and the balloon path draws

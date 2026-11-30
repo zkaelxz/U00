@@ -1131,3 +1131,20 @@ class TestSiblingSoundEffects:
         regions = [self._box(0, "sfx", w=100, h=100), self._box(0, "sfx", w=900, h=600), self._box(0, "bubble")]
         assert include_small_sfx(regions, 1000 * 1400) == 1
         assert [r["include_sfx"] for r in regions] == [True, False, False]
+
+
+class TestReadAgainFragments:
+    def _r(self, x, y, w, h, text, kind="bubble"):
+        return {"x": x, "y": y, "w": w, "h": h, "source_text": text, "kind": kind}
+
+    def test_a_line_read_again_inside_its_balloon_is_dropped(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        regions = [self._r(563, 742, 474, 257, "A B\nC D"), self._r(627, 802, 282, 77, "AB")]
+        assert drop_read_again_fragments(regions) == 1
+        assert [r["source_text"] for r in regions] == ["A B\nC D"]
+
+    def test_another_balloon_inside_the_box_stays(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        regions = [self._r(563, 742, 474, 257, "A B\nC D"), self._r(627, 802, 282, 77, "XY")]
+        assert drop_read_again_fragments(regions) == 0
+        assert len(regions) == 2

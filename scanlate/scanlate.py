@@ -40,7 +40,7 @@ from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
-                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, join_sibling_sfx, include_small_sfx,
+                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, join_sibling_sfx, include_small_sfx, drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
@@ -383,6 +383,9 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         b["reading_order"] = order
     reclassify_wordy_sfx(bubbles)
     flag_katakana_effects(bubbles)
+    if drop_read_again_fragments(bubbles):
+        for order, b in enumerate(bubbles):
+            b["reading_order"] = order
     join_sibling_sfx(bubbles)
     include_small_sfx(bubbles, gray.shape[0] * gray.shape[1])
     flag_site_marks(bubbles)

@@ -65,7 +65,6 @@ ML_MERGE_CONTAINED = 0.8
 # Two boxes of one class are one region when the smaller lies this far inside
 # the other: the model draws stacked, partly overlapping boxes on one balloon.
 FRAGMENT_OVERLAP = 0.4
-FRAGMENT_WHOLLY_INSIDE = 0.9
 # Lettering outside balloons in a line (a vertical title read as one box per character) is one
 # region when they share this much of the narrower one's extent across the
 # line and the gap between them is under FRAGMENT_GAP of that narrower
@@ -109,6 +108,7 @@ BALLOON_OUTSIDE_MIN_SHARE = 0.01
 # Tone this much darker than a balloon's paper, joined to it through a neck under this share of its own
 # width, is the page's tone outside a gap in the outline (scanlate_balloons._leaked_tone).
 BALLOON_TONE_DROP = 15
+BALLOON_TONE_MIN_SHARE = 0.01
 BALLOON_TONE_NECK = 0.5
 # A dark patch with a disc this wide (px) inside it is art or the outside of the balloon, not a
 # stroke of lettering.

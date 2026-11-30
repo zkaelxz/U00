@@ -407,7 +407,7 @@ def _leaked_tone(roi, filled):
     leaked = np.zeros_like(tone)
     for i in range(1, n):
         x, y, w, h, area = stats[i]
-        if not (x == 0 or y == 0 or x + w == rw or y + h == rh):
+        if not (x == 0 or y == 0 or x + w == rw or y + h == rh) or area < t.BALLOON_TONE_MIN_SHARE * rh * rw:
             continue
         blob = (labels == i).astype(np.uint8)
         rim = cv2.dilate(blob, np.ones((3, 3), np.uint8)) & (1 - blob) & filled

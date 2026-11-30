@@ -332,21 +332,4 @@ def merge_fragment_boxes(boxes: list, gray=None) -> list:
         if text_boxes:
             joined["text_boxes"] = text_boxes
         merged.append((members[0], joined))
-    ordered = [b for _, b in sorted(merged, key=lambda t: t[0])]
-    return _drop_boxes_inside_others(ordered)
-
-
-def _drop_boxes_inside_others(boxes: list) -> list:
-    """A joined balloon's box can end up wholly around a fragment the pairwise pass kept apart (each
-    piece was tested against one neighbour, never against the union), and the balloon was then
-    OCR'd, translated and lettered twice, one copy over the other."""
-    kept = []
-    for i, b in enumerate(boxes):
-        inside = any(
-            j != i and b.get("label") == o.get("label")
-            and _contained_share(b, o) >= scanlate_tuning.FRAGMENT_WHOLLY_INSIDE
-            and b["w"] * b["h"] < o["w"] * o["h"]
-            for j, o in enumerate(boxes))
-        if not inside:
-            kept.append(b)
-    return kept
+    return [b for _, b in sorted(merged, key=lambda t: t[0])]
