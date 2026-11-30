@@ -109,9 +109,10 @@ class TestDetectBubblesDispatcherYolo:
         assert called.get("yolo")
         assert len(boxes) == 1
 
-    def test_auto_uses_ml_for_zh(self, monkeypatch):
-        """Chinese pages should not use the YOLO detector."""
+    def test_auto_does_not_use_hayai_for_zh(self, monkeypatch):
+        """Chinese pages should not use the hayai YOLO (Japanese-only) detector."""
         monkeypatch.setattr(scanlate_detect, "yolo_weights_cached", lambda: True)
+        monkeypatch.setattr(scanlate_detect, "yolo8m_weights_cached", lambda: False)
         monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: False)
         called = {}
 
@@ -160,3 +161,120 @@ class TestReleaseYoloModel:
         mod._yolo_session = "dummy"
         scanlate_detect.release_bubble_model()
         assert "_yolo_session" not in vars(mod)
+
+
+# ---------------------------------------------------------------------------
+# YOLOv8m colour-page text segmenter tests
+# ---------------------------------------------------------------------------
+
+class TestYolo8mWeightsCached:
+    def test_returns_false_without_huggingface_hub(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "huggingface_hub", None)
+        assert scanlate_detect.yolo8m_weights_cached() is False
+
+
+class TestYolo8mDispatcher:
+    """The dispatcher should select YOLOv8m for zh/ko when weights are cached."""
+
+    def test_auto_selects_yolo8m_for_zh(self, monkeypatch):
+        monkeypatch.setattr(scanlate_detect, "yolo8m_weights_cached", lambda: True)
+        called = {}
+
+        def fake_yolo8m(image_path, image=None, **kw):
+            called["yolo8m"] = True
+            return [{"x": 10, "y": 10, "w": 50, "h": 50, "confidence": 0.8, "label": "text_free"}]
+
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_yolo8m", fake_yolo8m)
+        boxes = scanlate_detect.detect_bubbles("test.png", backend="auto",
+                                                source_language="zh",
+                                                image=np.zeros((64, 64, 3), np.uint8))
+        assert called.get("yolo8m")
+        assert len(boxes) == 1
+        assert boxes[0]["label"] == "text_free"
+
+    def test_auto_selects_yolo8m_for_ko(self, monkeypatch):
+        monkeypatch.setattr(scanlate_detect, "yolo8m_weights_cached", lambda: True)
+        called = {}
+
+        def fake_yolo8m(image_path, image=None, **kw):
+            called["yolo8m"] = True
+            return []
+
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_yolo8m", fake_yolo8m)
+        scanlate_detect.detect_bubbles("test.png", backend="auto",
+                                        source_language="ko",
+                                        image=np.zeros((64, 64, 3), np.uint8))
+        assert called.get("yolo8m")
+
+    def test_ja_prefers_hayai_over_yolo8m(self, monkeypatch):
+        """Japanese pages should use hayai YOLO, not yolo8m."""
+        monkeypatch.setattr(scanlate_detect, "yolo_weights_cached", lambda: True)
+        monkeypatch.setattr(scanlate_detect, "yolo8m_weights_cached", lambda: True)
+        called = {}
+
+        def fake_yolo(image_path, image=None, **kw):
+            called["hayai"] = True
+            return []
+
+        def fake_yolo8m(image_path, image=None, **kw):
+            called["yolo8m"] = True
+            return []
+
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_yolo", fake_yolo)
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_yolo8m", fake_yolo8m)
+        scanlate_detect.detect_bubbles("test.png", backend="auto",
+                                        source_language="ja",
+                                        image=np.zeros((64, 64, 3), np.uint8))
+        assert called.get("hayai")
+        assert "yolo8m" not in called
+
+    def test_yolo8m_fallback_on_import_error(self, monkeypatch):
+        monkeypatch.setattr(scanlate_detect, "yolo8m_weights_cached", lambda: True)
+
+        def fake_yolo8m_fail(*a, **kw):
+            raise ImportError("ultralytics not installed")
+
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_yolo8m", fake_yolo8m_fail)
+        called = {}
+
+        def fake_cv(image_path, image=None, **kw):
+            called["cv"] = True
+            return []
+
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_cv", fake_cv)
+        scanlate_detect.detect_bubbles("test.png", backend="auto",
+                                        source_language="zh",
+                                        image=np.zeros((64, 64, 3), np.uint8))
+        assert called.get("cv")
+
+    def test_explicit_yolo8m_backend(self, monkeypatch):
+        called = {}
+
+        def fake_yolo8m(image_path, image=None, **kw):
+            called["yolo8m"] = True
+            return []
+
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_yolo8m", fake_yolo8m)
+        scanlate_detect.detect_bubbles("test.png", backend="yolo8m",
+                                        image=np.zeros((64, 64, 3), np.uint8))
+        assert called.get("yolo8m")
+
+
+class TestReleaseYolo8mModel:
+    def test_release_clears_model(self):
+        import scanlate.scanlate_detect as mod
+        mod._yolo8m_model = "dummy"
+        scanlate_detect.release_yolo8m_model()
+        assert "_yolo8m_model" not in vars(mod)
+
+    def test_release_bubble_model_includes_yolo8m(self):
+        import scanlate.scanlate_detect as mod
+        mod._yolo8m_model = "dummy"
+        scanlate_detect.release_bubble_model()
+        assert "_yolo8m_model" not in vars(mod)
+
+
+class TestYolo8mModelPin:
+    def test_pin_exists(self):
+        import model_pins
+        assert model_pins.revision("ogkalu/comic-text-segmenter-yolov8m")

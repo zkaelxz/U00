@@ -427,6 +427,13 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
 
 BALLOON_KINDS = SHAPE_FITTED_KINDS + ("narration",)
 BALLOON_FONT_CATEGORY = "bold"
+# Thought and narration use a lighter face than speech: professional lettering
+# reserves bold for direct dialogue, while inner monologue and narrator boxes
+# use a regular-weight or italic face.
+_KIND_FONT_CATEGORY: dict[str, str] = {
+    "thought": "regular",
+    "narration": "regular",
+}
 
 
 _VOICE_WHISPER_RATIO = 0.6
@@ -453,11 +460,13 @@ def _adjust_voice_hints(bubbles: list) -> None:
 
 
 def _font_category(region: dict, style: dict) -> str:
-    """Speech, thought and narration all take one face: furigana and mixed glyph
-    sizes read as handwriting to the style guess, so a page's balloons swapped
-    between two faces at random. Signs, effects and lettering on the art keep
-    the face their own lettering suggests."""
-    return BALLOON_FONT_CATEGORY if region.get("kind") in BALLOON_KINDS else style["suggested_style"]
+    """Speech balloons get bold; thought and narration get regular (lighter face
+    for inner monologue / narrator boxes, matching professional lettering).
+    Signs and effects keep the face their own lettering suggests."""
+    kind = region.get("kind") or "bubble"
+    if kind in BALLOON_KINDS:
+        return _KIND_FONT_CATEGORY.get(kind, BALLOON_FONT_CATEGORY)
+    return style["suggested_style"]
 
 
 # The small circles that trail a thought balloon's tail are read as the letters

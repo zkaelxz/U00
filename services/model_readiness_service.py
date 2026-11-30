@@ -214,6 +214,10 @@ def bubble_detector_ready() -> bool:
     return hf_model_ready("ogkalu/comic-text-and-bubble-detector")
 
 
+def color_text_detector_ready() -> bool:
+    return hf_model_ready("ogkalu/comic-text-segmenter-yolov8m")
+
+
 # --- What each run loads ---------------------------------------------------
 
 def _need(check, *args):

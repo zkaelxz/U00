@@ -66,6 +66,10 @@ YOLO_CONFIDENCE = 0.3
 YOLO_NMS_IOU = 0.6
 YOLO_INPUT_SIZE = 1024
 YOLO_PAD_VALUE = 114
+
+# --- Bubble detection, YOLOv8m color-page text segmenter ---
+YOLO8M_CONFIDENCE = 0.3
+YOLO8M_INPUT_SIZE = 1024
 # Two boxes are one balloon when they overlap this much (IoU), or when the
 # smaller lies this far inside the larger: the model reports a balloon and the
 # text inside it as separate classes.

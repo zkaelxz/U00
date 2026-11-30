@@ -666,7 +666,10 @@ that unpacks to more than 20 GB is refused.
 2. Pick, when the title has chapters, this chapter or all chapters. Advanced holds the **AI engine** and
    **Translate captions on the art**, and **Text detector**: Auto (the ML detector
    `ogkalu/comic-text-and-bubble-detector` once it is downloaded, else the free OpenCV heuristic), OpenCV
-   heuristic, or ML model (downloads once; needs `transformers` and `huggingface_hub`). The OCR backend is the
+   heuristic, or ML model (downloads once; needs `transformers` and `huggingface_hub`).
+   For colour/webtoon pages (Chinese, Korean), Auto also uses the YOLOv8m colour-page
+   text segmenter when downloaded (needs `ultralytics`); for Japanese manga it uses the
+   Hayai YOLO detector when downloaded (needs `onnxruntime`). The OCR backend is the
    one in Settings > Advanced > Offline, paths and limits > OCR.
 3. With no page uploaded yet the panel shows only the upload; the translate controls appear with the first
    page. **Translate the rest** (for the chosen chapter or all chapters) detects, reads, cleans, translates

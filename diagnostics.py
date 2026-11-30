@@ -68,6 +68,7 @@ OPTIONAL_DEPENDENCIES = {
                                      "(needs transformers 5+)", "feature"),
     "torch": ("torch", "ML bubble detection/inpainting (Scanlate), PaddleOCR-VL-For-Manga, "
                         "word-level realignment, several TTS/ASR backends", "feature"),
+    "ultralytics": ("ultralytics", "YOLOv8m colour-page text detector (Scanlate)", "feature"),
     "torchaudio": ("torchaudio", "word-level realignment (MMS forced alignment, experimental)",
                    "feature"),
     "uroman": ("uroman", "word-level realignment (romanizing non-Latin text for MMS)", "feature"),

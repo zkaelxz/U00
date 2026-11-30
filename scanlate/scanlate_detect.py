@@ -710,6 +710,97 @@ def release_bubble_model() -> None:
     globals().pop("_bubble_ml_model", None)
     globals().pop("_bubble_ml_processor", None)
     release_yolo_model()
+    release_yolo8m_model()
+
+
+# ---------------------------------------------------------------------------
+# YOLOv8m colour-page text segmenter (ogkalu/comic-text-segmenter-yolov8m).
+# Text-only: finds lettering on painted backgrounds where the RT-DETR-v2
+# model (trained mostly on clean manga) struggles.  No balloon class, so
+# every detection is "text_free" and the downstream pipeline assigns kinds.
+# ---------------------------------------------------------------------------
+
+_YOLO8M_REPO = "ogkalu/comic-text-segmenter-yolov8m"
+_YOLO8M_FILE = "comic-text-segmenter.pt"
+_yolo8m_lock = threading.Lock()
+
+
+def _load_yolo8m_model():
+    """Load the YOLOv8m model, downloading from HF if needed."""
+    from ultralytics import YOLO
+    import model_pins
+    from huggingface_hub import hf_hub_download
+    revision = model_pins.revision(_YOLO8M_REPO)
+    with model_pins.fetching(_YOLO8M_REPO):
+        path = hf_hub_download(repo_id=_YOLO8M_REPO, filename=_YOLO8M_FILE,
+                               revision=revision)
+    return YOLO(path, task="detect")
+
+
+def detect_bubbles_yolo8m(image_path: str, confidence: float | None = None, image=None):
+    """YOLOv8m text detector for colour/webtoon pages.  Returns the same
+    box-dict format as detect_bubbles_ml().
+
+    The model finds text regions on painted art — webtoons, manhua and
+    full-colour Western comics — where the RT-DETR-v2 bubble detector
+    trained on clean manga underperforms.  It has no balloon class, so
+    every detection is labeled ``text_free``."""
+    tune = scanlate_tuning
+    conf = confidence if confidence is not None else tune.YOLO8M_CONFIDENCE
+
+    img = page_bgr(image_path, image)
+    if img is None:
+        raise ValueError(f"Could not read image: {image_path}")
+    orig_h, orig_w = img.shape[:2]
+
+    global _yolo8m_model
+    with _yolo8m_lock:
+        if "_yolo8m_model" not in globals():
+            try:
+                globals()["_yolo8m_model"] = _load_yolo8m_model()
+            except Exception as exc:
+                setattr(exc, "ml_load_failure", True)
+                raise
+    model = globals()["_yolo8m_model"]
+
+    from PIL import Image as _PILImage
+    pil = _PILImage.fromarray(np.ascontiguousarray(img[:, :, ::-1]))
+    results = model.predict(pil, imgsz=tune.YOLO8M_INPUT_SIZE, conf=conf, verbose=False)
+
+    boxes = []
+    for r in results:
+        for box in r.boxes:
+            x1, y1, x2, y2 = (float(v) for v in box.xyxy[0].tolist())
+            x1, y1 = max(0, x1), max(0, y1)
+            x2, y2 = min(orig_w, x2), min(orig_h, y2)
+            bw, bh = x2 - x1, y2 - y1
+            if bw < 5 or bh < 5:
+                continue
+            boxes.append({
+                "x": int(x1), "y": int(y1), "w": int(bw), "h": int(bh),
+                "confidence": float(box.conf[0].item()),
+                "label": "text_free",
+            })
+
+    boxes.sort(key=_reading_order)
+    return dedupe_overlapping_boxes(boxes)
+
+
+def yolo8m_weights_cached() -> bool:
+    """True if the YOLOv8m colour-page detector weights are in the local HF cache."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return False
+    import model_pins
+    hit = try_to_load_from_cache(repo_id=_YOLO8M_REPO, filename=_YOLO8M_FILE,
+                                 revision=model_pins.revision(_YOLO8M_REPO))
+    return isinstance(hit, str) and os.path.exists(hit)
+
+
+def release_yolo8m_model() -> None:
+    """Drops the cached YOLOv8m model so it reloads on the next page."""
+    globals().pop("_yolo8m_model", None)
 
 
 def forget_ml_failure() -> None:
@@ -721,12 +812,12 @@ def detect_bubbles(image_path: str, backend: str = "auto", image=None,
                     source_language: str | None = None, **kwargs):
     """Dispatcher: backend='cv' (free heuristic), 'ml' (trained model,
     better accuracy, heavier install), 'yolo' (YOLO segmentation model,
-    Japanese pages), or 'auto' (default)
-    -- use the ML model if its weights are already cached locally,
-    the free heuristic otherwise. 'auto' never triggers a fresh
-    multi-hundred-MB download on its own; pick 'ml' explicitly for that.
-    When source_language is 'ja' and the YOLO weights are cached, 'auto'
-    prefers the YOLO detector over RT-DETR-v2.
+    Japanese pages), 'yolo8m' (YOLOv8m colour-page text segmenter,
+    zh/ko/colour pages), or 'auto' (default).
+
+    'auto' never triggers a fresh multi-hundred-MB download on its own;
+    pick 'ml'/'yolo'/'yolo8m' explicitly for that.  Language preferences:
+    ja → hayai YOLO, zh/ko → YOLOv8m colour segmenter, else RT-DETR-v2.
 
     If the ML backend can't run -- not installed, or the model can't be
     downloaded -- this falls back to the heuristic and raises
@@ -744,10 +835,21 @@ def detect_bubbles(image_path: str, backend: str = "auto", image=None,
     if backend == "auto":
         if source_language == "ja" and yolo_weights_cached():
             backend = "yolo"
+        elif source_language in ("zh", "ko") and yolo8m_weights_cached():
+            backend = "yolo8m"
         elif bubble_ml_weights_cached():
             backend = "ml"
         else:
             backend = "cv"
+    if backend == "yolo8m":
+        try:
+            return detect_bubbles_yolo8m(image_path, image=image, **kwargs)
+        except ImportError:
+            return detect_bubbles_cv(image_path, image=image)
+        except Exception as exc:
+            if getattr(exc, "ml_load_failure", False):
+                _ml_failure = (time.monotonic(), f"YOLOv8m detector failed to load: {exc}")
+            return detect_bubbles_cv(image_path, image=image)
     if backend == "yolo":
         try:
             return detect_bubbles_yolo(image_path, image=image, **kwargs)
