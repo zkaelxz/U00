@@ -52,7 +52,8 @@ import { NowCard } from './NowCard'
 import { WatchParty } from './WatchParty'
 import { Bookmarks } from './Bookmarks'
 import { TopicChapterList } from './TopicChapterList'
-import { noteOverlayText, useTitleNotes } from './noteOverlay'
+import { NotesCard } from './NotesCard'
+import { useWatchNotes } from './noteOverlay'
 import { useEarMarks } from './useEarMarks'
 import { useLockScreen } from './useLockScreen'
 import { useWatchMarks } from './useWatchMarks'
@@ -162,8 +163,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   const currentIndex = currentId === null ? -1 : lineIndex.get(currentId) ?? -1
   const current = currentIndex >= 0 ? ordered[currentIndex] : null
 
-  const titleNotes = useTitleNotes(id, linesTick)
-  const noteText = original === 'video' ? noteOverlayText(titleNotes, current) : ''
+  const notes = useWatchNotes(id, linesTick, original === 'video', current)
 
   const playFrom = useCallback((start: number) => {
     resume()
@@ -355,7 +355,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                   lineShownByPage
                   loopLineAt={lineAt}
                 />
-                {noteText && <div className="watch-note-overlay" data-testid="watch-note-overlay">{noteText}</div>}
+                {notes.text && <div className="watch-note-overlay" data-testid="watch-note-overlay">{notes.text}</div>}
                 {swipeNote && <div className="watch-swipe-note" role="status">{swipeNote}</div>}
                 {skipTo !== null && (
                   <div className="watch-resume">
@@ -379,6 +379,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
               </section>
             )}
             {original === 'video' && <CastCard key={id} id={id} canMake={holds(session, 'jobs.start')} canCast={holds(session, 'media.stream')} />}
+            {original === 'video' && <NotesCard key={id} dramaId={id} line={current} notes={notes} canEdit={canEdit} />}
             {original && <NextCard key={id} id={id} boxRef={playerBoxRef} canStart={holds(session, 'jobs.start')} />}
             {original && canEdit && riskIds !== null && riskIds.size > 0 && (
               <div className="card watch-check" role="group" aria-label="Lines to check" data-testid="watch-check">
