@@ -98,7 +98,7 @@ interface SearchEntry {
   series_id: string
   title: string
   url: string
-  cover_url: string // never rendered: loading it would bypass pacing
+  cover_url: string // only tells that a cover exists; the picture is shown through searchCoverUrl, never from this address
 }
 
 interface SearchMatch {

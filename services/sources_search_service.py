@@ -25,7 +25,7 @@ import threading
 
 import background_jobs
 from jobs import job_launch
-from services import ownership_service
+from services import ownership_service, sources_cover_service
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, NotFoundError, RateLimitedError,
                                      ServiceError, UnsupportedOperationError)
@@ -249,6 +249,10 @@ def _search_job(job_id: str, query: str, names):
             continue
         errors[name] = error_view(exc, name) if exc is not None else {
             "status": 500, "code": ServiceError.code, "message": scrub(text), "details": None}
+    owner = sources_cover_service.owner_key((background_jobs.get_status(job_id) or {}).get("owner_user_id"))
+    for m in res.results:
+        for e in m.entries:
+            sources_cover_service.remember(owner, e.source, e.series_id, e.cover_url, e.url)
     background_jobs.set_result(job_id, {
         "kind": "search",
         "query": scrub(query),

@@ -59,6 +59,16 @@ def test_search_flow_partial_failure(client, fakes):
     assert f"{HOST}/alpha/series/1" in g.text
 
 
+def test_a_search_remembers_its_covers_for_the_one_who_searched(client, fakes, monkeypatch):
+    from services import sources_cover_service as covers
+    seen = []
+    monkeypatch.setattr(covers, "remember", lambda owner, *a, **k: seen.append(owner))
+    fakes["alpha"] = _make("alpha", _ok_routes("alpha"))
+    client.post("/api/sources/search", json={"query": "abc"})
+    wait_for_job("sources_search", missing_ok=True)
+    assert seen and set(seen) == {"pc"}
+
+
 def test_series_flow_and_challenge_409(client, fakes):
     fakes["alpha"] = _make("alpha")
     r = client.post("/api/sources/alpha/series", json={"series_id": "s1"})

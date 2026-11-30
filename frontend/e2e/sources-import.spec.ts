@@ -88,7 +88,7 @@ test('chapter link: preview, open series with the chapter ticked, new title, imp
   await into.selectOption({ label: 'Alpha Comic' })
   await expect.poll(() => s.calls.some((c) => c.path === '/api/sources/jobs/sourceimport_12/result')).toBe(true)
   await expect(panel.getByTestId('import-outcomes')).toHaveCount(0)
-  await expect(page.locator('img')).toHaveCount(0)
+  await expect(page.locator('img:not(.source-cover)')).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 

@@ -28,7 +28,7 @@ import type {
   SourceSummary,
   TrackedSeries,
 } from '../types/sources'
-import { getJson, postJson, type Fetch } from './client'
+import { apiUrl, getJson, postJson, type Fetch } from './client'
 import { pcOnlyFetch } from './pcOnly'
 
 const BASE = '/api/sources'
@@ -113,3 +113,7 @@ export const startTierTest = (name: string, tier: SourceTier, url: string, f?: F
   postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/tier-test`, { tier, url }, pcOnlyFetch(f))
 export const setSourcesProxy = (url: string, f?: Fetch) =>
   postJson<SourcesSettings>(`${BASE}/settings/proxy`, { url }, pcOnlyFetch(f))
+
+// An <img src>: the PC fetches the picture on first use at the site's pace and keeps it, so a page never loads a site's own address.
+export const searchCoverUrl = (source: string, seriesId: string) =>
+  apiUrl(`/api/sources/${encodeURIComponent(source)}/cover?series_id=${encodeURIComponent(seriesId)}`)
