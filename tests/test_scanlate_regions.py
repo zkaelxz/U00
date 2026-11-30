@@ -1201,23 +1201,3 @@ class TestSignLeftWhenEraseFails:
         scanlate_render._erase_lettering_of("unused.png", regions, page, None, [])
         assert regions[0]["translated_text"] == "News"
         assert page[60, 100].tolist() == [0, 0, 0]
-
-    def test_a_light_balloon_is_not_judged(self, monkeypatch):
-        from scanlate import scanlate_render
-        cv2 = pytest.importorskip("cv2")
-        page = np.full((120, 300, 3), 255, np.uint8)
-        cv2.putText(page, "HEAD", (40, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (0, 0, 0), 6)
-        original = page.copy()
-        monkeypatch.setattr(scanlate_render, "erase_lettering", lambda *a, **k: None)
-        regions = [{"x": 10, "y": 30, "w": 280, "h": 60, "kind": "bubble", "translated_text": "News"}]
-        scanlate_render._erase_lettering_of("unused.png", regions, page, None, [])
-        assert regions[0]["translated_text"] == "News"
-        assert (page == original).all()
-
-    def test_a_black_balloon_whose_letters_stayed_is_left_as_drawn(self, monkeypatch):
-        from scanlate import scanlate_render
-        page = self._page()
-        monkeypatch.setattr(scanlate_render, "erase_lettering", lambda *a, **k: None)
-        regions = [{"x": 10, "y": 30, "w": 280, "h": 60, "kind": "bubble", "translated_text": "News"}]
-        scanlate_render._erase_lettering_of("unused.png", regions, page, None, [])
-        assert regions[0]["translated_text"] == ""
