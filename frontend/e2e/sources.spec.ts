@@ -130,12 +130,18 @@ test('browse a site: Popular with covers from the app, the next page, and a row 
     job_id: 'sources_browse', status: 'done', progress: 1, message: null,
     result: { kind: 'browse', source: 'alpha', list: 'popular', page: shown, entries: [{ source: 'alpha', series_id: `p${shown}`, title: `Popular ${shown}`, url: 'https://alpha.example/p', cover_url: 'https://alpha.example/p.jpg' }] },
   }))
+  await page.route('**/api/dramas', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 201, json: { id: 77 } }) : r.fallback()))
+  await page.route('**/api/sources/tracked', (r) => (r.request().method() === 'POST' ? r.fulfill({ json: [] }) : r.fallback()))
+  await page.route('**/api/sources/tracked/auto-import', (r) => r.fulfill({ json: [] }))
   await page.goto('/#/sources')
   const panel = page.getByRole('region', { name: 'Browse a site' })
   await expect(panel.getByRole('button', { name: 'Latest' })).toHaveCount(0)
   await panel.getByRole('button', { name: 'Popular' }).click()
   await expect(panel.getByText('Popular 1')).toBeVisible()
   await expect(panel.locator('img.source-cover')).toHaveAttribute('src', /\/api\/sources\/alpha\/cover\?series_id=p1$/)
+  await panel.getByRole('button', { name: 'Add to Library' }).click()
+  await expect(panel.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
+  await expect(panel.getByText('Following', { exact: true })).toBeVisible()
   await panel.getByRole('button', { name: 'Next page' }).click()
   await expect(panel.getByText('Popular 2')).toBeVisible()
   expect(browse).toEqual([{ kind: 'popular', page: 1 }, { kind: 'popular', page: 2 }])
