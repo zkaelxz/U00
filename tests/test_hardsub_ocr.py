@@ -976,3 +976,15 @@ class TestBigPanelsAreNotTrimmedByCaptionsCrossingThem:
             frames.append(boxes)
         zones = hardsub_ocr.find_no_touch_zones(frames)
         assert _covered(zones, panel[0]) and _covered(zones, panel[-1])
+
+
+class TestShortCaptionWithOneMisreadBetween:
+    def test_the_same_short_read_two_samples_apart_is_one_caption(self):
+        timed = [(0.0, ""), (1.0, "妳怎么了"), (2.0, "没有"), (3.0, "妳怎么了"), (4.0, "")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert [c["text"] for c in cues] == ["妳怎么了"]
+        assert cues[0]["start"] == 1.0
+
+    def test_two_short_reads_with_a_blank_between_stay_dropped(self):
+        timed = [(0.0, "妳怎么了"), (1.0, ""), (2.0, "妳怎么了"), (3.0, "")]
+        assert hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2) == []
