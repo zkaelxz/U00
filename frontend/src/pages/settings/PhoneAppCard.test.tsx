@@ -26,8 +26,7 @@ describe('PhoneAppCard', () => {
     expect(render(true, false)).toContain('Small-window diagnostics')
   })
 
-  it('offers the developer options switch, off unless the app says on', () => {
-    const html = render(true, false)
-    expect(html).toContain('Developer options in Studio')
+  it('offers the developer options switch', () => {
+    expect(render(true, false)).toContain('Developer options in Studio')
   })
 })
