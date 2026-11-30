@@ -366,7 +366,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     }
 
     private static final String SITES_NOT_SET_UP =
-            "Enter a comic site address above, or set up Grab in Settings to see the sites Baihe supports.";
+            "Enter a comic site address above, or set up Grab to see the sites Baihe supports.";
     private static final String SITES_LOADING = "Loading the list from your PC…";
     private static final String SITES_EMPTY = "Your PC has no sites to list yet. Enter a comic site address above.";
     // An older server has no /sites route, so a build of the app ahead of the PC lands here.
@@ -375,7 +375,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private void drawSites(List<GrabBookmarks.Mark> sites, String emptyNote) {
         sitesHolder.removeAllViews();
-        sitesHolder.addView(GrabSites.panel(this, palette, sites, emptyNote, url -> web.loadUrl(url)));
+        sitesHolder.addView(GrabSites.panel(this, palette, sites, emptyNote, url -> web.loadUrl(url),
+                emptyNote == SITES_NOT_SET_UP ? this::showSettings : null));
     }
 
     @Override
@@ -661,7 +662,6 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item(here != null && GrabBookmarks.has(marks, here) ? "Remove bookmark" : "Bookmark this page", this::toggleBookmark);
         menu.item("Save this chapter fresh", this::saveFresh);
         menu.item("Add to queue", this::askAddToQueue);
-        menu.item("Pictures from my gallery", this::pickGallery);
         menu.section("This series");
         menu.item("Follow this series", this::followSeries);
         menu.item("Save whole series", this::askWholeSeries);
@@ -674,7 +674,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item(savedCount == 0 ? "Saved chapters" : "Saved chapters (" + savedCount + ")", this::showSaved);
         menu.item(waiting == 0 ? "Queue and history" : "Queue and history (" + waiting + " waiting)",
                 () -> startActivity(new Intent(this, GrabHistoryActivity.class)));
-        menu.section("Video");
+        menu.section("Send to Baihe");
+        menu.item("Pictures from my gallery", this::pickGallery);
         menu.item("Send video to Baihe", this::sendVideo);
         menu.item("Start Live here", this::askStartLive);
         menu.section("App");

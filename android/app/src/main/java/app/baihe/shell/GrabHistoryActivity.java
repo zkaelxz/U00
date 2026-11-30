@@ -109,7 +109,7 @@ public class GrabHistoryActivity extends Activity {
             list.addView(card);
         }
         if (done.isEmpty() && waiting.isEmpty()) {
-            list.addView(text("Add a chapter from Grab's More menu, or run a grab: it shows up here.", 14, false, palette.muted));
+            list.addView(text("Add a chapter from Grab's More menu, or save a chapter: it shows up here.", 14, false, palette.muted));
         } else {
             list.addView(text("Read again asks the PC for a Quick read of that page. A Quick read page is remembered "
                     + "on the PC for 14 days, so reading it again costs nothing while it is. A page saved to a title "

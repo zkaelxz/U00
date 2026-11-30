@@ -115,9 +115,9 @@ public class GrabSettingsActivity extends Activity {
 
         list.addView(section("Clear cache (start anew)"));
         LinearLayout anew = card();
-        anew.addView(text("Forgets the cleaned and translated pages of chapters you pick, here and on the PC, so the next grab "
+        anew.addView(text("Forgets the cleaned and translated pages of chapters you pick, here and on the PC, so the next save "
                 + "reads them again from the start. The original pictures stay unless you ask for them to go. "
-                + "Nothing is redone until you grab the chapter or series again. Titles saved in Studio are not touched.",
+                + "Nothing is redone until you save the chapter or series again. Titles saved in Studio are not touched.",
                 13, false, palette.muted, 0));
         anew.addView(button("Choose chapters", palette.accent, v -> pickToClear()));
         cacheMeter = text("Checking the PC cache…", 13, false, palette.muted, 12);
@@ -374,7 +374,7 @@ public class GrabSettingsActivity extends Activity {
                     new android.app.AlertDialog.Builder(this)
                             .setTitle("Delete the original pictures too?")
                             .setMessage("The pictures this phone kept of the original pages are deleted and cannot come back. "
-                                    + "The site is read again on the next grab.")
+                                    + "The site is read again on the next save.")
                             .setPositiveButton("Delete", (d2, w) -> clearNow(urls, true, true))
                             .setNegativeButton("Cancel", null)
                             .show();
@@ -405,7 +405,7 @@ public class GrabSettingsActivity extends Activity {
                 else { QuickReadActivity.clearKept(this, withOriginals); kept = " The pages kept for the reader here are cleared too."; }
                 line = "Cleared " + pages + (pages == 1 ? " page" : " pages") + " on the PC and forgot " + keys.size()
                         + (keys.size() == 1 ? " chapter" : " chapters") + " here. Originals "
-                        + (withOriginals ? "deleted." : "kept.") + kept + " Nothing is redone until you grab again.";
+                        + (withOriginals ? "deleted." : "kept.") + kept + " Nothing is redone until you save again.";
             } catch (BaiheClient.BridgeException e) {
                 line = "The PC did not answer, so nothing was cleared: " + e.getMessage();
             }
