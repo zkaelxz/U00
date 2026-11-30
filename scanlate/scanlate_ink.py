@@ -21,7 +21,7 @@ def chosen_color(box: dict):
 
 # Below this spread between the strongest and weakest channel the ink is grey: anti-aliased black
 # or white lettering reads slightly tinted and must stay plain black or white.
-_INK_MIN_CHROMA = 48
+_INK_MIN_CHROMA = 32
 _INK_MIN_PIXELS = 30
 _INK_MIN_DISTANCE = 90
 

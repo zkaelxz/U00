@@ -4,6 +4,8 @@
 # part of the picture, so it is never painted out.
 _MIN_PX = 14
 _MAX_PX = 30
+_LARGE_REGION_PX = 200
+_LARGE_MAX_PX = 48
 _GAP_PX = 6
 _MAX_WIDTH_SHARE = 0.4        # of the page's width, so a long answer wraps instead of crossing the page
 
@@ -96,7 +98,9 @@ def draw_gloss(pil_img, region: dict, font_path: str | None = None, avoid: tuple
     from PIL import ImageDraw, ImageFont
     from scanlate.scanlate_fonts import _find_font
     path = _find_font(font_path, category="regular")
-    size = int(min(max(min(region["w"], region["h"]) * 0.4, _MIN_PX), _MAX_PX))
+    short_side = min(region["w"], region["h"])
+    cap = _LARGE_MAX_PX if short_side >= _LARGE_REGION_PX else _MAX_PX
+    size = int(min(max(short_side * 0.4, _MIN_PX), cap))
     font = ImageFont.truetype(path, size) if path else ImageFont.load_default()
     draw = ImageDraw.Draw(pil_img)
     page_w, page_h = pil_img.size
