@@ -1,6 +1,6 @@
 // The Library tools tabs and which tab holds each card. A deep link names a tab
 // ("#/library-tools?tab=storage"); the other pages' text points at the same names.
-export type LibraryToolsTab = 'organize' | 'voices' | 'activity' | 'backup' | 'storage' | 'data'
+export type LibraryToolsTab = 'organize' | 'voices' | 'activity' | 'backup' | 'storage'
 
 export const LIBRARY_TOOLS_TABS: { id: LibraryToolsTab; label: string }[] = [
   { id: 'organize', label: 'Organize' },
@@ -8,11 +8,10 @@ export const LIBRARY_TOOLS_TABS: { id: LibraryToolsTab; label: string }[] = [
   { id: 'activity', label: 'Costs' },
   { id: 'backup', label: 'Backup' },
   { id: 'storage', label: 'Storage' },
-  { id: 'data', label: 'Data folder' },
 ]
 
-/** Backup, Storage and Data folder act on the PC's own disk, so away from the PC they are left out. */
-const PC_ONLY_TABS: readonly LibraryToolsTab[] = ['backup', 'storage', 'data']
+/** Backup and Storage act on the PC's own disk, so away from the PC they are left out. */
+const PC_ONLY_TABS: readonly LibraryToolsTab[] = ['backup', 'storage']
 
 export const visibleLibraryToolsTabs = (pc: 'local' | 'remote' | 'unknown') =>
   pc === 'remote' ? LIBRARY_TOOLS_TABS.filter((t) => !PC_ONLY_TABS.includes(t.id)) : LIBRARY_TOOLS_TABS
@@ -39,7 +38,7 @@ export const CARDS = {
   trash: { tab: 'storage', title: 'Trash' },
   temp: { tab: 'storage', title: 'Temp files' },
   'previous-library': { tab: 'storage', title: 'Previous library' },
-  'data-folder': { tab: 'data', title: 'Folders and files' },
+  'data-folder': { tab: 'storage', title: 'Folders and files' },
 } as const satisfies Record<string, CardInfo>
 
 export type LibraryToolsCard = keyof typeof CARDS
