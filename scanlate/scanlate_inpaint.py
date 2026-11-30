@@ -421,7 +421,7 @@ def _light_on_dark_band_inpaint(roi):
     return out
 
 
-def _dark_band_line(gray):
+def _dark_band_line(gray) -> tuple[np.ndarray, float, int] | None:
     """(corridor, angle, size) of the English line to set along a dark band, as sign_text_line
     returns for a pale one, or None when `gray` holds no dark band. The line follows the band's
     long axis, so a tilted band is not lettered in the level box that spills onto the paper."""
@@ -1074,7 +1074,7 @@ def _bright_strokes(gray_roi, roi=None):
     return strokes | ((saturated & reach).astype(np.uint8) * 255)
 
 
-def sign_text_line(page_bgr, box: dict):
+def sign_text_line(page_bgr, box: dict) -> tuple[np.ndarray, float, int] | None:
     """(corridor, angle, size) of the single line of lettering on a pale band over busy art, or
     on a dark band beside paper (a headline), or None. `corridor` is a bool array the size of `box`, True along the line's own strip, `angle`
     its slant in degrees (positive when it runs down to the right) and `size` the font size that
@@ -1088,7 +1088,7 @@ def sign_text_line(page_bgr, box: dict):
     return _pale_band_line(gray) or (_dark_band_line(gray) if gray.size else None)
 
 
-def _pale_band_line(gray):
+def _pale_band_line(gray) -> tuple[np.ndarray, float, int] | None:
     import cv2
     if gray.size == 0 or (_lettering_mask(gray, below_paper=False) > 0).mean() <= scanlate_tuning.LINE_ONLY_MASK_SHARE:
         return None
@@ -1100,7 +1100,7 @@ def _pale_band_line(gray):
     corridor = cv2.morphologyEx(strokes, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (reach, reach)))
     margin = max(3, round(scanlate_tuning.LINE_CORRIDOR_MARGIN * typical)) | 1
     corridor = cv2.dilate(corridor, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (margin, margin)))
-    return corridor > 0, angle, round(scanlate_tuning.LINE_TEXT_SIZE_OF_GLYPH * typical)
+    return corridor > 0, float(angle), round(scanlate_tuning.LINE_TEXT_SIZE_OF_GLYPH * typical)
 
 
 _RULE_MAX_THICKNESS_PX = 6
