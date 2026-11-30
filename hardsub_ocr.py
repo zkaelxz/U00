@@ -567,7 +567,6 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
                         "text": _best_read(votes) if votes else confirmed_text})
 
     pending_last = None
-    before = None
     pending_votes = collections.Counter()
     for ts, text in timed_texts:
         text = (text or "").strip()
@@ -595,14 +594,7 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
             pending_count += 1
             pending_last = ts
             pending_votes[text] += 1
-        elif (norm and before is not None and ts - before[2] <= _MAX_ABSORBED_SAMPLES * interval_sec
-              and _same_read(text, norm, before[0], before[1])):
-            # The same short caption twice with one other read between: a misread, not two captions.
-            pending_text, pending_start, pending_count, pending_last = before[0], before[2], 2, ts
-            pending_votes = collections.Counter({before[0]: 1, text: 1})
-            before = None
         else:
-            before = (pending_text, pending_norm, pending_start) if pending_text and norm else None
             pending_text, pending_start, pending_count, pending_last = text, ts, 1, ts
             pending_votes = collections.Counter({text: 1})
 
