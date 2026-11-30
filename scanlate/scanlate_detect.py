@@ -82,9 +82,8 @@ def detect_bubbles_cv(image_path: str, min_area_frac: float | None = None,
                         int(stats[i, cv2.CC_STAT_WIDTH]), int(stats[i, cv2.CC_STAT_HEIGHT]))
         if bw * bh < total_area * min_area_frac:
             continue                      # specks and letter counters: not worth a reason each
-        if x <= 1 + seal or y <= 1 + seal or (x + bw) >= (w - 1 - seal) or (y + bh) >= (h - 1 - seal):
-            rejected.append((x, y, bw, bh, "touches page edge"))
-            continue
+        at_edge = (x <= 1 + seal or y <= 1 + seal
+                   or (x + bw) >= (w - 1 - seal) or (y + bh) >= (h - 1 - seal))
         aspect = bw / max(bh, 1)
         if aspect > tune.CV_MAX_ASPECT or aspect < 1.0 / tune.CV_MAX_ASPECT:
             rejected.append((x, y, bw, bh, "implausible aspect ratio"))
@@ -118,8 +117,11 @@ def detect_bubbles_cv(image_path: str, min_area_frac: float | None = None,
             rejected.append((x, y, bw, bh, problem))
             continue
         x0, y0 = max(0, x - seal), max(0, y - seal)
-        boxes.append({"x": x0, "y": y0, "w": min(w, x + bw + seal) - x0,
-                      "h": min(h, y + bh + seal) - y0})
+        box = {"x": x0, "y": y0, "w": min(w, x + bw + seal) - x0,
+               "h": min(h, y + bh + seal) - y0}
+        if at_edge:
+            box["page_cut"] = True
+        boxes.append(box)
 
     boxes.sort(key=lambda b: (b["y"] // max(int(h * 0.08), 1), -b["x"]))
     if debug:

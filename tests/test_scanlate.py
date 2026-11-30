@@ -67,6 +67,24 @@ class TestDetectBubblesCv:
         boxes = scanlate_detect.detect_bubbles_cv(path)
         assert boxes == []
 
+    def test_half_bubble_at_edge_detected_with_page_cut(self, temp_dir):
+        """A bubble cut by the page boundary is detected and tagged page_cut."""
+        img = np.full((400, 600, 3), 50, dtype=np.uint8)
+        # White area touching the left edge with no outline there (simulates
+        # a bubble cut by the page boundary).
+        cv2.rectangle(img, (0, 100), (200, 260), (255, 255, 255), -1)
+        cv2.line(img, (200, 100), (200, 260), (0, 0, 0), 3)
+        cv2.line(img, (0, 100), (200, 100), (0, 0, 0), 3)
+        cv2.line(img, (0, 260), (200, 260), (0, 0, 0), 3)
+        for i in range(6):
+            y = 120 + i * 18
+            cv2.line(img, (20, y), (170, y), (10, 10, 10), 4)
+        path = os.path.join(temp_dir, "edge_page.png")
+        cv2.imwrite(path, img)
+        boxes = scanlate_detect.detect_bubbles_cv(path)
+        edge_boxes = [b for b in boxes if b.get("page_cut")]
+        assert len(edge_boxes) >= 1
+
     def test_missing_file_raises_clear_error(self):
         with pytest.raises(ValueError):
             scanlate_detect.detect_bubbles_cv("/nonexistent/path/does_not_exist.png")
