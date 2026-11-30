@@ -356,9 +356,13 @@ def _dark_strip_inpaint(roi):
 
 
 _BAND_MIN_SHARE = 0.3
-_BAND_MIN_SOLIDITY = 0.9
+_BAND_MIN_SOLIDITY = 0.85
 _BAND_RIM_PX = 3
 _BAND_MERGE_PX = 9
+_BAND_LINE_PX = 9
+_BAND_RING_PX = 2
+_BAND_RING_SHARE = 0.7
+_BAND_MAX_STROKE_SHARE = 0.1
 _BAND_MIN_OUTSIDE = 0.1
 _BAND_PAPER_GRAY = 150
 
@@ -366,14 +370,18 @@ _BAND_PAPER_GRAY = 150
 def _light_on_dark_band_inpaint(roi):
     """`roi` (BGR) with light lettering painted out of the dark band it sits on, or None when
     the crop holds no such band. The band may be tilted and short, so the long-strip test does
-    not see it; it is the one big convex dark shape in the crop (a crop edge may clip it) with light paper
-    beside it, which a dark ground that fills the whole crop (dark art, a black balloon) lacks. Only pixels
-    inside the band are erased, a rim wide is kept, so the band stays a black ground that the
+    not see it; it is the one big convex dark shape in the crop (a crop edge may clip it) with
+    light paper beside it, which a dark ground that fills the whole crop (dark art, a black
+    balloon) lacks. Only specks inside the band are erased, so it stays a black ground that the
     English can be set on in white."""
     import cv2
     gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-    dark = (gray < _STRIP_DARK_GRAY).astype(np.uint8) * 255
+    dark_pixels = gray < _STRIP_DARK_GRAY
+    dark = dark_pixels.astype(np.uint8) * 255
     merged = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((_BAND_MERGE_PX, _BAND_MERGE_PX), np.uint8))
+    # A panel border or ruled line touching the band is thin; opening the merged band drops it
+    # before the band is judged as one convex shape.
+    merged = cv2.morphologyEx(merged, cv2.MORPH_OPEN, np.ones((_BAND_LINE_PX, _BAND_LINE_PX), np.uint8))
     count, labels, stats, _ = cv2.connectedComponentsWithStats(merged)
     if count < 2:
         return None
@@ -388,15 +396,35 @@ def _light_on_dark_band_inpaint(roi):
     hull = cv2.convexHull(cv2.findNonZero(band))
     if area < _BAND_MIN_SOLIDITY * cv2.contourArea(hull):
         return None
-    interior = cv2.erode(band, np.ones((2 * _BAND_RIM_PX + 1, 2 * _BAND_RIM_PX + 1), np.uint8))
-    letters = ((gray >= _STRIP_LETTER_GRAY) & interior.astype(bool)).astype(np.uint8) * 255
+    letters = _lettering_ringed_by_dark(dark_pixels) & band.astype(bool)
     if not letters.any():
         return None
-    letters = cv2.bitwise_and(cv2.dilate(letters, np.ones((7, 7), np.uint8)), interior).astype(bool)
     out = roi.copy()
     # A flat fill: Telea drew the paper beyond the rim into the band as light streaks.
-    out[letters] = np.median(roi[(gray < _STRIP_DARK_GRAY) & band.astype(bool)], axis=0).astype(np.uint8)
+    out[letters] = np.median(roi[dark_pixels & band.astype(bool)], axis=0).astype(np.uint8)
     return out
+
+
+def _lettering_ringed_by_dark(dark_pixels):
+    """Bool mask of the light specks (and a small margin round them) that sit inside dark
+    pixels: glyph strokes on a band. Paper that reaches the crop edge, or is only partly
+    bordered by dark (the gap between a band and a frame line), is not lettering."""
+    import cv2
+    light = (~dark_pixels).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(light, connectivity=4)
+    h, w = light.shape
+    kernel = np.ones((2 * _BAND_RING_PX + 1, 2 * _BAND_RING_PX + 1), np.uint8)
+    letters = np.zeros((h, w), np.uint8)
+    for k in range(1, count):
+        x, y, cw, ch, area = stats[k]
+        if x == 0 or y == 0 or x + cw >= w or y + ch >= h or area > _BAND_MAX_STROKE_SHARE * h * w:
+            continue
+        speck = (labels[y:y + ch, x:x + cw] == k).astype(np.uint8)
+        ring = cv2.dilate(speck, kernel) - speck
+        around = dark_pixels[y:y + ch, x:x + cw][ring > 0]
+        if around.size and around.mean() >= _BAND_RING_SHARE:
+            letters[y:y + ch, x:x + cw][speck > 0] = 255
+    return cv2.dilate(letters, np.ones((5, 5), np.uint8)).astype(bool)
 
 
 # Black lettering this close to its own darkest level is the letters' ink; the art's lines

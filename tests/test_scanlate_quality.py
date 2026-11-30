@@ -637,6 +637,14 @@ class TestLightLetteringOnATiltedBand:
         assert (gray[130:165, 120:300] < 60).all()                          # band still dark, no ghost glyphs
         assert (out[:90] == page[:90]).all() and (out[200:] == page[200:]).all()
 
+    def test_paper_between_the_band_and_a_frame_line_is_not_blackened(self):
+        page = self._page()
+        cv2.line(page, (60, 92), (400, 92), (10, 10, 10), 5)                # panel frame above the band
+        out = scanlate_inpaint.inpaint_region(
+            "", {"x": 95, "y": 85, "w": 250, "h": 110, "kind": "sign"}, image=page.copy(),
+            backend="cv", on_art=True)
+        assert (cv2.cvtColor(out[96:103, 130:230], cv2.COLOR_BGR2GRAY) > 200).all()
+
     def test_a_crop_with_no_single_convex_dark_shape_is_left_alone(self):
         roi = np.full((80, 200, 3), 230, np.uint8)
         for x in range(10, 190, 20):
