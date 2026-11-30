@@ -1,5 +1,7 @@
 """Owns what happens to a translate reply that came back empty, merged, shifted or leaking script."""
 
+from typing import TYPE_CHECKING, Any
+
 import sentence_groups
 import source_change
 from . import medium_prompts
@@ -14,6 +16,25 @@ from en_cleanup import drop_em_dashes
 
 class ReplyRepair:
     """Mixin for _TranslateRun: reads the run's fields (args, engine, translated, errors...) set there."""
+
+    if TYPE_CHECKING:
+        # The type checker can't see the fields and methods _TranslateRun supplies to this mixin.
+        args: Any
+        engine: Any
+        translated: Any
+        errors: Any
+        groups: Any
+        bi: Any
+        character_names: Any
+        guard_enabled: Any
+        allowed_runs: Any
+        split_by_length: Any
+
+        def _add_error(self, lines, error) -> Any: ...
+        def _should_stop(self) -> Any: ...
+        def _call_engine(self, chunk, chunk_context) -> Any: ...
+        def _context_for(self, chunk, own_neighbours=False) -> Any: ...
+        def _translate_chunk(self, chunk, own_neighbours=False) -> Any: ...
 
     def _apply_translations(self, chunk, translations, critiques, allow_bisect):
         if self.args.notes_cb and critiques is not None:
