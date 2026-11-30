@@ -772,6 +772,12 @@ html:has(.selection-bar.wide) { scroll-padding-bottom: 9rem; }
 /* `!important` on the list padding reset: `.panel ul` (index.css) out-ranks a single class, and removing it brings the indent back. */
 .deletable-list { list-style: none; padding: 0 !important; }
 .deletable-list > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+/* Opens over the rows below it; the summary keeps a 44px target on a phone. */
+.row-menu { position: relative; }
+.row-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-radius: var(--radius); }
+.row-menu > summary::-webkit-details-marker { display: none; }
+.row-menu-body { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 12rem; padding: var(--space-2); display: grid; gap: var(--space-1); justify-items: stretch; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 2px 12px color-mix(in srgb, var(--text) 18%, transparent); }
+.row-menu-body > * { text-align: left; }
 .deletable-list .row-actions { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 /* Inline buttons that wrap onto a second line stack their 44px hit areas on top of each other at 360px; a wrapping flex row with a gap keeps them apart. Block children (preview, confirm) take a full row. */
 .records-list { max-height: 28rem; overflow-y: auto; }

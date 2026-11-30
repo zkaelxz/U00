@@ -12,6 +12,7 @@ import { Badge } from '../components/Badge'
 import { ClipPlayButton } from '../components/ClipPlayButton'
 import { ButtonLink } from '../components/Button'
 import { ConfirmButton } from '../components/ConfirmButton'
+import { RowMenu } from '../components/RowMenu'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { Field } from '../components/Field'
 import { Tabs } from '../components/Tabs'
@@ -214,16 +215,19 @@ function AddVoiceForm({ pc, onAdded }: { pc: PcMode; onAdded: () => void }) {
 }
 
 // A Library list whose rows have a rename and a PC-only two-step delete (presets, voice bank).
-function DeletableList({ pc, label, help, items, remove, rename, onDeleted, extra }: {
+function DeletableList({ pc, label, help, items, remove, rename, onDeleted, extra, menuExtra }: {
   pc: PcMode
   label: string
   help: string
-  items: { id: number; name: string; meta: string | null }[] | undefined
+  // A badge shows beside the name; with menuExtra set, Rename and Delete move into the row's ⋯ menu.
+  items: { id: number; name: string; meta: string | null; badge?: string }[] | undefined
   remove: (id: number) => Promise<unknown>
   rename: (id: number, name: string) => Promise<unknown>
   onDeleted: () => void
   // Row controls before Rename (the voice bank's Play).
   extra?: (id: number, name: string) => ReactNode
+  // Rows that use a ⋯ menu: what goes into it before Rename and Delete.
+  menuExtra?: (id: number, name: string) => ReactNode
 }) {
   const [busyId, setBusyId] = useState<number | null>(null)
   const [renamingId, setRenamingId] = useState<number | null>(null)
@@ -251,20 +255,32 @@ function DeletableList({ pc, label, help, items, remove, rename, onDeleted, extr
               />
             ) : (
               <>
-                <span>{x.name} <span className="muted">{x.meta}</span></span>
+                <span>{x.name} {x.badge && <Badge tone="neutral">{x.badge}</Badge>} <span className="muted">{x.meta}</span></span>
                 <span className="row-actions">
                   {extra?.(x.id, x.name)}
-                  {canRename && (
-                    <button type="button" className={buttonClass('ghost', 'sm')} aria-label={`Rename ${x.name}`} onClick={() => setRenamingId(x.id)}>Rename</button>
+                  {menuExtra ? (
+                    <RowMenu label={`More for ${x.name}`}>
+                      {menuExtra(x.id, x.name)}
+                      {canRename && (
+                        <button type="button" className={buttonClass('ghost', 'sm')} aria-label={`Rename ${x.name}`} onClick={() => setRenamingId(x.id)}>Rename</button>
+                      )}
+                      {pc !== 'remote' && <ConfirmButton name={x.name} busy={busyId === x.id} title={help} onConfirm={() => run(x.id)} />}
+                    </RowMenu>
+                  ) : (
+                    <>
+                      {canRename && (
+                        <button type="button" className={buttonClass('ghost', 'sm')} aria-label={`Rename ${x.name}`} onClick={() => setRenamingId(x.id)}>Rename</button>
+                      )}
+                      {pc !== 'remote' && <ConfirmButton name={x.name} busy={busyId === x.id} onConfirm={() => run(x.id)} />}
+                    </>
                   )}
-                  {pc !== 'remote' && <ConfirmButton name={x.name} busy={busyId === x.id} onConfirm={() => run(x.id)} />}
                 </span>
               </>
             )}
           </li>
         ))}
       </ul>
-      {pc !== 'remote' && <p className="muted">{help}</p>}
+      {pc !== 'remote' && !menuExtra && <p className="muted">{help}</p>}
       {!canRename && !!items?.length && <p className="muted" data-testid="no-rename-note">Renaming is for the library admin.</p>}
       <ErrorBanner error={error} describe={{ pcOnly: true }} />
     </>
