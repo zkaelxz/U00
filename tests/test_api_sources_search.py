@@ -184,3 +184,20 @@ def test_the_source_list_says_which_lists_a_source_has(client, fakes):
     _listing(fakes, kinds=("latest",))
     row = next(r for r in client.get("/api/sources").json() if r["name"] == "alpha")
     assert (row["supports"]["popular"], row["supports"]["latest"]) == (False, True)
+
+
+def test_browse_never_opens_a_browser_and_stays_private_to_who_started_it(client, fakes):
+    seen = []
+    cls = _make("alpha")
+
+    def popular(self, page=1):
+        seen.append(self.allow_browser)
+        return []
+    cls.popular = popular
+    fakes["alpha"] = cls
+    client.post("/api/sources/alpha/browse", json={"kind": "popular"})
+    wait_for_job("sources_browse", missing_ok=True)
+    assert seen == [False]
+    other = {"user_id": 9, "is_admin": False, "is_local_owner": False, "permissions": ["library.read"]}
+    shown = svc.get_job_result("sources_browse", principal=other)
+    assert shown["status"] == "idle" and shown["result"] is None
