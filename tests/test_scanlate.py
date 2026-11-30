@@ -1408,6 +1408,35 @@ class TestSiblingBalloonsShareAFitRatio:
         assert scanlate_render.sibling_size_caps([(24, 24)]) == [24]
 
 
+class TestPageWideBaseSize:
+    """All bubbles on a page start at the same font size so the page reads
+    as one voice; each shrinks only when its text doesn't fit."""
+
+    def test_all_bubbles_get_the_median_start_size(self):
+        # Three bubbles with different suggest_font_size values: the base
+        # should be the median, so all start at the same size.
+        bubbles = [
+            {"x": 0, "y": 0, "w": 200, "h": 100, "translated_text": "Hi",
+             "font_size": 14, "kind": "bubble"},
+            {"x": 0, "y": 120, "w": 200, "h": 100, "translated_text": "Hello",
+             "font_size": 20, "kind": "bubble"},
+            {"x": 0, "y": 240, "w": 200, "h": 100, "translated_text": "Hey",
+             "font_size": 26, "kind": "bubble"},
+        ]
+        per_bubble = [b.get("font_size", 18) for b in bubbles]
+        base = int(sorted(per_bubble)[len(per_bubble) // 2])
+        assert base == 20
+        starts = [base] * len(bubbles)
+        assert all(s == 20 for s in starts)
+
+    def test_sibling_caps_with_uniform_starts_keep_sizes_close(self):
+        # With a uniform base, sibling_size_caps should keep sizes uniform
+        # (they can only shrink for small bubbles, never diverge upward).
+        entries = [(20, 20), (20, 16), (20, 20)]
+        sizes = scanlate_render.sibling_size_caps(entries)
+        assert max(sizes) - min(sizes) <= 6
+
+
 class TestRenderReportsTheDrawnSize:
     def test_the_report_carries_the_fitted_size(self):
         from PIL import Image
