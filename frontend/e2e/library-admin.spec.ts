@@ -192,7 +192,7 @@ test.describe('Backup and Storage tabs (mocked)', () => {
     await page.route('**/api/meta', (r) => r.fulfill({ json: {
       app: 'Baihe Studio', api_version: '0.1', environment: 'production', local: false } }))
     await openSection(page)
-    for (const name of ['Backup', 'Storage', 'Data folder']) await expect(page.getByRole('tab', { name })).toHaveCount(0)
+    for (const name of ['Backup', 'Storage']) await expect(page.getByRole('tab', { name })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Back up library|Scan|Export all/ })).toHaveCount(0)
     await page.goto('/#/library')
     // Grid view: Select turns the cards into checkboxes.

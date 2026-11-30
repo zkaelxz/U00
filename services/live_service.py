@@ -40,6 +40,7 @@ import diagnostics_torch
 from live import live_chat
 from live import live_cue_feed
 from live import live_cue_translation
+from live import live_language
 from live import live_pipeline
 from live import live_player
 from live import live_whisper
@@ -56,7 +57,7 @@ from services import (egress_proxy, job_stage_service,
                       live_spend_service, ownership_service, run_settings_service, settings_service,
                       translate_run_service, translate_service)
 from services import glossary_service
-from services.live_hints import _default_packs, _hint_function, _series_term_hints, _title_term_hints
+from services.live_hints import auto_term_hints, _default_packs, _hint_function, _series_term_hints, _title_term_hints
 # Kept importable from here: callers and tests read the hint constants through live_service.
 from services.live_hints import KNOWN_NAME_EN, KNOWN_NAME_HINT, LIVE_KNOWN_NAMES  # noqa: F401
 from lib.errors import (
@@ -536,6 +537,34 @@ def _reap():
             _remove_dir(sid)
 
 
+def _auto_languages(chosen) -> list:
+    """The languages an auto session may hear: all of them when none are chosen, else at least two."""
+    if chosen is None:
+        return list(SOURCE_LANGUAGES)
+    if not isinstance(chosen, (list, tuple)) or any(c not in SOURCE_LANGUAGES for c in chosen):
+        raise InvalidInputError(f"auto_languages must be some of {', '.join(SOURCE_LANGUAGES)}.")
+    picked = [c for c in SOURCE_LANGUAGES if c in chosen]
+    if len(picked) < 2:
+        raise InvalidInputError("Pick at least two languages for auto, or choose the language itself.")
+    return picked
+
+
+def _check_languages(source_language, whisper_size, auto_languages):
+    """The auto list for source_language "auto" (None for a fixed language); InvalidInputError for a
+    bad language or a Whisper model that cannot hear one of them."""
+    auto = source_language == live_language.AUTO
+    if not auto and source_language not in SOURCE_LANGUAGES:
+        raise InvalidInputError(f"source_language must be one of {', '.join(SOURCE_LANGUAGES)}, or auto.")
+    if whisper_size not in WHISPER_SIZES:
+        raise InvalidInputError(f"whisper_size must be one of {', '.join(WHISPER_SIZES)}.")
+    auto_languages = _auto_languages(auto_languages) if auto else None
+    for language in auto_languages or [source_language]:
+        language_problem = whisper_models.whisper_model_language_problem(whisper_size, language)
+        if language_problem:
+            raise InvalidInputError(language_problem)
+    return auto_languages
+
+
 def start_session(url, source_language="zh", whisper_size="small", segment_seconds: float = 10,
                   overlap_seconds: float = live_translate.DEFAULT_OVERLAP_SECONDS,
                   engine: Optional[str] = None, model: Optional[str] = None,
@@ -545,8 +574,10 @@ def start_session(url, source_language="zh", whisper_size="small", segment_secon
                   series_id: Optional[int] = None, own_terms=(), delayed_player: bool = False,
                   player_height: int = live_player.DEFAULT_HEIGHT, read_chat: bool = False,
                   spend_limit_usd: float = live_spend_service.DEFAULT_SESSION_LIMIT_USD,
-                  principal=None) -> dict:
+                  principal=None, auto_languages=None) -> dict:
     """Starts one live capture session; returns {"session_id": ...}.
+    source_language "auto": the language is detected chunk by chunk (live_language) among
+    auto_languages, at least two of SOURCE_LANGUAGES (all of them when None).
     glossary_drama_id: a title whose glossary and language packs the stream's
     translation may use (read-only); NotFoundError when the caller cannot see it.
     series_id: instead, a series: its glossary, and the packs of its
@@ -569,13 +600,8 @@ def start_session(url, source_language="zh", whisper_size="small", segment_secon
     if len(url) > MAX_URL_LEN:
         raise InvalidInputError("url is too long.")
     _require_public(url, "url must be a public http(s) web address.")
-    if source_language not in SOURCE_LANGUAGES:
-        raise InvalidInputError(f"source_language must be one of {', '.join(SOURCE_LANGUAGES)}.")
-    if whisper_size not in WHISPER_SIZES:
-        raise InvalidInputError(f"whisper_size must be one of {', '.join(WHISPER_SIZES)}.")
-    language_problem = whisper_models.whisper_model_language_problem(whisper_size, source_language)
-    if language_problem:
-        raise InvalidInputError(language_problem)
+    auto_languages = _check_languages(source_language, whisper_size, auto_languages)
+    auto = auto_languages is not None
     segment_seconds = int(_num("segment_seconds", segment_seconds, *SEGMENT_RANGE))
     overlap_seconds = _num("overlap_seconds", overlap_seconds, *OVERLAP_RANGE)
     overlap_seconds = min(overlap_seconds, segment_seconds / 2)
@@ -592,14 +618,14 @@ def start_session(url, source_language="zh", whisper_size="small", segment_secon
     missing = missing_tool()
     if missing:
         raise DependencyUnavailableError(missing)
-    term_hints = None
-    if glossary_drama_id is not None:
-        term_hints = _title_term_hints(principal, glossary_drama_id, source_language, own_terms)
-    elif series_id is not None:
-        term_hints = _series_term_hints(principal, series_id, source_language, own_terms)
-    else:
-        term_hints = _hint_function(None, None, source_language, own_terms=own_terms,
-                                    default_packs=_default_packs(source_language))
+    def hints_for(language):
+        if glossary_drama_id is not None:
+            return _title_term_hints(principal, glossary_drama_id, language, own_terms)
+        if series_id is not None:
+            return _series_term_hints(principal, series_id, language, own_terms)
+        return _hint_function(None, None, language, own_terms=own_terms,
+                              default_packs=_default_packs(language))
+    term_hints = auto_term_hints(hints_for, auto_languages) if auto else hints_for(source_language)
     glossary_target = (("drama", int(glossary_drama_id)) if glossary_drama_id is not None
                        else ("series", int(series_id)) if series_id is not None else None)
     _reap()
@@ -627,7 +653,7 @@ def start_session(url, source_language="zh", whisper_size="small", segment_secon
                                  segment_seconds, overlap_seconds, max_minutes, eng, engine_name,
                                  use_gpu, use_saved_cookies, reply_without_thinking, term_hints,
                                  player_height if delayed_player else 0, chat_video, model,
-                                 spend_limit_usd, glossary_target,
+                                 spend_limit_usd, glossary_target, auto_languages=auto_languages,
                                  private_terms=bool(glossary_drama_id is not None or series_id is not None or own_terms))
 
 
@@ -642,7 +668,7 @@ def _start_registered(session_id, out_dir, url, source_language, whisper_size, s
                       use_saved_cookies, reply_without_thinking, term_hints=None,
                       player_height=0, chat_video=None, requested_model=None,
                       spend_limit_usd=live_spend_service.DEFAULT_SESSION_LIMIT_USD,
-                      glossary_target=None, private_terms=False):
+                      glossary_target=None, private_terms=False, auto_languages=None):
     private = _reads_saved_cookies(use_saved_cookies) or private_terms
     # Every session can take a name fixed mid-stream, glossary or not.
     term_hints = term_hints or live_translate.TermHints()
@@ -691,7 +717,7 @@ def _start_registered(session_id, out_dir, url, source_language, whisper_size, s
             use_gpu=bool(use_gpu), overlap_seconds=overlap_seconds,
             reply_without_thinking=bool(reply_without_thinking), term_hints=term_hints,
             delayed_player=player_height, max_seconds=None if max_minutes is None else max_minutes * 60,
-            spend_guard=spend_guard,
+            spend_guard=spend_guard, auto_languages=auto_languages,
             stream_url_check=check_stream_url,
             **(settings_service.get_cookie_settings() if use_saved_cookies else {}),
             run_settings=run_settings_service.build(

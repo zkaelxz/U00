@@ -1,10 +1,9 @@
 /** The Live form's remembered options for this browser, and how a language change treats the remembered Whisper model. */
 import { useEffect } from 'react'
 
-import { DEFAULT_FORM, type LiveOptions, type StoredLiveOptions } from '../../api/live'
+import { DEFAULT_FORM, whisperLanguageProblem, type LiveOptions, type StoredLiveOptions } from '../../api/live'
 import type { LiveFormOptions } from '../../types/live'
 import { usePersistedState } from '../../hooks/usePersistedState'
-import { whisperExclusionReason } from '../workspace/sourceForm'
 
 /** Chunk figures saved while 10 s / 3 s was every language's default. Kept, they hide the shorter Chinese
  * default for good, so a browser still holding exactly that pair is let follow the defaults again. */
@@ -43,8 +42,14 @@ export function useLivePrefs(opts: LiveFormOptions) {
   // the model is left unset so it follows the new language's default.
   const changeLanguage = (language: string) => {
     const { whisper_size: picked, ...rest } = prefs
-    const keep = picked !== undefined && !whisperExclusionReason(opts.whisper_exclusions, picked, language)
+    const keep = picked !== undefined && !whisperLanguageProblem(opts, picked, language, prefs.auto_languages)
     setPrefs({ ...rest, source_language: language, ...(keep ? { whisper_size: picked } : {}) })
   }
-  return { prefs, setPrefs, setOpt, changeLanguage }
+  // Auto's language list changes which models fit, so a remembered model that no longer does is dropped.
+  const tickLanguages = (codes: string[]) => {
+    const { whisper_size: picked, ...rest } = prefs
+    const keep = picked !== undefined && !whisperLanguageProblem(opts, picked, prefs.source_language ?? opts.defaults.source_language, codes)
+    setPrefs({ ...rest, auto_languages: codes, ...(keep ? { whisper_size: picked } : {}) })
+  }
+  return { prefs, setPrefs, setOpt, changeLanguage, tickLanguages }
 }

@@ -64,9 +64,23 @@ export const SPEND_LIMIT_RANGE: [number, number] = [0.1, 100]
 // Engines whose request can switch thinking off (engine_backends/thinking.py).
 export const THINKING_SWITCH_ENGINES = ['deepseek', 'ollama']
 
+export const AUTO_LANGUAGE = 'auto'
+
+/** The languages an auto session listens for: the ticked ones when there are at least two, else every one. */
+export const autoLanguageCodes = (opts: LiveFormOptions, ticked: readonly string[] = []): string[] =>
+  opts.languages.map((l) => l.code).filter((c) => ticked.length >= 2 ? ticked.includes(c) : true)
+
+/** Why `size` cannot run `language` (every ticked language with auto), or null. */
+export const whisperLanguageProblem = (opts: LiveFormOptions, size: string, language: string, ticked: readonly string[] = []): string | null =>
+  (language === AUTO_LANGUAGE ? autoLanguageCodes(opts, ticked) : [language])
+    .map((l) => opts.whisper_exclusions?.[size]?.[l] ?? null).find((reason) => reason) ?? null
+
 export interface LiveForm {
   url: string
+  // A language code, or AUTO_LANGUAGE to detect it chunk by chunk.
   source_language: string
+  // With AUTO_LANGUAGE: the languages ticked; fewer than two means all of them.
+  auto_languages: string[]
   engine: string
   // '' = the engine's own default model.
   model: string
@@ -95,6 +109,7 @@ export interface LiveForm {
 export const DEFAULT_FORM: LiveForm = {
   url: '',
   source_language: 'zh',
+  auto_languages: [],
   engine: '',
   model: '',
   whisper_size: 'small',
@@ -318,7 +333,10 @@ export function buildStartBody(form: LiveForm, opts: LiveFormOptions = LIVE_FORM
   const overlap = Math.min(clamp(form.overlap_seconds, opts.overlap_range, d.overlap_seconds), segment / 2)
   return {
     url: form.url.trim(),
-    source_language: opts.languages.some((l) => l.code === form.source_language) ? form.source_language : d.source_language,
+    source_language: form.source_language === AUTO_LANGUAGE || opts.languages.some((l) => l.code === form.source_language)
+      ? form.source_language : d.source_language,
+    ...(form.source_language === AUTO_LANGUAGE && form.auto_languages?.length >= 2
+      ? { auto_languages: autoLanguageCodes(opts, form.auto_languages) } : {}),
     whisper_size: opts.whisper_sizes.includes(form.whisper_size) ? form.whisper_size : d.whisper_size,
     segment_seconds: segment,
     overlap_seconds: overlap,

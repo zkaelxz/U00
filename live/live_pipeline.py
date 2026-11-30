@@ -332,6 +332,20 @@ class _Work:
         self.queued_at = time.monotonic()
 
 
+def _language_runs(works: list) -> list:
+    """`works` cut into runs of neighbours heard in one language, one request each; a chunk with
+    no lines joins the run before it."""
+    runs, last = [], None
+    for work in works:
+        lang = work.cues[0].get("lang") if work.cues else last
+        if runs and lang == last:
+            runs[-1].append(work)
+        else:
+            runs.append([work])
+        last = lang
+    return runs
+
+
 class TranslationWorker:
     """Translates chunks on one thread, oldest first; chunks that waited while a
     request ran go together in the next one, which costs a hosted model little
@@ -430,6 +444,12 @@ class TranslationWorker:
 
     def _translate(self, works: list) -> bool:
         """False once the session was cancelled."""
+        runs = _language_runs(works)
+        if len(runs) > 1:
+            return all(self._translate(run) for run in runs)
+        if works and works[0].cues and "lang" in works[0].cues[0]:
+            # An auto-language session: the translator's prompt names the language these lines were heard in.
+            self._translator.source_language = works[0].cues[0]["lang"]
         picked = time.monotonic()
         cues = [cue for work in works for cue in work.cues]
         newest = works[-1].idx
