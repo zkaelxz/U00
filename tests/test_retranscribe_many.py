@@ -173,6 +173,28 @@ class TestStart:
             assert t["language"] == "zh"
             assert t["initial_prompt"] == "沈清疑。"
 
+    def test_picked_model_and_language_replace_the_saved_ones_for_this_run(
+            self, isolated_db, fake_asr):
+        did, ids = _drama(isolated_db)
+        _run(did, [ids[0]], whisper_size="large-v3", language="ja")
+        t = fake_asr["transcribe"][0]
+        assert t["model_size"] == "large-v3" and t["language"] == "ja"
+        assert isolated_db.get_drama(did)["whisper_size"] == "small"
+        assert isolated_db.get_drama(did)["source_language"] == "zh"
+
+    def test_a_bad_pick_is_refused_before_any_job_starts(self, isolated_db, fake_asr, monkeypatch):
+        did, ids = _drama(isolated_db)
+        with pytest.raises(InvalidInputError):
+            svc.start_retranscribe_many(did, ids, language="xx")
+        with pytest.raises(InvalidInputError):
+            svc.start_retranscribe_many(did, ids, whisper_size="not-a-model")
+        with pytest.raises(InvalidInputError):  # Breeze is Chinese-only
+            svc.start_retranscribe_many(did, ids, whisper_size=whisper_models.BREEZE_KEY, language="ja")
+        monkeypatch.setattr(whisper_models, "is_whisper_model_cached", lambda size: False)
+        with pytest.raises(InvalidInputError):
+            svc.start_retranscribe_many(did, ids, whisper_size="medium")
+        assert fake_asr["started"]["started"] == 0
+
     def test_timeout_counts_every_window_because_whisper_pads_each_clip(
             self, isolated_db, fake_asr, monkeypatch):
         did, ids = _drama(isolated_db)

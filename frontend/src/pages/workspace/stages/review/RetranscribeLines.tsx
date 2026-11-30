@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 
 import { cancelJob } from '../../../../api/jobs'
 import { useCancelsAnyJob } from '../../../../hooks/useSession'
-import { applyRetranscribeLines, getRetranscribeLinesResult, startRetranscribeLines } from '../../../../api/workspace'
+import { applyRetranscribeLines, getCompareOptions, getRetranscribeLinesResult, startRetranscribeLines } from '../../../../api/workspace'
+import { Field } from '../../../../components/Field'
+import { languageLabel } from '../../../../labels'
+import { whisperExclusionReason } from '../../sourceForm'
+import type { CompareOptions } from '../../../../types/workspace'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Section } from '../../../../components/Section'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
@@ -50,7 +54,7 @@ export function RetranscribeLines({
   onRequestHandled?: (seq: number) => void
 }) {
   const textLang = useTitleTextLang()
-  const { selectedIds } = useLineSelectionContext()
+  const { selectedIds, selectMany } = useLineSelectionContext()
   const panelRef = useRef<HTMLDivElement>(null)
   const [sectionSignal, setSectionSignal] = useState(0)
   const [error, setError] = useState<unknown>(null)
@@ -81,6 +85,13 @@ export function RetranscribeLines({
     onError: setError,
     draftShape: {},
   })
+  // '' means the title's saved model / each line's own language.
+  const [size, setSize] = useState('')
+  const [language, setLanguage] = useState('')
+  const [options, setOptions] = useState<CompareOptions | null>(null)
+  useEffect(() => {
+    getCompareOptions(dramaId).then(setOptions, () => undefined)
+  }, [dramaId])
   const [failure, setFailure] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
 
@@ -153,7 +164,11 @@ export function RetranscribeLines({
     setFailure(null)
     setNote(null)
     setStarting(true)
-    startRetranscribeLines(dramaId, { line_ids: ids })
+    startRetranscribeLines(dramaId, {
+      line_ids: ids,
+      ...(size ? { whisper_size: size } : {}),
+      ...(language ? { language } : {}),
+    })
       .then((r) => {
         fillRun.current = fill
         setJobId(r.job_id)
@@ -199,6 +214,8 @@ export function RetranscribeLines({
         setResult((cur) => (cur ? { ...cur, proposals: cur.proposals.filter((p) => !done.has(p.line_id)) } : cur))
         setChecked((cur) => new Set([...cur].filter((id) => !done.has(id))))
         setNote(applyNote(r, r.applied.filter((id) => translated.has(id)).length))
+        // Ticked so "Retranslate selected" picks them up without hunting for them.
+        if (r.applied.length > 0) selectMany(r.applied)
         onChanged()
       }, setError)
       .finally(() => setApplying(false))
@@ -213,9 +230,28 @@ export function RetranscribeLines({
           <p className="muted">
             Runs speech recognition again on just the ticked lines’ audio, with this title’s transcribe settings, and
             shows what it heard next to what is there now. Nothing changes until you press “Apply selected”; a
-            translated line keeps its English and is marked “Source changed” so you can retranslate it or keep it.
+            translated line keeps its English and is marked “Source changed”; applied lines are ticked so “Retranslate selected” can redo their English.
           </p>
           <p data-testid="retranscribe-lines-count">{selectedIds.length} line{selectedIds.length === 1 ? '' : 's'} ticked</p>
+          {options && (
+            <div className="compare-pair">
+              <Field label="Model">
+                <select value={size} onChange={(e) => setSize(e.target.value)} disabled={busy} data-testid="retranscribe-lines-model">
+                  <option value="">Title’s model ({options.saved_whisper_size})</option>
+                  {options.downloaded_whisper_sizes?.filter((m) => m !== options.saved_whisper_size).map((m) => {
+                    const reason = whisperExclusionReason(options.whisper_exclusions, m, language || options.source_language)
+                    return <option key={m} value={m} disabled={!!reason} title={reason ?? undefined}>{m}</option>
+                  })}
+                </select>
+              </Field>
+              <Field label="Language">
+                <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={busy} data-testid="retranscribe-lines-language">
+                  <option value="">Each line’s own</option>
+                  {['zh', 'ja', 'ko', 'id', 'th'].map((l) => <option key={l} value={l}>{languageLabel(l)}</option>)}
+                </select>
+              </Field>
+            </div>
+          )}
           <div className="review-actions">
             <button type="button" onClick={() => start(selectedIds)} disabled={busy || applying || !!blocked}>
               {busy ? 'Re-transcribing…' : 'Re-transcribe selected'}
