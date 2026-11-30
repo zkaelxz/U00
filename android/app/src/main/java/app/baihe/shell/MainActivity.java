@@ -524,52 +524,6 @@ public class MainActivity extends Activity {
         if (pipReport != null) pipReport.setVisibility(View.GONE);
     }
 
-    private android.widget.TextView pipReport;
-
-    /**
-     * Temporary: a native text over the floating window, which shows even when the web view draws nothing, so a
-     * screenshot says whether the web view has a size, is visible, and what the page thinks of itself.
-     */
-    private void showPipReport() {
-        if (web == null || !isInPictureInPictureMode()) return;
-        final String native_ = "web " + web.getWidth() + "x" + web.getHeight() + " vis " + web.getVisibility()
-                + " shown " + web.isShown() + " | window " + getWindow().getDecorView().getWidth() + "x"
-                + getWindow().getDecorView().getHeight();
-        web.evaluateJavascript("(function(){var f=document.querySelector('.live-video-frame'),r=f&&f.getBoundingClientRect();"
-                + "return 'pip='+document.documentElement.classList.contains('shell-pip')+' inner='+innerWidth+'x'+innerHeight"
-                + "+' frame='+(r?Math.round(r.width)+'x'+Math.round(r.height)+'@'+Math.round(r.left)+','+Math.round(r.top):'none')"
-                + "+' doc='+document.visibilityState;})()", value -> {
-            if (!isInPictureInPictureMode()) return;
-            if (pipReport == null || pipReport.getParent() == null) {
-                pipReport = new android.widget.TextView(this);
-                pipReport.setBackgroundColor(0xCCFF0000);
-                pipReport.setTextColor(0xFFFFFFFF);
-                pipReport.setTextSize(9);
-                addContentView(pipReport, new android.widget.FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP));
-            }
-            pipReport.setText(native_ + "\n" + value);
-            pipReport.setVisibility(View.VISIBLE);
-        });
-    }
-
-    private void hidePipReport() {
-        if (pipReport != null) pipReport.setVisibility(View.GONE);
-    }
-
-    /**
-     * Some phones leave the whole page blank in the floating window (no picture, captions or text) until the web view
-     * is shown again. Hiding it for a moment makes it build its drawing surface at the small size; it runs twice
-     * because the window may still be animating at the first pass.
-     */
-    private void rebuildWebSurface() {
-        if (web == null || !isInPictureInPictureMode()) return;
-        web.setVisibility(View.INVISIBLE);
-        web.postDelayed(() -> {
-            if (web != null) web.setVisibility(View.VISIBLE);
-        }, 120);
-    }
-
     /**
      * A cross-origin player draws on its own surface, which can stay black after the window changes size; taking the
      * frame out of the layout for a moment makes the web view build that surface again. The delay has to span a painted frame.
