@@ -15,7 +15,7 @@ import known_sites
 import title_library
 from engine_backends import shared
 from services import drama_service, ownership_service
-from lib.errors import ConflictError, InvalidInputError, NotFoundError
+from lib.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError
 
 # The catalog also accepts "game" (schema comment) on top of the drama types.
 TITLE_MEDIA_TYPES = tuple(drama_service.MEDIA_TYPE_OPTIONS) + ("game",)
@@ -174,7 +174,7 @@ def list_platforms(language="", content_type="") -> dict:
     return {"platforms": [dict(s) for s in sites]}
 
 
-def search_links(q, fmt="", genre="baihe", tag="") -> dict:
+def search_links(q, fmt="", genre="baihe", tag="", principal=None) -> dict:
     q = _check_query("q", q)
     if not q:
         raise InvalidInputError("q is required.")
@@ -183,6 +183,10 @@ def search_links(q, fmt="", genre="baihe", tag="") -> dict:
         raise InvalidInputError("Unknown format.", details={"allowed": list(SEARCH_LINK_FORMATS)})
     if genre not in ("baihe", "any"):
         raise InvalidInputError("Unknown genre.", details={"allowed": ["baihe", "any"]})
+    # Members search the baihe genre only; the other-genre search is for admins and the PC owner.
+    # No principal means sign-in is off, which is the PC owner's own app.
+    if genre == "any" and principal is not None and not principal.get("is_admin"):
+        raise ForbiddenError("Searching all genres is for admins.")
     tag = _check_query("tag", tag)
     if len(tag) > MAX_TAG_LEN:
         raise InvalidInputError(f"tag must be at most {MAX_TAG_LEN} characters.")

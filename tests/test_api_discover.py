@@ -91,3 +91,26 @@ def test_no_path_or_secret_in_responses(local_client, isolated_db):
     for t in texts:
         assert str(isolated_db) not in t
         assert "/home/" not in t and "api_key" not in t.lower()
+
+
+def test_all_genres_search_is_for_admins_only(isolated_db):
+    from fastapi.testclient import TestClient
+    from api import auth as api_auth
+    from api.server import create_app
+    from api.api_config import ApiSettings
+    from services import auth_service
+
+    app = create_app(ApiSettings(auth_mode="on", serve_frontend=False), frontend_dist=None)
+    c = TestClient(app, base_url="https://baihe.example.com", client=("203.0.113.9", 5000),
+                   raise_server_exceptions=False)
+
+    def get(user, genre):
+        s = auth_service.create_session(user["id"], "pytest", "203.0.113.9")
+        h = {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}"}
+        return c.get("/api/discover/search-links", params={"q": "x", "genre": genre}, headers=h)
+
+    member = auth_service.add_user("kid@example.com")
+    assert get(member, "any").status_code == 403
+    assert get(member, "baihe").status_code == 200
+    admin = auth_service.grant_admin_local("admin@example.com")
+    assert get(admin, "any").status_code == 200
