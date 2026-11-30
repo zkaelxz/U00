@@ -40,7 +40,7 @@ from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
-                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects,
+                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, join_sibling_sfx, include_small_sfx, drop_read_again_fragments, flag_outlineless_guesses,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
@@ -301,10 +301,17 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     return text
 
 
-def _post_classify_flags(bubbles: list, source_language: str, notes: list) -> None:
+def _post_classify_flags(bubbles: list, source_language: str, notes: list, gray=None) -> None:
     reclassify_wordy_sfx(bubbles)
     _adjust_voice_hints(bubbles)
     flag_katakana_effects(bubbles)
+    if drop_read_again_fragments(bubbles):
+        for order, b in enumerate(bubbles):
+            b["reading_order"] = order
+    join_sibling_sfx(bubbles)
+    if gray is not None:
+        include_small_sfx(bubbles, gray.shape[0] * gray.shape[1])
+        flag_outlineless_guesses(bubbles, gray)
     flag_site_marks(bubbles)
     english_flagged = flag_english_text(bubbles, source_language)
     flag_bare_numbers(bubbles, source_language)
@@ -396,7 +403,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         bubbles.append(b)
     for order, b in enumerate(bubbles):
         b["reading_order"] = order
-    _post_classify_flags(bubbles, source_language, notes)
+    _post_classify_flags(bubbles, source_language, notes, gray)
     if art_captions and _within_caption_limit(_balloons_with_lines(bubbles), art_captions_max_regions):
         if captions is None:
             captions = _art_caption_regions(image_path, source_language, bubbles, page, notes,

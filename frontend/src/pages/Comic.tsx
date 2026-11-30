@@ -65,6 +65,7 @@ import {
   loadComicPrefs,
   sanitizePrefs,
   saveComicPrefs,
+  readTypeReading,
   savedComicPrefs,
   spreadDisplayOrder,
   textPages,
@@ -223,7 +224,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     setChapterPrefs(next)
     saveChapterPrefs(browserStorage(), id, next)
   }
-  const defaults = useMemo(() => defaultPrefs(data?.media_type, data?.reading_mode_default), [data])
+  const defaults = useMemo(() => defaultPrefs(data?.media_type, data?.reading_mode_default, readTypeReading(browserStorage(), data?.media_type)), [data])
   const prefs = useMemo(() => stored ?? loadComicPrefs(browserStorage(), id, defaults), [stored, id, defaults])
   const canTypeset = pages.some((p) => p.has_rendered)
   const scroller = useAutoScroll(prefs.mode === 'vertical')
@@ -245,7 +246,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const position = current === null ? 0 : visible.indexOf(current) + 1
   // Every listed page ignoring the one-chapter limit: chapter jumps and the overall position.
   const visibleAll = useMemo(() => visibleOrdinals(pages, { ...cprefs, chapterOnly: false }, null), [pages, cprefs])
-  useReadAhead({ titleId: id, pages, visible, position, count, canTypeset, onFinished: loadPages })
+  const readAhead = useReadAhead({ titleId: id, pages, visible, position, count, canTypeset, onFinished: loadPages })
   const resumed = initialPage === null && !resumeDismissed && start !== null && start > 1 ? start : null
   // Set after hiding or restoring pages: the reload shifts the layout, so the reader is put back on their page.
   const reanchor = useRef(false)
@@ -412,6 +413,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
       onChanged={refreshPages}
       onJob={setWatchedJob}
       onGoToPage={goToWarning}
+      readAhead={readAhead}
     />
   )
 

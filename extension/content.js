@@ -1370,6 +1370,13 @@
   // The one message both the visible-pages and whole-chapter paths send, so
   // the worker sees the same shape from either.
   function sendBatch(items, { dramaId, store, filterPages }) {
+    // Only the first send of a run can hold page 1; later batches must not treat their own first page as the cover.
+    // Tied to the picture, not the call, so a retry of the same first batch keeps the answer.
+    if (state.coverPending === true && items.length > 0) {
+      state.coverItem = items[0].extracted.hash;
+      state.coverPending = false;
+    }
+    const firstPageIsCover = items.length > 0 && items[0].extracted.hash === state.coverItem;
     return chrome.runtime.sendMessage({
       type: "send",
       images: items.map(({ extracted }) => (extracted.fetch
@@ -1381,6 +1388,7 @@
       sourceLanguage: pageLanguage(),
       pageTitles: chapterTitles(),
       filterPages,
+      ...(firstPageIsCover ? { firstPageIsCover: true } : {}),
     });
   }
 
@@ -1918,10 +1926,12 @@
     };
   }
 
-  async function captureChapter({ dramaId, store, fromHere }) {
+  async function captureChapter({ dramaId, store, fromHere, firstPageIsCover }) {
     if (state.capture) {
       return { ok: false, error: "A capture is already running on this page." };
     }
+    state.coverPending = firstPageIsCover === true;
+    state.coverItem = null;
     if (looksLikeChallengePage()) {
       return {
         ok: false, code: "CHALLENGE_DETECTED",
@@ -2650,7 +2660,13 @@
             respond(await translatePageText(message));
             break;
           case "captureChapter":
-            respond(await captureChapter(message));
+            try {
+              respond(await captureChapter(message));
+            } finally {
+              // A capture that sent nothing (already stored, no pages, cancelled) must not leave its answer
+              // armed for the next unrelated send.
+              state.coverPending = false;
+            }
             break;
           case "retryMissed":
             respond(await retryMissed());

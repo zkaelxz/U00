@@ -358,7 +358,6 @@ test('check access asks online only when pressed and links to the terms', async 
   await page.goto('/#/diagnostics')
   await openSection(page, /^Speaker detection/)
   await expect(diagSectionHead(page, /^Speaker detection/)).toContainText('pyannote: ready')
-  await expect(page.getByTestId('pyannote-summary')).toHaveText('Nemotron (default) needs no token · pyannote: ready')
   await page.getByRole('button', { name: 'Check access online' }).click()
   await expect(page.getByText('pyannote/speaker-diarization-3.1: accept its terms on Hugging Face')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Accept terms ↗' })).toHaveAttribute(

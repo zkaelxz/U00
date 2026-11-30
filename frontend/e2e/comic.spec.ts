@@ -527,3 +527,11 @@ test('manga: two pages side by side in landscape, right page first, wide and fir
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('baihe.pref.comic.view.31')))!)).toMatchObject({ spread: 'single' })
   expect(s.unmocked).toEqual([])
 })
+
+test('a type default from Settings > Reading decides how a new manhua opens', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('baihe.pref.comic.typeReading.manhua', JSON.stringify('rtl')))
+  const s = await mockComic(page, { mediaType: 'manhua' })
+  await page.goto('/#/comic/7')
+  await expect(stage(page)).not.toHaveClass(/comic-stage-vertical/)
+  expect(s.unmocked).toEqual([])
+})
