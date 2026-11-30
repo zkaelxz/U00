@@ -367,6 +367,7 @@ def test_a_blank_picture_is_not_stored(pipeline, monkeypatch):
     assert not [n for n in os.listdir(quick_read_cache._dir()) if n.endswith(".json")]
 
 
-def test_cover_pages_change_the_cache_key(isolated_db):
-    from services import extension_bridge_service as bridge
-    assert bridge._key_settings(_job(), _config()) != bridge._key_settings(_job(cover_pages=frozenset({1})), _config())
+def test_a_page_in_the_cover_range_is_cached_apart_from_the_same_page_outside_it(isolated_db):
+    image = {"key": "p1", "content": b"same bytes"}
+    assert bridge._quick_read_key(image, _job()) != bridge._quick_read_key(image, _job(cover_pages=frozenset({2})))
+    assert bridge._quick_read_key(image, _job()) == bridge._quick_read_key(image, _job(cover_pages=frozenset({1})))

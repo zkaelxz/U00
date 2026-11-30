@@ -615,9 +615,16 @@ def _quick_read_key(image: dict, job: dict) -> str | None:
                                      *_key_settings(job, config), *cut, *_cover_key(image, job))
 
 
+def _called_a_cover(image: dict, job: dict) -> bool:
+    """The first page when the person confirmed it, or a page in their cover range (saved sends have none)."""
+    key = image.get("key")
+    return ((job.get("cover_key") is not None and key == job["cover_key"])
+            or (not job["store"] and _marked_cover(key, job.get("cover_pages", ()))))
+
+
 def _cover_key(image: dict, job: dict) -> tuple:
     """A page the person called a cover is cached apart: their answer is not something the page's bytes decide."""
-    return ("cover",) if job.get("cover_key") is not None and image["key"] == job["cover_key"] else ()
+    return ("cover",) if _called_a_cover(image, job) else ()
 
 
 def _style_key(style) -> str:
@@ -636,7 +643,7 @@ def _key_settings(job: dict, config: dict) -> list:
             config.get("ocr_backend"), config.get("detect_backend"), bool(config.get("prefer_paddle_vl_manga")),
             job["drama_id"], job["source_language"], job["typeset"],
             _style_key(job["typeset_style"]), job["typeset_max_width"],
-            job["glossary_version"], quick_read_cache.pipeline_version(), sorted(job["cover_pages"]),
+            job["glossary_version"], quick_read_cache.pipeline_version(),
             config.get("engine"), config.get("model")]
 
 
@@ -891,8 +898,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
             cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or (),
-            cover_confirmed=(job.get("cover_key") is not None and image["key"] == job["cover_key"])
-            or (not job["store"] and _marked_cover(image["key"], job["cover_pages"])))
+            cover_confirmed=_called_a_cover(image, job))
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:
