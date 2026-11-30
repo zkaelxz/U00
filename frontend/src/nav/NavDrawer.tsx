@@ -80,9 +80,10 @@ export function NavDrawer({ route, context, open, onOpenChange, viewMode, onView
             <NavGroups route={route} context={context} onNavigate={() => setOpen(false)} />
             <div className="nav-drawer-foot">
               <ViewModeSwitch mode={viewMode} onChange={onViewMode} />
-              <button type="button" onClick={() => { setOpen(false); openReportDialog() }}>Report a problem</button>
               <div className="nav-drawer-theme">
-                <span>Theme</span>
+                <button type="button" className="nav-drawer-report" aria-label="Report a problem" title="Report a problem" aria-haspopup="dialog" onClick={() => { setOpen(false); openReportDialog() }}>
+                  <Icon d="M5 21V4M5 4h11l-2 4 2 4H5" />
+                </button>
                 <ThemeMenu />
               </div>
               <MoreAccount session={session} />

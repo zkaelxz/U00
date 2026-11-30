@@ -56,6 +56,22 @@ describe('NavDrawer', () => {
     expect(open(signedIn)).toContain('Sign out')
     expect(open(session)).not.toContain('Sign out')
   })
+
+  it('keeps the phone footer short: icon-only Report and Theme, the name beside Sign out, no email', () => {
+    const named: SessionState = {
+      status: 'ready',
+      me: { ...(session as Extract<SessionState, { status: 'ready' }>).me, auth_enabled: true, user: { id: 2, email: 'sam@example.com', display_name: 'Sam Example', is_admin: false, is_local_owner: false } },
+    }
+    const html = renderToStaticMarkup(withJobs(0, createElement(NavDrawer, { route: library, context: ctx, open: true, onOpenChange: () => {}, viewMode: 'advanced', onViewMode: () => {}, session: named })))
+    expect(html).toMatch(/<button[^>]*aria-label="Report a problem"[^>]*><svg/)
+    expect(html).not.toMatch(/>Report a problem</)
+    expect(html).not.toMatch(/<span>Theme<\/span>/)
+    expect(html).toMatch(/aria-label="Theme: /)
+    expect(html).toContain('Sam Example')
+    expect(html).not.toContain('sam@example.com')
+    expect(html).not.toContain('Signed in as</p>')
+    expect(html).toContain('Sign out')
+  })
 })
 
 describe('PhoneBar', () => {
