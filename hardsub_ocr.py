@@ -203,12 +203,12 @@ _EDGE_REACH = 0.1
 # Rows further apart than this are separate panels (a goals box and a chat list share a column).
 _PANEL_ROW_GAP = 0.06
 # A label, logo or card that stays put: the same place and size in this share of the sampled frames.
-_STATIC_SHARE = 0.4
+_STATIC_SHARE = 0.3
 _STATIC_TOL = 0.012
 ZONE_SAMPLE_FRAMES = 24
 _BAND_PAD = 0.04
 # A caption line only grazing a zone's edge trims the zone; one that crosses a large panel does not.
-_EDGE_OVERLAP = 0.03
+_EDGE_OVERLAP = 0.012
 
 
 def _same_place(a, b) -> bool:
