@@ -14,6 +14,7 @@ const MASTER = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="audio",DEFAU
   + '#EXT-X-STREAM-INF:BANDWIDTH=2000000,AUDIO="a"\nvideo.m3u8\n'
 
 test('the delayed player replaces the embed once the recording is ready', async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as { BaiheShell: unknown }).BaiheShell = { get: (n: string) => n === 'pip_diag_on', set: () => {} } })
   const m = await mockLive(page)
   await mockEmbedHosts(page)
   const asked: string[] = []

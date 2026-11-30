@@ -485,8 +485,6 @@ public class MainActivity extends Activity {
         web.postDelayed(this::repaintLivePicture, 700);
         web.postDelayed(this::repaintLivePicture, 1800);
         if (inPip) {
-            web.postDelayed(this::rebuildWebSurface, 500);
-            web.postDelayed(this::rebuildWebSurface, 1500);
             web.postDelayed(this::showPipReport, 2500);
         } else {
             hidePipReport();
@@ -496,11 +494,11 @@ public class MainActivity extends Activity {
     private android.widget.TextView pipReport;
 
     /**
-     * Temporary: a native text over the floating window, which shows even when the web view draws nothing, so a
+     * Diagnostics switch (Settings > Phone app): a native text over the floating window, which shows even when the web view draws nothing, so a
      * screenshot says whether the web view has a size, is visible, and what the page thinks of itself.
      */
     private void showPipReport() {
-        if (web == null || !isInPictureInPictureMode()) return;
+        if (web == null || !isInPictureInPictureMode() || !ShellSettings.isOn(this, ShellSettings.DIAG)) return;
         final String native_ = "web " + web.getWidth() + "x" + web.getHeight() + " vis " + web.getVisibility()
                 + " shown " + web.isShown() + " | window " + getWindow().getDecorView().getWidth() + "x"
                 + getWindow().getDecorView().getHeight();
@@ -524,19 +522,6 @@ public class MainActivity extends Activity {
 
     private void hidePipReport() {
         if (pipReport != null) pipReport.setVisibility(View.GONE);
-    }
-
-    /**
-     * Some phones leave the whole page blank in the floating window (no picture, captions or text) until the web view
-     * is shown again. Hiding it for a moment makes it build its drawing surface at the small size; it runs twice
-     * because the window may still be animating at the first pass.
-     */
-    private void rebuildWebSurface() {
-        if (web == null || !isInPictureInPictureMode()) return;
-        web.setVisibility(View.INVISIBLE);
-        web.postDelayed(() -> {
-            if (web != null) web.setVisibility(View.VISIBLE);
-        }, 120);
     }
 
     /**

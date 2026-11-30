@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MUTED_NOTE } from './embedLogic'
 import { canFullscreenWithCaptions } from './captions'
 import { FullscreenWithCaptions } from './LiveCaptions'
+import { shellSwitch } from '../../phoneShell'
 import {
   LOAD_FAILED_NOTE, MAX_RELOADS, PREPARING_NOTE, RECOVERING_NOTE, SEEK_COOLDOWN_S, UNSUPPORTED_NOTE, errorAction, captionWait, pictureDelayWithoutWindow, placement, playerSrc, stallAction,
 } from './playerLogic'
@@ -39,8 +40,8 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
 
   // In the phone app's small window the picture can stay black while its sound plays. A seek to where it already is makes the
   // decoder hand the screen a fresh frame; it is tried after the window has settled, as the shell's own repaint is.
-  // The readout (frames decoded in the last 5 s, ready state, size) is temporary: it tells a screenshot from the phone whether the decoder
-  // still works while the picture is black, which nothing else can show from here.
+  // The readout (frames decoded in the last 5 s, ready state, size) is behind the phone app's diagnostics switch: it tells a screenshot from
+  // the phone whether the decoder still works while the picture is black, which nothing else can show from here.
   const [pipStats, setPipStats] = useState<string | null>(null)
   useEffect(() => {
     const root = document.documentElement
@@ -56,7 +57,7 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
     }
     const read = () => {
       const v = video.current
-      if (!v) return
+      if (!v || !shellSwitch('pip_diag_on')) return
       frames.push(v.getVideoPlaybackQuality?.().totalVideoFrames ?? 0)
       if (frames.length > 6) frames.shift()
       setPipStats(`frames +${frames[frames.length - 1] - frames[0]} in ${frames.length - 1} s · ready ${v.readyState} · ${v.videoWidth}x${v.videoHeight} · ${v.paused ? 'paused' : 'playing'}`)
