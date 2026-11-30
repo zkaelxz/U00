@@ -40,6 +40,7 @@ import { LanguagePacksCard } from './settings/LanguagePacksCard'
 import { KeysFileCard } from './settings/KeysFileCard'
 import { InboxCard } from './settings/InboxCard'
 import { LogCopyCard } from './settings/LogCopyCard'
+import { QuickReadCacheCard } from './settings/QuickReadCacheCard'
 import { QuickVideoCard } from './settings/QuickVideoCard'
 import { JellyfinSection } from './settings/JellyfinSection'
 import { NotificationsSection } from './settings/NotificationsSection'
@@ -450,9 +451,9 @@ export default function SettingsPage() {
             {shown('jellyfin') && <SettingsCard id="jellyfin"><JellyfinSection /></SettingsCard>}
             {shown('web-search') && <SettingsCard id="web-search"><WebSearchSection /></SettingsCard>}
             {shown('extension') && <SettingsCard id="extension"><ExtensionSection /></SettingsCard>}
-            {(shown('inbox') || shown('log-copy')) && <h2 className="settings-subhead subhead settings-group-head">Folders on this PC</h2>}
+            {(shown('inbox') || shown('log-copy') || shown('quick-read-cache')) && <h2 className="settings-subhead subhead settings-group-head">Folders on this PC</h2>}
             {shown('inbox') && <SettingsCard id="inbox"><InboxCard /></SettingsCard>}
-            {shown('log-copy') && <SettingsCard id="log-copy"><LogCopyCard /></SettingsCard>}
+            {shown('log-copy') && <SettingsCard id="log-copy"><LogCopyCard /></SettingsCard>}{shown('quick-read-cache') && <SettingsCard id="quick-read-cache"><QuickReadCacheCard /></SettingsCard>}
           </>
         ))}
         {/* Outside the settings gate: every signed-in person has a share-new-items choice and

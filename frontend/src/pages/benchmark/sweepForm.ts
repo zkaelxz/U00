@@ -49,7 +49,7 @@ export function startProblem(opts: {
 }): string | null {
   if (opts.running) return 'A benchmark run is going. Wait for it to finish.'
   if (!opts.setName) return 'Pick a golden set with audio clips.'
-  if (!opts.estimate || !opts.estimateFresh) return 'Estimate this sweep first.'
+  if (!opts.estimate || !opts.estimateFresh) return 'Working out the cost of this sweep…'
   if (opts.estimate.monthly_refusal) return opts.estimate.monthly_refusal
   if (opts.estimate.passes_to_run === 0) return 'Every pass of this sweep has already run. Its result is below.'
   return null

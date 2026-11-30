@@ -741,7 +741,8 @@ household address and the token.
 **Baihe Grab (Android).** Before you open a page, Grab lists the sites Baihe can read; tap one to open it.
 Sites you sign in to inside Grab (including ones that sign in through a second site, such as YouTube or
 Twitch) stay signed in on the phone, shared with the Studio tab; a site that refuses sign-in inside an app's
-browser, such as a Google account page, cannot be signed in to here. The bottom buttons are Save (saves this
+browser, such as a Google account page, cannot be signed in to here. A full-screen pop-up ad with Close and
+"don't show today" buttons is closed for you while you browse (never during a grab). The bottom buttons are Save (saves this
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
 This page (Translate, Bookmark this page, Add to queue, Pictures from my gallery), This series (Follow, Grab

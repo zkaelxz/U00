@@ -73,7 +73,7 @@ export const BENCH_SECTIONS: Record<BenchSectionId, SectionCopy> = {
     purpose: 'Find the transcription settings that suit your own clips.',
     steps: [
       'Pick a golden set with audio clips and its language.',
-      'Press Estimate to see the passes, the held-out titles and the time.',
+      'The estimate of the passes, the held-out titles and the time appears by itself.',
       'Start runs the default twice, then each setting one at a time.',
       'Stop any time. Start again later and finished passes are skipped.',
       'A winner is checked on titles the sweep never tuned on.',
@@ -85,7 +85,7 @@ export const BENCH_SECTIONS: Record<BenchSectionId, SectionCopy> = {
     purpose: 'Find the translation settings that suit your own cases.',
     steps: [
       'Pick a golden set with translated cases, its language and an engine.',
-      'Press Estimate to see the passes, the held-out titles and the cost.',
+      'The estimate of the passes, the held-out titles and the cost appears by itself.',
       'A paid engine is held to the monthly cap, whatever the estimate said.',
       'Start runs the default twice, then each setting one at a time.',
       'Stop any time. Start again later and finished passes are skipped.',
