@@ -46,3 +46,15 @@ export function toSavedValue(row: SettingsSchemaRow, raw: string | boolean): Par
   }
   return { ok: true, value: text }
 }
+
+/** Rows in group order; a group with no visible row (a developer-only one) shows no heading. */
+export function groupRows(rows: SettingsSchemaRow[], groups: { title: string; keys: string[] }[] | undefined): { title?: string; rows: SettingsSchemaRow[] }[] {
+  if (!groups) return [{ rows }]
+  const named = new Set(groups.flatMap((g) => g.keys))
+  const out: { title?: string; rows: SettingsSchemaRow[] }[] = groups
+    .map((g) => ({ title: g.title, rows: g.keys.flatMap((k) => rows.filter((r) => r.key === k)) }))
+    .filter((g) => g.rows.length > 0)
+  const rest = rows.filter((r) => !named.has(r.key))
+  if (rest.length) out.push({ rows: rest })
+  return out
+}

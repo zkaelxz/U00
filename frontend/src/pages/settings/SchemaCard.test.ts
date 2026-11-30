@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SettingsSchemaRow } from '../../types/settings'
-import { blockedPhrasesSummary, toDraftValue, toSavedValue } from './schemaValues'
+import { blockedPhrasesSummary, groupRows, toDraftValue, toSavedValue } from './schemaValues'
 
 const row = (over: Partial<SettingsSchemaRow>): SettingsSchemaRow => ({
   key: 'k', type: 'text', default: null, scope: 'app', label: 'Thing', help: '', unit: '', placeholder: '',
@@ -85,5 +85,17 @@ describe('blockedPhrasesSummary', () => {
     expect(blockedPhrasesSummary(null)).toBe('Nothing blocked')
     expect(blockedPhrasesSummary('please subscribe\n\n  \nthanks for watching\n')).toBe('2 phrases')
     expect(blockedPhrasesSummary('one phrase')).toBe('1 phrase')
+  })
+})
+
+describe('groupRows', () => {
+  const rows = ['a', 'b', 'c', 'd'].map((key) => row({ key }))
+  it('puts rows in group order and leaves unnamed rows last, with no heading', () => {
+    const out = groupRows(rows, [{ title: 'One', keys: ['c', 'a'] }, { title: 'Two', keys: ['b'] }])
+    expect(out.map((g) => [g.title, g.rows.map((r) => r.key)])).toEqual([['One', ['c', 'a']], ['Two', ['b']], [undefined, ['d']]])
+  })
+  it('drops a group none of whose rows is visible, and keeps one block without groups', () => {
+    expect(groupRows(rows, [{ title: 'Gone', keys: ['zzz'] }]).map((g) => g.title)).toEqual([undefined])
+    expect(groupRows(rows, undefined)).toEqual([{ rows }])
   })
 })
