@@ -53,6 +53,8 @@ test('the delayed player replaces the embed once the recording is ready', async 
   // The phone app's small window shows the video's state, for a screenshot from the phone; it is gone after.
   await page.evaluate(() => document.documentElement.classList.add('shell-pip'))
   await expect(page.locator('.live-pip-stats')).toContainText('frames +')
+  // The picture must have a height in the small window: the card's auto grid row used to collapse it to 0.
+  expect((await page.locator('.live-video-frame').boundingBox())?.height ?? 0).toBeGreaterThan(50)
   await page.evaluate(() => document.documentElement.classList.remove('shell-pip'))
   await expect(page.locator('.live-pip-stats')).toHaveCount(0)
 
