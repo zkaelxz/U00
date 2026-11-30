@@ -80,6 +80,27 @@ test('opens at page 1, pages forward and updates ?page', async ({ page }) => {
   }
 })
 
+test('Both, English and Original show one or both sides of each line without reloading the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/read/2')
+  const row = frameRows(page).first()
+  await expect(row).toBeVisible()
+  await expect(row.locator('.raw-text')).toBeVisible()
+  await expect(row.locator('.en-text')).toBeVisible()
+  await page.getByRole('radio', { name: 'English' }).check({ force: true })
+  await expect(row.locator('.raw-text')).toBeHidden()
+  await expect(row.locator('.en-text')).toBeVisible()
+  await page.getByRole('radio', { name: 'Original' }).check({ force: true })
+  await expect(row.locator('.en-text')).toBeHidden()
+  await expect(row.locator('.raw-text')).toBeVisible()
+  // Kept in this browser: it comes back after a reload.
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Original' })).toBeChecked()
+  await expect(frameRows(page).first().locator('.en-text')).toBeHidden()
+  await page.getByRole('radio', { name: 'Both' }).check({ force: true })
+  await expect(frameRows(page).first().locator('.en-text')).toBeVisible()
+})
+
 test('the chapter list searches, shows translated state and jumps to the chapter page', async ({ page }) => {
   const chapter = (number: number, title: string, first_idx: number, line_count: number, translated: number) =>
     ({ number, title, title_en: number === 2 ? 'The Fox' : '', part: 'Volume 1', first_idx, line_count, translated, reviewed: number === 1 ? 50 : 0 })

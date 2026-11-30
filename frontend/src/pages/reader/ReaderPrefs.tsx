@@ -13,14 +13,31 @@ import {
   CHAPTER_SIZE,
   FONT_OPTIONS,
   FONT_SIZE,
+  SHOW_OPTIONS,
   SPACING_OPTIONS,
   THEME_OPTIONS,
   WIDTH_OPTIONS,
   roundChapterSize,
   type ReaderFont,
   type ReaderPrefs,
+  type ReaderShow,
   type ReaderTheme,
 } from './readerPrefsStore'
+
+/** Both / English / Original as one segmented control, for the reading bar. */
+export function ShowSegment({ value, onChange }: { value: ReaderShow; onChange: (v: ReaderShow) => void }) {
+  return (
+    <fieldset className="segmented reader-show">
+      <legend className="visually-hidden">Show</legend>
+      {SHOW_OPTIONS.map(([v, text]) => (
+        <label key={v}>
+          <input type="radio" name="reader-show" value={v} checked={value === v} onChange={() => onChange(v)} />
+          <span>{text}</span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
 
 type Props = {
   prefs: ReaderPrefs
@@ -110,6 +127,14 @@ function PrefsForm({ prefs, onChange, phone }: Omit<Props, 'children'>) {
           <Toggle checked={prefs.spoilerFree} onChange={(on) => set('spoilerFree', on)} />
         </Field>
       </div>
+      {/* After the switches so the rest of the sheet keeps its place; a PC has the segment in the reading bar. */}
+      {phone && (
+        <Field label="Show" help="Both shows the original beside the English; English or Original shows one side alone.">
+          <select value={prefs.show} onChange={(e) => set('show', e.target.value as ReaderShow)}>
+            {SHOW_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
+      )}
     </div>
   )
 }

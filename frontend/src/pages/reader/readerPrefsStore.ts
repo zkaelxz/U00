@@ -7,6 +7,8 @@ import type { ReaderChatTurn, ReaderOverview, ReaderPageParams } from '../../typ
 import type { TranslateEngine } from '../../types/translate'
 
 export type ReaderTheme = 'auto' | 'light' | 'sepia' | 'dark'
+// Which side of each line the page shows: the original beside the English (as it has always been), or one of them alone.
+export type ReaderShow = 'both' | 'en' | 'raw'
 export type ReaderFont = 'system' | 'serif' | 'sans-serif' | 'monospace'
 
 export interface ReaderPrefs {
@@ -18,6 +20,7 @@ export interface ReaderPrefs {
   chapterSize: number
   spoilerFree: boolean
   readings: boolean
+  show: ReaderShow
 }
 
 export const PREFS_KEY = 'baihe.reader.prefs'
@@ -31,6 +34,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   chapterSize: 40,
   spoilerFree: true,
   readings: true,
+  show: 'both',
 }
 
 // Bounds match the API's query validation (api/routers/reader_routes.py).
@@ -42,6 +46,11 @@ export const THEME_OPTIONS: [ReaderTheme, string][] = [
   ['light', 'Light'],
   ['sepia', 'Sepia'],
   ['dark', 'Dark'],
+]
+export const SHOW_OPTIONS: [ReaderShow, string][] = [
+  ['both', 'Both'],
+  ['en', 'English'],
+  ['raw', 'Original'],
 ]
 export const FONT_OPTIONS: [ReaderFont, string][] = [
   ['system', 'System'],
@@ -82,6 +91,7 @@ export function sanitizePrefs(raw: unknown): ReaderPrefs {
     chapterSize: roundChapterSize(r.chapterSize),
     spoilerFree: typeof r.spoilerFree === 'boolean' ? r.spoilerFree : d.spoilerFree,
     readings: typeof r.readings === 'boolean' ? r.readings : d.readings,
+    show: pick(r.show, SHOW_OPTIONS, d.show),
   }
 }
 
