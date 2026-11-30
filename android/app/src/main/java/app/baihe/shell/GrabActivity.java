@@ -218,6 +218,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 rememberPlace(url, view.getTitle());
                 noteVisit(url, view.getTitle());
                 if (translateOn && !translateRestoring) web.evaluateJavascript(PageTranslate.ON, null);
+                if (!grabbing) closePopupAds();
                 if (quickAfterLoad) {
                     quickAfterLoad = false;
                     web.postDelayed(() -> {
@@ -1066,6 +1067,24 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         if (grabbing || uploading || QuickReadSession.isDetached() || !QuickReadSession.hasPages()) return;
         chip.showTappable("Last Quick read: " + QuickReadSession.snapshot().size() + " pages. Tap here to open it.",
                 GrabUi.Kind.OK, this::openReader);
+    }
+
+    /** Ads often appear a moment after load, so the script is tried three times, and a clicked pop-up ends that try. */
+    private void closePopupAds() {
+        String script;
+        try (InputStream in = getAssets().open("popup_close.js")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[4096];
+            for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
+            script = new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return;
+        }
+        for (int delay : new int[] {800, 2500, 5000}) {
+            web.postDelayed(() -> {
+                if (!grabbing) web.evaluateJavascript(script, null);
+            }, delay);
+        }
     }
 
     /** A reader left mid-grab: the grab shows it is still working, and Quick read opens the reader again. */
