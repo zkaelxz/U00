@@ -407,7 +407,9 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                     mask=shifted_mask, rect_layout=rect_layout, style=style, fill=fill))
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
-            if style.halo and m is None and scanlate_halo.over_art(pil_img, b):
+            # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
+            if style.halo and m is None and scanlate_halo.over_art(
+                    pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
                 _draw_with_halo(pil_img, b, m, size, draw)
             else:
                 draw(pil_img, b, m, size, ink)
@@ -540,6 +542,14 @@ def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow:
                 notes.append(("warning", "inpaint_fallback", str(exc)))
 
 
+def _inset_mask(b: dict):
+    """True inside `b` except for a margin of SFX_BOX_INSET on each side."""
+    mask = np.zeros((b["h"], b["w"]), bool)
+    pad_x, pad_y = int(b["w"] * scanlate_tuning.SFX_BOX_INSET), int(b["h"] * scanlate_tuning.SFX_BOX_INSET)
+    mask[pad_y:b["h"] - pad_y, pad_x:b["w"] - pad_x] = True
+    return mask
+
+
 def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0) -> None:
     """Erases region `b`'s original lettering from `page` (BGR, in place). A
     speech or thought balloon is erased only inside its outline, so the
@@ -551,6 +561,10 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0) -> 
     if gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
         inside = bubble_erase_mask(image_path, b, image=gray)
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
+    if b.get("kind") == "sfx":
+        # A sound effect's box is often a whole ribbon or label; its rim and notches sit in the box margin
+        # the lettering is drawn clear of, so only the middle is erased and the shape survives.
+        inside = _inset_mask(b)
     if b.get("kind") == "sign":
         b = widen_to_dark_strip(page, b)
     inpaint_region(image_path, b, image=page, inside=inside, spare_art=shape_fitted,

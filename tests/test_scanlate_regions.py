@@ -147,19 +147,6 @@ class TestStructuredRegions:
     def test_detect_script_language(self, text, fallback, expected):
         assert scanlate_regions.detect_script_language(text, fallback) == expected
 
-    def test_display_lettering_much_larger_than_a_sound_effect_is_left_untouched(self, bubble_page, monkeypatch):
-        from PIL import Image
-        width, height = Image.open(bubble_page).size
-        monkeypatch.setattr(scanlate, "detect_bubbles",
-                            lambda path, backend="auto", **kw: [{"x": 0, "y": 0, "w": width, "h": height // 2}])
-        monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **kw: "こんにちは")
-        bubbles, _ = scanlate.detect_and_ocr_page(bubble_page, "zh", page_id=3)
-        assert bubbles[0]["include_sfx"] is False
-        monkeypatch.setattr(scanlate, "detect_bubbles",
-                            lambda path, backend="auto", **kw: [{"x": 0, "y": 0, "w": width // 10, "h": height // 10}])
-        bubbles, _ = scanlate.detect_and_ocr_page(bubble_page, "zh", page_id=3)
-        assert bubbles[0]["include_sfx"] is True
-
     def test_detect_and_ocr_page_returns_structured_bubbles(self, bubble_page, monkeypatch):
         monkeypatch.setattr(scanlate, "detect_bubbles",
                             lambda path, backend="auto", **kw: [{"x": 100, "y": 80, "w": 300, "h": 140}])
@@ -169,7 +156,7 @@ class TestStructuredRegions:
         b = bubbles[0]
         assert b["source_text"] == "こんにちは"
         assert b["language"] == "ja"  # refined from the OCR'd script
-        assert b["translated_text"] == "" and b["skip"] is False
+        assert b["translated_text"] == "" and b["skip"] is False and b["include_sfx"] is False
         assert {"kind", "orientation", "panel_id", "confidence", "reading_order"} <= set(b)
 
     @pytest.mark.parametrize("limit,expected_reads", [(None, 1), (1, 1), (0, 0)])
@@ -1121,3 +1108,26 @@ def test_a_white_balloon_tight_round_big_letters_on_grey_is_not_taken_for_glow(c
     page = _three_lines_of_big_letters(cv2, 225, glow=False, outline_gap=10, note=True)
     box = {"x": 0, "y": 0, "w": 600, "h": 400}
     assert len(scanlate_regions.split_separate_lettering(page, box)) == 2
+
+
+class TestSiblingSoundEffects:
+    def _box(self, x, kind, text="点赞", w=142, h=248, y=1203):
+        return {"x": x, "y": y, "w": w, "h": h, "kind": kind, "source_text": text, "include_sfx": False}
+
+    def test_a_short_speech_box_beside_identical_sound_effect_ribbons_joins_them(self):
+        from scanlate.scanlate_regions import join_sibling_sfx
+        regions = [self._box(160, "sfx"), self._box(480, "sfx", "收藏"), self._box(799, "bubble", "评论", w=144, h=252)]
+        assert join_sibling_sfx(regions) == 1
+        assert regions[2]["kind"] == "sfx"
+
+    def test_a_balloon_of_another_size_or_a_long_line_stays_a_balloon(self):
+        from scanlate.scanlate_regions import join_sibling_sfx
+        regions = [self._box(160, "sfx"), self._box(480, "bubble", w=300, h=120),
+                   self._box(799, "bubble", "这是一句很长的话要说完而且还没有说完", w=142)]
+        assert join_sibling_sfx(regions) == 0
+
+    def test_display_size_sound_effects_are_not_auto_included_but_small_ones_are(self):
+        from scanlate.scanlate_regions import include_small_sfx
+        regions = [self._box(0, "sfx", w=100, h=100), self._box(0, "sfx", w=900, h=600), self._box(0, "bubble")]
+        assert include_small_sfx(regions, 1000 * 1400) == 1
+        assert [r["include_sfx"] for r in regions] == [True, False, False]

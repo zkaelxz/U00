@@ -115,6 +115,37 @@ def flag_katakana_effects(regions: list) -> int:
     return changed
 
 
+def include_small_sfx(regions: list, page_area: int) -> int:
+    """Lets each sound effect take part in the erase, translation and redraw, unless it is display-size
+    lettering (a cover title), whose erase left a blotchy patch on real pages. Runs after the reclassifying
+    passes above, which read include_sfx as the person's own choice. Returns the count."""
+    changed = 0
+    for region in regions:
+        if region.get("kind") == "sfx" and not region.get("include_sfx") \
+                and region["w"] * region["h"] <= scanlate_tuning.SFX_AUTO_MAX_PAGE_SHARE * page_area:
+            region["include_sfx"] = True
+            changed += 1
+    return changed
+
+
+def join_sibling_sfx(regions: list) -> int:
+    """Marks as a sound effect a speech region that is the same size and sits on the same row as one:
+    a row of identical buttons or ribbons has one of them read as a balloon, and the balloon path draws
+    text past a ribbon's edge. Returns the count."""
+    sfx = [r for r in regions if r.get("kind") == "sfx"]
+    changed = 0
+    for region in regions:
+        if region.get("kind") != "bubble" or region.get("include_sfx"):
+            continue
+        if len("".join((region.get("source_text") or "").split())) > scanlate_tuning.SFX_MAX_CHARS:
+            continue
+        if any(abs(r["w"] - region["w"]) <= 0.15 * region["w"] and abs(r["h"] - region["h"]) <= 0.15 * region["h"]
+               and abs(r["y"] - region["y"]) <= 0.15 * region["h"] for r in sfx):
+            region["kind"] = "sfx"
+            changed += 1
+    return changed
+
+
 def reclassify_wordy_sfx(regions: list) -> int:
     """Turns a region the detector called an SFX into a sign when its text is
     too long to be one, or reads as a Japanese, Korean or Chinese sentence. The detector sees

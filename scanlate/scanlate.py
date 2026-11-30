@@ -40,7 +40,7 @@ from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
-                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects,
+                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, join_sibling_sfx, include_small_sfx,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
@@ -376,14 +376,15 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         b["font_category"] = _font_category(b, style)
         b["ink_ratio"] = style.get("ink_ratio")
         b["irregular"] = style.get("irregular")
-        page_area = gray.shape[0] * gray.shape[1]
         b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=False,
-                 include_sfx=b["w"] * b["h"] <= scanlate_tuning.SFX_AUTO_MAX_PAGE_SHARE * page_area)
+                 include_sfx=False)
         bubbles.append(b)
     for order, b in enumerate(bubbles):
         b["reading_order"] = order
     reclassify_wordy_sfx(bubbles)
     flag_katakana_effects(bubbles)
+    join_sibling_sfx(bubbles)
+    include_small_sfx(bubbles, gray.shape[0] * gray.shape[1])
     flag_site_marks(bubbles)
     flag_english_text(bubbles, source_language)
     flag_bare_numbers(bubbles, source_language)
