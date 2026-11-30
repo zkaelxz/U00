@@ -452,11 +452,192 @@ _ml_failure = None            # (monotonic time, message)
 ML_FALLBACK_SENTENCE = "Falling back to the free heuristic for this page."
 
 
+# ---------------------------------------------------------------------------
+# YOLO detector (hayai-yolo26l-segmentation, ONNX).  Japanese-only: the
+# RT-DETR-v2 model above stays the default for zh/ko/colour pages.
+# ---------------------------------------------------------------------------
+
+_YOLO_ML_REPO = "JustANormalTinkerer/hayai-yolo26l-segmentation"
+_YOLO_ML_FILE = "model.onnx"
+# Classes from the model card; "panel" is dropped.
+_YOLO_CLASSES = {0: "text", 1: "onomatopoeia", 2: "bubble", 3: "panel"}
+_YOLO_KEEP_CLASSES = {0, 1, 2}
+_yolo_lock = threading.Lock()
+
+
+def _yolo_letterbox(img, target_size: int, pad_value: int = 114):
+    """Resize with aspect-ratio-preserving padding (letterbox) to target_size square."""
+    h, w = img.shape[:2]
+    scale = target_size / max(h, w)
+    new_w, new_h = int(w * scale), int(h * scale)
+    import cv2
+    resized = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+    padded = np.full((target_size, target_size, 3), pad_value, dtype=np.uint8)
+    pad_top = (target_size - new_h) // 2
+    pad_left = (target_size - new_w) // 2
+    padded[pad_top:pad_top + new_h, pad_left:pad_left + new_w] = resized
+    return padded, scale, pad_left, pad_top
+
+
+def _yolo_nms(boxes_xywh, scores, iou_threshold: float) -> list[int]:
+    """Greedy NMS on centre-format boxes, returning kept indices."""
+    if len(boxes_xywh) == 0:
+        return []
+    x1 = boxes_xywh[:, 0] - boxes_xywh[:, 2] / 2
+    y1 = boxes_xywh[:, 1] - boxes_xywh[:, 3] / 2
+    x2 = boxes_xywh[:, 0] + boxes_xywh[:, 2] / 2
+    y2 = boxes_xywh[:, 1] + boxes_xywh[:, 3] / 2
+    areas = (x2 - x1) * (y2 - y1)
+    order = scores.argsort()[::-1]
+    keep = []
+    while len(order) > 0:
+        i = order[0]
+        keep.append(int(i))
+        if len(order) == 1:
+            break
+        rest = order[1:]
+        xx1 = np.maximum(x1[i], x1[rest])
+        yy1 = np.maximum(y1[i], y1[rest])
+        xx2 = np.minimum(x2[i], x2[rest])
+        yy2 = np.minimum(y2[i], y2[rest])
+        inter = np.maximum(0, xx2 - xx1) * np.maximum(0, yy2 - yy1)
+        iou = inter / (areas[i] + areas[rest] - inter + 1e-6)
+        order = rest[iou <= iou_threshold]
+    return keep
+
+
+def _load_yolo_session():
+    """Load the ONNX session for the YOLO detector, downloading from HF if needed."""
+    import model_pins
+    from huggingface_hub import hf_hub_download
+    revision = model_pins.revision(_YOLO_ML_REPO)
+    with model_pins.fetching(_YOLO_ML_REPO):
+        path = hf_hub_download(repo_id=_YOLO_ML_REPO, filename=_YOLO_ML_FILE,
+                               revision=revision)
+    import onnxruntime as ort
+    providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    try:
+        session = ort.InferenceSession(path, providers=providers)
+    except Exception:
+        session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+    return session
+
+
+def detect_bubbles_yolo(image_path: str, confidence: float | None = None, image=None):
+    """YOLO-based detector for Japanese manga pages.  Returns the same box-dict
+    format as detect_bubbles_ml().
+
+    The model outputs 4 box coords + 4 class scores + 32 mask coefficients per
+    anchor; only the box and class scores are used here (segmentation masks are
+    not needed for the typesetting pipeline)."""
+    tune = scanlate_tuning
+
+    conf = confidence if confidence is not None else tune.YOLO_CONFIDENCE
+    target = tune.YOLO_INPUT_SIZE
+    pad_val = tune.YOLO_PAD_VALUE
+
+    img = page_bgr(image_path, image)
+    if img is None:
+        raise ValueError(f"Could not read image: {image_path}")
+    orig_h, orig_w = img.shape[:2]
+
+    # Letterbox to model input size.
+    lb, scale, pad_left, pad_top = _yolo_letterbox(img, target, pad_val)
+    # HWC BGR uint8 → NCHW RGB float32 [0,1].
+    blob = lb[:, :, ::-1].astype(np.float32).transpose(2, 0, 1)[np.newaxis] / 255.0
+
+    global _yolo_session
+    with _yolo_lock:
+        if "_yolo_session" not in globals():
+            try:
+                globals()["_yolo_session"] = _load_yolo_session()
+            except Exception as exc:
+                setattr(exc, "ml_load_failure", True)
+                raise
+    session = globals()["_yolo_session"]
+
+    # Output shape: [batch, 40, num_anchors] = 4 box + 4 class + 32 mask.
+    outputs = session.run(None, {session.get_inputs()[0].name: blob})
+    pred = outputs[0][0]  # shape (40, num_anchors)
+    # Transpose to (num_anchors, 40) for easier indexing.
+    pred = pred.T
+
+    box_cxcywh = pred[:, :4]
+    class_scores = pred[:, 4:8]  # 4 classes
+
+    # Per-anchor: best class and its score.
+    class_ids = class_scores.argmax(axis=1)
+    max_scores = class_scores[np.arange(len(class_scores)), class_ids]
+
+    # Filter by confidence and class.
+    mask = (max_scores >= conf) & np.isin(class_ids, list(_YOLO_KEEP_CLASSES))
+    if not mask.any():
+        return []
+
+    filt_boxes = box_cxcywh[mask]
+    filt_scores = max_scores[mask]
+    filt_classes = class_ids[mask]
+
+    # NMS per class.
+    keep_indices = []
+    for cls_id in _YOLO_KEEP_CLASSES:
+        cls_mask = filt_classes == cls_id
+        if not cls_mask.any():
+            continue
+        cls_indices = np.where(cls_mask)[0]
+        cls_keep = _yolo_nms(filt_boxes[cls_mask], filt_scores[cls_mask], tune.YOLO_NMS_IOU)
+        keep_indices.extend(cls_indices[k] for k in cls_keep)
+    keep_indices.sort()
+
+    # Map back to original image coordinates.
+    boxes = []
+    for idx in keep_indices:
+        cx, cy, w, h = filt_boxes[idx]
+        x1 = (cx - w / 2 - pad_left) / scale
+        y1 = (cy - h / 2 - pad_top) / scale
+        x2 = (cx + w / 2 - pad_left) / scale
+        y2 = (cy + h / 2 - pad_top) / scale
+        # Clip to image bounds.
+        x1, y1 = max(0, x1), max(0, y1)
+        x2, y2 = min(orig_w, x2), min(orig_h, y2)
+        bw, bh = x2 - x1, y2 - y1
+        if bw < 5 or bh < 5:
+            continue
+        cls_name = _YOLO_CLASSES[int(filt_classes[idx])]
+        label = {"text": "text_bubble", "onomatopoeia": "sfx", "bubble": "bubble"}[cls_name]
+        boxes.append({
+            "x": int(x1), "y": int(y1), "w": int(bw), "h": int(bh),
+            "confidence": float(filt_scores[idx]),
+            "label": label,
+        })
+
+    boxes.sort(key=_reading_order)
+    return dedupe_overlapping_boxes(boxes)
+
+
+def yolo_weights_cached() -> bool:
+    """True if the YOLO detector's ONNX weights are in the local HF cache."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return False
+    import model_pins
+    hit = try_to_load_from_cache(repo_id=_YOLO_ML_REPO, filename=_YOLO_ML_FILE,
+                                 revision=model_pins.revision(_YOLO_ML_REPO))
+    return isinstance(hit, str) and os.path.exists(hit)
+
+
+def release_yolo_model() -> None:
+    """Drops the cached YOLO session so it reloads on the next page."""
+    globals().pop("_yolo_session", None)
+
+
 def release_bubble_model() -> None:
     """Drops the cached ML bubble detector and its GPU copy; it reloads on the next ML page."""
     _bubble_ml_gpu.clear()
     globals().pop("_bubble_ml_model", None)
     globals().pop("_bubble_ml_processor", None)
+    release_yolo_model()
 
 
 def forget_ml_failure() -> None:
@@ -464,12 +645,16 @@ def forget_ml_failure() -> None:
     _ml_failure = None
 
 
-def detect_bubbles(image_path: str, backend: str = "auto", image=None, **kwargs):
+def detect_bubbles(image_path: str, backend: str = "auto", image=None,
+                    source_language: str | None = None, **kwargs):
     """Dispatcher: backend='cv' (free heuristic), 'ml' (trained model,
-    better accuracy, heavier install), or 'auto' (default)
+    better accuracy, heavier install), 'yolo' (YOLO segmentation model,
+    Japanese pages), or 'auto' (default)
     -- use the ML model if its weights are already cached locally,
     the free heuristic otherwise. 'auto' never triggers a fresh
     multi-hundred-MB download on its own; pick 'ml' explicitly for that.
+    When source_language is 'ja' and the YOLO weights are cached, 'auto'
+    prefers the YOLO detector over RT-DETR-v2.
 
     If the ML backend can't run -- not installed, or the model can't be
     downloaded -- this falls back to the heuristic and raises
@@ -485,7 +670,21 @@ def detect_bubbles(image_path: str, backend: str = "auto", image=None, **kwargs)
     """
     global _ml_failure
     if backend == "auto":
-        backend = "ml" if bubble_ml_weights_cached() else "cv"
+        if source_language == "ja" and yolo_weights_cached():
+            backend = "yolo"
+        elif bubble_ml_weights_cached():
+            backend = "ml"
+        else:
+            backend = "cv"
+    if backend == "yolo":
+        try:
+            return detect_bubbles_yolo(image_path, image=image, **kwargs)
+        except ImportError:
+            return detect_bubbles_cv(image_path, image=image)
+        except Exception as exc:
+            if getattr(exc, "ml_load_failure", False):
+                _ml_failure = (time.monotonic(), f"YOLO detector failed to load: {exc}")
+            return detect_bubbles_cv(image_path, image=image)
     if backend != "ml":
         return detect_bubbles_cv(image_path, image=image)
 

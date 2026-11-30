@@ -55,6 +55,12 @@ ML_CONFIDENCE = 0.25
 # form beside a kept one (scanlate_box_merge._form_cells): the four labels of one form on S library
 # p68 scored 0.15-0.31.
 ML_FORM_CELL_CONFIDENCE = 0.1
+
+# --- Bubble detection, YOLO model (scanlate_detect.detect_bubbles_yolo) ---
+YOLO_CONFIDENCE = 0.3
+YOLO_NMS_IOU = 0.6
+YOLO_INPUT_SIZE = 1024
+YOLO_PAD_VALUE = 114
 # Two boxes are one balloon when they overlap this much (IoU), or when the
 # smaller lies this far inside the larger: the model reports a balloon and the
 # text inside it as separate classes.

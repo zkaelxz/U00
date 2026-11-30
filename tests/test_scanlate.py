@@ -228,7 +228,7 @@ class TestFindFont:
         assert result is None or os.path.exists(result)
 
     def test_categories_constant_matches_sample_text_style_output(self):
-        assert set(scanlate_fonts.FONT_CATEGORIES) == {"regular", "bold", "handwritten"}
+        assert set(scanlate_fonts.FONT_CATEGORIES) == {"regular", "bold", "handwritten", "serif"}
 
 
 class TestSampleTextStyle:

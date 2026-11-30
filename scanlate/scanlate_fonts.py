@@ -13,7 +13,7 @@ from scanlate.scanlate_page_decode import page_gray
 # font_category is one of these, letting the renderer pick a face that
 # roughly matches the original lettering's weight/character instead of
 # using the same font for every bubble on a page.
-FONT_CATEGORIES = ["regular", "bold", "handwritten"]
+FONT_CATEGORIES = ["regular", "bold", "handwritten", "serif"]
 
 # Common system font fallbacks per category, tried in order. "handwritten"
 # has NO reliable brush/handwriting-style font on a stock install of any
@@ -46,6 +46,14 @@ _SYSTEM_FONT_CANDIDATES = {
         os.path.join(_WINDOWS_FONTS, "comic.ttf"),  # Comic Sans MS -- present on most Windows installs
         "/System/Library/Fonts/Supplemental/Bradley Hand Bold.ttf",
         os.path.join(_BUNDLED_FONTS, "AnimeAce-Regular.ttf"),
+    ],
+    "serif": [
+        os.path.join(_WINDOWS_FONTS, "times.ttf"),
+        os.path.join(_WINDOWS_FONTS, "georgia.ttf"),
+        "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
+        "/System/Library/Fonts/Times.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf",
     ],
 }
 
@@ -138,6 +146,36 @@ def _find_font(font_path: str | None = None, category: str = "regular", custom_f
     return None
 
 
+# CJK font style → Latin font category pairing.  Covers the common manga/manhua
+# font families: Gothic (sans) for dialogue, Mincho (serif) for narration, plus
+# the decorative styles the style sampler can flag.  The value is the
+# FONT_CATEGORIES entry whose _SYSTEM_FONT_CANDIDATES chain is used for
+# the English typeset when a region's CJK lettering matches the key style.
+CJK_LATIN_PAIRS: dict[str, str] = {
+    # CJK Gothic / sans-serif → Latin sans (bold or regular)
+    "gothic_bold":    "bold",
+    "gothic_regular": "regular",
+    # CJK Mincho / serif → Latin serif
+    "mincho":         "serif",
+    # Rounded (Maru Gothic) → regular sans (closest bundled match)
+    "rounded":        "regular",
+    # Brush / handwritten → handwritten Latin
+    "brush":          "handwritten",
+    # Horror / distressed → bold (heaviest available)
+    "horror":         "bold",
+    # Pop / display → bold
+    "pop":            "bold",
+}
+
+
+def latin_category_for_cjk(cjk_style: str) -> str:
+    """The FONT_CATEGORIES entry best matching a CJK font style key.
+
+    Falls back to "regular" for unknown styles, so a new CJK class never
+    breaks the render."""
+    return CJK_LATIN_PAIRS.get(cjk_style, "regular")
+
+
 # The bundled Latin fonts have no glyphs for these, so they would typeset as
 # empty boxes; engines often carry them over from the Japanese.
 _CJK_PUNCTUATION = str.maketrans({
@@ -219,10 +257,36 @@ def sample_text_style(image_path: str, box, image=None) -> dict:
     # Print lettering has consistent glyph heights; handwriting varies.
     irregular = bool(heights) and (np.std(heights) / max(np.mean(heights), 1)) > 0.45
 
+    # Serif / Mincho detection: high variation between thick and thin strokes.
+    # A distance transform on the ink gives the local stroke half-width at each
+    # pixel; a large coefficient of variation (std/mean) means the face mixes
+    # thick and thin strokes, which is the defining trait of Mincho / serif.
+    serif = False
+    if binary.any():
+        dist = cv2.distanceTransform(binary, cv2.DIST_L2, 3)
+        stroke_px = dist[binary > 0]
+        if len(stroke_px) > 20:
+            mean_w = float(stroke_px.mean())
+            if mean_w > 0.5:
+                cv_stroke = float(stroke_px.std()) / mean_w
+                # Mincho: thin horizontals, thick verticals → cv > 0.55.
+                # Gothic: even strokes → cv < 0.45. The gap is deliberate.
+                serif = cv_stroke > 0.55
+
+    weight = "bold" if ink_ratio > 0.22 else "regular"
+    if irregular:
+        style = "handwritten"
+    elif serif and weight != "bold":
+        style = "serif"
+    elif ink_ratio > 0.22:
+        style = "bold"
+    else:
+        style = "regular"
+
     return {
-        "weight": "bold" if ink_ratio > 0.22 else "regular",
+        "weight": weight,
         "irregular": irregular,
+        "serif": serif,
         "ink_ratio": round(ink_ratio, 3),
-        "suggested_style": ("handwritten" if irregular else
-                            ("bold" if ink_ratio > 0.22 else "regular")),
+        "suggested_style": style,
     }

@@ -34,7 +34,8 @@ from memory_headroom import HeadroomError
 from ocr import auto_ocr_backend, take_read_confidence
 
 from scanlate.scanlate_box_merge import merge_fragment_boxes
-from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
+from scanlate.scanlate_detect import (BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv,
+                                      detect_bubbles_yolo, inset_box_for_ocr)
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_tuning
@@ -60,7 +61,13 @@ def warm_models(detect_backend: str = "auto") -> list:
     from scanlate import scanlate_lama
     blank = np.full((64, 64, 3), 255, dtype=np.uint8)
     warmed = []
-    if detect_backend in ("auto", "ml") and scanlate_detect.bubble_ml_weights_cached():
+    if detect_backend in ("auto", "yolo") and scanlate_detect.yolo_weights_cached():
+        try:
+            detect_bubbles_yolo("", image=blank)
+            warmed.append("balloon detector (YOLO)")
+        except Exception:
+            pass
+    if "balloon detector (YOLO)" not in warmed and detect_backend in ("auto", "ml") and scanlate_detect.bubble_ml_weights_cached():
         detect_bubbles("", backend="ml", image=blank)
         warmed.append("balloon detector")
     if scanlate_lama.lama_ml_weights_cached():
@@ -351,7 +358,8 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         page = None
     gray = page_gray(image_path, page) if page is not None else None
     try:
-        boxes = detect_bubbles(image_path, backend=detect_backend, hf_token=hf_token, image=page)
+        boxes = detect_bubbles(image_path, backend=detect_backend, hf_token=hf_token, image=page,
+                               source_language=source_language)
     except BubbleModelUnavailable as exc:
         notes.append(("warning", str(exc)))
         boxes = detect_bubbles_cv(image_path, image=page)
