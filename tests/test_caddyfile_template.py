@@ -509,17 +509,16 @@ def test_a_sites_file_is_imported_after_the_baihe_site_and_the_refusals_stay():
                                         8610, "C:/caddy/logs", 'C:/x"y.caddy')
 
 
-def test_no_other_folder_is_imported_and_the_installer_never_names_the_old_one():
-    """Other sites go in extra-sites.caddy; the Home Cloud folder is no longer
-    read, and nothing in the installer may name it, so no uninstall, Setup or
-    reset can touch it."""
+def test_no_other_folder_is_imported_and_the_installer_never_globs_one():
+    """Other sites go in extra-sites.caddy; no other folder is read, and the
+    installer names no foreign folder's files, so no uninstall, Setup or reset
+    can touch them."""
     text = TEMPLATE.read_text(encoding="utf-8")
     assert not re.search(r"(?m)^import ", text)
-    assert "Home Cloud" not in text
     root = TEMPLATE.parents[2] / "installer"
     for path in root.rglob("*"):
         if path.is_file() and path.suffix in {".py", ".iss", ".ps1", ".go"}:
-            assert "Home Cloud" not in path.read_text(encoding="utf-8", errors="ignore"), path
+            assert "caddy/*.caddy" not in path.read_text(encoding="utf-8", errors="ignore"), path
 
 
 def test_a_sites_file_inside_an_imported_folder_is_refused():

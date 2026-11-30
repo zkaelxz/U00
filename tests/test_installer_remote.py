@@ -1103,14 +1103,14 @@ class TestUpdateKeepsCaddyRunning:
         assert win.services["BaiheCaddy"]["state"] == "RUNNING"
         assert win.services["BaiheCaddy"]["depend"] == "/"
 
-    def test_the_home_cloud_folder_is_no_longer_read_and_never_touched(self, live, layout, tmp_path):
+    def test_another_sites_folder_is_no_longer_read_and_never_touched(self, live, layout, tmp_path):
         svc, win, source = live
-        folder = tmp_path / "Home Cloud" / "caddy"
+        folder = tmp_path / "Other Sites" / "caddy"
         folder.mkdir(parents=True)
         site = folder / "cloud.caddy"
         site.write_text("cloud.example.com { respond ok }\n", encoding="utf-8")
         before = site.stat().st_mtime_ns
-        assert "Home Cloud" not in layout.caddyfile.read_text(encoding="utf-8")
+        assert "Other Sites" not in layout.caddyfile.read_text(encoding="utf-8")
         self._update(svc, win, source, layout)
         svc.disable_remote()
         assert site.read_text(encoding="utf-8") == "cloud.example.com { respond ok }\n"
