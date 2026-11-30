@@ -6094,6 +6094,12 @@ export interface components {
             episode_number: number | null;
             /** Episode Summary */
             episode_summary: string | null;
+            /**
+             * Followed
+             * @description A source series the caller tracks is linked to this title, so it is checked for new chapters. Only set in the Library list.
+             * @default false
+             */
+            followed: boolean;
             /** Genre */
             genre: string | null;
             /**
@@ -6263,6 +6269,12 @@ export interface components {
             episode_number: number | null;
             /** Episode Summary */
             episode_summary: string | null;
+            /**
+             * Followed
+             * @description A source series the caller tracks is linked to this title, so it is checked for new chapters. Only set in the Library list.
+             * @default false
+             */
+            followed: boolean;
             /** Genre */
             genre: string | null;
             /**
@@ -6516,6 +6528,12 @@ export interface components {
             custom_tags: string[];
             /** Director */
             director: string | null;
+            /**
+             * Followed
+             * @description A source series the caller tracks is linked to this title, so it is checked for new chapters. Only set in the Library list.
+             * @default false
+             */
+            followed: boolean;
             /**
              * Has Cover Art
              * @description An uploaded cover exists. Only set in the Library list.

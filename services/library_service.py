@@ -81,11 +81,12 @@ def _reading_state(percent: float) -> str:
 
 def _with_progress(dramas: list, principal=None) -> list:
     """Add `line_count`, `translated_count`, `page_count`, `pages_translated`,
-    `new_chapters`, `read_percent` and `unread_chapters` so a card can show where a
+    `new_chapters`, `followed`, `read_percent` and `unread_chapters` so a card can show where a
     title stands without opening it."""
     counts = db.line_progress_by_drama() if dramas else {}
     pages = db.page_progress_by_drama() if dramas else {}
     new = _new_chapter_counts(principal) if dramas else {}
+    followed = _followed_dramas(principal) if dramas else set()
     reading = db.reading_marks_by_drama(ownership_service.user_id(principal) or 0) if dramas else {}
     filenames = db.page_filenames_by_drama() if dramas else {}
     return [{**d, "read_percent": reading.get(d["id"], (0.0, ()))[0],
@@ -95,7 +96,8 @@ def _with_progress(dramas: list, principal=None) -> list:
              "translated_count": counts.get(d["id"], (0, 0))[1],
              "page_count": pages.get(d["id"], (0, 0))[0],
              "pages_translated": pages.get(d["id"], (0, 0))[1],
-             "new_chapters": new.get(d["id"], 0)} for d in dramas]
+             "new_chapters": new.get(d["id"], 0),
+             "followed": d["id"] in followed} for d in dramas]
 
 
 def _unread_chapters(drama_id: int, filenames, read_ids) -> int:
@@ -117,6 +119,14 @@ def _new_chapter_counts(principal) -> dict:
                                                          follower_id=notice_follower_filter(principal))
     except sqlite3.Error:
         return {}
+
+
+def _followed_dramas(principal) -> set:
+    from services.sources_registry_service import notice_follower_filter
+    try:
+        return sources_store.followed_dramas(notice_follower_filter(principal))
+    except sqlite3.Error:
+        return set()
 
 
 def _with_sharing(dramas: list, principal) -> list:

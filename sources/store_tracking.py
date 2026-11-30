@@ -529,6 +529,18 @@ def new_chapter_counts_by_drama(user_id: int = 0, follower_id: int | None = None
         return {r["drama_id"]: r["n"] for r in rows}
 
 
+def followed_dramas(follower_id: int | None = None) -> set:
+    """Ids of titles a tracked series is linked to, for the Library's "Following" chip. `follower_id` as in
+    list_notifications."""
+    q = "SELECT DISTINCT t.drama_id AS drama_id FROM tracked_series t WHERE t.drama_id IS NOT NULL"
+    args = []
+    if follower_id is not None:
+        q += " AND " + _FOLLOWED.format(t="t")
+        args.append(follower_id)
+    with connect() as conn:
+        return {r["drama_id"] for r in conn.execute(q, args)}
+
+
 def dismiss_notification(notification_id: int, user_id: int = 0):
     with connect() as conn:
         conn.execute("INSERT OR IGNORE INTO chapter_notification_dismissals (notification_id, user_id) "
