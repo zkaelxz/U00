@@ -24,10 +24,11 @@ QUIET_EDGE_SPECK_PX = 2
 # by at most this much grey on average (a cut inside one picture measured 1-14, the seam between
 # two real pages 50 or more), and by no more than this many times the difference between
 # neighbouring rows inside each picture.
-SEAM_MATCH_GREY = 20
+SEAM_MATCH_GREY = 35
 SEAM_MATCH_RATIO = 2.0
 # Only two pages at a time, so the pair stays under the reader's 3 MP per-region cap.
 PAGE_PAIR_MAX_PIXELS = 3_000_000
+PAGE_PAIR_WIDTH_TOLERANCE = 3
 
 
 def _size(content: bytes):
@@ -74,7 +75,14 @@ def _drawing_runs_on(upper: bytes, lower: bytes) -> bool:
     both seam rows carry drawing, and they match about as well as neighbouring rows do."""
     import numpy as np
     above, below = _edge_rows(upper, top=False), _edge_rows(lower, top=True)
-    if above is None or below is None or above.shape != below.shape or above.shape[0] < 2:
+    if above is None or below is None or above.shape[0] < 2 or below.shape[0] < 2:
+        return False
+    # Tolerate ±3 px width difference by cropping to the narrower.
+    min_w = min(above.shape[1], below.shape[1])
+    if abs(above.shape[1] - below.shape[1]) > PAGE_PAIR_WIDTH_TOLERANCE:
+        return False
+    above, below = above[:, :min_w], below[:, :min_w]
+    if above.shape != below.shape:
         return False
     for row in (above[-1], below[0]):
         # A plain edge row (white margin, flat bleed) matches any other plain one.
@@ -161,7 +169,7 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
         before, lone_page[0] = lone_page[0], None
         if before is None or size is None or not out or out[-1] is not before[0]:
             return False
-        if size[0] != before[1][0] or size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
+        if abs(size[0] - before[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE or size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
             return False
         if not _drawing_runs_on(before[0]["content"], image["content"]):
             return False
