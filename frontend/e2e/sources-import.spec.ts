@@ -79,6 +79,8 @@ test('chapter link: preview, open series with the chapter ticked, new title, imp
   // Track for new chapters (with the chosen drama).
   await panel.getByRole('button', { name: 'Track for new chapters' }).click()
   await expect.poll(() => posted(s, '/api/sources/tracked')[0]?.body).toEqual({ source: 'alpha', series_id: 'a0', tracked: true, drama_id: 21 })
+  // A series followed from here downloads its new chapters by default.
+  await expect.poll(() => posted(s, '/api/sources/tracked/auto-import')[0]?.body).toEqual({ source: 'alpha', series_id: 'a0', auto_import: true })
   await expect(panel.getByText('Tracked', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Track for new chapters' })).toHaveCount(0)
 
