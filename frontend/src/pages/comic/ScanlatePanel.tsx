@@ -17,6 +17,7 @@ import { SettingsMentions } from '../../components/SettingLink'
 import { Field } from '../../components/Field'
 import { RedoControls, type RedoRequest } from './RedoControls'
 import { Section } from '../../components/Section'
+import { AddPagesForm } from './AddPagesForm'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
 import { useJob, useJobRun } from '../../hooks/useJob'
@@ -273,6 +274,30 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
     ? '.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp'
     : '.png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf'
 
+  const noPages = config?.page_count === 0
+  // Closed once pages exist, so the panel starts with what is being translated; it opens by itself while there is nothing to translate.
+  const addPages = !canUpload ? null : (
+    <Section title="Add pages" storageKey="comic.scanlate.add" openSignal={noPages ? 1 : 0}>
+      <AddPagesForm
+        fileInput={fileInput}
+        accept={accept}
+        files={files}
+        fileError={fileError}
+        uploading={uploading}
+        running={running}
+        uploadMsg={uploadMsg}
+        limits={limits}
+        slice={slice}
+        onSlice={setSlice}
+        onPick={(picked) => {
+          setUploadMsg(null)
+          setFiles(picked)
+        }}
+        onUpload={() => void upload()}
+      />
+    </Section>
+  )
+
   return (
     <Card
       className="scanlate-panel"
@@ -282,55 +307,7 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
     >
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
 
-      {!canUpload ? null : (
-        <div className="stack scanlate-upload">
-          <div className="actions">
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              accept={accept}
-              aria-label="Page images or PDFs"
-              className="visually-hidden"
-              tabIndex={-1}
-              onChange={(e) => {
-                setUploadMsg(null)
-                setFiles(Array.from(e.target.files ?? []))
-              }}
-            />
-            {/* The browser's own picker button shows "Choose Files / No file chosen" in its language, unlike the rest of the app. */}
-            <button type="button" className={buttonClass('secondary')} disabled={uploading || running} onClick={() => fileInput.current?.click()}>
-              Choose pages
-            </button>
-            <span className="muted" aria-live="polite">{files.length ? `${files.length} ${files.length === 1 ? 'file' : 'files'} chosen` : 'No files chosen'}</span>
-            <button
-              type="button"
-              className={buttonClass('secondary')}
-              disabled={!files.length || !!fileError || uploading || running}
-              onClick={() => void upload()}
-            >
-              {uploading ? 'Uploading…' : 'Upload pages'}
-            </button>
-          </div>
-          <div className="toggle-list">
-          <Field
-            label="Slice tall strips"
-            help={`A page taller than ${limits?.strip_slice_ratio ?? 3}× its width is cut at the gaps between panels into page-sized slices.`}
-          >
-            <Toggle checked={slice} onChange={setSlice} />
-          </Field>
-          </div>
-          {limits && (
-            <p className="muted scanlate-limits">
-              PNG, JPEG, WebP{limits.pdf ? ' or PDF' : ''} · up to {limits.max_image_mb} MB and {limits.max_image_megapixels} MP per image,{' '}
-              {limits.pdf ? `${limits.max_pdf_mb} MB and ${limits.max_pdf_pages} pages per PDF, ` : 'PDF import needs pypdf (Diagnostics), '}{limits.max_files} files and{' '}
-              {limits.max_total_mb >= 1024 ? `${limits.max_total_mb / 1024} GB` : `${limits.max_total_mb} MB`} at once.
-            </p>
-          )}
-          {fileError && <p className="error" role="alert">{fileError}</p>}
-          {uploadMsg && <p role="status">{uploadMsg}</p>}
-        </div>
-      )}
+      {noPages && addPages}
       {/* Until a page exists the engine, run and export controls would only show what is missing. */}
       {config?.page_count !== 0 && (<>
 
@@ -339,6 +316,13 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
           <Field label="English as I read" help="Translates the page you are on and the next few while you read, using this title's glossary and characters. It starts by itself once a page has English; turn it off to translate only when you press Translate.">
             <Toggle checked={readAhead.on} onChange={readAhead.set} />
           </Field>
+        </div>
+      )}
+
+      {target && target.pages > 0 && (
+        <div className="scanlate-status">
+          <p>{target.pages - target.todo} of {pagesText(target.pages)} in English</p>
+          <progress max={target.pages} value={target.pages - target.todo} aria-label="Pages in English" />
         </div>
       )}
 
@@ -432,7 +416,9 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
         ))}
       </div>
 
-      <Section storageKey="comic.scanlate.advanced" title="Advanced" summary={config ? toolsSummary(config) : ''}>
+      {addPages}
+
+      <Section storageKey="comic.scanlate.advanced" title="Engine and options" summary={config ? toolsSummary(config) : ''}>
         <div className="stack">
           <p className="muted">
             Translation uses this title's series glossary and characters (names, nicknames, pronouns).{' '}
