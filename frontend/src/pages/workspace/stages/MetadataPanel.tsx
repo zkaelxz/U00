@@ -4,6 +4,7 @@ import { updateDramaMetadata } from '../../../api/library'
 import { applyTrack, previewTrack, readPictureTrack } from '../../../api/subtitleImport'
 import { useJob } from '../../../hooks/useJob'
 import { useHolds } from '../../../hooks/useHolds'
+import { isComicType } from '../../comic/comicLogic'
 import { analyzeMedia, applyMetadata, listPlatforms, suggestMetadata } from '../../../api/metadata'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Field } from '../../../components/Field'
@@ -421,17 +422,20 @@ export function FillInPanel({ hasMedia, onNeedMedia }: { hasMedia: boolean; onNe
     return want
   })
   const [savedMode, setMode] = usePersistedState<FillMode>('source.fillin.mode', 'page')
-  const { dramaId } = useStage()
+  const { dramaId, drama } = useStage()
+  // A comic has no audio to analyze, so it is offered only the page and research modes.
+  const comic = isComicType(drama.media_type)
   // A page or research lookup reads a link and can spend on a paid engine, so it needs the link
   // right as well as the edit right that saves what it finds; otherwise only the free audio mode.
   const holdsEdit = useHolds('lines.edit')
   const holdsLink = useHolds('media.import_url')
   const canSave = holdsEdit && holdsLink
-  const modes = canSave ? FILL_MODES : FILL_MODES.filter(([m]) => m === 'audio')
-  const mode = canSave ? savedMode : 'audio'
+  const modes = FILL_MODES.filter(([m]) => (canSave ? !(comic && m === 'audio') : m === 'audio'))
+  const mode = canSave ? (comic && savedMode === 'audio' ? 'page' : savedMode) : 'audio'
+  if (comic && !canSave) return null
   return (
     <section className="panel" aria-label="Fill in details">
-      <Section storageKey="source.fillin" defaultOpen={arrived} title="Fill in details" summary={canSave ? 'From a page, online research or the audio' : 'From the audio'}>
+      <Section storageKey="source.fillin" defaultOpen={arrived} title="Fill in details" summary={canSave ? (comic ? 'From a page or online research' : 'From a page, online research or the audio') : 'From the audio'}>
         <div className="source-panel">
           <div className="segmented fill-in-modes" role="radiogroup" aria-label="Fill in from">
             {modes.map(([m, label]) => (
@@ -451,9 +455,11 @@ export function FillInPanel({ hasMedia, onNeedMedia }: { hasMedia: boolean; onNe
               </div>
             </>
           )}
-          <div hidden={mode !== 'audio'}>
-            <AnalyzeBody hasMedia={hasMedia} onNeedMedia={onNeedMedia} />
-          </div>
+          {!comic && (
+            <div hidden={mode !== 'audio'}>
+              <AnalyzeBody hasMedia={hasMedia} onNeedMedia={onNeedMedia} />
+            </div>
+          )}
         </div>
       </Section>
     </section>
