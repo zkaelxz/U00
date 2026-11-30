@@ -9,7 +9,7 @@ import { expectNoSidewaysScroll } from './mockHelpers'
 
 test.use({ viewport: { width: 1280, height: 800 } })
 
-const TABS = ['Find', 'New chapters', 'Manage sources']
+const TABS = ['Sources', 'Sites']
 
 test('every tab fits at 1280x800 in light and dark, with one level of tabs', async ({ page }) => {
   const s = await mockSources(page)
@@ -17,7 +17,7 @@ test('every tab fits at 1280x800 in light and dark, with one level of tabs', asy
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     await openManage(page)
-    await expect(page.getByRole('heading', { level: 1, name: 'Find' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Browse' })).toBeVisible()
     for (const name of TABS) {
       await page.getByRole('tab', { name }).click()
       await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
@@ -35,18 +35,18 @@ test('the header is the Sources page header with its tabs; switching tabs keeps 
   await mockSources(page)
   await page.goto('/#/sources')
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0)
-  await expect(page.locator('header.page-head').getByRole('heading', { level: 1 })).toHaveText('Find & Add')
+  await expect(page.locator('header.page-head').getByRole('heading', { level: 1 })).toHaveText('Browse')
   await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
-  await page.getByRole('tab', { name: 'Manage sources' }).click()
+  await page.getByRole('tab', { name: 'Sites' }).click()
   await expect(page).toHaveURL(/#\/sources\?tab=manage$/)
   // The page switches tabs before the router has handled the hash change; a Back inside that gap never reaches
   // the route, so wait a frame or two like a person would.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   await page.goBack()
-  await expect(page.getByRole('tab', { name: 'Find' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Sources' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('searchbox', { name: 'Title' })).toHaveValue('Heaven')
   // Find leads here with one quiet line.
-  await page.getByRole('tabpanel').getByRole('link', { name: 'Manage sources' }).click()
+  await page.getByRole('tabpanel').getByRole('link', { name: 'Sites' }).click()
   await expect(page).toHaveURL(/#\/sources\?tab=manage$/)
 })
 
@@ -66,11 +66,11 @@ test('the old Manage sources link opens that tab and scrolls to the area; keyboa
   await mockSources(page)
   await mockDomains(page)
   const manage = await openManage(page, 'network')
-  await expect(page.getByRole('tab', { name: 'Manage sources' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Sites' })).toHaveAttribute('aria-selected', 'true')
   await expect(manage.locator('#sources-manage-network')).toBeInViewport()
-  await page.getByRole('tab', { name: 'Find' }).click()
+  await page.getByRole('tab', { name: 'Sources' }).click()
   await expect(page).toHaveURL(/#\/sources$/)
-  await page.getByRole('tab', { name: 'Manage sources' }).click()
+  await page.getByRole('tab', { name: 'Sites' }).click()
   const details = manage.getByRole('button', { name: 'Details: Alpha Comics' })
   for (let i = 0; i < 60 && !(await details.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab')
   await expect(details).toBeFocused()
@@ -94,7 +94,7 @@ test('fold rule: only the first card of the tab is open the first time, and the 
   // The fold choice is saved from the details 'toggle' event, which fires after the click returns; reloading first loses it.
   await page.waitForFunction(() => ['sites.sites', 'timing.pacing'].every((k) => localStorage.getItem(`baihe.section.sources.manage.${k}`) !== null))
   await page.reload()
-  await expect(page.getByRole('tab', { name: 'Manage sources' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Sites' })).toHaveAttribute('aria-selected', 'true')
   await expect(card('Pacing')).toHaveAttribute('open', '')
   await expect(card('All sites')).not.toHaveAttribute('open', '')
 })

@@ -267,7 +267,7 @@ Raw and translated text side by side, for proofing and language learning.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
   cards at a time with **Show more** (a computer shows 50).
-- **Search** has its own box on the Library, Find & Add, Jobs and Settings, so the header's search button is not
+- **Search** has its own box on the Library, Browse, Find & Add, History, Jobs and Settings, so the header's search button is not
   shown on those pages; **Ctrl+K** still opens quick search everywhere.
 - **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
@@ -421,12 +421,12 @@ Raw and translated text side by side, for proofing and language learning.
   is hidden from members: they don't see it in the list, the voice picker or its clip, and can't apply it
   (admins and the PC owner see it, marked Private); someone who can't see the title a voice was saved from
   doesn't see that title's name or what the clip says, and gets no Details button for it; the **Save to voice
-  bank** box on a speaker says the voice starts private), series, costs and reading history. It has six tabs:
+  bank** box on a speaker says the voice starts private), series and costs (reading history is the History page). It has six tabs:
   Organize (under thin headings Lists, Comics and Maintenance), Voices (every person with a voice print: how many samples went into it, how well each linked
   speaker matches it, and, at the PC, **Retrain** (rebuild the print from the speakers linked to that person),
   **Clear print** (forget the print, keep the person) and **Remove** on a speaker (unlink it and rebuild
   without it); each asks for a second press. Individual samples are not stored, so a retrain rebuilds from the
-  speakers still linked and says how many older samples can't be rebuilt), Costs and reading, Backup (Back up with the
+  speakers still linked and says how many older samples can't be rebuilt), Costs, Backup (Back up with the
   library, database only and one person's items (a closed fold), then Restore, then the automatic backups (schedule) and their
   copies), Storage (how much space is used and free on the drive, the cleanup scan with quality presets
   (Archival, Balanced, Minimal; only regenerable files are removed. Balanced and Minimal also remove the
@@ -858,32 +858,38 @@ workflow, which runs by itself when a merge changes the phone app.
 
 ### The Sources page
 
-**Updates** (a tab of Find & Add, after Add, Discover and Sources) is one list of everything new, newest
-first: the new chapters of tracked series (several chapters of one series are one row) and your own followed
-Live channels that are live now or have a stream scheduled. Tap a chapter row to open that series in Sources,
-or a channel row to open Live; it works the same on a phone. Nothing is marked read or dismissed there:
-dismiss chapters in New chapters, check channels on the Live page, and press Refresh to reload. If a list
-fails to load, Updates says so with **Retry** instead of "Nothing new", Refresh shows "Refreshing…" while it
-works, and an empty Updates page links to **Track a series** and **Follow a channel**. A member account can
+**Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Updates |
+History switch) is one list of everything new under day headings, newest first: the new chapters of followed series
+(several chapters of one series are one row) and your own followed Live channels that are live now or have a
+stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (opens the series
+in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
+at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
+settings** holds the check interval and Auto-import, and **Followed series** lists each followed series with
+"Auto-import into", "Save new chapters as CBZ" and "Stop tracking…". If a list fails to load, Updates says so with
+**Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** and **Follow a
+channel**. **History** (its own menu item under Updates) lists the titles you opened under day headings with
+**Resume**, a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
+out of Library tools, which links to it. A member account can
 track at most 100 series ("You are already tracking 100 series"); the owner has no limit. What you track is
 yours: other members don't see your series or their new chapters, and you don't see theirs; the owner and
 admins see them all. Tracking a series someone else already tracks adds it to your list too, and stopping
 takes it off only yours.
 
-Sources has three tabs. **Find** has a switch, "Search by title" or "Paste a link". Search asks each set-up
+**Browse** (its own item in the menu, and in the phone's bottom bar) has two tabs. **Sources** has a switch,
+"Search by title" or "Paste a link", and a name typed into Find & Add opens it with the search already running. Search asks each set-up
 source for the title (each source is paced, so it can take a minute, and Cancel keeps what already came back);
 picking a result opens its chapter list, where you choose chapters to import into a title or save as CBZ and
 can start tracking the series. Paste a link previews one page without importing anything (a "Check" reads it
 once and shows what it found), then imports it. "Will this site work?" reads one page and says whether it can
 be imported; where Baihe has the site's terms on record it shows them as information and never refuses because
-of them. **New chapters** lists tracked series, the new chapters a check found, and "Check now". "Auto-import
-into" picks the title that receives a series' new chapters; with it off they are only listed. A title that a
-tracked series is linked to there shows a badge on its Library card ("3 new chapters") for the new chapters a
-check found; the badge goes when you dismiss them in New chapters. "Stop tracking…" asks first. When a site
+of them. New chapters are on the Updates page. "Auto-import
+into" (under Followed series there) picks the title that receives a series' new chapters; with it off they are only
+listed. A title that a tracked series is linked to shows a badge on its Library card ("3 new chapters") for the
+new chapters a check found; the badge goes when you dismiss them in Updates. "Stop tracking…" asks first. When a site
 dies, open the same series on another source and use "Move a tracked title here": "Compare chapters" shows
 which chapters match (they stay as they are), which are only on the old source (they stay saved) and which are
 new, and "Move here…" points the tracked title at the new source. Saved chapters and translated pages are
-never deleted, and a move that fails changes nothing. **Manage sources** is one list of folds: Sites (every
+never deleted, and a move that fails changes nothing. **Sites** is one list of folds: Sites (every
 site, including ones that only work through the browser extension, and adult works), Timing and cache (pacing
 between requests, advanced timing, the saved-pages cache with "Clear cache…", developer options), Network
 (proxy, which is the only proxy Sources uses: the Windows or environment proxy settings are ignored; and saved

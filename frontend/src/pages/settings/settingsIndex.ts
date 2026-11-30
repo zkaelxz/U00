@@ -209,7 +209,7 @@ export const ELSEWHERE_INDEX: ElsewhereEntry[] = [
   diag('log', 'Log', 'log errors app log'),
   tools('organize', 'Series and presets', 'series presets organize'),
   tools('voices', 'Voices', 'voices voice bank dubbing tts clone'),
-  tools('activity', 'Costs and reading', 'activity history log jobs cost'),
+  tools('activity', 'Library costs', 'costs history log jobs cost'),
   tools('backup', 'Backups: schedule, back up now, restore', 'backup restore copy automatic backups schedule frequency copies', true),
   tools('organize', 'Save folder', 'comic manga downloads folder saved chapters cbz', true),
   tools('storage', 'Storage', 'disk space storage size cleanup', true),

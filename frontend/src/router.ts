@@ -49,11 +49,12 @@ export type Route =
   | { name: 'make-subtitles'; url?: string }
   // The share picker: what to do with a link shared to Baihe ("#/share?url=<link>").
   | { name: 'share'; url?: string }
-  // tab: "#/sources?tab=new"; no tab opens Find.
+  // tab: "#/sources?tab=manage" opens Sites; no tab opens the source list.
   // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills the Paste a link box.
   // open: "#/sources?source=mh&series=12&title=Name" opens that series' chapter list (the Updates page's New chapters rows).
-  | { name: 'sources'; tab?: SourcesTab; url?: string; open?: OpenSeries }
-  // The old Manage sources page, kept as a deep link: it opens the Manage sources tab of Sources and
+  // q: "#/sources?q=Name" (Find & Add hands a typed name over) fills the search box and runs it.
+  | { name: 'sources'; tab?: SourcesTab; url?: string; open?: OpenSeries; q?: string }
+  // The old Manage sources page, kept as a deep link: it opens the Sites tab of Browse and
   // scrolls to the area named by "?tab=network".
   | { name: 'sources-manage'; tab?: ManageTab }
   | { name: 'discover' }
@@ -62,6 +63,8 @@ export type Route =
   | { name: 'live'; url?: string; follow?: number }
   // Everything new in one list: new chapters and followed channels that are live or scheduled.
   | { name: 'updates' }
+  // Every title you opened, newest first (the menu item under Updates).
+  | { name: 'history' }
   // Every title and series with who can see it and its owner, for admins (linked from Settings > Sharing).
   | { name: 'sharing' }
   | { name: 'assistant' }
@@ -92,6 +95,7 @@ const PACKAGE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 const SOURCE_KEY = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/
 const SERIES_ID_MAX = 300
 const TITLE_MAX = 200
+const SEARCH_NAME_MAX = 200
 const JOB_KEY = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
 // A watch party code as the server makes it (secrets.token_urlsafe), so a pasted link cannot carry anything else.
 const PARTY_CODE = /^[A-Za-z0-9_-]{8,32}$/
@@ -165,10 +169,13 @@ export function parseRoute(hash: string): Route {
     const source = q.get('source')
     const series = q.get('series')
     const title = q.get('title') ?? ''
+    const name = q.get('q')?.trim().slice(0, SEARCH_NAME_MAX)
     const open = source && series && SOURCE_KEY.test(source) && series.length <= SERIES_ID_MAX
       ? { source, series_id: series, title: title.slice(0, TITLE_MAX) }
       : null
-    return { name: 'sources', ...(isSourcesTab(tab) ? { tab } : {}), ...(url && isSharedLink(url) ? { url } : {}), ...(open ? { open } : {}) }
+    // New chapters moved to Updates; old links and bookmarks still land somewhere useful.
+    if (tab === 'new' && !url && !open) return { name: 'updates' }
+    return { name: 'sources', ...(isSourcesTab(tab) ? { tab } : {}), ...(url && isSharedLink(url) ? { url } : {}), ...(open ? { open } : {}), ...(name ? { q: name } : {}) }
   }
   if (head === 'sources' && a === 'manage' && parts.length === 2) {
     const tab = new URLSearchParams(qs).get('tab')
@@ -176,6 +183,7 @@ export function parseRoute(hash: string): Route {
   }
   if (head === 'discover' && parts.length === 1) return { name: 'discover' }
   if (head === 'updates' && parts.length === 1) return { name: 'updates' }
+  if (head === 'history' && parts.length === 1) return { name: 'history' }
   if (head === 'sharing' && parts.length === 1) return { name: 'sharing' }
   if (head === 'assistant' && parts.length === 1) return { name: 'assistant' }
   if (head === 'series' && parts.length === 1) {
@@ -277,6 +285,7 @@ export function routeHref(r: Route): string {
     const q = `source=${encodeURIComponent(r.open.source)}&series=${encodeURIComponent(r.open.series_id)}${r.open.title ? `&title=${encodeURIComponent(r.open.title.slice(0, TITLE_MAX))}` : ''}`
     return `#/sources?${q}`
   }
+  if (r.name === 'sources' && r.q) return `#/sources?q=${encodeURIComponent(r.q.slice(0, SEARCH_NAME_MAX))}`
   if (r.name === 'sources' && r.tab) return sourcesHref(r.tab)
   if (r.name === 'live' && r.follow && !r.url) return `#/live?follow=${r.follow}`
   if ((r.name === 'make-subtitles' || r.name === 'share' || r.name === 'live' || r.name === 'sources') && r.url) return `#/${r.name}?url=${encodeURIComponent(r.url)}`
