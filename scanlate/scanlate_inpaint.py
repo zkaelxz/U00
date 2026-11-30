@@ -355,6 +355,50 @@ def _dark_strip_inpaint(roi):
     return cv2.inpaint(roi, mask, 3, cv2.INPAINT_TELEA)
 
 
+_BAND_MIN_SHARE = 0.3
+_BAND_MIN_SOLIDITY = 0.9
+_BAND_RIM_PX = 3
+_BAND_MERGE_PX = 9
+_BAND_MIN_OUTSIDE = 0.1
+_BAND_PAPER_GRAY = 150
+
+
+def _light_on_dark_band_inpaint(roi):
+    """`roi` (BGR) with light lettering painted out of the dark band it sits on, or None when
+    the crop holds no such band. The band may be tilted and short, so the long-strip test does
+    not see it; it is the one big convex dark shape in the crop (a crop edge may clip it) with light paper
+    beside it, which a dark ground that fills the whole crop (dark art, a black balloon) lacks. Only pixels
+    inside the band are erased, a rim wide is kept, so the band stays a black ground that the
+    English can be set on in white."""
+    import cv2
+    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+    dark = (gray < _STRIP_DARK_GRAY).astype(np.uint8) * 255
+    merged = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((_BAND_MERGE_PX, _BAND_MERGE_PX), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(merged)
+    if count < 2:
+        return None
+    biggest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    band = _fill_enclosed_holes(((labels == biggest) * 255).astype(np.uint8))
+    area = int(band.astype(bool).sum())
+    if area < _BAND_MIN_SHARE * gray.size:
+        return None
+    outside = gray[band == 0]
+    if outside.size < _BAND_MIN_OUTSIDE * gray.size or float(np.median(outside)) < _BAND_PAPER_GRAY:
+        return None
+    hull = cv2.convexHull(cv2.findNonZero(band))
+    if area < _BAND_MIN_SOLIDITY * cv2.contourArea(hull):
+        return None
+    interior = cv2.erode(band, np.ones((2 * _BAND_RIM_PX + 1, 2 * _BAND_RIM_PX + 1), np.uint8))
+    letters = ((gray >= _STRIP_LETTER_GRAY) & interior.astype(bool)).astype(np.uint8) * 255
+    if not letters.any():
+        return None
+    letters = cv2.bitwise_and(cv2.dilate(letters, np.ones((7, 7), np.uint8)), interior).astype(bool)
+    out = roi.copy()
+    # A flat fill: Telea drew the paper beyond the rim into the band as light streaks.
+    out[letters] = np.median(roi[(gray < _STRIP_DARK_GRAY) & band.astype(bool)], axis=0).astype(np.uint8)
+    return out
+
+
 # Black lettering this close to its own darkest level is the letters' ink; the art's lines
 # round it vary more and are thinner than a heavy stroke.
 _HEAVY_INK_SPREAD = 12
@@ -1172,6 +1216,10 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
     mask = _grown_erase_mask(mask, grow, keep if inside is not None else None)
 
     inpainted_roi = _dark_strip_inpaint(roi) if inside is None and on_art else None
+    on_band = False
+    if inpainted_roi is None and inside is None and on_art:
+        inpainted_roi = _light_on_dark_band_inpaint(roi)
+        on_band = inpainted_roi is not None
     if inpainted_roi is not None:
         pass
     elif inside is None and on_art and is_coloured_art(roi) and _pale_pixels(roi).any():
@@ -1197,7 +1245,8 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
         inpainted_roi = cv2.inpaint(roi, mask, 5, cv2.INPAINT_TELEA)
     if inside is not None and not background_is_dark(gray_roi):
         inpainted_roi = _never_darker(_paint_paper(inpainted_roi, paper_fill), original)
-    elif inside is None and on_art and not line_only and not background_is_dark(gray_roi) and mask.any():
+    elif (inside is None and on_art and not on_band and not line_only
+          and not background_is_dark(gray_roi) and mask.any()):
         inpainted_roi = _flatten_around_lettering(roi, inpainted_roi, mask)
     img[y:y + bh, x:x + bw] = inpainted_roi
 

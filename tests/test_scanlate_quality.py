@@ -619,6 +619,32 @@ class TestDarkStripErase:
         assert scanlate_inpaint._dark_strip_inpaint(np.zeros((200, 200, 3), np.uint8)) is None
 
 
+class TestLightLetteringOnATiltedBand:
+    @staticmethod
+    def _page():
+        page = np.full((300, 500, 3), 235, np.uint8)
+        cv2.fillPoly(page, [np.array([[100, 120], [330, 100], [338, 170], [108, 190]], np.int32)], (14, 12, 12))
+        for i, ch in enumerate("ABCDEFGH"):
+            cv2.putText(page, ch, (115 + i * 27, 168 - i * 2), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (250, 250, 250), 3)
+        return page
+
+    def test_a_sign_band_loses_its_lettering_and_stays_a_black_ground(self):
+        page = self._page()
+        out = scanlate_inpaint.inpaint_region(
+            "", {"x": 95, "y": 95, "w": 250, "h": 100, "kind": "sign"}, image=page.copy(),
+            backend="cv", on_art=True)
+        gray = cv2.cvtColor(out, cv2.COLOR_BGR2GRAY)
+        assert (gray[130:165, 120:300] < 60).all()                          # band still dark, no ghost glyphs
+        assert (out[:90] == page[:90]).all() and (out[200:] == page[200:]).all()
+
+    def test_a_crop_with_no_single_convex_dark_shape_is_left_alone(self):
+        roi = np.full((80, 200, 3), 230, np.uint8)
+        for x in range(10, 190, 20):
+            cv2.line(roi, (x, 5), (x, 75), (10, 10, 10), 3)                 # scattered dark strokes
+        assert scanlate_inpaint._light_on_dark_band_inpaint(roi) is None
+        assert scanlate_inpaint._light_on_dark_band_inpaint(np.full((80, 200, 3), 230, np.uint8)) is None
+
+
 def test_light_lettering_mask_reaches_past_a_coloured_edge():
     import cv2
     import numpy as np
