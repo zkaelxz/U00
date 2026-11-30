@@ -15,7 +15,7 @@ test('phone: chapter row, divider, hidden toggle and scope fit the screen', asyn
   const s = await mockScanlate(page, { mediaType: 'manhwa', chapters: CHAPTERS, hidden: [5], pageCount: 6 })
   await page.goto('/#/comic/7?page=1')
   await expect(page.getByTestId('comic-chapter-pos')).toHaveText('Page 1 of 3 (1/5)')
-  await expect(page.getByTestId('comic-divider')).toHaveText('Chapter 13 — a rather long title from the source site')
+  await expect(page.getByTestId('comic-divider').locator('strong')).toHaveText('Next: Chapter 13 — a rather long title from the source site')
 
   const small = await bar(page).evaluate((root) =>
     [...root.querySelectorAll<HTMLElement>('button, select')]

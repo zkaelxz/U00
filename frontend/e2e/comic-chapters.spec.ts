@@ -53,7 +53,10 @@ test('reading continues across chapters with a divider between them', async ({ p
   const s = await mockScanlate(page, { mediaType: 'manhwa', chapters: CHAPTERS })
   await page.goto('/#/comic/7?page=1')
   await expect(figures(page)).toHaveCount(8)
-  await expect(page.getByTestId('comic-divider')).toHaveText(['Chapter 2', 'Chapter 3'])
+  await expect(page.getByTestId('comic-divider').locator('strong')).toHaveText(['Next: Chapter 2', 'Next: Chapter 3'])
+  // Back to the chapter just finished.
+  await page.getByTestId('comic-divider').nth(1).getByRole('button', { name: 'Back to Chapter 2' }).click()
+  await expect(page.getByTestId('comic-chapter-pos')).toHaveText('Page 1 of 2 (4/8)')
   expect(s.unmocked).toEqual([])
 })
 
