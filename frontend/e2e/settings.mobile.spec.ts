@@ -69,7 +69,7 @@ test('Settings shows only Text size and Style of Display on a phone', async ({ p
   await openSettingsGroups(page, 'My account and look')
   await expect(page.getByLabel('Sharing', { exact: true }).first()).toBeVisible()
   await expect(page.locator('[aria-label="Display"]').getByLabel('Text size', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('Style', { exact: true })).toBeVisible()
+  await expect(page.locator('[aria-label="Display"]').getByLabel('Style', { exact: true })).toBeVisible()
   await expect(page.locator('[aria-label="Display"]').getByLabel('Page width', { exact: true })).toHaveCount(0)
   await expect(page.locator('[aria-label="Display"]').getByLabel('Spacing', { exact: true })).toHaveCount(0)
   await expect(page.locator('[aria-label="Display"]').getByLabel('Nav position', { exact: true })).toHaveCount(0)
