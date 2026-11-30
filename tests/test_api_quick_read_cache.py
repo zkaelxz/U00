@@ -12,7 +12,7 @@ from api.server import create_app
 from services import quick_read_cache
 from tests.api_helpers import loopback_client
 
-BASE = "/api/quick-read-cache"
+BASE = "/api/data-usage/quick-read-cache"
 
 
 def test_the_pc_sees_the_meter_and_clears_without_confirming(isolated_db):
