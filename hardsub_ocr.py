@@ -475,6 +475,14 @@ def _read_band(read, path, band) -> str:
     return "\n".join(lines)
 
 
+def _region_reader(lang, backend, tesseract_cmd, on_timeout, zone_args, cancel_check):
+    """read(path, region) for one frame with the run's engine settings."""
+    # Only the vision model has a slow enough frame to need an early stop.
+    extra = {"should_stop": _cancel_probe(cancel_check)} if backend in ocr_module.QWEN3_VL_REPOS else {}
+    return lambda frame, region: _ocr_frame_region(frame, region, lang, backend, tesseract_cmd=tesseract_cmd,
+                                                   on_timeout=on_timeout, **zone_args, **extra)
+
+
 def _caption_band_gray(path: str, region, zones=()):
     img = cv2.imread(path)
     if img is None:
@@ -723,13 +731,6 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
             if info is not None:
                 info["dropped_frames"] += 1
 
-        def read_region(path, region):
-            # Only the vision model has a slow enough frame to need an early stop.
-            extra = ({"should_stop": _cancel_probe(cancel_check)}
-                     if ocr_backend in ocr_module.QWEN3_VL_REPOS else {})
-            return _ocr_frame_region(path, region, lang, ocr_backend, tesseract_cmd=tesseract_cmd,
-                                     on_timeout=_frame_dropped, **zone_args, **extra)
-
         # The band of the last frame actually read, not the previous one: comparing frame to
         # frame would let a slow fade drift away from what was read, one small step at a time.
         read_band, read_text = None, ""
@@ -744,7 +745,8 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                 continue
             timeouts_before = timeouts[0]
             try:
-                text = _read_band(read_region, path, band)
+                text = _read_band(_region_reader(lang, ocr_backend, tesseract_cmd, _frame_dropped, zone_args,
+                                                 cancel_check), path, band)
             except Exception as exc:
                 if ocr_backend not in ocr_module.QWEN3_VL_REPOS:
                     raise
@@ -754,7 +756,8 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                 ocr_backend = "rapidocr"
                 if info is not None:
                     info.update(backend=ocr_backend, note=QWEN3_VL_FALLBACK_NOTE.format(reason=reason))
-                text = _read_band(read_region, path, band)
+                text = _read_band(_region_reader(lang, ocr_backend, tesseract_cmd, _frame_dropped, zone_args,
+                                                 cancel_check), path, band)
             if cancel_check:
                 cancel_check()  # a frame stopped early by Cancel is partial text, never kept
             text = _to_title_script(text, language, chinese_script)
