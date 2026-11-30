@@ -75,6 +75,19 @@ class WfwfSource(PlainImageDownload, SourceAdapter):
         # The site decodes the query as EUC-KR, so a UTF-8 escape would not match anything.
         encoded = quote(query.strip(), encoding="cp949", errors="replace")
         html = self._page(f"/sh?q={encoded}", f"Searching wfwf for {query!r}")
+        return self._cards(html)
+
+    def popular(self, page: int = 1):
+        return self._listing("f", page, "popular")
+
+    def latest(self, page: int = 1):
+        return self._listing("n", page, "latest")
+
+    def _listing(self, order: str, page: int, label: str):
+        html = self._page(f"/ing?t1=&t2=&t3=&o={order}&pg={int(page)}", f"Loading wfwf's {label} list")
+        return self._cards(html)
+
+    def _cards(self, html: str):
         out, seen = [], set()
         for a in _soup(html).select("a.t-card[href]"):
             m = _LIST_HREF.match(str(a["href"]))
