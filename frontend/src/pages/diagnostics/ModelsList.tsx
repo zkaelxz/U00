@@ -110,7 +110,7 @@ export function ModelsList({ engines, cache, pc, onChanged, onGoTo, openSignal }
     </div>
   )
   return (
-    <Section title="Models" storageKey="diagnostics.models" summary={cache && hasCache ? modelCacheSummary(cache) : 'No downloads yet'} openSignal={openSignal} keepFold>
+    <Section title="Models" storageKey="diagnostics.models" summary={cache && hasCache ? modelCacheSummary(cache) : 'No downloads yet'} openSignal={openSignal}>
       {sortControl}
       {rows.length > 0 && (
         <>
