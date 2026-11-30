@@ -9,9 +9,10 @@ describe('spend history API', () => {
       urls.push(String(input))
       return new Response('{}', { status: 200 })
     }) as typeof fetch
-    await getSpendHistory(undefined, f)
-    await getSpendHistory('2026-09', f)
-    expect(urls).toEqual(['/api/settings/spend-history', '/api/settings/spend-history?month=2026-09'])
+    await getSpendHistory(undefined, undefined, f)
+    await getSpendHistory('2026-09', undefined, f)
+    await getSpendHistory('2026-09', 'live', f)
+    expect(urls).toEqual(['/api/settings/spend-history', '/api/settings/spend-history?month=2026-09', '/api/settings/spend-history?month=2026-09&category=live'])
   })
 
   it('labels months without a time zone shift', () => {

@@ -29,6 +29,7 @@ export interface SpendHistory {
   selected_month: string | null
   cap_reset_at: string | null
   max_months: number
+  by_category: SpendBreakdownRow[]
   by_operation: SpendBreakdownRow[]
   by_engine_model: SpendBreakdownRow[]
   by_title: SpendBreakdownRow[]
@@ -38,8 +39,13 @@ const BASE = '/api/settings/spend-history'
 
 export const SPEND_HISTORY_CSV = `${BASE}/export.csv`
 
-export const getSpendHistory = (month?: string, f?: Fetch) =>
-  getJson<SpendHistory>(month ? `${BASE}?month=${encodeURIComponent(month)}` : BASE, f)
+export const getSpendHistory = (month?: string, category?: string, f?: Fetch) => {
+  const query = new URLSearchParams()
+  if (month) query.set('month', month)
+  if (category) query.set('category', category)
+  const qs = query.toString()
+  return getJson<SpendHistory>(qs ? `${BASE}?${qs}` : BASE, f)
+}
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 

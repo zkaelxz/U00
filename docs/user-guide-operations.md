@@ -658,7 +658,8 @@ admins get a bar at the top of the app at 80% of it and again when it is reached
 Recalculate past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
 model's rate; nothing changes until you press Apply, and "Undo re-cost" puts the old figures back. Settings >
 Costs > Spend history lists spend and calls by month for the last months, with By operation, By engine and
-model, and By title breakdowns for a chosen month and a Download CSV. Recalculate past costs and Spend history are PC
+model, and By title breakdowns for a chosen month and a Download CSV. The chips above the breakdowns (Comics,
+Grab, Live, Videos and audio) show each category's spend and narrow every figure to it; All clears the filter. Recalculate past costs and Spend history are PC
 only; the Library tools page also lists estimated cost per title. The estimate before a paid Translate run
 counts a Chinese, Japanese or Korean character as a token, the style guide of the Style picked on the form (or
 the title's own), glossary and notes in every batch, the reply's hidden extra output, the whole-episode

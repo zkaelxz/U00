@@ -15,6 +15,12 @@ test('spend history: months, a month tap, breakdowns and the estimate note', asy
   await expect(months).toContainText('Cap counts $7.25 since reset')
   await expect(card.getByRole('table', { name: 'By operation' })).toContainText('Benchmark judge')
   await expect(card.getByRole('table', { name: 'By title' })).toContainText('deleted title')
+  const chips = card.getByRole('group', { name: 'Filter by category' })
+  await expect(chips.getByRole('button', { name: 'Comics $7.00' })).toBeVisible()
+  await chips.getByRole('button', { name: 'Live $3.50' }).click()
+  await expect(chips.getByRole('button', { name: 'Live $3.50' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(card.getByRole('table', { name: 'By title' })).toContainText('$3.50')
+  await chips.getByRole('button', { name: /^All/ }).click()
   await card.getByRole('button', { name: 'Sep 2026' }).click()
   await expect(card.getByRole('table', { name: 'By operation' })).toContainText('Qa')
   await expect(card.getByRole('table', { name: 'By engine and model' })).toContainText('openai / gpt-x')
@@ -22,7 +28,7 @@ test('spend history: months, a month tap, breakdowns and the estimate note', asy
 })
 
 test('spend history: no calls yet', async ({ page }) => {
-  await mockSpendHistory(page, { months: [], selected_month: null, cap_reset_at: null, max_months: 36, by_operation: [], by_engine_model: [], by_title: [] })
+  await mockSpendHistory(page, { months: [], selected_month: null, cap_reset_at: null, max_months: 36, by_category: [], by_operation: [], by_engine_model: [], by_title: [] })
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Costs')
   await expect(page.getByRole('region', { name: 'Spend history' }).getByTestId('spend-empty')).toBeVisible()
