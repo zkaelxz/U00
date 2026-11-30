@@ -125,3 +125,14 @@ def test_two_overlapping_soft_edged_balloons_keep_their_own_boxes():
     boxes = [{"x": 200, "y": 70, "w": 100, "h": 70, "label": "text_bubble", "confidence": 0.5},
              {"x": 100, "y": 170, "w": 100, "h": 70, "label": "text_bubble", "confidence": 0.5}]
     assert len(scanlate_box_merge.merge_fragment_boxes(boxes, _soft_overlapping_balloons())) == 2
+
+
+def test_a_small_balloon_fused_to_the_bottom_of_a_big_one_is_not_merged_into_it():
+    from scanlate import scanlate_box_merge
+    img = np.full((460, 260), 80, np.uint8)
+    for grow, tone in ((4, 0), (0, 255)):   # one outline round both: the two interiors run into each other
+        cv2.ellipse(img, (130, 130), (106 + grow, 121 + grow), 0, 0, 360, tone, -1)
+        cv2.ellipse(img, (150, 330), (54 + grow, 90 + grow), 0, 0, 360, tone, -1)
+    boxes = [{"x": 20, "y": 5, "w": 220, "h": 250, "label": "bubble"},
+             {"x": 96, "y": 245, "w": 108, "h": 170, "label": "bubble"}]
+    assert len(scanlate_box_merge.merge_fragment_boxes(boxes, img)) == 2
