@@ -1231,6 +1231,7 @@ a.drama-card-title:focus-visible { outline: none; box-shadow: none; }
 .tools-stack details.section { margin: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: var(--space-2) 0; }
 .update-row { margin: 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--border); }
 .update-row-title { margin: 0 0 var(--space-1); font-size: var(--text-md); font-weight: 600; }
+.tools-status-line { margin: var(--space-5) 0; }
 .tools-group-title { margin: var(--space-5) 0; font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 /* Inside a settings card's grid, which already spaces its rows. */
 .schema-group-title { margin: var(--space-2) 0 0; font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
