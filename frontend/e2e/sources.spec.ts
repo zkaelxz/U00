@@ -438,23 +438,20 @@ test('manage sources, Timing & cache: one Save, validation, cache limit, Clear c
     await expect(manage.getByRole('spinbutton', { name })).toBeVisible()
   }
 
-  // Save is the only primary on the tab, and says why it is off.
-  const save = manage.getByRole('button', { name: 'Save settings' })
-  await expect(save).toBeDisabled()
-  await expect(manage.getByText('No changes to save.')).toBeVisible()
+  // There is no Save button: a number box saves when it loses focus, and a pair that does not make sense saves nothing.
+  await expect(manage.getByRole('button', { name: 'Save settings' })).toHaveCount(0)
   await gapTo.fill('2')
+  await gapTo.blur()
   await expect(manage.getByText('Must be at least the min.')).toBeVisible()
   await expect(manage.getByText('Fix the values marked in Advanced timing first.')).toBeVisible()
-  await expect(save).toBeDisabled()
+  expect(posted(s, '/api/sources/settings')).toHaveLength(0)
   await gapTo.fill('10')
-  await expect(save).toBeEnabled()
-  await expect(save).toHaveClass(/primary/)
-  expect(await manage.locator('.btn-primary:visible').count()).toBe(1)
-  await save.click()
+  await gapTo.blur()
   await expect(manage.getByText("pace_min_delay can't be below 3 seconds.")).toBeVisible()
   expect(posted(s, '/api/sources/settings')[0].body).toEqual({ pace_max_delay: 10 })
   saveStatus = 200
-  await save.click()
+  await gapTo.focus()
+  await gapTo.blur()
   await expect(manage.getByText('Saved.')).toBeVisible()
 
   // Saved pages: mode, size limit (whole MB, 0 = no limit) and Clear cache, in a closed card.
@@ -462,7 +459,7 @@ test('manage sources, Timing & cache: one Save, validation, cache limit, Clear c
   const limit = manage.getByRole('spinbutton', { name: 'Saved pages limit (MB)' })
   await expect(limit).toHaveValue('0')
   await limit.fill('500')
-  await save.click()
+  await limit.blur()
   await expect.poll(() => posted(s, '/api/sources/settings').at(-1)?.body).toEqual({ cache_max_mb: 500 })
 
   // Clear cache: two presses, then the line updates.
