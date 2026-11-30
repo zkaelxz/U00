@@ -114,14 +114,14 @@ def test_another_member_gets_the_cached_page(pipeline, monkeypatch):
     _serve(monkeypatch, {"https://cdn.example.com/1.png": (200, _png_bytes())})
     _run([{"key": "a", "fetch_url": "https://cdn.example.com/1.png"}])
     bridge._quick_read_cache.clear()
-    job = {"drama_id": None, "source_language": "", "typeset": True, "typeset_style": None, "typeset_max_width": None, "glossary_version": bridge._glossary_version(None),
+    job = {"drama_id": None, "source_language": "", "typeset": True, "typeset_style": None, "typeset_max_width": None, "glossary_version": bridge._glossary_version(None), "cover_pages": frozenset(),
            "store": False, "member": True}
     assert bridge._disk_cached(bridge._quick_read_url_key(
         {"fetch_url": "https://cdn.example.com/1.png"}, job)) is not None
 
 
 def test_a_saved_send_is_never_cached(pipeline, monkeypatch):
-    job = {"drama_id": 1, "source_language": "", "typeset": False, "typeset_style": None, "typeset_max_width": None, "glossary_version": "", "store": True,
+    job = {"drama_id": 1, "source_language": "", "typeset": False, "typeset_style": None, "typeset_max_width": None, "glossary_version": "", "cover_pages": frozenset(), "store": True,
            "member": False}
     assert bridge._quick_read_url_key({"fetch_url": "https://x.test/1.png"}, job) is None
 
@@ -207,7 +207,7 @@ def test_comic_glossary_edit_changes_the_cache_key(isolated_db):
 
 def test_a_change_to_the_pipeline_code_changes_the_cache_key(monkeypatch):
     job = {"drama_id": None, "source_language": "", "typeset": True, "typeset_style": None,
-           "typeset_max_width": None, "glossary_version": "", "store": False, "member": False}
+           "typeset_max_width": None, "glossary_version": "", "cover_pages": frozenset(), "store": False, "member": False}
     image = {"content": b"page"}
     before = bridge._quick_read_key(image, job)
     monkeypatch.setattr(quick_read_cache, "pipeline_version", lambda: "after-an-upgrade")
@@ -216,7 +216,7 @@ def test_a_change_to_the_pipeline_code_changes_the_cache_key(monkeypatch):
 
 def test_a_page_cached_before_the_caption_and_lettering_fixes_is_not_served_again(monkeypatch):
     job = {"drama_id": None, "source_language": "", "typeset": True, "typeset_style": None,
-           "typeset_max_width": None, "glossary_version": "", "store": False, "member": False}
+           "typeset_max_width": None, "glossary_version": "", "cover_pages": frozenset(), "store": False, "member": False}
     image = {"content": b"page"}
     now = bridge._quick_read_key(image, job)
     monkeypatch.setattr(quick_read_cache, "PIPELINE_VERSION", "1")
@@ -280,7 +280,7 @@ def test_a_page_asked_again_in_the_same_run_is_answered_not_skipped(pipeline):
 
 def _job(**over):
     job = {"drama_id": None, "source_language": "", "typeset": True, "typeset_style": None,
-           "typeset_max_width": None, "glossary_version": "", "store": False, "member": False}
+           "typeset_max_width": None, "glossary_version": "", "cover_pages": frozenset(), "store": False, "member": False}
     return {**job, **over}
 
 
@@ -365,3 +365,8 @@ def test_a_blank_picture_is_not_stored(pipeline, monkeypatch):
     _serve(monkeypatch, {"https://cdn.example.com/blank.png": (200, buf.getvalue())})
     _run([{"key": "a", "fetch_url": "https://cdn.example.com/blank.png"}])
     assert not [n for n in os.listdir(quick_read_cache._dir()) if n.endswith(".json")]
+
+
+def test_cover_pages_change_the_cache_key(isolated_db):
+    from services import extension_bridge_service as bridge
+    assert bridge._key_settings(_job(), _config()) != bridge._key_settings(_job(cover_pages=frozenset({1})), _config())

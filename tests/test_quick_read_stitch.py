@@ -264,7 +264,7 @@ def test_slices_left_unjoined_still_carry_the_cut_edges(monkeypatch):
 def test_the_same_chunk_cut_otherwise_is_remembered_apart(isolated_db):
     job = {"store": False, "source_language": "", "typeset": False, "typeset_style": None,
            "typeset_max_width": None, "member": False, "drama_id": None, "source_url": "",
-           "glossary_version": 0}
+           "glossary_version": 0, "cover_pages": frozenset()}
     chunk = {"content": b"same bytes"}
     keys = {bridge._quick_read_key(dict(chunk, **extra), job)
             for extra in ({}, {"cut_edges": ("top",)}, {"cut_edges": ("bottom",)})}

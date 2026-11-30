@@ -81,7 +81,7 @@ def test_a_page_never_keeps_the_read_regions_of_a_page_that_failed_before_it(mon
     monkeypatch.setattr(quick_read_keep, "save", lambda key, original, content_type, read, result: kept.append(read))
     job = {"flat_pages": SimpleNamespace(undrawn=lambda image: False), "drama_id": None, "source_url": "",
            "source_language": "", "store": False, "member": False, "typeset": False, "typeset_style": None,
-           "typeset_max_width": None, "single": False}
+           "typeset_max_width": None, "single": False, "cover_pages": frozenset()}
     for content in (b"first", b"second"):
         bridge._translate_fresh({"key": "p1", "url": "u", "content": content, "content_type": "image/png"},
                                 job, None, None, time.monotonic())
