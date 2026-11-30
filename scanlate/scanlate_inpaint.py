@@ -363,19 +363,18 @@ _BAND_LINE_PX = 9
 _BAND_RING_PX = 2
 _BAND_RING_SHARE = 0.7
 _BAND_MAX_STROKE_SHARE = 0.1
+_BAND_TEXT_RIM = 0.12
+_BAND_TEXT_OF_THICKNESS = 0.6
 _BAND_MIN_OUTSIDE = 0.1
 _BAND_PAPER_GRAY = 150
 
 
-def _light_on_dark_band_inpaint(roi):
-    """`roi` (BGR) with light lettering painted out of the dark band it sits on, or None when
-    the crop holds no such band. The band may be tilted and short, so the long-strip test does
-    not see it; it is the one big convex dark shape in the crop (a crop edge may clip it) with
-    light paper beside it, which a dark ground that fills the whole crop (dark art, a black
-    balloon) lacks. Only specks inside the band are erased, so it stays a black ground that the
-    English can be set on in white."""
+def _dark_band(gray):
+    """(band mask, dark pixels) for the one big convex dark shape in a grayscale crop with light
+    paper beside it, or None. The band may be tilted, short and clipped by the crop edge, so the
+    long-strip test does not see it. A dark ground that fills the whole crop (dark art, a black
+    balloon) has no paper beside it and is not a band."""
     import cv2
-    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
     dark_pixels = gray < _STRIP_DARK_GRAY
     dark = dark_pixels.astype(np.uint8) * 255
     merged = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((_BAND_MERGE_PX, _BAND_MERGE_PX), np.uint8))
@@ -393,16 +392,47 @@ def _light_on_dark_band_inpaint(roi):
     outside = gray[band == 0]
     if outside.size < _BAND_MIN_OUTSIDE * gray.size or float(np.median(outside)) < _BAND_PAPER_GRAY:
         return None
-    hull = cv2.convexHull(cv2.findNonZero(band))
-    if area < _BAND_MIN_SOLIDITY * cv2.contourArea(hull):
+    if area < _BAND_MIN_SOLIDITY * cv2.contourArea(cv2.convexHull(cv2.findNonZero(band))):
         return None
-    letters = _lettering_ringed_by_dark(dark_pixels) & band.astype(bool)
+    return band.astype(bool), dark_pixels
+
+
+def _light_on_dark_band_inpaint(roi):
+    """`roi` (BGR) with light lettering painted out of the dark band it sits on, or None when
+    the crop holds no such band. Only specks inside the band are erased, so it stays a black
+    ground that the English can be set on in white."""
+    import cv2
+    found = _dark_band(cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY))
+    if found is None:
+        return None
+    band, dark_pixels = found
+    letters = _lettering_ringed_by_dark(dark_pixels) & band
     if not letters.any():
         return None
     out = roi.copy()
     # A flat fill: Telea drew the paper beyond the rim into the band as light streaks.
-    out[letters] = np.median(roi[dark_pixels & band.astype(bool)], axis=0).astype(np.uint8)
+    out[letters] = np.median(roi[dark_pixels & band], axis=0).astype(np.uint8)
     return out
+
+
+def _dark_band_line(gray):
+    """(corridor, angle, size) of the English line to set along a dark band, as sign_text_line
+    returns for a pale one, or None when `gray` holds no dark band. The line follows the band's
+    long axis, so a tilted band is not lettered in the level box that spills onto the paper."""
+    import cv2
+    found = _dark_band(gray)
+    if found is None:
+        return None
+    band = found[0]
+    ys, xs = np.nonzero(band)
+    centred_x, centred_y = xs - xs.mean(), ys - ys.mean()
+    angle = 0.5 * np.degrees(np.arctan2(2 * (centred_x * centred_y).mean(),
+                                         (centred_x ** 2).mean() - (centred_y ** 2).mean()))
+    along = centred_x * np.cos(np.radians(angle)) + centred_y * np.sin(np.radians(angle))
+    thickness = band.sum() / max(float(along.max() - along.min()), 1.0)
+    rim = max(3, round(_BAND_TEXT_RIM * thickness)) | 1
+    corridor = cv2.erode(band.astype(np.uint8), np.ones((rim, rim), np.uint8)) > 0
+    return corridor, float(angle), round(_BAND_TEXT_OF_THICKNESS * thickness)
 
 
 def _lettering_ringed_by_dark(dark_pixels):
@@ -1049,6 +1079,11 @@ def sign_text_line(page_bgr, box: dict):
     h, w = page_bgr.shape[:2]
     x, y = max(0, box["x"]), max(0, box["y"])
     gray = cv2.cvtColor(page_bgr[y:min(h, y + box["h"]), x:min(w, x + box["w"])], cv2.COLOR_BGR2GRAY)
+    return _pale_band_line(gray) or (_dark_band_line(gray) if gray.size else None)
+
+
+def _pale_band_line(gray):
+    import cv2
     if gray.size == 0 or (_lettering_mask(gray, below_paper=False) > 0).mean() <= scanlate_tuning.LINE_ONLY_MASK_SHARE:
         return None
     found = _strokes_on_a_line(gray)

@@ -645,6 +645,15 @@ class TestLightLetteringOnATiltedBand:
             backend="cv", on_art=True)
         assert (cv2.cvtColor(out[96:103, 130:230], cv2.COLOR_BGR2GRAY) > 200).all()
 
+    def test_the_english_line_follows_the_tilted_band(self):
+        page = self._page()
+        box = {"x": 95, "y": 95, "w": 250, "h": 100, "kind": "sign"}
+        corridor, angle, size = scanlate_inpaint.sign_text_line(page, box)
+        assert -12 < angle < -2                                              # the band climbs to the right
+        gray = cv2.cvtColor(page[95:195, 95:345], cv2.COLOR_BGR2GRAY)
+        assert (gray[corridor] < 60).mean() > 0.6                           # the line stays on the band
+        assert 10 < size < 60
+
     def test_a_crop_with_no_single_convex_dark_shape_is_left_alone(self):
         roi = np.full((80, 200, 3), 230, np.uint8)
         for x in range(10, 190, 20):
