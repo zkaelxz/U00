@@ -27,11 +27,10 @@ import { CardFoldContext } from '../components/cardFold'
 import { Section } from '../components/Section'
 import { SaveFolderCard } from './manga/SaveFolder'
 import { isComicType } from './comic/comicLogic'
-import { usePcOnly, usePcPendingNote, type PcMode } from '../hooks/usePcOnly'
+import { usePcOnly, type PcMode } from '../hooks/usePcOnly'
 import { engineLabel, languageLabel } from '../labels'
 import { ADMIN_JOB_IDS } from '../types/libraryAdmin'
 import type { LibraryVoice } from '../types/library'
-import { DataFolderPanel } from './diskUsage/DiskUsageSection'
 import { useDiskUsage } from './diskUsage/useDiskUsage'
 import { exportableCount } from './libraryAdmin/libraryAdmin'
 import { ExportBlock } from './libraryAdmin/AdminBlocks'
@@ -425,8 +424,7 @@ export default function LibraryToolsPage() {
   }, [route, setStoredTab])
   // The disk scan walks the data folder, so it waits until a tab that shows it is opened, on the PC:
   // away from it (or before /api/meta says which) nothing is asked.
-  const usage = useDiskUsage(pc === 'local' && (tab === 'storage' || tab === 'data'))
-  const pcPending = usePcPendingNote(pc)
+  const usage = useDiskUsage(pc === 'local' && tab === 'storage')
   const panel = (id: LibraryToolsTab, children: ReactNode) => (
     <div key={id} id={tabPanelId('library-tools', id)} role="tabpanel" aria-labelledby={tabButtonId('library-tools', id)} className="tools-panel" hidden={tab !== id}>
       {children}
@@ -584,7 +582,6 @@ export default function LibraryToolsPage() {
         ))}
         {pc !== 'remote' && panel('backup', <BackupTab />)}
         {pc !== 'remote' && panel('storage', <StorageTab pc={pc} usage={usage} />)}
-        {pc !== 'remote' && panel('data', pc === 'local' ? <DataFolderPanel usage={usage} /> : <p className="muted">{pcPending}</p>)}
       </section>
       </SidePane>
     </PageShell>

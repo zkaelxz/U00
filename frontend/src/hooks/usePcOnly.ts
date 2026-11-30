@@ -13,7 +13,7 @@
  *     in one line;
  *   - 'unknown' renders like 'local' (optimistic; the server enforces),
  *     except the Diagnostics/Settings admin blocks (packages, danger zone,
- *     extension) and Library tools' Storage and Data folder tabs (they read
+ *     extension) and Library tools' Storage tab (with its Data folder fold) (they read
  *     the PC's disk on mount), which wait for 'local' and show
  *     usePcPendingNote() meanwhile.
  * Send PC-only mutations with pcOnlyFetch() from api/pcOnly.ts.

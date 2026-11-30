@@ -114,7 +114,9 @@ export function parseRoute(hash: string): Route {
   const [head, a, b] = parts
   if (head === 'library-tools' && parts.length === 1) {
     const tab = new URLSearchParams(qs).get('tab')
-    return isLibraryToolsTab(tab) ? { name: 'library-tools', tab } : { name: 'library-tools' }
+    // Data folder used to be its own tab; old links land on Storage, where it is now the last fold.
+    const wanted = tab === 'data' ? 'storage' : tab
+    return isLibraryToolsTab(wanted) ? { name: 'library-tools', tab: wanted } : { name: 'library-tools' }
   }
   if (head === 'jobs' && parts.length === 1) {
     const job = new URLSearchParams(qs).get('job')

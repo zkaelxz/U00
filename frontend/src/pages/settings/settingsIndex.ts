@@ -215,7 +215,7 @@ export const ELSEWHERE_INDEX: ElsewhereEntry[] = [
   tools('backup', 'Backups: schedule, back up now, restore', 'backup restore copy automatic backups schedule frequency copies', true),
   tools('organize', 'Save folder', 'comic manga downloads folder saved chapters cbz', true),
   tools('storage', 'Storage', 'disk space storage size cleanup', true),
-  tools('data', 'Data folder', 'data folder location move library path', true),
+  tools('storage', 'Data folder', 'data folder location move library path', true),
   people('people', 'Sign-in accounts', 'people users members accounts household invite password role permissions admin sign in login'),
   people('activity', 'Activity log', 'audit log who did what history'),
   people('remote', 'Set up remote access', 'remote access setup away outside home internet google sign-in domain secret', true),

@@ -19,6 +19,8 @@ async function open(page: Page, tab: 'data' | 'storage' = 'data') {
   await page.goto(`/#/library-tools?tab=${tab}`)
   if (tab === 'storage') {
     await openFold(page, 'Trash')
+  } else {
+    await openFold(page, 'Folders and files')
   }
   return page.getByRole('tabpanel')
 }
@@ -87,7 +89,7 @@ test('the five sections are a list of 44px rows; the page does not scroll sidewa
   await expect(page.locator('.ui-tab-picker-btn')).toHaveCount(0)
   await expect(page.locator('.ui-phone-list')).toBeVisible()
   expect(await shortTargets(page, '.ui-phone-row')).toEqual([])
-  for (const name of ['Organize', 'Costs', 'Backup', 'Storage', 'Data folder']) {
+  for (const name of ['Organize', 'Costs', 'Backup', 'Storage']) {
     await pickTab(page, name, 'Library tools')
     await expectPickedTab(page, 'Library tools', name)
     await expectNoSidewaysScroll(page)

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openFold } from './foldHelpers'
 import { mockDiskUsage } from './diskUsageMocks'
 
-// Library tools > Storage and Data folder tabs, desktop. The API is mocked (nothing on disk is
+// Library tools > Storage tab (with its Data folder fold), desktop. The API is mocked (nothing on disk is
 // touched). DISK_SHOTS_DIR=<dir> also saves review screenshots.
 
 const SHOTS = process.env.DISK_SHOTS_DIR
@@ -13,8 +13,10 @@ async function openSection(page: Page, tab: 'data' | 'storage' = 'data') {
   await page.goto(`/#/library-tools?tab=${tab}`)
   const panel = page.getByRole('tabpanel')
   // A tab starts with only its first card open; the specs below use all of them.
+  await expect(panel.getByTestId('storage-summary')).toBeVisible()
+  // Data folder is the last fold of Storage.
+  if (tab === 'data') await openFold(page, 'Folders and files')
   if (tab === 'storage') {
-    await expect(panel.getByTestId('storage-summary')).toBeVisible()
     for (const name of ['Unused voice clips', 'Trash', 'Temp files']) {
       // The clips card is rendered only once its list has loaded, after the summary line is already there.
       await openFold(page, name)
@@ -32,7 +34,8 @@ test('nothing is scanned until a disk tab is opened; then the root shows biggest
   await page.goto('/#/library-tools')
   await expect(page.getByRole('tab', { name: 'Organize' })).toHaveAttribute('aria-selected', 'true')
   expect(scans).toBe(0)
-  await page.getByRole('tab', { name: 'Data folder' }).click()
+  await page.getByRole('tab', { name: 'Storage' }).click()
+  await openFold(page, 'Folders and files')
   const sec = page.getByRole('tabpanel')
   await expect(sec.locator('.du-list .du-name')).toHaveText(['library', 'model_cache', '.env'])
   expect(scans).toBe(1)
@@ -133,7 +136,7 @@ test('restore puts an item back and the folder lists it again', async ({ page })
   await expect(sec.getByRole('status').filter({ hasText: 'Restored library/scratch to where it came from.' })).toBeVisible()
   expect(mock.posts[0]).toEqual({ path: 'restore', body: { id: mock.posts[0].body.id, confirm: true } })
   await expect(trash).toContainText('Trash is empty.')
-  await page.getByRole('tab', { name: 'Data folder' }).click()
+  await openFold(page, 'Folders and files')
   await sec.getByRole('button', { name: 'Open library' }).click()
   await expect(row(page, 'scratch')).toBeVisible()
 })
@@ -335,7 +338,7 @@ test('away from the PC the disk tabs are left out', async ({ page }) => {
   for (const tab of ['storage', 'data']) {
     await page.goto('/#/library-tools?tab=' + tab)
     await expect(page.getByRole('tab', { name: 'Organize' })).toBeVisible()
-    for (const name of ['Storage', 'Data folder']) await expect(page.getByRole('tab', { name })).toHaveCount(0)
+    for (const name of ['Storage']) await expect(page.getByRole('tab', { name })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Rescan|Clear/ })).toHaveCount(0)
   }
   expect(scans).toBe(0)
@@ -363,7 +366,7 @@ test('the Trash list shows up while a slow scan is still running', async ({ page
   await openFold(page, 'Trash')
   const trash = sec.getByRole('region', { name: 'Trash' })
   await expect(trash).toContainText('library/tmp')
-  await page.getByRole('tab', { name: 'Data folder' }).click()
+  await openFold(page, 'Folders and files')
   await expect(sec.getByRole('status').filter({ hasText: 'Scanning' })).toBeVisible()
 })
 

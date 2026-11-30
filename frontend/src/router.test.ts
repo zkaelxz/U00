@@ -8,7 +8,7 @@ describe('parseRoute', () => {
     expect(parseRoute('#/library-tools/x')).toEqual({ name: 'library' })
     expect(parseRoute('#/library-tools?tab=storage')).toEqual({ name: 'library-tools', tab: 'storage' })
     expect(parseRoute('#/library-tools?tab=disk-usage')).toEqual({ name: 'library-tools' })
-    expect(routeHref({ name: 'library-tools', tab: 'data' })).toBe('#/library-tools?tab=data')
+    expect(parseRoute('#/library-tools?tab=data')).toEqual({ name: 'library-tools', tab: 'storage' })
   })
 
   it('carries a shared link to the share picker, Add and Live, and drops a bad one', () => {
