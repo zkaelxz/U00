@@ -85,6 +85,7 @@ def dedupe_overlapping_boxes(boxes: list, iou_threshold: float | None = None) ->
 
     if iou_threshold is None:
         iou_threshold = scanlate_tuning.ML_MERGE_IOU
+    contained_threshold = scanlate_tuning.ML_MERGE_CONTAINED
     for i in range(n):
         for j in range(i + 1, n):
             area_i, area_j = boxes[i]["w"] * boxes[i]["h"], boxes[j]["w"] * boxes[j]["h"]

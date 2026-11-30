@@ -383,12 +383,15 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                            fill=forced or _text_fill(target, b, ink), report=report, balance=balance,
                            fonts=fonts, **extra)
 
-    starts = [b.get("font_size", 18) for b in to_render]
+    per_bubble = [b.get("font_size", 18) for b in to_render]
+    # All dialogue bubbles start at one size so the page reads as one voice;
+    # each bubble shrinks only when its text won't fit.
+    base = int(sorted(per_bubble)[len(per_bubble) // 2]) if per_bubble else 18
+    starts = [base] * len(to_render)
     scratch = pil_img.copy()
     fitted = []
     for b, m, start, ink in zip(to_render, masks, starts, inks):
         rep = {}
-        # Only the size is kept from this pass, and balancing never changes it.
         draw(scratch, b, m, start, ink, rep, balance=False)
         fitted.append(rep.get("size", start))
     if notes is not None:
