@@ -853,7 +853,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
             cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or (),
-            cover_confirmed=image["key"] == "p0" and job.get("cover_confirmed", False))
+            cover_confirmed=job.get("cover_key") is not None and image["key"] == job["cover_key"])
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:
@@ -992,7 +992,8 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
            "glossary_version": _glossary_version(drama_id),
            "member": principal is not None, "single": False, "run_id": _run_id(payload),
            "redo": payload.get("redo") is True and not store,
-           "cover_confirmed": payload.get("first_page_is_cover") is True}
+           # Keyed by the first image sent: the extension names pages by hash, the phone p0, p1...
+           "cover_key": (decoded[0]["key"] if decoded and payload.get("first_page_is_cover") is True else None)}
     unfetched = _prefetch(decoded, payload, job, member=_user_id(principal)) if any(i["content"] is None for i in decoded) else []
 
     # Let the existing page-image filter decide what is a real page,
