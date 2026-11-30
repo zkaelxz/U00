@@ -6,13 +6,27 @@ import { useState } from 'react'
 
 import { Card } from '../../components/Card'
 import { Field } from '../../components/Field'
-import { browserStorage } from '../../hooks/usePersistedState'
+import { browserStorage, usePersistedState } from '../../hooks/usePersistedState'
+import { TYPE_READING_OPTIONS, typeReadingKey, type TypeReading } from '../comic/comicLogic'
 import { LOW_DATA_OPTIONS, useLowData, type LowDataMode } from '../comic/lowData'
 import { BACKGROUND_OPTIONS, TAP_ZONE_OPTIONS, useReaderLook, type ReaderBackground, type TapZones } from '../comic/readerLook'
 import { PrefsForm } from '../reader/ReaderPrefs'
 import { loadPrefs, savePrefs, type ReaderPrefs } from '../reader/readerPrefsStore'
 import { AutoImportLine } from '../sources/AutoImportLine'
 import { routeHref } from '../../router'
+
+const COMIC_TYPES: [string, string][] = [['manhua', 'Manhua (Chinese)'], ['manhwa', 'Manhwa (Korean)'], ['manga', 'Manga (Japanese)']]
+
+function TypeReadingRow({ type, label }: { type: string; label: string }) {
+  const [value, setValue] = usePersistedState<TypeReading>(typeReadingKey(type), 'auto')
+  return (
+    <Field label={`${label} opens as`} help="Used for a title of this type until you change its reading mode in the reader. Built-in is the usual choice: manga as pages right to left, the others as a long strip.">
+      <select value={value} onChange={(e) => setValue(e.target.value as TypeReading)}>
+        {TYPE_READING_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </Field>
+  )
+}
 
 export function ReadingCard() {
   const [prefs, setPrefsState] = useState<ReaderPrefs>(() => loadPrefs(browserStorage()))
@@ -30,6 +44,7 @@ export function ReadingCard() {
       </div>
       <h3 className="source-subhead">Comics</h3>
       <div className="setting-list">
+        {COMIC_TYPES.map(([type, label]) => <TypeReadingRow key={type} type={type} label={label} />)}
         <Field label="Tap zones" help="Where a tap turns the page. Applies to the comic reader on this device.">
           <select value={look.tapZones} onChange={(e) => setLook({ ...look, tapZones: e.target.value as TapZones })}>
             {TAP_ZONE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

@@ -11,6 +11,7 @@ import {
   comicHref,
   hashIsComic,
   defaultPrefs,
+  readTypeReading,
   isComicType,
   keyAction,
   loadComicPrefs,
@@ -304,5 +305,21 @@ describe('Read translated marks', () => {
     expect(importFailureText({ error: 'JobFailed: The chapter is locked.' })).toBe('The chapter is locked.')
     expect(importFailureText({ error: 'Note: the chapter is locked.' })).toBe('Note: the chapter is locked.')
     expect(importFailureText({ error: null })).toBeNull()
+  })
+})
+
+describe('per-type reading default', () => {
+  it('opens a type the way the reader chose, even over the server hint', () => {
+    expect(defaultPrefs('manhua', null, 'rtl')).toMatchObject({ mode: 'paged', rtl: true, fit: 'height' })
+    expect(defaultPrefs('manga', null, 'long')).toMatchObject({ mode: 'vertical', rtl: false, fit: 'width' })
+    expect(defaultPrefs('manhwa', null, 'ltr')).toMatchObject({ mode: 'paged', rtl: false })
+    expect(defaultPrefs('manhwa', 'vertical', 'ltr')).toMatchObject({ mode: 'paged', rtl: false })
+    expect(defaultPrefs('manga', null, 'auto')).toMatchObject({ mode: 'paged', rtl: true })
+  })
+  it('reads the choice per type and ignores a bad value', () => {
+    const store = { getItem: (k: string) => ({ 'baihe.pref.comic.typeReading.manhua': '"rtl"', 'baihe.pref.comic.typeReading.manga': '"sideways"' } as Record<string, string>)[k] ?? null, setItem: () => {}, removeItem: () => {} }
+    expect(readTypeReading(store, 'Manhua')).toBe('rtl')
+    expect(readTypeReading(store, 'manga')).toBe('auto')
+    expect(readTypeReading(store, 'manhwa')).toBe('auto')
   })
 })
