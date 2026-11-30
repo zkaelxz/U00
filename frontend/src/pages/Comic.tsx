@@ -300,7 +300,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     [id, prefs.typeset, original.originals, lowData.active],
   )
   const { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
-  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones })
+  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones, phone })
 
   usePageJump({
     activeJump,
@@ -537,7 +537,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
           <h1 className="reader-title">{title ?? (titleError ? 'This title' : 'Loading…')}</h1>
           {empty && <SourceLink href={sourceUrl} dramaId={id} />}
           {label && <span className="comic-count" data-testid="comic-page-label">{label}</span>}
-          {!empty && <>{warningMenu}{toolsButton}{view}<ComicMoreMenu dramaId={id} sourceUrl={sourceUrl} editHref={canEdit ? routeHref({ name: 'comic-edit', id, page: current }) : null} /></>}
+          {!empty && <>{warningMenu}<ComicMoreMenu dramaId={id} sourceUrl={sourceUrl} editHref={canEdit ? routeHref({ name: 'comic-edit', id, page: current }) : null} /></>}
           {chapterBar}
         </header>
       ) : (
@@ -611,6 +611,8 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
       {phone && current !== null && count > 0 && (
         <div className="reader-bottom comic-bottom">
           <ComicPager page={position} count={visible.length || count} rtl={rtl} onGo={goListed} onStep={spreads ? step : undefined} compact />
+          <div className="comic-actions">
+          {!empty && <>{toolsButton}{view}</>}
           <button
             type="button"
             className="comic-text-btn"
@@ -623,6 +625,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
             Text
           </button>
           <ShowOriginalButton page={currentPage} typeset={prefs.typeset} originals={original.originals} onToggle={original.toggle} />
+          </div>
         </div>
       )}
       {phone && !empty && (

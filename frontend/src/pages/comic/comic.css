@@ -154,7 +154,7 @@
 .reader-immersive .app-header { display: none; }
 
 /* Phone: full-bleed pages, slim sticky top bar, 56px bottom scrubber. */
-.comic-phone { --comic-avail-h: calc(100dvh - var(--bar-h, 0px) - 100px - 56px - env(safe-area-inset-bottom, 0px)); }
+.comic-phone { --comic-avail-h: calc(100dvh - var(--bar-h, 0px) - 100px - 112px - env(safe-area-inset-bottom, 0px)); }
 .comic-phone .comic-stage {
   width: calc(100% + 2 * var(--space-4));
   margin-inline: calc(-1 * var(--space-4));
@@ -164,7 +164,10 @@
 .comic-phone .comic-page { max-width: none; scroll-margin-top: calc(var(--bar-h, 0px) + 100px); }
 .comic-phone .comic-stage-paged .comic-zoom-layer { place-items: start center; }
 .comic-count { flex: 0 0 auto; min-width: 7ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
-.comic-bottom { display: flex; align-items: center; gap: var(--space-2); padding-inline: var(--space-2); min-height: 56px; }
+.comic-bottom { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); padding: var(--space-1) var(--space-2); min-height: 56px; }
+.comic-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.comic-actions > * { flex: 0 1 auto; }
+.comic-actions button { white-space: nowrap; padding-inline: var(--space-2); font-size: var(--text-sm); min-width: 0; }
 .comic-bottom .comic-pager { flex: 1 1 auto; }
 .comic-bottom .comic-pager > button { min-width: 48px; min-height: 44px; }
 .comic-scrubber { height: 44px; }

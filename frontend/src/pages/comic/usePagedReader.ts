@@ -26,23 +26,25 @@ interface Options {
   panelsFor?: number
   // Where a tap turns the page; thirds when left out.
   tapZones?: TapZones
+  // A phone reads full screen from the start: the app's own bars give way to the reader's.
+  phone?: boolean
 }
 
-export function usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads = null, panelsFor, tapZones = 'thirds' }: Options) {
+export function usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads = null, panelsFor, tapZones = 'thirds', phone = false }: Options) {
   const paged = prefs.mode === 'paged'
   const rtl = paged && prefs.rtl
   const [chrome, setChrome] = useState(true)
   // The reader's own bars are hidden by a class on the reader; the app's header and the phone app's
   // Studio | Grab strip sit outside it, so they follow the same switch and always come back on leaving.
   useEffect(() => {
-    if (chrome) return undefined
+    if (chrome && !phone) return undefined
     document.documentElement.classList.add('reader-immersive')
     setShellBarsHidden(true)
     return () => {
       document.documentElement.classList.remove('reader-immersive')
       setShellBarsHidden(false)
     }
-  }, [chrome])
+  }, [chrome, phone])
   const [forbidden, setForbidden] = useState(false)
   const figures = useRef(new Map<number, HTMLElement>())
   const figureRef = (n: number) => (el: HTMLElement | null) => {
