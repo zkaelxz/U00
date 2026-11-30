@@ -5,6 +5,7 @@ The one list to run before a release is called good. It replaces the old owner t
 Run order is cheapest and most likely to fail first. Flows 1 to 4 are the installer and update path and must pass for every release. Flows 5 to 12 only need a re-run when the release touched that area.
 
 ## Before the tag (not a flow, a gate)
+- Release freeze (owner, 2026-11-30): the last merge before a release changes only `release/vX.Y.Z-notes.md` and `SOURCE_VERSION`. Start the V100 release gate on that merge commit at the same time as the Tests push run, not after it, and tag when both are green. A fix that merges after the freeze starts a new freeze on its own merge commit. This is process only; no workflow changes.
 - CI is green at the exact commit to be tagged (the Tests workflow on that commit, not an older one).
 - `release/vX.Y.Z-notes.md` exists. It is a short user-facing changelog (New, Changed, Fixed, Security): no site or source names, no hardware, no test details or known-limits lists (owner, 2026-11-15). Keep it to about 50 bullets and 5 KB, like v0.1.5 (owner, 2026-11-23: 0.1.6's first notes ran to 18 KB): one short line per feature, related changes in one line, small fixes grouped ("Many smaller comic and Live fixes"), and no defaults, prices or setting paths unless the user must act on them. The App updates card shows this text. The PRs keep the detail. What was not run for real goes in the release thread.
 - If anything under `extension/` changed, `extension/manifest.json` has a new version.
