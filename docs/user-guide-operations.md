@@ -534,7 +534,7 @@ example "Open Diagnostics" on a job, or on Before you run) open the right part a
 on it has something that needs a look (a setup problem, an install waiting for the next start, a model that is
 retired or older). The summary under the title is one plain line (setup, packages, jobs running). Test models
 and Reset library are left out away from the main PC.
-- **Setup** -- **Recommended installs** (the GPU, FFmpeg and JavaScript runtime found, then each optional
+- **Setup** -- **Recommended installs** (each optional
   piece with Ready or Missing, why you would want it, its size and how to install it; **Install all** sets up
   GPU PyTorch first, then every other missing package; **Update these**, at the top of Packages > Install by
   task, updates every installed package older than the app needs in one go, and refreshes Playwright's browser
