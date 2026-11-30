@@ -91,3 +91,26 @@ def test_the_same_bytes_cached_for_two_chapters_clear_with_either(isolated_db):
     qrc.put("shared", {"x": 1}, labels=qrc.labels_for(CH1))
     qrc.put("shared", {"x": 1}, labels=qrc.labels_for(CH2))
     assert qrc.clear(chapter_urls=[CH1]) == {"shared"}
+
+
+def test_stats_count_page_entries_and_the_oldest_age_but_not_title_memory(isolated_db):
+    assert qrc.stats() == {"bytes": 0, "pages": 0, "oldest_days": 0}
+    qrc.put("old", {"pages": 1}, labels=qrc.labels_for(CH1))
+    qrc.put("new", {"pages": 2})
+    qrc.put("memory", {"names": {}}, qrc.MEMORY_MAX_AGE_SECONDS)
+    _age("old", 6, 0)
+    found = qrc.stats()
+    assert found["pages"] == 2 and found["oldest_days"] == 6
+    assert found["bytes"] == sum(os.path.getsize(qrc._path(k)) for k in ("old", "new"))
+
+
+def test_clearing_by_age_removes_only_pages_kept_longer_and_all_removes_every_page(isolated_db):
+    for key, days in (("a", 9), ("b", 3), ("c", 0)):
+        qrc.put(key, {"page": key})
+        _age(key, days, 0)
+    qrc.put("memory", {"names": {}}, qrc.MEMORY_MAX_AGE_SECONDS)
+    assert qrc.clear_pages(older_than_days=5) == {"a"}
+    assert qrc.get("b") and qrc.get("c")
+    assert qrc.clear_pages() == {"b", "c"}
+    assert qrc.get("memory") == {"names": {}}
+    assert qrc.stats()["pages"] == 0
