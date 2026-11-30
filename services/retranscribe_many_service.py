@@ -19,6 +19,7 @@ flagged `source_changed` (see source_change.py), so Review shows the mismatch
 and the user retranslates or keeps it; clearing the English would lose it.
 """
 import functools
+from typing import Optional
 
 import background_jobs
 from jobs import job_launch
@@ -47,8 +48,8 @@ def _job_id(drama_id: int) -> str:
 
 
 def start_retranscribe_many(drama_id: int, line_ids: list, initial_prompt: str = "",
-                            extra_names: str = "", whisper_size: str = None,
-                            language: str = None) -> dict:
+                            extra_names: str = "", whisper_size: Optional[str] = None,
+                            language: Optional[str] = None) -> dict:
     """Starts the GPU-queued job over these lines. Returns {job_id, drama_id,
     line_count}; poll GET /api/jobs/{job_id} (it shows counts only), then read
     the proposals with get_retranscribe_many_result.
