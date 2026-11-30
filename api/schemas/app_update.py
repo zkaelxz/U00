@@ -88,8 +88,8 @@ class UpdateStatus(BaseModel):
                                                                      "before that update started "
                                                                      "was made (ISO 8601), if that "
                                                                      "copy is still there.")
-    app_backup_stage: Optional[Literal["backing_up"]] = Field(
-        None, description="The update is waiting for the backup it started, then goes ahead by itself.")
+    app_backup_stage: Optional[Literal["backing_up", "starting"]] = Field(
+        None, description="The update is making its backup (backing_up) or is going in now (starting).")
     app_backup_error: Optional[str] = Field(
         None, description="Why the update was not installed after its backup failed (fixed text).")
 

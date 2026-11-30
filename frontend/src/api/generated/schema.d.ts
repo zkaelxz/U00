@@ -21059,9 +21059,9 @@ export interface components {
             app_backup_error: string | null;
             /**
              * App Backup Stage
-             * @description The update is waiting for the backup it started, then goes ahead by itself.
+             * @description The update is making its backup (backing_up) or is going in now (starting).
              */
-            app_backup_stage: "backing_up" | null;
+            app_backup_stage: "backing_up" | "starting" | null;
             /**
              * App Auto Apply
              * @description The opt-in to download and apply app-only updates by themselves on the boot service.

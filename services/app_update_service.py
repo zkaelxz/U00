@@ -122,7 +122,8 @@ _release = None     # internal: the release's "app" record plus "version"
 _offer_schema = None
 _verified = None    # internal: {"version", "name", "path", "sha256", "signature"}
 _download_thread = None
-_after_backup = None    # "app" | "setup": the update waiting for its backup to finish
+_after_backup = None    # {"kind": "app" | "setup", "version"}: the update waiting for its backup
+_continuing = False     # that update is now going in; a failure is recorded in _backup_failed
 _backup_failed = None   # plain reason the last waited-for backup did not happen
 _auto_tried = {}    # version -> when the automatic update last started applying it
 _applying = False   # one apply at a time: a second would delete the first's staged folder
@@ -386,7 +387,8 @@ def status_fields() -> dict:
         s = dict(_state)
         verified = _verified is not None
         verified_version = _verified["version"] if _verified is not None else None
-        waiting, backup_error = _after_backup is not None, _backup_failed
+        stage = "backing_up" if _after_backup is not None else ("starting" if _continuing else None)
+        backup_error = _backup_failed
     newer = bool(s["offer_version"] and current
                  and us.is_newer(s["offer_version"], current, us.include_prereleases()))
     offer = s["offer"] if newer else "none"
@@ -406,7 +408,7 @@ def status_fields() -> dict:
             "app_rollback_library_changed": bool(result and result["library_changed"]),
             "app_rollback_library_unknown": bool(result and result["library_unknown"]),
             "app_rollback_backup_at": result["backup_at"] if result else None,
-            "app_backup_stage": "backing_up" if waiting else None,
+            "app_backup_stage": stage,
             "app_backup_error": backup_error}
 
 
@@ -737,7 +739,7 @@ def update_pending() -> bool:
     return waiting or apply_busy()
 
 
-def apply(quiet=False) -> dict:
+def apply(quiet=False, own_backup=False) -> dict:
     """Checks and unpacks the verified app zip beside the running app, then
     hands over to the swap helper, which restarts Baihe Studio. One at a
     time, and not while the full Setup is starting or open: a second click
@@ -754,10 +756,14 @@ def apply(quiet=False) -> dict:
     try:
         return _apply(quiet)
     except BackupNeeded:
-        # An unattended apply has its own backup step and retries on the next tick.
-        if quiet:
+        # An unattended apply has its own backup step and retries on the next tick; one that
+        # just waited for its backup must not start a second.
+        if quiet or own_backup:
             raise
-        return _start_backup_then("app", _verified_version())
+        version = _verified_version()
+        if version is None:
+            raise ConflictError("Download and verify the update first.") from None
+        return _start_backup_then("app", version)
     finally:
         with _lock:
             _applying = False
@@ -782,38 +788,51 @@ def _start_backup_then(kind, version) -> dict:
         if not auto_backup_service.job_running():
             raise
     with _lock:
-        _after_backup, _backup_failed = kind, None
+        _after_backup, _backup_failed = {"kind": kind, "version": version}, None
     return {"started": False, "launched": False, "version": version, "backing_up": True}
 
 
 def continue_after_backup() -> None:
     """Goes ahead with an update that was waiting for its backup, or stops it
     with the backup's own reason. Never raises."""
-    global _after_backup, _backup_failed
+    global _after_backup, _backup_failed, _continuing
     from services import auto_backup_service
-    with _lock:
-        kind = _after_backup
-    if kind is None or auto_backup_service.job_running():
+    if auto_backup_service.job_running():
         return
     with _lock:
-        _after_backup = None
-    if not _recent_backup():
-        reason = None
-        with contextlib.suppress(ServiceError):
-            reason = auto_backup_service.settings_overview().get("last_error")
-        with _lock:
-            _backup_failed = ("The update was not installed because the backup failed"
-                              + (f": {reason}" if reason else ".")
-                              + " Fix that, then update again.")
-        return
+        waiting = _after_backup
+        if waiting is None:
+            return
+        _after_backup, _continuing = None, True
     try:
-        if kind == "app":
-            apply()
-        else:
-            us.install()
-    except ServiceError as exc:
+        if not _recent_backup():
+            reason = None
+            with contextlib.suppress(ServiceError):
+                reason = auto_backup_service.settings_overview().get("last_error")
+            _fail_waiting("The update was not installed because the backup failed"
+                          + (f": {reason}" if reason else ".") + " Fix that, then update again.")
+            return
+        # The update the person asked for, not whichever one is verified by now.
+        if waiting["kind"] == "app" and _verified_version() != waiting["version"]:
+            _fail_waiting("The update changed while the backup was running, so it was not "
+                          "installed. Start it again.")
+            return
+        try:
+            if waiting["kind"] == "app":
+                apply(own_backup=True)
+            else:
+                us.install(own_backup=True)
+        except ServiceError as exc:
+            _fail_waiting(f"The backup is done, but the update did not start: {exc}")
+    finally:
         with _lock:
-            _backup_failed = f"The backup is done, but the update did not start: {exc}"
+            _continuing = False
+
+
+def _fail_waiting(message) -> None:
+    global _backup_failed
+    with _lock:
+        _backup_failed = message
 
 
 _START_FAILED = ("Baihe couldn't start the update. Nothing was changed; try again, or use the "

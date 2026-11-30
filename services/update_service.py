@@ -997,7 +997,7 @@ def setup_busy() -> bool:
 SILENT_SETUP_ARGS = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTAPP=1")
 
 
-def install(silent=False) -> dict:
+def install(silent=False, own_backup=False) -> dict:
     """Starts the verified installer's Setup from a private copy, and
     nothing else: the server keeps running (Setup stops it). Visible unless
     `silent` (the automatic update). Refused off Windows,
@@ -1032,7 +1032,7 @@ def install(silent=False) -> dict:
             raise ConflictError(_APP_UPDATE_APPLYING)
         return _install(verified, silent)
     except app_update_service.BackupNeeded:
-        if silent:
+        if silent or own_backup:
             raise
         return app_update_service._start_backup_then("setup", verified["version"]) | {
             "installer_name": verified["name"]}

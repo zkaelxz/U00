@@ -86,7 +86,7 @@ function AppUpdatesControls() {
     getUpdateStatus().then(
       (s) => {
         setStatus(s)
-        if (s.app_backup_stage === 'backing_up') return
+        if (s.app_backup_stage) return
         setAfterBackup(null)
         if (s.app_backup_error) return
         if (waiting.kind === 'app') setRestarting(true)

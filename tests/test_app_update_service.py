@@ -1156,3 +1156,26 @@ def test_a_library_tools_backup_file_counts_for_the_guard(env, monkeypatch, tmp_
     old = path.stat().st_mtime - 2 * aus.BACKUP_MAX_AGE_SECONDS
     os.utime(path, (old, old))
     assert aus._recent_backup() is False
+
+
+def test_a_changed_update_is_not_installed_by_a_backup_started_for_another(env, needs_backup):
+    aus.apply()
+    needs_backup["running"] = False
+    needs_backup["last_run_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    with aus._lock:
+        aus._verified = None
+    aus.continue_after_backup()
+    assert not (env["root"] / "app-0.2.0").exists()
+    assert "changed while the backup" in aus.status_fields()["app_backup_error"]
+    assert aus.status_fields()["app_backup_stage"] is None
+
+
+def test_the_update_after_a_backup_never_starts_a_second_backup(env, needs_backup, monkeypatch):
+    aus.apply()
+    needs_backup["running"] = False
+    needs_backup["last_run_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    monkeypatch.setattr(aus, "_recent_backup", lambda now=None: True)
+    monkeypatch.setattr(aus, "_check_database", lambda m: (_ for _ in ()).throw(aus.BackupNeeded("x")))
+    aus.continue_after_backup()
+    assert len(needs_backup["started"]) == 1
+    assert "did not start" in aus.status_fields()["app_backup_error"]
