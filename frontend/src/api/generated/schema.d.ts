@@ -309,18 +309,18 @@ export interface components {
         /** AppUpdateApplyResponse */
         AppUpdateApplyResponse: {
             /**
+             * Backing Up
+             * @description Not started yet: the update is making a backup first and goes ahead when it is done.
+             * @default false
+             */
+            backing_up: boolean;
+            /**
              * Started
              * @description The swap helper took over: the app stops, switches and starts again (or goes back to this version).
              */
             started: boolean;
             /** Version */
             version: string;
-            /**
-             * Backing Up
-             * @description Not started yet: the update is making a backup first and goes ahead when it is done.
-             * @default false
-             */
-            backing_up: boolean;
         };
         /** AppVersionInfo */
         AppVersionInfo: {
@@ -21053,6 +21053,12 @@ export interface components {
         /** UpdateStatus */
         UpdateStatus: {
             /**
+             * App Auto Apply
+             * @description The opt-in to download and apply app-only updates by themselves on the boot service.
+             * @default false
+             */
+            app_auto_apply: boolean;
+            /**
              * App Backup Error
              * @description Why the update was not installed after its backup failed (fixed text).
              */
@@ -21061,13 +21067,7 @@ export interface components {
              * App Backup Stage
              * @description The update is making its backup (backing_up) or is going in now (starting).
              */
-            app_backup_stage: "backing_up" | "starting" | null;
-            /**
-             * App Auto Apply
-             * @description The opt-in to download and apply app-only updates by themselves on the boot service.
-             * @default false
-             */
-            app_auto_apply: boolean;
+            app_backup_stage: ("backing_up" | "starting") | null;
             /**
              * App Download
              * @default idle
