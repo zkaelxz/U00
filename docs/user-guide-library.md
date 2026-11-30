@@ -758,11 +758,10 @@ browser, such as a Google account page, cannot be signed in to here. A full-scre
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
 This page (Translate, Bookmark this page), This series (Follow, Save
-whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Pick up where I left off, Bookmarks, Recent pages, Saved chapters, Queue and
-history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Bookmarks is a screen of its own listing each bookmark's name and address: tap one to
-open it, Remove drops it, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
-adds it too, and reads Remove bookmark on a page already saved). Recent pages opens the same kind of screen
-(name, address, tap to open, Remove, Clear). Both lists are kept on this phone, not on your account. The
+whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Recent and bookmarks, Saved chapters, Queue and
+history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Recent and bookmarks is one screen with three lists: Where I left off (the page last read on each site, from any of your phones, asked from your PC), Recent on this phone and Bookmarks. Tap a name to
+open it; Remove drops a bookmark or recent page, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
+adds it too, and reads Remove bookmark on a page already saved). Recent has a Clear button. Bookmarks and Recent are kept on this phone, not on your account. The
 Android app has one icon. Baihe Grab opens from a long-press on the Baihe Studio icon (Baihe Grab), from a
 link to another site tapped in Baihe, or from Android's Share on a link or images. Sharing a screenshot or
 picture to Baihe Grab asks for a title to save it to, or **Read now** (the Quick read), which translates it
