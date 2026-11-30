@@ -1,4 +1,4 @@
-"""Balloon shapes: sorting text regions into kinds, and the masks of a balloon's inside, outside and erase area."""
+"""Balloon shapes: sorting text regions into kinds, the masks of a balloon's inside/outside/erase area, and room splitting."""
 
 import numpy as np
 
@@ -453,3 +453,127 @@ def bubble_erase_mask(image_path: str, box: dict, image=None):
     # Clearing the whole box wiped the outline and the art along it into a
     # white block.
     return _to_box_mask(box, area, filled)
+
+
+# ---------------------------------------------------------------------------
+# Room splitting: a balloon with a narrow waist is two dialogue regions
+# ---------------------------------------------------------------------------
+
+# A constriction narrower than this fraction of the balloon's max width is a split point.
+_ROOM_WAIST_RATIO = 0.35
+# Minimum balloon side (px) before room splitting is attempted.
+_ROOM_MIN_SIDE = 60
+# A room must be at least this share of the balloon's total mask area to count.
+_ROOM_MIN_AREA_SHARE = 0.08
+
+
+def split_balloon_rooms(box: dict) -> list:
+    """Split a balloon box into sub-boxes at narrow waists in its pixel mask.
+
+    `box` must have a 'mask' key (boolean H x W array, full page size, as
+    returned by detect_bubbles_koharu). Returns a list of sub-boxes: each has
+    the same keys as `box` plus an updated 'mask' cropped to its sub-region.
+    Returns [box] when the mask has no waist or the box is too small.
+    """
+    import cv2
+
+    mask = box.get("mask")
+    if mask is None or box["w"] < _ROOM_MIN_SIDE or box["h"] < _ROOM_MIN_SIDE:
+        return [box]
+
+    x0, y0 = box["x"], box["y"]
+    roi_mask = mask[y0:y0 + box["h"], x0:x0 + box["w"]].astype(np.uint8)
+    if roi_mask.sum() < 0.1 * roi_mask.size:
+        return [box]
+
+    rooms = _find_rooms(roi_mask, cv2)
+    if len(rooms) < 2:
+        return [box]
+
+    total_area = int(roi_mask.sum())
+    result = []
+    for room_mask in rooms:
+        area = int(room_mask.sum())
+        if area < _ROOM_MIN_AREA_SHARE * total_area:
+            continue
+        ys, xs = np.nonzero(room_mask)
+        rx0, ry0, rx1, ry1 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+        full_mask = np.zeros_like(mask)
+        full_mask[y0 + ry0:y0 + ry1, x0 + rx0:x0 + rx1] = room_mask[ry0:ry1, rx0:rx1]
+        sub = dict(box, x=x0 + rx0, y=y0 + ry0, w=rx1 - rx0, h=ry1 - ry0, mask=full_mask)
+        result.append(sub)
+
+    return result if len(result) >= 2 else [box]
+
+
+def _find_rooms(roi_mask, cv2) -> list:
+    """Find constriction points and return separate room masks.
+
+    Scans vertical and horizontal profiles of the mask, finds where the mask
+    width drops below _ROOM_WAIST_RATIO of the peak, cuts there, and returns
+    the connected components of the cut mask.
+    """
+    h, w = roi_mask.shape
+
+    # Vertical profile: width of mask at each row.
+    v_profile = roi_mask.sum(axis=1).astype(float)
+    # Horizontal profile: height of mask at each column.
+    h_profile = roi_mask.sum(axis=0).astype(float)
+
+    v_cut = _find_cut_lines(v_profile)
+    h_cut = _find_cut_lines(h_profile)
+
+    if not v_cut and not h_cut:
+        return [roi_mask]
+
+    cut_mask = roi_mask.copy()
+    for row in v_cut:
+        cut_mask[row, :] = 0
+    for col in h_cut:
+        cut_mask[:, col] = 0
+
+    n, labels = cv2.connectedComponents(cut_mask, connectivity=4)
+    if n <= 1:
+        return [roi_mask]
+
+    rooms = []
+    for i in range(1, n):
+        # Grow back to the original mask boundary so rooms share the waist pixels.
+        component = (labels == i).astype(np.uint8)
+        grown = cv2.dilate(component, np.ones((3, 3), np.uint8))
+        rooms.append((grown > 0) & (roi_mask > 0))
+
+    return rooms
+
+
+def _find_cut_lines(profile: np.ndarray) -> list:
+    """Rows/columns where the mask profile drops below _ROOM_WAIST_RATIO of its
+    local peak — the waist of a balloon between two lobes."""
+    if len(profile) < _ROOM_MIN_SIDE:
+        return []
+
+    peak = float(profile.max())
+    if peak < 1:
+        return []
+
+    threshold = peak * _ROOM_WAIST_RATIO
+    # A waist is a contiguous run of rows below threshold, flanked by runs above it.
+    below = profile < threshold
+    cuts = []
+
+    in_waist = False
+    waist_start = 0
+    for i in range(len(profile)):
+        if below[i] and not in_waist:
+            in_waist = True
+            waist_start = i
+        elif not below[i] and in_waist:
+            in_waist = False
+            # Only a waist between two substantial lobes counts.
+            before = profile[:waist_start]
+            after = profile[i:]
+            if (before.max() > threshold if len(before) else False) and \
+               (after.max() > threshold if len(after) else False):
+                mid = (waist_start + i) // 2
+                cuts.append(mid)
+    return cuts

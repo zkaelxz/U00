@@ -520,11 +520,20 @@ def _flag_already_english_page(regions: list, english_flagged: int, notes: list)
 def _split_frames(boxes: list, gray) -> tuple:
     """`boxes` with each large one cut into its blocks of lettering, and the set
     of (x, y, w, h) of the blocks that came from a cut."""
+    from scanlate.scanlate_balloons import split_balloon_rooms
+
     split_parts = set()
     if gray is None:
         return boxes, split_parts
     pieces = []
     for box in boxes:
+        # Koharu pixel masks: split at narrow waists before the lettering heuristic.
+        if "mask" in box:
+            rooms = split_balloon_rooms(box)
+            if len(rooms) > 1:
+                split_parts.update((r["x"], r["y"], r["w"], r["h"]) for r in rooms)
+                pieces.extend(rooms)
+                continue
         parts = split_separate_lettering(gray, box)
         if len(parts) > 1:
             split_parts.update((p["x"], p["y"], p["w"], p["h"]) for p in parts)

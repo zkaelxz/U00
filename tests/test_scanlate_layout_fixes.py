@@ -622,6 +622,21 @@ class TestKoharuDetection:
             scanlate_detect.detect_bubbles("dummy.png", backend="koharu",
                                             image=np.zeros((100, 100, 3), np.uint8))
 
+    def test_koharu_reading_order(self, monkeypatch):
+        """Boxes come back sorted top-to-bottom then right-to-left."""
+        h, w = 300, 200
+        dets = _FakeDetections(
+            xyxy=[[10, 200, 50, 250], [10, 10, 50, 50], [100, 100, 150, 150]],
+            class_id=[2, 2, 2],
+            confidence=[0.9, 0.9, 0.9],
+            mask=None,
+        )
+        monkeypatch.setattr(scanlate_detect, "_load_koharu_model", lambda hf_token=None: _FakeKoharuModel(dets))
+        boxes = scanlate_detect.detect_bubbles_koharu("dummy.png",
+                                                       image=np.zeros((h, w, 3), np.uint8))
+        ys = [b["y"] for b in boxes]
+        assert ys == sorted(ys)
+
     def test_koharu_weights_cached_false_without_huggingface_hub(self, monkeypatch):
         monkeypatch.setattr(scanlate_detect, "koharu_weights_cached",
                             scanlate_detect.koharu_weights_cached)
@@ -637,3 +652,99 @@ class TestKoharuDetection:
                 sys.modules["huggingface_hub"] = saved
             else:
                 sys.modules.pop("huggingface_hub", None)
+
+
+# ---------------------------------------------------------------------------
+# Room-based balloon splitting
+# ---------------------------------------------------------------------------
+
+def _hourglass_mask(h, w, waist_y, waist_width, lobe_width):
+    """A mask shaped like two lobes connected by a narrow waist."""
+    mask = np.zeros((h, w), dtype=np.uint8)
+    cx = w // 2
+    for y in range(h):
+        if y < waist_y:
+            frac = (waist_y - y) / waist_y
+            half = waist_width // 2 + int(frac * (lobe_width // 2 - waist_width // 2))
+        elif y == waist_y:
+            half = waist_width // 2
+        else:
+            frac = (y - waist_y) / (h - 1 - waist_y) if h - 1 > waist_y else 0
+            half = waist_width // 2 + int(frac * (lobe_width // 2 - waist_width // 2))
+        mask[y, max(0, cx - half):min(w, cx + half + 1)] = 1
+    return mask
+
+
+class TestRoomSplitting:
+    def test_hourglass_splits_into_two_rooms(self):
+        h, w = 200, 100
+        roi_mask = _hourglass_mask(h, w, waist_y=100, waist_width=8, lobe_width=80)
+        full_mask = np.zeros((300, 200), dtype=bool)
+        full_mask[50:250, 50:150] = roi_mask.astype(bool)
+        box = {"x": 50, "y": 50, "w": 100, "h": 200, "label": "bubble",
+               "confidence": 0.9, "mask": full_mask}
+        rooms = scanlate_balloons.split_balloon_rooms(box)
+        assert len(rooms) == 2
+        for r in rooms:
+            assert r["mask"].shape == full_mask.shape
+            assert r["mask"].dtype == bool
+            assert r["w"] > 0 and r["h"] > 0
+
+    def test_round_balloon_stays_whole(self):
+        """A single round balloon has no waist and should not be split."""
+        full_mask = np.zeros((200, 200), dtype=bool)
+        yy, xx = np.ogrid[:200, :200]
+        full_mask[((yy - 100) ** 2 + (xx - 100) ** 2) < 80 ** 2] = True
+        box = {"x": 0, "y": 0, "w": 200, "h": 200, "label": "bubble",
+               "confidence": 0.9, "mask": full_mask}
+        rooms = scanlate_balloons.split_balloon_rooms(box)
+        assert len(rooms) == 1
+
+    def test_no_mask_returns_original(self):
+        box = {"x": 10, "y": 10, "w": 100, "h": 100, "label": "bubble", "confidence": 0.9}
+        rooms = scanlate_balloons.split_balloon_rooms(box)
+        assert rooms == [box]
+
+    def test_small_box_skips_splitting(self):
+        full_mask = np.zeros((100, 100), dtype=bool)
+        full_mask[10:50, 10:50] = True
+        box = {"x": 0, "y": 0, "w": 40, "h": 40, "label": "bubble",
+               "confidence": 0.9, "mask": full_mask}
+        rooms = scanlate_balloons.split_balloon_rooms(box)
+        assert len(rooms) == 1
+
+    def test_rooms_preserve_box_keys(self):
+        h, w = 200, 100
+        roi_mask = _hourglass_mask(h, w, waist_y=100, waist_width=8, lobe_width=80)
+        full_mask = np.zeros((300, 200), dtype=bool)
+        full_mask[50:250, 50:150] = roi_mask.astype(bool)
+        box = {"x": 50, "y": 50, "w": 100, "h": 200, "label": "bubble",
+               "confidence": 0.9, "mask": full_mask}
+        rooms = scanlate_balloons.split_balloon_rooms(box)
+        for r in rooms:
+            assert r["label"] == "bubble"
+            assert "confidence" in r
+
+    def test_tiny_room_filtered_out(self):
+        """A waist that cuts off a tiny sliver should not produce a second room."""
+        full_mask = np.zeros((300, 200), dtype=bool)
+        # Big lobe
+        full_mask[50:230, 60:160] = True
+        # Tiny connection + tiny lobe
+        full_mask[230:235, 95:105] = True
+        full_mask[235:245, 90:110] = True
+        box = {"x": 50, "y": 50, "w": 120, "h": 200, "label": "bubble",
+               "confidence": 0.9, "mask": full_mask}
+        rooms = scanlate_balloons.split_balloon_rooms(box)
+        assert len(rooms) == 1
+
+    def test_horizontal_hourglass_splits(self):
+        """A horizontally oriented balloon with a waist should also split."""
+        h, w = 100, 200
+        roi_mask = _hourglass_mask(w, h, waist_y=100, waist_width=8, lobe_width=80).T
+        full_mask = np.zeros((200, 300), dtype=bool)
+        full_mask[50:150, 50:250] = roi_mask.astype(bool)
+        box = {"x": 50, "y": 50, "w": 200, "h": 100, "label": "bubble",
+               "confidence": 0.9, "mask": full_mask}
+        rooms = scanlate_balloons.split_balloon_rooms(box)
+        assert len(rooms) == 2
