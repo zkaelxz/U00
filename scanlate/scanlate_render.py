@@ -539,8 +539,16 @@ def _erase_site_stamps(page, bubbles: list) -> None:
 def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow: float = 1.0) -> None:
     """Erases each region's original lettering from `page`. A LaMa failure is
     recorded once in `notes` and the render goes on with the OpenCV result that
-    is already in `page`; with no `notes` list it is raised."""
-    for b in regions:
+    is already in `page`; with no `notes` list it is raised.
+
+    A sign whose lettering the erase left mostly in place (light letters on a tilted dark band) is
+    put back as drawn and its entry in `regions` is replaced by one with no text to letter, so
+    English is never set over the old lettering. The list keeps its length: the lists built
+    beside it are matched to it by position."""
+    for i, b in enumerate(regions):
+        box = (max(0, b["y"]), max(0, b["x"]))
+        crop = (slice(box[0], b["y"] + b["h"]), slice(box[1], b["x"] + b["w"]))
+        before = page[crop].copy() if b.get("kind") == "sign" else None
         try:
             erase_lettering(image_path, b, page, gray, grow)
         except InpaintModelUnavailable as exc:
@@ -548,6 +556,18 @@ def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow:
                 raise
             if not any(n[1] == "inpaint_fallback" for n in notes if len(n) > 1):
                 notes.append(("warning", "inpaint_fallback", str(exc)))
+        if before is not None and _lettering_left(before, page[crop]):
+            page[crop] = before
+            regions[i] = dict(b, translated_text="")
+
+
+def _lettering_left(before, after) -> bool:
+    """Whether most of the lettering in `before` is still in `after`: the spread of the
+    greys, which lettering on a plain ground makes wide and an erased ground does not."""
+    spread_before = float(before.mean(axis=2).std()) if before.size else 0.0
+    if spread_before < scanlate_tuning.SIGN_MIN_SPREAD:
+        return False
+    return float(after.mean(axis=2).std()) > scanlate_tuning.SIGN_LEFT_SHARE * spread_before
 
 
 def _inset_mask(b: dict):

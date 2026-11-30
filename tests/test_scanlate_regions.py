@@ -1170,3 +1170,34 @@ class TestOutlinelessGuesses:
         regions = [{"x": 215, "y": 95, "w": 150, "h": 110, "kind": "bubble", "confidence": 0.4},
                    {"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.9}]
         assert flag_outlineless_guesses(regions, self._page()) == 0
+
+
+class TestSignLeftWhenEraseFails:
+    def _page(self):
+        cv2 = pytest.importorskip("cv2")
+        page = np.full((120, 300, 3), 255, np.uint8)
+        cv2.rectangle(page, (10, 30), (290, 90), (0, 0, 0), -1)
+        cv2.putText(page, "HEAD", (40, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (255, 255, 255), 6)
+        return page
+
+    def test_a_sign_the_erase_did_not_clear_stays_as_drawn_and_gets_no_english(self, monkeypatch):
+        from scanlate import scanlate_render
+        page = self._page()
+        original = page.copy()
+        monkeypatch.setattr(scanlate_render, "erase_lettering", lambda *a, **k: None)
+        regions = [{"x": 10, "y": 30, "w": 280, "h": 60, "kind": "sign", "translated_text": "News"}]
+        scanlate_render._erase_lettering_of("unused.png", regions, page, None, [])
+        assert (page == original).all()
+        assert regions[0]["translated_text"] == ""
+
+    def test_a_sign_the_erase_cleared_is_kept_erased(self, monkeypatch):
+        from scanlate import scanlate_render
+
+        def wipe(image_path, b, page, gray, grow=1.0):
+            page[b["y"]:b["y"] + b["h"], b["x"]:b["x"] + b["w"]] = 0
+        page = self._page()
+        monkeypatch.setattr(scanlate_render, "erase_lettering", wipe)
+        regions = [{"x": 10, "y": 30, "w": 280, "h": 60, "kind": "sign", "translated_text": "News"}]
+        scanlate_render._erase_lettering_of("unused.png", regions, page, None, [])
+        assert regions[0]["translated_text"] == "News"
+        assert page[60, 100].tolist() == [0, 0, 0]

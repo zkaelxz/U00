@@ -350,3 +350,8 @@ CUT_BALLOON_EDGE_SHARE = 0.3
 
 # A detector box under this confidence that holds no outlined balloon is a guess at lettering on the art.
 GUESS_MAX_CONFIDENCE = 0.5
+
+# A sign is put back as drawn when its erased box still has this share of the grey spread it had with the
+# lettering in it (and the spread was at least SIGN_MIN_SPREAD, i.e. there was lettering to erase).
+SIGN_LEFT_SHARE = 0.6
+SIGN_MIN_SPREAD = 25
