@@ -10,10 +10,11 @@ from scanlate import scanlate_render  # noqa: E402
 PAPER = (235, 200, 60)
 
 
-def _ribbons(tmp_path, texts):
-    img = Image.new("RGB", (520, 420), (60, 90, 150))
+def _ribbons(tmp_path, texts, tall_width=110):
+    img = Image.new("RGB", (410 + tall_width + 110, 420), (60, 90, 150))
     draw = ImageDraw.Draw(img)
-    rects = [(20, 20, 110, 380), (160, 20, 110, 380), (300, 150, 200, 110)]
+    second = 50 + tall_width
+    rects = [(20, 20, tall_width, 380), (second, 20, 110, 380), (second + 140, 150, 200, 110)]
     boxes = []
     for (x, y, w, h), text in zip(rects, texts):
         draw.rounded_rectangle((x, y, x + w, y + h), radius=18, fill=PAPER)
@@ -50,7 +51,8 @@ def test_a_long_word_in_a_short_ribbon_stays_inside_the_box(tmp_path):
 
 
 def test_a_phrase_in_a_tall_ribbon_is_not_shrunk_to_the_size_of_the_source_glyphs(tmp_path):
-    page, boxes = _ribbons(tmp_path, ["Like this post", "FAV", "PLACEHOLDER"])
+    # The bundled caps font is wide, so a ribbon this narrow would hold the phrase in three small lines.
+    page, boxes = _ribbons(tmp_path, ["Like this post", "FAV", "PLACEHOLDER"], tall_width=200)
     _, ys = _ink(page, boxes[0])
     assert ys.max() - ys.min() >= 0.3 * boxes[0]["h"]
 
