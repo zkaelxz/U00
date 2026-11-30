@@ -787,39 +787,69 @@ class TestUnchangedBandIsNotReread:
         assert reads == ["f0.png", "f1.png"]
 
 
-def _chat_frames(chat_x1=0.2, chat_y1=0.8, n=8):
-    """Each frame: three chat lines in the left strip and one caption line across the middle."""
-    caption = (0.25, 0.88, 0.75, 0.95)
-    return [[(0.02, 0.4 + 0.02 * i, chat_x1, 0.42 + 0.02 * i + (chat_y1 - 0.8)) for i in range(3)] + [caption]
-            for _ in range(n)]
+CAPTION_ZH = (0.25, 0.80, 0.75, 0.88)
+CAPTION_EN = (0.25, 0.88, 0.75, 0.96)
+
+
+def _caption(f, row=CAPTION_ZH):
+    """The caption's box as frame f's own text makes it: the line is a different length each time."""
+    return (row[0] - 0.03 * (f % 5), row[1], row[2] + 0.04 * (f % 4), row[3])
+
+
+def _chat_frames(n=10, with_captions=True):
+    """A goals box at the top left, a chat list at the bottom left (different text each frame), a clock."""
+    frames = []
+    for f in range(n):
+        goals = [(0.005, 0.10 + 0.03 * i, 0.12, 0.125 + 0.03 * i) for i in range(4)]
+        chat = [(0.015, 0.60 + 0.04 * i, 0.06 + 0.012 * ((f * 3 + i) % 7), 0.625 + 0.04 * i) for i in range(5)]
+        frames.append(goals + chat + [(0.90, 0.04, 0.97, 0.09)])
+        if with_captions and f % 2:
+            frames[-1] += [_caption(f), _caption(f, CAPTION_EN)]
+    return frames
+
+
+def _covered(zones, box):
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return any(z[0] <= cx <= z[2] and z[1] <= cy <= z[3] for z in zones)
 
 
 class TestNoTouchZones:
-    def test_a_chat_strip_on_one_side_becomes_a_zone_and_the_caption_does_not(self):
+    def test_chat_goals_and_clock_are_zoned_and_the_captions_are_not(self):
+        frames = _chat_frames()
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert _covered(zones, frames[0][4])       # a chat line
+        assert _covered(zones, frames[0][0])       # the goals box
+        assert _covered(zones, (0.90, 0.04, 0.97, 0.09))  # the clock
+        assert not _covered(zones, CAPTION_ZH) and not _covered(zones, CAPTION_EN)
+
+    def test_two_panels_in_one_column_stay_two_zones_so_the_gap_between_is_free(self):
         zones = hardsub_ocr.find_no_touch_zones(_chat_frames())
-        assert len(zones) == 1
-        x0, y0, x1, y1 = zones[0]
-        assert x1 < 0.3 and y1 < 0.88  # nowhere near the caption line
+        assert not _covered(zones, (0.05, 0.45, 0.1, 0.5))
 
     def test_no_side_text_means_no_zones(self):
-        frames = [[(0.25, 0.88, 0.75, 0.95)] for _ in range(8)]
+        frames = [[_caption(f), _caption(f, CAPTION_EN)] for f in range(8)]
         assert hardsub_ocr.find_no_touch_zones(frames) == []
 
     def test_a_label_seen_in_a_single_frame_is_not_a_zone(self):
-        frames = [[(0.25, 0.88, 0.75, 0.95)] for _ in range(8)]
-        frames[3] = frames[3] + [(0.02, 0.1, 0.2, 0.14), (0.02, 0.2, 0.2, 0.24)]
+        frames = [[_caption(f)] for f in range(8)]
+        frames[3] = frames[3] + [(0.02, 0.1, 0.12, 0.14), (0.02, 0.2, 0.12, 0.24)]
         assert hardsub_ocr.find_no_touch_zones(frames) == []
 
-    def test_a_short_centred_caption_is_never_taken_for_chat(self):
-        frames = [[(0.46, 0.88, 0.54, 0.95), (0.4, 0.8, 0.6, 0.86)] for _ in range(8)]
+    def test_a_short_caption_set_to_one_side_is_never_taken_for_chat(self):
+        frames = [[(0.13, 0.55, 0.4 + 0.04 * f, 0.69), (0.15, 0.68, 0.36 + 0.04 * f, 0.77)] for f in range(8)]
         assert hardsub_ocr.find_no_touch_zones(frames) == []
 
-    def test_a_zone_is_cut_short_where_the_caption_reaches_into_it(self):
-        frames = [[(0.02, 0.4 + 0.1 * i, 0.3, 0.45 + 0.1 * i) for i in range(5)] + [(0.2, 0.88, 0.8, 0.95)]
-                  for _ in range(8)]
+    def test_a_card_that_stays_put_is_zoned_even_in_the_middle(self):
+        card = (0.3, 0.45, 0.7, 0.6)
+        frames = [[card] + ([_caption(f, CAPTION_EN)] if f % 3 == 0 else []) for f in range(9)]
         zones = hardsub_ocr.find_no_touch_zones(frames)
-        assert len(zones) == 1
-        assert zones[0][3] <= 0.88
+        assert _covered(zones, card) and not _covered(zones, _caption(0, CAPTION_EN))
+
+    def test_a_caption_reaching_into_the_chat_columns_limits_the_zone_to_the_columns_before_it(self):
+        frames = _chat_frames()
+        frames[1] = frames[1] + [(0.10, 0.62, 0.8, 0.70)]
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert not _covered(zones, (0.4, 0.62, 0.8, 0.70))
 
     def test_blanking_removes_the_text_inside_the_zone_only(self):
         img = np.zeros((100, 100), dtype=np.uint8)
@@ -831,13 +861,25 @@ class TestNoTouchZones:
         assert img[10:20, 10:30].min() == 255  # the original is left alone
 
 
+class TestCaptionBandFromBoxes:
+    def test_covers_the_rows_the_captions_use_and_ignores_zoned_text(self):
+        frames = _chat_frames()
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        top, bottom = hardsub_ocr.caption_band_from_boxes(frames, zones)
+        assert top <= CAPTION_ZH[1] and bottom >= CAPTION_EN[3]
+        assert top > 0.7  # the chat rows above the captions are not in the band
+
+    def test_too_little_text_gives_no_band(self):
+        assert hardsub_ocr.caption_band_from_boxes([[_caption(0)]], []) is None
+
+
 class TestZonesReachTheRead:
     def test_rapidocr_reads_get_the_zones_and_the_band_is_found_with_them(self, monkeypatch, tmp_path):
         fake_frames = [(0.0, "f0.png"), (1.0, "f1.png")]
         zone = (0.0, 0.4, 0.3, 0.8)
         monkeypatch.setattr(hardsub_ocr, "extract_frames",
                             lambda video_path, out_dir, interval_sec, job_id=None: fake_frames)
-        monkeypatch.setattr(hardsub_ocr, "_detect_zones", lambda frames: [zone])
+        monkeypatch.setattr(hardsub_ocr, "_detect_zones", lambda frames: ([zone], (0.7, 1.0)))
         band_zones = []
         monkeypatch.setattr(hardsub_ocr, "detect_caption_band",
                             lambda paths, zones=(): band_zones.append(zones) or (0.8, 1.0))
@@ -847,7 +889,7 @@ class TestZonesReachTheRead:
                             seen.append(zones) or "hi")
         info = {}
         hardsub_ocr.extract_hardsub_subtitles("/v.mp4", ocr_backend="rapidocr", tmp_dir=str(tmp_path), info=info)
-        assert band_zones == [[zone]]
+        assert band_zones == []  # the band came from the boxes, not from edge density
         assert seen and all(z == [zone] for z in seen)
         assert info["no_touch_zones"] == 1
 
@@ -867,4 +909,4 @@ class TestZonesReachTheRead:
         def boom(*a, **k):
             raise RuntimeError("reader gone")
         monkeypatch.setattr(ocr_module, "rapidocr_lines", boom)
-        assert hardsub_ocr._detect_zones([(0.0, path), (1.0, path)]) == []
+        assert hardsub_ocr._detect_zones([(0.0, path), (1.0, path)]) == ([], None)

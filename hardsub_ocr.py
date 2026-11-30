@@ -191,50 +191,110 @@ def detect_caption_band(frame_paths, sample_count: int = 12, band_frac: float = 
 
 # Chat or HUD text sits wholly in one half of the frame; a caption crosses the middle even when short.
 _CENTRE_MARGIN = 0.02
-_ZONE_PAD = 0.02
+_ZONE_PAD = 0.015
 # A chat panel is read in several of the sampled frames and holds several lines at once; a lone
 # label seen once is not worth blanking.
 _ZONE_MIN_FRAMES = 3
 _ZONE_MIN_SHARE = 0.25
 _ZONE_MIN_BOXES_PER_FRAME = 2
-ZONE_SAMPLE_FRAMES = 12
+# Side text wider than this is a caption set to one side, not a chat column.
+_SIDE_MAX_WIDTH = 0.3
+_EDGE_REACH = 0.1
+# Rows further apart than this are separate panels (a goals box and a chat list share a column).
+_PANEL_ROW_GAP = 0.06
+# A label, logo or card that stays put: the same place and size in this share of the sampled frames.
+_STATIC_SHARE = 0.4
+_STATIC_TOL = 0.012
+ZONE_SAMPLE_FRAMES = 16
+
+
+def _same_place(a, b) -> bool:
+    return all(abs(a[i] - b[i]) <= _STATIC_TOL * (2 if i > 1 else 1) for i in range(4))
+
+
+def _static_boxes(frames_boxes):
+    """Boxes found at the same place and size in _STATIC_SHARE of the frames, one per place."""
+    need = max(_ZONE_MIN_FRAMES, _STATIC_SHARE * len(frames_boxes))
+    found = []
+    for boxes in frames_boxes:
+        for b in boxes:
+            if any(_same_place(b, f) for f in found):
+                continue
+            seen = sum(any(_same_place(b, o) for o in other) for other in frames_boxes)
+            if seen >= need:
+                found.append(b)
+    return found
+
+
+def _side_panels(frames_boxes, left: bool):
+    """Rectangles of the narrow text kept to one side of the frame, one per run of rows."""
+    def on_side(b):
+        if b[2] - b[0] > _SIDE_MAX_WIDTH:
+            return False
+        # Chat and HUD text hugs the frame's edge; a short caption set to one side does not.
+        return b[0] <= _EDGE_REACH and b[2] <= 0.5 if left else b[2] >= 1 - _EDGE_REACH and b[0] >= 0.5
+    per_frame = [[b for b in boxes if on_side(b) and not (b[0] < 0.5 < b[2])] for boxes in frames_boxes]
+    busy = [boxes for boxes in per_frame if len(boxes) >= _ZONE_MIN_BOXES_PER_FRAME]
+    if len(busy) < max(_ZONE_MIN_FRAMES, _ZONE_MIN_SHARE * len(frames_boxes)):
+        return []
+    side = sorted((b for boxes in busy for b in boxes), key=lambda b: b[1])
+    runs, run = [], [side[0]]
+    for b in side[1:]:
+        if b[1] - max(r[3] for r in run) > _PANEL_ROW_GAP:
+            runs.append(run)
+            run = []
+        run.append(b)
+    runs.append(run)
+    panels = []
+    for run in runs:
+        frames_with = sum(any(b in run for b in boxes) for boxes in busy)
+        if len(run) >= _ZONE_MIN_BOXES_PER_FRAME * _ZONE_MIN_FRAMES and frames_with >= _ZONE_MIN_FRAMES:
+            panels.append([min(b[0] for b in run), min(b[1] for b in run),
+                           max(b[2] for b in run), max(b[3] for b in run)])
+    return panels
 
 
 def find_no_touch_zones(frames_boxes):
     """frames_boxes: per sampled frame, its text boxes as (x0, y0, x1, y1) fractions of the frame.
-    Returns the rectangles (x0, y0, x1, y1) of text that is not the caption: chat panels and corner
-    labels, which keep to the left or right half while a caption crosses the middle. A zone is cut
-    short where a caption line reaches into it, so the caption is never blanked."""
+    Returns the rectangles (x0, y0, x1, y1) of text that is not the caption: labels and cards that
+    stay in one place, and the chat panels and corner text that keep to the left or right half while
+    a caption crosses the middle."""
     frames_boxes = [list(boxes) for boxes in frames_boxes if boxes is not None]
     if not frames_boxes:
         return []
-    caption_boxes = [b for boxes in frames_boxes for b in boxes
-                     if b[0] < 0.5 - _CENTRE_MARGIN < 0.5 + _CENTRE_MARGIN < b[2]]
-    zones = []
+    zones = [list(b) for b in _static_boxes(frames_boxes)]
     for left in (True, False):
-        def on_side(b):
-            return b[2] <= 0.5 + _CENTRE_MARGIN if left else b[0] >= 0.5 - _CENTRE_MARGIN
-        per_frame = [[b for b in boxes if on_side(b) and not (b[0] < 0.5 < b[2])] for boxes in frames_boxes]
-        busy = [boxes for boxes in per_frame if len(boxes) >= _ZONE_MIN_BOXES_PER_FRAME]
-        if len(busy) < max(_ZONE_MIN_FRAMES, _ZONE_MIN_SHARE * len(frames_boxes)):
-            continue
-        side = [b for boxes in busy for b in boxes]
-        x0, x1 = float(np.percentile([b[0] for b in side], 2)), float(np.percentile([b[2] for b in side], 98))
-        y0, y1 = float(np.percentile([b[1] for b in side], 2)), float(np.percentile([b[3] for b in side], 98))
-        zone = [max(0.0, x0 - _ZONE_PAD), max(0.0, y0 - _ZONE_PAD), min(1.0, x1 + _ZONE_PAD), min(1.0, y1 + _ZONE_PAD)]
-        for cap in caption_boxes:
-            reaches = cap[0] < zone[2] and cap[2] > zone[0] and cap[1] < zone[3] and cap[3] > zone[1]
-            if not reaches:
-                continue
-            # Keep whichever part of the zone is taller, above or below the caption line.
-            above, below = cap[1] - zone[1], zone[3] - cap[3]
-            if above >= below:
-                zone[3] = cap[1]
-            else:
-                zone[1] = cap[3]
-        if zone[3] - zone[1] > 0.02:
-            zones.append(tuple(zone))
-    return zones
+        for zone in _side_panels(frames_boxes, left):
+            # A caption line that runs into a panel's columns in a frame where the panel is also
+            # drawn limits the zone to the columns left of that line.
+            for boxes in frames_boxes:
+                if not any(b[0] >= zone[0] and b[2] <= zone[2] and b[1] >= zone[1] and b[3] <= zone[3] for b in boxes):
+                    continue
+                for cap in boxes:
+                    if cap[0] < 0.5 < cap[2] and cap[1] < zone[3] and cap[3] > zone[1] and zone[0] < cap[0] < zone[2]:
+                        zone[2] = cap[0] if left else zone[2]
+                        if not left:
+                            zone[0] = max(zone[0], cap[2])
+            if zone[2] - zone[0] > 0.02:
+                zones.append(zone)
+    return [(max(0.0, z[0] - _ZONE_PAD), max(0.0, z[1] - _ZONE_PAD),
+             min(1.0, z[2] + _ZONE_PAD), min(1.0, z[3] + _ZONE_PAD)) for z in zones]
+
+
+def _in_zone(box, zones) -> bool:
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return any(z[0] <= cx <= z[2] and z[1] <= cy <= z[3] for z in zones)
+
+
+def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3):
+    """(top, bottom) fractions covering the text that is outside every zone, or None when too little
+    of it was seen to say. The rows the captions really use, however the video was composed."""
+    kept = [b for boxes in frames_boxes if boxes for b in boxes if not _in_zone(b, zones)]
+    if len(kept) < min_boxes:
+        return None
+    top = float(np.percentile([b[1] for b in kept], 3))
+    bottom = float(np.percentile([b[3] for b in kept], 97))
+    return max(0.0, top - 0.01), min(1.0, bottom + 0.01)
 
 
 def _blank_zones(img: np.ndarray, zones) -> np.ndarray:
@@ -249,10 +309,10 @@ def _blank_zones(img: np.ndarray, zones) -> np.ndarray:
 
 
 def _detect_zones(frames):
-    """No-touch zones of a video, found from a full-frame read of a few sampled frames. A reader
-    that fails or is absent means no zones, never a failed run."""
+    """(no-touch zones, caption band or None) of a video, found from a full-frame read of a few
+    sampled frames. A reader that fails or is absent means no zones, never a failed run."""
     if len(frames) < 2:
-        return []
+        return [], None
     idxs = sorted(set(np.linspace(0, len(frames) - 1, min(ZONE_SAMPLE_FRAMES, len(frames))).astype(int)))
     frames_boxes = []
     for i in idxs:
@@ -263,9 +323,10 @@ def _detect_zones(frames):
         try:
             lines = ocr_module.rapidocr_lines(img, "zh")
         except Exception:
-            return []
+            return [], None
         frames_boxes.append([(x / w, y / h, (x + bw) / w, (y + bh) / h) for _t, _c, (x, y, bw, bh) in lines])
-    return find_no_touch_zones(frames_boxes)
+    zones = find_no_touch_zones(frames_boxes)
+    return zones, caption_band_from_boxes(frames_boxes, zones)
 
 
 def _upscale_for_ocr(crop: np.ndarray, min_height: int = 120, max_scale: float = 3.0) -> np.ndarray:
@@ -499,8 +560,9 @@ def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_
             picture_track["size"], picture_track["duration"], job_id=job_id)
         return frames, (0.0, 1.0), []
     frames = extract_frames(video_path, frame_dir, interval_sec=sample_interval, job_id=job_id)
-    zones = _detect_zones(frames) if frames and find_zones else []
-    band = detect_caption_band([p for _, p in frames], **({"zones": zones} if zones else {})) if frames else None
+    zones, band = _detect_zones(frames) if frames and find_zones else ([], None)
+    if band is None and frames:
+        band = detect_caption_band([p for _, p in frames], **({"zones": zones} if zones else {}))
     if info is not None and zones:
         info["no_touch_zones"] = len(zones)
     return frames, band or (0.75, 1.0), zones  # fallback: bottom quarter, the common default
