@@ -121,6 +121,20 @@ _STRAY_PIECE_AREA_SHARE = 0.15
 _STRAY_MARK_MAX_ASPECT = 2.0
 
 
+def _fill_leaks(gray, x0: int, y0: int, x1: int, y1: int) -> bool:
+    """Whether the paper round the boxes, seen with a margin that takes in a balloon's outline, runs to the edge
+    of that view: the fill then reached page paper outside, so a frame and a balloon on a blank page would
+    look like one balloon."""
+    pad = int(scanlate_tuning.BALLOON_COLUMN_VIEW_PAD * max(x1 - x0, y1 - y0))
+    ex0, ey0, ex1, ey1 = max(0, x0 - pad), max(0, y0 - pad), min(gray.shape[1], x1 + pad), min(gray.shape[0], y1 + pad)
+    found = _balloon_interior(gray[ey0:ey1, ex0:ex1])
+    if found is None:
+        return False
+    inside = found[0]
+    edge = np.concatenate([inside[0], inside[-1], inside[:, 0], inside[:, -1]])
+    return bool(edge.mean() > scanlate_tuning.BALLOON_COLUMN_MAX_LEAK)
+
+
 def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) -> bool:
     """Whether two boxes, close side by side or one above the
     other, are lettering inside the same balloon. The detector sometimes draws
@@ -159,6 +173,8 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
         return False
     found = _balloon_interior(gray[y0:y1, x0:x1])
     if found is None:
+        return False
+    if _fill_leaks(gray, x0, y0, x1, y1):
         return False
     inside = found[0]
     for box in (a, b):

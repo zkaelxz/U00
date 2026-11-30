@@ -90,6 +90,9 @@ BALLOON_COLUMN_INSIDE = 0.7
 BALLOON_COLUMN_MIN_ALIGN = 0.5
 # The smaller of two boxes taken for columns of one balloon is at least this share of the larger's area.
 BALLOON_COLUMN_MIN_AREA = 0.5
+# Most of the pair's crop edge may not be balloon interior; more means the fill leaked out onto page paper.
+BALLOON_COLUMN_MAX_LEAK = 0.2
+BALLOON_COLUMN_VIEW_PAD = 0.3
 # A sound effect larger than this share of the page is display lettering (a cover title) whose
 # erase left a blotchy patch on real pages, so it stays untouched rather than risk a smear.
 SFX_AUTO_MAX_PAGE_SHARE = 0.03

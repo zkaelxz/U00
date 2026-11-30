@@ -136,3 +136,14 @@ def test_a_small_balloon_fused_to_the_bottom_of_a_big_one_is_not_merged_into_it(
     boxes = [{"x": 20, "y": 5, "w": 220, "h": 250, "label": "bubble"},
              {"x": 96, "y": 245, "w": 108, "h": 170, "label": "bubble"}]
     assert len(scanlate_box_merge.merge_fragment_boxes(boxes, img)) == 2
+
+
+def test_a_ruled_frame_and_a_balloon_on_a_blank_page_are_not_merged():
+    from scanlate import scanlate_box_merge
+    img = np.full((540, 420), 255, np.uint8)
+    cv2.rectangle(img, (70, 30), (330, 190), 0, 2)
+    cv2.rectangle(img, (76, 36), (324, 184), 0, 1)
+    cv2.ellipse(img, (110, 380), (70, 130), 0, 0, 360, 0, 3)
+    boxes = [{"x": 50, "y": 10, "w": 300, "h": 200, "label": "bubble"},
+             {"x": 30, "y": 230, "w": 170, "h": 290, "label": "bubble"}]
+    assert len(scanlate_box_merge.merge_fragment_boxes(boxes, img)) == 2
