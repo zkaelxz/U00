@@ -195,11 +195,13 @@ export function CreditsCover({ onAddCredits }: { onAddCredits?: () => void }) {
                 {canEdit && (
                   <>
                     {/* No video flag on the title: a title without one gets the server's "no video" message. */}
-                    <div>
-                      <button type="button" className={buttonClass('ghost', 'sm')} disabled={grabbing} onClick={grabFrame}>
-                        {grabbing ? 'Making cover…' : 'Make cover from video'}
-                      </button>
-                    </div>
+                    {!isComicType(drama.media_type) && drama.media_type !== 'novel' && (
+                      <div>
+                        <button type="button" className={buttonClass('ghost', 'sm')} disabled={grabbing} onClick={grabFrame}>
+                          {grabbing ? 'Making cover…' : 'Make cover from video'}
+                        </button>
+                      </div>
+                    )}
                     {drama.media_type !== 'novel' && !!drama.source_url && (
                       <div>
                         <button type="button" className={buttonClass('ghost', 'sm')} disabled={refreshing} onClick={refreshFromSite}>
