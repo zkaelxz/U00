@@ -1027,3 +1027,21 @@ class TestEmptyBandReadSkipsTheStrip:
             return ""
         assert hardsub_ocr._read_band(read, "f.png", (0.1, 1.0)) == ""
         assert calls == [(0.1, 1.0)]
+
+
+class TestBilingualReadSkipsTheStrip:
+    def test_a_read_with_both_a_zh_and_an_english_line_is_not_read_again(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return "妳怎么了\nWhat's wrong"
+        assert hardsub_ocr._read_band(read, "f.png", (0.1, 1.0)) == "妳怎么了\nWhat's wrong"
+        assert calls == [(0.1, 1.0)]
+
+    def test_a_zh_only_read_is_still_read_again(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return "妳怎么了"
+        hardsub_ocr._read_band(read, "f.png", (0.1, 1.0))
+        assert len(calls) == 2

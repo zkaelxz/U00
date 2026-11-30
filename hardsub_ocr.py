@@ -462,6 +462,12 @@ _BOTTOM_STRIP = 0.25
 _STRIP_DUPLICATE_RATIO = 0.5
 
 
+def _has_both_scripts(lines) -> bool:
+    """True when the read already holds a Latin line (the translation) and a non-Latin one."""
+    latin = [sum(c.isascii() and c.isalpha() for c in line) >= 3 for line in lines]
+    return any(latin) and not all(latin)
+
+
 def _read_band(read, path, band) -> str:
     """read(path, region) over the band, plus its bottom strip when the band is tall."""
     text = read(path, band)
@@ -469,6 +475,8 @@ def _read_band(read, path, band) -> str:
     if band[1] - band[0] <= _TALL_BAND or not text.strip():
         return text
     lines = [line for line in text.split("\n") if line.strip()]
+    if _has_both_scripts(lines):
+        return text
     known = [_normalize_for_compare(line) for line in lines]
     for line in read(path, (band[1] - _BOTTOM_STRIP, band[1])).split("\n"):
         norm = _normalize_for_compare(line)
