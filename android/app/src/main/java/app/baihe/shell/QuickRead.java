@@ -137,7 +137,7 @@ final class QuickRead {
                 if (why != null && !why.isEmpty()) out.append(" (").append(why).append(')');
             }
         } else if (unreadable > 0) out.append(", ").append(unreadable).append(unreadable == 1 ? " picture" : " pictures").append(" could not be read");
-        return out.append(". Grab the chapter again to fill the gaps.").toString();
+        return out.append(". Save the chapter again to fill the gaps.").toString();
     }
 
     /**

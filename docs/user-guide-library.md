@@ -757,9 +757,9 @@ browser, such as a Google account page, cannot be signed in to here. A full-scre
 "don't show today" buttons is closed for you while you browse (never during a grab). The bottom buttons are Save (saves this
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
-This page (Translate, Bookmark this page, Add to queue, Pictures from my gallery), This series (Follow, Grab
+This page (Translate, Bookmark this page, Add to queue), This series (Follow, Save
 whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Pick up where I left off, Bookmarks, Recent pages, Saved chapters, Queue and
-history), Video and App. Bookmarks is a screen of its own listing each bookmark's name and address: tap one to
+history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Bookmarks is a screen of its own listing each bookmark's name and address: tap one to
 open it, Remove drops it, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
 adds it too, and reads Remove bookmark on a page already saved). Recent pages opens the same kind of screen
 (name, address, tap to open, Remove, Clear). Both lists are kept on this phone, not on your account. The
