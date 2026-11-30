@@ -109,6 +109,7 @@ class TestMinReadableWarning:
 
 class TestPageWidthTolerance:
     def _page(self, key, width=800, height=1130):
+        from PIL import Image
         out = io.BytesIO()
         img = Image.new("RGB", (width, height), (200, 200, 200))
         for y in range(0, height, 3):
