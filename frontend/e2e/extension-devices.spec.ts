@@ -100,7 +100,11 @@ test("the owner at the PC sees everyone's devices and can revoke any", async ({ 
   await all.getByRole('button', { name: 'Revoke Home desktop (Jane)' }).click()
   await all.getByRole('button', { name: 'Confirm revoke Home desktop (Jane)' }).click()
   await expect(all).toContainText('Revoked Home desktop (Jane).')
-  expect(s.sent.map((r) => new URL(r.url()).pathname)).toEqual(['/api/extension/devices/21/revoke'])
+  await all.getByRole('button', { name: 'Delete Old laptop (Jane)' }).click()
+  await all.getByRole('button', { name: 'Confirm delete Old laptop (Jane)' }).click()
+  await expect(all).toContainText('Deleted Old laptop (Jane).')
+  expect(s.sent.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual([
+    'POST /api/extension/devices/21/revoke', 'DELETE /api/extension/devices/20'])
   expect(s.unmocked).toEqual([])
 })
 
