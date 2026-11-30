@@ -170,3 +170,18 @@ test('a Manga title offers no video or audio tools', async ({ page }) => {
   await expect(page.getByRole('radio', { name: 'From a page or text' })).toBeVisible()
   await expect(page.getByRole('radio', { name: 'From the audio' })).toHaveCount(0)
 })
+
+test('a Manga title can read its chapter count and status from the site', async ({ page }) => {
+  await stubDrama(page, { media_type: 'manga', source_url: 'https://example.com/d/2', publication_status: 'unknown' })
+  let calls = 0
+  await page.route('**/api/dramas/2/source-progress', (r) => {
+    calls += 1
+    return r.fulfill({ json: { drama_id: 2, outcome: 'updated', chapter_count: 30, publication_status: 'ongoing' } })
+  })
+  await page.goto('/#/drama/2/source')
+  await openDetailsTab(page)
+  await expect.poll(() => calls).toBe(1) // opening checks once
+  await page.getByRole('button', { name: 'Refresh chapters and status from site' }).click()
+  await expect(page.getByText('Chapter count and status updated from the site.')).toBeVisible()
+  expect(calls).toBe(2)
+})

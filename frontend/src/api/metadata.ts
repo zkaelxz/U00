@@ -1,7 +1,7 @@
 import type { DramaDetail } from './types'
 import { apiUrl, getJson, postJson, postMultipart, type Fetch } from './client'
 import type {
-  AutofillRequest, AutofillSuggestion, CoverArtResult, KnownPlatform, MediaAnalysis, RomanizeCreditsResult, SiteCoverResult,
+  AutofillRequest, AutofillSuggestion, CoverArtResult, KnownPlatform, MediaAnalysis, RomanizeCreditsResult, SiteCoverResult, SourceProgressResult,
 } from '../types/workspace'
 
 const base = (id: number) => `/api/metadata/dramas/${id}`
@@ -39,6 +39,10 @@ export const makeCoverFromVideo = (id: number, f: Fetch = fetch) =>
 // Asks the title's own site (through its paced client) for the series picture and makes it the cover.
 export const refreshCoverFromSite = (id: number, f: Fetch = fetch) =>
   postJson<SiteCoverResult>(`/api/dramas/${id}/cover/from-site`, {}, f)
+
+// Reads the chapter count and publication status the title's own link gives (Manga and novel only).
+export const refreshSourceProgress = (id: number, f: Fetch = fetch) =>
+  postJson<SourceProgressResult>(`/api/dramas/${id}/source-progress`, {}, f)
 
 // An <img src>; `v` busts the browser cache after a new upload.
 export const coverUrl = (id: number, v: number | string = 0) =>

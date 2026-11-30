@@ -83,6 +83,7 @@ __all__ = [
     "RomanizeCreditsResult",
     "CoverArtResult",
     "SiteCoverResult",
+    "SourceProgressResult",
     "DramaSourceLink",
     "DramaFolderOpened",
     "BurnPreviewStart",
@@ -755,6 +756,14 @@ class SiteCoverResult(BaseModel):
     drama_id: int
     # fetched, kept (the page names no cover-shaped picture), unreachable or no_link
     outcome: str
+
+
+class SourceProgressResult(BaseModel):
+    drama_id: int
+    # updated, unchanged, unsupported (no link, or no reader for the site) or unreachable
+    outcome: str
+    chapter_count: int | None = None
+    publication_status: str | None = None
 
 
 class BurnPreviewStart(BaseModel):
