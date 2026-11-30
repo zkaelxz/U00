@@ -129,7 +129,7 @@ test.describe('the drawer at a narrow window', () => {
     // A click elsewhere closes it too.
     await btn.click()
     await expect(menu).toBeVisible()
-    await page.locator('.nav-drawer-theme > span').click()
+    await page.locator('.nav-drawer-foot').click({ position: { x: 4, y: 4 } })
     await expect(menu).toHaveCount(0)
   })
 })

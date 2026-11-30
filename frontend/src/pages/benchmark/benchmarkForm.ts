@@ -484,7 +484,7 @@ export function startState(args: {
   if (running) reasons.push('A benchmark run is already going.')
   for (const e of missingKeys) reasons.push(engineBlockReason(e))
   if (judgeOverlap(sel).length && !sel.allowSameJudge) reasons.push(JUDGE_SAME_MODEL_REASON)
-  if (!estimate || estimateFor !== estimateKey(sel, args.caseCount)) reasons.push('Estimate the cost of this selection first.')
+  if (!estimate || estimateFor !== estimateKey(sel, args.caseCount)) reasons.push('Working out the cost of this selection…')
   else {
     if (estimate.monthly_refusal) reasons.push(estimate.monthly_refusal)
     else if (estimate.estimate_above_cap) reasons.push("The estimate is more than what's left of this month's cap.")

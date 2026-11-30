@@ -12,7 +12,7 @@ export const BENCH_INTRO: string[] = [
 export const BENCH_PAGE_HELP: string[] = [
   'Build a set: pick a reviewed title under Golden sets, then Build set.',
   'Pick engines: choose a set and one to four engines under Run a benchmark.',
-  'Run: Estimate cost, check it, then Start. A judge is optional.',
+  'Run: check the estimate that appears, then Start. A judge is optional.',
   'Compare: tick runs under Recent runs, then Compare in Arena.',
   'Similarity is the main score. Judge scores sit beside it.',
 ]
@@ -61,7 +61,7 @@ export const BENCH_SECTIONS: Record<BenchSectionId, SectionCopy> = {
     steps: [
       'Pick the stage, tier and golden set.',
       'Pick an engine and model. Add more to compare them.',
-      'Press Estimate cost. Start unlocks once the estimate is shown.',
+      'The estimate appears by itself under the form. Start unlocks once it is shown.',
       'Press Start. Progress shows here while it runs.',
       'Read the scores under Recent runs.',
       'Optional: pick a judge to also score accuracy, tone and naturalness.',
@@ -73,7 +73,7 @@ export const BENCH_SECTIONS: Record<BenchSectionId, SectionCopy> = {
     purpose: 'Find the transcription settings that suit your own clips.',
     steps: [
       'Pick a golden set with audio clips and its language.',
-      'Press Estimate to see the passes, the held-out titles and the time.',
+      'The estimate of the passes, the held-out titles and the time appears by itself.',
       'Start runs the default twice, then each setting one at a time.',
       'Stop any time. Start again later and finished passes are skipped.',
       'A winner is checked on titles the sweep never tuned on.',
@@ -85,7 +85,7 @@ export const BENCH_SECTIONS: Record<BenchSectionId, SectionCopy> = {
     purpose: 'Find the translation settings that suit your own cases.',
     steps: [
       'Pick a golden set with translated cases, its language and an engine.',
-      'Press Estimate to see the passes, the held-out titles and the cost.',
+      'The estimate of the passes, the held-out titles and the cost appears by itself.',
       'A paid engine is held to the monthly cap, whatever the estimate said.',
       'Start runs the default twice, then each setting one at a time.',
       'Stop any time. Start again later and finished passes are skipped.',

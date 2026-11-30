@@ -218,7 +218,7 @@ except jobs sent from the browser extension, which are held like a member's.
   folder on the PC become titles, once they have stopped changing, and their Transcribe goes on the Jobs
   queue, or the series' own auto-run takes over when you pick a series; the originals are never deleted, and
   only moved into a Done folder if you tick that), Weekly log copy (off by default: once a week the cleaned
-  Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Browser extension. **Updates:** one Updates card with
+  Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Quick read cache (what the finished Quick read pages take on the PC and how old the oldest is, with **Clear now** and **Clear older pages** for pages older than the days you type; no confirmation, saved titles are not touched), Browser extension. **Updates:** one Updates card with
   everything that updates: App updates or Update Baihe (whichever this copy uses), Phone app ("Get the newest
   phone app"; the phone's app info shows the installed build as "build <number>", and in the phone app the
   version line at the top of Settings adds "Phone app build <number> · built <date>"), Packages (how many have

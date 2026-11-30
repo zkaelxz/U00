@@ -44,7 +44,7 @@ export function translateStartProblem(opts: {
   if (opts.running) return 'A benchmark run is going. Wait for it to finish.'
   if (!opts.setName) return 'Pick a golden set with translation cases.'
   if (!opts.engine) return 'Pick a translation engine.'
-  if (!opts.estimate || !opts.estimateFresh) return 'Estimate this sweep first.'
+  if (!opts.estimate || !opts.estimateFresh) return 'Working out the cost of this sweep…'
   if (opts.estimate.monthly_refusal) return opts.estimate.monthly_refusal
   if (opts.estimate.estimate_above_cap) {
     return `This sweep is estimated at ${formatCost(opts.estimate.estimated_cost_usd)}, more than the ${formatCost(opts.estimate.remaining_usd)} left of this month's cap.`

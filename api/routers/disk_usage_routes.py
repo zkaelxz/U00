@@ -19,6 +19,7 @@ would also block the clear and move it exists to serve.
 from typing import Optional
 
 from fastapi import APIRouter, Query
+from pydantic import BaseModel, ConfigDict, Field
 from fastapi.concurrency import run_in_threadpool
 
 from api.auth import local_only
@@ -34,6 +35,7 @@ from services import disk_usage_clips_service as clips_svc
 from services import raw_video_cleanup_service as raw_svc
 from services import disk_usage_service as svc
 from services import disk_usage_trash_service as trash_svc
+from services import extension_bridge_service
 from services import previous_library_service
 from services import temp_cleanup_service
 
@@ -162,3 +164,21 @@ async def post_raw_videos_to_trash(body: RawVideoTrashRequest):
     return await run_in_threadpool(
         raw_svc.trash_raw_videos, [{"id": v.id, "expected_size_bytes": v.expected_size_bytes} for v in body.videos],
         min_age_days=body.min_age_days, confirm=body.confirm)
+
+
+class QuickReadCacheClear(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    older_than_days: Optional[int] = Field(None, ge=0, le=3650, description="Only pages kept longer than this; all pages when left out.")
+
+
+@router.get("/quick-read-cache", dependencies=[local_only()],
+            summary="Size, page count and age in days of the oldest finished Quick read pages")
+async def get_quick_read_cache():
+    return await run_in_threadpool(extension_bridge_service.quick_read_cache_stats)
+
+
+@router.post("/quick-read-cache/clear", dependencies=[local_only()],
+             summary="Forget the finished Quick read pages (all, or older_than_days); saved titles are not touched, no confirmation")
+async def post_quick_read_cache_clear(body: QuickReadCacheClear):
+    payload = {"all": True} if body.older_than_days is None else {"older_than_days": body.older_than_days}
+    return await run_in_threadpool(extension_bridge_service.clear_quick_read_cache, payload)

@@ -939,11 +939,27 @@ class TestClearQuickReadCache:
         assert done.json() == {"cleared_pages": 2}
         assert quick_read_cache.get("page-b") == {"pages": 1}
 
+    def test_all_and_older_than_days_clear_pages_from_memory_and_disk(self, isolated_db):
+        from services import quick_read_cache
+        _, token = _member("me@example.com")
+        self._remember("page-a")
+        extension_bridge_service._remember_on_disk("page-b", None, {"pages": 1}, "https://site.example/manga/other-title/chapter-1")
+        client = _client()
+        assert client.post(f"{BASE}/quick-reads/cache", headers=_auth(token), json={}).json()["pages"] == 3
+        assert client.post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token),
+                           json={"older_than_days": 1}).json() == {"cleared_pages": 0}
+        done = client.post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token), json={"all": True})
+        assert done.json() == {"cleared_pages": 3}
+        assert extension_bridge_service._cached_quick_read("page-a") is None
+        assert quick_read_cache.get("page-b") is None
+
     def test_it_needs_a_device_token_and_refuses_odd_lists(self, isolated_db):
         _, token = _member("me@example.com")
         assert _client().post(f"{BASE}/quick-reads/clear-cache", json={}).status_code in (401, 403)
+        assert _client().post(f"{BASE}/quick-reads/cache", json={}).status_code in (401, 403)
         for body in ({"chapters": "x"}, {"series": [1]}, {"chapters": ["https://a.example/" + "x" * 3000]},
-                     {"chapters": ["https://a.example/c"] * 101}):
+                     {"chapters": ["https://a.example/c"] * 101}, {"older_than_days": -1}, {"older_than_days": "7"},
+                     {"older_than_days": True}):
             assert _client().post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token), json=body).status_code == 400
 
 

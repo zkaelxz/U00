@@ -58,7 +58,8 @@ function Avatar({ user, dot }: { user: AuthUser | null; dot?: boolean }) {
 // With /me unavailable the user is unknown, but Sign out stays reachable.
 const accountLabel = (user: AuthUser | null) => (user ? (user.email ?? user.display_name ?? 'Signed in') : 'Account')
 
-function AccountRows({ user }: { user: AuthUser | null }) {
+// `compact` (the phone drawer) is one line: the name, without the email, and Sign out beside it.
+function AccountRows({ user, compact = false }: { user: AuthUser | null; compact?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const label = accountLabel(user)
@@ -74,20 +75,34 @@ function AccountRows({ user }: { user: AuthUser | null }) {
     }
   }
 
+  const signOutButton = (
+    <button type="button" onClick={onSignOut} disabled={busy}>
+      {busy ? 'Signing out…' : 'Sign out'}
+    </button>
+  )
   return (
     <>
-      {user ? (
-        <>
-          <p className="muted">Signed in as</p>
-          {user.email && user.display_name?.trim() && <p className="user-menu-fullname" data-testid="user-name">{user.display_name.trim()}</p>}
-          <p className="user-menu-email" data-testid="user-email">{label}</p>
-        </>
+      {compact ? (
+        <div className="nav-drawer-signed-in">
+          <p className="user-menu-fullname" data-testid="user-name" title="Signed in as">
+            {user ? user.display_name?.trim() || label : "Can't check who is signed in"}
+          </p>
+          {signOutButton}
+        </div>
       ) : (
-        <p className="muted">Can't check who is signed in right now.</p>
+        <>
+          {user ? (
+            <>
+              <p className="muted">Signed in as</p>
+              {user.email && user.display_name?.trim() && <p className="user-menu-fullname" data-testid="user-name">{user.display_name.trim()}</p>}
+              <p className="user-menu-email" data-testid="user-email">{label}</p>
+            </>
+          ) : (
+            <p className="muted">Can't check who is signed in right now.</p>
+          )}
+          {signOutButton}
+        </>
       )}
-      <button type="button" onClick={onSignOut} disabled={busy}>
-        {busy ? 'Signing out…' : 'Sign out'}
-      </button>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -164,7 +179,7 @@ export function MoreAccount({ session }: { session: SessionState }) {
   return (
     <div className="nav-drawer-account">
       {pin && <ProfileSwitch guest={profile.status!.guest} />}
-      {canSignOut(session) && <AccountRows user={user} />}
+      {canSignOut(session) && <AccountRows user={user} compact />}
     </div>
   )
 }

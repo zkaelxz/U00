@@ -24,9 +24,8 @@ async function runOnce(page: Page, label: string, promptVersion: string) {
   const card = page.getByRole('region', { name: 'Run a benchmark' })
   await card.getByLabel('Run label', { exact: true }).fill(label)
   await card.getByLabel('Prompt version', { exact: true }).fill(promptVersion)
-  await expect(card.getByTestId('start-reason')).toHaveText('Estimate the cost of this selection first.')
+  await expect(card.getByTestId('start-reason')).toHaveText('Working out the cost of this selection…')
   await expect(card.getByRole('button', { name: 'Start run' })).toBeDisabled()
-  await card.getByRole('button', { name: 'Estimate cost' }).click()
   await expect(card.getByTestId('bench-estimate')).toContainText('Estimate for 3 cases: $0.00')
   // Announced to a screen reader: the result lands inside a status region that was already on the page.
   await expect(card.getByRole('status').filter({ hasText: 'Estimate for 3 cases' })).toBeVisible()
@@ -91,7 +90,6 @@ test('Benchmark Lab: import a set, run the offline engine twice, compare in the 
   // Two engines make it an Arena run; the estimate lists each one.
   await card.getByRole('button', { name: 'Add engine' }).click()
   await card.getByLabel('Engine 2', { exact: true }).selectOption('ollama')
-  await card.getByRole('button', { name: 'Estimate cost' }).click()
   await expect(card.getByTestId('bench-estimate').locator('li')).toHaveCount(2)
   await expect(card.getByRole('button', { name: 'Start arena (2 engines)' })).toBeEnabled()
   // Not started: back to one engine (the estimate no longer matches).

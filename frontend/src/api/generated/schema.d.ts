@@ -13059,6 +13059,14 @@ export interface components {
             /** Tonight */
             tonight: boolean;
         };
+        /** QuickReadCacheClear */
+        QuickReadCacheClear: {
+            /**
+             * Older Than Days
+             * @description Only pages kept longer than this; all pages when left out.
+             */
+            older_than_days?: number | null;
+        };
         /** QuickReadDropResult */
         QuickReadDropResult: {
             /** Dropped Pages */

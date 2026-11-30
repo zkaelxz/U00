@@ -80,7 +80,6 @@ test('Benchmark Lab: upload clips, fix a reference, exclude, compare on shared c
     await card.getByLabel('Tier', { exact: true }).selectOption('application')
     await card.getByLabel('Golden set', { exact: true }).selectOption(setName)
     await card.getByLabel('Engine 1', { exact: true }).selectOption('fake')
-    await card.getByRole('button', { name: 'Estimate cost' }).click()
     await expect(card.getByTestId('bench-estimate')).toContainText('Estimate for 2 cases')
     await card.getByRole('button', { name: 'Start run' }).click()
     await openBenchTab(page, 'Recent runs')

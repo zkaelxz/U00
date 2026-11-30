@@ -39,7 +39,7 @@ describe('translation sweep form', () => {
     expect(translateStartProblem(ready)).toBeNull()
     expect(translateStartProblem({ ...ready, running: true })).toMatch(/benchmark run/)
     expect(translateStartProblem({ ...ready, setName: '' })).toMatch(/golden set/)
-    expect(translateStartProblem({ ...ready, estimateFresh: false })).toMatch(/Estimate/)
+    expect(translateStartProblem({ ...ready, estimateFresh: false })).toMatch(/Working out the cost/)
     expect(translateStartProblem({ ...ready, estimate: { ...est, monthly_refusal: 'Cap reached.' } })).toBe('Cap reached.')
     expect(translateStartProblem({ ...ready, estimate: { ...est, estimate_above_cap: true } })).toMatch(/more than/)
     expect(translateStartProblem({ ...ready, estimate: { ...est, passes_to_run: 0 } })).toMatch(/already run/)

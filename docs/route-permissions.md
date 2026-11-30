@@ -151,6 +151,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/data-usage/move` | local_only() |
 | `GET /api/data-usage/previous-library` | local_only() |
 | `POST /api/data-usage/previous-library/delete` | local_only() |
+| `GET /api/data-usage/quick-read-cache` | local_only() |
+| `POST /api/data-usage/quick-read-cache/clear` | local_only() |
 | `GET /api/data-usage/raw-videos` | local_only() |
 | `POST /api/data-usage/raw-videos/to-trash` | local_only() |
 | `POST /api/data-usage/to-trash` | local_only() |
@@ -298,6 +300,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/ext-bridge/page` | device_token (extension.send) |
 | `POST /api/ext-bridge/pages` | device_token (extension.send) |
 | `POST /api/ext-bridge/quick-reads` | device_token (extension.send) |
+| `POST /api/ext-bridge/quick-reads/cache` | device_token (extension.send) |
 | `POST /api/ext-bridge/quick-reads/clear-cache` | device_token (extension.send) |
 | `POST /api/ext-bridge/quick-reads/drop` | device_token (extension.send) |
 | `POST /api/ext-bridge/report` | device_token (extension.send) |
