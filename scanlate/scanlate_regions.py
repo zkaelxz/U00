@@ -165,7 +165,7 @@ def flag_outlineless_guesses(regions: list, gray) -> int:
     flagged = 0
     for region in regions:
         if (region.get("skip") or (region.get("kind") or "bubble") != "bubble"
-                or (region.get("confidence") or 1.0) >= scanlate_tuning.GUESS_MAX_CONFIDENCE):
+                or region.get("confidence", 1.0) is None or region.get("confidence", 1.0) >= scanlate_tuning.GUESS_MAX_CONFIDENCE):
             continue
         roi = gray[max(0, region["y"]):region["y"] + region["h"], max(0, region["x"]):region["x"] + region["w"]]
         if roi.size and not _holds_balloon_interior(roi):

@@ -563,6 +563,8 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             }
             BaiheClient client = new BaiheClient(server, token);
             client.coverPage = askFirstPageCover(images);
+            // A cancel or a closed screen while the question was up is not an answer; sending on would treat a cover as a page.
+            if (cancelRequested || isFinishing() || isDestroyed()) return;
             if (read) {
                 client.typesetMaxWidth = getResources().getDisplayMetrics().widthPixels;
                 client.textStyle = textStyle(prefs());
@@ -1868,6 +1870,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             client.sourceLanguage = language;
             client.pageMeta = meta;
             client.coverPage = askFirstPageCover(ready);
+            if (cancelRequested || isFinishing() || isDestroyed()) return;
             if (readOnly) read(client, url, ready, bad, cut);
             else upload(client, url, titles, chapterLinks, ready, bad, cut);
         });

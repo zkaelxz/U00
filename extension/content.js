@@ -1372,7 +1372,7 @@
   function sendBatch(items, { dramaId, store, filterPages }) {
     // Only the first send of a run can hold page 1; later batches must not treat their own first page as the cover.
     // Tied to the picture, not the call, so a retry of the same first batch keeps the answer.
-    if (state.coverPending === true) {
+    if (state.coverPending === true && items.length > 0) {
       state.coverItem = items[0].extracted.hash;
       state.coverPending = false;
     }
@@ -2660,7 +2660,13 @@
             respond(await translatePageText(message));
             break;
           case "captureChapter":
-            respond(await captureChapter(message));
+            try {
+              respond(await captureChapter(message));
+            } finally {
+              // A capture that sent nothing (already stored, no pages, cancelled) must not leave its answer
+              // armed for the next unrelated send.
+              state.coverPending = false;
+            }
             break;
           case "retryMissed":
             respond(await retryMissed());

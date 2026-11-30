@@ -812,7 +812,7 @@ async function runSeries({ tabId, kind, dramaId, store, limit, firstPageIsCover 
       seen.add(here.data.here);
       if (here.data.gated) { stop = "gated"; break; }
       seriesSay(`Chapter ${number} of up to ${max}…`);
-      const outcome = await chapterOutcome(tabId, kind, { dramaId, store, firstPageIsCover });
+      const outcome = await chapterOutcome(tabId, kind, { dramaId, store, firstPageIsCover: firstPageIsCover && number === 1 });
       done.push({ number, name: here.data.heading, ...outcome });
       if (outcome.status === "cancelled" || series.cancelled) { stop = "cancelled"; break; }
       if (outcome.status === "failed") { stop = "failed"; break; }

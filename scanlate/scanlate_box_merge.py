@@ -160,10 +160,12 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
     # A lone mark is judged by the stray-mark rule below, which has always allowed it off a block's corner.
     if not stray_mark and along < scanlate_tuning.BALLOON_COLUMN_MIN_ALIGN * shorter:
         return False
-    # The columns of one balloon are drawn about alike; a box far smaller than its neighbour is a second
-    # balloon tucked against it, not another column.
+    # The columns of one balloon are drawn about alike, the last often shorter: a box far smaller than its
+    # neighbour in area and not as wide across as it is a second balloon tucked against it.
+    across = sorted((a["w"], b["w"]) if gap_x > 0 else (a["h"], b["h"]))
     areas = sorted((a["w"] * a["h"], b["w"] * b["h"]))
-    if not stray_mark and areas[0] < scanlate_tuning.BALLOON_COLUMN_MIN_AREA * areas[1]:
+    if (not stray_mark and areas[0] < scanlate_tuning.BALLOON_COLUMN_MIN_AREA * areas[1]
+            and across[0] < scanlate_tuning.BALLOON_COLUMN_SAME_ACROSS * across[1]):
         return False
     if stray_mark:
         # A lone "!?" or dash beside a block is far narrower than the gap it sits across.

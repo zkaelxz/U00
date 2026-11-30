@@ -185,3 +185,13 @@ def test_text_in_a_balloon_the_page_cuts_sits_lower_than_the_middle_of_what_show
     top_cut, bottom_cut, _ = _ink_rows(True)
     assert top_cut > top_plain
     assert bottom_cut <= 199              # still on the page
+
+
+def test_a_short_last_column_of_one_vertical_balloon_is_joined_to_the_full_ones():
+    from scanlate import scanlate_box_merge
+    img = np.full((300, 200), 80, np.uint8)
+    cv2.ellipse(img, (100, 150), (94, 140), 0, 0, 360, 0, -1)
+    cv2.ellipse(img, (100, 150), (90, 136), 0, 0, 360, 255, -1)
+    boxes = [{"x": 110, "y": 60, "w": 40, "h": 180, "label": "text_bubble"},
+             {"x": 60, "y": 60, "w": 40, "h": 60, "label": "text_bubble"}]
+    assert len(scanlate_box_merge.merge_fragment_boxes(boxes, img)) == 1
