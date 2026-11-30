@@ -80,6 +80,12 @@ public class GrabSettingsActivity extends Activity {
                 + "before it goes to the PC, in Pictures/Baihe with the grab's name, in page order, so a page that came out "
                 + "cut or wrong can be compared with what was captured. They take space; delete the folder when you are done.",
                 13, false, palette.muted, 8));
+        originals.addView(button("Delete all Grab photos", palette.accent, v -> {
+            int removed = GallerySave.removeAll(this);
+            toast(removed < 0 ? "Android did not allow deleting them. Delete the Baihe folder in your gallery."
+                    : removed == 0 ? "No Grab photos found."
+                    : "Deleted " + removed + (removed == 1 ? " photo." : " photos."));
+        }));
         list.addView(originals);
 
         list.addView(section("Start a chapter or series anew"));

@@ -13,6 +13,8 @@ import java.io.OutputStream;
 final class GallerySave {
     private GallerySave() {}
 
+    static final String ROOT = "Pictures/Baihe/";
+
     /** A folder name the media store accepts: the grab's name and start time, with anything odd replaced. */
     static String folderName(String runName, String stamp) {
         // No leading dot: a folder starting with one is hidden from the gallery.
@@ -20,6 +22,28 @@ final class GallerySave {
         if (name.length() > 40) name = name.substring(0, 40).trim();
         if (name.isEmpty()) name = "grab";
         return name + " " + stamp.replaceAll("[^0-9. -]", "_");
+    }
+
+    static String relativePath(String folder) {
+        return ROOT + folder;
+    }
+
+    /** Matches only entries under the Baihe folder: the trailing slash keeps a sibling like "Baihe 2" out. */
+    static String deleteSelection() {
+        return MediaStore.Images.Media.RELATIVE_PATH + " LIKE '" + ROOT + "%'";
+    }
+
+    /**
+     * Deletes every photo saved under Pictures/Baihe. Android lets an app delete only entries it created, so a
+     * photo left by an earlier install may stay; the count is what was actually removed, or -1 when Android refused.
+     */
+    static int removeAll(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0;
+        try {
+            return context.getContentResolver().delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, deleteSelection(), null);
+        } catch (RuntimeException e) {
+            return -1;
+        }
     }
 
     /** The file's name for the picture sent as page {@code number} (from 1), so a gallery sorts them in page order. */
@@ -59,7 +83,7 @@ final class GallerySave {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-        values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Baihe/" + folder);
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, relativePath(folder));
         Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
         if (uri == null) return null;
         try (OutputStream out = resolver.openOutputStream(uri)) {
