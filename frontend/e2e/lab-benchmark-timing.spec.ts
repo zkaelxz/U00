@@ -55,7 +55,6 @@ for (const theme of ['light', 'dark', 'sepia', 'oled']) {
     await expect(fold.locator('summary')).toContainText('1 changed')
     if (SHOTS) await fold.screenshot({ path: `${SHOTS}/timing-settings-${theme}-desktop.png` })
     const sent = page.waitForRequest((r) => r.url().endsWith('/api/benchmark/estimate'))
-    await card.getByRole('button', { name: 'Estimate cost' }).click()
     expect((await sent).postDataJSON().configs[0].options).toEqual({ speech_pad_ms: 150 })
 
     await openBenchTab(page, 'Recent runs')

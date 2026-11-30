@@ -145,7 +145,7 @@ describe('run request', () => {
     expect(estimateKey(s, 500)).not.toBe(small)
     const args = { sel: s, maxConfigs: 4, estimate: estimate(), estimateFor: small, pcRemote: false, running: false, missingKeys: [] }
     expect(startState({ ...args, caseCount: 5 }).ok).toBe(true)
-    expect(startState({ ...args, caseCount: 500 })).toEqual({ ok: false, reasons: ['Estimate the cost of this selection first.'] })
+    expect(startState({ ...args, caseCount: 500 })).toEqual({ ok: false, reasons: ['Working out the cost of this selection…'] })
   })
 
   it('default configs pick the next unused engine, usable ones first', () => {
@@ -185,7 +185,7 @@ describe('whether Start is enabled', () => {
   it('needs an estimate for exactly this selection', () => {
     const s = sel()
     expect(startState({ ...base, sel: s, estimate: null, estimateFor: null })).toEqual({
-      ok: false, reasons: ['Estimate the cost of this selection first.'],
+      ok: false, reasons: ['Working out the cost of this selection…'],
     })
     expect(startState({ ...base, sel: s, estimate: estimate(), estimateFor: estimateKey(s) }).ok).toBe(true)
     // Changing a filter after estimating asks for a new estimate; a new label does not.

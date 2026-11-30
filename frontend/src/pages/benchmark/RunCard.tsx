@@ -37,7 +37,9 @@ type Props = {
 
 const STAGES: BenchmarkStage[] = ['translation', 'transcription', 'ocr']
 
-/** "Run a benchmark": what to run, on which cases; estimate first, then Start. */
+const ESTIMATE_DELAY_MS = 600
+
+/** "Run a benchmark": what to run, on which cases; the estimate appears by itself, then Start. */
 export function RunCard({ options, sets, pcRemote, job, running, onStarted, onStop, compare }: Props) {
   const [stage, setStage] = usePersistedState<string>('benchmark.stage', 'translation')
   const st: BenchmarkStage = STAGES.includes(stage as BenchmarkStage) ? (stage as BenchmarkStage) : 'translation'
@@ -91,19 +93,32 @@ export function RunCard({ options, sets, pcRemote, job, running, onStarted, onSt
   const error = failure && failure.key === key ? failure.text : null
   const setError = (text: string | null) => setFailure(text ? { key, text } : null)
 
-  const runEstimate = async () => {
-    setBusy('estimate')
-    setError(null)
-    try {
-      const est = await estimateBenchmark(runRequestBody(sel))
-      setEstimate(est)
-      setEstimateFor(key)
-    } catch (e) {
-      setError(plainError(e))
-    } finally {
-      setBusy(null)
+  const needsEstimate = problems.length === 0 && !shown && !error && !running
+  // Waits for the choices to stop changing so typing in a field doesn't send one estimate per key.
+  useEffect(() => {
+    if (!needsEstimate) return
+    let cancelled = false
+    const timer = window.setTimeout(async () => {
+      setBusy('estimate')
+      try {
+        const est = await estimateBenchmark(runRequestBody(sel))
+        if (cancelled) return
+        setEstimate(est)
+        setEstimateFor(key)
+      } catch (e) {
+        if (!cancelled) setFailure({ key, text: plainError(e) })
+      } finally {
+        if (!cancelled) setBusy(null)
+      }
+    }, ESTIMATE_DELAY_MS)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      setBusy((b) => (b === 'estimate' ? null : b))
     }
-  }
+    // The key stands for the whole selection; listing sel would restart the timer on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsEstimate, key])
 
   const runStart = async () => {
     setBusy('start')
@@ -233,14 +248,6 @@ export function RunCard({ options, sets, pcRemote, job, running, onStarted, onSt
       <div role="status">{shown && <EstimateBlock est={shown} stage={st} />}</div>
 
       <div className="actions bench-run-actions">
-        <button
-          type="button"
-          className={buttonClass('secondary')}
-          disabled={problems.length > 0 || busy !== null}
-          onClick={() => void runEstimate()}
-        >
-          {busy === 'estimate' ? 'Estimating…' : 'Estimate cost'}
-        </button>
         <button
           type="button"
           className={buttonClass('primary')}
