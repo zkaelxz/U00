@@ -27,4 +27,5 @@ defines a name. A test must patch the module that uses the name
   paid_calls.py         usage rows for a paid call; stop rules for a job's AI calls
   reflect_pass.py       Reflect mode (three passes over one batch)
   translate_pipeline.py The per-run translate loop
+  translate_reply_repair.py What happens to an empty, merged, shifted or script-leaking reply
 """

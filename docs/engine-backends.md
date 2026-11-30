@@ -28,6 +28,7 @@ Callers import the `engine_backends` module that defines a name
 | `fallback.py` | `FallbackEngine`, the translate fallback chain |
 | `standalone.py` | the standalone (non-drama) text translator |
 | `translate_pipeline.py` | Reflect mode and the per-run translate loop (`translate_lines_with_engine`) |
+| `translate_reply_repair.py` | Re-asks empty lines, the merge/shift guard and the novel script-leak check; a mixin of `_TranslateRun` |
 | `flag_reasons.py` | flag keys a line can carry and their labels |
 | `reflect_prompts.py` | the three Reflect-mode prompts (per-batch text, and instructions + text as one string for bulk) |
 | `translation_guard.py` | post-checks for replies that carry every id but are merged, shifted or untranslated, and the bounded re-ask of just those lines |
