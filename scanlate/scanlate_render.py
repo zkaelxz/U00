@@ -408,10 +408,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
-            if style.halo and m is None and (
-                    scanlate_halo.over_art(pil_img, b) if b.get("kind") != "sfx" else
-                    not scanlate_halo.on_flat_fill(pil_img, _lettering_box(gray, b))
-                    and scanlate_halo.over_art(pil_img, _lettering_box(gray, b))):
+            if style.halo and m is None and scanlate_halo.over_art(
+                    pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
                 _draw_with_halo(pil_img, b, m, size, draw)
             else:
                 draw(pil_img, b, m, size, ink)

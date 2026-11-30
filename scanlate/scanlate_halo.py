@@ -25,19 +25,6 @@ def over_art(page, box: dict) -> bool:
     return apart < 2
 
 
-def on_flat_fill(page, box: dict) -> bool:
-    """True when most of `box` is one tone: lettering printed on a ribbon or label's own fill. A notch's
-    slanted edge or a faint ghost leaves the cleaned area textured, yet a glow behind it would show as a
-    grey oval on the flat fill."""
-    x0, y0 = max(0, box["x"]), max(0, box["y"])
-    x1, y1 = min(page.width, box["x"] + box["w"]), min(page.height, box["y"] + box["h"])
-    if x1 - x0 < 4 or y1 - y0 < 4:
-        return False
-    gray = np.asarray(page.crop((x0, y0, x1, y1)).convert("L")).astype(int)
-    counts = np.bincount((gray // scanlate_tuning.HALO_FLAT_BIN).ravel())
-    return counts.max() >= scanlate_tuning.HALO_FLAT_SHARE * gray.size
-
-
 def colours(page, box: dict) -> tuple:
     """(lettering colour, outline and halo colour): light lettering on dark art and the reverse,
     judged from the cleaned area the lettering sits on, not the margin round it, which can be paper
