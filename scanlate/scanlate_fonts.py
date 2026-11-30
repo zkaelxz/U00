@@ -66,7 +66,11 @@ class TypesetStyle:
     ALIGNS = ("auto", "left", "center", "right")
     # Fonts a person can pick for the lettering, each shipped under the SIL Open Font
     # License in assets/fonts/. "default" keeps the per-bubble face choice.
-    FONTS = {"bangers": "Bangers-Regular.ttf"}
+    FONTS = {
+        "bangers": "Bangers-Regular.ttf",
+        "anime_ace": "AnimeAce-Regular.ttf",
+        "wild_words": "CCWildWords-Regular.ttf",
+    }
 
     def __init__(self, min_font: Any = 0, stroke: bool = False, align: str = "auto",
                  erase_grow: Any = 1.0, bubble_fill: Any = 0, font: str = "default", halo: bool = True):
