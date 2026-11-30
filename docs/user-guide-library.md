@@ -26,6 +26,9 @@ Raw and translated text side by side, for proofing and language learning.
   chapter starts a new page, so a chapter never opens under the end of the one before; a chapter longer than
   Lines per page goes on over more pages, each ending at the end of a paragraph when the novel's text shows
   where paragraphs end. Resuming opens the page that holds the last line you read.
+- **Both / English / Original**: a three-way choice in the reading bar (in the reading settings on a phone, under
+  the switches) shows each line's original beside its English (Both, the default), the English alone at full
+  size, or the original alone. It is kept in this browser, and changing it does not reload the page or lose your place.
 - **Pagination** keeps big chapters light. Follow-along playback highlights the spoken line using the Reader's
   own embedded clip. Reading progress saves when you change pages; playback position is stored separately.
 - **Watch page** (a video title's **Watch** or an audio title's **Listen** on the Library): the title's own

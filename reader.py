@@ -119,6 +119,13 @@ _EDIT_CSS = """.edit-btn { border: none; background: rgba(128,128,128,.25); bord
   .edit-btn:hover { filter: brightness(0.92); }"""
 
 
+def _show_css(font_size: int) -> str:
+    """The host's Both / English / Original choice, set on <body> by a message. Showing English alone
+    makes it the main text, since in the two-column layout it is the small side."""
+    return f"""body[data-show="en"] .raw-text, body[data-show="raw"] .en-text {{ display: none; }}
+  body[data-show="en"] .en-text {{ font-size: {int(font_size * 0.9)}px; line-height: 1.8; color: inherit; padding-top: 0; }}"""
+
+
 # The host page reloads the frame while a translation adds English, which resets
 # the scroll; it needs the position out beforehand and puts it back after.
 # `selecting` lets it hold the reload while text is highlighted.
@@ -137,6 +144,7 @@ _SCROLL_SCRIPT = """let scrollQueued = false;
   window.addEventListener('message', function (e) {
     const m = e.data;
     if (e.source === parent && m && m.baiheReader === 'restore' && typeof m.y === 'number') window.scrollTo(0, m.y);
+    if (e.source === parent && m && m.baiheReader === 'show' && ['both', 'en', 'raw'].includes(m.mode)) document.body.dataset.show = m.mode;
   });"""
 
 
@@ -343,6 +351,7 @@ def build_reader_html(lines, source_language: str, definitions: dict,
               color: {c_fg}; }}
   .seek-btn:hover {{ background: {c_active}; }}
   {_EDIT_CSS}
+  {_show_css(font_size)}
   {_TERM_CSS}
   .line-row.playing {{
       background: {c_accent_soft};
