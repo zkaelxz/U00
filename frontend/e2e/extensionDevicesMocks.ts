@@ -45,6 +45,12 @@ export async function mockExtensionDevices(page: Page, me: MeBody): Promise<Toke
     if (r.method() === 'GET' && path === '/api/auth/device-tokens') {
       return route.fulfill({ json: { tokens: s.own, max_active: 10 }, headers: { 'cache-control': 'no-store' } })
     }
+    const del = r.method() === 'DELETE' ? path.match(/^\/api\/auth\/device-tokens\/(\d+)$/) : null
+    if (del) {
+      s.sent.push(r)
+      s.own = s.own.filter((t) => t.id !== Number(del[1]))
+      return route.fulfill({ json: { deleted: 1 } })
+    }
     if (r.method() !== 'POST') return route.abort()
     s.sent.push(r)
     if (path === '/api/auth/device-tokens') {
@@ -77,6 +83,12 @@ export async function mockExtensionDevices(page: Page, me: MeBody): Promise<Toke
       }
       s.all = [row, ...s.all]
       return route.fulfill({ json: { token: NEW_TOKEN, device_token: row } })
+    }
+    const del = r.method() === 'DELETE' ? path.match(/^\/api\/extension\/devices\/(\d+)$/) : null
+    if (del) {
+      s.sent.push(r)
+      s.all = s.all.filter((t) => t.id !== Number(del[1]))
+      return route.fulfill({ json: { deleted: 1 } })
     }
     const m = path.match(/^\/api\/extension\/devices\/(\d+)\/revoke$/)
     if (r.method() !== 'POST' || !m) return route.abort()

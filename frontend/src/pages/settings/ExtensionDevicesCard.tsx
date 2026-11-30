@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
-  createAdminDeviceToken, createDeviceToken, listAllDeviceTokens, listMyDeviceTokens, revokeAnyDeviceToken, revokeMyDeviceToken,
+  createAdminDeviceToken, createDeviceToken, listAllDeviceTokens, listMyDeviceTokens, revokeAnyDeviceToken, revokeMyDeviceToken, deleteAnyDeviceToken, deleteMyDeviceToken,
 } from '../../api/extensionDevices'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
@@ -117,6 +117,21 @@ function OwnDevices({ canCreate, block }: { canCreate: boolean; block: string | 
     }
   }
 
+  const remove = async (t: DeviceToken) => {
+    setBusy(t.id)
+    setNote('')
+    setError(null)
+    try {
+      await deleteMyDeviceToken(t.id)
+      setNote(`Deleted ${t.label}.`)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(null)
+      load()
+    }
+  }
+
   const list = data?.tokens ?? []
   const full = data !== null && activeCount(list) >= data.max_active
   return (
@@ -129,7 +144,7 @@ function OwnDevices({ canCreate, block }: { canCreate: boolean; block: string | 
       ) : list.length === 0 ? (
         <p className="muted">No devices yet.</p>
       ) : (
-        <TokenList tokens={list} nowMs={nowMs} busy={busy} block={null} onRevoke={revoke} />
+        <TokenList tokens={list} nowMs={nowMs} busy={busy} block={null} onRevoke={revoke} onDelete={remove} />
       )}
       {!canCreate ? (
         <p className="settings-note">{NO_SEND_PERMISSION}</p>
@@ -211,12 +226,13 @@ function ShownOnce({ token, label, onDone }: { token: string; label: string; onD
   )
 }
 
-function TokenList<T extends DeviceToken>({ tokens, nowMs, busy, block, onRevoke, owner }: {
+function TokenList<T extends DeviceToken>({ tokens, nowMs, busy, block, onRevoke, onDelete, owner }: {
   tokens: T[]
   nowMs: number
   busy: number | 'create' | null
   block: string | null
   onRevoke: (t: T) => void
+  onDelete: (t: T) => void
   owner?: (t: T) => string
 }) {
   return (
@@ -235,6 +251,12 @@ function TokenList<T extends DeviceToken>({ tokens, nowMs, busy, block, onRevoke
                 <ConfirmButton name={name} label="Revoke…" verb="revoke" busy={busy === t.id}
                   disabled={busy !== null || !!block} describedBy={block ? 'ext-devices-why' : undefined}
                   onConfirm={() => onRevoke(t)} />
+              </div>
+            )}
+            {t.status === 'revoked' && (
+              <div className="settings-actions">
+                <ConfirmButton name={name} label="Delete…" busy={busy === t.id} disabled={busy !== null}
+                  onConfirm={() => onDelete(t)} />
               </div>
             )}
           </li>
@@ -294,6 +316,21 @@ function AllDevices() {
     }
   }
 
+  const remove = async (t: AdminDeviceToken) => {
+    setBusy(t.id)
+    setNote('')
+    setError(null)
+    try {
+      await deleteAnyDeviceToken(t.id)
+      setNote(`Deleted ${t.label} (${t.user_name}).`)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(null)
+      load()
+    }
+  }
+
   return (
     <div className="diag-stack" data-testid="all-extension-devices">
       <h2 className="settings-subhead subhead">Everyone's devices</h2>
@@ -304,7 +341,7 @@ function AllDevices() {
       ) : list.length === 0 ? (
         <p className="muted">No devices yet. Household members add their own here once they sign in.</p>
       ) : (
-        <TokenList tokens={list} nowMs={nowMs} busy={busy} block={null} onRevoke={(t) => void revoke(t)}
+        <TokenList tokens={list} nowMs={nowMs} busy={busy} block={null} onRevoke={(t) => void revoke(t)} onDelete={(t) => void remove(t)}
           owner={(t) => t.user_name} />
       )}
       {created === null && (
