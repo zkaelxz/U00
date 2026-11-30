@@ -128,3 +128,19 @@ def _hint_function(series_id, pack_title, source_language, glossary_title=None, 
     import whisper_transcribe
     names = whisper_transcribe.build_initial_prompt(glossary, max_terms=WHISPER_NAME_TERMS)
     return live_translate.TermHints(hints, names)
+
+
+def auto_term_hints(build, languages):
+    """One hint function for an auto-language session: `build(language)` for each language it may hear,
+    their rows joined (a glossary row only once) since a pack or name list only matches text in its own."""
+    parts = [build(lang) for lang in languages]
+
+    def lookup(texts):
+        rows, seen = [], set()
+        for part in parts:
+            for row in part.lookup(texts):
+                if row[0] not in seen:
+                    seen.add(row[0])
+                    rows.append(row)
+        return rows[:language_packs.MAX_PROMPT_ENTRIES]
+    return live_translate.TermHints(lookup, parts[0].names)

@@ -2,7 +2,7 @@
  * The Android app's own switches. Baihe's pages run inside its WebView, which hands them `BaiheShell`
  * (android ShellSettings.Bridge); in any browser it is absent and nothing here shows.
  */
-export type ShellSwitch = 'alerts_on' | 'clipboard_offer_on' | 'pip_on' | 'pip_diag_on'
+export type ShellSwitch = 'alerts_on' | 'clipboard_offer_on' | 'pip_on' | 'pip_diag_on' | 'dev_fields_on'
 
 type Bridge = {
   get(name: string): boolean

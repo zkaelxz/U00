@@ -255,7 +255,7 @@ function DiagnosticsContent() {
           <DenoInstall pc={pc} jobsActive={active} busy={adminBusy}
             onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
         ))}
-        {card('recommended', <RecommendedInstalls setup={setup} setupFailed={!!setupError && !setup} onRetry={refreshSetup} openSignal={signal('recommended')} />)}
+        {card('recommended', <RecommendedInstalls openSignal={signal('recommended')} />)}
         {card('setup', setup ? (
           <SetupSection
             checks={setup}

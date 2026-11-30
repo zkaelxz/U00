@@ -893,6 +893,13 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 .setting-list > .needs-install { grid-column: 1 / -1; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); }
 .setting-list > .needs-install > p { margin: 0 0 var(--space-2); }
 .setting-list > .field-item + .field-item { border-top: 1px solid var(--border); }
+/* The novel reader's form nests its fields in wrappers; flattening them lets Settings show it as the same ruled list as the comic block. */
+.setting-list.setting-list-flat :is(.reader-prefs-form, .reader-size-row, .toggle-list) { display: contents; }
+.setting-list.setting-list-flat .reader-size-row > button { display: none; }
+.setting-list.setting-list-flat .field-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); min-height: 52px; }
+.setting-list.setting-list-flat .field-item { flex-direction: row; border-top: 1px solid var(--border); }
+.setting-list.setting-list-flat .reader-prefs-form > .field-item:first-child { border-top: 0; }
+.setting-list.setting-list-flat .field-control { display: flex; align-items: center; gap: var(--space-2); }
 .setting-list .field-label-row { font-size: var(--text-md); color: var(--text); }
 .setting-list .field-label-row label { font-weight: var(--weight-medium); cursor: pointer; }
 .setting-list .field-control { flex: 0 0 auto; }
@@ -1216,6 +1223,8 @@ a.drama-card-title:focus-visible { outline: none; box-shadow: none; }
 .tools-stack { display: grid; gap: 0; padding: var(--space-2) var(--space-5); }
 @media (max-width: 640px) { .tools-stack { padding-inline: var(--space-4); } }
 .tools-stack details.section { margin: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: var(--space-2) 0; }
+.update-row { margin: 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--border); }
+.update-row-title { margin: 0 0 var(--space-1); font-size: var(--text-md); font-weight: 600; }
 .tools-group-title { margin: var(--space-5) 0; font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .tools-export { margin-top: var(--page-gap); }
 .tools-export > details.section { margin: 0; }

@@ -69,6 +69,9 @@ export const untrackSeries = (source: string, series_id: string, f?: Fetch) =>
 // Comic sources only: the chapter check saves the series' new chapters as CBZ files.
 export const setTrackedSave = (source: string, series_id: string, save_cbz: boolean, f?: Fetch) =>
   postJson<TrackedSeries[]>(`${BASE}/tracked/save-cbz`, { source, series_id, save_cbz }, f)
+// null follows the global Auto-import switch.
+export const setTrackedAutoImport = (source: string, series_id: string, auto_import: boolean | null, f?: Fetch) =>
+  postJson<TrackedSeries[]>(`${BASE}/tracked/auto-import`, { source, series_id, auto_import }, f)
 export const setTrackedDrama = (source: string, series_id: string, drama_id: number | null, f?: Fetch) =>
   postJson<TrackedSeries[]>(`${BASE}/tracked/drama`, { source, series_id, drama_id }, f)
 export const previewTrackedMove = (from: TrackedSeries, source: string, series_id: string, f?: Fetch) =>

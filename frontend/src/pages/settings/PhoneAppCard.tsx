@@ -59,6 +59,11 @@ export function PhoneAppCard() {
           label="Small-window diagnostics"
           help="For a problem report: while Live floats in a small window, shows a red box with the window's and the page's sizes, and a line about the video's state. Off unless asked."
         />
+        <ShellToggle
+          name="dev_fields_on"
+          label="Developer options in Studio"
+          help="Shows the developer-only transcription options (beam size, VAD threshold and the like) in a title's Transcribe settings on this phone. Developer Mode itself can only be changed on the PC; this switch does not turn it on."
+        />
         {canChangeAddress() && (
           <Field label="Baihe address" help="The address this app opens. Change it when your PC has a new address; you sign in again afterwards. Grab keeps its own server address in Grab > Settings.">
             <button type="button" className="btn" onClick={changeShellAddress}>Change address</button>

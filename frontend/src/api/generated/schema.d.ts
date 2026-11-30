@@ -10245,6 +10245,11 @@ export interface components {
          */
         LiveSessionStart: {
             /**
+             * Auto Languages
+             * @description With source_language auto: the languages it may hear, at least two (None = all).
+             */
+            auto_languages?: string[] | null;
+            /**
              * Delayed Player
              * @description Also record a rolling copy of the picture and sound for the page's own player, so the picture can be held back on a stream the embed cannot rewind.
              * @default false
@@ -10304,6 +10309,7 @@ export interface components {
             series_id?: number | null;
             /**
              * Source Language
+             * @description A language code, or auto to detect it chunk by chunk.
              * @default zh
              */
             source_language?: string;
@@ -18539,6 +18545,18 @@ export interface components {
             url?: string;
         };
         /**
+         * SourceTrackedAutoImportRequest
+         * @description Whether one tracked series imports its new chapters automatically (null = follow the global switch).
+         */
+        SourceTrackedAutoImportRequest: {
+            /** Auto Import */
+            auto_import: boolean | null;
+            /** Series Id */
+            series_id: string;
+            /** Source */
+            source: string;
+        };
+        /**
          * SourceTrackedDramaRequest
          * @description Which drama a tracked series auto-imports into (null = none).
          */
@@ -20006,6 +20024,11 @@ export interface components {
         };
         /** TrackedSeries */
         TrackedSeries: {
+            /**
+             * Auto Import
+             * @description Import new chapters into the linked title; null follows the global Auto-import switch.
+             */
+            auto_import: boolean | null;
             /** Drama Id */
             drama_id: number | null;
             /**

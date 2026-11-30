@@ -1,6 +1,7 @@
 /* The two fields every start needs, on a phone-sized card: the stream link with a Paste button, and the language as one tap among a few. */
 import { useState } from 'react'
 
+import { AUTO_LANGUAGE } from '../../api/live'
 import { Field } from '../../components/Field'
 import { buttonClass } from '../../components/uiClasses'
 
@@ -28,18 +29,40 @@ export function StreamLinkField({ value, maxLength, disabled, onChange }: Stream
   )
 }
 
-type LanguageProps = { value: string; options: { code: string; label: string }[]; disabled: boolean; onChange: (code: string) => void }
+type LanguageProps = {
+  value: string; options: { code: string; label: string }[]; disabled: boolean; onChange: (code: string) => void
+  /** The languages ticked for auto (fewer than two means all of them). */
+  ticked: readonly string[]; onTick: (codes: string[]) => void
+}
 
-export function LanguagePicker({ value, options, disabled, onChange }: LanguageProps) {
+export function LanguagePicker({ value, options, disabled, onChange, ticked, onTick }: LanguageProps) {
+  const all = [...options, { code: AUTO_LANGUAGE, label: 'Auto' }]
+  const active = ticked.length >= 2 ? ticked : options.map((l) => l.code)
+  const toggle = (code: string) => {
+    const next = active.includes(code) ? active.filter((c) => c !== code) : [...active, code]
+    // Auto follows a change between languages: with one left there is nothing to follow.
+    if (next.length >= 2) onTick(options.map((l) => l.code).filter((c) => next.includes(c)))
+  }
   return (
     <Field label="Language">
+      <div>
       <div className="live-langs" role="radiogroup" aria-label="Language">
-        {options.map((l) => (
+        {all.map((l) => (
           <button key={l.code} type="button" role="radio" aria-checked={value === l.code} disabled={disabled}
             className={buttonClass(value === l.code ? 'primary' : 'secondary')} onClick={() => onChange(l.code)}>
             {l.label}
           </button>
         ))}
+      </div>
+      {value === AUTO_LANGUAGE && (
+        <div className="live-langs" role="group" aria-label="Languages to listen for">
+          {options.map((l) => (
+            <label key={l.code}>
+              <input type="checkbox" checked={active.includes(l.code)} disabled={disabled} onChange={() => toggle(l.code)} /> {l.label}
+            </label>
+          ))}
+        </div>
+      )}
       </div>
     </Field>
   )

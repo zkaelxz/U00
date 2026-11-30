@@ -426,7 +426,7 @@ Raw and translated text side by side, for proofing and language learning.
   is hidden from members: they don't see it in the list, the voice picker or its clip, and can't apply it
   (admins and the PC owner see it, marked Private); someone who can't see the title a voice was saved from
   doesn't see that title's name or what the clip says, and gets no Details button for it; the **Save to voice
-  bank** box on a speaker says the voice starts private), series and costs (reading history is the History page). It has six tabs:
+  bank** box on a speaker says the voice starts private), series and costs (reading history is the History page). It has five tabs:
   Organize (under thin headings Lists, Comics and Maintenance), Voices (every person with a voice print: how many samples went into it, how well each linked
   speaker matches it, and, at the PC, **Retrain** (rebuild the print from the speakers linked to that person),
   **Clear print** (forget the print, keep the person) and **Remove** on a speaker (unlink it and rebuild
@@ -442,10 +442,10 @@ Raw and translated text side by side, for proofing and language learning.
   listed, you press confirm for one or all, they go to the Trash where they can be restored, and the subtitles
   and extracted audio stay; the title then shows no source video, so restoring one from Trash puts the video
   back on its title (if the title has no other video by then). Uploading the same video into another title is
-  no longer refused as a duplicate once its video is cleaned), the Trash and temp files) and Data folder (what
-  is using space in Baihe's data folder; the program's own files sit in one closed "Program files (protected)"
-  row). Away from the PC, Backup, Storage and Data folder are left out, and Voices is read-only. The page
-  opens on the tab you used last. The Data folder view never follows a link or junction when it counts a
+  no longer refused as a duplicate once its video is cleaned), the Trash and temp files), whose last fold "Folders and files" shows what
+  is using space in Baihe's data folder (the program's own files sit in one closed "Program files (protected)"
+  row; an old link to the Data folder tab opens Storage). Away from the PC, Backup and Storage are left out, and Voices is read-only. The page
+  opens on the tab you used last. The Folders and files view never follows a link or junction when it counts a
   folder: the folder's size is what is inside it, and the folders the links lead to are shown apart as "Linked
   folder, stored elsewhere" with their own size, and as "plus N in linked folders" next to the total. Those
   are not counted in the folder's size or percentage, and a link, or a folder holding one, can't be moved to

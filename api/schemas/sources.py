@@ -67,6 +67,7 @@ __all__ = [
     "SourceTierTestRequest",
     "SourceTrackedDramaRequest",
     "SourceTrackedSaveRequest",
+    "SourceTrackedAutoImportRequest",
     "SourcesProxyRequest",
     "SourceDomainList",
     "SourceDomainsUpdate",
@@ -293,6 +294,7 @@ class TrackedSeries(BaseModel):
     extension_only: bool = Field(default=False, description="Scheduled checks skip this series: its source works only through the browser extension.")
     # New chapters are also saved as CBZ files (comic sources).
     save_cbz: bool = False
+    auto_import: Optional[bool] = Field(default=None, description="Import new chapters into the linked title; null follows the global Auto-import switch.")
 
 
 class SourceNotification(BaseModel):
@@ -596,6 +598,14 @@ class SourceMovePreview(BaseModel):
     matched: List[SourceMoveChapter] = Field(description="On both sources: kept as they are.")
     only_old: List[SourceMoveChapter] = Field(description="Only on the old source: stay saved, nothing new will come for them.")
     new: List[SourceMoveChapter] = Field(description="Only on the new source: what the next check announces.")
+
+
+class SourceTrackedAutoImportRequest(BaseModel):
+    """Whether one tracked series imports its new chapters automatically (null = follow the global switch)."""
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(min_length=1, max_length=60)
+    series_id: str = Field(min_length=1, max_length=200)
+    auto_import: Optional[StrictBool]
 
 
 class SourceTrackedSaveRequest(BaseModel):

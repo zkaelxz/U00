@@ -20,7 +20,7 @@ from api.schemas import (SourceAttempt, SourceCacheClearRequest,
                          SourceProfileVersion, SourcesSettings, SourcesSettingsUpdate,
                          SourcePaceRequest, SourcesJobStarted, SourceSummary, SourceToggle,
                          SourceMovePreview, SourceTrackedDramaRequest, SourceTrackedMoveRequest,
-                         SourceTrackedSaveRequest, SourceTrackRequest,
+                         SourceTrackedAutoImportRequest, SourceTrackedSaveRequest, SourceTrackRequest,
                          TrackedSeries, error_responses)
 from services import sources_registry_service as svc
 from services import sources_tracking_service as tracking
@@ -124,6 +124,15 @@ def post_tracked_move(payload: SourceTrackedMoveRequest, request: Request):
 def post_tracked_save(payload: SourceTrackedSaveRequest, request: Request):
     return tracking.set_tracked_save(payload.source, payload.series_id, payload.save_cbz,
                                      principal=request.state.principal)
+
+
+@router.post("/tracked/auto-import", dependencies=[require_permission("sources.import")],
+             response_model=List[TrackedSeries],
+             summary="Whether one tracked series imports its new chapters automatically (null = follow the global switch)",
+             responses=_ERR)
+def post_tracked_auto_import(payload: SourceTrackedAutoImportRequest, request: Request):
+    return tracking.set_tracked_auto_import(payload.source, payload.series_id, payload.auto_import,
+                                            principal=request.state.principal)
 
 
 @router.post("/check-now", dependencies=[require_permission("sources.import")], response_model=SourcesJobStarted,

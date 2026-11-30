@@ -57,7 +57,7 @@ def post_session(body: LiveSessionStart, request: Request):
         reply_without_thinking=body.reply_without_thinking, delayed_player=body.delayed_player, player_height=body.player_height,
         read_chat=body.read_chat, spend_limit_usd=body.spend_limit_usd,
         glossary_drama_id=body.glossary_drama_id, series_id=body.series_id,
-        principal=request.state.principal)
+        principal=request.state.principal, auto_languages=body.auto_languages)
 
 
 @router.get("/sessions", dependencies=[require_permission("library.read")],

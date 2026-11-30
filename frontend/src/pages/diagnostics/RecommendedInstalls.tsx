@@ -1,7 +1,3 @@
-import { useEffect, useState } from 'react'
-
-import { getGpuTorch } from '../../api/diagnostics'
-import { withTimeout } from '../../api/client'
 import { Badge } from '../../components/Badge'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
@@ -9,32 +5,18 @@ import { Section } from '../../components/Section'
 import { useHolds } from '../../hooks/useHolds'
 import { usePcOnly } from '../../hooks/usePcOnly'
 import { useReadiness } from '../../hooks/useReadiness'
-import type { DiagnosticsGpuTorchStatus, DiagnosticsSetupChecks } from '../../types/diagnostics'
 import { NeedsInstall } from '../readiness/NeedsInstall'
 import { useNeedInstall } from '../readiness/useNeedInstall'
-import { hardwareLines } from './hardwareLines'
 import { InstallProgress } from './InstallProgress'
 import { recommendedRows, recommendedSummary } from '../readiness/recommended'
 
-const GPU_READ_TIMEOUT_MS = 30_000
-
 /**
- * "Recommended installs": a get-started view for a fresh PC. The hardware that was found, then one row per
+ * "Recommended installs": a get-started view for a fresh PC. One row per
  * optional piece with Ready or Missing, why you would want it, its size and the way to install it. The
  * installs are the ones the rest of Diagnostics already has; nothing here installs by itself.
  */
-export function RecommendedInstalls({ setup, setupFailed = false, onRetry, openSignal }: {
-  setup: DiagnosticsSetupChecks | null; setupFailed?: boolean; onRetry?: () => void; openSignal?: number
-}) {
+export function RecommendedInstalls({ openSignal }: { openSignal?: number }) {
   const { readiness } = useReadiness()
-  const [gpu, setGpu] = useState<DiagnosticsGpuTorchStatus | null>(null)
-  const [gpuFailed, setGpuFailed] = useState(false)
-  const [gpuTry, setGpuTry] = useState(0)
-  useEffect(() => {
-    let live = true
-    getGpuTorch(withTimeout(GPU_READ_TIMEOUT_MS)).then((g) => live && setGpu(g), () => live && setGpuFailed(true))
-    return () => { live = false }
-  }, [gpuTry])
   const rows = readiness ? recommendedRows(readiness) : null
   const admin = useHolds('admin.diagnostics')
   const atPc = usePcOnly() !== 'remote'
@@ -46,19 +28,6 @@ export function RecommendedInstalls({ setup, setupFailed = false, onRetry, openS
     <Section title="Recommended installs" storageKey="diagnostics.recommended" openSignal={openSignal}
       summary={rows ? recommendedSummary(rows) : 'Checking…'}>
       <div className="diag-stack" data-testid="recommended-installs">
-        <ul className="diag-rows" aria-label="Hardware found">
-          {hardwareLines(setup, gpu, { setup: setupFailed, gpu: gpuFailed }).map((h) => (
-            <li key={h.label} data-testid={`hardware-${h.label}`}>
-              <strong>{h.label}</strong> <Badge tone={h.ok ? 'ok' : 'warn'}>{h.ok ? 'Found' : 'Missing'}</Badge> <span className="muted">{h.value}</span>
-            </li>
-          ))}
-        </ul>
-        {(setupFailed || gpuFailed) && (
-          <p className="muted" role="status">
-            Some checks did not answer.{' '}
-            <button type="button" className="link" onClick={() => { onRetry?.(); setGpuFailed(false); setGpuTry((n) => n + 1) }}>Retry</button>
-          </p>
-        )}
         {!rows && <p className="muted">Checking what is installed…</p>}
         {rows && (
           <ul className="preflight-rows" aria-label="Recommended installs">

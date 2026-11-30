@@ -195,7 +195,7 @@ except jobs sent from the browser extension, which are held like a member's.
   saves when you press Enter or click away, then shows "✓ Saved" once the PC has confirmed (a red message says
   why when it can't). Server addresses (Ollama, Jellyfin, web search) and the Watch folder save on Enter only, so a half-typed one is never kept by clicking away. There are no Save or Undo changes buttons on plain fields; engine keys, webhooks and the
   Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
-  Gemini has a key, and the engine list's second heading reads "Keys".
+  Gemini has a key, and the engine list's second heading reads "Keys". The engines are listed working first, then key set but untested, then missing keys, then engines that need none; the order is fixed when the page opens so a row never jumps while you use it.
 - The top of Settings, and of Diagnostics, shows this copy's version and release date in one line on every
   device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date).
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
@@ -219,7 +219,7 @@ except jobs sent from the browser extension, which are held like a member's.
   queue, or the series' own auto-run takes over when you pick a series; the originals are never deleted, and
   only moved into a Done folder if you tick that), Weekly log copy (off by default: once a week the cleaned
   Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Quick read cache (what the finished Quick read pages take on the PC and how old the oldest is, with **Clear now** and **Clear older pages** for pages older than the days you type; no confirmation, saved titles are not touched), Browser extension. **Updates:** one Updates card with
-  everything that updates: App updates or Update Baihe (whichever this copy uses), Phone app ("Get the newest
+  everything that updates, the phone app, packages and extension as plain rows under thin lines: App updates or Update Baihe (whichever this copy uses), Phone app ("Get the newest
   phone app"; the phone's app info shows the installed build as "build <number>", and in the phone app the
   version line at the top of Settings adds "Phone app build <number> · built <date>"), Packages (how many have
   updates, with a link to Diagnostics > Packages) and Browser extension (how to refresh a copy loaded from a
@@ -534,7 +534,7 @@ example "Open Diagnostics" on a job, or on Before you run) open the right part a
 on it has something that needs a look (a setup problem, an install waiting for the next start, a model that is
 retired or older). The summary under the title is one plain line (setup, packages, jobs running). Test models
 and Reset library are left out away from the main PC.
-- **Setup** -- **Recommended installs** (the GPU, FFmpeg and JavaScript runtime found, then each optional
+- **Setup** -- **Recommended installs** (each optional
   piece with Ready or Missing, why you would want it, its size and how to install it; **Install all** sets up
   GPU PyTorch first, then every other missing package; **Update these**, at the top of Packages > Install by
   task, updates every installed package older than the app needs in one go, and refreshes Playwright's browser

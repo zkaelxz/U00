@@ -89,6 +89,7 @@ from live import live_whisper
 from live.live_audio import read_wav_tail, write_padded_chunk  # noqa: F401 -- re-exported for callers and tests
 from live.live_caption import ChunkCaptioner
 from live.live_cue_translation import CueTranslator
+from live import live_language
 from live.live_resolve import LiveCaptureError, StreamEnded, resolve_stream_url, title_language_notice
 from live.live_tokens import LEADING_NON_WORD_RE, TOKEN_RE, tokens
 
@@ -622,7 +623,7 @@ def process_chunk(chunk_path: str, chunk_index: int, segment_seconds: float,
                    translator=None, first_id: int = 0, on_cues=None, guard=None,
                    audio_shift: float = 0.0, on_transcribed=None, translate: bool = True,
                    overlap_covered_seconds: float | None = None, on_overlap=None,
-                   on_repeats_dropped=None):
+                   on_repeats_dropped=None, follower=None):
     """
     Transcribes one chunk and translates each resulting line, shifting
     timestamps by this chunk's position in the stream so cues from
@@ -673,10 +674,21 @@ def process_chunk(chunk_path: str, chunk_index: int, segment_seconds: float,
         on_stage("transcribing")
     translator = translator or CueTranslator(engine, source_language)
     started = time.monotonic()
-    segments = (guard or (lambda call: call(None)))(lambda progress_cb: whisper_transcribe.transcribe_for_timing(
-        chunk_path, model_size=whisper_size, language=source_language, use_gpu=use_gpu,
-        initial_prompt=name_prompt + context_prompt, progress_cb=progress_cb,
-        standalone_extra_speech=False))
+    def transcribe(progress_cb):
+        language, detected = source_language, None
+        if follower is not None:
+            # Detected inside the guarded call so the Whisper turn, timeout and Stop cover it too.
+            detected = live_language.detect_chunk_language(
+                chunk_path, whisper_size, use_gpu, follower.allowed, follower.allowed[0])
+            language = follower.language_for(detected)
+        found = whisper_transcribe.transcribe_for_timing(
+            chunk_path, model_size=whisper_size, language=language, use_gpu=use_gpu,
+            initial_prompt=name_prompt + context_prompt, progress_cb=progress_cb,
+            standalone_extra_speech=False)
+        return language, detected, found
+    language, detected, segments = (guard or (lambda call: call(None)))(transcribe)
+    if follower is not None and any((seg.get("text") or "").strip() for seg in segments):
+        follower.observe(detected)
     if on_transcribed:
         on_transcribed(time.monotonic() - started)
     checkpoint()
@@ -690,7 +702,12 @@ def process_chunk(chunk_path: str, chunk_index: int, segment_seconds: float,
     segments = join_trailing_fragments(split_long_caption_lines(unrepeated))
     offset = chunk_index * segment_seconds - overlap_seconds + audio_shift
     cues = live_cue_feed.pending_cues(segments, offset, first_id)
+    if follower is not None:
+        for cue in cues:
+            cue["lang"] = language
     if translate:
+        if follower is not None:
+            translator.source_language = language
         live_cue_feed.translate_cues(cues, translator, checkpoint, on_stage, on_cues)
     return cues
 
@@ -820,8 +837,10 @@ class _LiveRun(ChunkCaptioner):
                  engine, use_gpu, poll_interval, cookies_browser, cookies_file, overlap_seconds,
                  max_seconds, stream_url_check, proxy, report_stage, reply_without_thinking,
                  report_note, whisper_clock, report_stats, term_hints, spend_guard,
-                 delayed_player, report_player=None):
+                 delayed_player, report_player=None, auto_languages=None):
         self.job_id = job_id
+        self.follower = live_language.LanguageFollower(auto_languages) \
+            if source_language == live_language.AUTO else None
         self.url = url
         self.out_dir = out_dir
         self.segment_seconds = segment_seconds
@@ -1392,7 +1411,7 @@ class _LiveRun(ChunkCaptioner):
             audio_shift=window.trimmed_seconds + shift, overlap_covered_seconds=covered,
             on_overlap=self.stats.overlap_joined, on_repeats_dropped=self.log.dropped,
             guard=lambda call: self.runner.run(call, self.limit, f"chunk {idx}"),
-            on_transcribed=whisper_done,
+            follower=self.follower, on_transcribed=whisper_done,
             on_stage=lambda step: self.stage.chunk(step, idx),
             # Only the Stop button's generation bump discards a chunk
             # between steps; a plain cancel lets the lines already
@@ -1413,7 +1432,7 @@ def run_live_job(job_id: str, url: str, out_dir: str, segment_seconds: int,
                   stream_url_check=None, proxy: str | None = None, report_stage=None,
                   reply_without_thinking: bool = True, report_note=None, whisper_clock=None,
                   report_stats=None, term_hints=None, spend_guard=None, delayed_player=False,
-                  report_player=None):
+                  report_player=None, auto_languages=None):
     """
     The background-thread target (see job_launch.start_job). Runs
     until request_cancel(job_id) is set, live_pipeline.request_finish(job_id)
@@ -1465,6 +1484,9 @@ def run_live_job(job_id: str, url: str, out_dir: str, segment_seconds: int,
     recorders run, each time that changes (a failure, a restart after a reconnect).
     whisper_clock: a test seam.
 
+    source_language "auto" follows the stream's language chunk by chunk among
+    auto_languages (live_language); each cue carries the "lang" it was heard in.
+
     Whisper runs on one live_whisper.WhisperRunner thread at a time: Stop
     interrupts it within a poll, and a chunk it cannot finish in max(30 s,
     6 x chunk) is skipped, as are chunks that arrive while it is running.
@@ -1481,7 +1503,7 @@ def run_live_job(job_id: str, url: str, out_dir: str, segment_seconds: int,
                             engine, use_gpu, poll_interval, cookies_browser, cookies_file,
                             overlap_seconds, max_seconds, stream_url_check, proxy, report_stage,
                             reply_without_thinking, report_note, whisper_clock, report_stats,
-                            term_hints, spend_guard, delayed_player, report_player)
+                            term_hints, spend_guard, delayed_player, report_player, auto_languages)
         live_run.run()
     finally:
         if live_run is not None:

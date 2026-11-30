@@ -234,6 +234,7 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
   account and look > Phone app > **Float Live in a small window when I leave the app** turns off floating when
   you go Home; **Float the picture** still floats it. If Android's own picture-in-picture switch for Baihe
   Studio is off, nothing floats.
+- **Developer options on the phone (Android app).** Settings > My account and look > Phone app > **Developer options in Studio** (off by default) shows the developer-only transcription options, such as beam size, in a title's Transcribe settings on this phone. Developer Mode itself is still changed only on the PC.
 - **Saving files and changing the address (Android app).** Downloads that Baihe builds in the page (Export
   subtitles and text, the e-book, Reader words, Live Save session, the series memory file, the support report,
   a saved comic page) are saved to the phone's Downloads folder with a note saying so; on Android 9 and older,

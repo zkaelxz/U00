@@ -38,7 +38,6 @@ export function PyannoteSection({ openSignal }: { openSignal?: number }) {
   return (
     <Section title="Speaker detection" storageKey="diagnostics.speaker" summary={data ? pyannoteSummary(data) : 'Checking…'} openSignal={openSignal}>
     <div className="diag-stack" role="group" aria-label="Speaker detection">
-      {data && <p className="muted" data-testid="pyannote-summary">{pyannoteSummary(data)}</p>}
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {!data ? (
         !error && <p className="muted">Loading…</p>
