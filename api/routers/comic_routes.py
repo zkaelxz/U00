@@ -30,7 +30,8 @@ from api.auth import principal_user_id, require_permission
 from api.conditional_get import or_not_modified
 from api.schemas import (ComicChapterMarks, ComicChapterMarksRequest, ComicPageList, ComicPagePanels, ComicPageRegions, ComicProgress, ComicProgressRequest, ComicSourceChapters,
                               ComicStartChapterRequest, ComicStartChapterResult,
-                              ComicViewPrefs, ComicViewPrefsView, ComicVisibilityRequest, ComicVisibilityResult)
+                              ComicViewPrefs, ComicViewPrefsView, ComicVisibilityRequest, ComicVisibilityResult,
+                              ComicCoverRequest, ComicCoverResult)
 from api.schemas import error_responses
 from services import (comic_chapters_service, comic_panels_service, comic_reader_copy_service, comic_source_chapters_service,
                       comic_view_service)
@@ -128,6 +129,14 @@ def post_visibility(body: ComicVisibilityRequest, drama_id: int = Path(ge=1)):
     return comic_chapters_service.set_visibility(
         drama_id, body.hidden, page_ids=body.page_ids, chapter_id=body.chapter_id,
         edge=body.edge, count=body.count)
+
+
+@router.post("/dramas/{drama_id}/pages/covers", dependencies=[require_permission("lines.edit")],
+             response_model=ComicCoverResult,
+             summary="Mark or unmark cover pages that automatic runs leave as drawn",
+             responses=_ERRS)
+def post_covers(body: ComicCoverRequest, drama_id: int = Path(ge=1)):
+    return comic_chapters_service.set_covers(drama_id, body.page_ids, body.cover)
 
 
 @router.post("/dramas/{drama_id}/pages/start-chapter", dependencies=[require_permission("lines.edit")],

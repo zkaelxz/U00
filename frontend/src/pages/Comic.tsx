@@ -481,6 +481,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
               </p>
             )}
             {p.hidden && <p className="comic-hidden-note muted">Hidden: not part of the story</p>}
+            {p.cover && <p className="comic-hidden-note muted">Cover: left as drawn when translating</p>}
             <ComicPageView
               page={p}
               number={n} count={count}

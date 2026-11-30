@@ -23,6 +23,8 @@ export interface ComicPageInfo {
   chapter_page?: number
   // Marked "not part of the story" (credits, promos). Still listed here.
   hidden?: boolean
+  // Marked as a cover: shown as drawn, left alone by automatic runs.
+  cover?: boolean
 }
 
 export type ComicChapter = Schemas['ComicChapter']
@@ -67,6 +69,10 @@ export type ComicViewPrefs = Schemas['ComicViewPrefs']
 export type ComicVisibilityRequest = Schemas['ComicVisibilityRequest']
 
 export type ComicVisibilityResult = Schemas['ComicVisibilityResult']
+
+export type ComicCoverRequest = Schemas['ComicCoverRequest']
+
+export type ComicCoverResult = Schemas['ComicCoverResult']
 
 export type ComicStartChapterRequest = Schemas['ComicStartChapterRequest']
 

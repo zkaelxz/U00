@@ -3906,6 +3906,23 @@ export interface components {
             /** Read */
             read?: boolean | null;
         };
+        /**
+         * ComicCoverRequest
+         * @description Mark or unmark pages as covers: shown as drawn and left alone by automatic runs.
+         */
+        ComicCoverRequest: {
+            /** Cover */
+            cover: boolean;
+            /** Page Ids */
+            page_ids: number[];
+        };
+        /** ComicCoverResult */
+        ComicCoverResult: {
+            /** Changed */
+            changed: number;
+            /** Cover Count */
+            cover_count: number;
+        };
         /** ComicPage */
         ComicPage: {
             /** Chapter Id */
@@ -3915,6 +3932,11 @@ export interface components {
              * @default 0
              */
             chapter_page: number;
+            /**
+             * Cover
+             * @default false
+             */
+            cover: boolean;
             /** Has Regions */
             has_regions: boolean;
             /** Has Rendered */
@@ -16869,6 +16891,11 @@ export interface components {
              */
             openai_reasoning: string;
             /**
+             * Quick Read Cover Pages
+             * @default
+             */
+            quick_read_cover_pages: string;
+            /**
              * Quick Split Seconds
              * @default 12
              */
@@ -17256,6 +17283,8 @@ export interface components {
             ollama_num_ctx_override?: number | null;
             /** Openai Reasoning */
             openai_reasoning?: string | null;
+            /** Quick Read Cover Pages */
+            quick_read_cover_pages?: string | null;
             /** Quick Split Seconds */
             quick_split_seconds?: number | null;
             /** Qwen Context Pad Seconds */

@@ -1176,3 +1176,16 @@ class TestTitleTranslate:
         pipeline.append_novel_chapter_once(did, "丙走了。", "第二章 继续", source="x")
         assert _client().post(f"{BASE}/title-translate", headers=_auth(token), json={"drama_id": did}).status_code == 404
         assert _client().post(f"{BASE}/title-progress", headers=_auth(token), json={"drama_id": did}).status_code == 404
+
+
+class TestCoverPages:
+    def test_a_range_names_each_page_and_a_typo_is_ignored(self):
+        from services import extension_bridge_service as bridge
+        assert bridge.cover_page_numbers("1-3, 5") == {1, 2, 3, 5}
+        assert bridge.cover_page_numbers("2;x,4-,-3,9-7,") == {2}
+        assert bridge.cover_page_numbers("") == frozenset()
+
+    def test_grab_names_pages_from_p0_so_p1_is_page_two(self):
+        from services import extension_bridge_service as bridge
+        marked = bridge.cover_page_numbers("1-2")
+        assert [bridge._marked_cover(k, marked) for k in ("p0", "p1", "p2", "abc123", "")] == [True, True, False, False, False]
