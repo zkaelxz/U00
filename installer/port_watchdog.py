@@ -1,36 +1,39 @@
-"""Outside check that the app's admin port still answers, and restarts the BaiheStudio service when it doesn't; run once a minute by a scheduled task (installer/install_port_watchdog.ps1)."""
+"""Outside check that the app's admin port still answers; it logs an outage (and posts it to the app's Discord webhook) with the Caddy and app service states and never restarts a service (an external self-repair watchdog owns restarts). Run once a minute by a scheduled task (installer/install_port_watchdog.ps1)."""
 
 import argparse
 import json
 import os
 import re
-import sqlite3
 import stat
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 
 SERVICE = "BaiheStudio"
 CADDY_SERVICE = "BaiheCaddy"
 LOG_NAME = "watchdog.log"
 STATE_NAME = "watchdog-state.json"
 LOG_KEEP_BYTES = 512 * 1024
-# A restart notice that could not be delivered this long after the restart is
-# dropped: "restarted itself at 03:12" a day later is noise, and the app
-# refuses an older time anyway.
-NOTICE_GIVE_UP_SECONDS = 3300
-# job_records rows of a process that died are never closed, so only a recent
-# update counts as a job that is really running.
-JOB_FRESH_SECONDS = 600
-QUERY_SECONDS = 10
-START_GRACE_SECONDS = 120
+PAUSE_FLAG_NAME = "watchdog-pause.flag"
+# The flag is written by an update that stops services; one left behind by a
+# crashed update must not silence outage reports for good.
+PAUSE_EXPIRE_SECONDS = 1800
+CLOCK_SKEW_SECONDS = 60
 # A first start of a new version may compile its .pyc files for minutes
 # (installer/service_update.py HEALTH_WAIT_SECONDS is 300 s), and the service
-# reads RUNNING from the moment its process exists, so a restart in that
-# window would push an update into its rollback.
+# reads RUNNING from the moment its process exists, so an outage reported in
+# that window would be noise.
 START_PROTECT_SECONDS = 360
+ENV_NAME = "BAIHE_DISCORD_WEBHOOK_URL"
+# Same shape the app accepts (services/notification_service.py): the .env is user-writable and
+# this runs as SYSTEM, so only a Discord webhook address is ever posted to.
+DISCORD_HOSTS = frozenset({"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"})
+DISCORD_PATH = re.compile(r"^/api/(?:v\d{1,2}/)?webhooks/\d{5,25}/[A-Za-z0-9_-]{20,200}/?$")
+ENV_MAX_BYTES = 64 * 1024
+ALERT_TIMEOUT = 10
 UPDATE_SERVICE = "BaiheUpdate"
 CREATE_NO_WINDOW = 0x08000000
 
@@ -38,31 +41,32 @@ CREATE_NO_WINDOW = 0x08000000
 @dataclass
 class Config:
     failures_needed: int = 3
-    max_restarts_per_hour: int = 2
-    # Past this, a running job no longer holds the restart back: a port that
-    # has been dead for an hour is worse than one job restarted.
-    max_defer_seconds: int = 3600
 
 
 @dataclass
 class State:
     failures: int = 0
     outage_started: float | None = None
-    quiet_until: float = 0.0
-    restarts: list = field(default_factory=list)
     total_failures: int = 0
-    total_restarts: int = 0
     total_skips: int = 0
-    # Set at a restart and cleared once the app has been told, so the notice
-    # waits for the port to answer again.
-    notice_restart_at: float | None = None
+    # One alert per outage, not one a minute.
+    alerted: bool = False
 
 
-def decide(state: State, now: float, cfg: Config, *, api_ok: bool, others_ok: bool,
-           service_running: bool, job_running: bool, updating: bool = False,
-           started_ago: float | None = None) -> str:
-    """One minute's decision, changing `state`: OK, WAIT, DEFER_JOB, CAPPED,
-    NOT_RUNNING, UPDATING, STARTING or RESTART. The caller does the restart.
+def pause_flag_active(folder: str, now: float) -> bool:
+    """True while an update that stopped services holds the pause flag; an
+    older flag than PAUSE_EXPIRE_SECONDS is ignored."""
+    try:
+        age = now - os.path.getmtime(os.path.join(folder, PAUSE_FLAG_NAME))
+    except OSError:
+        return False
+    return -CLOCK_SKEW_SECONDS <= age < PAUSE_EXPIRE_SECONDS
+
+
+def decide(state: State, now: float, cfg: Config, *, api_ok: bool, service_running: bool,
+           updating: bool = False, started_ago: float | None = None, paused: bool = False) -> str:
+    """One minute's decision, changing `state`: OK, WAIT, NOT_RUNNING,
+    UPDATING, STARTING, PAUSED or DOWN (only reported, never acted on).
     `started_ago` is the seconds since the service process started, if known."""
     if api_ok:
         state.failures = 0
@@ -72,56 +76,16 @@ def decide(state: State, now: float, cfg: Config, *, api_ok: bool, others_ok: bo
         state.failures = 0
         state.outage_started = None
         return "NOT_RUNNING"
-    if updating or (started_ago is not None and started_ago < START_PROTECT_SECONDS):
+    if paused or updating or (started_ago is not None and started_ago < START_PROTECT_SECONDS):
         state.failures = 0
         state.outage_started = None
         state.total_skips += 1
-        return "UPDATING" if updating else "STARTING"
-    if now < state.quiet_until:
-        return "WAIT"
+        return "PAUSED" if paused else "UPDATING" if updating else "STARTING"
     state.failures += 1
     state.total_failures += 1
     if state.outage_started is None:
         state.outage_started = now
-    if state.failures < cfg.failures_needed:
-        return "WAIT"
-    # With every port dead the jobs are dead too; deferring protects nothing.
-    if job_running and others_ok and now - state.outage_started < cfg.max_defer_seconds:
-        return "DEFER_JOB"
-    state.restarts = [t for t in state.restarts if now - t < 3600]
-    if len(state.restarts) >= cfg.max_restarts_per_hour:
-        return "CAPPED"
-    state.restarts.append(now)
-    state.total_restarts += 1
-    state.failures = 0
-    state.quiet_until = now + START_GRACE_SECONDS
-    return "RESTART"
-
-
-def port_answers(port: int) -> bool:
-    # No proxy: a machine-wide proxy setting must not answer for loopback.
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
-            return r.status == 200
-    except Exception:
-        return False
-
-
-def tell_app_of_restart(port: int, restarted_at: float) -> bool:
-    """Reports the restart to the app once, for its bell and push. Only the
-    time is sent: the app words the message itself, because any local
-    process can reach this route."""
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{port}/api/diagnostics/self-restart",
-        data=json.dumps({"restarted_at": restarted_at}).encode("ascii"),
-        headers={"Content-Type": "application/json"}, method="POST")
-    try:
-        with opener.open(request, timeout=5) as r:
-            return r.status == 200
-    except Exception:
-        return False
+    return "DOWN" if state.failures >= cfg.failures_needed else "WAIT"
 
 
 def _is_link(path: str) -> bool:
@@ -136,98 +100,53 @@ def _is_link(path: str) -> bool:
     return bool(getattr(st, "st_file_attributes", 0) & 0x400) or stat.S_ISLNK(st.st_mode)
 
 
-def _folders_above(path: str) -> list:
-    """`path` and every folder above it, outermost first."""
-    chain = [os.path.abspath(path)]
-    while os.path.dirname(chain[-1]) != chain[-1]:
-        chain.append(os.path.dirname(chain[-1]))
-    return chain[::-1]
-
-
-def _open_held(path: str):
-    import ctypes
-    kernel32 = ctypes.windll.kernel32
-    kernel32.CreateFileW.restype = ctypes.c_void_p
-    # Read access, shared for read and write but not delete, so the folder can't be renamed,
-    # removed or re-pointed; backup semantics opens a directory, open-reparse-point stops the
-    # open from following a link.
-    handle = kernel32.CreateFileW(path, 0x80000000, 3, None, 3, 0x02000000 | 0x00200000, None)
-    if handle in (None, ctypes.c_void_p(-1).value):
-        raise OSError(f"{path} can't be held open")
-    return handle
-
-
-def _close_held(handle) -> None:
-    import ctypes
-    ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
-
-
-class _HeldFolders:
-    """Keeps a file or folder and everything above it open without delete sharing, so the path can't
-    be re-pointed between the link checks and the database open. Does nothing off Windows."""
-
-    def __init__(self, path: str, is_windows=None, open_held=None, close_held=None):
-        self.path = path
-        self.active = (os.name == "nt") if is_windows is None else is_windows
-        self.open_held, self.close_held = open_held or _open_held, close_held or _close_held
-        self.held: list = []
-
-    def __enter__(self):
-        if not self.active:
-            return self
-        try:
-            for folder in _folders_above(self.path):
-                self.held.append(self.open_held(folder))
-        except OSError:
-            self.__exit__()
-            raise
-        return self
-
-    def __exit__(self, *exc):
-        while self.held:
-            self.close_held(self.held.pop())
-        return False
-
-
-def job_is_running(data_dir: str, now: float, hold=None) -> bool:
-    path = os.path.join(data_dir, "library", "library.db")
-    library = os.path.dirname(path)
-    # The data folder is writable by the user, and this opens the file as SYSTEM: a link could
-    # point it at another machine's share, and so could a folder above the data folder, which
-    # belongs to the user too. So every folder above is held first and then checked, and the
-    # link checks and the open happen while they are held.
+def webhook_url(data_dir: str | None) -> str | None:
+    """The Discord webhook address the app is set up with, or None. Read from
+    the .env only when neither it nor its folder is a link, and used only when
+    it is a Discord webhook address."""
+    if not data_dir:
+        return None
+    path = os.path.join(data_dir, ".env")
+    if _is_link(data_dir) or _is_link(path):
+        return None
     try:
-        # The database file is held too: an emptied library folder could otherwise be turned
-        # into a link after the checks, and a held file keeps it non-empty. Holding a missing
-        # file fails, which reads as "no job".
-        with (hold or _HeldFolders)(path):
-            # SQLite also opens the WAL, shared-memory and journal files beside it.
-            if any(_is_link(p) for p in (*_folders_above(library), path,
-                                         *(path + suffix for suffix in ("-wal", "-shm", "-journal")))):
-                return False
-            return _count_running(path, now)
+        with open(path, "rb") as fh:
+            raw = fh.read(ENV_MAX_BYTES)
     except OSError:
-        # A folder that can't be held can't be trusted either.
-        return False
+        return None
+    utf16 = raw[:2] in (b"\xff\xfe", b"\xfe\xff") and raw[:4] != b"\xff\xfe\x00\x00"
+    for line in raw.decode("utf-16" if utf16 else "utf-8-sig", errors="replace").splitlines():
+        name, _, value = line.strip().partition("=")
+        if name.strip() == ENV_NAME:
+            value = value.strip().strip('"').strip("'")
+            parts = urllib.parse.urlsplit(value)
+            if (parts.scheme == "https" and (parts.hostname or "").lower() in DISCORD_HOSTS
+                    and parts.port in (None, 443) and not parts.username and not parts.password
+                    and not parts.query and not parts.fragment and DISCORD_PATH.match(parts.path)):
+                return value
+    return None
 
 
-def _count_running(path: str, now: float) -> bool:
+def send_alert(url: str, text: str) -> bool:
+    """Posts a fixed-shape message to the Discord webhook; False when it could not be delivered."""
+    request = urllib.request.Request(
+        url, data=json.dumps({"content": text}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "User-Agent": "baihe-port-watchdog"}, method="POST")
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
-        # The database is user-writable, so a query that never ends must not keep the
-        # folders above it held for the whole task time.
-        deadline = time.monotonic() + QUERY_SECONDS
-        conn.set_progress_handler(lambda: time.monotonic() > deadline, 10000)
-        try:
-            row = conn.execute("SELECT COUNT(*) FROM job_records WHERE status IN ('queued', 'running') "
-                               "AND updated_at > ?", (now - JOB_FRESH_SECONDS,)).fetchone()
-        finally:
-            conn.close()
-    except sqlite3.Error:
-        # An unreadable database must not decide a restart either way; "no
-        # job" keeps a dead port from staying dead for lack of an answer.
+        with urllib.request.urlopen(request, timeout=ALERT_TIMEOUT) as r:
+            return 200 <= r.status < 300
+    except Exception:
         return False
-    return bool(row and row[0])
+
+
+def port_answers(port: int) -> bool:
+    # No proxy: a machine-wide proxy setting must not answer for loopback.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
+            return r.status == 200
+    except Exception:
+        return False
 
 
 def _sc(*args: str) -> str:
@@ -288,40 +207,6 @@ def _process_age(now: float) -> float | None:
         k32.CloseHandle(handle)
 
 
-def _stop_and_wait(name: str) -> bool:
-    """False when Windows refused the stop because a dependent service runs (1051)."""
-    if "1051" in _sc("stop", name):
-        return False
-    deadline = time.time() + 60
-    while time.time() < deadline and service_state(name) != "STOPPED":
-        time.sleep(2)
-    return True
-
-
-def restart_service() -> str:
-    # Installs that predate clearing Caddy's dependency on the app refuse the stop
-    # (error 1051) while Caddy runs, so Caddy goes first only when the plain stop
-    # didn't take; otherwise it keeps serving.
-    caddy_was_up = False
-    if not _stop_and_wait(SERVICE):
-        caddy_was_up = service_state(CADDY_SERVICE) in ("RUNNING", "START_PENDING", "STOP_PENDING")
-        try:
-            if caddy_was_up:
-                _stop_and_wait(CADDY_SERVICE)
-            _stop_and_wait(SERVICE)
-        except Exception:
-            if caddy_was_up:
-                _sc("start", CADDY_SERVICE)
-            raise
-    try:
-        _sc("start", SERVICE)
-    finally:
-        # Whatever failed above, remote access is not left off for good.
-        if caddy_was_up:
-            _sc("start", CADDY_SERVICE)
-    return f"{service_state()} (remote access: {service_state(CADDY_SERVICE)})" if caddy_was_up else service_state()
-
-
 def load_state(path: str) -> State:
     try:
         with open(path, encoding="utf-8") as fh:
@@ -353,42 +238,32 @@ def run_once(args, now: float | None = None) -> str:
     now = time.time() if now is None else now
     state_path = os.path.join(args.state_dir, STATE_NAME)
     state = load_state(state_path)
-    cfg = Config(args.failures, args.max_restarts_per_hour, args.max_defer_minutes * 60)
+    cfg = Config(args.failures)
     api_ok = port_answers(args.api_port)
-    others_ok = any(port_answers(p) for p in args.other_ports)
     running = service_state() == "RUNNING"
-    job = False if api_ok else job_is_running(args.data_dir, now)
     was_down_since = state.outage_started
     updating = False if api_ok else update_in_progress()
     started_ago = None if api_ok or not running else service_started_ago(now)
-    action = decide(state, now, cfg, api_ok=api_ok, others_ok=others_ok, service_running=running, job_running=job,
-                    updating=updating, started_ago=started_ago)
-    counts = (f"failures_seen={state.total_failures} restarts_done={state.total_restarts} skips={state.total_skips} "
-              f"api_port={args.api_port} other_ports_answer={others_ok} job_running={job}")
+    action = decide(state, now, cfg, api_ok=api_ok, service_running=running, updating=updating,
+                    started_ago=started_ago, paused=not api_ok and pause_flag_active(args.state_dir, now))
+    counts = f"failures_seen={state.total_failures} skips={state.total_skips} api_port={args.api_port}"
     if action == "OK":
         if was_down_since is not None:
             write_log(args.state_dir, f"RECOVERED {int(now - was_down_since)}s after the first failed check; {counts}")
+        state.alerted = False
         state.outage_started = None
-        if state.notice_restart_at is not None:
-            if now - state.notice_restart_at > NOTICE_GIVE_UP_SECONDS:
-                state.notice_restart_at = None
-            elif tell_app_of_restart(args.api_port, state.notice_restart_at):
-                write_log(args.state_dir, "NOTICE sent to the app: it restarted itself")
-                state.notice_restart_at = None
-    elif action == "RESTART":
-        if args.dry_run:
-            # A trial must not use up the hourly cap or inflate the counts.
-            state.restarts.pop()
-            state.total_restarts -= 1
-            state.quiet_until = 0.0
-            write_log(args.state_dir, f"DRY-RUN would restart {SERVICE}; {counts}")
-        else:
-            state.notice_restart_at = now
-            write_log(args.state_dir, f"RESTARTING {SERVICE} after {cfg.failures_needed} failed checks; {counts}")
-            write_log(args.state_dir, f"service state after restart: {restart_service()}")
-    elif action in ("UPDATING", "STARTING"):
-        write_log(args.state_dir, f"{action}: restart skipped; {counts}")
-    elif action != "WAIT" or state.failures >= 1:
+    elif action == "DOWN":
+        states = f"{SERVICE} is {service_state()} and {CADDY_SERVICE} is {service_state(CADDY_SERVICE)}"
+        write_log(args.state_dir, f"DOWN: {states}; nothing is restarted here; {counts}")
+        if not state.alerted:
+            url = webhook_url(args.data_dir)
+            # Retried next minute when it could not be delivered.
+            state.alerted = bool(url) and send_alert(
+                url, f"Baihe Studio is not answering on its admin port ({states}). Nothing was restarted by the port watchdog.")
+            write_log(args.state_dir, "ALERT sent to Discord" if state.alerted else "ALERT not sent (no webhook or no delivery)")
+    elif action in ("UPDATING", "STARTING", "PAUSED"):
+        write_log(args.state_dir, f"{action}: outage report skipped; {counts}")
+    elif state.failures >= 1:
         write_log(args.state_dir, f"{action} (check {state.failures} of {cfg.failures_needed}); {counts}")
     save_state(state_path, state)
     return action
@@ -396,14 +271,12 @@ def run_once(args, now: float | None = None) -> str:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--data-dir", required=True, help="the folder that holds library\\")
-    p.add_argument("--state-dir", required=True, help="admin-only folder for the log and state")
+    # Kept so a task registered by an earlier Setup, which passes them, still starts.
+    p.add_argument("--data-dir", help="the folder that holds .env, for the Discord alert")
+    p.add_argument("--dry-run", action="store_true", help="ignored")
+    p.add_argument("--state-dir", required=True, help="admin-only folder for the log, state and pause flag")
     p.add_argument("--api-port", type=int, default=8600)
-    p.add_argument("--other-ports", type=int, nargs="*", default=[8610, 8756])
     p.add_argument("--failures", type=int, default=3)
-    p.add_argument("--max-restarts-per-hour", type=int, default=2)
-    p.add_argument("--max-defer-minutes", type=int, default=60)
-    p.add_argument("--dry-run", action="store_true", help="log what it would do; restart nothing")
     args = p.parse_args(argv)
     os.makedirs(args.state_dir, exist_ok=True)
     run_once(args)
