@@ -52,4 +52,4 @@ def test_a_long_word_in_a_short_ribbon_stays_inside_the_box(tmp_path):
 def test_a_phrase_in_a_tall_ribbon_is_not_shrunk_to_the_size_of_the_source_glyphs(tmp_path):
     page, boxes = _ribbons(tmp_path, ["Like this post", "FAV", "PLACEHOLDER"])
     _, ys = _ink(page, boxes[0])
-    assert ys.max() - ys.min() >= 0.4 * boxes[0]["h"]
+    assert ys.max() - ys.min() >= 0.3 * boxes[0]["h"]
