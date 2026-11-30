@@ -18,7 +18,7 @@ test('header and defaults: the side list, the page help with the intro, one mute
   await pageHelp.click()
   await expect(page.getByRole('tooltip').filter({ hasText: 'Your titles and lines are never touched' })).toContainText('1. Build a set')
   await pageHelp.press('Escape')
-  await expect(page.getByRole('link', { name: 'Back to Diagnostics' })).toHaveAttribute('href', '#/diagnostics')
+  await expect(page.getByRole('link', { name: 'Back to Diagnostics' })).toHaveCount(0)
   await expect(page.getByTestId('bench-meta')).toContainText('Up to 4 engines per run')
   await expect(page.getByRole('button', { name: 'Start blind comparison' })).toBeVisible()
   await expect(page.getByTestId('bench-view-only')).toHaveCount(0)
