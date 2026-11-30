@@ -632,6 +632,24 @@ class TestTieredInpaint:
         # The noisy piece (cols 200-240) should be in the LaMa mask
         assert ml_masks[0][100, 220] == 255, "Noisy piece should go to LaMa"
 
+    def test_gradient_pieces_use_telea_not_lama(self, monkeypatch):
+        """A balloon on a gradient background: telea tier handles it, LaMa never runs."""
+        page = np.zeros((200, 200, 3), np.uint8)
+        for r in range(200):
+            page[r, :] = min(255, r * 2)
+        page[80:120, 80:120] = 30  # dark lettering
+        mask = np.zeros((200, 200), np.uint8)
+        mask[80:120, 80:120] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+        calls = []
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda *a, **k: (calls.append(1), (None, None))[1])
+        result, err = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:200], mask[0:200, 0:200], gray[0:200, 0:200],
+            page, (0, 0, 200, 200), None, "ml", None, None, False)
+        assert calls == [], "LaMa should not run for a gradient region"
+        assert result is not None
+
     def test_inpaint_region_uses_tiered_path(self, monkeypatch):
         """inpaint_region() with backend='ml' calls tiered_inpaint, not _ml_inpaint_region directly."""
         page = np.full((200, 200, 3), 220, np.uint8)
