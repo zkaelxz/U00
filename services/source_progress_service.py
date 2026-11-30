@@ -54,7 +54,7 @@ def _read(link: str):
         return None, _comic_walker_status(link)
     adapter = registry.find_for_url(link)
     parsed = adapter.parse_url(link) if adapter is not None else None
-    if not parsed or parsed[0] != "series":
+    if adapter is None or not parsed or parsed[0] != "series":
         return None, None
     info = adapter.get_series(parsed[1])
     return len(adapter.get_chapters(parsed[1])), _STATUS.get((info.status or "").lower())
