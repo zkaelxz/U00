@@ -397,7 +397,7 @@ def test_a_database_change_needs_a_recent_backup(env, monkeypatch):
     from services import auto_backup_service
     monkeypatch.setattr(auto_backup_service, "settings_overview", lambda: {"last_run_at": None})
     with pytest.raises(ConflictError, match="Back up the library first"):
-        aus.apply()
+        aus.apply(quiet=True)
     assert not (env["root"] / "app-0.2.0").exists()
     recent = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     monkeypatch.setattr(auto_backup_service, "settings_overview", lambda: {"last_run_at": recent})
@@ -1094,3 +1094,65 @@ def test_an_unreadable_first_verified_record_still_verifies_the_zip(env):
     us.check()
     _download(env)
     assert us.status()["app_verified"] is True
+
+
+# --- the update makes its own backup ------------------------------------------------
+
+@pytest.fixture
+def needs_backup(env, monkeypatch):
+    from services import auto_backup_service
+    _serve(env, manifest=_app_manifest(db_schema_sha256="0" * 64))
+    us.check()
+    _download(env)
+    state = {"last_run_at": None, "last_error": None, "running": False, "started": []}
+
+    def start_now(**kw):
+        state["started"].append(kw)
+        state["running"] = True
+        return {"job_id": "x"}
+
+    monkeypatch.setattr(auto_backup_service, "settings_overview",
+                        lambda: {"last_run_at": state["last_run_at"], "last_error": state["last_error"]})
+    monkeypatch.setattr(auto_backup_service, "start_now", start_now)
+    monkeypatch.setattr(auto_backup_service, "job_running", lambda: state["running"])
+    return state
+
+
+def test_apply_makes_its_own_backup_and_goes_ahead_when_it_finishes(env, needs_backup):
+    result = aus.apply()
+    assert result["backing_up"] is True and result["started"] is False
+    assert needs_backup["started"] == [{"include_media": False}]
+    assert aus.status_fields()["app_backup_stage"] == "backing_up"
+    aus.continue_after_backup()
+    assert not (env["root"] / "app-0.2.0").exists()
+    needs_backup["running"] = False
+    needs_backup["last_run_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    aus.continue_after_backup()
+    assert (env["root"] / "app-0.2.0").exists()
+    assert aus.status_fields()["app_backup_stage"] is None
+
+
+def test_a_failed_backup_stops_the_update_with_its_reason(env, needs_backup):
+    aus.apply()
+    needs_backup["running"] = False
+    needs_backup["last_error"] = "There is not enough free space."
+    aus.continue_after_backup()
+    assert not (env["root"] / "app-0.2.0").exists()
+    fields = aus.status_fields()
+    assert fields["app_backup_stage"] is None
+    assert fields["app_backup_error"].startswith("The update was not installed because the backup failed")
+    assert "free space" in fields["app_backup_error"]
+
+
+def test_a_library_tools_backup_file_counts_for_the_guard(env, monkeypatch, tmp_path):
+    from services import auto_backup_service, library_admin_service
+    monkeypatch.setattr(auto_backup_service, "settings_overview", lambda: {"last_run_at": None})
+    assert aus._recent_backup() is False
+    path = tmp_path / "library_database.db"
+    path.write_bytes(b"x")
+    monkeypatch.setattr(library_admin_service, "find_admin_artifact",
+                        lambda kind: {"path": str(path)} if kind == "database" else None)
+    assert aus._recent_backup() is True
+    old = path.stat().st_mtime - 2 * aus.BACKUP_MAX_AGE_SECONDS
+    os.utime(path, (old, old))
+    assert aus._recent_backup() is False

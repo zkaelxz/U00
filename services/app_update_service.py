@@ -122,6 +122,8 @@ _release = None     # internal: the release's "app" record plus "version"
 _offer_schema = None
 _verified = None    # internal: {"version", "name", "path", "sha256", "signature"}
 _download_thread = None
+_after_backup = None    # "app" | "setup": the update waiting for its backup to finish
+_backup_failed = None   # plain reason the last waited-for backup did not happen
 _auto_tried = {}    # version -> when the automatic update last started applying it
 _applying = False   # one apply at a time: a second would delete the first's staged folder
 
@@ -384,6 +386,7 @@ def status_fields() -> dict:
         s = dict(_state)
         verified = _verified is not None
         verified_version = _verified["version"] if _verified is not None else None
+        waiting, backup_error = _after_backup is not None, _backup_failed
     newer = bool(s["offer_version"] and current
                  and us.is_newer(s["offer_version"], current, us.include_prereleases()))
     offer = s["offer"] if newer else "none"
@@ -402,7 +405,9 @@ def status_fields() -> dict:
             "app_last_result_at": result["at"] if result else None,
             "app_rollback_library_changed": bool(result and result["library_changed"]),
             "app_rollback_library_unknown": bool(result and result["library_unknown"]),
-            "app_rollback_backup_at": result["backup_at"] if result else None}
+            "app_rollback_backup_at": result["backup_at"] if result else None,
+            "app_backup_stage": "backing_up" if waiting else None,
+            "app_backup_error": backup_error}
 
 
 # --- download -----------------------------------------------------------------
@@ -535,6 +540,7 @@ def _needs_backup(schema, version) -> bool:
 def auto_apply_tick(now=None) -> None:
     """Called on every background tick, so a verified update waiting for
     the quiet hours goes in once they start."""
+    continue_after_backup()
     _auto_apply_step(now=now)
 
 
@@ -567,6 +573,25 @@ def start_download() -> dict:
 # --- apply --------------------------------------------------------------------
 
 def _recent_backup(now=None) -> bool:
+    return _recent_auto_backup(now) or _recent_library_tools_backup(now)
+
+
+def _recent_library_tools_backup(now=None) -> bool:
+    """The Library tools "Database only" and "Back up library" files count
+    too: an update never touches media, so going back needs only the database."""
+    from services import library_admin_service
+    now = now if now is not None else time.time()
+    for kind in ("database", "backup"):
+        try:
+            info = library_admin_service.find_admin_artifact(kind)
+            if info and 0 <= now - os.path.getmtime(info["path"]) <= BACKUP_MAX_AGE_SECONDS:
+                return True
+        except (OSError, ServiceError):
+            continue
+    return False
+
+
+def _recent_auto_backup(now=None) -> bool:
     from services import auto_backup_service
     try:
         last = auto_backup_service.settings_overview().get("last_run_at")
@@ -577,6 +602,11 @@ def _recent_backup(now=None) -> bool:
         when = when.replace(tzinfo=datetime.timezone.utc)
     now = now if now is not None else time.time()
     return 0 <= now - when.timestamp() <= BACKUP_MAX_AGE_SECONDS
+
+
+class BackupNeeded(ConflictError):
+    """The update changes the library and no recent backup exists: the
+    button path makes one itself, the unattended path has its own step."""
 
 
 def _library_schema() -> str:
@@ -592,7 +622,7 @@ def _check_database(manifest) -> None:
         return
     if _recent_backup():
         return
-    raise ConflictError(_BACKUP_FIRST)
+    raise BackupNeeded(_BACKUP_FIRST)
 
 
 def _manifest_signed(app, data: bytes, version) -> bool:
@@ -625,11 +655,10 @@ def check_database_before_setup(version) -> None:
     if known is not None and known[0] == version and known[1] is not None:
         _check_database({"db_schema_sha256": known[1]})
     elif not _recent_backup():
-        raise ConflictError(_BACKUP_FIRST_UNKNOWN)
+        raise BackupNeeded(_BACKUP_FIRST_UNKNOWN)
 
 
-_BACKUP_STEPS = ("Back up the library first (Library tools > Backup > "
-                 "Back up now), then update again.")
+_BACKUP_STEPS = ("Back up the library first (Library tools > Backup), then update again.")
 _BACKUP_FIRST = ("This update changes the library database, and going back to the current version "
                  "afterwards would need a backup. " + _BACKUP_STEPS)
 _BACKUP_FIRST_UNKNOWN = ("This update may change the library database, and going back to the "
@@ -724,9 +753,67 @@ def apply(quiet=False) -> dict:
         raise ConflictError(us.SETUP_OPEN)
     try:
         return _apply(quiet)
+    except BackupNeeded:
+        # An unattended apply has its own backup step and retries on the next tick.
+        if quiet:
+            raise
+        return _start_backup_then("app", _verified_version())
     finally:
         with _lock:
             _applying = False
+
+
+def _verified_version():
+    with _lock:
+        return _verified["version"] if _verified is not None else None
+
+
+def _start_backup_then(kind, version) -> dict:
+    """The update's own backup: the database-only copy of the Backup block's
+    "Back up now", which is the one the guard has always accepted. The update
+    goes ahead from the next background tick once it has finished (see
+    continue_after_backup)."""
+    global _after_backup, _backup_failed
+    from services import auto_backup_service
+    try:
+        auto_backup_service.start_now(include_media=False)
+    except ConflictError:
+        # A backup already under way is the one to wait for; a restore is not.
+        if not auto_backup_service.job_running():
+            raise
+    with _lock:
+        _after_backup, _backup_failed = kind, None
+    return {"started": False, "launched": False, "version": version, "backing_up": True}
+
+
+def continue_after_backup() -> None:
+    """Goes ahead with an update that was waiting for its backup, or stops it
+    with the backup's own reason. Never raises."""
+    global _after_backup, _backup_failed
+    from services import auto_backup_service
+    with _lock:
+        kind = _after_backup
+    if kind is None or auto_backup_service.job_running():
+        return
+    with _lock:
+        _after_backup = None
+    if not _recent_backup():
+        reason = None
+        with contextlib.suppress(ServiceError):
+            reason = auto_backup_service.settings_overview().get("last_error")
+        with _lock:
+            _backup_failed = ("The update was not installed because the backup failed"
+                              + (f": {reason}" if reason else ".")
+                              + " Fix that, then update again.")
+        return
+    try:
+        if kind == "app":
+            apply()
+        else:
+            us.install()
+    except ServiceError as exc:
+        with _lock:
+            _backup_failed = f"The backup is done, but the update did not start: {exc}"
 
 
 _START_FAILED = ("Baihe couldn't start the update. Nothing was changed; try again, or use the "

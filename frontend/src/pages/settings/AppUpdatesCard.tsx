@@ -25,14 +25,14 @@ import { buttonClass } from '../../components/uiClasses'
 import { usePcOnly, usePcPendingNote } from '../../hooks/usePcOnly'
 import type { UpdateStatus } from '../../types/update'
 import {
-  APP_APPLY_NOTE, APP_RESTARTING_LINE, AUTO_CHECK_HELP, CUSTOM_SOURCE_NOTE, PRERELEASES_HELP, SERVICE_AUTO_APPLY_HELP, HASH_NOTE, INSTALL_NOTE, SMARTSCREEN_NOTE,
+  APP_APPLY_NOTE, APP_RESTARTING_LINE, BACKING_UP_LINE, AUTO_CHECK_HELP, CUSTOM_SOURCE_NOTE, PRERELEASES_HELP, SERVICE_AUTO_APPLY_HELP, HASH_NOTE, INSTALL_NOTE, SMARTSCREEN_NOTE,
   appApplyTarget, appDownloadLine, appUpdateLine, canDownload, canDownloadApp, checkLine,
   downloadLine, installTarget, isDownloading, rollbackBackupLine, signatureLine, versionLine,
 } from './updateModel'
 import { useInterval } from '../../hooks/useInterval'
 
 const TITLE = 'App updates'
-const SERVER = { pcOnly: true, serverText: true } as const
+const SERVER = { pcOnly: true, serverText: true, conflictAsTitle: true } as const
 const POLL_MS = 1000
 
 export function AppUpdatesCard() {
@@ -54,6 +54,8 @@ function AppUpdatesControls() {
   const [busy, setBusy] = useState(false)
   const [launched, setLaunched] = useState<string | null>(null)
   const [restarting, setRestarting] = useState(false)
+  // The update started its own backup and goes ahead by itself; which kind decides what follows.
+  const [afterBackup, setAfterBackup] = useState<{ kind: 'app' | 'setup'; version: string } | null>(null)
 
   const run = useCallback(async (action: () => Promise<UpdateStatus>) => {
     setBusy(true)
@@ -77,11 +79,32 @@ function AppUpdatesControls() {
     getUpdateStatus().then((s) => { setStatus(s); setError(null) }, setError)
   }, downloading ? POLL_MS : null)
 
+  // Once the backup is done the server updates by itself: the status says so, or the server is already gone.
+  useInterval(() => {
+    const waiting = afterBackup
+    if (!waiting) return
+    getUpdateStatus().then(
+      (s) => {
+        setStatus(s)
+        if (s.app_backup_stage === 'backing_up') return
+        setAfterBackup(null)
+        if (s.app_backup_error) return
+        if (waiting.kind === 'app') setRestarting(true)
+        else setLaunched(`version ${waiting.version}`)
+      },
+      () => { setAfterBackup(null); setRestarting(true) },
+    )
+  }, afterBackup ? POLL_MS : null)
+
   async function install() {
     setBusy(true)
     setError(null)
     try {
       const r = await installUpdate()
+      if (r.backing_up) {
+        setAfterBackup({ kind: 'setup', version: r.version })
+        return
+      }
       setLaunched(`${r.installer_name}, version ${r.version}`)
     } catch (e) {
       setError(e)
@@ -96,7 +119,11 @@ function AppUpdatesControls() {
     setBusy(true)
     setError(null)
     try {
-      await applyAppUpdate()
+      const r = await applyAppUpdate()
+      if (r.backing_up) {
+        setAfterBackup({ kind: 'app', version: r.version })
+        return
+      }
       setRestarting(true)
     } catch (e) {
       setError(e)
@@ -133,7 +160,7 @@ function AppUpdatesControls() {
             )}
             {status.can_install && (
               <ConfirmButton name={installTarget(status)} label="Install and restart…"
-                confirmLabel={`Open Setup for ${installTarget(status)}`} verb="install" tone="primary" busy={busy}
+                confirmLabel={`Open Setup for ${installTarget(status)}`} verb="install" tone="primary" busy={busy || !!afterBackup}
                 onConfirm={() => void install()} />
             )}
           </div>
@@ -161,9 +188,13 @@ function AppUpdatesControls() {
               {status.can_apply_app && (
                 <ConfirmButton name={appApplyTarget(status)} label="Update app only…"
                   confirmLabel={`Update the app to ${appApplyTarget(status)} and restart`} verb="update to"
-                  tone="primary" busy={busy} onConfirm={() => void applyApp()} />
+                  tone="primary" busy={busy || !!afterBackup} onConfirm={() => void applyApp()} />
               )}
             </div>
+          )}
+          {afterBackup && <p role="status" data-testid="update-backing-up">{BACKING_UP_LINE}</p>}
+          {status.app_backup_error && !afterBackup && (
+            <p role="alert" data-testid="update-backup-error">{status.app_backup_error}</p>
           )}
           {appProgress && <p role="status" data-testid="update-app-download-line">{appProgress}</p>}
           {restarting && <p role="status" data-testid="update-app-restarting">{APP_RESTARTING_LINE}</p>}

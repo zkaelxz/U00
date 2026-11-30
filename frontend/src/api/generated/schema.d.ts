@@ -315,6 +315,12 @@ export interface components {
             started: boolean;
             /** Version */
             version: string;
+            /**
+             * Backing Up
+             * @description Not started yet: the update is making a backup first and goes ahead when it is done.
+             * @default false
+             */
+            backing_up: boolean;
         };
         /** AppVersionInfo */
         AppVersionInfo: {
@@ -21022,6 +21028,12 @@ export interface components {
         };
         /** UpdateInstallResponse */
         UpdateInstallResponse: {
+            /**
+             * Backing Up
+             * @description Setup was not opened yet: the update is making a backup first and opens it when it is done.
+             * @default false
+             */
+            backing_up: boolean;
             /** Installer Name */
             installer_name: string;
             /** Launched */
@@ -21040,6 +21052,16 @@ export interface components {
         };
         /** UpdateStatus */
         UpdateStatus: {
+            /**
+             * App Backup Error
+             * @description Why the update was not installed after its backup failed (fixed text).
+             */
+            app_backup_error: string | null;
+            /**
+             * App Backup Stage
+             * @description The update is waiting for the backup it started, then goes ahead by itself.
+             */
+            app_backup_stage: "backing_up" | null;
             /**
              * App Auto Apply
              * @description The opt-in to download and apply app-only updates by themselves on the boot service.

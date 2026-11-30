@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 import { Section } from '../../components/Section'
 import { BackupBlock, RestoreBlock, UserBackup } from '../libraryAdmin/AdminBlocks'
 import { SnapshotBlock } from '../libraryAdmin/SnapshotBlock'
@@ -6,6 +8,8 @@ import { TabCard } from './TabCard'
 
 /** "Backup and restore", in the order people use them: back up, restore, then the automatic backups (schedule) and their copies. PC only. */
 export function BackupTab() {
+  // A finished backup adds a copy, so the copies list below the schedule reloads.
+  const [copiesVersion, setCopiesVersion] = useState(0)
   return (
     <>
       <h2 className="tools-group-title">Backup and restore</h2>
@@ -16,8 +20,8 @@ export function BackupTab() {
         </Section>
       </TabCard>
       <TabCard card="restore"><RestoreBlock /></TabCard>
-      <TabCard card="auto-backup"><AutoBackupBlock /></TabCard>
-      <TabCard card="auto-copies"><SnapshotBlock /></TabCard>
+      <TabCard card="auto-backup"><AutoBackupBlock onBackupFinished={() => setCopiesVersion((v) => v + 1)} /></TabCard>
+      <TabCard card="auto-copies"><SnapshotBlock reloadKey={copiesVersion} /></TabCard>
     </>
   )
 }

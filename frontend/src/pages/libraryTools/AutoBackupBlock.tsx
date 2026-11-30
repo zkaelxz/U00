@@ -32,7 +32,7 @@ import '../backups.css'
 
 const SERVER = { pcOnly: true, serverText: true } as const
 
-export function AutoBackupBlock() {
+export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () => void } = {}) {
   const [settings, setSettings] = useState<AutoBackupSettings | null>(null)
   const [snapshot, setSnapshot] = useState<SnapshotInfo | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -89,6 +89,7 @@ export function AutoBackupBlock() {
       setFinished(jobSucceeded(j) ? 'Backup finished.' : null)
       void loadSettings()
       void loadSnapshot()
+      if (jobSucceeded(j)) onBackupFinished?.()
     },
   })
   const running = starting || (!!runId && !done && !pollError)

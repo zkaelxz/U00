@@ -499,9 +499,10 @@ def periodic_tick(now=time.time) -> None:
     for the quiet hours is applied from here."""
     from services import model_download_service
     model_download_service.preferred_models_tick()
+    from services import app_update_service
+    app_update_service.continue_after_backup()
     if not get_auto_check():
         return
-    from services import app_update_service
     app_update_service.auto_apply_tick()
     auto_install_tick()
     try:
@@ -1030,6 +1031,11 @@ def install(silent=False) -> dict:
         if app_update_service.apply_busy():
             raise ConflictError(_APP_UPDATE_APPLYING)
         return _install(verified, silent)
+    except app_update_service.BackupNeeded:
+        if silent:
+            raise
+        return app_update_service._start_backup_then("setup", verified["version"]) | {
+            "installer_name": verified["name"]}
     finally:
         with _lock:
             _installing = False

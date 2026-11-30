@@ -79,6 +79,7 @@ export const APP_FULL_INSTALLER_LINE =
 export const APP_BOOT_SERVICE_LINE =
   'Baihe runs as the background service here and has no app-update helper yet, so this update needs the full installer. ' +
   'Running the full installer once adds the helper; app updates can then be applied here.'
+export const BACKING_UP_LINE = 'Backing up your library, then updating. Keep this page open.'
 export const APP_RESTARTING_LINE =
   'Updating the app: Baihe stops and starts again. Reload this page in a minute.'
 

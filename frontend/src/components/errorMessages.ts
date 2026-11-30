@@ -112,6 +112,9 @@ export interface DescribeOptions {
   // Refusals whose server sentence is the whole answer ("There is no dub track for this title.")
   // show it as the heading instead of the generic validation text.
   reasonAsTitle?: boolean
+  // The server's sentence is the whole answer to a refused state ("Wait for the download to finish."),
+  // so it is the heading instead of "something else is already using it".
+  conflictAsTitle?: boolean
   // PIN forms: a 403 here means "That PIN is not right.", so show the server's sentence
   // instead of the generic "Not allowed from this device or account."
   pinText?: boolean
@@ -213,6 +216,7 @@ export function describeError(
     serverMsg !== PLACEHOLDER_INVALID &&
     ((OPT_IN_SERVER_TEXT_CODES.includes(code) && (e?.status === 422 || opts.serverText)) || code === 'rate_limited' ||
       STORAGE_CODES.includes(code) ||
+      (opts.conflictAsTitle && code === 'conflict') ||
       (opts.pinText && code === 'forbidden' && serverMsg !== GENERIC_FORBIDDEN_SERVER_TEXT))
       ? capFirst(serverMsg)
       : null
