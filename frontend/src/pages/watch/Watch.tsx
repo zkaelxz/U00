@@ -52,6 +52,7 @@ import { NowCard } from './NowCard'
 import { WatchParty } from './WatchParty'
 import { Bookmarks } from './Bookmarks'
 import { TopicChapterList } from './TopicChapterList'
+import { noteOverlayText, useTitleNotes } from './noteOverlay'
 import { useEarMarks } from './useEarMarks'
 import { useLockScreen } from './useLockScreen'
 import { useWatchMarks } from './useWatchMarks'
@@ -160,6 +161,9 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
 
   const currentIndex = currentId === null ? -1 : lineIndex.get(currentId) ?? -1
   const current = currentIndex >= 0 ? ordered[currentIndex] : null
+
+  const titleNotes = useTitleNotes(id, linesTick)
+  const noteText = original === 'video' ? noteOverlayText(titleNotes, current) : ''
 
   const playFrom = useCallback((start: number) => {
     resume()
@@ -351,6 +355,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                   lineShownByPage
                   loopLineAt={lineAt}
                 />
+                {noteText && <div className="watch-note-overlay" data-testid="watch-note-overlay">{noteText}</div>}
                 {swipeNote && <div className="watch-swipe-note" role="status">{swipeNote}</div>}
                 {skipTo !== null && (
                   <div className="watch-resume">
