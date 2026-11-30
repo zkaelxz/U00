@@ -59,6 +59,7 @@ test('a profile can be edited, made the default and created in Library tools', a
   await page.goto('/#/library-tools')
   await openFold(page, 'Profiles')
 
+  await page.getByLabel('More for Wuxia', { exact: true }).click()
   await page.getByRole('button', { name: 'Make Wuxia the default' }).click()
   expect(sent.default).toEqual({ is_default: true })
 
@@ -85,4 +86,20 @@ test('a profile can be edited, made the default and created in Library tools', a
   await fresh.getByLabel('Profile name', { exact: true }).fill('Fresh')
   await fresh.getByRole('button', { name: 'Save profile' }).click()
   expect(sent.create).toMatchObject({ name: 'Fresh', locale: null })
+})
+
+test('a profile row is its name, a Default badge and Edit; the other actions are in its ⋯ menu', async ({ page }) => {
+  await page.route('**/api/library/presets', (r) => r.fulfill({ json: { items: [profile({ is_default: true })] } }))
+  await page.goto('/#/library-tools')
+  await openFold(page, 'Profiles')
+  const row = page.getByRole('list', { name: 'Profiles list' }).locator('li').first()
+  await expect(row).toContainText('Default')
+  await expect(row.getByRole('button', { name: 'Edit Wuxia' })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Rename Wuxia' })).toBeHidden()
+  await row.getByLabel('More for Wuxia', { exact: true }).click()
+  for (const name of ['Stop using Wuxia as the default', 'Rename Wuxia', 'Delete Wuxia']) {
+    await expect(row.getByRole('button', { name })).toBeVisible()
+  }
+  await page.getByRole('heading', { name: 'Library tools', level: 1 }).click()
+  await expect(row.getByRole('button', { name: 'Rename Wuxia' })).toBeHidden()
 })
