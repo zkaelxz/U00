@@ -27,6 +27,7 @@ import type { EngineKeyResult, SettingsOverview } from '../../types/settings'
 import { SAVED_ON_PC_NOTE } from './preferences'
 import {
   choiceFromSelect,
+  engineOrder,
   engineRows,
   keysSetCount,
   replaceCapability,
@@ -43,6 +44,8 @@ import {
   workingCount,
   type KeyState,
 } from './engineRouting'
+
+const rankOf = (order: string[], engine: string) => (order.includes(engine) ? order.indexOf(engine) : order.length)
 
 const TITLE = 'Which engine does what'
 const KEY_BADGE: Record<KeyState, string> = { set: 'Set', missing: 'Missing', none: 'Not needed' }
@@ -113,7 +116,11 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
     }
   }
 
-  const rows = engineRows(routing, settings.engine_keys)
+  const allRows = engineRows(routing, settings.engine_keys)
+  // Fixed when the engines first load, so a row doesn't jump away while its key is being set or tested.
+  const [order, setOrder] = useState<string[] | null>(null)
+  if (routing && !order) setOrder(engineOrder(allRows))
+  const rows = order ? [...allRows].sort((a, b) => rankOf(order, a.engine) - rankOf(order, b.engine)) : allRows
   const keys = keysSetCount(rows)
   const needs = routing ? taskNeedsOnce(routing.capabilities, rows, readiness) : new Map()
   // With no key saved yet the list of engines is the first thing to do, so it leads the tasks. Decided once
