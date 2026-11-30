@@ -186,8 +186,8 @@ class TestFindFont:
     def test_the_bundled_comic_face_is_the_default_for_regular_and_bold(self):
         regular = scanlate_fonts._find_font(category="regular")
         bold = scanlate_fonts._find_font(category="bold")
-        assert os.path.basename(regular) == "ComicRelief-Bold.ttf" and os.path.exists(regular)
-        assert os.path.basename(bold) == "ComicRelief-Bold.ttf" and os.path.exists(bold)
+        assert os.path.basename(regular) == "AnimeAce-Regular.ttf" and os.path.exists(regular)
+        assert os.path.basename(bold) == "AnimeAce-Bold.ttf" and os.path.exists(bold)
 
     def test_a_bundled_font_covers_the_punctuation_the_typesetter_draws(self):
         from PIL import ImageFont

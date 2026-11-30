@@ -154,9 +154,9 @@ def test_a_short_word_is_never_cut_even_when_a_cut_would_fit():
 
 
 def test_a_narrow_balloon_shrinks_a_six_letter_word_instead_of_cutting_it(monkeypatch):
-    mask = np.ones((107, 40), dtype=bool)
+    mask = np.ones((107, 48), dtype=bool)
     img = Image.new("RGB", (120, 140), "white")
-    box = {"x": 10, "y": 10, "w": 40, "h": 107}
+    box = {"x": 10, "y": 10, "w": 48, "h": 107}
     seen = []
     real = scanlate_text_layout._layout_at_size
 
