@@ -88,6 +88,9 @@ BALLOON_COLUMN_INSIDE = 0.7
 # their width. Two soft-edged balloons that overlap form one white region, and boxes offset
 # diagonally from each other were taken for columns of it and merged into one box.
 BALLOON_COLUMN_MIN_ALIGN = 0.5
+# A sound effect larger than this share of the page is display lettering (a cover title) whose
+# erase left a blotchy patch on real pages, so it stays untouched rather than risk a smear.
+SFX_AUTO_MAX_PAGE_SHARE = 0.03
 # A balloon interior covering this share of its box means the box lies within
 # the balloon (there is no outline in it to spare).
 BALLOON_FILLS_BOX = 0.9
