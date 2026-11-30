@@ -77,7 +77,10 @@ def warm_models(detect_backend: str = "auto") -> list:
         ocr_worker.start_gpu_load("medium", wait=_GPU_WARM_WAIT_SECONDS)
         warmed.append("Chinese text reader")
     import ocr
-    if ocr.manga_ocr_on_disk():
+    if ocr.hayai_ocr_on_disk():
+        ocr.load_hayai_ocr()
+        warmed.append("Japanese text reader (Hayai)")
+    elif ocr.manga_ocr_on_disk():
         ocr.load_manga_ocr()
         warmed.append("Japanese text reader")
     return warmed

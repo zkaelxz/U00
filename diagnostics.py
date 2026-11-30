@@ -46,7 +46,8 @@ OPTIONAL_DEPENDENCIES = {
     "PIL": ("PIL", "OCR, Scanlate rendering, cover art upload", "feature"),
     "paddleocr": ("paddleocr", "OCR (PaddleOCR backend)", "feature"),
     "paddlepaddle": ("paddle", "PaddleOCR engine", "feature"),
-    "manga_ocr": ("manga_ocr", "OCR (Japanese manga backend)", "feature"),
+    "hayai_ocr": ("hayai_ocr", "OCR (Hayai OCR: Japanese, Chinese, Korean, English manga)", "feature"),
+    "manga_ocr": ("manga_ocr", "OCR (Japanese manga backend, fallback for Hayai OCR)", "feature"),
     "rapidocr": ("rapidocr", "OCR (RapidOCR backend: Chinese, Japanese, Korean)", "feature"),
     "shapely": ("shapely", "RapidOCR engine", "feature"),
     "pyclipper": ("pyclipper", "RapidOCR engine", "feature"),
@@ -179,7 +180,8 @@ def canonical_dist(name: str) -> str:
 APPROX_DOWNLOAD_MB = {
     "faster-whisper": 80, "ctranslate2": 40, "opencv-python": 45, "anthropic": 2, "openai": 2,
     "requests": 1, "beautifulsoup4": 1, "pyannote-audio": 20, "soundfile": 2,
-    "pydub": 1, "pytesseract": 1, "pillow": 5, "paddleocr": 600, "paddlepaddle": 200, "manga-ocr": 20,
+    "pydub": 1, "pytesseract": 1, "pillow": 5, "paddleocr": 600, "paddlepaddle": 200,
+    "hayai-ocr": 20, "manga-ocr": 20,
     "rapidocr": 26, "shapely": 2, "pyclipper": 1, "omegaconf": 1, "colorlog": 1, "six": 1, "tqdm": 1, "pyyaml": 1,
     "jieba": 20, "pypinyin": 1, "sudachipy": 5, "pykakasi": 3, "budoux": 1,
     "kiwipiepy": 90, "transformers": 20, "librosa": 60, "torch": 2500, "torchaudio": 10, "uroman": 1,
@@ -192,7 +194,7 @@ APPROX_DOWNLOAD_MB = {
     "jiwer": 3, "sacrebleu": 2, "onnxruntime": 15, "onnxruntime-gpu": 280,
     "nvidia-cublas-cu12": 470, "nvidia-cudnn-cu12": 700,
 }
-PULLS_TORCH = {"pyannote-audio", "manga-ocr", "audio-separator", "funasr", "torchaudio"}
+PULLS_TORCH = {"pyannote-audio", "hayai-ocr", "manga-ocr", "audio-separator", "funasr", "torchaudio"}
 
 
 def approx_download_mb(name: str):
@@ -297,9 +299,9 @@ INSTALL_TASKS = [
      "optional": ["playwright", "lightnovel-crawler"]},
     {"id": "scanlate", "group": "Scanlate", "label": "Scanlate (manga/manhua pages)",
      "help": "Bubble detection, Japanese OCR, inpainting and PDF import.",
-     "packages": ["cv2", "PIL", "numpy", "manga_ocr", "paddleocr", "paddlepaddle", "pypdf",
+     "packages": ["cv2", "PIL", "numpy", "hayai_ocr", "manga_ocr", "paddleocr", "paddlepaddle", "pypdf",
                   "transformers", "torch", "safetensors", "huggingface_hub", "sentencepiece"],
-     "recommended": ["manga_ocr", "pypdf", "transformers", "torch",
+     "recommended": ["hayai_ocr", "manga_ocr", "pypdf", "transformers", "torch",
                      "safetensors", "huggingface_hub"],
      # Not recommended: it is heavy, and RapidOCR covers Chinese and Korean.
      "optional": ["paddleocr", "paddlepaddle", "sentencepiece"]},

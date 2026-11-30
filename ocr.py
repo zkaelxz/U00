@@ -8,9 +8,11 @@ Backends:
   - tesseract: general-purpose, supports Chinese/Japanese/Korean with
     the right language pack. Easiest to install.
   - paddle: higher-accuracy Chinese specifically.
+  - hayai_ocr: SigLIP2 + GQA decoder, trained on manga; supports
+    ja/zh/ko/en. Higher accuracy than manga_ocr. Default for Japanese.
   - manga_ocr: purpose-built for Japanese manga speech bubbles/vertical
-    text (what koharu uses under the hood) -- noticeably better than
-    Tesseract on stylized fonts and bubble layouts, Japanese only.
+    text -- noticeably better than Tesseract on stylized fonts and bubble
+    layouts, Japanese only. Fallback when hayai_ocr is not installed.
 """
 
 import functools
@@ -33,7 +35,7 @@ TESSERACT_LANG_ZH_TRADITIONAL = "chi_tra"
 
 # Shared with the UI: Settings' own default-backend picker and Scanlate's
 # per-page override both offer the same choices, from this one list.
-OCR_BACKEND_OPTIONS = ["auto", "manga_ocr", "paddle", "paddle_vl_manga", "rapidocr", "tesseract"]
+OCR_BACKEND_OPTIONS = ["auto", "hayai_ocr", "manga_ocr", "paddle", "paddle_vl_manga", "rapidocr", "tesseract"]
 
 # Burned-in video captions only: manga_ocr and paddle_vl_manga are trained on
 # manga bubbles, so they are not offered here.
@@ -54,16 +56,12 @@ def default_hardsub_backend(source_language: str) -> str:
 
 def auto_ocr_backend(source_language: str, prefer_paddle_vl_manga: bool = False) -> str:
     """
-    Default OCR backend by source language, the way comic-translate does
-    but with maintained choices -- manga_ocr for Japanese (already a
-    Baihe dependency; it reads vertical columns in order and skips
-    furigana, which RapidOCR does not), RapidOCR for Chinese and Korean
-    (PP-OCRv6 and its Korean recognizer matched PaddleOCR on real pages
-    without PaddleOCR's numpy and OpenCV downgrades).
-    Explicitly not Pororo for Korean (comic-translate's own choice) --
-    checked its maintenance status directly: even a Hugging Face mirror
-    of just its OCR piece exists specifically because people are worried
-    about the main library's long-term upkeep, not worth taking on.
+    Default OCR backend by source language: hayai_ocr for Japanese when
+    installed (SigLIP2 encoder, ja/zh/ko/en, higher accuracy than
+    manga_ocr on JMangaBench), falling back to manga_ocr.  RapidOCR for
+    Chinese and Korean (PP-OCRv6 and its Korean recognizer matched
+    PaddleOCR on real pages without PaddleOCR's numpy and OpenCV
+    downgrades).
 
     prefer_paddle_vl_manga: opt-in second Japanese backend
     (jzhang533/PaddleOCR-VL-For-Manga) -- not a default swap, since its
@@ -75,7 +73,9 @@ def auto_ocr_backend(source_language: str, prefer_paddle_vl_manga: bool = False)
     scanlate.ocr_box_region()'s own `backend` parameter.
     """
     if source_language == "ja":
-        return "paddle_vl_manga" if prefer_paddle_vl_manga else "manga_ocr"
+        if prefer_paddle_vl_manga:
+            return "paddle_vl_manga"
+        return "hayai_ocr" if backend_problem("hayai_ocr") is None else "manga_ocr"
     if source_language in ("zh", "ko"):
         # Callers don't pass an installed-check, so a PC without RapidOCR must not be sent to it.
         if backend_problem("rapidocr") is None:
@@ -486,6 +486,7 @@ _PADDLE_VL_OLD_TRANSFORMERS = (
 # in the paddlepaddle wheel (module `paddle`), so "paddleocr importable" alone
 # would report a backend that fails on first use.
 _BACKEND_PACKAGES = {
+    "hayai_ocr": (("hayai_ocr", "hayai-ocr"),),
     "manga_ocr": (("manga_ocr", "manga-ocr"),),
     "paddle": (("paddleocr", "paddleocr"), ("paddle", "paddlepaddle")),
     "paddle_vl_manga": (("transformers", "transformers"),),
@@ -788,6 +789,47 @@ def manga_ocr_on_disk() -> bool:
             and model_offline.hf_snapshot(MANGA_OCR_REPO, model_pins.revision(MANGA_OCR_REPO)) is not None)
 
 
+# -- Hayai OCR (ja/zh/ko/en, SigLIP2 encoder + GQA decoder) -----------------
+
+HAYAI_OCR_REPO = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
+
+
+def extract_text_hayai_ocr(image_path: str) -> str:
+    """Higher-accuracy manga OCR: ja/zh/ko/en, SigLIP2 encoder + GQA decoder.
+    Crop-level (same as manga-ocr). Requires: `pip install hayai-ocr`."""
+    with _MODEL_LOCK:
+        return _hayai_ocr_loaded()(image_path)
+
+
+def load_hayai_ocr() -> None:
+    """Loads the Hayai OCR reader now, once per process."""
+    with _MODEL_LOCK:
+        _hayai_ocr_loaded()
+
+
+def _hayai_ocr_loaded():
+    """The Hayai OCR reader; the caller holds _MODEL_LOCK."""
+    from hayai_ocr import HayaiOcr
+    if "_hayai_ocr_instance" not in globals():
+        globals()["_hayai_ocr_instance"] = HayaiOcr()
+        model_activity.loaded(globals()["_hayai_ocr_instance"])
+    model_activity.used(globals()["_hayai_ocr_instance"])
+    return globals()["_hayai_ocr_instance"]
+
+
+def hayai_ocr_on_disk() -> bool:
+    """Whether hayai-ocr is installed and its model is already downloaded."""
+    from lib import model_offline
+    if backend_problem("hayai_ocr") is not None:
+        return False
+    return model_offline.hf_snapshot(HAYAI_OCR_REPO) is not None
+
+
+def _hayai_ocr_on_gpu() -> bool:
+    model = getattr(globals().get("_hayai_ocr_instance"), "model", None)
+    return str(getattr(model, "device", "cpu")).startswith("cuda")
+
+
 def loaded_gpu_models(with_objects: bool = False) -> list:
     """The GPU-capable OCR models this process holds, as (name, device) pairs, or
     (name, device, model) triples with `with_objects` (None for the reader that lives in its own
@@ -799,6 +841,8 @@ def loaded_gpu_models(with_objects: bool = False) -> list:
         model = globals().get("_paddle_vl_manga_model")
         if model is not None:
             out.append(("PaddleOCR-VL for manga", str(getattr(model, "device", "cpu")), model))
+        if "_hayai_ocr_instance" in globals():
+            out.append(("Hayai OCR", "cuda" if _hayai_ocr_on_gpu() else "cpu", globals()["_hayai_ocr_instance"]))
         if "_manga_ocr_instance" in globals():
             out.append(("Manga OCR", "cuda" if _manga_ocr_on_gpu() else "cpu", globals()["_manga_ocr_instance"]))
     ocr_worker = sys.modules.get("ocr_worker")
@@ -813,7 +857,7 @@ def _manga_ocr_on_gpu() -> bool:
 
 
 def release_models(empty_cuda: bool = True, keep_text_reader: bool = False) -> None:
-    """Drops the cached Qwen3-VL, PaddleOCR-VL, Manga OCR, PaddleOCR and RapidOCR models and hands
+    """Drops the cached Qwen3-VL, PaddleOCR-VL, Hayai OCR, Manga OCR, PaddleOCR and RapidOCR models and hands
     CUDA's memory back. They otherwise stay for the life of the process, with
     no other place that lists or frees them. They reload on next use.
     `empty_cuda=False` for a caller that empties CUDA's cache itself afterwards.
@@ -823,7 +867,7 @@ def release_models(empty_cuda: bool = True, keep_text_reader: bool = False) -> N
     import gc
     with _MODEL_LOCK:
         globals().get("_qwen3_vl_models", {}).clear()
-        for name in ("_paddle_vl_manga_model", "_paddle_vl_manga_processor", "_manga_ocr_instance"):
+        for name in ("_paddle_vl_manga_model", "_paddle_vl_manga_processor", "_hayai_ocr_instance", "_manga_ocr_instance"):
             globals().pop(name, None)
         for name in ("_paddle_instances", "_paddle_line_instances", "_rapidocr_instances"):
             globals().get(name, {}).clear()
@@ -909,7 +953,9 @@ def extract_text_from_images(image_paths, backend: str = "tesseract",
     bench the vertical pack cut the character error on columns by a third),
     and as before when it is not. RapidOCR orders the columns right to left and
     drops furigana beside them. The other backends read columns as they are."""
-    if backend == "manga_ocr":
+    if backend == "hayai_ocr":
+        fn = extract_text_hayai_ocr
+    elif backend == "manga_ocr":
         fn = extract_text_manga_ocr
     elif backend == "paddle_vl_manga":
         fn = extract_text_paddle_vl_manga
