@@ -460,7 +460,7 @@ def _is_cover_page(bubbles) -> bool:
 def _translate_read_page(bubbles, config, drama, drama_id, source_url, notes, member,
                          image: bytes = b"", in_order: bool = True, language: str = "",
                          turn=page_turns.UNORDERED, cover: bool = False,
-                         split: dict | None = None, cover_marked: bool = False) -> float:
+                         split: dict | None = None, cover_confirmed: bool = False) -> float:
     """Translates a freshly read page, asks once more for any lines left empty, and returns the
     seconds spent. Notes are appended for a failure, no engine, or lines still empty after the
     retry, so they are counted rather than silently shown as the source text. `in_order=False`
@@ -477,7 +477,8 @@ def _translate_read_page(bubbles, config, drama, drama_id, source_url, notes, me
         language = _learn_page_language(bubbles, language, source_url)
     if not bubbles:
         return 0.0
-    if cover_marked or (cover and _is_cover_page(bubbles)):
+    # A cover the person confirmed is left raw whatever it holds; a guessed one only when it has no balloon.
+    if cover_confirmed or (cover and _is_cover_page(bubbles)):
         for b in bubbles:
             b["skip"] = True   # counted as left alone on purpose, so the page is cached as complete
         return 0.0
@@ -679,7 +680,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     source_url: str = "", source_language: str = "",
                     store: bool = True, member: bool = False, typeset: bool = False,
                     typeset_style=None, turn=page_turns.UNORDERED,
-                    typeset_max_width: int | None = None, cover: bool = False, cut_edges=(), cover_marked=False) -> dict:
+                    typeset_max_width: int | None = None, cover: bool = False, cut_edges=(), cover_confirmed: bool = False) -> dict:
     """One image, end to end: detect + OCR + translate, optionally stored
     into a drama first so the library keeps the real page and its
     bubbles.
@@ -796,7 +797,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
         notes.extend(_detect_notes(detect_notes, member))
         with _timed_entry(seconds, "translate_wait", turn.translating()):
             translate_seconds = _translate_read_page(bubbles, config, drama, drama_id, source_url,
-                                                     notes, member, data, store, source_language, turn, cover, seconds, cover_marked)
+                                                     notes, member, data, store, source_language, turn, cover, seconds, cover_confirmed=cover_confirmed)
         if typeset and temp_path and page is None:
             typeset_started = time.monotonic()
             typeset_image = _overlay_typeset(temp_path, bubbles, notes, member, typeset_style, typeset_max_width, seconds)

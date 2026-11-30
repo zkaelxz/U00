@@ -5,7 +5,8 @@ import { getAppVersion } from '../api/update'
 import type { AppVersionInfo } from '../types/update'
 import { appVersionText, phoneAppText } from './appVersionText'
 
-export function AppVersionLine() {
+/** `inline` makes it a span for a page that joins its header lines into one (Diagnostics). */
+export function AppVersionLine({ inline = false }: { inline?: boolean } = {}) {
   const [info, setInfo] = useState<AppVersionInfo | null>(null)
   useEffect(() => {
     let live = true
@@ -17,6 +18,7 @@ export function AppVersionLine() {
   const phone = typeof navigator === 'undefined' ? null : phoneAppText(navigator.userAgent)
   if (!text && !phone) return null
   // Two lines in the phone app: joined, the two versions wrapped into four lines on a 360px screen.
+  if (inline) return <span data-testid="app-version-line">{' · '}{[text, phone].filter(Boolean).join(' · ')}</span>
   return (
     <p className="page-meta" data-testid="app-version-line">
       {text}

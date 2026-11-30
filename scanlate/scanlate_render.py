@@ -344,6 +344,14 @@ def _box_gray(gray, box: dict, shape):
     return crop
 
 
+def _cut_at_bottom(b: dict, shape_mask, gray) -> bool:
+    """Whether the page's bottom edge cuts this balloon: its box ends there and its interior runs
+    along that edge for a good share of the width."""
+    if shape_mask is None or gray is None or b["y"] + b["h"] < gray.shape[0] - 2:
+        return False
+    return bool(shape_mask[-1].mean() > scanlate_tuning.CUT_BALLOON_EDGE_SHARE)
+
+
 def _layout_mask(image_path: str, b: dict, gray):
     """The shape a balloon's text is set in: its interior with hatching dents filled in."""
     mask = bubble_shape_mask(image_path, b, image=gray, margin=scanlate_tuning.TYPESET_OUTLINE_MARGIN_PX)
@@ -381,9 +389,9 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                            custom_fonts=custom_fonts, mask=shape_mask, rect_layout=rect_layout,
                            style=style.outlined() if outlined else style,
                            fill=forced or _text_fill(target, b, ink), report=report, balance=balance,
-                           fonts=fonts, **extra)
+                           fonts=fonts, cut_bottom=_cut_at_bottom(b, shape_mask, gray), **extra)
 
-    starts = [b.get("font_size", 18) for b in to_render]
+    starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in to_render]
     scratch = pil_img.copy()
     fitted = []
     for b, m, start, ink in zip(to_render, masks, starts, inks):
@@ -418,7 +426,9 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                     mask=shifted_mask, rect_layout=rect_layout, style=style, fill=fill))
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
-            if style.halo and m is None and scanlate_halo.over_art(pil_img, b):
+            # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
+            if style.halo and m is None and scanlate_halo.over_art(
+                    pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
                 _draw_with_halo(pil_img, b, m, size, draw)
             else:
                 draw(pil_img, b, m, size, ink)
@@ -428,11 +438,23 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             pil_img.paste(lettered, region[:2])
 
 
+def _sfx_start(b: dict) -> int:
+    """Where a sound effect's size search starts: the box's own height, since the lettering shrinks to
+    fit but never grows past its start, and the size read off the source glyphs came out tiny in a
+    tall box and too large in a short one."""
+    return max(scanlate_tuning.TYPESET_SMALLEST_PX, min(b["h"], b["w"] * 2, scanlate_tuning.SFX_START_MAX_PX))
+
+
 def _lettering_box(gray, b: dict) -> dict:
     """`b` narrowed to where the original lettering stood, for a sign whose box is the round or
     spiked balloon it sits in: English wrapped to the whole box ran past a rim narrower than the box.
     Marks that touch the box edge or are huge (the rim, art) are not lettering. `b` itself when the
     lettering is not clearly narrower, or when none is found."""
+    # A sound effect's box is the label or ribbon it is printed on; narrowing it to the source glyphs
+    # set a lettering the size of those glyphs inside a much larger ribbon.
+    if b.get("kind") == "sfx":
+        pad_x, pad_y = int(b["w"] * scanlate_tuning.SFX_BOX_INSET), int(b["h"] * scanlate_tuning.SFX_BOX_INSET)
+        return dict(b, x=b["x"] + pad_x, y=b["y"] + pad_y, w=b["w"] - 2 * pad_x, h=b["h"] - 2 * pad_y)
     if gray is None or (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
         return b
     import cv2
@@ -539,6 +561,14 @@ def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow:
                 notes.append(("warning", "inpaint_fallback", str(exc)))
 
 
+def _inset_mask(b: dict):
+    """True inside `b` except for a margin of SFX_BOX_INSET on each side."""
+    mask = np.zeros((b["h"], b["w"]), bool)
+    pad_x, pad_y = int(b["w"] * scanlate_tuning.SFX_BOX_INSET), int(b["h"] * scanlate_tuning.SFX_BOX_INSET)
+    mask[pad_y:b["h"] - pad_y, pad_x:b["w"] - pad_x] = True
+    return mask
+
+
 def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0) -> None:
     """Erases region `b`'s original lettering from `page` (BGR, in place). A
     speech or thought balloon is erased only inside its outline, so the
@@ -550,6 +580,10 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0) -> 
     if gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
         inside = bubble_erase_mask(image_path, b, image=gray)
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
+    if b.get("kind") == "sfx":
+        # A sound effect's box is often a whole ribbon or label; its rim and notches sit in the box margin
+        # the lettering is drawn clear of, so only the middle is erased and the shape survives.
+        inside = _inset_mask(b)
     if b.get("kind") == "sign":
         b = widen_to_dark_strip(page, b)
     inpaint_region(image_path, b, image=page, inside=inside, spare_art=shape_fitted,

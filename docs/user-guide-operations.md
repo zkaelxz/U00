@@ -186,7 +186,7 @@ except jobs sent from the browser extension, which are held like a member's.
   remote access" under Remote access (at the PC only): the setup steps in order, each marked Done, To do,
   Needs a fix or Yours to check (the router forward can't be seen from the PC, so the last step asks you to
   open the public name on a phone on mobile data; the public name's DNS record and, once remote access is on,
-  the firewall rule are checked for you), with the next one flagged, and a write-only form for the public name
+  the firewall rule are checked for you), with the next one flagged (done steps are one line, a "Yours to check" step opens when clicked, and once every step is done the list closes to "7 of 7 done" and opens again if a step turns into a problem), and a write-only form for the public name
   and the Google client id and secret (saved in the PC's .env, never shown back; Baihe says when it must be
   restarted to load them). The public address check and the sign-in accounts are on the People and access page
   (with a tunnel or CDN in front of the app, set the address check anyway: it is how link imports learn the
@@ -197,7 +197,8 @@ except jobs sent from the browser extension, which are held like a member's.
   Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
   Gemini has a key, and the engine list's second heading reads "Keys". The engines are listed working first, then key set but untested, then missing keys, then engines that need none; the order is fixed when the page opens so a row never jumps while you use it.
 - The top of Settings, and of Diagnostics, shows this copy's version and release date in one line on every
-  device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date).
+  device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date). On Diagnostics that line is joined with the
+  setup status and the remote-access status into one line under the title.
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
   keys list comes first and each missing key is noted once), Server addresses (Ollama URL, where
   "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style,
