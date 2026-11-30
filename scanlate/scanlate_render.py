@@ -541,14 +541,14 @@ def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow:
     recorded once in `notes` and the render goes on with the OpenCV result that
     is already in `page`; with no `notes` list it is raised.
 
-    A sign whose lettering the erase left mostly in place (light letters on a tilted dark band) is
+    A sign or balloon whose light lettering on a dark ground the erase left mostly in place is
     put back as drawn and its entry in `regions` is replaced by one with no text to letter, so
     English is never set over the old lettering. The list keeps its length: the lists built
     beside it are matched to it by position."""
     for i, b in enumerate(regions):
         box = (max(0, b["y"]), max(0, b["x"]))
         crop = (slice(box[0], b["y"] + b["h"]), slice(box[1], b["x"] + b["w"]))
-        before = page[crop].copy() if b.get("kind") == "sign" else None
+        before = page[crop].copy() if b.get("kind") in ("sign", "bubble") else None
         try:
             erase_lettering(image_path, b, page, gray, grow)
         except InpaintModelUnavailable as exc:
@@ -562,12 +562,19 @@ def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow:
 
 
 def _lettering_left(before, after) -> bool:
-    """Whether most of the lettering in `before` is still in `after`: the spread of the
-    greys, which lettering on a plain ground makes wide and an erased ground does not."""
-    spread_before = float(before.mean(axis=2).std()) if before.size else 0.0
-    if spread_before < scanlate_tuning.SIGN_MIN_SPREAD:
+    """Whether most of the light lettering on a dark ground in `before` is still in `after`. Only
+    a dark ground is judged: the erase draws that kind from what lies round the letters, and a
+    band the lettering is cut out of (a tilted headline, a black balloon) kept its letters while
+    English was set over them. A light ground is not judged, since art in the box shows there too."""
+    grey_before, grey_after = before.mean(axis=2), after.mean(axis=2)
+    ground = float(np.median(grey_before))
+    if ground > scanlate_tuning.DARK_GROUND_MAX:
         return False
-    return float(after.mean(axis=2).std()) > scanlate_tuning.SIGN_LEFT_SHARE * spread_before
+    strokes_before = float((grey_before > ground + scanlate_tuning.LETTER_LIGHTER_BY).mean())
+    if strokes_before < scanlate_tuning.MIN_LETTER_SHARE:
+        return False
+    strokes_after = float((grey_after > ground + scanlate_tuning.LETTER_LIGHTER_BY).mean())
+    return strokes_after > scanlate_tuning.LETTERS_LEFT_SHARE * strokes_before
 
 
 def _inset_mask(b: dict):
