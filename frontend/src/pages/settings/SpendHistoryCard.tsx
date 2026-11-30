@@ -21,9 +21,10 @@ function History() {
   const [data, setData] = useState<SpendHistory | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(true)
+  const [category, setCategory] = useState<string | undefined>(undefined)
 
-  const fetchMonth = (month?: string) => {
-    getSpendHistory(month).then(
+  const fetchMonth = (month?: string, cat?: string) => {
+    getSpendHistory(month, cat).then(
       (d) => {
         setData(d)
         setBusy(false)
@@ -34,10 +35,14 @@ function History() {
       },
     )
   }
-  const load = (month?: string) => {
+  const load = (month?: string, cat = category) => {
     setBusy(true)
     setError(null)
-    fetchMonth(month)
+    fetchMonth(month, cat)
+  }
+  const pickCategory = (cat?: string) => {
+    setCategory(cat)
+    load(data?.selected_month ?? undefined, cat)
   }
   // Busy and no error already hold on mount, so the first fetch doesn't set them again.
   useEffect(() => fetchMonth(), [])
@@ -89,6 +94,7 @@ function History() {
           {selected ? (
             <div data-testid="spend-breakdown">
               <h2>{monthLabel(selected)}</h2>
+              <CategoryChips rows={data.by_category} active={category} disabled={busy} onPick={pickCategory} />
               <Breakdown title="By operation" rows={data.by_operation} />
               <Breakdown title="By engine and model" rows={data.by_engine_model} />
               <Breakdown title="By title" rows={data.by_title} />
@@ -102,6 +108,38 @@ function History() {
         </>
       ) : null}
     </Card>
+  )
+}
+
+const CHIP_ORDER: [string, string][] = [
+  ['comics', 'Comics'],
+  ['grab', 'Grab'],
+  ['live', 'Live'],
+  ['video_audio', 'Videos and audio'],
+  ['other', 'Other'],
+]
+
+function CategoryChips({ rows, active, disabled, onPick }: {
+  rows: SpendBreakdownRow[]
+  active: string | undefined
+  disabled: boolean
+  onPick: (category?: string) => void
+}) {
+  const spent = new Map(rows.map((r) => [r.key, r.cost_usd]))
+  const total = rows.reduce((sum, r) => sum + r.cost_usd, 0)
+  // "Other" only appears when something landed in it, so the usual four stay uncluttered.
+  const chips = CHIP_ORDER.filter(([key]) => key !== 'other' || spent.has(key) || active === key)
+  return (
+    <div className="actions" role="group" aria-label="Filter by category">
+      <button type="button" className={buttonClass('ghost')} aria-pressed={active === undefined} disabled={disabled} onClick={() => onPick()}>
+        All {money(total)}
+      </button>
+      {chips.map(([key, label]) => (
+        <button key={key} type="button" className={buttonClass('ghost')} aria-pressed={active === key} disabled={disabled} onClick={() => onPick(key)}>
+          {label} {money(spent.get(key) ?? 0)}
+        </button>
+      ))}
+    </div>
   )
 }
 

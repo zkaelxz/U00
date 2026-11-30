@@ -19199,6 +19199,8 @@ export interface components {
         };
         /** SpendHistory */
         SpendHistory: {
+            /** By Category */
+            by_category: components["schemas"]["SpendBreakdownRow"][];
             /** By Engine Model */
             by_engine_model: components["schemas"]["SpendBreakdownRow"][];
             /** By Operation */
