@@ -3,9 +3,9 @@
 // user from the session); the PC-only routes list and revoke anyone's. Writes
 // carry the CSRF header through postJson like every other write.
 import type {
-  AdminDeviceTokenList, DeviceTokenCreated, DeviceTokenList, DeviceTokenRevoked,
+  AdminDeviceTokenList, DeviceTokenCreated, DeviceTokenDeleted, DeviceTokenList, DeviceTokenRevoked,
 } from '../types/extensionDevices'
-import { getJson, postJson, type Fetch } from './client'
+import { deleteJson, getJson, postJson, type Fetch } from './client'
 
 const OWN = '/api/auth/device-tokens'
 const ADMIN = '/api/extension/devices'
@@ -26,3 +26,9 @@ export const createAdminDeviceToken = (label: string, expiresInDays: number | nu
 
 export const revokeAnyDeviceToken = (id: number, f?: Fetch) =>
   postJson<DeviceTokenRevoked>(`${ADMIN}/${id}/revoke`, undefined, f)
+
+export const deleteMyDeviceToken = (id: number, f?: Fetch) =>
+  deleteJson<DeviceTokenDeleted>(`${OWN}/${id}`, f)
+
+export const deleteAnyDeviceToken = (id: number, f?: Fetch) =>
+  deleteJson<DeviceTokenDeleted>(`${ADMIN}/${id}`, f)

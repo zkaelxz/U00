@@ -61,6 +61,21 @@ test('revokes a device after a confirm step', async ({ page }) => {
   expect(s.unmocked).toEqual([])
 })
 
+test('deletes a revoked device after a confirm step, and offers no delete on a live one', async ({ page }) => {
+  const s = await mockExtensionDevices(page, member)
+  await page.goto('/#/settings')
+  await openSettingsGroups(page, 'My account and look')
+  const card = page.getByRole('region', { name: TITLE })
+  await expect(card.getByRole('button', { name: 'Delete Home desktop' })).toHaveCount(0)
+  await card.getByRole('button', { name: 'Delete Old laptop' }).click()
+  expect(s.sent).toHaveLength(0)
+  await card.getByRole('button', { name: 'Confirm delete Old laptop' }).click()
+  await expect(card).toContainText('Deleted Old laptop.')
+  await expect(card).not.toContainText('Revoked yesterday')
+  expect(s.sent.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual(['DELETE /api/auth/device-tokens/20'])
+  expect(s.unmocked).toEqual([])
+})
+
 test('without extension.send the list shows but adding explains why', async ({ page }) => {
   const s = await mockExtensionDevices(page, ME.signedIn)
   await page.goto('/#/settings')

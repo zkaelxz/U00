@@ -290,6 +290,60 @@ class TestOwnership:
         assert _bridge().get("/api/bridge/ping", headers=_bearer(tok["token"])).status_code == 401
         assert "device_token.admin_revoke" in str(auth_service.list_audit(50))
 
+    def test_member_deletes_only_their_own_revoked_token(self, isolated_db):
+        a, sa = _member("a@example.com")
+        b, sb = _member("b@example.com")
+        a_id = _make_token(a["id"], "A")["device_token"]["id"]
+        b_id = _make_token(b["id"], "B")["device_token"]["id"]
+        c = _remote(_app())
+        # A live token can't be deleted, only revoked first.
+        assert c.delete(f"{OWN}/{a_id}", headers=_h(sa)).status_code == 404
+        assert device_tokens.get(a_id) is not None
+        svc.revoke_own(a["id"], a_id)
+        svc.revoke_own(b["id"], b_id)
+        # Someone else's revoked token looks the same as a missing one.
+        other = c.delete(f"{OWN}/{b_id}", headers=_h(sa))
+        assert other.status_code == 404 == c.delete(f"{OWN}/999999", headers=_h(sa)).status_code
+        assert device_tokens.get(b_id) is not None
+        r = c.delete(f"{OWN}/{a_id}", headers=_h(sa))
+        assert r.status_code == 200 and r.json() == {"deleted": 1}
+        assert device_tokens.get(a_id) is None
+        assert c.get(OWN, headers=_h(sa)).json()["tokens"] == []
+        assert "device_token.delete" in str(auth_service.list_audit(50))
+
+    def test_delete_needs_csrf(self, isolated_db):
+        u, s = _member()
+        tid = _make_token(u["id"])["device_token"]["id"]
+        svc.revoke_own(u["id"], tid)
+        assert _remote(_app()).delete(f"{OWN}/{tid}", headers=_h(s, csrf=False)).status_code == 403
+        assert device_tokens.get(tid) is not None
+
+    def test_pc_owner_deletes_anyones_revoked_token_only(self, isolated_db):
+        a, _ = _member("jane@example.com")
+        live = _make_token(a["id"], "live")["device_token"]["id"]
+        gone = _make_token(a["id"], "gone")["device_token"]["id"]
+        svc.revoke_own(a["id"], gone)
+        c = loopback_client(_app("off"))
+        assert c.delete(f"{ADMIN}/{live}").status_code == 404
+        assert c.delete(f"{ADMIN}/{gone}").status_code == 200
+        assert c.delete(f"{ADMIN}/{gone}").status_code == 404
+        assert device_tokens.get(live) is not None and device_tokens.get(gone) is None
+        assert "device_token.admin_delete" in str(auth_service.list_audit(50))
+
+    def test_admin_deletes_their_own_revoked_token_away_from_the_pc(self, isolated_db):
+        admin = auth_service.grant_admin_local("owner@example.com")
+        s = auth_service.create_session(admin["id"], "pytest", "127.0.0.1")
+        tid = svc.create_token(_principal(admin["id"], is_admin=True), "Laptop",
+                               at_pc=True)["device_token"]["id"]
+        svc.revoke_own(admin["id"], tid)
+        app = create_app(ApiSettings(household_port=8610, serve_frontend=False, **SIGN_IN),
+                         listener="household")
+        c = TestClient(app, base_url=f"http://{PUBLIC_HOST}", client=("127.0.0.1", 5000),
+                       raise_server_exceptions=False)
+        assert c.delete(f"{ADMIN}/{tid}", headers=_h(s)).status_code == 403
+        assert c.delete(f"{OWN}/{tid}", headers=_h(s)).status_code == 200
+        assert device_tokens.get(tid) is None
+
     def test_pc_routes_refused_on_the_household_listener(self, isolated_db):
         admin = auth_service.grant_admin_local("owner@example.com")
         s = auth_service.create_session(admin["id"], "pytest", "127.0.0.1")

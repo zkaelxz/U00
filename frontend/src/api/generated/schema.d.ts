@@ -4699,6 +4699,11 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** DeviceTokenDeleted */
+        DeviceTokenDeleted: {
+            /** Deleted */
+            deleted: number;
+        };
         /** DeviceTokenList */
         DeviceTokenList: {
             /** Max Active */
