@@ -21,8 +21,8 @@ export function FillFromLink({ dramaId, link, savedLink, current, onUse }: {
   onUse: (values: Partial<LinkDetailFields>) => void
 }) {
   const pc = usePcOnly()
-  // The AI read can spend, and only admin.library can save what it finds.
-  const canSave = useHolds('admin.library')
+  // The AI read can spend, and only an account that may edit the title can save what it finds.
+  const canSave = useHolds('lines.edit')
   const [probe, setProbe] = useState<MediaLinkProbe | null>(null)
   const [aiValues, setAiValues] = useState<Partial<LinkDetailFields> | null>(null)
   const [ticked, setTicked] = useState<Set<LinkField>>(new Set())

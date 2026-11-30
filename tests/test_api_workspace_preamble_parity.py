@@ -104,16 +104,15 @@ class TestRomanize:
         assert r.status_code == 200 and r.json()["updated"] is False
         assert db.get_drama(did)["author_romanized"] is None
 
-    def test_engine_check_runs_for_admin_library_without_engines_paid(self, isolated_db, engine,
+    def test_engine_check_runs_for_lines_edit_without_engines_paid(self, isolated_db, engine,
                                                                        monkeypatch):
-        # Admins hold every permission today; this pins the route's own
-        # require_engines_allowed check in case admin.library is ever split out.
+        # The route's own require_engines_allowed check, for a caller with the edit right but no paid one.
         did = _drama(author="A")
         app = create_app(ApiSettings(auth_mode="on"))
         remote = TestClient(app, base_url="https://baihe.example.com", raise_server_exceptions=False)
         u = auth_service.add_user("lib@example.com")
         monkeypatch.setattr(auth_service, "effective_permissions",
-                            lambda uid: ["admin.library", "library.read"])
+                            lambda uid: ["lines.edit", "library.read"])
         s = auth_service.create_session(u["id"], "pytest", "203.0.113.9")
         from api import auth as api_auth
         h = {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}", api_auth.CSRF_HEADER: s["csrf_token"]}

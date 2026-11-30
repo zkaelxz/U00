@@ -51,13 +51,11 @@ interface Props {
 }
 
 // One draft for the Details and Credits sub-tabs: a Save on either saves the whole form, and switching tabs keeps it.
-const DETAILS_ADMIN_ONLY = 'Only an admin at the main PC can change these details. You can change the series and the source language.'
+const DETAILS_READ_ONLY = 'You can look at these details but not change them. Ask an admin for edit rights.'
 
 export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   const { dramaId, drama, refetchDrama } = useStage()
-  // The details route needs admin.library (an admin at the PC); the series and the source language have
-  // their own routes that a title's owner may use, so only those stay editable without it.
-  const ro = !useHolds('admin.library')
+  const ro = !useHolds('lines.edit')
   const [initial, setInitial] = useState<DetailsForm>(() => formFromDrama(drama))
   // Edits not yet saved survive a stage switch or reload, like the Translate form's.
   const { draft, save: saveDraft, clear: clearDraft } = useStageDraft(dramaId, 'details', initial)
@@ -195,7 +193,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
         </button>
         {reason && <span className="muted">{reason}</span>}
       </div>
-      {ro && <p className="muted">{DETAILS_ADMIN_ONLY}</p>}
+      {ro && <p className="muted">{DETAILS_READ_ONLY}</p>}
       {feedback && (
         <>
           <p role="status" hidden={!notice}>{notice}</p>
@@ -325,7 +323,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
         <section className="panel" aria-label="Credits">
           <Section storageKey="source.credits" defaultOpen openSignal={creditsSignal} title="Credits" summary={creditsSummary}>
             <form {...formProps}>
-              {ro ? <p className="muted">Only an admin at the main PC can change the credits.</p> : saveBar('Save credits', false)}
+              {ro ? <p className="muted">You can look at the credits but not change them.</p> : saveBar('Save credits', false)}
               <div className="source-grid">
                 {text('author')}
                 {kind !== 'novel' && text('studio')}

@@ -34,7 +34,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from api.llm_slots import llm_slot
-from api.auth import holds_paid_engines, is_at_pc, local_only, require_engines_allowed, require_permission
+from api.auth import holds, holds_paid_engines, is_at_pc, local_only, require_engines_allowed, require_permission
 from api.conditional_get import or_not_modified
 from api.routers.library_routes import to_detail
 from api.schemas import (CoverArtResult, SiteCoverResult, DramaCreateRequest, DramaCreateResult,
@@ -47,7 +47,7 @@ from lib.capped_request import read_capped_form
 from services import extension_bridge_service, extension_title_service, page_server
 from services import cover_backfill_service, media_fingerprint_service
 from services import (series_defaults_service, cover_art_service, drama_service, link_details_service, source_link_service,
-                      next_episode_service, title_copy_service, title_restructure_service)
+                      next_episode_service, ownership_service, title_copy_service, title_restructure_service)
 from lib.errors import ForbiddenError, InvalidInputError
 from lib.storage_errors import require_readable
 
@@ -133,7 +133,7 @@ def post_titles_by_links(payload: TitleLinkLookup, request: Request):
         payload.urls, principal=request.state.principal))
 
 
-@router.post("/{drama_id}/metadata", dependencies=[require_permission("admin.library")], response_model=DramaDetail,
+@router.post("/{drama_id}/metadata", dependencies=[require_permission("lines.edit")], response_model=DramaDetail,
              summary="Update a drama's metadata (partial update)",
              responses=error_responses(404, 409, 422))
 def post_drama_metadata(payload: DramaMetadataUpdate, request: Request,
@@ -219,26 +219,37 @@ async def post_cover(request: Request, drama_id: int = Path(ge=1)):
         await form.close()
 
 
-# admin.library, not media.upload: nothing is uploaded (the frame comes from the title's own file), so the
+# lines.edit, not media.upload: nothing is uploaded (the frame comes from the title's own file), so the
 # remote-uploads switch and its upload size limits do not apply.
-@router.post("/{drama_id}/cover/from-video", dependencies=[require_permission("admin.library")], response_model=CoverArtResult,
+@router.post("/{drama_id}/cover/from-video", dependencies=[require_permission("lines.edit")], response_model=CoverArtResult,
              summary="Make the cover from one frame of the title's own video",
              responses=error_responses(404, 422, 503))
-async def post_cover_from_video(drama_id: int = Path(ge=1)):
-    return await run_in_threadpool(cover_art_service.make_cover_from_video, drama_id)
+async def post_cover_from_video(request: Request, drama_id: int = Path(ge=1)):
+    # ffmpeg runs for up to 30 s, so a caller away from the PC takes a slot from the shared cap.
+    with nullcontext() if is_at_pc(request) else llm_slot(request, _SITE_COVER_BUSY):
+        return await run_in_threadpool(cover_art_service.make_cover_from_video, drama_id)
 
 
 _SITE_COVER_BUSY = "Baihe is busy reading another link or running an AI tool. Try again in a moment."
 
 
-@router.post("/{drama_id}/cover/from-site", dependencies=[require_permission("admin.library")], response_model=SiteCoverResult,
+@router.post("/{drama_id}/cover/from-site", dependencies=[require_permission("lines.edit")], response_model=SiteCoverResult,
              summary="Replace the cover with the picture the title's own link names for the series",
              responses=error_responses(404, 429))
 async def post_cover_from_site(request: Request, drama_id: int = Path(ge=1)):
     # A video press runs a yt-dlp read (a worker and a child process for up to 45 s), so a caller
     # away from the PC takes a slot from the shared cap, as the pasted-link probe does.
-    with nullcontext() if is_at_pc(request) else llm_slot(request, _SITE_COVER_BUSY):
-        outcome = await run_in_threadpool(cover_art_service.refresh_site_cover, drama_id)
+    at_pc = is_at_pc(request)
+    if not at_pc:
+        # A site picture would replace the cover of a title others share, so away from the PC only
+        # its maker (or an admin) may press it, as with media uploads.
+        ownership_service.require_own_drama(request.state.principal, drama_id)
+    with nullcontext() if at_pc else llm_slot(request, _SITE_COVER_BUSY):
+        # The yt-dlp read of the stored link is what media.import_url guards, so away from the PC
+        # without it only the page's own picture tag is read.
+        outcome = await run_in_threadpool(
+            cover_art_service.refresh_site_cover, drama_id,
+            allow_video_read=at_pc or holds(request, "media.import_url"))
     return SiteCoverResult(drama_id=drama_id, outcome=outcome)
 
 

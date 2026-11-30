@@ -239,7 +239,7 @@ test.describe('Details and Credits share one draft', () => {
   })
 
   test('Fill in details offers only the audio to an account that cannot save details', async ({ page }) => {
-    await page.route('**/api/auth/me', (r) => r.fulfill({ json: { ...ME.signedIn, permissions: ['library.read', 'lines.edit', 'media.import_url'] } }))
+    await page.route('**/api/auth/me', (r) => r.fulfill({ json: { ...ME.signedIn, permissions: ['library.read', 'media.import_url'] } }))
     await gotoMedia(page, 'credits')
     const fill = mediaPanel(page, 'credits').getByRole('region', { name: 'Fill in details' })
     await fill.locator('summary').first().click()
@@ -251,7 +251,7 @@ test.describe('Details and Credits share one draft', () => {
 
   for (const member of [false, true]) {
     test(`a plain page offers the paid AI read only to an account that can save details (${member ? 'member' : 'owner'})`, async ({ page }) => {
-      if (member) await page.route('**/api/auth/me', (r) => r.fulfill({ json: { ...ME.signedIn, permissions: ['library.read', 'lines.edit', 'media.import_url'] } }))
+      if (member) await page.route('**/api/auth/me', (r) => r.fulfill({ json: { ...ME.signedIn, permissions: ['library.read', 'media.import_url'] } }))
       await page.route('**/api/media-link/probe', (r) => r.fulfill({ json: {
         kind: 'page', title: '', channel: '', release_date: '', is_live: false, duration_seconds: null, summary: '',
         platform: '', series_suggestion: '', note: 'Nothing could be read from this page.', display_url: 'https://example.com/p',
@@ -259,7 +259,7 @@ test.describe('Details and Credits share one draft', () => {
       await gotoMedia(page, 'details')
       const details = mediaPanel(page, 'details')
       if (member) {
-        // Without admin.library the details can't be saved, so the link is read-only and there is nothing to fill.
+        // Without lines.edit the details can't be saved, so the link is read-only and there is nothing to fill.
         await expect(details.locator('input[name="source_url"]')).toBeDisabled()
         await expect(details.getByRole('button', { name: 'Fill from link' })).toHaveCount(0)
         await expect(details.getByRole('button', { name: 'Read with AI (paid)' })).toHaveCount(0)

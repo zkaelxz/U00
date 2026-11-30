@@ -581,7 +581,7 @@ class TestAdminOverrideIsPcOnly:
         assert h.post("/api/dramas", headers=_h(ms),
                       json={"source_language": "zh", "title_en": "No"}).status_code == 403
 
-    def test_admin_files_a_title_in_a_series_from_away_but_not_other_metadata(self, isolated_db):
+    def test_admin_files_a_title_in_a_series_and_edits_its_details_from_away(self, isolated_db):
         s = _admin_session()
         h = _household_client()
         did = db.create_drama(title_en="T", source_language="zh", owner_user_id=None)
@@ -593,7 +593,7 @@ class TestAdminOverrideIsPcOnly:
         assert h.post(f"/api/dramas/{did}/series", headers=_h(s), json={}).status_code == 422
         assert h.post(f"/api/dramas/{did}/series", headers=_h(s),
                       json={"series_id": sid, "title_en": "x"}).status_code == 422
-        assert h.post(f"/api/dramas/{did}/metadata", headers=_h(s), json={"studio": "x"}).status_code == 403
+        assert h.post(f"/api/dramas/{did}/metadata", headers=_h(s), json={"studio": "x"}).status_code == 200
         member = auth_service.add_user("kid@example.com")
         auth_service.activate_user(member["id"])
         ms = auth_service.create_session(member["id"], "pytest", "127.0.0.1")
@@ -601,6 +601,24 @@ class TestAdminOverrideIsPcOnly:
         assert h.post(f"/api/dramas/{did}/series", headers=_h(ms), json={"series_id": 0}).status_code == 404
         auth_service.revoke_permission(member["id"], "library.create")
         assert h.post(f"/api/dramas/{did}/series", headers=_h(ms), json={"series_id": 0}).status_code == 403
+
+    def test_member_edits_own_title_details_and_covers_from_away(self, isolated_db):
+        h = _household_client()
+        member = auth_service.add_user("kid@example.com")
+        auth_service.activate_user(member["id"])
+        ms = auth_service.create_session(member["id"], "pytest", "127.0.0.1")
+        mine = db.create_drama(title_en="Mine", source_language="zh", owner_user_id=member["id"])
+        other = db.create_drama(title_en="Theirs", source_language="zh", owner_user_id=None, is_private=1)
+        assert h.post(f"/api/dramas/{mine}/metadata", headers=_h(ms),
+                      json={"media_type": "manga", "publication_status": "ongoing"}).status_code == 200
+        assert h.post(f"/api/dramas/{mine}/cover/from-site", headers=_h(ms)).json()["outcome"] == "no_link"
+        assert h.post(f"/api/dramas/{other}/metadata", headers=_h(ms), json={"studio": "x"}).status_code == 404
+        shared = db.create_drama(title_en="Shared", source_language="zh", owner_user_id=None)
+        assert h.post(f"/api/dramas/{shared}/cover/from-site", headers=_h(ms)).status_code == 403
+        assert h.post(f"/api/dramas/{shared}/metadata", headers=_h(ms), json={"keep_original": False}).status_code == 403
+        assert h.post(f"/api/dramas/{mine}/metadata", headers=_h(ms), json={"keep_original": True}).status_code == 200
+        auth_service.revoke_permission(member["id"], "lines.edit")
+        assert h.post(f"/api/dramas/{mine}/metadata", headers=_h(ms), json={"studio": "x"}).status_code == 403
 
     @pytest.mark.parametrize("where", ["admin", "single_port"])
     def test_pc_and_single_port_unchanged(self, isolated_db, where):
