@@ -34,6 +34,11 @@ CV_BURST_MIN_NOTCHES = 12
 CV_BURST_NOTCH_PX = 3
 CV_MIN_W = 25
 CV_MIN_H = 18
+# Pinch-point splitting: a CV box whose distance-transform core splits into
+# 2+ components at this share of the peak radius is two touching bubbles.
+CV_PINCH_MIN_BOX_AREA_FRAC = 0.005
+CV_PINCH_THRESHOLD_FRAC = 0.35
+CV_PINCH_MIN_CHILD_SHARE = 0.12
 # Share of the inside that is lettering: an empty white shape is artwork.
 CV_MIN_INK = 0.015
 # Lettering keeps clear of a bubble's outline; screentone, hatching and line

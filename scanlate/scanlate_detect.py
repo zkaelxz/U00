@@ -121,6 +121,7 @@ def detect_bubbles_cv(image_path: str, min_area_frac: float | None = None,
         boxes.append({"x": x0, "y": y0, "w": min(w, x + bw + seal) - x0,
                       "h": min(h, y + bh + seal) - y0})
 
+    boxes = _split_pinched_boxes(boxes, gray)
     boxes.sort(key=lambda b: (b["y"] // max(int(h * 0.08), 1), -b["x"]))
     if debug:
         return boxes, rejected
@@ -142,6 +143,75 @@ def detect_bubbles_cv_multi(image_path: str, image=None) -> list:
     if len(primary) <= 1:
         return primary
     return dedupe_overlapping_boxes(primary, iou_threshold=0.3)
+
+
+_CV_PINCH_THRESHOLDS = (0.35, 0.45, 0.55, 0.65)
+
+
+def _split_pinched_boxes(boxes: list, gray) -> list:
+    """Split CV boxes that contain two touching bubbles joined at a narrow neck.
+
+    The distance transform of a filled bubble shape peaks at the centre; two
+    bubbles touching through a pinch have two peaks with a valley between them.
+    Thresholding the transform at rising fractions of the peak finds the first
+    level where the core splits into 2+ substantial components."""
+    import cv2
+    tune = scanlate_tuning
+
+    h, w = gray.shape[:2]
+    total_area = float(h * w)
+    min_area = total_area * tune.CV_PINCH_MIN_BOX_AREA_FRAC
+    out = []
+    for box in boxes:
+        bx, by, bw, bh = box["x"], box["y"], box["w"], box["h"]
+        if bw * bh < min_area:
+            out.append(box)
+            continue
+        crop = gray[by:by + bh, bx:bx + bw]
+        otsu_val, _ = cv2.threshold(crop, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        _, light = cv2.threshold(crop, max(otsu_val, 180), 255, cv2.THRESH_BINARY)
+        contours, _ = cv2.findContours(light, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not contours:
+            out.append(box)
+            continue
+        filled = np.zeros_like(light)
+        cv2.drawContours(filled, contours, -1, 255, thickness=-1)
+        dist = cv2.distanceTransform(filled, cv2.DIST_L2, 5)
+        peak = dist.max()
+        if peak < 4:
+            out.append(box)
+            continue
+        split_children = None
+        split_stats = None
+        for frac in _CV_PINCH_THRESHOLDS:
+            _, core = cv2.threshold(dist, frac * peak, 255, cv2.THRESH_BINARY)
+            core = core.astype(np.uint8)
+            n_labels, _, stats, _ = cv2.connectedComponentsWithStats(core, connectivity=8)
+            children = []
+            for i in range(1, n_labels):
+                area_i = int(stats[i, cv2.CC_STAT_AREA])
+                if area_i < tune.CV_PINCH_MIN_CHILD_SHARE * bw * bh:
+                    continue
+                children.append(i)
+            if len(children) >= 2:
+                split_children = children
+                split_stats = stats
+                break
+        if split_children is None:
+            out.append(box)
+            continue
+        for i in split_children:
+            cx = int(split_stats[i, cv2.CC_STAT_LEFT])
+            cy = int(split_stats[i, cv2.CC_STAT_TOP])
+            cw = int(split_stats[i, cv2.CC_STAT_WIDTH])
+            ch = int(split_stats[i, cv2.CC_STAT_HEIGHT])
+            pad = int(peak * 0.5)
+            nx = max(0, bx + cx - pad)
+            ny = max(0, by + cy - pad)
+            nx2 = min(w, bx + cx + cw + pad)
+            ny2 = min(h, by + cy + ch + pad)
+            out.append({"x": nx, "y": ny, "w": nx2 - nx, "h": ny2 - ny})
+    return out
 
 
 def _burst_rim(filled, outline) -> bool:

@@ -89,6 +89,39 @@ def test_adjacent_balloons_with_touching_boxes_stay_apart():
     assert len(out) == 2
 
 
+def test_ml_boxes_with_own_text_stay_separate():
+    """Two bubble boxes each carrying their own text_boxes must not merge,
+    even when _columns_of_one_balloon would say they share an interior."""
+    img = _page([(95, 150, 55, 100), (200, 150, 55, 100)])
+    _letters(img, 85, 90, 22, 120)
+    _letters(img, 190, 90, 22, 120)
+    a = dict(_box(60, 70, 100, 160), text_boxes=[{"x": 85, "y": 90, "w": 22, "h": 120}])
+    b = dict(_box(150, 70, 100, 160), text_boxes=[{"x": 190, "y": 90, "w": 22, "h": 120}])
+    out = scanlate_box_merge.merge_fragment_boxes([a, b], img)
+    assert len(out) == 2
+
+
+def test_ml_boxes_sharing_text_still_merge():
+    """Two boxes whose text_boxes overlap are duplicate detections and should merge."""
+    img = _page([(150, 150, 80, 110)])
+    _letters(img, 120, 80, 60, 140)
+    a = dict(_box(115, 75, 60, 150), text_boxes=[{"x": 120, "y": 80, "w": 40, "h": 140}])
+    b = dict(_box(130, 75, 60, 150), text_boxes=[{"x": 125, "y": 85, "w": 40, "h": 130}])
+    out = scanlate_box_merge.merge_fragment_boxes([a, b], img)
+    assert len(out) == 1
+
+
+def test_cv_pinch_point_splits_touching_bubbles():
+    """Two white circles connected by a narrow bridge should split into two boxes."""
+    img = np.full((300, 300), 60, np.uint8)
+    cv2.circle(img, (90, 150), 55, 255, -1)
+    cv2.circle(img, (210, 150), 55, 255, -1)
+    cv2.rectangle(img, (135, 140), (165, 160), 255, -1)
+    result = scanlate_detect._split_pinched_boxes(
+        [{"x": 33, "y": 93, "w": 234, "h": 114}], img)
+    assert len(result) >= 2
+
+
 @pytest.mark.parametrize("text, dropped", [
     ("o o", True), ("000o", True), ("O", True), ("o.o", True),
     ("……", False), ("我走了", False), ("ok", False), ("", False), ("0 yen", False),

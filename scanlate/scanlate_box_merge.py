@@ -172,6 +172,19 @@ def _is_stray_mark(a: dict, b: dict) -> bool:
             and max(small["w"], small["h"]) <= _STRAY_MARK_MAX_ASPECT * min(small["w"], small["h"]))
 
 
+def _each_has_own_text(a: dict, b: dict) -> bool:
+    """Both boxes carry text_boxes detections that don't overlap each other,
+    meaning the ML detector found separate lettering in separate balloons."""
+    ta, tb = a.get("text_boxes"), b.get("text_boxes")
+    if not ta or not tb:
+        return False
+    for x in ta:
+        for y in tb:
+            if _box_iou(x, y) > 0.3:
+                return False
+    return True
+
+
 def _fragments_of_one_region(a: dict, b: dict, gray=None) -> bool:
     if a.get("label") != b.get("label"):
         # The detector often labels a stray mark in a balloon differently from its text; the
@@ -181,6 +194,10 @@ def _fragments_of_one_region(a: dict, b: dict, gray=None) -> bool:
                 and _is_stray_mark(a, b) and _columns_of_one_balloon(gray, a, b, stray_mark=True))
     if _contained_share(a, b) >= scanlate_tuning.FRAGMENT_OVERLAP:
         return True
+    # Two boxes that each carry their own text detections are separate bubbles,
+    # not duplicate detections of one balloon.
+    if _each_has_own_text(a, b):
+        return False
     if gray is not None and a.get("label") != _LOOSE_TEXT_LABEL and _columns_of_one_balloon(gray, a, b):
         return True
     # Lettering outside balloons has no outline between its pieces; balloons
