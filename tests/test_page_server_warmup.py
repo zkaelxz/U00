@@ -104,3 +104,22 @@ def test_a_failed_load_is_only_logged(models, monkeypatch, isolated_db):
         if thread.name == "page-server-warmup":
             thread.join(5)
     assert not page_server.PIPELINE_LOCK.locked()
+
+
+@pytest.mark.parametrize("lang, key", [("zh", "medium"), ("ko", "ko")])
+def test_a_page_read_restarts_the_gpu_text_reader_for_zh_and_ko(monkeypatch, lang, key):
+    import ocr_worker
+    from services import settings_service
+    loads = []
+    monkeypatch.setattr(ocr_worker, "start_gpu_load", lambda k, wait=0.0: loads.append(k))
+    monkeypatch.setattr(settings_service, "resolve_ocr_backend", lambda _lang: "rapidocr")
+    page_server._restart_text_reader_gpu(lang)
+    assert loads == [key]
+
+
+def test_a_japanese_page_does_not_start_the_gpu_text_reader(monkeypatch):
+    import ocr_worker
+    loads = []
+    monkeypatch.setattr(ocr_worker, "start_gpu_load", lambda k, wait=0.0: loads.append(k))
+    page_server._restart_text_reader_gpu("ja")
+    assert loads == []
