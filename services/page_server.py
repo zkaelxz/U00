@@ -680,8 +680,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     source_url: str = "", source_language: str = "",
                     store: bool = True, member: bool = False, typeset: bool = False,
                     typeset_style=None, turn=page_turns.UNORDERED,
-                    typeset_max_width: int | None = None, cover: bool = False, cut_edges=(),
-                    cover_confirmed: bool = False) -> dict:
+                    typeset_max_width: int | None = None, cover: bool = False, cut_edges=(), cover_confirmed: bool = False) -> dict:
     """One image, end to end: detect + OCR + translate, optionally stored
     into a drama first so the library keeps the real page and its
     bubbles.
@@ -798,8 +797,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
         notes.extend(_detect_notes(detect_notes, member))
         with _timed_entry(seconds, "translate_wait", turn.translating()):
             translate_seconds = _translate_read_page(bubbles, config, drama, drama_id, source_url,
-                                                     notes, member, data, store, source_language, turn, cover, seconds,
-                                                     cover_confirmed=cover_confirmed)
+                                                     notes, member, data, store, source_language, turn, cover, seconds, cover_confirmed=cover_confirmed)
         if typeset and temp_path and page is None:
             typeset_started = time.monotonic()
             typeset_image = _overlay_typeset(temp_path, bubbles, notes, member, typeset_style, typeset_max_width, seconds)

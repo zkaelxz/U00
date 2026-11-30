@@ -497,8 +497,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     report: when given, receives {"size": the font size that was drawn}.
     balance: balance the wrapped lines so the last one is not a stub; a pass that only wants
     the size can turn it off, since balancing never changes the size or the line count.
-    cut_bottom: the page's bottom edge cuts the balloon, so its text is set lower than the middle of
-    the part showing (_lowered_in_cut_balloon).
+    cut_bottom: the page's bottom edge cuts the balloon (_lowered_in_cut_balloon).
     fonts: a dict the caller keeps over several calls for one page, so that they share the font
     objects and with them the widths already measured (_INK_WIDTHS).
     Auto-shrinks font_size until the wrapped text fits the box (a single
@@ -537,8 +536,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
         if laid_out is not None:
             if report is not None:
                 report["size"] = laid_out[0].size
-            if cut_bottom:
-                laid_out = _lowered_in_cut_balloon(laid_out, mask)
+            laid_out = _lowered_in_cut_balloon(laid_out, mask) if cut_bottom else laid_out
             _draw_laid_out(draw, box, laid_out, align, fill, style)
             return image
 
