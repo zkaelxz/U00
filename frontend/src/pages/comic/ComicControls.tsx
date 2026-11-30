@@ -104,6 +104,11 @@ function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onL
             <input type="checkbox" checked={look.pageNumber} onChange={(e) => onLook({ ...look, pageNumber: e.target.checked })} />
           </Field>
         )}
+        {look && onLook && (
+          <Field label="Crop borders" help="Trims the blank margin around each page so the art fills the screen. Pages without a flat border stay whole. Applies to this device only.">
+            <input type="checkbox" checked={look.cropBorders} onChange={(e) => onLook({ ...look, cropBorders: e.target.checked })} />
+          </Field>
+        )}
         {look && onLook && phone && (
           <Field label="Keep screen on" help="Stops the screen turning off while you read, where the browser allows it.">
             <input type="checkbox" checked={look.keepAwake} onChange={(e) => onLook({ ...look, keepAwake: e.target.checked })} />

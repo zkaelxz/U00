@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { mockComic, pageIdOf, SHOTS_DIR } from './comicMocks'
+import { framedPng, mockComic, pageIdOf, SHOTS_DIR } from './comicMocks'
 import { nextFrames } from './sourceHelpers'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
@@ -179,6 +179,8 @@ test('manga: one page at a time, right to left, keys, taps and the scrubber', as
 test('reader settings: tap zones, background and the page number are kept on this device', async ({ page }) => {
   await singlePage(page, 9)
   const s = await mockComic(page, { id: 9, mediaType: 'manga', pageCount: 5, lastPage: 3 })
+  // A white margin around the picture, so there is something to trim.
+  await page.route(/\/api\/scanlate\/dramas\/9\/pages\/\d+\/image/, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: framedPng(400, 600, 40) }))
   await page.goto('/#/comic/9?page=3')
   await expect(label(page)).toHaveText('Page 3 of 5')
   await page.getByRole('button', { name: 'View settings' }).click()
@@ -189,6 +191,9 @@ test('reader settings: tap zones, background and the page number are kept on thi
   await page.getByLabel('Colour filter', { exact: true }).selectOption('grayscale')
   await page.getByLabel('Brightness', { exact: true }).fill('60')
   await expect(stage(page)).toHaveCSS('filter', /brightness\(0\.6\) grayscale\(1\)/)
+  // Crop borders: the picture slides under a trimmed frame once its flat margin is measured.
+  await page.getByRole('checkbox', { name: 'Crop borders' }).check()
+  await expect(stage(page).locator('img').first()).toHaveCSS('position', 'absolute')
   await page.keyboard.press('Escape')
   // Left / right: a tap in the middle-left still turns the page (right to left, so left goes forward).
   const box = (await stage(page).boundingBox())!
