@@ -25,7 +25,9 @@ export function ReadingCard() {
   return (
     <Card title="Reading" meta="This browser only" aria-label="Reading">
       <h3 className="source-subhead">Novels</h3>
-      <PrefsForm prefs={prefs} onChange={setPrefs} phone={false} showChoice />
+      <div className="setting-list setting-list-flat">
+        <PrefsForm prefs={prefs} onChange={setPrefs} phone={false} showChoice />
+      </div>
       <h3 className="source-subhead">Comics</h3>
       <div className="setting-list">
         <Field label="Tap zones" help="Where a tap turns the page. Applies to the comic reader on this device.">

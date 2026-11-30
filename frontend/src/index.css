@@ -893,6 +893,13 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 .setting-list > .needs-install { grid-column: 1 / -1; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); }
 .setting-list > .needs-install > p { margin: 0 0 var(--space-2); }
 .setting-list > .field-item + .field-item { border-top: 1px solid var(--border); }
+/* The novel reader's form nests its fields in wrappers; flattening them lets Settings show it as the same ruled list as the comic block. */
+.setting-list.setting-list-flat :is(.reader-prefs-form, .reader-size-row, .toggle-list) { display: contents; }
+.setting-list.setting-list-flat .reader-size-row > button { display: none; }
+.setting-list.setting-list-flat .field-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); min-height: 52px; }
+.setting-list.setting-list-flat .field-item { flex-direction: row; border-top: 1px solid var(--border); }
+.setting-list.setting-list-flat .reader-prefs-form > .field-item:first-child { border-top: 0; }
+.setting-list.setting-list-flat .field-control { display: flex; align-items: center; gap: var(--space-2); }
 .setting-list .field-label-row { font-size: var(--text-md); color: var(--text); }
 .setting-list .field-label-row label { font-weight: var(--weight-medium); cursor: pointer; }
 .setting-list .field-control { flex: 0 0 auto; }
