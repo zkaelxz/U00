@@ -111,6 +111,11 @@ function addDramaOption(id, title, mediaType) {
 // on the site would go into it without a prompt; a hand pick in the list clears it.
 let autoPickedId = "";
 
+// Whether page 1 is a cover cannot be told from the picture, so the person says; a cover is left as drawn.
+function askFirstPageCover() {
+  return window.confirm("Is page 1 a cover?\n\nOK = yes, leave it as it is.\nCancel = no, translate it.");
+}
+
 async function autoTitle(tab, kind) {
   say("Finding the title for this page…");
   await ensureContentScript(tab.id);
@@ -582,7 +587,8 @@ async function startCapture(fromHere) {
     await chrome.tabs.sendMessage(tab.id, { type: "setOverlays", visible: els.overlay.checked });
     await chrome.storage.local.set({ overlay: els.overlay.checked });
     const result = await chrome.tabs.sendMessage(tab.id, {
-      type: "captureChapter", dramaId, store: els.store.checked, fromHere });
+      type: "captureChapter", dramaId, store: els.store.checked, fromHere,
+      firstPageIsCover: fromHere ? false : askFirstPageCover() });
     if (!result || !result.ok) {
       say((result && result.error) || "That didn't work.", true);
       if (result && result.code === "NEEDS_SITE_ACCESS") offerSiteAccess(result, { kind: "capture", fromHere });
@@ -625,7 +631,8 @@ async function runContinue(kind) {
   try {
     await ensureContentScript(tab.id);
     const result = await chrome.runtime.sendMessage({
-      type: "startSeries", tabId: tab.id, kind, dramaId, store: els.store.checked, limit });
+      type: "startSeries", tabId: tab.id, kind, dramaId, store: els.store.checked, limit,
+      firstPageIsCover: askFirstPageCover() });
     if (!result || !result.ok) {
       showCapturing(false);
       return say((result && result.error) || "That didn't work.", true);

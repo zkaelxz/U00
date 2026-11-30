@@ -115,6 +115,83 @@ def flag_katakana_effects(regions: list) -> int:
     return changed
 
 
+def include_small_sfx(regions: list, page_area: int) -> int:
+    """Lets each sound effect take part in the erase, translation and redraw, unless it is display-size
+    lettering (a cover title), whose erase left a blotchy patch on real pages. Runs after the reclassifying
+    passes above, which read include_sfx as the person's own choice. Returns the count."""
+    changed = 0
+    for region in regions:
+        if region.get("kind") == "sfx" and not region.get("include_sfx") \
+                and region["w"] * region["h"] <= scanlate_tuning.SFX_AUTO_MAX_PAGE_SHARE * page_area:
+            region["include_sfx"] = True
+            changed += 1
+    return changed
+
+
+def drop_read_again_fragments(regions: list) -> int:
+    """Removes a balloon region whose box lies mostly inside a bigger one's and whose text is a
+    piece of the bigger one's: the same lettering read twice, which was erased, translated and
+    lettered twice over itself. A different text inside a bigger box is its own balloon and stays.
+    Returns how many it dropped."""
+    def squash(region):
+        return "".join((region.get("source_text") or "").split())
+
+    def inside(small, big):
+        w = min(small["x"] + small["w"], big["x"] + big["w"]) - max(small["x"], big["x"])
+        h = min(small["y"] + small["h"], big["y"] + big["h"]) - max(small["y"], big["y"])
+        return w > 0 and h > 0 and w * h >= scanlate_tuning.READ_AGAIN_OVERLAP * small["w"] * small["h"]
+
+    drop = []
+    for i, small in enumerate(regions):
+        text = squash(small)
+        if len(text) < 2 or (small.get("kind") or "bubble") != "bubble":
+            continue
+        for j, big in enumerate(regions):
+            if (j != i and (big.get("kind") or "bubble") == "bubble"
+                    and small["w"] * small["h"] < big["w"] * big["h"]
+                    and inside(small, big) and text in squash(big)):
+                drop.append(i)
+                break
+    for i in reversed(drop):
+        del regions[i]
+    return len(drop)
+
+
+def flag_outlineless_guesses(regions: list, gray) -> int:
+    """Sets skip on a speech balloon the detector was unsure of (under
+    scanlate_tuning.GUESS_MAX_CONFIDENCE) that holds no outlined balloon: lettering on an object in
+    the art (an English guild tag) read as a couple of kana, which would be translated and painted
+    over the object. Returns how many it flagged."""
+    flagged = 0
+    for region in regions:
+        if (region.get("skip") or (region.get("kind") or "bubble") != "bubble"
+                or region.get("confidence", 1.0) is None or region.get("confidence", 1.0) >= scanlate_tuning.GUESS_MAX_CONFIDENCE):
+            continue
+        roi = gray[max(0, region["y"]):region["y"] + region["h"], max(0, region["x"]):region["x"] + region["w"]]
+        if roi.size and not _holds_balloon_interior(roi):
+            region["skip"] = True
+            flagged += 1
+    return flagged
+
+
+def join_sibling_sfx(regions: list) -> int:
+    """Marks as a sound effect a speech region that is the same size and sits on the same row as one:
+    a row of identical buttons or ribbons has one of them read as a balloon, and the balloon path draws
+    text past a ribbon's edge. Returns the count."""
+    sfx = [r for r in regions if r.get("kind") == "sfx"]
+    changed = 0
+    for region in regions:
+        if region.get("kind") != "bubble" or region.get("include_sfx"):
+            continue
+        if len("".join((region.get("source_text") or "").split())) > scanlate_tuning.SFX_MAX_CHARS:
+            continue
+        if any(abs(r["w"] - region["w"]) <= 0.15 * region["w"] and abs(r["h"] - region["h"]) <= 0.15 * region["h"]
+               and abs(r["y"] - region["y"]) <= 0.15 * region["h"] for r in sfx):
+            region["kind"] = "sfx"
+            changed += 1
+    return changed
+
+
 def reclassify_wordy_sfx(regions: list) -> int:
     """Turns a region the detector called an SFX into a sign when its text is
     too long to be one, or reads as a Japanese, Korean or Chinese sentence. The detector sees
