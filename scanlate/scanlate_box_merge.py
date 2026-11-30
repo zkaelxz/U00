@@ -134,6 +134,12 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
     if gap_x > 0 and gap_y > 0:
         return False
     gap, narrow = (gap_x, min(a["w"], b["w"])) if gap_x > 0 else (gap_y, min(a["h"], b["h"]))
+    if gap_x > 0:
+        along, shorter = -gap_y, min(a["h"], b["h"])
+    else:
+        along, shorter = -gap_x, min(a["w"], b["w"])
+    if along < scanlate_tuning.BALLOON_COLUMN_MIN_ALIGN * shorter:
+        return False
     if stray_mark:
         # A lone "!?" or dash beside a block is far narrower than the gap it sits across.
         small = min((a, b), key=lambda box: box["w"] * box["h"])

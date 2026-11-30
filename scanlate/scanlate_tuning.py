@@ -84,6 +84,10 @@ RULE_MAX_GAP_PX = 3
 # lies inside the one balloon found around them.
 BALLOON_COLUMN_GAP = 0.6
 BALLOON_COLUMN_INSIDE = 0.7
+# Columns of one balloon line up: side by side they share most of their height, stacked most of
+# their width. Two soft-edged balloons that overlap form one white region, and boxes offset
+# diagonally from each other were taken for columns of it and merged into one box.
+BALLOON_COLUMN_MIN_ALIGN = 0.5
 # A balloon interior covering this share of its box means the box lies within
 # the balloon (there is no outline in it to spare).
 BALLOON_FILLS_BOX = 0.9
