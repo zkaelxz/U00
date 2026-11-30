@@ -210,6 +210,15 @@ def test_status_carries_the_session_language(live):
     assert live_service.get_session(sid)["source_language"] == "ja"
 
 
+def test_start_passes_the_ticked_languages_on_and_status_says_auto(live, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(live_translate, "run_live_job", lambda *a, **k: seen.update(a=a, k=k))
+    sid = _start(source_language="auto", auto_languages=["ko", "ja"])
+    assert _terminal(sid)
+    assert seen["k"]["auto_languages"] == ["ja", "ko"] and seen["a"][4] == "auto"
+    assert live_service.get_session(sid)["source_language"] == "auto"
+
+
 def test_numbers_clamped(live, monkeypatch):
     seen = {}
     monkeypatch.setattr(live_translate, "run_live_job", lambda *a, **k: seen.update(a=a, k=k))

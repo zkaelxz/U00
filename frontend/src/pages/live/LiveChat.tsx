@@ -48,7 +48,7 @@ export function LiveChat({ view, language }: { view: ChatView; language: string 
           {shown.map((m) => (
             <li key={m.id}>
               <span className="live-chat-author">{m.author}{m.paid && <span className="live-chat-paid"> {m.paid}</span>}{m.sent_at > 0 && <time className="live-chat-time" dateTime={new Date(m.sent_at * 1000).toISOString()}> · {fmtSentAt(m.sent_at)}</time>}</span>
-              <span className="live-src" lang={language}>{m.text}</span>
+              <span className="live-src" lang={language === 'auto' ? undefined : language}>{m.text}</span>
               {m.state === 'done' && <span className="live-en">{m.translation}</span>}
               {m.state === 'pending' && <span className="muted">Translating…</span>}
               {m.state === 'failed' && <span className="muted">Not translated.</span>}

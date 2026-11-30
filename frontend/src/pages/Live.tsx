@@ -23,7 +23,7 @@ import { cancelsAnyJob, useSession } from '../hooks/useSession'
 import { hasStatus } from '../api/client'
 import {
   DEFAULT_FORM, LIVE_FORM_FALLBACK, FAST_CAPTIONS, BALANCED_CAPTIONS, WHISPER_HELP, LANGUAGE_MODEL_NOTE,
-  advancedSummary, applyCaptionPreset, buildStartBody, captionPresetModel, checkLiveUrl, chosenForYou, describeLiveError, formDefaults, getLiveOptions, glossaryChoices, glossaryIds, glossaryValue,
+  advancedSummary, applyCaptionPreset, whisperLanguageProblem, buildStartBody, captionPresetModel, checkLiveUrl, chosenForYou, describeLiveError, formDefaults, getLiveOptions, glossaryChoices, glossaryIds, glossaryValue,
   isActive, joinedNote, liveEngineView, pickEngine, resolveLiveModel, startLive, type LiveForm,
 } from '../api/live'
 import { engineShortName, usableEngines } from '../api/translate'
@@ -45,7 +45,6 @@ import { followOptions } from '../api/liveFollows'
 import { useDeveloperMode } from './assistant/developerMode'
 import { NeedsInstall } from './readiness/NeedsInstall'
 import { liveBlockers, liveGpuDefault, liveGpuReason, liveNeeds, liveWhisperOptionNote, liveWhisperSize } from './readiness/needs'
-import { whisperExclusionReason } from './workspace/sourceForm'
 import { FollowedChannels } from './live/FollowedChannels'
 import { CheckAllChannels } from './live/CheckAllChannels'
 import { LiveNowCards } from './live/LiveNowCards'
@@ -94,7 +93,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
   const pc = usePcOnly()
   // What Start accepts; the built-in copy until the server answers (Start checks again anyway).
   const [opts, setOpts] = useState(LIVE_FORM_FALLBACK)
-  const { prefs: savedPrefs, setPrefs, setOpt, changeLanguage } = useLivePrefs(opts)
+  const { prefs: savedPrefs, setPrefs, setOpt, changeLanguage, tickLanguages } = useLivePrefs(opts)
   // Only the stream link, language, glossary and the Fast/Balanced choice are shown; Start sends the server's defaults for the rest.
   const chosen = useChosenForYou()
   const auto = chosen.auto
@@ -225,7 +224,8 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
         {/* noValidate: buildStartBody clamps the numbers, as the service does. */}
         <form onSubmit={start} className={active ? 'live-form watching' : 'live-form'} noValidate>
           <StreamLinkField value={url} maxLength={opts.max_url_len} disabled={active || busy} onChange={setUrl} />
-          <LanguagePicker value={form.source_language} options={opts.languages} disabled={active || busy} onChange={changeLanguage} />
+          <LanguagePicker value={form.source_language} options={opts.languages} disabled={active || busy} onChange={changeLanguage}
+            ticked={form.auto_languages} onTick={tickLanguages} />
           <Field label="Use glossary and packs from"
             help="Optional. The glossary always comes from a series. Pick a series (uses the packs of its newest title that has a pack choice) or a title (uses its series' glossary and its own packs). Terms found in the stream are sent with each translation. With None, the built-in VTuber names and stream terms (and the VTuber names list, if downloaded) are used instead. Nothing is written to the library.">
             <select value={glossaryPick} disabled={active || busy} data-testid="live-glossary-title"
@@ -311,7 +311,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
                 <select value={form.whisper_size} disabled={active || busy} onChange={(e) => setOpt('whisper_size', e.target.value)}>
                   {opts.whisper_sizes.map((w) => {
                     const size = liveWhisperSize(readiness, w, pc !== 'remote')
-                    const wrongLanguage = !!whisperExclusionReason(opts.whisper_exclusions, w, form.source_language)
+                    const wrongLanguage = !!whisperLanguageProblem(opts, w, form.source_language, form.auto_languages)
                     return (
                       <option key={w} value={w} disabled={wrongLanguage || (!!size.reason && w !== form.whisper_size)}>
                         {w}{liveWhisperOptionNote(wrongLanguage, size)}
@@ -334,7 +334,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
               </Field>
             </div>
             {opts.whisper_sizes.map((w) => {
-              const reason = whisperExclusionReason(opts.whisper_exclusions, w, form.source_language) ?? liveWhisperSize(readiness, w, pc !== 'remote').reason
+              const reason = whisperLanguageProblem(opts, w, form.source_language, form.auto_languages) ?? liveWhisperSize(readiness, w, pc !== 'remote').reason
               return reason ? <p key={w} className="muted" data-testid="live-whisper-reason">{w}: {reason}</p> : null
             })}
             <Field label="Use GPU for Whisper">

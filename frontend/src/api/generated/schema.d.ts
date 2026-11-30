@@ -10223,6 +10223,11 @@ export interface components {
          */
         LiveSessionStart: {
             /**
+             * Auto Languages
+             * @description With source_language auto: the languages it may hear, at least two (None = all).
+             */
+            auto_languages?: string[] | null;
+            /**
              * Delayed Player
              * @description Also record a rolling copy of the picture and sound for the page's own player, so the picture can be held back on a stream the embed cannot rewind.
              * @default false
@@ -10282,6 +10287,7 @@ export interface components {
             series_id?: number | null;
             /**
              * Source Language
+             * @description A language code, or auto to detect it chunk by chunk.
              * @default zh
              */
             source_language?: string;
