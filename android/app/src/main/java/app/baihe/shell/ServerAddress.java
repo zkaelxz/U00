@@ -148,6 +148,17 @@ final class ServerAddress {
     }
 
     /**
+     * The origin Grab should move to when Studio's address changes, or null when Grab has no key,
+     * is already there, or the new address is not one Grab can use (https only). Only the owner's
+     * confirmation and a health check with the key decide whether the key really goes there.
+     */
+    static String grabMoveTarget(String studioAddress, String grabServer, String grabToken) {
+        if (grabToken == null || grabToken.isEmpty()) return null;
+        String origin = normalizeServer(studioAddress);
+        return origin == null || origin.equals(grabServer) ? null : origin;
+    }
+
+    /**
      * The "next chapter" address a page offered, if it stays on the page's own site over
      * http(s) and is a different page. The page's script can claim anything, so a link to
      * another site is refused rather than followed with the grab chain.
