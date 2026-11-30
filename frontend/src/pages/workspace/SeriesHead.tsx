@@ -5,6 +5,7 @@ import type { DramaDetail } from '../../api/types'
 import { Badge } from '../../components/Badge'
 import { nameLang } from '../../hanScript'
 import { SourceLink } from '../discover/ExternalLink'
+import { DownloadNewSwitch } from './DownloadNewSwitch'
 
 /** The cover, names, facts and description at the top of a comic's or novel's series page; `children` are its buttons. */
 export function SeriesHead({ id, drama, children }: { id: number; drama: DramaDetail; children: ReactNode }) {
@@ -28,6 +29,7 @@ export function SeriesHead({ id, drama, children }: { id: number; drama: DramaDe
         {drama.genre && <p className="muted">{drama.genre}</p>}
         {drama.summary && <p className="series-summary">{drama.summary}</p>}
         {children}
+        <DownloadNewSwitch dramaId={id} />
       </div>
     </div>
   )

@@ -272,6 +272,14 @@ export async function mockImports(page: Page, s: MockState, over: Partial<Import
     return json(route, s.tracked)
   })
 
+  // A followed series starts with Download new chapters on.
+  await page.route(/\/api\/sources\/tracked\/auto-import$/, (route) => {
+    record(route)
+    const body = route.request().postDataJSON() as { source: string; series_id: string; auto_import: boolean | null }
+    s.tracked = (s.tracked as { source: string; series_id: string }[]).map((t) => (t.source === body.source && t.series_id === body.series_id ? { ...t, auto_import: body.auto_import } : t))
+    return json(route, s.tracked)
+  })
+
   // R5 video download (PC only) and its job.
   await page.route(/\/api\/media\/dramas\/\d+\/download-url$/, (route) => {
     const url = record(route)

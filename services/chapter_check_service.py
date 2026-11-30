@@ -122,7 +122,10 @@ def _run_claimed_cycle(job_id, adapter_factory, allow_browser: bool = True) -> d
                     if allow_browser and not owner_browser and adapter.needs_browser else None)
         if row.get("save_cbz"):
             _save_new(adapter, row, new, summary, withheld)
-        if new and auto_queue and row.get("drama_id"):
+        # A series' own choice wins over the global switch, so a series added from Browse downloads
+        # even while the global switch is off; None means it never made one.
+        series_auto = row.get("auto_import")
+        if new and (auto_queue if series_auto is None else bool(series_auto)) and row.get("drama_id"):
             from sources.pipeline import start_import
             if db.get_drama(row["drama_id"]) is None or not _link_owner_can_edit(row):
                 summary["errors"][row["title"]] = LINK_UNAVAILABLE

@@ -117,6 +117,20 @@ def set_tracked_save(source: str, series_id: str, save_cbz: bool, principal=None
     return list_tracked(principal)
 
 
+def set_tracked_auto_import(source: str, series_id: str, auto_import, principal=None) -> list:
+    """Turns one tracked series' automatic import of new chapters on or off
+    (None follows the global switch). Fetches nothing. Allowed for whoever
+    may relink it: 404 unknown source, untracked series, or a series linked
+    to a title the principal can't edit."""
+    require_source(source)
+    series_id = clean_series_id(series_id)
+    tracked_row(source, series_id, principal)
+    require_link_editable(source, series_id, principal)
+    if not store.set_tracked_auto_import(source, series_id, auto_import):
+        raise NotFoundError("That series isn't tracked.")
+    return list_tracked(principal)
+
+
 def _job_running(job_id: str) -> bool:
     # Also sees a job another server process wrote recently, which get_status cannot.
     return job_store.fresh_active(job_ids={job_id})
