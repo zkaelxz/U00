@@ -147,3 +147,33 @@ def test_a_ruled_frame_and_a_balloon_on_a_blank_page_are_not_merged():
     boxes = [{"x": 50, "y": 10, "w": 300, "h": 200, "label": "bubble"},
              {"x": 30, "y": 230, "w": 170, "h": 290, "label": "bubble"}]
     assert len(scanlate_box_merge.merge_fragment_boxes(boxes, img)) == 2
+
+
+def test_a_fragment_wholly_inside_a_joined_balloon_box_is_not_kept_as_a_second_region():
+    from scanlate import scanlate_box_merge
+    joined = {"x": 563, "y": 742, "w": 474, "h": 257, "label": "bubble"}
+    line = {"x": 627, "y": 802, "w": 282, "h": 77, "label": "bubble"}
+    assert scanlate_box_merge._drop_boxes_inside_others([joined, line]) == [joined]
+    other_class = dict(line, label="text_free")
+    assert len(scanlate_box_merge._drop_boxes_inside_others([joined, other_class])) == 2
+    aside = {"x": 100, "y": 100, "w": 200, "h": 80, "label": "bubble"}
+    assert len(scanlate_box_merge._drop_boxes_inside_others([joined, aside])) == 2
+
+
+def _balloon_on_tone_with_gap_in_outline():
+    page = np.full((320, 300), 224, np.uint8)
+    cv2.ellipse(page, (150, 140), (120, 110), 0, 0, 360, 0, -1)
+    cv2.ellipse(page, (150, 140), (116, 106), 0, 0, 360, 255, -1)
+    cv2.rectangle(page, (120, 240), (180, 256), 255, -1)    # the outline stops: paper runs out to the tone
+    cv2.rectangle(page, (120, 250), (180, 320), 224, -1)
+    return page
+
+
+def test_erasing_a_balloon_does_not_reach_tone_outside_a_gap_in_its_outline():
+    from scanlate import scanlate_balloons
+    page = _balloon_on_tone_with_gap_in_outline()
+    box = {"x": 20, "y": 20, "w": 260, "h": 300, "kind": "bubble"}
+    mask = scanlate_balloons.bubble_erase_mask("unused.png", box, image=page)
+    assert mask is not None
+    assert mask[150, 130] > 0                      # the balloon's paper is still cleared
+    assert mask[300 - 20, 150 - 20] == 0           # the page's tone below the gap is not

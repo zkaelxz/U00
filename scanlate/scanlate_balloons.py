@@ -389,6 +389,34 @@ def _without_thick_dark_patches(filled, gray, area):
     return keep
 
 
+def _leaked_tone(roi, filled):
+    """uint8 mask of flat grey tone that `filled` reached through a gap in the outline: tone is
+    darker than the balloon's paper yet lighter than CV_LIGHT_FLOOR, so the search counts it as
+    paper, and erasing it painted a white block over the art beside the balloon. Only tone that
+    touches the box edge and joins the paper through a neck much narrower than itself counts;
+    shading inside a balloon meets the paper along its whole width."""
+    import cv2
+
+    t = scanlate_tuning
+    paper = float(np.median(roi[filled > 0]))
+    tone = ((roi < paper - t.BALLOON_TONE_DROP) & (roi >= paper - 4 * t.BALLOON_TONE_DROP)
+            & (filled > 0)).astype(np.uint8)
+    tone = cv2.morphologyEx(tone, cv2.MORPH_OPEN, np.ones((t.ERASE_FLAT_TONE_PX,) * 2, np.uint8))
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(tone, connectivity=4)
+    rh, rw = tone.shape
+    leaked = np.zeros_like(tone)
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        if not (x == 0 or y == 0 or x + w == rw or y + h == rh):
+            continue
+        blob = (labels == i).astype(np.uint8)
+        rim = cv2.dilate(blob, np.ones((3, 3), np.uint8)) & (1 - blob) & filled
+        neck = int((rim.astype(bool) & (roi >= paper - t.BALLOON_TONE_DROP)).sum())
+        if neck < t.BALLOON_TONE_NECK * np.sqrt(area):
+            leaked |= blob
+    return leaked
+
+
 def bubble_erase_mask(image_path: str, box: dict, image=None):
     """Where cleanup may erase inside `box`: the balloon's interior plus any
     lettering joined to its outline (a stroke touching the outline bends the
@@ -414,6 +442,7 @@ def bubble_erase_mask(image_path: str, box: dict, image=None):
     if filled.sum() < 0.3 * box["w"] * box["h"]:
         return None
     filled, outside = _with_page_cut_lettering(filled, outside, area, gray.shape)
+    filled = filled & (1 - _leaked_tone(roi, filled))
     # A speck of outside paper in a box the balloon fills makes the outline's thickness read
     # as the distance to that speck, so no lettering is deep enough to count as joined to it.
     speck = (filled.mean() >= scanlate_tuning.BALLOON_FILLS_BOX
