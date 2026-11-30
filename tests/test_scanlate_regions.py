@@ -147,19 +147,6 @@ class TestStructuredRegions:
     def test_detect_script_language(self, text, fallback, expected):
         assert scanlate_regions.detect_script_language(text, fallback) == expected
 
-    def test_display_lettering_much_larger_than_a_sound_effect_is_left_untouched(self, bubble_page, monkeypatch):
-        from PIL import Image
-        width, height = Image.open(bubble_page).size
-        monkeypatch.setattr(scanlate, "detect_bubbles",
-                            lambda path, backend="auto", **kw: [{"x": 0, "y": 0, "w": width, "h": height // 2}])
-        monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **kw: "こんにちは")
-        bubbles, _ = scanlate.detect_and_ocr_page(bubble_page, "zh", page_id=3)
-        assert bubbles[0]["include_sfx"] is False
-        monkeypatch.setattr(scanlate, "detect_bubbles",
-                            lambda path, backend="auto", **kw: [{"x": 0, "y": 0, "w": width // 10, "h": height // 10}])
-        bubbles, _ = scanlate.detect_and_ocr_page(bubble_page, "zh", page_id=3)
-        assert bubbles[0]["include_sfx"] is True
-
     def test_detect_and_ocr_page_returns_structured_bubbles(self, bubble_page, monkeypatch):
         monkeypatch.setattr(scanlate, "detect_bubbles",
                             lambda path, backend="auto", **kw: [{"x": 100, "y": 80, "w": 300, "h": 140}])
@@ -169,7 +156,7 @@ class TestStructuredRegions:
         b = bubbles[0]
         assert b["source_text"] == "こんにちは"
         assert b["language"] == "ja"  # refined from the OCR'd script
-        assert b["translated_text"] == "" and b["skip"] is False
+        assert b["translated_text"] == "" and b["skip"] is False and b["include_sfx"] is False
         assert {"kind", "orientation", "panel_id", "confidence", "reading_order"} <= set(b)
 
     @pytest.mark.parametrize("limit,expected_reads", [(None, 1), (1, 1), (0, 0)])
