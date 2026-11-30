@@ -54,6 +54,9 @@ export const listAttempts = (name: string, limit = 20, f?: Fetch) =>
 export function startSearch(query: string, sources?: string[], f?: Fetch) {
   return postJson<SourcesJobStarted>(`${BASE}/search`, sources ? { query, sources } : { query }, f)
 }
+export const BROWSE_JOB_ID = 'sources_browse'
+export const startBrowse = (name: string, kind: 'popular' | 'latest', page: number, f?: Fetch) =>
+  postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/browse`, { kind, page }, f)
 export const startSeries = (name: string, series_id: string, f?: Fetch) =>
   postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/series`, { series_id }, f)
 export const getSourcesJobResult = <R>(jobId: string, f?: Fetch) =>

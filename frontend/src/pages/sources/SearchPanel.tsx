@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 
 import { createDrama } from '../../api/library'
-import { searchCoverUrl, setTrackedAutoImport, startSearch } from '../../api/sources'
+import { setTrackedAutoImport, startSearch } from '../../api/sources'
 import { trackSeries } from '../../api/sourcesImport'
 import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
@@ -15,6 +15,7 @@ import { useReadiness } from '../../hooks/useReadiness'
 import { routeHref } from '../../router'
 import { browserTierNeed } from '../readiness/needs'
 import { newDramaRequest } from './urlImportFormat'
+import { SearchCover } from './SearchCover'
 import { NeedsInstall } from '../readiness/NeedsInstall'
 import type { OpenSeries, SearchResult, SourceSummary } from '../../types/sources'
 import { RESULTS_PAGE, kindOf, browserHeldSources, describeSourceError, excludedAfterBulkPick, groupSourcesByKindAndLanguage, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, searchableSources, selectedSources } from './sourcesFormat'
@@ -63,12 +64,6 @@ type Props = {
   only?: { name: string; n: number } | null
   // A name Find & Add typed: fills the box and runs the search once.
   handoff?: string | null
-}
-
-function SearchCover({ entry }: { entry: SearchResult['results'][number]['entries'][number] | undefined }) {
-  const [broken, setBroken] = useState(false)
-  if (!entry || broken) return null
-  return <img className="source-cover" src={searchCoverUrl(entry.source, entry.series_id)} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
 }
 
 export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUseLink, only = null, handoff = null }: Props) {

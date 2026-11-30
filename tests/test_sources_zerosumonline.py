@@ -112,6 +112,13 @@ class TestSearch:
         assert results[0].title == "Test Title"
         assert results[0].cover_url == "https://img.example.invalid/cover.jpg"
 
+    def test_latest_is_the_series_list_and_has_no_second_page(self):
+        a, t = _adapter({f"{API}/list?category=series&sort=date": _proto_response(_title_list(TITLE))})
+        assert [r.series_id for r in a.latest(1)] == ["futsuoya"]
+        assert a.latest(2) == []
+        assert t.urls() == [f"{API}/list?category=series&sort=date"]
+        assert a.supports("latest") and not a.supports("popular")
+
     def test_query_hits_the_search_endpoint(self):
         import urllib.parse
         titles = _title_list(TITLE)

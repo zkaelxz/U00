@@ -56,6 +56,7 @@ __all__ = [
     "DiscoverBulkCommitResult",
     "SourcesSearchRequest",
     "SourcesSeriesRequest",
+    "SourcesBrowseRequest",
     "SourcesJobStarted",
     "SourcesJobResult",
     "SourcesChapterImportRequest",
@@ -146,6 +147,8 @@ class DiscoverSearchLinks(BaseModel):
 # ---------------------------------------------------------------------------
 class SourceSupports(BaseModel):
     search: bool
+    popular: bool = False
+    latest: bool = False
     get_series: bool
     get_chapters: bool
     get_pages: bool
@@ -488,6 +491,12 @@ class SourcesSearchRequest(BaseModel):
 class SourcesSeriesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     series_id: str = Field(max_length=200)
+
+
+class SourcesBrowseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["popular", "latest"]
+    page: int = Field(default=1, ge=1, le=50)
 
 
 class SourcesJobStarted(BaseModel):

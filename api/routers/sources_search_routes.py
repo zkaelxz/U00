@@ -21,7 +21,7 @@ from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import FileResponse
 
 from api.auth import is_local_request, principal_user_id, require_permission
-from api.schemas import (SourcesJobResult, SourcesJobStarted,
+from api.schemas import (SourcesBrowseRequest, SourcesJobResult, SourcesJobStarted,
                          SourcesSearchRequest, SourcesSeriesRequest, error_responses)
 from api.conditional_get import or_not_modified
 from lib.errors import NotFoundError
@@ -37,6 +37,13 @@ _ERRS = error_responses(400, 404, 409, 422, 503)
              summary="Job: search the enabled sources (409 if one is running)", responses=_ERRS)
 def post_search(body: SourcesSearchRequest):
     return svc.start_search(body.query, body.sources)
+
+
+@router.post("/{name}/browse", dependencies=[require_permission("library.read")],
+             response_model=SourcesJobStarted,
+             summary="Job: one page of a source's Popular or Latest list (409 if one is running)", responses=_ERRS)
+def post_browse(body: SourcesBrowseRequest, name: str = Path(min_length=1, max_length=60)):
+    return svc.start_browse(name, body.kind, body.page)
 
 
 @router.post("/{name}/series", dependencies=[require_permission("library.read")],

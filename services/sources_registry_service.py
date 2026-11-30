@@ -148,7 +148,7 @@ def _summary(name: str, cls) -> dict:
         "content_types": list(cls.content_types),
         "languages": list(cls.languages),
         "supports": {m: bool(adapter.supports(m)) for m in
-                     ("search", "get_series", "get_chapters", "get_pages", "download_page",
+                     ("search", "popular", "latest", "get_series", "get_chapters", "get_pages", "download_page",
                       "get_chapter_text", "get_audio_url", "login")},
         "import_supported": import_supported(adapter),
         "auth_supported": bool(cls.auth_supported),

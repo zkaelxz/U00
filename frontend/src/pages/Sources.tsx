@@ -23,7 +23,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { listSources, listTracked, SEARCH_JOB_ID, seriesJobId, startSeries, untrackSeries } from '../api/sources'
+import { BROWSE_JOB_ID, listSources, listTracked, SEARCH_JOB_ID, seriesJobId, startSeries, untrackSeries } from '../api/sources'
 import { routeHref } from '../router'
 import { Card } from '../components/Card'
 import { ErrorBanner } from '../components/ErrorBanner'
@@ -36,6 +36,7 @@ import { canImportSources, useSession } from '../hooks/useSession'
 import { usePersistedState } from '../hooks/usePersistedState'
 import type {
   OpenSeries,
+  BrowseResult,
   SearchResult,
   SeriesResult,
   SourceSummary,
@@ -46,6 +47,7 @@ import SourcesManagePanel from './SourcesManage'
 import { SourcesReadList } from './sources/SourcesReadList'
 import { FindModeSwitch, type FindMode } from './sources/FindModeSwitch'
 import { SOURCES_TABS, sourcesHref, type ManageTab, type SourcesTab } from './sources/manageTabs'
+import { BrowsePanel } from './sources/BrowsePanel'
 import { SearchPanel } from './sources/SearchPanel'
 import { SeriesPanel } from './sources/SeriesPanel'
 import { UrlBox } from './sources/UrlBox'
@@ -106,6 +108,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   const [linkHandoff, setLinkHandoff] = useState<{ url: string; n: number } | null>(null)
 
   const search = useSourcesJob<SearchResult>(SEARCH_JOB_ID)
+  const browse = useSourcesJob<BrowseResult>(BROWSE_JOB_ID)
   const seriesId = open ? seriesJobId(open.source) : null
   // No 409 reattach: the id is per source, so the running run may be another series.
   const series = useSourcesJob<SeriesResult>(seriesId, { reattachOn409: false })
@@ -298,6 +301,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
                   only={onlyPick}
                   handoff={query ?? null}
                 />
+                <BrowsePanel sources={sources} job={browse} onOpen={openSeries} />
               </div>
             )}
             {!canLink && <p className="muted">Importing from a link needs the Sources import right. Ask the admin to turn it on for you.</p>}

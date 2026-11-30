@@ -166,11 +166,17 @@ class ZerosumOnlineSource(PlainImageDownload, SourceAdapter):
     def search(self, query: str, page: int = 1):
         query = (query or "").strip()
         if query:
-            url = f"{self._api_base}/search?keyword={quote(query)}"
-            action = f"Searching zerosumonline for {query!r}"
-        else:
-            url = f"{self._api_base}/list?category=series&sort=date"
-            action = "Loading the zerosumonline series list"
+            return self._results(f"{self._api_base}/search?keyword={quote(query)}",
+                                 f"Searching zerosumonline for {query!r}")
+        return self.latest()
+
+    def latest(self, page: int = 1):
+        # The list endpoint takes no page: it is one list, so a later page is empty rather than a repeat.
+        if int(page) > 1:
+            return []
+        return self._results(f"{self._api_base}/list?category=series&sort=date", "Loading the zerosumonline series list")
+
+    def _results(self, url: str, action: str):
         resp = self.client.get(url, classify_body=False, action=action)
         fields = _parse_protobuf(resp.content)
         results = []

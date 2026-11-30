@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { json } from './mockHelpers'
 import { mockAccess } from './sourcesAccessMocks'
 import { enableDeveloperMode, nextFrames } from './sourceHelpers'
 import { SERIES_LINKS, SETTINGS, mockSources, openManage, posted, searchResult } from './sourcesMocks'
@@ -112,6 +113,35 @@ test('search: running line, cancel, results, per-source errors, series', async (
   await expect(panel).toHaveCount(0)
   await expect(opener).toBeFocused()
   expect(s.unmocked).toEqual([])
+})
+
+test('browse a site: Popular with covers from the app, the next page, and a row opens the series', async ({ page }) => {
+  const s = await mockSources(page)
+  const sites = (await import('./sourcesMocks')).SOURCES.map((x) => (x.name === 'alpha' ? { ...x, supports: { ...x.supports, popular: true } } : x))
+  await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, sites))
+  const browse: { kind: string; page: number }[] = []
+  let shown = 1
+  await page.route(/\/api\/sources\/alpha\/browse$/, (route) => {
+    browse.push(route.request().postDataJSON() as { kind: string; page: number })
+    shown = browse[browse.length - 1].page
+    return json(route, { job_id: 'sources_browse' })
+  })
+  await page.route(/\/api\/sources\/jobs\/sources_browse\/result$/, (route) => json(route, {
+    job_id: 'sources_browse', status: 'done', progress: 1, message: null,
+    result: { kind: 'browse', source: 'alpha', list: 'popular', page: shown, entries: [{ source: 'alpha', series_id: `p${shown}`, title: `Popular ${shown}`, url: 'https://alpha.example/p', cover_url: 'https://alpha.example/p.jpg' }] },
+  }))
+  await page.goto('/#/sources')
+  const panel = page.getByRole('region', { name: 'Browse a site' })
+  await expect(panel.getByRole('button', { name: 'Latest' })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Popular' }).click()
+  await expect(panel.getByText('Popular 1')).toBeVisible()
+  await expect(panel.locator('img.source-cover')).toHaveAttribute('src', /\/api\/sources\/alpha\/cover\?series_id=p1$/)
+  await panel.getByRole('button', { name: 'Next page' }).click()
+  await expect(panel.getByText('Popular 2')).toBeVisible()
+  expect(browse).toEqual([{ kind: 'popular', page: 1 }, { kind: 'popular', page: 2 }])
+  expect(s.calls.some((c) => c.path.includes('alpha.example'))).toBe(false)
+  await panel.getByRole('button', { name: 'Open on Alpha Comics' }).click()
+  await expect(page.getByRole('region', { name: 'Series' })).toBeVisible()
 })
 
 test('series: posted download links are listed to open, never fetched', async ({ page }) => {
