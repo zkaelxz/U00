@@ -156,7 +156,7 @@ class TestStructuredRegions:
         b = bubbles[0]
         assert b["source_text"] == "こんにちは"
         assert b["language"] == "ja"  # refined from the OCR'd script
-        assert b["translated_text"] == "" and b["skip"] is False and b["include_sfx"] is False
+        assert b["translated_text"] == "" and b["skip"] is False and b["include_sfx"] is True
         assert {"kind", "orientation", "panel_id", "confidence", "reading_order"} <= set(b)
 
     @pytest.mark.parametrize("limit,expected_reads", [(None, 1), (1, 1), (0, 0)])
