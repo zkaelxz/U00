@@ -62,4 +62,20 @@ public class GrabClearTest {
         assertEquals(1, kept.size());
         assertEquals("stays", kept.get(0).name);
     }
+
+    @Test
+    public void cacheLineNamesSizePagesAndAge() {
+        assertEquals("Quick read cache on the PC: 340 MB in 52 pages, the oldest 6 days old.",
+                GrabClear.cacheLine(340L * 1024 * 1024, 52, 6));
+        assertEquals("The PC keeps no finished pages.", GrabClear.cacheLine(0, 0, 0));
+    }
+
+    @Test
+    public void typedDaysMustBeWholeAndInRange() {
+        assertEquals(7, GrabClear.parseDays(" 7 "));
+        assertEquals(-1, GrabClear.parseDays("abc"));
+        assertEquals(-1, GrabClear.parseDays("-1"));
+        assertEquals(-1, GrabClear.parseDays("4000"));
+        assertEquals(-1, GrabClear.parseDays(null));
+    }
 }
