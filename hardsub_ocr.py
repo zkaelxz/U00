@@ -491,7 +491,7 @@ def _to_title_script(text: str, language: str, chinese_script: str) -> str:
         return text
 
 
-def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id, find_zones=False):
+def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id, find_zones=False, info=None):
     """The sampled frames, the (top, bottom) band of the frame to read, and the zones not to read."""
     if picture_track is not None:
         frames = extract_picture_subtitle_frames(
@@ -501,6 +501,8 @@ def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_
     frames = extract_frames(video_path, frame_dir, interval_sec=sample_interval, job_id=job_id)
     zones = _detect_zones(frames) if frames and find_zones else []
     band = detect_caption_band([p for _, p in frames], **({"zones": zones} if zones else {})) if frames else None
+    if info is not None and zones:
+        info["no_touch_zones"] = len(zones)
     return frames, band or (0.75, 1.0), zones  # fallback: bottom quarter, the common default
 
 
@@ -550,16 +552,12 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
         lang = ocr_module.resolve_tesseract_lang(language, chinese_script)
     with storage.job_workdir(job_id, dir=tmp_dir) as frame_dir:
         frames, band, zones = _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id,
-                                               find_zones=ocr_backend == "rapidocr")
-        if info is not None and zones:
-            info["no_touch_zones"] = len(zones)
+                                               find_zones=ocr_backend == "rapidocr", info=info)
         zone_args = {"zones": zones} if zones else {}
         if not frames:
             return []
-
         timed_texts = []
         total = len(frames)
-
         timeouts = [0]
 
         def _frame_dropped():
