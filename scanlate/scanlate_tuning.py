@@ -344,3 +344,9 @@ LINE_TEXT_SIZE_OF_GLYPH = 1.0
 # outline is not. A joined mark is kept only when this share of its surrounding ring is interior.
 BALLOON_JOINED_RING_PX = 3
 BALLOON_JOINED_INSIDE_SHARE = 0.6
+
+# A balloon's interior must fill this share of its bottom row for the page's bottom edge to count as cutting it.
+CUT_BALLOON_EDGE_SHARE = 0.3
+
+# A detector box under this confidence that holds no outlined balloon is a guess at lettering on the art.
+GUESS_MAX_CONFIDENCE = 0.5

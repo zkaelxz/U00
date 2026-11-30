@@ -157,6 +157,23 @@ def drop_read_again_fragments(regions: list) -> int:
     return len(drop)
 
 
+def flag_outlineless_guesses(regions: list, gray) -> int:
+    """Sets skip on a speech balloon the detector was unsure of (under
+    scanlate_tuning.GUESS_MAX_CONFIDENCE) that holds no outlined balloon: lettering on an object in
+    the art (an English guild tag) read as a couple of kana, which would be translated and painted
+    over the object. Returns how many it flagged."""
+    flagged = 0
+    for region in regions:
+        if (region.get("skip") or (region.get("kind") or "bubble") != "bubble"
+                or (region.get("confidence") or 1.0) >= scanlate_tuning.GUESS_MAX_CONFIDENCE):
+            continue
+        roi = gray[max(0, region["y"]):region["y"] + region["h"], max(0, region["x"]):region["x"] + region["w"]]
+        if roi.size and not _holds_balloon_interior(roi):
+            region["skip"] = True
+            flagged += 1
+    return flagged
+
+
 def join_sibling_sfx(regions: list) -> int:
     """Marks as a sound effect a speech region that is the same size and sits on the same row as one:
     a row of identical buttons or ribbons has one of them read as a balloon, and the balloon path draws

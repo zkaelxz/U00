@@ -339,6 +339,14 @@ def _box_gray(gray, box: dict, shape):
     return crop
 
 
+def _cut_at_bottom(b: dict, shape_mask, gray) -> bool:
+    """Whether the page's bottom edge cuts this balloon: its box ends there and its interior runs
+    along that edge for a good share of the width."""
+    if shape_mask is None or gray is None or b["y"] + b["h"] < gray.shape[0] - 2:
+        return False
+    return bool(shape_mask[-1].mean() > scanlate_tuning.CUT_BALLOON_EDGE_SHARE)
+
+
 def _layout_mask(image_path: str, b: dict, gray):
     """The shape a balloon's text is set in: its interior with hatching dents filled in."""
     mask = bubble_shape_mask(image_path, b, image=gray, margin=scanlate_tuning.TYPESET_OUTLINE_MARGIN_PX)
@@ -375,7 +383,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                            custom_fonts=custom_fonts, mask=shape_mask, rect_layout=rect_layout,
                            style=style.outlined() if outlined else style,
                            fill=forced or _text_fill(target, b, ink), report=report, balance=balance,
-                           fonts=fonts, **extra)
+                           fonts=fonts, cut_bottom=_cut_at_bottom(b, shape_mask, gray), **extra)
 
     starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in to_render]
     scratch = pil_img.copy()

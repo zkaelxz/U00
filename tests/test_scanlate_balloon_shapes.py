@@ -166,3 +166,22 @@ def test_erasing_a_balloon_does_not_reach_tone_outside_a_gap_in_its_outline():
     assert mask is not None
     assert mask[150, 130] > 0                      # the balloon's paper is still cleared
     assert mask[300 - 20, 150 - 20] == 0           # the page's tone below the gap is not
+
+
+def _ink_rows(cut_bottom):
+    from scanlate.scanlate_text_layout import render_text_in_box
+    h, w = 200, 360
+    mask = np.zeros((h, w), bool)
+    cv2.ellipse(mask.view(np.uint8), (w // 2, h + 60), (170, 260), 0, 0, 360, 1, -1)
+    image = Image.new("RGB", (w, h), "white")
+    render_text_in_box(image, {"x": 0, "y": 0, "w": w, "h": h}, "Placeholder text for layout", font_size=28,
+                       mask=mask, cut_bottom=cut_bottom)
+    ink = np.nonzero((np.asarray(image).min(axis=2) < 128).any(axis=1))[0]
+    return ink[0], ink[-1], np.nonzero(mask.any(axis=1))[0][0]
+
+
+def test_text_in_a_balloon_the_page_cuts_sits_lower_than_the_middle_of_what_shows():
+    top_plain, bottom_plain, _ = _ink_rows(False)
+    top_cut, bottom_cut, _ = _ink_rows(True)
+    assert top_cut > top_plain
+    assert bottom_cut <= 199              # still on the page

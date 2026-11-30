@@ -1148,3 +1148,25 @@ class TestReadAgainFragments:
         regions = [self._r(563, 742, 474, 257, "A B\nC D"), self._r(627, 802, 282, 77, "XY")]
         assert drop_read_again_fragments(regions) == 0
         assert len(regions) == 2
+
+
+class TestOutlinelessGuesses:
+    def _page(self):
+        import numpy as np
+        cv2 = pytest.importorskip("cv2")
+        page = np.full((300, 400), 120, np.uint8)               # grey art
+        cv2.ellipse(page, (290, 150), (80, 60), 0, 0, 360, 0, -1)
+        cv2.ellipse(page, (290, 150), (76, 56), 0, 0, 360, 255, -1)   # an outlined balloon
+        return page
+
+    def test_an_unsure_box_on_art_without_a_balloon_is_left_as_drawn(self):
+        from scanlate.scanlate_regions import flag_outlineless_guesses
+        regions = [{"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.4}]
+        assert flag_outlineless_guesses(regions, self._page()) == 1
+        assert regions[0]["skip"] is True
+
+    def test_an_unsure_box_in_a_balloon_and_a_sure_box_on_art_stay(self):
+        from scanlate.scanlate_regions import flag_outlineless_guesses
+        regions = [{"x": 215, "y": 95, "w": 150, "h": 110, "kind": "bubble", "confidence": 0.4},
+                   {"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.9}]
+        assert flag_outlineless_guesses(regions, self._page()) == 0
