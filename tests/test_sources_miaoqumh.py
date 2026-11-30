@@ -132,6 +132,31 @@ class TestPageDataDecoding:
             miaoqumh.decode_page_data("<html><body>no data here</body></html>", 2001)
 
 
+class TestPopular:
+    LIST = ("<html><body><ul id='mangawrap'>"
+            "<li><a class='manga-img' href='/12345/' style=\"background: url('https://img.example.invalid/c1.jpg')\"></a>"
+            "<p class='manga-name'>First Title</p></li>"
+            "<li><a class='manga-img' href='https://www.miaoqumh.org/67890' style='background: url(https://img.example.invalid/c2.jpg)'></a>"
+            "<p class='manga-name'>Second Title</p></li>"
+            "<li><a class='manga-img' href='/12345/'></a><p class='manga-name'>Duplicate</p></li>"
+            "<li><a class='manga-img' href='/a/b/c'></a><p class='manga-name'>Not a series</p></li>"
+            "</ul></body></html>")
+
+    def test_popular_reads_the_hits_listing_with_css_covers(self):
+        a, t = _adapter({f"{BASE}/category/order/hits/page/2": html(self.LIST)})
+        rows = a.popular(2)
+        assert [(r.series_id, r.title, r.cover_url) for r in rows] == [
+            ("12345", "First Title", "https://img.example.invalid/c1.jpg"),
+            ("67890", "Second Title", "https://img.example.invalid/c2.jpg")]
+        assert rows[0].url == f"{BASE}/12345/"
+        assert a.supports("popular") and not a.supports("latest")
+
+    def test_a_page_without_the_list_is_a_layout_change(self):
+        a, t = _adapter({f"{BASE}/category/order/hits/page/1": html("<html>new</html>")})
+        with pytest.raises(SourceError):
+            a.popular()
+
+
 class TestSearchIsUnsupported:
     def test_search_is_not_offered(self):
         a, t = _adapter({})

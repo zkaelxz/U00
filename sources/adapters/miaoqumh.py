@@ -60,10 +60,10 @@ for this exact robots.txt behavior in the roadmap).
 import base64
 import json
 import re
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
-from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, soup as _soup
-from ..models import ChapterInfo, ContentAccess, ContentType, SeriesInfo
+from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only, soup as _soup
+from ..models import ChapterInfo, ContentAccess, ContentType, SearchResult, SeriesInfo
 from ..registry import register
 
 BASE_URL = "https://www.miaoqumh.org"
@@ -75,6 +75,8 @@ MOBILE_BASE_URL = "https://m.miaoqumh.org"
 _XOR_KEYS = ["8-bXd9iN", "8-RXyjry", "8-oYvwVy", "8-4ZY57U", "8-mbJpU7",
             "8-6MM2Ei", "8-54TiQr", "8-Ph5xx9", "8-bYgePR", "8-Z9A3bW"]
 
+_LIST_HREF = re.compile(r"^/([A-Za-z0-9][A-Za-z0-9_.-]{0,99})/?$")
+_CSS_URL = re.compile(r"url\(\s*['\"]?([^'\")]+)")
 _DATA_VAR = re.compile(r"var\s+DATA\s*=\s*'([^']*)'")
 
 
@@ -125,6 +127,27 @@ class MiaoqumhSource(PlainImageDownload, SourceAdapter):
     def _get(self, base: str, path: str, action: str) -> str:
         resp = self.client.get(urljoin(base, path), action=action)
         return resp.text
+
+    def popular(self, page: int = 1):
+        html = self._get(self.base_url, f"/category/order/hits/page/{int(page)}",
+                         "Loading miaoqumh's popular list")
+        wrap = _soup(html).select_one("#mangawrap")
+        if wrap is None:
+            raise LayoutChanged("the popular list")
+        out, seen = [], set()
+        for li in wrap.find_all("li"):
+            a = li.select_one("a.manga-img[href]")
+            name = li.select_one(".manga-name")
+            m = _LIST_HREF.match(urlsplit(str(a["href"])).path) if a is not None else None
+            title = name.get_text(strip=True) if name is not None else ""
+            if m is None or not title or m.group(1) in seen:
+                continue
+            seen.add(m.group(1))
+            # The cover is a CSS background, not an <img>.
+            cover = _CSS_URL.search(str(a.get("style") or ""))
+            out.append(SearchResult(self.name, m.group(1), title, f"{self.base_url}/{m.group(1)}/",
+                                    https_only(cover.group(1)) if cover else ""))
+        return out
 
     def get_series(self, series_id: str):
         html = self._series_page(series_id)
