@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildTemplate, dropTouchedSides, matchPage, mergeCrops, topBand, type GraySample } from './adStrips'
+import { buildTemplate, dropTouchedSides, matchPage, mergeCrops, edgeBands, type GraySample } from './adStrips'
 
 const W = 256
 const H = 400
@@ -78,28 +78,36 @@ const banded = (from: number, to: number, cols = 230) => {
   return p
 }
 
-describe('topBand', () => {
+describe('edgeBands', () => {
   it('finds a wide title strip parted from the art by a blank line', () => {
-    expect(topBand(banded(6, 25))).toEqual({ l: 0, t: 25 / H, r: 0, b: 0 })
+    expect(edgeBands(banded(6, 25))).toEqual({ l: 0, t: 25 / H, r: 0, b: 0 })
+  })
+
+  it('finds a band along a side edge too', () => {
+    const p = page(7)
+    for (let y = 0; y < H; y++) {
+      for (let x = W - 24; x < W; x++) p.gray[y * W + x] = x >= W - 16 && x < W - 4 ? (((x >> 2) + (y >> 2)) % 2 ? 20 : 235) : 255
+    }
+    expect(edgeBands(p)?.r).toBeCloseTo(16 / W, 3)
   })
 
   it('leaves a narrow logo to the repeat rule', () => {
-    expect(topBand(banded(6, 25, 60))).toBeNull()
+    expect(edgeBands(banded(6, 25, 60))).toBeNull()
   })
 
   it('leaves a strip that runs straight into the art', () => {
-    expect(topBand(banded(6, ART_TOP + 6))).toBeNull()
+    expect(edgeBands(banded(6, ART_TOP + 6))).toBeNull()
   })
 
   it('leaves art that fills the top of the page', () => {
-    expect(topBand(page(7, undefined))).toBeNull()
+    expect(edgeBands(page(7, undefined))).toBeNull()
     const full = page(7)
     full.gray.fill(30, 0, 40 * W)
-    expect(topBand(full)).toBeNull()
+    expect(edgeBands(full)).toBeNull()
   })
 
   it('ignores a band too thin to be a title strip', () => {
-    expect(topBand(banded(6, 10))).toBeNull()
+    expect(edgeBands(banded(6, 10))).toBeNull()
   })
 })
 

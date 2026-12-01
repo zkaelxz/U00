@@ -138,30 +138,37 @@ export function matchPage(template: StripTemplate, s: GraySample): Crop | null {
   return crop.l || crop.t || crop.r || crop.b ? crop : null
 }
 
-// A title strip printed across the top of one page: wide, thin, and parted from the page below by a blank line.
+// A title strip or ad printed along one edge of a single page: wide, thin, and parted from the art by a blank line.
 const BAND_MAX_DEPTH = 0.08
 const BAND_START = 0.03
-const BAND_WIDTH = 0.6
+const BAND_LENGTH = 0.6
 const BAND_ROW_INK = 0.02
 
-/** A wide band along the top of this page alone, as a fraction of the page; null when the top is not such a band. */
-export function topBand(s: GraySample): Crop | null {
-  const limit = Math.floor(s.h * BAND_MAX_DEPTH)
-  const inked = new Uint8Array(s.w)
-  let end = -1
+function bandOn(s: GraySample, e: Edge): number {
+  const along = lengthOf(s, e)
+  const depth = depthOf(s, e)
+  const limit = Math.floor(depth * BAND_MAX_DEPTH)
+  const inked = new Uint8Array(along)
   let start = -1
-  for (let y = 0; y < limit; y++) {
+  for (let line = 0; line < limit; line++) {
     let n = 0
-    for (let x = 0; x < s.w; x++) {
-      if (s.gray[y * s.w + x] < INK) { n++; inked[x] = 1 }
+    for (let pos = 0; pos < along; pos++) {
+      if (px(s, e, line, pos) < INK) { n++; inked[pos] = 1 }
     }
-    const row = n / s.w >= BAND_ROW_INK
-    if (row && start < 0) start = y
-    if (!row && start >= 0) { end = y; break }
+    const row = n / along >= BAND_ROW_INK
+    if (row && start < 0) start = line
+    if (!row && start >= 0) {
+      const covered = inked.reduce((a, v) => a + v, 0) / along
+      return start <= depth * BAND_START && line / depth >= MIN_DEPTH && covered >= BAND_LENGTH ? line / depth : 0
+    }
   }
-  if (start < 0 || start > s.h * BAND_START || end < 0 || end / s.h < MIN_DEPTH) return null
-  const spanned = inked.reduce((a, v) => a + v, 0) / s.w
-  return spanned >= BAND_WIDTH ? { l: 0, t: end / s.h, r: 0, b: 0 } : null
+  return 0
+}
+
+/** Wide bands along the edges of this page alone, as fractions of the page; null when no edge is such a band. */
+export function edgeBands(s: GraySample): Crop | null {
+  const crop: Crop = { l: bandOn(s, 'l'), t: bandOn(s, 't'), r: bandOn(s, 'r'), b: bandOn(s, 'b') }
+  return crop.l || crop.t || crop.r || crop.b ? crop : null
 }
 
 type Box = { left: number; top: number; width: number; height: number }
@@ -253,7 +260,7 @@ export function useAdStrips(chapterKey: string, chapterSrcs: string[], src: stri
     let live = true
     void templateFor(chapterKey, chapterSrcs).then(async (t) => {
       const own = await loadGray(src)
-      if (live) setFound({ key: chapterKey, src, crop: own ? mergeCrops(t ? matchPage(t, own) : null, topBand(own)) : null })
+      if (live) setFound({ key: chapterKey, src, crop: own ? mergeCrops(t ? matchPage(t, own) : null, edgeBands(own)) : null })
     })
     return () => {
       live = false
