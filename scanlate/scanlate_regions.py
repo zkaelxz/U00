@@ -320,6 +320,8 @@ _SPLIT_JOIN_SPAN = 0.12          # lettering closer than this is one block
 _SPLIT_MIN_GLYPHS = 4
 _SPLIT_MIN_BOX_SIDE = 300
 _SPLIT_PAD_SPAN = 0.08
+_SPLIT_ROW_SHARE = 0.8             # of the shorter piece, shared by two pieces of one row
+_SPLIT_ROW_HEIGHT_RATIO = 0.6     # shorter piece over taller, for two pieces of one line
 _SPLIT_ROW_GAP = 1.5             # of the taller mark's height, between letters of a line
 
 
@@ -402,10 +404,44 @@ def split_separate_lettering(gray, box: dict) -> list:
         nx1, ny1 = min(roi.shape[1], fx1 + pad), min(roi.shape[0], fy1 + pad)
         pieces.append((x0 + nx0, y0 + ny0, x0 + nx1, y0 + ny1))
     bounds = (x0, y0, x0 + roi.shape[1], y0 + roi.shape[0])
+    pieces = _join_pieces_of_one_line(pieces, gray)
     pieces = _around_text_boxes(pieces, box.get("text_boxes") or (), bounds)
     if len(pieces) < 2:
         return [box]
     return [dict(box, x=a, y=b, w=c - a, h=d - b) for a, b, c, d in pieces]
+
+
+def _join_pieces_of_one_line(pieces: list, gray) -> list:
+    """`pieces` (x0, y0, x1, y1) with those on one row whose padded boxes overlap joined: blocks that
+    close, of like height, are the words of one line, as in a burst balloon ("不不，" then "我只是…"). A
+    ruled line between them parts them (joined frames), and a block twice the height of the other is
+    a banner beside a logo, not a word."""
+    from scanlate.scanlate_box_merge import _ruled_line_between
+
+    def one_row(a, b):
+        shared = min(a[3], b[3]) - max(a[1], b[1])
+        short, tall = sorted((a[3] - a[1], b[3] - b[1]))
+        return short > 0 and shared >= _SPLIT_ROW_SHARE * short and short >= _SPLIT_ROW_HEIGHT_RATIO * tall
+
+    def as_box(piece):
+        return {"x": piece[0], "y": piece[1], "w": piece[2] - piece[0], "h": piece[3] - piece[1]}
+
+    pieces = list(pieces)
+    joined = True
+    while joined and len(pieces) > 1:
+        joined = False
+        for i in range(len(pieces)):
+            for j in range(i + 1, len(pieces)):
+                if (_overlap(pieces[i], pieces[j]) and one_row(pieces[i], pieces[j])
+                        and not _ruled_line_between(gray, as_box(pieces[i]), as_box(pieces[j]))):
+                    pieces[i] = (min(pieces[i][0], pieces[j][0]), min(pieces[i][1], pieces[j][1]),
+                                 max(pieces[i][2], pieces[j][2]), max(pieces[i][3], pieces[j][3]))
+                    del pieces[j]
+                    joined = True
+                    break
+            if joined:
+                break
+    return pieces
 
 
 def _overlap(a: tuple, b: tuple) -> bool:

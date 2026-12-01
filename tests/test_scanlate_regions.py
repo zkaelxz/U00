@@ -752,6 +752,31 @@ def test_two_blocks_of_lettering_far_apart_become_two_regions_inside_the_box():
     assert all(0 <= p["x"] and p["x"] + p["w"] <= 800 and p["y"] + p["h"] <= 700 for p in parts)
 
 
+def _line_in_two_blocks(rule: bool = False):
+    """One row of letters in a big balloon, split in two blocks whose padded boxes overlap."""
+    cv2 = pytest.importorskip("cv2")
+    page = np.full((700, 800), 255, np.uint8)
+    for x in list(range(150, 290, 28)) + list(range(390, 530, 28)):
+        cv2.rectangle(page, (x, 330), (x + 20, 356), 40, -1)
+    if rule:
+        cv2.line(page, (340, 250), (340, 440), 40, 3)
+    return page
+
+
+def test_blocks_close_enough_on_one_line_stay_one_region_unless_a_line_parts_them():
+    box = {"x": 0, "y": 0, "w": 800, "h": 700}
+    assert len(scanlate_regions.split_separate_lettering(_line_in_two_blocks(), box)) == 1
+    assert len(scanlate_regions.split_separate_lettering(_line_in_two_blocks(rule=True), box)) == 2
+
+
+def test_overlapping_blocks_of_unlike_height_or_stacked_are_not_joined():
+    page = np.full((700, 800), 255, np.uint8)
+    joined = scanlate_regions._join_pieces_of_one_line
+    assert joined([(100, 200, 400, 330), (380, 205, 600, 330)], page) == [(100, 200, 600, 330)]
+    assert len(joined([(100, 0, 940, 214), (929, 0, 1031, 74)], page)) == 2
+    assert len(joined([(125, 0, 941, 214), (125, 208, 945, 392)], page)) == 2
+
+
 def test_one_block_of_lettering_and_a_small_box_stay_one_region():
     page = _glyph_page([(300, 300)])
     box = {"x": 0, "y": 0, "w": 800, "h": 700}
