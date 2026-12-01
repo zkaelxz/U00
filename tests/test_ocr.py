@@ -416,8 +416,24 @@ class TestExtractTextFromImagesUsesResolvedLang:
     def test_hayai_ocr_on_disk_true_when_snapshot_exists(self, monkeypatch):
         monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: None)
         from lib import model_offline
-        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, **kw: "/fake/path")
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: "/fake/path" if revision else None)
         assert ocr.hayai_ocr_on_disk() is True
+
+    def test_hayai_ocr_is_loaded_from_its_pinned_folder(self, monkeypatch):
+        import sys
+        import types
+        import model_pins
+        from lib import model_offline
+        asked = []
+        monkeypatch.setattr(model_offline, "hf_snapshot",
+                            lambda repo, revision=None: (asked.append((repo, revision)), "/hub/hayai")[1])
+        monkeypatch.setitem(sys.modules, "hayai_ocr", types.SimpleNamespace(HayaiOcr=lambda path: ("loaded", path)))
+        ocr.__dict__.pop("_hayai_ocr_instance", None)
+        try:
+            assert ocr._hayai_ocr_loaded() == ("loaded", "/hub/hayai")
+        finally:
+            ocr.__dict__.pop("_hayai_ocr_instance", None)
+        assert asked == [(ocr.HAYAI_OCR_REPO, model_pins.revision(ocr.HAYAI_OCR_REPO))]
 
     def test_release_models_clears_hayai(self, monkeypatch):
         import gc

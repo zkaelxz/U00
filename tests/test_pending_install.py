@@ -1321,3 +1321,8 @@ def test_a_folder_named_by_setups_lock_marker_is_not_writable_even_if_a_probe_fi
     assert pi.site_packages_writable() is False
     (admin / "install-folder-locked.txt").write_text(str(tmp_path / "Another Install"), encoding="utf-8")
     assert pi.site_packages_writable() is True
+
+
+def test_hayai_ocr_installs_at_the_release_its_model_pin_was_tested_with():
+    import install_registry
+    assert install_registry.install_dists(["hayai_ocr"]) == ["hayai-ocr==2.4.0"]

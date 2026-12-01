@@ -811,7 +811,10 @@ def _hayai_ocr_loaded():
     """The Hayai OCR reader; the caller holds _MODEL_LOCK."""
     from hayai_ocr import HayaiOcr
     if "_hayai_ocr_instance" not in globals():
-        globals()["_hayai_ocr_instance"] = HayaiOcr()
+        # HayaiOcr takes no revision, and a folder is read as that repo's checkpoint only while its
+        # path keeps the repo's name (hf_snapshot's does). The weights' .pt detector is not used here.
+        globals()["_hayai_ocr_instance"] = HayaiOcr(
+            _pinned_snapshot(HAYAI_OCR_REPO, ignore_patterns=["*.pt", "*.md"]))
         model_activity.loaded(globals()["_hayai_ocr_instance"])
     model_activity.used(globals()["_hayai_ocr_instance"])
     return globals()["_hayai_ocr_instance"]
@@ -822,7 +825,7 @@ def hayai_ocr_on_disk() -> bool:
     from lib import model_offline
     if backend_problem("hayai_ocr") is not None:
         return False
-    return model_offline.hf_snapshot(HAYAI_OCR_REPO) is not None
+    return model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO)) is not None
 
 
 def _hayai_ocr_on_gpu() -> bool:
@@ -887,27 +890,28 @@ def release_models(empty_cuda: bool = True, keep_text_reader: bool = False) -> N
 MANGA_OCR_REPO = "kha-white/manga-ocr-base"
 
 
-def _manga_ocr_source() -> tuple:
-    """MangaOcr's model argument: the folder of its repo at the pinned revision.
-    MangaOcr takes no revision and has no offline switch, so it is handed a
-    folder: downloaded here at the pin, or offline (a run started away from
-    the PC) only the one already on disk."""
+def _pinned_snapshot(repo: str, **download_kwargs) -> str:
+    """The folder of `repo` at its pinned revision: downloaded here at the pin, or offline (a run
+    started away from the PC) only the one already on disk."""
     from lib import model_offline
-    revision = model_pins.revision(MANGA_OCR_REPO)
+    revision = model_pins.revision(repo)
     # A model already on disk at the pin is used as it is: asking the server about every one of its
     # files first cost a first read minutes on a PC whose route to Hugging Face is slow.
-    on_disk = model_offline.hf_snapshot(MANGA_OCR_REPO, revision)
+    on_disk = model_offline.hf_snapshot(repo, revision)
     if on_disk is not None:
-        return (on_disk,)
+        return on_disk
     if not model_offline.active():
         import huggingface_hub
-        with model_pins.fetching(MANGA_OCR_REPO):
-            return (huggingface_hub.snapshot_download(
-                MANGA_OCR_REPO, revision=revision, etag_timeout=30),)
-    folder = model_offline.hf_snapshot(MANGA_OCR_REPO, revision)
-    if folder is None:
-        raise RuntimeError(model_offline.NOT_DOWNLOADED_MESSAGE)
-    return (folder,)
+        with model_pins.fetching(repo):
+            return huggingface_hub.snapshot_download(
+                repo, revision=revision, etag_timeout=30, **download_kwargs)
+    raise RuntimeError(model_offline.NOT_DOWNLOADED_MESSAGE)
+
+
+def _manga_ocr_source() -> tuple:
+    """MangaOcr's model argument: it takes no revision and has no offline switch, so it is handed
+    the folder of its repo at the pinned revision."""
+    return (_pinned_snapshot(MANGA_OCR_REPO),)
 
 
 _tesseract_language_cache = {}
