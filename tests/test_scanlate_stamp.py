@@ -1,0 +1,150 @@
+"""Synthetic stamp on synthetic pages: detection, and that only stamp-shaped pixels ever change."""
+
+import numpy as np
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+
+from scanlate import scanlate_stamp as st  # noqa: E402
+
+W, H = 760, 1100
+# A real site stamps a few favourite spots most often; each needs enough pages to be learned.
+SPOTS = (0, 4, 8)
+
+
+def _page(seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    base = cv2.GaussianBlur(rng.normal(150, 40, (H, W, 3)).astype(np.float32), (0, 0), 6)
+    page = np.clip(base + rng.normal(0, 3, base.shape), 0, 255).astype(np.uint8)
+    cv2.rectangle(page, (100, 300), (400, 360), (20, 20, 20), 2)
+    return page
+
+
+def _stamp() -> np.ndarray:
+    s = np.zeros((210, 190), np.uint8)
+    cv2.circle(s, (95, 105), 70, 255, 6)
+    cv2.putText(s, "SS", (45, 125), cv2.FONT_HERSHEY_SIMPLEX, 3, 255, 8)
+    return s > 0
+
+
+def _stamped(seed: int, anchor: int) -> np.ndarray:
+    page = _page(seed)
+    x, y = st._anchors(W, H)[anchor]
+    roi = page[y:y + 210, x:x + 190].astype(np.int16)
+    roi[_stamp()] += 60
+    page[y:y + 210, x:x + 190] = np.clip(roi, 0, 255).astype(np.uint8)
+    return page
+
+
+def _fill(roi, mask):
+    return cv2.inpaint(roi, mask, 3, cv2.INPAINT_TELEA)
+
+
+@pytest.fixture(scope="module")
+def chapter():
+    pages = [_stamped(i, SPOTS[i % 3]) if i % 4 else _page(i) for i in range(32)]
+    clean = [_page(100 + i) for i in range(4)]
+    return pages, clean
+
+
+def test_stamp_is_detected_only_where_present(chapter):
+    pages, _ = chapter
+    learned = st.learn(pages)
+    assert learned is not None
+    for i, page in enumerate(pages):
+        score = st.detect(st.detail_layer(page), learned.template)[0]
+        assert (score >= st.MIN_DETECT_SCORE) == bool(i % 4)
+
+
+def test_unstamped_pages_are_left_alone(chapter):
+    pages, clean = chapter
+    out = st.clean_chapter(pages + clean, inpaint=_fill)
+    for i, page in enumerate(pages + clean):
+        if i >= len(pages) or not i % 4:
+            assert out[i] is None
+
+
+def test_stamped_pages_change_only_inside_the_stamp_shape(chapter):
+    pages, _ = chapter
+    out = st.clean_chapter(pages, inpaint=_fill)
+    cleaned = [i for i, o in enumerate(out) if o is not None]
+    assert len(cleaned) >= 20
+    for i in cleaned:
+        x, y = st._anchors(W, H)[SPOTS[i % 3]]
+        changed = (out[i] != pages[i]).any(axis=2)
+        outside = changed.copy()
+        outside[max(0, y - 12):y + 222, max(0, x - 12):x + 202] = False
+        assert not outside.any()
+        assert changed.sum() > 0
+        stamp = np.zeros_like(changed)
+        stamp[y:y + 210, x:x + 190] = _stamp()
+        assert (changed & stamp).sum() >= 0.95 * stamp.sum()
+        assert changed.sum() < 0.4 * 210 * 190
+
+
+def test_stamp_is_weaker_after_cleaning(chapter):
+    pages, _ = chapter
+    out = st.clean_chapter(pages, inpaint=_fill)
+    i = next(i for i, o in enumerate(out) if o is not None)
+    x, y = st._anchors(W, H)[SPOTS[i % 3]]
+    clean = _page(i)[y:y + 210, x:x + 190].astype(int)
+    # The stamp lightens the page, so its leftover shows as a mean brightness excess.
+    before = (pages[i][y:y + 210, x:x + 190].astype(int) - clean)[_stamp()].mean()
+    after = (out[i][y:y + 210, x:x + 190].astype(int) - clean)[_stamp()].mean()
+    assert abs(after) < before / 3
+
+
+def test_small_chapter_or_missing_fill_changes_nothing(chapter):
+    pages, _ = chapter
+    assert st.clean_chapter(pages[:10], inpaint=_fill) == [None] * 10
+    assert all(o is None for o in st.clean_chapter(pages, inpaint=lambda roi, mask: None))
+
+
+def test_guard_rejects_a_fill_that_leaks_outside_the_mask():
+    page = _page(1)
+    result = page.copy()
+    result[0, 0] += 1
+    mask = np.zeros((210, 190), bool)
+    mask[5:10, 5:10] = True
+    assert not st._art_safe(page, result, mask, (15, 0, 190, 210))
+
+
+def test_clean_images_keeps_unstamped_bytes_and_encodes_cleaned_pages_losslessly(chapter, monkeypatch):
+    pages, clean = chapter
+    monkeypatch.setattr(st, "default_inpaint", _fill)
+    images = [(cv2.imencode(".jpg", p)[1].tobytes(), ".jpg") for p in pages + clean]
+    out = st.clean_images(images)
+    assert len(out) == len(images)
+    for i, (data, ext) in enumerate(out):
+        if i >= len(pages) or not i % 4:
+            assert (data, ext) == images[i]
+    assert any(ext == ".png" for _, ext in out)
+    assert st.clean_images(images[:5]) == images[:5]
+
+
+def test_run_learner_cleans_pages_that_arrive_after_it_has_learned(chapter, monkeypatch):
+    pages, clean = chapter
+    monkeypatch.setattr(st, "default_inpaint", _fill)
+    run = st.RunStamp()
+    encoded = [cv2.imencode(".png", p)[1].tobytes() for p in pages + clean]
+    results = [run.clean(b) for b in encoded]
+    assert all(r is None for r in results[:st.MIN_PAGES - 1])
+    late = [(i, r) for i, r in enumerate(results) if i >= st.MIN_PAGES]
+    assert any(r is not None for _, r in late)
+    for i, r in late:
+        if i >= len(pages) or not i % 4:
+            assert r is None
+
+
+def test_bridge_replaces_page_bytes_by_run(chapter, monkeypatch):
+    from services import extension_bridge_service as bridge
+    pages, clean = chapter
+    monkeypatch.setattr(st, "default_inpaint", _fill)
+    decoded = [{"content": cv2.imencode(".png", p)[1].tobytes(), "content_type": "image/png"}
+               for p in pages + clean]
+    for chunk in (decoded[:12], decoded[12:24], decoded[24:]):
+        bridge._without_site_stamp(chunk, "run-stamp-test")
+    assert any(d["content_type"] == "image/png" and d["content"] != cv2.imencode(".png", pages[i])[1].tobytes()
+               for i, d in enumerate(decoded[:len(pages)]))
+    assert all(d["content"] == cv2.imencode(".png", p)[1].tobytes()
+               for d, p in zip(decoded[len(pages):], clean))

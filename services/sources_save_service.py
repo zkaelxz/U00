@@ -232,6 +232,16 @@ def write_cbz(path: str, images, series: str, title: str, number: int, language:
         raise
 
 
+def _without_site_stamp(images):
+    """The chapter's pages with the site's repeating stamp erased where it can be proven;
+    a failure here never costs the chapter its pages."""
+    try:
+        from scanlate import scanlate_stamp
+        return scanlate_stamp.clean_images(images)
+    except Exception:
+        return images
+
+
 def _has_images(path: str) -> bool:
     """True when the CBZ at `path` holds at least one image. A leftover file
     with none (or an unreadable one) counts as missing so it is fetched again."""
@@ -327,6 +337,7 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
                     raise SourceError("This chapter is too large to save (its pages come to "
                                       f"over {MAX_CHAPTER_BYTES // (1024 ** 3)} GB).")
                 images.append((data, ext))
+            images = _without_site_stamp(images)
             write_cbz(path, images, series_title, ch.title or ch.chapter_id, number, language,
                       note=f"{label} series {series_id}")
             rows.append(_row(ch, "saved", pages=len(images)))
