@@ -13,7 +13,7 @@ import { NeedsInstall } from '../readiness/NeedsInstall'
 import type { OpenSeries, SeriesResult, SourceSummary, TrackedSeries } from '../../types/sources'
 import { ImportBar, ImportSetup, TrackRow } from './ChapterImport'
 import { MoveHere } from './MoveHere'
-import { SeriesHero } from './SeriesHero'
+import { ReadFab, SeriesHero } from './SeriesHero'
 import { ChapterSave } from './ChapterSave'
 import { useChapterImport } from './useChapterImport'
 import { SourceErrorLine } from './SearchPanel'
@@ -182,7 +182,7 @@ export function SeriesPanel({
 
       {result && (
         <>
-          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} firstChapter={chapters[0]?.chapter_id ?? null} readable={canReadInApp(open.source)} />
+          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} />
           <p className="sources-meta">{seriesMeta(display, info, chapters.length)}</p>
           {extra && <p className="muted">{extra}</p>}
           {description && (
@@ -310,6 +310,7 @@ export function SeriesPanel({
           )}
         </Section>
       )}
+      <ReadFab open={open} chapters={chapters} hidden={importing && selected.length > 0} />
       {importing && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
       {importing && sourceInfo?.supports.get_pages && (
         <ChapterSave
