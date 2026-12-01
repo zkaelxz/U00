@@ -314,7 +314,7 @@ export function SeriesPanel({
       )}
       <ReadFab open={open} chapters={chapters} hidden={importing && selected.length > 0} />
       {importing && (selected.length > 0 || imp.running) && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
-      {importing && (selected.length > 0 || imp.running) && sourceInfo?.supports.get_pages && (
+      {importing && sourceInfo?.supports.get_pages && (
         <ChapterSave
           source={open.source}
           seriesId={open.series_id}

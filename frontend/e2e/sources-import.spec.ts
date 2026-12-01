@@ -107,7 +107,7 @@ test('select all and the 200-chapter cap', async ({ page }) => {
   await panel.getByRole('checkbox', { name: 'Select all 124' }).uncheck()
   await expect(panel.getByTestId('import-bar')).toHaveCount(0)
   // A press held on a chapter row selects and highlights it, and the Import bar shows.
-  const row = panel.locator('.sources-pick > li').filter({ has: panel.getByRole('checkbox', { name: 'Chapter 3', exact: true }) })
+  const row = panel.locator('.sources-pick > li').first()
   await row.dispatchEvent('pointerdown')
   await page.waitForTimeout(600)
   await row.dispatchEvent('pointerup')
@@ -319,7 +319,7 @@ test('save chosen chapters of a comic series as CBZ files, without a title', asy
   await panel.getByRole('checkbox', { name: 'Chapter 2', exact: true }).uncheck()
 
   const save = panel.getByTestId('save-cbz')
-  await expect(save.getByRole('button', { name: 'Save 0 chapters as CBZ' })).toBeDisabled()
+  await expect(save).toHaveCount(0)
   await panel.getByRole('checkbox', { name: 'Chapter 1', exact: true }).check()
   await panel.getByRole('checkbox', { name: 'Chapter 3', exact: true }).check()
   // No drama is needed to save.
