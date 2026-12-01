@@ -7,7 +7,7 @@ import type { OpenSeries, SourceNotification, TrackedSeries } from '../../types/
 export type SourceKind = 'comics' | 'novels' | 'media'
 
 export type UpdateItem =
-  | { kind: 'chapter'; key: string; at: number; title: string; sourceName: string; series: OpenSeries; ids: number[]; sourceKind: SourceKind }
+  | { kind: 'chapter'; key: string; at: number; title: string; sourceName: string; series: OpenSeries; ids: number[]; sourceKind: SourceKind; firstChapterId: string }
   | { kind: 'live'; key: string; at: number; title: string; state: 'live' | 'upcoming'; detail: string; startsAt: number | null }
 
 /** Same wording as the Live page's followed-channels row, minus the bits that need a clock. */
@@ -30,19 +30,20 @@ export function buildUpdates(
   kindOf: (source: string) => SourceKind = () => 'comics',
 ): UpdateItem[] {
   const items: UpdateItem[] = []
-  const bySeries = new Map<string, { n: SourceNotification; count: number; ids: number[] }>()
+  const bySeries = new Map<string, { n: SourceNotification; first: SourceNotification; count: number; ids: number[] }>()
   for (const n of notifications) {
     if (n.dismissed) continue
     const key = `${n.source}:${n.series_id}`
     const seen = bySeries.get(key)
-    if (!seen) bySeries.set(key, { n, count: 1, ids: [n.id] })
+    if (!seen) bySeries.set(key, { n, first: n, count: 1, ids: [n.id] })
     else {
       seen.count += 1
       seen.ids.push(n.id)
       if (n.created_at > seen.n.created_at) seen.n = n
+      if (n.created_at < seen.first.created_at) seen.first = n
     }
   }
-  for (const [key, { n, count, ids }] of bySeries) {
+  for (const [key, { n, first, count, ids }] of bySeries) {
     const title = n.title || tracked.find((t) => t.source === n.source && t.series_id === n.series_id)?.title || n.series_id
     items.push({
       kind: 'chapter',
@@ -53,6 +54,8 @@ export function buildUpdates(
       series: { source: n.source, series_id: n.series_id, title },
       ids,
       sourceKind: kindOf(n.source),
+      // Read starts at the oldest unseen chapter, so a run of new ones is read in order.
+      firstChapterId: first.chapter_id,
     })
   }
   for (const f of follows) {

@@ -875,7 +875,7 @@ workflow, which runs by itself when a merge changes the phone app.
 **Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Updates |
 History switch) is one list of everything new under day headings, newest first: the new chapters of followed series
 (several chapters of one series are one row) and your own followed Live channels that are live now or have a
-stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (opens the series
+stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (on a site the app reads itself, the first unseen chapter; on others the series
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
 at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
 settings** holds the check interval and Auto-import, and **Followed series** lists each followed series with
@@ -917,7 +917,7 @@ one, adds a line to the bell for the PC owner and admins; it is pushed to Discor
 is only mine" is on. Comic imports (and extension pages) skip images from known ad networks, banner-shaped
 images and page-sized images inside ad, sidebar or related-series boxes.
 
-**Saved manga** (in Library tools) lists the chapters saved as CBZ files and opens them in a built-in reader
+**Saved manga** (in Library tools, and as a **Saved** section on the Library page that shows only when something is saved) lists the chapters saved as CBZ files and opens them in a built-in reader
 that has the same **Double page** and **First page alone** settings as the comic reader, saved per series in
 this browser; the files also work in any comic reader. The **Assistant** page answers questions about the
 app's code and logs and is read-only: it suggests fixes but never applies them. Its three tabs (Ask, Work
