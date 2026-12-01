@@ -25,8 +25,10 @@ const button = {
   textContent: cfg.label, disabled: cfg.disabled || false, getAttribute: () => null,
   click() { presses++; },
 };
+links.forEach((l) => { l.compareDocumentPosition = () => (cfg.before ? 2 : 4); });
 root.querySelectorAll = (sel) => (/button/.test(sel) ? [button] : links);
 links.forEach((l) => { l.parentElement.parentElement = root; });
+globalThis.window = globalThis;
 globalThis.NodeFilter = { SHOW_TEXT: 4 };
 globalThis.document = {
   body: { innerText: cfg.total + " chapters" },
@@ -61,3 +63,20 @@ def test_a_complete_list_presses_nothing():
 def test_other_buttons_and_disabled_buttons_are_left_alone():
     assert _look(listed=20, total=49, label="Sign in")[1] == 0
     assert _look(listed=20, total=49, label="Load more", disabled=True)[1] == 0
+
+
+def test_a_button_before_the_chapters_or_about_comments_is_left_alone():
+    assert _look(listed=20, total=49, label="Load more", before=True)[1] == 0
+    assert _look(listed=20, total=49, label="Load more comments")[1] == 0
+    assert _look(listed=20, total=49, label="Show more summary")[1] == 0
+
+
+def test_a_count_that_stops_growing_stops_pressing():
+    script = FAKE_PAGE + "const read = () => (" + SERIES_JS.read_text(encoding="utf-8").rstrip().rstrip(";") + ");\n"
+    script += "const loading = []; for (let i = 0; i < 8; i++) loading.push(JSON.parse(read()).loading);\n"
+    script += "console.log(JSON.stringify([loading, presses]));"
+    done = subprocess.run([NODE, "-e", script, json.dumps({"listed": 20, "total": 49, "label": "Load more"})],
+                          capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    loading, presses = json.loads(done.stdout.strip().splitlines()[-1])
+    assert presses == 6 and loading[:6] == [True] * 6 and not any(loading[6:])
