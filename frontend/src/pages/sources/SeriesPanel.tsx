@@ -246,17 +246,19 @@ export function SeriesPanel({
       </div>
 
       {importing && (
-        <ImportSetup
-          imp={imp}
-          source={open.source}
-          seriesId={open.series_id}
-          display={display}
-          comic={!!sourceInfo?.supports.get_pages}
-          title={title}
-          language={info?.language ?? null}
-          tracked={tracked}
-          onTracked={(list) => onTracked?.(list)}
-        />
+        <Section title="Import into a title" defaultOpen storageKey="sources.importInto">
+          <ImportSetup
+            imp={imp}
+            source={open.source}
+            seriesId={open.series_id}
+            display={display}
+            comic={!!sourceInfo?.supports.get_pages}
+            title={title}
+            language={info?.language ?? null}
+            tracked={tracked}
+            onTracked={(list) => onTracked?.(list)}
+          />
+        </Section>
       )}
       {!importing && canTrack && (
         <TrackRow source={open.source} seriesId={open.series_id} dramaId={null} onTracked={(list) => onTracked?.(list)} />
