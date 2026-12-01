@@ -85,7 +85,9 @@ def _load(device: str):
 
 def release() -> None:
     """Drops the model so the next page reloads it; called by the idle GPU release."""
-    global _model, _model_device
+    global _model, _model_device, _load_error
+    # A load that failed (a full card, a half-written download) is tried again after the idle release.
+    _load_error = None
     # No _lock: the idle release holds the comic GPU lock, and text_mask takes it first.
     _model, _model_device = None, None
 
@@ -105,7 +107,9 @@ def text_mask(bgr: np.ndarray) -> np.ndarray:
     canvas = np.full((_SIDE, _SIDE, 3), 128, np.float32)
     canvas[:rh, :rw] = small
     with vram.comic_gpu_use(), _lock:
-        if use_cuda:
+        # Once the model sits on the card, its own weights and cache are what is "missing" from
+        # free memory, so the fit check applies only before the first load.
+        if use_cuda and not (_model is not None and _model_device == "cuda"):
             try:
                 vram.check_fits("Hi-SAM text mask", TEXT_MASK_VRAM_MB)
             except vram.InsufficientVramError as exc:
@@ -183,7 +187,7 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
 def stats_line(used: bool, regions: int, mask_seconds: float, total_seconds: float) -> str:
     """One line for the page's run notes: which erase ran, timings, peak VRAM, regions.
     Numbers only, no page content, so it is safe to paste into a bug report."""
-    method = "hisam" if used else "threshold (Hi-SAM on but unavailable, fell back)"
+    method = "hisam" if used else "threshold (Hi-SAM on, no mask made: unavailable or failed)"
     vram_part = f", peak VRAM {_last_peak_vram_mb:.0f} MB" if used and _last_peak_vram_mb else ""
     return (f"erase={method}; mask {mask_seconds:.2f}s, mask+erase {total_seconds:.2f}s, "
             f"{regions} regions{vram_part}")

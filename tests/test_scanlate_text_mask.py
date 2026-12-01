@@ -74,7 +74,7 @@ def test_stats_line_records_method_timings_and_regions(monkeypatch):
     monkeypatch.setattr(tm, "_last_peak_vram_mb", 4700.0)
     line = tm.stats_line(True, 9, 0.5, 1.7)
     assert "erase=hisam" in line and "9 regions" in line and "4700 MB" in line
-    assert "fell back" in tm.stats_line(False, 3, 0.0, 0.4)
+    assert "no mask made" in tm.stats_line(False, 3, 0.0, 0.4)
 
 
 def test_erase_pass_writes_a_stats_note_only_when_hisam_is_on(monkeypatch):
@@ -96,3 +96,11 @@ def test_the_setting_turns_it_on(isolated_db, monkeypatch):
     from services import settings_service
     settings_service.set_settings({"scanlate_hisam_erase": True})
     assert tm.enabled() is True
+
+
+def test_a_failed_load_is_retried_after_the_idle_release(monkeypatch):
+    monkeypatch.setattr(tm, "_load_error", "boom")
+    with pytest.raises(tm.TextMaskUnavailable):
+        tm._load("cpu")
+    tm.release()
+    assert tm._load_error is None
