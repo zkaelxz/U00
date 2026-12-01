@@ -32,7 +32,7 @@ public class GrabBrowseActivity extends Activity {
     private static final long MAX_COVER_PIXELS = 40_000_000L;
 
     private GrabUi.Palette palette;
-    private PhoneListLoader loader;
+    private PhoneListLoader<BrowseCards.Page> loader;
     private LinearLayout list;
     private LinearLayout tabs;
     private TextView status;
@@ -79,7 +79,7 @@ public class GrabBrowseActivity extends Activity {
         setContentView(root);
         root.setFitsSystemWindows(true);
         try {
-            loader = new PhoneListLoader(this, root);
+            loader = PhoneListLoader.cards(this, root);
         } catch (java.io.IOException e) {
             finish();
             return;
