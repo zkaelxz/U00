@@ -42,8 +42,7 @@ class TestNeighbouringBalloonsKeepTheirOwnRoom:
         from scanlate import scanlate_render
         regions, masks = scanlate_render._clear_of_neighbouring_balloons([self.BIG, self.SMALL], [None, None])
         big = regions[0]
-        assert big["x"] >= 428 or big["y"] + big["h"] <= 304
-        assert big["x"] + big["w"] == 705 and big["y"] == 68
+        assert big["y"] + big["h"] == 304 and (big["x"], big["w"], big["y"]) == (305, 400, 68)
         assert regions[1] == self.SMALL and masks == [None, None]
 
     def test_a_box_mostly_inside_another_is_a_piece_of_it_and_nothing_is_cut(self):
@@ -51,3 +50,10 @@ class TestNeighbouringBalloonsKeepTheirOwnRoom:
         boxes = [self.BIG, {"x": 350, "y": 100, "w": 200, "h": 100}]
         regions, masks = scanlate_render._clear_of_neighbouring_balloons(boxes, [None, None])
         assert regions == boxes
+
+    def test_a_cut_that_would_take_most_of_the_balloon_is_not_made(self):
+        from scanlate import scanlate_render
+        big = {"x": 0, "y": 0, "w": 400, "h": 300}
+        small = {"x": 150, "y": 150, "w": 600, "h": 600}
+        regions, _ = scanlate_render._clear_of_neighbouring_balloons([big, small], [None, None])
+        assert regions[0] == big

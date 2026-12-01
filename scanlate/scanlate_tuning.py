@@ -256,6 +256,10 @@ TYPESET_START_MAX_PX = 50
 # A balloon box with at least this share of its area inside another is a piece of that balloon, not a
 # neighbour tucked against it (scanlate_render._clear_of_neighbouring_balloons).
 TYPESET_NEIGHBOUR_INSIDE = 0.5
+# A box set in its rectangle is cut clear of a neighbour only if that costs at most this share of its
+# width or height, and by the vertical cut unless the horizontal one is smaller by more than the margin.
+TYPESET_NEIGHBOUR_MAX_CUT = 0.4
+TYPESET_NEIGHBOUR_PREFER_VERTICAL = 0.1
 TYPESET_KO_MAX_PER_BOX_SIDE = 0.17
 # Lettering whose block takes less than GROW_BELOW_FILL of its box starts the
 # English larger, by up to GROW_MAX times, so a short line fills its balloon.

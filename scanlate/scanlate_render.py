@@ -388,11 +388,15 @@ def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:
             cx0, cy0, cx1, cy1 = cur["x"], cur["y"], cur["x"] + cur["w"], cur["y"] + cur["h"]
             if x1 <= cx0 or y1 <= cy0 or x0 >= cx1 or y0 >= cy1:
                 continue
-            across_x = (x1 - x0) / cur["w"] < (y1 - y0) / cur["h"]
-            if across_x:
-                cx0, cx1 = (x1, cx1) if small["x"] + small["w"] / 2 < cur["x"] + cur["w"] / 2 else (cx0, x0)
-            else:
+            # The shorter cut is taken, the vertical one when they tie: tucked balloons are mostly stacked,
+            # and a cut that left the bigger balloon a narrow strip set its English far smaller.
+            lost_x, lost_y = (x1 - x0) / cur["w"], (y1 - y0) / cur["h"]
+            if min(lost_x, lost_y) > scanlate_tuning.TYPESET_NEIGHBOUR_MAX_CUT:
+                continue
+            if lost_y <= lost_x + scanlate_tuning.TYPESET_NEIGHBOUR_PREFER_VERTICAL:
                 cy0, cy1 = (y1, cy1) if small["y"] + small["h"] / 2 < cur["y"] + cur["h"] / 2 else (cy0, y0)
+            else:
+                cx0, cx1 = (x1, cx1) if small["x"] + small["w"] / 2 < cur["x"] + cur["w"] / 2 else (cx0, x0)
             if cx1 > cx0 and cy1 > cy0:
                 out_regions[i] = dict(cur, x=cx0, y=cy0, w=cx1 - cx0, h=cy1 - cy0)
     return out_regions, out_masks
