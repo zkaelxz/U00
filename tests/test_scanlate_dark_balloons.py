@@ -6,11 +6,9 @@ import pytest
 cv2 = pytest.importorskip("cv2")
 
 
-def _stacked_page(white_beside=False):
+def _stacked_page():
     """A 760x2200 page, the shape of two pages grabbed together, with a dark balloon near the bottom."""
     page = np.full((2200, 760, 3), 30, np.uint8)
-    if white_beside:
-        page[1700:2100, 0:210] = 255
     cv2.ellipse(page, (380, 2000), (172, 150), 0, 0, 360, (255, 255, 255), 4)
     cv2.ellipse(page, (380, 2000), (168, 146), 0, 0, 360, (6, 6, 6), -1)
     cv2.fillPoly(page, [np.array([[330, 2140], [300, 2195], [380, 2145]])], (255, 255, 255))

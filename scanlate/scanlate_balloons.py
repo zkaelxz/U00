@@ -134,7 +134,7 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     cx, cy, cw, ch = stats[label, :4]
     cx, cy, cw, ch = cx - seal, cy - seal, cw + 2 * seal, ch + 2 * seal
     # A side of the search area that is the page's own border is no sign of dark art running on: a
-    # balloon cut off by the page's edge reaches it too (the ko-11 bottom balloon).
+    # balloon cut off by the page's edge reaches it too.
     if ((cx <= 0 and x0 > 0) or (cy <= 0 and y0 > 0)
             or (cx + cw >= roi.shape[1] and x1 < pw) or (cy + ch >= roi.shape[0] and y1 < ph)):
         return None

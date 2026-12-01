@@ -587,7 +587,10 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     if not kept.any():
         return False
     area = gray[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
-    tone = float(np.median(area[kept & (area <= t.CLASSIFY_LIGHT_LEVEL)]))
+    dark = kept & (area <= t.CLASSIFY_LIGHT_LEVEL)
+    if not dark.any():
+        return False
+    tone = float(np.median(area[dark]))
     lettering = (area > tone + t.DARK_BALLOON_LETTERING_ABOVE) & kept
     glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
     erase = glow & kept
