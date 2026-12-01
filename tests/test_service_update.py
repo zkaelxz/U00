@@ -872,7 +872,7 @@ class _Boom(FakeRun):
         raise KeyboardInterrupt
 
 
-def test_an_install_cut_short_still_starts_the_app_and_caddy(env):
+def test_an_install_cut_short_still_starts_the_app_and_leaves_caddy_serving(env):
     layout, svc, _ = env
     svc.caddy = True
     _queue_file(layout)
@@ -881,7 +881,7 @@ def test_an_install_cut_short_still_starts_the_app_and_caddy(env):
     assert svc.running and svc.caddy is True
 
 
-def test_an_app_that_will_not_start_still_gets_caddy_back(env, monkeypatch):
+def test_an_app_that_will_not_start_still_leaves_caddy_serving(env, monkeypatch):
     layout, svc, _ = env
     svc.caddy = True
     real_start = svc.start
@@ -907,7 +907,7 @@ def test_an_app_update_on_an_old_install_stops_a_running_caddy_first_and_leaves_
     assert svc.running and svc.caddy is False and ("start", "BaiheCaddy") not in svc.order
 
 
-def test_a_rolled_back_app_update_still_gets_caddy_back(env, key, monkeypatch):
+def test_a_rolled_back_app_update_leaves_caddy_serving(env, key, monkeypatch):
     layout, svc, _ = env
     svc.caddy = True
     svc.healthy_after_start = False
@@ -982,6 +982,23 @@ def test_the_pause_flag_is_up_while_caddy_is_stopped_and_gone_after_with_caddy_l
     _queue_file(layout)
     _install(layout, svc, FakeRun(OK_RESULT))
     assert ("BaiheCaddy", [True, True]) in seen
+    assert not any(f.exists() for f in flags) and svc.caddy is False
+
+
+def test_the_pause_flag_is_removed_when_the_app_will_not_stop_after_caddy_did(flag_dirs, monkeypatch):
+    layout, svc, flags = flag_dirs
+    svc.caddy = True
+    svc.linked = True
+    real_stop = svc.stop
+
+    def stuck(name, run, sleep=None):
+        if name == service_layout.APP_SERVICE and svc.caddy is False:
+            raise service_layout.ServiceError("Stopping the BaiheStudio service failed (exit code 5).")
+        real_stop(name, run, sleep)
+    monkeypatch.setattr(su, "stop_service", stuck)
+    _queue_file(layout)
+    with pytest.raises(service_layout.ServiceError, match="nothing was installed"):
+        _install(layout, svc, FakeRun(OK_RESULT))
     assert not any(f.exists() for f in flags) and svc.caddy is False
 
 
