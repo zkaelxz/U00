@@ -19,12 +19,13 @@
   for (var i = 0; i < imgs.length && !cover; i++) {
     var src = imgs[i].getAttribute("data-original") || imgs[i].currentSrc || imgs[i].src || "";
     // The cover is the first real picture; site icons are not.
-    if (src && !/favicon|\/style\/img\//i.test(src) && (imgs[i].naturalWidth || 200) >= 100) cover = src;
+    if (src && !/favicon|\/style\/img\//i.test(src) && imgs[i].naturalWidth >= 100) cover = src;
   }
   var meta = document.querySelector('meta[property="og:description"], meta[name="description"]');
   var summary = clean(meta && meta.getAttribute("content"));
   var total = 0;
-  var all = clean(document.body ? document.body.innerText : "").match(/(\d[\d,]*)\s+chapters?\b/i);
+  // Only the first heading-sized line counts: "Latest 5 chapters" lines and other titles' cards come later or are not alone.
+  var all = clean(document.body ? document.body.innerText : "").match(/(?:^|\s)(\d[\d,]*) chapters?\b/i);
   if (all) total = parseInt(all[1].replace(/,/g, ""), 10) || 0;
 
   // A chapter link points into the title's own address and ends in a reader page; a comment link on the same row
@@ -37,7 +38,11 @@
     seen[url] = true;
     var row = a.parentElement;
     // The row is the nearest container that holds the chapter's words, not the whole list.
-    for (var up = 0; row && up < 3 && lines(row).length < 2; up++) row = row.parentElement;
+    for (var up = 0; row && up < 3 && lines(row).length < 2; up++) {
+      // Never climb to a container holding other chapters, or this chapter would borrow their words.
+      if (row.parentElement && row.parentElement.querySelectorAll('a[href*="/reader/"]').length > 2) break;
+      row = row.parentElement;
+    }
     var parts = row ? lines(row) : [];
     var label = clean(a.textContent) || parts[0] || "";
     var name = parts.length > 1 && !/\bago\b|^\d+\s*p\.?$/i.test(parts[1]) && parts[1].length <= 60 ? parts[1] : "";

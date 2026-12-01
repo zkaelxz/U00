@@ -71,6 +71,7 @@ final class PhoneListLoader<T> {
     private final Runnable pollTask = this::poll;
     private final Runnable giveUp = () -> finish(reading().empty());
 
+    // The field initializers above run before the constructor assigns `reading`, so their lambdas go through this.
     private Reading<T> reading() { return reading; }
 
     private PhoneListLoader(Context context, ViewGroup parent, Reading<T> reading) throws java.io.IOException {
