@@ -77,7 +77,7 @@ A local app for transcribing, translating, reviewing, dubbing and exporting subt
 - Commit trailers name the model actually used.
 
 ## Standing rules for every coding session (owner)
-- Status first: @docs/STATUS.md (open PRs, decisions in force, what waits on the owner). It can lag; verify a PR with `gh api repos/zkaelxz/U00/pulls/<n>` before relying on it.
+- Status first: @docs/STATUS.md (open PRs, decisions in force, what waits on the owner). It can lag; verify a PR with `gh api repos/{owner}/{repo}/pulls/<n>` before relying on it.
 - Plan first for anything bigger than a small fix: scope, files, tests; keep to it.
 - When a coordinator session runs the work, check in with it before opening or merging a PR, before moving, renaming or deleting files, and before any change on a PC (`docs/agent-roles.md`, Coder step 5).
 - Android PRs and comic pipeline PRs: draft, one review round, merge only on the owner's OK (small Grab UI PRs: self-check plus CI, then auto-merge). Nothing in comic cleaning ships until a test-PC run on the owner's real pages shows the problem fixed.

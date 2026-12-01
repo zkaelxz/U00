@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-01. The coordinator session refreshes this file in a small docs PR whenever PRs, decisions or owner waits change; CLAUDE.md loads it into every coding session. If it looks stale, check `gh api repos/zkaelxz/U00/pulls?state=open` first.
+As of 2026-12-01. The coordinator session refreshes this file in a small docs PR whenever PRs, decisions or owner waits change; CLAUDE.md loads it into every coding session. If it looks stale, check `gh api repos/{owner}/{repo}/pulls?state=open` first.
 
 ## Released
 - v0.2.5 is live. Next release is 0.2.6; nothing is tagged without the owner's typed OK.
