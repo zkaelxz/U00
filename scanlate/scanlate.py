@@ -39,6 +39,7 @@ from scanlate.scanlate_detect import (BubbleModelUnavailable, detect_bubbles, de
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_tuning
+from scanlate.scanlate_balloons import classify_text_regions
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, join_sibling_sfx, include_small_sfx, drop_read_again_fragments, flag_outlineless_guesses,
@@ -724,15 +725,20 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
         notes.append(("warning", f"Captions on the art could not be read ({reason}); "
                                  f"the bubbles were still translated."))
         return []
+    # The detector's own boxes used to decide sign/sfx for lettering on the art; the lines it
+    # misses are sorted by the same pixel check so an effect is not erased as a caption (a sign is not told apart: any caption on dark art reads as one).
+    pixel_kinds = classify_text_regions(image_path, [{k: c[k] for k in ("x", "y", "w", "h")}
+                                                     for c in found], image=page) if found else []
     regions = []
     for i, c in enumerate(found):
+        art_kind = "sfx" if pixel_kinds[i]["kind"] == "sfx" else "caption"
         regions.append({
             "x": c["x"], "y": c["y"], "w": c["w"], "h": c["h"],
             "reading_order": len(bubbles) + i,
             "language": detect_script_language(c["source_text"], source_language),
             "confidence": None,
             "orientation": "vertical" if c["h"] > 1.4 * c["w"] else "horizontal",
-            "panel_id": None, "kind": "sfx" if c.get("sound_effect") else "caption", "kind_confidence": 0.5,
+            "panel_id": None, "kind": "sfx" if c.get("sound_effect") else art_kind, "kind_confidence": 0.5,
             "source_text": c["source_text"], "ocr_confidence": c.get("ocr_confidence"),
             "line_boxes": c.get("line_boxes", []),
             "font_category": "bold",

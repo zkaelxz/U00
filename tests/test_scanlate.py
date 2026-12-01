@@ -1131,6 +1131,20 @@ class TestArtCaptionsAlone:
         assert [b["kind"] for b in bubbles] == ["caption"]
         assert not any("No bubbles found" in m for _, m in notes)
 
+    def test_a_missed_effect_found_on_the_art_keeps_the_pixel_kind_not_caption(
+            self, tmp_path, monkeypatch):
+        from scanlate import scanlate_art_text
+        from PIL import Image
+        path = tmp_path / "p.png"
+        Image.new("RGB", (200, 200), (20, 20, 20)).save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [])
+        monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: [
+            {"x": 5, "y": 5, "w": 100, "h": 40, "source_text": "ドドドドド"}])
+        monkeypatch.setattr(scanlate, "classify_text_regions",
+                            lambda p, boxes, image=None: [dict(b, kind="sfx") for b in boxes])
+        bubbles, _ = scanlate.detect_and_ocr_page(str(path), "ja", art_captions=True)
+        assert [b["kind"] for b in bubbles] == ["sfx"]
+
     def test_the_stamp_search_choice_reaches_the_caption_reader(self, tmp_path, monkeypatch):
         from scanlate import scanlate_art_text
         from PIL import Image
