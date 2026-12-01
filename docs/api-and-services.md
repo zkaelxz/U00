@@ -96,7 +96,7 @@ Other mappings in the same module:
 - Anything unexpected: 500 `internal_error` with a fixed message. The
   traceback goes to the app log (`applog`), never to the client.
 
-Known messages pass through `engine_backends.shared.redact_secrets` before they
+Known messages pass through `engine_backends.redaction.redact_secrets` before they
 are sent. `details` is not redacted, so a service must not put a secret,
 path or URL in it.
 
@@ -230,7 +230,7 @@ re-exports every name, so a router writes `from api.schemas import X`.
   boolean (`has_audio`) or an opaque id (reference-clip candidates are
   addressed by one); downloads use a generic name, never the stored one.
 - API keys go in request headers, never in URLs, logs or stored errors
-  (`engine_backends.shared.redact_secrets` on any error text).
+  (`engine_backends.redaction.redact_secrets` on any error text).
 - A denied or missing item answers 404 with a generic message.
 - Tests assert these per area (for example `tests/test_api_artifacts.py`,
   `tests/test_api_novel_files.py`, `tests/test_api_sources_tools.py`).

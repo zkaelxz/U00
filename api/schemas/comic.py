@@ -26,6 +26,7 @@ class ComicPage(BaseModel):
     chapter_page: int = 0
     hidden: bool = False
     cover: bool = False
+    cover_guess: bool = False
 
 
 class ComicChapter(BaseModel):

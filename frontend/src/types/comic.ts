@@ -25,6 +25,8 @@ export interface ComicPageInfo {
   hidden?: boolean
   // Marked as a cover: shown as drawn, left alone by automatic runs.
   cover?: boolean
+  // Looks like a cover or title page (a hint to confirm, nothing is marked by it).
+  cover_guess?: boolean
 }
 
 export type ComicChapter = Schemas['ComicChapter']

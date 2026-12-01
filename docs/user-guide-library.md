@@ -537,6 +537,8 @@ Raw and translated text side by side, for proofing and language learning.
 
 ### Discover and titles
 
+Discover is shown only while Developer Mode is on; the rest of this section describes it with that mode on.
+
 - Discover shows **Find a title** only. The Catalogue (a search of titles you've saved locally, with "Load
   starter titles" and "Import to library") is currently hidden, and so is **Add titles** (add one title or
   bulk import from listing pages), since everything it adds goes into the Catalogue. Discover > "Find a title" >
@@ -599,7 +601,7 @@ read** / **Mark unread**, **Bookmark** / **Remove bookmark**, and **Mark this an
 are your own: each sign-in account keeps its own ticks and stars, and at the PC without sign-in they are the
 PC's. Marks made before accounts had their own went to the PC and to each admin account as a starting point.
 Deleting an account deletes its marks.
-- **Cover pages**: in **Chapters & pages**, type page numbers of the chapter (1-3, or 1, 4) and press **Mark as covers**. A cover stays visible as drawn, is marked "Cover" in the reader, and automatic Translate and Scanlate runs skip it; **Clear covers in this chapter** undoes it. None is marked by default. For Quick read from the phone, **Settings > Translation > Quick read cover pages** names the pages to leave as drawn (empty keeps the automatic check of page 1).
+- **Cover pages**: in **Chapters & pages**, type page numbers of the chapter (1-3, or 1, 4) and press **Mark as covers**. A cover stays visible as drawn, is marked "Cover" in the reader, and automatic Translate and Scanlate runs skip it; **Clear covers in this chapter** undoes it. None is marked by default. For Quick read from the phone, **Settings > Translation > Quick read cover pages** names the pages to leave as drawn (empty keeps the automatic check of page 1). When a chapter's first pages look like a cover (no spoken balloon, at most two lettered regions, once they have been read), the sheet also offers **Looks like a cover: mark pages …**; nothing is marked until you press it.
 
 **Your own reading data**: where you stopped in a title (the Continue shelf, the Library's Started and
 Finished, a comic's resume page), your reading history (**Clear reading history**, which is a PC-only button,
@@ -651,7 +653,7 @@ and Live are not covered yet.
 viewer's View settings, and also this device only. **Tap zones** picks where a tap turns the page: **Thirds**
 (the middle shows or hides the bars), **Left / right** or **Off** (a tap only shows or hides the bars).
 **Background** sets the colour behind the pages (White, Grey, Black, or Follow theme, the default).
-**Show page number** controls the small page count that appears when the page changes.
+**Show page number** controls the small page count that appears when the page changes. **Keep screen on** and **Crop borders** are on by default (on a phone, the screen stays awake while you read; empty page margins are trimmed) and can be turned off. The English as I read choice is on the series page only.
 **Trim ad strips** (Japanese titles only, off by default) trims a strip along any edge where the same marks repeat on
 several pages of a chapter, such as an ad or a publisher header, and a wide title strip along an edge of a single page that is parted from the art by a blank line. A title's found strips are kept on this device and reused in its other chapters. A page where a text box reaches the strip, or that lacks the strip, stays whole.
 **Already in your Library**: while you type a title or paste a link in the New title form, Add a Comic or the
@@ -759,7 +761,7 @@ browser, such as a Google account page, cannot be signed in to here. A full-scre
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
 This page (Translate, Bookmark this page), This series (Follow, Save
-whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Recent and bookmarks, Saved chapters, Queue and
+whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Browse this site's list, which shows the open list page's titles (and, on sites that offer it, This week, All time and Latest) as the app's own screen with a tap to open one in Grab, Recent and bookmarks, Saved chapters, Queue and
 history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Recent and bookmarks is one screen with three lists: Where I left off (the page last read on each site, from any of your phones, asked from your PC), Recent on this phone and Bookmarks. Each is a plain line with the full name: tap it to
 open it; the small cross drops a bookmark or recent page, Back is the arrow beside the title, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
 adds it too, and reads Remove bookmark on a page already saved). Recent has a Clear button, and the cleared list can be brought back with Undo for five seconds. Bookmarks and Recent are kept on this phone, not on your account. The
@@ -803,7 +805,7 @@ Once you are halfway through a chapter (or three pages from its end, if that is 
 next-chapter link, Quick read fetches and translates the next chapter into the same reader, one chapter ahead
 at most (on a billed engine that chapter is paid for even if you stop reading); it stops when the spending
 limit is reached, and the switch in Grab's Settings turns it off. It uses your engine and spending limit
-like a saved Grab, and a page the PC could not translate is left out. On a site that blocks reading its pictures Grab photographs the screen; "Save the photo of each page to the gallery" (Settings, on for now) keeps each photo in Pictures/Baihe, one folder per grab, in page order, for checking what was captured; "Delete all Grab photos" under it removes them in one tap, with no confirmation. Quick read reads the small captions on a page only when it has
+like a saved Grab, and a page the PC could not translate is left out. A saved Grab also cleans and typesets each page as it saves it, so the title opens with the English drawn in. On a site that blocks reading its pictures Grab photographs the screen; "Save the photo of each page to the gallery" (Settings, off unless you turn it on) keeps each photo in Pictures/Baihe, one folder per grab, in page order, for checking what was captured; "Delete all Grab photos" under it removes them in one tap, with no confirmation. Quick read reads the small captions on a page only when it has
 up to 4 balloons (title pages, banners and splash art), and the PC keeps its text reader on the GPU for five minutes
 after a Quick read, freeing it earlier only when a starting GPU job would not fit beside it. On a novel chapter (a page of text with
 no comic pictures, Chinese, Japanese or Korean) Quick read translates the text on the PC in parts and shows it

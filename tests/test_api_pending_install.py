@@ -708,3 +708,45 @@ def test_a_check_line_that_cannot_be_stored_does_not_stop_the_back_up_notice(env
                                            "finished": 1100, "message": "Installed librosa"})
     monkeypatch.setattr(svc, "_record_check", lambda *a: (_ for _ in ()).throw(ValueError("x")))
     assert _back_up(now=1150.0) is True and sent[-1].startswith("Baihe is back up")
+
+
+def test_a_plain_install_previews_as_restart_under_the_service_helper_only(client, env, monkeypatch):
+    env["plan"] = dict(make_plan(["paddleocr"], mode="now"), changes=[], needs_confirm=[])
+    monkeypatch.setattr(svc, "service_can_restart", lambda: False)
+    assert client.post(f"{BASE}/plan", json={"packages": ["paddleocr"]}).json()["mode"] == "now"
+    monkeypatch.setattr(svc, "service_can_restart", lambda: True)
+    b = client.post(f"{BASE}/plan", json={"packages": ["paddleocr"]}).json()
+    assert b["mode"] == "restart" and "restart" in b["note"]
+
+
+def test_every_direct_install_start_checks_the_install_folder_first():
+    # A direct install under the service's locked folder fails half-way; a new start_* that
+    # launches a job must go through the same check. Retire when the check moves into the launcher.
+    import ast
+    import inspect
+    from services import diagnostics_installs_service as installs
+    tree = ast.parse(inspect.getsource(installs))
+    names = lambda fn: {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    launchers = {f.name for f in tree.body if isinstance(f, ast.FunctionDef)
+                 and "_start_install_job" in names(f) and f.name != "_start_install_job"}
+    assert launchers
+    guarded = {"_require_writable_site_packages", "_start_planned_install"}
+    for f in tree.body:
+        if isinstance(f, ast.FunctionDef) and f.name in launchers:
+            assert names(f) & guarded, f.name
+
+
+def test_a_locked_folder_under_the_service_names_the_queue_not_the_services(client, env, monkeypatch):
+    from services import diagnostics_installs_service as installs
+    monkeypatch.setattr(installs, "_writable", lambda folder: False)
+    monkeypatch.setattr(svc, "service_can_restart", lambda: True)
+    with pytest.raises(Exception) as e:
+        installs._require_writable_site_packages()
+    assert "Install when I restart Baihe" in str(e.value)
+
+
+def test_a_single_update_preview_stays_direct_because_it_cannot_be_queued(client, env, monkeypatch):
+    env["plan"] = dict(make_plan(["paddleocr"], mode="now"), changes=[], needs_confirm=[])
+    monkeypatch.setattr(svc, "service_can_restart", lambda: True)
+    assert svc._view(env["plan"], queueable=False)["mode"] == "now"
+    assert svc._view(env["plan"])["mode"] == "restart"
