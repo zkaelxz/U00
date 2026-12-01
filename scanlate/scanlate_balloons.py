@@ -81,6 +81,11 @@ def classify_text_regions(image_path: str, boxes, image=None):
         elif is_flat_dark_balloon(roi):
             kind = "bubble"
             conf = 0.6
+        elif _inside_outlined_balloon(gray, x, y, bw, bh):
+            # A dark balloon with a light outline, boxed tightly round its lettering, is as dark
+            # and busy as art; only the outline round the box tells it from a sign or effect.
+            kind = "bubble"
+            conf = 0.55
         elif mean_val < 140 and fill_uniformity < 0.4:
             # Dark and busy -- lettering laid over artwork.
             kind = "sfx"
@@ -98,6 +103,45 @@ def classify_text_regions(image_path: str, boxes, image=None):
 
         out.append(dict(b, kind=kind, kind_confidence=conf))
     return out
+
+
+def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
+    """True when a closed light outline, with a flat dark inside, lies round the box (x, y, w, h)
+    of `gray` and holds all of it. Letters drawn as an outline ring are no larger than the box
+    and are no ellipse of paper, so the ring must be bigger than the box and mostly solid."""
+    import cv2
+
+    pad = scanlate_tuning.CLASSIFY_OUTLINE_SEARCH_PAD
+    ph, pw = gray.shape[:2]
+    x0, y0 = max(0, x - int(w * pad)), max(0, y - int(h * pad))
+    x1, y1 = min(pw, x + w + int(w * pad)), min(ph, y + h + int(h * pad))
+    roi = gray[y0:y1, x0:x1]
+    if roi.size == 0:
+        return False
+    light = (roi > scanlate_tuning.CLASSIFY_LIGHT_LEVEL).astype(np.uint8)
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(light, connectivity=8)
+    cx, cy = x + w // 2 - x0, y + h // 2 - y0
+    for i in sorted(range(1, n), key=lambda k: -stats[k, cv2.CC_STAT_AREA]):
+        bx, by, bw, bh = stats[i, :4]
+        if bx == 0 or by == 0 or bx + bw == roi.shape[1] or by + bh == roi.shape[0]:
+            continue
+        if not (bx < x - x0 and by < y - y0 and bx + bw > x - x0 + w and by + bh > y - y0 + h):
+            continue
+        ring = (labels == i).astype(np.uint8)
+        contours, _ = cv2.findContours(ring, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        filled = np.zeros_like(ring)
+        cv2.drawContours(filled, contours, -1, 1, thickness=-1)
+        if not filled[cy, cx]:
+            continue
+        inside = (filled > 0) & (labels != i)
+        if inside.sum() < scanlate_tuning.CLASSIFY_OUTLINE_MIN_INSIDE * w * h:
+            continue
+        hull = cv2.contourArea(cv2.convexHull(max(contours, key=cv2.contourArea)))
+        if hull <= 0 or filled.sum() / hull < scanlate_tuning.CLASSIFY_OUTLINE_SOLIDITY:
+            continue
+        dark = roi[inside & (roi <= scanlate_tuning.CLASSIFY_LIGHT_LEVEL)]
+        return bool(dark.size) and float(np.median(dark)) < scanlate_tuning.CLASSIFY_DARK_GRAY + 30
+    return False
 
 
 def is_flat_dark_balloon(roi) -> bool:

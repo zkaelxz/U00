@@ -1,0 +1,56 @@
+"""A dark balloon with a light outline, boxed tightly round its lettering, is a balloon, not a sign or effect. Made-up pages."""
+
+import numpy as np
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+
+from scanlate.scanlate_balloons import classify_text_regions
+from scanlate.scanlate_regions import flag_outlineless_guesses, reclassify_wordy_sfx
+
+TEXT_BOX = {"x": 280, "y": 300, "w": 240, "h": 110}
+
+
+def _dark_balloon(inside=8):
+    page = np.zeros((700, 760, 3), np.uint8)
+    cv2.ellipse(page, (380, 350), (170, 150), 0, 0, 360, (255, 255, 255), 5)
+    cv2.ellipse(page, (380, 350), (165, 145), 0, 0, 360, (inside,) * 3, -1)
+    for text, at in (("WHAT IS IT", (290, 340)), ("COACHMAN", (290, 390))):
+        cv2.putText(page, text, at, cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3)
+    return page
+
+
+def _kind(page, box, tmp_path):
+    path = str(tmp_path / "page.png")
+    cv2.imwrite(path, page)
+    return classify_text_regions(path, [dict(box)], image=page)[0]["kind"]
+
+
+@pytest.mark.parametrize("inside", [8, 70, 140])
+def test_lettering_boxed_inside_a_dark_or_grey_outlined_balloon_is_a_bubble(tmp_path, inside):
+    assert _kind(_dark_balloon(inside), TEXT_BOX, tmp_path) == "bubble"
+
+
+def test_the_same_lettering_without_an_outline_stays_an_effect(tmp_path):
+    page = np.zeros((700, 760, 3), np.uint8)
+    cv2.putText(page, "WHAT IS IT", (290, 340), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3)
+    assert _kind(page, dict(TEXT_BOX, h=60), tmp_path) == "sfx"
+
+
+def test_an_outlined_letter_is_not_taken_for_a_balloon(tmp_path):
+    page = np.zeros((700, 760, 3), np.uint8)
+    cv2.putText(page, "O", (250, 500), cv2.FONT_HERSHEY_SIMPLEX, 12, (255, 255, 255), 14)
+    assert _kind(page, {"x": 330, "y": 250, "w": 120, "h": 120}, tmp_path) != "bubble"
+
+
+def test_a_korean_sentence_in_a_dark_balloon_is_not_turned_into_a_sign(tmp_path):
+    kind = _kind(_dark_balloon(), TEXT_BOX, tmp_path)
+    region = {"kind": kind, "source_text": "무슨 일이지,\n마부"}
+    assert reclassify_wordy_sfx([region]) == 0
+    assert region["kind"] == "bubble"
+
+
+def test_an_unsure_box_in_a_dark_outlined_balloon_is_not_skipped():
+    gray = cv2.cvtColor(_dark_balloon(), cv2.COLOR_BGR2GRAY)
+    regions = [dict(TEXT_BOX, kind="bubble", confidence=0.4)]
+    assert flag_outlineless_guesses(regions, gray) == 0
