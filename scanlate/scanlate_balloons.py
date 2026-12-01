@@ -133,7 +133,10 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     label = int(np.bincount(in_box[in_box > 0]).argmax())
     cx, cy, cw, ch = stats[label, :4]
     cx, cy, cw, ch = cx - seal, cy - seal, cw + 2 * seal, ch + 2 * seal
-    if cx <= 0 or cy <= 0 or cx + cw >= roi.shape[1] or cy + ch >= roi.shape[0]:
+    # A side of the search area that is the page's own border is no sign of dark art running on: a
+    # balloon cut off by the page's edge reaches it too (the ko-11 bottom balloon).
+    if ((cx <= 0 and x0 > 0) or (cy <= 0 and y0 > 0)
+            or (cx + cw >= roi.shape[1] and x1 < pw) or (cy + ch >= roi.shape[0] and y1 < ph)):
         return None
     contours, _ = cv2.findContours((labels == label).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     filled = np.zeros_like(dark)
