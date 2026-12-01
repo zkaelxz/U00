@@ -281,6 +281,11 @@ public class MainActivity extends Activity {
             public void fetchList(String id, String url) {
                 runOnUiThread(() -> fetchListFor(id, url));
             }
+
+            @Override
+            public void fetchSeries(String id, String url) {
+                runOnUiThread(() -> fetchSeriesFor(id, url));
+            }
         });
         web.addJavascriptInterface(bridge, "BaiheShell");
         MediaPlayback.attach(mediaPage);
@@ -298,7 +303,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private PhoneListLoader listLoader;
+    private PhoneListLoader<BrowseCards.Page> listLoader;
+    private PhoneListLoader<SeriesChapters.Series> seriesLoader;
 
     /** A list the Baihe page asked for: read out of sight, then handed back to that page only if it is still Baihe's. */
     private void fetchListFor(String id, String url) {
@@ -309,12 +315,36 @@ public class MainActivity extends Activity {
             return;
         }
         try {
-            if (listLoader == null) listLoader = new PhoneListLoader(this, (android.view.ViewGroup) findViewById(android.R.id.content));
+            if (listLoader == null) listLoader = PhoneListLoader.cards(this, (android.view.ViewGroup) findViewById(android.R.id.content));
         } catch (java.io.IOException e) {
             answerList(id, new BrowseCards.Page("", new java.util.ArrayList<>()));
             return;
         }
         listLoader.load(url, page -> answerList(id, page));
+    }
+
+    /** A series page the Baihe page asked for: same guards as a list, answered through `__baiheSeriesDone`. */
+    private void fetchSeriesFor(String id, String url) {
+        String address = savedAddress();
+        if (web == null || address == null || ServerAddress.sameOrigin(address, url)) {
+            answerSeries(id, SeriesChapters.parse(null));
+            return;
+        }
+        try {
+            if (seriesLoader == null) seriesLoader = PhoneListLoader.series(this, (android.view.ViewGroup) findViewById(android.R.id.content));
+        } catch (java.io.IOException e) {
+            answerSeries(id, SeriesChapters.parse(null));
+            return;
+        }
+        seriesLoader.load(url, series -> answerSeries(id, series));
+    }
+
+    private void answerSeries(String id, SeriesChapters.Series series) {
+        String address = savedAddress();
+        String open = web == null ? null : web.getUrl();
+        if (address == null || open == null || !ServerAddress.sameOrigin(address, open)) return;
+        web.evaluateJavascript("window.__baiheSeriesDone&&window.__baiheSeriesDone(" + org.json.JSONObject.quote(id)
+                + "," + org.json.JSONObject.quote(SeriesChapters.toJson(series)) + ")", null);
     }
 
     private void answerList(String id, BrowseCards.Page page) {
@@ -1070,6 +1100,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         MediaPlayback.detach(mediaPage);
         if (listLoader != null) listLoader.destroy();
+        if (seriesLoader != null) seriesLoader.destroy();
         // The WebView is not destroyed with the activity, so a player still going would play on with no controls.
         mediaPage.send(MediaState.PAUSE, 0);
         super.onDestroy();

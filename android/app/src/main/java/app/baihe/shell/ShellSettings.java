@@ -54,6 +54,9 @@ final class ShellSettings {
 
         /** Loads a site's list page out of sight and answers the page with its cards, under the page's own id. */
         void fetchList(String id, String url);
+
+        /** Loads a series page out of sight and answers the page with its details and chapters. */
+        void fetchSeries(String id, String url);
     }
 
     /** What Baihe's own pages can call as `BaiheShell`; only Baihe's address ever loads in the WebView. */
@@ -141,6 +144,14 @@ final class ShellSettings {
             if (!keyMatches(key) || id == null || id.length() > 64) return;
             String address = ServerAddress.browsable(url);
             if (address != null) host.fetchList(id, address);
+        }
+
+        /** Same guards as fetchList: the page key, a short id and a web address. */
+        @JavascriptInterface
+        public void fetchSeries(String key, String id, String url) {
+            if (!keyMatches(key) || id == null || id.length() > 64) return;
+            String address = ServerAddress.browsable(url);
+            if (address != null) host.fetchSeries(id, address);
         }
 
         /** True when Android itself blocks the alerts, whatever the switch says, so Settings can say so. */
