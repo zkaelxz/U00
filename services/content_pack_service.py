@@ -171,6 +171,7 @@ def _check_pack(zip_path: str, sig_path: str, key=None) -> dict | None:
     """{"manifest", "files": {kind: bytes}} when the zip's signature, manifest and every known
     file check out, else None. Everything is parsed from the one blob that was hashed, and the
     result is cached by file identity so reading a file doesn't re-hash the zip each time."""
+    ident = None
     try:
         st = os.stat(zip_path)
         ident = (zip_path, st.st_mtime_ns, st.st_size)
@@ -203,12 +204,18 @@ def _check_pack(zip_path: str, sig_path: str, key=None) -> dict | None:
                     return None
                 files[kind] = data
     except Exception:  # noqa: BLE001 - zipfile raises many types for damaged input; all mean "not usable"
+        if ident is not None:
+            _remember(ident, None)
         return None
     checked = {"manifest": manifest, "files": files}
+    _remember(ident, checked)
+    return checked
+
+
+def _remember(ident, checked) -> None:
     if len(_verified_memo) >= 4:
         _verified_memo.clear()
     _verified_memo[ident] = checked
-    return checked
 
 
 def _active() -> dict | None:
@@ -337,16 +344,17 @@ def _fetch(gh) -> dict:
 
 
 def _install(new_zip: str, new_sig: str, pack_version: int) -> None:
-    """The new pack replaces the current one. The high-water mark moves first, so a failure half
-    way leaves no readable pack rather than an older one."""
+    """The new pack replaces the current one. The high-water mark moves last: if a replace fails
+    (a file an antivirus holds), the same pack can be fetched again instead of being refused for
+    good. A reader between the two replaces sees a mismatched pair, which fails verification."""
     cur_zip, cur_sig = _paths("current")
-    db.set_app_setting(HIGH_WATER_KEY, pack_version)
     os.replace(new_zip, cur_zip)
     os.replace(new_sig, cur_sig)
+    db.set_app_setting(HIGH_WATER_KEY, pack_version)
 
 
 def refresh_quietly() -> None:
-    """Fetch in the background after the daily update check; a failure only shows in status."""
+    """Fetch in the background after an update check; a failure only shows in status."""
     if not enabled():
         return
 

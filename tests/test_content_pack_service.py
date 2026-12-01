@@ -122,6 +122,47 @@ def test_swapping_the_zip_after_its_check_changes_nothing_served(env):
     assert json.loads(cps.read_file(KIND)) == {"a": 1}
 
 
+def test_a_zip_replaced_with_unsigned_bytes_is_not_served(env):
+    _publish(env, "current", 1)
+    assert cps.read_file(KIND) is not None
+    _publish(env, "current", 1, payload=b'{"a": 9}')
+    zip_path = cps._paths("current")[0]
+    _publish(env, "stage", 1, payload=b'{"a": 7}')
+    import shutil
+    shutil.copy(cps._paths("stage")[0], zip_path)  # signed for another zip's bytes
+    assert cps.read_file(KIND) is None
+
+
+def test_failed_install_does_not_lock_the_pack_out(env, release, monkeypatch):
+    release(1)
+    real = __import__("os").replace
+    calls = {"n": 0}
+
+    def flaky(src, dst):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise PermissionError("held by another program")
+        return real(src, dst)
+
+    monkeypatch.setattr(cps.os, "replace", flaky)
+    with pytest.raises(Exception):
+        cps.fetch_latest()
+    assert cps.high_water() == 0
+    assert cps.fetch_latest() == {"pack_version": 1, "changed": True}
+
+
+def test_update_check_starts_a_quiet_fetch(env, monkeypatch):
+    from api.api_config import ApiSettings
+    from api.server import create_app
+    from tests.api_helpers import loopback_client
+    from services import update_service
+    called = []
+    monkeypatch.setattr(cps, "refresh_quietly", lambda: called.append(1))
+    monkeypatch.setattr(update_service, "check", lambda: update_service.status())
+    loopback_client(create_app(ApiSettings())).post("/api/system/update/check", json={})
+    assert called == [1]
+
+
 def test_damaged_or_encrypted_zip_members_fall_back_without_raising(env):
     _publish(env, "current", 1)
     zip_path = cps._paths("current")[0]
