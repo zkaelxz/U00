@@ -23,6 +23,8 @@ type ListWindow = Window & {
 
 // The app gives up on a list after 30 s and answers empty; this only covers an app that never answers.
 const WAIT_MS = 40_000
+// A long series is read in parts, one press of its "Load more" button at a time.
+const SERIES_WAIT_MS = 95_000
 const waiting = new Map<string, (page: PhonePage) => void>()
 const waitingChapter = new Map<string, (pages: PhoneChapterPages) => void>()
 const waitingSeries = new Map<string, (series: PhoneSeries) => void>()
@@ -122,7 +124,7 @@ export function fetchPhoneSeries(url: string): Promise<PhoneSeries> {
   }
   const id = `series-${Date.now()}-${++counter}`
   return new Promise((resolve) => {
-    const timer = setTimeout(() => { waitingSeries.delete(id); resolve(EMPTY_SERIES) }, WAIT_MS)
+    const timer = setTimeout(() => { waitingSeries.delete(id); resolve(EMPTY_SERIES) }, SERIES_WAIT_MS)
     waitingSeries.set(id, (series) => { clearTimeout(timer); resolve(series) })
     try {
       w.BaiheShell?.fetchSeries?.(String(w.__baiheSaveKey), id, url)

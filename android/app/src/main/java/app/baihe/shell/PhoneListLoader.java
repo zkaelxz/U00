@@ -39,6 +39,9 @@ final class PhoneListLoader<T> {
         /** How long a load may take in all before it is answered empty. */
         default long giveUpMs() { return 30_000; }
 
+        /** True while the page is still adding to what it showed, so an unchanged count is not yet the end. */
+        default boolean growing(T page) { return false; }
+
         /** A page that wakes its pictures by scrolling needs a real viewport; a list does not. */
         default boolean fullSize() { return false; }
     }
@@ -71,6 +74,10 @@ final class PhoneListLoader<T> {
             public SeriesChapters.Series parse(String json) { return SeriesChapters.parse(json); }
             public SeriesChapters.Series empty() { return SeriesChapters.parse(null); }
             public int count(SeriesChapters.Series page) { return page.chapters.size(); }
+            public boolean growing(SeriesChapters.Series page) { return page.loading; }
+            // A long list is shown in parts, each opened by a button the script presses once per look.
+            public int maxPolls() { return 80; }
+            public long giveUpMs() { return 90_000; }
         });
     }
 
@@ -210,7 +217,7 @@ final class PhoneListLoader<T> {
             T page = reading.parse(json);
             int count = reading.count(page);
             polls++;
-            boolean settled = count > 0 && count == lastCount;
+            boolean settled = count > 0 && count == lastCount && !reading.growing(page);
             lastCount = count;
             if (settled || polls >= reading.maxPolls()) {
                 finish(page);
