@@ -137,6 +137,7 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
   const sheetChapter = target?.chapter ?? null
   const chapterHidden = sheetChapter?.hidden_count ?? 0
   const coverIds = sheetChapter ? coverPageIds(pages, sheetChapter.id, coverRange) : []
+  const guessed = sheetChapter ? pages.filter((p) => p.chapter_id === sheetChapter.id && p.cover_guess && !p.cover && !p.hidden) : []
   const chapterCovers = sheetChapter ? pages.filter((p) => p.chapter_id === sheetChapter.id && p.cover).map((p) => p.id) : []
   return (
     <div className="comic-chapters" role="group" aria-label="Chapters" data-testid="comic-chapters">
@@ -243,6 +244,13 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
               >
                 <input type="text" maxLength={60} value={coverRange} onChange={(e) => setCoverRange(e.target.value)} />
               </Field>
+              {guessed.length > 0 && (
+                <div className="actions">
+                  <button type="button" disabled={busy} onClick={() => void setCovers(true, guessed.map((p) => p.id))}>
+                    Looks like a cover: mark {guessed.length === 1 ? `page ${guessed[0].chapter_page}` : `pages ${guessed.map((p) => p.chapter_page).join(', ')}`}
+                  </button>
+                </div>
+              )}
               <div className="actions">
                 <button type="button" disabled={busy || coverIds.length === 0} onClick={() => void setCovers(true, coverIds)}>
                   Mark as covers ({coverIds.length})

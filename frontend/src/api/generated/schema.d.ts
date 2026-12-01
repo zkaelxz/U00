@@ -3937,6 +3937,11 @@ export interface components {
              * @default false
              */
             cover: boolean;
+            /**
+             * Cover Guess
+             * @default false
+             */
+            cover_guess: boolean;
             /** Has Regions */
             has_regions: boolean;
             /** Has Rendered */

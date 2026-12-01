@@ -76,7 +76,7 @@ def test_list_pages_shape(client, comic):
                                    "read": False, "bookmarked": False}
     p1, p2 = body["pages"]
     assert set(p1) == {"id", "ordinal", "width", "height", "has_rendered", "has_regions",
-                       "image_version", "chapter_id", "chapter_page", "hidden", "cover"}
+                       "image_version", "chapter_id", "chapter_page", "hidden", "cover", "cover_guess"}
     assert (p1["id"], p1["ordinal"], p1["width"], p1["height"]) == (comic["p1"], 1, 800, 1200)
     assert p1["has_rendered"] is True and p1["has_regions"] is True and p1["image_version"] > 0
     assert (p2["ordinal"], p2["has_rendered"], p2["has_regions"]) == (2, False, False)
@@ -530,3 +530,23 @@ def test_each_account_keeps_its_own_chapter_marks_and_unread_count(client, isola
     assert db.get_chapter_marks(d, bo["id"]) == {}
     assert db.get_chapter_marks(d, kim["id"]) == {one: {"read": True, "bookmarked": False}}
     assert db.get_chapter_marks(d) == {two: {"read": False, "bookmarked": True}}
+
+
+def test_cover_guess_marks_the_leading_pages_with_no_spoken_balloon(client, isolated_db):
+    import db
+    d = db.create_drama(title_en="Guess", media_type="manga")
+    ids = []
+    for i in range(4):
+        _write(d, f"pages/page_{i:04d}.png", PNG)
+        ids.append(db.create_page(d, i, f"pages/page_{i:04d}.png", 800, 1200))
+    db.save_bubbles(ids[0], [{"x": 1, "y": 1, "w": 9, "h": 9, "source_text": "TITLE", "translated_text": "", "kind": "sfx"}])
+    db.save_bubbles(ids[1], [{"x": 1, "y": 1, "w": 9, "h": 9, "source_text": "作者", "translated_text": "", "kind": "sfx"}])
+    db.save_bubbles(ids[2], [{"x": 1, "y": 1, "w": 9, "h": 9, "source_text": "你好", "translated_text": "Hello"}])
+    pages = client.get(f"/api/scanlate/dramas/{d}/pages").json()["pages"]
+    # Page 3 has a spoken balloon and page 4 nothing detected: the run stops at page 2.
+    assert [p["cover_guess"] for p in pages] == [True, True, False, False]
+
+
+def test_cover_guess_skips_pages_nothing_was_read_on(client, comic):
+    pages = client.get(f"/api/scanlate/dramas/{comic['drama']}/pages").json()["pages"]
+    assert [p["cover_guess"] for p in pages] == [False, False]

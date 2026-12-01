@@ -100,13 +100,39 @@ def _sniff(path: str):
     return None
 
 
+# Same kinds as scanlate.BALLOON_KINDS, copied for the same reason as _visible.
+_BALLOON_KINDS = ("bubble", "thought", "narration")
+_COVER_GUESS_PAGES = 3
+
+
+def _cover_guess_ids(rows, groups, bubbles_by_page, hidden, covers) -> set:
+    """Pages a chapter's opening looks like a cover for: the leading run (at most three) of pages whose
+    detected text is at most two regions and none a spoken balloon. A page nothing was detected on is
+    not guessed, since a plain picture cannot be told from a page that was never read. Only a hint:
+    nothing is marked until the person confirms."""
+    by_name = {r.get("filename"): r for r in rows}
+    guessed = set()
+    for g in groups:
+        for name in g["filenames"][:_COVER_GUESS_PAGES]:
+            page = by_name.get(name)
+            found = bubbles_by_page.get(page["id"], []) if page else []
+            if (not page or name in hidden or name in covers or not found or len(found) > 2
+                    or any((b.get("kind") or "bubble") in _BALLOON_KINDS and (b.get("source_text") or "").strip()
+                           for b in found)):
+                break
+            guessed.add(page["id"])
+    return guessed
+
+
 def list_pages(drama_id: int, user_id: int = 0) -> dict:
     """C1: the page list. No filenames or paths; `image_version` is the
     newest file mtime (ms) and busts caches when typeset output is
     overwritten in place. The chapters carry `user_id`'s read marks (0: the PC itself)."""
     drama = ownership_service.require_drama(drama_id)
     visible_counts = {}
+    bubbles_by_page = {}
     for b in db.list_bubbles_for_drama(drama_id):
+        bubbles_by_page.setdefault(b["page_id"], []).append(b)
         if _visible(b):
             visible_counts[b["page_id"]] = visible_counts.get(b["page_id"], 0) + 1
     pages = []
@@ -116,6 +142,7 @@ def list_pages(drama_id: int, user_id: int = 0) -> dict:
     owner = {name: (g["id"], g["first_page"]) for g in groups for name in g["filenames"]}
     hidden = set(manifest["hidden"])
     covers = set(manifest["covers"])
+    guessed = _cover_guess_ids(rows, groups, bubbles_by_page, hidden, covers)
     for i, page in enumerate(rows):
         gid, first = owner.get(page.get("filename"), (None, 1))
         original = safe_file(drama_id, page.get("filename"))
@@ -130,6 +157,7 @@ def list_pages(drama_id: int, user_id: int = 0) -> dict:
             "chapter_id": gid, "chapter_page": i + 2 - first if gid else i + 1,
             "hidden": page.get("filename") in hidden,
             "cover": page.get("filename") in covers,
+            "cover_guess": page["id"] in guessed,
         })
     media_type = drama.get("media_type") or "other"
     marks = db.get_chapter_marks(drama_id, user_id)
