@@ -342,7 +342,7 @@ public class GrabBrowseActivity extends Activity {
         back.setContentDescription("Back");
         back.setOnClickListener(v -> finish());
         head.addView(back);
-        head.addView(text("Browse", 22, true, palette.text));
+        head.addView(text("Titles", 22, true, palette.text));
         return head;
     }
 
