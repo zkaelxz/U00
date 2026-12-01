@@ -12555,6 +12555,31 @@ export interface components {
             restart: components["schemas"]["PendingInstallRestart"];
             result: components["schemas"]["PendingInstallOutcome"] | null;
         };
+        /** PhoneRecipe */
+        PhoneRecipe: {
+            /** Body */
+            body: string;
+            /** Name */
+            name: string;
+            /** Sha256 */
+            sha256: string;
+            /** Version */
+            version: number;
+        };
+        /** PhoneRecipePut */
+        PhoneRecipePut: {
+            /** Name */
+            name: string;
+            /** Sha256 */
+            sha256: string;
+            /** Version */
+            version: number;
+        };
+        /** PhoneRecipeRequest */
+        PhoneRecipeRequest: {
+            /** Body */
+            body: string;
+        };
         /** PhoneSite */
         PhoneSite: {
             /** Id */

@@ -149,6 +149,16 @@ final class ShellSettings {
             if (address != null) host.fetchList(id, address);
         }
 
+        /**
+         * Hands over the PC's reader scripts (a JSON list). It needs the page key, so only Baihe's own page can change
+         * what the hidden web view runs, and every script is hash-checked before it is stored.
+         */
+        @JavascriptInterface
+        public void setRecipes(String key, String json) {
+            if (!keyMatches(key)) return;
+            Recipes.shared(context).accept(json);
+        }
+
         /** Same guards as fetchList: the page key, a short id and a web address. */
         @JavascriptInterface
         public void fetchSeries(String key, String id, String url) {

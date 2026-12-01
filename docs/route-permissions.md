@@ -789,6 +789,9 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/notifications` | library.read |
 | `POST /api/sources/notifications/{notification_id}/dismiss` | sources.import |
 | `POST /api/sources/notifications/{notification_id}/restore` | sources.import |
+| `GET /api/sources/phone-recipes` | library.read |
+| `DELETE /api/sources/phone-recipes/{name}` | admin.settings |
+| `PUT /api/sources/phone-recipes/{name}` | admin.settings |
 | `GET /api/sources/phone-sites` | library.read |
 | `POST /api/sources/phone-sites` | admin.settings |
 | `DELETE /api/sources/phone-sites/{site_id}` | admin.settings |
