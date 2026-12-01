@@ -285,12 +285,10 @@ def _job(**over):
 
 
 def _config(**over):
-    return {"engine": "e", "model": "m", "ocr_backend": "", "detect_backend": "auto",
-            "prefer_paddle_vl_manga": False, **over}
+    return {"engine": "e", "model": "m", "ocr_backend": "", "detect_backend": "auto", **over}
 
 
-@pytest.mark.parametrize("change", [{"ocr_backend": "paddle"}, {"detect_backend": "yolo"},
-                                    {"prefer_paddle_vl_manga": True}])
+@pytest.mark.parametrize("change", [{"ocr_backend": "paddle"}, {"detect_backend": "yolo"}])
 def test_reader_settings_change_the_cache_key(isolated_db, change):
     assert bridge._key_settings(_job(), _config()) != bridge._key_settings(_job(), _config(**change))
 

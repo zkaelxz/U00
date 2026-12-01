@@ -608,8 +608,7 @@ def get_cookie_settings() -> dict:
 
 
 def resolve_ocr_backend(source_language: str, allowed=None, is_installed=None) -> str:
-    """The saved default OCR backend; "auto" picks by language (manga_ocr,
-    or PaddleOCR-VL when preferred, for Japanese; rapidocr for zh/ko when
+    """The saved default OCR backend; "auto" picks by language (hayai_ocr or manga_ocr for Japanese; rapidocr for zh/ko when
     installed, else paddle; tesseract otherwise -- ocr.auto_ocr_backend). `allowed` narrows
     it to what the caller supports, falling back to its first entry; so
     does an "auto" pick that `is_installed(backend)` says is missing (an
@@ -618,7 +617,7 @@ def resolve_ocr_backend(source_language: str, allowed=None, is_installed=None) -
     auto = backend == "auto"
     if auto:
         import ocr
-        backend = ocr.auto_ocr_backend(source_language, bool(get("ocr_prefer_paddle_vl_manga")))
+        backend = ocr.auto_ocr_backend(source_language)
     if allowed and (backend not in allowed
                     or (auto and is_installed is not None and not is_installed(backend))):
         return allowed[0]

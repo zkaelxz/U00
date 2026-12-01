@@ -209,14 +209,12 @@ def _engine_entry(engines: list, name):
 def _ocr_config() -> dict:
     """The saved OCR settings the Scanlate run reads (services/scanlate_run_service.py).
     The backend stays None for "auto" because the bridge only learns the
-    page's language per request, and scanlate picks the same
-    language-based default from `prefer_paddle_vl_manga` there."""
+    page's language per request, and scanlate picks the language-based default there."""
     backend = settings_service.get("ocr_backend")
     return {
         "hf_token": settings_service.resolve_key("hf_token") or None,
         "tesseract_cmd": settings_service.get("tesseract_cmd") or None,
         "ocr_backend": None if backend in (None, "", "auto") else backend,
-        "prefer_paddle_vl_manga": bool(settings_service.get("ocr_prefer_paddle_vl_manga")),
     }
 
 
