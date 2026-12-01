@@ -1,22 +1,36 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { canFetchChapter, canFetchSeries, fetchPhoneSeries, listStep, type PhoneSeries as Series } from '../../phoneList'
 import { chapterCount, isTracked, noteSeen, track, untrack, usePhoneTracked } from '../../phoneTracked'
-import { isRead, loadReads, recordOpen, recordRead, resumeTarget } from '../../phoneReads'
+import { applyChapterView, DEFAULT_CHAPTER_VIEW, type ChapterView } from '../../phoneChapters'
+import { chaptersBefore, isMarked, isRead, loadReads, recordOpen, recordRead, resumeTarget, setRead, toggleMark, type SeriesInfo } from '../../phoneReads'
+import { usePersistedState } from '../../hooks/usePersistedState'
+import { Sheet } from '../../components/Sheet'
+import { buttonClass } from '../../components/uiClasses'
 import { PhoneReader } from './PhoneReader'
 import './phone-reader.css'
 
 /** Passed as `openChapter` to open the chapter Resume would. */
 export const RESUME = '#resume'
 
+/** What History needs to reopen this series later. */
+const seriesInfo = (s: Series, name: string, site: SeriesInfo['site'], chapter: string): SeriesInfo => ({ title: s.title || name, cover: s.cover, site, chapter })
+
 /** One title on a phone-only site: the phone reads its series page, and its details and chapters show here. */
 export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: string; name: string; site: { name: string; url: string; lang: string }; onBack: () => void; openChapter?: string }) {
   const lang = site.lang
+  // The effect below must not refetch just because a parent passed a new object for the same title.
+  const meta = useRef({ name, site })
+  useEffect(() => { meta.current = { name, site } })
   const [series, setSeries] = useState<Series | null>(null)
   const [reading, setReading] = useState<number | null>(null)
   const [tracked, setTracked] = usePhoneTracked()
   const [reads, setReads] = useState(loadReads)
   const mine = reads[url]
+  const [view, setView] = usePersistedState<ChapterView>('phone.chapterView', DEFAULT_CHAPTER_VIEW)
+  const [filtering, setFiltering] = useState(false)
+  const [menuFor, setMenuFor] = useState<number | null>(null)
+  const infoFor = (s: Series, chapter: string) => seriesInfo(s, name, site, chapter)
   useEffect(() => {
     let live = true
     void fetchPhoneSeries(url).then((s) => {
@@ -26,7 +40,7 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
       const resume = openChapter === RESUME ? resumeTarget(s.chapters, listStep(s.chapters), loadReads()[url]) : null
       const at = resume ? resume.index : openChapter ? s.chapters.findIndex((c) => c.url === openChapter) : -1
       if (at >= 0) {
-        setReads(recordOpen(url, s.chapters[at].url))
+        setReads(recordOpen(url, s.chapters[at].url, Date.now(), seriesInfo(s, meta.current.name, meta.current.site, s.chapters[at].url)))
         setReading(at)
       }
       // Looking at a tracked series clears its "new" count.
@@ -34,6 +48,12 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
     })
     return () => { live = false }
   }, [url, setTracked, openChapter])
+  const open = (i: number) => {
+    if (!series) return
+    setReads(recordOpen(url, series.chapters[i].url, Date.now(), infoFor(series, series.chapters[i].url)))
+    setReading(i)
+    if (isTracked(tracked, url)) setTracked(noteSeen(url, { lastRead: series.chapters[i].url }))
+  }
   const supported = canFetchSeries()
   // Raw Korean, Japanese and Chinese pages are for the PC to translate, not to read as they are.
   const readable = lang === 'en' && canFetchChapter()
@@ -48,11 +68,12 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
         title={series.chapters[at].title}
         onBack={() => setReading(null)}
         onRead={() => setReads(recordRead(url, series.chapters[at].url))}
-        onNext={step !== 0 && series.chapters[at + step] ? () => { setReads(recordOpen(url, series.chapters[at + step].url)); setReading(at + step) } : undefined}
+        onNext={step !== 0 && series.chapters[at + step] ? () => { setReads(recordOpen(url, series.chapters[at + step].url, Date.now(), infoFor(series, series.chapters[at + step].url))); setReading(at + step) } : undefined}
         onPrev={step !== 0 && series.chapters[at - step] ? () => setReading(at - step) : undefined}
       />
     )
   }
+  const shown = series ? applyChapterView(series.chapters, mine, view) : []
   const resume = series ? resumeTarget(series.chapters, listStep(series.chapters), mine) : null
   return (
     <section className="sources-browse" aria-label="Phone title">
@@ -81,14 +102,21 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
           <p className="muted">
             {series.total > series.chapters.length ? `${series.chapters.length} of ${series.total} chapters` : `${series.chapters.length} chapters`}
           </p>
+          <div className="actions">
+            <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Filter and sort chapters" aria-pressed={view.onlyUnread || view.onlyMarked || view.flip} onClick={() => setFiltering(true)}>☰ Chapters</button>
+          </div>
+          {shown.length === 0 && <p className="muted" data-testid="phone-no-chapters">No chapters match the filter.</p>}
           <ul className="browse-sites" data-testid="phone-chapters">
-            {series.chapters.map((c, i) => (
+            {shown.map(({ chapter: c, index: i }) => (
               <li key={c.url} className="browse-site-row">
                 {readable ? (
-                  <button type="button" className={`browse-site${isRead(mine, c.url) ? ' chapter-read' : ''}`} onClick={() => { setReads(recordOpen(url, c.url)); setReading(i); if (isTracked(tracked, url)) setTracked(noteSeen(url, { lastRead: c.url })) }}>
-                    <span>{c.title}{isRead(mine, c.url) && <span className="muted"> ✓ read</span>}</span>
-                    {c.badge && <span className="muted">{c.badge}</span>}
-                  </button>
+                  <>
+                    <button type="button" className={`browse-site${isRead(mine, c.url) ? ' chapter-read' : ''}`} onClick={() => open(i)} onContextMenu={(e) => { e.preventDefault(); setMenuFor(i) }}>
+                      <span>{isMarked(mine, c.url) && <span aria-label="Bookmarked">★ </span>}{c.title}{isRead(mine, c.url) && <span className="muted"> ✓ read</span>}</span>
+                      {c.badge && <span className="muted">{c.badge}</span>}
+                    </button>
+                    <button type="button" className="chapter-more" aria-label={`More for ${c.title}`} onClick={() => setMenuFor(i)}>⋯</button>
+                  </>
                 ) : (
                   <span className="browse-site">
                     <span>{c.title}</span>
@@ -98,8 +126,26 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
               </li>
             ))}
           </ul>
+          <Sheet open={filtering} title="Chapters" onClose={() => setFiltering(false)}>
+            <label className="check"><input type="checkbox" checked={view.onlyUnread} onChange={(e) => setView({ ...view, onlyUnread: e.target.checked })} /> Unread</label>
+            <label className="check"><input type="checkbox" checked={view.onlyMarked} onChange={(e) => setView({ ...view, onlyMarked: e.target.checked })} /> Bookmarked</label>
+            <label className="check"><input type="checkbox" checked={view.flip} onChange={(e) => setView({ ...view, flip: e.target.checked })} /> Turn the order around</label>
+          </Sheet>
+          <Sheet open={menuFor !== null} title={menuFor !== null ? series.chapters[menuFor]?.title ?? 'Chapter' : 'Chapter'} onClose={() => setMenuFor(null)}>
+            {menuFor !== null && series.chapters[menuFor] && (() => {
+              const c = series.chapters[menuFor]
+              const done = (next: typeof reads) => { setReads(next); setMenuFor(null) }
+              return (
+                <div className="chapter-menu">
+                  <button type="button" className="following-sort-row" onClick={() => done(setRead(url, [c.url], !isRead(mine, c.url)))}>{isRead(mine, c.url) ? 'Mark as unread' : 'Mark as read'}</button>
+                  <button type="button" className="following-sort-row" onClick={() => done(toggleMark(url, c.url))}>{isMarked(mine, c.url) ? 'Remove bookmark' : 'Bookmark'}</button>
+                  <button type="button" className="following-sort-row" onClick={() => done(setRead(url, chaptersBefore(series.chapters, menuFor, listStep(series.chapters)), true))}>Mark previous as read</button>
+                </div>
+              )
+            })()}
+          </Sheet>
           {readable && resume !== null && (
-            <button type="button" className="phone-resume" onClick={() => { setReads(recordOpen(url, series.chapters[resume.index].url)); setReading(resume.index); if (isTracked(tracked, url)) setTracked(noteSeen(url, { lastRead: series.chapters[resume.index].url })) }}>
+            <button type="button" className="phone-resume" onClick={() => { open(resume.index) }}>
               ▶ {resume.fresh ? 'Start' : 'Resume'}
             </button>
           )}
