@@ -267,12 +267,6 @@ function BenchmarkContent({ compare }: { compare?: string }) {
       {panel('runs', (
         <>
           {runs && (
-            <Section title="Average per model" summary="One row per model over the finished runs below" storageKey="benchmark.modelSummary" defaultOpen keepFold>
-              <ModelSummaryCard runs={runs} />
-            </Section>
-          )}
-          <HandRunResultsCard />
-          {runs && (
             <RunsCard
               runs={runs}
               stageFilter={runStage}
@@ -289,6 +283,12 @@ function BenchmarkContent({ compare }: { compare?: string }) {
               }}
             />
           )}
+          {runs && (
+            <Section title="Average per model" summary="One row per model over the finished runs above" storageKey="benchmark.modelSummary" keepFold>
+              <ModelSummaryCard runs={runs} />
+            </Section>
+          )}
+          <HandRunResultsCard />
         </>
       ))}
       {target && <ArenaView target={target} phone={phone} onClose={() => setTarget(null)} />}

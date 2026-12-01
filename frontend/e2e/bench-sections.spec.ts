@@ -63,6 +63,10 @@ test('a tab shows one section; the others are hidden until their tab is picked',
   await selectTab(page, 'Runs and averages')
   await expect(page.getByRole('region', { name: 'Recent runs' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Golden sets' })).toBeHidden()
+  // The runs come first; the per-model averages follow as a fold that starts closed.
+  const averages = page.locator('details.section', { has: page.getByRole('heading', { name: 'Average per model', exact: true }) })
+  await expect(averages).toBeVisible()
+  await expect(averages).not.toHaveAttribute('open', '')
   // Up and Down move along the list.
   await benchTab(page, 'Runs and averages').press('ArrowUp')
   await expect(benchTab(page, 'Model re-evaluation')).toHaveAttribute('aria-selected', 'true')
