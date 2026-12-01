@@ -203,17 +203,27 @@ def flag_furniture_rows(regions: list) -> int:
 
 def flag_grey_stamps(regions: list) -> int:
     """Leaves as drawn a box of grey lettering on a light ground that the ML detector did not call a
-    balloon: a site's semi-transparent watermark whose text OCR could not read, so flag_site_marks()
-    missed it. Printed lettering has near-black ink however light its balloon. Returns the count."""
+    balloon and that OCR could not read: a site's semi-transparent watermark that flag_site_marks()
+    missed. Grey alone is not enough: light-toned dialogue ("え？" in a pale balloon) is as grey, but
+    reads. Returns the count."""
     changed = 0
     for region in regions:
         floor, light = region.get("ink_floor"), region.get("light_share")
         if (region.get("skip") or region.get("kind_rule") == "detector" or floor is None or light is None
-                or light < scanlate_tuning.CLASSIFY_MIN_LIGHT_SHARE or floor < scanlate_tuning.STAMP_MIN_INK_FLOOR):
+                or light < scanlate_tuning.CLASSIFY_MIN_LIGHT_SHARE or floor < scanlate_tuning.STAMP_MIN_INK_FLOOR
+                or _reads(region)):
             continue
         region.update(kind="sign", kind_rule="grey_stamp", skip=True)
         changed += 1
     return changed
+
+
+def _reads(region: dict) -> bool:
+    """True when OCR read the region with confidence, or gave text without a confidence to judge."""
+    if not (region.get("source_text") or "").strip():
+        return False
+    confidence = region.get("ocr_confidence")
+    return confidence is None or confidence >= scanlate_tuning.STAMP_MAX_OCR_CONFIDENCE
 
 
 def join_sibling_sfx(regions: list) -> int:

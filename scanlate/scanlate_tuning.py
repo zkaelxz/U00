@@ -152,10 +152,11 @@ CLASSIFY_BURST_MIN_FILL = 0.3
 CLASSIFY_DETECTOR_KIND_CONFIDENCE = 0.8
 # Same-size short balloons in one row that are page furniture (buttons, ribbons), not dialogue.
 FURNITURE_ROW_MIN = 3
-# A light box whose darkest 1% is no darker than this holds grey lettering only: a watermark.
-# Provisional, from gate run 3's stamps (ink contrast 65-125 on light paper); gate runs log
-# ink_floor on every box to check no balloon reaches it.
+# A light box whose darkest 1% is no darker than this holds grey lettering only. Gate run 4: pale
+# dialogue reaches 106-155 too, so a grey box is a watermark only when OCR also failed on it: no
+# text, or a read under STAMP_MAX_OCR_CONFIDENCE (provisional; gate runs log ocr_confidence).
 STAMP_MIN_INK_FLOOR = 90
+STAMP_MAX_OCR_CONFIDENCE = 0.6
 # A dark balloon with white lettering: the box is mostly dark pixels of one flat tone with a
 # minority of light lettering. Tuned on a flat dark-brown balloon. A busy ground stays a sign; white
 # lettering on a flat dark-grey wall is indistinguishable from this by pixels and is read as a balloon.

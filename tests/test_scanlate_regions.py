@@ -1212,6 +1212,13 @@ class TestDetectorBalloonLabel:
             assert (region["kind"], region["kind_rule"]) == ("bubble", "detector")
         assert self._kind(cv2, page, dict(self.BURST_BOX, label="text_free"))["kind"] != "bubble"
 
+    def test_an_unsure_balloon_label_keeps_the_pixel_rules_kind(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30
+        region = self._kind(cv2, page, dict(self.BURST_BOX, label="bubble", confidence=0.32))
+        assert region["kind_rule"] != "detector" and region["kind"] != "bubble"
+
     def test_a_burst_balloon_without_a_label_is_a_balloon_by_its_outline(self, cv2):
         region = self._kind(cv2, _burst_balloon_on_hatching(cv2), dict(self.BURST_BOX))
         assert (region["kind"], region["kind_rule"]) == ("bubble", "burst")
@@ -1219,19 +1226,19 @@ class TestDetectorBalloonLabel:
     def test_a_big_balloon_the_detector_names_is_not_turned_into_a_sign(self, cv2):
         page = np.full((400, 400), 255, np.uint8)
         whole = {"x": 0, "y": 0, "w": 380, "h": 380}
-        assert self._kind(cv2, page, dict(whole, label="bubble"))["kind"] == "bubble"
+        assert self._kind(cv2, page, dict(whole, label="bubble", confidence=0.9))["kind"] == "bubble"
         assert self._kind(cv2, page, dict(whole))["kind_rule"] == "too_large"
 
     def test_a_wide_light_edge_box_the_detector_calls_a_balloon_is_a_balloon_not_a_caption(self, cv2):
         page = np.full((900, 600), 255, np.uint8)
-        region = self._kind(cv2, page, {"x": 0, "y": 10, "w": 400, "h": 60, "label": "bubble"})
+        region = self._kind(cv2, page, {"x": 0, "y": 10, "w": 400, "h": 60, "label": "bubble", "confidence": 0.9})
         assert (region["kind"], region["kind_rule"]) == ("bubble", "detector")
 
     def test_lettering_the_detector_called_free_in_a_balloon_shaped_box_is_not_trusted(self, cv2):
         page = np.full((900, 600), 255, np.uint8)
         for y in range(0, 900, 4):
             page[y:y + 3, :] = 30
-        ribbon = dict(self.BURST_BOX, label="bubble", member_labels=("bubble", "text_free"))
+        ribbon = dict(self.BURST_BOX, label="bubble", confidence=0.9, member_labels=("bubble", "text_free"))
         assert self._kind(cv2, page, ribbon)["kind_rule"] != "detector"
         inside = dict(ribbon, member_labels=("bubble", "text_free", "text_bubble"))
         assert self._kind(cv2, page, inside)["kind_rule"] == "detector"
@@ -1241,7 +1248,7 @@ class TestDetectorBalloonLabel:
         for y in range(0, 900, 4):
             page[y:y + 3, :] = 30
         img = cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
-        boxes = [dict(self.BURST_BOX, label="bubble", member_labels=("bubble", "text_bubble")),
+        boxes = [dict(self.BURST_BOX, label="bubble", confidence=0.9, member_labels=("bubble", "text_bubble")),
                  {"x": 450, "y": 600, "w": 100, "h": 100}]
         first, second = (r.to_bubble() for r in scanlate_regions.analyze_page_regions("", boxes, "ko", image=img))
         assert (first["kind_rule"], first["detector_label"], first["detector_labels"]) == (
@@ -1266,6 +1273,23 @@ class TestStampsAndPageFurnitureAreNeverBalloons:
         region = dict(self._region(cv2, self._page_with_lettering(170), box), source_text="")
         assert scanlate_regions.flag_grey_stamps([region]) == 1
         assert (region["kind"], region["kind_rule"], region["skip"]) == ("sign", "grey_stamp", True)
+
+    def test_a_grey_watermark_read_as_garble_is_left_as_drawn(self, cv2):
+        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_free", "confidence": 0.6}
+        region = dict(self._region(cv2, self._page_with_lettering(170), box),
+                      source_text="뇨토ㅋ쥬", ocr_confidence=0.41)
+        assert scanlate_regions.flag_grey_stamps([region]) == 1
+
+    @pytest.mark.parametrize("text,ocr_confidence", [("あなたが", None), ("え？", None), ("バファ", None),
+                                                     ("지금 어디야", 0.93)])
+    def test_grey_floating_text_that_reads_is_kept_for_translation(self, cv2, text, ocr_confidence):
+        # Gate run 4: grey lettering with no balloon round it (webtoon floating text) on ja and ko
+        # pages, ink floor 106-155; the owner says it is real text to translate, not a stamp.
+        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_free", "confidence": 0.6}
+        region = dict(self._region(cv2, self._page_with_lettering(140), box),
+                      source_text=text, ocr_confidence=ocr_confidence)
+        assert scanlate_regions.flag_grey_stamps([region]) == 0
+        assert region["kind"] == "bubble" and not region.get("skip")
 
     def test_black_lettering_on_the_same_light_ground_stays_a_balloon(self, cv2):
         box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_free", "confidence": 0.6}

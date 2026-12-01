@@ -26,10 +26,12 @@ _LOOSE_TEXT_LABEL = "text_free"
 
 
 def detector_calls_balloon(box: dict) -> bool:
-    """True when the ML detector named the box a balloon. A merged region takes the "bubble" label
-    whenever one of its boxes had it, so lettering the model itself called text_free (outside any
-    balloon) in a balloon-shaped box (a ribbon, a frame) does not count as a balloon."""
-    if box.get("label") not in DETECTOR_BALLOON_LABELS:
+    """True when the ML detector named the box a balloon with some certainty. A merged region takes
+    the "bubble" label whenever one of its boxes had it, so lettering the model itself called
+    text_free (outside any balloon) in a balloon-shaped box (a ribbon, a frame) does not count. An
+    unsure box (a stamp under a balloon, a small effect) keeps the pixel rules' kind."""
+    if (box.get("label") not in DETECTOR_BALLOON_LABELS
+            or (box.get("confidence") or 0.0) < scanlate_tuning.GUESS_MAX_CONFIDENCE):
         return False
     labels = box.get("member_labels") or (box["label"],)
     return not (_LOOSE_TEXT_LABEL in labels and "text_bubble" not in labels)
