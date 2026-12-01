@@ -128,3 +128,21 @@ def test_bad_overlay_source_leaves_shipped_prices(env, monkeypatch):
         raise RuntimeError("x")
     monkeypatch.setattr(pricing, "_overlay_source", boom)
     assert _cost() == sum(pricing.PRICING_PER_MILLION_TOKENS[MODEL].values())
+
+
+def test_a_process_that_never_imported_the_service_still_uses_the_pack(env, monkeypatch):
+    _install(env, _doc())
+    monkeypatch.setattr(pricing, "_overlay_source", None)
+    monkeypatch.setattr(pricing, "_overlay_load_tried", False)
+    monkeypatch.delitem(__import__("sys").modules, "services.pricing_pack_service")
+    assert _cost() == 24.0
+
+
+def test_a_kind_registered_after_the_first_check_is_still_read(env, monkeypatch):
+    _install(env, _doc())
+    kinds = dict(cps._KINDS)
+    monkeypatch.setattr(cps, "_KINDS", {k: v for k, v in kinds.items() if k != svc.KIND})
+    cps._verified_memo.clear()
+    cps._check_pack(*cps._paths("current"))
+    monkeypatch.setattr(cps, "_KINDS", kinds)
+    assert cps.read_file(svc.KIND) is not None

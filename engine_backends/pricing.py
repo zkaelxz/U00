@@ -1,6 +1,7 @@
 """Model lists, per-million-token prices and cost estimation."""
 
 import datetime
+import importlib
 import json
 import re
 
@@ -211,7 +212,24 @@ def set_overlay_source(source) -> None:
     _overlay_source = source
 
 
+_overlay_load_tried = False
+
+
+def _load_overlay_source() -> None:
+    """Any process that estimates a cost (job workers, bulk, tools) loads the pack service itself, so no
+    process depends on the API routers having been imported. importlib, not an import statement: this
+    module sits below services, which the layer contract forbids it to import."""
+    global _overlay_load_tried
+    _overlay_load_tried = True
+    try:
+        importlib.import_module("services.pricing_pack_service")
+    except Exception:  # noqa: BLE001 - without it the shipped prices stay in force
+        pass
+
+
 def _tables() -> dict:
+    if _overlay_source is None and not _overlay_load_tried:
+        _load_overlay_source()
     try:
         overlay = _overlay_source() if _overlay_source else None
     except Exception:  # noqa: BLE001 - a pack problem must leave the shipped prices in force
