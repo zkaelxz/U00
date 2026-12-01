@@ -27,13 +27,16 @@ final class SeriesChapters {
         /** How many chapters the site says it has; 0 when it does not say. */
         final int total;
         final List<Chapter> chapters;
+        /** True when the script just pressed the page's "Load more" button, so more chapters are about to appear. */
+        final boolean loading;
 
-        Series(String title, String cover, String summary, int total, List<Chapter> chapters) {
+        Series(String title, String cover, String summary, int total, List<Chapter> chapters, boolean loading) {
             this.title = title;
             this.cover = cover;
             this.summary = summary;
             this.total = total;
             this.chapters = chapters;
+            this.loading = loading;
         }
     }
 
@@ -56,9 +59,9 @@ final class SeriesChapters {
             // A cover is fetched by the app itself, so only a web address is kept.
             String cover = ServerAddress.browsable(root.optString("cover", ""));
             return new Series(root.optString("title", "").trim(), cover == null ? "" : cover,
-                    root.optString("summary", "").trim(), Math.max(0, root.optInt("total", 0)), chapters);
+                    root.optString("summary", "").trim(), Math.max(0, root.optInt("total", 0)), chapters, root.optBoolean("loading", false));
         } catch (JSONException e) {
-            return new Series("", "", "", 0, new ArrayList<>());
+            return new Series("", "", "", 0, new ArrayList<>(), false);
         }
     }
 

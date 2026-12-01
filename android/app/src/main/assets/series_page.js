@@ -1,5 +1,5 @@
 // Reads a title's details and chapter list off a site's series page, recognised by its markup so no site is named here.
-// Returns a JSON string: {"title", "cover", "summary", "total", "chapters": [{url, title, badge}]}.
+// Returns a JSON string: {"title", "cover", "summary", "total", "chapters": [{url, title, badge}], "loading"}.
 (function () {
   var MAX = 1000;
   function clean(text) { return (text || "").replace(/\s+/g, " ").trim(); }
@@ -47,7 +47,7 @@
   var links = document.querySelectorAll('a[href*="/reader/"]');
   // Another markup puts each chapter at /<title>/<chapter> under a list row of its own.
   if (!links.length) links = document.querySelectorAll('.toon-link-s a[href], a[href*="/webtoons/"]');
-  var seen = {}, chapters = [];
+  var seen = {}, chapters = [], lastLink = null;
   for (var j = 0; j < links.length && chapters.length < MAX; j++) {
     var a = links[j], url = a.href;
     if (a.hash || seen[url]) continue;
@@ -68,7 +68,32 @@
     var name = parts.length > 1 && !/\bago\b|^\d+\s*p\.?$|^\d{4}-\d\d-\d\d$/i.test(parts[1]) && parts[1].length <= 60 ? parts[1] : "";
     var when = "";
     for (var k = 1; k < parts.length; k++) if (/\bago\b|^\d{4}-\d\d-\d\d$/i.test(parts[k])) { when = parts[k]; break; }
+    lastLink = a;
     chapters.push({ url: url, title: name && name !== label ? label + " · " + name : label, badge: when });
   }
-  return JSON.stringify({ title: title, cover: cover, summary: summary, total: total, chapters: chapters });
+  // A long list is often cut off at a "Load more" button after it. Each look presses it once while the site says
+  // it has more; the loader looks again until nothing more arrives. Only a button that comes after the last chapter
+  // counts (a summary or comments expander comes before or elsewhere), and a count that stops growing ends it.
+  var progress = window.__baiheMore || (window.__baiheMore = { count: -1, stalls: 0 });
+  progress.stalls = chapters.length === progress.count ? progress.stalls + 1 : 0;
+  progress.count = chapters.length;
+  var loading = false;
+  if (lastLink && total > chapters.length && progress.stalls < 6) {
+    var box = lastLink;
+    for (var hop = 0; box && hop < 4 && !loading; hop++) {
+      box = box.parentElement;
+      var buttons = box ? box.querySelectorAll('button, [role="button"]') : [];
+      for (var b = 0; b < buttons.length && !loading; b++) {
+        var btn = buttons[b], words = clean(btn.textContent);
+        if (/^(load|show|view|see)\s+more\b|more chapters|더\s*보기|加载更多|更多章节|もっと見る/i.test(words) &&
+            !/comment|review|recommend|summary|synopsis|description|reply|replies|댓글|评论|コメント/i.test(words) &&
+            !btn.disabled && btn.getAttribute("aria-disabled") !== "true" &&
+            (lastLink.compareDocumentPosition(btn) & 4)) {
+          btn.click();
+          loading = true;
+        }
+      }
+    }
+  }
+  return JSON.stringify({ title: title, cover: cover, summary: summary, total: total, chapters: chapters, loading: loading });
 })();
