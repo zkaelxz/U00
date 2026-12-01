@@ -18155,6 +18155,13 @@ export interface components {
              * @description False until the adapter records evidence for fast.
              */
             fast_allowed: boolean;
+            /**
+             * Filter Schema
+             * @description Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.
+             */
+            filter_schema: {
+                [key: string]: string[];
+            };
             /** Has Saved Signin */
             has_saved_signin: boolean;
             /**
@@ -18538,6 +18545,13 @@ export interface components {
              * @description False until the adapter records evidence for fast.
              */
             fast_allowed: boolean;
+            /**
+             * Filter Schema
+             * @description Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.
+             */
+            filter_schema: {
+                [key: string]: string[];
+            };
             /** Has Saved Signin */
             has_saved_signin: boolean;
             /**
@@ -18839,6 +18853,10 @@ export interface components {
         };
         /** SourcesBrowseRequest */
         SourcesBrowseRequest: {
+            /** Filters */
+            filters?: {
+                [key: string]: string;
+            } | null;
             /**
              * Kind
              * @enum {string}
