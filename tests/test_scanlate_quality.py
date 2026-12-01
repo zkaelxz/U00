@@ -384,6 +384,12 @@ class TestFontSize:
         assert scanlate.suggest_font_size(gray, box) <= round(measured * scanlate_tuning.TYPESET_KO_FONT_PER_SOURCE_PX)
         assert scanlate.suggest_font_size(gray, dict(box, language="ja")) > round(measured)
 
+    def test_korean_start_is_held_to_a_share_of_a_small_balloon(self):
+        gray = self._gray_with(34)
+        small = {"x": 10, "y": 10, "w": 200, "h": 200, "orientation": "horizontal", "language": "ko"}
+        assert scanlate.suggest_font_size(gray, small) <= max(
+            round(200 * scanlate_tuning.TYPESET_KO_MAX_PER_BOX_SIDE), scanlate_tuning.TYPESET_START_MIN_PX)
+
     def test_no_lettering_keeps_the_default(self):
         box = {"x": 50, "y": 140, "w": 300, "h": 120, "orientation": "horizontal"}
         blank = np.full((400, 400), 255, np.uint8)
