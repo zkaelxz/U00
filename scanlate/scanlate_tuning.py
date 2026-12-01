@@ -233,10 +233,11 @@ OCR_INSET_MAX = 15
 # Pixels added round the detector box before a reader other than Tesseract reads the crop (gate
 # run on 263 crops: no inset, a small pad, read the text a 10% inset had cut off).
 OCR_PAD_PX = 6
-# A padded read below this confidence is checked once against the read of the bare detector box:
-# the pad garbled faint watermarks (confidence 0.72 to 0.90, against 0.85 to 0.99 bare), which hid
-# them from the site-mark and grey-stamp rules, while real dialogue the pad recovered read at 0.95.
-OCR_WATERMARK_RECHECK_CONF = 0.92
+# A padded read below this confidence on a box that could be a site watermark is checked against the
+# old inset read: the pad garbled the watermarks' text (confidence 0.72 to 0.84, against 0.85 to 0.99
+# inset), which hid them from the site-mark and grey-stamp rules, while real dialogue the pad
+# recovered read at 0.95.
+OCR_WATERMARK_RECHECK_CONF = 0.9
 # For these backends, a crop whose paper varies by more than this (standard
 # deviation, gray levels) is a noisy scan and is denoised before OCR; a clean
 # crop is not. Tesseract and manga-ocr read the noisy crops better as they are.
