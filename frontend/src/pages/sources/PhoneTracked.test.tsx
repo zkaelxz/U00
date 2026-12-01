@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { DEFAULT_VIEW } from '../following/followView'
 import { PhoneTracked } from './PhoneTracked'
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -19,14 +20,20 @@ const phone = (extra: Record<string, unknown> = {}) => ({
 describe('PhoneTracked', () => {
   it('lists series tracked on this phone with a way to check for new chapters', () => {
     vi.stubGlobal('window', phone())
-    const html = renderToStaticMarkup(<PhoneTracked />)
+    const html = renderToStaticMarkup(<PhoneTracked view={DEFAULT_VIEW} query="" />)
     expect(html).toContain('Tracked on this phone')
     expect(html).toContain('Sample Owl')
     expect(html).toContain('Check for new chapters')
   })
 
+  it('leaves out series the search does not match and keeps the rest of the list in view', () => {
+    vi.stubGlobal('window', phone())
+    expect(renderToStaticMarkup(<PhoneTracked view={DEFAULT_VIEW} query="zzz" />)).not.toContain('Sample Owl')
+    expect(renderToStaticMarkup(<PhoneTracked view={{ ...DEFAULT_VIEW, onlyStarted: true }} query="" />)).not.toContain('Sample Owl')
+  })
+
   it('shows nothing outside the phone app', () => {
     vi.stubGlobal('window', { localStorage: { getItem: () => stored, setItem: vi.fn() } })
-    expect(renderToStaticMarkup(<PhoneTracked />)).toBe('')
+    expect(renderToStaticMarkup(<PhoneTracked view={DEFAULT_VIEW} query="" />)).toBe('')
   })
 })
