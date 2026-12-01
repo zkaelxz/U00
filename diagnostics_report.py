@@ -65,7 +65,7 @@ MODEL_ENGINE_REGISTRY = [
              "Without it the text is erased with plain OpenCV, which can leave ghosts."},
     {"name": "Hi-SAM text mask", "kind": "repo", "repo_ids": ["mayocream/koharu-text-sam-ts-l"],
      "url": "https://huggingface.co/mayocream/koharu-text-sam-ts-l",
-     "help": "Optional model (about 1.4 GB, off by default in Settings) that finds the lettering "
+     "help": "Optional model (about 1.4 GB, on by default in Settings, used once downloaded and with a GPU) that finds the lettering "
              "pixels Scanlate erases. Without it the lettering is found by darkness as before."},
     {"name": "Koharu high-res layout", "kind": "repo", "repo_ids": ["mayocream/koharu-layout-highres"],
      "url": "https://huggingface.co/mayocream/koharu-layout-highres",

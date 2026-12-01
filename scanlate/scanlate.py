@@ -155,9 +155,9 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
                     chinese_script: str = "simplified", tesseract_cmd: str | None = None,
                     image=None, inset: bool = False) -> str:
     """
-    Crops `box` out of image_path -- inset first via inset_box_for_ocr(),
-    same reason as auto-detected bubbles (OCRing a bubble's own border
-    can make some backends return nothing at all) -- and OCRs it with
+    Crops `box` out of image_path -- Tesseract, or `inset=True`, via inset_box_for_ocr()
+    (OCRing a bubble's own border can make some backends return nothing at all); other
+    readers get the box plus a few pixels of margin (OCR_PAD_PX) -- and OCRs it with
     the auto-routed backend for source_language, or an explicit
     `backend` override.
 
@@ -354,6 +354,8 @@ def _keep_watermark_reading(image_path: str, box: dict, source_language: str, te
     take_read_confidence()
     try:
         inset_text = ocr_box_region(image_path, box, source_language, inset=True, **kwargs)
+    except HeadroomError:
+        raise
     except Exception:
         box["ocr_confidence"] = conf
         return text  # the padded read is already good enough to keep if the check can't run
@@ -445,7 +447,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
     for region in analyze_page_regions(image_path, boxes, source_language, page_id=page_id,
                                        image=page):
         b = region.to_bubble()
-        # ocr_box_region() insets the box (a border can blank OCR).
+        # ocr_box_region() pads or insets the box as the reader needs.
         try:
             b["source_text"] = _ocr_scored(
                 image_path, b, source_language, backend=ocr_backend,

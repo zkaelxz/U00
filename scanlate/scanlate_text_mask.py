@@ -106,7 +106,10 @@ def text_mask(bgr: np.ndarray) -> np.ndarray:
     import torch
 
     use_cuda = torch.cuda.is_available()
-    device = "cuda" if use_cuda else "cpu"
+    if not use_cuda:
+        # A ViT-L pass per page on the CPU is too slow to be on by default; the old erase runs.
+        raise TextMaskUnavailable("The Hi-SAM text mask needs a GPU; this PC has none available.")
+    device = "cuda"
     h, w = bgr.shape[:2]
     scale = _SIDE / max(h, w)
     rh, rw = max(1, round(h * scale)), max(1, round(w * scale))
