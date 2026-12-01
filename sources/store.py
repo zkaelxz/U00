@@ -131,6 +131,15 @@ CREATE TABLE IF NOT EXISTS source_extension_only (
     marked_by_user_id INTEGER,
     note TEXT NOT NULL DEFAULT ''
 );
+-- Sites only the phone's own web view can open: the owner saves them once here and every phone
+-- lists them, so nobody types an address on a phone. The server never fetches these addresses.
+CREATE TABLE IF NOT EXISTS phone_sites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    added_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS access_attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,

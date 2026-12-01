@@ -38,7 +38,7 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   // Pages already loaded for the open list; "Load more" appends instead of replacing, and a new site or list starts over.
   const [loaded, setLoaded] = useState<{ key: string; pages: Record<number, Entries> }>({ key: '', pages: {} })
   const [lastResult, setLastResult] = useState<BrowseResult | null>(null)
-  const [phoneSite, setPhoneSite] = useState<{ site: PhoneSite; open?: { url: string; title: string } } | null>(null)
+  const [phoneSite, setPhoneSite] = useState<PhoneSite | null>(null)
   const library = useAddToLibrary(sources)
   // Pinned sites lead the list, then the one opened last; kept in this browser only.
   const [pinned, setPinned] = usePersistedState<string[]>('browse.pinned', [])
@@ -50,7 +50,7 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
     const key = `${result.source}:${result.list}`
     setLoaded((cur) => ({ key, pages: cur.key === key ? { ...cur.pages, [result.page]: result.entries } : { [result.page]: result.entries } }))
   }
-  if (phoneSite) return <PhoneList site={phoneSite.site} openAt={phoneSite.open} onBack={() => setPhoneSite(null)} />
+  if (phoneSite) return <PhoneList site={phoneSite} onBack={() => setPhoneSite(null)} />
   if (browsable.length === 0 && !inPhoneShell()) return null
   const source = browsable.find((s) => s.name === picked)
 
@@ -98,7 +98,7 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
             </li>
           ))}
         </ul>
-        <PhoneSites onOpen={(site, open) => setPhoneSite({ site, open })} />
+        <PhoneSites onOpen={setPhoneSite} />
       </section>
     )
   }
