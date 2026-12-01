@@ -45,6 +45,9 @@ def clean_site(name: str, popular_url: str, latest_url: str, lang: str) -> tuple
         raise InvalidInputError("Give the address of its Popular list, its Latest list, or both.")
     popular = _address(popular_url) if popular_url.strip() else ""
     latest = _address(latest_url) if latest_url.strip() else ""
+    # One page given as both lists would show two identical tabs.
+    if latest == popular:
+        latest = ""
     return name, popular, latest, lang
 
 

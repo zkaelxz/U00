@@ -65,7 +65,7 @@ describe('applyRows', () => {
     ], [], {}, {}, SITES)
     expect(out.tracked[0]).toMatchObject({ url: owl.url, title: 'Owl Tales', known: 12, lastRead: 'https://a.example/s/owl/3', cover: '' })
     expect(out.reads[owl.url]).toMatchObject({ read: { 'https://a.example/s/owl/1': 5 }, marked: { 'https://a.example/s/owl/2': true } })
-    expect(out.reads[owl.url].info?.site).toEqual(SITE)
+    expect(out.reads[owl.url].info?.site).toEqual({ ...SITE, popular_url: SITE.url, latest_url: '' })
   })
 
   it('keeps the phone\'s own copy when it is newer, and removes a series another phone stopped', () => {

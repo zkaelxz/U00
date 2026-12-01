@@ -82,3 +82,22 @@ def test_only_the_pc_can_use_it(isolated_db):
     assert c.get("/api/sources/phone-setup/export", headers=_h(admin)).status_code == 403
     assert c.post("/api/sources/phone-setup/import", json={"file": _file([SITE_A])}, headers=_h(admin)).status_code == 403
     assert phone_sites.rows() == []
+
+
+def test_a_failed_write_part_way_rolls_the_whole_import_back(client, monkeypatch):
+    client.post("/api/sources/phone-sites", json=SITE_A)
+    store.set_setting("import_allowed_hosts", ["keep.example.test"])
+    real_add, calls = phone_sites.add, []
+
+    def flaky(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("disk full")
+        return real_add(*args, **kwargs)
+
+    monkeypatch.setattr(phone_sites, "add", flaky)
+    two = _file([SITE_B, {**SITE_B, "name": "Site C", "latest_url": "https://c.example.test/new"}], ["new.example.test"])
+    assert client.post("/api/sources/phone-setup/import", json={"file": two, "replace": True}).status_code == 500
+    assert len(calls) == 2  # the failure really happened part-way through
+    assert [s["name"] for s in phone_sites.rows()] == ["Site A"]
+    assert store.get_setting("import_allowed_hosts") == ["keep.example.test"]

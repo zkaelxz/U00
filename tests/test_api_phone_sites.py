@@ -101,3 +101,8 @@ def test_a_row_saved_before_the_two_lists_became_its_popular_list(isolated_db):
     rows = {r["name"]: r for r in phone_sites.rows()}
     assert rows["Old"]["popular_url"] == "https://old.example.test/l" and rows["Old"]["latest_url"] == ""
     assert rows["New"]["popular_url"] == ""
+
+
+def test_the_same_address_as_both_lists_is_kept_once(client):
+    made = client.post("/api/sources/phone-sites", json={**OK, "latest_url": OK["popular_url"]}).json()
+    assert made["popular_url"] == OK["popular_url"] and made["latest_url"] == ""
