@@ -474,7 +474,8 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("import_retry", "text_offset", "INTEGER"),
                   ("tracked_series", "save_cbz_by_user_id", "INTEGER"),
                   ("tracked_series", "auto_import", "INTEGER"),
-                  ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"))
+                  ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"),
+                  ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"))
 
 
 def _add_missing_columns(conn) -> None:
