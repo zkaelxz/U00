@@ -1462,6 +1462,29 @@ class TestKoreanPageReadAgainWithoutHangul:
         bubbles, _notes = scanlate.detect_and_ocr_page(str(tmp_path / "p.png"), "ko", detect_backend="cv")
         assert bubbles[0]["source_text"] == "3<3"
 
+    def test_the_second_recognizer_reads_on_the_cpu_so_the_gpu_korean_engine_stays_loaded(
+            self, tmp_path, monkeypatch):
+        import ocr
+        import ocr_worker
+        from PIL import Image
+        path = tmp_path / "p.png"
+        Image.new("RGB", (400, 400), (255, 255, 255)).save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [
+            {"x": 20, "y": 20, "w": 200, "h": 200}])
+        monkeypatch.setattr(scanlate, "auto_ocr_backend", lambda *a, **k: "rapidocr")
+        monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **k: "3<3")
+        on_cpu = []
+        monkeypatch.setattr(ocr, "rapidocr_lines", lambda *a: on_cpu.append(
+            getattr(ocr_worker._cpu_only, "on", False)) or [("女友達は", 0.9, (0, 0, 50, 10)),
+                                                           ("意外と", 0.9, (0, 10, 50, 10))])
+        bubbles, _notes = scanlate.detect_and_ocr_page(str(path), "ko", detect_backend="cv")
+        assert on_cpu == [True] and bubbles[0]["source_text"] == "女友達は\n意外と"
+        assert not getattr(ocr_worker._cpu_only, "on", False)
+
+    def test_english_the_korean_recognizer_already_read_is_not_read_again(self, tmp_path, monkeypatch):
+        bubbles, asked = self._read(tmp_path, monkeypatch, "WAIT, WHAT?", ["女友達"])
+        assert asked == [] and bubbles[0]["source_text"] == "WAIT, WHAT?"
+
     def test_a_korean_read_is_kept_without_a_second_read(self, tmp_path, monkeypatch):
         bubbles, asked = self._read(tmp_path, monkeypatch, "나랑 같아.", ["女友達"])
         assert asked == [] and bubbles[0]["source_text"] == "나랑 같아."

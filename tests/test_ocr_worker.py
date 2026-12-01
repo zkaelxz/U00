@@ -54,6 +54,16 @@ def test_medium_reads_on_the_gpu_and_other_keys_on_the_cpu(worker):
     assert seen == [True, False]
 
 
+def test_reads_inside_cpu_only_leave_the_gpu_helper_alone(worker):
+    seen = []
+    _fake_rapidocr(worker, lambda params, source: seen.append(params["gpu"]) or _Result("ok"))
+    ocr_worker.read("medium", "/fake/page.png")
+    with ocr_worker.cpu_only():
+        ocr_worker.read("medium", "/fake/page.png")
+    ocr_worker.read("medium", "/fake/page.png")
+    assert seen == [True, False, True]
+
+
 def test_a_gpu_fault_moves_the_rest_of_the_run_to_the_cpu(worker):
     worker.setattr(ocr_worker, "_gpu_allowed", lambda key: ocr_worker._gpu_off_reason is None)
     seen = []
