@@ -186,6 +186,10 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     hull = cv2.contourArea(cv2.convexHull(max(contours, key=cv2.contourArea)))
     if hull <= 0 or filled.sum() / hull < t.CLASSIFY_OUTLINE_SOLIDITY:
         return None
+    # Off-white paper below CLASSIFY_LIGHT_LEVEL (a halftone balloon with a spiky outline) traces as a
+    # "dark" inside; a dark balloon's inside, lettering included, is dark.
+    if float(np.median(roi[filled > 0])) > t.CLASSIFY_DARK_GRAY:
+        return None
     filled = cv2.dilate(filled, seal_kernel)
     # The inside's bounding box, not its pixels: an oval balloon's corners are outside it however
     # well the box fits.
