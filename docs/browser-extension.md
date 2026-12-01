@@ -142,7 +142,7 @@ A separate section of the popup, for prose rather than comic pages:
 
 The extension has no engine picker or key of its own; it uses the engine
 set in Settings → Browser extension. Page OCR follows the same saved settings
-as Comic Scanlate (Tesseract path, OCR backend, the PaddleOCR-VL preference
+as Comic Scanlate (Tesseract path, OCR backend
 and the Hugging Face token), read by the app on every request; none of them
 reach the extension.
 
