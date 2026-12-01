@@ -363,6 +363,11 @@ class TestFontSize:
         roomy = {"x": 10, "y": 10, "w": 380, "h": 380, "orientation": "horizontal"}
         assert scanlate.suggest_font_size(gray, roomy) <= scanlate_tuning.TYPESET_START_MAX_PX
 
+    def test_lettering_far_taller_than_the_maximum_starts_at_the_maximum(self):
+        gray = self._gray_with(34)
+        roomy = {"x": 10, "y": 10, "w": 380, "h": 380, "orientation": "horizontal"}
+        assert scanlate.suggest_font_size(gray, roomy) == scanlate_tuning.TYPESET_START_MAX_PX == 50
+
     def test_no_lettering_keeps_the_default(self):
         box = {"x": 50, "y": 140, "w": 300, "h": 120, "orientation": "horizontal"}
         blank = np.full((400, 400), 255, np.uint8)

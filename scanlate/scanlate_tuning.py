@@ -219,7 +219,7 @@ TYPESET_DEFAULT_FONT_PX = 18
 # side (never below DEFAULT), so a big balloon starts big.
 TYPESET_UNMEASURED_PER_BOX_SIDE = 0.11
 TYPESET_START_MIN_PX = 12
-TYPESET_START_MAX_PX = 64
+TYPESET_START_MAX_PX = 50
 # Lettering whose block takes less than GROW_BELOW_FILL of its box starts the
 # English larger, by up to GROW_MAX times, so a short line fills its balloon.
 TYPESET_GROW_BELOW_FILL = 0.25

@@ -169,3 +169,26 @@ def test_a_narrow_balloon_shrinks_a_six_letter_word_instead_of_cutting_it(monkey
     monkeypatch.setattr(scanlate_text_layout, "_layout_at_size", spy)
     scanlate_text_layout.render_text_in_box(img, box, "Humans…", font_size=18, mask=mask)
     assert seen and all(not ln.endswith("-") for lines in seen for ln in lines), seen
+
+
+def test_dashes_the_bundled_font_lacks_are_set_as_hyphens(monkeypatch):
+    drawn = []
+    real = scanlate_text_layout.ImageDraw.Draw
+
+    class Spy:
+        def __init__(self, img):
+            self._d = real(img)
+
+        def __getattr__(self, name):
+            return getattr(self._d, name)
+
+        def text(self, xy, text, *a, **k):
+            drawn.append(text)
+            return self._d.text(xy, text, *a, **k)
+
+    monkeypatch.setattr(scanlate_text_layout.ImageDraw, "Draw", Spy)
+    img = Image.new("RGB", (300, 100), "white")
+    scanlate_text_layout.render_text_in_box(img, dict(BOX, w=200), "— What is this?", font_size=18)
+    joined = " ".join(drawn)
+    assert "—" not in joined
+    assert "-" in joined
