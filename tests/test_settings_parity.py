@@ -658,6 +658,6 @@ def test_spend_warning_defaults_to_20_and_zero_turns_it_off(isolated_db):
 def test_removed_paddle_vl_toggle_left_in_the_db_is_ignored(isolated_db, monkeypatch):
     import db, ocr
     monkeypatch.setattr(ocr, "backend_problem", lambda *a, **k: None)
-    db.set_app_setting("ocr_prefer_paddle_vl_manga", "1")
+    db.set_app_setting("pref.ocr_prefer_paddle_vl_manga", "1")
     assert settings_service.resolve_ocr_backend("ja") == "hayai_ocr"
     assert "ocr_prefer_paddle_vl_manga" not in settings_service.get_preferences()
