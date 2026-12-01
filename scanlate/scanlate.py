@@ -149,7 +149,7 @@ def _padded(box: dict, pad: int) -> dict:
 
 def ocr_box_region(image_path: str, box: dict, source_language: str, backend: str | None = None,
                     chinese_script: str = "simplified", tesseract_cmd: str | None = None,
-                    prefer_paddle_vl_manga: bool = False, image=None, pad: int | None = None) -> str:
+                    prefer_paddle_vl_manga: bool = False, image=None, inset: bool = False) -> str:
     """
     Crops `box` out of image_path -- inset first via inset_box_for_ocr(),
     same reason as auto-detected bubbles (OCRing a bubble's own border
@@ -171,8 +171,7 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     resolved_backend = backend or auto_ocr_backend(source_language, prefer_paddle_vl_manga)
     # Tesseract returns nothing on a bordered crop, hence the inset; the other readers took the inset's
     # cut-off edges for lettering (a third of the gate's crops lost text), so they get the box padded.
-    pad_px = scanlate_tuning.OCR_PAD_PX if pad is None else pad
-    ocr_box = inset_box_for_ocr(box) if resolved_backend == "tesseract" else _padded(box, pad_px)
+    ocr_box = inset_box_for_ocr(box) if inset or resolved_backend == "tesseract" else _padded(box, scanlate_tuning.OCR_PAD_PX)
     tmp_path = None
     if image is not None:
         x0, y0 = max(0, ocr_box["x"]), max(0, ocr_box["y"])
@@ -325,23 +324,21 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
         other = _read_without_hangul(page, box)
         if other is not None:
             text, box["ocr_confidence"] = other
-            return text  # read by the other recognizer: the pad was not what changed this read
     return _keep_watermark_reading(image_path, box, source_language, text, kwargs)
 
 
 def _keep_watermark_reading(image_path: str, box: dict, source_language: str, text: str, kwargs: dict) -> str:
-    """The padded read of `box`, unless the read of the bare detector box (what the readers saw
-    before the pad) says it is a site watermark. The pad
+    """The padded read of `box`, unless the old inset read says it is a site watermark. The pad
     garbled faint watermarks (the site-mark rule then missed them) and made a grey stamp read
     something where the inset read nothing (the grey-stamp rule then missed it). Only a low
     confidence read is checked again, so most boxes cost no second read."""
     conf = box.get("ocr_confidence")
-    # No confidence (a reader that gives none) or Tesseract (never padded) means nothing to compare.
+    # No confidence (a reader that gives none) or Tesseract (always inset) means nothing to compare.
     if (not text.strip() or conf is None or conf >= scanlate_tuning.OCR_WATERMARK_RECHECK_CONF
             or (kwargs.get("backend") or auto_ocr_backend(source_language)) == "tesseract"):
         return text
     take_read_confidence()
-    inset_text = ocr_box_region(image_path, box, source_language, pad=0, **kwargs)
+    inset_text = ocr_box_region(image_path, box, source_language, inset=True, **kwargs)
     inset_conf = take_read_confidence()
     t = scanlate_tuning
     floor, light = box.get("ink_floor"), box.get("light_share")
