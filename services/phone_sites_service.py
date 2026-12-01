@@ -48,11 +48,15 @@ def add_site(name: str, url: str, lang: str) -> dict:
     name, url, lang = _clean(name, url, lang)
     if phone_sites.count() >= MAX_SITES:
         raise InvalidInputError(f"At most {MAX_SITES} phone sites can be saved.")
+    if any(r["url"] == url for r in phone_sites.rows()):
+        raise InvalidInputError("That address is already saved.")
     return phone_sites.add(name, url, lang)
 
 
 def update_site(site_id: int, name: str, url: str, lang: str) -> dict:
     name, url, lang = _clean(name, url, lang)
+    if any(r["url"] == url and r["id"] != site_id for r in phone_sites.rows()):
+        raise InvalidInputError("That address is already saved.")
     if not phone_sites.update(site_id, name, url, lang):
         raise NotFoundError("That phone site is not saved.")
     return {"id": site_id, "name": name, "url": url, "lang": lang}

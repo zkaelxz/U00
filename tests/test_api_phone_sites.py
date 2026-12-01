@@ -45,7 +45,7 @@ def test_fragment_is_dropped_and_extra_fields_refused(client):
 
 def test_limit_and_unknown_id(client):
     for i in range(svc.MAX_SITES):
-        assert client.post("/api/sources/phone-sites", json={**OK, "name": f"S{i}"}).status_code == 200
+        assert client.post("/api/sources/phone-sites", json={**OK, "name": f"S{i}", "url": f"https://s{i}.example.test/list"}).status_code == 200
     assert client.post("/api/sources/phone-sites", json=OK).status_code == 422
     assert client.put("/api/sources/phone-sites/99999", json=OK).status_code == 404
     assert client.delete("/api/sources/phone-sites/99999").status_code == 404
@@ -53,3 +53,25 @@ def test_limit_and_unknown_id(client):
 
 def test_the_fixed_path_is_not_read_as_a_source_name(client):
     assert client.get("/api/sources/phone-sites").status_code == 200
+
+
+def test_a_duplicate_address_is_refused(client):
+    first = client.post("/api/sources/phone-sites", json=OK).json()
+    assert client.post("/api/sources/phone-sites", json={**OK, "name": "Other"}).status_code == 422
+    second = client.post("/api/sources/phone-sites", json={**OK, "url": "https://b.example.test/x"}).json()
+    assert client.put(f"/api/sources/phone-sites/{second['id']}", json=OK).status_code == 422
+    assert client.put(f"/api/sources/phone-sites/{first['id']}", json={**OK, "name": "Same address, same site"}).status_code == 200
+
+
+def test_a_member_may_read_but_not_change_the_list(isolated_db):
+    from tests.test_api_admin_users import _admin, _app, _h, _member, _remote
+    c = _remote(_app())
+    _a, admin = _admin()
+    _m, member = _member()
+    made = c.post("/api/sources/phone-sites", json=OK, headers=_h(admin))
+    assert made.status_code == 200
+    assert c.get("/api/sources/phone-sites", headers=_h(member)).status_code == 200
+    site = made.json()["id"]
+    assert c.post("/api/sources/phone-sites", json=OK, headers=_h(member)).status_code == 403
+    assert c.put(f"/api/sources/phone-sites/{site}", json=OK, headers=_h(member)).status_code == 403
+    assert c.delete(f"/api/sources/phone-sites/{site}", headers=_h(member)).status_code == 403
