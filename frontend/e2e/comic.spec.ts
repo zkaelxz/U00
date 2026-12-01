@@ -221,11 +221,11 @@ test('Trim ad strips is offered for Japanese titles only', async ({ page }) => {
   await expect(page.getByRole('checkbox', { name: 'Trim ad strips' })).toBeVisible()
 })
 
-test('Trim ad strips: a banner that repeats on every page is trimmed', async ({ page }) => {
+test('Trim ad strips: a header that repeats on the pages is trimmed', async ({ page }) => {
   await mockComic(page, { mediaType: 'manga', language: 'ja', pageCount: 6, lastPage: 1, noRegions: [0, 1, 2, 3, 4, 5], width: 200, height: 300 })
   await page.route(/\/api\/scanlate\/dramas\/7\/pages\/(\d+)\/image/, (route) => {
     const id = Number(/pages\/(\d+)\/image/.exec(route.request().url())![1])
-    return route.fulfill({ status: 200, contentType: 'image/png', body: bannerPng(id, 200, 300, 40) })
+    return route.fulfill({ status: 200, contentType: 'image/png', body: bannerPng(id, 200, 300, 28) })
   })
   await page.goto('/#/comic/7')
   const img = stage(page).locator('img').first()

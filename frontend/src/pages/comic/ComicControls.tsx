@@ -112,7 +112,7 @@ function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onL
           </Field>
         )}
         {look && onLook && japanese && (
-          <Field label="Trim ad strips" help="Trims a strip along the top, bottom or sides that repeats on most pages of a chapter, such as an ad or publisher header. A page where text reaches the strip stays whole. Applies to this device only.">
+          <Field label="Trim ad strips" help="Trims a strip along the top, bottom or sides where the same marks repeat on several pages of a chapter, such as an ad or publisher header. A page where text reaches the strip stays whole. Applies to this device only.">
             <input type="checkbox" checked={look.trimAds} onChange={(e) => onLook({ ...look, trimAds: e.target.checked })} />
           </Field>
         )}

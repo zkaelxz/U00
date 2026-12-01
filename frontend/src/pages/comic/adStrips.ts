@@ -1,70 +1,113 @@
 // Finds ad or publisher strips that repeat along the edges of a chapter's pages so the reader can trim them.
-// A strip counts only if it is near-identical on most pages; story art never repeats that way.
+// A strip counts only if the same marks sit in the same place on several pages; story art never repeats that way.
 import { useEffect, useState } from 'react'
 
 import type { Crop } from './cropBounds'
 
 export type Edge = 't' | 'b' | 'l' | 'r'
 export type GraySample = { w: number; h: number; gray: Uint8ClampedArray }
-export type StripTemplate = { w: number; h: number; edges: Partial<Record<Edge, Uint8Array[]>> }
 
-const SAMPLE_WIDTH = 128
+const SAMPLE_WIDTH = 256
+// Blocks are compared, not whole lines: a banner is often a logo covering only part of the width.
+const BLOCK = 8
+const MAX_DEPTH = 0.12
+// A strip thinner than this is a running title or page number, not an ad.
+const MIN_DEPTH = 0.03
+// Flat blocks (blank margin, solid black) match everywhere and say nothing.
+const MIN_STRUCTURE = 25
+const BLOCK_TOLERANCE = 14
 // Enough pages to tell a repeat from a coincidence, few enough that a long chapter is not downloaded whole.
 const MIN_PAGES = 4
 const MAX_TEMPLATE_PAGES = 12
-const MATCH_SHARE = 0.6
-// A running title or page number is thinner than this; a banner is not.
-const MIN_DEPTH = 0.03
-const MAX_DEPTH = 0.12
-const TOLERANCE = 24
-// Of one line's pixels; lets a changing page number inside a banner pass.
-const LINE_PIXEL_SHARE = 0.93
-const PAGE_LINE_SHARE = 0.9
-// A flat strip is a margin, which crop borders already handles.
-const MIN_SPREAD = 12
+// A repeating header may sit on a minority of pages, so only a fifth of them is asked for.
+const MIN_RECURRENCE = 0.2
+const MIN_BLOCKS = 6
+// The template must be carried this closely by MIN_PAGES pages to count; a page then needs only TRIM_SHARE.
+const CARRIER_SHARE = 0.85
+const TRIM_SHARE = 0.7
+const INK = 200
+// A strip ends where the page is blank for this many lines; art that runs on without a gap is not separable from it.
+const GAP_LINES = 1
 // Clear of a text box so a bubble's tail or outline is never clipped.
 const BOX_PAD = 1
 
 const EDGES: Edge[] = ['t', 'b', 'l', 'r']
 
-const sizeOf = (s: { w: number; h: number }, e: Edge) => (e === 't' || e === 'b' ? s.h : s.w)
+// Lines run from the edge inward; positions run along it.
+const lengthOf = (s: { w: number; h: number }, e: Edge) => (e === 't' || e === 'b' ? s.w : s.h)
+const depthOf = (s: { w: number; h: number }, e: Edge) => (e === 't' || e === 'b' ? s.h : s.w)
 
-function lineAt(s: GraySample, e: Edge, k: number): Uint8Array {
-  const { w, h, gray } = s
-  if (e === 't' || e === 'b') {
-    const y = e === 't' ? k : h - 1 - k
-    return new Uint8Array(gray.subarray(y * w, y * w + w))
+function px(s: GraySample, e: Edge, line: number, pos: number): number {
+  switch (e) {
+    case 't': return s.gray[line * s.w + pos]
+    case 'b': return s.gray[(s.h - 1 - line) * s.w + pos]
+    case 'l': return s.gray[pos * s.w + line]
+    default: return s.gray[pos * s.w + (s.w - 1 - line)]
   }
-  const x = e === 'l' ? k : w - 1 - k
-  const out = new Uint8Array(h)
-  for (let y = 0; y < h; y++) out[y] = gray[y * w + x]
+}
+
+function block(s: GraySample, e: Edge, i: number, j: number): Uint8Array {
+  const out = new Uint8Array(BLOCK * BLOCK)
+  for (let a = 0; a < BLOCK; a++) for (let b = 0; b < BLOCK; b++) out[a * BLOCK + b] = px(s, e, i * BLOCK + a, j * BLOCK + b)
   return out
 }
 
-function similar(a: Uint8Array, b: Uint8Array): boolean {
-  let n = 0
-  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) <= TOLERANCE) n++
-  return n / a.length >= LINE_PIXEL_SHARE
-}
-
-function median(lines: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(lines[0].length)
-  const col = new Array<number>(lines.length)
-  for (let i = 0; i < out.length; i++) {
-    for (let j = 0; j < lines.length; j++) col[j] = lines[j][i]
-    col.sort((a, b) => a - b)
-    out[i] = col[Math.floor(col.length / 2)]
-  }
-  return out
-}
-
-function spread(lines: Uint8Array[]): number {
+function structure(v: Uint8Array): number {
   let sum = 0
   let sq = 0
-  let n = 0
-  for (const l of lines) for (const v of l) { sum += v; sq += v * v; n++ }
-  const mean = sum / n
-  return Math.sqrt(Math.max(0, sq / n - mean * mean))
+  for (const x of v) { sum += x; sq += x * x }
+  const mean = sum / v.length
+  return Math.sqrt(Math.max(0, sq / v.length - mean * mean))
+}
+
+function close(a: Uint8Array, b: Uint8Array): boolean {
+  let d = 0
+  for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i])
+  return d / a.length <= BLOCK_TOLERANCE
+}
+
+type StripBlock = { i: number; j: number; v: Uint8Array }
+export type EdgeStrip = { depth: number; blocks: StripBlock[] }
+export type StripTemplate = { w: number; h: number; edges: Partial<Record<Edge, EdgeStrip>> }
+
+const shareOn = (strip: EdgeStrip, s: GraySample, e: Edge) =>
+  strip.blocks.filter((b) => close(block(s, e, b.i, b.j), b.v)).length / strip.blocks.length
+
+function findEdge(group: GraySample[], e: Edge): EdgeStrip | null {
+  const first = group[0]
+  const rows = Math.floor((depthOf(first, e) * MAX_DEPTH) / BLOCK)
+  const cols = Math.floor(lengthOf(first, e) / BLOCK)
+  const corner = Math.floor(lengthOf(first, e) * MAX_DEPTH)
+  const need = Math.max(MIN_PAGES, Math.ceil(group.length * MIN_RECURRENCE))
+  const all = group.map((s) => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => block(s, e, i, j))))
+  let best: StripBlock[] = []
+  for (let r = 0; r < group.length; r++) {
+    const rec: StripBlock[] = []
+    for (let i = 0; i < rows; i++) {
+      for (let j = 0; j < cols; j++) {
+        // The corners belong to the strips on the neighbouring edges (a side spine would otherwise run through this one).
+        if (j * BLOCK < corner || (j + 1) * BLOCK > lengthOf(first, e) - corner) continue
+        const v = all[r][i][j]
+        if (structure(v) < MIN_STRUCTURE) continue
+        if (all.filter((p) => close(p[i][j], v)).length >= need) rec.push({ i, j, v })
+      }
+    }
+    if (rec.length > best.length) best = rec
+  }
+  if (best.length < MIN_BLOCKS) return null
+  // Where the template has ink, line by line; the strip ends at the first blank gap so art past it is never taken.
+  const ink = new Array<boolean>(rows * BLOCK).fill(false)
+  for (const b of best) for (let k = 0; k < BLOCK * BLOCK; k++) if (b.v[k] < INK) ink[b.i * BLOCK + Math.floor(k / BLOCK)] = true
+  const start = ink.indexOf(true)
+  if (start < 0 || start > BLOCK * 2) return null
+  let end = -1
+  for (let k = start; k + GAP_LINES <= ink.length; k++) {
+    if (!ink.slice(k, k + GAP_LINES).some(Boolean)) { end = k; break }
+  }
+  if (end < 0 || end / depthOf(first, e) < MIN_DEPTH) return null
+  const strip: EdgeStrip = { depth: end, blocks: best.filter((b) => b.i * BLOCK < end) }
+  const carriers = group.filter((s) => shareOn(strip, s, e) >= CARRIER_SHARE).length
+  return strip.blocks.length >= MIN_BLOCKS && carriers >= MIN_PAGES ? strip : null
 }
 
 /** The repeating strip on each edge of a chapter, from a spread of its pages; null when nothing repeats. */
@@ -76,21 +119,12 @@ export function buildTemplate(samples: GraySample[]): StripTemplate | null {
   }
   const group = [...groups.values()].sort((a, b) => b.length - a.length)[0]
   if (!group || group.length < MIN_PAGES) return null
-  const { w, h } = group[0]
   const edges: StripTemplate['edges'] = {}
   for (const e of EDGES) {
-    const size = sizeOf(group[0], e)
-    const limit = Math.floor(size * MAX_DEPTH)
-    const run: Uint8Array[] = []
-    for (let k = 0; k < limit; k++) {
-      const lines = group.map((s) => lineAt(s, e, k))
-      const mid = median(lines)
-      if (lines.filter((l) => similar(l, mid)).length / lines.length < MATCH_SHARE) break
-      run.push(mid)
-    }
-    if (run.length / size >= MIN_DEPTH && spread(run) >= MIN_SPREAD) edges[e] = run
+    const strip = findEdge(group, e)
+    if (strip) edges[e] = strip
   }
-  return Object.keys(edges).length ? { w, h, edges } : null
+  return Object.keys(edges).length ? { w: group[0].w, h: group[0].h, edges } : null
 }
 
 /** The strips this page really carries, as fractions of the page; null when it carries none. */
@@ -98,11 +132,8 @@ export function matchPage(template: StripTemplate, s: GraySample): Crop | null {
   if (s.w !== template.w || s.h !== template.h) return null
   const crop: Crop = { l: 0, t: 0, r: 0, b: 0 }
   for (const e of EDGES) {
-    const run = template.edges[e]
-    if (!run) continue
-    let n = 0
-    for (let k = 0; k < run.length; k++) if (similar(lineAt(s, e, k), run[k])) n++
-    if (n / run.length >= PAGE_LINE_SHARE) crop[e] = run.length / sizeOf(s, e)
+    const strip = template.edges[e]
+    if (strip && shareOn(strip, s, e) >= TRIM_SHARE) crop[e] = strip.depth / depthOf(s, e)
   }
   return crop.l || crop.t || crop.r || crop.b ? crop : null
 }

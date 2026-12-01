@@ -2,79 +2,72 @@ import { describe, expect, it } from 'vitest'
 
 import { buildTemplate, dropTouchedSides, matchPage, mergeCrops, type GraySample } from './adStrips'
 
-const W = 40
-const H = 100
+const W = 256
+const H = 400
+// Story art starts here; above it is the page margin.
+const ART_TOP = 40
 
-// A page of seeded noise standing in for story art, with an optional banner (the same stripes on every page) at the bottom.
-function page(seed: number, banner: { bottom?: number; top?: number } = {}, tweak?: (g: Uint8ClampedArray) => void): GraySample {
-  const gray = new Uint8ClampedArray(W * H)
+// A page of white margin over seeded noise standing in for art; `logo` rows [from, to) get the same logo block on every page.
+function page(seed: number, logo?: { from: number; to: number }): GraySample {
+  const gray = new Uint8ClampedArray(W * H).fill(255)
   let s = seed * 9301 + 49297
-  for (let i = 0; i < gray.length; i++) {
-    s = (s * 9301 + 49297) % 233280
-    gray[i] = 60 + (s % 140)
+  for (let y = ART_TOP; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      s = (s * 9301 + 49297) % 233280
+      gray[y * W + x] = 60 + (s % 140)
+    }
   }
-  const stripe = (y: number) => ((y >> 1) % 2 ? 20 : 235)
-  for (let k = 0; k < (banner.bottom ?? 0); k++) for (let x = 0; x < W; x++) gray[(H - 1 - k) * W + x] = stripe(k) - (x % 5)
-  for (let k = 0; k < (banner.top ?? 0); k++) for (let x = 0; x < W; x++) gray[k * W + x] = stripe(k + 1) - (x % 3)
-  tweak?.(gray)
+  if (logo) {
+    for (let y = logo.from; y < logo.to; y++) for (let x = 10; x < 110; x++) gray[y * W + x] = ((x >> 2) + (y >> 2)) % 2 ? 20 : 235
+  }
   return { w: W, h: H, gray }
 }
 
-const chapter = (n: number, banner: { bottom?: number; top?: number }) => Array.from({ length: n }, (_, i) => page(i + 1, banner))
+const LOGO = { from: 6, to: 25 }
+// `n` pages, the first `withLogo` of which carry the logo.
+const chapter = (n: number, withLogo: number, logo = LOGO) => Array.from({ length: n }, (_, i) => page(i + 1, i < withLogo ? logo : undefined))
 
 describe('buildTemplate', () => {
-  it('finds a banner that repeats on every page', () => {
-    const t = buildTemplate(chapter(8, { bottom: 8 }))!
-    expect(t.edges.b?.length).toBe(8)
-    expect(t.edges.t).toBeUndefined()
+  it('finds a header that sits on only some of the pages', () => {
+    const t = buildTemplate(chapter(12, 5))!
+    expect(t.edges.t?.depth).toBe(25)
+    expect(t.edges.b).toBeUndefined()
   })
 
-  it('finds strips on two edges at once', () => {
-    const t = buildTemplate(chapter(6, { bottom: 6, top: 5 }))!
-    expect(Object.keys(t.edges).sort()).toEqual(['b', 't'])
+  it('finds nothing when no strip repeats', () => {
+    expect(buildTemplate(chapter(12, 0))).toBeNull()
   })
 
-  it('finds nothing in a chapter whose edges all differ', () => {
-    expect(buildTemplate(chapter(8, {}))).toBeNull()
+  it('needs several pages to carry it', () => {
+    expect(buildTemplate(chapter(12, 3))).toBeNull()
   })
 
-  it('needs enough pages to call a strip a repeat', () => {
-    expect(buildTemplate(chapter(3, { bottom: 8 }))).toBeNull()
+  it('needs enough pages to compare at all', () => {
+    expect(buildTemplate(chapter(3, 3))).toBeNull()
   })
 
   it('ignores a strip thinner than a running title', () => {
-    expect(buildTemplate(chapter(8, { bottom: 2 }))).toBeNull()
+    expect(buildTemplate(chapter(12, 6, { from: 6, to: 10 }))).toBeNull()
   })
 
-  it('does not take a flat margin for an ad', () => {
-    const flat = Array.from({ length: 8 }, (_, i) => page(i + 1, {}, (g) => g.fill(255, (H - 8) * W)))
-    expect(buildTemplate(flat)).toBeNull()
-  })
-
-  it('still finds the banner when a minority of pages lack it', () => {
-    const pages = [...chapter(6, { bottom: 8 }), page(50), page(51)]
-    expect(buildTemplate(pages)?.edges.b?.length).toBe(8)
-  })
-
-  it('tolerates a changing page number inside the banner', () => {
-    const pages = Array.from({ length: 8 }, (_, i) => page(i + 1, { bottom: 8 }, (g) => g.fill(i * 20, (H - 7) * W, (H - 7) * W + 2)))
-    expect(buildTemplate(pages)?.edges.b?.length).toBe(8)
+  it('leaves alone a strip that runs straight into the art', () => {
+    expect(buildTemplate(chapter(12, 6, { from: 6, to: ART_TOP + 12 }))).toBeNull()
   })
 })
 
 describe('matchPage', () => {
-  const t = buildTemplate(chapter(8, { bottom: 8 }))!
+  const t = buildTemplate(chapter(12, 5))!
 
-  it('gives the share of the page the banner covers', () => {
-    expect(matchPage(t, page(99, { bottom: 8 }))).toEqual({ l: 0, t: 0, r: 0, b: 0.08 })
+  it('gives the share of the page the header covers', () => {
+    expect(matchPage(t, page(99, LOGO))).toEqual({ l: 0, t: 25 / H, r: 0, b: 0 })
   })
 
-  it('leaves a page without the banner whole', () => {
+  it('leaves a page without the header whole', () => {
     expect(matchPage(t, page(99))).toBeNull()
   })
 
   it('leaves a page of another size whole', () => {
-    expect(matchPage(t, { ...page(99, { bottom: 8 }), h: H + 1 })).toBeNull()
+    expect(matchPage(t, { ...page(99, LOGO), h: H + 1 })).toBeNull()
   })
 })
 

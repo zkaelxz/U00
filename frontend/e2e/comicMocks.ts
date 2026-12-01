@@ -80,15 +80,15 @@ export function framedPng(w: number, h: number, margin: number): Buffer {
   return encodePng(w, h, px)
 }
 
-/** A page of per-page noise standing in for story art, with the same striped banner along the bottom of every page. */
-export function bannerPng(n: number, w: number, h: number, bannerH: number): Buffer {
-  const px = new Uint8Array(w * h * 3)
+/** A white margin with the same striped logo on every page, over per-page noise standing in for story art. */
+export function bannerPng(n: number, w: number, h: number, marginH: number): Buffer {
+  const px = new Uint8Array(w * h * 3).fill(255)
   let seed = n * 7919
-  for (let i = 0; i < w * h; i++) {
+  for (let i = marginH * w; i < w * h; i++) {
     seed = (seed * 9301 + 49297) % 233280
     px.fill(60 + (seed % 140), i * 3, i * 3 + 3)
   }
-  for (let y = h - bannerH; y < h; y++) px.fill(Math.floor((y - (h - bannerH)) / 6) % 2 ? 20 : 235, y * w * 3, (y + 1) * w * 3)
+  for (let y = 6; y < 20; y++) for (let x = 10; x < 100; x++) px.fill(Math.floor((x + y) / 4) % 2 ? 20 : 235, (y * w + x) * 3, (y * w + x) * 3 + 3)
   return encodePng(w, h, px)
 }
 
