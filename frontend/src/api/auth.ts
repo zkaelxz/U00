@@ -46,6 +46,20 @@ export const me = (f?: Fetch) => getJson<AuthMe>('/api/auth/me', f)
 export interface AccountPreferences {
   theme?: 'system' | 'light' | 'dark' | 'sepia' | 'oled'
   live_focus?: boolean
+  reader_look?: ReaderLookWire
+}
+
+/** The comic reader's look as the server keeps it (`background` is "app" where the reader follows the theme). */
+export interface ReaderLookWire {
+  tap_zones?: 'thirds' | 'sides' | 'off'
+  background?: 'app' | 'white' | 'grey' | 'black'
+  page_number?: boolean
+  keep_awake?: boolean
+  brightness?: number
+  colour?: 'none' | 'grayscale' | 'invert'
+  invert_taps?: boolean
+  crop_borders?: boolean
+  trim_ads?: boolean
 }
 
 export const putPreferences = (prefs: AccountPreferences, f?: Fetch) =>
