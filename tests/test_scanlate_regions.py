@@ -1181,6 +1181,20 @@ class TestOutlinelessGuesses:
         sure = scanlate_balloons.classify_text_regions("", [dict(box, confidence=0.9)], image=page)[0]
         assert sure["kind"] == "bubble" and not sure.get("skip")
 
+    def test_the_left_as_drawn_choice_survives_reading_the_page(self, tmp_path, monkeypatch):
+        cv2 = pytest.importorskip("cv2")
+        page = self._page()
+        rng = np.random.default_rng(0)
+        page[60:220, 10:150] = rng.integers(150, 256, (160, 140, 1))
+        page[115:135, 40:110] = 30
+        path = tmp_path / "p.png"
+        cv2.imwrite(str(path), page)
+        box = {"x": 30, "y": 100, "w": 90, "h": 50, "label": "text_free", "confidence": 0.4}
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [dict(box)])
+        monkeypatch.setattr(scanlate, "_ocr_scored", lambda *a, **k: "ギルド")
+        bubbles, _ = scanlate.detect_and_ocr_page(str(path), "ja")
+        assert [(b["kind_rule"], b["skip"]) for b in bubbles] == [("unsure_no_balloon", True)]
+
     def test_an_unsure_box_in_a_balloon_and_a_sure_box_on_art_stay(self):
         inside = self._region({"x": 240, "y": 120, "w": 100, "h": 60, "label": "text_free", "confidence": 0.4})
         sure = self._region({"x": 20, "y": 90, "w": 100, "h": 80, "label": "text_free", "confidence": 0.9})

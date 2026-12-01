@@ -398,7 +398,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         b["font_category"] = _font_category(b, style)
         b["ink_ratio"] = style.get("ink_ratio")
         b["irregular"] = style.get("irregular")
-        b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=False,
+        b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=bool(b.get("skip")),
                  include_sfx=False)
         bubbles.append(b)
     for order, b in enumerate(bubbles):
