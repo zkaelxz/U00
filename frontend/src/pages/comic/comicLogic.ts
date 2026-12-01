@@ -13,7 +13,7 @@ export function isComicType(mediaType: string | null | undefined): boolean {
   return !!mediaType && (COMIC_MEDIA_TYPES as readonly string[]).includes(mediaType.toLowerCase())
 }
 
-export type ComicMode = 'vertical' | 'paged'
+export type ComicMode = 'vertical' | 'paged' | 'webtoon'
 export type ComicFit = 'width' | 'height' | 'original'
 
 export interface ComicPrefs {
@@ -44,6 +44,7 @@ export const DOUBLE_QUERY = `(orientation: landscape) and (min-width: ${DOUBLE_M
 
 export const MODE_OPTIONS: [ComicMode, string][] = [
   ['vertical', 'Vertical scroll'],
+  ['webtoon', 'Webtoon'],
   ['paged', 'One page at a time'],
 ]
 export const FIT_OPTIONS: [ComicFit, string][] = [
@@ -244,7 +245,7 @@ export function tapAction(fraction: number, rtl: boolean, zones: 'thirds' | 'sid
 
 /** 1-based pages to fetch ahead: the next 3 when scrolling, the next and previous when paged. */
 export function preloadWindow(current: number, count: number, mode: ComicMode): number[] {
-  const want = mode === 'vertical' ? [current + 1, current + 2, current + 3] : [current + 1, current - 1]
+  const want = mode === 'vertical' || mode === 'webtoon' ? [current + 1, current + 2, current + 3] : [current + 1, current - 1]
   return want.filter((p) => p >= 1 && p <= count)
 }
 
@@ -259,7 +260,7 @@ export function inRenderWindow(n: number, current: number, radius = RENDER_RADIU
 }
 
 export function textPages(current: number, count: number, mode: ComicMode): number[] {
-  const want = mode === 'vertical' ? [current, current + 1, current - 1] : [current]
+  const want = mode === 'vertical' || mode === 'webtoon' ? [current, current + 1, current - 1] : [current]
   return want.filter((p) => p >= 1 && p <= count)
 }
 
