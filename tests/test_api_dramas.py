@@ -37,6 +37,31 @@ def test_create_returns_201_and_is_retrievable(client):
     assert got.status_code == 200 and got.json()["title_en"] == "Hello"
 
 
+def test_create_records_the_route_summary_and_tags(client):
+    made = client.post("/api/dramas", json={"source_language": "ja", "title_en": "A", "summary": "About A",
+                                            "custom_tags": "Action, Drama", "added_via": "browse"})
+    assert made.status_code == 201, made.text
+    got = client.get(f"/api/library/dramas/{made.json()['id']}").json()
+    assert got["added_via"] == "browse" and got["summary"] == "About A"
+    assert got["custom_tags"] == ["Action", "Drama"]
+    plain = client.post("/api/dramas", json={"source_language": "ja", "title_en": "B"})
+    assert client.get(f"/api/library/dramas/{plain.json()['id']}").json()["added_via"] is None
+
+
+def test_create_refuses_a_route_the_client_may_not_claim(client):
+    assert client.post("/api/dramas", json={"source_language": "ja", "title_en": "A",
+                                            "added_via": "grab"}).status_code == 422
+
+
+def test_a_title_made_from_a_typed_link_is_manual_url(client, monkeypatch):
+    from services import link_details_service
+    monkeypatch.setattr(link_details_service, "check_public_url", lambda url: url)
+    made = client.post("/api/dramas", json={"source_language": "ja", "title_en": "A",
+                                            "source_url": "https://example.com/d/1"})
+    assert made.status_code == 201, made.text
+    assert client.get(f"/api/library/dramas/{made.json()['id']}").json()["added_via"] == "manual_url"
+
+
 def test_create_missing_source_language_422(client):
     resp = client.post("/api/dramas", json={"title_en": "x"})
     assert resp.status_code == 422

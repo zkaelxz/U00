@@ -85,6 +85,7 @@ export interface DramaDetail extends DramaSummary {
   has_novel_reference: boolean
   has_cover_art: boolean
   keep_original?: boolean
+  added_via?: string | null
 }
 
 export interface DramaListResponse {

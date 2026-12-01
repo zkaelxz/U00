@@ -182,7 +182,7 @@ export function SeriesPanel({
 
       {result && (
         <>
-          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} />
+          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} about={info ? { description: info.description, genres: info.genres } : undefined} />
           <p className="sources-meta">{seriesMeta(display, info, chapters.length)}</p>
           {extra && <p className="muted">{extra}</p>}
           {description && (

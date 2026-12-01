@@ -62,6 +62,8 @@ def post_drama(payload: DramaCreateRequest, request: Request):
     url = fields.pop("source_url").strip()
     translate_title = fields.pop("translate_title")
     if url:
+        # A link typed or pasted into New title is the manual route; Browse says so itself.
+        fields["added_via"] = fields["added_via"] or "manual_url"
         # Only a request at the PC reads the link; elsewhere a nameless
         # title is named after the link's host.
         result = link_details_service.create_with_link(

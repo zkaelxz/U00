@@ -3,16 +3,17 @@ import type { OpenSeries, SourceSummary } from '../../types/sources'
 import { browserStorage } from '../../hooks/usePersistedState'
 import { SearchCover } from './SearchCover'
 import { canReadInApp, loadLastRead, sourceReadHref } from './sourceReadLogic'
-import { useAddToLibrary } from './useAddToLibrary'
+import { useAddToLibrary, type SeriesAbout } from './useAddToLibrary'
 
 /**
  * The top of an open series: its cover and Add to library.
  */
-export function SeriesHero({ open, title, siteUrl, sourceInfo }: {
+export function SeriesHero({ open, title, siteUrl, sourceInfo, about }: {
   open: OpenSeries
   title: string
   siteUrl: string | null
   sourceInfo: SourceSummary | null | undefined
+  about?: SeriesAbout
 }) {
   const library = useAddToLibrary(sourceInfo ? [sourceInfo] : [])
   const entry = { source: open.source, series_id: open.series_id, url: siteUrl ?? '' }
@@ -23,7 +24,7 @@ export function SeriesHero({ open, title, siteUrl, sourceInfo }: {
       <SearchCover entry={{ ...entry, cover_url: '' }} />
       <div className="series-hero-actions">
         {add && (st.dramaId != null || st.followed ? add : (
-          <button type="button" className={buttonClass('primary')} disabled={st.busy} onClick={() => library.add(entry, title)}>
+          <button type="button" className={buttonClass('primary')} disabled={st.busy} onClick={() => library.add(entry, title, about)}>
             {st.adding ? 'Adding…' : `♡ Add to ${st.target}`}
           </button>
         ))}
