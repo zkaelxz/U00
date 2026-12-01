@@ -281,7 +281,7 @@ class TestYolo8mModelPin:
 
 
 class TestPageFurniture:
-    def test_edge_strip_text_and_specks_are_dropped_but_balloons_are_not_asked(self):
+    def test_margin_text_and_specks_are_dropped(self):
         from scanlate.scanlate_detect import _is_page_furniture
         assert _is_page_furniture(10, 300, 30, 400, 1000, 1500)       # spine
         assert _is_page_furniture(300, 5, 400, 40, 1000, 1500)        # header

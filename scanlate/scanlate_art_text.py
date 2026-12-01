@@ -10,6 +10,7 @@ plain OpenCV inpainting leaves ghosts of the letters on busy art.
 
 import numpy as np
 
+from scanlate.scanlate_detect import in_page_margin
 from scanlate.scanlate_inpaint import background_is_dark
 from scanlate.scanlate_watermark import looks_like_site_mark
 
@@ -238,6 +239,8 @@ def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=No
         if conf < _MIN_CONFIDENCE or not text.strip() or small:
             continue
         box = {"x": x, "y": y, "w": bw, "h": bh}
+        if not looks_like_site_mark(text) and in_page_margin(x, y, bw, bh, page.shape[1], page.shape[0]):
+            continue
         if any(_overlap(box, e) > 0.5 for e in existing_boxes):
             continue
         lines.append({**box, "text": text.strip(), "conf": conf})

@@ -1112,3 +1112,13 @@ def test_a_panel_border_round_a_caption_on_line_art_is_not_a_see_through_box():
 def test_a_lone_big_glyph_is_a_sound_effect_not_a_caption():
     assert art._is_sound_effect_text("喔")
     assert not art._is_sound_effect_text("他转身离开了")
+
+
+def test_a_header_line_in_the_page_margin_is_not_a_caption(monkeypatch):
+    page = np.full((1500, 1000, 3), 255, np.uint8)
+    lines = [("週刊ジャンプ連載中", 0.99, (300, 10, 400, 40)),
+             ("彼は静かに振り向いた", 0.99, (300, 700, 400, 60))]
+    monkeypatch.setattr(art, "_lines_of_page", lambda *a, **k: lines)
+    monkeypatch.setattr(art, "_ink_contrast", lambda *a, **k: 99.0)
+    found = art.find_art_captions("p.png", "ja", [], image=page, backend="rapidocr")
+    assert [g["source_text"] for g in found] == ["彼は静かに振り向いた"]

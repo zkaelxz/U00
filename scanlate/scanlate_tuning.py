@@ -66,10 +66,11 @@ YOLO_CONFIDENCE = 0.3
 YOLO_NMS_IOU = 0.6
 YOLO_INPUT_SIZE = 1024
 YOLO_PAD_VALUE = 114
-# Text/effect boxes below this share of the page, or wholly inside this edge strip,
-# are headers, spines, folios and specks, not lettering to translate.
-YOLO_MIN_BOX_AREA_FRAC = 0.0005
-YOLO_EDGE_STRIP_FRAC = 0.05
+# Plain text boxes below this share of the page are specks, not lettering to translate.
+YOLO_MIN_BOX_AREA_FRAC = 0.0002
+# Text wholly inside these shares of the page edge is a magazine header, spine or folio.
+PAGE_MARGIN_STRIP_X = 0.08
+PAGE_MARGIN_STRIP_Y = 0.06
 
 # --- Bubble detection, YOLOv8m color-page text segmenter ---
 YOLO8M_CONFIDENCE = 0.3
