@@ -329,6 +329,7 @@ class SettingsPreferences(TimingPreferences):
     quick_read_cover_pages: str = ""
     scanlate_match_text_color: bool = True
     scanlate_rect_layout: bool = False
+    scanlate_hisam_erase: bool = True
     episode_brief: bool = True
     stream_plain_prompt: bool = True
     ollama_cloud_default: bool = False
@@ -456,6 +457,7 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     quick_read_cover_pages: Optional[StrictStr] = Field(None, max_length=60)
     scanlate_match_text_color: Optional[StrictBool] = None
     scanlate_rect_layout: Optional[StrictBool] = None
+    scanlate_hisam_erase: Optional[StrictBool] = None
     episode_brief: Optional[StrictBool] = None
     stream_plain_prompt: Optional[StrictBool] = None
     ollama_cloud_default: Optional[StrictBool] = None

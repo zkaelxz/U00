@@ -17169,6 +17169,7 @@ export interface components {
              * @default false
              */
             scanlate_rect_layout: boolean;
+            scanlate_hisam_erase: boolean;
             /**
              * Scanlate Sfx Gloss
              * @default false
@@ -17489,6 +17490,7 @@ export interface components {
             scanlate_page_image?: boolean | null;
             /** Scanlate Rect Layout */
             scanlate_rect_layout?: boolean | null;
+            scanlate_hisam_erase?: boolean | null;
             /** Scanlate Sfx Gloss */
             scanlate_sfx_gloss?: boolean | null;
             /** Scene Aware Batches */

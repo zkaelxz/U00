@@ -8,6 +8,7 @@ colours in scanlate_ink.
 """
 
 import os
+import time
 from typing import Any
 
 import numpy as np
@@ -18,6 +19,7 @@ from lib.atomic_write import replace_file
 from scanlate import scanlate_art_text
 from scanlate import scanlate_halo
 from scanlate import scanlate_sfx
+from scanlate import scanlate_text_mask
 from scanlate import scanlate_tilt
 from scanlate import scanlate_tuning
 from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask, dark_balloon_inside
@@ -611,14 +613,37 @@ def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow:
     """Erases each region's original lettering from `page`. A LaMa failure is
     recorded once in `notes` and the render goes on with the OpenCV result that
     is already in `page`; with no `notes` list it is raised."""
+    started = time.perf_counter()
+    page_mask = _hisam_page_mask(page, notes)
+    mask_seconds = time.perf_counter() - started
     for b in regions:
         try:
-            erase_lettering(image_path, b, page, gray, grow)
+            erase_lettering(image_path, b, page, gray, grow, page_mask)
         except InpaintModelUnavailable as exc:
             if notes is None:
                 raise
             if not any(n[1] == "inpaint_fallback" for n in notes if len(n) > 1):
                 notes.append(("warning", "inpaint_fallback", str(exc)))
+    if notes is not None and scanlate_text_mask.enabled() and scanlate_text_mask.weights_cached():
+        notes.append(("info", "erase_stats", scanlate_text_mask.stats_line(
+            page_mask is not None, len(regions), mask_seconds, time.perf_counter() - started)))
+
+
+def _hisam_page_mask(page, notes):
+    """The page's Hi-SAM lettering mask when that opt-in erase is on and usable, else None
+    (the current erase then runs unchanged). A failure is noted once and never stops the page."""
+    if not scanlate_text_mask.enabled():
+        return None
+    if not scanlate_text_mask.weights_cached():
+        if notes is not None and not any(n[1] == "text_mask_missing" for n in notes if len(n) > 1):
+            notes.append(("info", "text_mask_missing", scanlate_text_mask.MISSING_NOTE))
+        return None
+    try:
+        return scanlate_text_mask.text_mask(page)
+    except scanlate_text_mask.TextMaskUnavailable as exc:
+        if notes is not None and not any(n[1] == "text_mask_fallback" for n in notes if len(n) > 1):
+            notes.append(("warning", "text_mask_fallback", str(exc)))
+        return None
 
 
 def _inset_mask(b: dict):
@@ -647,7 +672,10 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     if not kept.any():
         return False
     area = gray[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
-    tone = float(np.median(area[kept & (area <= t.CLASSIFY_LIGHT_LEVEL)]))
+    dark = kept & (area <= t.CLASSIFY_LIGHT_LEVEL)
+    if not dark.any():
+        return False
+    tone = float(np.median(area[dark]))
     lettering = (area > tone + t.DARK_BALLOON_LETTERING_ABOVE) & kept
     glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
     erase = glow & kept
@@ -664,18 +692,22 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     return True
 
 
-def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0) -> None:
+def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, text_mask=None) -> None:
     """Erases region `b`'s original lettering from `page` (BGR, in place). A
     speech or thought balloon is erased only inside its outline, so the
     outline and the art around it survive; other kinds, and a balloon whose
     shape can't be found, are erased across their box. `gray`: the page in
     grayscale before any erasing, or None when no region is shape-fitted.
-    InpaintModelUnavailable as inpaint_region() raises it."""
+    InpaintModelUnavailable as inpaint_region() raises it. `text_mask`: the page's Hi-SAM
+    lettering mask; a box with lettering in it is erased by that mask alone."""
     inside = None
     if gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
         if _flat_erase_dark_balloon(page, gray, b):
             return
         inside = bubble_erase_mask(image_path, b, image=gray)
+    if text_mask is not None and b.get("kind") not in ("sign", "sfx") and \
+            scanlate_text_mask.erase_region(page, b, text_mask, inside):
+        return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
     if b.get("kind") == "sfx":
         # A sound effect's box is often a whole ribbon or label; its rim and notches sit in the box margin

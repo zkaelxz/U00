@@ -98,6 +98,9 @@ def release_comic_gpu_copies() -> None:
         module = sys.modules.get(module_name)
         if module is not None:
             getattr(module, cache_name).clear()
+    mask_module = sys.modules.get("scanlate.scanlate_text_mask")
+    if mask_module is not None:
+        mask_module.release()
     import gc
     gc.collect()
     torch = sys.modules.get("torch")
