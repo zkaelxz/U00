@@ -212,9 +212,10 @@ def test_japanese_chapters_are_never_cleaned(chapter, monkeypatch):
     pages, _ = chapter
     monkeypatch.setattr(st, "default_inpaint", _fill)
     images = [(cv2.imencode(".png", p)[1].tobytes(), ".png") for p in pages]
-    assert save._without_site_stamp(images, "ja") is images
-    assert save._without_site_stamp(images, "ja-JP") is images
-    assert save._without_site_stamp(images, "zh") is not images
+    assert save._without_site_stamp(images, "ja", True) is images
+    assert save._without_site_stamp(images, "ja-JP", True) is images
+    assert save._without_site_stamp(images, "zh", True) is not images
+    assert save._without_site_stamp(images, "zh", False) is images
 
 
 def test_pattern_repeating_at_one_spot_only_is_not_learned():
@@ -238,3 +239,88 @@ def test_spot_that_the_learning_sample_misses_still_counts():
             spot = 4 if i % 2 else (0 if i % 4 else 8)
             pages.append(_stamped(i, spot))
     assert st.learn(pages) is not None
+
+
+def test_watermark_removal_is_on_per_source_unless_turned_off(chapter, isolated_db, monkeypatch):
+    from services import sources_save_service as save
+    from sources import store
+    pages, _ = chapter
+    monkeypatch.setattr(st, "default_inpaint", _fill)
+    images = [(cv2.imencode(".png", p)[1].tobytes(), ".png") for p in pages]
+    assert store.watermark_auto("comicx") is True
+    assert save._without_site_stamp(images, "zh", None, "comicx") is not images
+    store.set_watermark_auto("comicx", False)
+    assert store.watermark_auto("comicx") is False and store.watermark_auto("other") is True
+    assert save._without_site_stamp(images, "zh", None, "comicx") is images
+    assert save._without_site_stamp(images, "zh", True, "comicx") is not images
+    store.set_watermark_auto("comicx", True)
+    assert store.watermark_auto("comicx") is True
+
+
+FW = 1000
+
+
+def _flat_art(seed: int) -> np.ndarray:
+    # Blocks of pure black, pure white and mid grey: a chapter's art reaches both extremes at a corner.
+    rng = np.random.default_rng(seed)
+    base = rng.choice([0, 255, 90, 170], size=(FW // 20, FW // 20, 1)).astype(np.uint8)
+    art = cv2.resize(np.repeat(base, 3, axis=2), (FW, FW), interpolation=cv2.INTER_NEAREST)
+    return np.clip(art.astype(np.int16) + rng.integers(-3, 4, art.shape), 0, 255).astype(np.uint8)
+
+
+def _overlay(art: np.ndarray) -> np.ndarray:
+    page = art.astype(np.float32)
+    y0, x0, size = FW - 280, 30, 220
+    colour = np.zeros((size, size, 3), np.float32)
+    cv2.circle(colour, (size // 2, size // 2), 60, (200, 200, 200), -1)
+    region = page[y0:y0 + size, x0:x0 + size]
+    page[y0:y0 + size, x0:x0 + size] = 0.6 * region + 0.4 * colour
+    return page.astype(np.uint8)
+
+
+@pytest.fixture(scope="module")
+def corner_chapter():
+    arts = [_flat_art(i) for i in range(30)]
+    return arts, [_overlay(a) for a in arts]
+
+
+def test_corner_stamp_is_learned_and_the_art_under_it_restored(corner_chapter):
+    from scanlate import scanlate_stamp_fixed as fx
+    arts, stamped = corner_chapter
+    learned = fx.learn_fixed(stamped)
+    assert learned is not None and learned.corner == 2
+    done = 0
+    for art, page in zip(arts, stamped):
+        out = learned.apply(page)
+        if out is None:
+            continue
+        done += 1
+        changed = (out != page).any(axis=2)
+        assert changed.sum() > 0.5 * 220 * 220
+        assert not changed[:FW - 300].any() and not changed[:, 260:].any()
+        before = np.abs(page.astype(int) - art.astype(int))[changed].mean()
+        after = np.abs(out.astype(int) - art.astype(int))[changed].mean()
+        assert after < before / 4
+    assert done >= 25
+
+
+def test_chapter_without_a_corner_stamp_is_not_touched(corner_chapter):
+    from scanlate import scanlate_stamp_fixed as fx
+    arts, _ = corner_chapter
+    assert fx.learn_fixed(arts) is None
+    assert st.clean_chapter(arts, inpaint=_fill) == [None] * len(arts)
+
+
+def test_page_with_bright_art_under_the_corner_is_not_treated_as_stamped(corner_chapter):
+    from scanlate import scanlate_stamp_fixed as fx
+    arts, stamped = corner_chapter
+    learned = fx.learn_fixed(stamped)
+    clean = np.full((FW, FW, 3), 255, np.uint8)
+    assert learned is not None and learned.apply(clean) is None
+
+
+def test_run_learner_handles_a_corner_stamp(corner_chapter, monkeypatch):
+    _, stamped = corner_chapter
+    run = st.RunStamp()
+    results = [run.clean(cv2.imencode(".png", p)[1].tobytes()) for p in stamped]
+    assert any(r is not None for r in results[st.MIN_PAGES:])

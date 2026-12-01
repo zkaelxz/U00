@@ -158,6 +158,7 @@ def _summary(name: str, cls) -> dict:
         "adult_enabled": bool(cls.supports_adult_toggle and store.adult_enabled(name)),
         "health": _LIGHTS.get(health.light(name), "green"),
         "has_saved_signin": bool(auth_browser.has_profile("", name)),
+        "watermark_auto": store.watermark_auto(name),
         "pace": pacing.effective_level(cls.pacing_profile, store.source_pace(name)),
         "fast_allowed": bool(cls.pacing_profile.fast_allowed),
         "slowed_down": pacing.is_slowed(name),
@@ -376,6 +377,12 @@ def set_adult_enabled(name: str, enabled: bool) -> dict:
     if not cls.supports_adult_toggle:
         raise UnsupportedOperationError("This source has no adult-content switch.")
     store.set_adult_enabled(name, bool(enabled))
+    return _summary(name, cls)
+
+
+def set_watermark_auto(name: str, enabled: bool) -> dict:
+    cls = require_source(name)
+    store.set_watermark_auto(name, bool(enabled))
     return _summary(name, cls)
 
 

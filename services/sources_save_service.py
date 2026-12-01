@@ -232,11 +232,13 @@ def write_cbz(path: str, images, series: str, title: str, number: int, language:
         raise
 
 
-def _without_site_stamp(images, language: str):
+def _without_site_stamp(images, language: str, wanted: bool | None, source: str = ""):
     """The chapter's pages with the site's repeating stamp erased where it can be proven;
     a failure here never costs the chapter its pages. Japanese chapters are left alone: the
     repeating marks on Japanese scans are publisher headers and ads, which are not stamps."""
-    if language.lower().startswith("ja"):
+    if wanted is None:
+        wanted = store.watermark_auto(source)
+    if not wanted or language.lower().startswith("ja"):
         return images
     try:
         from scanlate import scanlate_stamp
@@ -272,7 +274,7 @@ def _save_result(chapters: list, cancelled: bool, handoff) -> dict:
 
 
 def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: str | None = None,
-                         progress=None, owner_user_id=None):
+                         progress=None, owner_user_id=None, remove_watermark: bool | None = None):
     """Saves the chapters of one series whose ids are in `chapter_ids`.
     Returns (rows, cancelled): one outcome row per id (reading order, then
     ids the list doesn't have as "not_found"). `progress(fraction, message)`
@@ -340,7 +342,7 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
                     raise SourceError("This chapter is too large to save (its pages come to "
                                       f"over {MAX_CHAPTER_BYTES // (1024 ** 3)} GB).")
                 images.append((data, ext))
-            images = _without_site_stamp(images, language)
+            images = _without_site_stamp(images, language, remove_watermark, name)
             write_cbz(path, images, series_title, ch.title or ch.chapter_id, number, language,
                       note=f"{label} series {series_id}")
             rows.append(_row(ch, "saved", pages=len(images)))
@@ -374,7 +376,8 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
 
 
 def _chapter_save_job(job_id: str, name: str, series_id: str, chapter_ids: list,
-                      owner_user_id=None, root: str | None = None, local: bool = True):
+                      owner_user_id=None, root: str | None = None, local: bool = True,
+                      remove_watermark: bool | None = None):
     cancel_check = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     adapter = registry.get_adapter(name, cancel_check=cancel_check)
     adapter.allow_browser = local
@@ -385,7 +388,8 @@ def _chapter_save_job(job_id: str, name: str, series_id: str, chapter_ids: list,
 
     try:
         rows, cancelled = save_series_chapters(adapter, name, series_id, chapter_ids, root,
-                                               progress, owner_user_id=owner_user_id)
+                                               progress, owner_user_id=owner_user_id,
+                                               remove_watermark=remove_watermark)
     except Cancelled:
         background_jobs.set_result(job_id, _save_result(
             [{"chapter_id": c, "title": "", "outcome": "not_attempted", "error": _NOT_ATTEMPTED}
@@ -399,7 +403,8 @@ def _chapter_save_job(job_id: str, name: str, series_id: str, chapter_ids: list,
     background_jobs.set_result(job_id, _save_result(rows, cancelled, handoff))
 
 
-def start_chapter_save(name, series_id, chapter_ids, principal=None, local: bool = True) -> dict:
+def start_chapter_save(name, series_id, chapter_ids, principal=None, local: bool = True,
+                       remove_watermark: bool | None = None) -> dict:
     """Starts `sources_save`, saving for `principal` (the reader shows a
     member only what they saved); `local` False (not from this PC) means
     the adapter may not open a browser. 404 unknown source; 400 source off or not
@@ -413,5 +418,5 @@ def start_chapter_save(name, series_id, chapter_ids, principal=None, local: bool
         raise UnsupportedOperationError("Only comic sources can save chapters as CBZ files.",
                                         details={"reason": "NOT_SUPPORTED"})
     return start_job(SAVE_JOB_ID, _chapter_save_job, SAVE_JOB_ID, name, series_id, ids,
-                     (principal or {}).get("user_id"), None, bool(local),
+                     (principal or {}).get("user_id"), None, bool(local), remove_watermark,
                   description=f"Save {len(ids)} chapter(s) from {name} as CBZ")

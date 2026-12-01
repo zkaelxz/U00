@@ -12,6 +12,8 @@ from collections.abc import Callable, Sequence
 import cv2
 import numpy as np
 
+from scanlate import scanlate_stamp_fixed
+
 REF_WIDTH = 760
 # Page height over width the anchors were measured on; a strip or spread has no anchor grid.
 REF_ASPECT = 1100 / 760
@@ -233,6 +235,18 @@ def learn(pages: Sequence[np.ndarray]) -> StampTemplate | None:
     return StampTemplate(template, width, hits, crops)
 
 
+def learn_any(pages: Sequence[np.ndarray]) -> "StampTemplate | scanlate_stamp_fixed.FixedStamp | None":
+    """A stamp at one corner of every page is tried first, then the nine-spot grid."""
+    return scanlate_stamp_fixed.learn_fixed(pages) or learn(pages)
+
+
+def erase(page: np.ndarray, learned, index: int, inpaint: Inpaint,
+          text_mask_fn: TextMask | None = None) -> np.ndarray | None:
+    if isinstance(learned, scanlate_stamp_fixed.FixedStamp):
+        return learned.apply(page, inpaint)
+    return remove_stamp(page, learned, index, inpaint, text_mask_fn)
+
+
 def _shift(a: np.ndarray, dx: int, dy: int) -> np.ndarray:
     return np.roll(np.roll(a, dy, axis=0), dx, axis=1)
 
@@ -347,14 +361,14 @@ def clean_chapter(pages: Sequence[np.ndarray], inpaint: Inpaint | None = None,
     A chapter with no learnable stamp, or any failure, returns all None."""
     nothing: list[np.ndarray | None] = [None] * len(pages)
     try:
-        learned = learn(pages)
+        learned = learn_any(pages)
         if learned is None:
             return nothing
         fill = inpaint or default_inpaint
         out: list[np.ndarray | None] = []
         for i, page in enumerate(pages):
             try:
-                out.append(remove_stamp(page, learned, i, fill, text_mask_fn))
+                out.append(erase(page, learned, i, fill, text_mask_fn))
             except Exception:
                 out.append(None)
         return out
@@ -390,7 +404,8 @@ def clean_images(images: Sequence[tuple[bytes, str]], inpaint: Inpaint | None = 
 
 
 MAX_RUN_PAGES = 40
-RETRY_EVERY = 10
+# Each attempt costs seconds, and a chapter with no stamp fails every one: two tries, not four.
+RETRY_EVERY = 20
 
 
 class RunStamp:
@@ -399,7 +414,7 @@ class RunStamp:
 
     def __init__(self, inpaint: Inpaint | None = None, text_mask_fn: TextMask | None = None):
         self._raw: list[bytes] = []
-        self._learned: StampTemplate | None = None
+        self._learned: StampTemplate | scanlate_stamp_fixed.FixedStamp | None = None
         self._next_try = MIN_PAGES
         self._done = False
         self._inpaint = inpaint
@@ -411,7 +426,7 @@ class RunStamp:
         # A page that did not decode is a gap in the numbering, not a reason to drop the chapter.
         blank = np.zeros((1, 1, 3), np.uint8)
         try:
-            self._learned = learn([p if p is not None else blank for p in pages])
+            self._learned = learn_any([p if p is not None else blank for p in pages])
         except Exception:
             # Counted as a failed attempt, or every later page would repeat the whole learn.
             self._learned = None
@@ -427,8 +442,10 @@ class RunStamp:
     def clean(self, content: bytes) -> bytes | None:
         """PNG bytes of the page with the stamp erased, or None to keep the page as it came."""
         try:
+            if self._done and self._learned is None:
+                return None
             page = cv2.imdecode(np.frombuffer(content, np.uint8), cv2.IMREAD_COLOR)
-            if page is None or not page_fits_grid(page):
+            if page is None:
                 return None
             with self._lock:
                 index = -1
@@ -441,8 +458,8 @@ class RunStamp:
                 learned = self._learned
             if learned is None:
                 return None
-            cleaned = remove_stamp(page, learned, index, self._inpaint or default_inpaint,
-                                   self._text_mask_fn)
+            cleaned = erase(page, learned, index, self._inpaint or default_inpaint,
+                            self._text_mask_fn)
             if cleaned is None:
                 return None
             ok, buf = cv2.imencode(".png", cleaned)

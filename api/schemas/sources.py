@@ -171,6 +171,7 @@ class SourceSummary(BaseModel):
     needs_browser: bool = False
     enabled: bool
     adult_enabled: bool
+    watermark_auto: bool = Field(description="Saved chapters get the site watermark removed where one is proven.")
     health: str = Field(description="green, yellow or red.")
     has_saved_signin: bool
     pace: str = Field(description="careful, normal or fast.")
@@ -538,6 +539,8 @@ class SourcesChapterSaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     series_id: str = Field(min_length=1, max_length=200)
     chapter_ids: List[StrictStr] = Field(min_length=1, max_length=200)
+    # None follows the source's setting (on unless the person turned it off for the site).
+    remove_watermark: Optional[StrictBool] = None
 
 
 # ---------------------------------------------------------------------------
