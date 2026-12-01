@@ -569,7 +569,7 @@ A job closed by a restart reads `cancelled` with an `Interrupted: ...` error and
 ## Rules learned from bugs
 
 - Jobs write only the fields they own (`fields=...`); match results to lines by id.
-- Pass any error text through `engine_backends.shared.redact_secrets` before it is stored,
+- Pass any error text through `engine_backends.redaction.redact_secrets` before it is stored,
   shown or logged. `job_records` and every response are redacted again on the way out.
 - Do not hold `_lock` while doing slow work (database, files, `join`, hooks); `on_done`
   and `on_finish` run outside it.
