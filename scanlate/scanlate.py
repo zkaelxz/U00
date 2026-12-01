@@ -311,19 +311,27 @@ def _read_without_hangul(page, box: dict):
     return other, sum(conf for _t, conf, _b in lines) / len(lines)
 
 
+def _hangul_fallback_read(text: str, box: dict, source_language: str, kwargs: dict):
+    """(text, confidence) from the other recognizer when the Korean one read no Hangul, else None.
+    The same fallback runs on the inset re-read, since that is where a faint site address
+    ("NEWTOKI468") turns up that the Korean recognizer cannot read."""
+    page = kwargs.get("image")
+    if (source_language == "ko" and page is not None and not _HANGUL.search(text)
+            and not _reads_as_latin(text)
+            and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
+        return _read_without_hangul(page, box)
+    return None
+
+
 def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> str:
     """ocr_box_region() that also records the read's confidence on the box, None when the
     backend gives none, so a later step can tell which text deserves a second look."""
     take_read_confidence()
     text = ocr_box_region(image_path, box, source_language, **kwargs)
     box["ocr_confidence"] = take_read_confidence()
-    page = kwargs.get("image")
-    if (source_language == "ko" and page is not None and not _HANGUL.search(text)
-            and not _reads_as_latin(text)
-            and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
-        other = _read_without_hangul(page, box)
-        if other is not None:
-            text, box["ocr_confidence"] = other
+    other = _hangul_fallback_read(text, box, source_language, kwargs)
+    if other is not None:
+        text, box["ocr_confidence"] = other
     return _keep_watermark_reading(image_path, box, source_language, text, kwargs)
 
 
@@ -340,6 +348,9 @@ def _keep_watermark_reading(image_path: str, box: dict, source_language: str, te
     take_read_confidence()
     inset_text = ocr_box_region(image_path, box, source_language, inset=True, **kwargs)
     inset_conf = take_read_confidence()
+    other = _hangul_fallback_read(inset_text, box, source_language, kwargs)
+    if other is not None:
+        inset_text, inset_conf = other
     t = scanlate_tuning
     floor, light = box.get("ink_floor"), box.get("light_share")
     could_be_grey_stamp = (floor is not None and light is not None and box.get("kind_rule") != "detector"

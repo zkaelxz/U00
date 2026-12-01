@@ -1458,3 +1458,23 @@ class TestWatermarkReadingSurvivesThePad:
         scanlate._ocr_scored("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend="manga_ocr",
                              image=np.full((300, 400, 3), 255, np.uint8))
         assert len(calls) == 1
+
+
+def test_an_empty_inset_re_read_gets_the_other_recognizer_so_a_garbled_address_is_still_a_site_mark(monkeypatch):
+    """ko-01 on the gate: the padded read garbled the address, the inset read was empty, and the
+    other recognizer read the address cleanly, as it did before the pad."""
+    import ocr as ocr_module
+    state = {}
+
+    def fake(paths, **kwargs):
+        from PIL import Image
+        with Image.open(paths[0]) as im:
+            padded = im.size[0] > 100
+        state["conf"] = 0.734
+        return "가장사이트\n웹툰왕국뉴토까468" if padded else ""
+    monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+    monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+    monkeypatch.setattr(scanlate, "_read_without_hangul", lambda page, box: ("468 HTTPS://NEWTOKI468.COM", 0.989))
+    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    text = scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=np.full((300, 400, 3), 255, np.uint8))
+    assert text == "468 HTTPS://NEWTOKI468.COM" and box["ocr_confidence"] == 0.989
