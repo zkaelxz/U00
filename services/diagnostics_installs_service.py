@@ -430,9 +430,9 @@ _READ_ONLY_HINT = ("Baihe's install folder is locked, so packages can't be insta
 
 
 _SERVICE_QUEUE_HINT = ("Baihe runs as a Windows service, so its install folder is locked and this can't "
-                       "install from here. Packages and updates install through \"Install when I "
-                       "restart Baihe\" instead; PyTorch and the CUDA runtime can't be queued yet, so "
-                       "run Setup for those.")
+                       "install from here. Installing packages and \"Update these\" go through \"Install when "
+                       "I restart Baihe\" instead; updating one package, PyTorch and the CUDA runtime "
+                       "can't be queued yet, so use \"Update these\" or run Setup for those.")
 
 
 def get_dependency_install() -> dict:
@@ -515,7 +515,8 @@ def preview_upgrade(name: str, target: str | None = None) -> dict:
     specs = packages_svc.upgrade_specs(name, target)
     with _plan_slot():
         return pending_install_service._view(install_plan.build_plan(
-            [name], jobs_running=pending_install_service._jobs_running(), specs=specs))
+            [name], jobs_running=pending_install_service._jobs_running(), specs=specs),
+            queueable=False)
 
 
 def start_dependency_upgrade(name: str, target: str | None = None, confirm: bool = False,

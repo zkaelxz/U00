@@ -743,3 +743,10 @@ def test_a_locked_folder_under_the_service_names_the_queue_not_the_services(clie
     with pytest.raises(Exception) as e:
         installs._require_writable_site_packages()
     assert "Install when I restart Baihe" in str(e.value)
+
+
+def test_a_single_update_preview_stays_direct_because_it_cannot_be_queued(client, env, monkeypatch):
+    env["plan"] = dict(make_plan(["paddleocr"], mode="now"), changes=[], needs_confirm=[])
+    monkeypatch.setattr(svc, "service_can_restart", lambda: True)
+    assert svc._view(env["plan"], queueable=False)["mode"] == "now"
+    assert svc._view(env["plan"])["mode"] == "restart"

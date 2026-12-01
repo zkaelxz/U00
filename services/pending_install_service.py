@@ -122,11 +122,12 @@ SERVICE_NOTE = ("Baihe runs as a Windows service, so this installs through a sho
                 "(a few minutes away).")
 
 
-def _view(plan: dict) -> dict:
+def _view(plan: dict, queueable: bool = True) -> dict:
     mode, note = plan["mode"], plan["note"]
     # The service can't write its locked install folder, so a direct install is always refused
-    # there; showing "now" would skip the panel that leads to the queue.
-    if mode == "now" and not plan["blocked"] and service_can_restart():
+    # there; showing "now" would skip the panel that leads to the queue. A single package's
+    # update has no queue route, so it keeps "now" and the refusal explains.
+    if queueable and mode == "now" and not plan["blocked"] and service_can_restart():
         mode, note = "restart", note or SERVICE_NOTE
     return {"packages": plan["keys"], "available": plan["available"], "mode": mode,
             "changes": [{"name": c["name"], "from_version": c["from"], "to_version": c["to"],
