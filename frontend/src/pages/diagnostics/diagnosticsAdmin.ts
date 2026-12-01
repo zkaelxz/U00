@@ -247,6 +247,7 @@ export const MODEL_DOWNLOAD_IDS: Record<string, string[]> = {
   'manga-ocr': ['manga_ocr'],
   'LaMa-manga': ['lama_manga'],
   'Hi-SAM text mask': ['hisam_text_mask'],
+  'Koharu high-res layout': ['koharu_highres'],
   'audio-separator': ['vocal_separation_fv4'],
   'Nemotron-3-Diarization': ['nemotron_diarization'],
   'pyannote diarization model': ['pyannote_diarization'],

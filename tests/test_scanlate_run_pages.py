@@ -721,3 +721,15 @@ def test_a_junk_answer_that_stays_junk_is_left_blank(monkeypatch):
 def test_a_run_without_the_ml_detector_downloaded_warns_that_the_rougher_one_read_it(monkeypatch):
     monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: False)
     assert run_svc._detector_note("auto", []) == ("warning", scanlate_detect.ML_MISSING_NOTE)
+
+
+def test_a_run_reads_with_the_detector_picked_in_settings(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="ja")
+    pid = _page(did, 0)
+    seen = []
+    monkeypatch.setattr(scanlate, "detect_and_ocr_page",
+                        lambda path, lang, page_id=None, **kw: (seen.append(kw["detect_backend"]) or [], []))
+    patch_setting(monkeypatch, "scanlate_detector", "koharu_highres")
+    run_svc._run_job("j", did, "page", [pid], "mt", _MT(), "auto")
+    run_svc._run_job("j", did, "page", [pid], "mt", _MT(), "cv")
+    assert seen == ["koharu", "cv"]

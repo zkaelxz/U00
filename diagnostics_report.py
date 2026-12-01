@@ -67,6 +67,10 @@ MODEL_ENGINE_REGISTRY = [
      "url": "https://huggingface.co/mayocream/koharu-text-sam-ts-l",
      "help": "Optional model (about 1.4 GB, off by default in Settings) that finds the lettering "
              "pixels Scanlate erases. Without it the lettering is found by darkness as before."},
+    {"name": "Koharu high-res layout", "kind": "repo", "repo_ids": ["mayocream/koharu-layout-highres"],
+     "url": "https://huggingface.co/mayocream/koharu-layout-highres",
+     "help": "Optional experimental comic detector (about 190 MB, needs the rfdetr package and a GPU), "
+             "picked in Settings for Japanese titles. Without it pages use the usual detector."},
     {"name": "audio-separator", "kind": "package", "package": "audio-separator",
      "url": "https://github.com/nomadkaraoke/python-audio-separator",
      "help": "Strips background music out of the audio track before transcription, so dialogue "

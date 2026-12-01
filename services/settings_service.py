@@ -418,6 +418,7 @@ def _voice_detector_choices() -> tuple:
 
 REPLY_GUARD_MODES = ("auto", "on", "off")
 JA_READERS = ("auto", "hayai_ocr", "manga_ocr")
+COMIC_DETECTORS = ("live", "koharu_highres")
 
 
 def reasoning_override(engine_name):
@@ -497,6 +498,7 @@ _SCHEMA_CHOICES = {
     "speaker_models": _speaker_model_choices,
     "reply_guard_modes": lambda: REPLY_GUARD_MODES,
     "ja_readers": lambda: JA_READERS,
+    "comic_detectors": lambda: COMIC_DETECTORS,
     "reasoning_modes": lambda: __import__("engine_backends.thinking", fromlist=["x"]).REASONING_MODES,
 }
 
@@ -628,6 +630,14 @@ def resolve_ocr_backend(source_language: str, allowed=None, is_installed=None) -
                     or (auto and is_installed is not None and not is_installed(backend))):
         return allowed[0]
     return backend
+
+
+def resolve_detect_backend(detect_backend: str) -> str:
+    """The detector a comic page is read with: the Koharu pick replaces the ML detector ("auto"
+    or "ml"), and a run that chose the OpenCV heuristic keeps it."""
+    if detect_backend in ("auto", "ml") and str(get("scanlate_detector")) == "koharu_highres":
+        return "koharu"
+    return detect_backend
 
 
 # --- Endpoint URLs (settings parity G06, URL part). Stored in .env under

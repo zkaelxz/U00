@@ -71,6 +71,9 @@ REVISIONS = {
     "ogkalu/comic-text-and-bubble-detector": "16e8a622f91fabc6b5b65c96d32d1183f8843546",
     "mayocream/lama-manga": "f91c85b26913b3e83f9877867b4c336da3675238",
     "mayocream/koharu-text-sam-ts-l": "5dd97423e0fbf2404264979136d47e8101144046",
+    # Koharu high-res layout detector (scanlate_koharu), Apache-2.0; its NOTICE says it was trained on
+    # Manga109 images, which carry their own terms. The revision of the owner's A/B gate (2026-12-01).
+    "mayocream/koharu-layout-highres": "68077eb09401a46e548190ff2786bd405113ea8b",
 }
 
 

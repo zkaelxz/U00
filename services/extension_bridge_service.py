@@ -678,7 +678,15 @@ def _key_settings(job: dict, config: dict) -> list:
             job["drama_id"], job["source_language"], job["typeset"],
             _style_key(job["typeset_style"]), job["typeset_max_width"],
             job["glossary_version"], quick_read_cache.pipeline_version(),
-            config.get("engine"), config.get("model")]
+            config.get("engine"), config.get("model")] + _detector_key()
+
+
+def _detector_key() -> list:
+    """The comic detector pick, only when it is not the default, so pages cached before the
+    setting existed are still found."""
+    from services import settings_service
+    detector = str(settings_service.get("scanlate_detector"))
+    return [] if detector == "live" else [detector]
 
 
 def _quick_read_url_key(image: dict, job: dict) -> str | None:

@@ -331,6 +331,7 @@ class SettingsPreferences(TimingPreferences):
     scanlate_rect_layout: bool = False
     scanlate_hisam_erase: bool = True
     scanlate_ja_reader: str = "auto"
+    scanlate_detector: str = "live"
     episode_brief: bool = True
     stream_plain_prompt: bool = True
     ollama_cloud_default: bool = False
@@ -460,6 +461,7 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     scanlate_rect_layout: Optional[StrictBool] = None
     scanlate_hisam_erase: Optional[StrictBool] = None
     scanlate_ja_reader: Optional[StrictStr] = Field(None, max_length=40)
+    scanlate_detector: Optional[StrictStr] = Field(None, max_length=40)
     episode_brief: Optional[StrictBool] = None
     stream_plain_prompt: Optional[StrictBool] = None
     ollama_cloud_default: Optional[StrictBool] = None
