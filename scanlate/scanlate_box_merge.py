@@ -156,17 +156,22 @@ _STRAY_MARK_MAX_ASPECT = 2.0
 
 
 def _fill_leaks(gray, x0: int, y0: int, x1: int, y1: int) -> bool:
-    """Whether the paper round the boxes, seen with a margin that takes in a balloon's outline, runs to the edge
-    of that view: the fill then reached page paper outside, so a frame and a balloon on a blank page would
-    look like one balloon."""
-    pad = int(scanlate_tuning.BALLOON_COLUMN_VIEW_PAD * max(x1 - x0, y1 - y0))
-    ex0, ey0, ex1, ey1 = max(0, x0 - pad), max(0, y0 - pad), min(gray.shape[1], x1 + pad), min(gray.shape[0], y1 + pad)
-    found = _balloon_interior(gray[ey0:ey1, ex0:ex1])
-    if found is None:
-        return False
-    inside = found[0]
-    edge = np.concatenate([inside[0], inside[-1], inside[:, 0], inside[:, -1]])
-    return bool(edge.mean() > scanlate_tuning.BALLOON_COLUMN_MAX_LEAK)
+    """Whether the paper round the boxes runs to the edge of every view of it, each with a wider margin to take
+    in a balloon's outline: the fill then reached page paper outside, so a frame and a balloon on a blank page
+    would look like one balloon. A burst or a wide balloon round one line has its outline far from the
+    lettering, past the first margin, and only the wider views find it closed."""
+    for share in scanlate_tuning.BALLOON_COLUMN_VIEW_PADS:
+        pad = int(share * max(x1 - x0, y1 - y0))
+        ex0, ey0 = max(0, x0 - pad), max(0, y0 - pad)
+        ex1, ey1 = min(gray.shape[1], x1 + pad), min(gray.shape[0], y1 + pad)
+        found = _balloon_interior(gray[ey0:ey1, ex0:ex1])
+        if found is None:
+            return False
+        inside = found[0]
+        edge = np.concatenate([inside[0], inside[-1], inside[:, 0], inside[:, -1]])
+        if edge.mean() <= scanlate_tuning.BALLOON_COLUMN_MAX_LEAK:
+            return False
+    return True
 
 
 def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) -> bool:
@@ -181,8 +186,11 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
     gap_y = max(a["y"], b["y"]) - min(a["y"] + a["h"], b["y"] + b["h"])
     if gap_x > 0 and gap_y > 0:
         return False
-    gap, narrow = (gap_x, min(a["w"], b["w"])) if gap_x > 0 else (gap_y, min(a["h"], b["h"]))
-    if gap_x > 0:
+    # Two boxes that touch or overlap a little are side by side when they share less of their width
+    # than of their height: two halves of one line ("不不，" and "我只是…") were judged as stacked.
+    side_by_side = gap_x > 0 or (gap_y <= 0 and -gap_x * min(a["h"], b["h"]) < -gap_y * min(a["w"], b["w"]))
+    gap, narrow = (gap_x, min(a["w"], b["w"])) if side_by_side else (gap_y, min(a["h"], b["h"]))
+    if side_by_side:
         along, shorter = -gap_y, min(a["h"], b["h"])
     else:
         along, shorter = -gap_x, min(a["w"], b["w"])
@@ -191,7 +199,7 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
         return False
     # The columns of one balloon are drawn about alike, the last often shorter: a box far smaller than its
     # neighbour in area and not as wide across as it is a second balloon tucked against it.
-    across = sorted((a["w"], b["w"]) if gap_x > 0 else (a["h"], b["h"]))
+    across = sorted((a["w"], b["w"]) if side_by_side else (a["h"], b["h"]))
     areas = sorted((a["w"] * a["h"], b["w"] * b["h"]))
     if (not stray_mark and areas[0] < scanlate_tuning.BALLOON_COLUMN_MIN_AREA * areas[1]
             and across[0] < scanlate_tuning.BALLOON_COLUMN_SAME_ACROSS * across[1]):

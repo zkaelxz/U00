@@ -810,6 +810,41 @@ def test_white_lettering_cut_by_the_box_edge_on_a_black_balloon_is_still_erased(
     assert int((np.abs(page[inner].astype(int) - np.array(ink)).sum(axis=2) < 60).sum()) == 0
 
 
+def _burst_outline(page, cx, cy, rx, ry):
+    points = []
+    for k in range(28):
+        angle, r = np.pi * k / 14, (1.0 if k % 2 == 0 else 0.78)
+        points.append((int(cx + rx * r * np.cos(angle)), int(cy + ry * r * np.sin(angle))))
+    cv2.polylines(page, [np.array(points)], True, 0, 2)
+
+
+class TestOneLineInABurstBalloon:
+    """The detector cut one line of a wide burst balloon in two at a comma ("不不，" | "我只是…")."""
+
+    def _line(self, page, x0, x1, y=95):
+        for x in range(x0, x1, 24):
+            page[y:y + 30, x:x + 18] = 20
+
+    def test_the_two_touching_halves_become_one_region(self):
+        page = np.full((240, 330), 255, np.uint8)
+        _burst_outline(page, 165, 120, 150, 95)
+        self._line(page, 72, 122)
+        self._line(page, 140, 230)
+        first = {"x": 60, "y": 85, "w": 68, "h": 45, "label": "text_bubble"}
+        second = {"x": 128, "y": 85, "w": 110, "h": 45, "label": "text_bubble"}
+        assert len(scanlate_box_merge.merge_fragment_boxes([first, second], page)) == 1
+
+    def test_two_touching_burst_balloons_keep_a_region_each(self):
+        page = np.full((240, 640), 255, np.uint8)
+        _burst_outline(page, 165, 120, 150, 95)
+        _burst_outline(page, 465, 120, 150, 95)
+        self._line(page, 230, 300)
+        self._line(page, 330, 400)
+        left = {"x": 220, "y": 85, "w": 92, "h": 45, "label": "text_bubble"}
+        right = {"x": 312, "y": 85, "w": 98, "h": 45, "label": "text_bubble"}
+        assert len(scanlate_box_merge.merge_fragment_boxes([left, right], page)) == 2
+
+
 class TestTouchingBalloonsStayApart:
     def test_a_text_box_inside_two_touching_balloons_does_not_chain_them(self):
         a = {"x": 0, "y": 0, "w": 100, "h": 100, "label": "bubble"}
