@@ -148,7 +148,6 @@ _config = {
     "hf_token": None,
     "tesseract_cmd": None,
     "ocr_backend": None,       # None = auto, by source language
-    "prefer_paddle_vl_manga": False,
     "detect_backend": "auto",
 }
 
@@ -742,7 +741,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     art_captions_max_regions=_ART_CAPTION_MAX_REGIONS,
                     art_caption_stamps=False,
                     tesseract_cmd=config.get("tesseract_cmd") or None,
-                    prefer_paddle_vl_manga=bool(config.get("prefer_paddle_vl_manga")), page_id=(page or {}).get("id"))
+                    page_id=(page or {}).get("id"))
                 read_seconds = time.monotonic() - read_started
                 page_capture_checks.leave_cut_lines(bubbles, cut_edges, data, detect_notes)
                 # Saved before release so a re-capture or Redo finds the read.

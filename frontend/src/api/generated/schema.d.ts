@@ -17046,8 +17046,6 @@ export interface components {
             novel_parallel_chapters: number;
             /** Ocr Backend */
             ocr_backend: string;
-            /** Ocr Prefer Paddle Vl Manga */
-            ocr_prefer_paddle_vl_manga: boolean;
             /**
              * Ollama Cloud Default
              * @default false
@@ -17443,8 +17441,6 @@ export interface components {
             novel_parallel_chapters?: number | null;
             /** Ocr Backend */
             ocr_backend?: string | null;
-            /** Ocr Prefer Paddle Vl Manga */
-            ocr_prefer_paddle_vl_manga?: boolean | null;
             /** Offer Provider Models */
             offer_provider_models?: boolean | null;
             /** Ollama Cloud Default */
