@@ -1380,7 +1380,7 @@ class TestUnsureBalloonsOfEveryShape:
 
 
 class TestOcrCropPadding:
-    def _crop_size(self, monkeypatch, pad, inset=0):
+    def _crop_size(self, monkeypatch, backend, box=None):
         import ocr as ocr_module
         seen = []
 
@@ -1390,25 +1390,91 @@ class TestOcrCropPadding:
                 seen.append(im.size)
             return "x"
         monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_PAD_PX", pad)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_FRAC", inset)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_MIN", 0)
         page = np.full((300, 400, 3), 255, np.uint8)
-        scanlate.ocr_box_region("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend="manga_ocr", image=page)
+        scanlate.ocr_box_region("", box or {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend=backend, image=page)
         return seen[0]
 
-    def test_the_crop_is_the_inset_box_unless_a_pad_is_set(self, monkeypatch):
-        assert self._crop_size(monkeypatch, 0, inset=0.1) == (80, 64)
+    def test_a_reader_other_than_tesseract_gets_the_detector_box_padded_not_inset(self, monkeypatch):
+        pad = scanlate.scanlate_tuning.OCR_PAD_PX
+        assert self._crop_size(monkeypatch, "manga_ocr") == (100 + 2 * pad, 80 + 2 * pad)
 
-    def test_a_pad_grows_the_crop_past_the_detector_box(self, monkeypatch):
-        assert self._crop_size(monkeypatch, 16) == (132, 112)
+    def test_tesseract_keeps_the_inset_that_keeps_a_border_out_of_the_crop(self, monkeypatch):
+        assert self._crop_size(monkeypatch, "tesseract") == (80, 64)
 
     def test_a_pad_at_the_page_edge_is_clipped_to_the_page(self, monkeypatch):
+        pad = scanlate.scanlate_tuning.OCR_PAD_PX
+        assert self._crop_size(monkeypatch, "manga_ocr", {"x": 0, "y": 0, "w": 50, "h": 50}) == (50 + pad, 50 + pad)
+
+
+class TestWatermarkReadingSurvivesThePad:
+    """The 6 px pad garbled faint site watermarks (confidence 0.72 to 0.84) and made a grey stamp
+    read text where the inset read nothing, so neither skip rule fired."""
+
+    def _read(self, monkeypatch, padded, inset, conf=0.75, box_extra=None, backend="rapidocr"):
         import ocr as ocr_module
-        seen = []
-        monkeypatch.setattr(ocr_module, "extract_text_from_images", lambda paths, **k: seen.append(paths[0]) or "x")
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_PAD_PX", 16)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_MIN", 0)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_FRAC", 0)
+        reads = {"padded": (padded, conf), "inset": (inset, 0.95)}
+        calls = []
+        state = {}
+
+        def fake(paths, **kwargs):
+            from PIL import Image
+            with Image.open(paths[0]) as im:
+                kind = "padded" if im.size[0] > 100 else "inset"
+            calls.append(kind)
+            state["conf"] = reads[kind][1]
+            return reads[kind][0]
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+        monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+        box = {"x": 100, "y": 100, "w": 100, "h": 80, **(box_extra or {})}
         page = np.full((300, 400, 3), 255, np.uint8)
-        assert scanlate.ocr_box_region("", {"x": 0, "y": 0, "w": 50, "h": 50}, "ja", backend="manga_ocr", image=page) == "x"
+        text = scanlate._ocr_scored("", box, "ko", backend=backend, image=page)
+        return text, box, calls
+
+    def test_a_low_confidence_read_that_the_inset_read_shows_to_be_a_site_mark_uses_the_inset_read(self, monkeypatch):
+        text, box, calls = self._read(monkeypatch, "HITPS:/NENTOK468", "468 HTTPS://NEWTOKI468")
+        assert text == "468 HTTPS://NEWTOKI468" and calls == ["padded", "inset"]
+        assert box["ocr_confidence"] == 0.95
+
+    def test_a_grey_stamp_candidate_the_inset_read_found_empty_stays_empty(self, monkeypatch):
+        text, _box, _calls = self._read(monkeypatch, "인툰왕국뉴토", "",
+                                        box_extra={"ink_floor": 167, "light_share": 0.8, "kind_rule": "light"})
+        assert text == ""
+
+    def test_real_dialogue_the_pad_recovered_keeps_the_padded_read(self, monkeypatch):
+        text, _box, calls = self._read(monkeypatch, "저는언니의과자를 몰래 먹었습니다", "", conf=0.954,
+                                       box_extra={"ink_floor": 0, "light_share": 0.67, "kind_rule": "light"})
+        assert text.startswith("저는") and calls == ["padded"]
+
+    def test_a_low_confidence_dark_ink_box_with_an_empty_inset_read_keeps_the_padded_read(self, monkeypatch):
+        text, _box, _calls = self._read(monkeypatch, "저는언니", "", conf=0.8,
+                                        box_extra={"ink_floor": 0, "light_share": 0.67, "kind_rule": "light"})
+        assert text == "저는언니"
+
+    def test_a_reader_with_no_confidence_is_not_read_twice(self, monkeypatch):
+        import ocr as ocr_module
+        calls = []
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", lambda p, **k: calls.append(1) or "ねえ")
+        monkeypatch.setattr(scanlate, "take_read_confidence", lambda: None)
+        scanlate._ocr_scored("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend="manga_ocr",
+                             image=np.full((300, 400, 3), 255, np.uint8))
+        assert len(calls) == 1
+
+
+def test_an_empty_inset_re_read_gets_the_other_recognizer_so_a_garbled_address_is_still_a_site_mark(monkeypatch):
+    """ko-01 on the gate: the padded read garbled the address, the inset read was empty, and the
+    other recognizer read the address cleanly, as it did before the pad."""
+    import ocr as ocr_module
+    state = {}
+
+    def fake(paths, **kwargs):
+        from PIL import Image
+        with Image.open(paths[0]) as im:
+            padded = im.size[0] > 100
+        state["conf"] = 0.734
+        return "가장사이트\n웹툰왕국뉴토까468" if padded else ""
+    monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+    monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+    monkeypatch.setattr(scanlate, "_read_without_hangul", lambda page, box: ("468 HTTPS://NEWTOKI468.COM", 0.989))
+    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    text = scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=np.full((300, 400, 3), 255, np.uint8))
+    assert text == "468 HTTPS://NEWTOKI468.COM" and box["ocr_confidence"] == 0.989

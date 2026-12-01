@@ -44,7 +44,7 @@ from scanlate.scanlate_regions import (analyze_page_regions, detect_script_langu
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
-from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark
+from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark, reads_as_stamp
 
 
 # About twice the usual GPU engine load (9 s on the V100), so a slow load still finishes.
@@ -149,7 +149,7 @@ def _padded(box: dict, pad: int) -> dict:
 
 def ocr_box_region(image_path: str, box: dict, source_language: str, backend: str | None = None,
                     chinese_script: str = "simplified", tesseract_cmd: str | None = None,
-                    image=None) -> str:
+                    image=None, inset: bool = False) -> str:
     """
     Crops `box` out of image_path -- inset first via inset_box_for_ocr(),
     same reason as auto-detected bubbles (OCRing a bubble's own border
@@ -169,7 +169,9 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     from PIL import Image as _PILImage
 
     resolved_backend = backend or auto_ocr_backend(source_language)
-    ocr_box = _padded(inset_box_for_ocr(box), scanlate_tuning.OCR_PAD_PX)
+    # Tesseract returns nothing on a bordered crop, hence the inset; the other readers took the inset's
+    # cut-off edges for lettering (a third of the gate's crops lost text), so they get the box padded.
+    ocr_box = inset_box_for_ocr(box) if inset or resolved_backend == "tesseract" else _padded(box, scanlate_tuning.OCR_PAD_PX)
     tmp_path = None
     if image is not None:
         x0, y0 = max(0, ocr_box["x"]), max(0, ocr_box["y"])
@@ -309,19 +311,57 @@ def _read_without_hangul(page, box: dict):
     return other, sum(conf for _t, conf, _b in lines) / len(lines)
 
 
+def _hangul_fallback_read(text: str, box: dict, source_language: str, kwargs: dict):
+    """(text, confidence) from the other recognizer when the Korean one read no Hangul, else None.
+    The same fallback runs on the inset re-read, since that is where a faint site address
+    ("NEWTOKI468") turns up that the Korean recognizer cannot read."""
+    page = kwargs.get("image")
+    if (source_language == "ko" and page is not None and not _HANGUL.search(text)
+            and not _reads_as_latin(text)
+            and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
+        return _read_without_hangul(page, box)
+    return None
+
+
 def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> str:
     """ocr_box_region() that also records the read's confidence on the box, None when the
     backend gives none, so a later step can tell which text deserves a second look."""
     take_read_confidence()
     text = ocr_box_region(image_path, box, source_language, **kwargs)
     box["ocr_confidence"] = take_read_confidence()
-    page = kwargs.get("image")
-    if (source_language == "ko" and page is not None and not _HANGUL.search(text)
-            and not _reads_as_latin(text)
-            and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
-        other = _read_without_hangul(page, box)
-        if other is not None:
-            text, box["ocr_confidence"] = other
+    other = _hangul_fallback_read(text, box, source_language, kwargs)
+    if other is not None:
+        text, box["ocr_confidence"] = other
+    return _keep_watermark_reading(image_path, box, source_language, text, kwargs)
+
+
+def _keep_watermark_reading(image_path: str, box: dict, source_language: str, text: str, kwargs: dict) -> str:
+    """The padded read of `box`, unless the old inset read says it is a site watermark. The pad
+    garbled faint watermarks (the site-mark rule then missed them) and made a grey stamp read
+    something where the inset read nothing (the grey-stamp rule then missed it). Only a low
+    confidence read is checked again, so most boxes cost no second read."""
+    conf = box.get("ocr_confidence")
+    # No confidence (a reader that gives none) or Tesseract (always inset) means nothing to compare.
+    if (not text.strip() or conf is None or conf >= scanlate_tuning.OCR_WATERMARK_RECHECK_CONF
+            or (kwargs.get("backend") or auto_ocr_backend(source_language)) == "tesseract"):
+        return text
+    take_read_confidence()
+    inset_text = ocr_box_region(image_path, box, source_language, inset=True, **kwargs)
+    inset_conf = take_read_confidence()
+    other = _hangul_fallback_read(inset_text, box, source_language, kwargs)
+    if other is not None:
+        inset_text, inset_conf = other
+    t = scanlate_tuning
+    floor, light = box.get("ink_floor"), box.get("light_share")
+    could_be_grey_stamp = (floor is not None and light is not None and box.get("kind_rule") != "detector"
+                           and light >= t.CLASSIFY_MIN_LIGHT_SHARE and floor >= t.STAMP_MIN_INK_FLOOR)
+    if reads_as_stamp(inset_text):
+        box["ocr_confidence"] = inset_conf
+        return inset_text
+    if could_be_grey_stamp and not inset_text.strip():
+        box["ocr_confidence"] = None
+        return ""
+    box["ocr_confidence"] = conf
     return text
 
 
