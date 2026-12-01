@@ -199,10 +199,16 @@ def translate_regions_by_id(texts_by_id: dict, engine, drama_meta: dict,
         context = build_translation_context(engine, drama_meta, glossary_terms=glossary_terms)
         out = {}
         for key, text in zip(ids, texts_by_id.values()):
-            result = engine.translate_batch([text], dict(context))
-            if usage_cb and hasattr(engine, "last_usage"):     # per call: it is reset each time
-                usage_cb(engine.last_usage.get("input_tokens", 0),
-                         engine.last_usage.get("output_tokens", 0))
+            if isinstance(getattr(engine, "last_usage", None), dict):
+                # A call that dies before the engine resets it must not log the last call's tokens.
+                engine.last_usage = dict.fromkeys(engine.last_usage, 0)
+            try:
+                result = engine.translate_batch([text], dict(context))
+            finally:
+                # Logged for a failed call too: its retries may have been billed.
+                if usage_cb and hasattr(engine, "last_usage"):
+                    usage_cb(engine.last_usage.get("input_tokens", 0),
+                             engine.last_usage.get("output_tokens", 0))
             if not isinstance(result, (list, tuple)) or len(result) != 1 \
                     or not isinstance(result[0], str):
                 return None, previous_context
@@ -355,7 +361,7 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
     the caller can fall back to the text-only path."""
     import json
     from core import LANGUAGE_NAMES
-    from engine_backends.vision import ask_about_image
+    from engine_backends.vision import ask_about_image_logged
     from translation_guide import build_glossary_block
 
     ids = [str(r["id"]) for r in regions]
@@ -396,9 +402,7 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
         + f"\n\nRegions on this page (JSON):\n{payload}\n\n"
         + _answer_format(names_out is not None, summary))
     max_tokens = min(max(1500, 200 * len(ids)), _MAX_TOKENS_PER_CALL)
-    text, usage = ask_about_image(engine, prompt, image, mime, max_tokens=max_tokens)
-    if usage_cb:
-        usage_cb(usage.get("input_tokens", 0), usage.get("output_tokens", 0))
+    text, _usage = ask_about_image_logged(engine, prompt, image, mime, usage_cb, max_tokens=max_tokens)
     sources = {str(r["id"]): r.get("text") or "" for r in regions}
     return _matched_answer(text, ids, previous_context, names_out, sources)
 

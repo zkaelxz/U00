@@ -114,7 +114,7 @@ class TestReread:
     def _readers(self, monkeypatch, answers):
         calls = []
 
-        def ask(engine, prompt, image, mime, max_tokens=0):
+        def ask(engine, prompt, image, mime, max_tokens=0, on_done=None):
             calls.append({"prompt": prompt, "mime": mime, "size": len(image)})
             answer = answers[len(calls) - 1] if isinstance(answers, list) else answers
             if isinstance(answer, Exception):

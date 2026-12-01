@@ -7,6 +7,7 @@ call_llm_json, whose messages are text only. DeepSeek's chat API takes no
 images and is refused here rather than sent a request it would ignore.
 """
 import base64
+import threading
 import time
 
 from .gemini import GeminiEngine, gemini_reply
@@ -73,6 +74,42 @@ def ask_about_image(engine, prompt: str, image: bytes, mime: str,
                 on_done(usage)
 
     return _bounded(run, engine)
+
+
+# Input tokens a picture can cost at most, for a request that failed before the
+# provider said what it billed.
+FAILED_READ_IMAGE_TOKENS = 1600
+
+
+def ask_about_image_logged(engine, prompt: str, image: bytes, mime: str, usage_cb=None,
+                           max_tokens: int = MAX_REPLY_TOKENS) -> tuple:
+    """ask_about_image that reports usage to usage_cb(input, output) exactly once. The
+    request's own thread reports real tokens when it ends; a request that fails or is
+    abandoned at its deadline is reported at its worst case at once, because the provider
+    may have billed it and the caller's fallback pays again."""
+    from .pricing import estimate_text_tokens
+    lock = threading.Lock()
+    reported = []
+
+    def report(usage: dict) -> None:
+        with lock:
+            if reported or usage_cb is None:
+                return
+            reported.append(True)
+        usage_cb(usage.get("input_tokens", 0) or 0, usage.get("output_tokens", 0) or 0)
+
+    def worst_case() -> dict:
+        return {"input_tokens": int(estimate_text_tokens(prompt)) + FAILED_READ_IMAGE_TOKENS,
+                "output_tokens": max_tokens}
+
+    try:
+        text, usage = ask_about_image(engine, prompt, image, mime, max_tokens=max_tokens,
+                                      on_done=lambda u: report(u or worst_case()))
+    except BaseException:
+        report(worst_case())
+        raise
+    report(usage or {})
+    return text, usage
 
 
 def _dispatch(engine, prompt: str, data: str, mime: str, max_tokens: int) -> tuple:
