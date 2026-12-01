@@ -5,12 +5,16 @@
   var MIN_SIDE = 200;
   var NOISE = /emoji|emoticon|emote|reaction|avatar|gravatar|sticker|favicon|sponsor|advert/i;
   var scroller = document.scrollingElement || document.documentElement;
-  var before = scroller.scrollTop;
-  window.scrollBy(0, Math.max(window.innerHeight, 400) * 2);
-  var atEnd = scroller.scrollTop === before || scroller.scrollTop + window.innerHeight >= scroller.scrollHeight - 4;
+  // "instant" because a page with smooth scrolling would not have moved when it is read back below.
+  window.scrollBy({ top: Math.max(window.innerHeight, 400) * 2, behavior: "instant" });
+  // The end counts only when the page stopped growing since the last call: lazy pages keep it short until they load.
+  var height = scroller.scrollHeight;
+  var atEnd = window.__baiheChapterHeight === height && scroller.scrollTop + window.innerHeight >= height - 4;
+  window.__baiheChapterHeight = height;
 
   function source(img) {
-    return img.getAttribute("data-original") || img.currentSrc || img.src || img.getAttribute("data-src") || "";
+    var raw = img.getAttribute("data-original") || img.currentSrc || img.src || img.getAttribute("data-src") || "";
+    try { return raw ? new URL(raw, location.href).href : ""; } catch (e) { return ""; }
   }
   function markup(img, src) {
     var text = src.split("?")[0].split("/").pop();

@@ -131,7 +131,10 @@ final class PhoneListLoader<T> {
 
     private void attach() {
         if (reading.fullSize()) {
-            // Under the app's own page, so it never takes a touch, yet laid out at full size so lazy pictures load.
+            // Under the app's own page and deaf to touch, focus and screen readers, yet laid out at full size so lazy pictures load.
+            web.setFocusable(false);
+            web.setOnTouchListener((v, event) -> true);
+            web.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             parent.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
             parent.addView(web, new FrameLayout.LayoutParams(1, 1));
@@ -140,7 +143,7 @@ final class PhoneListLoader<T> {
 
     private void setUp() {
         web = new WebView(context);
-        // One pixel and see-through: a web view that is not on screen does not run the page's scripts.
+        // See-through: a web view that is not on screen does not run the page's scripts.
         web.setAlpha(0f);
         attach();
         WebSettings settings = web.getSettings();
