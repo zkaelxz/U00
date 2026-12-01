@@ -137,6 +137,17 @@
       "pace": "Fast off: terms of service section 4 forbid automated access.",
       "pace_verified": "2026-10-09"
     },
+    "mangaball": {
+      "status": "caveat",
+      "last_verified": "2026-12-01",
+      "reason": "Latest, popular, search, series, chapter list, chapter page URLs and an image fetch were read through the site's JSON API from the owner's connection 2026-12-01 (plain requests, no cookies; images need the site Referer); no import has been run through the app. **robots.txt disallows /api/ for all agents and the site rule says \"Automated scraping tools or spam scripts are prohibited without explicit API approval\"** (recorded, not enforced; shipped by owner decision 2026-12-01). The same URLs get a Cloudflare challenge from a cloud datacenter address, so it was not tested there.",
+      "notes": "",
+      "hosts": [
+        "mangaball.com"
+      ],
+      "pace": "Fast off: terms prohibit automated scraping; 5 s floor per host (the API took about 7 s a request in a 10-request probe).",
+      "pace_verified": "2026-12-01"
+    },
     "twmanga": {
       "status": "caveat",
       "last_verified": "2026-10-08",

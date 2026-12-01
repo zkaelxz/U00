@@ -9,7 +9,7 @@ import importlib
 BUILTIN = ["manhuagui", "bilibili", "52shuku", "xbanxia", "bilibili_manga",
           "guazimanhua", "miaoqumh", "baozimh", "kuaikan",
           "zerosumonline", "missevan", "fanjiao",
-          "lightnovel_fun", "syosetu", "piaotian", "mangak", "twmanga", "rawkuma", "marumaru", "newxtoon", "nihonkuni", "weloma", "mh03", "fanjiao_comic", "kakuyomu", "zgzl", "wfwf"]
+          "lightnovel_fun", "syosetu", "piaotian", "mangak", "twmanga", "rawkuma", "marumaru", "newxtoon", "nihonkuni", "weloma", "mh03", "fanjiao_comic", "kakuyomu", "zgzl", "wfwf", "mangaball"]
 
 
 def load_all():
