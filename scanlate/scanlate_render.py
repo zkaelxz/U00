@@ -20,7 +20,7 @@ from scanlate import scanlate_halo
 from scanlate import scanlate_sfx
 from scanlate import scanlate_tilt
 from scanlate import scanlate_tuning
-from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask
+from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask, dark_balloon_inside
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_fonts import _CJK_PUNCTUATION, _PLAIN, TypesetStyle, _find_font, _note_missing_cjk_font
 from scanlate.scanlate_ink import _fade_lettering, _sampled_inks, _text_fill, chosen_color
@@ -569,6 +569,34 @@ def _inset_mask(b: dict):
     return mask
 
 
+def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
+    """Erases a near-black outlined balloon's lettering with the balloon's own flat tone, only inside
+    the balloon's inside shrunk by scanlate_tuning.DARK_BALLOON_ERASE_INSET, so the outline, rim and
+    tail are never touched. Inpainting here smeared the paper-less dark ground into a grey patch.
+    True when it erased; False when the box is in no such balloon."""
+    import cv2
+
+    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    if found is None:
+        return False
+    inside, x0, y0 = found
+    t = scanlate_tuning
+    rows, cols = np.nonzero(inside)
+    inset = max(2, int(t.DARK_BALLOON_ERASE_INSET * min(np.ptp(rows) + 1, np.ptp(cols) + 1)))
+    kept = cv2.erode(inside, np.ones((2 * inset + 1, 2 * inset + 1), np.uint8)) > 0
+    if not kept.any():
+        return False
+    area = gray[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
+    tone = float(np.median(area[kept & (area <= t.CLASSIFY_LIGHT_LEVEL)]))
+    lettering = (area > tone + t.DARK_BALLOON_LETTERING_ABOVE) & kept
+    glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
+    erase = glow & kept
+    ground = page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
+    flat = np.median(ground[kept & ~erase], axis=0) if (kept & ~erase).any() else ground[kept].mean(axis=0)
+    ground[erase] = flat.astype(page.dtype)
+    return True
+
+
 def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0) -> None:
     """Erases region `b`'s original lettering from `page` (BGR, in place). A
     speech or thought balloon is erased only inside its outline, so the
@@ -578,6 +606,8 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0) -> 
     InpaintModelUnavailable as inpaint_region() raises it."""
     inside = None
     if gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
+        if _flat_erase_dark_balloon(page, gray, b):
+            return
         inside = bubble_erase_mask(image_path, b, image=gray)
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
     if b.get("kind") == "sfx":

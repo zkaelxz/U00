@@ -105,9 +105,10 @@ def classify_text_regions(image_path: str, boxes, image=None):
     return out
 
 
-def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
-    """True when the box (x, y, w, h) of `gray` lies in a dark, closed balloon whose outline is
-    light. The inside is the dark region round the lettering; it must not reach the edge of the
+def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
+    """(mask, x0, y0) of the dark inside of the balloon that holds the box (x, y, w, h) of `gray`,
+    the mask in the coordinates of the area starting at (x0, y0); None when the box lies in no such
+    balloon. The balloon is dark and closed, with a light outline. The inside is the dark region round the lettering; it must not reach the edge of the
     area looked at, must cover nearly all of the box (a box may stick out a few pixels past a
     balloon's own outline), and must be ringed by light pixels, which is what tells it from a
     dark patch of art. A light outline that runs into the page's paper does not matter: only the
@@ -121,7 +122,7 @@ def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
     y1 = min(ph, y + h + int(h * t.CLASSIFY_OUTLINE_SEARCH_PAD))
     roi = gray[y0:y1, x0:x1]
     if roi.size == 0:
-        return False
+        return None
     # A thin outline has small gaps where the dark inside would run out into a dark page, so the
     # light pixels are grown to seal them before the inside is traced, and the inside grown back.
     seal = int(t.CLASSIFY_OUTLINE_SEAL_PX)
@@ -133,29 +134,35 @@ def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
     bx1, by1 = min(roi.shape[1], bx0 + w), min(roi.shape[0], by0 + h)
     in_box = labels[by0:by1, bx0:bx1]
     if in_box.size == 0 or not (in_box > 0).any():
-        return False
+        return None
     label = int(np.bincount(in_box[in_box > 0]).argmax())
     cx, cy, cw, ch = stats[label, :4]
     cx, cy, cw, ch = cx - seal, cy - seal, cw + 2 * seal, ch + 2 * seal
     if cx <= 0 or cy <= 0 or cx + cw >= roi.shape[1] or cy + ch >= roi.shape[0]:
-        return False
+        return None
     contours, _ = cv2.findContours((labels == label).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     filled = np.zeros_like(dark)
     cv2.drawContours(filled, contours, -1, 1, thickness=-1)
     hull = cv2.contourArea(cv2.convexHull(max(contours, key=cv2.contourArea)))
     if hull <= 0 or filled.sum() / hull < t.CLASSIFY_OUTLINE_SOLIDITY:
-        return False
+        return None
     filled = cv2.dilate(filled, seal_kernel)
     # The inside's bounding box, not its pixels: an oval balloon's corners are outside it however
     # well the box fits.
     overlap = (max(0, min(cx + cw, bx1) - max(cx, bx0)) * max(0, min(cy + ch, by1) - max(cy, by0)))
     if overlap < t.CLASSIFY_OUTLINE_BOX_COVER * (bx1 - bx0) * (by1 - by0):
-        return False
+        return None
     ring = (cv2.dilate(filled, np.ones((5, 5), np.uint8)) > 0) & (filled == 0)
     if not ring.any() or float((roi[ring] > t.CLASSIFY_LIGHT_LEVEL).mean()) < t.CLASSIFY_OUTLINE_RING_LIGHT:
-        return False
+        return None
     inside = roi[(filled > 0) & (roi <= t.CLASSIFY_LIGHT_LEVEL)]
-    return bool(inside.size) and float(np.median(inside)) <= t.CLASSIFY_OUTLINE_MAX_TONE
+    if not inside.size or float(np.median(inside)) > t.CLASSIFY_OUTLINE_MAX_TONE:
+        return None
+    return filled, x0, y0
+
+
+def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
+    return dark_balloon_inside(gray, x, y, w, h) is not None
 
 
 def is_flat_dark_balloon(roi) -> bool:

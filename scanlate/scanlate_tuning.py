@@ -166,6 +166,12 @@ CLASSIFY_OUTLINE_SEAL_PX = 4
 # The inside is near black (real balloons read 8-13): purple-outlined lettering on mid-grey, whose
 # outline passes every other test, read 70.
 CLASSIFY_OUTLINE_MAX_TONE = 40
+# A near-black balloon's lettering is erased flat, only inside its inside shrunk by this share of
+# its smaller side so the rim stays; lettering is what is this much lighter than the balloon's tone,
+# grown by GLOW_PX for its glow.
+DARK_BALLOON_ERASE_INSET = 0.06
+DARK_BALLOON_LETTERING_ABOVE = 45
+DARK_BALLOON_GLOW_PX = 3
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it
 # is read, a sound effect is a few big characters: more characters than this,
 # or more lines, is a caption or sign on the art and is translated like one.

@@ -108,3 +108,38 @@ def test_a_dark_patch_with_gaps_and_no_outline_is_still_not_a_balloon(tmp_path):
 
 def test_a_dark_grey_inside_above_the_near_black_gate_is_not_found_by_the_outline_check(tmp_path):
     assert _kind(_dark_balloon(inside=50), TEXT_BOX, tmp_path) != "bubble"
+
+
+def _erased(page, box, tmp_path):
+    from scanlate.scanlate_render import erase_lettering
+
+    path = str(tmp_path / "page.png")
+    cv2.imwrite(path, page)
+    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+    out = page.copy()
+    erase_lettering(path, dict(box, kind="bubble"), out, gray)
+    return out
+
+
+def test_a_near_black_balloon_is_erased_to_a_flat_tone_and_its_outline_is_untouched(tmp_path):
+    page = _stacked_page()
+    out = _erased(page, OVERHANGING_BOX, tmp_path)
+    letters = np.zeros(page.shape[:2], bool)
+    letters[1960:2045, 295:480] = True
+    assert (cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)[letters] > 200).any()
+    assert int(out[letters].max()) <= 12
+    ring = np.zeros(page.shape[:2], np.uint8)
+    cv2.ellipse(ring, (380, 2000), (170, 148), 0, 0, 360, 1, 12)
+    tail = np.zeros(page.shape[:2], np.uint8)
+    cv2.fillPoly(tail, [np.array([[330, 2140], [300, 2195], [380, 2145]])], 1)
+    untouched = (ring > 0) | (tail > 0)
+    assert np.array_equal(out[untouched], page[untouched])
+
+
+def test_a_balloon_that_is_not_near_black_keeps_the_usual_erase(tmp_path):
+    from scanlate.scanlate_render import _flat_erase_dark_balloon
+
+    page = np.full((300, 400, 3), 240, np.uint8)
+    cv2.putText(page, "HELLO", (100, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 3)
+    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+    assert _flat_erase_dark_balloon(page, gray, {"x": 60, "y": 90, "w": 280, "h": 100}) is False
