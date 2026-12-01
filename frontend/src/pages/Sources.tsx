@@ -293,6 +293,8 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
             )}
             {canSearch && sources && (
               <div className="sources-find" hidden={mode !== 'search'}>
+                {/* Above the title search: below it, the long Search in list pushed Popular and Latest out of sight on a phone. */}
+                <BrowsePanel sources={sources} job={browse} onOpen={openSeries} />
                 <SearchPanel
                   sources={sources}
                   remote={remote}
@@ -303,7 +305,6 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
                   only={onlyPick}
                   handoff={query ?? null}
                 />
-                <BrowsePanel sources={sources} job={browse} onOpen={openSeries} />
               </div>
             )}
             {!canLink && <p className="muted">Importing from a link needs the Sources import right. Ask the admin to turn it on for you.</p>}
