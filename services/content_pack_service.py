@@ -61,8 +61,9 @@ def register_kind(name: str, max_bytes: int, validate: Callable[[bytes], bool]) 
 
 
 def enabled() -> bool:
+    from services import settings_service
     try:
-        return db.get_app_setting(ENABLED_KEY, True) is not False
+        return settings_service.get(ENABLED_KEY) is not False
     except Exception:  # noqa: BLE001 - a settings read failure must leave the built-in copy in use
         return False
 

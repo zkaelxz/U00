@@ -4575,6 +4575,49 @@ export interface components {
              */
             line_ids: number[];
         };
+        /** ContentPackFetchResult */
+        ContentPackFetchResult: {
+            /**
+             * Changed
+             * @description False when the server already held this pack or a newer one.
+             */
+            changed: boolean;
+            /** Pack Version */
+            pack_version: number;
+        };
+        /** ContentPackSettingsRequest */
+        ContentPackSettingsRequest: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** ContentPackStatus */
+        ContentPackStatus: {
+            /**
+             * Enabled
+             * @description The master switch; off means every built-in copy is used.
+             */
+            enabled: boolean;
+            /**
+             * Kinds
+             * @description Kinds of data the pack in use supplies.
+             */
+            kinds: string[];
+            /**
+             * Last Error
+             * @description Why the last fetch failed (fixed text).
+             */
+            last_error: string | null;
+            /**
+             * Pack Version
+             * @description Version of the pack in use; null when none is.
+             */
+            pack_version: number | null;
+            /**
+             * Using Previous
+             * @description The newest pack failed its checks, so the one before it is in use.
+             */
+            using_previous: boolean;
+        };
         /** CoverArtResult */
         CoverArtResult: {
             /** Drama Id */

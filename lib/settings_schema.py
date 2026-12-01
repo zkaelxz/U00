@@ -265,6 +265,8 @@ SETTINGS = (
     _own("update.service_auto_apply", "bool", True,
          label="Install app updates automatically",
          tab="preferences", section="App updates"),
+    # The content pack's master switch, saved through /api/system/content-pack/settings.
+    _own("content_pack_enabled", "bool", True),
     _own("household.share_by_default", "bool", False, label="Share new items with the household",
          tab="preferences", section="Sharing"),
     _own("web_search", "json", {}, custom=True, tab="preferences", section="Web search",
