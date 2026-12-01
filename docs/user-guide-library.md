@@ -872,7 +872,13 @@ workflow, which runs by itself when a merge changes the phone app.
 
 ### The Sources page
 
-**Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Updates |
+**Following** (its own item in the menu, after Updates; on a phone the second part of the Library | Following |
+Updates | History switch) is a cover grid of the English series you read online and only follow: tap the heart on a
+series from an English site in Browse and it lands here, with where you stopped and how many chapters are new. Nothing
+is imported or translated, and no Library title is made. **Unfollow…** removes it. A title that is in your Library and
+followed for new chapters shows a **Tracked** tag on its cover instead.
+
+**Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Following | Updates |
 History switch) is one list of everything new under day headings, newest first: the new chapters of followed series
 (several chapters of one series are one row) and your own followed Live channels that are live now or have a
 stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (on a site the app reads itself, the first unseen chapter; on others the series

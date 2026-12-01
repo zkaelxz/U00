@@ -22,9 +22,9 @@ export function SeriesHero({ open, title, siteUrl, sourceInfo }: {
     <div className="series-hero">
       <SearchCover entry={{ ...entry, cover_url: '' }} />
       <div className="series-hero-actions">
-        {add && (st.dramaId != null ? add : (
+        {add && (st.dramaId != null || st.followed ? add : (
           <button type="button" className={buttonClass('primary')} disabled={st.busy} onClick={() => library.add(entry, title)}>
-            {st.adding ? 'Adding…' : '♡ Add to library'}
+            {st.adding ? 'Adding…' : `♡ Add to ${st.target}`}
           </button>
         ))}
       </div>
