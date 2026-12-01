@@ -9,6 +9,7 @@ import { Field } from '../../../components/Field'
 import { humanizeValue } from '../../../components/labels'
 import { Section } from '../../../components/Section'
 import { buttonClass } from '../../../components/uiClasses'
+import { usePcOnly } from '../../../hooks/usePcOnly'
 import { useReadiness } from '../../../hooks/useReadiness'
 import { NeedsInstall } from '../../readiness/NeedsInstall'
 import { ocrBackendNeed } from '../../readiness/needs'
@@ -58,7 +59,9 @@ export function NovelPanel({ busy = false, onOcrStarted, reloadKey = 0, kind = '
   const [error, setError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [reloads, setReloads] = useState(0)
-  const backends = ocrBackendOptions(drama.source_language)
+  // Tesseract is a program on the main PC, so a phone or remote browser can't use or configure it.
+  const remote = usePcOnly() === 'remote'
+  const backends = ocrBackendOptions(drama.source_language).filter((b) => !(remote && b === 'tesseract'))
   const [images, setImages] = useState<File[]>([])
   const [backend, setBackend] = useState('')
   const [tessCmd, setTessCmd] = useState('')
@@ -123,7 +126,11 @@ export function NovelPanel({ busy = false, onOcrStarted, reloadKey = 0, kind = '
   // A comic's pages are translated in Scanlate; this is only the older text-only route, so it never says "novel".
   const heading = comic ? 'Text only, from page images' : optional ? 'Attach novel text (optional)' : 'Novel text'
 
-  const ocrSection = (
+  const ocrSection = backends.length === 0 ? (
+    <Section storageKey="source.novel.ocr" defaultOpen={comic} title="Chapter images (OCR)">
+      <p className="muted">Reading text from images for this language runs on the main PC.</p>
+    </Section>
+  ) : (
     <Section storageKey="source.novel.ocr" defaultOpen={comic} title="Chapter images (OCR)" summary={images.length ? `${images.length} images · ${ocrLabel(ocrBackend)}` : ocrLabel(ocrBackend)}>
           <Field label="Page images" help="PNG or JPG pages in reading order (up to 200). The text is read in the background and added using the Mode above.">
             <input
