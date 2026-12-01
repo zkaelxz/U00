@@ -6,7 +6,9 @@ Answers "is a model this app is set up to use deprecated, retired, or no
 longer offered by its provider?" and helps the user switch -- never
 automatically (a settled decision: no automatic model switching).
 
-- The registry (services/model_registry.json) is shipped data: per
+- The registry (services/model_registry.json) is data: a signed content pack
+  (services/content_pack_service.py) supplies a newer copy without a release, and the shipped
+  file is used whenever there is no valid pack. Per
   engine/model a status (current / legacy / deprecated / retired), dates,
   a suggested replacement and a note. Only sourced facts go in it.
 - The provider check is manual (one click, at most once a minute, never
@@ -40,7 +42,7 @@ import time
 
 import db
 from engine_backends import shared, pricing, engine_registry, local
-from services import settings_service, translate_service
+from services import content_pack_service, settings_service, translate_service
 from lib import http
 from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      RateLimitedError)
@@ -83,16 +85,51 @@ _last_check_started = 0.0
 # Registry
 # ---------------------------------------------------------------------------
 
-def load_registry(path: str | None = None) -> dict:
-    """{(engine, model): entry}. A missing or unreadable file is an empty
-    registry (the provider check still works without it)."""
+PACK_KIND = "model_registry"
+MAX_PACK_BYTES = 256 * 1024
+
+
+def _pack_registry_ok(data: bytes) -> bool:
+    """A pack's registry must be wholly clean, unlike the shipped file's tolerant read: one
+    unusable entry means the pack is not used at all."""
+    try:
+        doc = json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return False
+    models = doc.get("models") if isinstance(doc, dict) else None
+    return (isinstance(models, list) and bool(models)
+            and (doc.get("updated") is None or isinstance(doc["updated"], str))
+            and all(isinstance(e, dict) and e.get("status") in STATUSES
+                    and isinstance(e.get("engine"), str) and isinstance(e.get("model"), str)
+                    for e in models))
+
+
+content_pack_service.register_kind(PACK_KIND, MAX_PACK_BYTES, _pack_registry_ok)
+
+
+def _registry_document(path: str | None = None) -> dict:
+    """The registry file's JSON: the content pack's copy when one is valid, else the shipped file
+    (or `path`, for tests). {} when neither can be read."""
+    if path is None:
+        packed = content_pack_service.read_file(PACK_KIND)
+        if packed is not None:
+            try:
+                return json.loads(packed.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                pass
     try:
         with open(path or REGISTRY_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load_registry(path: str | None = None) -> dict:
+    """{(engine, model): entry}. A missing or unreadable file is an empty
+    registry (the provider check still works without it)."""
     out = {}
-    for e in data.get("models", []):
+    for e in _registry_document(path).get("models", []):
         if not isinstance(e, dict) or e.get("status") not in STATUSES:
             continue
         if isinstance(e.get("engine"), str) and isinstance(e.get("model"), str):
@@ -344,11 +381,7 @@ def _candidates(engine: str, current: str, replacement) -> list:
 
 
 def _registry_updated():
-    try:
-        with open(REGISTRY_PATH, "r", encoding="utf-8") as f:
-            return json.load(f).get("updated")
-    except (OSError, ValueError):
-        return None
+    return _registry_document().get("updated")
 
 
 # ---------------------------------------------------------------------------
