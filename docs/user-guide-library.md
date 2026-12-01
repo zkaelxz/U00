@@ -654,7 +654,7 @@ viewer's View settings, and also this device only. **Tap zones** picks where a t
 **Background** sets the colour behind the pages (White, Grey, Black, or Follow theme, the default).
 **Show page number** controls the small page count that appears when the page changes.
 **Trim ad strips** (Japanese titles only, off by default) trims a strip along any edge where the same marks repeat on
-several pages of a chapter, such as an ad or a publisher header, and a wide title strip along an edge of a single page that is parted from the art by a blank line. A page where a text box reaches the strip, or that lacks the strip, stays whole.
+several pages of a chapter, such as an ad or a publisher header, and a wide title strip along an edge of a single page that is parted from the art by a blank line. A title's found strips are kept on this device and reused in its other chapters. A page where a text box reaches the strip, or that lacks the strip, stays whole.
 **Already in your Library**: while you type a title or paste a link in the New title form, Add a Comic or the
 Sources "New title…" box, Baihe lists the titles you can see that have the same name (ignoring capitals and
 spacing) or the same link, each with a link to open it. It is only a warning; you can still add a separate
