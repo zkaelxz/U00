@@ -282,3 +282,6 @@ ul.source-cards > li {
 .browse-grid > li.is-added .source-cover { opacity: 0.45; }
 .browse-tick { position: absolute; inset-block-start: var(--space-1); inset-inline-start: var(--space-1); width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); display: grid; place-items: center; font-size: var(--text-sm); }
 .browse-heart { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font-size: var(--text-xl); color: #fff; text-shadow: 0 0 4px #000; }
+.browse-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.browse-search input[type='search'] { flex: 1 1 12rem; min-height: 44px; }
+.browse-all { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; }

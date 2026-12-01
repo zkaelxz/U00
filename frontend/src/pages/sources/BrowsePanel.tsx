@@ -1,9 +1,9 @@
 import { useState } from 'react'
 
-import { startBrowse } from '../../api/sources'
+import { startBrowse, startSearch } from '../../api/sources'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
-import type { BrowseResult, OpenSeries, SourceSummary } from '../../types/sources'
+import type { BrowseResult, OpenSeries, SearchResult, SourceSummary } from '../../types/sources'
 import { openerKey } from './sourcesFormat'
 import { SearchCover } from './SearchCover'
 import { useAddToLibrary } from './useAddToLibrary'
@@ -16,14 +16,22 @@ type List = BrowseResult['list']
  * "Browse a site": pick a site, then its Popular or Latest list as a grid of covers.
  * A cover opens the series panel a search result does; the heart adds it to the Library.
  */
-export function BrowsePanel({ sources, job, onOpen }: {
+export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   sources: SourceSummary[]
   job: SourcesJob<BrowseResult>
+  /** The page's one title-search job: a search typed here runs on it, limited to this site. */
+  search: SourcesJob<SearchResult>
+  /** True while this panel shows the search results, so the Search in list below does not show them twice. */
+  onSearchOwner: (owns: boolean) => void
   onOpen: (s: OpenSeries, openerKey?: string) => void
 }) {
   const browsable = sources.filter((s) => s.enabled && !s.extension_only && (s.supports.popular || s.supports.latest))
   const [picked, setPicked] = useState('')
   const [list, setList] = useState<List>('popular')
+  const [searching, setSearching] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [asked, setAsked] = useState('')
+  const [everywhere, setEverywhere] = useState(false)
   // Pages already loaded for the open list; "Load more" appends instead of replacing, and a new site or list starts over.
   const [loaded, setLoaded] = useState<{ key: string; pages: Record<number, Entries> }>({ key: '', pages: {} })
   const [lastResult, setLastResult] = useState<BrowseResult | null>(null)
@@ -38,9 +46,18 @@ export function BrowsePanel({ sources, job, onOpen }: {
   if (browsable.length === 0) return null
   const source = browsable.find((s) => s.name === picked)
 
+  const leaveSearch = () => { setSearching(false); onSearchOwner(false) }
   const go = (name: string, kind: List, page: number) => {
+    leaveSearch()
     setList(kind)
     job.start(() => startBrowse(name, kind, page))
+  }
+  const submit = (name: string) => {
+    const q = typed.trim()
+    if (!q) return
+    setAsked(q)
+    onSearchOwner(true)
+    search.start(() => startSearch(q, everywhere ? undefined : [name]))
   }
   const pick = (s: SourceSummary) => {
     setPicked(s.name)
@@ -69,25 +86,56 @@ export function BrowsePanel({ sources, job, onOpen }: {
   const open = loaded.key === `${source.name}:${list}`
   const entries = open ? pageNumbers.flatMap((n) => loaded.pages[n]) : []
   const lastPage = open ? pageNumbers[pageNumbers.length - 1] : 0
+  const searchRunning = search.status === 'running'
+  const searched = search.status === 'done' ? search.result : null
+  const found = searching && searched && searched.query === asked
+    ? searched.results.flatMap((m) => m.entries).filter((e) => everywhere || e.source === source.name)
+    : []
   const lastPageEmpty = open && loaded.pages[lastPage]?.length === 0
 
   return (
     <section className="sources-browse" aria-label="Browse a site">
       <div className="browse-head">
-        <button type="button" className="browse-back" aria-label="All sites" onClick={() => setPicked('')}>‹</button>
+        <button type="button" className="browse-back" aria-label="All sites" onClick={() => { leaveSearch(); setPicked('') }}>‹</button>
         <h2>{source.display_name}</h2>
       </div>
       <div className="browse-segment" role="group" aria-label="List">
         {source.supports.popular && (
-          <button type="button" aria-pressed={list === 'popular'} disabled={running} onClick={() => go(source.name, 'popular', 1)}>Popular</button>
+          <button type="button" aria-pressed={!searching && list === 'popular'} disabled={running} onClick={() => go(source.name, 'popular', 1)}>Popular</button>
         )}
         {source.supports.latest && (
-          <button type="button" aria-pressed={list === 'latest'} disabled={running} onClick={() => go(source.name, 'latest', 1)}>Latest</button>
+          <button type="button" aria-pressed={!searching && list === 'latest'} disabled={running} onClick={() => go(source.name, 'latest', 1)}>Latest</button>
         )}
+        <button type="button" aria-pressed={searching} onClick={() => setSearching(true)}>Search</button>
       </div>
-      <ErrorBanner error={job.startError ?? job.error} onDismiss={job.clearStartError} describe={{ serverText: true }} />
+      {searching && (
+        <form className="browse-search" role="search" onSubmit={(e) => { e.preventDefault(); submit(source.name) }}>
+          <input type="search" aria-label={`Search ${source.display_name}`} placeholder={`Search ${source.display_name}`} value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <label className="browse-all"><input type="checkbox" checked={everywhere} onChange={(e) => setEverywhere(e.target.checked)} /> All sources</label>
+          <button type="submit" className={buttonClass('primary')} disabled={searchRunning || !typed.trim()}>Search</button>
+        </form>
+      )}
+      <ErrorBanner error={searching ? (search.startError ?? search.error) : (job.startError ?? job.error)} onDismiss={searching ? search.clearStartError : job.clearStartError} describe={{ serverText: true }} />
       <ErrorBanner error={library.addError} onDismiss={library.clearAddError} />
-      <ul className="browse-grid" data-testid="browse-results">
+      <CoverGrid entries={searching ? found : entries} library={library} onOpen={onOpen} />
+      {searching && searchRunning && <p className="muted" role="status">Searching…</p>}
+      {searching && !searchRunning && asked && search.status === 'done' && found.length === 0 && <p className="muted">Nothing found{everywhere ? '' : ` on ${source.display_name}`}.</p>}
+      {!searching && running && <p className="muted" role="status">Loading the list…</p>}
+      {!searching && open && !running && lastPageEmpty && <p className="muted">That is the end of the list.</p>}
+      {!searching && open && !running && !lastPageEmpty && entries.length > 0 && (
+        <div className="actions">
+          <button type="button" className={buttonClass('secondary')} onClick={() => go(source.name, list, lastPage + 1)}>Load more</button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+type Library = ReturnType<typeof useAddToLibrary>
+
+function CoverGrid({ entries, library, onOpen }: { entries: Entries; library: Library; onOpen: (s: OpenSeries, openerKey?: string) => void }) {
+  return (
+    <ul className="browse-grid" data-testid="browse-results">
         {entries.map((e) => {
           const st = library.stateOf(e)
           const inLibrary = st.dramaId != null
@@ -112,13 +160,5 @@ export function BrowsePanel({ sources, job, onOpen }: {
           )
         })}
       </ul>
-      {running && <p className="muted" role="status">Loading the list…</p>}
-      {open && !running && lastPageEmpty && <p className="muted">That is the end of the list.</p>}
-      {open && !running && !lastPageEmpty && entries.length > 0 && (
-        <div className="actions">
-          <button type="button" className={buttonClass('secondary')} onClick={() => go(source.name, list, lastPage + 1)}>Load more</button>
-        </div>
-      )}
-    </section>
   )
 }

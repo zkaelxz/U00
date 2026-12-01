@@ -151,6 +151,30 @@ test('browse a site: Popular with covers from the app, the next page, and a row 
   await expect(page.getByRole('region', { name: 'Series' })).toBeVisible()
 })
 
+test('browse a site: Search looks in the picked site only and shows its covers in the same grid', async ({ page }) => {
+  const s = await mockSources(page)
+  const sites = (await import('./sourcesMocks')).SOURCES.map((x) => (x.name === 'alpha' ? { ...x, supports: { ...x.supports, popular: true } } : x))
+  await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, sites))
+  await page.route(/\/api\/sources\/alpha\/browse$/, (route) => json(route, { job_id: 'sources_browse' }))
+  await page.route(/\/api\/sources\/jobs\/sources_browse\/result$/, (route) => json(route, {
+    job_id: 'sources_browse', status: 'done', progress: 1, message: null,
+    result: { kind: 'browse', source: 'alpha', list: 'popular', page: 1, entries: [] },
+  }))
+  await page.goto('/#/sources')
+  const panel = page.getByRole('region', { name: 'Browse a site' })
+  await panel.getByRole('button', { name: 'Alpha Comics' }).click()
+  await panel.getByRole('button', { name: 'Search', exact: true }).click()
+  await panel.getByRole('searchbox', { name: 'Search Alpha Comics' }).fill('Heaven')
+  await panel.getByRole('button', { name: 'Search', exact: true }).last().click()
+  s.search = 'done'
+  await expect(panel.getByRole('button', { name: 'Heaven Book 2', exact: true })).toBeVisible()
+  // Only this site's entries; the other site's copy of Book 1 is not in the grid.
+  await expect(panel.getByTestId('browse-results').locator('li')).toHaveCount(3)
+  expect(posted(s, '/api/sources/search')[0].body).toEqual({ query: 'Heaven', sources: ['alpha'] })
+  // The Search in list below does not show the same results again.
+  await expect(page.getByTestId('search-results')).toBeHidden()
+})
+
 test('series: posted download links are listed to open, never fetched', async ({ page }) => {
   const s = await mockSources(page, { seriesLinks: SERIES_LINKS })
   const lockers: string[] = []
