@@ -917,7 +917,7 @@ one, adds a line to the bell for the PC owner and admins; it is pushed to Discor
 is only mine" is on. Comic imports (and extension pages) skip images from known ad networks, banner-shaped
 images and page-sized images inside ad, sidebar or related-series boxes.
 
-**Saved manga** (in Library tools, and as a **Saved** section on the Library page that shows only when something is saved) lists the chapters saved as CBZ files and opens them in a built-in reader
+**Saved manga** (in Library tools) lists the chapters saved as CBZ files and opens them in a built-in reader
 that has the same **Double page** and **First page alone** settings as the comic reader, saved per series in
 this browser; the files also work in any comic reader. The **Assistant** page answers questions about the
 app's code and logs and is read-only: it suggests fixes but never applies them. Its three tabs (Ask, Work
