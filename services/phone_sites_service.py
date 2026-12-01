@@ -16,12 +16,7 @@ LANGUAGES = ("en", "ko", "ja", "zh")
 _CONTROL = re.compile(r"[\x00-\x20\x7f]")
 
 
-def _clean(name: str, url: str, lang: str) -> tuple[str, str, str]:
-    name = re.sub(r"[\x00-\x1f\x7f]", " ", name).strip()
-    if not name:
-        raise InvalidInputError("Give the site a name.")
-    if lang not in LANGUAGES:
-        raise InvalidInputError("The language must be one of en, ko, ja, zh.")
+def _address(url: str) -> str:
     url = url.strip()
     # A space or control character would not survive as one address on the phone.
     if _CONTROL.search(url):
@@ -37,29 +32,49 @@ def _clean(name: str, url: str, lang: str) -> tuple[str, str, str]:
     if parts.username is not None or parts.password is not None:
         raise InvalidInputError("The address must not contain a user name or password.")
     # A fragment never reaches a site, and the phone matches pages by address.
-    return name, url.split("#", 1)[0], lang
+    return url.split("#", 1)[0]
+
+
+def clean_site(name: str, popular_url: str, latest_url: str, lang: str) -> tuple[str, str, str, str]:
+    name = re.sub(r"[\x00-\x1f\x7f]", " ", name).strip()
+    if not name:
+        raise InvalidInputError("Give the site a name.")
+    if lang not in LANGUAGES:
+        raise InvalidInputError("The language must be one of en, ko, ja, zh.")
+    if not popular_url.strip() and not latest_url.strip():
+        raise InvalidInputError("Give the address of its Popular list, its Latest list, or both.")
+    popular = _address(popular_url) if popular_url.strip() else ""
+    latest = _address(latest_url) if latest_url.strip() else ""
+    return name, popular, latest, lang
+
+
+def address_taken(rows: list, popular: str, latest: str, skip_id=None) -> bool:
+    mine = {u for u in (popular, latest) if u}
+    return any(r["id"] != skip_id and mine & {r["popular_url"], r["latest_url"], r["url"]} - {""} for r in rows)
 
 
 def list_sites() -> list:
     return phone_sites.rows()
 
 
-def add_site(name: str, url: str, lang: str) -> dict:
-    name, url, lang = _clean(name, url, lang)
-    if phone_sites.count() >= MAX_SITES:
+def add_site(name: str, popular_url: str, latest_url: str, lang: str) -> dict:
+    name, popular, latest, lang = clean_site(name, popular_url, latest_url, lang)
+    rows = phone_sites.rows()
+    if len(rows) >= MAX_SITES:
         raise InvalidInputError(f"At most {MAX_SITES} phone sites can be saved.")
-    if any(r["url"] == url for r in phone_sites.rows()):
+    if address_taken(rows, popular, latest):
         raise InvalidInputError("That address is already saved.")
-    return phone_sites.add(name, url, lang)
+    return phone_sites.add(name, popular, latest, lang)
 
 
-def update_site(site_id: int, name: str, url: str, lang: str) -> dict:
-    name, url, lang = _clean(name, url, lang)
-    if any(r["url"] == url and r["id"] != site_id for r in phone_sites.rows()):
+def update_site(site_id: int, name: str, popular_url: str, latest_url: str, lang: str) -> dict:
+    name, popular, latest, lang = clean_site(name, popular_url, latest_url, lang)
+    if address_taken(phone_sites.rows(), popular, latest, skip_id=site_id):
         raise InvalidInputError("That address is already saved.")
-    if not phone_sites.update(site_id, name, url, lang):
+    if not phone_sites.update(site_id, name, popular, latest, lang):
         raise NotFoundError("That phone site is not saved.")
-    return {"id": site_id, "name": name, "url": url, "lang": lang}
+    return {"id": site_id, "name": name, "url": popular or latest, "popular_url": popular,
+            "latest_url": latest, "lang": lang}
 
 
 def remove_site(site_id: int) -> None:

@@ -4,7 +4,7 @@ import { applyRows, buildRows, locate } from './phoneSync'
 import type { TrackedPhoneSeries } from './phoneTracked'
 import type { PhoneReads } from './phoneReads'
 
-const SITES = [{ id: 4, name: 'Site A', url: 'https://a.example/list', lang: 'en' }]
+const SITES = [{ id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }]
 const SITE = { name: 'Site A', url: 'https://a.example/list', lang: 'en' }
 const owl: TrackedPhoneSeries = { url: 'https://a.example/s/owl', title: 'Owl Tales', cover: 'https://a.example/c.jpg', site: SITE, known: 12, lastRead: 'https://a.example/s/owl/3', at: 100 }
 

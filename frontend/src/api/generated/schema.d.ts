@@ -12587,14 +12587,68 @@ export interface components {
             /** Body */
             body: string;
         };
+        /**
+         * PhoneSetupFile
+         * @description The one file that carries the owner's phone sites and the sites allowed from away between installs.
+         */
+        PhoneSetupFile: {
+            /** Allowed Hosts */
+            allowed_hosts?: string[];
+            /** Phone Sites */
+            phone_sites?: components["schemas"]["PhoneSetupSite"][];
+            /**
+             * Version
+             * @default 1
+             */
+            version?: number;
+        };
+        /** PhoneSetupImport */
+        PhoneSetupImport: {
+            file: components["schemas"]["PhoneSetupFile"];
+            /**
+             * Replace
+             * @default false
+             */
+            replace?: boolean;
+        };
+        /** PhoneSetupResult */
+        PhoneSetupResult: {
+            /** Hosts Added */
+            hosts_added: number;
+            /** Sites Added */
+            sites_added: number;
+            /** Sites Skipped */
+            sites_skipped: number;
+        };
+        /** PhoneSetupSite */
+        PhoneSetupSite: {
+            /** Lang */
+            lang: string;
+            /**
+             * Latest Url
+             * @default
+             */
+            latest_url?: string;
+            /** Name */
+            name: string;
+            /**
+             * Popular Url
+             * @default
+             */
+            popular_url?: string;
+        };
         /** PhoneSite */
         PhoneSite: {
             /** Id */
             id: number;
             /** Lang */
             lang: string;
+            /** Latest Url */
+            latest_url: string;
             /** Name */
             name: string;
+            /** Popular Url */
+            popular_url: string;
             /** Url */
             url: string;
         };
@@ -12602,10 +12656,18 @@ export interface components {
         PhoneSiteRequest: {
             /** Lang */
             lang: string;
+            /**
+             * Latest Url
+             * @default
+             */
+            latest_url?: string;
             /** Name */
             name: string;
-            /** Url */
-            url: string;
+            /**
+             * Popular Url
+             * @default
+             */
+            popular_url?: string;
         };
         /** PhoneSyncRequest */
         PhoneSyncRequest: {

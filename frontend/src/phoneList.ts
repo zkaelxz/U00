@@ -204,3 +204,9 @@ export const titleMatches = (title: string, typed: string): boolean => {
   const t = title.toLowerCase()
   return words.every((w) => t.includes(w))
 }
+
+/** The lists a site has, Popular first. A site saved before the two lists existed has only `url`, which was its Popular list. */
+export function phoneLists(site: { url: string; popular_url?: string; latest_url?: string }): [string, string][] {
+  const all: [string, string][] = [['Popular', site.popular_url || (site.latest_url ? '' : site.url)], ['Latest', site.latest_url ?? '']]
+  return all.filter(([, u]) => u !== '')
+}

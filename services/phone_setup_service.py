@@ -1,0 +1,57 @@
+"""services/phone_setup_service.py -- the one file that moves the owner's phone sites and sites allowed from away between installs.
+
+PC-only by route: the file widens what a signed-in device may import from, which is otherwise settable at the PC alone.
+"""
+
+from lib.errors import InvalidInputError
+from services import auth_service, phone_sites_service, sources_registry_service, sources_url_service
+from sources import phone_sites, store
+
+FORMAT_VERSION = 1
+
+
+def export_setup() -> dict:
+    """Only the four fields per site and the host list: ids and timestamps stay behind, and nothing else is read."""
+    return {
+        "version": FORMAT_VERSION,
+        "phone_sites": [{"name": r["name"], "popular_url": r["popular_url"], "latest_url": r["latest_url"],
+                         "lang": r["lang"]} for r in phone_sites.rows()],
+        "allowed_hosts": list(store.get_setting(sources_url_service.IMPORT_HOSTS_SETTING) or []),
+    }
+
+
+def import_setup(sites: list, hosts: list, replace: bool) -> dict:
+    """Checks the whole file before touching anything, so a bad row leaves the PC as it was."""
+    cleaned = [phone_sites_service.clean_site(s["name"], s["popular_url"], s["latest_url"], s["lang"]) for s in sites]
+    new_hosts = sources_registry_service.clean_import_hosts(hosts)
+
+    kept = [] if replace else phone_sites.rows()
+    taken = [dict(r) for r in kept]
+    to_add, skipped = [], 0
+    for name, popular, latest, lang in cleaned:
+        if phone_sites_service.address_taken(taken, popular, latest):
+            skipped += 1
+            continue
+        row = {"id": None, "url": popular or latest, "popular_url": popular, "latest_url": latest}
+        taken.append(row)
+        to_add.append((name, popular, latest, lang))
+    if len(kept) + len(to_add) > phone_sites_service.MAX_SITES:
+        raise InvalidInputError(f"At most {phone_sites_service.MAX_SITES} phone sites can be saved.")
+
+    current = [] if replace else list(store.get_setting(sources_url_service.IMPORT_HOSTS_SETTING) or [])
+    merged = current + [h for h in new_hosts if h not in current]
+    if len(merged) > sources_registry_service.MAX_IMPORT_HOSTS:
+        raise InvalidInputError(f"At most {sources_registry_service.MAX_IMPORT_HOSTS} sites can be allowed from away.")
+
+    if replace:
+        phone_sites.remove_all()
+    for name, popular, latest, lang in to_add:
+        phone_sites.add(name, popular, latest, lang)
+    store.set_setting(sources_url_service.IMPORT_HOSTS_SETTING, merged)
+
+    result = {"sites_added": len(to_add), "sites_skipped": skipped, "hosts_added": len(merged) - len(current)}
+    # Counts only: the addresses are the owner's and the audit log is shown to other admins.
+    auth_service.write_audit(None, "phone_setup.import",
+                             f"sites +{result['sites_added']} skipped {skipped} hosts +{result['hosts_added']}"
+                             f"{' (replaced)' if replace else ''}")
+    return result
