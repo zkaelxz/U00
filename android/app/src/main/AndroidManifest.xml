@@ -89,7 +89,7 @@
             android:exported="false" />
         <activity
             android:name=".GrabBrowseActivity"
-            android:label="Browse"
+            android:label="Titles"
             android:exported="false" />
         <activity
             android:name=".GrabSettingsActivity"

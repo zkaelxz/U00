@@ -666,7 +666,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item("Save whole series", this::askWholeSeries);
         menu.section("My lists");
         menu.item("Site list", this::openSiteList);
-        menu.item("Browse this site's list", this::openBrowse);
+        menu.item("Show this page as titles", this::openBrowse);
         menu.item(marks.isEmpty() ? "Recent and bookmarks" : "Recent and bookmarks (" + marks.size() + ")",
                 () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
         menu.item(savedCount == 0 ? "Saved chapters" : "Saved chapters (" + savedCount + ")", this::showSaved);
