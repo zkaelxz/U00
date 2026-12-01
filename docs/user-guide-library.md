@@ -537,6 +537,8 @@ Raw and translated text side by side, for proofing and language learning.
 
 ### Discover and titles
 
+Discover is shown only while Developer Mode is on; the rest of this section describes it with that mode on.
+
 - Discover shows **Find a title** only. The Catalogue (a search of titles you've saved locally, with "Load
   starter titles" and "Import to library") is currently hidden, and so is **Add titles** (add one title or
   bulk import from listing pages), since everything it adds goes into the Catalogue. Discover > "Find a title" >

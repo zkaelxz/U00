@@ -266,7 +266,7 @@ tab can make requests to localhost**. So:
 - Every route, `/health` included, requires the token in the
   `X-Baihe-Token` header, compared with `secrets.compare_digest`. Never
   in a URL, a log line or a stored error, per this repo's existing secret
-  rule (`engine_backends.shared.redact_secrets`).
+  rule (`engine_backends.redaction.redact_secrets`).
 - **Requiring a custom header is itself the cross-site defence.** A web
   page can't set one on a cross-origin request without a successful CORS
   preflight, so the endpoint answers no preflight and sends no
