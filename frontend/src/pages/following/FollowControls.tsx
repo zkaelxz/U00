@@ -65,6 +65,7 @@ export function FollowControls({ view, onView, searching, onSearching }: {
                 ))}
               </div>
               <label className="check"><input type="checkbox" checked={view.showUnread} onChange={(e) => set({ showUnread: e.target.checked })} /> Unread chapters</label>
+              <label className="check"><input type="checkbox" checked={view.showContinue} onChange={(e) => set({ showContinue: e.target.checked })} /> Continue reading button</label>
             </>
           )}
         </div>
