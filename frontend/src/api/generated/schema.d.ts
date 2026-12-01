@@ -4588,7 +4588,9 @@ export interface components {
         /** ContentPackSettingsRequest */
         ContentPackSettingsRequest: {
             /** Enabled */
-            enabled: boolean;
+            enabled?: boolean | null;
+            /** Web Bundle */
+            web_bundle?: boolean | null;
         };
         /** ContentPackStatus */
         ContentPackStatus: {
@@ -4612,6 +4614,18 @@ export interface components {
              * @description Version of the pack in use; null when none is.
              */
             pack_version: number | null;
+            /**
+             * Web Bundle Active
+             * @description The web screens are being served from the pack right now.
+             * @default false
+             */
+            web_bundle_active: boolean;
+            /**
+             * Web Bundle Enabled
+             * @description The switch that lets a pack's web screens replace the shipped ones.
+             * @default false
+             */
+            web_bundle_enabled: boolean;
         };
         /** CoverArtResult */
         CoverArtResult: {

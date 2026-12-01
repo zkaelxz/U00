@@ -56,6 +56,9 @@ The app fetches after its daily update check, or from `POST /api/system/content-
 
 Kind `pricing` (one JSON file, 256 KB at most): `{verified_on, prices, cache_read_factor_by_model?, scheduled_changes?, haiku_long_rates?}`, laid over the shipped tables in `engine_backends/pricing.py`. It can change or add a price, never remove one; every rate it sets (base, scheduled, cache-read factor) must stay within 0.05x to 20x of the shipped rates for that model, a new model's price at least 1/20 of its family's highest shipped rate, and any failed rule refuses the whole file. The age test on `PRICES_VERIFIED_ON` still checks the shipped table, so a release still re-checks it. Costs are read through the pack for up to 5 seconds after a switch change.
 
+### Web screens in a content pack
+`python tools/build_web_bundle.py --version <n> --out BaiheStudio-Content-<n>.zip` (after `npm run build` in `frontend`) packs the built web app as a content pack, then sign and publish as above. It is used only when `content_pack_web_bundle` is on (default off; `POST /api/system/content-pack/settings` with `{"web_bundle": true}`) and the pack passes its checks: built for the same API as the installed app (`api-schema.sha`), every asset named by `index.html` inside it, plain files of known types. Anything else keeps the shipped screens. A signed bundle is code that runs in every user's browser, so it carries the signer's trust like an installer. The household page policy forbids service workers (`worker-src 'none'`), so a bundle cannot keep itself alive in a browser. To go back: set `web_bundle` false, or publish a higher number with the good bundle; reload the page.
+
 ## 2. Run the local test suite
 - One area: `python -m pytest -q tests/test_<area>.py`
 - Everything: `python -m pytest -q -n auto -p no:cacheprovider -o addopts=""` (about 17 minutes)
