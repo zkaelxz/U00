@@ -22,6 +22,7 @@ import { loadMangaPrefs, saveMangaPrefs } from '../manga/mangaLogic'
 import '../reader/reader.css'
 import '../comic/comic.css'
 import '../manga/manga.css'
+import { pageFilter, useReaderLook } from '../comic/readerLook'
 import { loadReadList, neighbours, pagesAhead, saveLastRead, sourceReadHref } from './sourceReadLogic'
 
 type Props = { source: string; series: string; chapter: string; page: number | null }
@@ -55,6 +56,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
   const total = pages.length
   const prefs = useMemo(() => stored ?? loadMangaPrefs(browserStorage(), source, series), [stored, source, series])
   const scroller = useAutoScroll(prefs.mode === 'vertical')
+  const { look, setLook } = useReaderLook(phone)
   const start = total ? clampPage(routePage ?? 1, total) : null
   const current = picked ?? start
   const { activeJump, requestJump } = useJumpRequest(start)
@@ -108,7 +110,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
   const label = current !== null && total ? spreadCounter(total) : ''
   const currentPage = current !== null ? pages[current - 1] : undefined
   const view = (
-    <ComicViewControl prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={false} phone={phone}>
+    <ComicViewControl prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={false} phone={phone} look={look} onLook={setLook}>
       {phone && current !== null && total > 1 && <ComicGoTo count={total} onGo={go} />}
     </ComicViewControl>
   )
@@ -166,7 +168,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
         !error && <p className="muted" role="status">Opening the chapter…</p>
       ) : (
         <div className="comic-body">
-          <div ref={stageRef} className={`comic-stage comic-stage-${prefs.mode}`} data-testid="comic-stage">
+          <div ref={stageRef} className={`comic-stage comic-stage-${prefs.mode}`} data-testid="comic-stage" style={{ filter: pageFilter(look) }}>
             <div className="comic-zoom-layer">
               {shownPages.map(([p, n]) => (
                 <ComicPageView
