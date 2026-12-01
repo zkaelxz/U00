@@ -113,6 +113,11 @@ test('select all and the 200-chapter cap', async ({ page }) => {
   await row.dispatchEvent('pointerup')
   await expect(row).toHaveClass(/is-picked/)
   await expect(panel.getByTestId('import-bar')).toBeVisible()
+  // The top bar counts the selection, and its close button leaves selecting.
+  await expect(panel.getByTestId('select-bar').getByText('1 selected')).toBeVisible()
+  await panel.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(panel.getByTestId('select-bar')).toHaveCount(0)
+  await expect(panel.getByTestId('import-bar')).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 

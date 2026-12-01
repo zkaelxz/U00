@@ -283,15 +283,23 @@ export function SeriesPanel({
       {result && chapters.length > 0 && (
         <Section title="Chapters" count={chapters.length} defaultOpen storageKey="sources.chapters">
           {importing && (
-            <label className="sources-select-all">
-              <input
-                type="checkbox"
-                checked={allSelected(selected, selectable)}
-                disabled={imp.running}
-                onChange={(e) => setSelected(e.target.checked ? selectable.map((c) => c.chapter_id) : [])}
-              />
-              {selectAllLabel(selectable.length, chapters.length)}
-            </label>
+            <div className={selected.length > 0 ? 'sources-select-bar' : undefined} data-testid={selected.length > 0 ? 'select-bar' : undefined}>
+              {selected.length > 0 && (
+                <>
+                  <button type="button" className={buttonClass('ghost', 'sm')} aria-label="Clear selection" disabled={imp.running} onClick={() => setSelected([])}>✕</button>
+                  <strong role="status">{selected.length} selected</strong>
+                </>
+              )}
+              <label className="sources-select-all">
+                <input
+                  type="checkbox"
+                  checked={allSelected(selected, selectable)}
+                  disabled={imp.running}
+                  onChange={(e) => setSelected(e.target.checked ? selectable.map((c) => c.chapter_id) : [])}
+                />
+                {selectAllLabel(selectable.length, chapters.length)}
+              </label>
+            </div>
           )}
           <ChapterList
             groups={groups}
