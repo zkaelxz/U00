@@ -55,7 +55,7 @@ def default_hardsub_backend(source_language: str) -> str:
     return "auto" if source_language in ("zh", "ko", "ja") else "tesseract"
 
 
-def auto_ocr_backend(source_language: str, prefer_paddle_vl_manga: bool = False) -> str:
+def auto_ocr_backend(source_language: str) -> str:
     """
     Default OCR backend by source language: hayai_ocr for Japanese when
     installed (SigLIP2 encoder, ja/zh/ko/en, higher accuracy than
@@ -64,18 +64,10 @@ def auto_ocr_backend(source_language: str, prefer_paddle_vl_manga: bool = False)
     PaddleOCR on real pages without PaddleOCR's numpy and OpenCV
     downgrades).
 
-    prefer_paddle_vl_manga: opt-in second Japanese backend
-    (jzhang533/PaddleOCR-VL-For-Manga) -- not a default swap, since its
-    own model card only benchmarks against base PaddleOCR-VL, not
-    against manga-ocr; which one's actually better for a given source is
-    a real head-to-head call, not something this function decides.
-
     Always overridable manually -- this only picks the default; see
     scanlate.ocr_box_region()'s own `backend` parameter.
     """
     if source_language == "ja":
-        if prefer_paddle_vl_manga:
-            return "paddle_vl_manga"
         return "hayai_ocr" if backend_problem("hayai_ocr") is None else "manga_ocr"
     if source_language in ("zh", "ko"):
         # Callers don't pass an installed-check, so a PC without RapidOCR must not be sent to it.
