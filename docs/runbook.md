@@ -44,6 +44,16 @@ The Android APK workflow's `sign` job is the only job that reads `ANDROID_DEBUG_
 3. Delete the repository secret of the same name. Until then, a branch that edits a workflow can still read it, and the `sign` job keeps using it, so publishing never stops in between.
 4. Run Android APK once from `baihe-subtitler` and check the `android-app` pre-release got the new build.
 
+## 1c. Content packs (data without a release)
+
+A content pack is a signed zip of small data files (the model list first) that an installed copy fetches from the `content-pack` pre-release in the update repository and reads instead of its built-in copy. Only kinds the app registers are read, only as bytes from inside the zip; code, the installer and the service are never delivered this way.
+
+1. `python tools/build_content_pack.py --out BaiheStudio-Content-<n>.zip --version <n> --file <kind>=<path>` (`<n>` rises with every pack; `--min-app` / `--max-app` bound the app versions that may use it).
+2. `python tools/release_signing.py sign BaiheStudio-Content-<n>.zip`, and write its SHA-256 into `BaiheStudio-Content-<n>.zip.sha256`.
+3. On the `content-pack` pre-release, delete the older pack's three files and attach the zip, `.sha256` and `.sig`. Its tag does not start with `v`, so installer checks ignore it.
+
+The app fetches after its daily update check, or from `POST /api/system/content-pack/check`. A copy with no release key, a bad signature, an out-of-range app version or a file that fails its check keeps the built-in data; the previous good pack is kept as a fallback. To stop all of it: the app setting `content_pack_enabled` = false (`POST /api/system/content-pack/settings`). To retract a bad pack, publish a higher number that restates the good content.
+
 ## 2. Run the local test suite
 - One area: `python -m pytest -q tests/test_<area>.py`
 - Everything: `python -m pytest -q -n auto -p no:cacheprovider -o addopts=""` (about 17 minutes)

@@ -127,6 +127,7 @@ from api.routers import (
     source_domains_routes,
     source_routes,
     source_update_routes,
+    content_pack_routes,
     sources_catalog_routes,
     sources_extraction_routes,
     sources_import_routes,
@@ -258,7 +259,7 @@ async def _lifespan(app: FastAPI):
 
 
 _ROUTER_MODULES = (
-    system_routes, update_routes, source_update_routes, library_routes, reader_routes, diagnostics_routes, setup_routes,
+    system_routes, update_routes, content_pack_routes, source_update_routes, library_routes, reader_routes, diagnostics_routes, setup_routes,
     jobs_routes, queue_routes, quick_video_routes, events_routes, watch_party_routes, job_stage_routes, activity_routes, loaded_models_routes,
     settings_routes, translate_routes, export_routes, diarization_routes, source_suspect_routes, misheard_routes,
     timing_check_routes, source_routes, transcribe_routes, subtitle_import_routes, listen_routes,

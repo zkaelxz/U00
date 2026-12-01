@@ -841,6 +841,9 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/subtitle-import/dramas/{drama_id}/track/apply` | lines.edit |
 | `POST /api/subtitle-import/dramas/{drama_id}/track/preview` | lines.edit |
 | `POST /api/system/android-app/fetch` | local_only() |
+| `GET /api/system/content-pack` | local_only() |
+| `POST /api/system/content-pack/check` | local_only() |
+| `POST /api/system/content-pack/settings` | local_only() |
 | `POST /api/system/shutdown` | local_only() |
 | `GET /api/system/update` | local_only() |
 | `POST /api/system/update/app/apply` | local_only() |
