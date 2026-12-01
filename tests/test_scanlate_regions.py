@@ -1404,3 +1404,57 @@ class TestOcrCropPadding:
     def test_a_pad_at_the_page_edge_is_clipped_to_the_page(self, monkeypatch):
         pad = scanlate.scanlate_tuning.OCR_PAD_PX
         assert self._crop_size(monkeypatch, "manga_ocr", {"x": 0, "y": 0, "w": 50, "h": 50}) == (50 + pad, 50 + pad)
+
+
+class TestWatermarkReadingSurvivesThePad:
+    """The 6 px pad garbled faint site watermarks (confidence 0.72 to 0.84) and made a grey stamp
+    read text where the inset read nothing, so neither skip rule fired."""
+
+    def _read(self, monkeypatch, padded, inset, conf=0.75, box_extra=None, backend="rapidocr"):
+        import ocr as ocr_module
+        reads = {"padded": (padded, conf), "inset": (inset, 0.95)}
+        calls = []
+        state = {}
+
+        def fake(paths, **kwargs):
+            from PIL import Image
+            with Image.open(paths[0]) as im:
+                kind = "padded" if im.size[0] > 100 else "inset"
+            calls.append(kind)
+            state["conf"] = reads[kind][1]
+            return reads[kind][0]
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+        monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+        box = {"x": 100, "y": 100, "w": 100, "h": 80, **(box_extra or {})}
+        page = np.full((300, 400, 3), 255, np.uint8)
+        text = scanlate._ocr_scored("", box, "ko", backend=backend, image=page)
+        return text, box, calls
+
+    def test_a_low_confidence_read_that_the_inset_read_shows_to_be_a_site_mark_uses_the_inset_read(self, monkeypatch):
+        text, box, calls = self._read(monkeypatch, "HITPS:/NENTOK468", "468 HTTPS://NEWTOKI468")
+        assert text == "468 HTTPS://NEWTOKI468" and calls == ["padded", "inset"]
+        assert box["ocr_confidence"] == 0.95
+
+    def test_a_grey_stamp_candidate_the_inset_read_found_empty_stays_empty(self, monkeypatch):
+        text, _box, _calls = self._read(monkeypatch, "인툰왕국뉴토", "",
+                                        box_extra={"ink_floor": 167, "light_share": 0.8, "kind_rule": "light"})
+        assert text == ""
+
+    def test_real_dialogue_the_pad_recovered_keeps_the_padded_read(self, monkeypatch):
+        text, _box, calls = self._read(monkeypatch, "저는언니의과자를 몰래 먹었습니다", "", conf=0.954,
+                                       box_extra={"ink_floor": 0, "light_share": 0.67, "kind_rule": "light"})
+        assert text.startswith("저는") and calls == ["padded"]
+
+    def test_a_low_confidence_dark_ink_box_with_an_empty_inset_read_keeps_the_padded_read(self, monkeypatch):
+        text, _box, _calls = self._read(monkeypatch, "저는언니", "", conf=0.8,
+                                        box_extra={"ink_floor": 0, "light_share": 0.67, "kind_rule": "light"})
+        assert text == "저는언니"
+
+    def test_a_reader_with_no_confidence_is_not_read_twice(self, monkeypatch):
+        import ocr as ocr_module
+        calls = []
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", lambda p, **k: calls.append(1) or "ねえ")
+        monkeypatch.setattr(scanlate, "take_read_confidence", lambda: None)
+        scanlate._ocr_scored("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend="manga_ocr",
+                             image=np.full((300, 400, 3), 255, np.uint8))
+        assert len(calls) == 1
