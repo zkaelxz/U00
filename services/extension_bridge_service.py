@@ -674,7 +674,7 @@ def _key_settings(job: dict, config: dict) -> list:
     # The page picture sent with the request changes the translation.
     return [bool(settings_service.get("scanlate_sfx_gloss")), bool(settings_service.get("scanlate_page_image")),
             bool(settings_service.get("scanlate_match_text_color")),
-            config.get("ocr_backend"), config.get("detect_backend"), bool(config.get("prefer_paddle_vl_manga")),
+            config.get("ocr_backend"), config.get("detect_backend"),
             job["drama_id"], job["source_language"], job["typeset"],
             _style_key(job["typeset_style"]), job["typeset_max_width"],
             job["glossary_version"], quick_read_cache.pipeline_version(),

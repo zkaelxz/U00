@@ -12,6 +12,8 @@ export interface FollowingRow {
   series_id: string
   title: string
   unread: number
+  /** Position among the followed series, oldest first. */
+  order: number
 }
 
 /**
@@ -23,7 +25,7 @@ export function followingRows(tracked: TrackedSeries[], notes: SourceNotificatio
   for (const n of notes) if (!n.dismissed) unread.set(`${n.source}:${n.series_id}`, (unread.get(`${n.source}:${n.series_id}`) ?? 0) + 1)
   return tracked
     .filter((t) => t.drama_id == null && isEnglishSource(sources.find((s) => s.name === t.source)))
-    .map((t) => ({ key: `${t.source}:${t.series_id}`, source: t.source, series_id: t.series_id, title: t.title || t.series_id, unread: unread.get(`${t.source}:${t.series_id}`) ?? 0 }))
+    .map((t, order) => ({ key: `${t.source}:${t.series_id}`, source: t.source, series_id: t.series_id, title: t.title || t.series_id, unread: unread.get(`${t.source}:${t.series_id}`) ?? 0, order }))
     .sort((a, b) => b.unread - a.unread || a.title.localeCompare(b.title))
 }
 

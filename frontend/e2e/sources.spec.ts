@@ -24,7 +24,7 @@ async function noInnerScroll(page: Page) {
 test('nav, header, empty-state and disabled reasons', async ({ page }) => {
   const s = await mockSources(page)
   await page.goto('/#/sources')
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Browse', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Online', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { level: 1, name: 'Browse' })).toBeVisible()
   // One level of tabs; the sites summary lives on Sites, with one line leading there from Sources.
   await expect(page.getByRole('tab')).toHaveText(['Sources', 'Sites'])

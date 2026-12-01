@@ -43,6 +43,7 @@ import type {
   TrackedSeries,
 } from '../types/sources'
 import { PageShell } from '../components/PageShell'
+import { OnlineSegment } from './libraryNav/OnlineSegment'
 import SourcesManagePanel from './SourcesManage'
 import { SourcesReadList } from './sources/SourcesReadList'
 import { FindModeSwitch, type FindMode } from './sources/FindModeSwitch'
@@ -267,7 +268,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   )
 
   return (
-    <PageShell width="wide" title="Browse" label="Browse" className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}>
+    <PageShell width="wide" title="Browse" label="Browse" back={<OnlineSegment current="browse" />} className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}>
       <Tabs
         label="Browse"
         idPrefix={PREFIX}

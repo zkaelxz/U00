@@ -149,7 +149,7 @@ def _padded(box: dict, pad: int) -> dict:
 
 def ocr_box_region(image_path: str, box: dict, source_language: str, backend: str | None = None,
                     chinese_script: str = "simplified", tesseract_cmd: str | None = None,
-                    prefer_paddle_vl_manga: bool = False, image=None) -> str:
+                    image=None) -> str:
     """
     Crops `box` out of image_path -- inset first via inset_box_for_ocr(),
     same reason as auto-detected bubbles (OCRing a bubble's own border
@@ -168,7 +168,7 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     import tempfile
     from PIL import Image as _PILImage
 
-    resolved_backend = backend or auto_ocr_backend(source_language, prefer_paddle_vl_manga)
+    resolved_backend = backend or auto_ocr_backend(source_language)
     ocr_box = _padded(inset_box_for_ocr(box), scanlate_tuning.OCR_PAD_PX)
     tmp_path = None
     if image is not None:
@@ -346,7 +346,7 @@ def _post_classify_flags(bubbles: list, source_language: str, notes: list, gray=
 
 def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: str = "auto",
                         hf_token: str | None = None, ocr_backend: str | None = None,
-                        tesseract_cmd: str | None = None, prefer_paddle_vl_manga: bool = False,
+                        tesseract_cmd: str | None = None,
                         page_id: int | None = None, art_captions: bool = False,
                         art_captions_max_regions: int | None = None, art_caption_stamps: bool = True):
     """Detect -> structure (analyze_page_regions) -> OCR -> font-style
@@ -401,7 +401,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         try:
             b["source_text"] = _ocr_scored(
                 image_path, b, source_language, backend=ocr_backend,
-                tesseract_cmd=tesseract_cmd, prefer_paddle_vl_manga=prefer_paddle_vl_manga,
+                tesseract_cmd=tesseract_cmd,
                 image=page)
         except HeadroomError:
             raise  # blank text would hide the refusal
