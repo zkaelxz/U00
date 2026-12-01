@@ -109,6 +109,8 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   const [onlyPick, setOnlyPick] = useState<{ name: string; n: number } | null>(null)
   const [linkHandoff, setLinkHandoff] = useState<{ url: string; n: number } | null>(null)
 
+  // The Browse panel is showing the title search it started, so the Search in list keeps its results hidden.
+  const [browseSearch, setBrowseSearch] = useState(false)
   const search = useSourcesJob<SearchResult>(SEARCH_JOB_ID)
   const browse = useSourcesJob<BrowseResult>(BROWSE_JOB_ID)
   const seriesId = open ? seriesJobId(open.source) : null
@@ -293,17 +295,18 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
             )}
             {canSearch && sources && (
               <div className="sources-find" hidden={mode !== 'search'}>
+                {/* Above the title search: below it, the long Search in list pushed Popular and Latest out of sight on a phone. */}
+                <BrowsePanel sources={sources} job={browse} search={search} onSearchOwner={setBrowseSearch} onOpen={openSeries} />
                 <SearchPanel
                   sources={sources}
                   remote={remote}
                   job={search}
-                  resultsHidden={seriesShown && !wide}
+                  resultsHidden={(seriesShown && !wide) || browseSearch}
                   onOpen={openSeries}
                   onUseLink={useWebLink}
                   only={onlyPick}
                   handoff={query ?? null}
                 />
-                <BrowsePanel sources={sources} job={browse} onOpen={openSeries} />
               </div>
             )}
             {!canLink && <p className="muted">Importing from a link needs the Sources import right. Ask the admin to turn it on for you.</p>}

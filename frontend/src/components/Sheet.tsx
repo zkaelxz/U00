@@ -17,18 +17,20 @@ type SheetProps = {
   title: string
   // Keeps the title as the dialog's accessible name without drawing it.
   hideTitle?: boolean
+  // Extra class on the dialog, for a sheet that carries its own look (the phone reader's settings).
+  className?: string
   onClose: () => void
   children: ReactNode
 }
 
-export function Sheet({ open, title, hideTitle, onClose, children }: SheetProps) {
+export function Sheet({ open, title, hideTitle, className, onClose, children }: SheetProps) {
   const ref = useModalDialog(open)
   const titleId = useId()
 
   return (
     <dialog
       ref={ref}
-      className="sheet"
+      className={className ? `sheet ${className}` : 'sheet'}
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault()
