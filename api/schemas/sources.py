@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from api.schemas.common import ConfirmRequest, JobStarted
 
 __all__ = [
+    "PhoneSite",
+    "PhoneSiteRequest",
     "KnownTitle",
     "KnownTitleList",
     "KnownTitleCreate",
@@ -688,3 +690,17 @@ class LncrawlImportRequest(BaseModel):
     chapters: Literal["all", "first", "last"] = "all"
     count: Optional[StrictInt] = Field(None, ge=1, le=5000)
     mode: Literal["append", "replace"] = "replace"
+
+
+class PhoneSiteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: StrictStr = Field(min_length=1, max_length=60)
+    url: StrictStr = Field(min_length=1, max_length=500)
+    lang: StrictStr = Field(min_length=2, max_length=2)
+
+
+class PhoneSite(BaseModel):
+    id: int
+    name: str
+    url: str
+    lang: str

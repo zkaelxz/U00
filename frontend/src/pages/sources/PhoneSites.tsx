@@ -1,36 +1,33 @@
 import { useEffect, useState } from 'react'
 
+import { listPhoneSites } from '../../api/phoneSites'
 import { buttonClass } from '../../components/uiClasses'
 import { usePersistedState } from '../../hooks/usePersistedState'
-import { canFetchList, fetchPhoneList, fetchPhoneSeries, type PhonePage } from '../../phoneList'
+import { canFetchList, fetchPhoneList, fetchPhoneSeries, titleMatches, type PhonePage } from '../../phoneList'
 import { chapterCount, newChapters, noteSeen, untrack, usePhoneTracked } from '../../phoneTracked'
 import { PhoneSeries } from './PhoneSeries'
 
-/** A site only the phone's own web view can read. Kept on this phone: its address is never sent to the server. */
+/** A site only the phone's own web view can read: saved once on the PC (Sources settings, "Phone sites"), or kept from before on this phone only. */
 export type PhoneSite = { name: string; url: string; lang: string }
 
 const LANGS: [string, string][] = [['en', 'English'], ['ko', 'Korean'], ['ja', 'Japanese'], ['zh', 'Chinese']]
 
-const isWebAddress = (text: string) => /^https?:\/\/[^\s/]+/i.test(text)
-
-/** The phone's own sites, below the server's list in "Browse a site". Nothing shows outside the app. */
+/** The phone-only sites, listed right under the other sites in "Browse a site". Nothing shows outside the app. */
 export function PhoneSites({ onOpen }: { onOpen: (s: PhoneSite, open?: { url: string; title: string }) => void }) {
-  const [sites, setSites] = usePersistedState<PhoneSite[]>('browse.phoneSites', [])
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
-  const [lang, setLang] = useState('en')
+  // Sites an older version of this page saved on this phone still show; adding one now happens on the PC.
+  const [own, setOwn] = usePersistedState<PhoneSite[]>('browse.phoneSites', [])
+  const [saved, setSaved] = useState<PhoneSite[]>([])
   const [tracked, setTracked] = usePhoneTracked()
   // Chapter counts the phone found when it last looked, by series address; empty until "Check" runs.
   const [latest, setLatest] = useState<Record<string, number>>({})
   const [checking, setChecking] = useState(false)
-  if (!canFetchList()) return null
-  const valid = name.trim() !== '' && isWebAddress(url.trim())
-  const add = () => {
-    if (!valid) return
-    setSites([...sites, { name: name.trim(), url: url.trim(), lang }])
-    setName(''); setUrl(''); setLang('en'); setAdding(false)
-  }
+  const here = canFetchList()
+  useEffect(() => {
+    // A server without the list (an older PC) answers an error: the phone then shows only its own.
+    if (here) void listPhoneSites().then((rows) => setSaved(rows.map(({ name, url, lang }) => ({ name, url, lang }))), () => undefined)
+  }, [here])
+  if (!here) return null
+  const sites = [...saved, ...own.filter((o) => !saved.some((x) => x.url === o.url))]
   // One series at a time: each read opens the site in the hidden view.
   const check = async () => {
     setChecking(true)
@@ -45,8 +42,6 @@ export function PhoneSites({ onOpen }: { onOpen: (s: PhoneSite, open?: { url: st
   }
   return (
     <section className="phone-sites" aria-label="Sites read on this phone">
-      <h3>On this phone</h3>
-      <p className="muted">For sites that only the phone can open. The address stays on this phone.</p>
       <ul className="browse-sites">
         {sites.map((s) => (
           <li key={s.url} className="browse-site-row">
@@ -54,7 +49,9 @@ export function PhoneSites({ onOpen }: { onOpen: (s: PhoneSite, open?: { url: st
               <span>{s.name}</span>
               <span className="muted">{LANGS.find(([k]) => k === s.lang)?.[1] ?? s.lang}</span>
             </button>
-            <button type="button" className="browse-pin" aria-label={`Remove ${s.name}`} onClick={() => setSites(sites.filter((x) => x.url !== s.url))}>✕</button>
+            {own.some((o) => o.url === s.url) && !saved.some((x) => x.url === s.url) && (
+              <button type="button" className="browse-pin" aria-label={`Remove ${s.name}`} onClick={() => setOwn(own.filter((x) => x.url !== s.url))}>✕</button>
+            )}
           </li>
         ))}
       </ul>
@@ -81,18 +78,6 @@ export function PhoneSites({ onOpen }: { onOpen: (s: PhoneSite, open?: { url: st
           </div>
         </>
       )}
-      {adding ? (
-        <form className="browse-search" onSubmit={(e) => { e.preventDefault(); add() }}>
-          <input aria-label="Site name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input aria-label="List address" type="url" placeholder="Address of its Popular or Latest list" value={url} onChange={(e) => setUrl(e.target.value)} />
-          <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value)}>
-            {LANGS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </select>
-          <button type="submit" className={buttonClass('primary')} disabled={!valid}>Add</button>
-        </form>
-      ) : (
-        <div className="actions"><button type="button" className={buttonClass('secondary')} onClick={() => setAdding(true)}>Add a site</button></div>
-      )}
     </section>
   )
 }
@@ -101,6 +86,7 @@ export function PhoneSites({ onOpen }: { onOpen: (s: PhoneSite, open?: { url: st
 export function PhoneList({ site, openAt, onBack }: { site: PhoneSite; openAt?: { url: string; title: string }; onBack: () => void }) {
   const [page, setPage] = useState<PhonePage | null>(null)
   const [open, setOpen] = useState<{ url: string; title: string } | null>(openAt ?? null)
+  const [typed, setTyped] = useState('')
   useEffect(() => {
     let live = true
     void fetchPhoneList(site.url).then((p) => { if (live) setPage(p) })
@@ -115,8 +101,13 @@ export function PhoneList({ site, openAt, onBack }: { site: PhoneSite; openAt?: 
       </div>
       {page === null && <p className="muted" role="status">Loading the list…</p>}
       {page !== null && page.cards.length === 0 && <p className="muted">No titles found. Open the list address in Grab once, then try again.</p>}
+      {page !== null && page.cards.length > 0 && (
+        <div className="browse-search" role="search">
+          <input type="search" aria-label="Filter these titles" placeholder="Filter these titles" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </div>
+      )}
       <ul className="browse-grid" data-testid="phone-browse-results">
-        {(page?.cards ?? []).map((c) => (
+        {(page?.cards ?? []).filter((c) => titleMatches(c.title, typed)).map((c) => (
           <li key={c.url}>
             <button type="button" className="browse-card" aria-label={c.title} onClick={() => setOpen({ url: c.url, title: c.title })}>
               <span className="browse-cover">{c.cover && <img className="source-cover" src={c.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />}</span>
