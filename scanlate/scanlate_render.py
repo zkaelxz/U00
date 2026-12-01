@@ -362,6 +362,29 @@ def _layout_mask(image_path: str, b: dict, gray):
                                 _page_edge(gray.shape, b, mask.shape))
 
 
+def _clear_of_neighbouring_balloons(regions: list, masks: list) -> list:
+    """`masks` with the area a bigger balloon's box shares with a smaller balloon's box taken out of the
+    bigger one's, when the smaller box is mostly outside it: two balloons tucked together have boxes
+    that overlap, and the bigger one's last line ran into the smaller one's room. A box mostly inside
+    another is a piece of that balloon and is left alone."""
+    out = list(masks)
+    for i, big in enumerate(regions):
+        if out[i] is None:
+            continue
+        for j, small in enumerate(regions):
+            if i == j or out[j] is None or small["w"] * small["h"] >= big["w"] * big["h"]:
+                continue
+            x0, y0 = max(big["x"], small["x"]), max(big["y"], small["y"])
+            x1, y1 = min(big["x"] + big["w"], small["x"] + small["w"]), min(big["y"] + big["h"], small["y"] + small["h"])
+            if x1 <= x0 or y1 <= y0:
+                continue
+            if (x1 - x0) * (y1 - y0) >= scanlate_tuning.TYPESET_NEIGHBOUR_INSIDE * small["w"] * small["h"]:
+                continue
+            out[i] = out[i].copy()
+            out[i][y0 - big["y"]:y1 - big["y"], x0 - big["x"]:x1 - big["x"]] = False
+    return out
+
+
 def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      font_path: str | None, custom_fonts: dict | None, inks: list,
                      rect_layout: bool = False, style: TypesetStyle = _PLAIN,
@@ -375,6 +398,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
     masks = [_layout_mask(image_path, b, gray) if (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
              else None for b in to_render]
 
+    masks = _clear_of_neighbouring_balloons(to_render, masks)
     fonts: dict = {}
 
     def draw(target, b, shape_mask, size, ink, report=None, balance=True, forced=None, outlined=False):

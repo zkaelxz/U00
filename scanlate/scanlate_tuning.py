@@ -253,6 +253,9 @@ TYPESET_DEFAULT_FONT_PX = 18
 TYPESET_UNMEASURED_PER_BOX_SIDE = 0.11
 TYPESET_START_MIN_PX = 12
 TYPESET_START_MAX_PX = 50
+# A balloon box with at least this share of its area inside another is a piece of that balloon, not a
+# neighbour tucked against it (scanlate_render._clear_of_neighbouring_balloons).
+TYPESET_NEIGHBOUR_INSIDE = 0.5
 TYPESET_KO_MAX_PER_BOX_SIDE = 0.17
 # Lettering whose block takes less than GROW_BELOW_FILL of its box starts the
 # English larger, by up to GROW_MAX times, so a short line fills its balloon.
