@@ -2155,8 +2155,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                             List<byte[]> jpegs = QuickRead.typesetPages(wrapped);
                             String meta = PageReport.meta(page, QuickRead.sourceUrl(batches.get(index), page.optString("key", "")),
                                     url, runName);
+                            boolean redrawn = !jpegs.isEmpty();
+                            // A chunk's redraw covers every slice the server joined, so its art is stacked from all of
+                            // them; done before the lock, since stacking decodes and re-encodes pictures.
+                            byte[] originalArt = redrawn
+                                    ? QuickRead.originalOfChunk(batches.get(index), page.optString("key", ""), mergedKeys(page)) : null;
                             synchronized (lock) {
-                                boolean redrawn = !jpegs.isEmpty();
                                 if (jpegs.isEmpty()) {
                                     if (firstError[0].isEmpty()) firstError[0] = QuickRead.firstWarning(wrapped);
                                     byte[] original = QuickRead.original(batches.get(index), page.optString("key", ""));
@@ -2168,9 +2172,6 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                     }
                                     jpegs = java.util.Collections.singletonList(original);
                                 }
-                                // A chunk's redraw covers every slice the server joined, so its art is stacked from all of them.
-                                byte[] originalArt = redrawn
-                                        ? QuickRead.originalOfChunk(batches.get(index), page.optString("key", ""), mergedKeys(page)) : null;
                                 List<PageImage> byAddress = redrawn && originalArt == null
                                         ? QuickRead.addressSlices(batches.get(index), page.optString("key", ""), mergedKeys(page)) : null;
                                 final List<byte[]> placing = jpegs;
@@ -2365,7 +2366,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 PageImage got = slice.base64.isEmpty()
                         ? ImageFetch.download(slice, pageUrl, android.webkit.CookieManager.getInstance()::getCookie, agent) : slice;
                 if (got == null) return;
-                pictures.add(android.util.Base64.decode(got.base64, android.util.Base64.DEFAULT));
+                try {
+                    pictures.add(android.util.Base64.decode(got.base64, android.util.Base64.DEFAULT));
+                } catch (IllegalArgumentException notBase64) {
+                    return;
+                }
             }
             byte[] art = QuickRead.stack(pictures);
             if (art == null || QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
