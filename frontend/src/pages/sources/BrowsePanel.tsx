@@ -43,6 +43,7 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   // Pinned sites lead the list, then the one opened last; kept in this browser only.
   const [pinned, setPinned] = usePersistedState<string[]>('browse.pinned', [])
   const [lastUsed, setLastUsed] = usePersistedState<string>('browse.last', '')
+  const [filters, setFilters] = useState<Record<string, string>>({})
   const running = job.status === 'running'
   const result = job.status === 'done' ? job.result : null
   if (result && result !== lastResult) {
@@ -55,10 +56,10 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   const source = browsable.find((s) => s.name === picked)
 
   const leaveSearch = () => { setSearching(false); onSearchOwner(false) }
-  const go = (name: string, kind: List, page: number) => {
+  const go = (name: string, kind: List, page: number, fs: Record<string, string> = filters) => {
     leaveSearch()
     setList(kind)
-    job.start(() => startBrowse(name, kind, page))
+    job.start(() => startBrowse(name, kind, page, fs))
   }
   const submit = (name: string) => {
     const q = typed.trim()
@@ -68,9 +69,10 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
     search.start(() => startSearch(q, everywhere ? undefined : [name]))
   }
   const pick = (s: SourceSummary) => {
+    setFilters({})
     setPicked(s.name)
     setLastUsed(s.name)
-    go(s.name, s.supports.popular ? 'popular' : 'latest', 1)
+    go(s.name, s.supports.popular ? 'popular' : 'latest', 1, {})
   }
 
   const rank = (name: string) => (pinned.includes(name) ? 0 : name === lastUsed ? 1 : 2)
@@ -129,6 +131,30 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
         )}
         <button type="button" aria-pressed={searching} onClick={() => setSearching(true)}>Search</button>
       </div>
+      {!searching && Object.keys(source.filter_schema ?? {}).length > 0 && (
+        <div className="browse-filters" role="group" aria-label="Filters">
+          {Object.entries(source.filter_schema ?? {}).map(([key, options]) =>
+            options.map((opt) => {
+              const active = filters[key] === opt
+              return (
+                <button
+                  key={`${key}:${opt}`}
+                  type="button"
+                  className="browse-filter-chip"
+                  aria-pressed={active}
+                  disabled={running}
+                  onClick={() => {
+                    const next = active ? { ...filters } : { ...filters, [key]: opt }
+                    if (active) delete next[key]
+                    setFilters(next)
+                    go(source.name, list, 1, next)
+                  }}
+                >{opt}</button>
+              )
+            })
+          )}
+        </div>
+      )}
       {searching && (
         <form className="browse-search" role="search" onSubmit={(e) => { e.preventDefault(); submit(source.name) }}>
           <input type="search" aria-label={`Search ${source.display_name}`} placeholder={`Search ${source.display_name}`} value={typed} onChange={(e) => setTyped(e.target.value)} />

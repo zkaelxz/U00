@@ -46,7 +46,7 @@ def post_search(body: SourcesSearchRequest):
              response_model=SourcesJobStarted,
              summary="Job: one page of a source's Popular or Latest list (409 if one is running)", responses=_ERRS)
 def post_browse(body: SourcesBrowseRequest, name: str = Path(min_length=1, max_length=60)):
-    return svc.start_browse(name, body.kind, body.page)
+    return svc.start_browse(name, body.kind, body.page, body.filters)
 
 
 @router.post("/{name}/series", dependencies=[require_permission("library.read")],
