@@ -319,3 +319,14 @@ def test_a_pack_name_is_not_an_installer_name():
     assert not rs.verify(key, sig, "BaiheStudio-App-0.2.5.zip", sha)
     with pytest.raises(rs.SignatureFormatError):
         rs.signed_message("BaiheStudio-Content-x.zip", sha)
+
+
+def test_a_folder_that_cannot_be_made_shows_in_status(env, release, tmp_path):
+    release(1)
+    import shutil
+    shutil.rmtree(tmp_path / "data" / cps.FOLDER_NAME)
+    (tmp_path / "data" / cps.FOLDER_NAME).write_text("a file where the folder should be")
+    with pytest.raises(OSError):
+        cps.fetch_latest()
+    assert cps.status()["last_error"] == "The content pack couldn't be fetched."
+    assert cps.read_file(KIND) is None
