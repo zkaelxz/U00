@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { buttonClass } from '../../components/uiClasses'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { canFetchList, fetchPhoneList, type PhonePage } from '../../phoneList'
+import { PhoneSeries } from './PhoneSeries'
 
 /** A site only the phone's own web view can read. Kept on this phone: its address is never sent to the server. */
 export type PhoneSite = { name: string; url: string; lang: string }
@@ -59,11 +60,13 @@ export function PhoneSites({ onOpen }: { onOpen: (s: PhoneSite) => void }) {
 /** One phone site's list: the phone reads it, the cards show here. */
 export function PhoneList({ site, onBack }: { site: PhoneSite; onBack: () => void }) {
   const [page, setPage] = useState<PhonePage | null>(null)
+  const [open, setOpen] = useState<{ url: string; title: string } | null>(null)
   useEffect(() => {
     let live = true
     void fetchPhoneList(site.url).then((p) => { if (live) setPage(p) })
     return () => { live = false }
   }, [site.url])
+  if (open) return <PhoneSeries url={open.url} name={open.title} onBack={() => setOpen(null)} />
   return (
     <section className="sources-browse" aria-label="Browse a phone site">
       <div className="browse-head">
@@ -75,11 +78,11 @@ export function PhoneList({ site, onBack }: { site: PhoneSite; onBack: () => voi
       <ul className="browse-grid" data-testid="phone-browse-results">
         {(page?.cards ?? []).map((c) => (
           <li key={c.url}>
-            <span className="browse-card">
+            <button type="button" className="browse-card" aria-label={c.title} onClick={() => setOpen({ url: c.url, title: c.title })}>
               <span className="browse-cover">{c.cover && <img className="source-cover" src={c.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />}</span>
               <span className="browse-title">{c.title}</span>
               {c.badge && <span className="muted">{c.badge}</span>}
-            </span>
+            </button>
           </li>
         ))}
       </ul>
