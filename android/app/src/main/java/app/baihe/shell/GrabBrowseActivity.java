@@ -9,10 +9,6 @@ import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -23,7 +19,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -33,29 +28,18 @@ import java.util.concurrent.Executors;
  */
 public class GrabBrowseActivity extends Activity {
     static final String EXTRA_URL = "browse_url";
-    // Sites that draw their list from data files need a few seconds after the page itself has loaded.
-    private static final int POLL_MS = 800;
-    private static final int POLL_LIMIT = 20;
-    private static final int GIVE_UP_MS = 30_000;
-    private static final long MAX_COVER_PIXELS = 40_000_000L;
     private static final int COVER_MAX_BYTES = 2_000_000;
+    private static final long MAX_COVER_PIXELS = 40_000_000L;
 
     private GrabUi.Palette palette;
-    private WebView hidden;
+    private PhoneListLoader loader;
     private LinearLayout list;
     private LinearLayout tabs;
     private TextView status;
     private String listUrl = "";
-    private String script = "";
-    private int polls;
-    private int lastCount = -1;
-    // A load that is replaced (a tab tapped, a redirect) must not let the older load's polling draw over it.
-    private int loadId;
-    private final Runnable pollTask = this::poll;
-    private final Runnable giveUp = () -> {
-        if (!isFinishing() && !isDestroyed()) show(new BrowseCards.Page("", new java.util.ArrayList<>()));
-    };
     private String shape = "";
+    // A tab tapped while the first load is still going must not let the older answer draw over the newer one.
+    private int loadId;
     private final ExecutorService covers = Executors.newFixedThreadPool(3);
     private final LruCache<String, Bitmap> coverCache = new LruCache<>(60);
 
@@ -72,16 +56,6 @@ public class GrabBrowseActivity extends Activity {
             return;
         }
         listUrl = open;
-        try (InputStream in = getAssets().open("browse_cards.js")) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] chunk = new byte[4096];
-            for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
-            script = new String(out.toByteArray(), StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            finish();
-            return;
-        }
-
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(palette.bg);
         ScrollView scroll = new ScrollView(this);
@@ -102,95 +76,30 @@ public class GrabBrowseActivity extends Activity {
         scroll.addView(column, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // One pixel and see-through: a web view that is not on screen does not run the page's scripts.
-        hidden = new WebView(this);
-        hidden.setAlpha(0f);
-        root.addView(hidden, new FrameLayout.LayoutParams(1, 1));
         setContentView(root);
         root.setFitsSystemWindows(true);
-        setUpHiddenWeb();
+        try {
+            loader = new PhoneListLoader(this, root);
+        } catch (java.io.IOException e) {
+            finish();
+            return;
+        }
         load(listUrl);
-    }
-
-    private void setUpHiddenWeb() {
-        WebSettings settings = hidden.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setSafeBrowsingEnabled(true);
-        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(hidden, true);
-        hidden.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                String scheme = request.getUrl().getScheme();
-                if (!"https".equals(scheme) && !"http".equals(scheme)) return true;
-                return request.isForMainFrame() && AdHosts.blocks(request.getUrl().getHost());
-            }
-
-            @Override
-            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (!AdHosts.blocks(request.getUrl().getHost())) return null;
-                return new android.webkit.WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                polls = 0;
-                lastCount = -1;
-                hidden.removeCallbacks(pollTask);
-                hidden.postDelayed(pollTask, POLL_MS);
-            }
-
-            // Without this the system ends the whole app when the hidden page's renderer runs out of memory.
-            @Override
-            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
-                finish();
-                return true;
-            }
-        });
     }
 
     private void load(String url) {
         loadId++;
-        hidden.removeCallbacks(pollTask);
-        hidden.removeCallbacks(giveUp);
-        // A blocked redirect or a page that never finishes would leave "Loading" on screen for good.
-        hidden.postDelayed(giveUp, GIVE_UP_MS);
+        int mine = loadId;
         listUrl = url;
         list.removeAllViews();
         status.setVisibility(View.VISIBLE);
-        status.setText("Loading the list…");
-        hidden.loadUrl(url);
-    }
-
-    /** Reads the cards until their number stops growing, since the list may still be drawing after the page loaded. */
-    private void poll() {
-        if (isFinishing() || isDestroyed()) return;
-        int mine = loadId;
-        hidden.evaluateJavascript(script, raw -> {
-            if (isFinishing() || isDestroyed() || mine != loadId) return;
-            String json = "{}";
-            try {
-                json = new org.json.JSONTokener(raw == null ? "\"{}\"" : raw).nextValue().toString();
-            } catch (org.json.JSONException ignored) {
-                // An unreadable answer counts as no cards yet.
-            }
-            BrowseCards.Page page = BrowseCards.parse(json);
-            int count = page.cards.size();
-            polls++;
-            boolean settled = count > 0 && count == lastCount;
-            lastCount = count;
-            if (settled || polls >= POLL_LIMIT) {
-                show(page);
-            } else {
-                hidden.postDelayed(pollTask, POLL_MS);
-            }
+        status.setText("Loading the list\u2026");
+        loader.load(url, page -> {
+            if (!isFinishing() && !isDestroyed() && mine == loadId) show(page);
         });
     }
 
     private void show(BrowseCards.Page page) {
-        hidden.removeCallbacks(giveUp);
-        hidden.removeCallbacks(pollTask);
         shape = page.shape;
         list.removeAllViews();
         showTabs();
@@ -274,7 +183,7 @@ public class GrabBrowseActivity extends Activity {
         }
         // The site's browser check is passed by the hidden page's cookie and browser identity; a bare request
         // would be turned away, which left every cover grey.
-        String agent = hidden.getSettings().getUserAgentString();
+        String agent = loader.userAgent();
         String cookie = android.webkit.CookieManager.getInstance().getCookie(address);
         covers.execute(() -> {
             HttpURLConnection connection = null;
@@ -359,11 +268,7 @@ public class GrabBrowseActivity extends Activity {
     @Override
     protected void onDestroy() {
         covers.shutdownNow();
-        if (hidden != null) {
-            hidden.stopLoading();
-            if (hidden.getParent() != null) ((ViewGroup) hidden.getParent()).removeView(hidden);
-            hidden.destroy();
-        }
+        if (loader != null) loader.destroy();
         super.onDestroy();
     }
 }
