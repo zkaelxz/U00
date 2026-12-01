@@ -19,6 +19,13 @@ def _sees_spend(principal) -> bool:
     return principal is None or SPEND_PERMISSION in principal.get("permissions", ())
 
 
+def get_activity(days: int = 91, principal=None) -> dict:
+    """Per-day reading activity for the last `days` days (max 365), for the heatmap."""
+    days = min(max(days, 7), 365)
+    return db.reading_heatmap(ownership_service.user_id(principal) or 0, days,
+                              visible_to=ownership_service.visible_to_filter(principal))
+
+
 def get_recap(month: str | None = None, principal=None, now: datetime.datetime | None = None) -> dict:
     month = month or spend_history_service.previous_month(now or clock.utcnow())
     start, end = spend_history_service.month_window(month)
