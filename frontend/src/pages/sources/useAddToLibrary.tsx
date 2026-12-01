@@ -30,7 +30,8 @@ export function useAddToLibrary(sources: SourceSummary[]) {
       .then(() => finish('done'), () => finish('failed'))
   }
 
-  function add(key: string, entry: Entry, title: string) {
+  function add(entry: Entry, title: string) {
+    const key = `${entry.source}:${entry.series_id}`
     const src = sources.find((x) => x.name === entry.source)
     if (!src) return
     setAdding(key)
@@ -65,7 +66,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
     }
     if (canCreate && src && kindOf(src) !== 'media' && entry.url) {
       return (
-        <button type="button" className={buttonClass('primary', 'sm')} disabled={adding !== null} onClick={() => add(key, entry, title)}>
+        <button type="button" className={buttonClass('primary', 'sm')} disabled={adding !== null} onClick={() => add(entry, title)}>
           {adding === key ? 'Adding…' : 'Add to Library'}
         </button>
       )
@@ -73,5 +74,17 @@ export function useAddToLibrary(sources: SourceSummary[]) {
     return null
   }
 
-  return { action, addError, clearAddError: () => setAddError(null) }
+  /** What a cover grid shows for one title: the library id once added, and whether its add is running. */
+  function stateOf(entry: Entry) {
+    const key = `${entry.source}:${entry.series_id}`
+    const src = sources.find((x) => x.name === entry.source)
+    return {
+      dramaId: added[key] ?? null,
+      adding: adding === key,
+      busy: adding !== null,
+      canAdd: canCreate && !!src && kindOf(src) !== 'media' && !!entry.url,
+    }
+  }
+
+  return { action, add, stateOf, addError, clearAddError: () => setAddError(null) }
 }
