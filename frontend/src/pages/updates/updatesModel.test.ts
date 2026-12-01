@@ -10,7 +10,7 @@ const note = (id: number, series: string, at: number, extra: Partial<SourceNotif
 const follow = (id: number, extra: Partial<LiveFollow> = {}): LiveFollow => ({
   id, channel: '@a', channel_name: 'Anvil', nickname: '', mode: 'notify', auto_check: false, poll_minutes: 60,
   last_checked_at: 100, state: 'live', last_status: '', starts_at: null, live_now: true, stream_title: 'Late chat',
-  checking: false, mine: true, created_at: 1, options: {} as LiveFollow['options'], ...extra,
+  checking: false, mine: true, created_at: 1, options: {} as LiveFollow['options'], avatar_url: '', ...extra,
 })
 const tracked = [{ source: 'mh', series_id: 's1', title: 'Tracked name' }] as TrackedSeries[]
 const display = (s: string) => s.toUpperCase()
