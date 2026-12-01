@@ -196,7 +196,7 @@ def test_stamp_that_sits_a_few_pixels_differently_on_each_page_is_learned():
     pages = []
     for i in range(30):
         page = _page(i)
-        ax, ay = st._anchors(W, H)[4]
+        ax, ay = st._anchors(W, H)[(3, 4, 5)[i % 3]]
         dx, dy = (i * 3) % 9 - 4, (i * 5) % 9 - 4
         roi = page[ay + dy:ay + dy + 210, ax + dx:ax + dx + 190].astype(np.int16)
         roi[_stamp()] += 40
@@ -214,3 +214,15 @@ def test_japanese_chapters_are_never_cleaned(chapter, monkeypatch):
     assert save._without_site_stamp(images, "ja") is images
     assert save._without_site_stamp(images, "ja-JP") is images
     assert save._without_site_stamp(images, "zh") is not images
+
+
+def test_pattern_repeating_at_one_spot_only_is_not_learned():
+    pages = []
+    for i in range(30):
+        page = _page(i)
+        ax, ay = st._anchors(W, H)[4]
+        roi = page[ay:ay + 210, ax:ax + 190].astype(np.int16)
+        roi[_stamp()] += 40
+        page[ay:ay + 210, ax:ax + 190] = np.clip(roi, 0, 255).astype(np.uint8)
+        pages.append(page)
+    assert st.learn(pages) is None

@@ -39,6 +39,10 @@ MAX_SEEDS = 150
 # The real overlay measured p95 28 against p95 138 for a printed header; opaque ink is page art.
 MAX_STAMP_AMPLITUDE = 60
 MIN_STAMP_AMPLITUDE = 8
+# A site stamps its pages at several of the nine spots; a pattern found at one spot only is
+# the page's own art (a panel edge, a halftone patch) repeating.
+MIN_ANCHORS = 3
+MIN_HITS_PER_ANCHOR = 2
 
 TextMask = Callable[[np.ndarray], "np.ndarray | None"]
 Inpaint = Callable[[np.ndarray, np.ndarray], "np.ndarray | None"]
@@ -108,6 +112,15 @@ def _not_a_translucent_stamp(template: np.ndarray) -> bool:
     """Opaque ink is page art; a template with no structure is only the median of noise."""
     amplitude = float(np.percentile(np.abs(template).max(axis=2), 95))
     return not MIN_STAMP_AMPLITUDE <= amplitude <= MAX_STAMP_AMPLITUDE
+
+
+def _anchors_hit(hits: dict[int, tuple[int, int]], width: int, height: int) -> int:
+    spots = _anchors(width, height)
+    counts: dict[int, int] = {}
+    for x, y in hits.values():
+        nearest = min(range(len(spots)), key=lambda k: abs(spots[k][0] - x) + abs(spots[k][1] - y))
+        counts[nearest] = counts.get(nearest, 0) + 1
+    return sum(1 for n in counts.values() if n >= MIN_HITS_PER_ANCHOR)
 
 
 def _seed_template(details: Sequence[np.ndarray], size: tuple[int, int]) -> np.ndarray | None:
@@ -205,7 +218,7 @@ def learn(pages: Sequence[np.ndarray]) -> StampTemplate | None:
         if len(hits) < MIN_SUPPORT:
             return None
         template = np.median(np.stack(list(crops.values())), axis=0).astype(np.float32)
-    if _not_a_translucent_stamp(template):
+    if _not_a_translucent_stamp(template) or _anchors_hit(hits, width, pages[use[0]].shape[0]) < MIN_ANCHORS:
         return None
     return StampTemplate(template, width, hits, crops)
 
