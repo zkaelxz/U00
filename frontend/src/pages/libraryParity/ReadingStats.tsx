@@ -48,7 +48,7 @@ function Heatmap({ grid }: { grid: Cell[] }) {
 }
 
 export function ReadingStats() {
-  const activity = useLoad(() => getReadingActivity(), 0)
+  const activity = useLoad(getReadingActivity, 0)
   const grid = useMemo(() => buildGrid(activity.data?.heatmap ?? [], TODAY_ISO), [activity.data?.heatmap])
   if (!activity.data || (activity.data.active_days === 0 && activity.data.chapters_read === 0)) return null
   const { active_days, titles_read, chapters_read } = activity.data
