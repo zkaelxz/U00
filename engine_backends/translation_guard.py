@@ -150,6 +150,20 @@ def unusable_reply(source: str, reply: str, allowed_runs=()):
     return None
 
 
+REJECTED_REPLY_NOTE_CHARS = 160
+
+
+class RejectedReason(str):
+    """A rejection reason that also carries the reply it rejected. It stays a plain str for
+    every comparison (Live matches LEFTOVER_SOURCE), so the engines' {id: reason} maps need
+    no new plumbing to keep the text for the flag note."""
+
+    def __new__(cls, reason: str, reply: str):
+        obj = super().__new__(cls, reason)
+        obj.reply = reply
+        return obj
+
+
 def flag_unusable_replies(lines, rejected) -> None:
     """Flags lines left untranslated because every reply for them was
     unusable. rejected: {line id: reason} from an engine that checks each
@@ -161,6 +175,11 @@ def flag_unusable_replies(lines, rejected) -> None:
         if reason and not ln.flag:
             ln.flag = "uncertain_translation"
             ln.flag_note = f"check: the model's reply for this line was unusable ({reason})"
+            reply = " ".join(str(getattr(reason, "reply", "")).split())
+            if reply:
+                shown = reply[:REJECTED_REPLY_NOTE_CHARS] + ("..." if len(reply) > REJECTED_REPLY_NOTE_CHARS else "")
+                # The line stays blank, so the rejected text is the only way to tell a good reply from a bad one.
+                ln.flag_note += f": {shown}"
 
 
 def length_issue(source: str, reply: str, soft: bool = False):
