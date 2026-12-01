@@ -286,6 +286,11 @@ public class MainActivity extends Activity {
             public void fetchSeries(String id, String url) {
                 runOnUiThread(() -> fetchSeriesFor(id, url));
             }
+
+            @Override
+            public void fetchChapter(String id, String url) {
+                runOnUiThread(() -> fetchChapterFor(id, url));
+            }
         });
         web.addJavascriptInterface(bridge, "BaiheShell");
         MediaPlayback.attach(mediaPage);
@@ -305,6 +310,7 @@ public class MainActivity extends Activity {
 
     private PhoneListLoader<BrowseCards.Page> listLoader;
     private PhoneListLoader<SeriesChapters.Series> seriesLoader;
+    private PhoneListLoader<ChapterPages.Pages> chapterLoader;
 
     /** A list the Baihe page asked for: read out of sight, then handed back to that page only if it is still Baihe's. */
     private void fetchListFor(String id, String url) {
@@ -337,6 +343,30 @@ public class MainActivity extends Activity {
             return;
         }
         seriesLoader.load(url, series -> answerSeries(id, series));
+    }
+
+    /** A chapter the Baihe page asked for: its pictures are found out of sight; the page is told only how many. */
+    private void fetchChapterFor(String id, String url) {
+        String address = savedAddress();
+        if (web == null || address == null || ServerAddress.sameOrigin(address, url)) {
+            answerChapter(id, ChapterPages.parse(null));
+            return;
+        }
+        try {
+            if (chapterLoader == null) chapterLoader = PhoneListLoader.chapter(this, (android.view.ViewGroup) findViewById(android.R.id.content));
+        } catch (java.io.IOException e) {
+            answerChapter(id, ChapterPages.parse(null));
+            return;
+        }
+        chapterLoader.load(url, pages -> answerChapter(id, pages));
+    }
+
+    private void answerChapter(String id, ChapterPages.Pages pages) {
+        String address = savedAddress();
+        String open = web == null ? null : web.getUrl();
+        if (address == null || open == null || !ServerAddress.sameOrigin(address, open)) return;
+        web.evaluateJavascript("window.__baiheChapterDone&&window.__baiheChapterDone(" + org.json.JSONObject.quote(id)
+                + "," + org.json.JSONObject.quote(ChapterPages.answer(pages)) + ")", null);
     }
 
     private void answerSeries(String id, SeriesChapters.Series series) {
@@ -1101,6 +1131,7 @@ public class MainActivity extends Activity {
         MediaPlayback.detach(mediaPage);
         if (listLoader != null) listLoader.destroy();
         if (seriesLoader != null) seriesLoader.destroy();
+        if (chapterLoader != null) chapterLoader.destroy();
         // The WebView is not destroyed with the activity, so a player still going would play on with no controls.
         mediaPage.send(MediaState.PAUSE, 0);
         super.onDestroy();
