@@ -111,10 +111,12 @@ export default function SourceReader({ source, series, chapter, page: routePage 
   )
   const back = '#/sources'
 
+  // Streamed pages carry no size, so each reserves a soft block until its picture arrives and the page below doesn't jump.
   const chapterNav = (prev || next) && (
-    <nav className="manga-chapter-nav" aria-label="Chapters">
+    <nav className="source-between" aria-label="Chapters">
+      <p className="muted">End of {title}</p>
+      {next && <ButtonLink variant="primary" href={sourceReadHref(source, series, next.id, 1)}>Continue to {next.title || 'the next chapter'}</ButtonLink>}
       {prev && <ButtonLink href={sourceReadHref(source, series, prev.id, 1)}>Previous chapter</ButtonLink>}
-      {next && <ButtonLink variant="primary" href={sourceReadHref(source, series, next.id, 1)}>Next chapter</ButtonLink>}
     </nav>
   )
 
@@ -125,7 +127,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
     : pages.map((p, i) => [p, i + 1])
 
   return (
-    <div className={readerClasses(phone, chrome, prefs.mode)}>
+    <div className={`${readerClasses(phone, chrome, prefs.mode)} source-reader`}>
       {phone ? (
         <header className="reader-phone-head comic-head">
           <a href={back} className="reader-back" aria-label="Back to Sources">‹</a>
