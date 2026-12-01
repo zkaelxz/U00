@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { canFetchList, fetchPhoneList } from './phoneList'
+import { canFetchList, canFetchSeries, fetchPhoneList, fetchPhoneSeries } from './phoneList'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -37,5 +37,39 @@ describe('phone list call', () => {
     expect((await fetchPhoneList('https://a.example/x')).cards).toEqual([])
     win.BaiheShell = { fetchList: () => { throw new Error('gone') } }
     expect((await fetchPhoneList('https://a.example/x')).cards).toEqual([])
+  })
+})
+
+describe('phone series call', () => {
+  it('needs an app build that has the series call', () => {
+    vi.stubGlobal('window', { BaiheShell: { fetchList: vi.fn() }, __baiheSaveKey: 'k' })
+    expect(canFetchSeries()).toBe(false)
+  })
+
+  it('returns the title and the chapters that answer, in order', async () => {
+    const win: Record<string, unknown> = { __baiheSaveKey: 'k' }
+    win.BaiheShell = {
+      fetchList: vi.fn(),
+      fetchSeries: (key: string, id: string, url: string) => {
+        expect(key).toBe('k')
+        expect(url).toBe('https://a.example/s/owl')
+        queueMicrotask(() => (win.__baiheSeriesDone as (i: string, j: string) => void)(id, JSON.stringify({
+          title: 'Owl', cover: 'https://a.example/c.png', summary: '', total: 3,
+          chapters: [{ url: 'https://a.example/s/owl/2', title: 'Ch. 2', badge: '1 day ago' }, { title: 'no address' }],
+        })))
+      },
+    }
+    vi.stubGlobal('window', win)
+    const series = await fetchPhoneSeries('https://a.example/s/owl')
+    expect(series.title).toBe('Owl')
+    expect(series.total).toBe(3)
+    expect(series.chapters).toEqual([{ url: 'https://a.example/s/owl/2', title: 'Ch. 2', badge: '1 day ago' }])
+  })
+
+  it('answers empty on junk', async () => {
+    const win: Record<string, unknown> = { __baiheSaveKey: 'k' }
+    win.BaiheShell = { fetchList: vi.fn(), fetchSeries: (_k: string, id: string) => queueMicrotask(() => (win.__baiheSeriesDone as (i: string, j: string) => void)(id, 'junk')) }
+    vi.stubGlobal('window', win)
+    expect((await fetchPhoneSeries('https://a.example/x')).chapters).toEqual([])
   })
 })
