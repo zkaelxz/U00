@@ -41,20 +41,19 @@ export function useAddToLibrary(sources: SourceSummary[]) {
       .then(() => finish('done'), () => finish('failed'))
   }
 
-  function add(entry: Entry, title: string, about?: SeriesAbout) {
+  function addOne(entry: Entry, title: string, about?: SeriesAbout): Promise<void> {
     const key = `${entry.source}:${entry.series_id}`
     const src = sources.find((x) => x.name === entry.source)
-    if (!src) return
+    if (!src) return Promise.resolve()
     setAdding(key)
     setAddError(null)
     if (isEnglishSource(src)) {
-      trackSeries(entry.source, entry.series_id).then(
+      return trackSeries(entry.source, entry.series_id).then(
         () => { setAdding(null); setFollowedOnly((cur) => ({ ...cur, [key]: true })) },
         (e: unknown) => { setAdding(null); setAddError(e) },
-      )
-      return
+      ).then(() => undefined)
     }
-    createDrama({ ...newDramaRequest(title, src.languages[0] ?? null, kindOf(src) === 'comics'), source_url: entry.url, translate_title: true, added_via: 'browse', ...aboutFields(about) }).then(
+    return createDrama({ ...newDramaRequest(title, src.languages[0] ?? null, kindOf(src) === 'comics'), source_url: entry.url, translate_title: true, added_via: 'browse', ...aboutFields(about) }).then(
       (d) => {
         setAdding(null)
         setAdded((cur) => ({ ...cur, [key]: d.id }))
@@ -62,6 +61,15 @@ export function useAddToLibrary(sources: SourceSummary[]) {
       },
       (e: unknown) => { setAdding(null); setAddError(e) },
     )
+  }
+
+  function add(entry: Entry, title: string, about?: SeriesAbout) {
+    void addOne(entry, title, about)
+  }
+
+  /** One title after another, so the add state and a failure belong to a single title at a time. */
+  async function addMany(items: { entry: Entry; title: string }[]) {
+    for (const { entry, title } of items) await addOne(entry, title)
   }
 
   /** The add button, or the title's link and follow state once it is added; nothing for audio and video series. */
@@ -109,5 +117,5 @@ export function useAddToLibrary(sources: SourceSummary[]) {
     }
   }
 
-  return { action, add, stateOf, addError, clearAddError: () => setAddError(null) }
+  return { action, add, addMany, stateOf, addError, clearAddError: () => setAddError(null) }
 }

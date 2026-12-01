@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { startBrowse, startSearch } from '../../api/sources'
 import { usePersistedState } from '../../hooks/usePersistedState'
@@ -17,7 +17,7 @@ type List = BrowseResult['list']
 
 /**
  * "Browse a site": pick a site, then its Popular or Latest list as a grid of covers.
- * A cover opens the series panel a search result does; the heart adds it to the Library.
+ * A cover opens the series panel a search result does; pressing and holding one selects it, and a bar for adding the selection to the Library shows only while something is selected.
  */
 export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   sources: SourceSummary[]
@@ -138,7 +138,7 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
       )}
       <ErrorBanner error={searching ? (search.startError ?? search.error) : (job.startError ?? job.error)} onDismiss={searching ? search.clearStartError : job.clearStartError} describe={{ serverText: true }} />
       <ErrorBanner error={library.addError} onDismiss={library.clearAddError} />
-      <CoverGrid entries={searching ? found : entries} library={library} onOpen={onOpen} />
+      <CoverGrid key={`${source.name}:${searching ? 'search' : list}`} entries={searching ? found : entries} library={library} onOpen={onOpen} />
       {searching && searchRunning && <p className="muted" role="status">Searching…</p>}
       {searching && !searchRunning && asked && search.status === 'done' && found.length === 0 && <p className="muted">Nothing found{everywhere ? '' : ` on ${source.display_name}`}.</p>}
       {!searching && running && <p className="muted" role="status">Loading the list…</p>}
@@ -154,32 +154,79 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
 
 type Library = ReturnType<typeof useAddToLibrary>
 
+// A press held this long selects a cover instead of opening it.
+const HOLD_MS = 450
+
 function CoverGrid({ entries, library, onOpen }: { entries: Entries; library: Library; onOpen: (s: OpenSeries, openerKey?: string) => void }) {
+  const [selected, setSelected] = useState<string[]>([])
+  const [adding, setAdding] = useState(false)
+  const timer = useRef<number | null>(null)
+  // The click that ends a long press must not also open the series.
+  const held = useRef(false)
+  const keyOf = (e: Entries[number]) => `${e.source}:${e.series_id}`
+  const stop = () => { if (timer.current != null) { window.clearTimeout(timer.current); timer.current = null } }
+  const toggle = (key: string) => setSelected((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]))
+  const chosen = entries.filter((e) => selected.includes(keyOf(e)))
+  const targets = [...new Set(chosen.map((e) => library.stateOf(e).target))]
+  const addChosen = async () => {
+    setAdding(true)
+    await library.addMany(chosen.map((e) => ({ entry: e, title: e.title })))
+    setAdding(false)
+    setSelected([])
+  }
   return (
-    <ul className="browse-grid" data-testid="browse-results">
+    <>
+      <ul className="browse-grid" data-testid="browse-results">
         {entries.map((e) => {
           const st = library.stateOf(e)
           const inLibrary = st.dramaId != null || st.followed
+          const key = keyOf(e)
+          const isSelected = selected.includes(key)
+          const selectable = st.canAdd && !inLibrary
           return (
-            <li key={e.series_id} className={inLibrary ? 'is-added' : undefined}>
+            <li key={e.series_id} className={inLibrary ? 'is-added' : isSelected ? 'is-selected' : undefined}>
               <button
                 type="button"
                 className="browse-card"
                 aria-label={e.title}
+                aria-pressed={selected.length > 0 && selectable ? isSelected : undefined}
                 data-opener={openerKey(e.source, e.series_id)}
-                onClick={() => onOpen({ source: e.source, series_id: e.series_id, title: e.title }, openerKey(e.source, e.series_id))}
+                onPointerDown={() => {
+                  held.current = false
+                  if (!selectable) return
+                  stop()
+                  timer.current = window.setTimeout(() => { held.current = true; toggle(key) }, HOLD_MS)
+                }}
+                onPointerUp={stop}
+                onPointerLeave={stop}
+                onPointerCancel={stop}
+                onContextMenu={(ev) => { if (selectable) ev.preventDefault() }}
+                onClick={() => {
+                  if (held.current) { held.current = false; return }
+                  if (selected.length > 0 && selectable) { toggle(key); return }
+                  onOpen({ source: e.source, series_id: e.series_id, title: e.title }, openerKey(e.source, e.series_id))
+                }}
               >
-                <span className="browse-cover"><SearchCover entry={e} />{inLibrary && <span className="browse-tick" aria-label={st.followed ? 'In Following' : 'In your Library'}>✓</span>}</span>
+                <span className="browse-cover">
+                  <SearchCover entry={e} />
+                  {inLibrary && <span className="browse-tick" aria-label={st.followed ? 'In Following' : 'In your Library'}>✓</span>}
+                  {isSelected && <span className="browse-tick" aria-label="Selected">✓</span>}
+                </span>
                 <span className="browse-title">{e.title}</span>
               </button>
-              {st.canAdd && !inLibrary && (
-                <button type="button" className="browse-heart" aria-label={`Add to ${st.target}: ${e.title}`} disabled={st.busy} onClick={() => library.add(e, e.title)}>
-                  {st.adding ? '…' : '♡'}
-                </button>
-              )}
             </li>
           )
         })}
       </ul>
+      {selected.length > 0 && (
+        <div className="browse-selbar" role="region" aria-label="Selected titles">
+          <button type="button" className={buttonClass('ghost', 'sm')} aria-label="Clear selection" onClick={() => setSelected([])}>✕</button>
+          <span role="status">{selected.length} selected</span>
+          <button type="button" className={buttonClass('primary', 'sm')} disabled={adding || chosen.length === 0} onClick={addChosen}>
+            {adding ? 'Adding…' : `Add to ${targets.length === 1 ? targets[0] : 'Library'} (${chosen.length})`}
+          </button>
+        </div>
+      )}
+    </>
   )
 }

@@ -139,7 +139,14 @@ test('browse a site: Popular with covers from the app, the next page, and a row 
   await expect(panel.getByRole('button', { name: 'Latest' })).toHaveCount(0)
   await expect(panel.getByRole('button', { name: 'Popular 1', exact: true })).toBeVisible()
   await expect(panel.locator('img.source-cover')).toHaveAttribute('src', /\/api\/sources\/alpha\/cover\?series_id=p1$/)
-  await panel.getByRole('button', { name: 'Add to Library: Popular 1' }).click()
+  // A press held on a cover selects it; the bar to add it shows only while something is selected.
+  const card = panel.getByRole('button', { name: 'Popular 1', exact: true })
+  await expect(panel.getByRole('region', { name: 'Selected titles' })).toHaveCount(0)
+  await card.dispatchEvent('pointerdown')
+  await page.waitForTimeout(600)
+  await card.dispatchEvent('pointerup')
+  await expect(panel.getByRole('region', { name: 'Selected titles' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Add to Library (1)' }).click()
   await expect(panel.getByLabel('In your Library')).toBeVisible()
   await panel.getByRole('button', { name: 'Load more' }).click()
   // The next page is added under the first, not swapped for it.
