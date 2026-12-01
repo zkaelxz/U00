@@ -17,10 +17,39 @@ import java.nio.charset.StandardCharsets;
  * Loads a site's list page in the phone's web view out of sight (the only client the site's browser check lets
  * through) and reads its title cards. One load at a time: a new one replaces the one still going.
  */
-final class PhoneListLoader {
-    interface Callback {
-        /** The cards read, or an empty page when the load failed or nothing showed up in time. */
-        void done(BrowseCards.Page page);
+final class PhoneListLoader<T> {
+    interface Callback<T> {
+        /** What was read, or the empty answer when the load failed or nothing showed up in time. */
+        void done(T page);
+    }
+
+    /** What one kind of page reads into: the asset that reads it, how its answer parses, and how much it found. */
+    interface Reading<T> {
+        String asset();
+
+        T parse(String json);
+
+        T empty();
+
+        int count(T page);
+    }
+
+    static PhoneListLoader<BrowseCards.Page> cards(Context context, ViewGroup parent) throws java.io.IOException {
+        return new PhoneListLoader<>(context, parent, new Reading<BrowseCards.Page>() {
+            public String asset() { return "browse_cards.js"; }
+            public BrowseCards.Page parse(String json) { return BrowseCards.parse(json); }
+            public BrowseCards.Page empty() { return new BrowseCards.Page("", new java.util.ArrayList<>()); }
+            public int count(BrowseCards.Page page) { return page.cards.size(); }
+        });
+    }
+
+    static PhoneListLoader<SeriesChapters.Series> series(Context context, ViewGroup parent) throws java.io.IOException {
+        return new PhoneListLoader<>(context, parent, new Reading<SeriesChapters.Series>() {
+            public String asset() { return "series_page.js"; }
+            public SeriesChapters.Series parse(String json) { return SeriesChapters.parse(json); }
+            public SeriesChapters.Series empty() { return SeriesChapters.parse(null); }
+            public int count(SeriesChapters.Series page) { return page.chapters.size(); }
+        });
     }
 
     // Sites that draw their list from data files need a few seconds after the page itself has loaded.
@@ -32,19 +61,23 @@ final class PhoneListLoader {
     private final ViewGroup parent;
     private final String script;
     private WebView web;
-    private Callback callback;
+    private final Reading<T> reading;
+    private Callback<T> callback;
     private int polls;
     private int lastCount = -1;
     // A load that is replaced (a tab tapped, a redirect) must not let the older load's polling answer for the new one.
     private int loadId;
     private boolean destroyed;
     private final Runnable pollTask = this::poll;
-    private final Runnable giveUp = () -> finish(new BrowseCards.Page("", new java.util.ArrayList<>()));
+    private final Runnable giveUp = () -> finish(reading().empty());
 
-    PhoneListLoader(Context context, ViewGroup parent) throws java.io.IOException {
+    private Reading<T> reading() { return reading; }
+
+    private PhoneListLoader(Context context, ViewGroup parent, Reading<T> reading) throws java.io.IOException {
+        this.reading = reading;
         this.context = context;
         this.parent = parent;
-        try (InputStream in = context.getAssets().open("browse_cards.js")) {
+        try (InputStream in = context.getAssets().open(reading.asset())) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] chunk = new byte[4096];
             for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
@@ -58,16 +91,16 @@ final class PhoneListLoader {
     }
 
     /** Must be called on the main thread. */
-    void load(String url, Callback next) {
+    void load(String url, Callback<T> next) {
         if (destroyed) return;
-        Callback replaced = callback;
+        Callback<T> replaced = callback;
         callback = next;
         loadId++;
         if (web != null) {
             web.removeCallbacks(pollTask);
             web.removeCallbacks(giveUp);
         }
-        if (replaced != null) replaced.done(new BrowseCards.Page("", new java.util.ArrayList<>()));
+        if (replaced != null) replaced.done(reading.empty());
         if (web == null) setUp();
         // The host may have replaced its content view since, which drops the hidden page and stops its scripts.
         if (web.getParent() == null) parent.addView(web, new FrameLayout.LayoutParams(1, 1));
@@ -122,7 +155,7 @@ final class PhoneListLoader {
                     if (dead.getParent() != null) ((ViewGroup) dead.getParent()).removeView(dead);
                     dead.destroy();
                 }
-                finish(new BrowseCards.Page("", new java.util.ArrayList<>()));
+                finish(reading.empty());
                 return true;
             }
         });
@@ -140,8 +173,8 @@ final class PhoneListLoader {
             } catch (org.json.JSONException ignored) {
                 // An unreadable answer counts as no cards yet.
             }
-            BrowseCards.Page page = BrowseCards.parse(json);
-            int count = page.cards.size();
+            T page = reading.parse(json);
+            int count = reading.count(page);
             polls++;
             boolean settled = count > 0 && count == lastCount;
             lastCount = count;
@@ -153,12 +186,12 @@ final class PhoneListLoader {
         });
     }
 
-    private void finish(BrowseCards.Page page) {
+    private void finish(T page) {
         if (web != null) {
             web.removeCallbacks(giveUp);
             web.removeCallbacks(pollTask);
         }
-        Callback done = callback;
+        Callback<T> done = callback;
         callback = null;
         if (done != null) done.done(page);
     }
