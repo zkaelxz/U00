@@ -192,7 +192,7 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     filled = np.zeros_like(dark)
     cv2.drawContours(filled, contours, -1, 1, thickness=-1)
     hull = cv2.contourArea(cv2.convexHull(max(contours, key=cv2.contourArea)))
-    if hull <= 0 or filled.sum() / hull < t.CLASSIFY_OUTLINE_SOLIDITY:
+    if hull <= 0 or filled.sum() / hull < t.DARK_BALLOON_SOLIDITY:
         return None
     # Off-white paper below CLASSIFY_LIGHT_LEVEL (a halftone balloon with a spiky outline) traces as a
     # "dark" inside; a dark balloon's inside, lettering included, is dark.
