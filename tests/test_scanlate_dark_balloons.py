@@ -197,3 +197,25 @@ def test_an_off_white_burst_balloon_with_a_thick_outline_is_not_a_dark_balloon()
     from scanlate.scanlate_balloons import dark_balloon_inside
 
     assert dark_balloon_inside(_off_white_burst(187), 150, 140, 100, 120) is None
+
+
+def _balloon_cut_by_the_page_bottom():
+    page = np.full((300, 400, 3), 30, np.uint8)
+    cv2.ellipse(page, (200, 250), (150, 120), 0, 0, 360, (255, 255, 255), 4)
+    cv2.ellipse(page, (200, 250), (146, 116), 0, 0, 360, (6, 6, 6), -1)
+    cv2.putText(page, "SHH", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
+    return cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+
+
+def test_a_dark_balloon_cut_off_by_the_page_edge_is_still_a_balloon():
+    from scanlate.scanlate_balloons import dark_balloon_inside
+
+    assert dark_balloon_inside(_balloon_cut_by_the_page_bottom(), 120, 160, 160, 70) is not None
+
+
+def test_dark_art_running_off_a_side_that_is_not_the_page_edge_is_still_refused():
+    from scanlate.scanlate_balloons import dark_balloon_inside
+
+    page = np.full((400, 400, 3), 30, np.uint8)
+    cv2.putText(page, "SHH", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
+    assert dark_balloon_inside(cv2.cvtColor(page, cv2.COLOR_BGR2GRAY), 120, 160, 160, 70) is None
