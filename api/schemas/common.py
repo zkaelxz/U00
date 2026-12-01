@@ -312,6 +312,8 @@ class DramaDetail(DramaSummary):
     has_audio: bool = Field(description="A source audio/video file is attached.")
     has_novel_reference: bool
     has_cover_art: bool = False
+    added_via: Optional[str] = Field(
+        default=None, description="Which route made the title: grab, browse, extension or manual_url; null when unknown.")
     keep_original: bool = Field(
         default=False, description="\"Keep original files\": storage cleanup never removes "
                                    "this title's originals and an export always includes them.")

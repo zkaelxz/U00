@@ -181,6 +181,8 @@ final class BaiheClient {
             body.put("url", ServerAddress.publicSourceUrl(pageUrl));
             body.put("titles", new JSONArray(titles));
             body.put("kind", kind);
+            // Grab and the browser extension share this route; the server files the title's source by this.
+            body.put("via", "grab");
             body.put("chapter_links", chapters == null ? new JSONArray() : chapters);
             GrabBridge.PageMeta meta = pageMeta;
             if (!meta.author.isEmpty()) body.put("author", meta.author);

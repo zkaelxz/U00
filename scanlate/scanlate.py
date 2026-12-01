@@ -251,6 +251,18 @@ def bulk_find_replace_preview(items: list, find: str, replace: str, text_field: 
 _HANGUL = re.compile(r"[\uac00-\ud7af]")
 # Kana and kanji, without the long-vowel bar and middle dot that dashes and dots read as.
 _KANA_OR_HAN = re.compile(r"[\u3040-\u30fa\u30fd-\u30ff\u4e00-\u9fff]")
+# A read that is mostly Latin letters is English lettering or an address the Korean recognizer
+# already reads, so asking the other recognizer would only repeat it. Three letters, because
+# strokes of kana read as "ll" or "rn".
+_LATIN_LETTER = re.compile(r"[A-Za-z]")
+_MIN_LATIN_LETTERS = 3
+
+
+def _reads_as_latin(text: str) -> bool:
+    letters = len(_LATIN_LETTER.findall(text))
+    return letters >= _MIN_LATIN_LETTERS and letters * 2 >= len("".join(text.split()))
+
+
 # One kana or kanji, or one repeated (a rule line read as 一一), is as likely a misread stroke
 # ("•" read as 二) as lettering.
 _MIN_OTHER_SCRIPT_CHARS = 2
@@ -264,6 +276,7 @@ def _read_without_hangul(page, box: dict):
     second engine the PC has no room for leaves the Korean read as it is."""
     import cv2
     import ocr as ocr_module
+    import ocr_worker
     # The whole box, not the inset one the Korean read used: a stamp the detector boxed only in
     # part loses its address to the inset.
     crop = page[max(0, box["y"]):box["y"] + box["h"], max(0, box["x"]):box["x"] + box["w"]]
@@ -272,7 +285,10 @@ def _read_without_hangul(page, box: dict):
     if min(crop.shape[:2]) < _REREAD_ENLARGE_BELOW_PX:
         crop = cv2.resize(crop, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     try:
-        lines = ocr_module.rapidocr_lines(np.ascontiguousarray(crop), "ja")
+        # The Korean reads of this page keep the GPU engine; a read for the Chinese/Japanese
+        # set there would swap it out and back for every box.
+        with ocr_worker.cpu_only():
+            lines = ocr_module.rapidocr_lines(np.ascontiguousarray(crop), "ja")
     except Exception:
         return None
     if not lines:
@@ -294,6 +310,7 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     box["ocr_confidence"] = take_read_confidence()
     page = kwargs.get("image")
     if (source_language == "ko" and page is not None and not _HANGUL.search(text)
+            and not _reads_as_latin(text)
             and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
         other = _read_without_hangul(page, box)
         if other is not None:

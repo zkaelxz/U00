@@ -90,7 +90,8 @@ FORCED_COLUMNS = {"dramas": {"id", "series_id", "owner_user_id", "created_by_use
                   # mark: an unknown value comes in as none (db.settle_copied_marks).
                   "lines": {"id", "drama_id", "mark"},
                   "characters": {"id", "drama_id", "series_character_id"}}
-IGNORED_COLUMNS = {"dramas": {"notion_page_id", "media_hash"}, "lines": set(), "characters": set()}
+# added_via: a backup file is not trusted to say which route made a title, and the icon only knows four values.
+IGNORED_COLUMNS = {"dramas": {"notion_page_id", "media_hash", "added_via"}, "lines": set(), "characters": set()}
 # File references: copied only after sanitising (see the module docstring).
 FILE_COLUMNS = {t: set(cols) for t, cols in drs.IMPORT_FILE_COLUMNS.items()}
 

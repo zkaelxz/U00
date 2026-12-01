@@ -51,6 +51,15 @@ final class ShellSettings {
 
         /** The Watch page's player changed (MediaState's JSON), for the lock-screen controls. */
         void mediaState(String json);
+
+        /** Loads a site's list page out of sight and answers the page with its cards, under the page's own id. */
+        void fetchList(String id, String url);
+
+        /** Loads a series page out of sight and answers the page with its details and chapters. */
+        void fetchSeries(String id, String url);
+
+        /** Loads a chapter out of sight and answers the page with how many pages it has; the pictures stay in the app. */
+        void fetchChapter(String id, String url);
     }
 
     /** What Baihe's own pages can call as `BaiheShell`; only Baihe's address ever loads in the WebView. */
@@ -127,6 +136,33 @@ final class ShellSettings {
             String expected = saveKey;
             return !expected.isEmpty() && key != null && java.security.MessageDigest.isEqual(
                     expected.getBytes(java.nio.charset.StandardCharsets.UTF_8), key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        /**
+         * Asks the phone to read a site's list page and answer through window.__baiheListDone(id, json). It needs
+         * the page key, so an iframe on Baihe's page cannot make the phone browse for it.
+         */
+        @JavascriptInterface
+        public void fetchList(String key, String id, String url) {
+            if (!keyMatches(key) || id == null || id.length() > 64) return;
+            String address = ServerAddress.browsable(url);
+            if (address != null) host.fetchList(id, address);
+        }
+
+        /** Same guards as fetchList: the page key, a short id and a web address. */
+        @JavascriptInterface
+        public void fetchSeries(String key, String id, String url) {
+            if (!keyMatches(key) || id == null || id.length() > 64) return;
+            String address = ServerAddress.browsable(url);
+            if (address != null) host.fetchSeries(id, address);
+        }
+
+        /** Same guards as fetchList: the page key, a short id and a web address. */
+        @JavascriptInterface
+        public void fetchChapter(String key, String id, String url) {
+            if (!keyMatches(key) || id == null || id.length() > 64) return;
+            String address = ServerAddress.browsable(url);
+            if (address != null) host.fetchChapter(id, address);
         }
 
         /** True when Android itself blocks the alerts, whatever the switch says, so Settings can say so. */

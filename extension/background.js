@@ -494,8 +494,8 @@ async function sendImagesRun({ images, dramaId, sourceUrl, sourceLanguage, pageT
         // reader would have (a CDN that checks the referer or the browser).
         ...(batch.some((image) => image.fetch_url)
           ? { fetch_referer: sourceUrl || "", fetch_user_agent: navigator.userAgent } : {}),
-        // Only sent when on, so an older app never sees the key.
-        ...(typeset ? { typeset: true } : {}),
+        // Saved pages are typeset unless told otherwise, so off is sent as an explicit false.
+        typeset: typeset === true,
         // Only when something differs from the plain render, so an older app never sees the key.
         ...(typeset && typesetStyleChanged(typesetStyle)
           ? { typeset_style: { align: typesetStyle.align, min_font: typesetStyle.minFont, stroke: typesetStyle.stroke,

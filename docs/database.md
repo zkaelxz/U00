@@ -256,7 +256,7 @@ nothing there can interfere with `db.save_lines()` or a library backup.
 **Secrets and errors**
 
 - *Redact at write time.* Error text passes through
-  `engine_backends.shared.redact_secrets` (or `redact_for_storage`, which also strips
+  `engine_backends.redaction.redact_secrets` (or `redact_for_storage`, which also strips
   URL query strings) before it is stored, shown or logged: `jobs/job_store.py`
   (`_storage_text`, because `job_records` lands in backups), `auth_service`
   (`_scrub_detail` for `audit_log.detail_redacted`), `translate_run_service`

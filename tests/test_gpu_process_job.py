@@ -170,7 +170,8 @@ def test_cancel_kills_the_worker_and_keeps_the_items_already_sent(isolated_db, t
         except background_jobs.JobCancelled:
             outcome.append("cancelled")
     assert job_launch.start_job("gpujob_cancel", job, description="Hanging")
-    wait_until(lambda: os.path.exists(marker) and len(items) == 2, "worker never got going")
+    wait_until(lambda: os.path.getsize(marker) > 0 and len(items) == 2
+               if os.path.exists(marker) else False, "worker never got going")
     pid = int(open(marker).read())
     background_jobs.request_cancel("gpujob_cancel")
     job_runner.wait_for_job_threads(30)

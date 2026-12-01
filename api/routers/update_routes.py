@@ -13,7 +13,7 @@ from fastapi import APIRouter
 from api.auth import local_only
 from api.schemas import (AppUpdateApplyResponse, UpdateInstallRequest, UpdateInstallResponse,
                          UpdateSettingsRequest, UpdateStatus)
-from services import app_update_service, update_service
+from services import app_update_service, content_pack_service, update_service
 from lib.errors import InvalidInputError
 
 router = APIRouter(prefix="/api/system/update", tags=["system"])
@@ -28,7 +28,9 @@ def update_status():
 @router.post("/check", dependencies=[local_only()], response_model=UpdateStatus,
              summary="Ask GitHub for the latest release (never downloads)")
 def update_check():
-    return UpdateStatus(**update_service.check())
+    status = UpdateStatus(**update_service.check())
+    content_pack_service.refresh_quietly()
+    return status
 
 
 @router.post("/settings", dependencies=[local_only()], response_model=UpdateStatus,

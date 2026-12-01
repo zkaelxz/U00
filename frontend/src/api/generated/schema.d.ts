@@ -14,6 +14,7 @@ export interface components {
         AccountPreferences: {
             /** Live Focus */
             live_focus?: boolean | null;
+            reader_look?: components["schemas"]["ReaderLookPrefs"] | null;
             /** Theme */
             theme?: ("system" | "light" | "dark" | "sepia" | "oled") | null;
         };
@@ -3937,6 +3938,11 @@ export interface components {
              * @default false
              */
             cover: boolean;
+            /**
+             * Cover Guess
+             * @default false
+             */
+            cover_guess: boolean;
             /** Has Regions */
             has_regions: boolean;
             /** Has Rendered */
@@ -4197,7 +4203,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "vertical" | "paged";
+            mode: "vertical" | "paged" | "webtoon";
             /** Rtl */
             rtl: boolean;
             /**
@@ -4568,6 +4574,44 @@ export interface components {
              * @description Empty unless the rendering is flagged; capped.
              */
             line_ids: number[];
+        };
+        /** ContentPackFetchResult */
+        ContentPackFetchResult: {
+            /**
+             * Changed
+             * @description False when the server already held this pack or a newer one.
+             */
+            changed: boolean;
+            /** Pack Version */
+            pack_version: number;
+        };
+        /** ContentPackSettingsRequest */
+        ContentPackSettingsRequest: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** ContentPackStatus */
+        ContentPackStatus: {
+            /**
+             * Enabled
+             * @description The master switch; off means every built-in copy is used.
+             */
+            enabled: boolean;
+            /**
+             * Kinds
+             * @description Kinds of data the pack in use supplies.
+             */
+            kinds: string[];
+            /**
+             * Last Error
+             * @description Why the last fetch failed (fixed text).
+             */
+            last_error: string | null;
+            /**
+             * Pack Version
+             * @description Version of the pack in use; null when none is.
+             */
+            pack_version: number | null;
         };
         /** CoverArtResult */
         CoverArtResult: {
@@ -6011,11 +6055,18 @@ export interface components {
          *     (zh/ja/ko); `series_id` and `new_series_name` are mutually exclusive.
          */
         DramaCreateRequest: {
+            /** Added Via */
+            added_via?: "browse" | null;
             /**
              * Author
              * @default
              */
             author?: string;
+            /**
+             * Custom Tags
+             * @default
+             */
+            custom_tags?: string;
             /**
              * Director
              * @default
@@ -6077,6 +6128,11 @@ export interface components {
         };
         /** DramaCreateResult */
         DramaCreateResult: {
+            /**
+             * Added Via
+             * @description Which route made the title: grab, browse, extension or manual_url; null when unknown.
+             */
+            added_via: string | null;
             /** Author */
             author: string | null;
             /** Author Romanized */
@@ -6252,6 +6308,11 @@ export interface components {
          * @description Everything a client needs to show one drama, minus internals.
          */
         DramaDetail: {
+            /**
+             * Added Via
+             * @description Which route made the title: grab, browse, extension or manual_url; null when unknown.
+             */
+            added_via: string | null;
             /** Author */
             author: string | null;
             /** Author Romanized */
@@ -9969,6 +10030,11 @@ export interface components {
         LiveFollow: {
             /** Auto Check */
             auto_check: boolean;
+            /**
+             * Avatar Url
+             * @default
+             */
+            avatar_url: string;
             /** Channel */
             channel: string;
             /** Channel Name */
@@ -12482,6 +12548,26 @@ export interface components {
             restart: components["schemas"]["PendingInstallRestart"];
             result: components["schemas"]["PendingInstallOutcome"] | null;
         };
+        /** PhoneSite */
+        PhoneSite: {
+            /** Id */
+            id: number;
+            /** Lang */
+            lang: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
+        /** PhoneSiteRequest */
+        PhoneSiteRequest: {
+            /** Lang */
+            lang: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
         /** PictureSubtitleStarted */
         PictureSubtitleStarted: {
             /** Drama Id */
@@ -13403,6 +13489,30 @@ export interface components {
             phrase: string;
             /** Up To Line Idx */
             up_to_line_idx?: number | null;
+        };
+        /**
+         * ReaderLookPrefs
+         * @description The comic reader's look. `background` is "app" when the reader follows the app's theme (the wire has no null).
+         */
+        ReaderLookPrefs: {
+            /** Background */
+            background?: ("app" | "white" | "grey" | "black") | null;
+            /** Brightness */
+            brightness?: number | null;
+            /** Colour */
+            colour?: ("none" | "grayscale" | "invert") | null;
+            /** Crop Borders */
+            crop_borders?: boolean | null;
+            /** Invert Taps */
+            invert_taps?: boolean | null;
+            /** Keep Awake */
+            keep_awake?: boolean | null;
+            /** Page Number */
+            page_number?: boolean | null;
+            /** Tap Zones */
+            tap_zones?: ("thirds" | "sides" | "off") | null;
+            /** Trim Ads */
+            trim_ads?: boolean | null;
         };
         /** ReaderLookupRequest */
         ReaderLookupRequest: {
@@ -18108,6 +18218,11 @@ export interface components {
             tiers: {
                 [key: string]: components["schemas"]["SourceTierResult"];
             };
+            /**
+             * Watermark Auto
+             * @description Saved chapters get the site watermark removed where one is proven.
+             */
+            watermark_auto: boolean;
         };
         /** SourceDomainList */
         SourceDomainList: {
@@ -18460,6 +18575,11 @@ export interface components {
             supports: components["schemas"]["SourceSupports"];
             /** Supports Adult Toggle */
             supports_adult_toggle: boolean;
+            /**
+             * Watermark Auto
+             * @description Saved chapters get the site watermark removed where one is proven.
+             */
+            watermark_auto: boolean;
         };
         /** SourceSupports */
         SourceSupports: {
@@ -18756,6 +18876,8 @@ export interface components {
         SourcesChapterSaveRequest: {
             /** Chapter Ids */
             chapter_ids: string[];
+            /** Remove Watermark */
+            remove_watermark?: boolean | null;
             /** Series Id */
             series_id: string;
         };

@@ -786,6 +786,10 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/notifications` | library.read |
 | `POST /api/sources/notifications/{notification_id}/dismiss` | sources.import |
 | `POST /api/sources/notifications/{notification_id}/restore` | sources.import |
+| `GET /api/sources/phone-sites` | library.read |
+| `POST /api/sources/phone-sites` | admin.settings |
+| `DELETE /api/sources/phone-sites/{site_id}` | admin.settings |
+| `PUT /api/sources/phone-sites/{site_id}` | admin.settings |
 | `GET /api/sources/profiles` | admin.settings |
 | `POST /api/sources/profiles/{domain}/{kind}/rollback` | admin.settings |
 | `POST /api/sources/search` | library.read |
@@ -828,6 +832,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/sources/{name}/signin/forget` | local_only() |
 | `POST /api/sources/{name}/signin/open` | local_only() |
 | `POST /api/sources/{name}/tier-test` | local_only() |
+| `POST /api/sources/{name}/watermark` | admin.settings |
 | `GET /api/stronger-engine/dramas/{drama_id}` | lines.read |
 | `POST /api/stronger-engine/dramas/{drama_id}/lines/{line_id}/try` | review.use + lines.read |
 | `POST /api/subtitle-import/dramas/{drama_id}/apply` | media.upload |
@@ -836,6 +841,9 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/subtitle-import/dramas/{drama_id}/track/apply` | lines.edit |
 | `POST /api/subtitle-import/dramas/{drama_id}/track/preview` | lines.edit |
 | `POST /api/system/android-app/fetch` | local_only() |
+| `GET /api/system/content-pack` | local_only() |
+| `POST /api/system/content-pack/check` | local_only() |
+| `POST /api/system/content-pack/settings` | local_only() |
 | `POST /api/system/shutdown` | local_only() |
 | `GET /api/system/update` | local_only() |
 | `POST /api/system/update/app/apply` | local_only() |

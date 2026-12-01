@@ -290,6 +290,7 @@ Raw and translated text side by side, for proofing and language learning.
 - **Edit details and cover tools from your phone**: members and admins can change a title's details and use Make cover from video and Refresh cover from site from any device, on titles they can edit. Uploading a cover picture still follows the uploads-from-away setting.
 - **Chapters and status from the site**: a Manga or novel title with a source link has **Refresh chapters and status from site** in Edit details. Opening an unfinished title does the same at most once a day; a completed one is not re-read. Sites without a reader (or that show neither value) leave the fields as they are, and a chapter count never goes down.
 - **Manga and links**: saving a new source link on a title with no cover fetches the site's series picture straight away. A Manga or novel title no longer shows video or audio options (Make cover from video, Fill in details from the audio).
+- **Site watermark removal**: when a Korean or Chinese chapter is saved (Sources save, followed series, Grab, Quick grab, the browser extension), Baihe learns a repeating translucent stamp from the chapter's own pages and restores the art under it. A chapter is cleaned only when a stamp is proven, and only pixels inside the stamp change; otherwise the pages stay as downloaded. Japanese pages are never touched. Sources > Details > **Remove site watermark** turns it off per site (the phone and the extension have no per-site switch). Limits: only the first few pages of a Grab or Quick grab run stay uncleaned until the stamp is learned (about 20), a very faint stamp is not detected, short pages can keep a faint ghost of the logo, and cleaned pages are saved as PNG, so files are larger.
 - **Covers**: a title's cover can be uploaded by hand (Credits and cover in Edit details) or made from the
   video: **Make cover from video** takes one frame, and a title with no cover gets one by itself when a video
   is added to it (from a link, the stream's own thumbnail; otherwise a frame). Titles pulled from a source
@@ -537,6 +538,8 @@ Raw and translated text side by side, for proofing and language learning.
 
 ### Discover and titles
 
+Discover is shown only while Developer Mode is on; the rest of this section describes it with that mode on.
+
 - Discover shows **Find a title** only. The Catalogue (a search of titles you've saved locally, with "Load
   starter titles" and "Import to library") is currently hidden, and so is **Add titles** (add one title or
   bulk import from listing pages), since everything it adds goes into the Catalogue. Discover > "Find a title" >
@@ -599,7 +602,7 @@ read** / **Mark unread**, **Bookmark** / **Remove bookmark**, and **Mark this an
 are your own: each sign-in account keeps its own ticks and stars, and at the PC without sign-in they are the
 PC's. Marks made before accounts had their own went to the PC and to each admin account as a starting point.
 Deleting an account deletes its marks.
-- **Cover pages**: in **Chapters & pages**, type page numbers of the chapter (1-3, or 1, 4) and press **Mark as covers**. A cover stays visible as drawn, is marked "Cover" in the reader, and automatic Translate and Scanlate runs skip it; **Clear covers in this chapter** undoes it. None is marked by default. For Quick read from the phone, **Settings > Translation > Quick read cover pages** names the pages to leave as drawn (empty keeps the automatic check of page 1).
+- **Cover pages**: in **Chapters & pages**, type page numbers of the chapter (1-3, or 1, 4) and press **Mark as covers**. A cover stays visible as drawn, is marked "Cover" in the reader, and automatic Translate and Scanlate runs skip it; **Clear covers in this chapter** undoes it. None is marked by default. For Quick read from the phone, **Settings > Translation > Quick read cover pages** names the pages to leave as drawn (empty keeps the automatic check of page 1). When a chapter's first pages look like a cover (no spoken balloon, at most two lettered regions, once they have been read), the sheet also offers **Looks like a cover: mark pages …**; nothing is marked until you press it.
 
 **Your own reading data**: where you stopped in a title (the Continue shelf, the Library's Started and
 Finished, a comic's resume page), your reading history (**Clear reading history**, which is a PC-only button,
@@ -759,7 +762,7 @@ browser, such as a Google account page, cannot be signed in to here. A full-scre
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
 This page (Translate, Bookmark this page), This series (Follow, Save
-whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Recent and bookmarks, Saved chapters, Queue and
+whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Show this page as titles, which shows the open list page's titles (and, on sites that offer it, This week, All time and Latest) as the app's own screen with a tap to open one in Grab, Recent and bookmarks, Saved chapters, Queue and
 history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Recent and bookmarks is one screen with three lists: Where I left off (the page last read on each site, from any of your phones, asked from your PC), Recent on this phone and Bookmarks. Each is a plain line with the full name: tap it to
 open it; the small cross drops a bookmark or recent page, Back is the arrow beside the title, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
 adds it too, and reads Remove bookmark on a page already saved). Recent has a Clear button, and the cleared list can be brought back with Undo for five seconds. Bookmarks and Recent are kept on this phone, not on your account. The
@@ -803,7 +806,7 @@ Once you are halfway through a chapter (or three pages from its end, if that is 
 next-chapter link, Quick read fetches and translates the next chapter into the same reader, one chapter ahead
 at most (on a billed engine that chapter is paid for even if you stop reading); it stops when the spending
 limit is reached, and the switch in Grab's Settings turns it off. It uses your engine and spending limit
-like a saved Grab, and a page the PC could not translate is left out. On a site that blocks reading its pictures Grab photographs the screen; "Save the photo of each page to the gallery" (Settings, off unless you turn it on) keeps each photo in Pictures/Baihe, one folder per grab, in page order, for checking what was captured; "Delete all Grab photos" under it removes them in one tap, with no confirmation. Quick read reads the small captions on a page only when it has
+like a saved Grab, and a page the PC could not translate is left out. A saved Grab also cleans and typesets each page as it saves it, so the title opens with the English drawn in. On a site that blocks reading its pictures Grab photographs the screen; "Save the photo of each page to the gallery" (Settings, off unless you turn it on) keeps each photo in Pictures/Baihe, one folder per grab, in page order, for checking what was captured; "Delete all Grab photos" under it removes them in one tap, with no confirmation. Quick read reads the small captions on a page only when it has
 up to 4 balloons (title pages, banners and splash art), and the PC keeps its text reader on the GPU for five minutes
 after a Quick read, freeing it earlier only when a starting GPU job would not fit beside it. On a novel chapter (a page of text with
 no comic pictures, Chinese, Japanese or Korean) Quick read translates the text on the PC in parts and shows it
@@ -870,10 +873,18 @@ workflow, which runs by itself when a merge changes the phone app.
 
 ### The Sources page
 
-**Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Updates |
+**Following** (its own item in the menu, after Updates; on a phone the second part of the Library | Following |
+Updates | History switch) is a cover grid of the English series you read online and only follow: tap the heart on a
+series from an English site in Browse and it lands here, with where you stopped and how many chapters are new. Nothing
+is imported or translated, and no Library title is made. **Unfollow…** removes it. A title that is in your Library and
+followed for new chapters shows a **Tracked** tag on its cover instead.
+
+A title added from a series page in Browse starts with that page's summary and its genres as tags. Its Details show a small icon, with a tooltip, for how it was added: Browse, Grab, the extension or a pasted link.
+
+**Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Following | Updates |
 History switch) is one list of everything new under day headings, newest first: the new chapters of followed series
 (several chapters of one series are one row) and your own followed Live channels that are live now or have a
-stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (opens the series
+stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (on a site the app reads itself, the first unseen chapter; on others the series
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
 at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
 settings** holds the check interval and Auto-import, and **Followed series** lists each followed series with

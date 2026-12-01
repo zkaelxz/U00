@@ -88,6 +88,10 @@
             android:label="Bookmarks"
             android:exported="false" />
         <activity
+            android:name=".GrabBrowseActivity"
+            android:label="Titles"
+            android:exported="false" />
+        <activity
             android:name=".GrabSettingsActivity"
             android:label="Settings"
             android:exported="false" />

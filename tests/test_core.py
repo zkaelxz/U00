@@ -466,6 +466,8 @@ class TestWhisperPrompt:
         model = Model()
         model.transcribe = run
         monkeypatch.setattr(whisper_models, "load_whisper_model", lambda *a, **k: model)
+        # With faster-whisper installed the real decode would open the fake path.
+        monkeypatch.setattr(whisper_transcribe, "_decode_whole", lambda path: None)
         out = whisper_transcribe.transcribe_for_timing("/fake/audio.mp3", **call)
         return seen, [s["text"] for s in out]
 

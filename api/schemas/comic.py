@@ -26,6 +26,7 @@ class ComicPage(BaseModel):
     chapter_page: int = 0
     hidden: bool = False
     cover: bool = False
+    cover_guess: bool = False
 
 
 class ComicChapter(BaseModel):
@@ -86,7 +87,7 @@ class ComicPagePanels(BaseModel):
 class ComicViewPrefs(BaseModel):
     """How the reader shows a title: the same choices the viewer keeps per title."""
     model_config = ConfigDict(extra="forbid")
-    mode: Literal["vertical", "paged"]
+    mode: Literal["vertical", "paged", "webtoon"]
     rtl: StrictBool
     fit: Literal["width", "height", "original"]
     typeset: StrictBool

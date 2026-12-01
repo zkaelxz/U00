@@ -429,6 +429,12 @@ _READ_ONLY_HINT = ("Baihe's install folder is locked, so packages can't be insta
                    "Baihe without the service.")
 
 
+_SERVICE_QUEUE_HINT = ("Baihe runs as a Windows service, so its install folder is locked and this can't "
+                       "install from here. Installing packages and \"Update these\" go through \"Install when "
+                       "I restart Baihe\" instead; updating one package, PyTorch and the CUDA runtime "
+                       "can't be queued yet, so use \"Update these\" or run Setup for those.")
+
+
 def get_dependency_install() -> dict:
     """The latest install job's package, state and result (kind is
     "package" or "gpu_torch"); nothing here is a path or a key."""
@@ -454,7 +460,8 @@ def _require_writable_site_packages():
     paths = sysconfig.get_paths()
     if pending_install.install_folder_locked() or not all(
             _writable(d) for d in dict.fromkeys((paths["purelib"], paths["platlib"]))):
-        raise admin_svc.AdminActionNotPossible(_READ_ONLY_HINT)
+        raise admin_svc.AdminActionNotPossible(
+            _SERVICE_QUEUE_HINT if pending_install_service.service_can_restart() else _READ_ONLY_HINT)
 
 
 def _plan_busy() -> ConflictError:
@@ -508,7 +515,8 @@ def preview_upgrade(name: str, target: str | None = None) -> dict:
     specs = packages_svc.upgrade_specs(name, target)
     with _plan_slot():
         return pending_install_service._view(install_plan.build_plan(
-            [name], jobs_running=pending_install_service._jobs_running(), specs=specs))
+            [name], jobs_running=pending_install_service._jobs_running(), specs=specs),
+            queueable=False)
 
 
 def start_dependency_upgrade(name: str, target: str | None = None, confirm: bool = False,

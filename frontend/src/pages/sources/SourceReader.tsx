@@ -22,7 +22,8 @@ import { loadMangaPrefs, saveMangaPrefs } from '../manga/mangaLogic'
 import '../reader/reader.css'
 import '../comic/comic.css'
 import '../manga/manga.css'
-import { loadReadList, neighbours, pagesAhead, sourceReadHref } from './sourceReadLogic'
+import { pageFilter, useReaderLook } from '../comic/readerLook'
+import { loadReadList, neighbours, pagesAhead, saveLastRead, sourceReadHref } from './sourceReadLogic'
 
 type Props = { source: string; series: string; chapter: string; page: number | null }
 
@@ -54,10 +55,14 @@ export default function SourceReader({ source, series, chapter, page: routePage 
   const pages = useMemo(() => pageInfos(count ?? 0), [count])
   const total = pages.length
   const prefs = useMemo(() => stored ?? loadMangaPrefs(browserStorage(), source, series), [stored, source, series])
-  const scroller = useAutoScroll(prefs.mode === 'vertical')
+  const scroller = useAutoScroll(prefs.mode === 'vertical' || prefs.mode === 'webtoon')
+  const { look, setLook } = useReaderLook(phone)
   const start = total ? clampPage(routePage ?? 1, total) : null
   const current = picked ?? start
   const { activeJump, requestJump } = useJumpRequest(start)
+  useEffect(() => {
+    if (current !== null) saveLastRead(browserStorage(), source, series, { chapter, page: current })
+  }, [source, series, chapter, current])
   const { prev, next, title } = useMemo(() => neighbours(loadReadList(browserStorage(), source, series), chapter), [source, series, chapter])
 
   const setPrefs = (nextPrefs: ComicPrefs) => {
@@ -85,7 +90,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
   const { paged, rtl, chrome, forbidden, figureRef, onProblem, figures } = usePagedReader({ stageRef, pages, prefs, current, count: total, go, srcFor, spreads })
 
   usePageJump({
-    activeJump, current, vertical: prefs.mode === 'vertical', pages, figures, stageRef,
+    activeJump, current, vertical: prefs.mode === 'vertical' || prefs.mode === 'webtoon', pages, figures, stageRef,
     onVisible: (n) => go(n, true),
     canObserve: () => movedRef.current,
   })
@@ -105,16 +110,18 @@ export default function SourceReader({ source, series, chapter, page: routePage 
   const label = current !== null && total ? spreadCounter(total) : ''
   const currentPage = current !== null ? pages[current - 1] : undefined
   const view = (
-    <ComicViewControl prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={false} phone={phone}>
+    <ComicViewControl prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={false} phone={phone} look={look} onLook={setLook}>
       {phone && current !== null && total > 1 && <ComicGoTo count={total} onGo={go} />}
     </ComicViewControl>
   )
   const back = '#/sources'
 
+  // Streamed pages carry no size, so each reserves a soft block until its picture arrives and the page below doesn't jump.
   const chapterNav = (prev || next) && (
-    <nav className="manga-chapter-nav" aria-label="Chapters">
+    <nav className="source-between" aria-label="Chapters">
+      <p className="muted">End of {title}</p>
+      {next && <ButtonLink variant="primary" href={sourceReadHref(source, series, next.id, 1)}>Continue to {next.title || 'the next chapter'}</ButtonLink>}
       {prev && <ButtonLink href={sourceReadHref(source, series, prev.id, 1)}>Previous chapter</ButtonLink>}
-      {next && <ButtonLink variant="primary" href={sourceReadHref(source, series, next.id, 1)}>Next chapter</ButtonLink>}
     </nav>
   )
 
@@ -125,7 +132,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
     : pages.map((p, i) => [p, i + 1])
 
   return (
-    <div className={readerClasses(phone, chrome, prefs.mode)}>
+    <div className={`${readerClasses(phone, chrome, prefs.mode)} source-reader`}>
       {phone ? (
         <header className="reader-phone-head comic-head">
           <a href={back} className="reader-back" aria-label="Back to Sources">‹</a>
@@ -161,7 +168,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
         !error && <p className="muted" role="status">Opening the chapter…</p>
       ) : (
         <div className="comic-body">
-          <div ref={stageRef} className={`comic-stage comic-stage-${prefs.mode}`} data-testid="comic-stage">
+          <div ref={stageRef} className={`comic-stage comic-stage-${prefs.mode}`} data-testid="comic-stage" style={{ filter: pageFilter(look) }}>
             <div className="comic-zoom-layer">
               {shownPages.map(([p, n]) => (
                 <ComicPageView

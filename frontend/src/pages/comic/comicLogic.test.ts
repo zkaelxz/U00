@@ -125,8 +125,9 @@ describe('paging', () => {
     expect(keyAction('j', 'paged', false)).toBeNull()
   })
 
-  it('leaves scrolling keys to the browser in vertical mode, and ignores right-to-left there', () => {
+  it('leaves scrolling keys to the browser in vertical and webtoon modes', () => {
     for (const k of ['arrowdown', 'arrowup', 'pagedown', 'pageup', ' ']) expect(keyAction(k, 'vertical', false)).toBeNull()
+    for (const k of ['arrowdown', 'arrowup', 'pagedown', 'pageup', ' ']) expect(keyAction(k, 'webtoon', false)).toBeNull()
     expect(keyAction('arrowleft', 'vertical', true)).toBe('prev')
     expect(keyAction('arrowright', 'vertical', true)).toBe('next')
   })
@@ -144,6 +145,8 @@ describe('paging', () => {
     expect(preloadWindow(1, 10, 'vertical')).toEqual([2, 3, 4])
     expect(preloadWindow(9, 10, 'vertical')).toEqual([10])
     expect(preloadWindow(10, 10, 'vertical')).toEqual([])
+    expect(preloadWindow(1, 10, 'webtoon')).toEqual([2, 3, 4])
+    expect(preloadWindow(9, 10, 'webtoon')).toEqual([10])
     expect(preloadWindow(5, 10, 'paged')).toEqual([6, 4])
     expect(preloadWindow(1, 10, 'paged')).toEqual([2])
     expect(preloadWindow(1, 1, 'paged')).toEqual([])
@@ -153,6 +156,7 @@ describe('paging', () => {
     expect(textPages(3, 10, 'paged')).toEqual([3])
     expect(textPages(3, 10, 'vertical')).toEqual([3, 4, 2])
     expect(textPages(1, 1, 'vertical')).toEqual([1])
+    expect(textPages(3, 10, 'webtoon')).toEqual([3, 4, 2])
   })
 })
 

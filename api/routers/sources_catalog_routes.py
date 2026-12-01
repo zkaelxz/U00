@@ -177,6 +177,14 @@ def post_adult(payload: SourceToggle, name: str = _NAME):
     return svc.set_adult_enabled(name, payload.enabled)
 
 
+@router.post("/{name}/watermark", dependencies=[require_permission("admin.settings")],
+             response_model=SourceSummary,
+             summary="Whether this source's saved chapters get the site watermark removed where one is proven (on by default)",
+             responses=_ERR)
+def post_watermark(payload: SourceToggle, name: str = _NAME):
+    return svc.set_watermark_auto(name, payload.enabled)
+
+
 @router.post("/{name}/pace", dependencies=[local_only()], response_model=SourceSummary,
              summary="How careful requests to one source are (fast only where the source allows it)",
              responses=_ERR)

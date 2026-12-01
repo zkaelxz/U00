@@ -31,6 +31,13 @@ ROUTES = [("GET", "/api/system/update", None),
           ("POST", "/api/system/update/install", {"confirm": True})]
 
 
+@pytest.fixture(autouse=True)
+def _no_content_pack_fetch(monkeypatch):
+    # An update check also starts a background content-pack fetch (tests/test_content_pack_service.py).
+    from services import content_pack_service
+    monkeypatch.setattr(content_pack_service, "refresh_quietly", lambda: None)
+
+
 @pytest.fixture
 def client(http):
     return TestClient(create_app(ApiSettings()), raise_server_exceptions=False)

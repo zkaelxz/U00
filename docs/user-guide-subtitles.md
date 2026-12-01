@@ -1083,7 +1083,12 @@ translating.
 ### Hardsub OCR (captions burned into a video; experimental)
 
 Choose "Read burned-in subtitles" as the transcript source (needs a video file). It samples frames, finds the
-caption row band, OCRs it with the same backends and collapses repeats into timed lines. Limits: one caption
+caption row band, OCRs it with the same backends and collapses repeats into timed lines; reads of one caption
+that differ by a misread character (6 or more characters long) count as the same caption, and the line keeps the
+read most frames agreed on. A read missing one line of a caption (the translation under the original) still
+counts as that caption, and a caption of 8 or more characters read in a single sample is kept. With RapidOCR it also finds text that does not belong to the captions (a
+stream's chat panel, corner labels, a clock, a card that stays put), leaves it out of the read and takes the caption
+rows from the remaining text, all found again for each video. Limits: one caption
 band only, a static logo can outscore a faint caption, and it is slower than audio transcription (raise the
 "Hardsub interval" to speed it up). For Chinese, Korean and Japanese titles the Hardsub OCR picker starts on
 Auto: RapidOCR, then PaddleOCR, then Tesseract only if neither is installed (Tesseract is a separate program

@@ -51,13 +51,87 @@ final class QuickRead {
         return null;
     }
 
-    /** The picture under `key` when the phone has only its address (the PC downloaded it), else null. */
-    static PageImage addressOnly(List<PageImage> batch, String key) {
-        if (key == null || key.isEmpty()) return null;
-        for (PageImage image : batch) {
-            if (key.equals(image.key) && image.base64.isEmpty() && image.url.startsWith("http")) return image;
+    /** The pictures the phone sent for a chunk, top to bottom: its own key, then each slice the server joined into it. */
+    static List<PageImage> slices(List<PageImage> batch, String key, List<String> merged) {
+        List<String> keys = new ArrayList<>();
+        keys.add(key);
+        keys.addAll(merged);
+        List<PageImage> out = new ArrayList<>();
+        for (String k : keys) {
+            if (k == null || k.isEmpty()) continue;
+            for (PageImage image : batch) {
+                if (k.equals(image.key)) {
+                    out.add(image);
+                    break;
+                }
+            }
         }
-        return null;
+        return out;
+    }
+
+    /**
+     * The original art of a redrawn chunk: every slice joined into it, stacked as the server stacked
+     * them, so it is as tall as the redraw. Null when any slice's bytes are not at hand.
+     */
+    static byte[] originalOfChunk(List<PageImage> batch, String key, List<String> merged) {
+        if (merged.isEmpty()) return original(batch, key);
+        List<PageImage> slices = slices(batch, key, merged);
+        if (slices.size() != merged.size() + 1) return null;
+        List<byte[]> pictures = new ArrayList<>();
+        for (PageImage slice : slices) {
+            byte[] bytes = original(batch, slice.key);
+            if (bytes == null) return null;
+            pictures.add(bytes);
+        }
+        return stack(pictures);
+    }
+
+    /**
+     * Every slice of a chunk, when some were never sent as bytes (the PC downloaded them) and each can
+     * be fetched by address; else null. One slice left out would put the art out of line with the redraw.
+     */
+    static List<PageImage> addressSlices(List<PageImage> batch, String key, List<String> merged) {
+        List<PageImage> slices = slices(batch, key, merged);
+        if (slices.size() != merged.size() + 1) return null;
+        boolean anyAddressOnly = false;
+        for (PageImage slice : slices) {
+            if (!slice.base64.isEmpty()) continue;
+            if (!slice.url.startsWith("http")) return null;
+            anyAddressOnly = true;
+        }
+        return anyAddressOnly ? slices : null;
+    }
+
+    /** The pictures top to bottom as one JPEG, as wide as the first; null when one cannot be decoded. */
+    static byte[] stack(List<byte[]> pictures) {
+        if (pictures.size() == 1) return pictures.get(0);
+        List<android.graphics.Bitmap> parts = new ArrayList<>();
+        android.graphics.Bitmap joined = null;
+        try {
+            int height = 0;
+            for (byte[] bytes : pictures) {
+                android.graphics.Bitmap part = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (part == null) return null;
+                parts.add(part);
+                height += part.getHeight();
+            }
+            joined = android.graphics.Bitmap.createBitmap(parts.get(0).getWidth(), height, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(joined);
+            // The server's join paints on white too, so a transparent slice looks the same in both.
+            canvas.drawColor(0xFFFFFFFF);
+            int top = 0;
+            for (android.graphics.Bitmap part : parts) {
+                canvas.drawBitmap(part, 0, top, null);
+                top += part.getHeight();
+            }
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            return joined.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out) ? out.toByteArray() : null;
+        } catch (OutOfMemoryError tooBig) {
+            return null;
+        } finally {
+            for (android.graphics.Bitmap part : parts) part.recycle();
+            if (joined != null) joined.recycle();
+        }
     }
 
     /** The address the phone grabbed the picture under `key` from, for a report; empty when unknown. */
