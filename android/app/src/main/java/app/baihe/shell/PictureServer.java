@@ -19,6 +19,8 @@ import java.util.Map;
 final class PictureServer {
     static final int MAX_BYTES = 15_000_000;
     private static final int MAX_HOPS = 3;
+    private static final java.util.Set<String> RASTER = new java.util.HashSet<>(java.util.Arrays.asList(
+            "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp"));
 
     private final PictureRegistry registry;
     private final PicturePolicy policy;
@@ -52,12 +54,15 @@ final class PictureServer {
                 }
                 String type = connection.getContentType();
                 String mime = type == null ? "" : type.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
-                if (code != 200 || !mime.startsWith("image/") || connection.getContentLength() > MAX_BYTES) return notFound();
+                // Raster pictures only: an SVG served from Baihe's origin could run script if it were ever opened.
+                if (code != 200 || !RASTER.contains(mime) || connection.getContentLength() > MAX_BYTES) return notFound();
                 Map<String, String> headers = new HashMap<>();
                 headers.put("Cache-Control", "no-store");
-                HttpURLConnection live = connection;
+                headers.put("Content-Security-Policy", "sandbox");
+                WebResourceResponse answer = new WebResourceResponse(mime, null, 200, "OK", headers, new Capped(connection));
+                // Only now does the stream own the connection; a failure above still disconnects it below.
                 connection = null;
-                return new WebResourceResponse(mime, null, 200, "OK", headers, new Capped(live));
+                return answer;
             }
         } catch (IOException | RuntimeException e) {
             // A picture that does not load leaves its gap; the page still shows the others.

@@ -60,8 +60,9 @@ final class PicturePolicy {
         byte[] b = a.getAddress();
         if (b.length == 4) {
             int first = b[0] & 0xff, second = b[1] & 0xff;
-            // 100.64.0.0/10 (carrier-grade NAT) and 0.0.0.0/8 are not the public internet either.
-            return !(first == 100 && second >= 64 && second <= 127) && first != 0;
+            // 100.64.0.0/10 (carrier-grade NAT), 198.18.0.0/15 (benchmarking) and 0.0.0.0/8 are not the public internet either.
+            boolean benchmark = first == 198 && (second == 18 || second == 19);
+            return !(first == 100 && second >= 64 && second <= 127) && first != 0 && !benchmark;
         }
         // fc00::/7 (unique local) is the IPv6 private range.
         return b.length != 16 || (b[0] & 0xfe) != 0xfc;

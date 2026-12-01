@@ -44,7 +44,7 @@ public class PicturePolicyTest {
     @Test
     public void thisPhoneTheLocalNetworkAndLinkLocalAreRefused() {
         for (String bad : Arrays.asList("127.0.0.1", "10.0.0.5", "192.168.1.20", "172.16.4.4", "169.254.169.254",
-                "0.0.0.0", "100.64.0.1", "::1", "fe80::1", "fd00::1")) {
+                "0.0.0.0", "100.64.0.1", "198.18.0.1", "::1", "fe80::1", "fd00::1")) {
             assertFalse(bad, answering(bad).allows("https://cdn.example/p1.jpg", null));
         }
     }
@@ -66,7 +66,10 @@ public class PicturePolicyTest {
 
     @Test
     public void aNameThatDoesNotResolveIsRefused() {
-        assertFalse(answering("not-an-ip-!!").allows("https://cdn.example/p1.jpg", null));
+        PicturePolicy unresolved = new PicturePolicy(host -> {
+            throw new java.net.UnknownHostException(host);
+        });
+        assertFalse(unresolved.allows("https://cdn.example/p1.jpg", null));
     }
 
     @Test

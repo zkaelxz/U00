@@ -144,8 +144,7 @@ public class MainActivity extends Activity {
                         || !String.valueOf(request.getUrl().getPath()).startsWith("/phone-page/")) {
                     return null;
                 }
-                return pictures.serve(request.getUrl().getPath(), address,
-                        chapterLoader == null ? "" : chapterLoader.userAgent());
+                return pictures.serve(request.getUrl().getPath(), address, chapterAgent);
             }
 
             @Override
@@ -324,6 +323,8 @@ public class MainActivity extends Activity {
     private PhoneListLoader<BrowseCards.Page> listLoader;
     private PhoneListLoader<SeriesChapters.Series> seriesLoader;
     private PhoneListLoader<ChapterPages.Pages> chapterLoader;
+    // Read on a WebView background thread, so it is copied here on the UI thread instead of asking the hidden view.
+    private volatile String chapterAgent = "";
     private final PictureRegistry pictureRegistry = new PictureRegistry();
     private final PictureServer pictures = new PictureServer(pictureRegistry, PicturePolicy.system());
 
@@ -375,7 +376,11 @@ public class MainActivity extends Activity {
         }
         chapterLoader.load(url, pages -> {
             // The addresses stay here; the page is told only how many there are and asks for each by number.
-            pictureRegistry.put(id, url, pages.urls);
+            // An empty answer (a replaced or failed read) must not wipe what an earlier read of the chapter found.
+            if (!pages.urls.isEmpty()) {
+                chapterAgent = chapterLoader == null ? "" : chapterLoader.userAgent();
+                pictureRegistry.put(id, url, pages.urls);
+            }
             answerChapter(id, pages);
         });
     }
