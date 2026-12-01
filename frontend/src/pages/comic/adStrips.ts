@@ -138,6 +138,32 @@ export function matchPage(template: StripTemplate, s: GraySample): Crop | null {
   return crop.l || crop.t || crop.r || crop.b ? crop : null
 }
 
+// A title strip printed across the top of one page: wide, thin, and parted from the page below by a blank line.
+const BAND_MAX_DEPTH = 0.08
+const BAND_START = 0.03
+const BAND_WIDTH = 0.6
+const BAND_ROW_INK = 0.02
+
+/** A wide band along the top of this page alone, as a fraction of the page; null when the top is not such a band. */
+export function topBand(s: GraySample): Crop | null {
+  const limit = Math.floor(s.h * BAND_MAX_DEPTH)
+  const inked = new Uint8Array(s.w)
+  let end = -1
+  let start = -1
+  for (let y = 0; y < limit; y++) {
+    let n = 0
+    for (let x = 0; x < s.w; x++) {
+      if (s.gray[y * s.w + x] < INK) { n++; inked[x] = 1 }
+    }
+    const row = n / s.w >= BAND_ROW_INK
+    if (row && start < 0) start = y
+    if (!row && start >= 0) { end = y; break }
+  }
+  if (start < 0 || start > s.h * BAND_START || end < 0 || end / s.h < MIN_DEPTH) return null
+  const spanned = inked.reduce((a, v) => a + v, 0) / s.w
+  return spanned >= BAND_WIDTH ? { l: 0, t: end / s.h, r: 0, b: 0 } : null
+}
+
 type Box = { left: number; top: number; width: number; height: number }
 
 /** Drops a side whose strip a text box reaches into, so no bubble or lettering is ever trimmed. */
@@ -226,8 +252,8 @@ export function useAdStrips(chapterKey: string, chapterSrcs: string[], src: stri
     if (!enabled) return undefined
     let live = true
     void templateFor(chapterKey, chapterSrcs).then(async (t) => {
-      const own = t ? await loadGray(src) : null
-      if (live) setFound({ key: chapterKey, src, crop: t && own ? matchPage(t, own) : null })
+      const own = await loadGray(src)
+      if (live) setFound({ key: chapterKey, src, crop: own ? mergeCrops(t ? matchPage(t, own) : null, topBand(own)) : null })
     })
     return () => {
       live = false

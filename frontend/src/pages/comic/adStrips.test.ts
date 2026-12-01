@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildTemplate, dropTouchedSides, matchPage, mergeCrops, type GraySample } from './adStrips'
+import { buildTemplate, dropTouchedSides, matchPage, mergeCrops, topBand, type GraySample } from './adStrips'
 
 const W = 256
 const H = 400
@@ -68,6 +68,38 @@ describe('matchPage', () => {
 
   it('leaves a page of another size whole', () => {
     expect(matchPage(t, { ...page(99, LOGO), h: H + 1 })).toBeNull()
+  })
+})
+
+// A page with a wide band of marks from row `from` to `to` over blank margin, then art.
+const banded = (from: number, to: number, cols = 230) => {
+  const p = page(7)
+  for (let y = from; y < to; y++) for (let x = 10; x < 10 + cols; x++) p.gray[y * W + x] = ((x >> 2) + (y >> 2)) % 2 ? 20 : 235
+  return p
+}
+
+describe('topBand', () => {
+  it('finds a wide title strip parted from the art by a blank line', () => {
+    expect(topBand(banded(6, 25))).toEqual({ l: 0, t: 25 / H, r: 0, b: 0 })
+  })
+
+  it('leaves a narrow logo to the repeat rule', () => {
+    expect(topBand(banded(6, 25, 60))).toBeNull()
+  })
+
+  it('leaves a strip that runs straight into the art', () => {
+    expect(topBand(banded(6, ART_TOP + 6))).toBeNull()
+  })
+
+  it('leaves art that fills the top of the page', () => {
+    expect(topBand(page(7, undefined))).toBeNull()
+    const full = page(7)
+    full.gray.fill(30, 0, 40 * W)
+    expect(topBand(full)).toBeNull()
+  })
+
+  it('ignores a band too thin to be a title strip', () => {
+    expect(topBand(banded(6, 10))).toBeNull()
   })
 })
 
