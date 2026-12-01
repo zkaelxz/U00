@@ -20,6 +20,8 @@ def put_recipe(name: str, version: int, body: str, sha256: str, source: str) -> 
     if len(body.encode("utf-8")) > MAX_BODY_BYTES or sha256_of(body) != sha256:
         return False
     with store.connect() as conn:
+        # One write transaction, so an admin save landing between the read and the write cannot be overwritten by a pack.
+        conn.execute("BEGIN IMMEDIATE")
         have = conn.execute("SELECT version, source FROM phone_recipes WHERE name=?", (name,)).fetchone()
         # A pack must not undo what the owner put there by hand.
         if have and (version <= have["version"] or (source == "pack" and have["source"] == "admin")):
