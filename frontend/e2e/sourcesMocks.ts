@@ -8,24 +8,26 @@ type ManageTabName = 'timing' | 'network' | 'activity'
 // library, so every job start, job result and settings write is mocked
 // here; guards abort (and record) any Sources or job-cancel call nothing mocks.
 
+const COVER_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
+
 export const SOURCES = [
   {
     name: 'alpha', display_name: 'Alpha Comics', content_types: ['manhua'], languages: ['zh'],
-    supports: { search: true, get_series: true, get_chapters: true, get_pages: true, download_page: true, get_chapter_text: false, get_audio_url: false, login: false },
+    supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: true, download_page: true, get_chapter_text: false, get_audio_url: false, login: false },
     import_supported: true, auth_supported: false, supports_adult_toggle: true, enabled: true, adult_enabled: false,
     health: 'green', has_saved_signin: false,
     pace: 'normal', fast_allowed: false, slowed_down: false,
   },
   {
     name: 'beta', display_name: 'Beta Novels', content_types: ['novel'], languages: ['zh'],
-    supports: { search: true, get_series: true, get_chapters: true, get_pages: false, download_page: false, get_chapter_text: true, get_audio_url: false, login: false },
+    supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: false, download_page: false, get_chapter_text: true, get_audio_url: false, login: false },
     import_supported: true, auth_supported: true, supports_adult_toggle: false, enabled: true, adult_enabled: false,
     health: 'yellow', has_saved_signin: true,
     pace: 'normal', fast_allowed: true, slowed_down: false,
   },
   {
     name: 'gamma', display_name: 'Gamma Video', content_types: ['video'], languages: ['zh'],
-    supports: { search: false, get_series: false, get_chapters: false, get_pages: false, download_page: false, get_chapter_text: false, get_audio_url: false, login: false },
+    supports: { popular: false, latest: false, search: false, get_series: false, get_chapters: false, get_pages: false, download_page: false, get_chapter_text: false, get_audio_url: false, login: false },
     import_supported: false, auth_supported: false, supports_adult_toggle: false, enabled: true, adult_enabled: false,
     health: 'red', has_saved_signin: false,
     pace: 'normal', fast_allowed: false, slowed_down: false,
@@ -164,6 +166,11 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
   }
   await page.route(/\/api\/sources\/.*/, guard)
   await page.route(/\/api\/jobs\/[^/]+\/cancel$/, guard)
+  // Search covers come from the app's own route, never the site's address.
+  await page.route(/\/api\/sources\/[^/]+\/cover\?/, (route) => {
+    record(route)
+    return route.fulfill({ status: 200, contentType: 'image/png', body: COVER_PNG })
+  })
 
   await page.route(/\/api\/meta$/, (route) => json(route, { app: 'Baihe Studio', api_version: '0.1', environment: 'test', local: s.local }))
   await page.route(/\/api\/sources(\?.*)?$/, (route) => {
@@ -216,6 +223,8 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
     s.seriesId = body.series_id
     return json(route, { job_id: 'sources_series_alpha' })
   })
+  // The Browse a site panel looks for an earlier run on load; nothing has run.
+  await page.route(/\/api\/sources\/jobs\/sources_browse\/result$/, (route) => json(route, { job_id: '', status: 'idle', progress: 0, message: '', result: null }))
   await page.route(/\/api\/sources\/jobs\/sources_search\/result$/, (route) => {
     record(route)
     if (s.search === 'none') return idle(route)

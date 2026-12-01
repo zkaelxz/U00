@@ -42,6 +42,7 @@ import {
 } from './comic/chapterLogic'
 import { useChapterMarks } from './comic/useChapterMarks'
 import { useAutoScroll } from './comic/useAutoScroll'
+import { adStripsFor, storyPictures } from './comic/adStrips'
 import { ComicGoTo, ComicPager, ComicViewControl } from './comic/ComicControls'
 import { ComicLines } from './comic/ComicText'
 import { LineEditSheet, type TappedLine } from './comic/LineEditSheet'
@@ -75,7 +76,7 @@ import {
 } from './comic/comicLogic'
 import { useJumpRequest, usePageJump } from './comic/usePageJump'
 import { readerClasses, usePagedReader } from './comic/usePagedReader'
-import { useReaderLook } from './comic/readerLook'
+import { pageFilter, useReaderLook } from './comic/readerLook'
 import { useSpreads } from './comic/useSpreads'
 import { useReadAhead } from './comic/useReadAhead'
 import './reader/reader.css'
@@ -294,13 +295,13 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   )
 
   const { warningMenu, flash, goToWarning } = useWarningMenu(id, data, current, go)
-  const lowData = useLowData(), { look, setLook } = useReaderLook(phone)
+  const lowData = useLowData(), { look, setLook } = useReaderLook(phone), japanese = data?.source_language === 'ja'
   const srcFor = useCallback(
     (p: ComicPageInfo) => comicImageUrl(id, p.id, prefs.typeset && p.has_rendered && !original.originals.has(p.id) ? 'rendered' : 'original', p.image_version, lowData.active ? 'low' : 'reader'),
     [id, prefs.typeset, original.originals, lowData.active],
   )
-  const { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
-  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones })
+  const chapterSrcs = useMemo(() => storyPictures(pages, srcFor), [pages, srcFor]), { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
+  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones, invertTaps: look.invertTaps, phone })
 
   usePageJump({
     activeJump,
@@ -418,7 +419,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   )
 
   const view = (
-    <ComicViewControl look={look} onLook={setLook} prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={canTypeset} phone={phone} lowData={lowData.mode} onLowData={lowData.setMode} panels={panels}>
+    <ComicViewControl look={look} onLook={setLook} prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={canTypeset} phone={phone} japanese={japanese} lowData={lowData.mode} onLowData={lowData.setMode} panels={panels}>
       {phone && current !== null && count > 1 && <ComicGoTo count={visible.length || count} onGo={goListed} />}
     </ComicViewControl>
   )
@@ -462,6 +463,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
       ref={stageRef}
       className={`comic-stage comic-stage-${prefs.mode}${zoomed ? ' comic-zoomed' : ''}${spread && spread.length > 1 ? ' comic-stage-spread' : ''}`}
       data-testid="comic-stage"
+      style={{ filter: pageFilter(look) }}
       {...zoom.handlers}
     >
       <div
@@ -470,15 +472,21 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
         data-testid="comic-zoom-layer"
       >
         {shownPages.map(([p, n]) => {
-          // A divider where a new chapter starts (not above the very first page).
+          // A divider where a new chapter starts (not above the very first page). Its pointer presses stay
+          // its own: the stage's pointer capture would otherwise take the click away from the Back button.
           const at = chapterIndex(chapters, p.chapter_id)
           const startsChapter = at > 0 && chapterStart(chapters[at], visibleAll) === n
           return (
             <Fragment key={`${p.id}:${paged ? 'p' : 'v'}`}>
             {startsChapter && (
-              <p className="comic-divider" role="separator" data-testid="comic-divider">
-                {chapterLabel(chapters[at], at)}
-              </p>
+              <div className="comic-divider" role="separator" data-testid="comic-divider" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+                <span className="muted">Finished {chapterLabel(chapters[at - 1], at - 1)}</span>
+                <strong>Next: {chapterLabel(chapters[at], at)}</strong>
+                <span className="muted">{chapters[at].page_count} {chapters[at].page_count === 1 ? 'page' : 'pages'}</span>
+                <button type="button" className="comic-divider-back" onClick={() => go(chapterStart(chapters[at - 1], visibleAll), false, true)}>
+                  Back to {chapterLabel(chapters[at - 1], at - 1)}
+                </button>
+              </div>
             )}
             {p.hidden && <p className="comic-hidden-note muted">Hidden: not part of the story</p>}
             {p.cover && <p className="comic-hidden-note muted">Cover: left as drawn when translating</p>}
@@ -498,6 +506,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
               peekSrc={prefs.typeset && p.has_rendered && !original.originals.has(p.id) ? comicImageUrl(id, p.id, 'original', p.image_version, lowData.active ? 'low' : 'reader') : undefined}
               onProblem={onProblem}
               figureRef={figureRef(n)}
+              cropBorders={look.cropBorders} adStrips={japanese && look.trimAds ? adStripsFor(id, p, chapterSrcs) : undefined}
             />
             </Fragment>
           )
@@ -537,7 +546,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
           <h1 className="reader-title">{title ?? (titleError ? 'This title' : 'Loading…')}</h1>
           {empty && <SourceLink href={sourceUrl} dramaId={id} />}
           {label && <span className="comic-count" data-testid="comic-page-label">{label}</span>}
-          {!empty && <>{warningMenu}{toolsButton}{view}<ComicMoreMenu dramaId={id} sourceUrl={sourceUrl} editHref={canEdit ? routeHref({ name: 'comic-edit', id, page: current }) : null} /></>}
+          {!empty && <>{warningMenu}<ComicMoreMenu dramaId={id} sourceUrl={sourceUrl} editHref={canEdit ? routeHref({ name: 'comic-edit', id, page: current }) : null} /></>}
           {chapterBar}
         </header>
       ) : (
@@ -611,6 +620,8 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
       {phone && current !== null && count > 0 && (
         <div className="reader-bottom comic-bottom">
           <ComicPager page={position} count={visible.length || count} rtl={rtl} onGo={goListed} onStep={spreads ? step : undefined} compact />
+          <div className="comic-actions">
+          {!empty && <>{toolsButton}{view}</>}
           <button
             type="button"
             className="comic-text-btn"
@@ -623,6 +634,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
             Text
           </button>
           <ShowOriginalButton page={currentPage} typeset={prefs.typeset} originals={original.originals} onToggle={original.toggle} />
+          </div>
         </div>
       )}
       {phone && !empty && (

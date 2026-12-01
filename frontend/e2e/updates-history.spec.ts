@@ -12,7 +12,7 @@ const TRACKED = [
   { source: 'beta', series_id: 'b0', title: 'Old Book', url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false },
 ]
 const NOTES = [
-  { id: 7, source: 'alpha', series_id: 'a0', chapter_id: 'c125', title: 'Heaven Book 1', created_at: NOW - 7200, dismissed: false },
+  { id: 7, source: 'alpha', series_id: 'a0', chapter_id: 'c125', title: 'Heaven Book 1', created_at: NOW - 60, dismissed: false },
   { id: 8, source: 'beta', series_id: 'b0', chapter_id: 'c9', title: 'Old Book', created_at: NOW - 3 * 86400, dismissed: false },
 ]
 

@@ -5,6 +5,7 @@ import { estimateBenchmark, startBenchmarkRun } from '../../api/benchmark'
 import type { BenchmarkConfig, BenchmarkEstimate, BenchmarkOptions, BenchmarkRunStarted, BenchmarkSet, BenchmarkStage, BenchmarkTier } from '../../types/benchmark'
 import { modelOptionLabel } from '../../api/translate'
 import { Field } from '../../components/Field'
+import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
 import { TranscribeOptionsFields } from './TranscribeOptionsFields'
@@ -82,6 +83,12 @@ export function RunCard({ options, sets, pcRemote, job, running, onStarted, onSt
   const setValue = setChoices.includes(setName) ? setName : ''
   // A remembered judge only counts while its engine is still offered, and only for translation.
   const judge = st === 'translation' && savedJudge && options.translation_engines.some((e) => e.name === savedJudge.engine) ? savedJudge : null
+  // What the closed fold still says: the judge, the label and the tag, so a set choice is never hidden.
+  const moreSummary = [
+    st === 'translation' ? (judge ? `judge ${configLabel(st, judge.engine, judge.model)}` : 'no judge') : null,
+    label.trim() ? `label “${label.trim()}”` : 'no label',
+    promptVersion.trim() ? `prompt ${promptVersion.trim()}` : null,
+  ].filter(Boolean).join(' · ')
   const sel: RunSelection = { stage: st, configs, tier: tierValue, setName: setValue, label, promptVersion, judge, allowSameJudge }
   const overlap = judgeOverlap(sel)
   const caseCount = casesInSelection(sets, st, tierValue, setValue)
@@ -187,20 +194,6 @@ export function RunCard({ options, sets, pcRemote, job, running, onStarted, onSt
         </p>
       )}
 
-      {st === 'translation' && (
-        <JudgeFields
-          options={options}
-          judge={judge}
-          overlapCount={overlap.length}
-          allowSame={allowSameJudge}
-          onJudge={(next) => {
-            setSavedJudge(next)
-            setAllowSameJudge(false)
-          }}
-          onAllowSame={setAllowSameJudge}
-        />
-      )}
-
       {prefill && <PrefillNote prefill={prefill} onDismiss={() => setPrefill(null)} />}
 
       <fieldset className="bench-configs">
@@ -236,14 +229,30 @@ export function RunCard({ options, sets, pcRemote, job, running, onStarted, onSt
         </div>
       </fieldset>
 
-      <div className="field-row">
-        <Field label="Run label" help="A name for this run in the list, e.g. “new glossary”.">
-          <input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} placeholder="Optional" />
-        </Field>
-        <Field label="Prompt version" help="Your own tag for the prompt or settings being tested, so a change can be proven better or worse. Remembered.">
-          <input value={promptVersion} maxLength={60} onChange={(e) => setPromptVersion(e.target.value)} placeholder="e.g. v2" />
-        </Field>
-      </div>
+      <Section title="More options" summary={moreSummary} storageKey="benchmark.runMore" keepFold>
+        {st === 'translation' && (
+          <JudgeFields
+            options={options}
+            judge={judge}
+            overlapCount={overlap.length}
+            allowSame={allowSameJudge}
+            onJudge={(next) => {
+              setSavedJudge(next)
+              setAllowSameJudge(false)
+            }}
+            onAllowSame={setAllowSameJudge}
+          />
+        )}
+
+        <div className="field-row">
+          <Field label="Run label" help="A name for this run in the list, e.g. “new glossary”.">
+            <input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} placeholder="Optional" />
+          </Field>
+          <Field label="Prompt version" help="Your own tag for the prompt or settings being tested, so a change can be proven better or worse. Remembered.">
+            <input value={promptVersion} maxLength={60} onChange={(e) => setPromptVersion(e.target.value)} placeholder="e.g. v2" />
+          </Field>
+        </div>
+      </Section>
 
       <EngineBlockNotes engines={missingKeys} />
 

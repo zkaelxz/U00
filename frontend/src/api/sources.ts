@@ -28,7 +28,7 @@ import type {
   SourceSummary,
   TrackedSeries,
 } from '../types/sources'
-import { getJson, postJson, type Fetch } from './client'
+import { apiUrl, getJson, postJson, type Fetch } from './client'
 import { pcOnlyFetch } from './pcOnly'
 
 const BASE = '/api/sources'
@@ -54,6 +54,9 @@ export const listAttempts = (name: string, limit = 20, f?: Fetch) =>
 export function startSearch(query: string, sources?: string[], f?: Fetch) {
   return postJson<SourcesJobStarted>(`${BASE}/search`, sources ? { query, sources } : { query }, f)
 }
+export const BROWSE_JOB_ID = 'sources_browse'
+export const startBrowse = (name: string, kind: 'popular' | 'latest', page: number, f?: Fetch) =>
+  postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/browse`, { kind, page }, f)
 export const startSeries = (name: string, series_id: string, f?: Fetch) =>
   postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/series`, { series_id }, f)
 export const getSourcesJobResult = <R>(jobId: string, f?: Fetch) =>
@@ -113,3 +116,13 @@ export const startTierTest = (name: string, tier: SourceTier, url: string, f?: F
   postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/tier-test`, { tier, url }, pcOnlyFetch(f))
 export const setSourcesProxy = (url: string, f?: Fetch) =>
   postJson<SourcesSettings>(`${BASE}/settings/proxy`, { url }, pcOnlyFetch(f))
+
+// An <img src>: the PC fetches the picture on first use at the site's pace and keeps it, so a page never loads a site's own address.
+export const searchCoverUrl = (source: string, seriesId: string) =>
+  apiUrl(`/api/sources/${encodeURIComponent(source)}/cover?series_id=${encodeURIComponent(seriesId)}`)
+
+// Reading a chapter in the app without importing it (library.read): the page count, then each picture by index.
+export const getChapterPages = (source: string, series_id: string, chapter_id: string, f?: Fetch) =>
+  getJson<{ page_count: number }>(`${BASE}/${seg(source)}/chapter-pages?${new URLSearchParams({ series_id, chapter_id })}`, f)
+export const sourcePageUrl = (source: string, series_id: string, chapter_id: string, index: number) =>
+  apiUrl(`${BASE}/${seg(source)}/page-image?${new URLSearchParams({ series_id, chapter_id, index: String(index) })}`)

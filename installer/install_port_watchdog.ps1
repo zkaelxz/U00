@@ -3,7 +3,7 @@
 #
 # Run from an elevated PowerShell:
 #   .\install_port_watchdog.ps1               install (or refresh) the task
-#   .\install_port_watchdog.ps1 -DryRun       install it so it only logs what it would do
+#   .\install_port_watchdog.ps1 -DryRun       same as install (the watchdog only logs; kept for old calls)
 #   .\install_port_watchdog.ps1 -Remove       remove the task and its folder
 #
 # The script is copied into the admin-only services folder and the task runs that copy as
@@ -49,4 +49,4 @@ $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -Execution
 $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -RunLevel Highest
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
 Write-Host "Installed '$TaskName' (every minute, as SYSTEM). Log: $(Join-Path $Folder 'watchdog.log')"
-if ($DryRun) { Write-Host "Dry run: it only logs. Install again without -DryRun to let it restart the service." }
+if ($DryRun) { Write-Host "The watchdog only logs and never restarts a service, so -DryRun changes nothing." }

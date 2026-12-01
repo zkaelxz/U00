@@ -78,6 +78,19 @@ class TestSearch:
         assert a.search("x", page=2) == []
 
 
+class TestLists:
+    PAGE = ('<html><body><a class="comic-link" data-cover-ad href="/ads/click/1"><img src="https://x.example.invalid/a.png"></a>'
+            '<a class="comic-link" href="/comics/12"><img class="cover-image" src="https://files.example.invalid/c12.jpg">'
+            '<h3 title="Title Twelve">Title Twelve</h3></a></body></html>')
+
+    def test_latest_and_popular_pages_skip_sponsored_cards(self):
+        a, _ = _adapter({f"{BASE}/comics?page=3": html(self.PAGE),
+                         f"{BASE}/comics?sort=popular&page=1": html(self.PAGE)})
+        for rows in (a.latest(3), a.popular()):
+            assert [(r.series_id, r.title) for r in rows] == [("12", "Title Twelve")]
+        assert a.supports("popular") and a.supports("latest")
+
+
 class TestSeries:
     def test_reads_title_cover_and_description(self):
         a, _ = _adapter({f"{BASE}/comics/12": html(_series_page([1]))})

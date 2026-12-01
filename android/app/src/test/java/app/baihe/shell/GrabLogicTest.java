@@ -13,6 +13,16 @@ import java.util.List;
 
 public class GrabLogicTest {
     @Test
+    public void serverFieldStartsWithGrabsOwnAddressElseStudiosHttpsOne() {
+        assertEquals("https://grab.example.com", ServerAddress.serverFieldStart("https://grab.example.com", "https://studio.example.com"));
+        assertEquals("https://studio.example.com", ServerAddress.serverFieldStart("", "https://Studio.example.com/some/page"));
+        assertEquals("https://studio.example.com", ServerAddress.serverFieldStart(null, "studio.example.com"));
+        // Grab sends its key over https only, so a plain-http Studio address is not offered.
+        assertEquals("", ServerAddress.serverFieldStart("", "http://192.168.1.5:8600"));
+        assertEquals("", ServerAddress.serverFieldStart("", null));
+    }
+
+    @Test
     public void serverMustBeHttpsAndKeepsOnlyTheOrigin() {
         assertEquals("https://baihe.example.com", ServerAddress.normalizeServer("baihe.example.com"));
         assertEquals("https://baihe.example.com:8443",

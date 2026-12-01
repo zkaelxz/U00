@@ -192,26 +192,19 @@ final class GrabUi {
             text = new TextView(c);
             text.setTextColor(p.text);
             text.setTextSize(14);
-            text.setMaxLines(3);
-            text.setEllipsize(android.text.TextUtils.TruncateAt.END);
             addView(text, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            // A tap opens a long message in full, a second tap dismisses it.
             setOnClickListener(v -> {
-                if (tap != null) {
-                    tap.run();
-                    return;
-                }
-                if (text.getMaxLines() == 3) text.setMaxLines(Integer.MAX_VALUE);
+                if (tap != null) tap.run();
                 else setVisibility(GONE);
             });
             setVisibility(GONE);
         }
 
-        /** What a tap does instead of opening the message in full; cleared by the next plain show. */
+        /** What a tap does instead of dismissing the message; cleared by the next plain show. */
         private Runnable tap;
 
-        /** Shows a message whose tap goes somewhere (the reader), rather than expanding it. */
+        /** Shows a message whose tap goes somewhere (the reader), rather than dismissing it. */
         void showTappable(String message, Kind kind, Runnable onTap) {
             show(message, kind);
             tap = onTap;
@@ -224,7 +217,6 @@ final class GrabUi {
                 setVisibility(GONE);
                 return;
             }
-            text.setMaxLines(3);
             text.setText(message);
             spinner.setVisibility(kind == Kind.BUSY ? VISIBLE : GONE);
             int edge = kind == Kind.BAD ? palette.bad : kind == Kind.OK ? palette.ok : palette.border;

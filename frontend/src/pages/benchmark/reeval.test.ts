@@ -77,7 +77,7 @@ describe('Run now', () => {
 
   it('is disabled until an estimate for this exact line-up is shown', () => {
     const o = overview()
-    expect(runNowState({ ...base, overview: o, estimate: null, estimateFor: null })).toEqual({ ok: false, reasons: ['Estimate the cost first.'] })
+    expect(runNowState({ ...base, overview: o, estimate: null, estimateFor: null })).toEqual({ ok: false, reasons: ['Working out the cost.'] })
     expect(runNowState({ ...base, overview: o, estimate: estimate(), estimateFor: reevalEstimateKey(o) }).ok).toBe(true)
   })
 
@@ -85,7 +85,7 @@ describe('Run now', () => {
     const o = overview()
     const key = reevalEstimateKey(o, 5)
     expect(runNowState({ ...base, overview: o, estimate: estimate(), estimateFor: key, caseCount: 5 }).ok).toBe(true)
-    expect(runNowState({ ...base, overview: o, estimate: estimate(), estimateFor: key, caseCount: 500 }).reasons).toEqual(['Estimate the cost first.'])
+    expect(runNowState({ ...base, overview: o, estimate: estimate(), estimateFor: key, caseCount: 500 }).reasons).toEqual(['Working out the cost.'])
   })
 
   it('a new candidate or a changed golden set makes the estimate stale', () => {
@@ -97,7 +97,7 @@ describe('Run now', () => {
     expect(reevalEstimateKey(otherSet)).not.toBe(key)
     // A rejected candidate is not in the run, so it doesn't change the key.
     expect(reevalEstimateKey(overview({ candidates: [cand(), cand({ id: 9, status: 'rejected' })] }))).toBe(key)
-    expect(runNowState({ ...base, overview: more, estimate: estimate(), estimateFor: key }).reasons).toEqual(['Estimate the cost first.'])
+    expect(runNowState({ ...base, overview: more, estimate: estimate(), estimateFor: key }).reasons).toEqual(['Working out the cost.'])
   })
 
   it('a refused or over-cap estimate keeps it disabled with the reason', () => {
@@ -118,7 +118,7 @@ describe('Run now', () => {
       'Add a candidate model first.',
       'A benchmark run is already going.',
       'Claude has no key. Set one in Settings.',
-      'Estimate the cost first.',
+      'Working out the cost.',
     ])
   })
 

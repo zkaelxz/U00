@@ -84,9 +84,14 @@ export function marginText(q: QualityCheck): string {
   return `Each number comes from the release check on your own test titles. A change of up to ${margin.toFixed(2)} either way is normal and counts as OK.`
 }
 
+/** The command nextStep points at, shown apart in monospace with a Copy button; null when the line stands alone. */
+export function nextCommand(q: QualityCheck): string | null {
+  return q.found ? null : 'python -m tools.release_check MANIFEST.json --yes'
+}
+
 /** What to do next; null when there is nothing to do. */
 export function nextStep(q: QualityCheck): string | null {
-  if (!q.found) return 'Run the check on the GPU PC: python -m tools.release_check MANIFEST.json --yes'
+  if (!q.found) return 'Run the check on the GPU PC:'
   if (q.unreadable) return 'Run the check again on the GPU PC.'
   const bad = q.clips.filter((c) => c.status === 'fail')
   if (bad.length) {

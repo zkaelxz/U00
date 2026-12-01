@@ -13,7 +13,7 @@ export function ModelSummaryCard({ runs }: { runs: BenchmarkRun[] }) {
   return (
     <div className="table-scroll">
       <table className="bench-table bench-wide" aria-label="Model summary">
-        <caption className="muted">Average per model over the finished runs shown below. Ranks are within each stage (1 = best).</caption>
+        <caption className="muted">Average per model over the finished runs shown above. Ranks are within each stage (1 = best).</caption>
         <thead>
           <tr>
             <th>Model</th>

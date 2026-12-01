@@ -326,17 +326,6 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
         </div>
       )}
 
-      {scopes?.chapter && (
-        <Field label="Translate" help="Pages marked as not part of the story are always skipped.">
-          <select value={chapterScope ? 'chapter' : 'all'} onChange={(e) => setScope(e.target.value as 'chapter' | 'all')}>
-            <option value="chapter">
-              This chapter: {scopes.chapter.label} ({pagesText(scopes.chapter.pages)})
-            </option>
-            <option value="all">All chapters ({pagesText(scopes.all.pages)})</option>
-          </select>
-        </Field>
-      )}
-
       <div className="actions">
         <button
           type="button"
@@ -355,6 +344,14 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
         )}
       </div>
       {need && <NeedsInstall need={need} onInstalled={reload} />}
+      <p className="muted scanlate-hint">
+        {target ? `${target.todo} of ${pagesText(target.pages)} have no text yet. ` : ''}Translate skips pages that already have text. Redo replaces the text boxes of the pages you pick, including edits (not for Typeset only).
+      </p>
+
+      {starting && !jobId && <p className="muted" role="status">Starting…</p>}
+      {jobId && <JobPanel job={job} pollError={pollError} note={firstPageNote(jobKind, job)} />}
+
+      <Section title="This page" storageKey="comic.scanlate.page">
       <RedoControls
         pageNumber={pageNumber}
         pageCount={pageIds.length}
@@ -363,13 +360,6 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
         busy={running}
         onRedo={(req) => void redo(req)}
       />
-      <p className="muted scanlate-hint">
-        {target ? `${target.todo} of ${pagesText(target.pages)} have no text yet. ` : ''}Translate skips pages that already have text. Redo replaces the text boxes of the pages you pick, including edits (not for Typeset only).
-      </p>
-
-      {starting && !jobId && <p className="muted" role="status">Starting…</p>}
-      {jobId && <JobPanel job={job} pollError={pollError} note={firstPageNote(jobKind, job)} />}
-
       {pageNotes.length > 0 && (
         <div className="stack scanlate-notes" aria-label={`Page ${pageNumber ?? ''} notes`}>
           <h3>Page {pageNumber} notes</h3>
@@ -382,7 +372,22 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
           </ul>
         </div>
       )}
+      </Section>
+
+      <Section title="Chapters and hidden pages" storageKey="comic.scanlate.chapters">
+      {scopes?.chapter && (
+        <Field label="Translate" help="Pages marked as not part of the story are always skipped.">
+          <select value={chapterScope ? 'chapter' : 'all'} onChange={(e) => setScope(e.target.value as 'chapter' | 'all')}>
+            <option value="chapter">
+              This chapter: {scopes.chapter.label} ({pagesText(scopes.chapter.pages)})
+            </option>
+            <option value="all">All chapters ({pagesText(scopes.all.pages)})</option>
+          </select>
+        </Field>
+      )}
+
       <WarningPages all={warnings.all} groups={warnings.groups} pageNumber={pageNumber} onGo={onGoToPage} />
+      </Section>
 
       <div className="actions scanlate-export">
         <button

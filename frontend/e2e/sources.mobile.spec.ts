@@ -65,7 +65,7 @@ test('phone: series replaces results, ‹ Results restores them, no sideways scr
   await panel.getByRole('button', { name: '‹ Results' }).last().click()
   await expect(page.getByTestId('search-results')).toBeVisible()
   await expect(opener).toBeFocused()
-  await expect(page.locator('img')).toHaveCount(0)
+  await expect(page.locator('img:not(.source-cover)')).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 

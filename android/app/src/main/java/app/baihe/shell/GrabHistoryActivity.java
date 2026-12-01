@@ -58,18 +58,8 @@ public class GrabHistoryActivity extends Activity {
         List<GrabQueue.Item> waiting = GrabStore.queue(prefs());
         List<GrabQueue.Done> done = GrabStore.history(prefs());
 
-        TextView title = text("Queue and history", 22, true, palette.text);
-        list.addView(title);
-        LinearLayout top = row();
-        top.addView(button("Back", palette.muted, v -> finish()));
-        if (!waiting.isEmpty()) top.addView(button("Start the queue", palette.accent, v -> command("start", "")));
-        if (!done.isEmpty()) {
-            top.addView(button("Clear history", palette.bad, v -> {
-                GrabStore.clearHistory(prefs());
-                refresh();
-            }));
-        }
-        list.addView(top);
+        list.addView(titleRow(waiting.isEmpty()));
+        if (undoHistory != null) list.addView(undoBar());
 
         pcRuns = new LinearLayout(this);
         pcRuns.setOrientation(LinearLayout.VERTICAL);
@@ -78,38 +68,44 @@ public class GrabHistoryActivity extends Activity {
 
         list.addView(section(waiting.isEmpty() ? "Waiting: nothing" : "Waiting"));
         for (GrabQueue.Item item : waiting) {
-            LinearLayout card = card(item.name, GrabQueue.siteOf(item.url) + " - " + GrabQueue.chaptersLabel(item.chapters)
-                    + ", saved to your library");
-            LinearLayout actions = row();
-            actions.addView(button("Open page", palette.accent, v -> command("open", item.url)));
-            actions.addView(button("Remove", palette.bad, v -> {
+            list.addView(plainRow(item.name, GrabQueue.siteOf(item.url) + " - " + GrabQueue.chaptersLabel(item.chapters)
+                    + ", saved to your library", item.url, "\u2715", "Remove " + item.name, palette.muted, () -> {
                 GrabStore.remove(prefs(), item.url);
                 refresh();
             }));
-            card.addView(actions);
-            card.setOnClickListener(v -> command("open", item.url));
-            list.addView(card);
         }
 
-        list.addView(section(done.isEmpty() ? "History: nothing yet" : "History, newest first"));
+        LinearLayout historyHead = new LinearLayout(this);
+        historyHead.setGravity(Gravity.CENTER_VERTICAL);
+        historyHead.addView(section(done.isEmpty() ? "History: nothing yet" : "History, newest first"),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (!done.isEmpty()) {
+            historyHead.addView(button("Clear history", palette.bad, v -> {
+                GrabStore.clearHistory(prefs());
+                undoHistory = done;
+                int mine = ++undoToken;
+                list.postDelayed(() -> {
+                    if (undoToken != mine || undoHistory == null) return;
+                    undoHistory = null;
+                    refresh();
+                }, UNDO_MS);
+                refresh();
+            }));
+        }
+        list.addView(historyHead);
         for (GrabQueue.Done entry : done) {
             CharSequence when = DateUtils.getRelativeTimeSpanString(
                     entry.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
-            LinearLayout card = card(entry.name, when + ": " + entry.message);
+            String detail = when + ": " + entry.message;
             if (entry.url.isEmpty()) {
-                card.addView(text("No page address was saved for this one.", 13, false, palette.muted));
+                list.addView(plainRow(entry.name, detail + " No page address was saved for this one.", null, null, null, 0, null));
             } else {
-                // The whole card goes back to the page: a small button is easy to miss on a phone.
-                card.setOnClickListener(v -> command("open", entry.url));
-                LinearLayout actions = row();
-                actions.addView(button("Open page", palette.accent, v -> command("open", entry.url)));
-                actions.addView(button("Read again", palette.accent, v -> command("read", entry.url)));
-                card.addView(actions);
+                list.addView(plainRow(entry.name, detail, entry.url, "Read again", null, palette.accent,
+                        () -> command("read", entry.url)));
             }
-            list.addView(card);
         }
         if (done.isEmpty() && waiting.isEmpty()) {
-            list.addView(text("Add a chapter from Grab's More menu, or run a grab: it shows up here.", 14, false, palette.muted));
+            list.addView(text("Add a chapter from Grab's More menu, or save a chapter: it shows up here.", 14, false, palette.muted));
         } else {
             list.addView(text("Read again asks the PC for a Quick read of that page. A Quick read page is remembered "
                     + "on the PC for 14 days, so reading it again costs nothing while it is. A page saved to a title "
@@ -185,6 +181,69 @@ public class GrabHistoryActivity extends Activity {
                 .putExtra(GrabActivity.EXTRA_COMMAND, command)
                 .putExtra(GrabActivity.EXTRA_URL, url);
         startActivity(back);
+    }
+
+    private static final long UNDO_MS = 5000;
+    private List<GrabQueue.Done> undoHistory;
+    private int undoToken;
+
+    private View undoBar() {
+        LinearLayout bar = row();
+        bar.addView(text("History cleared.", 14, false, palette.muted));
+        bar.addView(button("Undo", palette.accent, v -> {
+            GrabStore.restoreHistory(prefs(), undoHistory);
+            undoHistory = null;
+            refresh();
+        }));
+        return bar;
+    }
+
+    /** A back arrow beside the title, with Start the queue at the right while something is waiting. */
+    private View titleRow(boolean nothingWaiting) {
+        LinearLayout head = row();
+        TextView back = text("\u2039", 30, true, palette.text);
+        back.setGravity(Gravity.CENTER);
+        back.setMinWidth(GrabUi.dp(this, 48));
+        back.setMinHeight(GrabUi.dp(this, 48));
+        back.setContentDescription("Back");
+        back.setOnClickListener(v -> finish());
+        head.addView(back);
+        head.addView(text("Queue and history", 22, true, palette.text),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (!nothingWaiting) head.addView(button("Start the queue", palette.accent, v -> command("start", "")));
+        return head;
+    }
+
+    /**
+     * A plain line: the whole row opens the page when it has an address, the name wraps in full, and the
+     * action (a small cross or Read again) sits at the right.
+     */
+    private View plainRow(String name, String detail, String url, String actionLabel, String actionDescription,
+                          int actionColor, Runnable action) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = row();
+        row.setMinimumHeight(GrabUi.dp(this, 48));
+        if (url != null) row.setOnClickListener(v -> command("open", url));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(text(name, 16, true, palette.text));
+        words.addView(text(detail, 13, false, palette.muted));
+        row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (actionLabel != null) {
+            TextView act = text(actionLabel, 15, true, actionColor);
+            act.setGravity(Gravity.CENTER);
+            act.setMinWidth(GrabUi.dp(this, 48));
+            act.setMinHeight(GrabUi.dp(this, 48));
+            if (actionDescription != null) act.setContentDescription(actionDescription);
+            act.setOnClickListener(v -> action.run());
+            row.addView(act);
+        }
+        line.addView(row);
+        View rule = new View(this);
+        rule.setBackgroundColor(palette.border);
+        line.addView(rule, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        return line;
     }
 
     private TextView text(String value, int sp, boolean bold, int color) {

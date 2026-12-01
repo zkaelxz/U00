@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { SECTIONS, benchTab, checkHelp, openBench, selectTab } from './benchSectionsCases'
+import { expectPickedTab } from './tabPicker'
 import { enableDeveloperMode } from './sourceHelpers'
 
 // The Benchmark Lab page is behind Developer Mode.
@@ -25,6 +26,7 @@ test('header and defaults: the side list, the page help with the intro, one mute
   const list = page.getByRole('tablist', { name: 'Benchmark Lab' })
   await expect(list).toHaveAttribute('aria-orientation', 'vertical')
   await expect(list.getByRole('tab')).toHaveText(SECTIONS)
+  await expect(list.locator('.ui-tab-group')).toHaveText(['Golden sets', 'Run', 'Results'])
   // Only the selected section's pane shows.
   await expect(page.getByRole('tabpanel')).toHaveCount(1)
   await expect(page.getByRole('tab', { selected: true })).toHaveText('Sets')
@@ -36,10 +38,12 @@ test('Add cases and Golden sets fold: the main part is open, the rest closed, an
   await page.reload()
   await expect(page.locator('.bench-page .card')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Golden sets', level: 2 })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Build a set from a reviewed title' })).toBeVisible()
-  await selectTab(page, 'Add cases')
+  // The Sets pane is the list plus one button on to Add cases, where building a set from a title now lives.
+  await expect(page.getByRole('heading', { name: 'Build a set from a reviewed title' })).toHaveCount(0)
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Add cases' }).click()
+  await expectPickedTab(page, 'Benchmark Lab', 'Add cases')
   const add = page.getByRole('tabpanel')
-  for (const name of ['Your own clips', "Add a title's corrections to a test set", 'Import golden set', 'Add one case']) {
+  for (const name of ['Your own clips', 'Build a set from a reviewed title', "Add a title's corrections to a test set", 'Import golden set', 'Add one case']) {
     await expect(add.getByRole('heading', { name })).toBeVisible()
   }
   const fold = (name: string) => add.locator('details.section', { has: page.getByRole('heading', { name, exact: true }) })
@@ -56,14 +60,18 @@ test('a tab shows one section; the others are hidden until their tab is picked',
   await openBench(page)
   await expect(page.getByRole('region', { name: 'Golden sets' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Recent runs' })).toBeHidden()
-  await selectTab(page, 'Recent runs')
+  await selectTab(page, 'Runs and averages')
   await expect(page.getByRole('region', { name: 'Recent runs' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Golden sets' })).toBeHidden()
+  // The runs come first; the per-model averages follow as a fold that starts closed.
+  const averages = page.locator('details.section', { has: page.getByRole('heading', { name: 'Average per model', exact: true }) })
+  await expect(averages).toBeVisible()
+  await expect(averages).not.toHaveAttribute('open', '')
   // Up and Down move along the list.
-  await benchTab(page, 'Recent runs').press('ArrowUp')
+  await benchTab(page, 'Runs and averages').press('ArrowUp')
   await expect(benchTab(page, 'Model re-evaluation')).toHaveAttribute('aria-selected', 'true')
   await benchTab(page, 'Model re-evaluation').press('ArrowDown')
-  await expect(benchTab(page, 'Recent runs')).toHaveAttribute('aria-selected', 'true')
+  await expect(benchTab(page, 'Runs and averages')).toHaveAttribute('aria-selected', 'true')
 })
 
 test('the last tab is remembered and a deep link wins over it', async ({ page }) => {
@@ -75,7 +83,7 @@ test('the last tab is remembered and a deep link wins over it', async ({ page })
 
   await page.goto('/#/benchmark?tab=runs')
   await page.reload()
-  await expect(benchTab(page, 'Recent runs')).toHaveAttribute('aria-selected', 'true')
+  await expect(benchTab(page, 'Runs and averages')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('region', { name: 'Recent runs' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Model re-evaluation' })).toBeHidden()
 })

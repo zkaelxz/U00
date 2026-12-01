@@ -1,22 +1,19 @@
 import { Fragment, useEffect, useState } from 'react'
 
-import { createDrama } from '../../api/library'
 import { startSearch } from '../../api/sources'
-import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
-import { useHolds } from '../../hooks/useHolds'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { useReadiness } from '../../hooks/useReadiness'
-import { routeHref } from '../../router'
 import { browserTierNeed } from '../readiness/needs'
-import { newDramaRequest } from './urlImportFormat'
+import { useAddToLibrary } from './useAddToLibrary'
+import { SearchCover } from './SearchCover'
 import { NeedsInstall } from '../readiness/NeedsInstall'
 import type { OpenSeries, SearchResult, SourceSummary } from '../../types/sources'
-import { RESULTS_PAGE, kindOf, browserHeldSources, describeSourceError, excludedAfterBulkPick, groupSourcesByKindAndLanguage, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, searchableSources, selectedSources } from './sourcesFormat'
+import { RESULTS_PAGE, browserHeldSources, describeSourceError, excludedAfterBulkPick, groupSourcesByKindAndLanguage, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, searchableSources, selectedSources } from './sourcesFormat'
 import type { SourceErrorCopy } from './sourcesFormat'
 import { openerKey } from './sourcesFormat'
 import type { SourcesJob } from './useSourcesJob'
@@ -86,21 +83,7 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
   const running = job.status === 'running'
   const reason = searchDisabledReason(query, names.length, selected.length, remote)
   const display = (name: string) => sources.find((s) => s.name === name)?.display_name ?? name
-  // One tap makes the comic or novel title with its source link; audio and video series open in the list instead.
-  const canCreate = useHolds('library.create')
-  const [added, setAdded] = useState<Record<string, number>>({})
-  const [adding, setAdding] = useState<string | null>(null)
-  const [addError, setAddError] = useState<unknown>(null)
-  function addToLibrary(key: string, entry: { source: string; url: string }, title: string) {
-    const src = sources.find((x) => x.name === entry.source)
-    if (!src) return
-    setAdding(key)
-    setAddError(null)
-    createDrama({ ...newDramaRequest(title, src.languages[0] ?? null, kindOf(src) === 'comics'), source_url: entry.url, translate_title: true }).then(
-      (d) => { setAdding(null); setAdded((cur) => ({ ...cur, [key]: d.id })) },
-      (e: unknown) => { setAdding(null); setAddError(e) },
-    )
-  }
+  const library = useAddToLibrary(sources)
 
   function toggleSource(name: string, on: boolean) {
     const next = on ? selected.filter((n) => n !== name).concat(name) : selected.filter((n) => n !== name)
@@ -235,11 +218,12 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
               onRetry={() => job.start(() => startSearch(result.query, searchSourcesParam(names, selected)))}
             />
           ))}
-          <ErrorBanner error={addError} onDismiss={() => setAddError(null)} />
+          <ErrorBanner error={library.addError} onDismiss={library.clearAddError} />
           {result.results.length > 0 && (
             <ul className="source-results">
               {result.results.slice(0, shown).map((m) => (
                 <li key={m.key}>
+                  <SearchCover entry={m.entries.find((e) => e.cover_url)} />
                   <span className="source-result-text">
                     <strong>{m.title}</strong>
                     <span className="muted">on {m.sources.map(display).join(' · ')}</span>
@@ -247,16 +231,9 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
                   <div className="actions">
                     {m.entries.map((e) => {
                       const key = `${e.source}:${e.series_id}`
-                      const src = sources.find((x) => x.name === e.source)
                       return (
                       <Fragment key={key}>
-                      {added[key] != null ? (
-                        <ButtonLink size="sm" variant="secondary" href={routeHref({ name: 'drama', id: added[key], stage: null })}>In your Library: Open</ButtonLink>
-                      ) : canCreate && src && kindOf(src) !== 'media' && e.url ? (
-                        <button type="button" className={buttonClass('primary', 'sm')} disabled={adding !== null} onClick={() => addToLibrary(key, e, e.title || m.title)}>
-                          {adding === key ? 'Adding…' : 'Add to Library'}
-                        </button>
-                      ) : null}
+                      {library.action(e, e.title || m.title)}
                       <button
                         key={`${e.source}:${e.series_id}`}
                         type="button"

@@ -16,6 +16,16 @@ const html = (items: DramaSummary[], selectedId: number | null = null) =>
   renderToStaticMarkup(createElement(DramaCards, { items, selectedId, onSelect: () => {} }))
 
 describe('DramaCards', () => {
+  it('counts unread chapters, else new chapters, in the cover corner and says Following for a followed title', () => {
+    expect(html([drama({ unread_chapters: 4, new_chapters: 2, followed: true })])).toMatch(/drama-tile-count">4</)
+    expect(html([drama({ new_chapters: 2 })])).toMatch(/drama-tile-count">2</)
+    expect(html([drama({ unread_chapters: 250 })])).toContain('99+')
+    const quiet = html([drama({})])
+    expect(quiet).not.toContain('drama-tile-count')
+    expect(quiet).not.toContain('Following')
+    expect(html([drama({ followed: true })])).toContain('>Following<')
+  })
+
   it('links the title to the workspace, with Listen and Details as quiet buttons on an audio title', () => {
     const out = html([drama({})])
     // The title attribute carries the whole name when the card clamps it to two lines.

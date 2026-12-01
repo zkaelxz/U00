@@ -103,13 +103,36 @@ class MangaKSource(PlainImageDownload, SourceAdapter):
             self._manga[series_id] = manga
         return self._manga[series_id]
 
+    def _home_items(self, key: str, label: str, page: int):
+        # The site's own paging parameter is unconfirmed, so only the first page is listed.
+        if page > 1:
+            return []
+        props = self._props("/home", f"Loading MangaK's {label} list", use_cache=False)
+        items = props.get(key)
+        if key == "latest" and isinstance(items, dict):
+            items = items.get("items")
+        if not isinstance(items, list):
+            raise LayoutChanged(f"the {label} list")
+        return self._results(items)
+
+    def popular(self, page: int = 1):
+        return self._home_items("popularItems", "popular", page)
+
+    def latest(self, page: int = 1):
+        return self._home_items("latest", "latest", page)
+
     def search(self, query: str, page: int = 1):
         path = f"/search?q={quote(query.strip())}" + (f"&page={int(page)}" if page > 1 else "")
         items = self._props(path, f"Searching MangaK for {query!r}", use_cache=False).get("ssrItems")
         if not isinstance(items, list):
             raise LayoutChanged("the search results")
+        return self._results(items)
+
+    def _results(self, items):
         out = []
         for item in items:
+            if not isinstance(item, dict):
+                continue
             slug = str(item.get("slug") or "")
             if not _SAFE_SLUG.fullmatch(slug) or not item.get("name"):
                 continue

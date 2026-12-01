@@ -53,7 +53,10 @@ test('reading continues across chapters with a divider between them', async ({ p
   const s = await mockScanlate(page, { mediaType: 'manhwa', chapters: CHAPTERS })
   await page.goto('/#/comic/7?page=1')
   await expect(figures(page)).toHaveCount(8)
-  await expect(page.getByTestId('comic-divider')).toHaveText(['Chapter 2', 'Chapter 3'])
+  await expect(page.getByTestId('comic-divider').locator('strong')).toHaveText(['Next: Chapter 2', 'Next: Chapter 3'])
+  // Back to the chapter just finished.
+  await page.getByTestId('comic-divider').nth(1).getByRole('button', { name: 'Back to Chapter 2' }).click()
+  await expect(page.getByTestId('comic-chapter-pos')).toHaveText('Page 1 of 2 (4/8)')
   expect(s.unmocked).toEqual([])
 })
 
@@ -105,6 +108,7 @@ test('translate scope: this chapter or all chapters, with counts, hidden pages n
   await expect(figures(page)).toHaveCount(7)
   await page.getByRole('button', { name: 'Translate', exact: true }).click()
   const panel = page.getByRole('region', { name: 'Translate pages' })
+  await panel.getByText('Chapters and hidden pages', { exact: true }).click()
   const scope = panel.getByLabel('Translate', { exact: true })
   await expect(scope.locator('option')).toHaveText(['This chapter: Chapter 1 (3 pages)', 'All chapters (7 pages)'])
   await expect(panel.getByRole('button', { name: 'Translate the rest' })).toBeVisible()

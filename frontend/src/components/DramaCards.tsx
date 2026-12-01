@@ -65,6 +65,9 @@ export function DramaCards({ items, selectedId, onSelect, selectMode, checked, o
   )
 }
 
+// What the cover's corner dot counts: chapters without a read mark, else new chapters a followed site posted. The text badges below carry the same words for a screen reader.
+const cornerCount = (d: DramaSummary) => d.unread_chapters || d.new_chapters || 0
+
 // A cover that fails to load falls back to the letter tile, so a missing file never leaves a blank card.
 export function DramaTile({ d }: { d: DramaSummary }) {
   const [broken, setBroken] = useState(false)
@@ -74,6 +77,7 @@ export function DramaTile({ d }: { d: DramaSummary }) {
       {showCovers && d.has_cover_art && !broken
         ? <img src={coverThumbUrl(d.id)} alt="" loading="lazy" onError={() => setBroken(true)} />
         : tileText(d)}
+      {cornerCount(d) > 0 && <span className="drama-tile-count">{cornerCount(d) > 99 ? '99+' : cornerCount(d)}</span>}
     </div>
   )
 }
@@ -87,6 +91,7 @@ function CardText({ d }: { d: DramaSummary }) {
       {d.media_type && <p className="drama-card-type">{mediaTypeLabel(d.media_type)}</p>}
       {d.release_date && <p className="drama-card-type" data-testid="card-release-date">{d.release_date}</p>}
       <div className="pill-row">
+        {d.followed && <Badge>Following</Badge>}
         {newChaptersText(d.new_chapters) && <Badge>{newChaptersText(d.new_chapters)}</Badge>}
         {unreadChaptersText(d.unread_chapters) && <Badge>{unreadChaptersText(d.unread_chapters)}</Badge>}
         {d.status && <Badge kind="status" value={d.status} />}

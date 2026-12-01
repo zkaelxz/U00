@@ -18,7 +18,8 @@ final class GrabSites {
     static final String KEY_SITES = "sites";
 
     /** The panel for `sites`; an empty list shows `emptyNote` instead, so the screen is never blank. */
-    static View panel(Context c, GrabUi.Palette p, List<GrabBookmarks.Mark> sites, String emptyNote, Consumer<String> open) {
+    static View panel(Context c, GrabUi.Palette p, List<GrabBookmarks.Mark> sites, String emptyNote, Consumer<String> open,
+                  Runnable setUp) {
         ScrollView scroll = new ScrollView(c);
         scroll.setBackgroundColor(p.bg);
         LinearLayout list = new LinearLayout(c);
@@ -28,6 +29,14 @@ final class GrabSites {
         list.addView(text(c, "Sites you can open", 18, p.text, true));
         list.addView(text(c, sites.isEmpty() ? emptyNote : "Tap one to open it, then open a chapter to save or read it.",
                 14, p.muted, false), spaced(c, 4, 12));
+        if (setUp != null) {
+            TextView button = text(c, "Set up Grab", 16, p.onAccent, true);
+            button.setGravity(Gravity.CENTER);
+            button.setMinHeight(GrabUi.dp(c, 48));
+            button.setBackground(GrabUi.box(c, p.accent, p.accent, 8, 1));
+            button.setOnClickListener(v -> setUp.run());
+            list.addView(button, spaced(c, 0, 12));
+        }
         for (GrabBookmarks.Mark site : sites) {
             TextView row = text(c, site.name, 16, p.text, false);
             row.setGravity(Gravity.CENTER_VERTICAL);

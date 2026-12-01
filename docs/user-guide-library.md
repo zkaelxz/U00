@@ -36,7 +36,7 @@ Raw and translated text side by side, for proofing and language learning.
   beside it (under it on a narrower screen); the list follows the sound inside its own scroll area with the
   coming lines in view, waits a few seconds while you scroll it yourself, and clicking a line plays from
   there. While no one is speaking and the next line is at least four seconds away (an intro, music, a long
-  pause), **Skip quiet** appears under the player and plays on from just before that line. When the lines have
+  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes. When the lines have
   speakers, each line shows its speaker's name in that speaker's own colour with a bar of it beside the line
   (the first six speakers get different colours, a seventh repeats the first). **Listen** replays the line. If
   you may edit lines, **Fix Line**, a click on the English or the E key pauses the sound and opens that line's
@@ -264,10 +264,9 @@ Raw and translated text side by side, for proofing and language learning.
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
   Library card; reading history (clearable); the shelf's heading and tiles line up with even padding.
-- **Quick row** just above the list: **All titles** and **Favorite**, and **Series (N)** at the right end, which
-  opens the series list. **Group by** is a drop-down in the toolbar beside Sort (in the Filters sheet on a
-  phone): **No grouping**, **By series**, **By media type** or **By status**; each series group's header has
-  **Rename** and **Delete**. On Hold and Plan to Translate
+- **Quick row** just above the list: **All titles** and **Favorite**, then **No grouping**, **By series**, **By
+  media type** and **By status** (there is no grouping drop-down; each series group's header has **Rename** and
+  **Delete**), and **Series (N)** at the right end, which opens the series list. On Hold and Plan to Translate
   are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
@@ -309,7 +308,7 @@ Raw and translated text side by side, for proofing and language learning.
   time estimates.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
-  or status (the **Group by** drop-down), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
+  or status (the quick row's **By series**, **By media type**, **By status**), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
   titles by**, and both remember your choice in this browser.
 - **Voice actor**: the filter lists titles credited with exactly the picked name ("Li" no longer also
   lists "Lin Yu"). Removing a title's audio or video that another program holds open, or that Baihe's account
@@ -414,7 +413,7 @@ Raw and translated text side by side, for proofing and language learning.
 - **Library tools** (page; the breadcrumb at the top leads back to the Library; its sections are listed down
   the left with the one you pick on the right, and on a phone they are one row of tabs that scrolls sideways):
   export all translated titles as a zip (Organize tab), per-drama export package (with a manifest of what was
-  included), translation setting profiles (pick one on New title; edit, rename or make one the default here),
+  included), translation setting profiles (pick one on New title; each row shows its name, a Default badge and Edit, and its ⋯ menu holds Make default, Rename and Delete),
   voice bank (Organize tab; **Add voice…** (at the PC only) adds a voice straight from a 1 to 30 second clip
   on your computer, with a name, language (Chinese, Japanese, Korean or English), voice engine and optional
   transcript, so a voice can be kept without any title; each row has Play, **Details** (what the clip says,
@@ -467,7 +466,7 @@ Raw and translated text side by side, for proofing and language learning.
   PC, **Check files** reads every older title's media once, in the background, so those titles can be matched
   by file too; links to titles added from a watched folder or a download are matched after the next Check
   files.
-- **Backup and restore**: a database-only snapshot or a full zip with media, streamed to disk; restore
+- **Backup and restore**: a line at the top says whether automatic backups are on and when the last one ran. A database-only snapshot or a full zip with media, streamed to disk; restore
   validates the zip first and needs a typed confirm. Signed-in browser sessions from Sources are not included,
   nor are API keys, members' own keys and sign-in sessions: enter the keys again after a restore. A full
   backup is read back and checked once written (the job shows the check's progress, and Cancel stops it); one
@@ -653,6 +652,8 @@ viewer's View settings, and also this device only. **Tap zones** picks where a t
 (the middle shows or hides the bars), **Left / right** or **Off** (a tap only shows or hides the bars).
 **Background** sets the colour behind the pages (White, Grey, Black, or Follow theme, the default).
 **Show page number** controls the small page count that appears when the page changes.
+**Trim ad strips** (Japanese titles only, off by default) trims a strip along any edge where the same marks repeat on
+several pages of a chapter, such as an ad or a publisher header, and a wide title strip along an edge of a single page that is parted from the art by a blank line. A title's found strips are kept on this device and reused in its other chapters. A page where a text box reaches the strip, or that lacks the strip, stays whole.
 **Already in your Library**: while you type a title or paste a link in the New title form, Add a Comic or the
 Sources "New title…" box, Baihe lists the titles you can see that have the same name (ignoring capitals and
 spacing) or the same link, each with a link to open it. It is only a warning; you can still add a separate
@@ -757,12 +758,11 @@ browser, such as a Google account page, cannot be signed in to here. A full-scre
 "don't show today" buttons is closed for you while you browse (never during a grab). The bottom buttons are Save (saves this
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
-This page (Translate, Bookmark this page, Add to queue, Pictures from my gallery), This series (Follow, Grab
-whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Pick up where I left off, Bookmarks, Recent pages, Saved chapters, Queue and
-history), Video and App. Bookmarks is a screen of its own listing each bookmark's name and address: tap one to
-open it, Remove drops it, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
-adds it too, and reads Remove bookmark on a page already saved). Recent pages opens the same kind of screen
-(name, address, tap to open, Remove, Clear). Both lists are kept on this phone, not on your account. The
+This page (Translate, Bookmark this page), This series (Follow, Save
+whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Recent and bookmarks, Saved chapters, Queue and
+history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Recent and bookmarks is one screen with three lists: Where I left off (the page last read on each site, from any of your phones, asked from your PC), Recent on this phone and Bookmarks. Each is a plain line with the full name: tap it to
+open it; the small cross drops a bookmark or recent page, Back is the arrow beside the title, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
+adds it too, and reads Remove bookmark on a page already saved). Recent has a Clear button, and the cleared list can be brought back with Undo for five seconds. Bookmarks and Recent are kept on this phone, not on your account. The
 Android app has one icon. Baihe Grab opens from a long-press on the Baihe Studio icon (Baihe Grab), from a
 link to another site tapped in Baihe, or from Android's Share on a link or images. Sharing a screenshot or
 picture to Baihe Grab asks for a title to save it to, or **Read now** (the Quick read), which translates it
@@ -772,8 +772,8 @@ chapter: the number comes from the page address, else from the page's headings o
 Chapter 7), and the chapter list shows the name the page gives that chapter; a page that names no number
 becomes one "Imported <time>" chapter per capture. A title also takes the author, summary and cover the page
 declares while its own are blank, so nothing you typed or uploaded is replaced. In Grab's More > Settings (a
-screen of its own: Connection, Quick read, Check what Grab photographs, English lettering, Block more sites) enter the server address
-(https) and a key that starts with `baihe_dt_` (once a key is saved the empty field says so and keeps it; a
+screen of its own, with a back arrow and thin lines between its groups: Connection, Quick read, Check what Grab photographs, English lettering, Block more sites; the on/off choices are switches, Size and Typeface are one row each, the blocked sites save when you leave the box, and once connected the Connection group is one line, "Connected to <host>", with Change) enter the server address
+(https; when it is empty and Studio's address is https, it is filled in) and a key that starts with `baihe_dt_` (once a key is saved the empty field says so and keeps it; a
 new address needs the key typed again): a member makes it in Settings > Extension and Grab devices, and an admin makes
 it at the PC in the same card ("Add a computer for the admin account") and copies it to the phone, since it is
 shown once. A key you used in the last 30 days that will stop working within a week puts one entry in your
@@ -789,7 +789,7 @@ arrives. The menu entry **Save this chapter fresh** forgets this chapter's saved
 for the number you pick, up to 20; it stops at a chapter that sent nothing, and the button reads Stop while it
 runs. After Save or Save chapters, when the PC kept pages with lines that came back without English (no engine
 ready, the engine refused or failed, or lines it left empty), the closing line says how many pages, with the
-PC's reason when it gives one. The same question (Save chapters and Add to queue) has a tick box, **Keep going
+PC's reason when it gives one. The same question (Save chapters, where Add to queue is a button beside Start now) has a tick box, **Keep going
 until the last chapter**, which asks you to confirm (up to 500 chapters, with the time and cost) and then
 follows the next-chapter links until the site has none or the next chapter was already grabbed by an earlier
 run (the queue lists it as "to the last chapter"). Keep going stops at, and Save whole series leaves out, a
@@ -802,7 +802,7 @@ see more of a page at once), the volume keys scroll most of a screen down or up,
 Once you are halfway through a chapter (or three pages from its end, if that is sooner) and the site has a
 next-chapter link, Quick read fetches and translates the next chapter into the same reader, one chapter ahead
 at most (on a billed engine that chapter is paid for even if you stop reading); it stops when the spending
-limit is reached, and the tick box in Grab's Settings turns it off. It uses your engine and spending limit
+limit is reached, and the switch in Grab's Settings turns it off. It uses your engine and spending limit
 like a saved Grab, and a page the PC could not translate is left out. On a site that blocks reading its pictures Grab photographs the screen; "Save the photo of each page to the gallery" (Settings, on for now) keeps each photo in Pictures/Baihe, one folder per grab, in page order, for checking what was captured; "Delete all Grab photos" under it removes them in one tap, with no confirmation. Quick read reads the small captions on a page only when it has
 up to 4 balloons (title pages, banners and splash art), and the PC keeps its text reader on the GPU for five minutes
 after a Quick read, freeing it earlier only when a starting GPU job would not fit beside it. On a novel chapter (a page of text with
@@ -838,12 +838,12 @@ and starts Live captions on the PC for the open stream page, with the PC's defau
 from a link right, and a paid engine needs its own right. A link shared to Baihe Grab from another app while a
 save is running asks whether to add it to the queue or open it now; the queue holds pages from different sites
 in one list and each row names its site, and a page added while a save runs starts by itself when that save
-ends. In Grab, More > Add to queue lines up this chapter (and the ones after it, up to 20) to be saved after
+ends. In Grab, Save chapters > Add to queue lines up this chapter (and the ones after it, up to 20) to be saved after
 the grab that is running; the queue runs one after another until you press Cancel or Stop, or until the PC
 refuses a chapter (a spent monthly cap or a refused key), which stops it and keeps its chapters waiting, and
 More > Queue and history opens a page of its own (it also lists the Quick reads still working on the PC, each
-with Drop, which stops its pages that have not started): what is waiting (Open page, Remove, Start the queue)
-and the last 50 runs with how each ended, tap a row (or Open page) to go back to where it started, and Read
+with Drop, which stops its pages that have not started): what is waiting (a small cross to remove, Start the queue beside the title, Back as the arrow)
+and the last 50 runs with how each ended (Clear history at the right of the heading, with Undo for five seconds), tap a row to go back to where it started, and Read
 again on it asks the PC for the Quick read again (it costs no tokens while the PC still remembers the page, 14
 days) and keeps nothing on the phone. Leaving the reader while a chapter is still being translated does not
 stop it: Grab shows "Reading: 12 of 54 ready" (tap it, or the Open reader button, to go back to the pages so
@@ -891,7 +891,7 @@ takes it off only yours.
 "Search by title" or "Paste a link", and a name typed into Find & Add opens it with the search already running. Search asks each set-up
 source for the title (each source is paced, so it can take a minute, and Cancel keeps what already came back);
 picking a result opens its chapter list, where you choose chapters to import into a title or save as CBZ and
-can start tracking the series. Paste a link previews one page without importing anything (a "Check" reads it
+can start tracking the series. On MangaK and Rawkuma each chapter also has **Read**: it opens the chapter in the app's own reader without importing it or adding the series to the Library; the PC loads the pages as you go, a few ahead of the one you are on. Paste a link previews one page without importing anything (a "Check" reads it
 once and shows what it found), then imports it. "Will this site work?" reads one page and says whether it can
 be imported; where Baihe has the site's terms on record it shows them as information and never refuses because
 of them. New chapters are on the Updates page. "Auto-import

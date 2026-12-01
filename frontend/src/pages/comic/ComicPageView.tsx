@@ -8,6 +8,8 @@ import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react
 import { probeImage, type ImageProblem } from '../../api/comic'
 import type { ComicPageInfo, ComicRegionsResponse } from '../../types/comic'
 import { orderedLines, pageAlt, regionBox, type ComicFit } from './comicLogic'
+import { mergeCrops, dropTouchedSides, useAdStrips } from './adStrips'
+import { boxInCrop, useCrop } from './cropBounds'
 import { PageActions } from './PageActions'
 import { longPress, MENU_AFTER_PEEK_MS } from './pageActionsLogic'
 
@@ -44,9 +46,13 @@ type Props = {
   peekSrc?: string
   onProblem: (problem: ImageProblem) => void
   figureRef?: Ref<HTMLElement>
+  // Trim the page's blank margin (measured once the picture is in).
+  cropBorders?: boolean
+  // Set to trim strips that repeat across the chapter: its id, the chapter's page pictures and the title they belong to.
+  adStrips?: { key: string; srcs: string[]; series: string }
 }
 
-export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, flashBoxes, menu, peekSrc, onProblem, figureRef }: Props) {
+export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, flashBoxes, menu, peekSrc, onProblem, figureRef, cropBorders = false, adStrips }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [peeking, setPeeking] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -104,13 +110,37 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
     probeImage(shownSrc).then((kind) => setProblem({ src: shownSrc, kind }))
   }
 
+  // Only a page with stored dimensions is trimmed: its box can then be sized without waiting for the picture.
+  const sizedForTrim = mounted && !shownProblem && !!(w && h)
+  const borderCrop = useCrop(shownSrc, cropBorders && sizedForTrim)
+  const repeating = useAdStrips(adStrips?.key ?? '', adStrips?.srcs ?? [], adStrips?.series ?? '', shownSrc, !!adStrips && sizedForTrim)
+  // Wait for the page's text boxes: a strip is trimmed only once we know no text reaches it.
+  const textKnown = !page.has_regions || !!regions
+  const textBoxes = regions ? regions.regions.map((r) => regionBox(r, regions.width, regions.height)) : []
+  // A box that can't be placed means the text can't be ruled out, so nothing is trimmed.
+  const adCrop = repeating && textKnown && !textBoxes.includes(null) ? dropTouchedSides(repeating, textBoxes as NonNullable<(typeof textBoxes)[number]>[]) : null
+  const crop = mergeCrops(borderCrop, adCrop)
   const inner: CSSProperties = {}
   if (!mounted && !sized && measured) inner.minHeight = `${measured}px`
-  if (w && h) {
-    inner.aspectRatio = `${w} / ${h}`
-    if (fit === 'height') inner.width = `min(100%, calc(var(--comic-avail-h) * ${w / h}))`
-    if (fit === 'original') inner.width = `${w}px`
+  // The shown part of the page, in the picture's own pixels.
+  const keepW = w && crop ? w * (1 - crop.l - crop.r) : w
+  const keepH = h && crop ? h * (1 - crop.t - crop.b) : h
+  if (keepW && keepH) {
+    inner.aspectRatio = `${keepW} / ${keepH}`
+    if (fit === 'height') inner.width = `min(100%, calc(var(--comic-avail-h) * ${keepW / keepH}))`
+    if (fit === 'original') inner.width = `${keepW}px`
   }
+  // The picture keeps its full size and slides under the trimmed frame.
+  const imgStyle: CSSProperties | undefined = crop
+    ? {
+        position: 'absolute',
+        maxWidth: 'none',
+        width: `${100 / (1 - crop.l - crop.r)}%`,
+        left: `${(-crop.l / (1 - crop.l - crop.r)) * 100}%`,
+        top: `${(-crop.t / (1 - crop.t - crop.b)) * 100}%`,
+      }
+    : undefined
+  if (crop) inner.overflow = 'hidden'
 
   // Boxes are in the original image's pixels; the typeset image has the same size.
   const bw = regions?.width ?? w
@@ -141,6 +171,7 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
             loading={eager ? 'eager' : 'lazy'}
             decoding="async"
             draggable={false}
+            style={imgStyle}
             onError={onError}
             // Touch only: a mouse has the right-click, and holding its button is how a zoomed page is dragged.
             onPointerDown={onLongPress ? (e) => {
@@ -164,7 +195,8 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
           <div className="comic-boxes" data-testid="comic-boxes">
             {lines.map((l, i) => {
               const r = byIdx.get(l.idx)
-              const box = r ? regionBox(r, bw, bh) : null
+              const whole = r ? regionBox(r, bw, bh) : null
+              const box = whole && crop ? boxInCrop(whole, crop) : whole
               if (!box) return null
               return (
                 <div

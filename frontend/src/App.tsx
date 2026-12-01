@@ -55,6 +55,7 @@ const FollowAlongPage = lazy(() => import('./pages/follow/FollowAlong'))
 const WatchPage = lazy(() => import('./pages/watch/Watch'))
 const SavedMangaPage = lazy(() => import('./pages/SavedManga'))
 const SavedMangaReader = lazy(() => import('./pages/SavedMangaReader'))
+const SourceReader = lazy(() => import('./pages/sources/SourceReader'))
 const SeriesPage = lazy(() => import('./pages/series/SeriesPage'))
 const SeriesListPage = lazy(() => import('./pages/series/SeriesList'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
@@ -221,6 +222,15 @@ export default function App() {
       )}
       {route.name === 'manga-read' && (
         <SavedMangaReader
+          key={`${route.source}/${route.series}/${route.chapter}`}
+          source={route.source}
+          series={route.series}
+          chapter={route.chapter}
+          page={route.page}
+        />
+      )}
+      {route.name === 'source-read' && (
+        <SourceReader
           key={`${route.source}/${route.series}/${route.chapter}`}
           source={route.source}
           series={route.series}

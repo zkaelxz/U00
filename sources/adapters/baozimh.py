@@ -203,6 +203,10 @@ class BaozimhSource(PlainImageDownload, SourceAdapter):
                                f"Searching baozimh for {query!r}")
         return self._parse_cards(html, base)
 
+    def popular(self, page: int = 1):
+        html, base = self._get(f"/hots/page/{int(page)}", "Loading baozimh's popular list")
+        return self._parse_cards(html, base)
+
     def _series_page(self, series_id: str):
         if series_id not in self._series_pages:
             self._series_pages[series_id] = self._get(f"/manga/{series_id}",

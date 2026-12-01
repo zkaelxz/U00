@@ -160,17 +160,68 @@ def _stage(updates, name: str, dest: Path) -> str:
     return sha.hexdigest()
 
 
+PAUSE_FLAG_NAME = "watchdog-pause.flag"
+# One line naming the folder an external self-repair watchdog reads its pause flag from. It is
+# a setting in the admin-only folder, not code, because that folder's path is specific to one server.
+EXTERNAL_PAUSE_DIR_FILE = "external-pause-dir.txt"
+
+
+def _external_dir_problem(folder: Path) -> str | None:
+    """Why LocalSystem must not create or delete files in `folder`, or None. The folder is outside
+    the install, so a user who can write it or a folder above it could redirect those by-path
+    operations onto a system file."""
+    for part in (folder, *folder.parents):
+        if is_reparse_point(part):
+            return f"{part} is a link"
+    if owner_sid(folder) not in OWNER_SIDS:
+        return "it is not owned by administrators"
+    trusted = frozenset({"SY", "BA", SYSTEM_SID, ADMINISTRATORS_SID})
+    return write_access_problem(security_sddl(folder), trusted, protected=False)
+
+
+def _pause_flag_paths(layout, run=None) -> list:
+    paths = [layout.watchdog_dir / PAUSE_FLAG_NAME]
+    try:
+        named = (layout.admin / EXTERNAL_PAUSE_DIR_FILE).read_text(encoding="utf-8-sig").strip()
+    except OSError:
+        named = ""
+    # Only an existing folder: a typo must not create folders as SYSTEM.
+    if named and Path(named).is_dir():
+        problem = _external_dir_problem(Path(named))
+        if problem:
+            if run is not None:
+                run.log(f"watchdog pause flag skipped in the external folder: {problem}")
+        else:
+            paths.append(Path(named) / PAUSE_FLAG_NAME)
+    return paths
+
+
+def _set_pause_flag(layout, run, on: bool) -> None:
+    """Best effort: the flag only quiets outage alerts, so a failure here must never stop or hide an update.
+    A flag left behind by a crash is ignored by readers once 30 minutes old."""
+    if layout is None:
+        return
+    for path in _pause_flag_paths(layout, run):
+        try:
+            if on:
+                path.write_text("caddy stopped for an update\n", encoding="ascii")
+            else:
+                path.unlink(missing_ok=True)
+        except OSError as exc:
+            run.log(f"watchdog pause flag {'not written' if on else 'not removed'}: {exc}")
+
+
 class ServiceLauncher:
     """The Launcher interface installer/app_swap.apply drives, but through
     the service manager: there is no window to open and no launcher to run."""
 
-    def __init__(self, run, port, health=health_ok, sleep=time.sleep):
-        self.run, self.port, self.health, self.sleep = run, port, health, sleep
+    def __init__(self, run, port, health=health_ok, sleep=time.sleep, layout=None):
+        self.run, self.port, self.health, self.sleep, self.layout = run, port, health, sleep, layout
         self.caddy_stopped = False
 
     def stop(self) -> bool:
         try:
-            self.caddy_stopped = _stop_app_with_caddy(self.run, self.sleep) or self.caddy_stopped
+            self.caddy_stopped = _stop_app_with_caddy(self.run, self.sleep, self.layout) or self.caddy_stopped
         except ServiceError:
             return False
         # Nothing may answer on the port, so whatever answers after the
@@ -218,7 +269,7 @@ def _check_zip(copy: Path, installed, version: str, key: bytes, sha: str, name: 
     return manifest
 
 
-def _settle_earlier_update(root, run, sleep) -> None:
+def _settle_earlier_update(root, run, sleep, layout=None) -> None:
     """The service never runs launcher.py, which is what settles an update
     that was cut short, so this does: done is finished, anything earlier is
     rolled back, and a queued switch is dropped. Refuses when the folders
@@ -229,7 +280,7 @@ def _settle_earlier_update(root, run, sleep) -> None:
 
     def stop():
         nonlocal caddy_stopped
-        caddy_stopped = _stop_app_with_caddy(run, sleep) or caddy_stopped
+        caddy_stopped = _stop_app_with_caddy(run, sleep, layout) or caddy_stopped
 
     try:
         code = app_swap.recover(root, stop=stop, sleep=sleep)
@@ -252,7 +303,7 @@ def _settle_earlier_update(root, run, sleep) -> None:
                 app_up = query_state(APP_SERVICE, run) == "RUNNING"
             except ServiceError:
                 app_up = False
-            _start_caddy_again(app_up, run, sleep)
+            _start_caddy_again(app_up, run, sleep, layout)
 
 
 def apply_update(layout, run, port, health=health_ok, sleep=time.sleep, owner=owner_sid,
@@ -284,7 +335,7 @@ def apply_update(layout, run, port, health=health_ok, sleep=time.sleep, owner=ow
         old = installed.get("app_version") if installed else None
         if not app_swap.valid_version(old) or app_swap.base_version(installed) is None:
             raise ServiceError("This install's manifest.json can't be read. Run Setup again.")
-        _settle_earlier_update(root, run, sleep)
+        _settle_earlier_update(root, run, sleep, layout)
         version, name = read_request(updates)
         return _apply_requested(layout, run, port, health, sleep, installed, old, version, name)
 
@@ -342,13 +393,13 @@ def _apply_requested(layout, run, port, health, sleep, installed, old, version, 
             app_swap.write_result(root, "not_started", old, version)
         raise
     app_swap.log(root, f"service staged {version} over {old}")
-    launcher = ServiceLauncher(run, port, health, sleep)
+    launcher = ServiceLauncher(run, port, health, sleep, layout)
     try:
         code = app_swap.apply(root, launcher, sleep, notify=lambda text: run.log(text), recovery=False)
     finally:
         # Starting Caddy also starts the app it depends on, so only when the app is up: a
         # broken switch leaves it stopped on purpose and must not be started half-switched.
-        _start_caddy_again(launcher.caddy_stopped and query_state(APP_SERVICE, run) == "RUNNING", run, sleep)
+        _start_caddy_again(launcher.caddy_stopped and query_state(APP_SERVICE, run) == "RUNNING", run, sleep, layout)
     if code == "queued":
         # A queued switch is finished by the Start-menu launcher's next start,
         # which the service never has; forget it (a crash before this line is
@@ -574,7 +625,7 @@ def _install_folder_problem(layout, owner, sddl) -> str | None:
     return None
 
 
-def _stop_app_with_caddy(run, sleep) -> bool:
+def _stop_app_with_caddy(run, sleep, layout=None) -> bool:
     """Stops the app service and leaves Caddy serving. An install that predates
     clearing Caddy's dependency on the app still answers 1051 to the stop, so
     Caddy goes first there. True when Caddy was stopped here and must be
@@ -588,22 +639,25 @@ def _stop_app_with_caddy(run, sleep) -> bool:
     caddy_was_running = query_state(CADDY_SERVICE, run) == "RUNNING"
     try:
         if caddy_was_running:
+            _set_pause_flag(layout, run, True)
             stop_service(CADDY_SERVICE, run, sleep=sleep)
         stop_service(APP_SERVICE, run, sleep=sleep)
     except ServiceError:
-        _start_caddy_again(caddy_was_running, run, sleep)
+        _start_caddy_again(caddy_was_running, run, sleep, layout)
         raise
     return caddy_was_running
 
 
-def _start_caddy_again(was_running: bool, run, sleep) -> None:
+def _start_caddy_again(was_running: bool, run, sleep, layout=None) -> None:
     """Best effort: a Caddy that will not start must not hide how the install went."""
-    if not was_running:
-        return
     try:
-        start_service(CADDY_SERVICE, run, sleep=sleep)
+        if was_running:
+            start_service(CADDY_SERVICE, run, sleep=sleep)
     except Exception as exc:  # a failed restart must never replace the install or update result
         run.log(f"remote access (Caddy) did not start again: {exc}")
+    finally:
+        # Cleared even when Caddy stays down on purpose or fails to start, so the watchdog alerts on it.
+        _set_pause_flag(layout, run, False)
 
 
 def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,
@@ -637,7 +691,7 @@ def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,
         (state_root / PENDING_DIR / PENDING_FILE).write_bytes(raw)
         run.log(f"package install: stopping the app for {len(keys)} queued packages")
         try:
-            caddy_stopped = _stop_app_with_caddy(run, sleep)
+            caddy_stopped = _stop_app_with_caddy(run, sleep, layout)
         except ServiceError as exc:
             _write_restart_result(layout, "stop_failed", 0, created, packages=len(keys))
             raise ServiceError(f"The app couldn't be stopped, so nothing was installed: {exc}") from None
@@ -660,7 +714,7 @@ def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,
             if not app_started:
                 with contextlib.suppress(Exception):
                     start_service(APP_SERVICE, run, sleep=sleep)
-            _start_caddy_again(caddy_stopped, run, sleep)
+            _start_caddy_again(caddy_stopped, run, sleep, layout)
         seconds = int(clock() - started)
         if not healthy:
             _write_restart_result(layout, "not_healthy", seconds, created, **outcome)

@@ -139,6 +139,7 @@ def list_pages(drama_id: int, user_id: int = 0) -> dict:
             "reading_mode_default": "paged" if media_type in _PAGED_MEDIA_TYPES else "vertical",
             "page_count": len(pages), "pages": pages,
             "hidden_count": sum(1 for p in pages if p["hidden"]),
+            "source_language": drama.get("source_language") or "",
             "chapters": [{k: v for k, v in g.items() if k not in ("filenames", "chapter_id")}
                          for g in groups]}
 

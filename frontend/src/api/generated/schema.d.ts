@@ -3979,6 +3979,11 @@ export interface components {
              * @enum {string}
              */
             reading_mode_default: "paged" | "vertical";
+            /**
+             * Source Language
+             * @default
+             */
+            source_language: string;
         };
         /** ComicPagePanels */
         ComicPagePanels: {
@@ -6094,6 +6099,12 @@ export interface components {
             episode_number: number | null;
             /** Episode Summary */
             episode_summary: string | null;
+            /**
+             * Followed
+             * @description A source series the caller tracks is linked to this title, so it is checked for new chapters. Only set in the Library list.
+             * @default false
+             */
+            followed: boolean;
             /** Genre */
             genre: string | null;
             /**
@@ -6263,6 +6274,12 @@ export interface components {
             episode_number: number | null;
             /** Episode Summary */
             episode_summary: string | null;
+            /**
+             * Followed
+             * @description A source series the caller tracks is linked to this title, so it is checked for new chapters. Only set in the Library list.
+             * @default false
+             */
+            followed: boolean;
             /** Genre */
             genre: string | null;
             /**
@@ -6516,6 +6533,12 @@ export interface components {
             custom_tags: string[];
             /** Director */
             director: string | null;
+            /**
+             * Followed
+             * @description A source series the caller tracks is linked to this title, so it is checked for new chapters. Only set in the Library list.
+             * @default false
+             */
+            followed: boolean;
             /**
              * Has Cover Art
              * @description An uploaded cover exists. Only set in the Library list.
@@ -18452,8 +18475,18 @@ export interface components {
             get_pages: boolean;
             /** Get Series */
             get_series: boolean;
+            /**
+             * Latest
+             * @default false
+             */
+            latest: boolean;
             /** Login */
             login: boolean;
+            /**
+             * Popular
+             * @default false
+             */
+            popular: boolean;
             /** Search */
             search: boolean;
         };
@@ -18684,6 +18717,19 @@ export interface components {
             /** Series Id */
             series_id: string;
         };
+        /** SourcesBrowseRequest */
+        SourcesBrowseRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "popular" | "latest";
+            /**
+             * Page
+             * @default 1
+             */
+            page?: number;
+        };
         /**
          * SourcesChapterImportRequest
          * @description Chapter ids only: never chapter objects or URLs (the job re-fetches
@@ -18696,6 +18742,11 @@ export interface components {
             drama_id: number;
             /** Series Id */
             series_id: string;
+        };
+        /** SourcesChapterPages */
+        SourcesChapterPages: {
+            /** Page Count */
+            page_count: number;
         };
         /**
          * SourcesChapterSaveRequest

@@ -73,6 +73,25 @@ const HUES: RGB[] = [[214, 226, 245], [245, 222, 214], [220, 240, 222], [238, 22
 
 interface Box { x: number; y: number; w: number; h: number }
 
+/** A white page with a dark picture inset by `margin` px on every side, for testing the trimmed margin. */
+export function framedPng(w: number, h: number, margin: number): Buffer {
+  const px = new Uint8Array(w * h * 3).fill(255)
+  for (let y = margin; y < h - margin; y++) for (let x = margin; x < w - margin; x++) px.set([40, 40, 48], (y * w + x) * 3)
+  return encodePng(w, h, px)
+}
+
+/** A white margin with the same striped logo on every page, over per-page noise standing in for story art. */
+export function bannerPng(n: number, w: number, h: number, marginH: number): Buffer {
+  const px = new Uint8Array(w * h * 3).fill(255)
+  let seed = n * 7919
+  for (let i = marginH * w; i < w * h; i++) {
+    seed = (seed * 9301 + 49297) % 233280
+    px.fill(60 + (seed % 140), i * 3, i * 3 + 3)
+  }
+  for (let y = 6; y < 20; y++) for (let x = 10; x < 100; x++) px.fill(Math.floor((x + y) / 4) % 2 ? 20 : 235, (y * w + x) * 3, (y * w + x) * 3 + 3)
+  return encodePng(w, h, px)
+}
+
 export function pagePng(n: number, w: number, h: number, boxes: Box[], typeset: boolean): Buffer {
   const px = new Uint8Array(w * h * 3)
   const bg = HUES[(n - 1) % HUES.length]
@@ -118,6 +137,8 @@ export interface ComicMockOptions {
   id: number
   title: string
   mediaType: string
+  // The title's source language as the page list reports it.
+  language?: string
   pageCount: number
   width: number
   height: number
@@ -246,6 +267,7 @@ export async function mockComic(page: Page, over: Partial<ComicMockOptions> = {}
     return json(route, {
       drama_id: id,
       media_type: opts.mediaType,
+      source_language: opts.language ?? 'zh',
       // As the backend: manga reads a page at a time, everything else scrolls.
       reading_mode_default: opts.mediaType.toLowerCase() === 'manga' ? 'paged' : 'vertical',
       page_count: opts.pageCount,

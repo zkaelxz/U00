@@ -49,6 +49,7 @@ test('translate all pages, follow the job, then read the typeset pages', async (
   await expect(typeset).toBeEnabled()
   await expect.poll(() => s.images.some((i) => i.endsWith(':rendered'))).toBe(true)
   // Notes are text, never markup.
+  await panel.getByText('This page', { exact: true }).click()
   await expect(panel.getByLabel('Page 1 notes').getByText('<b>1 region</b> had no translation.')).toBeVisible()
   if (SHOTS_DIR) await page.screenshot({ path: `${SHOTS_DIR}/scanlate-desktop.png`, fullPage: true })
   expect(s.unmocked).toEqual([])
@@ -83,6 +84,7 @@ test('redo pages needs a second press, export gives a download', async ({ page }
   await expect(page.getByTestId('comic-page-label')).toHaveText('Page 2 of 3')
   await page.getByRole('button', { name: 'Translate', exact: true }).click()
   const panel = page.getByRole('region', { name: 'Translate pages' })
+  await panel.getByText('This page', { exact: true }).click()
   // A page's hand-edited text boxes are replaced, so the first press only asks.
   await panel.getByRole('button', { name: 'Start fresh' }).click()
   expect(s.runs).toEqual([])

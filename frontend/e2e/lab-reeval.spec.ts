@@ -42,7 +42,7 @@ test('real API: add a free candidate, estimate, reject with a reason, re-adding 
   await expect(c.getByTestId('reeval-production')).toContainText('Claude · claude-sonnet-5')
   await expect(c.getByTestId('reeval-production')).toContainText('From Settings')
   await expect(c).toContainText('No candidates yet.')
-  await expect(c.getByRole('button', { name: 'Estimate cost' })).toBeDisabled()
+  await expect(c.getByRole('button', { name: 'Estimate cost' })).toHaveCount(0)
   await expect(c.getByRole('button', { name: 'Run now' })).toBeDisabled()
   await expect(c.getByTestId('reeval-run-reason')).toHaveText('Add a candidate model first.')
   expect(posts).toEqual([])
@@ -56,7 +56,6 @@ test('real API: add a free candidate, estimate, reject with a reason, re-adding 
   await expect(list.locator(':scope > li', { hasText: 'Fake' })).toContainText('Open')
 
   // Estimate (spends nothing); production has no key, so Run now stays off and says why.
-  await c.getByRole('button', { name: 'Estimate cost' }).click()
   await expect(c.getByTestId('bench-estimate')).toContainText('Estimate for')
   await expect(c.getByRole('button', { name: 'Run now' })).toBeDisabled()
   await expect(c.getByTestId('reeval-run-reason')).toHaveText('Claude has no key. Set one in Settings.')
@@ -98,8 +97,6 @@ test('estimate, then Run now (confirm: true), progress, and the report against p
 
   const run = c.getByRole('button', { name: 'Run now' })
   await expect(run).toBeDisabled()
-  await expect(c.getByTestId('reeval-run-reason')).toHaveText('Estimate the cost first.')
-  await c.getByRole('button', { name: 'Estimate cost' }).click()
   await expect(c.getByTestId('bench-estimate')).toContainText('Estimate for 12 cases: $0.00')
   await expect(run).toBeEnabled()
   await run.click()
@@ -227,23 +224,21 @@ test('schedule: off by default, saves every field with the limit, shows the next
   const toggle = c.getByRole('switch', { name: 'Re-evaluate on a schedule' })
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   await expect(c.getByTestId('reeval-next-due')).toHaveText('Schedule off: runs only when you press Run now.')
-  const save = c.getByRole('button', { name: 'Save schedule' })
-  await expect(save).toBeDisabled()
+  // There is no Save button: a valid change saves itself.
+  await expect(c.getByRole('button', { name: 'Save schedule' })).toHaveCount(0)
 
   await toggle.click()
   await c.getByLabel('Every', { exact: true }).fill('0')
   await expect(c.getByText('Between 1 and 365 days.')).toBeVisible()
-  await expect(save).toBeDisabled()
   await c.getByLabel('Every', { exact: true }).fill('14')
   await c.getByLabel('Limit per scheduled run', { exact: true }).fill('0.5')
-  await save.click()
-  expect(calls.find((x) => x.path === '/settings')?.body).toEqual({
+  await expect.poll(() => calls.find((x) => x.path === '/settings')?.body).toEqual({
     schedule_enabled: true, interval_days: 14, tier: null, set_name: null, max_cost_usd: 0.5,
   })
   await expect(c.getByTestId('reeval-next-due')).toHaveText('Next run: 2099-10-14 12:00 (UTC).')
   await expect(c.locator('.bench-section-meta')).toContainText('schedule on')
   await expect(c.getByRole('switch', { name: 'Re-evaluate on a schedule' })).toHaveAttribute('aria-checked', 'true')
-  await expect(save).toBeDisabled()
+  expect(calls.filter((x) => x.path === '/settings')).toHaveLength(1)
   expect(unmocked).toEqual([])
 
   if (SHOTS) {

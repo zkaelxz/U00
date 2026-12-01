@@ -11,13 +11,14 @@ import { ProfileEditor, type ProfileEditorData } from './ProfileEditor'
 import { emptyProfile, fromPreset } from './profileForm'
 
 interface ListProps {
-  items: { id: number; name: string; meta: string | null }[] | undefined
+  items: { id: number; name: string; meta: string | null; badge?: string }[] | undefined
   extra: (id: number, name: string) => ReactNode
+  menuExtra: (id: number, name: string) => ReactNode
 }
 
 /**
- * The saved profiles in Library tools: the list (rename and delete come from the shared list),
- * plus Edit, Make default and New profile. Editing replaces every field, so it is PC only like
+ * The saved profiles in Library tools: one row each with a Default badge and Edit; Make default,
+ * Rename and Delete sit in the row's ⋯ menu (rename and delete come from the shared list), plus New profile. Editing replaces every field, so it is PC only like
  * an overwrite; Make default and New profile need only the library admin.
  */
 export function ProfileTools({ presets, pc, onChanged, list }: {
@@ -51,27 +52,27 @@ export function ProfileTools({ presets, pc, onChanged, list }: {
   const items = presets?.map((p) => ({
     id: p.id,
     name: p.name,
-    meta: [p.translation_engine ? engineLabel(p.translation_engine) : '', p.is_default ? 'default' : '']
-      .filter(Boolean).join(' · ') || null,
+    meta: p.translation_engine ? engineLabel(p.translation_engine) : null,
+    badge: p.is_default ? 'Default' : undefined,
   }))
   const extra = (id: number, name: string) => {
     const p = presets?.find((x) => x.id === id)
+    if (!p || !canManage || pc === 'remote') return null
+    return <button type="button" className={buttonClass('ghost', 'sm')} aria-label={`Edit ${name}`} onClick={() => open(p)}>Edit</button>
+  }
+  const menuExtra = (id: number, name: string) => {
+    const p = presets?.find((x) => x.id === id)
     if (!p || !canManage) return null
     return (
-      <>
-        {pc !== 'remote' && (
-          <button type="button" className={buttonClass('ghost', 'sm')} aria-label={`Edit ${name}`} onClick={() => open(p)}>Edit</button>
-        )}
-        <button
-          type="button"
-          className={buttonClass('ghost', 'sm')}
-          aria-label={p.is_default ? `Stop using ${name} as the default` : `Make ${name} the default`}
-          disabled={busyId === id}
-          onClick={() => makeDefault(p)}
-        >
-          {p.is_default ? 'Remove default' : 'Make default'}
-        </button>
-      </>
+      <button
+        type="button"
+        className={buttonClass('ghost', 'sm')}
+        aria-label={p.is_default ? `Stop using ${name} as the default` : `Make ${name} the default`}
+        disabled={busyId === id}
+        onClick={() => makeDefault(p)}
+      >
+        {p.is_default ? 'Remove default' : 'Make default'}
+      </button>
     )
   }
 
@@ -94,7 +95,7 @@ export function ProfileTools({ presets, pc, onChanged, list }: {
           <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => open(null)}>New profile</button>
         </div>
       )}
-      {list({ items, extra })}
+      {list({ items, extra, menuExtra })}
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
     </>
   )

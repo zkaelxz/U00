@@ -154,12 +154,6 @@ export function ModelHealthCard({ pc, onProblems, openSignal }: {
     <Section key={status ? 'loaded' : 'loading'} title="Model status" storageKey="diagnostics.modelHealth" summary={summary} defaultOpen openSignal={openSignal}>
       <div className="model-health" role="region" aria-label="Model status">
       <div className="actions">
-        {badge && (
-          <span data-testid="model-health-badge">
-            <Badge tone={badge.tone}>{badge.text}</Badge>
-          </span>
-        )}
-        <span className="muted" data-testid="model-health-checked">{status ? lastCheckedLine(status.checked_at) : 'Loading…'}</span>
         {canAct && (
           <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy !== null} onClick={check}>
             {busy === 'check' ? 'Checking…' : 'Check providers now'}

@@ -13,7 +13,7 @@ const src = (name: string, over: Partial<SourceSummary> = {}): SourceSummary => 
   content_types: [],
   languages: [],
   supports: {
-    search: true, get_series: true, get_chapters: true, get_pages: false, download_page: false,
+    popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: false, download_page: false,
     get_chapter_text: false, get_audio_url: false, login: false,
   },
   extension_only: false,

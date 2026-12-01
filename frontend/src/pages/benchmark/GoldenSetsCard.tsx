@@ -23,12 +23,14 @@ type Props = {
   pc: PcMode
   phone: boolean
   onChanged: () => void
+  /** Switches to the Add cases pane (PC only, so left out where that pane is). */
+  onAddCases?: () => void
 }
 
 const setKey = (s: Pick<BenchmarkSet, 'stage' | 'tier' | 'set_name'>) => `${s.stage ?? ''}|${s.tier}|${s.set_name}`
 
-/** Golden sets: one row per stage, tier and set; its cases on demand; build a set from a title (PC only). */
-export function GoldenSetsCard({ sets, pc, phone, onChanged }: Props) {
+/** Golden sets: one row per stage, tier and set; its cases on demand; the one way on to Add cases (PC only). */
+export function GoldenSetsCard({ sets, pc, phone, onChanged, onAddCases }: Props) {
   const [openSet, setOpenSet] = useState<BenchmarkSet | null>(null)
   const total = sets.reduce((n, s) => n + s.case_count, 0)
   const shown = openSet && sets.find((s) => setKey(s) === setKey(openSet))
@@ -95,16 +97,21 @@ export function GoldenSetsCard({ sets, pc, phone, onChanged }: Props) {
 
       {shown && <CasesPanel key={setKey(shown)} set={shown} pc={pc} onChanged={onChanged} onClose={() => setOpenSet(null)} />}
 
-      <BuildSetSection pc={pc} onDone={onChanged} />
+      {pc !== 'remote' && onAddCases && (
+        <div className="actions">
+          <button type="button" className={buttonClass('primary', 'sm')} onClick={onAddCases}>Add cases</button>
+        </div>
+      )}
     </BenchSection>
   )
 }
 
-/** Add cases (PC only, so its pane is left out elsewhere): clips, corrections, hard-sub reading, import, one case. */
+/** Add cases (PC only, so its pane is left out elsewhere): clips, a set from a reviewed title, corrections, hard-sub reading, import, one case. */
 export function AddCasesPanel({ sets, options, pc, onChanged }: Omit<Props, 'phone'> & { options: BenchmarkOptions }) {
   return (
     <>
       <ClipImportSection options={options} pc={pc} onDone={onChanged} />
+      <BuildSetSection pc={pc} onDone={onChanged} />
       <CorrectionsSection sets={sets} pc={pc} onDone={onChanged} />
       <HardSubReadingSection pc={pc} />
       <ImportSection options={options} pc={pc} onDone={onChanged} />
@@ -305,7 +312,7 @@ function ImportSection({ options, pc, onDone }: { options: BenchmarkOptions; pc:
         <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={IMPORT_PLACEHOLDER[fmt]} spellCheck={false} />
       </Field>
       <Field label="Or open a file" help="Read from this device into the box above; nothing is uploaded until you press Import.">
-        <input type="file" accept=".jsonl,.json,.tsv,.txt" onChange={(e) => void openFile(e.target.files?.[0])} />
+        <input type="file" className="bench-file" accept=".jsonl,.json,.tsv,.txt" onChange={(e) => void openFile(e.target.files?.[0])} />
       </Field>
       <div className="actions">
         <button type="button" className={buttonClass('primary')} disabled={!!missing || busy} onClick={() => void submit()}>

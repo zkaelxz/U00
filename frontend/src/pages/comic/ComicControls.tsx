@@ -9,7 +9,7 @@ import { Field } from '../../components/Field'
 import { AaControl } from '../../components/AaControl'
 import { Toggle } from '../../components/Toggle'
 import { SCROLL_SPEEDS, type ScrollSpeed } from './useAutoScroll'
-import { BACKGROUND_OPTIONS, TAP_ZONE_OPTIONS, type ReaderBackground, type ReaderLook, type TapZones } from './readerLook'
+import { BACKGROUND_OPTIONS, COLOUR_OPTIONS, MIN_BRIGHTNESS, TAP_ZONE_OPTIONS, type PageColour, type ReaderBackground, type ReaderLook, type TapZones } from './readerLook'
 import { LOW_DATA_OPTIONS, type LowDataMode } from './lowData'
 import { clampPage, FIT_OPTIONS, MODE_OPTIONS, SPREAD_OPTIONS, type ComicFit, type ComicMode, type ComicPrefs, type SpreadMode } from './comicLogic'
 
@@ -29,9 +29,11 @@ type PrefsProps = {
   // This device's touch and page-colour choices (left out where a reader keeps none).
   look?: ReaderLook
   onLook?: (next: ReaderLook) => void
+  // Ad-strip trimming is offered for Japanese titles only.
+  japanese?: boolean
 }
 
-function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onLowData, panels, look, onLook }: PrefsProps) {
+function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onLowData, panels, look, onLook, japanese }: PrefsProps) {
   const set = <K extends keyof ComicPrefs>(k: K, v: ComicPrefs[K]) => onChange({ ...prefs, [k]: v })
   return (
     <div className="reader-prefs-form">
@@ -79,6 +81,17 @@ function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onL
               {TAP_ZONE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>
+          <Field label="Invert taps" help="Swaps the left and right tap zones, for a hand that reaches the other side. Applies to this device only.">
+            <input type="checkbox" checked={look.invertTaps} onChange={(e) => onLook({ ...look, invertTaps: e.target.checked })} />
+          </Field>
+          <Field label="Brightness" help="Dims the pages, not the bars, for reading in the dark. Applies to this device only.">
+            <input type="range" min={MIN_BRIGHTNESS} max={100} step={5} value={look.brightness} onChange={(e) => onLook({ ...look, brightness: Number(e.target.value) })} />
+          </Field>
+          <Field label="Colour filter" help="Shows the pages in grayscale or with inverted colours. Applies to this device only.">
+            <select value={look.colour} onChange={(e) => onLook({ ...look, colour: e.target.value as PageColour })}>
+              {COLOUR_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>
           <Field label="Background" help="The colour behind the pages. Follow theme keeps the app's own colours. Applies to this device only.">
             <select value={look.background ?? 'theme'} onChange={(e) => onLook({ ...look, background: e.target.value === 'theme' ? null : (e.target.value as ReaderBackground) })}>
               <option value="theme">Follow theme</option>
@@ -91,6 +104,16 @@ function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onL
         {look && onLook && (
           <Field label="Show page number" help="The small page count that appears when the page changes.">
             <input type="checkbox" checked={look.pageNumber} onChange={(e) => onLook({ ...look, pageNumber: e.target.checked })} />
+          </Field>
+        )}
+        {look && onLook && (
+          <Field label="Crop borders" help="Trims the blank margin around each page so the art fills the screen. Pages without a flat border stay whole. Applies to this device only.">
+            <input type="checkbox" checked={look.cropBorders} onChange={(e) => onLook({ ...look, cropBorders: e.target.checked })} />
+          </Field>
+        )}
+        {look && onLook && japanese && (
+          <Field label="Trim ad strips" help="Trims a strip along the top, bottom or sides where the same marks repeat on several pages of a chapter, such as an ad or publisher header, and a wide title strip along an edge of a page. A page where text reaches the strip stays whole. Applies to this device only.">
+            <input type="checkbox" checked={look.trimAds} onChange={(e) => onLook({ ...look, trimAds: e.target.checked })} />
           </Field>
         )}
         {look && onLook && phone && (
