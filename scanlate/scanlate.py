@@ -342,11 +342,17 @@ def _keep_watermark_reading(image_path: str, box: dict, source_language: str, te
     confidence read is checked again, so most boxes cost no second read."""
     conf = box.get("ocr_confidence")
     # No confidence (a reader that gives none) or Tesseract (always inset) means nothing to compare.
-    if (not text.strip() or conf is None or conf >= scanlate_tuning.OCR_WATERMARK_RECHECK_CONF
+    # Korean only: the watermarks that need it are the Korean sites'; ja and zh read as before.
+    if (source_language != "ko" or not text.strip() or conf is None
+            or conf >= scanlate_tuning.OCR_WATERMARK_RECHECK_CONF
             or (kwargs.get("backend") or auto_ocr_backend(source_language)) == "tesseract"):
         return text
     take_read_confidence()
-    inset_text = ocr_box_region(image_path, box, source_language, inset=True, **kwargs)
+    try:
+        inset_text = ocr_box_region(image_path, box, source_language, inset=True, **kwargs)
+    except Exception:
+        box["ocr_confidence"] = conf
+        return text  # the padded read is already good enough to keep if the check can't run
     inset_conf = take_read_confidence()
     other = _hangul_fallback_read(inset_text, box, source_language, kwargs)
     if other is not None:

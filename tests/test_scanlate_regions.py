@@ -1478,3 +1478,28 @@ def test_an_empty_inset_re_read_gets_the_other_recognizer_so_a_garbled_address_i
     box = {"x": 100, "y": 100, "w": 100, "h": 80}
     text = scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=np.full((300, 400, 3), 255, np.uint8))
     assert text == "468 HTTPS://NEWTOKI468.COM" and box["ocr_confidence"] == 0.989
+
+
+def test_the_watermark_re_read_is_korean_only_and_survives_a_failing_second_read(monkeypatch):
+    import ocr as ocr_module
+    calls = []
+    state = {}
+
+    def fake(paths, **kwargs):
+        from PIL import Image
+        with Image.open(paths[0]) as im:
+            padded = im.size[0] > 100
+        calls.append(padded)
+        if not padded:
+            raise RuntimeError("reader failed")
+        state["conf"] = 0.7
+        return "こんにちは"
+    monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+    monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+    page = np.full((300, 400, 3), 255, np.uint8)
+    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    assert scanlate._ocr_scored("", box, "ja", backend="rapidocr", image=page) == "こんにちは"
+    assert calls == [True]
+    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    assert scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=page) == "こんにちは"
+    assert calls == [True, True, False]
