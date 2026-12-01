@@ -325,6 +325,7 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
         other = _read_without_hangul(page, box)
         if other is not None:
             text, box["ocr_confidence"] = other
+            return text  # read by the other recognizer: the pad was not what changed this read
     return _keep_watermark_reading(image_path, box, source_language, text, kwargs)
 
 
