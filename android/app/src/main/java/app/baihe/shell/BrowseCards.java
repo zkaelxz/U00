@@ -62,6 +62,20 @@ final class BrowseCards {
         return new Page(shape, cards);
     }
 
+    /** What a Baihe page is handed back: the cards in the same shape browse_cards.js produced them. */
+    static String toJson(Page page) {
+        try {
+            JSONArray cards = new JSONArray();
+            for (Card card : page.cards) {
+                cards.put(new JSONObject().put("url", card.url).put("title", card.title)
+                        .put("cover", card.cover).put("badge", card.badge));
+            }
+            return new JSONObject().put("shape", page.shape).put("cards", cards).toString();
+        } catch (JSONException e) {
+            return "{\"shape\":\"\",\"cards\":[]}";
+        }
+    }
+
     /** The list address with its sort word replaced; an empty word gives the site's default order. */
     static String withSort(String url, String sort) {
         // Plain text editing keeps the address byte for byte; rebuilding it through URI would encode "%" again.
