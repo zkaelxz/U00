@@ -44,6 +44,10 @@ describe('invert taps and the page filter', () => {
 })
 
 describe('sanitizeLook', () => {
+  it('keeps the screen on and trims empty borders unless the reader chose otherwise', () => {
+    expect(DEFAULT_LOOK).toMatchObject({ keepAwake: true, cropBorders: true })
+    expect(sanitizeLook({ keepAwake: false, cropBorders: false })).toMatchObject({ keepAwake: false, cropBorders: false })
+  })
   it('falls back to the defaults for nothing or nonsense', () => {
     expect(sanitizeLook(null)).toEqual(DEFAULT_LOOK)
     expect(sanitizeLook({ tapZones: 'x', background: 'pink', pageNumber: 'no', keepAwake: 1 })).toEqual(DEFAULT_LOOK)

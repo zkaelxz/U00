@@ -200,24 +200,19 @@ test('the warnings menu stays in the bar and jumps to a page with its box marked
   await expect(page.getByTestId('comic-page-label')).toHaveText('Page 2 of 4')
 })
 
-test('English as I read: on reads ahead from the first page of a fresh title, off keeps the run for the Translate button', async ({ page }) => {
+test('English as I read: Automatic leaves a fresh title alone, On (chosen on the series page) reads ahead from the first page', async ({ page }) => {
   const s = await mockScanlate(page, { pageCount: 3, lastPage: 1 })
   await page.goto('/#/comic/7?page=1')
   await page.getByRole('button', { name: 'Translate', exact: true }).click()
   const panel = page.getByRole('region', { name: 'Translate pages' })
-  const sw = panel.getByRole('switch', { name: 'English as I read' })
-  // A title with nothing translated yet starts off.
-  await expect(sw).not.toBeChecked()
+  // The panel no longer holds the choice: it lives on the series page.
+  await expect(panel.getByRole('switch', { name: 'English as I read' })).toHaveCount(0)
   await page.waitForTimeout(2600)
   expect(s.runs).toEqual([])
-  await sw.click()
-  await expect(sw).toBeChecked()
+  await page.evaluate(() => localStorage.setItem('baihe.pref.comic.englishAsIRead.7', '"on"'))
+  await page.reload()
   await expect.poll(() => s.runs.length, { timeout: 8000 }).toBe(1)
   expect(s.runs[0]).toMatchObject({ mode: 'missing', read_ahead_from: expect.any(Number) })
-  // The choice is kept for this title.
-  await page.reload()
-  await page.getByRole('button', { name: 'Translate', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Translate pages' }).getByRole('switch', { name: 'English as I read' })).toBeChecked()
 })
 
 test('the panel shows how many pages are in English, and Add pages is a closed fold once the title has pages', async ({ page }) => {
