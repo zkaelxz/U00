@@ -46,7 +46,7 @@ The Android APK workflow's `sign` job is the only job that reads `ANDROID_DEBUG_
 
 ## 1c. Content packs (data without a release)
 
-A content pack is a signed zip of small data files (the model list first) that an installed copy fetches from the `content-pack` pre-release in the update repository and reads instead of its built-in copy. Only kinds the app registers are read, only as bytes from inside the zip; code, the installer and the service are never delivered this way.
+A content pack is a signed zip of small data files (the model list first) that an installed copy fetches from the `content-pack` pre-release in the update repository and reads instead of its built-in copy. Only kinds the app registers are read, only as bytes from inside the zip; code, the installer and the service are never delivered this way. Kinds: `model_registry` (the model list) and `language_packs` (one JSON file `{pack id: pack}` of name and address packs, up to 2 MB, each entry shaped like a file in `language_pack_data/`; its packs replace shipped ones of the same id, and one bad entry refuses the whole file).
 
 1. `python tools/build_content_pack.py --out BaiheStudio-Content-<n>.zip --version <n> --file <kind>=<path>` (`<n>` rises with every pack; `--min-app` / `--max-app` bound the app versions that may use it).
 2. `python tools/release_signing.py sign BaiheStudio-Content-<n>.zip`, and write its SHA-256 into `BaiheStudio-Content-<n>.zip.sha256`.
