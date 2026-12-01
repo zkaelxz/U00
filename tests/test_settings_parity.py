@@ -56,7 +56,7 @@ def test_preference_defaults(isolated_db, env_file):
     assert set(timing_settings_service.KEYS) <= set(prefs)
     assert {k: v for k, v in prefs.items() if k not in timing_settings_service.KEYS} == {
         "default_engine": "claude", "default_locale": "en-US", "default_style_note": "",
-        "scene_aware_batches": True, "blocked_phrases": whisper_hallucination.BLOCKED_PHRASES_DEFAULT, "comic_glossary_custom": "", "scanlate_chapter_brief": True, "scanlate_page_image": True, "scanlate_sfx_gloss": False, "quick_read_cover_pages": "", "scanlate_match_text_color": True, "scanlate_rect_layout": False, "scanlate_hisam_erase": True, "episode_brief": True, "stream_plain_prompt": True, "ollama_cloud_default": True, "translate_reply_guard": "auto", "novel_parallel_chapters": 3, "claude_reasoning": "default", "openai_reasoning": "less", "translate_alignment_check": True, "episode_summary_engine": "claude", "monthly_cap_usd": None, "spend_warning_usd": 20.0,
+        "scene_aware_batches": True, "blocked_phrases": whisper_hallucination.BLOCKED_PHRASES_DEFAULT, "comic_glossary_custom": "", "scanlate_chapter_brief": True, "scanlate_page_image": True, "scanlate_sfx_gloss": False, "quick_read_cover_pages": "", "scanlate_match_text_color": True, "scanlate_rect_layout": False, "scanlate_hisam_erase": True, "scanlate_ja_reader": "auto", "episode_brief": True, "stream_plain_prompt": True, "ollama_cloud_default": True, "translate_reply_guard": "auto", "novel_parallel_chapters": 3, "claude_reasoning": "default", "openai_reasoning": "less", "translate_alignment_check": True, "episode_summary_engine": "claude", "monthly_cap_usd": None, "spend_warning_usd": 20.0,
         "narration_pace": 0.9, "max_upload_mb": 20480, "member_upload_mb": 1024, "ollama_num_ctx_override": 0, "keep_free_vram_gb": 0.0,
         "keep_free_ram_gb": 0.0, "gpu_guard": True, "second_hearing": False, "gpu_guard_temp_c": 85, "gpu_guard_stop_minutes": 2,
         "whisper_model_path": "", "ocr_backend": "auto", "speaker_model": "nemotron",
@@ -659,3 +659,12 @@ def test_spend_warning_defaults_to_20_and_zero_turns_it_off(isolated_db):
     assert settings_service.get_preferences()["spend_warning_usd"] == 0.0
     with pytest.raises(Exception):
         settings_service.set_settings({"spend_warning_usd": -1})
+
+
+def test_the_japanese_comic_reader_pick_only_applies_to_japanese_pages(isolated_db, env_file):
+    assert settings_service.resolve_ocr_backend("ja", is_installed=lambda b: True) in ("hayai_ocr", "manga_ocr")
+    settings_service.set_settings({"scanlate_ja_reader": "manga_ocr"})
+    assert settings_service.resolve_ocr_backend("ja") == "manga_ocr"
+    assert settings_service.resolve_ocr_backend("zh") != "manga_ocr"
+    with pytest.raises(InvalidInputError):
+        settings_service.set_settings({"scanlate_ja_reader": "paddle"})

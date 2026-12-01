@@ -417,6 +417,7 @@ def _voice_detector_choices() -> tuple:
 
 
 REPLY_GUARD_MODES = ("auto", "on", "off")
+JA_READERS = ("auto", "hayai_ocr", "manga_ocr")
 
 
 def reasoning_override(engine_name):
@@ -495,6 +496,7 @@ _SCHEMA_CHOICES = {
     "voice_detectors": _voice_detector_choices,
     "speaker_models": _speaker_model_choices,
     "reply_guard_modes": lambda: REPLY_GUARD_MODES,
+    "ja_readers": lambda: JA_READERS,
     "reasoning_modes": lambda: __import__("engine_backends.thinking", fromlist=["x"]).REASONING_MODES,
 }
 
@@ -616,7 +618,10 @@ def resolve_ocr_backend(source_language: str, allowed=None, is_installed=None) -
     explicit pick is kept, so the caller can say it isn't installed)."""
     backend = str(get("ocr_backend"))
     auto = backend == "auto"
-    if auto:
+    if auto and source_language == "ja" and str(get("scanlate_ja_reader")) != "auto":
+        # The Japanese comic reader pick is an explicit choice, so a missing install is reported.
+        backend, auto = str(get("scanlate_ja_reader")), False
+    elif auto:
         import ocr
         backend = ocr.auto_ocr_backend(source_language)
     if allowed and (backend not in allowed
