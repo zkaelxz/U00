@@ -1017,7 +1017,7 @@ def test_an_external_folder_gets_the_flag_whoever_owns_it(flag_dirs, monkeypatch
     layout, svc, flags = flag_dirs
     monkeypatch.setattr(su, "owner_sid", lambda path: "S-1-5-21-1-2-3-1001")
     su._set_pause_flag(layout, FakeRun(OK_RESULT), True)
-    assert all(f.read_text() == "caddy stopped for an update\n" for f in flags)
+    assert all(f.read_text() == "" for f in flags)
     su._set_pause_flag(layout, FakeRun(OK_RESULT), False)
     assert not any(f.exists() for f in flags)
 

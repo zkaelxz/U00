@@ -197,8 +197,10 @@ def _write_flag_without_following(path: Path) -> None:
     """Removes whatever sits at `path` (a link is removed, never its target) and creates the file
     exclusively, which fails rather than follow a link planted in between."""
     path.unlink(missing_ok=True)
-    with open(path, "x", encoding="ascii") as fh:
-        fh.write("caddy stopped for an update\n")
+    # Empty on purpose: the external watchdog reads an empty flag as "30 minutes from its save time"
+    # and may parse any content as an end time.
+    with open(path, "x"):
+        pass
 
 
 def _set_pause_flag(layout, run, on: bool) -> None:
