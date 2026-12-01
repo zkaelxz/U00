@@ -388,8 +388,8 @@ def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3, overlays=()
 class _ZoneSet(list):
     """The zones, plus the video's static picture for the zones that hold fixed text over a fixed
     background: a caption drawn across such a zone keeps its strokes (see _blank_zones)."""
-    layer = None        # (median picture, mask of pixels that stay put) of the sampled frames
-    pixel_zones = ()    # the zones to blank pixel by pixel
+    layer: tuple | None = None  # (median picture, mask of pixels that stay put) of the sampled frames
+    pixel_zones: list | tuple = ()  # the zones to blank pixel by pixel
 
 
 _STATIC_PIXEL_TOL = 35
@@ -756,7 +756,7 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
         if (pending_text is not None and len(pending_norm) >= _SOLO_MIN_CHARS
                 and not _same_read(text, norm, pending_text, pending_norm)):
             flush()
-            cues.append({"start": pending_start, "end": pending_last + interval_sec,
+            cues.append({"start": pending_start, "end": (pending_last or 0.0) + interval_sec,
                          "text": _best_read(pending_votes)})
             confirmed_text, confirmed_norm, votes = None, "", collections.Counter()
             pending_text, pending_count = None, 0
@@ -818,7 +818,8 @@ def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_
         except Exception:
             zones, band, overlays = [], None, []  # zone finding is an aid; a failure there must not fail the run
     if band is None and frames:
-        band = detect_caption_band([p for _, p in frames], **({"zones": zones} if zones else {}))
+        band_kwargs: dict = {"zones": zones} if zones else {}
+        band = detect_caption_band([p for _, p in frames], **band_kwargs)
     if info is not None and zones:
         info["no_touch_zones"] = len(zones)
     return frames, band or (0.75, 1.0), zones, overlays  # fallback: bottom quarter, the common default
