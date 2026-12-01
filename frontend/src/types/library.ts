@@ -148,3 +148,5 @@ export type LibraryPresetsResponse = Items<LibraryPreset>
 export type LibraryVoiceBankResponse = Items<LibraryVoice>
 
 export type LibraryRecap = Schemas['LibraryRecap']
+export type ReadingActivity = Schemas['ReadingActivity']
+export type ReadingActivityDay = Schemas['ReadingActivityDay']

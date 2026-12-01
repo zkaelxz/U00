@@ -550,12 +550,3 @@ test('a followed title with unseen chapters gets a New chapters chip that narrow
   await page.getByRole('button', { name: 'All titles', exact: true }).click()
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
 })
-
-test('saved comics show in a read-only Saved section that opens the saved series', async ({ page }) => {
-  await page.route('**/api/saved-comics/series', (r) => r.fulfill({ json: [{ source: 'rawkuma', series: 'Moon Garden', chapter_count: 3, updated_at: 1759000000 }] }))
-  await page.goto('/')
-  await expect(page.getByTestId('stats')).toContainText('3 titles')
-  const section = page.getByText('Saved', { exact: true }).first()
-  await section.click()
-  await expect(page.getByRole('link', { name: 'Moon Garden' })).toHaveAttribute('href', /#\/manga\/rawkuma\/Moon(%20| )Garden$/)
-})

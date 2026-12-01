@@ -106,6 +106,12 @@
 .live-now-card { display: grid; gap: var(--space-2); padding: var(--space-3) !important; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--field-bg); min-width: 0; }
 .live-now-card[data-picked] { border-width: 2px; }
 .live-now-card button { width: 100%; min-height: 48px; }
+/* Avatar portrait circle beside the channel name and stream title. */
+.live-now-card-top { display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; }
+.live-now-card-info { flex: 1; min-width: 0; }
+.live-now-avatar { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.live-now-avatar-initials { display: flex; align-items: center; justify-content: center; background: var(--accent); color: var(--on-accent, #fff); font-weight: var(--weight-bold); font-size: var(--text-sm); }
+.live-now-stream-title { margin: 2px 0 0; font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
 /* A followed row shows its name and status; the controls open under it. */
 .live-follow-toggle { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; }
 .live-follow-chevron { margin-left: auto; color: var(--muted); }

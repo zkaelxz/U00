@@ -666,7 +666,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item("Save whole series", this::askWholeSeries);
         menu.section("My lists");
         menu.item("Site list", this::openSiteList);
-        menu.item("Browse this site's list", this::openBrowse);
+        menu.item("Show this page as titles", this::openBrowse);
         menu.item(marks.isEmpty() ? "Recent and bookmarks" : "Recent and bookmarks (" + marks.size() + ")",
                 () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
         menu.item(savedCount == 0 ? "Saved chapters" : "Saved chapters (" + savedCount + ")", this::showSaved);
@@ -2436,7 +2436,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                     List<PageImage> bytes = withBytes(again, pageUrl);
                     if (bytes.isEmpty()) return done;
                     byAddress = false;
-                    return client.streamPages(pageUrl, ImageShrink.forUpload(bytes), onPage);
+                    return client.streamPages(pageUrl, ImageShrink.forUpload(bytes, ImageShrink.onWifi(this)), onPage);
                 } catch (BaiheClient.BridgeException e) {
                     if (e.status != 400 && e.status != 422) throw e;
                     if (!BaiheClient.NO_PAGES_CODE.equals(e.code)) {
@@ -2456,7 +2456,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                  BaiheClient.PageListener onPage) throws BaiheClient.BridgeException {
         List<PageImage> bytes = withBytes(batch, pageUrl);
         if (bytes.isEmpty()) throw new BaiheClient.BridgeException(0, "The site would not let Baihe read those pictures.");
-        return client.streamPages(pageUrl, ImageShrink.forUpload(bytes), onPage);
+        return client.streamPages(pageUrl, ImageShrink.forUpload(bytes, ImageShrink.onWifi(this)), onPage);
     }
 
     /** The pictures with their bytes, downloading on the phone those that have only an address; unreadable ones are left out. */

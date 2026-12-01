@@ -24,7 +24,7 @@ async function noInnerScroll(page: Page) {
 test('nav, header, empty-state and disabled reasons', async ({ page }) => {
   const s = await mockSources(page)
   await page.goto('/#/sources')
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Browse', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Online', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { level: 1, name: 'Browse' })).toBeVisible()
   // One level of tabs; the sites summary lives on Sites, with one line leading there from Sources.
   await expect(page.getByRole('tab')).toHaveText(['Sources', 'Sites'])
@@ -619,4 +619,31 @@ test('open series with many rows scrolls with the page, no inner scrollbar', asy
   await expect(panel.getByRole('heading', { level: 3, name: 'Extras' })).toBeVisible()
   await noInnerScroll(page)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(await page.evaluate(() => innerHeight))
+})
+
+test('browse an English site: the heart follows the series for the Following page and makes no title', async ({ page }) => {
+  const s = await mockSources(page)
+  const sites = (await import('./sourcesMocks')).SOURCES.map((x) => (x.name === 'alpha' ? { ...x, languages: ['en'], supports: { ...x.supports, popular: true } } : x))
+  await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, sites))
+  await page.route(/\/api\/sources\/alpha\/browse$/, (route) => json(route, { job_id: 'sources_browse' }))
+  await page.route(/\/api\/sources\/jobs\/sources_browse\/result$/, (route) => json(route, {
+    job_id: 'sources_browse', status: 'done', progress: 1, message: null,
+    result: { kind: 'browse', source: 'alpha', list: 'popular', page: 1, entries: [{ source: 'alpha', series_id: 'p1', title: 'Popular 1', url: 'https://alpha.example/p', cover_url: '' }], has_more: false, errors: [] },
+  }))
+  const made: unknown[] = []
+  const followed: unknown[] = []
+  await page.route('**/api/dramas', (r) => { if (r.request().method() === 'POST') made.push(r.request().postDataJSON()); return r.fulfill({ status: 201, json: { id: 77 } }) })
+  await page.route('**/api/sources/tracked', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    followed.push(r.request().postDataJSON())
+    return r.fulfill({ json: [] })
+  })
+  await page.goto('/#/sources')
+  const panel = page.getByRole('region', { name: 'Browse a site' })
+  await panel.getByRole('button', { name: 'Alpha Comics', exact: true }).click()
+  await panel.getByRole('button', { name: 'Add to Following: Popular 1' }).click()
+  await expect(panel.getByLabel('In Following')).toBeVisible()
+  expect(made).toEqual([])
+  expect(followed).toEqual([{ source: 'alpha', series_id: 'p1', tracked: true }])
+  expect(s.unmocked).toEqual([])
 })

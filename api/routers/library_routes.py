@@ -21,7 +21,7 @@ from api.schemas import (
     CaptureNoteList, DramaDetail, DramaListResponse, DramaSummary, LibraryCostResponse,
     LibraryContinueResponse, LibraryDashboard, LibraryRecap, LibraryFilterOptions, LibraryHistoryResponse, LibraryPreset, LibraryPresetsResponse,
     LibraryRecentResponse, LibraryRename, LibraryVoiceDetails, LibraryVoicePrivate, LibrarySearchResponse, LibrarySeriesResponse,
-    LibraryVoice, LibraryVoiceBankResponse, error_responses)
+    LibraryVoice, LibraryVoiceBankResponse, ReadingActivity, error_responses)
 from services import library_service, novel_files_service, recap_service, voice_clone_service
 
 router = APIRouter(prefix="/api/library", tags=["library"])
@@ -152,6 +152,12 @@ def get_history(request: Request, limit: int = Query(25, ge=1, le=100)):
             responses=_ERR, summary="Continue reading: partly-read dramas, most recent first")
 def get_continue(request: Request, limit: int = Query(8, ge=1, le=50)):
     return {"items": library_service.list_continue_reading(limit, principal=request.state.principal)}
+
+
+@router.get("/activity", dependencies=[require_permission("library.read")], response_model=ReadingActivity, responses=_ERR,
+            summary="Per-day reading activity for the last N days (heatmap data + summary counts)")
+def get_activity(request: Request, days: int = Query(91, ge=7, le=365)):
+    return recap_service.get_activity(days, principal=request.state.principal)
 
 
 @router.get("/recap", dependencies=[require_permission("library.read")], response_model=LibraryRecap, responses=_ERR,

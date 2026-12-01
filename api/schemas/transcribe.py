@@ -614,6 +614,7 @@ class LiveFollow(BaseModel):
     checking: bool      # a check of this channel is queued or running
     mine: bool
     created_at: float
+    avatar_url: str = ""  # channel portrait; "" until fetched
 
 
 class LiveFollowList(BaseModel):

@@ -4203,7 +4203,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "vertical" | "paged";
+            mode: "vertical" | "paged" | "webtoon";
             /** Rtl */
             rtl: boolean;
             /**
@@ -4574,6 +4574,44 @@ export interface components {
              * @description Empty unless the rendering is flagged; capped.
              */
             line_ids: number[];
+        };
+        /** ContentPackFetchResult */
+        ContentPackFetchResult: {
+            /**
+             * Changed
+             * @description False when the server already held this pack or a newer one.
+             */
+            changed: boolean;
+            /** Pack Version */
+            pack_version: number;
+        };
+        /** ContentPackSettingsRequest */
+        ContentPackSettingsRequest: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** ContentPackStatus */
+        ContentPackStatus: {
+            /**
+             * Enabled
+             * @description The master switch; off means every built-in copy is used.
+             */
+            enabled: boolean;
+            /**
+             * Kinds
+             * @description Kinds of data the pack in use supplies.
+             */
+            kinds: string[];
+            /**
+             * Last Error
+             * @description Why the last fetch failed (fixed text).
+             */
+            last_error: string | null;
+            /**
+             * Pack Version
+             * @description Version of the pack in use; null when none is.
+             */
+            pack_version: number | null;
         };
         /** CoverArtResult */
         CoverArtResult: {
@@ -6017,11 +6055,18 @@ export interface components {
          *     (zh/ja/ko); `series_id` and `new_series_name` are mutually exclusive.
          */
         DramaCreateRequest: {
+            /** Added Via */
+            added_via?: "browse" | null;
             /**
              * Author
              * @default
              */
             author?: string;
+            /**
+             * Custom Tags
+             * @default
+             */
+            custom_tags?: string;
             /**
              * Director
              * @default
@@ -6083,6 +6128,11 @@ export interface components {
         };
         /** DramaCreateResult */
         DramaCreateResult: {
+            /**
+             * Added Via
+             * @description Which route made the title: grab, browse, extension or manual_url; null when unknown.
+             */
+            added_via: string | null;
             /** Author */
             author: string | null;
             /** Author Romanized */
@@ -6258,6 +6308,11 @@ export interface components {
          * @description Everything a client needs to show one drama, minus internals.
          */
         DramaDetail: {
+            /**
+             * Added Via
+             * @description Which route made the title: grab, browse, extension or manual_url; null when unknown.
+             */
+            added_via: string | null;
             /** Author */
             author: string | null;
             /** Author Romanized */
@@ -9975,6 +10030,11 @@ export interface components {
         LiveFollow: {
             /** Auto Check */
             auto_check: boolean;
+            /**
+             * Avatar Url
+             * @default
+             */
+            avatar_url: string;
             /** Channel */
             channel: string;
             /** Channel Name */
@@ -12488,6 +12548,26 @@ export interface components {
             restart: components["schemas"]["PendingInstallRestart"];
             result: components["schemas"]["PendingInstallOutcome"] | null;
         };
+        /** PhoneSite */
+        PhoneSite: {
+            /** Id */
+            id: number;
+            /** Lang */
+            lang: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
+        /** PhoneSiteRequest */
+        PhoneSiteRequest: {
+            /** Lang */
+            lang: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
         /** PictureSubtitleStarted */
         PictureSubtitleStarted: {
             /** Drama Id */
@@ -13763,6 +13843,29 @@ export interface components {
             remaining: number;
             /** Updated */
             updated: number;
+        };
+        /**
+         * ReadingActivity
+         * @description Per-day reading and chapter activity for the last `days` days.
+         */
+        ReadingActivity: {
+            /** Active Days */
+            active_days: number;
+            /** Chapters Read */
+            chapters_read: number;
+            /** Days */
+            days: number;
+            /** Heatmap */
+            heatmap: components["schemas"]["ReadingActivityDay"][];
+            /** Titles Read */
+            titles_read: number;
+        };
+        /** ReadingActivityDay */
+        ReadingActivityDay: {
+            /** Count */
+            count: number;
+            /** Day */
+            day: string;
         };
         /** ReadingHistoryClearResult */
         ReadingHistoryClearResult: {
@@ -16929,8 +17032,6 @@ export interface components {
             novel_parallel_chapters: number;
             /** Ocr Backend */
             ocr_backend: string;
-            /** Ocr Prefer Paddle Vl Manga */
-            ocr_prefer_paddle_vl_manga: boolean;
             /**
              * Ollama Cloud Default
              * @default false
@@ -17326,8 +17427,6 @@ export interface components {
             novel_parallel_chapters?: number | null;
             /** Ocr Backend */
             ocr_backend?: string | null;
-            /** Ocr Prefer Paddle Vl Manga */
-            ocr_prefer_paddle_vl_manga?: boolean | null;
             /** Offer Provider Models */
             offer_provider_models?: boolean | null;
             /** Ollama Cloud Default */
@@ -18075,6 +18174,13 @@ export interface components {
              * @description False until the adapter records evidence for fast.
              */
             fast_allowed: boolean;
+            /**
+             * Filter Schema
+             * @description Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.
+             */
+            filter_schema: {
+                [key: string]: string[];
+            };
             /** Has Saved Signin */
             has_saved_signin: boolean;
             /**
@@ -18138,6 +18244,11 @@ export interface components {
             tiers: {
                 [key: string]: components["schemas"]["SourceTierResult"];
             };
+            /**
+             * Watermark Auto
+             * @description Saved chapters get the site watermark removed where one is proven.
+             */
+            watermark_auto: boolean;
         };
         /** SourceDomainList */
         SourceDomainList: {
@@ -18453,6 +18564,13 @@ export interface components {
              * @description False until the adapter records evidence for fast.
              */
             fast_allowed: boolean;
+            /**
+             * Filter Schema
+             * @description Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.
+             */
+            filter_schema: {
+                [key: string]: string[];
+            };
             /** Has Saved Signin */
             has_saved_signin: boolean;
             /**
@@ -18490,6 +18608,11 @@ export interface components {
             supports: components["schemas"]["SourceSupports"];
             /** Supports Adult Toggle */
             supports_adult_toggle: boolean;
+            /**
+             * Watermark Auto
+             * @description Saved chapters get the site watermark removed where one is proven.
+             */
+            watermark_auto: boolean;
         };
         /** SourceSupports */
         SourceSupports: {
@@ -18749,6 +18872,10 @@ export interface components {
         };
         /** SourcesBrowseRequest */
         SourcesBrowseRequest: {
+            /** Filters */
+            filters?: {
+                [key: string]: string;
+            } | null;
             /**
              * Kind
              * @enum {string}
@@ -18786,6 +18913,8 @@ export interface components {
         SourcesChapterSaveRequest: {
             /** Chapter Ids */
             chapter_ids: string[];
+            /** Remove Watermark */
+            remove_watermark?: boolean | null;
             /** Series Id */
             series_id: string;
         };

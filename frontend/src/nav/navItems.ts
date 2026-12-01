@@ -85,11 +85,12 @@ export const NAV_ITEMS: NavItem[] = [
     advanced: true,
     rail: { group: 'library', active: ['library-tools', 'manga', 'manga-series', 'manga-read'] },
   }),
-  // The site list, one search across every site and each site's settings (Sources and Sites tabs).
-  item('Browse', { name: 'sources' }, {
+  // Series read on sites rather than kept in the Library: Following (English series you only follow) and Browse
+  // (the site list, one search across every site and each site's settings), switched by the Online segment.
+  item('Online', { name: 'sources' }, {
     requires: 'library.read',
     feature: 'sources',
-    rail: { group: 'find', active: ['sources', 'sources-manage'] },
+    rail: { group: 'find', active: ['sources', 'sources-manage', 'following', 'online-history'] },
   }),
   // Adding a title from a link, a file or by hand, with Discover as its other tab. Which actions it offers follows the
   // person's rights (making a title, Import from a link), so a read-only account still sees the page.

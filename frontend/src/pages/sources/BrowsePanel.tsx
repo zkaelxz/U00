@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { startBrowse, startSearch } from '../../api/sources'
 import { usePersistedState } from '../../hooks/usePersistedState'
@@ -7,6 +7,8 @@ import { buttonClass } from '../../components/uiClasses'
 import type { BrowseResult, OpenSeries, SearchResult, SourceSummary } from '../../types/sources'
 import { openerKey } from './sourcesFormat'
 import { SearchCover } from './SearchCover'
+import { PhoneList, PhoneSites, type PhoneSite } from './PhoneSites'
+import { inPhoneShell } from '../../phoneShell'
 import { useAddToLibrary } from './useAddToLibrary'
 import type { SourcesJob } from './useSourcesJob'
 
@@ -36,10 +38,14 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   // Pages already loaded for the open list; "Load more" appends instead of replacing, and a new site or list starts over.
   const [loaded, setLoaded] = useState<{ key: string; pages: Record<number, Entries> }>({ key: '', pages: {} })
   const [lastResult, setLastResult] = useState<BrowseResult | null>(null)
+  const [phoneSite, setPhoneSite] = useState<PhoneSite | null>(null)
   const library = useAddToLibrary(sources)
   // Pinned sites lead the list, then the one opened last; kept in this browser only.
   const [pinned, setPinned] = usePersistedState<string[]>('browse.pinned', [])
   const [lastUsed, setLastUsed] = usePersistedState<string>('browse.last', '')
+  const [filters, setFilters] = useState<Record<string, string>>({})
+  const [globalQ, setGlobalQ] = useState('')
+  const [globalAsked, setGlobalAsked] = useState('')
   const running = job.status === 'running'
   const result = job.status === 'done' ? job.result : null
   if (result && result !== lastResult) {
@@ -47,14 +53,15 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
     const key = `${result.source}:${result.list}`
     setLoaded((cur) => ({ key, pages: cur.key === key ? { ...cur.pages, [result.page]: result.entries } : { [result.page]: result.entries } }))
   }
-  if (browsable.length === 0) return null
+  if (phoneSite) return <PhoneList site={phoneSite} onBack={() => setPhoneSite(null)} />
+  if (browsable.length === 0 && !inPhoneShell()) return null
   const source = browsable.find((s) => s.name === picked)
 
   const leaveSearch = () => { setSearching(false); onSearchOwner(false) }
-  const go = (name: string, kind: List, page: number) => {
+  const go = (name: string, kind: List, page: number, fs: Record<string, string> = filters) => {
     leaveSearch()
     setList(kind)
-    job.start(() => startBrowse(name, kind, page))
+    job.start(() => startBrowse(name, kind, page, fs))
   }
   const submit = (name: string) => {
     const q = typed.trim()
@@ -64,36 +71,80 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
     search.start(() => startSearch(q, everywhere ? undefined : [name]))
   }
   const pick = (s: SourceSummary) => {
+    setFilters({})
+    setGlobalAsked('')
+    setGlobalQ('')
     setPicked(s.name)
     setLastUsed(s.name)
-    go(s.name, s.supports.popular ? 'popular' : 'latest', 1)
+    go(s.name, s.supports.popular ? 'popular' : 'latest', 1, {})
   }
 
   const rank = (name: string) => (pinned.includes(name) ? 0 : name === lastUsed ? 1 : 2)
 
   if (!source) {
+    const globalResults = globalAsked && search.status === 'done' ? search.result : null
+    const globalEntries = globalResults ? globalResults.results.flatMap((m) => m.entries) : []
+    const globalRunning = search.status === 'running' && !!globalAsked
+    const submitGlobal = (e: FormEvent) => {
+      e.preventDefault()
+      const q = globalQ.trim()
+      if (!q) return
+      setGlobalAsked(q)
+      onSearchOwner(true)
+      search.start(() => startSearch(q))
+    }
+    const clearGlobal = () => { setGlobalAsked(''); setGlobalQ(''); onSearchOwner(false) }
     return (
       <section className="sources-browse" aria-label="Browse a site">
-        <h2>Browse a site</h2>
-        <ul className="browse-sites">
-          {[...browsable].sort((a, b) => rank(a.name) - rank(b.name)).map((s) => (
-            <li key={s.name} className="browse-site-row">
-              <button type="button" className="browse-site" onClick={() => pick(s)}>
-                <span>{s.display_name}</span>
-                {lastUsed === s.name && <span className="muted">Last used</span>}
-              </button>
-              <button
-                type="button"
-                className="browse-pin"
-                aria-pressed={pinned.includes(s.name)}
-                aria-label={`${pinned.includes(s.name) ? 'Unpin' : 'Pin'} ${s.display_name}`}
-                onClick={() => setPinned(pinned.includes(s.name) ? pinned.filter((n) => n !== s.name) : [...pinned, s.name])}
-              >
-                {pinned.includes(s.name) ? '★' : '☆'}
-              </button>
-            </li>
-          ))}
-        </ul>
+        {globalAsked ? (
+          <div className="browse-head">
+            <button type="button" className="browse-back" aria-label="All sites" onClick={clearGlobal}>‹</button>
+            <h2>Results for "{globalAsked}"</h2>
+          </div>
+        ) : (
+          <h2>Browse a site</h2>
+        )}
+        <form className="browse-global-search" role="search" onSubmit={submitGlobal}>
+          <input
+            type="search"
+            aria-label="Search all sources"
+            placeholder="Search all sources…"
+            value={globalQ}
+            onChange={(e) => setGlobalQ(e.target.value)}
+          />
+          <button type="submit" className={buttonClass('primary', 'sm')} disabled={globalRunning || !globalQ.trim()}>Search</button>
+        </form>
+        <ErrorBanner error={search.startError ?? search.error} onDismiss={search.clearStartError} describe={{ serverText: true }} />
+        {globalAsked ? (
+          <>
+            {globalRunning && <p className="muted" role="status">Searching all sources…</p>}
+            {!globalRunning && globalResults && globalEntries.length === 0 && <p className="muted">Nothing found.</p>}
+            <CoverGrid entries={globalEntries} library={library} onOpen={onOpen} />
+          </>
+        ) : (
+          <>
+            <ul className="browse-sites">
+              {[...browsable].sort((a, b) => rank(a.name) - rank(b.name)).map((s) => (
+                <li key={s.name} className="browse-site-row">
+                  <button type="button" className="browse-site" onClick={() => pick(s)}>
+                    <span>{s.display_name}</span>
+                    {lastUsed === s.name && <span className="muted">Last used</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className="browse-pin"
+                    aria-pressed={pinned.includes(s.name)}
+                    aria-label={`${pinned.includes(s.name) ? 'Unpin' : 'Pin'} ${s.display_name}`}
+                    onClick={() => setPinned(pinned.includes(s.name) ? pinned.filter((n) => n !== s.name) : [...pinned, s.name])}
+                  >
+                    {pinned.includes(s.name) ? '★' : '☆'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <PhoneSites onOpen={setPhoneSite} />
+          </>
+        )}
       </section>
     )
   }
@@ -124,6 +175,30 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
         )}
         <button type="button" aria-pressed={searching} onClick={() => setSearching(true)}>Search</button>
       </div>
+      {!searching && Object.keys(source.filter_schema ?? {}).length > 0 && (
+        <div className="browse-filters" role="group" aria-label="Filters">
+          {Object.entries(source.filter_schema ?? {}).map(([key, options]) =>
+            options.map((opt) => {
+              const active = filters[key] === opt
+              return (
+                <button
+                  key={`${key}:${opt}`}
+                  type="button"
+                  className="browse-filter-chip"
+                  aria-pressed={active}
+                  disabled={running}
+                  onClick={() => {
+                    const next = active ? { ...filters } : { ...filters, [key]: opt }
+                    if (active) delete next[key]
+                    setFilters(next)
+                    go(source.name, list, 1, next)
+                  }}
+                >{opt}</button>
+              )
+            })
+          )}
+        </div>
+      )}
       {searching && (
         <form className="browse-search" role="search" onSubmit={(e) => { e.preventDefault(); submit(source.name) }}>
           <input type="search" aria-label={`Search ${source.display_name}`} placeholder={`Search ${source.display_name}`} value={typed} onChange={(e) => setTyped(e.target.value)} />
@@ -154,7 +229,7 @@ function CoverGrid({ entries, library, onOpen }: { entries: Entries; library: Li
     <ul className="browse-grid" data-testid="browse-results">
         {entries.map((e) => {
           const st = library.stateOf(e)
-          const inLibrary = st.dramaId != null
+          const inLibrary = st.dramaId != null || st.followed
           return (
             <li key={e.series_id} className={inLibrary ? 'is-added' : undefined}>
               <button
@@ -164,11 +239,11 @@ function CoverGrid({ entries, library, onOpen }: { entries: Entries; library: Li
                 data-opener={openerKey(e.source, e.series_id)}
                 onClick={() => onOpen({ source: e.source, series_id: e.series_id, title: e.title }, openerKey(e.source, e.series_id))}
               >
-                <span className="browse-cover"><SearchCover entry={e} />{inLibrary && <span className="browse-tick" aria-label="In your Library">✓</span>}</span>
+                <span className="browse-cover"><SearchCover entry={e} />{inLibrary && <span className="browse-tick" aria-label={st.followed ? 'In Following' : 'In your Library'}>✓</span>}</span>
                 <span className="browse-title">{e.title}</span>
               </button>
               {st.canAdd && !inLibrary && (
-                <button type="button" className="browse-heart" aria-label={`Add to Library: ${e.title}`} disabled={st.busy} onClick={() => library.add(e, e.title)}>
+                <button type="button" className="browse-heart" aria-label={`Add to ${st.target}: ${e.title}`} disabled={st.busy} onClick={() => library.add(e, e.title)}>
                   {st.adding ? '…' : '♡'}
                 </button>
               )}

@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, model_
 from api.schemas.common import AssStyleOverrides, ConfirmRequest, DramaDetail, DramaSummary, LibraryPreset
 
 __all__ = [
+    "ReadingActivity",
+    "ReadingActivityDay",
     "LibraryRecap",
     "LibraryRecapTitle",
     "CaptureNote",
@@ -192,6 +194,9 @@ class DramaCreateRequest(BaseModel):
     # Sent by the forms that name a title from a source page: the server then adds an English title
     # beside the original one. A title named from the link is always translated.
     translate_title: bool = False
+    # Copied from the series page the title is added from; tags are comma-separated like the Edit details field.
+    custom_tags: str = Field(default="", max_length=2000)
+    added_via: Optional[Literal["browse"]] = None
 
     @model_validator(mode="after")
     def _needs_a_title(self):
@@ -687,6 +692,20 @@ class LibraryContinueEntry(BaseModel):
 
 class LibraryContinueResponse(BaseModel):
     items: List[LibraryContinueEntry]
+
+
+class ReadingActivityDay(BaseModel):
+    day: str
+    count: int
+
+
+class ReadingActivity(BaseModel):
+    """Per-day reading and chapter activity for the last `days` days."""
+    days: int
+    heatmap: List[ReadingActivityDay]
+    active_days: int
+    titles_read: int
+    chapters_read: int
 
 
 class LibraryRecapTitle(BaseModel):

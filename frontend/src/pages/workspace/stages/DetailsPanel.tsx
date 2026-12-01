@@ -5,6 +5,7 @@ import { refreshCoverFromSite, refreshSourceProgress } from '../../../api/metada
 import { setDramaSeries, updateDramaMetadata } from '../../../api/library'
 import { listAllSeries, type SeriesListItem } from '../../../api/series'
 import { updateSourceConfig } from '../../../api/source'
+import { AddedViaIcon } from '../../../components/AddedViaIcon'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Field } from '../../../components/Field'
 import { humanize, humanizeValue } from '../../../components/labels'
@@ -326,6 +327,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
               <div id={SOURCE_URL_FIELD_ID}>
                 {text('source_url', 'The page this title came from. The full link is kept for the PC owner; everyone else sees it without any ?query part, which can hold a download token.', 'url')}
               </div>
+              <AddedViaIcon via={drama?.added_via} withText />
               {!ro && <FillFromLink
                 dramaId={dramaId}
                 link={form.source_url}

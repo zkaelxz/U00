@@ -290,6 +290,7 @@ Raw and translated text side by side, for proofing and language learning.
 - **Edit details and cover tools from your phone**: members and admins can change a title's details and use Make cover from video and Refresh cover from site from any device, on titles they can edit. Uploading a cover picture still follows the uploads-from-away setting.
 - **Chapters and status from the site**: a Manga or novel title with a source link has **Refresh chapters and status from site** in Edit details. Opening an unfinished title does the same at most once a day; a completed one is not re-read. Sites without a reader (or that show neither value) leave the fields as they are, and a chapter count never goes down.
 - **Manga and links**: saving a new source link on a title with no cover fetches the site's series picture straight away. A Manga or novel title no longer shows video or audio options (Make cover from video, Fill in details from the audio).
+- **Site watermark removal**: when a Korean or Chinese chapter is saved (Sources save, followed series, Grab, Quick grab, the browser extension), Baihe learns a repeating translucent stamp from the chapter's own pages and restores the art under it. A chapter is cleaned only when a stamp is proven, and only pixels inside the stamp change; otherwise the pages stay as downloaded. Japanese pages are never touched. Sources > Details > **Remove site watermark** turns it off per site (the phone and the extension have no per-site switch). Limits: only the first few pages of a Grab or Quick grab run stay uncleaned until the stamp is learned (about 20), a very faint stamp is not detected, short pages can keep a faint ghost of the logo, and cleaned pages are saved as PNG, so files are larger.
 - **Covers**: a title's cover can be uploaded by hand (Credits and cover in Edit details) or made from the
   video: **Make cover from video** takes one frame, and a title with no cover gets one by itself when a video
   is added to it (from a link, the stream's own thumbnail; otherwise a frame). Titles pulled from a source
@@ -761,7 +762,7 @@ browser, such as a Google account page, cannot be signed in to here. A full-scre
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
 This page (Translate, Bookmark this page), This series (Follow, Save
-whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Browse this site's list, which shows the open list page's titles (and, on sites that offer it, This week, All time and Latest) as the app's own screen with a tap to open one in Grab, Recent and bookmarks, Saved chapters, Queue and
+whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Show this page as titles, which shows the open list page's titles (and, on sites that offer it, This week, All time and Latest) as the app's own screen with a tap to open one in Grab, Recent and bookmarks, Saved chapters, Queue and
 history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Recent and bookmarks is one screen with three lists: Where I left off (the page last read on each site, from any of your phones, asked from your PC), Recent on this phone and Bookmarks. Each is a plain line with the full name: tap it to
 open it; the small cross drops a bookmark or recent page, Back is the arrow beside the title, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
 adds it too, and reads Remove bookmark on a page already saved). Recent has a Clear button, and the cleared list can be brought back with Undo for five seconds. Bookmarks and Recent are kept on this phone, not on your account. The
@@ -872,7 +873,15 @@ workflow, which runs by itself when a merge changes the phone app.
 
 ### The Sources page
 
-**Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Updates |
+**Following** (its own item in the menu, after Updates; on a phone the second part of the Library | Following |
+Updates | History switch) is a cover grid of the English series you read online and only follow: tap the heart on a
+series from an English site in Browse and it lands here, with where you stopped and how many chapters are new. Nothing
+is imported or translated, and no Library title is made. **Unfollow…** removes it. A title that is in your Library and
+followed for new chapters shows a **Tracked** tag on its cover instead.
+
+A title added from a series page in Browse starts with that page's summary and its genres as tags. Its Details show a small icon, with a tooltip, for how it was added: Browse, Grab, the extension or a pasted link.
+
+**Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Following | Updates |
 History switch) is one list of everything new under day headings, newest first: the new chapters of followed series
 (several chapters of one series are one row) and your own followed Live channels that are live now or have a
 stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (on a site the app reads itself, the first unseen chapter; on others the series
@@ -917,7 +926,7 @@ one, adds a line to the bell for the PC owner and admins; it is pushed to Discor
 is only mine" is on. Comic imports (and extension pages) skip images from known ad networks, banner-shaped
 images and page-sized images inside ad, sidebar or related-series boxes.
 
-**Saved manga** (in Library tools, and as a **Saved** section on the Library page that shows only when something is saved) lists the chapters saved as CBZ files and opens them in a built-in reader
+**Saved manga** (in Library tools) lists the chapters saved as CBZ files and opens them in a built-in reader
 that has the same **Double page** and **First page alone** settings as the comic reader, saved per series in
 this browser; the files also work in any comic reader. The **Assistant** page answers questions about the
 app's code and logs and is read-only: it suggests fixes but never applies them. Its three tabs (Ask, Work

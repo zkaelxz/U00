@@ -303,14 +303,7 @@ def _settle_earlier_update(root, run, sleep, layout=None) -> None:
         except ServiceError:
             pass
     finally:
-        # Starting Caddy also starts the app it depends on, so only when the app is up. A failed
-        # state query here must not replace the error that is already on its way out.
-        if caddy_stopped:
-            try:
-                app_up = query_state(APP_SERVICE, run) == "RUNNING"
-            except ServiceError:
-                app_up = False
-            _start_caddy_again(app_up, run, sleep, layout)
+        _leave_caddy_to_watchdog(caddy_stopped, run, layout)
 
 
 def apply_update(layout, run, port, health=health_ok, sleep=time.sleep, owner=owner_sid,
@@ -404,9 +397,7 @@ def _apply_requested(layout, run, port, health, sleep, installed, old, version, 
     try:
         code = app_swap.apply(root, launcher, sleep, notify=lambda text: run.log(text), recovery=False)
     finally:
-        # Starting Caddy also starts the app it depends on, so only when the app is up: a
-        # broken switch leaves it stopped on purpose and must not be started half-switched.
-        _start_caddy_again(launcher.caddy_stopped and query_state(APP_SERVICE, run) == "RUNNING", run, sleep, layout)
+        _leave_caddy_to_watchdog(launcher.caddy_stopped, run, layout)
     if code == "queued":
         # A queued switch is finished by the Start-menu launcher's next start,
         # which the service never has; forget it (a crash before this line is
@@ -635,8 +626,7 @@ def _install_folder_problem(layout, owner, sddl) -> str | None:
 def _stop_app_with_caddy(run, sleep, layout=None) -> bool:
     """Stops the app service and leaves Caddy serving. An install that predates
     clearing Caddy's dependency on the app still answers 1051 to the stop, so
-    Caddy goes first there. True when Caddy was stopped here and must be
-    started again afterwards."""
+    Caddy goes first there. True when Caddy was stopped here (and is not started again by us)."""
     try:
         stop_service(APP_SERVICE, run, sleep=sleep)
         return False
@@ -650,21 +640,19 @@ def _stop_app_with_caddy(run, sleep, layout=None) -> bool:
             stop_service(CADDY_SERVICE, run, sleep=sleep)
         stop_service(APP_SERVICE, run, sleep=sleep)
     except ServiceError:
-        _start_caddy_again(caddy_was_running, run, sleep, layout)
+        _leave_caddy_to_watchdog(caddy_was_running, run, layout)
         raise
     return caddy_was_running
 
 
-def _start_caddy_again(was_running: bool, run, sleep, layout=None) -> None:
-    """Best effort: a Caddy that will not start must not hide how the install went."""
-    try:
-        if was_running:
-            start_service(CADDY_SERVICE, run, sleep=sleep)
-    except Exception as exc:  # a failed restart must never replace the install or update result
-        run.log(f"remote access (Caddy) did not start again: {exc}")
-    finally:
-        # Cleared even when Caddy stays down on purpose or fails to start, so the watchdog alerts on it.
-        _set_pause_flag(layout, run, False)
+def _leave_caddy_to_watchdog(was_stopped: bool, run, layout=None) -> None:
+    """Never starts Caddy: the external watchdog owns restarting it. Only the pause flag we wrote
+    for the stop comes down, even when the update failed, so that watchdog alerts on a Caddy left
+    down and (once it restarts services) brings it back instead of waiting out the flag."""
+    if not was_stopped:
+        return
+    run.log("remote access (Caddy) was stopped for this update and is left to the watchdog to start")
+    _set_pause_flag(layout, run, False)
 
 
 def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,
@@ -717,11 +705,11 @@ def restart_for_packages(layout, run, port, health=health_ok, sleep=time.sleep,
             app_started = True
             healthy = wait_until(lambda: health(port), HEALTH_WAIT_SECONDS, sleep=sleep)
         finally:
-            # Whatever went wrong, nothing else starts the app or Caddy again.
+            # Whatever went wrong, nothing else starts the app again.
             if not app_started:
                 with contextlib.suppress(Exception):
                     start_service(APP_SERVICE, run, sleep=sleep)
-            _start_caddy_again(caddy_stopped, run, sleep, layout)
+            _leave_caddy_to_watchdog(caddy_stopped, run, layout)
         seconds = int(clock() - started)
         if not healthy:
             _write_restart_result(layout, "not_healthy", seconds, created, **outcome)

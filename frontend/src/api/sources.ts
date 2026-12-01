@@ -55,8 +55,8 @@ export function startSearch(query: string, sources?: string[], f?: Fetch) {
   return postJson<SourcesJobStarted>(`${BASE}/search`, sources ? { query, sources } : { query }, f)
 }
 export const BROWSE_JOB_ID = 'sources_browse'
-export const startBrowse = (name: string, kind: 'popular' | 'latest', page: number, f?: Fetch) =>
-  postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/browse`, { kind, page }, f)
+export const startBrowse = (name: string, kind: 'popular' | 'latest', page: number, filters?: Record<string, string>, f?: Fetch) =>
+  postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/browse`, filters && Object.keys(filters).length ? { kind, page, filters } : { kind, page }, f)
 export const startSeries = (name: string, series_id: string, f?: Fetch) =>
   postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/series`, { series_id }, f)
 export const getSourcesJobResult = <R>(jobId: string, f?: Fetch) =>
@@ -92,6 +92,8 @@ export const setSourceEnabled = (name: string, enabled: boolean, f?: Fetch) =>
   postJson<SourceSummary>(`${BASE}/${seg(name)}/enabled`, { enabled }, pcOnlyFetch(f))
 export const setAdultEnabled = (name: string, enabled: boolean, f?: Fetch) =>
   postJson<SourceSummary>(`${BASE}/${seg(name)}/adult`, { enabled }, pcOnlyFetch(f))
+export const setWatermarkAuto = (name: string, enabled: boolean, f?: Fetch) =>
+  postJson<SourceSummary>(`${BASE}/${seg(name)}/watermark`, { enabled }, pcOnlyFetch(f))
 export const setSourcePace = (name: string, pace: SourcePace, f?: Fetch) =>
   postJson<SourceSummary>(`${BASE}/${seg(name)}/pace`, { pace }, pcOnlyFetch(f))
 export const setExtensionOnly = (name: string, extension_only: boolean, note?: string, f?: Fetch) =>
