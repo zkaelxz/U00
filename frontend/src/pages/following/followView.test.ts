@@ -21,6 +21,11 @@ describe('applyView', () => {
     expect(titles(applyView(LIST, { ...DEFAULT_VIEW, sort: 'added', desc: true }, ''))).toEqual(['Quiet Orchard', 'Moon Garden', 'Salt Road'])
   })
 
+  it('sorts by when a chapter was last read, newest first, and puts never-read series last', () => {
+    const read = [{ ...item('Salt Road', 0, true, 0), lastRead: 5 }, { ...item('Moon Garden', 3, false, 1) }, { ...item('Quiet Orchard', 2, true, 2), lastRead: 9 }]
+    expect(titles(applyView(read, { ...DEFAULT_VIEW, sort: 'lastread' }, ''))).toEqual(['Quiet Orchard', 'Salt Road', 'Moon Garden'])
+  })
+
   it('filters to unread and started series', () => {
     expect(titles(applyView(LIST, { ...DEFAULT_VIEW, onlyUnread: true }, ''))).toEqual(['Moon Garden', 'Quiet Orchard'])
     expect(titles(applyView(LIST, { ...DEFAULT_VIEW, onlyStarted: true, sort: 'alpha', desc: false }, ''))).toEqual(['Quiet Orchard', 'Salt Road'])
