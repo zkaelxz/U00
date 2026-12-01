@@ -71,7 +71,9 @@ PADDLE_REQUIREMENTS = {
                      "setuptools"),
 }
 PADDLE_PINS = {"paddleocr": "paddleocr==3.7.0", "paddlepaddle": "paddlepaddle==3.3.1"}
-_PINS = {**PADDLE_PINS, **ORT_PINS}
+# Hayai OCR 2.4.0 is the release its model revision (model_pins) was tested with.
+HAYAI_PINS = {"hayai_ocr": "hayai-ocr==2.4.0"}
+_PINS = {**PADDLE_PINS, **ORT_PINS, **HAYAI_PINS}
 # The rest of its requirements, installed beside it because --no-deps skips them.
 RAPIDOCR_KEYS = frozenset({"rapidocr", "onnxruntime", "shapely", "pyclipper", "omegaconf", "colorlog",
                            "six", "tqdm", "PyYAML"})

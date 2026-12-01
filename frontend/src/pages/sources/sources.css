@@ -288,6 +288,11 @@ ul.source-cards > li {
 .browse-segment { display: inline-flex; width: fit-content; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
 .browse-segment button { min-height: 44px; min-width: 6rem; border: 0; border-radius: 0; background: none; }
 .browse-segment button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent, #fff); }
+.browse-global-search { display: flex; gap: var(--space-2); margin-block-end: var(--space-3); }
+.browse-global-search input[type='search'] { flex: 1; min-width: 0; }
+.browse-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+.browse-filter-chip { min-height: 36px; padding-inline: var(--space-3); border-radius: 999px; border: 1px solid var(--border); background: none; font: inherit; color: inherit; cursor: pointer; }
+.browse-filter-chip[aria-pressed='true'] { background: var(--accent); color: var(--on-accent, #fff); border-color: var(--accent); }
 .browse-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 @media (min-width: 900px) { .browse-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .browse-grid > li { position: relative; min-width: 0; }

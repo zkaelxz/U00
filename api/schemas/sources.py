@@ -181,6 +181,7 @@ class SourceSummary(BaseModel):
     fast_allowed: bool = Field(description="False until the adapter records evidence for fast.")
     slowed_down: bool = Field(description="True while this session's automatic slowdown is active.")
     extension_only: bool = Field(default=False, description="The person marked this source as working only through the browser extension.")
+    filter_schema: Dict[str, List[str]] = Field(default_factory=dict, description="Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.")
 
 
 class SourceHealth(BaseModel):
@@ -501,6 +502,7 @@ class SourcesBrowseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["popular", "latest"]
     page: int = Field(default=1, ge=1, le=50)
+    filters: Optional[Dict[str, str]] = None
 
 
 class SourcesChapterPages(BaseModel):
