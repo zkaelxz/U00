@@ -376,3 +376,27 @@ def test_clean_page_with_mostly_white_under_the_corner_is_not_stamped(corner_cha
     y0 = FW - learned.size
     clean[y0:, :learned.size][learned.mask] = 255
     assert learned is not None and not learned.is_stamped(clean)
+
+
+def _with_block(seed: int, alpha: float, colour: int) -> np.ndarray:
+    page = _flat_art(seed).astype(np.float32)
+    y0, x0, size = FW - 280, 30, 220
+    page[y0:y0 + size, x0:x0 + size] = (1 - alpha) * page[y0:y0 + size, x0:x0 + size] + alpha * colour
+    return page.astype(np.uint8)
+
+
+def test_solid_block_that_is_the_same_on_every_page_is_not_a_stamp():
+    from scanlate import scanlate_stamp_fixed as fx
+    assert fx.learn_fixed([_with_block(i, 1.0, 255) for i in range(30)]) is None
+
+
+def test_faint_mark_is_not_learned_as_a_stamp():
+    from scanlate import scanlate_stamp_fixed as fx
+    assert fx.learn_fixed([_with_block(i, 0.1, 0) for i in range(30)]) is None
+
+
+def test_clean_images_decodes_one_page_at_a_time_and_cleans_a_long_chapter(monkeypatch):
+    images = [(cv2.imencode(".png", _overlay(_flat_art(i)))[1].tobytes(), ".png") for i in range(60)]
+    monkeypatch.setattr(st, "MAX_LEARN_PAGES", 20)
+    out = st.clean_images(images)
+    assert len(out) == len(images) and sum(d != o[0] for (d, _), o in zip(out, images)) > 50

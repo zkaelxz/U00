@@ -238,7 +238,7 @@ def _without_site_stamp(images, language: str, wanted: bool | None, source: str 
     repeating marks on Japanese scans are publisher headers and ads, which are not stamps."""
     if wanted is None:
         wanted = store.watermark_auto(source)
-    if not wanted or language.lower().startswith("ja"):
+    if not wanted or language.lower().startswith("ja") or language.lower() == "japanese":
         return images
     try:
         from scanlate import scanlate_stamp

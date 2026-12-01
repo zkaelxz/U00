@@ -35,7 +35,9 @@ RELEARN_ROUNDS = 2
 MAX_LEARN_PAGES = 40
 # The pipeline refuses pictures over 12 MB; a lossless page that big is kept as downloaded.
 MAX_PNG_BYTES = 12 * 1024 * 1024
-MAX_RAW_PAGE_BYTES = 4 * 1024 * 1024
+MAX_RAW_PAGE_BYTES = 2 * 1024 * 1024
+# A page this large decoded is hundreds of MB; such strips are left as downloaded.
+MAX_PAGE_PIXELS = 40_000_000
 CLUSTER_CORR = 0.3
 MAX_SEEDS = 150
 # The real overlay measured p95 28 against p95 138 for a printed header; opaque ink is page art.
@@ -376,26 +378,47 @@ def clean_chapter(pages: Sequence[np.ndarray], inpaint: Inpaint | None = None,
         return nothing
 
 
+def _decode(data: bytes) -> np.ndarray | None:
+    try:
+        page = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    except cv2.error:
+        return None
+    return None if page is None or page.shape[0] * page.shape[1] > MAX_PAGE_PIXELS else page
+
+
 def clean_images(images: Sequence[tuple[bytes, str]], inpaint: Inpaint | None = None,
                  text_mask_fn: TextMask | None = None) -> list[tuple[bytes, str]]:
     """(bytes, ext) pairs in reading order, as a chapter file takes them. A cleaned page is
     re-encoded as PNG because re-compressing a JPEG would alter pixels outside the stamp;
-    every other page keeps its original bytes."""
-    decoded = []
-    for data, _ in images:
-        try:
-            decoded.append(cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR))
-        except cv2.error:
-            decoded.append(None)
-    usable = [p for p in decoded if p is not None]
-    if len(usable) < MIN_PAGES:
+    every other page keeps its original bytes. The stamp is learned from an even sample and
+    pages are then decoded one at a time, so a long chapter never sits in memory decoded."""
+    if len(images) < MIN_PAGES:
         return list(images)
-    index = {i: n for n, i in enumerate(i for i, p in enumerate(decoded) if p is not None)}
-    cleaned = clean_chapter(usable, inpaint, text_mask_fn)
+    step = -(-len(images) // MAX_LEARN_PAGES)
+    sample_at = list(range(0, len(images), step))
+    sample = [(i, _decode(images[i][0])) for i in sample_at]
+    sample = [(i, p) for i, p in sample if p is not None]
+    if len(sample) < MIN_PAGES:
+        return list(images)
+    position = {i: k for k, (i, _) in enumerate(sample)}
+    try:
+        learned = learn_any([p for _, p in sample])
+    except Exception:
+        return list(images)
+    del sample
+    if learned is None:
+        return list(images)
+    fill = inpaint or default_inpaint
     out = []
     for i, item in enumerate(images):
-        page = cleaned[index[i]] if i in index else None
-        ok, buf = cv2.imencode(".png", page) if page is not None else (False, None)
+        cleaned = None
+        page = _decode(item[0])
+        if page is not None:
+            try:
+                cleaned = erase(page, learned, position.get(i, -1), fill, text_mask_fn)
+            except Exception:
+                cleaned = None
+        ok, buf = cv2.imencode(".png", cleaned) if cleaned is not None else (False, None)
         if ok and buf is not None and buf.nbytes <= MAX_PNG_BYTES:
             out.append((buf.tobytes(), ".png"))
         else:

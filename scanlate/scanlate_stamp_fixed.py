@@ -19,6 +19,11 @@ MIN_WINDOW = 160
 LOW_PERCENTILE, HIGH_PERCENTILE = 1, 99
 # Below this the pixel's range is too narrow to be a stamp; above it the stamp is nearly opaque.
 MIN_ALPHA = 0.08
+# A stamp that dims the page by at least this much in the middle; fainter marks cannot be told
+# from a page with little ink, and an almost flat block (alpha near 1) is page furniture, not an overlay.
+MIN_MEDIAN_ALPHA = 0.2
+MAX_MEDIAN_ALPHA = 0.7
+MAX_OPAQUE_SHARE = 0.05
 OPAQUE_ALPHA = 0.85
 # Outside the stamp the chapter's art reaches both black and white, which is what the learning
 # relies on; a window where it doesn't says nothing about a stamp.
@@ -103,10 +108,14 @@ class FixedStamp:
         restored = np.clip((crop.astype(np.float32) - low) * 255.0 / span, 0, 255)
         out = np.where(mask[..., None], restored, crop).astype(np.uint8)
         opaque = mask & (span.mean(axis=2) < 255 * (1 - OPAQUE_ALPHA))
-        if opaque.any() and inpaint is not None:
-            filled = inpaint(out, opaque.astype(np.uint8) * 255)
+        if opaque.any():
+            filled = inpaint(out, opaque.astype(np.uint8) * 255) if inpaint is not None else None
+            # Stretching a nearly flat range only amplifies noise, so without a fill those
+            # pixels stay as the page has them.
             if filled is not None and filled.shape == out.shape:
                 out[opaque] = filled[opaque]
+            else:
+                out[opaque] = crop[opaque]
         result = page.copy()
         _corner(result, self.corner, self.size)[:] = out
         return result if _only_mask_changed(page, result, self, mask) else None
@@ -168,4 +177,9 @@ def learn_fixed(pages: Sequence[np.ndarray]) -> FixedStamp | None:
     if best is None:
         return None
     _, corner, low, high, region = best
+    alpha = 1 - (high - low).mean(axis=2)[region] / 255.0
+    if not MIN_MEDIAN_ALPHA <= float(np.median(alpha)) <= MAX_MEDIAN_ALPHA:
+        return None
+    if float((alpha > OPAQUE_ALPHA).mean()) > MAX_OPAQUE_SHARE:
+        return None
     return FixedStamp(corner, size, width, low, high, region)

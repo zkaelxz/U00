@@ -338,9 +338,9 @@ _runs_seen_lock = threading.Lock()
 
 
 # One learner per run: a chapter's pages arrive in several requests, and the stamp is learned from
-# the pages of the whole run. Small, because each learner holds up to 40 page files (4 MB or less
+# the pages of the whole run. Small, because each learner holds up to 40 page files (2 MB or less
 # each) until it learns.
-_MAX_STAMP_RUNS = 4
+_MAX_STAMP_RUNS = 3
 _stamp_runs: "OrderedDict[str, Any]" = OrderedDict()
 _stamp_runs_lock = threading.Lock()
 
