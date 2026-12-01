@@ -3979,6 +3979,11 @@ export interface components {
              * @enum {string}
              */
             reading_mode_default: "paged" | "vertical";
+            /**
+             * Source Language
+             * @default
+             */
+            source_language: string;
         };
         /** ComicPagePanels */
         ComicPagePanels: {

@@ -67,6 +67,7 @@ def test_list_pages_shape(client, comic):
     body = r.json()
     assert body["drama_id"] == comic["drama"] and body["media_type"] == "manga"
     assert body["reading_mode_default"] == "paged"
+    assert body["source_language"] == "zh"
     assert body["page_count"] == 2
     # No chapter data (an old title): one "unknown" group, never an error.
     assert body["hidden_count"] == 0 and len(body["chapters"]) == 1

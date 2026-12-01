@@ -26,9 +26,11 @@ export interface ReaderLook {
   invertTaps: boolean
   // Trims the flat blank margin around each scanned page.
   cropBorders: boolean
+  // Trims strips that repeat on most pages of a Japanese chapter (ads, publisher headers).
+  trimAds: boolean
 }
 
-export const DEFAULT_LOOK: ReaderLook = { tapZones: 'thirds', background: null, pageNumber: true, keepAwake: false, brightness: 100, colour: 'none', invertTaps: false, cropBorders: false }
+export const DEFAULT_LOOK: ReaderLook = { tapZones: 'thirds', background: null, pageNumber: true, keepAwake: false, brightness: 100, colour: 'none', invertTaps: false, cropBorders: false, trimAds: false }
 
 export function sanitizeLook(raw: unknown): ReaderLook {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
@@ -42,6 +44,7 @@ export function sanitizeLook(raw: unknown): ReaderLook {
     colour: has(r.colour, COLOUR_OPTIONS) ? r.colour : DEFAULT_LOOK.colour,
     invertTaps: typeof r.invertTaps === 'boolean' ? r.invertTaps : DEFAULT_LOOK.invertTaps,
     cropBorders: typeof r.cropBorders === 'boolean' ? r.cropBorders : DEFAULT_LOOK.cropBorders,
+    trimAds: typeof r.trimAds === 'boolean' ? r.trimAds : DEFAULT_LOOK.trimAds,
   }
 }
 

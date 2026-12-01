@@ -48,6 +48,7 @@ class ComicPageList(BaseModel):
     page_count: int
     pages: List[ComicPage]
     hidden_count: int = 0
+    source_language: str = ""
     chapters: List[ComicChapter] = Field(default_factory=list)
 
 

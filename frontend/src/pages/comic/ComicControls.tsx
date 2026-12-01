@@ -29,9 +29,11 @@ type PrefsProps = {
   // This device's touch and page-colour choices (left out where a reader keeps none).
   look?: ReaderLook
   onLook?: (next: ReaderLook) => void
+  // Ad-strip trimming is offered for Japanese titles only.
+  japanese?: boolean
 }
 
-function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onLowData, panels, look, onLook }: PrefsProps) {
+function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onLowData, panels, look, onLook, japanese }: PrefsProps) {
   const set = <K extends keyof ComicPrefs>(k: K, v: ComicPrefs[K]) => onChange({ ...prefs, [k]: v })
   return (
     <div className="reader-prefs-form">
@@ -107,6 +109,11 @@ function ViewForm({ prefs, onChange, canTypeset, phone, autoScroll, lowData, onL
         {look && onLook && (
           <Field label="Crop borders" help="Trims the blank margin around each page so the art fills the screen. Pages without a flat border stay whole. Applies to this device only.">
             <input type="checkbox" checked={look.cropBorders} onChange={(e) => onLook({ ...look, cropBorders: e.target.checked })} />
+          </Field>
+        )}
+        {look && onLook && japanese && (
+          <Field label="Trim ad strips" help="Trims a strip along the top, bottom or sides where the same marks repeat on several pages of a chapter, such as an ad or publisher header, and a wide title strip along an edge of a page. A page where text reaches the strip stays whole. Applies to this device only.">
+            <input type="checkbox" checked={look.trimAds} onChange={(e) => onLook({ ...look, trimAds: e.target.checked })} />
           </Field>
         )}
         {look && onLook && phone && (
