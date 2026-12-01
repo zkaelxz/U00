@@ -554,10 +554,10 @@ def test_cover_guess_marks_the_leading_pages_with_no_spoken_balloon(client, isol
     assert [p["cover_guess"] for p in pages] == [True, True, False, False, False]
 
 
-def test_cover_guess_takes_a_picture_only_first_page_once_the_chapter_was_read(client, isolated_db):
-    d = _chapter(isolated_db, 5, {2: [_SPEECH]})
+def test_cover_guess_takes_a_picture_only_first_page_alone_once_the_chapter_was_read(client, isolated_db):
+    d = _chapter(isolated_db, 5, {1: [_LOGO], 2: [_SPEECH]})
     pages = client.get(f"/api/scanlate/dramas/{d}/pages").json()["pages"]
-    assert [p["cover_guess"] for p in pages] == [True, True, False, False, False]
+    assert [p["cover_guess"] for p in pages] == [True, False, False, False, False]
 
 
 def test_cover_guess_skips_a_chapter_nothing_was_read_on(client, isolated_db):
@@ -566,7 +566,8 @@ def test_cover_guess_skips_a_chapter_nothing_was_read_on(client, isolated_db):
     assert not any(p["cover_guess"] for p in pages)
 
 
-def test_cover_guess_leaves_a_short_chapter_alone(client, isolated_db):
-    d = _chapter(isolated_db, 3, {0: [_LOGO]})
-    pages = client.get(f"/api/scanlate/dramas/{d}/pages").json()["pages"]
-    assert not any(p["cover_guess"] for p in pages)
+def test_cover_guess_leaves_a_lone_page_and_never_takes_the_whole_chapter(client, isolated_db):
+    one = _chapter(isolated_db, 1, {0: [_LOGO]})
+    assert not any(p["cover_guess"] for p in client.get(f"/api/scanlate/dramas/{one}/pages").json()["pages"])
+    two = _chapter(isolated_db, 2, {0: [_LOGO], 1: [_LOGO]})
+    assert [p["cover_guess"] for p in client.get(f"/api/scanlate/dramas/{two}/pages").json()["pages"]] == [True, False]

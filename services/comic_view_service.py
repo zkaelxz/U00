@@ -103,15 +103,15 @@ def _sniff(path: str):
 # Same kinds as scanlate.BALLOON_KINDS, copied for the same reason as _visible.
 _BALLOON_KINDS = ("bubble", "thought", "narration")
 _COVER_GUESS_PAGES = 3
-_COVER_GUESS_MIN_CHAPTER = 4
+_COVER_GUESS_MIN_CHAPTER = 2
 
 
 def _cover_guess_ids(rows, groups, bubbles_by_page, hidden, covers) -> set:
-    """Pages a chapter's opening looks like a cover for: the leading run (at most three) of pages whose
-    detected text is at most two regions and none a spoken balloon. A page with no region counts only
-    once the chapter has been read (another page has regions), since a plain picture cannot be told
-    from a page nothing was read on. A chapter of fewer than four pages is never guessed: a lone
-    page is the story. Only a hint: nothing is marked until the person confirms."""
+    """Pages a chapter's opening looks like a cover for. The leading run (at most three) of pages
+    whose detected text is at most two regions and none a spoken balloon; the run never takes the
+    whole chapter. A first page with no region at all is guessed alone, and only once another page of
+    the chapter has regions, since a plain picture cannot be told from a page nothing was read on.
+    Only a hint: nothing is marked until the person confirms."""
     by_name = {r.get("filename"): r for r in rows}
     guessed = set()
     for g in groups:
@@ -119,14 +119,16 @@ def _cover_guess_ids(rows, groups, bubbles_by_page, hidden, covers) -> set:
         if len(names) < _COVER_GUESS_MIN_CHAPTER:
             continue
         read = any(bubbles_by_page.get((by_name.get(n) or {}).get("id")) for n in names)
-        for name in names[:_COVER_GUESS_PAGES]:
+        for at, name in enumerate(names[:min(_COVER_GUESS_PAGES, len(names) - 1)]):
             page = by_name.get(name)
             found = bubbles_by_page.get(page["id"], []) if page else []
-            if (not page or name in hidden or name in covers or not read or len(found) > 2
+            if (not page or name in hidden or name in covers or len(found) > 2 or (not found and not read)
                     or any((b.get("kind") or "bubble") in _BALLOON_KINDS and (b.get("source_text") or "").strip()
                            for b in found)):
                 break
             guessed.add(page["id"])
+            if at == 0 and not found:
+                break
     return guessed
 
 
