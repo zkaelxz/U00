@@ -377,6 +377,13 @@ class TestFontSize:
         assert korean < other
         assert korean <= round(380 * scanlate_tuning.TYPESET_KO_MAX_PER_BOX_SIDE)
 
+    def test_korean_english_starts_no_bigger_than_the_source_lettering(self):
+        gray = self._gray_with(24)
+        box = {"x": 10, "y": 10, "w": 380, "h": 380, "orientation": "horizontal", "language": "ko"}
+        measured = scanlate.lettering_size(gray, box, "horizontal")
+        assert scanlate.suggest_font_size(gray, box) <= round(measured * scanlate_tuning.TYPESET_KO_FONT_PER_SOURCE_PX)
+        assert scanlate.suggest_font_size(gray, dict(box, language="ja")) > round(measured)
+
     def test_no_lettering_keeps_the_default(self):
         box = {"x": 50, "y": 140, "w": 300, "h": 120, "orientation": "horizontal"}
         blank = np.full((400, 400), 255, np.uint8)

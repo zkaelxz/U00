@@ -269,6 +269,10 @@ TYPESET_NEIGHBOUR_INSIDE = 0.5
 TYPESET_NEIGHBOUR_MAX_CUT = 0.4
 TYPESET_NEIGHBOUR_PREFER_VERTICAL = 0.1
 TYPESET_KO_MAX_PER_BOX_SIDE = 0.17
+# Korean English starts at the source lettering's size, not 1.6 times it: a Korean syllable block is
+# wide for its height and the capitals are not, so the same pixel size reads about twice as big in
+# English. Gate review: dark balloons drawn at 1.1 to 1.3 times the source looked too big beside base.
+TYPESET_KO_FONT_PER_SOURCE_PX = 1.0
 # Lettering whose block takes less than GROW_BELOW_FILL of its box starts the
 # English larger, by up to GROW_MAX times, so a short line fills its balloon.
 TYPESET_GROW_BELOW_FILL = 0.25
