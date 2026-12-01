@@ -307,3 +307,7 @@
 .comic-bg-white :is(.comic-stage, .comic-page-inner) { background: #fff; }
 .comic-bg-grey :is(.comic-stage, .comic-page-inner) { background: #4a4a4f; }
 .comic-bg-black :is(.comic-stage, .comic-page-inner) { background: #000; }
+
+/* Phone: the title takes the row's slack and truncates, so back, title, count, Warnings and More fit one line; the chapter picker is the only other row. */
+.comic-phone .comic-head > .reader-title { flex: 1 1 0; }
+.comic-phone .comic-head > .comic-chapters { flex: 1 1 100%; }

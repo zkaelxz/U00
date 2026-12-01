@@ -532,6 +532,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
           refreshPages()
         }}
         onMarks={applyMarks}
+        compact={phone}
       />
     ) : null
 
