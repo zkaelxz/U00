@@ -1,8 +1,12 @@
 import { expect, test } from '@playwright/test'
 
-// Find & Add is one rail entry with two tabs, Add and Discover. Browse, Updates and History are rail entries of their own,
+import { mockAssistant } from './assistantMocks'
+
+// Find & Add is one rail entry with two tabs (Add and Discover, the latter in Developer Mode). Browse, Updates and History are rail entries of their own,
 // and each address lights its own entry only.
 test('the Find & Add tabs move between Add and Discover, and Browse, Updates and History have their own entries', async ({ page }) => {
+  // Discover's tab and the links to it show only with Developer Mode on.
+  await mockAssistant(page, { developerMode: true })
   await page.goto('/#/discover')
   const rail = page.getByRole('navigation', { name: 'Main' })
   const tabs = page.getByRole('navigation', { name: 'Find & Add', exact: true })
