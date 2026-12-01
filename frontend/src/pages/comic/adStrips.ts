@@ -204,7 +204,7 @@ export function storyPictures<P extends { hidden?: boolean; cover?: boolean; cha
 
 export function adStripsFor(dramaId: number, p: { chapter_id?: string | null }, pictures: Map<string, string[]>) {
   const chapter = p.chapter_id ?? ''
-  return { key: `${dramaId}:${chapter}`, srcs: pictures.get(chapter) ?? [] }
+  return { key: `${dramaId}:${chapter}`, srcs: pictures.get(chapter) ?? [], series: String(dramaId) }
 }
 
 const samples = new Map<string, Promise<GraySample | null>>()
@@ -240,25 +240,66 @@ function loadGray(src: string): Promise<GraySample | null> {
   return p
 }
 
+const STORE_PREFIX = 'comic.adStrips.'
+
+const toBase64 = (v: Uint8Array) => btoa(String.fromCharCode(...v))
+const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+
+function saveSeries(series: string, t: StripTemplate) {
+  const edges = Object.fromEntries(Object.entries(t.edges).map(([e, s]) => [e, { depth: s.depth, blocks: s.blocks.map((b) => ({ i: b.i, j: b.j, v: toBase64(b.v) })) }]))
+  try {
+    localStorage.setItem(STORE_PREFIX + series, JSON.stringify({ w: t.w, h: t.h, edges }))
+  } catch {
+    // Storage may be full or blocked; the chapter still trims from what it found itself.
+  }
+}
+
+/** The strips remembered for a title, or null when none are kept or the saved copy is not one we wrote. */
+function loadSeries(series: string): StripTemplate | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_PREFIX + series) ?? 'null') as { w: number; h: number; edges: Record<string, { depth: number; blocks: { i: number; j: number; v: string }[] }> } | null
+    if (!raw || !Number.isInteger(raw.w) || !Number.isInteger(raw.h)) return null
+    const edges: StripTemplate['edges'] = {}
+    for (const e of EDGES) {
+      const s = raw.edges?.[e]
+      if (!s || !(s.depth > 0) || !Array.isArray(s.blocks)) continue
+      const blocks = s.blocks.map((b) => ({ i: b.i, j: b.j, v: fromBase64(b.v) }))
+      if (blocks.length >= MIN_BLOCKS && blocks.every((b) => Number.isInteger(b.i) && Number.isInteger(b.j) && b.v.length === BLOCK * BLOCK)) edges[e] = { depth: s.depth, blocks }
+    }
+    return Object.keys(edges).length ? { w: raw.w, h: raw.h, edges } : null
+  } catch {
+    return null
+  }
+}
+
+// A short chapter may carry too few pages to find a strip on its own, so what the title's other chapters showed fills in.
+export function withSeries(found: StripTemplate | null, series: string): StripTemplate | null {
+  const kept = loadSeries(series)
+  if (!found) return kept
+  const merged = kept && kept.w === found.w && kept.h === found.h ? { ...found, edges: { ...kept.edges, ...found.edges } } : found
+  saveSeries(series, merged)
+  return merged
+}
+
 const templates = new Map<string, Promise<StripTemplate | null>>()
 
-function templateFor(key: string, srcs: string[]): Promise<StripTemplate | null> {
+function templateFor(key: string, srcs: string[], series: string): Promise<StripTemplate | null> {
   const known = templates.get(key)
   if (known) return known
   const step = Math.max(1, srcs.length / MAX_TEMPLATE_PAGES)
   const picked = Array.from({ length: Math.min(srcs.length, MAX_TEMPLATE_PAGES) }, (_, i) => srcs[Math.floor(i * step)])
-  const p = Promise.all(picked.map(loadGray)).then((all) => buildTemplate(all.filter((s): s is GraySample => !!s)))
+  const p = Promise.all(picked.map(loadGray)).then((all) => withSeries(buildTemplate(all.filter((s): s is GraySample => !!s)), series))
   templates.set(key, p)
   return p
 }
 
 /** The repeating strips on this page, while `enabled`; null until measured and for a page that carries none. */
-export function useAdStrips(chapterKey: string, chapterSrcs: string[], src: string, enabled: boolean): Crop | null {
+export function useAdStrips(chapterKey: string, chapterSrcs: string[], series: string, src: string, enabled: boolean): Crop | null {
   const [found, setFound] = useState<{ key: string; src: string; crop: Crop | null } | null>(null)
   useEffect(() => {
     if (!enabled) return undefined
     let live = true
-    void templateFor(chapterKey, chapterSrcs).then(async (t) => {
+    void templateFor(chapterKey, chapterSrcs, series).then(async (t) => {
       const own = await loadGray(src)
       if (live) setFound({ key: chapterKey, src, crop: own ? mergeCrops(t ? matchPage(t, own) : null, edgeBands(own)) : null })
     })

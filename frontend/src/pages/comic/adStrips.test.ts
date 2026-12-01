@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { buildTemplate, dropTouchedSides, matchPage, mergeCrops, edgeBands, type GraySample } from './adStrips'
+import { buildTemplate, dropTouchedSides, matchPage, mergeCrops, edgeBands, withSeries, type GraySample } from './adStrips'
 
 const W = 256
 const H = 400
@@ -108,6 +108,39 @@ describe('edgeBands', () => {
 
   it('ignores a band too thin to be a title strip', () => {
     expect(edgeBands(banded(6, 10))).toBeNull()
+  })
+})
+
+describe('withSeries', () => {
+  beforeEach(() => {
+    const kept = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+      clear: () => kept.clear(),
+    })
+  })
+
+  it('lets a later chapter with too few pages reuse what the title showed before', () => {
+    localStorage.clear()
+    withSeries(buildTemplate(chapter(12, 5)), 'title-a')
+    const reused = withSeries(buildTemplate(chapter(12, 0)), 'title-a')!
+    expect(matchPage(reused, page(99, LOGO))).toEqual({ l: 0, t: 25 / H, r: 0, b: 0 })
+    expect(matchPage(reused, page(99))).toBeNull()
+  })
+
+  it('keeps one title from borrowing another title\'s strips', () => {
+    localStorage.clear()
+    withSeries(buildTemplate(chapter(12, 5)), 'title-a')
+    expect(withSeries(null, 'title-b')).toBeNull()
+  })
+
+  it('ignores a saved copy it cannot read', () => {
+    localStorage.clear()
+    localStorage.setItem('comic.adStrips.title-a', '{"w":256,"h":400,"edges":{"t":{"depth":25,"blocks":[{"i":0,"j":0,"v":"AAAA"}]}}}')
+    expect(withSeries(null, 'title-a')).toBeNull()
+    localStorage.setItem('comic.adStrips.title-a', 'not json')
+    expect(withSeries(null, 'title-a')).toBeNull()
   })
 })
 
