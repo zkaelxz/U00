@@ -55,7 +55,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
   const pages = useMemo(() => pageInfos(count ?? 0), [count])
   const total = pages.length
   const prefs = useMemo(() => stored ?? loadMangaPrefs(browserStorage(), source, series), [stored, source, series])
-  const scroller = useAutoScroll(prefs.mode === 'vertical')
+  const scroller = useAutoScroll(prefs.mode === 'vertical' || prefs.mode === 'webtoon')
   const { look, setLook } = useReaderLook(phone)
   const start = total ? clampPage(routePage ?? 1, total) : null
   const current = picked ?? start
@@ -90,7 +90,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
   const { paged, rtl, chrome, forbidden, figureRef, onProblem, figures } = usePagedReader({ stageRef, pages, prefs, current, count: total, go, srcFor, spreads })
 
   usePageJump({
-    activeJump, current, vertical: prefs.mode === 'vertical', pages, figures, stageRef,
+    activeJump, current, vertical: prefs.mode === 'vertical' || prefs.mode === 'webtoon', pages, figures, stageRef,
     onVisible: (n) => go(n, true),
     canObserve: () => movedRef.current,
   })

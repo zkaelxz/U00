@@ -4203,7 +4203,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "vertical" | "paged";
+            mode: "vertical" | "paged" | "webtoon";
             /** Rtl */
             rtl: boolean;
             /**
