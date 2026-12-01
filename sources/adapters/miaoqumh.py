@@ -140,7 +140,7 @@ class MiaoqumhSource(PlainImageDownload, SourceAdapter):
             name = li.select_one(".manga-name")
             m = _LIST_HREF.match(urlsplit(str(a["href"])).path) if a is not None else None
             title = name.get_text(strip=True) if name is not None else ""
-            if m is None or not title or m.group(1) in seen:
+            if a is None or m is None or not title or m.group(1) in seen:
                 continue
             seen.add(m.group(1))
             # The cover is a CSS background, not an <img>.
