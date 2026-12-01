@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useId, useState } from 'react'
 
-import { setAdultEnabled, setSourceEnabled, setSourcePace } from '../../api/sources'
+import { setAdultEnabled, setSourceEnabled, setSourcePace, setWatermarkAuto } from '../../api/sources'
 import { Badge } from '../../components/Badge'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -22,6 +22,8 @@ type Props = {
   onHealth: (name: string, h: SourceHealth) => void
 }
 
+const WATERMARK_HELP =
+  "Erases the site's repeating stamp from saved comic pages, only when the same stamp is found on many pages of a chapter. Japanese chapters are never changed.";
 const ADULT_HELP =
   'Sends this site\'s own "I\'m an adult" switch with its requests. Off by default; this site only.'
 
@@ -49,11 +51,12 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
   const [error, setError] = useState<unknown>(null)
   const [open, setOpen] = useState<string | null>(null)
 
-  async function toggle(s: SourceSummary, key: 'enabled' | 'adult_enabled', value: boolean) {
+  async function toggle(s: SourceSummary, key: 'enabled' | 'adult_enabled' | 'watermark_auto', value: boolean) {
     setError(null)
     onSource({ ...s, [key]: value }) // optimistic
     try {
-      onSource(key === 'enabled' ? await setSourceEnabled(s.name, value) : await setAdultEnabled(s.name, value))
+      const call = { enabled: setSourceEnabled, adult_enabled: setAdultEnabled, watermark_auto: setWatermarkAuto }[key]
+      onSource(await call(s.name, value))
     } catch (e) {
       onSource(s) // roll back
       setError(e)
@@ -113,6 +116,11 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
           </Field>
         </div>
       )}
+      <div className="toggle-list source-watermark">
+        <Field label="Remove site watermark" help={WATERMARK_HELP}>
+          <Toggle checked={s.watermark_auto} onChange={(on) => toggle(s, 'watermark_auto', on)} />
+        </Field>
+      </div>
       <SourceDetail name={s.name} onHealth={onHealth} onSignin={signinChanged} onExtensionOnly={extensionChanged} />
     </div>
   )

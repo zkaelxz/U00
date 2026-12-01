@@ -20,6 +20,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from typing import Any
 
 import db
 import page_capture_checks
@@ -334,6 +335,39 @@ def _run_id(payload) -> str:
 _MAX_REMEMBERED_RUNS = 50
 _runs_seen: "OrderedDict[str, dict]" = OrderedDict()
 _runs_seen_lock = threading.Lock()
+
+
+# One learner per run: a chapter's pages arrive in several requests, and the stamp is learned from
+# the pages of the whole run. Small, because each learner holds up to 40 page files (2 MB or less
+# each) until it learns.
+_MAX_STAMP_RUNS = 3
+_stamp_runs: "OrderedDict[str, Any]" = OrderedDict()
+_stamp_runs_lock = threading.Lock()
+
+
+def _without_site_stamp(decoded: list, run_id: str) -> None:
+    """Replaces a page's bytes with the page minus the site's repeating stamp, where that is
+    proven; any failure leaves the page as it came."""
+    try:
+        from scanlate import scanlate_stamp
+        with _stamp_runs_lock:
+            learner = _stamp_runs.get(run_id) if run_id else None
+            if learner is None:
+                learner = scanlate_stamp.RunStamp()
+                if run_id:
+                    _stamp_runs[run_id] = learner
+                    while len(_stamp_runs) > _MAX_STAMP_RUNS:
+                        _stamp_runs.popitem(last=False)
+            elif run_id:
+                _stamp_runs.move_to_end(run_id)
+        for image in decoded:
+            if image["content"] is None or image.get("photographed"):
+                continue
+            cleaned = learner.clean(image["content"])
+            if cleaned is not None:
+                image["content"], image["content_type"] = cleaned, "image/png"
+    except Exception:
+        pass
 
 
 def _drop_repeats_in_run(decoded: list, run_id: str) -> tuple[list, list]:
@@ -1069,6 +1103,8 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
         decoded, repeats = _drop_repeats_in_run(decoded, job["run_id"])
         skipped += [{"key": image["key"], "url": image["url"], "reason": "same picture as an earlier page of this read"}
                     for image in repeats]
+    if payload.get("remove_watermark") is not False and job["source_language"] != "ja":
+        _without_site_stamp(decoded, job["run_id"])
     # Joined last, after the filters judged each slice on its own: a chunk is one picture to read,
     # and a seam bubble is whole in it. The phone opts in; an older one never sends the field.
     if not store and not job["redo"] and payload.get("stitch") is True and len(decoded) > 1:

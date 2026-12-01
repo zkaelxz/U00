@@ -828,6 +828,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/sources/{name}/signin/forget` | local_only() |
 | `POST /api/sources/{name}/signin/open` | local_only() |
 | `POST /api/sources/{name}/tier-test` | local_only() |
+| `POST /api/sources/{name}/watermark` | admin.settings |
 | `GET /api/stronger-engine/dramas/{drama_id}` | lines.read |
 | `POST /api/stronger-engine/dramas/{drama_id}/lines/{line_id}/try` | review.use + lines.read |
 | `POST /api/subtitle-import/dramas/{drama_id}/apply` | media.upload |

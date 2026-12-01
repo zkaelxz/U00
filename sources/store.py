@@ -556,6 +556,27 @@ def set_adult_enabled(source: str, enabled: bool):
                      ("adult_sources", json.dumps(sorted(current))))
 
 
+def watermark_auto(source: str) -> bool:
+    """Whether chapters saved from this source have the site's watermark removed where one is
+    proven. On unless the person turned it off for the site."""
+    return source not in (get_setting("watermark_off_sites") or [])
+
+
+def set_watermark_auto(source: str, enabled: bool):
+    # One JSON list for every source, so the read-modify-write is one write transaction.
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM settings WHERE key=?", ("watermark_off_sites",)).fetchone()
+        current = set(json.loads(row["value"]) if row else [])
+        if enabled:
+            current.discard(source)
+        else:
+            current.add(source)
+        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
+                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                     ("watermark_off_sites", json.dumps(sorted(current))))
+
+
 # ---------------------------------------------------------------------------
 # Capabilities & attempt log
 # ---------------------------------------------------------------------------
