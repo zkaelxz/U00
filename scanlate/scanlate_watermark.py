@@ -148,6 +148,11 @@ def looks_like_site_mark(text: str) -> bool:
     return any(name in squashed for name in _SITE_NAMES)
 
 
+def reads_as_stamp(text: str) -> bool:
+    """True when the text is a site mark by the address, site-name or cut-short-name rules."""
+    return looks_like_site_mark(text) or _resembles_stamp(text)
+
+
 def _is_stamp_line(line: str) -> bool:
     return looks_like_site_mark(line) or bool(_STAMP_LINE.match(_normal(line))) or _resembles_stamp(line)
 
