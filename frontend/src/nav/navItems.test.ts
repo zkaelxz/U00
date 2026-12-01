@@ -197,6 +197,7 @@ describe('left rail', () => {
     ['make subtitles', { name: 'make-subtitles' }, ['Find & Add']],
     ['updates', { name: 'updates' }, ['Updates']],
     ['following', { name: 'following' }, ['Online']],
+    ['online-history', { name: 'online-history' }, ['Online']],
     ['history', { name: 'history' }, ['History']],
     ['browse sources', { name: 'sources' }, ['Online']],
     ['browse sites', { name: 'sources-manage' }, ['Online']],
@@ -229,7 +230,7 @@ describe('Find & Add menu item', () => {
     const rail = visibleRailGroups(personas['owner at the PC']).flatMap((g) => g.items.map((r) => r.item.label))
     expect(rail.slice(0, 3)).toEqual(['Library', 'Updates', 'History'])
     const browse = visibleRailGroups(personas['owner at the PC']).flatMap((g) => g.items).find((r) => r.item.label === 'Online')
-    expect(browse?.active).toEqual(['sources', 'sources-manage', 'following'])
+    expect(browse?.active).toEqual(['sources', 'sources-manage', 'following', 'online-history'])
   })
 })
 

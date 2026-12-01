@@ -43,6 +43,9 @@ test('Online holds Following and Browse behind one switch, and the old links sti
   await expect(page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'Browse' })).toHaveAttribute('aria-current', 'page')
   await page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'Following' }).click()
   await expect(page).toHaveURL(/#\/following$/)
+  await page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'History' }).click()
+  await expect(page).toHaveURL(/#\/online-history$/)
+  await expect(page.getByTestId('online-history-empty')).toBeVisible()
   expect(s.unmocked).toEqual([])
 })
 
