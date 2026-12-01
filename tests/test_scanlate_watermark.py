@@ -283,3 +283,18 @@ def test_every_listed_site_name_is_a_mark_even_inside_a_longer_stamp_line():
 
 def test_an_address_whose_second_slash_was_misread_is_a_mark():
     assert wm.looks_like_site_mark("HTTPS:/NA")
+
+
+def test_stamp_erase_leaves_a_neighbouring_balloon_untouched():
+    np = pytest.importorskip("numpy")
+    from scanlate import scanlate_render as r
+    page = np.full((600, 400, 3), 200, np.uint8)
+    stamp = _r("www.site.com", x=100, y=500, w=140, h=30, skip=True)
+    balloon = _r("안녕", x=150, y=420, w=120, h=60)
+    area = wm.logo_box(stamp, 400, 600)
+    assert area["y"] < balloon["y"] + balloon["h"]
+    page[balloon["y"]:balloon["y"] + balloon["h"], balloon["x"]:balloon["x"] + balloon["w"]] = 10
+    before = page.copy()
+    r._erase_site_stamps(page, [stamp, balloon])
+    assert (page[420:480, 150:270] == before[420:480, 150:270]).all()
+    assert (page[area["y"]:420, 100:240] != before[area["y"]:420, 100:240]).any()
