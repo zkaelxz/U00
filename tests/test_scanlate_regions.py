@@ -1226,6 +1226,19 @@ class TestDetectorBalloonLabel:
         region = self._kind(cv2, page, {"x": 0, "y": 10, "w": 400, "h": 60, "label": "bubble"})
         assert region["kind"] == "narration"
 
+    def test_the_rule_and_the_detector_classes_reach_the_saved_region(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30
+        img = cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
+        boxes = [dict(self.BURST_BOX, label="bubble", member_labels=("bubble", "text_free")),
+                 {"x": 450, "y": 600, "w": 100, "h": 100}]
+        first, second = (r.to_bubble() for r in scanlate_regions.analyze_page_regions("", boxes, "ko", image=img))
+        assert (first["kind_rule"], first["detector_label"], first["detector_labels"]) == (
+            "detector", "bubble", ("bubble", "text_free"))
+        assert second["kind_rule"] and second["detector_label"] is None and second["detector_labels"] == ()
+        assert first["ink_contrast"] > 150    # dark hatching on white
+
 
 class TestUnsureBalloonsOfEveryShape:
     def test_an_unsure_box_on_a_burst_balloon_is_kept(self, cv2):

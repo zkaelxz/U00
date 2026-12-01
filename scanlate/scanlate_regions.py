@@ -110,7 +110,7 @@ def flag_katakana_effects(regions: list) -> int:
         if region.get("kind") != "bubble" or region.get("include_sfx"):
             continue
         if _KATAKANA_EFFECT.match((region.get("source_text") or "").strip()):
-            region["kind"] = "sfx"
+            region["kind"], region["kind_rule"] = "sfx", "katakana_effect"
             changed += 1
     return changed
 
@@ -189,7 +189,7 @@ def join_sibling_sfx(regions: list) -> int:
             continue
         if any(abs(r["w"] - region["w"]) <= 0.15 * region["w"] and abs(r["h"] - region["h"]) <= 0.15 * region["h"]
                and abs(r["y"] - region["y"]) <= 0.15 * region["h"] for r in sfx):
-            region["kind"] = "sfx"
+            region["kind"], region["kind_rule"] = "sfx", "sibling_sfx"
             changed += 1
     return changed
 
@@ -210,7 +210,7 @@ def reclassify_wordy_sfx(regions: list) -> int:
         if (chars > scanlate_tuning.SFX_MAX_CHARS or lines > scanlate_tuning.SFX_MAX_LINES
                 or _reads_as_japanese_sentence(text) or _reads_as_korean_sentence(text)
                 or _reads_as_chinese_sentence(text)):
-            region["kind"] = "sign"
+            region["kind"], region["kind_rule"] = "sign", "wordy_sfx"
             changed += 1
     return changed
 
@@ -657,6 +657,12 @@ class TextRegion:
     kind: str
     kind_confidence: float
     page_id: Optional[int] = None
+    # Which rule set the kind, and the ML detector's classes behind the box (None for the OpenCV
+    # detector): gate runs read them to prove which override fired on each region.
+    kind_rule: Optional[str] = None
+    detector_label: Optional[str] = None
+    detector_labels: tuple = ()
+    ink_contrast: Optional[float] = None
 
     @property
     def bbox(self) -> tuple:
@@ -763,5 +769,7 @@ def analyze_page_regions(image_path: str, boxes: list, source_language: str,
             confidence=float(conf) if conf is not None else None,
             orientation=orientation, panel_id=panel_id,
             kind=b.get("kind", "bubble"), kind_confidence=float(b.get("kind_confidence", 0.0)),
-            page_id=page_id))
+            page_id=page_id, kind_rule=b.get("kind_rule"), detector_label=b.get("label"),
+            detector_labels=tuple(b.get("member_labels") or ((b["label"],) if b.get("label") else ())),
+            ink_contrast=b.get("ink_contrast")))
     return regions

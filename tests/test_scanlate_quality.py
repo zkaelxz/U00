@@ -115,7 +115,8 @@ class TestMlBoxMerge:
         text = {"x": 301, "y": 1097, "w": 82, "h": 136, "confidence": 0.95, "label": "text_bubble"}
         assert scanlate_box_merge._box_iou(balloon, text) < 0.5    # the case IoU alone missed
         assert scanlate_box_merge.dedupe_overlapping_boxes([text, balloon]) == [
-            dict(balloon, text_boxes=[{"x": 301, "y": 1097, "w": 82, "h": 136}])]
+            dict(balloon, text_boxes=[{"x": 301, "y": 1097, "w": 82, "h": 136}],
+                 member_labels=("text_bubble", "bubble"))]
 
     def test_merged_fragments_keep_every_text_box(self):
         a = {"x": 0, "y": 0, "w": 100, "h": 100, "label": "bubble", "text_boxes": [{"x": 10, "y": 10, "w": 5, "h": 5}]}
@@ -817,6 +818,12 @@ class TestTouchingBalloonsStayApart:
         assert scanlate_box_merge._box_iou(a, b) < 0.5
         kept = scanlate_box_merge.dedupe_overlapping_boxes([a, b, text])
         assert sorted((k["x"], k["label"]) for k in kept) == [(0, "bubble"), (40, "bubble")]
+
+    def test_a_merged_region_lists_every_detector_class_in_it(self):
+        balloon = {"x": 0, "y": 0, "w": 200, "h": 200, "label": "bubble"}
+        loose = {"x": 20, "y": 20, "w": 60, "h": 60, "label": "text_free"}
+        (kept,) = scanlate_box_merge.dedupe_overlapping_boxes([balloon, loose])
+        assert (kept["label"], kept["member_labels"]) == ("bubble", ("bubble", "text_free"))
 
     def test_a_balloon_box_mostly_inside_another_balloon_box_is_not_merged_into_it(self):
         big = {"x": 0, "y": 0, "w": 300, "h": 300, "label": "bubble"}

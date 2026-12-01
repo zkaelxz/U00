@@ -72,6 +72,9 @@ def classify_text_regions(image_path: str, boxes, image=None):
         # share of light pixels says so, where the mean and spread used to
         # call any well-filled balloon on a white panel a sign.
         light_share = float((roi > scanlate_tuning.CLASSIFY_LIGHT_LEVEL).mean())
+        # Logged only, to set a cutoff from real pages: a site's watermark is grey lettering on the
+        # art, where a balloon's ink stands out from its fill.
+        b = dict(b, ink_contrast=round(float(np.percentile(roi, 95) - np.percentile(roi, 5)), 1))
         edge_aligned = x < w * 0.05 or (x + bw) > w * 0.95
         if b.get("label") in DETECTOR_BALLOON_LABELS:
             # The model saw the balloon whatever its shape or tone; the rectangle's pixels can't

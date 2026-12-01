@@ -124,12 +124,28 @@ def dedupe_overlapping_boxes(boxes: list, iou_threshold: float | None = None) ->
         if boxes[i].get("label") in _TEXT_LABELS:
             lines_of.setdefault(find(i), []).append(
                 {k: boxes[i][k] for k in ("x", "y", "w", "h")})
+    labels_of = {}
+    for i in range(n):
+        labels_of.setdefault(find(i), []).append(boxes[i])
     kept = []
     for root, i in sorted(winner_of.items(), key=lambda t: t[1]):
         # The text boxes merged away are where the lettering lies, which
         # split_separate_lettering() must not cut through.
-        kept.append(dict(boxes[i], text_boxes=lines_of[root]) if root in lines_of else boxes[i])
+        box = dict(boxes[i], text_boxes=lines_of[root]) if root in lines_of else dict(boxes[i])
+        if _member_labels(labels_of[root]):
+            box["member_labels"] = _member_labels(labels_of[root])
+        kept.append(box)
     return kept
+
+
+def _member_labels(group) -> tuple:
+    """The detector classes merged into one region, each once, for the gate's per-region log."""
+    labels = []
+    for b in group:
+        for lb in b.get("member_labels") or ((b["label"],) if b.get("label") else ()):
+            if lb not in labels:
+                labels.append(lb)
+    return tuple(labels)
 
 
 _LOOSE_TEXT_LABEL = "text_free"
@@ -356,5 +372,7 @@ def merge_fragment_boxes(boxes: list, gray=None) -> list:
         text_boxes = [t for b in group for t in b.get("text_boxes", ())]
         if text_boxes:
             joined["text_boxes"] = text_boxes
+        if _member_labels(group):
+            joined["member_labels"] = _member_labels(group)
         merged.append((members[0], joined))
     return [b for _, b in sorted(merged, key=lambda t: t[0])]
