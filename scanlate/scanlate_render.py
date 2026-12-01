@@ -587,8 +587,23 @@ def _erase_site_stamps(page, bubbles: list) -> None:
     """Paints out each skipped region that is a site's stamp, over the logo's area."""
     page_h, page_w = page.shape[:2]
     for b in bubbles:
-        if is_site_mark_region(b):
-            erase_box(page, logo_box(b, page_w, page_h))
+        if not is_site_mark_region(b):
+            continue
+        area = logo_box(b, page_w, page_h)
+        x, y, w, h = area["x"], area["y"], area["w"], area["h"]
+        before = page[y:y + h, x:x + w].copy()
+        erase_box(page, area)
+        # The logo area grows upward past the stamp's strip and must not paint over a
+        # neighbouring balloon's rim.
+        for other in bubbles:
+            if other is b or is_site_mark_region(other) or other.get("skip"):
+                continue
+            # The OCR box is inside the balloon's rim; the rim and tail lie a little beyond it.
+            pad = max(12, int(0.12 * min(other["w"], other["h"])))
+            ox0, oy0 = max(x, other["x"] - pad), max(y, other["y"] - pad)
+            ox1, oy1 = min(x + w, other["x"] + other["w"] + pad), min(y + h, other["y"] + other["h"] + pad)
+            if ox0 < ox1 and oy0 < oy1:
+                page[oy0:oy1, ox0:ox1] = before[oy0 - y:oy1 - y, ox0 - x:ox1 - x]
 
 
 def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow: float = 1.0) -> None:

@@ -185,7 +185,9 @@ CLASSIFY_OUTLINE_GRADIENT_ROW_SPREAD = 8
 # grown by GLOW_PX for its glow.
 DARK_BALLOON_ERASE_INSET = 0.06
 DARK_BALLOON_LETTERING_ABOVE = 45
-DARK_BALLOON_GLOW_PX = 3
+DARK_BALLOON_GLOW_PX = 6
+# Looser than CLASSIFY_OUTLINE_SOLIDITY: the erase stays inside the inset, and a tail or bump is common.
+DARK_BALLOON_SOLIDITY = 0.80
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it
 # is read, a sound effect is a few big characters: more characters than this,
 # or more lines, is a caption or sign on the art and is translated like one.
