@@ -154,11 +154,13 @@ CLASSIFY_DARK_BALLOON_LIGHT_SHARE = (0.08, 0.27)
 # Black is not a balloon's tone: white lettering on a black panel is a sound effect or a caption.
 CLASSIFY_DARK_BALLOON_MIN_TONE = 60
 # A text box in a dark balloon is looked at with this share of its size added on each side, to find
-# the balloon's light outline; the outline must enclose a dark inside at least MIN_INSIDE times the
-# box and be at least SOLIDITY of its convex hull, which an outlined letter's ring is not.
+# the balloon's inside: it must cover at least BOX_COVER of the box (a box may stick out a few pixels
+# past the outline), be at least SOLIDITY of its convex hull, and have RING_LIGHT of the pixels just
+# outside it light, which is the outline.
 CLASSIFY_OUTLINE_SEARCH_PAD = 1.5
-CLASSIFY_OUTLINE_MIN_INSIDE = 1.3
+CLASSIFY_OUTLINE_BOX_COVER = 0.85
 CLASSIFY_OUTLINE_SOLIDITY = 0.9
+CLASSIFY_OUTLINE_RING_LIGHT = 0.5
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it
 # is read, a sound effect is a few big characters: more characters than this,
 # or more lines, is a caption or sign on the art and is translated like one.

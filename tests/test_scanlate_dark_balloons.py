@@ -54,3 +54,32 @@ def test_an_unsure_box_in_a_dark_outlined_balloon_is_not_skipped():
     gray = cv2.cvtColor(_dark_balloon(), cv2.COLOR_BGR2GRAY)
     regions = [dict(TEXT_BOX, kind="bubble", confidence=0.4)]
     assert flag_outlineless_guesses(regions, gray) == 0
+
+
+def _stacked_page(white_beside=False):
+    """A 760x2200 page, the shape of two pages grabbed together, with a dark balloon near the bottom."""
+    page = np.full((2200, 760, 3), 30, np.uint8)
+    if white_beside:
+        page[1700:2100, 0:210] = 255
+    cv2.ellipse(page, (380, 2000), (172, 150), 0, 0, 360, (255, 255, 255), 4)
+    cv2.ellipse(page, (380, 2000), (168, 146), 0, 0, 360, (6, 6, 6), -1)
+    cv2.fillPoly(page, [np.array([[330, 2140], [300, 2195], [380, 2145]])], (255, 255, 255))
+    cv2.putText(page, "WHAT IS IT", (300, 1990), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    cv2.putText(page, "COACHMAN", (300, 2035), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    return page
+
+
+# The text box of a balloon read off a real page overhangs its outline by a few pixels.
+OVERHANGING_BOX = {"x": 200 - 6, "y": 1850 - 7, "w": 341 + 6 + 4, "h": 300}
+
+
+@pytest.mark.parametrize("white_beside", [False, True])
+def test_a_box_overhanging_the_outline_still_finds_its_balloon_on_a_stacked_page(tmp_path, white_beside):
+    assert _kind(_stacked_page(white_beside), OVERHANGING_BOX, tmp_path) == "bubble"
+
+
+def test_a_dark_patch_of_art_without_a_light_outline_is_not_a_balloon(tmp_path):
+    page = np.full((2200, 760, 3), 90, np.uint8)
+    cv2.ellipse(page, (380, 2000), (168, 146), 0, 0, 360, (6, 6, 6), -1)
+    cv2.putText(page, "WHAT IS IT", (300, 2000), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    assert _kind(page, OVERHANGING_BOX, tmp_path) != "bubble"
