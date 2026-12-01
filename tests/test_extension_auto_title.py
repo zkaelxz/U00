@@ -51,6 +51,13 @@ def test_creates_a_title_with_names_link_language_and_series(token):
     assert db.get_series_id_by_name("One Punch Man") == h.payload["series_id"]
 
 
+def test_a_title_made_here_is_extension_unless_the_phone_says_grab(token):
+    assert db.get_drama(_resolve(token).payload["drama_id"])["added_via"] == "extension"
+    other = _resolve(token, url="https://www.twmanga.com/comic/chapter/zzz/0_1.html",
+                     titles=["别的漫画 第1话 - 腾讯漫画"], via="grab")
+    assert db.get_drama(other.payload["drama_id"])["added_via"] == "grab"
+
+
 def test_the_name_in_the_wrong_script_never_lands_in_the_original_field(token):
     h = _resolve(token, titles=["The Mage Considered Incompetent - Chapter 3"])
     drama = db.get_drama(h.payload["drama_id"])

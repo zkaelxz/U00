@@ -180,7 +180,9 @@ def _read(payload: dict) -> dict:
             "series": _flag(payload, "series"), "chapter_links": payload.get("chapter_links"),
             "author": _short_text(payload.get("author"), MAX_AUTHOR_CHARS),
             "summary": _short_text(payload.get("summary"), MAX_SUMMARY_CHARS),
-            "cover_url": _cover_url(payload.get("cover_url"))}
+            "cover_url": _cover_url(payload.get("cover_url")),
+            # Grab and the browser extension share this route; only the phone says which it is.
+            "via": "grab" if payload.get("via") == "grab" else "extension"}
 
 
 def _short_text(value, cap: int) -> str:
@@ -366,7 +368,7 @@ def resolve_title(payload: dict, principal=_BRIDGE_PRINCIPAL, translate_title: b
             raise InvalidInputError(_NO_TITLE)
         language = _language(page["language"], original)
         fields = {"source_language": language, "title_zh": original or ("" if english else host or "Untitled page"),
-                  "title_en": english, "principal": principal,
+                  "title_en": english, "principal": principal, "added_via": page["via"],
                   "media_type": "novel" if kind == "novel" else _MEDIA_BY_LANGUAGE[language]}
         created = drama_service.create_drama(**fields)
         drama_id = created["id"]

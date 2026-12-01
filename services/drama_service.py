@@ -58,6 +58,8 @@ log = logging.getLogger(__name__)
 MEDIA_TYPE_OPTIONS = ("audio_drama", "video_drama", "anime", "novel", "manhwa", "manga",
                       "manhua", "asmr", "streamer_vod", "music", "other")
 PUBLICATION_STATUSES = ("unknown", "ongoing", "completed", "hiatus")
+# The routes that make a title; the series page shows one icon per value.
+ADDED_VIA = ("grab", "browse", "extension", "manual_url")
 
 _TEXT_FIELDS = ("title_en", "title_zh", "author", "studio", "director", "voice_actors",
                 "summary", "genre", "custom_tags", "source_url", "episode_summary",
@@ -150,10 +152,15 @@ def check_title_room(principal) -> None:
         raise ConflictError(TOO_MANY_TITLES)
 
 
+def _check_added_via(added_via) -> None:
+    if added_via is not None and added_via not in ADDED_VIA:
+        raise InvalidInputError("added_via must be one of " + ", ".join(ADDED_VIA) + ".")
+
+
 def create_drama(*, source_language, title_en="", title_zh="", author="", studio="",
                  director="", voice_actors="", summary="", media_type="audio_drama", release_date="",
                  series_id=None, new_series_name=None, preset_id=None,
-                 principal=None) -> dict:
+                 custom_tags="", added_via=None, principal=None) -> dict:
     """Creates a drama (and optionally assigns a series and applies a
     preset) in one call. `source_language` is required (zh/ja/ko).
     `series_id` (must exist) and `new_series_name` are mutually exclusive;
@@ -168,10 +175,11 @@ def create_drama(*, source_language, title_en="", title_zh="", author="", studio
         raise InvalidInputError("source_language is required and must be one of zh, ja, ko.",
                                 details={"allowed": list(SOURCE_LANGUAGES)})
     texts = {"title_en": title_en, "title_zh": title_zh, "author": author, "studio": studio,
-             "director": director, "voice_actors": voice_actors, "summary": summary}
+             "director": director, "voice_actors": voice_actors, "summary": summary, "custom_tags": custom_tags}
     for name, value in texts.items():
         texts[name] = _check_text(name, value)
     _check_media_type(media_type)
+    _check_added_via(added_via)
     release_date = check_release_date(release_date)
 
     if series_id is not None and new_series_name is not None:
@@ -196,7 +204,7 @@ def create_drama(*, source_language, title_en="", title_zh="", author="", studio
         if preset is None:
             raise NotFoundError("No preset with that id.")
 
-    fields: dict[str, Any] = dict(texts, media_type=media_type, source_language=source_language,
+    fields: dict[str, Any] = dict(texts, media_type=media_type, source_language=source_language, added_via=added_via,
                                   created_by_user_id=owned["owner_user_id"], **owned)
     if media_type == "novel":
         # A novel is translated from text, so it starts in narration mode instead of

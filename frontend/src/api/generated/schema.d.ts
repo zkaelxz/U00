@@ -6017,11 +6017,18 @@ export interface components {
          *     (zh/ja/ko); `series_id` and `new_series_name` are mutually exclusive.
          */
         DramaCreateRequest: {
+            /** Added Via */
+            added_via?: "browse" | null;
             /**
              * Author
              * @default
              */
             author?: string;
+            /**
+             * Custom Tags
+             * @default
+             */
+            custom_tags?: string;
             /**
              * Director
              * @default
@@ -6083,6 +6090,11 @@ export interface components {
         };
         /** DramaCreateResult */
         DramaCreateResult: {
+            /**
+             * Added Via
+             * @description Which route made the title: grab, browse, extension or manual_url; null when unknown.
+             */
+            added_via: string | null;
             /** Author */
             author: string | null;
             /** Author Romanized */
@@ -6258,6 +6270,11 @@ export interface components {
          * @description Everything a client needs to show one drama, minus internals.
          */
         DramaDetail: {
+            /**
+             * Added Via
+             * @description Which route made the title: grab, browse, extension or manual_url; null when unknown.
+             */
+            added_via: string | null;
             /** Author */
             author: string | null;
             /** Author Romanized */

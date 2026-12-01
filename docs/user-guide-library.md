@@ -878,6 +878,8 @@ series from an English site in Browse and it lands here, with where you stopped 
 is imported or translated, and no Library title is made. **Unfollow…** removes it. A title that is in your Library and
 followed for new chapters shows a **Tracked** tag on its cover instead.
 
+A title added from a series page in Browse starts with that page's summary and its genres as tags. Its Details show a small icon, with a tooltip, for how it was added: Browse, Grab, the extension or a pasted link.
+
 **Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Following | Updates |
 History switch) is one list of everything new under day headings, newest first: the new chapters of followed series
 (several chapters of one series are one row) and your own followed Live channels that are live now or have a

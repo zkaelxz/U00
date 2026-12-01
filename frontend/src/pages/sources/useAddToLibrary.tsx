@@ -15,6 +15,14 @@ import { kindOf } from './sourcesFormat'
 import { newDramaRequest } from './urlImportFormat'
 
 interface Entry { source: string; series_id: string; url: string }
+/** What the open series page already shows, copied into the title so it is not typed again. */
+export interface SeriesAbout { description: string | null; genres: string[] }
+
+export function aboutFields(about: SeriesAbout | undefined) {
+  const summary = (about?.description ?? '').trim().slice(0, 5000)
+  const tags = (about?.genres ?? []).map((g) => g.trim().replace(/,/g, ' ')).filter(Boolean).join(', ').slice(0, 2000)
+  return { ...(summary ? { summary } : {}), ...(tags ? { custom_tags: tags } : {}) }
+}
 
 export function useAddToLibrary(sources: SourceSummary[]) {
   const canCreate = useHolds('library.create')
@@ -33,7 +41,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
       .then(() => finish('done'), () => finish('failed'))
   }
 
-  function add(entry: Entry, title: string) {
+  function add(entry: Entry, title: string, about?: SeriesAbout) {
     const key = `${entry.source}:${entry.series_id}`
     const src = sources.find((x) => x.name === entry.source)
     if (!src) return
@@ -46,7 +54,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
       )
       return
     }
-    createDrama({ ...newDramaRequest(title, src.languages[0] ?? null, kindOf(src) === 'comics'), source_url: entry.url, translate_title: true }).then(
+    createDrama({ ...newDramaRequest(title, src.languages[0] ?? null, kindOf(src) === 'comics'), source_url: entry.url, translate_title: true, added_via: 'browse', ...aboutFields(about) }).then(
       (d) => {
         setAdding(null)
         setAdded((cur) => ({ ...cur, [key]: d.id }))
