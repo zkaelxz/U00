@@ -10,7 +10,6 @@ __all__ = ["ContentPackStatus", "ContentPackFetchResult", "ContentPackSettingsRe
 class ContentPackStatus(BaseModel):
     enabled: bool = Field(description="The master switch; off means every built-in copy is used.")
     pack_version: Optional[int] = Field(None, description="Version of the pack in use; null when none is.")
-    using_previous: bool = Field(description="The newest pack failed its checks, so the one before it is in use.")
     kinds: list[str] = Field(description="Kinds of data the pack in use supplies.")
     last_error: Optional[str] = Field(None, description="Why the last fetch failed (fixed text).")
 

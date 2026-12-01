@@ -4612,11 +4612,6 @@ export interface components {
              * @description Version of the pack in use; null when none is.
              */
             pack_version: number | null;
-            /**
-             * Using Previous
-             * @description The newest pack failed its checks, so the one before it is in use.
-             */
-            using_previous: boolean;
         };
         /** CoverArtResult */
         CoverArtResult: {

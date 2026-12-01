@@ -4,12 +4,13 @@ with the app.
 
 A pack is one zip (`pack-manifest.json` plus `files/<name>`), signed like an installer with the
 release key. Only kinds registered here are ever read, only as bytes from inside the zip (nothing
-is extracted, nothing is executed), and any failure means the built-in copy is used. The newest
-good pack and the one before it are kept; the master switch is the app setting
-`content_pack_enabled`.
+is extracted, nothing is executed), and any failure means the built-in copy is used. Only the
+newest pack is kept, and one older than the newest ever accepted is refused (a retracted pack must
+not come back); the master switch is the app setting `content_pack_enabled`.
 """
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -24,6 +25,7 @@ from lib import release_signature
 from lib.errors import ConflictError, DependencyUnavailableError, NotFoundError, ServiceError
 
 ENABLED_KEY = "content_pack_enabled"
+HIGH_WATER_KEY = "content_pack_high_water"
 FOLDER_NAME = "content_packs"
 RELEASE_TAG = "content-pack"
 # The version is part of the signed name, so a signature can't be replayed for an older pack
@@ -42,6 +44,8 @@ _MEMBER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 _fetch_lock = threading.Lock()
 _state_lock = threading.Lock()
 _last_error: str | None = None
+# (path, mtime, size) -> the checked pack: its manifest and the bytes of each file that passed.
+# Reads are served from these bytes, so a zip swapped on disk after its check is never read.
 _verified_memo: dict = {}
 
 
@@ -154,9 +158,19 @@ def _read_member(zf: zipfile.ZipFile, name: str, cap: int) -> bytes | None:
     return data if len(data) <= cap else None
 
 
+def high_water() -> int:
+    from services import settings_service
+    try:
+        value = settings_service.get(HIGH_WATER_KEY)
+    except Exception:  # noqa: BLE001 - unreadable settings must not let an old pack in
+        return 2 ** 31
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+
 def _check_pack(zip_path: str, sig_path: str, key=None) -> dict | None:
-    """The reduced manifest when the zip's signature, manifest and every known file check out,
-    else None. Cached by file identity so reading a file doesn't re-hash the zip each time."""
+    """{"manifest", "files": {kind: bytes}} when the zip's signature, manifest and every known
+    file check out, else None. Everything is parsed from the one blob that was hashed, and the
+    result is cached by file identity so reading a file doesn't re-hash the zip each time."""
     try:
         st = os.stat(zip_path)
         ident = (zip_path, st.st_mtime_ns, st.st_size)
@@ -167,9 +181,11 @@ def _check_pack(zip_path: str, sig_path: str, key=None) -> dict | None:
             return _verified_memo[ident]
         with open(zip_path, "rb") as fh:
             blob = fh.read(MAX_PACK_BYTES + 1)
+        if len(blob) > MAX_PACK_BYTES:
+            return None
         with open(sig_path, "rb") as fh:
             signature = release_signature.parse_signature(fh.read(1024))
-        with zipfile.ZipFile(zip_path) as zf:
+        with zipfile.ZipFile(io.BytesIO(blob)) as zf:
             raw = _read_member(zf, MANIFEST_NAME, MAX_MANIFEST_BYTES)
             manifest = parse_manifest(raw) if raw is not None else None
             # The signed name carries the version, so it comes from the manifest before the check.
@@ -178,28 +194,30 @@ def _check_pack(zip_path: str, sig_path: str, key=None) -> dict | None:
                 return None
             if not _app_version_ok(manifest):
                 return None
+            files = {}
             for kind, entry in manifest["files"].items():
                 data = _read_member(zf, "files/" + entry["name"], entry["size"])
                 if (data is None or len(data) != entry["size"]
                         or hashlib.sha256(data).hexdigest() != entry["sha256"]
                         or not _KINDS[kind].validate(data)):
                     return None
-    except (OSError, ValueError, zipfile.BadZipFile, release_signature.SignatureFormatError):
+                files[kind] = data
+    except Exception:  # noqa: BLE001 - zipfile raises many types for damaged input; all mean "not usable"
         return None
+    checked = {"manifest": manifest, "files": files}
     if len(_verified_memo) >= 4:
         _verified_memo.clear()
-    _verified_memo[ident] = manifest
-    return manifest
+    _verified_memo[ident] = checked
+    return checked
 
 
-def _active() -> tuple[str, dict] | None:
-    """The slot to read from: the current pack, or the one before it when the current one fails."""
-    for slot in ("current", "previous"):
-        zip_path, sig_path = _paths(slot)
-        manifest = _check_pack(zip_path, sig_path)
-        if manifest is not None:
-            return slot, manifest
-    return None
+def _active() -> dict | None:
+    """The current pack when it passes its checks and is not older than the newest ever accepted.
+    No fallback to an older pack: that one may be the one that was retracted."""
+    pack = _check_pack(*_paths("current"))
+    if pack is None or pack["manifest"]["pack_version"] < high_water():
+        return None
+    return pack
 
 
 def read_file(kind: str) -> bytes | None:
@@ -207,23 +225,18 @@ def read_file(kind: str) -> bytes | None:
     if kind not in _KINDS or not enabled():
         return None
     try:
-        active = _active()
-        entry = active[1]["files"].get(kind) if active else None
-        if entry is None:
-            return None
-        with zipfile.ZipFile(_paths(active[0])[0]) as zf:
-            return _read_member(zf, "files/" + entry["name"], entry["size"])
-    except (OSError, zipfile.BadZipFile):
+        pack = _active()
+        return pack["files"].get(kind) if pack else None
+    except Exception:  # noqa: BLE001 - never let a pack problem reach a caller
         return None
 
 
 def status() -> dict:
     """Names, numbers and booleans only: never a path or a URL."""
-    active = _active() if enabled() else None
+    pack = _active() if enabled() else None
     return {"enabled": enabled(),
-            "pack_version": active[1]["pack_version"] if active else None,
-            "using_previous": bool(active and active[0] == "previous"),
-            "kinds": sorted(active[1]["files"]) if active else [],
+            "pack_version": pack["manifest"]["pack_version"] if pack else None,
+            "kinds": sorted(pack["files"]) if pack else [],
             "last_error": _last_error}
 
 
@@ -242,6 +255,8 @@ def fetch_latest() -> dict:
     from services import update_service as gh
 
     global _last_error
+    if not enabled():
+        raise ConflictError("Content packs are turned off, so nothing was fetched.")
     if not _fetch_lock.acquire(blocking=False):
         raise ConflictError("A content pack fetch is already running.")
     try:
@@ -251,6 +266,10 @@ def fetch_latest() -> dict:
             from engine_backends.shared import redact_secrets
             with _state_lock:
                 _last_error = redact_secrets(exc.message)
+            raise
+        except Exception:
+            with _state_lock:
+                _last_error = "The content pack couldn't be fetched."
             raise
     finally:
         _fetch_lock.release()
@@ -296,14 +315,16 @@ def _fetch(gh) -> dict:
                           digest, key, signature, zname, lambda _n: None, what="content pack")
         with open(staged_sig, "wb") as fh:
             fh.write(release_signature.format_signature(signature).encode("ascii"))
-        manifest = _check_pack(staged_zip, staged_sig, key)
-        if manifest is None:
+        checked = _check_pack(staged_zip, staged_sig, key)
+        if checked is None:
             raise ConflictError("The content pack didn't pass its checks, so it was deleted. "
                                 "The built-in data stays in use.")
-        held = _check_pack(*_paths("current"), key)
-        if held is not None and manifest["pack_version"] <= held["pack_version"]:
-            return {"pack_version": held["pack_version"], "changed": False}
-        _rotate(staged_zip, staged_sig)
+        manifest = checked["manifest"]
+        held = _active()
+        newest = max(high_water(), held["manifest"]["pack_version"] if held else 0)
+        if manifest["pack_version"] <= newest:
+            return {"pack_version": newest, "changed": False}
+        _install(staged_zip, staged_sig, manifest["pack_version"])
     finally:
         for path in (staged_zip, staged_sig):
             try:
@@ -315,14 +336,11 @@ def _fetch(gh) -> dict:
     return {"pack_version": manifest["pack_version"], "changed": True}
 
 
-def _rotate(new_zip: str, new_sig: str) -> None:
-    """The current pack becomes the previous one, the new one becomes current. A reader that sees
-    a half-done swap fails verification and falls back, never reads a mismatched pair."""
+def _install(new_zip: str, new_sig: str, pack_version: int) -> None:
+    """The new pack replaces the current one. The high-water mark moves first, so a failure half
+    way leaves no readable pack rather than an older one."""
     cur_zip, cur_sig = _paths("current")
-    prev_zip, prev_sig = _paths("previous")
-    if os.path.isfile(cur_zip) and os.path.isfile(cur_sig):
-        os.replace(cur_zip, prev_zip)
-        os.replace(cur_sig, prev_sig)
+    db.set_app_setting(HIGH_WATER_KEY, pack_version)
     os.replace(new_zip, cur_zip)
     os.replace(new_sig, cur_sig)
 

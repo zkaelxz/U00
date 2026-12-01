@@ -1,10 +1,10 @@
-"""tools/build_content_pack.py -- builds content-pack.zip (docs/runbook.md, "Content packs").
+"""tools/build_content_pack.py -- builds BaiheStudio-Content-<n>.zip (docs/runbook.md, "Content packs").
 
-    python tools/build_content_pack.py --out content-pack.zip --version 3 \
+    python tools/build_content_pack.py --out BaiheStudio-Content-3.zip --version 3 \
         --file model_registry=services/model_registry.json [--min-app 0.2.5]
 
-Sign the zip afterwards with `python tools/release_signing.py sign content-pack.zip`, then
-publish content-pack.zip, its .sha256 and its .sig on the `content-pack` pre-release.
+Sign the zip afterwards with `python tools/release_signing.py sign BaiheStudio-Content-3.zip`, then
+publish the zip, its .sha256 and its .sig on the `content-pack` pre-release.
 """
 import argparse
 import hashlib

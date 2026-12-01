@@ -30,6 +30,7 @@ def env(isolated_db, tmp_path, monkeypatch):
     monkeypatch.setattr(us, "_release_public_key", lambda: key)
     monkeypatch.setattr(cps, "_KINDS", {})
     monkeypatch.setattr(cps, "_verified_memo", {})
+    monkeypatch.setattr(cps, "_last_error", None)
     cps.register_kind(KIND, 1000, _valid)
     return {"tmp": tmp_path, "seed": seed, "key": key}
 
@@ -96,11 +97,45 @@ def test_changed_member_after_signing_is_refused(env):
     assert cps.read_file(KIND) is None
 
 
-def test_bad_current_falls_back_to_previous(env):
+def test_bad_current_means_builtin_not_an_older_pack(env):
     _publish(env, "previous", 1)
     _publish(env, "current", 2, payload=b"not json")
+    assert cps.read_file(KIND) is None
+
+
+def test_pack_older_than_the_newest_accepted_is_refused(env):
+    _publish(env, "current", 1)
+    db_set = __import__("db").set_app_setting
+    db_set(cps.HIGH_WATER_KEY, 2)
+    assert cps.read_file(KIND) is None
+
+
+def test_swapping_the_zip_after_its_check_changes_nothing_served(env):
+    import os
+    _publish(env, "current", 1)
+    zip_path = cps._paths("current")[0]
+    st = os.stat(zip_path)
     assert json.loads(cps.read_file(KIND)) == {"a": 1}
-    assert cps.status()["using_previous"] is True
+    with open(zip_path, "r+b") as fh:
+        fh.write(b"\x00" * 50)
+    os.utime(zip_path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert json.loads(cps.read_file(KIND)) == {"a": 1}
+
+
+def test_damaged_or_encrypted_zip_members_fall_back_without_raising(env):
+    _publish(env, "current", 1)
+    zip_path = cps._paths("current")[0]
+    data = bytearray(open(zip_path, "rb").read())
+    data[data.index(b"PK\x03\x04") + 6] |= 1  # the first member's "encrypted" flag
+    open(zip_path, "wb").write(bytes(data))
+    assert cps.read_file(KIND) is None
+    assert cps.status()["pack_version"] is None
+
+
+def test_validator_that_raises_means_builtin(env):
+    _publish(env, "current", 1)
+    cps._KINDS[KIND] = cps.Kind(1000, lambda data: 1 / 0)
+    assert cps.read_file(KIND) is None
 
 
 @pytest.mark.parametrize("min_app,max_app,ok", [("0.2.0", "0.3.0", True), ("0.3.0", None, False),
@@ -172,7 +207,7 @@ def test_fetch_keeps_a_good_pack_and_rotates(env, release):
     release(2, b'{"a": 2}')
     assert cps.fetch_latest() == {"pack_version": 2, "changed": True}
     assert json.loads(cps.read_file(KIND)) == {"a": 2}
-    assert cps._check_pack(*cps._paths("previous"))["pack_version"] == 1
+    assert cps.high_water() == 2
 
 
 def test_fetch_ignores_an_older_or_equal_pack(env, release):
@@ -192,6 +227,21 @@ def test_fetch_refuses_an_invalid_pack_and_keeps_the_old_one(env, release):
     assert cps.status()["last_error"]
 
 
+def test_fetch_refuses_an_older_pack_after_a_newer_one(env, release):
+    release(3)
+    cps.fetch_latest()
+    release(2)
+    assert cps.fetch_latest() == {"pack_version": 3, "changed": False}
+
+
+def test_switch_off_stops_fetching_too(env, release):
+    release(1)
+    cps.set_enabled(False)
+    with pytest.raises(Exception):
+        cps.fetch_latest()
+    assert not __import__("os").path.exists(cps._paths("current")[0])
+
+
 def test_fetch_needs_a_release_key(env, release, monkeypatch):
     release(1)
     monkeypatch.setattr(us, "_release_public_key", lambda: None)
@@ -208,10 +258,12 @@ def test_routes_are_local_only_and_report_status(env, monkeypatch):
     from tests.api_helpers import loopback_client
     client = loopback_client(create_app(ApiSettings()))
     got = client.get("/api/system/content-pack").json()
-    assert got["enabled"] is True and got["pack_version"] is None and got["kinds"] == []
+    assert got == {"enabled": True, "pack_version": None, "kinds": [], "last_error": None}
     off = client.post("/api/system/content-pack/settings", json={"enabled": False}).json()
     assert off["enabled"] is False
     assert client.post("/api/system/content-pack/settings", json={"enabled": "no"}).status_code == 422
+    assert "turned off" in client.post("/api/system/content-pack/check", json={}).json()["error"]["message"]
+    client.post("/api/system/content-pack/settings", json={"enabled": True})
     monkeypatch.setattr(us, "_release_public_key", lambda: None)
     refused = client.post("/api/system/content-pack/check", json={})
     assert refused.status_code == 409 and "no release key" in refused.json()["error"]["message"]
