@@ -4,17 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listStep } from '../../phoneList'
 import { PhoneSeries } from './PhoneSeries'
 
+const SITE = { name: 'Site', url: 'https://a.example/list', lang: 'en' }
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('PhoneSeries', () => {
   it('asks for an app update when the app cannot read series pages', () => {
     vi.stubGlobal('window', { BaiheShell: { fetchList: vi.fn() }, __baiheSaveKey: 'k' })
-    expect(renderToStaticMarkup(<PhoneSeries url="https://a.example/s/1" name="Owl" onBack={() => {}} />)).toContain('Update the app')
+    expect(renderToStaticMarkup(<PhoneSeries url="https://a.example/s/1" name="Owl" site={SITE} onBack={() => {}} />)).toContain('Update the app')
   })
 
   it('shows the title and a loading line while the phone reads', () => {
     vi.stubGlobal('window', { BaiheShell: { fetchList: vi.fn(), fetchSeries: vi.fn() }, __baiheSaveKey: 'k' })
-    const html = renderToStaticMarkup(<PhoneSeries url="https://a.example/s/1" name="Owl" onBack={() => {}} />)
+    const html = renderToStaticMarkup(<PhoneSeries url="https://a.example/s/1" name="Owl" site={SITE} onBack={() => {}} />)
     expect(html).toContain('Owl')
     expect(html).toContain('Loading the chapters')
   })
