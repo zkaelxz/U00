@@ -45,3 +45,32 @@ test('Online holds Following and Browse behind one switch, and the old links sti
   await expect(page).toHaveURL(/#\/following$/)
   expect(s.unmocked).toEqual([])
 })
+
+test('Following has Search and a Filter / Sort / Display sheet that is remembered', async ({ page }) => {
+  await mockSources(page, {
+    tracked: [
+      { source: 'eng', series_id: 'e1', title: 'Salt Road', url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false },
+      { source: 'eng', series_id: 'e2', title: 'Moon Garden', url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false },
+    ],
+    notifications: [{ id: 1, source: 'eng', series_id: 'e1', chapter_id: 'c3', title: 'Salt Road', created_at: NOW, dismissed: false }],
+  })
+  await page.route('**/api/sources', (route) => (route.request().method() === 'GET' ? json(route, [ENGLISH, ...SOURCES]) : route.fallback()))
+  await page.goto('/#/following')
+  const cards = page.getByRole('list', { name: 'Followed series' }).getByRole('listitem')
+  await expect(cards).toHaveText([/Salt Road/, /Moon Garden/])
+
+  await page.getByRole('button', { name: 'Filter, sort and display' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Following view' })
+  await sheet.getByRole('tab', { name: 'Sort' }).click()
+  await sheet.getByRole('button', { name: 'Alphabetically' }).click()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(cards).toHaveText([/Moon Garden/, /Salt Road/])
+  await page.reload()
+  await expect(cards).toHaveText([/Moon Garden/, /Salt Road/])
+
+  await page.getByRole('main').getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('searchbox', { name: 'Search Following' }).fill('salt')
+  await expect(cards).toHaveText([/Salt Road/])
+  await page.getByRole('searchbox', { name: 'Search Following' }).fill('zzz')
+  await expect(page.getByTestId('following-nothing')).toBeVisible()
+})

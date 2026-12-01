@@ -12,6 +12,8 @@ import { browserStorage } from '../hooks/usePersistedState'
 import { useLoad } from '../hooks/useLoad'
 import { routeHref } from '../router'
 import { followingRows, placeLabel } from './following/followingModel'
+import { FollowControls } from './following/FollowControls'
+import { applyView, useFollowView } from './following/followView'
 import { OnlineSegment } from './libraryNav/OnlineSegment'
 import { usePhoneTrackedCount } from '../phoneTracked'
 import { PhoneTracked } from './sources/PhoneTracked'
@@ -27,10 +29,19 @@ export default function FollowingPage() {
   const rows = useMemo(() => followingRows(tracked.data ?? [], notes.data ?? [], sources.data ?? []), [tracked.data, notes.data, sources.data])
   const error = tracked.error ?? notes.error ?? sources.error
   const onPhone = usePhoneTrackedCount()
+  const [view, setView] = useFollowView()
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const shown = useMemo(
+    () => applyView(rows.map((r) => ({ ...r, started: loadLastRead(browserStorage(), r.source, r.series_id) !== null })), view, query),
+    [rows, view, query],
+  )
   const loading = !error && (tracked.data === null || sources.data === null)
 
   return (
-    <PageShell width="wide" title="Following" label="Following" meta="English series you read online. Nothing here is translated or imported." back={<OnlineSegment current="following" />}>
+    <PageShell width="wide" title="Following" label="Following" meta="English series you read online. Nothing here is translated or imported." back={<OnlineSegment current="following" />}
+      actions={<FollowControls view={view} onView={setView} searching={searching} onSearching={(on) => { setSearching(on); if (!on) setQuery("") }} />}>
+      {searching && <input type="search" className="input" aria-label="Search Following" placeholder="Search Following" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />}
       <RetryBanner error={error} what="your followed series" onRetry={() => setReloadKey((k) => k + 1)} />
       {loading && <p className="muted">Loading…</p>}
       {!loading && !error && rows.length === 0 && onPhone === 0 && (
@@ -38,8 +49,9 @@ export default function FollowingPage() {
           Nothing here yet. In <a href={routeHref({ name: 'sources' })}>Browse</a>, tap the heart on an English series to follow it.
         </p>
       )}
-      <ul className="following-grid" aria-label="Followed series">
-        {rows.map((r) => {
+      {!loading && !error && rows.length > 0 && shown.length === 0 && <p className="muted" data-testid="following-nothing">Nothing matches the search or filter.</p>}
+      <ul className={`following-grid mode-${view.mode}`} style={view.cols ? ({ '--following-cols': view.cols } as React.CSSProperties) : undefined} aria-label="Followed series">
+        {shown.map((r) => {
           const last = loadLastRead(browserStorage(), r.source, r.series_id)
           const place = placeLabel(last, loadReadList(browserStorage(), r.source, r.series_id), r.unread)
           return (
@@ -47,15 +59,15 @@ export default function FollowingPage() {
               <a href={routeHref({ name: 'sources', open: { source: r.source, series_id: r.series_id, title: r.title } })}>
                 <SearchCover entry={{ source: r.source, series_id: r.series_id, cover_url: '' }} />
                 <strong>{r.title}</strong>
-                <span className="muted">{place}</span>
+                <span className="muted following-place">{place}</span>
               </a>
-              {r.unread > 0 && <span className="following-unread" aria-label={`${r.unread} new chapters`}>{r.unread}</span>}
+              {view.showUnread && r.unread > 0 && <span className="following-unread" aria-label={`${r.unread} new chapters`}>{r.unread}</span>}
               <ConfirmButton label="Unfollow…" verb="unfollow" name={r.title} busy={false} onConfirm={() => untrackSeries(r.source, r.series_id).then(() => setReloadKey((k) => k + 1))} />
             </li>
           )
         })}
       </ul>
-      <PhoneTracked />
+      <PhoneTracked view={view} query={query} />
     </PageShell>
   )
 }
