@@ -201,6 +201,7 @@ def learn(pages: Sequence[np.ndarray]) -> StampTemplate | None:
     use = [i for i, p in enumerate(pages) if page_fits_grid(p) and p.shape[1] == width]
     if len(use) < MIN_PAGES:
         return None
+    everyone = use
     if len(use) > MAX_LEARN_PAGES:
         use = use[::-(-len(use) // MAX_LEARN_PAGES)]
     details = {i: detail_layer(pages[i]) for i in use}
@@ -218,7 +219,16 @@ def learn(pages: Sequence[np.ndarray]) -> StampTemplate | None:
         if len(hits) < MIN_SUPPORT:
             return None
         template = np.median(np.stack(list(crops.values())), axis=0).astype(np.float32)
-    if _not_a_translucent_stamp(template) or _anchors_hit(hits, width, pages[use[0]].shape[0]) < MIN_ANCHORS:
+    if _not_a_translucent_stamp(template):
+        return None
+    # Spots are counted over every page, not just the learning sample, which can thin one spot out.
+    seen = dict(hits)
+    for i in everyone:
+        if i not in details:
+            score, xy, _ = detect(detail_layer(pages[i]), template)
+            if score >= MIN_DETECT_SCORE:
+                seen[i] = xy
+    if _anchors_hit(seen, width, pages[use[0]].shape[0]) < MIN_ANCHORS:
         return None
     return StampTemplate(template, width, hits, crops)
 

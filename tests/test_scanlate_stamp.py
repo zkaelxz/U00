@@ -156,6 +156,7 @@ def test_long_chapter_is_learned_from_a_sample(chapter, monkeypatch):
     long_chapter = pages + [p.copy() for p in pages]
     learned = st.learn(long_chapter)
     assert learned is not None and len(learned.crops) <= 32
+    assert len(long_chapter) > 32
     assert any(o is not None for o in st.clean_chapter(long_chapter, inpaint=_fill))
 
 
@@ -226,3 +227,14 @@ def test_pattern_repeating_at_one_spot_only_is_not_learned():
         page[ay:ay + 210, ax:ax + 190] = np.clip(roi, 0, 255).astype(np.uint8)
         pages.append(page)
     assert st.learn(pages) is None
+
+
+def test_spot_that_the_learning_sample_misses_still_counts():
+    pages = []
+    for i in range(54):
+        if i % 6 == 0:
+            pages.append(_page(i))
+        else:
+            spot = 4 if i % 2 else (0 if i % 4 else 8)
+            pages.append(_stamped(i, spot))
+    assert st.learn(pages) is not None
