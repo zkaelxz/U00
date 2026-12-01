@@ -89,7 +89,7 @@ def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
     1. detector: the ML detector named it a balloon with some certainty (detector_calls_balloon());
        its pixels can't tell a burst, spiky or dark balloon from art, and text inside a balloon is
        never a caption.
-    2. too_large: over a third of the page is no balloon.
+    2. too_large: over 30% of the page is no balloon.
     3. light: a light ground, a balloon or floating text, both translated; narration when wide and at
        the page's edge. An unsure ML box also needs a balloon shape here (an object in the art is
        light too).
