@@ -154,7 +154,7 @@ function CoverGrid({ entries, library, onOpen }: { entries: Entries; library: Li
     <ul className="browse-grid" data-testid="browse-results">
         {entries.map((e) => {
           const st = library.stateOf(e)
-          const inLibrary = st.dramaId != null
+          const inLibrary = st.dramaId != null || st.followed
           return (
             <li key={e.series_id} className={inLibrary ? 'is-added' : undefined}>
               <button
@@ -164,11 +164,11 @@ function CoverGrid({ entries, library, onOpen }: { entries: Entries; library: Li
                 data-opener={openerKey(e.source, e.series_id)}
                 onClick={() => onOpen({ source: e.source, series_id: e.series_id, title: e.title }, openerKey(e.source, e.series_id))}
               >
-                <span className="browse-cover"><SearchCover entry={e} />{inLibrary && <span className="browse-tick" aria-label="In your Library">✓</span>}</span>
+                <span className="browse-cover"><SearchCover entry={e} />{inLibrary && <span className="browse-tick" aria-label={st.followed ? 'In Following' : 'In your Library'}>✓</span>}</span>
                 <span className="browse-title">{e.title}</span>
               </button>
               {st.canAdd && !inLibrary && (
-                <button type="button" className="browse-heart" aria-label={`Add to Library: ${e.title}`} disabled={st.busy} onClick={() => library.add(e, e.title)}>
+                <button type="button" className="browse-heart" aria-label={`Add to ${st.target}: ${e.title}`} disabled={st.busy} onClick={() => library.add(e, e.title)}>
                   {st.adding ? '…' : '♡'}
                 </button>
               )}

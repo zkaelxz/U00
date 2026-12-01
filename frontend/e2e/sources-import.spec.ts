@@ -123,7 +123,7 @@ test('series link: Add to Library makes the title and follows it in one press', 
   const card = page.getByRole('article', { name: 'Link preview' })
   await card.getByRole('button', { name: 'Add to Library' }).click()
   await expect(card.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
-  await expect(card.getByText('Following', { exact: true })).toBeVisible()
+  await expect(card.getByText('Tracked', { exact: true })).toBeVisible()
 })
 
 test('novel page: pick a title, import the text', async ({ page }) => {

@@ -17,7 +17,6 @@ import { LibraryList } from '../components/LibraryList'
 import { SameTitleNote } from '../components/SameTitleNote'
 import { Section } from '../components/Section'
 import { PageShell } from '../components/PageShell'
-import { SavedSection } from './libraryNav/SavedSection'
 import { LibrarySegment } from './libraryNav/LibrarySegment'
 import { useNewTitleIds } from './libraryNav/useNewTitleIds'
 import { featureOn } from '../api/features'
@@ -591,7 +590,6 @@ export default function LibraryPage() {
         chipsEnd={phone ? undefined : seriesLink || undefined}
         newTitleIds={newTitleIds}
       />
-      <SavedSection />
       {phone && bar}
 
       <Sheet open={creating} title="New title" onClose={() => setCreating(false)}>

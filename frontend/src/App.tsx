@@ -62,6 +62,7 @@ const SettingsPage = lazy(() => import('./pages/Settings'))
 const SourcesPage = lazy(() => import('./pages/Sources'))
 const UpdatesPage = lazy(() => import('./pages/Updates'))
 const HistoryPage = lazy(() => import('./pages/History'))
+const FollowingPage = lazy(() => import('./pages/Following'))
 const MakeSubtitlesPage = lazy(() => import('./pages/MakeSubtitlesPage'))
 const SharePage = lazy(() => import('./pages/SharePage'))
 const TranslatePage = lazy(() => import('./pages/Translate'))
@@ -252,6 +253,7 @@ export default function App() {
       {route.name === 'live' && <LivePage initialUrl={route.url} />}
       {route.name === 'updates' && <UpdatesPage />}
       {route.name === 'history' && <HistoryPage />}
+      {route.name === 'following' && <FollowingPage />}
       {route.name === 'diagnostics' && <DiagnosticsPage />}
       {route.name === 'assistant' && <AssistantPage />}
       {route.name === 'benchmark' && <BenchmarkPage compare={route.compare} />}

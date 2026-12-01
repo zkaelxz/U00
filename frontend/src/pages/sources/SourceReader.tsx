@@ -22,7 +22,7 @@ import { loadMangaPrefs, saveMangaPrefs } from '../manga/mangaLogic'
 import '../reader/reader.css'
 import '../comic/comic.css'
 import '../manga/manga.css'
-import { loadReadList, neighbours, pagesAhead, sourceReadHref } from './sourceReadLogic'
+import { loadReadList, neighbours, pagesAhead, saveLastRead, sourceReadHref } from './sourceReadLogic'
 
 type Props = { source: string; series: string; chapter: string; page: number | null }
 
@@ -58,6 +58,9 @@ export default function SourceReader({ source, series, chapter, page: routePage 
   const start = total ? clampPage(routePage ?? 1, total) : null
   const current = picked ?? start
   const { activeJump, requestJump } = useJumpRequest(start)
+  useEffect(() => {
+    if (current !== null) saveLastRead(browserStorage(), source, series, { chapter, page: current })
+  }, [source, series, chapter, current])
   const { prev, next, title } = useMemo(() => neighbours(loadReadList(browserStorage(), source, series), chapter), [source, series, chapter])
 
   const setPrefs = (nextPrefs: ComicPrefs) => {
