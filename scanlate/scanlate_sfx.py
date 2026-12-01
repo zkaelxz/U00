@@ -109,7 +109,7 @@ def draw_gloss(pil_img, region: dict, font_path: str | None = None, avoid: tuple
     """Sets `region`'s translation beside it. `avoid`: boxes the gloss must not cover (other
     lettering); `bounds`: the box it must stay in (the panel). A narrower wrap is tried
     when the first one has no free spot.
-    `page_bgr`: the page as BGR before erasing, for sampling the SFX ink colour."""
+    `page_bgr`: the page as BGR, for sampling the SFX ink colour (a glossed sound effect is never erased, so it is still its original ink)."""
     from PIL import ImageDraw, ImageFont
     from scanlate.scanlate_fonts import _find_font
     path = _find_font(font_path, category="regular")
