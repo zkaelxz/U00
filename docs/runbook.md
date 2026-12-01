@@ -46,13 +46,15 @@ The Android APK workflow's `sign` job is the only job that reads `ANDROID_DEBUG_
 
 ## 1c. Content packs (data without a release)
 
-A content pack is a signed zip of small data files (the model list first) that an installed copy fetches from the `content-pack` pre-release in the update repository and reads instead of its built-in copy. Only kinds the app registers are read, only as bytes from inside the zip; code, the installer and the service are never delivered this way.
+A content pack is a signed zip of small data files (the model list first) that an installed copy fetches from the `content-pack` pre-release in the update repository and reads instead of its built-in copy. Only kinds the app registers are read, only as bytes from inside the zip; code, the installer and the service are never delivered this way. Kinds: `model_registry` (the model list) and `language_packs` (one JSON file `{pack id: pack}` of name and address packs, up to 2 MB, each entry shaped like a file in `language_pack_data/`; its packs replace shipped ones of the same id, and one bad entry refuses the whole file).
 
 1. `python tools/build_content_pack.py --out BaiheStudio-Content-<n>.zip --version <n> --file <kind>=<path>` (`<n>` rises with every pack; `--min-app` / `--max-app` bound the app versions that may use it).
 2. `python tools/release_signing.py sign BaiheStudio-Content-<n>.zip`, and write its SHA-256 into `BaiheStudio-Content-<n>.zip.sha256`.
 3. On the `content-pack` pre-release, delete the older pack's three files and attach the zip, `.sha256` and `.sig`. Its tag does not start with `v`, so installer checks ignore it.
 
 The app fetches after its daily update check, or from `POST /api/system/content-pack/check`. A copy with no release key, a bad signature, an out-of-range app version or a file that fails its check keeps the built-in data; only the newest pack is kept, and a pack older than the newest ever accepted is refused. To stop all of it, including fetching: the app setting `content_pack_enabled` = false (`POST /api/system/content-pack/settings`). To retract a bad pack, publish a higher number that restates the good content.
+
+Kind `pricing` (one JSON file, 256 KB at most): `{verified_on, prices, cache_read_factor_by_model?, scheduled_changes?, haiku_long_rates?}`, laid over the shipped tables in `engine_backends/pricing.py`. It can change or add a price, never remove one; every rate it sets (base, scheduled, cache-read factor) must stay within 0.05x to 20x of the shipped rates for that model, a new model's price at least 1/20 of its family's highest shipped rate, and any failed rule refuses the whole file. The age test on `PRICES_VERIFIED_ON` still checks the shipped table, so a release still re-checks it. Costs are read through the pack for up to 5 seconds after a switch change.
 
 ## 2. Run the local test suite
 - One area: `python -m pytest -q tests/test_<area>.py`

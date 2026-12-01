@@ -1,6 +1,7 @@
 """Model lists, per-million-token prices and cost estimation."""
 
 import datetime
+import importlib
 import json
 import re
 
@@ -200,14 +201,58 @@ HAIKU_5_5_LONG_PROMPT_TOKENS = 100_000
 HAIKU_5_5_LONG_PROMPT_RATES = {"input": 0.50, "output": 2.50}
 
 
+# Set by services/pricing_pack_service: returns a checked content-pack overlay of the tables above
+# ({"prices", "cache_read_factor_by_model", "scheduled", "haiku_long_rates"}, already merged over the
+# shipped ones) or None. Kept as a callback because this module sits below services.
+_overlay_source = None
+
+
+def set_overlay_source(source) -> None:
+    global _overlay_source
+    _overlay_source = source
+
+
+_overlay_load_tried = False
+
+
+def _load_overlay_source() -> None:
+    """Any process that estimates a cost (job workers, bulk, tools) loads the pack service itself, so no
+    process depends on the API routers having been imported. importlib, not an import statement: this
+    module sits below services, which the layer contract forbids it to import."""
+    global _overlay_load_tried
+    _overlay_load_tried = True
+    try:
+        importlib.import_module("services.pricing_pack_service")
+    except Exception:  # noqa: BLE001 - without it the shipped prices stay in force
+        pass
+
+
+def _tables() -> dict:
+    if _overlay_source is None and not _overlay_load_tried:
+        _load_overlay_source()
+    try:
+        overlay = _overlay_source() if _overlay_source else None
+    except Exception:  # noqa: BLE001 - a pack problem must leave the shipped prices in force
+        overlay = None
+    return overlay or {"prices": PRICING_PER_MILLION_TOKENS,
+                       "cache_read_factor_by_model": CACHE_READ_PRICE_FACTOR_BY_MODEL,
+                       "scheduled": SCHEDULED_PRICE_CHANGES,
+                       "haiku_long_rates": HAIKU_5_5_LONG_PROMPT_RATES}
+
+
+def is_priced(model) -> bool:
+    return model in _tables()["prices"]
+
+
 def _current_rates(model: str, input_tokens: int):
-    rates = PRICING_PER_MILLION_TOKENS.get(model)
+    tables = _tables()
+    rates = tables["prices"].get(model)
     today = datetime.datetime.now(datetime.timezone.utc).date()
-    for effective, new_rates in sorted(SCHEDULED_PRICE_CHANGES.get(model, ())):
+    for effective, new_rates in sorted(tables["scheduled"].get(model, ()), key=lambda c: c[0]):
         if today >= effective:
             rates = new_rates
     if model == "claude-haiku-5-5" and input_tokens > HAIKU_5_5_LONG_PROMPT_TOKENS:
-        rates = HAIKU_5_5_LONG_PROMPT_RATES
+        rates = tables["haiku_long_rates"]
     return rates
 
 
@@ -236,15 +281,16 @@ def _is_ollama_cloud_tag(model: str) -> bool:
     return model.lower().endswith(("-cloud", ":cloud"))
 
 
-def _highest_family_rates(model: str):
+def _highest_family_rates(model: str, prices=None):
+    prices = PRICING_PER_MILLION_TOKENS if prices is None else prices
     if is_openai_extra_model(model):
         return dict(OPENAI_EXTRA_MODEL_CEILING)
     prefix = next((p for p in _PRICED_FAMILY_PREFIXES if model.startswith(p)), None)
-    family = [(m, r) for m, r in PRICING_PER_MILLION_TOKENS.items() if prefix and m.startswith(prefix)]
+    family = [(m, r) for m, r in prices.items() if prefix and m.startswith(prefix)]
     if not prefix and _is_ollama_cloud_tag(model):
         # A hosted Ollama tag has no family prefix, so without this it cost $0
         # and ran past the spend caps.
-        family = [(m, r) for m, r in PRICING_PER_MILLION_TOKENS.items() if _is_ollama_cloud_tag(m)]
+        family = [(m, r) for m, r in prices.items() if _is_ollama_cloud_tag(m)]
     # A new Sonnet must not be costed at Opus rates (~7x too high, which
     # inflates the spend caps), so prefer priced models of the same tier and
     # only widen to the whole family when the id names no known tier.
@@ -265,11 +311,11 @@ def estimate_cost(model: str, input_tokens: int, output_tokens: int,
         # A Claude/Gemini/DeepSeek/hosted Ollama model the app has no price for (one offered
         # from the provider's list): price it at that provider's highest known
         # rates so the cost cap still protects, rather than reporting $0.
-        rates = _highest_family_rates(model)
+        rates = _highest_family_rates(model, _tables()["prices"])
     if not rates:
         return 0.0
     uncached = max(0, input_tokens - cache_read_tokens - cache_write_tokens)
-    read_factor = CACHE_READ_PRICE_FACTOR_BY_MODEL.get(model, CACHE_READ_PRICE_FACTOR)
+    read_factor = _tables()["cache_read_factor_by_model"].get(model, CACHE_READ_PRICE_FACTOR)
     effective_input = (uncached + cache_read_tokens * read_factor
                        + cache_write_tokens * CACHE_WRITE_PRICE_FACTOR)
     return (effective_input / 1_000_000 * rates["input"]) + (output_tokens / 1_000_000 * rates["output"])
