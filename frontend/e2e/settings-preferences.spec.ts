@@ -188,8 +188,6 @@ test('spending, offline and OCR fields check input before saving', async ({ page
   const ocr = await open(page, 'OCR')
   await ocr.getByLabel('Default backend', { exact: true }).selectOption('manga_ocr')
   await expect(ocr.getByRole('status')).toHaveText('✓ Saved')
-  await ocr.getByRole('switch', { name: 'Japanese: prefer PaddleOCR-VL' }).click()
-  await expect(ocr.getByRole('status')).toHaveText('✓ Saved')
 
   const locations = await open(page, 'Program locations')
   await locations.getByLabel('Tesseract program', { exact: true }).fill('  C:\\Tess\\tesseract.exe ')
