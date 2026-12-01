@@ -26,7 +26,8 @@ export function syncRecipes(): Promise<void> {
       // The key is read again: the app hands out a new one on each page load.
       w.BaiheShell?.setRecipes?.(String(w.__baiheSaveKey), JSON.stringify(list))
     })
-    .catch(() => undefined)
+    // Try again in five minutes rather than on every read while the PC is unreachable.
+    .catch(() => { last = Date.now() - REFRESH_MS + 5 * 60 * 1000 })
     .finally(() => { pending = null })
   pending = Promise.race([run, new Promise<void>((resolve) => setTimeout(resolve, WAIT_MS))])
   return pending

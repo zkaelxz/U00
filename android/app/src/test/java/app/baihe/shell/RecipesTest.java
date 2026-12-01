@@ -61,6 +61,14 @@ public class RecipesTest {
     }
 
     @Test
+    public void aReusedVersionWithAnotherBodyIsStillTaken() throws Exception {
+        Recipes r = recipes();
+        r.accept(list("series_page", 1, "a()", Recipes.sha256("a()")));
+        assertEquals(1, r.accept(list("series_page", 1, "b()", Recipes.sha256("b()"))));
+        assertEquals("b()", r.script("series_page", "built-in"));
+    }
+
+    @Test
     public void aTamperedFileFallsBackAndAFailedScriptIsSkippedUntilTheNextList() throws Exception {
         File dir = new File(tmp.newFolder(), "recipes");
         Recipes r = new Recipes(dir);

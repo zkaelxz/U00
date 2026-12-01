@@ -228,6 +228,11 @@ final class PhoneListLoader<T> {
             polls++;
             boolean settled = count > 0 && count == lastCount && !reading.growing(page);
             lastCount = count;
+            // Only a script that ran for its whole allowance and read nothing is dropped; a slow or offline page is not its fault.
+            if (usingRecipe && count == 0 && polls >= reading.maxPolls()) {
+                Recipes.shared(context).markFailed(recipeName);
+                usingRecipe = false;
+            }
             if (settled || polls >= reading.maxPolls()) {
                 finish(page);
             } else {
@@ -240,11 +245,6 @@ final class PhoneListLoader<T> {
         if (web != null) {
             web.removeCallbacks(giveUp);
             web.removeCallbacks(pollTask);
-        }
-        // The PC's script found nothing: the built-in one is used from the next load until the app restarts.
-        if (usingRecipe && reading.count(page) == 0) {
-            Recipes.shared(context).markFailed(recipeName);
-            usingRecipe = false;
         }
         Callback<T> done = callback;
         callback = null;

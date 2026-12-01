@@ -83,7 +83,8 @@ final class Recipes {
                 remove(name);
                 continue;
             }
-            if (version == storedVersion(name)) continue;
+            // A deleted-then-replaced script can reuse a version number, so the hash is compared too.
+            if (version == storedVersion(name) && o.optString("sha256", "").equals(storedSha(name))) continue;
             if (write(name, version, body)) {
                 stored++;
                 failed.remove(name);
@@ -111,6 +112,15 @@ final class Recipes {
 
     synchronized void markFailed(String name) {
         failed.add(name);
+    }
+
+    private String storedSha(String name) {
+        try {
+            String[] meta = new String(Files.readAllBytes(new File(dir, name + ".meta").toPath()), StandardCharsets.UTF_8).split("\n");
+            return meta.length == 2 ? meta[1] : "";
+        } catch (IOException | RuntimeException e) {
+            return "";
+        }
     }
 
     private int storedVersion(String name) {
