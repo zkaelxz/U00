@@ -168,7 +168,8 @@ final class PhoneListLoader<T> {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (destroyed || web != view) return;
+                // Nothing waits once an answer went out (or after the blank page below), so the page is not read again.
+                if (destroyed || web != view || callback == null) return;
                 polls = 0;
                 lastCount = -1;
                 view.removeCallbacks(pollTask);
@@ -226,6 +227,11 @@ final class PhoneListLoader<T> {
         }
         Callback<T> done = callback;
         callback = null;
+        // A full-size page would otherwise keep its scripts, ads and network running under the app.
+        if (web != null && reading.fullSize()) {
+            web.stopLoading();
+            web.loadUrl("about:blank");
+        }
         if (done != null) done.done(page);
     }
 
