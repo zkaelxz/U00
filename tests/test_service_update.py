@@ -961,7 +961,6 @@ def flag_dirs(env, tmp_path, monkeypatch):
     layout.watchdog_dir.mkdir(parents=True)
     external = tmp_path / "external-watchdog"
     external.mkdir()
-    monkeypatch.setattr(su, "_external_dir_problem", lambda folder: None)
     layout.admin.mkdir(parents=True, exist_ok=True)
     (layout.admin / su.EXTERNAL_PAUSE_DIR_FILE).write_text(str(external) + "\n")
     return layout, svc, [layout.watchdog_dir / su.PAUSE_FLAG_NAME, external / su.PAUSE_FLAG_NAME]
@@ -1014,13 +1013,41 @@ def test_a_missing_external_watchdog_folder_is_not_created(flag_dirs, monkeypatc
     assert not missing.exists()
 
 
-def test_an_external_folder_that_is_not_locked_down_gets_no_flag(flag_dirs, monkeypatch):
+def test_an_external_folder_gets_the_flag_whoever_owns_it(flag_dirs, monkeypatch):
     layout, svc, flags = flag_dirs
-    monkeypatch.setattr(su, "_external_dir_problem", lambda folder: "it is not owned by administrators")
+    monkeypatch.setattr(su, "owner_sid", lambda path: "S-1-5-21-1-2-3-1001")
+    su._set_pause_flag(layout, FakeRun(OK_RESULT), True)
+    assert all(f.read_text() == "caddy stopped for an update\n" for f in flags)
+    su._set_pause_flag(layout, FakeRun(OK_RESULT), False)
+    assert not any(f.exists() for f in flags)
+
+
+def test_removing_the_external_dir_file_disables_the_external_write(flag_dirs):
+    layout, svc, flags = flag_dirs
+    (layout.admin / su.EXTERNAL_PAUSE_DIR_FILE).unlink()
+    su._set_pause_flag(layout, FakeRun(OK_RESULT), True)
+    assert flags[0].exists() and not flags[1].exists()
+
+
+def test_an_external_folder_behind_a_link_gets_no_flag(flag_dirs, monkeypatch):
+    layout, svc, flags = flag_dirs
+    monkeypatch.setattr(su, "_external_dir_problem", lambda folder: f"{folder} is a link")
     lines = []
     su._set_pause_flag(layout, type("Log", (), {"log": lambda self, text: lines.append(text)})(), True)
     assert flags[0].exists() and not flags[1].exists()
-    assert any("not owned by administrators" in line for line in lines)
+    assert any("is a link" in line for line in lines)
+
+
+def test_a_link_planted_as_the_external_flag_is_replaced_not_followed(flag_dirs, tmp_path):
+    layout, svc, flags = flag_dirs
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep")
+    try:
+        flags[1].symlink_to(victim)
+    except OSError:
+        return
+    su._set_pause_flag(layout, FakeRun(OK_RESULT), True)
+    assert victim.read_text() == "keep" and not flags[1].is_symlink() and flags[1].exists()
 
 
 def test_a_linked_external_folder_is_refused(tmp_path):
