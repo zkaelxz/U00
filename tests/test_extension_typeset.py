@@ -38,7 +38,9 @@ def _recording_render(monkeypatch, result=None):
 
 def test_a_saved_page_is_typeset_when_the_request_names_no_choice(token, fake_pipeline, drama, monkeypatch):
     calls = _recording_render(monkeypatch)
-    page = _send(token, drama).payload["pages"][0]
+    sent = {"images": [{"data": _b64(_png_bytes()), "content_type": "image/png"}],
+            "drama_id": drama, "store": True}
+    page = _post(token, sent, draw_saved_pages=True).payload["pages"][0]
     assert calls == [(drama, page["page_id"])] and page["typeset"] is True
 
 

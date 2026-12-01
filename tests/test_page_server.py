@@ -96,9 +96,9 @@ class _FakeHandler(page_server._Handler):
         return None
 
 
-def _post(token, payload, path="/page", client=("127.0.0.1", 51000)):
+def _post(token, payload, path="/page", client=("127.0.0.1", 51000), draw_saved_pages=False):
     # These tests are about reading and translating; a saved page's drawing has its own tests.
-    if isinstance(payload, dict) and payload.get("store") is True:
+    if not draw_saved_pages and isinstance(payload, dict) and payload.get("store") is True:
         payload = {"typeset": False, **payload}
     body = json.dumps(payload).encode("utf-8")
     headers = {"Content-Length": str(len(body))}
