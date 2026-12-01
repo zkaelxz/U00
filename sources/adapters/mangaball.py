@@ -51,13 +51,17 @@ def _safe_id(value, what: str) -> str:
     return value
 
 
+def _dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
 def _cover(entry: dict) -> str:
-    image = entry.get("image") if isinstance(entry.get("image"), dict) else {}
+    image = _dict(entry.get("image"))
     for key in ("cdn_mangadex", "cdn_mangaupdate", "cdn_mangaupdates"):
         url = https_only(image.get(key))
         if url:
             return url
-    cover = image.get("cover") if isinstance(image.get("cover"), dict) else {}
+    cover = _dict(image.get("cover"))
     name = str(cover.get("name") or "")
     # Only a plain file name reaches the cover address, never a path from the response.
     if _ID.fullmatch(str(entry.get("id") or "")) and re.fullmatch(r"[\w.-]{1,120}", name):
@@ -66,9 +70,10 @@ def _cover(entry: dict) -> str:
 
 
 def _number(chapter: dict) -> float | None:
+    raw = chapter.get("number", chapter.get("chapter_number"))
     try:
-        return float(chapter.get("number", chapter.get("chapter_number")))
-    except (TypeError, ValueError):
+        return float(str(raw))
+    except ValueError:
         return None
 
 
@@ -116,8 +121,8 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
         for entry in rows:
             if not isinstance(entry, dict) or (entry.get("is18plus") and not self.allow_adult):
                 continue
-            sid, name = entry.get("id"), str(entry.get("name") or "").strip()
-            if not _ID.fullmatch(str(sid or "")) or not name:
+            sid, name = str(entry.get("id") or ""), str(entry.get("name") or "").strip()
+            if not _ID.fullmatch(sid) or not name:
                 continue
             out.append(SearchResult(self.name, sid, name, f"{BASE_URL}/title-detail/{sid}",
                                     _cover(entry)))
