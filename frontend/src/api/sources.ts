@@ -92,6 +92,8 @@ export const setSourceEnabled = (name: string, enabled: boolean, f?: Fetch) =>
   postJson<SourceSummary>(`${BASE}/${seg(name)}/enabled`, { enabled }, pcOnlyFetch(f))
 export const setAdultEnabled = (name: string, enabled: boolean, f?: Fetch) =>
   postJson<SourceSummary>(`${BASE}/${seg(name)}/adult`, { enabled }, pcOnlyFetch(f))
+export const setWatermarkAuto = (name: string, enabled: boolean, f?: Fetch) =>
+  postJson<SourceSummary>(`${BASE}/${seg(name)}/watermark`, { enabled }, pcOnlyFetch(f))
 export const setSourcePace = (name: string, pace: SourcePace, f?: Fetch) =>
   postJson<SourceSummary>(`${BASE}/${seg(name)}/pace`, { pace }, pcOnlyFetch(f))
 export const setExtensionOnly = (name: string, extension_only: boolean, note?: string, f?: Fetch) =>

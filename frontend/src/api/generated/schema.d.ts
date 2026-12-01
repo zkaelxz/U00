@@ -18103,6 +18103,11 @@ export interface components {
             tiers: {
                 [key: string]: components["schemas"]["SourceTierResult"];
             };
+            /**
+             * Watermark Auto
+             * @description Saved chapters get the site watermark removed where one is proven.
+             */
+            watermark_auto: boolean;
         };
         /** SourceDomainList */
         SourceDomainList: {
@@ -18455,6 +18460,11 @@ export interface components {
             supports: components["schemas"]["SourceSupports"];
             /** Supports Adult Toggle */
             supports_adult_toggle: boolean;
+            /**
+             * Watermark Auto
+             * @description Saved chapters get the site watermark removed where one is proven.
+             */
+            watermark_auto: boolean;
         };
         /** SourceSupports */
         SourceSupports: {
@@ -18746,6 +18756,8 @@ export interface components {
         SourcesChapterSaveRequest: {
             /** Chapter Ids */
             chapter_ids: string[];
+            /** Remove Watermark */
+            remove_watermark?: boolean | null;
             /** Series Id */
             series_id: string;
         };
