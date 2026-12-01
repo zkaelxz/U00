@@ -67,18 +67,7 @@ function item(
 export const NAV_ITEMS: NavItem[] = [
   item('Library', { name: 'library' }, {
     requires: 'library.read',
-    rail: { group: 'library', active: ['library', 'drama', 'read', 'watch', 'comic', 'series-list', 'series'] },
-  }),
-  // Updates and History follow Library: both are about titles you already have. Updates waits for the Sources switch
-  // like Browse, because its list is the new chapters of followed series.
-  item('Updates', { name: 'updates' }, {
-    requires: 'library.read',
-    feature: 'sources',
-    rail: { group: 'library', active: ['updates'] },
-  }),
-  item('History', { name: 'history' }, {
-    requires: 'library.read',
-    rail: { group: 'library', active: ['history'] },
+    rail: { group: 'library', active: ['library', 'updates', 'history', 'drama', 'read', 'watch', 'comic', 'series-list', 'series'] },
   }),
   item('Library tools', { name: 'library-tools' }, {
     requires: 'library.read',
