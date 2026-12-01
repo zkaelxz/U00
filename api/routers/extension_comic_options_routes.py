@@ -1,25 +1,18 @@
 """
 api/routers/extension_comic_options_routes.py -- the comic cleaning choices on the phone's Grab settings.
 Behind the device token like the rest of /api/ext-bridge. Any device reads the choices; changing one is the PC
-owner's call (the account must be an admin account, whose device is added at the PC), because it changes cost and graphics use
+owner's call (the account must be an admin account; its device is added at the PC and a promotion revokes earlier devices), because it changes cost and graphics use
 for everyone.
 """
 
-from typing import Dict, Union
-
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
 from api.auth import require_device_token
+from api.schemas import ComicOptionsUpdate
 from lib.errors import ForbiddenError
 from services import comic_options_service as svc
 
 router = APIRouter(prefix="/api/ext-bridge", tags=["extension"])
-
-
-class ComicOptionsUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    values: Dict[StrictStr, Union[StrictBool, StrictStr]]
 
 
 def _is_admin_device(request: Request) -> bool:
@@ -37,4 +30,4 @@ def get_comic_options(request: Request):
 def put_comic_options(body: ComicOptionsUpdate, request: Request):
     if not _is_admin_device(request):
         raise ForbiddenError("Only the owner's account can change these.")
-    return {"options": svc.change(body.values), "can_change": True}
+    return {"options": svc.change(body.values, (request.state.principal or {}).get("user_id")), "can_change": True}

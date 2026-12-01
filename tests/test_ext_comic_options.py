@@ -16,6 +16,7 @@ KEYS = ("scanlate_rect_layout", "ocr_backend", "scanlate_not_in_this_build")
 @pytest.fixture(autouse=True)
 def stand_in_keys(monkeypatch):
     monkeypatch.setattr(comic_options_service, "COMIC_KEYS", KEYS)
+    monkeypatch.setattr(svc, "_create_limiter", auth_service.SlidingWindowRateLimiter(50, 3600))
 
 
 def _token(email, admin=False):
@@ -68,3 +69,35 @@ def test_an_admin_account_changes_them_through_the_normal_validation(isolated_db
 
 def test_no_token_is_refused(isolated_db):
     assert _client(True).get(BASE).status_code == 401
+
+
+def test_a_demoted_admin_device_can_no_longer_change_them(isolated_db):
+    token = _token("owner@example.com", admin=True)
+    uid = auth_service.get_user_by_email("owner@example.com")["id"] if hasattr(auth_service, "get_user_by_email") else 1
+    import db
+    db.auth_update_user(uid, is_admin=0)
+    r = _client(True).put(BASE, json={"values": {"scanlate_rect_layout": True}}, headers=_auth(token))
+    assert r.status_code in (401, 403)
+    assert settings_service.get("scanlate_rect_layout") is False
+
+
+def test_promoting_an_account_revokes_the_devices_it_had_as_a_member(isolated_db):
+    token = _token("later-admin@example.com")
+    assert _client(True).get(BASE, headers=_auth(token)).status_code == 200
+    auth_service.grant_admin_local("later-admin@example.com")
+    assert _client(True).get(BASE, headers=_auth(token)).status_code == 401
+
+
+def test_a_change_leaves_an_audit_row_with_key_names_only(isolated_db):
+    token = _token("owner@example.com", admin=True)
+    _client(True).put(BASE, json={"values": {"scanlate_rect_layout": True}}, headers=_auth(token))
+    rows = [r for r in auth_service.list_audit() if r["action"] == "comic_options.change"]
+    assert len(rows) == 1 and "scanlate_rect_layout" in rows[0]["detail_redacted"] and "True" not in rows[0]["detail_redacted"]
+
+
+def test_only_plain_switches_and_choices_are_ever_offered(monkeypatch):
+    from lib import settings_schema
+    monkeypatch.setattr(comic_options_service, "COMIC_KEYS", ("tesseract_cmd", "scanlate_rect_layout"))
+    assert [s.key for s in comic_options_service._offered()] == ["scanlate_rect_layout"]
+    real = [settings_schema.BY_KEY[k] for k in ("scanlate_hisam_erase", "scanlate_ja_reader", "scanlate_detector") if k in settings_schema.BY_KEY]
+    assert all(s.type in ("bool", "choice") and not s.secret and not s.dev_only for s in real)

@@ -1,13 +1,14 @@
 """api/schemas/sources.py -- Sources, Discover and tracked-series shapes.
 """
 
-from typing import Annotated, Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
 from api.schemas.common import ConfirmRequest, JobStarted
 
 __all__ = [
+    "ComicOptionsUpdate",
     "PhoneSite",
     "PhoneSiteRequest",
     "KnownTitle",
@@ -706,3 +707,8 @@ class PhoneSite(BaseModel):
     name: str
     url: str
     lang: str
+
+
+class ComicOptionsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    values: Dict[StrictStr, Union[StrictBool, StrictStr]]

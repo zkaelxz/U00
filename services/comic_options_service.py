@@ -8,13 +8,16 @@ offers fewer choices.
 import db
 from lib import settings_schema
 from lib.errors import InvalidInputError
-from services import settings_service
+from services import auth_service, settings_service
 
 COMIC_KEYS = ("scanlate_hisam_erase", "scanlate_ja_reader", "scanlate_detector")
 
 
 def _offered() -> list:
-    return [settings_schema.BY_KEY[k] for k in COMIC_KEYS if k in settings_schema.BY_KEY]
+    """Only plain choices and switches kept in the database: never free text (a path), a secret or a developer setting,
+    whatever a later settings row under one of these names turns out to be."""
+    found = [settings_schema.BY_KEY[k] for k in COMIC_KEYS if k in settings_schema.BY_KEY]
+    return [s for s in found if s.type in ("bool", "choice") and s.store == "db" and not s.secret and not s.dev_only]
 
 
 def options() -> list:
@@ -26,11 +29,13 @@ def options() -> list:
     return out
 
 
-def change(values: dict) -> list:
+def change(values: dict, user_id=None) -> list:
     offered = {s.key for s in _offered()}
     if not values or any(k not in offered for k in values):
         raise InvalidInputError("Those are not comic cleaning choices this Baihe offers.")
     settings_service.set_settings(values)
+    # Key names only, never values: the owner can tell which device changed what after a lost phone.
+    auth_service.write_audit(user_id, "comic_options.change", f"device keys {sorted(values)}")
     return options()
 
 

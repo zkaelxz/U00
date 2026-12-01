@@ -3924,6 +3924,13 @@ export interface components {
             /** Cover Count */
             cover_count: number;
         };
+        /** ComicOptionsUpdate */
+        ComicOptionsUpdate: {
+            /** Values */
+            values: {
+                [key: string]: boolean | string;
+            };
+        };
         /** ComicPage */
         ComicPage: {
             /** Chapter Id */
