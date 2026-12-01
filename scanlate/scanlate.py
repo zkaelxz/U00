@@ -564,11 +564,18 @@ def suggest_font_size(gray, region: dict) -> int:
         by_box = round(min(region["w"], region["h"]) * t.TYPESET_UNMEASURED_PER_BOX_SIDE)
         return int(min(max(t.TYPESET_DEFAULT_FONT_PX, by_box), t.TYPESET_START_MAX_PX))
     size *= t.TYPESET_FONT_PER_SOURCE_PX
-    fill = lettering_fill(gray, region)
-    if fill and fill < t.TYPESET_GROW_BELOW_FILL:
-        # Linear size grows with the square root of the free area.
-        size *= min(t.TYPESET_GROW_MAX, (t.TYPESET_GROW_BELOW_FILL / fill) ** 0.5)
-    return int(min(max(round(size), t.TYPESET_START_MIN_PX), t.TYPESET_START_MAX_PX))
+    ceiling = t.TYPESET_START_MAX_PX
+    if region.get("language") == "ko":
+        # Korean lettering is small in a big balloon, so growing into the free area
+        # puts English far above the original; keep it near the source and in scale
+        # with the balloon.
+        ceiling = min(ceiling, round(min(region["w"], region["h"]) * t.TYPESET_KO_MAX_PER_BOX_SIDE))
+    else:
+        fill = lettering_fill(gray, region)
+        if fill and fill < t.TYPESET_GROW_BELOW_FILL:
+            # Linear size grows with the square root of the free area.
+            size *= min(t.TYPESET_GROW_MAX, (t.TYPESET_GROW_BELOW_FILL / fill) ** 0.5)
+    return int(min(max(round(size), t.TYPESET_START_MIN_PX), max(ceiling, t.TYPESET_START_MIN_PX)))
 
 
 def _note_skipped_sfx(bubbles: list, notes: list) -> None:
