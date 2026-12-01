@@ -208,7 +208,7 @@ function BenchmarkContent({ compare }: { compare?: string }) {
 
       <SidePane nav={<Tabs side label="Benchmark Lab" idPrefix="benchmark" tabs={shownTabs} active={shownTab} onSelect={selectTab} />}>
       {panel('quality', <QualitySection />)}
-      {panel('sets', options && sets && <GoldenSetsCard sets={sets} pc={pc} phone={phone} onChanged={loadSets} />)}
+      {panel('sets', options && sets && <GoldenSetsCard sets={sets} pc={pc} phone={phone} onChanged={loadSets} onAddCases={() => selectTab('add')} />)}
       {pc !== 'remote' && panel('add', options && sets && <AddCasesPanel sets={sets} options={options} pc={pc} onChanged={loadSets} />)}
       {panel('run', options && sets && (
         <RunCard
