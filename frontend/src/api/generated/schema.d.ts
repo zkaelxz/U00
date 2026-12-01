@@ -12568,6 +12568,63 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** PhoneSyncRequest */
+        PhoneSyncRequest: {
+            /** Rows */
+            rows?: components["schemas"]["PhoneSyncRow"][];
+            /**
+             * Since
+             * @default 0
+             */
+            since?: number;
+        };
+        /** PhoneSyncResponse */
+        PhoneSyncResponse: {
+            /** Rows */
+            rows: components["schemas"]["PhoneSyncStored"][];
+            /** Seq */
+            seq: number;
+        };
+        /** PhoneSyncRow */
+        PhoneSyncRow: {
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted?: boolean;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tracked" | "reads";
+            /** Payload */
+            payload: string;
+            /** Updated Ms */
+            updated_ms: number;
+        };
+        /** PhoneSyncStored */
+        PhoneSyncStored: {
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted: boolean;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tracked" | "reads";
+            /** Payload */
+            payload: string;
+            /** Seq */
+            seq: number;
+            /** Updated Ms */
+            updated_ms: number;
+        };
         /** PictureSubtitleStarted */
         PictureSubtitleStarted: {
             /** Drama Id */

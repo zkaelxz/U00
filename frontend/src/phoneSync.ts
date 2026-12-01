@@ -1,0 +1,169 @@
+/*
+ * Keeps the phone's followed titles and read marks on the PC too (api/routers/phone_sync_routes.py), so clearing the
+ * browser's data loses nothing. The phone stays the working copy: it reads and writes its own storage, and a sync only
+ * trades the rows that changed. Newest change wins per series. Rows use a site id plus a path, never a full address.
+ */
+import { postJson } from './api/client'
+import { listPhoneSites, type PhoneSiteRow } from './api/phoneSites'
+import { browserStorage, readPref, writePref } from './hooks/usePersistedState'
+import { GONE_KEY, TRACKED_KEY, type TrackedPhoneSeries } from './phoneTracked'
+import { READS_KEY, type PhoneReads, type SeriesReads } from './phoneReads'
+
+export type SyncRow = { key: string; kind: 'tracked' | 'reads'; payload: string; updated_ms: number; deleted: boolean }
+type StoredRow = SyncRow & { seq: number }
+
+const STATE_KEY = 'browse.phoneSync'
+// Stays well under the server's 32 KB per entry; a very long read list keeps its newest marks.
+const MAX_PAYLOAD_CHARS = 28_000
+const ROWS_PER_CALL = 400
+
+type State = { seq: number; pushed: number }
+
+const originOf = (url: string): string => { try { return new URL(url).origin } catch { return '' } }
+
+/** The site a series address belongs to and its path, or null when no saved site shares its origin. */
+export function locate(url: string, sites: PhoneSiteRow[]): { site: PhoneSiteRow; path: string } | null {
+  const origin = originOf(url)
+  const site = origin ? sites.find((s) => originOf(s.url) === origin) : undefined
+  if (!site) return null
+  const path = url.slice(origin.length)
+  return path.startsWith('/') ? { site, path } : null
+}
+
+const keyFor = (kind: 'tracked' | 'reads', siteId: number, path: string) => `${kind === 'tracked' ? 't' : 'r'}:${siteId}:${path}`
+
+function toPath(url: string, origin: string): string | null {
+  return url.startsWith(origin) && url.charAt(origin.length) === '/' ? url.slice(origin.length) : null
+}
+
+function readsPayload(r: SeriesReads, origin: string, title: string): string {
+  const entries = Object.entries(r.read).flatMap(([u, at]) => { const p = toPath(u, origin); return p ? [[p, at] as const] : [] })
+  entries.sort((a, b) => b[1] - a[1])
+  const marked = Object.keys(r.marked ?? {}).flatMap((u) => { const p = toPath(u, origin); return p ? [p] : [] })
+  const build = (keep: number) => JSON.stringify({
+    read: Object.fromEntries(entries.slice(0, keep)),
+    marked: Object.fromEntries(marked.map((p) => [p, true])),
+    last: toPath(r.last, origin) ?? '',
+    lastAt: r.lastAt,
+    title,
+    chapter: toPath(r.info?.chapter ?? '', origin) ?? '',
+  })
+  let keep = entries.length
+  let out = build(keep)
+  while (out.length > MAX_PAYLOAD_CHARS && keep > 0) { keep = Math.floor(keep / 2); out = build(keep) }
+  return out
+}
+
+/** The rows this phone holds that changed after `since` (a local time in ms). */
+export function buildRows(tracked: TrackedPhoneSeries[], gone: Record<string, number>, reads: PhoneReads, sites: PhoneSiteRow[], since: number): SyncRow[] {
+  const rows: SyncRow[] = []
+  for (const t of tracked) {
+    // Entries from before stamps existed go up once.
+    const at = t.at ?? 1
+    const where = locate(t.url, sites)
+    if (!where || at <= since) continue
+    const origin = originOf(t.url)
+    const payload = JSON.stringify({ title: t.title, known: t.known, lastRead: toPath(t.lastRead, origin) ?? '' })
+    rows.push({ key: keyFor('tracked', where.site.id, where.path), kind: 'tracked', payload, updated_ms: at, deleted: false })
+  }
+  const live = new Set(tracked.map((t) => t.url))
+  for (const [url, at] of Object.entries(gone)) {
+    const where = locate(url, sites)
+    if (!where || live.has(url) || at <= since) continue
+    rows.push({ key: keyFor('tracked', where.site.id, where.path), kind: 'tracked', payload: '{}', updated_ms: at, deleted: true })
+  }
+  for (const [url, r] of Object.entries(reads)) {
+    const at = r.at ?? r.lastAt
+    const where = locate(url, sites)
+    if (!where || at <= since) continue
+    const title = tracked.find((t) => t.url === url)?.title ?? r.info?.title ?? ''
+    rows.push({ key: keyFor('reads', where.site.id, where.path), kind: 'reads', payload: readsPayload(r, originOf(url), title), updated_ms: at, deleted: false })
+  }
+  return rows
+}
+
+const parse = (payload: string): Record<string, unknown> => { try { const v = JSON.parse(payload); return v && typeof v === 'object' ? v : {} } catch { return {} } }
+const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+function decodeKey(key: string): { kind: 'tracked' | 'reads'; siteId: number; path: string } | null {
+  const m = /^([tr]):(\d+):(\/.*)$/.exec(key)
+  return m ? { kind: m[1] === 't' ? 'tracked' : 'reads', siteId: Number(m[2]), path: m[3] } : null
+}
+
+/** Folds the PC's rows into the phone's lists: a row replaces the phone's copy only when it is newer. */
+export function applyRows(rows: StoredRow[], tracked: TrackedPhoneSeries[], gone: Record<string, number>, reads: PhoneReads, sites: PhoneSiteRow[]) {
+  let nextTracked = tracked
+  const nextGone = { ...gone }
+  const nextReads = { ...reads }
+  for (const row of rows) {
+    const k = decodeKey(row.key)
+    const site = k && sites.find((s) => s.id === k.siteId)
+    if (!k || !site) continue
+    const origin = originOf(site.url)
+    const url = origin + k.path
+    const p = parse(row.payload)
+    if (k.kind === 'tracked') {
+      const have = nextTracked.find((t) => t.url === url)
+      if (row.deleted) {
+        if (have && (have.at ?? 0) < row.updated_ms) nextTracked = nextTracked.filter((t) => t.url !== url)
+        if ((nextGone[url] ?? 0) < row.updated_ms) nextGone[url] = row.updated_ms
+      } else if (!have || (have.at ?? 0) < row.updated_ms) {
+        if ((nextGone[url] ?? 0) >= row.updated_ms) continue
+        const entry: TrackedPhoneSeries = {
+          url, title: text(p.title), cover: have?.cover ?? '', site: { name: site.name, url: site.url, lang: site.lang },
+          known: typeof p.known === 'number' ? p.known : 0, lastRead: text(p.lastRead) ? origin + text(p.lastRead) : '', at: row.updated_ms,
+        }
+        nextTracked = have ? nextTracked.map((t) => (t.url === url ? entry : t)) : [...nextTracked, entry]
+        delete nextGone[url]
+      }
+    } else if (!row.deleted && (nextReads[url]?.at ?? 0) < row.updated_ms) {
+      const abs = (path: unknown) => (text(path) ? origin + text(path) : '')
+      const read = Object.fromEntries(Object.entries((p.read as Record<string, number>) ?? {}).map(([path, at]) => [origin + path, Number(at) || 0]))
+      const marked = Object.fromEntries(Object.keys((p.marked as Record<string, true>) ?? {}).map((path) => [origin + path, true as const]))
+      const last = abs(p.last)
+      nextReads[url] = {
+        read, marked, last, lastAt: Number(p.lastAt) || 0, at: row.updated_ms,
+        info: last ? { title: text(p.title), cover: nextReads[url]?.info?.cover ?? '', site: { name: site.name, url: site.url, lang: site.lang }, chapter: abs(p.chapter) || last } : nextReads[url]?.info,
+      }
+    }
+  }
+  return { tracked: nextTracked, gone: nextGone, reads: nextReads }
+}
+
+let running: Promise<boolean> | null = null
+
+/** Trades changes with the PC once; true when the phone's lists changed. Quiet when signed out or offline. */
+export function syncPhone(): Promise<boolean> {
+  if (running) return running
+  running = run().catch(() => false).finally(() => { running = null })
+  return running
+}
+
+async function run(): Promise<boolean> {
+  const storage = browserStorage()
+  const sites = await listPhoneSites()
+  if (sites.length === 0) return false
+  const state = readPref<State>(storage, STATE_KEY, { seq: 0, pushed: 0 })
+  const startedAt = Date.now()
+  const tracked = readPref<TrackedPhoneSeries[]>(storage, TRACKED_KEY, [])
+  const gone = readPref<Record<string, number>>(storage, GONE_KEY, {})
+  const reads = readPref<PhoneReads>(storage, READS_KEY, {})
+  const outgoing = buildRows(tracked, gone, reads, sites, state.pushed)
+  let seq = state.seq
+  const incoming: StoredRow[] = []
+  for (let i = 0; i === 0 || i < outgoing.length; i += ROWS_PER_CALL) {
+    const answer = await postJson<{ rows: StoredRow[]; seq: number }>('/api/sources/phone-sync', { since: state.seq, rows: outgoing.slice(i, i + ROWS_PER_CALL) })
+    incoming.push(...answer.rows)
+    seq = Math.max(seq, answer.seq)
+  }
+  // Read again: the phone may have changed while the calls were in flight.
+  const merged = applyRows(incoming, readPref(storage, TRACKED_KEY, tracked), readPref(storage, GONE_KEY, gone), readPref(storage, READS_KEY, reads), sites)
+  const changed = incoming.length > 0
+  if (changed) {
+    writePref(storage, TRACKED_KEY, merged.tracked)
+    writePref(storage, GONE_KEY, merged.gone)
+    writePref(storage, READS_KEY, merged.reads)
+  }
+  writePref(storage, STATE_KEY, { seq, pushed: startedAt })
+  return changed
+}

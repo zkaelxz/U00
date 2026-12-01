@@ -124,6 +124,7 @@ from api.routers import (
     settings_routes,
     sharing_routes,
     phone_sites_routes,
+    phone_sync_routes,
     source_domains_routes,
     source_routes,
     source_update_routes,
@@ -267,7 +268,7 @@ _ROUTER_MODULES = (
     vdb_names_routes, review_lines_routes, review_records_routes, lines_routes, artifact_routes,
     media_routes, cast_routes, link_details_routes, narration_routes, metadata_routes, metadata_research_routes,
     jellyfin_routes, novel_routes, review_jobs_routes, review_extras_routes, line_ai_routes,
-    restructure_routes, discover_routes, web_search_routes, phone_sites_routes, sources_catalog_routes,
+    restructure_routes, discover_routes, web_search_routes, phone_sites_routes, phone_sync_routes, sources_catalog_routes,
     source_domains_routes, workflow_routes, live_routes, live_follow_routes, discover_lookup_routes,
     sources_search_routes, sources_import_routes, saved_comics_routes, sources_extraction_routes,
     sources_local_routes, diagnostics_gaps_routes, extension_routes, extension_bridge_routes,
@@ -292,7 +293,7 @@ _ROUTER_MODULES = (
 # import, and the comic source-chapter routes live with the comic routes.
 _FEATURE_ROUTERS = {
     "jellyfin": (jellyfin_routes,),
-    "sources": (sources_catalog_routes, phone_sites_routes, source_domains_routes, sources_search_routes,
+    "sources": (sources_catalog_routes, phone_sites_routes, phone_sync_routes, source_domains_routes, sources_search_routes,
                 sources_import_routes, sources_extraction_routes, sources_local_routes),
     "extension": (extension_routes, extension_bridge_routes),
 }

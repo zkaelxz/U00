@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest'
+
+import { applyRows, buildRows, locate } from './phoneSync'
+import type { TrackedPhoneSeries } from './phoneTracked'
+import type { PhoneReads } from './phoneReads'
+
+const SITES = [{ id: 4, name: 'Site A', url: 'https://a.example/list', lang: 'en' }]
+const SITE = { name: 'Site A', url: 'https://a.example/list', lang: 'en' }
+const owl: TrackedPhoneSeries = { url: 'https://a.example/s/owl', title: 'Owl Tales', cover: 'https://a.example/c.jpg', site: SITE, known: 12, lastRead: 'https://a.example/s/owl/3', at: 100 }
+
+describe('locate', () => {
+  it('finds the saved site by origin and keeps only the path', () => {
+    expect(locate('https://a.example/s/owl?x=1', SITES)).toEqual({ site: SITES[0], path: '/s/owl?x=1' })
+    expect(locate('https://other.example/s/owl', SITES)).toBeNull()
+    expect(locate('not a url', SITES)).toBeNull()
+  })
+})
+
+describe('buildRows', () => {
+  it('sends changed series without full addresses or covers, and removals as tombstones', () => {
+    const reads: PhoneReads = { [owl.url]: { read: { 'https://a.example/s/owl/1': 5 }, last: 'https://a.example/s/owl/1', lastAt: 5, at: 200, marked: { 'https://a.example/s/owl/2': true } } }
+    const gone = { 'https://a.example/s/fox': 300 }
+    const rows = buildRows([owl], gone, reads, SITES, 0)
+    expect(rows.map((r) => [r.key, r.kind, r.deleted])).toEqual([
+      ['t:4:/s/owl', 'tracked', false], ['t:4:/s/fox', 'tracked', true], ['r:4:/s/owl', 'reads', false]])
+    const all = rows.map((r) => r.payload).join('')
+    expect(all).not.toContain('a.example')
+    expect(all).not.toContain('c.jpg')
+    expect(JSON.parse(rows[2].payload).read).toEqual({ '/s/owl/1': 5 })
+  })
+
+  it('skips what was already sent and series from a site that is not saved', () => {
+    const other = { ...owl, url: 'https://zzz.example/s/x' }
+    expect(buildRows([owl, other], {}, {}, SITES, 100)).toEqual([])
+    expect(buildRows([other], {}, {}, SITES, 0)).toEqual([])
+  })
+
+  it('keeps a long read list under the size limit', () => {
+    const read = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`https://a.example/s/owl/${i}`, i + 1]))
+    const [row] = buildRows([], {}, { [owl.url]: { read, last: '', lastAt: 1, at: 5 } }, SITES, 0)
+    expect(row.payload.length).toBeLessThanOrEqual(28_000)
+    expect(Object.keys(JSON.parse(row.payload).read).length).toBeGreaterThan(0)
+  })
+})
+
+describe('applyRows', () => {
+  const stored = (key: string, kind: 'tracked' | 'reads', payload: object, updated_ms: number, deleted = false) => ({ key, kind, payload: JSON.stringify(payload), updated_ms, deleted, seq: 1 })
+
+  it('restores a followed series and its marks on a fresh phone', () => {
+    const out = applyRows([
+      stored('t:4:/s/owl', 'tracked', { title: 'Owl Tales', known: 12, lastRead: '/s/owl/3' }, 100),
+      stored('r:4:/s/owl', 'reads', { read: { '/s/owl/1': 5 }, marked: { '/s/owl/2': true }, last: '/s/owl/1', lastAt: 5, title: 'Owl Tales', chapter: '/s/owl/1' }, 200),
+    ], [], {}, {}, SITES)
+    expect(out.tracked[0]).toMatchObject({ url: owl.url, title: 'Owl Tales', known: 12, lastRead: 'https://a.example/s/owl/3', cover: '' })
+    expect(out.reads[owl.url]).toMatchObject({ read: { 'https://a.example/s/owl/1': 5 }, marked: { 'https://a.example/s/owl/2': true } })
+    expect(out.reads[owl.url].info?.site).toEqual(SITE)
+  })
+
+  it('keeps the phone\'s own copy when it is newer, and removes a series another phone stopped', () => {
+    const newer = applyRows([stored('t:4:/s/owl', 'tracked', { title: 'Old', known: 1 }, 50)], [owl], {}, {}, SITES)
+    expect(newer.tracked[0].title).toBe('Owl Tales')
+    const removed = applyRows([stored('t:4:/s/owl', 'tracked', {}, 500, true)], [owl], {}, {}, SITES)
+    expect(removed.tracked).toEqual([])
+    expect(removed.gone[owl.url]).toBe(500)
+  })
+
+  it('does not bring back a series stopped on this phone after the PC\'s copy', () => {
+    const out = applyRows([stored('t:4:/s/owl', 'tracked', { title: 'Owl Tales' }, 100)], [], { [owl.url]: 400 }, {}, SITES)
+    expect(out.tracked).toEqual([])
+  })
+
+  it('ignores rows for sites this phone does not list', () => {
+    const out = applyRows([stored('t:9:/s/owl', 'tracked', { title: 'Owl Tales' }, 100)], [], {}, {}, SITES)
+    expect(out.tracked).toEqual([])
+  })
+})

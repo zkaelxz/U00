@@ -140,6 +140,19 @@ CREATE TABLE IF NOT EXISTS phone_sites (
     lang TEXT NOT NULL,
     added_at REAL NOT NULL
 );
+-- A phone's followed titles and read marks, kept per account so clearing the phone's browser data
+-- loses nothing. Keys are a site id plus a path, never a full address; seq orders changes for sync.
+CREATE TABLE IF NOT EXISTS phone_sync (
+    user_id INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    updated_ms INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    seq INTEGER NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_phone_sync_seq ON phone_sync(user_id, seq);
 CREATE TABLE IF NOT EXISTS access_attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,

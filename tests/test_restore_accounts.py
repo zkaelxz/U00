@@ -303,6 +303,9 @@ def test_tracked_series_links_and_extension_marks_follow_the_email_match(isolate
     from services import sources_save_service as saves
     saves.record_saved_by("Site", "Mei's", mei)
     saves.record_saved_by("Site", "Gone's", gone)
+    from sources import phone_sync
+    phone_sync.apply(mei, [{"key": "t:1:/s/mei", "kind": "tracked", "payload": "{}", "updated_ms": 1, "deleted": False}])
+    phone_sync.apply(gone, [{"key": "t:1:/s/gone", "kind": "tracked", "payload": "{}", "updated_ms": 1, "deleted": False}])
     data = _backup_bytes()
     _fresh_pc()
     live_mei = auth_service.add_user("mei@example.com")["id"]
@@ -318,6 +321,9 @@ def test_tracked_series_links_and_extension_marks_follow_the_email_match(isolate
     assert src_store.followers() == {("site", "s1"): {live_mei}, ("site", "s2"): {0}}
     assert saves.series_saved_by(live_mei) == {("Site", "Mei's")}
     assert saves.series_saved_by(stranger) == set()
+    # Phone sync rows follow the same match, so a restored account never reads another one's titles.
+    assert [r["key"] for r in phone_sync.rows_since(live_mei, 0)[0]] == ["t:1:/s/mei"]
+    assert phone_sync.rows_since(stranger, 0)[0] == []
 
 
 def _with_backup_users(data, rows, drop=False, id_type="PRIMARY KEY"):
