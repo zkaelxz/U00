@@ -327,7 +327,7 @@
   flex-wrap: nowrap;
   gap: 12px;
   min-height: 64px;
-  padding: env(safe-area-inset-top, 0px) 16px 0;
+  padding: env(safe-area-inset-top, 0px) var(--space-4) 0;
   background: var(--pb-bg);
   color: var(--pb-fg);
   border-bottom: 0;
@@ -342,7 +342,7 @@
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--radius-pill);
   background: var(--pb-btn);
   color: var(--pb-fg);
   font-size: 18px;
@@ -356,9 +356,9 @@
 .pbar-pill {
   flex: none;
   height: 44px;
-  padding: 0 14px;
+  padding: 0 var(--space-3);
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--radius-pill);
   background: var(--pb-btn);
   color: var(--pb-fg);
   font-size: 13px;
@@ -369,7 +369,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: var(--space-4) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
   background: var(--pb-bg);
   color: var(--pb-fg);
   border-top: 0;
@@ -401,7 +401,7 @@
 .reader-sheet-note { margin: 0 0 var(--space-2); }
 
 /* Dark settings sheet: one row per setting, label left and control right, as in the reader mock. */
-dialog.sheet.sheet-reader { background: #171a21; color: #eef1f6; border: 0; border-radius: 20px 20px 0 0; max-height: calc(100dvh - 90px); }
+dialog.sheet.sheet-reader { background: #171a21; color: #eef1f6; border: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; max-height: calc(100dvh - 90px); }
 .sheet-reader .sheet-head h2 { font-size: 17px; }
 .sheet-reader .sheet-close { color: #eef1f6; }
 .sheet-reader .muted, .sheet-reader .reader-sheet-note { color: #9aa3b2; }
@@ -410,7 +410,7 @@ dialog.sheet.sheet-reader { background: #171a21; color: #eef1f6; border: 0; bord
 .sheet-reader .field-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid #232834; font-size: 14px; }
 .sheet-reader .field-label-row { flex: 1 1 auto; }
 .sheet-reader .field-control { flex: none; }
-.sheet-reader select, .sheet-reader input[type='number'] { min-height: 36px; border: 0; border-radius: 8px; background: #232834; color: #eef1f6; }
+.sheet-reader select, .sheet-reader input[type='number'] { min-height: 36px; border: 0; border-radius: var(--radius); background: #232834; color: #eef1f6; }
 .sheet-reader input[type='range'] { width: 8rem; accent-color: #5b8def; }
 .sheet-reader button { background: #232834; color: #eef1f6; border-color: transparent; }
 .sheet-reader .reader-goto { padding-top: var(--space-2); }
