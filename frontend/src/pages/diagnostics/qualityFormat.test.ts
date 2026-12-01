@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { QualityCheck, QualityClip, QualitySeries } from '../../types/diagnostics'
-import { clipStatus, differenceText, groupByLanguage, trendDirection, trendText, marginText, metricLabel, nextStep, sortedClips, verdict, verdictDetail } from './qualityFormat'
+import { clipStatus, differenceText, groupByLanguage, trendDirection, trendText, marginText, metricLabel, nextCommand, nextStep, sortedClips, verdict, verdictDetail } from './qualityFormat'
 
 const clip = (over: Partial<QualityClip> = {}): QualityClip => ({
   id: 'title59-transcription', kind: 'transcription', metric: 'cer', score: 0.655, baseline: 0.642,
@@ -66,7 +66,9 @@ describe('quality card', () => {
   it('offers a next step only when there is something to do', () => {
     expect(nextStep(check())).toBeNull()
     expect(nextStep(check({ passed: false, clips: [worse] }))).toContain('Run the check again')
-    expect(nextStep(check({ found: false }))).toContain('tools.release_check')
+    expect(nextStep(check({ found: false }))).toBe('Run the check on the GPU PC:')
+    expect(nextCommand(check({ found: false }))).toContain('tools.release_check')
+    expect(nextCommand(check())).toBeNull()
     expect(nextStep(check({ fresh: false }))).toBe('Run the check again before a release.')
   })
 })

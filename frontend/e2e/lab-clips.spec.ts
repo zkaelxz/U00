@@ -75,6 +75,8 @@ test('Benchmark Lab: upload clips, fix a reference, exclude, compare on shared c
   const runOnce = async (label: string) => {
     await openBenchTab(page, 'Run a benchmark')
     const card = page.getByRole('region', { name: 'Run a benchmark' })
+    const more = card.locator('details.section', { has: page.getByRole('heading', { name: 'More options' }) })
+    if (!(await more.evaluate((el) => (el as HTMLDetailsElement).open))) await more.locator('summary').click()
     await card.getByLabel('Run label', { exact: true }).fill(label)
     await card.getByLabel('Stage', { exact: true }).selectOption('translation')
     await card.getByLabel('Tier', { exact: true }).selectOption('application')
