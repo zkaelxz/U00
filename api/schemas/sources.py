@@ -8,6 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from api.schemas.common import ConfirmRequest, JobStarted
 
 __all__ = [
+    "PhoneSyncRequest",
+    "PhoneSyncResponse",
+    "PhoneSyncRow",
+    "PhoneSyncStored",
     "PhoneRecipe",
     "PhoneRecipeRequest",
     "PhoneRecipePut",
@@ -709,6 +713,32 @@ class PhoneSite(BaseModel):
     name: str
     url: str
     lang: str
+
+
+class PhoneSyncRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: StrictStr = Field(min_length=1, max_length=2000)
+    kind: Literal["tracked", "reads"]
+    payload: StrictStr = Field(max_length=100000)
+    updated_ms: StrictInt = Field(ge=0, le=2**53)
+    deleted: StrictBool = False
+
+
+class PhoneSyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    since: StrictInt = Field(0, ge=0)
+    rows: List[PhoneSyncRow] = Field(default_factory=list, max_length=500)
+
+
+class PhoneSyncStored(PhoneSyncRow):
+    seq: int
+
+
+class PhoneSyncResponse(BaseModel):
+    rows: List[PhoneSyncStored]
+    seq: int
+    # True when the phone's cursor was ahead of the PC's (data was lost there): the phone sends everything again.
+    reset: bool
 
 
 class PhoneRecipeRequest(BaseModel):

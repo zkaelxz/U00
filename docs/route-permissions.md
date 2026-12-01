@@ -794,6 +794,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/sources/phone-sites` | admin.settings |
 | `DELETE /api/sources/phone-sites/{site_id}` | admin.settings |
 | `PUT /api/sources/phone-sites/{site_id}` | admin.settings |
+| `POST /api/sources/phone-sync` | library.read |
 | `GET /api/sources/profiles` | admin.settings |
 | `POST /api/sources/profiles/{domain}/{kind}/rollback` | admin.settings |
 | `POST /api/sources/search` | library.read |

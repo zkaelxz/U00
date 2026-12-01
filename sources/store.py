@@ -140,6 +140,25 @@ CREATE TABLE IF NOT EXISTS phone_sites (
     lang TEXT NOT NULL,
     added_at REAL NOT NULL
 );
+-- A phone's followed titles and read marks, kept per account so clearing the phone's browser data
+-- loses nothing. Keys are a site id plus a path, never a full address; seq orders changes for sync.
+CREATE TABLE IF NOT EXISTS phone_sync (
+    user_id INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    updated_ms INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    seq INTEGER NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_phone_sync_seq ON phone_sync(user_id, seq);
+-- The last sequence number handed out per account. It only grows, so purging old rows never lets a
+-- number be reused, and a phone ahead of it knows the PC lost data.
+CREATE TABLE IF NOT EXISTS phone_sync_seq (
+    user_id INTEGER PRIMARY KEY,
+    seq INTEGER NOT NULL
+);
 -- Reader scripts the PC hands phones in place of the copies built into the app, so a site-layout fix
 -- needs no app build. One row per script name; 'admin' rows are the owner's and 'pack' rows come
 -- from a content pack.
