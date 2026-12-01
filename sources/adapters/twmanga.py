@@ -171,6 +171,16 @@ class TwmangaSource(SourceAdapter):
             return []
         html, base = self._get(f"/search?q={quote(query.strip())}",
                                f"Searching twmanga for {query!r}")
+        return self._cards(html, base)
+
+    def latest(self, page: int = 1):
+        # /list/new is one page of the newest updates; a later page has nothing more to show.
+        if int(page) > 1:
+            return []
+        html, base = self._get("/list/new", "Loading twmanga's latest list")
+        return self._cards(html, base)
+
+    def _cards(self, html: str, base: str):
         out, seen = [], set()
         for card in _soup(html).select(".comics-card"):
             a = card.select_one("a.comics-card__poster")
