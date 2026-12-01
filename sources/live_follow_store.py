@@ -14,7 +14,7 @@ from sources import store
 _UPDATABLE = frozenset({
     "channel_name", "nickname", "mode", "auto_check", "options", "stream_title", "pc_owner", "poll_minutes", "last_checked_at",
     "last_state", "last_status", "starts_at", "last_stream_id", "notified_state",
-    "started_stream_id",
+    "started_stream_id", "avatar_url",
 })
 
 

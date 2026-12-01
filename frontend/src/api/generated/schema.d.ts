@@ -9992,6 +9992,11 @@ export interface components {
         LiveFollow: {
             /** Auto Check */
             auto_check: boolean;
+            /**
+             * Avatar Url
+             * @default
+             */
+            avatar_url: string;
             /** Channel */
             channel: string;
             /** Channel Name */
