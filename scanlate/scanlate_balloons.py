@@ -22,6 +22,23 @@ TEXT_REGION_KINDS = {
 # The ML detector's classes for a balloon and the lettering inside one; "text_free" is lettering
 # outside any balloon, which the pixel rules below still sort into captions, signs and effects.
 DETECTOR_BALLOON_LABELS = ("bubble", "text_bubble")
+_LOOSE_TEXT_LABEL = "text_free"
+
+
+def detector_calls_balloon(box: dict) -> bool:
+    """True when the ML detector named the box a balloon. A merged region takes the "bubble" label
+    whenever one of its boxes had it, so lettering the model itself called text_free (outside any
+    balloon) in a balloon-shaped box (a ribbon, a frame) does not count as a balloon."""
+    if box.get("label") not in DETECTOR_BALLOON_LABELS:
+        return False
+    labels = box.get("member_labels") or (box["label"],)
+    return not (_LOOSE_TEXT_LABEL in labels and "text_bubble" not in labels)
+
+
+def ink_floor(roi) -> float:
+    """The darkest 1% of a box's pixels: near black for printed lettering however sparse, mid grey
+    for a site's semi-transparent watermark."""
+    return round(float(np.percentile(roi, 1)), 1)
 
 
 def classify_text_regions(image_path: str, boxes, image=None):
@@ -74,14 +91,13 @@ def classify_text_regions(image_path: str, boxes, image=None):
         light_share = float((roi > scanlate_tuning.CLASSIFY_LIGHT_LEVEL).mean())
         # Logged only, to set a cutoff from real pages: a site's watermark is grey lettering on the
         # art, where a balloon's ink stands out from its fill.
-        b = dict(b, ink_contrast=round(float(np.percentile(roi, 95) - np.percentile(roi, 5)), 1))
+        b = dict(b, ink_contrast=round(float(np.percentile(roi, 95) - np.percentile(roi, 5)), 1),
+                 ink_floor=ink_floor(roi), light_share=round(light_share, 3))
         edge_aligned = x < w * 0.05 or (x + bw) > w * 0.95
-        if b.get("label") in DETECTOR_BALLOON_LABELS:
+        if detector_calls_balloon(b):
             # The model saw the balloon whatever its shape or tone; the rectangle's pixels can't
-            # tell a burst, spiky or dark balloon from art, so they only pick narration out of it.
-            narration = (light_share >= scanlate_tuning.CLASSIFY_MIN_LIGHT_SHARE
-                         and aspect > 3.0 and edge_aligned)
-            out.append(dict(b, kind="narration" if narration else "bubble",
+            # tell a burst, spiky or dark balloon from art. Text inside a balloon is never a caption.
+            out.append(dict(b, kind="bubble",
                             kind_confidence=scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE,
                             kind_rule="detector"))
             continue

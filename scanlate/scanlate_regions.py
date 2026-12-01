@@ -174,6 +174,48 @@ def flag_outlineless_guesses(regions: list, gray) -> int:
     return flagged
 
 
+def flag_furniture_rows(regions: list) -> int:
+    """Leaves as drawn a row of FURNITURE_ROW_MIN or more same-size balloons with a few characters
+    each: a chapter's like/save/comment buttons or a row of ribbons, which the detector reads as
+    balloons. Real balloons are not cut to one size. Returns the count."""
+    rows = []
+    for region in regions:
+        if (region.get("kind") != "bubble" or region.get("skip")
+                or len("".join((region.get("source_text") or "").split())) > scanlate_tuning.SFX_MAX_CHARS):
+            continue
+        for row in rows:
+            first = row[0]
+            if (abs(first["w"] - region["w"]) <= 0.15 * first["w"] and abs(first["h"] - region["h"]) <= 0.15 * first["h"]
+                    and abs(first["y"] - region["y"]) <= 0.15 * first["h"]):
+                row.append(region)
+                break
+        else:
+            rows.append([region])
+    changed = 0
+    for row in rows:
+        if len(row) < scanlate_tuning.FURNITURE_ROW_MIN:
+            continue
+        for region in row:
+            region.update(kind="sign", kind_rule="furniture_row", skip=True)
+            changed += 1
+    return changed
+
+
+def flag_grey_stamps(regions: list) -> int:
+    """Leaves as drawn a box of grey lettering on a light ground that the ML detector did not call a
+    balloon: a site's semi-transparent watermark whose text OCR could not read, so flag_site_marks()
+    missed it. Printed lettering has near-black ink however light its balloon. Returns the count."""
+    changed = 0
+    for region in regions:
+        floor, light = region.get("ink_floor"), region.get("light_share")
+        if (region.get("skip") or region.get("kind_rule") == "detector" or floor is None or light is None
+                or light < scanlate_tuning.CLASSIFY_MIN_LIGHT_SHARE or floor < scanlate_tuning.STAMP_MIN_INK_FLOOR):
+            continue
+        region.update(kind="sign", kind_rule="grey_stamp", skip=True)
+        changed += 1
+    return changed
+
+
 def join_sibling_sfx(regions: list) -> int:
     """Marks as a sound effect a speech region that is the same size and sits on the same row as one:
     a row of identical buttons or ribbons has one of them read as a balloon, and the balloon path draws
@@ -663,6 +705,8 @@ class TextRegion:
     detector_label: Optional[str] = None
     detector_labels: tuple = ()
     ink_contrast: Optional[float] = None
+    ink_floor: Optional[float] = None
+    light_share: Optional[float] = None
 
     @property
     def bbox(self) -> tuple:
@@ -771,5 +815,6 @@ def analyze_page_regions(image_path: str, boxes: list, source_language: str,
             kind=b.get("kind", "bubble"), kind_confidence=float(b.get("kind_confidence", 0.0)),
             page_id=page_id, kind_rule=b.get("kind_rule"), detector_label=b.get("label"),
             detector_labels=tuple(b.get("member_labels") or ((b["label"],) if b.get("label") else ())),
-            ink_contrast=b.get("ink_contrast")))
+            ink_contrast=b.get("ink_contrast"), ink_floor=b.get("ink_floor"),
+            light_share=b.get("light_share")))
     return regions

@@ -14,6 +14,7 @@ import pytest
 
 import db
 from scanlate import scanlate
+from scanlate import scanlate_watermark
 from scanlate import scanlate_regions
 from scanlate import scanlate_fonts
 from scanlate import scanlate_render
@@ -1221,23 +1222,79 @@ class TestDetectorBalloonLabel:
         assert self._kind(cv2, page, dict(whole, label="bubble"))["kind"] == "bubble"
         assert self._kind(cv2, page, dict(whole))["kind_rule"] == "too_large"
 
-    def test_a_wide_light_edge_box_the_detector_calls_a_balloon_is_narration(self, cv2):
+    def test_a_wide_light_edge_box_the_detector_calls_a_balloon_is_a_balloon_not_a_caption(self, cv2):
         page = np.full((900, 600), 255, np.uint8)
         region = self._kind(cv2, page, {"x": 0, "y": 10, "w": 400, "h": 60, "label": "bubble"})
-        assert region["kind"] == "narration"
+        assert (region["kind"], region["kind_rule"]) == ("bubble", "detector")
+
+    def test_lettering_the_detector_called_free_in_a_balloon_shaped_box_is_not_trusted(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30
+        ribbon = dict(self.BURST_BOX, label="bubble", member_labels=("bubble", "text_free"))
+        assert self._kind(cv2, page, ribbon)["kind_rule"] != "detector"
+        inside = dict(ribbon, member_labels=("bubble", "text_free", "text_bubble"))
+        assert self._kind(cv2, page, inside)["kind_rule"] == "detector"
 
     def test_the_rule_and_the_detector_classes_reach_the_saved_region(self, cv2):
         page = np.full((900, 600), 255, np.uint8)
         for y in range(0, 900, 4):
             page[y:y + 3, :] = 30
         img = cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
-        boxes = [dict(self.BURST_BOX, label="bubble", member_labels=("bubble", "text_free")),
+        boxes = [dict(self.BURST_BOX, label="bubble", member_labels=("bubble", "text_bubble")),
                  {"x": 450, "y": 600, "w": 100, "h": 100}]
         first, second = (r.to_bubble() for r in scanlate_regions.analyze_page_regions("", boxes, "ko", image=img))
         assert (first["kind_rule"], first["detector_label"], first["detector_labels"]) == (
-            "detector", "bubble", ("bubble", "text_free"))
+            "detector", "bubble", ("bubble", "text_bubble"))
         assert second["kind_rule"] and second["detector_label"] is None and second["detector_labels"] == ()
         assert first["ink_contrast"] > 150    # dark hatching on white
+
+
+class TestStampsAndPageFurnitureAreNeverBalloons:
+    def _region(self, cv2, page, box):
+        img = cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
+        return scanlate_regions.analyze_page_regions("", [box], "ko", image=img)[0].to_bubble()
+
+    def _page_with_lettering(self, ink):
+        page = np.full((900, 600), 245, np.uint8)
+        for x in range(110, 290, 30):
+            page[720:760, x:x + 18] = ink            # strokes of a stamp's lettering
+        return page
+
+    def test_a_grey_watermark_ocr_could_not_read_is_left_as_drawn(self, cv2):
+        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_free", "confidence": 0.6}
+        region = dict(self._region(cv2, self._page_with_lettering(170), box), source_text="")
+        assert scanlate_regions.flag_grey_stamps([region]) == 1
+        assert (region["kind"], region["kind_rule"], region["skip"]) == ("sign", "grey_stamp", True)
+
+    def test_black_lettering_on_the_same_light_ground_stays_a_balloon(self, cv2):
+        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_free", "confidence": 0.6}
+        region = self._region(cv2, self._page_with_lettering(20), box)
+        assert scanlate_regions.flag_grey_stamps([region]) == 0
+        assert region["kind"] == "bubble" and not region.get("skip")
+
+    def test_a_grey_box_the_detector_calls_a_balloon_is_not_taken_for_a_stamp(self, cv2):
+        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_bubble", "confidence": 0.9}
+        region = self._region(cv2, self._page_with_lettering(170), box)
+        assert scanlate_regions.flag_grey_stamps([region]) == 0
+
+    def test_a_site_stamp_the_text_check_finds_becomes_a_sign(self):
+        region = {"x": 0, "y": 0, "w": 90, "h": 30, "kind": "bubble", "kind_rule": "detector",
+                  "source_text": "example-comics.com"}
+        assert scanlate_watermark.flag_site_marks([region]) == 1
+        assert (region["kind"], region["kind_rule"], region["skip"]) == ("sign", "site_mark", True)
+
+    def test_a_row_of_same_size_buttons_is_page_furniture(self):
+        row = [{"x": 60 + 160 * i, "y": 1200, "w": 120, "h": 50, "kind": "bubble", "source_text": t}
+               for i, t in enumerate(("点赞", "收藏", "评论"))]
+        assert scanlate_regions.flag_furniture_rows(row) == 3
+        assert {(r["kind"], r["kind_rule"], r["skip"]) for r in row} == {("sign", "furniture_row", True)}
+
+    def test_two_balloons_side_by_side_are_not_furniture(self):
+        pair = [{"x": 60 + 160 * i, "y": 300, "w": 120, "h": 50, "kind": "bubble", "source_text": "好"}
+                for i in range(2)]
+        assert scanlate_regions.flag_furniture_rows(pair) == 0
+        assert all(r["kind"] == "bubble" for r in pair)
 
 
 class TestUnsureBalloonsOfEveryShape:

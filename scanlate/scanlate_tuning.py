@@ -150,6 +150,12 @@ CLASSIFY_BURST_MIN_FILL = 0.3
 # The kind_confidence of a region whose kind came from the ML detector's balloon class. The rules
 # run after classification (join_sibling_sfx) leave a region at or above it as it is.
 CLASSIFY_DETECTOR_KIND_CONFIDENCE = 0.8
+# Same-size short balloons in one row that are page furniture (buttons, ribbons), not dialogue.
+FURNITURE_ROW_MIN = 3
+# A light box whose darkest 1% is no darker than this holds grey lettering only: a watermark.
+# Provisional, from gate run 3's stamps (ink contrast 65-125 on light paper); gate runs log
+# ink_floor on every box to check no balloon reaches it.
+STAMP_MIN_INK_FLOOR = 90
 # A dark balloon with white lettering: the box is mostly dark pixels of one flat tone with a
 # minority of light lettering. Tuned on a flat dark-brown balloon. A busy ground stays a sign; white
 # lettering on a flat dark-grey wall is indistinguishable from this by pixels and is read as a balloon.

@@ -207,7 +207,8 @@ def flag_site_marks(regions: list, earlier_pages: Sequence[list] = (), width: in
             mark = _on_edge(centre) and any(
                 _same_stamp(region, centre, earlier, width, height) for earlier in earlier_pages)
         if mark:
-            region["skip"] = True
+            # A stamp is never a balloon, whatever shape the detector or the pixel rules gave it.
+            region.update(skip=True, kind="sign", kind_rule="site_mark")
             flagged += 1
     return flagged
 
