@@ -1,7 +1,9 @@
 // How the comic reader looks and answers touches on this device: tap zones, page colour, the page number and keeping the screen on.
-// Kept in this browser, never in the title's saved view settings (the server stores only the reading choices), so a phone and a PC can differ.
+// Kept in this browser; a signed-in account also keeps it on the server so a phone and a PC can share it (the server stores the title's reading choices separately).
 import { useEffect } from 'react'
 
+import { putPreferences, type ReaderLookWire } from '../../api/auth'
+import { menuUser, useSession } from '../../hooks/useSession'
 import { usePersistedState } from '../../hooks/usePersistedState'
 
 export type TapZones = 'thirds' | 'sides' | 'off'
@@ -58,11 +60,36 @@ export function pageFilter(look: ReaderLook): string | undefined {
 }
 
 // Keep screen on applies on a phone only; the setting itself is not offered elsewhere.
+export const lookToWire = (l: ReaderLook): ReaderLookWire => ({
+  tap_zones: l.tapZones, background: l.background ?? 'app', page_number: l.pageNumber, keep_awake: l.keepAwake,
+  brightness: l.brightness, colour: l.colour, invert_taps: l.invertTaps, crop_borders: l.cropBorders, trim_ads: l.trimAds,
+})
+
+export const lookFromWire = (w: ReaderLookWire): ReaderLook => sanitizeLook({
+  tapZones: w.tap_zones, background: w.background === 'app' ? null : w.background, pageNumber: w.page_number, keepAwake: w.keep_awake,
+  brightness: w.brightness, colour: w.colour, invertTaps: w.invert_taps, cropBorders: w.crop_borders, trimAds: w.trim_ads,
+})
+
+// A signed-in account keeps its look on the server so it follows the person to another device; this browser's copy
+// stays the fallback (sign-in off, the PC owner, a failed save), and the reader works without the server value.
 export function useReaderLook(phone: boolean): { look: ReaderLook; setLook: (next: ReaderLook) => void } {
   const [raw, setRaw] = usePersistedState<unknown>('comic.look', null)
+  const session = useSession()
+  const account = menuUser(session)
+  const saved = session.status === 'ready' ? session.me.preferences?.reader_look : undefined
+  // The account's choice wins when it signs in, so a device that has not chosen yet adopts it.
+  const savedKey = saved ? JSON.stringify(saved) : ''
+  useEffect(() => {
+    if (account && saved) setRaw(lookFromWire(saved))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account?.id, savedKey])
   const look = sanitizeLook(raw)
   useKeepAwake(phone && look.keepAwake)
-  return { look, setLook: setRaw }
+  const setLook = (next: ReaderLook) => {
+    setRaw(next)
+    if (account) void putPreferences({ reader_look: lookToWire(next) }).catch(() => {})
+  }
+  return { look, setLook }
 }
 
 /** Holds the screen awake while `on` (where the browser has the Screen Wake Lock); it is released on leaving or hiding the tab. */

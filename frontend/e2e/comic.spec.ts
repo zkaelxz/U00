@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { bannerPng, framedPng, mockComic, pageIdOf, SHOTS_DIR } from './comicMocks'
 import { nextFrames } from './sourceHelpers'
+import { ME } from './authMocks'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
 // Comic viewer (#/comic/<id>) at the desktop viewport. Every /api call is
@@ -571,5 +572,24 @@ test('a type default from Settings > Reading decides how a new manhua opens', as
   const s = await mockComic(page, { mediaType: 'manhua' })
   await page.goto('/#/comic/7')
   await expect(stage(page)).not.toHaveClass(/comic-stage-vertical/)
+  expect(s.unmocked).toEqual([])
+})
+
+test('a signed-in account\'s saved reader look is adopted on this device, and a change is saved back to it', async ({ page }) => {
+  const s = await mockComic(page, { mediaType: 'manhua' })
+  const saved = { tap_zones: 'sides', background: 'black', page_number: false, keep_awake: true, brightness: 70, colour: 'none', invert_taps: false, crop_borders: true, trim_ads: false }
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: { ...ME.signedIn, preferences: { reader_look: saved } } }))
+  const puts: unknown[] = []
+  await page.route('**/api/auth/preferences', (r) => {
+    puts.push(r.request().postDataJSON())
+    return r.fulfill({ json: {} })
+  })
+  await page.goto('/#/comic/7')
+  await expect(label(page)).toBeVisible()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('baihe.pref.comic.look'))).toContain('"brightness":70')
+  await page.getByRole('button', { name: 'View settings' }).click()
+  await page.getByRole('checkbox', { name: 'Show page number' }).check()
+  await expect.poll(() => puts.length).toBeGreaterThan(0)
+  expect(puts[0]).toMatchObject({ reader_look: { brightness: 70, page_number: true, background: 'black' } })
   expect(s.unmocked).toEqual([])
 })
