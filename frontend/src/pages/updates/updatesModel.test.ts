@@ -27,6 +27,11 @@ describe('buildUpdates', () => {
     expect(items[0]).toMatchObject({ at: 80, title: 'Tracked name · 3 new chapters', sourceName: 'MH' })
   })
 
+  it('starts Read at the oldest unseen chapter of a folded series', () => {
+    const items = buildUpdates([note(1, 's1', 80), note(2, 's1', 50), note(3, 's1', 60)], tracked, [], display)
+    expect(items[0]).toMatchObject({ firstChapterId: 'c2' })
+  })
+
   it('names a single chapter and falls back to the series id for an unknown title', () => {
     const items = buildUpdates([note(1, 'zz', 5)], [], [], display)
     expect(items[0].title).toBe('zz · new chapter')
