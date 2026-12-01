@@ -633,9 +633,10 @@ def suggest_font_size(gray, region: dict) -> int:
     if not size:
         by_box = round(min(region["w"], region["h"]) * t.TYPESET_UNMEASURED_PER_BOX_SIDE)
         return int(min(max(t.TYPESET_DEFAULT_FONT_PX, by_box), t.TYPESET_START_MAX_PX))
-    size *= t.TYPESET_FONT_PER_SOURCE_PX
+    ko = region.get("language") == "ko"
+    size *= t.TYPESET_KO_FONT_PER_SOURCE_PX if ko else t.TYPESET_FONT_PER_SOURCE_PX
     ceiling = t.TYPESET_START_MAX_PX
-    if region.get("language") == "ko":
+    if ko:
         # Korean lettering is small in a big balloon, so growing into the free area
         # puts English far above the original; keep it near the source and in scale
         # with the balloon.
