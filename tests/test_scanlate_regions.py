@@ -1478,3 +1478,15 @@ def test_an_empty_inset_re_read_gets_the_other_recognizer_so_a_garbled_address_i
     box = {"x": 100, "y": 100, "w": 100, "h": 80}
     text = scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=np.full((300, 400, 3), 255, np.uint8))
     assert text == "468 HTTPS://NEWTOKI468.COM" and box["ocr_confidence"] == 0.989
+
+
+def test_the_erase_stops_short_of_the_balloon_outline():
+    from scanlate.scanlate_inpaint import _erase_mask
+    gray = np.full((60, 80), 230, dtype=np.uint8)
+    gray[4:56, 9:71] = 40  # lettering that runs right up to the outline
+    keep = np.zeros((60, 80), dtype=bool)
+    keep[5:55, 10:70] = True
+    mask, _ = _erase_mask(gray, keep, spare_art=False, on_art=False)
+    rim = keep.copy()
+    rim[7:53, 12:68] = False
+    assert not mask[rim].any()
