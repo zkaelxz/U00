@@ -159,6 +159,17 @@ CREATE TABLE IF NOT EXISTS phone_sync_seq (
     user_id INTEGER PRIMARY KEY,
     seq INTEGER NOT NULL
 );
+-- Reader scripts the PC hands phones in place of the copies built into the app, so a site-layout fix
+-- needs no app build. One row per script name; 'admin' rows are the owner's and 'pack' rows come
+-- from a content pack.
+CREATE TABLE IF NOT EXISTS phone_recipes (
+    name TEXT PRIMARY KEY,
+    version INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    source TEXT NOT NULL,
+    updated_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS access_attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,

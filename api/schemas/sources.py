@@ -12,6 +12,9 @@ __all__ = [
     "PhoneSyncResponse",
     "PhoneSyncRow",
     "PhoneSyncStored",
+    "PhoneRecipe",
+    "PhoneRecipeRequest",
+    "PhoneRecipePut",
     "PhoneSite",
     "PhoneSiteRequest",
     "KnownTitle",
@@ -736,3 +739,18 @@ class PhoneSyncResponse(BaseModel):
     seq: int
     # True when the phone's cursor was ahead of the PC's (data was lost there): the phone sends everything again.
     reset: bool
+
+
+class PhoneRecipeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: StrictStr = Field(min_length=1, max_length=70000)
+
+
+class PhoneRecipePut(BaseModel):
+    name: str
+    version: int
+    sha256: str
+
+
+class PhoneRecipe(PhoneRecipePut):
+    body: str
