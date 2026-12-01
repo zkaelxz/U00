@@ -247,6 +247,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         letter_rooms = _letter_rooms(page, to_render)
         # The ink is read before the erase below removes it.
         inks, fades = _sampled_inks(page, to_render, match_color)
+        glows = [scanlate_halo.sample_glow(page, b) for b in to_render]
         angles, lines = _tilts_and_lines(page, to_render)
         _erase_site_stamps(page, bubbles)
         if notes is not None and to_render and not lama_ml_weights_cached():
@@ -264,7 +265,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         _note_missing_cjk_font(notes, to_render)
         _letter_balloons(pil_img, image_path, _in_rooms(to_render, letter_rooms), gray,
                          font_path, custom_fonts, inks, rect_layout, look, angles, fades, lines,
-                         notes=notes)
+                         notes=notes, glows=glows)
         _draw_glosses(pil_img, page, bubbles, art_signs if gloss_art else [], font_path)
         pil_img.save(result_path, "PNG", compress_level=png_compress_level)
         replace_file(result_path, out_path)
@@ -408,7 +409,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      angles: list | None = None,
                      fades: "list[tuple | None] | None" = None,
                      lines: "list[tuple | None] | None" = None,
-                     notes: list | None = None) -> None:
+                     notes: list | None = None,
+                     glows: "list[tuple | None] | None" = None) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
     whose original lettering was tilted (`angles`, degrees) is set at that angle."""
@@ -450,10 +452,11 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             if m is not None:
                 _fill_balloon(pil_img, b, m, style.bubble_fill / 100)
     sizes = sibling_size_caps(list(zip(starts, fitted)))
-    for b, m, size, ink, angle, fade, line in zip(to_render, masks, sizes, inks,
+    for b, m, size, ink, angle, fade, line, glow in zip(to_render, masks, sizes, inks,
                                                   angles or [0.0] * len(to_render),
                                                   fades or [None] * len(to_render),
-                                                  lines or [None] * len(to_render)):
+                                                  lines or [None] * len(to_render),
+                                                  glows or [None] * len(to_render)):
         region = (max(0, b["x"]), max(0, b["y"]), b["x"] + b["w"], b["y"] + b["h"])
         before = pil_img.crop(region) if fade else None
         tilted = False
@@ -470,7 +473,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
             if style.halo and m is None and scanlate_halo.over_art(
                     pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
-                _draw_with_halo(pil_img, b, m, size, draw)
+                _draw_with_halo(pil_img, b, m, size, draw, glow)
             else:
                 draw(pil_img, b, m, size, ink)
         if fade:
@@ -523,14 +526,14 @@ def _lettering_box(gray, b: dict) -> dict:
                 y=y0 + new_top if short else b["y"], h=new_bottom - new_top if short else b["h"])
 
 
-def _draw_with_halo(pil_img, b: dict, shape_mask, size: int, draw) -> None:
+def _draw_with_halo(pil_img, b: dict, shape_mask, size: int, draw, glow=None) -> None:
     """Lettering over art: a soft glow, then the text outlined, in light or dark chosen from the art
     around it. `draw` is the balloon lettering closure, called with a fixed colour and a black canvas to
     learn where the glyphs fall."""
     canvas = Image.new("RGB", pil_img.size, (0, 0, 0))
     draw(canvas, b, shape_mask, size, None, forced=(255, 255, 255))
     text, edge = scanlate_halo.colours(pil_img, b)
-    scanlate_halo.paint(pil_img, canvas.convert("L").point([0] + [255] * 255), edge, size, b)
+    scanlate_halo.paint(pil_img, canvas.convert("L").point([0] + [255] * 255), edge, size, b, glow)
     draw(pil_img, b, shape_mask, size, None, forced=text, outlined=True)
 
 
