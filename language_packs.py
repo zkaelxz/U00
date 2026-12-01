@@ -11,13 +11,14 @@ Only entries whose source text occurs in the text being translated are sent,
 so the prompt stays short and, for one run, identical across its batches.
 """
 
+import hashlib
 import json
 import logging
 import os
 import re
 import threading
 import unicodedata
-from typing import Optional
+from typing import Callable, Optional
 
 PACK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "language_pack_data")
 # Packs are read from the app's own folder, but a stray huge file must not be
@@ -39,6 +40,10 @@ ENTRY_CATEGORIES = ("honorific", "kinship", "role", "phrase", "interjection", "s
 _log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _cache: Optional[dict] = None
+# What the cache was built from: the content hash of the overlay file, None for the shipped packs alone.
+_cache_ident: Optional[str] = None
+# Set by services/language_pack_service.py: root modules cannot import the content-pack service.
+_overlay_reader: Optional[Callable[[], Optional[bytes]]] = None
 
 
 class PackError(ValueError):
@@ -169,26 +174,69 @@ def load_pack_file(path: str) -> dict:
     return validate_pack(raw, name)
 
 
+def set_overlay_reader(reader: Optional[Callable[[], Optional[bytes]]]) -> None:
+    global _overlay_reader
+    _overlay_reader = reader
+
+
+def parse_overlay(data: bytes) -> Optional[dict]:
+    """{pack name: pack} when every entry passes the check shipped files pass, else None: one bad
+    entry refuses the whole file so a pack is never half applied."""
+    try:
+        raw = json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(raw, dict) or not raw:
+        return None
+    found = {}
+    try:
+        for name, entry in raw.items():
+            pack = validate_pack(entry, str(name))
+            # The name is the overlay key, so it must be the id the rest of the app looks packs up by.
+            if pack["id"] != name:
+                return None
+            found[name] = pack
+    except PackError:
+        return None
+    return found
+
+
+def _shipped_packs() -> dict:
+    found = {}
+    for name in sorted(os.listdir(PACK_DIR)) if os.path.isdir(PACK_DIR) else []:
+        if not name.endswith(".json"):
+            continue
+        try:
+            pack = load_pack_file(os.path.join(PACK_DIR, name))
+        except (PackError, OSError) as exc:
+            _log.warning("Skipping language pack %s: %s", name, exc)
+            continue
+        if pack["id"] in found:
+            _log.warning("Skipping language pack %s: duplicate id", name)
+            continue
+        found[pack["id"]] = pack
+    return found
+
+
 def all_packs() -> dict:
     """{pack id: pack}. A file that fails validation is logged and left out so
-    one bad file cannot break translation."""
-    global _cache
+    one bad file cannot break translation. A valid content pack's entries replace the
+    shipped pack of the same id; the cache is rebuilt when that file changes."""
+    global _cache, _cache_ident
     with _lock:
-        if _cache is None:
-            found = {}
-            for name in sorted(os.listdir(PACK_DIR)) if os.path.isdir(PACK_DIR) else []:
-                if not name.endswith(".json"):
-                    continue
-                try:
-                    pack = load_pack_file(os.path.join(PACK_DIR, name))
-                except (PackError, OSError) as exc:
-                    _log.warning("Skipping language pack %s: %s", name, exc)
-                    continue
-                if pack["id"] in found:
-                    _log.warning("Skipping language pack %s: duplicate id", name)
-                    continue
-                found[pack["id"]] = pack
-            _cache = found
+        data = None
+        if _overlay_reader is not None:
+            try:
+                data = _overlay_reader()
+            except Exception:  # noqa: BLE001 - a pack problem must leave the shipped packs in use
+                data = None
+        ident = hashlib.sha256(data).hexdigest() if data is not None else None
+        if _cache is None or ident != _cache_ident:
+            found = _shipped_packs()
+            overlay = parse_overlay(data) if data is not None else None
+            if overlay:
+                found = {**found, **overlay}
+            _cache, _cache_ident = found, ident
         return _cache
 
 
