@@ -2,6 +2,8 @@
 export type PhoneCard = { url: string; title: string; cover: string; badge: string }
 export type PhonePage = { shape: string; cards: PhoneCard[] }
 
+/** How many pictures the phone found for a chapter; their addresses stay in the app and are asked for by number. */
+export type PhoneChapterPages = { id: string; count: number; complete: boolean }
 export type PhoneChapter = { url: string; title: string; badge: string }
 export type PhoneSeries = { title: string; cover: string; summary: string; total: number; chapters: PhoneChapter[] }
 
@@ -9,17 +11,20 @@ type ListBridge = {
   fetchList?: (key: string, id: string, url: string) => void
   // Added after fetchList: an older app build lacks it.
   fetchSeries?: (key: string, id: string, url: string) => void
+  fetchChapter?: (key: string, id: string, url: string) => void
 }
 type ListWindow = Window & {
   BaiheShell?: ListBridge
   __baiheSaveKey?: unknown
   __baiheListDone?: (id: string, json: string) => void
   __baiheSeriesDone?: (id: string, json: string) => void
+  __baiheChapterDone?: (id: string, json: string) => void
 }
 
 // The app gives up on a list after 30 s and answers empty; this only covers an app that never answers.
 const WAIT_MS = 40_000
 const waiting = new Map<string, (page: PhonePage) => void>()
+const waitingChapter = new Map<string, (pages: PhoneChapterPages) => void>()
 const waitingSeries = new Map<string, (series: PhoneSeries) => void>()
 let counter = 0
 
@@ -127,4 +132,58 @@ export function fetchPhoneSeries(url: string): Promise<PhoneSeries> {
       resolve(EMPTY_SERIES)
     }
   })
+}
+
+const NO_PAGES: PhoneChapterPages = { id: '', count: 0, complete: false }
+
+/** True in an app build that can also find a chapter's pictures. */
+export const canFetchChapter = (): boolean => canFetchList() && typeof (window as ListWindow).BaiheShell?.fetchChapter === 'function'
+
+/** The path the app serves picture `n` (from 0) of a chapter read as `id`. */
+export const phonePagePath = (id: string, n: number): string => `/phone-page/${encodeURIComponent(id)}/${n}`
+
+// A chapter read can take the app up to 2 minutes (it scrolls the page to load every picture).
+const CHAPTER_WAIT_MS = 130_000
+
+/** Asks the phone to find a chapter's pictures; `count` 0 when it found none. */
+export function fetchPhoneChapter(url: string): Promise<PhoneChapterPages> {
+  if (!canFetchChapter()) return Promise.resolve(NO_PAGES)
+  const w = window as ListWindow
+  w.__baiheChapterDone = (id, json) => {
+    const done = waitingChapter.get(id)
+    if (!done) return
+    waitingChapter.delete(id)
+    try {
+      const raw = JSON.parse(json) as { count?: unknown; complete?: unknown }
+      done({ id, count: typeof raw.count === 'number' && raw.count > 0 ? Math.floor(raw.count) : 0, complete: raw.complete === true })
+    } catch {
+      done(NO_PAGES)
+    }
+  }
+  const id = `chapter-${Date.now()}-${++counter}`
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { waitingChapter.delete(id); resolve(NO_PAGES) }, CHAPTER_WAIT_MS)
+    waitingChapter.set(id, (pages) => { clearTimeout(timer); resolve(pages) })
+    try {
+      w.BaiheShell?.fetchChapter?.(String(w.__baiheSaveKey), id, url)
+    } catch {
+      clearTimeout(timer)
+      waitingChapter.delete(id)
+      resolve(NO_PAGES)
+    }
+  })
+}
+
+const firstNumber = (text: string): number | null => {
+  const m = /\d+(?:\.\d+)?/.exec(text)
+  return m ? Number(m[0]) : null
+}
+
+/** +1 when the list runs oldest first, -1 when newest first, 0 when the titles do not say. */
+export function listStep(chapters: { title: string }[]): number {
+  if (chapters.length < 2) return 0
+  const a = firstNumber(chapters[0].title)
+  const b = firstNumber(chapters[chapters.length - 1].title)
+  if (a === null || b === null || a === b) return 0
+  return a < b ? 1 : -1
 }

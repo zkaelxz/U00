@@ -66,7 +66,7 @@ export function PhoneList({ site, onBack }: { site: PhoneSite; onBack: () => voi
     void fetchPhoneList(site.url).then((p) => { if (live) setPage(p) })
     return () => { live = false }
   }, [site.url])
-  if (open) return <PhoneSeries url={open.url} name={open.title} onBack={() => setOpen(null)} />
+  if (open) return <PhoneSeries url={open.url} name={open.title} lang={site.lang} onBack={() => setOpen(null)} />
   return (
     <section className="sources-browse" aria-label="Browse a phone site">
       <div className="browse-head">

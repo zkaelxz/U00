@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { listStep } from '../../phoneList'
 import { PhoneSeries } from './PhoneSeries'
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -16,5 +17,14 @@ describe('PhoneSeries', () => {
     const html = renderToStaticMarkup(<PhoneSeries url="https://a.example/s/1" name="Owl" onBack={() => {}} />)
     expect(html).toContain('Owl')
     expect(html).toContain('Loading the chapters')
+  })
+})
+
+describe('listStep', () => {
+  it('reads the list direction from the chapter numbers', () => {
+    expect(listStep([{ title: 'Ch. 1' }, { title: 'Ch. 9' }])).toBe(1)
+    expect(listStep([{ title: 'Episode 47' }, { title: 'Episode 1' }])).toBe(-1)
+    expect(listStep([{ title: 'Prologue' }, { title: 'Ch. 2' }])).toBe(0)
+    expect(listStep([{ title: 'Ch. 1' }])).toBe(0)
   })
 })
