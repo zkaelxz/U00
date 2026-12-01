@@ -40,6 +40,8 @@ import { useLatest } from '../hooks/useLatest'
 // Status and quick-filter choices; '' means no filter.
 const STATUSES = ['', 'not started', 'aligned', 'translated', 'dubbed', 'exported']
 const QUICK_FILTERS = ['', 'Favorite']
+// Not a server filter: the page knows which titles have unseen chapters, so the list narrows to them here.
+const NEW_CHAPTERS = 'New chapters'
 const READING_STATES: [string, string][] = [['', 'Any reading state'], ['not_started', 'Not started'], ['reading', 'In progress'], ['finished', 'Finished']]
 
 type Scope = 'titles' | 'lines'
@@ -74,6 +76,8 @@ interface Props {
   onLoadError: (error: unknown) => void
   // Shown at the right end of the quick-filter row.
   chipsEnd?: ReactNode
+  // Library ids with unseen chapters; the "New chapters" chip shows only when there are some.
+  newTitleIds?: ReadonlySet<number>
 }
 
 // Two to three native radios drawn as one segmented control.
@@ -95,7 +99,7 @@ function Segmented<T extends string>({ label, name, value, options, onChange }: 
 
 export function LibraryList({
   selectedId, onSelect, reloadKey = 0, checked, onCheckedChange, selectMode, onSelectModeChange, onItems, onCreate, series = null, seriesError = false,
-  onRetrySeries, onVisible, onLoadError, continuing, chipsEnd,
+  onRetrySeries, onVisible, onLoadError, continuing, chipsEnd, newTitleIds,
 }: Props) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
@@ -149,7 +153,7 @@ export function LibraryList({
     const timer = setTimeout(() => {
       lastReload.current = reloadKey
       api
-        .listDramas(listQuery(titleSearch, status, quickFilter, more))
+        .listDramas(listQuery(titleSearch, status, quickFilter === NEW_CHAPTERS ? '' : quickFilter, more))
         .then((resp) => {
           if (!cancelled) {
             setItems(resp.items)
@@ -170,7 +174,8 @@ export function LibraryList({
     }
   }, [titleSearch, status, quickFilter, more, reloadKey, onItemsRef, onLoadErrorRef])
 
-  const allGroups = items ? groupTitles(items, groupBy, sort, series ?? []) : []
+  const shown = items && quickFilter === NEW_CHAPTERS ? items.filter((d) => newTitleIds?.has(d.id)) : items
+  const allGroups = shown ? groupTitles(shown, groupBy, sort, series ?? []) : []
   // A thousand cards on one page is slow to draw and endless to scroll; the rest come with Show more. The limit comes
   // back to one page when the list is filtered, searched or regrouped.
   // 50 cards were over eleven phone screens of scrolling, so a phone's step is smaller.
@@ -312,7 +317,7 @@ export function LibraryList({
   )
   const sortIcon = <SortIcon sort={sort} onSort={setSort} />
   const quickChips = scope === 'titles' && !emptyLibrary && (
-    <QuickChips filter={quickFilter} onFilter={setQuickFilter} group={shownGroup} onGroup={setGroupBy} />
+    <QuickChips filter={quickFilter} onFilter={setQuickFilter} withNew={!!newTitleIds && newTitleIds.size > 0} group={shownGroup} onGroup={setGroupBy} />
   )
   const searchBox = <SearchBox lines={scope === 'lines'} value={search} onChange={setSearch} />
   const viewControl = (
@@ -386,7 +391,7 @@ export function LibraryList({
           {!error && items === null && <SkeletonGrid />}
           {!error && items && (
             <>
-              <p className="muted list-count" data-testid="drama-count">{countDramas(items.length)}</p>
+              <p className="muted list-count" data-testid="drama-count">{countDramas((shown ?? items).length)}</p>
               {selecting && items.length > MAX_SELECTION && (
                 <p className="muted">At most {MAX_SELECTION} at a time.</p>
               )}
@@ -399,13 +404,13 @@ export function LibraryList({
                   </div>
                 </Card>
               )}
-              {items.length === 0 && filtered && (
+              {(shown ?? items).length === 0 && filtered && (
                 <div className="empty-note">
                   <p>No titles match.</p>
                   <button type="button" className={buttonClass('ghost', 'sm')} onClick={clearFilters}>Clear filters</button>
                 </div>
               )}
-              {items.length > 0 && groups.map((g) => (
+              {(shown ?? items).length > 0 && groups.map((g) => (
                 g.label === '' ? <div key={g.key}>{listView(g.items)}</div> : (
                   <section key={g.key} className="title-group" aria-label={g.label} data-testid="title-group">
                     <h3 className="title-group-head">
@@ -437,7 +442,7 @@ export function LibraryList({
                   </section>
                 )
               ))}
-              {items.length > 0 && <ShowMore shown={groups.reduce((n, g) => n + g.items.length, 0)} total={items.length} onMore={page.more} testId="library-more" />}
+              {items.length > 0 && <ShowMore shown={groups.reduce((n, g) => n + g.items.length, 0)} total={(shown ?? items).length} onMore={page.more} testId="library-more" />}
             </>
           )}
         </>
@@ -520,17 +525,18 @@ function SkeletonGrid() {
 }
 
 // The quick filters, then the grouping choices, in one chip row.
-function QuickChips({ filter, onFilter, group, onGroup }: {
+function QuickChips({ filter, onFilter, withNew, group, onGroup }: {
   filter: string
+  withNew: boolean
   onFilter: (next: string) => void
   group: string
   onGroup: (next: string) => void
 }) {
   return (
     <div className="quick-chips" role="group" aria-label="Filter and group">
-      {QUICK_FILTERS.map((q) => (
+      {[...QUICK_FILTERS, ...(withNew || filter === NEW_CHAPTERS ? [NEW_CHAPTERS] : [])].map((q) => (
         <button key={q} type="button" className="quick-chip" aria-pressed={filter === q} onClick={() => onFilter(q)}>
-          {q ? tagLabel(q) : 'All titles'}
+          {q === NEW_CHAPTERS ? q : q ? tagLabel(q) : 'All titles'}
         </button>
       ))}
       <span className="quick-sep" aria-hidden="true" />
