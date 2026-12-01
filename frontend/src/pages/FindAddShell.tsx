@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 
 import { PageShell } from '../components/PageShell'
 import { routeHref } from '../router'
+import { useDeveloperMode } from './assistant/developerMode'
 import '../components/tabs.css'
 
 type FindAddTab = 'add' | 'discover'
@@ -22,6 +23,8 @@ const TAB_META: Record<FindAddTab, string> = {
 }
 
 export function FindAddShell({ current, className, children }: { current: FindAddTab; className?: string; children: ReactNode }) {
+  // Discover is a developer-only tab for now; with one tab left the strip would only be noise.
+  const developerMode = useDeveloperMode()
   return (
     <PageShell
       width="wide"
@@ -29,7 +32,7 @@ export function FindAddShell({ current, className, children }: { current: FindAd
       label="Find & Add"
       meta={TAB_META[current]}
       className={className}
-      tabs={(
+      tabs={developerMode && (
         <nav className="ui-tabs" aria-label="Find & Add">
           {FIND_ADD_TABS.map((t) => (
             <a key={t.id} className="ui-tab" href={t.href} aria-current={t.id === current ? 'page' : undefined}>

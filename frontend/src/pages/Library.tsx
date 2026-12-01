@@ -552,7 +552,7 @@ export default function LibraryPage() {
 
       {!canCreate && stats.data?.total_dramas === 0 && !showGetStarted(0, startedDismissed) && (
         <p className="muted" data-testid="member-empty-note">
-          No titles yet. Add some from <a href="#/sources">Sources</a> or <a href="#/discover">Discover</a>.
+          No titles yet. Add some from <a href="#/sources">Sources</a>.
         </p>
       )}
 
