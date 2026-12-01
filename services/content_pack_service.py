@@ -55,13 +55,16 @@ class Kind:
     same check the shipped copy of that data passes."""
     max_bytes: int
     validate: Callable[[bytes], bool]
+    # For data that lives in a store of its own: called with the file's bytes once a new pack is installed.
+    apply: Callable[[bytes], None] | None = None
 
 
 _KINDS: dict[str, Kind] = {}
 
 
-def register_kind(name: str, max_bytes: int, validate: Callable[[bytes], bool]) -> None:
-    _KINDS[name] = Kind(max_bytes, validate)
+def register_kind(name: str, max_bytes: int, validate: Callable[[bytes], bool],
+                  apply: Callable[[bytes], None] | None = None) -> None:
+    _KINDS[name] = Kind(max_bytes, validate, apply)
 
 
 def enabled() -> bool:
@@ -351,6 +354,20 @@ def _install(new_zip: str, new_sig: str, pack_version: int) -> None:
     os.replace(new_zip, cur_zip)
     os.replace(new_sig, cur_sig)
     db.set_app_setting(HIGH_WATER_KEY, pack_version)
+    _apply_installed()
+
+
+def _apply_installed() -> None:
+    """Hands each file that has an `apply` to it; one kind failing never stops the others or the install."""
+    for name, kind in list(_KINDS.items()):
+        if kind.apply is None:
+            continue
+        try:
+            data = read_file(name)
+            if data is not None:
+                kind.apply(data)
+        except Exception:  # noqa: BLE001 - the pack stays installed; the data just isn't taken up
+            pass
 
 
 def refresh_quietly() -> None:
