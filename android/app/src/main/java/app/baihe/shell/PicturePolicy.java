@@ -52,6 +52,27 @@ final class PicturePolicy {
         }
     }
 
+    /**
+     * True when the two addresses are on one site (same host, or one is a subdomain of the other's last two
+     * labels). The site's cookie goes only to its own pictures, not to any host a page names.
+     */
+    static boolean sameSite(String urlA, String urlB) {
+        try {
+            String a = new URI(urlA).getHost();
+            String b = new URI(urlB).getHost();
+            if (a == null || b == null) return false;
+            return siteOf(a).equals(siteOf(b));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String siteOf(String host) {
+        String[] labels = host.toLowerCase(Locale.ROOT).split("\\.");
+        if (labels.length <= 2) return String.join(".", labels);
+        return labels[labels.length - 2] + "." + labels[labels.length - 1];
+    }
+
     static boolean isPublic(InetAddress a) {
         if (a.isAnyLocalAddress() || a.isLoopbackAddress() || a.isLinkLocalAddress() || a.isSiteLocalAddress()
                 || a.isMulticastAddress()) {

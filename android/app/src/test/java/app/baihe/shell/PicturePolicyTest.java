@@ -73,6 +73,15 @@ public class PicturePolicyTest {
     }
 
     @Test
+    public void aSitesCookieGoesOnlyToItsOwnPictures() {
+        assertTrue(PicturePolicy.sameSite("https://img.site.example/p.jpg", "https://www.site.example/ch/1"));
+        assertTrue(PicturePolicy.sameSite("https://site.example/p.jpg", "https://site.example/ch/1"));
+        assertFalse(PicturePolicy.sameSite("https://other.example/p.jpg", "https://www.site.example/ch/1"));
+        assertFalse(PicturePolicy.sameSite("https://site.example.evil.test/p.jpg", "https://www.site.example/ch/1"));
+        assertFalse(PicturePolicy.sameSite("not a url", "https://site.example/"));
+    }
+
+    @Test
     public void publicAddressesPass() throws Exception {
         assertTrue(PicturePolicy.isPublic(ip("8.8.8.8")));
         assertFalse(PicturePolicy.isPublic(ip("192.168.0.1")));

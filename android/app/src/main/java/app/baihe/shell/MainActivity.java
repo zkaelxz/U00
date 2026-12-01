@@ -163,7 +163,8 @@ public class MainActivity extends Activity {
                 // A fresh load has not re-announced a Live picture yet, and the old page's cleanup never ran.
                 setLiveWatching(false);
                 String address = savedAddress();
-                if (address != null && ServerAddress.sameOrigin(address, url)) {
+                // A picture served under /phone-page/ is the site's bytes; it never gets the key even if opened as a page.
+                if (address != null && ServerAddress.sameOrigin(address, url) && !String.valueOf(Uri.parse(url).getPath()).startsWith("/phone-page/")) {
                     // evaluateJavascript runs in the top page only, so no iframe ever sees the key.
                     view.evaluateJavascript("window.__baiheSaveKey=" + org.json.JSONObject.quote(bridge.newSaveKey())
                             + ";window.dispatchEvent(new Event('baihekey'))", null);
