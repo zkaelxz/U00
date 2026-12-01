@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { loadReads, readCount, recordOpen, recordRead, resumeTarget, unreadChapters } from './phoneReads'
+import { isMarked, loadReads, readCount, recordOpen, recordRead, resumeTarget, setRead, toggleMark, unreadChapters } from './phoneReads'
 
 function stubStorage() {
   const data = new Map<string, string>()
@@ -52,5 +52,21 @@ describe('phoneReads', () => {
     stubStorage()
     for (const c of CHAPTERS) recordRead('s1', c.url, 5)
     expect(resumeTarget(CHAPTERS, -1, loadReads().s1)).toBeNull()
+  })
+})
+
+describe('setRead and toggleMark', () => {
+  it('marks chapters read or unread and bookmarks them without touching what was last opened', () => {
+    stubStorage()
+    recordOpen('s', 'c1', 10)
+    setRead('s', ['c1', 'c2'], true, 20)
+    expect(Object.keys(loadReads().s.read)).toEqual(['c1', 'c2'])
+    setRead('s', ['c1'], false)
+    expect(Object.keys(loadReads().s.read)).toEqual(['c2'])
+    expect(loadReads().s.lastAt).toBe(10)
+    toggleMark('s', 'c2')
+    expect(isMarked(loadReads().s, 'c2')).toBe(true)
+    toggleMark('s', 'c2')
+    expect(isMarked(loadReads().s, 'c2')).toBe(false)
   })
 })
