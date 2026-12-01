@@ -1398,6 +1398,20 @@ class TestOcrCropPadding:
         pad = scanlate.scanlate_tuning.OCR_PAD_PX
         assert self._crop_size(monkeypatch, "manga_ocr") == (100 + 2 * pad, 80 + 2 * pad)
 
+    def test_pad_zero_reads_the_bare_detector_box(self, monkeypatch):
+        import ocr as ocr_module
+        seen = []
+
+        def fake(paths, **kwargs):
+            from PIL import Image
+            with Image.open(paths[0]) as im:
+                seen.append(im.size)
+            return "x"
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+        scanlate.ocr_box_region("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ko", backend="rapidocr", pad=0,
+                                image=np.full((300, 400, 3), 255, np.uint8))
+        assert seen == [(100, 80)]
+
     def test_tesseract_keeps_the_inset_that_keeps_a_border_out_of_the_crop(self, monkeypatch):
         assert self._crop_size(monkeypatch, "tesseract") == (80, 64)
 
