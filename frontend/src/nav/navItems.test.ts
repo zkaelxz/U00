@@ -39,7 +39,7 @@ const personas: Record<string, NavContext> = {
 
 const labels = (ctx: NavContext) => visibleNavItemsFor(ctx).map((i) => i.label)
 
-const BEFORE_ADMIN = ['Library', 'Updates', 'Following', 'History', 'Library tools', 'Browse', 'Find & Add', 'Text', 'Live', 'Jobs']
+const BEFORE_ADMIN = ['Library', 'Updates', 'History', 'Library tools', 'Online', 'Find & Add', 'Text', 'Live', 'Jobs']
 const ALL = [...BEFORE_ADMIN, 'Settings']
 
 
@@ -72,7 +72,7 @@ describe('nav registry per persona', () => {
 
   it('Simple leaves the admin and system pages out of the menu, Advanced lists them', () => {
     const owner = personas['owner at the PC']
-    expect(labels({ ...owner, simple: true })).toEqual(['Library', 'Updates', 'Following', 'History', 'Browse', 'Find & Add', 'Text', 'Live', 'Jobs', 'Settings'])
+    expect(labels({ ...owner, simple: true })).toEqual(['Library', 'Updates', 'History', 'Online', 'Find & Add', 'Text', 'Live', 'Jobs', 'Settings'])
     expect(labels({ ...owner, simple: false })).toEqual(labels(owner))
     const dev: NavContext = { ...owner, developerMode: true }
     expect(labels({ ...dev, simple: true })).not.toEqual(expect.arrayContaining(['Benchmark Lab']))
@@ -136,8 +136,8 @@ describe('left rail', () => {
 
   it('owner sees every page, grouped, with Benchmark Lab under Diagnostics once Developer Mode is on', () => {
     expect(visibleRailGroups({ ...owner, developerMode: true }).map((g) => [g.heading, g.items.map((r) => r.item.label)])).toEqual([
-      [null, ['Library', 'Updates', 'Following', 'History', 'Library tools']],
-      ['Find and add', ['Browse', 'Find & Add']],
+      [null, ['Library', 'Updates', 'History', 'Library tools']],
+      ['Find and add', ['Online', 'Find & Add']],
       ['Tools', ['Text', 'Live']],
       ['System', ['Jobs', 'People and access', 'Diagnostics', 'Benchmark Lab', 'Assistant', 'Settings']],
     ])
@@ -149,7 +149,7 @@ describe('left rail', () => {
 
   it('household member: no People and access, Diagnostics or Benchmark Lab', () => {
     const labelsOf = railLabels(personas['household member'])
-    expect(labelsOf).toEqual(['Library', 'Updates', 'Following', 'History', 'Library tools', 'Browse', 'Find & Add', 'Text', 'Live', 'Jobs', 'Settings'])
+    expect(labelsOf).toEqual(['Library', 'Updates', 'History', 'Library tools', 'Online', 'Find & Add', 'Text', 'Live', 'Jobs', 'Settings'])
   })
 
   it('member holding admin.diagnostics sees Diagnostics and Benchmark Lab (Developer Mode on) but not People and access', () => {
@@ -196,10 +196,10 @@ describe('left rail', () => {
     ['translate', { name: 'translate' }, ['Text']],
     ['make subtitles', { name: 'make-subtitles' }, ['Find & Add']],
     ['updates', { name: 'updates' }, ['Updates']],
-    ['following', { name: 'following' }, ['Following']],
+    ['following', { name: 'following' }, ['Online']],
     ['history', { name: 'history' }, ['History']],
-    ['browse sources', { name: 'sources' }, ['Browse']],
-    ['browse sites', { name: 'sources-manage' }, ['Browse']],
+    ['browse sources', { name: 'sources' }, ['Online']],
+    ['browse sites', { name: 'sources-manage' }, ['Online']],
   ])('%s marks exactly one rail item current', (_name, route, expected) => {
     expect(railCurrent({ ...owner, developerMode: true }, route)).toEqual(expected)
   })
@@ -211,7 +211,7 @@ describe('Find & Add menu item', () => {
   it('sits after Browse in the Find and add group and can be hidden like the others', () => {
     const owner = personas['owner at the PC']
     const find = visibleRailGroups(owner).find((g) => g.id === 'find')
-    expect(find?.items.map((r) => r.item.label)).toEqual(['Browse', 'Find & Add'])
+    expect(find?.items.map((r) => r.item.label)).toEqual(['Online', 'Find & Add'])
     expect(labels({ ...owner, hidden: ['make-subtitles'] })).not.toContain('Find & Add')
     expect(isNavLocked(NAV_ITEMS.find((i) => i.label === 'Find & Add')!)).toBe(false)
   })
@@ -225,11 +225,11 @@ describe('Find & Add menu item', () => {
     expect(find?.active).toEqual(['make-subtitles', 'discover'])
   })
 
-  it('lists Updates and History right after Library, and Browse for both Browse tabs', () => {
+  it('lists Updates and History right after Library, and Online for Following and both Browse tabs', () => {
     const rail = visibleRailGroups(personas['owner at the PC']).flatMap((g) => g.items.map((r) => r.item.label))
-    expect(rail.slice(0, 4)).toEqual(['Library', 'Updates', 'Following', 'History'])
-    const browse = visibleRailGroups(personas['owner at the PC']).flatMap((g) => g.items).find((r) => r.item.label === 'Browse')
-    expect(browse?.active).toEqual(['sources', 'sources-manage'])
+    expect(rail.slice(0, 3)).toEqual(['Library', 'Updates', 'History'])
+    const browse = visibleRailGroups(personas['owner at the PC']).flatMap((g) => g.items).find((r) => r.item.label === 'Online')
+    expect(browse?.active).toEqual(['sources', 'sources-manage', 'following'])
   })
 })
 
@@ -251,10 +251,10 @@ describe('feature switches', () => {
 
   it('hides Browse and Updates with the Sources switch, and keeps History', () => {
     const off = { ...owner, features: { sources: false } }
-    expect(labels(off)).not.toContain('Browse')
+    expect(labels(off)).not.toContain('Online')
     expect(labels(off)).not.toContain('Updates')
     expect(labels(off)).not.toContain('Following')
     expect(labels(off)).toContain('History')
-    expect(labels({ ...owner, features: { sources: true } })).toEqual(expect.arrayContaining(['Browse', 'Updates']))
+    expect(labels({ ...owner, features: { sources: true } })).toEqual(expect.arrayContaining(['Online', 'Updates']))
   })
 })

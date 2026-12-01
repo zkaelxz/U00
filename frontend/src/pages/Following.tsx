@@ -12,7 +12,7 @@ import { browserStorage } from '../hooks/usePersistedState'
 import { useLoad } from '../hooks/useLoad'
 import { routeHref } from '../router'
 import { followingRows, placeLabel } from './following/followingModel'
-import { LibrarySegment } from './libraryNav/LibrarySegment'
+import { OnlineSegment } from './libraryNav/OnlineSegment'
 import { usePhoneTrackedCount } from '../phoneTracked'
 import { PhoneTracked } from './sources/PhoneTracked'
 import { SearchCover } from './sources/SearchCover'
@@ -30,7 +30,7 @@ export default function FollowingPage() {
   const loading = !error && (tracked.data === null || sources.data === null)
 
   return (
-    <PageShell width="wide" title="Following" label="Following" meta="English series you read online. Nothing here is translated or imported." back={<LibrarySegment current="following" />}>
+    <PageShell width="wide" title="Following" label="Following" meta="English series you read online. Nothing here is translated or imported." back={<OnlineSegment current="following" />}>
       <RetryBanner error={error} what="your followed series" onRetry={() => setReloadKey((k) => k + 1)} />
       {loading && <p className="muted">Loading…</p>}
       {!loading && !error && rows.length === 0 && onPhone === 0 && (
