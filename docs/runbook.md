@@ -54,6 +54,9 @@ A content pack is a signed zip of small data files (the model list first) that a
 
 The app fetches after its daily update check, or from `POST /api/system/content-pack/check`. A copy with no release key, a bad signature, an out-of-range app version or a file that fails its check keeps the built-in data; only the newest pack is kept, and a pack older than the newest ever accepted is refused. To stop all of it, including fetching: the app setting `content_pack_enabled` = false (`POST /api/system/content-pack/settings`). To retract a bad pack, publish a higher number that restates the good content.
 
+### Web screens in a content pack
+`python tools/build_web_bundle.py --version <n> --out BaiheStudio-Content-<n>.zip` (after `npm run build` in `frontend`) packs the built web app as a content pack, then sign and publish as above. It is used only when `content_pack_web_bundle` is on (default off; `POST /api/system/content-pack/settings` with `{"web_bundle": true}`) and the pack passes its checks: built for the same API as the installed app (`api-schema.sha`), every asset named by `index.html` inside it, plain files of known types. Anything else keeps the shipped screens. A signed bundle is code that runs in every user's browser, so it carries the signer's trust like an installer. To go back: set `web_bundle` false, or publish a higher number with the good bundle; reload the page.
+
 ## 2. Run the local test suite
 - One area: `python -m pytest -q tests/test_<area>.py`
 - Everything: `python -m pytest -q -n auto -p no:cacheprovider -o addopts=""` (about 17 minutes)
