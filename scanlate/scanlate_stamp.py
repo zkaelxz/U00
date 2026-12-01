@@ -28,6 +28,12 @@ MIN_SUPPORT = 5
 MIN_DETECT_SCORE = 5.0
 MAX_GAIN = 1.6
 RELEARN_ROUNDS = 2
+# Learning holds a float32 detail layer per page, so a long chapter is learned from an even
+# sample; the template then cleans every page.
+MAX_LEARN_PAGES = 40
+# The pipeline refuses pictures over 12 MB; a lossless page that big is kept as downloaded.
+MAX_PNG_BYTES = 12 * 1024 * 1024
+MAX_RAW_PAGE_BYTES = 4 * 1024 * 1024
 CLUSTER_CORR = 0.3
 
 TextMask = Callable[[np.ndarray], "np.ndarray | None"]
@@ -133,6 +139,8 @@ def learn(pages: Sequence[np.ndarray]) -> StampTemplate | None:
     use = [i for i, p in enumerate(pages) if page_fits_grid(p) and p.shape[1] == width]
     if len(use) < MIN_PAGES:
         return None
+    if len(use) > MAX_LEARN_PAGES:
+        use = use[::-(-len(use) // MAX_LEARN_PAGES)]
     details = {i: detail_layer(pages[i]) for i in use}
     size = _frame_size(width)
     template = _seed_template([details[i] for i in use], size)
@@ -300,7 +308,10 @@ def clean_images(images: Sequence[tuple[bytes, str]], inpaint: Inpaint | None = 
     for i, item in enumerate(images):
         page = cleaned[index[i]] if i in index else None
         ok, buf = cv2.imencode(".png", page) if page is not None else (False, None)
-        out.append((buf.tobytes(), ".png") if ok and buf is not None else item)
+        if ok and buf is not None and buf.nbytes <= MAX_PNG_BYTES:
+            out.append((buf.tobytes(), ".png"))
+        else:
+            out.append(item)
     return out
 
 
@@ -325,7 +336,11 @@ class RunStamp:
         pages = [cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_COLOR) for b in self._raw]
         # A page that did not decode is a gap in the numbering, not a reason to drop the chapter.
         blank = np.zeros((1, 1, 3), np.uint8)
-        self._learned = learn([p if p is not None else blank for p in pages])
+        try:
+            self._learned = learn([p if p is not None else blank for p in pages])
+        except Exception:
+            # Counted as a failed attempt, or every later page would repeat the whole learn.
+            self._learned = None
         if self._learned is not None:
             self._raw = []
             return len(pages) - 1
@@ -344,7 +359,9 @@ class RunStamp:
             with self._lock:
                 index = -1
                 if self._learned is None and not self._done:
-                    self._raw.append(content)
+                    # A huge page is cleaned once the stamp is known but never held for learning.
+                    if len(content) <= MAX_RAW_PAGE_BYTES:
+                        self._raw.append(content)
                     if len(self._raw) >= self._next_try:
                         index = self._try_learn() or -1
                 learned = self._learned
@@ -355,6 +372,6 @@ class RunStamp:
             if cleaned is None:
                 return None
             ok, buf = cv2.imencode(".png", cleaned)
-            return buf.tobytes() if ok and buf is not None else None
+            return buf.tobytes() if ok and buf is not None and buf.nbytes <= MAX_PNG_BYTES else None
         except Exception:
             return None

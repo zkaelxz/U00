@@ -148,3 +148,35 @@ def test_bridge_replaces_page_bytes_by_run(chapter, monkeypatch):
                for i, d in enumerate(decoded[:len(pages)]))
     assert all(d["content"] == cv2.imencode(".png", p)[1].tobytes()
                for d, p in zip(decoded[len(pages):], clean))
+
+
+def test_long_chapter_is_learned_from_a_sample(chapter, monkeypatch):
+    pages, _ = chapter
+    monkeypatch.setattr(st, "MAX_LEARN_PAGES", 32)
+    long_chapter = pages + [p.copy() for p in pages]
+    learned = st.learn(long_chapter)
+    assert learned is not None and len(learned.crops) <= 32
+    assert any(o is not None for o in st.clean_chapter(long_chapter, inpaint=_fill))
+
+
+def test_cleaned_page_bigger_than_the_image_cap_is_kept_as_downloaded(chapter, monkeypatch):
+    pages, _ = chapter
+    monkeypatch.setattr(st, "MAX_PNG_BYTES", 1000)
+    images = [(cv2.imencode(".jpg", p)[1].tobytes(), ".jpg") for p in pages]
+    monkeypatch.setattr(st, "default_inpaint", _fill)
+    assert st.clean_images(images) == images
+
+
+def test_a_learn_that_raises_is_not_retried_on_every_page(chapter, monkeypatch):
+    pages, _ = chapter
+    calls = []
+
+    def boom(_pages):
+        calls.append(1)
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(st, "learn", boom)
+    run = st.RunStamp()
+    for p in pages:
+        assert run.clean(cv2.imencode(".png", p)[1].tobytes()) is None
+    assert len(calls) <= 3
