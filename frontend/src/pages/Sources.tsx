@@ -286,7 +286,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
             )}
             {canLink && (
               <div className="sources-find" hidden={mode !== 'link'}>
-                <UrlBox display={display} onOpenSeries={openFromUrl} handoff={linkHandoff} />
+                <UrlBox display={display} onOpenSeries={openFromUrl} handoff={linkHandoff} sources={sources ?? undefined} />
                 {developerMode && <p className="muted">No link yet? <a href={routeHref({ name: 'discover' })}>Discover</a> finds titles on official platforms and baihehub.</p>}
               </div>
             )}
