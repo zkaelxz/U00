@@ -28,7 +28,7 @@ import { Field } from '../../components/Field'
 import { buttonClass } from '../../components/uiClasses'
 import { useJob, useJobRun } from '../../hooks/useJob'
 import { usePcOnly } from '../../hooks/usePcOnly'
-import type { OpenSeries } from '../../types/sources'
+import type { OpenSeries, SourceSummary } from '../../types/sources'
 import type { UrlPreview } from '../../types/sourcesImport'
 import type { PastedPreview } from '../../types/sourcesTools'
 import type { MediaStatus } from '../../types/workspace'
@@ -40,6 +40,7 @@ import { IdentifyMedia } from './IdentifyMedia'
 import { NovelUrlImport } from './NovelUrlImport'
 import { PastedSource } from './PastedSource'
 import { SiteCheck } from './SiteCheck'
+import { useAddToLibrary } from './useAddToLibrary'
 import { useDramaList } from './useDramaList'
 import { describeSourceError, sourceProgressPercent } from './sourcesFormat'
 import { seriesSafeHref } from './sourcesSeries'
@@ -55,12 +56,14 @@ type Props = {
   // A link handed over by the web-search fallback: fills the box; the user
   // still presses Preview.
   handoff?: { url: string; n: number } | null
+  // The sites, so a series link can be added to the Library in one press.
+  sources?: SourceSummary[]
 }
 
 const isHandoff = (e: unknown) =>
   hasStatus(e, 409) && !!(e.details as { handoff?: unknown } | null)?.handoff
 
-export function UrlBox({ display, onOpenSeries, handoff }: Props) {
+export function UrlBox({ display, onOpenSeries, handoff, sources }: Props) {
   const [text, setText] = useState('')
   const input = useRef<HTMLInputElement>(null)
   // Each hand-off is a new object, so only a new one refills the box.
@@ -147,6 +150,7 @@ export function UrlBox({ display, onOpenSeries, handoff }: Props) {
           html={pasted.html}
           display={display}
           onOpenSeries={onOpenSeries}
+          sources={sources}
         />
       ) : failed && isHandoff(failed) ? (
         <HandoffCard
@@ -163,7 +167,7 @@ export function UrlBox({ display, onOpenSeries, handoff }: Props) {
         )
       )}
       {preview && !pasted && (
-        <PreviewCard key={previewed ?? ''} preview={preview} url={previewed} display={display} onOpenSeries={onOpenSeries} />
+        <PreviewCard key={previewed ?? ''} preview={preview} url={previewed} display={display} onOpenSeries={onOpenSeries} sources={sources} />
       )}
     </div>
   )
@@ -201,14 +205,16 @@ function HandoffCard({ error, onRetry, onPasted, url }: {
   )
 }
 
-function PreviewCard({ preview: p, url, html = null, display, onOpenSeries }: {
+function PreviewCard({ preview: p, url, html = null, display, onOpenSeries, sources }: {
   preview: UrlPreview
   url: string | null
   // SO03: the pasted page source this preview was read from.
   html?: string | null
   display: (name: string) => string
   onOpenSeries: Props['onOpenSeries']
+  sources?: SourceSummary[]
 }) {
+  const library = useAddToLibrary(sources ?? [])
   const action = previewAction(p)
   const facts = previewFacts(p)
   const link = seriesSafeHref(p.display_url)
@@ -240,6 +246,7 @@ function PreviewCard({ preview: p, url, html = null, display, onOpenSeries }: {
           >
             Open series
           </button>
+          {url && library.action({ source: p.adapter, series_id: p.series_id, url }, p.title?.trim() || p.series_id)}
           <span className="muted">
             On {display(p.adapter)}
             {p.chapter_id ? '; this chapter will be ticked.' : '.'}

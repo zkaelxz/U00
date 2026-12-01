@@ -131,6 +131,15 @@ CREATE TABLE IF NOT EXISTS source_extension_only (
     marked_by_user_id INTEGER,
     note TEXT NOT NULL DEFAULT ''
 );
+-- Sites only the phone's own web view can open: the owner saves them once here and every phone
+-- lists them, so nobody types an address on a phone. The server never fetches these addresses.
+CREATE TABLE IF NOT EXISTS phone_sites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    added_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS access_attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,
@@ -474,7 +483,8 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("import_retry", "text_offset", "INTEGER"),
                   ("tracked_series", "save_cbz_by_user_id", "INTEGER"),
                   ("tracked_series", "auto_import", "INTEGER"),
-                  ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"))
+                  ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"),
+                  ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"))
 
 
 def _add_missing_columns(conn) -> None:
@@ -554,6 +564,27 @@ def set_adult_enabled(source: str, enabled: bool):
         conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
                      "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                      ("adult_sources", json.dumps(sorted(current))))
+
+
+def watermark_auto(source: str) -> bool:
+    """Whether chapters saved from this source have the site's watermark removed where one is
+    proven. On unless the person turned it off for the site."""
+    return source not in (get_setting("watermark_off_sites") or [])
+
+
+def set_watermark_auto(source: str, enabled: bool):
+    # One JSON list for every source, so the read-modify-write is one write transaction.
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM settings WHERE key=?", ("watermark_off_sites",)).fetchone()
+        current = set(json.loads(row["value"]) if row else [])
+        if enabled:
+            current.discard(source)
+        else:
+            current.add(source)
+        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
+                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                     ("watermark_off_sites", json.dumps(sorted(current))))
 
 
 # ---------------------------------------------------------------------------

@@ -192,6 +192,9 @@ class DramaCreateRequest(BaseModel):
     # Sent by the forms that name a title from a source page: the server then adds an English title
     # beside the original one. A title named from the link is always translated.
     translate_title: bool = False
+    # Copied from the series page the title is added from; tags are comma-separated like the Edit details field.
+    custom_tags: str = Field(default="", max_length=2000)
+    added_via: Optional[Literal["browse"]] = None
 
     @model_validator(mode="after")
     def _needs_a_title(self):

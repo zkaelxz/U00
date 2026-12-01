@@ -135,19 +135,63 @@ test('browse a site: Popular with covers from the app, the next page, and a row 
   await page.route('**/api/sources/tracked/auto-import', (r) => r.fulfill({ json: [] }))
   await page.goto('/#/sources')
   const panel = page.getByRole('region', { name: 'Browse a site' })
+  await panel.getByRole('button', { name: 'Alpha Comics', exact: true }).click()
   await expect(panel.getByRole('button', { name: 'Latest' })).toHaveCount(0)
-  await panel.getByRole('button', { name: 'Popular' }).click()
-  await expect(panel.getByText('Popular 1')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Popular 1', exact: true })).toBeVisible()
   await expect(panel.locator('img.source-cover')).toHaveAttribute('src', /\/api\/sources\/alpha\/cover\?series_id=p1$/)
-  await panel.getByRole('button', { name: 'Add to Library' }).click()
-  await expect(panel.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
-  await expect(panel.getByText('Following', { exact: true })).toBeVisible()
-  await panel.getByRole('button', { name: 'Next page' }).click()
-  await expect(panel.getByText('Popular 2')).toBeVisible()
+  await panel.getByRole('button', { name: 'Add to Library: Popular 1' }).click()
+  await expect(panel.getByLabel('In your Library')).toBeVisible()
+  await panel.getByRole('button', { name: 'Load more' }).click()
+  // The next page is added under the first, not swapped for it.
+  await expect(panel.getByRole('button', { name: 'Popular 2', exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Popular 1', exact: true })).toBeVisible()
   expect(browse).toEqual([{ kind: 'popular', page: 1 }, { kind: 'popular', page: 2 }])
   expect(s.calls.some((c) => c.path.includes('alpha.example'))).toBe(false)
-  await panel.getByRole('button', { name: 'Open on Alpha Comics' }).click()
+  await panel.getByRole('button', { name: 'Popular 2', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Series' })).toBeVisible()
+})
+
+test('browse a site: Search looks in the picked site only and shows its covers in the same grid', async ({ page }) => {
+  const s = await mockSources(page)
+  const sites = (await import('./sourcesMocks')).SOURCES.map((x) => (x.name === 'alpha' ? { ...x, supports: { ...x.supports, popular: true } } : x))
+  await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, sites))
+  await page.route(/\/api\/sources\/alpha\/browse$/, (route) => json(route, { job_id: 'sources_browse' }))
+  await page.route(/\/api\/sources\/jobs\/sources_browse\/result$/, (route) => json(route, {
+    job_id: 'sources_browse', status: 'done', progress: 1, message: null,
+    result: { kind: 'browse', source: 'alpha', list: 'popular', page: 1, entries: [] },
+  }))
+  await page.goto('/#/sources')
+  const panel = page.getByRole('region', { name: 'Browse a site' })
+  await panel.getByRole('button', { name: 'Alpha Comics', exact: true }).click()
+  await panel.getByRole('button', { name: 'Search', exact: true }).click()
+  await panel.getByRole('searchbox', { name: 'Search Alpha Comics' }).fill('Heaven')
+  await panel.getByRole('button', { name: 'Search', exact: true }).last().click()
+  s.search = 'done'
+  await expect(panel.getByRole('button', { name: 'Heaven Book 2', exact: true })).toBeVisible()
+  // Only this site's entries; the other site's copy of Book 1 is not in the grid.
+  await expect(panel.getByTestId('browse-results').locator('li')).toHaveCount(3)
+  expect(posted(s, '/api/sources/search')[0].body).toEqual({ query: 'Heaven', sources: ['alpha'] })
+  // The Search in list below does not show the same results again.
+  await expect(page.getByTestId('search-results')).toBeHidden()
+})
+
+test('browse a site: a pinned site stays pinned after a reload and the last one opened is marked', async ({ page }) => {
+  await mockSources(page)
+  const sites = (await import('./sourcesMocks')).SOURCES.map((x) => (x.name === 'alpha' ? { ...x, supports: { ...x.supports, popular: true } } : x))
+  await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, sites))
+  await page.route(/\/api\/sources\/alpha\/browse$/, (route) => json(route, { job_id: 'sources_browse' }))
+  await page.route(/\/api\/sources\/jobs\/sources_browse\/result$/, (route) => json(route, {
+    job_id: 'sources_browse', status: 'done', progress: 1, message: null,
+    result: { kind: 'browse', source: 'alpha', list: 'popular', page: 1, entries: [] },
+  }))
+  await page.goto('/#/sources')
+  const panel = page.getByRole('region', { name: 'Browse a site' })
+  await panel.getByRole('button', { name: 'Pin Alpha Comics' }).click()
+  await panel.getByRole('button', { name: 'Alpha Comics', exact: true }).click()
+  await panel.getByRole('button', { name: 'All sites' }).click()
+  await expect(panel.getByText('Last used')).toBeVisible()
+  await page.reload()
+  await expect(panel.getByRole('button', { name: 'Unpin Alpha Comics' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('series: posted download links are listed to open, never fetched', async ({ page }) => {
@@ -575,4 +619,31 @@ test('open series with many rows scrolls with the page, no inner scrollbar', asy
   await expect(panel.getByRole('heading', { level: 3, name: 'Extras' })).toBeVisible()
   await noInnerScroll(page)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(await page.evaluate(() => innerHeight))
+})
+
+test('browse an English site: the heart follows the series for the Following page and makes no title', async ({ page }) => {
+  const s = await mockSources(page)
+  const sites = (await import('./sourcesMocks')).SOURCES.map((x) => (x.name === 'alpha' ? { ...x, languages: ['en'], supports: { ...x.supports, popular: true } } : x))
+  await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, sites))
+  await page.route(/\/api\/sources\/alpha\/browse$/, (route) => json(route, { job_id: 'sources_browse' }))
+  await page.route(/\/api\/sources\/jobs\/sources_browse\/result$/, (route) => json(route, {
+    job_id: 'sources_browse', status: 'done', progress: 1, message: null,
+    result: { kind: 'browse', source: 'alpha', list: 'popular', page: 1, entries: [{ source: 'alpha', series_id: 'p1', title: 'Popular 1', url: 'https://alpha.example/p', cover_url: '' }], has_more: false, errors: [] },
+  }))
+  const made: unknown[] = []
+  const followed: unknown[] = []
+  await page.route('**/api/dramas', (r) => { if (r.request().method() === 'POST') made.push(r.request().postDataJSON()); return r.fulfill({ status: 201, json: { id: 77 } }) })
+  await page.route('**/api/sources/tracked', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    followed.push(r.request().postDataJSON())
+    return r.fulfill({ json: [] })
+  })
+  await page.goto('/#/sources')
+  const panel = page.getByRole('region', { name: 'Browse a site' })
+  await panel.getByRole('button', { name: 'Alpha Comics', exact: true }).click()
+  await panel.getByRole('button', { name: 'Add to Following: Popular 1' }).click()
+  await expect(panel.getByLabel('In Following')).toBeVisible()
+  expect(made).toEqual([])
+  expect(followed).toEqual([{ source: 'alpha', series_id: 'p1', tracked: true }])
+  expect(s.unmocked).toEqual([])
 })

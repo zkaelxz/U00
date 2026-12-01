@@ -60,3 +60,26 @@ def test_live_focus_is_kept_on_the_account_and_false_is_a_saved_choice(isolated_
     assert c.put(URL, json={"live_focus": False}, headers=_h(laptop)).json() == {"live_focus": False}
     assert c.put(URL, json={"theme": "dark"}, headers=_h(laptop)).json() == {"live_focus": False, "theme": "dark"}
     assert c.put(URL, json={"live_focus": "maybe"}, headers=_h(laptop)).status_code == 422
+
+
+def test_the_reader_look_follows_the_account_whole_and_a_bad_value_is_refused(isolated_db):
+    c = _remote(_app())
+    user, laptop = _session("a@example.com")
+    look = {"tap_zones": "sides", "background": "app", "page_number": False, "brightness": 70, "colour": "none"}
+    assert c.put(URL, json={"reader_look": look}, headers=_h(laptop)).json() == {"reader_look": look}
+    phone = auth_service.create_session(user["id"], "Mozilla/5.0 (iPhone)", "203.0.113.78")
+    assert c.get("/api/auth/me", headers=_h(phone, csrf=False)).json()["preferences"] == {"reader_look": look}
+    # A later save replaces the look as a whole, and leaves the other preferences alone.
+    c.put(URL, json={"theme": "dark"}, headers=_h(laptop))
+    c.put(URL, json={"reader_look": {"keep_awake": False}}, headers=_h(laptop))
+    assert account_prefs_service.get(user["id"]) == {"theme": "dark", "reader_look": {"keep_awake": False}}
+    for bad in ({"brightness": 10}, {"brightness": True}, {"tap_zones": "left"}, {"zoom": 2}, {}):
+        assert c.put(URL, json={"reader_look": bad}, headers=_h(laptop)).status_code in (400, 422), bad
+    assert account_prefs_service.get(user["id"])["reader_look"] == {"keep_awake": False}
+
+
+def test_a_stored_look_with_a_value_the_reader_cannot_draw_is_left_out(isolated_db):
+    user = auth_service.add_user("a@example.com")
+    import db
+    db.update_app_setting(account_prefs_service.KEY.format(user["id"]), lambda _r: {"theme": "sepia", "reader_look": {"brightness": 5}}, default={})
+    assert account_prefs_service.get(user["id"]) == {"theme": "sepia"}

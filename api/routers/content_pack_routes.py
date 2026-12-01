@@ -1,0 +1,35 @@
+"""
+api/routers/content_pack_routes.py -- the signed content pack (services/content_pack_service.py).
+
+Every route is local_only(): a fetch makes an outbound request for the PC and the switch changes
+what data the app reads. Responses carry names, numbers and booleans only.
+"""
+
+from fastapi import APIRouter
+
+from api.auth import local_only
+from api.schemas import (ContentPackFetchResult, ContentPackSettingsRequest, ContentPackStatus,
+                         error_responses)
+from services import content_pack_service as svc
+
+router = APIRouter(prefix="/api/system/content-pack", tags=["system"])
+
+
+@router.get("", dependencies=[local_only()], response_model=ContentPackStatus,
+            summary="Which content pack is in use (no network)")
+def pack_status():
+    return ContentPackStatus(**svc.status())
+
+
+@router.post("/check", dependencies=[local_only()], response_model=ContentPackFetchResult,
+             summary="Fetch the newest content pack from the release repository",
+             responses=error_responses(404, 409, 503))
+def pack_check():
+    return ContentPackFetchResult(**svc.fetch_latest())
+
+
+@router.post("/settings", dependencies=[local_only()], response_model=ContentPackStatus,
+             summary="Turn the content pack on or off (off uses the built-in data)")
+def pack_settings(body: ContentPackSettingsRequest):
+    svc.set_enabled(body.enabled)
+    return ContentPackStatus(**svc.status())

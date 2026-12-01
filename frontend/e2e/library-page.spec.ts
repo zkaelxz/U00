@@ -535,3 +535,18 @@ test('away from the PC, a member deletes a title they made and is not offered ot
   // The Library reloads its list after a delete; let that read finish unmocked.
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
+
+test('a followed title with unseen chapters gets a New chapters chip that narrows the list to it', async ({ page }) => {
+  await page.route('**/api/sources/notifications', (r) => r.fulfill({ json: [{ id: 1, source: 'alpha', series_id: 's1', title: 'Signal', dismissed: false, created_at: 1 }] }))
+  await page.route('**/api/sources/tracked', async (r) => {
+    const list = await (await page.request.get('/api/library/dramas')).json()
+    const signalId = list.items.find((d: { title_en: string }) => d.title_en === 'Signal').id
+    await r.fulfill({ json: [{ source: 'alpha', series_id: 's1', title: 'Signal', url: 'https://alpha.example/s', drama_id: signalId }] })
+  })
+  await page.goto('/')
+  await expect(page.getByTestId('stats')).toContainText('3 titles')
+  await page.getByRole('button', { name: 'New chapters', exact: true }).click()
+  await expect(page.getByTestId('drama-count')).toHaveText('1 title')
+  await page.getByRole('button', { name: 'All titles', exact: true }).click()
+  await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
+})

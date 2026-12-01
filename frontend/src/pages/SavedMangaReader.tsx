@@ -22,6 +22,7 @@ import { clampPage, inRenderWindow, spreadDisplayOrder, ZOOM, type ComicPrefs } 
 import { useJumpRequest, usePageJump } from './comic/usePageJump'
 import { readerClasses, usePagedReader } from './comic/usePagedReader'
 import { useSpreads } from './comic/useSpreads'
+import { pageFilter, useReaderLook } from './comic/readerLook'
 import {
   hashIsReading, loadLastRead, loadMangaPrefs, mangaReadHref, mangaSeriesHref, pageInfos, saveLastRead, saveMangaPrefs, seriesTitle,
 } from './manga/mangaLogic'
@@ -63,7 +64,8 @@ export default function SavedMangaReader({ source, series, chapter, page: routeP
   const pages = useMemo(() => pageInfos(data?.pages ?? []), [data])
   const count = pages.length
   const prefs = useMemo(() => stored ?? loadMangaPrefs(browserStorage(), source, series), [stored, source, series])
-  const scroller = useAutoScroll(prefs.mode === 'vertical')
+  const scroller = useAutoScroll(prefs.mode === 'vertical' || prefs.mode === 'webtoon')
+  const { look, setLook } = useReaderLook(phone)
   const start = count ? clampPage(initialPage, count) : null
   const current = picked ?? start
   const { activeJump, requestJump } = useJumpRequest(start)
@@ -120,7 +122,7 @@ export default function SavedMangaReader({ source, series, chapter, page: routeP
   usePageJump({
     activeJump,
     current,
-    vertical: prefs.mode === 'vertical',
+    vertical: prefs.mode === 'vertical' || prefs.mode === 'webtoon',
     pages,
     figures,
     stageRef,
@@ -163,7 +165,7 @@ export default function SavedMangaReader({ source, series, chapter, page: routeP
   const label = current !== null && count ? spreadCounter(count) : ''
 
   const view = (
-    <ComicViewControl prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={false} phone={phone}>
+    <ComicViewControl prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={false} phone={phone} look={look} onLook={setLook}>
       {phone && current !== null && count > 1 && <ComicGoTo count={count} onGo={go} />}
     </ComicViewControl>
   )
@@ -236,6 +238,7 @@ export default function SavedMangaReader({ source, series, chapter, page: routeP
             ref={stageRef}
             className={`comic-stage comic-stage-${prefs.mode}${zoomed ? ' comic-zoomed' : ''}${spread && spread.length > 1 ? ' comic-stage-spread' : ''}`}
             data-testid="comic-stage"
+            style={{ filter: pageFilter(look) }}
             {...zoom.handlers}
           >
             <div

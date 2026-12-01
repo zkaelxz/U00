@@ -359,6 +359,52 @@ def _options(row, strict=False) -> dict:
 
 
 NICKNAME_MAX = 60
+AVATAR_TIMEOUT = 10
+AVATAR_MAX_BYTES = 300_000
+_AVATAR_MAX_URL = 1000
+_OG_IMAGE_RE = re.compile(
+    r'<meta\s[^>]*property=["\']og:image["\']\s[^>]*content=["\'](https://[^"\']{1,999})["\']'
+    r'|<meta\s[^>]*content=["\'](https://[^"\']{1,999})["\']\s[^>]*property=["\']og:image["\']',
+    re.I)
+
+
+def _channel_page_url(channel_url: str) -> str:
+    """Channel's main page: YouTube strips /live; Twitch is already a channel page."""
+    if site_of(channel_url) == "twitch":
+        return channel_url
+    return channel_url.rsplit("/live", 1)[0]
+
+
+def _extract_og_image(html: str) -> str:
+    m = _OG_IMAGE_RE.search(html)
+    if not m:
+        return ""
+    url = m.group(1) or m.group(2) or ""
+    if not url or len(url) > _AVATAR_MAX_URL or not url.isprintable() or " " in url:
+        return ""
+    return url
+
+
+def _do_fetch_avatar(follow_id: int, channel_url: str) -> None:
+    """Best-effort channel avatar fetch; called on a daemon thread."""
+    try:
+        from lib import http
+        resp = http.get(_channel_page_url(channel_url),
+                        timeout=AVATAR_TIMEOUT, max_bytes=AVATAR_MAX_BYTES)
+        if not resp.ok:
+            return
+        avatar = _extract_og_image(resp.text())
+        if avatar:
+            follow_store.update(follow_id, avatar_url=avatar)
+    except Exception:
+        pass
+
+
+def _schedule_avatar_fetch(follow_id: int, channel_url: str) -> None:
+    """Starts a one-shot thread to fetch the channel portrait, if not stored."""
+    import threading
+    threading.Thread(target=_do_fetch_avatar, args=(follow_id, channel_url),
+                     daemon=True, name=f"live-follow-avatar-{follow_id}").start()
 
 
 def clean_nickname(text) -> str:
@@ -392,7 +438,8 @@ def view(row, principal=None) -> dict:
             "checking": _poller().is_checking(row["id"]),
             # Exact account match: only then may the PC owner turn on the automatic start.
             "mine": ownership_service.user_id(principal) == row.get("owner_user_id"),
-            "created_at": row["created_at"]}
+            "created_at": row["created_at"],
+            "avatar_url": row.get("avatar_url") or ""}
 
 
 def list_follows(principal=None) -> dict:
@@ -448,6 +495,7 @@ def add_follow(channel, mode="notify", options=None, auto_check=False, principal
         _adds[owner] = recent + [now]
     if auto_check:
         _poller().start_if_needed()
+    _schedule_avatar_fetch(follow_id, url)
     return view(follow_store.get(follow_id), principal)
 
 

@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from api.schemas.common import ConfirmRequest, JobStarted
 
 __all__ = [
+    "PhoneSite",
+    "PhoneSiteRequest",
     "KnownTitle",
     "KnownTitleList",
     "KnownTitleCreate",
@@ -172,6 +174,7 @@ class SourceSummary(BaseModel):
     needs_browser: bool = False
     enabled: bool
     adult_enabled: bool
+    watermark_auto: bool = Field(description="Saved chapters get the site watermark removed where one is proven.")
     health: str = Field(description="green, yellow or red.")
     has_saved_signin: bool
     pace: str = Field(description="careful, normal or fast.")
@@ -543,6 +546,8 @@ class SourcesChapterSaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     series_id: str = Field(min_length=1, max_length=200)
     chapter_ids: List[StrictStr] = Field(min_length=1, max_length=200)
+    # None follows the source's setting (on unless the person turned it off for the site).
+    remove_watermark: Optional[StrictBool] = None
 
 
 # ---------------------------------------------------------------------------
@@ -685,3 +690,17 @@ class LncrawlImportRequest(BaseModel):
     chapters: Literal["all", "first", "last"] = "all"
     count: Optional[StrictInt] = Field(None, ge=1, le=5000)
     mode: Literal["append", "replace"] = "replace"
+
+
+class PhoneSiteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: StrictStr = Field(min_length=1, max_length=60)
+    url: StrictStr = Field(min_length=1, max_length=500)
+    lang: StrictStr = Field(min_length=2, max_length=2)
+
+
+class PhoneSite(BaseModel):
+    id: int
+    name: str
+    url: str
+    lang: str

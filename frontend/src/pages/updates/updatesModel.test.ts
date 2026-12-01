@@ -10,7 +10,7 @@ const note = (id: number, series: string, at: number, extra: Partial<SourceNotif
 const follow = (id: number, extra: Partial<LiveFollow> = {}): LiveFollow => ({
   id, channel: '@a', channel_name: 'Anvil', nickname: '', mode: 'notify', auto_check: false, poll_minutes: 60,
   last_checked_at: 100, state: 'live', last_status: '', starts_at: null, live_now: true, stream_title: 'Late chat',
-  checking: false, mine: true, created_at: 1, options: {} as LiveFollow['options'], ...extra,
+  checking: false, mine: true, created_at: 1, options: {} as LiveFollow['options'], avatar_url: '', ...extra,
 })
 const tracked = [{ source: 'mh', series_id: 's1', title: 'Tracked name' }] as TrackedSeries[]
 const display = (s: string) => s.toUpperCase()
@@ -25,6 +25,11 @@ describe('buildUpdates', () => {
     const items = buildUpdates([note(1, 's1', 50), note(2, 's1', 80), note(3, 's1', 60)], tracked, [], display)
     expect(items).toHaveLength(1)
     expect(items[0]).toMatchObject({ at: 80, title: 'Tracked name · 3 new chapters', sourceName: 'MH' })
+  })
+
+  it('starts Read at the oldest unseen chapter of a folded series', () => {
+    const items = buildUpdates([note(1, 's1', 80), note(2, 's1', 50), note(3, 's1', 60)], tracked, [], display)
+    expect(items[0]).toMatchObject({ firstChapterId: 'c2' })
   })
 
   it('names a single chapter and falls back to the series id for an unknown title', () => {

@@ -17,7 +17,7 @@ from sentence_groups import render_grouped
 from .line_text import build_numbered_lines
 from .redaction import redact_secrets
 from .run_limits import charge_rate_limit_wait
-from .translation_guard import unusable_reply
+from .translation_guard import RejectedReason, unusable_reply
 
 
 def _empty_usage() -> dict:
@@ -536,9 +536,9 @@ def _id_keyed_batch_request(ids: list, build_batch_text, call_model_fn, max_retr
                 for key in list(parsed):
                     reason = check_value(key, parsed[key])
                     if reason:
-                        del parsed[key]
+                        value = parsed.pop(key)
                         if rejected is not None:
-                            rejected[key] = reason
+                            rejected[key] = RejectedReason(reason, value)
                     elif rejected is not None:
                         rejected.pop(key, None)
             if engine_name and text.strip() and not parsed:

@@ -54,6 +54,34 @@ def test_medium_reads_on_the_gpu_and_other_keys_on_the_cpu(worker):
     assert seen == [True, False]
 
 
+def _record_asks(worker, inline):
+    """read() with the helpers replaced by a recorder: which helper each read was sent to."""
+    asked = []
+    worker.setattr(ocr_worker, "inline", inline)
+    worker.setattr(ocr_worker, "_gpu_ready_or_nearly", lambda key: True)
+    worker.setattr(ocr_worker, "_ask", lambda helper, message: asked.append(helper.device) or (
+        "ok", ("t",), (0.9,), [[[0, 0], [1, 0], [1, 1], [0, 1]]]))
+    return asked
+
+
+def test_reads_inside_cpu_only_never_ask_the_gpu_helper_and_it_ends_after_an_error(worker):
+    asked = _record_asks(worker, inline=False)
+    ocr_worker.read("medium", "/fake/page.png")
+    with pytest.raises(RuntimeError):
+        with ocr_worker.cpu_only():
+            ocr_worker.read("medium", "/fake/page.png")
+            raise RuntimeError("boom")
+    ocr_worker.read("medium", "/fake/page.png")
+    assert asked == ["gpu", "cpu", "gpu"]
+
+
+def test_a_jobs_own_process_keeps_its_gpu_engine_inside_cpu_only(worker):
+    asked = _record_asks(worker, inline=True)
+    with ocr_worker.cpu_only():
+        ocr_worker.read("medium", "/fake/page.png")
+    assert asked == ["gpu"]
+
+
 def test_a_gpu_fault_moves_the_rest_of_the_run_to_the_cpu(worker):
     worker.setattr(ocr_worker, "_gpu_allowed", lambda key: ocr_worker._gpu_off_reason is None)
     seen = []

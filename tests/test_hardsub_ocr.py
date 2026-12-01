@@ -237,6 +237,33 @@ class TestDedupeIntoCues:
         assert hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0) == []
 
 
+class TestDedupeIntoCuesFuzzyMerge:
+    def test_one_misread_character_in_a_long_caption_stays_one_cue_with_the_majority_text(self):
+        timed = [(0.0, "我们明天早上八点出发"), (1.0, "我们明天早上八点出友"), (2.0, "我们明天早上八点出发"),
+                 (3.0, "我们明天早上八点出发")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert cues == [{"start": 0.0, "end": 4.0, "text": "我们明天早上八点出发"}]
+
+    def test_a_blurred_first_read_does_not_become_the_cue_text(self):
+        timed = [(0.0, "Where are you going now"), (1.0, "Where are you going now"),
+                 (2.0, "Where are you going now"), (3.0, "Where are you goinq now")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0)
+        assert [c["text"] for c in cues] == ["Where are you going now"]
+        timed = [(0.0, "Where are you goinq now"), (1.0, "Where are you going now"),
+                 (2.0, "Where are you going now")]
+        assert hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0)[0]["text"] == "Where are you going now"
+
+    def test_short_captions_differing_by_one_character_stay_separate(self):
+        timed = [(0.0, "第一章"), (1.0, "第一章"), (2.0, "第二章"), (3.0, "第二章")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert [c["text"] for c in cues] == ["第一章", "第二章"]
+
+    def test_different_long_captions_do_not_merge(self):
+        timed = [(0.0, "Where are you going now"), (1.0, "I will see you tomorrow ok")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0)
+        assert len(cues) == 2
+
+
 class TestDedupeIntoCuesStabilityFilter:
     """min_consecutive_samples: regression coverage for a real known
     limitation (see hardsub_ocr.py's module docstring) -- a single
@@ -758,3 +785,323 @@ class TestUnchangedBandIsNotReread:
         texts = {f"f{i}.png": "hi" for i in range(3)}
         _, reads = self._run(monkeypatch, tmp_path, [same] * 3, texts, on_timeout_names=("f0.png",))
         assert reads == ["f0.png", "f1.png"]
+
+
+CAPTION_ZH = (0.25, 0.80, 0.75, 0.88)
+CAPTION_EN = (0.25, 0.88, 0.75, 0.96)
+
+
+def _caption(f, row=CAPTION_ZH):
+    """The caption's box as frame f's own text makes it: the line is a different length each time."""
+    return (row[0] - 0.03 * (f % 5), row[1], row[2] + 0.04 * (f % 4), row[3])
+
+
+def _chat_frames(n=10, with_captions=True):
+    """A goals box at the top left, a chat list at the bottom left (different text each frame), a clock."""
+    frames = []
+    for f in range(n):
+        goals = [(0.005, 0.10 + 0.03 * i, 0.12, 0.125 + 0.03 * i) for i in range(4)]
+        chat = [(0.015, 0.60 + 0.04 * i, 0.06 + 0.012 * ((f * 3 + i) % 7), 0.625 + 0.04 * i) for i in range(5)]
+        frames.append(goals + chat + [(0.90, 0.04, 0.97, 0.09)])
+        if with_captions and f % 2:
+            frames[-1] += [_caption(f), _caption(f, CAPTION_EN)]
+    return frames
+
+
+def _covered(zones, box):
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return any(z[0] <= cx <= z[2] and z[1] <= cy <= z[3] for z in zones)
+
+
+class TestNoTouchZones:
+    def test_chat_goals_and_clock_are_zoned_and_the_captions_are_not(self):
+        frames = _chat_frames()
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert _covered(zones, frames[0][4])       # a chat line
+        assert _covered(zones, frames[0][0])       # the goals box
+        assert _covered(zones, (0.90, 0.04, 0.97, 0.09))  # the clock
+        assert not _covered(zones, CAPTION_ZH) and not _covered(zones, CAPTION_EN)
+
+    def test_two_panels_in_one_column_stay_two_zones_so_the_gap_between_is_free(self):
+        zones = hardsub_ocr.find_no_touch_zones(_chat_frames())
+        assert not _covered(zones, (0.05, 0.45, 0.1, 0.5))
+
+    def test_no_side_text_means_no_zones(self):
+        frames = [[_caption(f), _caption(f, CAPTION_EN)] for f in range(8)]
+        assert hardsub_ocr.find_no_touch_zones(frames) == []
+
+    def test_a_label_seen_in_a_single_frame_is_not_a_zone(self):
+        frames = [[_caption(f)] for f in range(8)]
+        frames[3] = frames[3] + [(0.02, 0.1, 0.12, 0.14), (0.02, 0.2, 0.12, 0.24)]
+        assert hardsub_ocr.find_no_touch_zones(frames) == []
+
+    def test_a_short_caption_set_to_one_side_is_never_taken_for_chat(self):
+        frames = [[(0.13, 0.55, 0.4 + 0.04 * f, 0.69), (0.15, 0.68, 0.36 + 0.04 * f, 0.77)] for f in range(8)]
+        assert hardsub_ocr.find_no_touch_zones(frames) == []
+
+    def test_a_card_that_stays_put_is_zoned_even_in_the_middle(self):
+        card = (0.3, 0.45, 0.7, 0.6)
+        frames = [[card] + ([_caption(f, CAPTION_EN)] if f % 3 == 0 else []) for f in range(9)]
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert _covered(zones, card) and not _covered(zones, _caption(0, CAPTION_EN))
+
+    def test_a_caption_reaching_into_the_chat_columns_limits_the_zone_to_the_columns_before_it(self):
+        frames = _chat_frames()
+        frames[1] = frames[1] + [(0.10, 0.62, 0.8, 0.70)]
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert not _covered(zones, (0.4, 0.62, 0.8, 0.70))
+
+    def test_blanking_removes_the_text_inside_the_zone_only(self):
+        img = np.zeros((100, 100), dtype=np.uint8)
+        img[10:20, 10:30] = 255
+        img[80:90, 40:60] = 255
+        out = hardsub_ocr._blank_zones(img, [(0.0, 0.0, 0.5, 0.5)])
+        assert out[10:20, 10:30].max() == 0
+        assert out[80:90, 40:60].min() == 255
+        assert img[10:20, 10:30].min() == 255  # the original is left alone
+
+
+class TestStaticLayerBlanking:
+    def _zones(self, pixel):
+        zones = hardsub_ocr._ZoneSet([(0.0, 0.0, 0.5, 0.5)])
+        median = np.full((100, 100, 3), 60, dtype=np.uint8)
+        median[10:20, 10:30] = 255
+        zones.layer = (median, np.ones((100, 100), dtype=bool))
+        zones.pixel_zones = [(0.0, 0.0, 0.5, 0.5)] if pixel else []
+        return zones
+
+    def _frame(self):
+        img = np.full((100, 100, 3), 60, dtype=np.uint8)
+        img[10:20, 10:30] = 255      # the fixed label
+        img[30:34, 5:45] = 0         # a caption stroke drawn across the zone
+        return img
+
+    def test_a_fixed_label_is_blanked_but_a_caption_stroke_over_it_survives(self):
+        out = hardsub_ocr._blank_zones(self._frame(), self._zones(pixel=True))
+        assert out[12:18, 12:28].max() == np.median(self._frame())
+        assert out[31:33, 10:40].max() == 0
+
+    def test_a_zone_not_flagged_is_filled_whole(self):
+        out = hardsub_ocr._blank_zones(self._frame(), self._zones(pixel=False))
+        assert out[31:33, 10:40].min() == np.median(self._frame())
+
+    def test_the_static_layer_needs_several_frames_of_one_size(self):
+        frame = np.zeros((10, 10, 3), dtype=np.uint8)
+        assert hardsub_ocr._static_layer([frame, frame]) is None
+        median, still = hardsub_ocr._static_layer([frame, frame, frame])
+        assert still.all() and median.max() == 0
+
+
+class TestCaptionBandFromBoxes:
+    def test_covers_the_rows_the_captions_use_and_ignores_zoned_text(self):
+        frames = _chat_frames()
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        top, bottom = hardsub_ocr.caption_band_from_boxes(frames, zones)
+        assert top <= CAPTION_ZH[1] and bottom >= CAPTION_EN[3]
+        assert top > 0.7  # the chat rows above the captions are not in the band
+
+    def test_too_little_text_gives_no_band(self):
+        assert hardsub_ocr.caption_band_from_boxes([[_caption(0)]], []) is None
+
+
+class TestZonesReachTheRead:
+    def test_rapidocr_reads_get_the_zones_and_the_band_is_found_with_them(self, monkeypatch, tmp_path):
+        fake_frames = [(0.0, "f0.png"), (1.0, "f1.png")]
+        zone = (0.0, 0.4, 0.3, 0.8)
+        monkeypatch.setattr(hardsub_ocr, "extract_frames",
+                            lambda video_path, out_dir, interval_sec, job_id=None: fake_frames)
+        monkeypatch.setattr(hardsub_ocr, "_detect_zones", lambda frames, language="zh": ([zone], (0.7, 1.0), []))
+        band_zones = []
+        monkeypatch.setattr(hardsub_ocr, "detect_caption_band",
+                            lambda paths, zones=(): band_zones.append(zones) or (0.8, 1.0))
+        seen = []
+        monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region",
+                            lambda path, region, lang, backend, tesseract_cmd=None, on_timeout=None, zones=():
+                            seen.append(zones) or "hi")
+        info = {}
+        hardsub_ocr.extract_hardsub_subtitles("/v.mp4", ocr_backend="rapidocr", tmp_dir=str(tmp_path), info=info)
+        assert band_zones == []  # the band came from the boxes, not from edge density
+        assert seen and all(z == [zone] for z in seen)
+        assert info["no_touch_zones"] == 1
+
+    def test_other_backends_do_not_look_for_zones(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(hardsub_ocr, "extract_frames",
+                            lambda video_path, out_dir, interval_sec, job_id=None: [(0.0, "f0.png"), (1.0, "f1.png")])
+        monkeypatch.setattr(hardsub_ocr, "_detect_zones",
+                            lambda frames, language="zh": pytest.fail("zones searched for a non-RapidOCR backend"))
+        monkeypatch.setattr(hardsub_ocr, "detect_caption_band", lambda paths, **k: (0.8, 1.0))
+        monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region", lambda *a, **k: "hi")
+        hardsub_ocr.extract_hardsub_subtitles("/v.mp4", ocr_backend="tesseract", tmp_dir=str(tmp_path))
+
+    def test_a_failing_reader_means_no_zones_not_a_failed_run(self, monkeypatch, tmp_path):
+        import cv2
+        path = str(tmp_path / "f.png")
+        cv2.imwrite(path, np.zeros((20, 20, 3), dtype=np.uint8))
+        def boom(*a, **k):
+            raise RuntimeError("reader gone")
+        monkeypatch.setattr(ocr_module, "rapidocr_lines", boom)
+        assert hardsub_ocr._detect_zones([(0.0, path), (1.0, path)]) == ([], None, [])
+
+
+class TestOverlayTexts:
+    def _frames(self):
+        title = (0.1, 0.05, 0.4, 0.1, "Stream Title")
+        return [[title, (0.2, 0.85, 0.8, 0.92, w)] for w in ("alpha sentence", "bravo remark", "charlie words", "delta phrase", "echo talking", "foxtrot lines", "golf speech", "hotel chatter", "india report", "juliet reply")]
+
+    def test_text_in_many_frames_is_an_overlay_but_changing_captions_are_not(self):
+        assert hardsub_ocr.find_overlay_texts(self._frames()) == ["StreamTitle"]
+
+    def test_overlay_lines_are_dropped_from_a_read(self):
+        assert hardsub_ocr._drop_overlay_lines("Stream Title\nhello there", ["StreamTitle"]) == "hello there"
+
+    def test_a_misread_of_an_overlay_is_dropped_but_a_short_caption_that_shares_its_words_is_kept(self):
+        overlays = ["抓住他们的头发在他们耳边低声说"]
+        assert hardsub_ocr._drop_overlay_lines("抓住他们的头发在他们耳边低声", overlays) == ""
+        caption = "抓住头发低声说\nGrab her hair"
+        assert hardsub_ocr._drop_overlay_lines(caption, overlays) == caption
+
+    def test_a_one_character_line_is_dropped(self):
+        assert hardsub_ocr._drop_overlay_lines("9\nhello there", ["StreamTitle"]) == "hello there"
+
+    def test_a_lone_one_character_caption_is_kept(self):
+        assert hardsub_ocr._drop_overlay_lines("好", ["StreamTitle"]) == "好"
+
+    def test_band_ignores_overlays_and_stays_narrow(self):
+        frames = self._frames()
+        band = hardsub_ocr.caption_band_from_boxes(frames, [], overlays=["StreamTitle"])
+        assert band[0] > 0.8
+
+
+class TestDedupeMissingLinesAndShortCaptions:
+    def test_a_read_missing_one_line_of_the_same_caption_is_the_same_caption(self):
+        both = "那我们下次直播应该还是会看到吧\nBut guess we'll see these"
+        timed = [(0.0, "那我们下次直播应该还是会看到吧"), (1.0, both), (2.0, both)]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert cues == [{"start": 0.0, "end": 3.0, "text": both}]
+
+    def test_different_captions_that_share_words_do_not_merge_as_a_subset(self):
+        timed = [(0.0, "I don't know"), (1.0, "I don't know what to do"), (2.0, "I don't know what to do")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert [c["text"] for c in cues] == ["I don't know", "I don't know what to do"]
+
+    def test_a_long_caption_read_once_is_kept_not_dropped_as_a_blip(self):
+        timed = [(0.0, ""), (1.0, "不知道欸\nI don't know"), (2.0, ""), (3.0, "")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert cues == [{"start": 1.0, "end": 2.0, "text": "不知道欸\nI don't know"}]
+
+    def test_a_long_one_off_between_two_captions_is_its_own_cue(self):
+        timed = [(0.0, "first caption here"), (1.0, "first caption here"), (2.0, "something else entirely"),
+                 (3.0, "last caption words"), (4.0, "last caption words")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert [c["text"] for c in cues] == ["first caption here", "something else entirely", "last caption words"]
+        assert cues[1]["start"] == 2.0 and cues[1]["end"] == 3.0
+
+
+class TestZonesStayOffCaptionText:
+    def test_a_ticker_zone_is_trimmed_where_a_caption_line_sits_next_to_it(self):
+        ticker = (0.12, 0.943, 0.88, 0.993)
+        frames = []
+        for f in range(10):
+            boxes = [ticker, (0.01, 0.948, 0.11, 0.987)]
+            if f % 2:
+                boxes += [(0.3 - 0.02 * (f % 5), 0.90, 0.7 + 0.03 * (f % 4), 0.939)]
+            frames.append(boxes)
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert _covered(zones, (0.2, 0.95, 0.8, 0.99))
+        assert not _covered(zones, (0.3, 0.90, 0.7, 0.939))
+        assert all(z[1] >= 0.939 for z in zones if z[0] <= 0.5 <= z[2])
+
+
+class TestCuesDoNotHoldAcrossAGap:
+    def test_a_caption_gone_for_several_samples_and_back_is_two_cues(self):
+        cap = "宝贝\nBaby, it is you"
+        timed = [(0.0, cap), (1.0, cap), (2.0, "abc"), (3.0, "xyz"), (4.0, "qrs"), (5.0, cap), (6.0, cap)]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert [(c["start"], c["end"]) for c in cues] == [(0.0, 2.0), (5.0, 7.0)]
+
+    def test_one_flicker_sample_still_does_not_split_a_caption(self):
+        timed = [(0.0, "hello there"), (1.0, "hello there"), (2.0, "zzz"), (3.0, "hello there")]
+        cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
+        assert len(cues) == 1 and cues[0]["end"] == 4.0
+
+
+class TestBigPanelsAreNotTrimmedByCaptionsCrossingThem:
+    def test_a_caption_crossing_a_large_zone_leaves_it_whole(self):
+        panel = [(0.01, 0.10 + 0.03 * i, 0.12, 0.125 + 0.03 * i) for i in range(20)]
+        frames = []
+        for f in range(10):
+            boxes = list(panel)
+            if f % 2:
+                boxes.append((0.05 + 0.02 * (f % 4), 0.3 + 0.1 * (f % 3), 0.9, 0.38 + 0.1 * (f % 3)))
+            frames.append(boxes)
+        zones = hardsub_ocr.find_no_touch_zones(frames)
+        assert _covered(zones, panel[0]) and _covered(zones, panel[-1])
+
+
+class TestWideCaptionOverASmallLabel:
+    def test_a_wide_line_crossing_a_small_zone_is_not_inside_it(self):
+        label_zone = (0.47, 0.56, 0.56, 0.63)
+        wide_line = (0.28, 0.563, 0.72, 0.685)
+        assert not hardsub_ocr._in_zone(wide_line, [label_zone])
+        assert hardsub_ocr._in_zone((0.48, 0.57, 0.55, 0.62), [label_zone])
+
+    def test_the_band_reaches_up_to_a_wide_line_that_crosses_a_label(self):
+        label_zone = (0.47, 0.56, 0.56, 0.63)
+        frames = [[(0.28, 0.563, 0.72, 0.685 + 0.01 * f), (0.3, 0.8, 0.7, 0.9)] for f in range(5)]
+        top, _bottom = hardsub_ocr.caption_band_from_boxes(frames, [label_zone])
+        assert top < 0.563
+
+
+class TestTallBandReadsItsBottomStripToo:
+    def test_a_line_only_the_strip_read_finds_is_added(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return "像什麼樣的" if region == (0.1, 1.0) else "像什麼樣的\nLike what kind of things"
+        text = hardsub_ocr._read_band(read, "f.png", (0.1, 1.0))
+        assert text == "像什麼樣的\nLike what kind of things"
+        assert calls == [(0.1, 1.0), (0.75, 1.0)]
+
+    def test_a_narrow_band_is_read_once(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return "hi"
+        assert hardsub_ocr._read_band(read, "f.png", (0.7, 1.0)) == "hi"
+        assert calls == [(0.7, 1.0)]
+
+
+class TestStripReadDoesNotDuplicateMisreads:
+    def test_a_slightly_different_read_of_a_known_line_is_not_added(self):
+        def read(path, region):
+            return ("没什么好抱怨的\nWhat is there to complain about" if region == (0.1, 1.0)
+                    else "没什么好抱恋的\nWhat is there to complain about?")
+        assert hardsub_ocr._read_band(read, "f.png", (0.1, 1.0)) == "没什么好抱怨的\nWhat is there to complain about"
+
+
+class TestEmptyBandReadSkipsTheStrip:
+    def test_a_frame_with_no_text_is_read_once_even_when_the_band_is_tall(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return ""
+        assert hardsub_ocr._read_band(read, "f.png", (0.1, 1.0)) == ""
+        assert calls == [(0.1, 1.0)]
+
+
+class TestBilingualReadSkipsTheStrip:
+    def test_a_read_with_both_a_zh_and_an_english_line_is_not_read_again(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return "妳怎么了\nWhat's wrong"
+        assert hardsub_ocr._read_band(read, "f.png", (0.1, 1.0)) == "妳怎么了\nWhat's wrong"
+        assert calls == [(0.1, 1.0)]
+
+    def test_a_zh_only_read_is_still_read_again(self):
+        calls = []
+        def read(path, region):
+            calls.append(region)
+            return "妳怎么了"
+        hardsub_ocr._read_band(read, "f.png", (0.1, 1.0))
+        assert len(calls) == 2

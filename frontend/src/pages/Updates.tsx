@@ -25,11 +25,13 @@ import { routeHref } from '../router'
 import type { LiveFollow } from '../types/live'
 import type { CheckResult, SourceNotification, SourceSummary, TrackedSeries } from '../types/sources'
 import { AutoImportLine } from './sources/AutoImportLine'
+import { SearchCover } from './sources/SearchCover'
 import { FollowedSeries } from './sources/FollowedSeries'
 import { ago, isoTime, kindOf, sourceProgressPercent } from './sources/sourcesFormat'
 import { checkSummary } from './sources/sourcesSettings'
 import { useSourcesJob } from './sources/useSourcesJob'
 import { sourcesHref } from './sources/manageTabs'
+import { canReadInApp, sourceReadHref } from './sources/sourceReadLogic'
 import { LibrarySegment } from './libraryNav/LibrarySegment'
 import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
 import './updates/updates.css'
@@ -43,8 +45,13 @@ function startsText(at: number | null): string {
 
 function Row({ item, busy, onDismiss }: { item: UpdateItem; busy: boolean; onDismiss: (item: UpdateItem) => void }) {
   const href = item.kind === 'chapter' ? routeHref({ name: 'sources', open: item.series }) : routeHref({ name: 'live' })
+  // A site the app reads in place opens the chapter itself; others open the series.
+  const readHref = item.kind === 'chapter' && canReadInApp(item.series.source)
+    ? sourceReadHref(item.series.source, item.series.series_id, item.firstChapterId)
+    : href
   return (
     <li className="updates-row" data-testid={`update-${item.key}`}>
+      {item.kind === 'chapter' && <SearchCover entry={{ source: item.series.source, series_id: item.series.series_id, cover_url: '' }} />}
       <span className="updates-main">
         <a className="updates-title" href={href}>{item.title}</a>
         <span className="muted updates-sub">
@@ -60,7 +67,7 @@ function Row({ item, busy, onDismiss }: { item: UpdateItem; busy: boolean; onDis
         </>
       ) : (
         <span className="updates-actions">
-          <ButtonLink variant="secondary" size="sm" href={href}>Read</ButtonLink>
+          <ButtonLink variant="secondary" size="sm" href={readHref}>Read</ButtonLink>
           <button type="button" className={buttonClass('ghost', 'sm')} aria-label={`Dismiss ${item.title}`} title="Dismiss" disabled={busy} onClick={() => onDismiss(item)}>×</button>
         </span>
       )}

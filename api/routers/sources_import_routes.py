@@ -98,7 +98,8 @@ def post_chapter_save(body: SourcesChapterSaveRequest, request: Request,
                       name: str = Path(min_length=1, max_length=60)):
     return save_svc.start_chapter_save(name, body.series_id, body.chapter_ids,
                                        principal=request.state.principal,
-                                       local=is_local_request(request))
+                                       local=is_local_request(request),
+                                       remove_watermark=body.remove_watermark)
 
 
 @router.post("/{name}/import/{chapter_id}/ai-recover",

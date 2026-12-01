@@ -38,3 +38,19 @@ export function neighbours(list: ReadChapter[], chapter: string): { prev: ReadCh
 export function pagesAhead(current: number, count: number): number[] {
   return Array.from({ length: READ_AHEAD }, (_, k) => current + 1 + k).filter((n) => n <= count)
 }
+
+export type LastRead = { chapter: string; page: number }
+
+const lastKey = (source: string, series: string) => `sources.lastRead.${source}/${series}`
+
+/** Where this browser stopped in a series read in the app, so the series page can offer Resume. */
+export function saveLastRead(storage: StorageLike | null, source: string, series: string, at: LastRead): boolean {
+  return writePref(storage, lastKey(source, series), at)
+}
+
+export function loadLastRead(storage: StorageLike | null, source: string, series: string): LastRead | null {
+  const raw = readPref<unknown>(storage, lastKey(source, series), null) as Partial<LastRead> | null
+  return raw && typeof raw.chapter === 'string' && raw.chapter && Number.isInteger(raw.page) && (raw.page as number) >= 1
+    ? { chapter: raw.chapter, page: raw.page as number }
+    : null
+}

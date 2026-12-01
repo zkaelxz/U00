@@ -76,6 +76,12 @@ export const NAV_ITEMS: NavItem[] = [
     feature: 'sources',
     rail: { group: 'library', active: ['updates'] },
   }),
+  // English series read online and only followed: a Library of their own, apart from the titles you translate.
+  item('Following', { name: 'following' }, {
+    requires: 'library.read',
+    feature: 'sources',
+    rail: { group: 'library', active: ['following'] },
+  }),
   item('History', { name: 'history' }, {
     requires: 'library.read',
     rail: { group: 'library', active: ['history'] },

@@ -13,6 +13,7 @@ import { NeedsInstall } from '../readiness/NeedsInstall'
 import type { OpenSeries, SeriesResult, SourceSummary, TrackedSeries } from '../../types/sources'
 import { ImportBar, ImportSetup, TrackRow } from './ChapterImport'
 import { MoveHere } from './MoveHere'
+import { ReadFab, SeriesHero } from './SeriesHero'
 import { ChapterSave } from './ChapterSave'
 import { useChapterImport } from './useChapterImport'
 import { SourceErrorLine } from './SearchPanel'
@@ -58,6 +59,8 @@ type Props = {
 
 // A long description is clamped to 3 lines with More/Less.
 const LONG_DESCRIPTION = 180
+// A press held this long selects a chapter.
+const HOLD_MS = 450
 
 export function SeriesPanel({
   open, display, job, view, tracked, remote, cleared, busyEnded, focusKey, showBack, onReload, onClose, onUntrack, untrackBusy,
@@ -181,6 +184,7 @@ export function SeriesPanel({
 
       {result && (
         <>
+          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} about={info ? { description: info.description, genres: info.genres } : undefined} />
           <p className="sources-meta">{seriesMeta(display, info, chapters.length)}</p>
           {extra && <p className="muted">{extra}</p>}
           {description && (
@@ -244,17 +248,19 @@ export function SeriesPanel({
       </div>
 
       {importing && (
-        <ImportSetup
-          imp={imp}
-          source={open.source}
-          seriesId={open.series_id}
-          display={display}
-          comic={!!sourceInfo?.supports.get_pages}
-          title={title}
-          language={info?.language ?? null}
-          tracked={tracked}
-          onTracked={(list) => onTracked?.(list)}
-        />
+        <Section title="Import into a title" defaultOpen storageKey="sources.importInto">
+          <ImportSetup
+            imp={imp}
+            source={open.source}
+            seriesId={open.series_id}
+            display={display}
+            comic={!!sourceInfo?.supports.get_pages}
+            title={title}
+            language={info?.language ?? null}
+            tracked={tracked}
+            onTracked={(list) => onTracked?.(list)}
+          />
+        </Section>
       )}
       {!importing && canTrack && (
         <TrackRow source={open.source} seriesId={open.series_id} dramaId={null} onTracked={(list) => onTracked?.(list)} />
@@ -277,15 +283,23 @@ export function SeriesPanel({
       {result && chapters.length > 0 && (
         <Section title="Chapters" count={chapters.length} defaultOpen storageKey="sources.chapters">
           {importing && (
-            <label className="sources-select-all">
-              <input
-                type="checkbox"
-                checked={allSelected(selected, selectable)}
-                disabled={imp.running}
-                onChange={(e) => setSelected(e.target.checked ? selectable.map((c) => c.chapter_id) : [])}
-              />
-              {selectAllLabel(selectable.length, chapters.length)}
-            </label>
+            <div className={selected.length > 0 ? 'sources-select-bar' : undefined} data-testid={selected.length > 0 ? 'select-bar' : undefined}>
+              {selected.length > 0 && (
+                <>
+                  <button type="button" className={buttonClass('ghost', 'sm')} aria-label="Clear selection" disabled={imp.running} onClick={() => setSelected([])}>✕</button>
+                  <strong role="status">{selected.length} selected</strong>
+                </>
+              )}
+              <label className="sources-select-all">
+                <input
+                  type="checkbox"
+                  checked={allSelected(selected, selectable)}
+                  disabled={imp.running}
+                  onChange={(e) => setSelected(e.target.checked ? selectable.map((c) => c.chapter_id) : [])}
+                />
+                {selectAllLabel(selectable.length, chapters.length)}
+              </label>
+            </div>
           )}
           <ChapterList
             groups={groups}
@@ -306,7 +320,8 @@ export function SeriesPanel({
           )}
         </Section>
       )}
-      {importing && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
+      <ReadFab open={open} chapters={chapters} hidden={importing && selected.length > 0} />
+      {importing && (selected.length > 0 || imp.running) && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
       {importing && sourceInfo?.supports.get_pages && (
         <ChapterSave
           source={open.source}
@@ -339,31 +354,56 @@ function ChapterList({ groups, shown, selected, marks, disabled, onToggle, read 
   read?: { href: (id: string) => string; remember: () => void }
 }) {
   const many = groups.length > 1
+  const timer = useRef<number | null>(null)
+  // The click that ends a long press must not also flip the row back.
+  const held = useRef(false)
+  const stop = () => { if (timer.current != null) { window.clearTimeout(timer.current); timer.current = null } }
   return (
     <div className="sources-chapters">
       {limitGroups(groups, shown).map((g) => (
         <div key={g.group || '-'}>
           {many && <h3>{g.group || 'Other'}</h3>}
           <ul className={selected ? 'sources-pick' : undefined}>
-            {g.chapters.map((c) => (
-              <li key={c.chapter_id}>
-                {selected ? (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(c.chapter_id)}
-                      disabled={disabled}
-                      onChange={(e) => onToggle?.(c.chapter_id, e.target.checked)}
-                    />
-                    {c.title || c.chapter_id}
-                  </label>
-                ) : (
-                  c.title || c.chapter_id
-                )}
-                {read && <a className="sources-read-link" href={read.href(c.chapter_id)} onClick={read.remember}>Read</a>}
-                {marks?.has(c.chapter_id) && <MarkTag mark={marks.get(c.chapter_id)!} />}
-              </li>
-            ))}
+            {g.chapters.map((c) => {
+              const picked = !!selected?.includes(c.chapter_id)
+              return (
+                <li
+                  key={c.chapter_id}
+                  className={picked ? 'is-picked' : undefined}
+                  onPointerDown={selected && !disabled ? () => {
+                    held.current = false
+                    stop()
+                    timer.current = window.setTimeout(() => { held.current = true; onToggle?.(c.chapter_id, !picked) }, HOLD_MS)
+                  } : undefined}
+                  onPointerUp={stop}
+                  onPointerLeave={stop}
+                  onPointerCancel={stop}
+                >
+                  {selected ? (
+                    <label
+                      onClick={(e) => {
+                        // Text taps do nothing until something is selected; the box itself stays usable from the keyboard.
+                        if ((e.target as HTMLElement).tagName === 'INPUT') return
+                        if (held.current) { held.current = false; e.preventDefault(); return }
+                        if (selected.length === 0) e.preventDefault()
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={picked}
+                        disabled={disabled}
+                        onChange={(e) => onToggle?.(c.chapter_id, e.target.checked)}
+                      />
+                      {c.title || c.chapter_id}
+                    </label>
+                  ) : (
+                    c.title || c.chapter_id
+                  )}
+                  {read && <a className="sources-read-link" href={read.href(c.chapter_id)} onClick={read.remember}>Read</a>}
+                  {marks?.has(c.chapter_id) && <MarkTag mark={marks.get(c.chapter_id)!} />}
+                </li>
+              )
+            })}
           </ul>
         </div>
       ))}

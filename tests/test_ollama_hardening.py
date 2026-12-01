@@ -2,6 +2,8 @@
 the shared non-translation call (call_llm_json) and the translation batch.
 Every Ollama reply here is faked; nothing reaches a server."""
 
+import types
+
 import pytest
 import requests
 
@@ -528,3 +530,17 @@ class TestRepliesIntoChineseJapaneseKorean:
         monkeypatch.setattr(local, "_ollama_chat", _Chat(_reply('{"1": "你好 friend."}')))
         context = {"source_language": "zh", "target_language": "en"}
         assert _engine().translate_batch(["你好朋友"], context) == [""]
+
+
+class TestRejectedReplyIsKept:
+    def test_the_flag_note_carries_the_rejected_text(self, batch_chat):
+        from engine_backends.translation_guard import flag_unusable_replies
+        bad = "Thank you " + "very much indeed " * 40 + "truly."
+        batch_chat(_reply('{"1": "Hello.", "2": %s, "3": "Goodbye."}' % _json(bad)))
+        engine = _engine()
+        assert engine.translate_batch(_SOURCES, dict(_IDS)) == ["Hello.", "", "Goodbye."]
+        line = types.SimpleNamespace(id=12, flag="", flag_note="")
+        flag_unusable_replies([line], engine.last_rejected)
+        assert line.flag == "uncertain_translation"
+        assert "far too long for the line" in line.flag_note
+        assert "Thank you very much" in line.flag_note and line.flag_note.endswith("...")

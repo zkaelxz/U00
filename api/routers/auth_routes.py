@@ -294,6 +294,9 @@ def me(request: Request):
         del shown["preferences"]
     else:
         shown["preferences"] = {k: v for k, v in shown["preferences"].items() if v is not None}
+        # A nested look lists every field; the ones never chosen are left out like the top-level ones.
+        if "reader_look" in shown["preferences"]:
+            shown["preferences"]["reader_look"] = {k: v for k, v in shown["preferences"]["reader_look"].items() if v is not None}
     return JSONResponse(shown, headers=dict(NO_STORE))
 
 

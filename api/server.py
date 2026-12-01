@@ -123,9 +123,11 @@ from api.routers import (
     loaded_models_routes,
     settings_routes,
     sharing_routes,
+    phone_sites_routes,
     source_domains_routes,
     source_routes,
     source_update_routes,
+    content_pack_routes,
     sources_catalog_routes,
     sources_extraction_routes,
     sources_import_routes,
@@ -257,7 +259,7 @@ async def _lifespan(app: FastAPI):
 
 
 _ROUTER_MODULES = (
-    system_routes, update_routes, source_update_routes, library_routes, reader_routes, diagnostics_routes, setup_routes,
+    system_routes, update_routes, content_pack_routes, source_update_routes, library_routes, reader_routes, diagnostics_routes, setup_routes,
     jobs_routes, queue_routes, quick_video_routes, events_routes, watch_party_routes, job_stage_routes, activity_routes, loaded_models_routes,
     settings_routes, translate_routes, export_routes, diarization_routes, source_suspect_routes, misheard_routes,
     timing_check_routes, source_routes, transcribe_routes, subtitle_import_routes, listen_routes,
@@ -265,7 +267,7 @@ _ROUTER_MODULES = (
     vdb_names_routes, review_lines_routes, review_records_routes, lines_routes, artifact_routes,
     media_routes, cast_routes, link_details_routes, narration_routes, metadata_routes, metadata_research_routes,
     jellyfin_routes, novel_routes, review_jobs_routes, review_extras_routes, line_ai_routes,
-    restructure_routes, discover_routes, web_search_routes, sources_catalog_routes,
+    restructure_routes, discover_routes, web_search_routes, phone_sites_routes, sources_catalog_routes,
     source_domains_routes, workflow_routes, live_routes, live_follow_routes, discover_lookup_routes,
     sources_search_routes, sources_import_routes, saved_comics_routes, sources_extraction_routes,
     sources_local_routes, diagnostics_gaps_routes, extension_routes, extension_bridge_routes,
@@ -290,7 +292,7 @@ _ROUTER_MODULES = (
 # import, and the comic source-chapter routes live with the comic routes.
 _FEATURE_ROUTERS = {
     "jellyfin": (jellyfin_routes,),
-    "sources": (sources_catalog_routes, source_domains_routes, sources_search_routes,
+    "sources": (sources_catalog_routes, phone_sites_routes, source_domains_routes, sources_search_routes,
                 sources_import_routes, sources_extraction_routes, sources_local_routes),
     "extension": (extension_routes, extension_bridge_routes),
 }
