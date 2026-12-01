@@ -69,6 +69,8 @@ final class PhoneListLoader {
         }
         if (replaced != null) replaced.done(new BrowseCards.Page("", new java.util.ArrayList<>()));
         if (web == null) setUp();
+        // The host may have replaced its content view since, which drops the hidden page and stops its scripts.
+        if (web.getParent() == null) parent.addView(web, new FrameLayout.LayoutParams(1, 1));
         web.postDelayed(giveUp, GIVE_UP_MS);
         web.loadUrl(url);
     }
@@ -100,16 +102,21 @@ final class PhoneListLoader {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                if (destroyed || web != view) return;
                 polls = 0;
                 lastCount = -1;
-                web.removeCallbacks(pollTask);
-                web.postDelayed(pollTask, POLL_MS);
+                view.removeCallbacks(pollTask);
+                view.postDelayed(pollTask, POLL_MS);
             }
 
             // Without this the system ends the whole app when the hidden page's renderer runs out of memory.
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 WebView dead = web;
+                if (dead != null) {
+                    dead.removeCallbacks(pollTask);
+                    dead.removeCallbacks(giveUp);
+                }
                 web = null;
                 if (dead != null) {
                     if (dead.getParent() != null) ((ViewGroup) dead.getParent()).removeView(dead);
