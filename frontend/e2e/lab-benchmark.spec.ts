@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { flatSection, openBenchTab } from './benchSections'
 import { navLink, openMenu } from './settingsNav'
 import { enableDeveloperMode } from './sourceHelpers'
@@ -19,9 +19,15 @@ test.beforeEach(async ({ page }) => {
 
 const SHOTS = process.env.BENCH_SHOTS_DIR
 
+async function openMoreOptions(card: Locator) {
+  const more = card.locator('details.section', { has: card.page().getByRole('heading', { name: 'More options' }) })
+  if (!(await more.evaluate((el) => (el as HTMLDetailsElement).open))) await more.locator('summary').click()
+}
+
 async function runOnce(page: Page, label: string, promptVersion: string) {
   await openBenchTab(page, 'Run a benchmark')
   const card = page.getByRole('region', { name: 'Run a benchmark' })
+  await openMoreOptions(card)
   await card.getByLabel('Run label', { exact: true }).fill(label)
   await card.getByLabel('Prompt version', { exact: true }).fill(promptVersion)
   await expect(card.getByTestId('start-reason')).toHaveText('Working out the cost of this selection…')

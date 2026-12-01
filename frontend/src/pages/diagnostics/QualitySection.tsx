@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 
 import { getQuality } from '../../api/diagnostics'
 import { Badge } from '../../components/Badge'
+import { buttonClass } from '../../components/uiClasses'
+import { copyText } from '../../components/clipboard'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { HelpTip } from '../../components/HelpTip'
 import { Section } from '../../components/Section'
 import type { QualityCheck } from '../../types/diagnostics'
 import { QualityTrend } from './QualityTrend'
-import { clipStatus, differenceText, kindLabel, marginText, metricLabel, nextStep, num, sortedClips, verdict, verdictDetail } from './qualityFormat'
+import { clipStatus, differenceText, kindLabel, marginText, metricLabel, nextCommand, nextStep, num, sortedClips, verdict, verdictDetail } from './qualityFormat'
 
 // Shape and colour carry the result as well as the word, so it reads without telling green from red.
 const ICON = {
@@ -24,6 +26,22 @@ function Icon({ tone }: { tone: 'ok' | 'bad' | 'neutral' }) {
   )
 }
 
+function CommandLine({ command }: { command: string }) {
+  const [note, setNote] = useState('')
+  const copy = async () => setNote((await copyText(command)) ? 'Copied.' : 'Select the command and copy it.')
+  return (
+    <div className="quality-command">
+      <code>{command}</code>
+      <button type="button" className={buttonClass("ghost", "sm")} aria-label="Copy command" title="Copy command" onClick={() => void copy()}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h8" />
+        </svg>
+      </button>
+      <span className="muted" role="status">{note}</span>
+    </div>
+  )
+}
+
 /** "Quality": the newest release check on this PC, each score against its baseline. Read-only; the check itself runs from the command line. */
 export function QualitySection() {
   const [data, setData] = useState<QualityCheck | null>(null)
@@ -37,6 +55,7 @@ export function QualitySection() {
 
   const v = data ? verdict(data) : null
   const step = data ? nextStep(data) : null
+  const command = data ? nextCommand(data) : null
   return (
     <Section title="Quality">
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
@@ -81,6 +100,7 @@ export function QualitySection() {
           )}
           <QualityTrend />
           {step && <p className="quality-next" data-testid="quality-next">{step}</p>}
+          {command && <CommandLine command={command} />}
           <p className="muted">This page only shows results. The check is started by hand on the PC, and the numbers stay on the PC.</p>
         </>
       )}
