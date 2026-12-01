@@ -33,7 +33,11 @@ MIN_FILL = 0.55
 # A stamped page keeps every region pixel inside the learned range; a clean one has white
 # or black art the stamp would have dimmed.
 IN_RANGE_SLACK = 14
-IN_RANGE_SHARE = 0.995
+IN_RANGE_SHARE = 0.985
+# Pages that are not the ones the range was learned from overshoot its percentile edges a little;
+# a clean page has art the stamp would have dimmed, which lands far outside.
+FAR_SLACK = 40
+MAX_FAR_SHARE = 0.01
 
 Inpaint = Callable[[np.ndarray, np.ndarray], "np.ndarray | None"]
 
@@ -83,8 +87,10 @@ class FixedStamp:
         if view is None:
             return False
         crop, low, high, mask = view
-        inside = (crop.astype(np.float32) >= low - IN_RANGE_SLACK) & (crop <= high + IN_RANGE_SLACK)
-        return float(inside[mask].mean()) >= IN_RANGE_SHARE
+        values = crop.astype(np.float32)
+        inside = (values >= low - IN_RANGE_SLACK) & (values <= high + IN_RANGE_SLACK)
+        far = (values < low - FAR_SLACK) | (values > high + FAR_SLACK)
+        return float(inside[mask].mean()) >= IN_RANGE_SHARE and float(far[mask].mean()) <= MAX_FAR_SHARE
 
     def apply(self, page: np.ndarray, inpaint: Inpaint | None = None) -> np.ndarray | None:
         """The page with the art under the stamp restored, or None when it shows no stamp or

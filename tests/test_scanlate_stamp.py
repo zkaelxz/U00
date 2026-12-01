@@ -351,3 +351,28 @@ def test_corner_stamp_with_mixed_page_heights(corner_chapter):
         out = learned.apply(p)
         changed = (out != p).any(axis=2)
         assert not changed[:-300].any()
+
+
+def test_page_that_overshoots_the_learned_range_slightly_still_counts_as_stamped(corner_chapter):
+    from scanlate import scanlate_stamp_fixed as fx
+    _, stamped = corner_chapter
+    learned = fx.learn_fixed(stamped)
+    assert learned is not None
+    page = stamped[0].copy()
+    y0 = FW - learned.size
+    region = np.nonzero(learned.mask)
+    # 1% of the stamp's pixels land a little beyond the range: tail noise, not clean art.
+    pick = np.random.default_rng(3).choice(len(region[0]), len(region[0]) // 100, replace=False)
+    ys, xs = region[0][pick], region[1][pick]
+    page[y0 + ys, xs] = np.clip(learned.high[ys, xs] + 25, 0, 255).astype(np.uint8)
+    assert learned.is_stamped(page)
+
+
+def test_clean_page_with_mostly_white_under_the_corner_is_not_stamped(corner_chapter):
+    from scanlate import scanlate_stamp_fixed as fx
+    _, stamped = corner_chapter
+    learned = fx.learn_fixed(stamped)
+    clean = stamped[0].copy()
+    y0 = FW - learned.size
+    clean[y0:, :learned.size][learned.mask] = 255
+    assert learned is not None and not learned.is_stamped(clean)
