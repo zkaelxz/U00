@@ -176,7 +176,9 @@ def _check_pack(zip_path: str, sig_path: str, key=None) -> dict | None:
         key = key or _public_key()
         if key is None or st.st_size > MAX_PACK_BYTES:
             return None
-        ident = (zip_path, st.st_mtime_ns, st.st_size)
+        # Registered kinds are part of the identity: a kind registered after a first check must not
+        # stay ignored because that check was remembered without it.
+        ident = (zip_path, st.st_mtime_ns, st.st_size, tuple(sorted(_KINDS)))
         if ident in _verified_memo:
             return _verified_memo[ident]
     except Exception:  # noqa: BLE001 - a missing or unreadable file means no pack

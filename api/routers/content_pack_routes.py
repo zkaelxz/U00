@@ -11,6 +11,7 @@ from api.auth import local_only
 from api.schemas import (ContentPackFetchResult, ContentPackSettingsRequest, ContentPackStatus,
                          error_responses)
 from services import content_pack_service as svc
+from services import pricing_pack_service  # noqa: F401 -- registers the pricing kind and its overlay
 from services import web_bundle_service
 
 router = APIRouter(prefix="/api/system/content-pack", tags=["system"])
