@@ -15,7 +15,7 @@ import numpy as np
 
 from scanlate import scanlate_tuning
 from scanlate.scanlate_balloons import (
-    TEXT_REGION_KINDS, _holds_balloon_interior, classify_text_regions, holds_any_balloon, is_flat_dark_balloon,
+    TEXT_REGION_KINDS, _holds_balloon_interior, classify_text_regions, is_flat_dark_balloon,
 )
 from scanlate.scanlate_detect import inset_box_for_ocr
 from scanlate.scanlate_page_decode import page_gray
@@ -157,30 +157,13 @@ def drop_read_again_fragments(regions: list) -> int:
     return len(drop)
 
 
-def flag_outlineless_guesses(regions: list, gray) -> int:
-    """Sets skip on a speech balloon the detector was unsure of (under
-    scanlate_tuning.GUESS_MAX_CONFIDENCE) that holds no outlined balloon of any shape or tone (bursts
-    and dark balloons count, see holds_any_balloon()): lettering on an object in
-    the art (an English guild tag) read as a couple of kana, which would be translated and painted
-    over the object. Returns how many it flagged."""
-    flagged = 0
-    for region in regions:
-        if (region.get("skip") or (region.get("kind") or "bubble") != "bubble"
-                or region.get("confidence", 1.0) is None or region.get("confidence", 1.0) >= scanlate_tuning.GUESS_MAX_CONFIDENCE):
-            continue
-        if not holds_any_balloon(gray, region["x"], region["y"], region["w"], region["h"]):
-            region["skip"] = True
-            flagged += 1
-    return flagged
-
-
 def flag_furniture_rows(regions: list) -> int:
-    """Leaves as drawn a row of FURNITURE_ROW_MIN or more same-size balloons with a few characters
+    """Leaves as drawn a row of FURNITURE_ROW_MIN or more same-size regions with a few characters
     each: a chapter's like/save/comment buttons or a row of ribbons, which the detector reads as
-    balloons. Real balloons are not cut to one size. Returns the count."""
+    balloons or effects. Real balloons are not cut to one size. Returns the count."""
     rows = []
     for region in regions:
-        if (region.get("kind") != "bubble" or region.get("skip")
+        if (region.get("kind") not in ("bubble", "sfx") or region.get("skip") or region.get("include_sfx")
                 or len("".join((region.get("source_text") or "").split())) > scanlate_tuning.SFX_MAX_CHARS):
             continue
         for row in rows:
@@ -203,46 +186,18 @@ def flag_furniture_rows(regions: list) -> int:
 
 def flag_grey_stamps(regions: list) -> int:
     """Leaves as drawn a box of grey lettering on a light ground that the ML detector did not call a
-    balloon and that OCR could not read: a site's semi-transparent watermark that flag_site_marks()
-    missed. Grey alone is not enough: light-toned dialogue ("え？" in a pale balloon) is as grey, but
-    reads. Returns the count."""
+    balloon and that OCR read nothing from: a site's semi-transparent watermark that
+    flag_site_marks() could not read. Grey alone is not enough: pale dialogue and webtoon floating
+    text are as grey, but read. Returns the count."""
     changed = 0
     for region in regions:
         floor, light = region.get("ink_floor"), region.get("light_share")
         if (region.get("skip") or region.get("kind_rule") == "detector" or floor is None or light is None
                 or light < scanlate_tuning.CLASSIFY_MIN_LIGHT_SHARE or floor < scanlate_tuning.STAMP_MIN_INK_FLOOR
-                or _reads(region)):
+                or (region.get("source_text") or "").strip()):
             continue
         region.update(kind="sign", kind_rule="grey_stamp", skip=True)
         changed += 1
-    return changed
-
-
-def _reads(region: dict) -> bool:
-    """True when OCR read the region with confidence, or gave text without a confidence to judge."""
-    if not (region.get("source_text") or "").strip():
-        return False
-    confidence = region.get("ocr_confidence")
-    return confidence is None or confidence >= scanlate_tuning.STAMP_MAX_OCR_CONFIDENCE
-
-
-def join_sibling_sfx(regions: list) -> int:
-    """Marks as a sound effect a speech region that is the same size and sits on the same row as one:
-    a row of identical buttons or ribbons has one of them read as a balloon, and the balloon path draws
-    text past a ribbon's edge. A balloon the ML detector named stays one: next to a wrongly sorted
-    effect, the rule turned whole rows of real balloons into effects. Returns the count."""
-    sfx = [r for r in regions if r.get("kind") == "sfx"]
-    changed = 0
-    for region in regions:
-        if (region.get("kind") != "bubble" or region.get("include_sfx")
-                or region.get("kind_confidence", 0.0) >= scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE):
-            continue
-        if len("".join((region.get("source_text") or "").split())) > scanlate_tuning.SFX_MAX_CHARS:
-            continue
-        if any(abs(r["w"] - region["w"]) <= 0.15 * region["w"] and abs(r["h"] - region["h"]) <= 0.15 * region["h"]
-               and abs(r["y"] - region["y"]) <= 0.15 * region["h"] for r in sfx):
-            region["kind"], region["kind_rule"] = "sfx", "sibling_sfx"
-            changed += 1
     return changed
 
 
@@ -717,6 +672,7 @@ class TextRegion:
     ink_contrast: Optional[float] = None
     ink_floor: Optional[float] = None
     light_share: Optional[float] = None
+    skip: bool = False
 
     @property
     def bbox(self) -> tuple:
@@ -826,5 +782,5 @@ def analyze_page_regions(image_path: str, boxes: list, source_language: str,
             page_id=page_id, kind_rule=b.get("kind_rule"), detector_label=b.get("label"),
             detector_labels=tuple(b.get("member_labels") or ((b["label"],) if b.get("label") else ())),
             ink_contrast=b.get("ink_contrast"), ink_floor=b.get("ink_floor"),
-            light_share=b.get("light_share")))
+            light_share=b.get("light_share"), skip=bool(b.get("skip"))))
     return regions

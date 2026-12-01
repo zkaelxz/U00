@@ -147,16 +147,14 @@ CLASSIFY_BALLOON_FILL = 0.5
 # A light interior ringed by a dark outline that fills this much of its box is a burst or spiky
 # balloon: its points leave art in the box's corners, so it fills less than CLASSIFY_BALLOON_FILL.
 CLASSIFY_BURST_MIN_FILL = 0.3
-# The kind_confidence of a region whose kind came from the ML detector's balloon class. The rules
-# run after classification (join_sibling_sfx) leave a region at or above it as it is.
+# The kind_confidence of a region whose kind came from the ML detector's balloon class.
 CLASSIFY_DETECTOR_KIND_CONFIDENCE = 0.8
 # Same-size short balloons in one row that are page furniture (buttons, ribbons), not dialogue.
 FURNITURE_ROW_MIN = 3
 # A light box whose darkest 1% is no darker than this holds grey lettering only. Gate run 4: pale
-# dialogue reaches 106-155 too, so a grey box is a watermark only when OCR also failed on it: no
-# text, or a read under STAMP_MAX_OCR_CONFIDENCE (provisional; gate runs log ocr_confidence).
+# dialogue and floating text reach 106-155 too, so a grey box is a watermark only when OCR read
+# nothing from it.
 STAMP_MIN_INK_FLOOR = 90
-STAMP_MAX_OCR_CONFIDENCE = 0.6
 # A dark balloon with white lettering: the box is mostly dark pixels of one flat tone with a
 # minority of light lettering. Tuned on a flat dark-brown balloon. A busy ground stays a sign; white
 # lettering on a flat dark-grey wall is indistinguishable from this by pixels and is read as a balloon.

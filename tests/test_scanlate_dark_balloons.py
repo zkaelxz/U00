@@ -6,7 +6,7 @@ import pytest
 cv2 = pytest.importorskip("cv2")
 
 from scanlate.scanlate_balloons import classify_text_regions
-from scanlate.scanlate_regions import flag_outlineless_guesses, reclassify_wordy_sfx
+from scanlate.scanlate_regions import reclassify_wordy_sfx
 
 TEXT_BOX = {"x": 280, "y": 300, "w": 240, "h": 110}
 
@@ -51,9 +51,8 @@ def test_a_korean_sentence_in_a_dark_balloon_is_not_turned_into_a_sign(tmp_path)
 
 
 def test_an_unsure_box_in_a_dark_outlined_balloon_is_not_skipped():
-    gray = cv2.cvtColor(_dark_balloon(), cv2.COLOR_BGR2GRAY)
-    regions = [dict(TEXT_BOX, kind="bubble", confidence=0.4)]
-    assert flag_outlineless_guesses(regions, gray) == 0
+    region = classify_text_regions("", [dict(TEXT_BOX, label="text_free", confidence=0.4)], image=_dark_balloon())[0]
+    assert (region["kind"], region["kind_rule"]) == ("bubble", "outlined_dark") and not region.get("skip")
 
 
 def _stacked_page(white_beside=False):

@@ -1115,17 +1115,18 @@ class TestSiblingSoundEffects:
     def _box(self, x, kind, text="点赞", w=142, h=248, y=1203):
         return {"x": x, "y": y, "w": w, "h": h, "kind": kind, "source_text": text, "include_sfx": False}
 
-    def test_a_short_speech_box_beside_identical_sound_effect_ribbons_joins_them(self):
-        from scanlate.scanlate_regions import join_sibling_sfx
+    def test_a_speech_box_in_a_row_of_identical_effect_ribbons_is_page_furniture(self):
+        # Replaces join_sibling_sfx: the whole row is left as drawn, not just relabelled.
+        from scanlate.scanlate_regions import flag_furniture_rows
         regions = [self._box(160, "sfx"), self._box(480, "sfx", "收藏"), self._box(799, "bubble", "评论", w=144, h=252)]
-        assert join_sibling_sfx(regions) == 1
-        assert regions[2]["kind"] == "sfx"
+        assert flag_furniture_rows(regions) == 3
+        assert {(r["kind"], r["kind_rule"]) for r in regions} == {("sign", "furniture_row")}
 
-    def test_a_balloon_of_another_size_or_a_long_line_stays_a_balloon(self):
-        from scanlate.scanlate_regions import join_sibling_sfx
+    def test_a_balloon_of_another_size_or_a_long_line_is_not_furniture(self):
+        from scanlate.scanlate_regions import flag_furniture_rows
         regions = [self._box(160, "sfx"), self._box(480, "bubble", w=300, h=120),
                    self._box(799, "bubble", "这是一句很长的话要说完而且还没有说完", w=142)]
-        assert join_sibling_sfx(regions) == 0
+        assert flag_furniture_rows(regions) == 0
 
     def test_display_size_sound_effects_are_not_auto_included_but_small_ones_are(self):
         from scanlate.scanlate_regions import include_small_sfx
@@ -1157,26 +1158,34 @@ class TestReadAgainFragments:
 
 
 class TestOutlinelessGuesses:
+    """Unsure ML boxes, decided in classify_text_regions (rule unsure_no_balloon)."""
+
     def _page(self):
-        import numpy as np
         cv2 = pytest.importorskip("cv2")
         page = np.full((300, 400), 120, np.uint8)               # grey art
         cv2.ellipse(page, (290, 150), (80, 60), 0, 0, 360, 0, -1)
         cv2.ellipse(page, (290, 150), (76, 56), 0, 0, 360, 255, -1)   # an outlined balloon
-        return page
+        return cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
 
-    def test_an_unsure_box_on_art_without_a_balloon_is_left_as_drawn(self):
-        from scanlate.scanlate_regions import flag_outlineless_guesses
-        regions = [{"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.4}]
-        assert flag_outlineless_guesses(regions, self._page()) == 1
-        assert regions[0]["skip"] is True
+    def _region(self, box):
+        return scanlate_balloons.classify_text_regions("", [box], image=self._page())[0]
+
+    def test_an_unsure_box_on_a_pale_object_without_an_outline_is_left_as_drawn(self):
+        page = self._page()
+        rng = np.random.default_rng(0)
+        page[60:220, 10:150] = rng.integers(150, 256, (160, 140, 1))   # a pale, textured object, no outline
+        page[115:135, 40:110] = 30                                     # lettering on it (a tag read as kana)
+        box = {"x": 30, "y": 100, "w": 90, "h": 50, "label": "text_free", "confidence": 0.4}
+        region = scanlate_balloons.classify_text_regions("", [box], image=page)[0]
+        assert (region["kind"], region["kind_rule"], region["skip"]) == ("sign", "unsure_no_balloon", True)
+        sure = scanlate_balloons.classify_text_regions("", [dict(box, confidence=0.9)], image=page)[0]
+        assert sure["kind"] == "bubble" and not sure.get("skip")
 
     def test_an_unsure_box_in_a_balloon_and_a_sure_box_on_art_stay(self):
-        from scanlate.scanlate_regions import flag_outlineless_guesses
-        regions = [{"x": 215, "y": 95, "w": 150, "h": 110, "kind": "bubble", "confidence": 0.4},
-                   {"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.9}]
-        assert flag_outlineless_guesses(regions, self._page()) == 0
-
+        inside = self._region({"x": 240, "y": 120, "w": 100, "h": 60, "label": "text_free", "confidence": 0.4})
+        sure = self._region({"x": 20, "y": 90, "w": 100, "h": 80, "label": "text_free", "confidence": 0.9})
+        assert inside["kind"] == "bubble" and not inside.get("skip")
+        assert not sure.get("skip")
 
 def _burst_balloon_on_hatching(cv2):
     """A star-shaped balloon (light, black outline) on hatched art: its points leave art in the corners
@@ -1274,12 +1283,6 @@ class TestStampsAndPageFurnitureAreNeverBalloons:
         assert scanlate_regions.flag_grey_stamps([region]) == 1
         assert (region["kind"], region["kind_rule"], region["skip"]) == ("sign", "grey_stamp", True)
 
-    def test_a_grey_watermark_read_as_garble_is_left_as_drawn(self, cv2):
-        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_free", "confidence": 0.6}
-        region = dict(self._region(cv2, self._page_with_lettering(170), box),
-                      source_text="뇨토ㅋ쥬", ocr_confidence=0.41)
-        assert scanlate_regions.flag_grey_stamps([region]) == 1
-
     @pytest.mark.parametrize("text,ocr_confidence", [("あなたが", None), ("え？", None), ("バファ", None),
                                                      ("지금 어디야", 0.93)])
     def test_grey_floating_text_that_reads_is_kept_for_translation(self, cv2, text, ocr_confidence):
@@ -1323,23 +1326,15 @@ class TestStampsAndPageFurnitureAreNeverBalloons:
 
 class TestUnsureBalloonsOfEveryShape:
     def test_an_unsure_box_on_a_burst_balloon_is_kept(self, cv2):
-        regions = [{"x": 100, "y": 100, "w": 300, "h": 300, "kind": "bubble", "confidence": 0.3}]
-        assert scanlate_regions.flag_outlineless_guesses(regions, _burst_balloon_on_hatching(cv2)) == 0
-        assert not regions[0].get("skip")
+        img = cv2.cvtColor(_burst_balloon_on_hatching(cv2), cv2.COLOR_GRAY2BGR)
+        box = {"x": 100, "y": 100, "w": 300, "h": 300, "label": "text_free", "confidence": 0.3}
+        region = scanlate_balloons.classify_text_regions("", [box], image=img)[0]
+        assert (region["kind"], region["kind_rule"]) == ("bubble", "burst") and not region.get("skip")
 
-    def test_an_unsure_box_on_plain_hatching_is_still_left_as_drawn(self, cv2):
+    def test_an_unsure_box_on_plain_hatching_is_not_a_balloon(self, cv2):
         page = np.full((900, 600), 255, np.uint8)
         for y in range(0, 900, 4):
             page[y:y + 3, :] = 30
-        regions = [{"x": 100, "y": 100, "w": 300, "h": 300, "kind": "bubble", "confidence": 0.3}]
-        assert scanlate_regions.flag_outlineless_guesses(regions, page) == 1
-
-
-def test_a_balloon_the_detector_named_is_not_joined_to_a_row_of_effects():
-    from scanlate import scanlate_tuning
-    sfx = {"x": 160, "y": 1203, "w": 142, "h": 248, "kind": "sfx", "source_text": "点赞", "include_sfx": False}
-    named = dict(sfx, x=480, kind="bubble", source_text="评论",
-                 kind_confidence=scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE)
-    regions = [sfx, named]
-    assert scanlate_regions.join_sibling_sfx(regions) == 0
-    assert named["kind"] == "bubble"
+        box = {"x": 100, "y": 100, "w": 300, "h": 300, "label": "text_free", "confidence": 0.3}
+        region = scanlate_balloons.classify_text_regions("", [box], image=cv2.cvtColor(page, cv2.COLOR_GRAY2BGR))[0]
+        assert region["kind"] != "bubble"

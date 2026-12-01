@@ -45,114 +45,104 @@ def ink_floor(roi) -> float:
 
 def classify_text_regions(image_path: str, boxes, image=None):
     """
-    Sorts detected text regions into bubbles, narration boxes, signs, and
-    sound effects using cheap local geometry -- no model download.
+    Sorts detected text regions into bubbles, narration boxes, signs and sound effects, each with
+    the kind_rule that decided it (see decide_kind() for the order the rules are tried in).
 
-    Why it matters: these want different treatment. Bubbles get clean
-    inpaint-and-replace. Signs are part of the art and are usually better
-    served by a small overlay or a margin note than by painting over the
-    artwork. SFX often shouldn't be touched at all, since the lettering
-    IS the art.
-
-    Heuristic and imperfect -- exposed for review rather than applied
-    silently. `image`: the page already decoded as BGR (see page_bgr()).
+    Why it matters: these want different treatment. Bubbles get clean inpaint-and-replace. Signs
+    are part of the art and are usually better served by a small overlay or a margin note than by
+    painting over the artwork. SFX often shouldn't be touched at all, since the lettering IS the
+    art. `image`: the page already decoded as BGR (see page_bgr()).
     """
     import cv2
 
     img = page_bgr(image_path, image)
     if img is None:
         return [dict(b, kind="bubble", kind_confidence=0.0) for b in boxes]
-    h, w = img.shape[:2]
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    return [_classified(gray, b) for b in boxes]
 
-    out = []
-    for b in boxes:
-        x, y = max(0, b["x"]), max(0, b["y"])
-        bw, bh = min(b["w"], w - x), min(b["h"], h - y)
-        if bw <= 0 or bh <= 0:
-            out.append(dict(b, kind="bubble", kind_confidence=0.0))
-            continue
-        roi = gray[y:y + bh, x:x + bw]
 
-        # Bubbles/narration sit on a light, uniform fill; art does not.
-        mean_val = float(roi.mean())
-        # Sample the border ring -- a bubble's surroundings differ from its interior.
-        pad = 6
-        oy1, oy2 = max(0, y - pad), min(h, y + bh + pad)
-        ox1, ox2 = max(0, x - pad), min(w, x + bw + pad)
-        outer = gray[oy1:oy2, ox1:ox2]
-        outer_mean = float(outer.mean()) if outer.size else mean_val
-
-        aspect = bw / max(bh, 1)
-        fill_uniformity = 1.0 - min(float(roi.std()) / 80.0, 1.0)
-        area_frac = (bw * bh) / (h * w)
-
-        # A balloon's background is light however dense its lettering: the
-        # share of light pixels says so, where the mean and spread used to
-        # call any well-filled balloon on a white panel a sign.
-        light_share = float((roi > scanlate_tuning.CLASSIFY_LIGHT_LEVEL).mean())
-        # Logged only, to set a cutoff from real pages: a site's watermark is grey lettering on the
-        # art, where a balloon's ink stands out from its fill.
-        b = dict(b, ink_contrast=round(float(np.percentile(roi, 95) - np.percentile(roi, 5)), 1),
-                 ink_floor=ink_floor(roi), light_share=round(light_share, 3))
-        edge_aligned = x < w * 0.05 or (x + bw) > w * 0.95
-        if detector_calls_balloon(b):
-            # The model saw the balloon whatever its shape or tone; the rectangle's pixels can't
-            # tell a burst, spiky or dark balloon from art. Text inside a balloon is never a caption.
-            out.append(dict(b, kind="bubble",
-                            kind_confidence=scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE,
-                            kind_rule="detector"))
-            continue
-        if light_share >= scanlate_tuning.CLASSIFY_MIN_LIGHT_SHARE:
-            # Light interior -- a balloon or a caption box.
-            # Caption boxes tend to be wide, short, and page-edge aligned.
-            kind = "narration" if (aspect > 3.0 and edge_aligned) else "bubble"
-            conf, rule = 0.75, "light"
-        elif _holds_balloon_interior(roi):
-            # A balloon shaded grey inside is no lighter than art, so the light
-            # share can't tell it from a sign; its outline can.
-            kind = "bubble"
-            conf, rule = 0.6, "outlined_interior"
-        elif is_flat_dark_balloon(roi):
-            kind = "bubble"
-            conf, rule = 0.6, "flat_dark"
-        elif _inside_outlined_balloon(gray, x, y, bw, bh):
-            # A dark balloon with a light outline, boxed tightly round its lettering, is as dark
-            # and busy as art; only the outline round the box tells it from a sign or effect.
-            kind = "bubble"
-            conf, rule = 0.55, "outlined_dark"
-        elif _holds_burst_interior(roi):
-            kind = "bubble"
-            conf, rule = 0.5, "burst"
-        elif mean_val < 140 and fill_uniformity < 0.4:
-            # Dark and busy -- lettering laid over artwork.
-            kind = "sfx"
-            conf, rule = 0.5, "dark_busy"
-        elif abs(mean_val - outer_mean) < 12:
-            # Blends into its surroundings -- part of the art, not a balloon.
-            kind = "sign"
-            conf, rule = 0.5, "blends"
-        else:
-            kind = "bubble"
-            conf, rule = 0.35, "fallback"
-
-        if area_frac > 0.30:
-            kind, conf, rule = "sign", 0.4, "too_large"  # implausibly large for a balloon
-
-        out.append(dict(b, kind=kind, kind_confidence=conf, kind_rule=rule))
+def _classified(gray, b: dict) -> dict:
+    h, w = gray.shape[:2]
+    x, y = max(0, b["x"]), max(0, b["y"])
+    bw, bh = min(b["w"], w - x), min(b["h"], h - y)
+    if bw <= 0 or bh <= 0:
+        return dict(b, kind="bubble", kind_confidence=0.0)
+    roi = gray[y:y + bh, x:x + bw]
+    light_share = float((roi > scanlate_tuning.CLASSIFY_LIGHT_LEVEL).mean())
+    # Logged for gate runs: a site's watermark is grey lettering, where a balloon's ink stands out.
+    b = dict(b, ink_contrast=round(float(np.percentile(roi, 95) - np.percentile(roi, 5)), 1),
+             ink_floor=ink_floor(roi), light_share=round(light_share, 3))
+    kind, conf, rule = decide_kind(b, gray, roi, (x, y, bw, bh), light_share)
+    out = dict(b, kind=kind, kind_confidence=conf, kind_rule=rule)
+    if rule == "unsure_no_balloon":
+        out["skip"] = True
     return out
 
 
-def holds_any_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
-    """Whether the box (x, y, w, h) of `gray` holds an outlined balloon of any shape or tone: light
-    or shaded grey inside, flat dark, dark with a light outline, or a burst whose points leave art in
-    the box. Light pixels alone don't count: a pale object in the art has them too."""
-    x, y = max(0, x), max(0, y)
-    roi = gray[y:y + h, x:x + w]
+# kind_confidence of a balloon by the shape that showed it.
+_SHAPE_CONFIDENCE = {"outlined_interior": 0.6, "flat_dark": 0.6, "outlined_dark": 0.55, "burst": 0.5}
+
+
+def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
+    """(kind, kind_confidence, kind_rule) for one box, by the first of these that holds:
+    1. detector: the ML detector named it a balloon with some certainty (detector_calls_balloon());
+       its pixels can't tell a burst, spiky or dark balloon from art, and text inside a balloon is
+       never a caption.
+    2. too_large: over a third of the page is no balloon.
+    3. light: a light ground, a balloon or floating text, both translated; narration when wide and at
+       the page's edge. An unsure ML box also needs a balloon shape here (an object in the art is
+       light too).
+    4. a balloon shape found in the pixels (balloon_shape()): outlined_interior, flat_dark,
+       outlined_dark, burst.
+    5. dark_busy (sfx) or blends (sign): lettering on the art.
+    6. unsure_no_balloon: an ML box under GUESS_MAX_CONFIDENCE with none of the above, such as an
+       English tag on an object read as kana: a sign, left as drawn.
+    7. fallback: a bubble."""
+    x, y, bw, bh = box
+    h, w = gray.shape[:2]
+    if detector_calls_balloon(b):
+        return "bubble", scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE, "detector"
+    if (bw * bh) / (h * w) > 0.30:
+        return "sign", 0.4, "too_large"
+    unsure = b.get("confidence") is not None and b["confidence"] < scanlate_tuning.GUESS_MAX_CONFIDENCE
+    light = light_share >= scanlate_tuning.CLASSIFY_MIN_LIGHT_SHARE
+    shape = None if light and not unsure else balloon_shape(gray, roi, x, y, bw, bh)
+    if light:
+        if unsure and not shape:
+            return "sign", 0.35, "unsure_no_balloon"
+        edge_aligned = x < w * 0.05 or (x + bw) > w * 0.95
+        return ("narration" if bw / max(bh, 1) > 3.0 and edge_aligned else "bubble"), 0.75, "light"
+    if shape:
+        return "bubble", _SHAPE_CONFIDENCE[shape], shape
+    mean_val = float(roi.mean())
+    if mean_val < 140 and 1.0 - min(float(roi.std()) / 80.0, 1.0) < 0.4:
+        return "sfx", 0.5, "dark_busy"
+    pad = 6
+    outer = gray[max(0, y - pad):min(h, y + bh + pad), max(0, x - pad):min(w, x + bw + pad)]
+    if abs(mean_val - (float(outer.mean()) if outer.size else mean_val)) < 12:
+        return "sign", 0.5, "blends"
+    if unsure:
+        return "sign", 0.35, "unsure_no_balloon"
+    return "bubble", 0.35, "fallback"
+
+
+def balloon_shape(gray, roi, x: int, y: int, w: int, h: int):
+    """The kind of outlined balloon the box (x, y, w, h) of `gray` holds, or None: shaded grey
+    inside (outlined_interior), flat dark, dark with a light outline (outlined_dark), or a burst
+    whose points leave art in the box's corners. Light pixels alone don't count: a pale object in
+    the art has them too."""
     if roi.size == 0:
-        return False
-    return (_holds_balloon_interior(roi) or _holds_burst_interior(roi) or is_flat_dark_balloon(roi)
-            or _inside_outlined_balloon(gray, x, y, w, h))
+        return None
+    if _holds_balloon_interior(roi):
+        return "outlined_interior"
+    if is_flat_dark_balloon(roi):
+        return "flat_dark"
+    if dark_balloon_inside(gray, x, y, w, h) is not None:
+        return "outlined_dark"
+    if _holds_burst_interior(roi):
+        return "burst"
+    return None
 
 
 def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
@@ -227,9 +217,6 @@ def _near_black_or_smooth_gradient(roi, inside) -> bool:
     spread = float(np.median([np.median(np.abs(r - np.median(r))) for r in rows]))
     return spread <= t.CLASSIFY_OUTLINE_GRADIENT_ROW_SPREAD
 
-
-def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
-    return dark_balloon_inside(gray, x, y, w, h) is not None
 
 
 def is_flat_dark_balloon(roi) -> bool:
