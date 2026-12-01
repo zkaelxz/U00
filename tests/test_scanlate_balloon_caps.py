@@ -25,21 +25,29 @@ def test_only_balloon_kinds_are_capitalised_and_stored_text_is_kept():
 
 
 class TestNeighbouringBalloonsKeepTheirOwnRoom:
-    def _boxes(self, small):
-        return [{"x": 300, "y": 60, "w": 400, "h": 360}, small]
+    BIG = {"x": 305, "y": 68, "w": 400, "h": 358}
+    SMALL = {"x": 204, "y": 304, "w": 224, "h": 200}
 
     def _masks(self, boxes):
         return [np.ones((b["h"], b["w"]), bool) for b in boxes]
 
-    def test_a_smaller_balloon_mostly_outside_takes_its_room_out_of_the_bigger_ones_mask(self):
+    def test_a_traced_balloon_loses_the_shared_area_from_its_mask(self):
         from scanlate import scanlate_render
-        boxes = self._boxes({"x": 200, "y": 300, "w": 224, "h": 200})
-        masks = scanlate_render._clear_of_neighbouring_balloons(boxes, self._masks(boxes))
-        assert not masks[0][300 - 60:, :424 - 300].any() and masks[0][:300 - 60].all()
-        assert masks[1].all()
+        boxes = [self.BIG, self.SMALL]
+        regions, masks = scanlate_render._clear_of_neighbouring_balloons(boxes, self._masks(boxes))
+        assert not masks[0][304 - 68:, :428 - 305].any() and masks[0][:304 - 68].all()
+        assert masks[1].all() and regions == boxes
 
-    def test_a_box_mostly_inside_another_is_a_piece_of_it_and_nothing_is_carved(self):
+    def test_a_balloon_set_in_its_box_has_the_box_cut_clear_of_the_neighbour(self):
         from scanlate import scanlate_render
-        boxes = self._boxes({"x": 350, "y": 100, "w": 200, "h": 100})
-        masks = scanlate_render._clear_of_neighbouring_balloons(boxes, self._masks(boxes))
-        assert masks[0].all()
+        regions, masks = scanlate_render._clear_of_neighbouring_balloons([self.BIG, self.SMALL], [None, None])
+        big = regions[0]
+        assert big["x"] >= 428 or big["y"] + big["h"] <= 304
+        assert big["x"] + big["w"] == 705 and big["y"] == 68
+        assert regions[1] == self.SMALL and masks == [None, None]
+
+    def test_a_box_mostly_inside_another_is_a_piece_of_it_and_nothing_is_cut(self):
+        from scanlate import scanlate_render
+        boxes = [self.BIG, {"x": 350, "y": 100, "w": 200, "h": 100}]
+        regions, masks = scanlate_render._clear_of_neighbouring_balloons(boxes, [None, None])
+        assert regions == boxes
