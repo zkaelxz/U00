@@ -57,6 +57,29 @@ def test_sound_effects_join_the_translation_request_only_with_the_setting(monkey
     assert region["translated_text"] == ("thud" if on else "")
 
 
+def test_gloss_uses_sampled_ink_colour_when_page_bgr_given(monkeypatch):
+    """The English gloss inherits the SFX's ink colour when the original page is available."""
+    from scanlate import scanlate_ink
+    monkeypatch.setattr(scanlate_ink, "sampled_ink_color", lambda page_bgr, box: (0, 100, 255))
+    fill, stroke = scanlate_sfx._gloss_colours(_sfx(), page_bgr=np.zeros((100, 100, 3), np.uint8))
+    assert fill == (0, 100, 255)
+    assert stroke == (255, 255, 255)   # dark ink → white outline
+
+
+def test_gloss_falls_back_to_white_on_black_without_page_bgr():
+    fill, stroke = scanlate_sfx._gloss_colours(_sfx(), page_bgr=None)
+    assert fill == (255, 255, 255)
+    assert stroke == (0, 0, 0)
+
+
+def test_gloss_light_ink_gets_dark_outline(monkeypatch):
+    from scanlate import scanlate_ink
+    monkeypatch.setattr(scanlate_ink, "sampled_ink_color", lambda page_bgr, box: (255, 230, 200))
+    fill, stroke = scanlate_sfx._gloss_colours(_sfx(), page_bgr=np.zeros((100, 100, 3), np.uint8))
+    assert fill == (255, 230, 200)
+    assert stroke == (0, 0, 0)         # light ink → black outline
+
+
 @pytest.mark.parametrize("gloss_art, drawn", [(True, 1), (False, 0)])
 def test_art_taken_for_a_sign_gets_no_small_english_unless_the_setting_is_on(monkeypatch, tmp_path, gloss_art, drawn):
     cv2 = pytest.importorskip("cv2")
@@ -70,3 +93,12 @@ def test_art_taken_for_a_sign_gets_no_small_english_unless_the_setting_is_on(mon
     monkeypatch.setattr(scanlate_sfx, "draw_gloss", lambda *a, **kw: seen.append(1))
     scanlate_render.process_page(src, [sign], out, gloss_art=gloss_art)
     assert len(seen) == drawn
+
+
+def test_a_gloss_beside_a_large_art_region_is_set_larger_than_beside_a_small_one():
+    def drawn_height(side):
+        page = Image.new("RGB", (900, 900), (90, 90, 90))
+        scanlate_sfx.draw_gloss(page, _sfx(x=50, y=50, w=side, h=side, translated_text="BOOM"))
+        return page.convert("L").point(lambda v: 255 if v != 90 else 0).getbbox()[3] - \
+            page.convert("L").point(lambda v: 255 if v != 90 else 0).getbbox()[1]
+    assert drawn_height(300) > drawn_height(80)

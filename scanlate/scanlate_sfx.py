@@ -4,6 +4,8 @@
 # part of the picture, so it is never painted out.
 _MIN_PX = 14
 _MAX_PX = 30
+_LARGE_REGION_PX = 200
+_LARGE_MAX_PX = 48
 _GAP_PX = 6
 _MAX_WIDTH_SHARE = 0.4        # of the page's width, so a long answer wraps instead of crossing the page
 
@@ -88,17 +90,35 @@ def _origin(region: dict, width: int, height: int, page_w: int, page_h: int,
             min(max(0, y), max(0, page_h - height)))
 
 
+def _gloss_colours(region: dict, page_bgr=None) -> tuple:
+    """Pick the fill and stroke colours for the gloss.  When the original
+    SFX has a distinct ink colour, the English gloss uses it with a white
+    outline; plain black/white lettering keeps white-on-black."""
+    if page_bgr is not None:
+        from scanlate.scanlate_ink import sampled_ink_color
+        ink = sampled_ink_color(page_bgr, region)
+        if ink is not None:
+            light = sum(ink[:3]) / 3 > 180
+            outline = (0, 0, 0) if light else (255, 255, 255)
+            return ink, outline
+    return (255, 255, 255), (0, 0, 0)
+
+
 def draw_gloss(pil_img, region: dict, font_path: str | None = None, avoid: tuple = (),
-               bounds: dict | None = None) -> None:
+               bounds: dict | None = None, page_bgr=None) -> None:
     """Sets `region`'s translation beside it. `avoid`: boxes the gloss must not cover (other
     lettering); `bounds`: the box it must stay in (the panel). A narrower wrap is tried
-    when the first one has no free spot."""
+    when the first one has no free spot.
+    `page_bgr`: the page as BGR before erasing, for sampling the SFX ink colour."""
     from PIL import ImageDraw, ImageFont
     from scanlate.scanlate_fonts import _find_font
     path = _find_font(font_path, category="regular")
-    size = int(min(max(min(region["w"], region["h"]) * 0.4, _MIN_PX), _MAX_PX))
+    short_side = min(region["w"], region["h"])
+    cap = _LARGE_MAX_PX if short_side >= _LARGE_REGION_PX else _MAX_PX
+    size = int(min(max(short_side * 0.4, _MIN_PX), cap))
     draw = ImageDraw.Draw(pil_img)
     page_w, page_h = pil_img.size
+    fill, stroke_fill = _gloss_colours(region, page_bgr)
     best = None
     for try_size in range(size, max(_MIN_PX - 1, size - 7), -2):
         font = ImageFont.truetype(path, try_size) if path else ImageFont.load_default()
@@ -122,6 +142,5 @@ def draw_gloss(pil_img, region: dict, font_path: str | None = None, avoid: tuple
     line_h = int(final_size * 1.2)
     stroke = max(2, final_size // 8)
     for i, line in enumerate(lines):
-        # A white face with a dark outline reads on light and dark art alike.
-        draw.text((left, top + i * line_h), line, font=font, fill=(255, 255, 255),
-                  stroke_width=stroke, stroke_fill=(0, 0, 0))
+        draw.text((left, top + i * line_h), line, font=font, fill=fill,
+                  stroke_width=stroke, stroke_fill=stroke_fill)

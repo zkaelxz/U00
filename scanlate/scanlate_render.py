@@ -509,7 +509,7 @@ def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path) -> N
     sign, inside its panel and clear of every other region, whose lettering is still there."""
     for b in bubbles:
         if scanlate_sfx.is_glossed(b):
-            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path)
+            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, page_bgr=page)
     if not art_signs:
         return
     from scanlate.scanlate_panels import detect_panels
@@ -522,7 +522,8 @@ def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path) -> N
         index = _panel_for_box(a, panels)
         scanlate_sfx.draw_gloss(pil_img, a, font_path=font_path,
                                 avoid=tuple(b for b in bubbles if b is not a),
-                                bounds=panels[index] if index is not None else None)
+                                bounds=panels[index] if index is not None else None,
+                                page_bgr=page)
 
 
 def _fill_balloon(pil_img, box: dict, mask, share: float) -> None:
