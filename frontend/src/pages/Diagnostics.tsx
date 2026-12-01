@@ -24,6 +24,8 @@ import { DangerZone } from './diagnostics/DangerZone'
 import { CudaRuntimeInstall } from './diagnostics/CudaRuntimeInstall'
 import { DenoInstall } from './diagnostics/DenoInstall'
 import { LogSection } from './diagnostics/LogSection'
+import { buttonClass } from '../components/uiClasses'
+import { refreshedLine } from './settings/loadedModelsModel'
 import { ModelHealthCard } from './diagnostics/ModelHealthCard'
 import { ModelsList } from './diagnostics/ModelsList'
 import { LoadedModelsCard } from './settings/LoadedModelsCard'
@@ -88,6 +90,12 @@ function DiagnosticsContent() {
   // Set by Packages and Reset library while their pane is on screen (useDetailsOpen reads the pane).
   const [packagesOpen, setPackagesOpen] = useState(false)
   const [dangerOpen, setDangerOpen] = useState(false)
+  const [memoryRefresh, setMemoryRefresh] = useState(0)
+  const [memoryChecked, setMemoryChecked] = useState('')
+  // Two cards report their own reading time; the pane shows the newer one beside its one Refresh.
+  const noteMemoryChecked = useCallback((at: string) => {
+    setMemoryChecked((prev) => (prev && new Date(prev).getTime() >= new Date(at).getTime() ? prev : at))
+  }, [])
   const [queuedInstalls, setQueuedInstalls] = useState(0)
   const [modelProblems, setModelProblems] = useState(0)
 
@@ -320,8 +328,15 @@ function DiagnosticsContent() {
       ))}
       {panel('loaded', (
         <>
-          {card('loaded-models', <LoadedModelsCard openSignal={signal('loaded-models')} />)}
-          {card('process-memory', <ProcessMemoryCard openSignal={signal('process-memory')} />)}
+          <div className="diag-refresh-row">
+            <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Refresh" title="Refresh both lists"
+              onClick={() => setMemoryRefresh((n) => n + 1)}>
+              ↻
+            </button>
+            {memoryChecked && <span className="muted" data-testid="memory-refreshed">{refreshedLine(memoryChecked)}</span>}
+          </div>
+          {card('loaded-models', <LoadedModelsCard key={memoryRefresh} openSignal={signal('loaded-models')} onChecked={noteMemoryChecked} />)}
+          {card('process-memory', <ProcessMemoryCard key={memoryRefresh} openSignal={signal('process-memory')} onChecked={noteMemoryChecked} />)}
         </>
       ))}
       {panel('test-models', card('test-models', <RealModelCheck pc={pc} jobsActive={active} openSignal={signal('test-models')} />))}

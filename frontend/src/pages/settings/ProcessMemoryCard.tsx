@@ -4,47 +4,34 @@
  * Read-only, on demand (Refresh; no polling), PC only. It answers "Models in
  * memory says nothing, so what holds the memory?"
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { getProcessMemory, type ProcessMemory } from '../../api/processMemory'
 import { Card } from '../../components/Card'
 import { CardFoldContext } from '../../components/cardFold'
 import { ErrorBanner } from '../../components/ErrorBanner'
-import { buttonClass } from '../../components/uiClasses'
 import { usePcOnly } from '../../hooks/usePcOnly'
-import { refreshedLine } from './loadedModelsModel'
 import { RELATION_LABEL, STATE_NOTE, gpuGapNote, ramCell, summaryLine, vramCell } from './processMemoryModel'
 
 const TITLE = 'Memory by process'
 
-export function ProcessMemoryCard({ openSignal = 0 }: { openSignal?: number }) {
+export function ProcessMemoryCard({ openSignal = 0, onChecked }: { openSignal?: number; onChecked?: (at: string) => void }) {
   const pc = usePcOnly()
   const [data, setData] = useState<ProcessMemory | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [busy, setBusy] = useState(true)
 
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      setData(await getProcessMemory())
-    } catch (e) {
-      setError(e)
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  // First read starts with busy already true, so the effect sets no state before its await.
   useEffect(() => {
     if (pc === 'remote') return
     let live = true
     getProcessMemory()
       .then((d) => live && setData(d))
       .catch((e) => live && setError(e))
-      .finally(() => live && setBusy(false))
     return () => { live = false }
   }, [pc])
+
+  useEffect(() => {
+    if (data) onChecked?.(data.checked_at)
+  }, [data, onChecked])
 
   if (pc === 'remote') return null
   const gap = data ? gpuGapNote(data) : ''
@@ -53,12 +40,6 @@ export function ProcessMemoryCard({ openSignal = 0 }: { openSignal?: number }) {
     <Card
       title={TITLE}
       aria-label={TITLE}
-      meta={data ? refreshedLine(data.checked_at) : undefined}
-      actions={
-        <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={() => void load()}>
-          Refresh
-        </button>
-      }
     >
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {!data ? (
