@@ -40,6 +40,8 @@ export interface ComicPagesResponse {
   page_count: number
   pages: ComicPageInfo[]
   hidden_count?: number
+  // 'ja', 'zh' or 'ko'; empty from older servers.
+  source_language?: string
   // Reading-order chapter groups; empty from older servers.
   chapters: ComicChapter[]
 }

@@ -80,6 +80,18 @@ export function framedPng(w: number, h: number, margin: number): Buffer {
   return encodePng(w, h, px)
 }
 
+/** A page of per-page noise standing in for story art, with the same striped banner along the bottom of every page. */
+export function bannerPng(n: number, w: number, h: number, bannerH: number): Buffer {
+  const px = new Uint8Array(w * h * 3)
+  let seed = n * 7919
+  for (let i = 0; i < w * h; i++) {
+    seed = (seed * 9301 + 49297) % 233280
+    px.fill(60 + (seed % 140), i * 3, i * 3 + 3)
+  }
+  for (let y = h - bannerH; y < h; y++) px.fill(Math.floor((y - (h - bannerH)) / 6) % 2 ? 20 : 235, y * w * 3, (y + 1) * w * 3)
+  return encodePng(w, h, px)
+}
+
 export function pagePng(n: number, w: number, h: number, boxes: Box[], typeset: boolean): Buffer {
   const px = new Uint8Array(w * h * 3)
   const bg = HUES[(n - 1) % HUES.length]
@@ -125,6 +137,8 @@ export interface ComicMockOptions {
   id: number
   title: string
   mediaType: string
+  // The title's source language as the page list reports it.
+  language?: string
   pageCount: number
   width: number
   height: number
@@ -253,6 +267,7 @@ export async function mockComic(page: Page, over: Partial<ComicMockOptions> = {}
     return json(route, {
       drama_id: id,
       media_type: opts.mediaType,
+      source_language: opts.language ?? 'zh',
       // As the backend: manga reads a page at a time, everything else scrolls.
       reading_mode_default: opts.mediaType.toLowerCase() === 'manga' ? 'paged' : 'vertical',
       page_count: opts.pageCount,

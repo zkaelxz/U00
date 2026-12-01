@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { framedPng, mockComic, pageIdOf, SHOTS_DIR } from './comicMocks'
+import { bannerPng, framedPng, mockComic, pageIdOf, SHOTS_DIR } from './comicMocks'
 import { nextFrames } from './sourceHelpers'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
@@ -212,6 +212,35 @@ test('reader settings: tap zones, background and the page number are kept on thi
   await expect(page.locator('.comic')).toHaveClass(/comic-bg-black/)
   await expect(stage(page)).toHaveCSS('filter', /grayscale\(1\)/)
   expect(s.unmocked).toEqual([])
+})
+
+test('Trim ad strips is offered for Japanese titles only', async ({ page }) => {
+  await mockComic(page, { mediaType: 'manga', language: 'ja', pageCount: 3, lastPage: 1 })
+  await page.goto('/#/comic/7')
+  await page.getByRole('button', { name: 'View settings' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Trim ad strips' })).toBeVisible()
+})
+
+test('Trim ad strips: a banner that repeats on every page is trimmed', async ({ page }) => {
+  await mockComic(page, { mediaType: 'manga', language: 'ja', pageCount: 6, lastPage: 1, noRegions: [0, 1, 2, 3, 4, 5], width: 200, height: 300 })
+  await page.route(/\/api\/scanlate\/dramas\/7\/pages\/(\d+)\/image/, (route) => {
+    const id = Number(/pages\/(\d+)\/image/.exec(route.request().url())![1])
+    return route.fulfill({ status: 200, contentType: 'image/png', body: bannerPng(id, 200, 300, 40) })
+  })
+  await page.goto('/#/comic/7')
+  const img = stage(page).locator('img').first()
+  await expect(img).not.toHaveCSS('position', 'absolute')
+  await page.getByRole('button', { name: 'View settings' }).click()
+  await page.getByRole('checkbox', { name: 'Trim ad strips' }).check()
+  await expect(img).toHaveCSS('position', 'absolute')
+})
+
+test('Trim ad strips is not offered for a Chinese title', async ({ page }) => {
+  await mockComic(page, { mediaType: 'manhua', language: 'zh', pageCount: 3, lastPage: 1 })
+  await page.goto('/#/comic/7')
+  await page.getByRole('button', { name: 'View settings' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Crop borders' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Trim ad strips' })).toHaveCount(0)
 })
 
 test('panel by panel: each key zooms to the next panel, then turns the page; back reads it backwards', async ({ page }) => {
