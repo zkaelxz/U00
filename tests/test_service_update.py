@@ -443,7 +443,7 @@ def test_an_update_cut_short_earlier_is_settled_and_the_next_one_goes_ahead(env,
     assert _app_text(layout) == "new"
 
 
-def test_settling_an_earlier_update_stops_caddy_first_and_starts_it_again(env, monkeypatch):
+def test_settling_an_earlier_update_stops_caddy_first_and_leaves_it_stopped(env, monkeypatch):
     layout, svc, _ = env
     svc.caddy = True
     svc.linked = True
@@ -457,7 +457,7 @@ def test_settling_an_earlier_update_stops_caddy_first_and_starts_it_again(env, m
     monkeypatch.setattr(su.app_swap, "recover", roll_back_after_stopping)
     su._settle_earlier_update(layout.root, Log(), lambda s: None)
     assert svc.order[:3] == [("stop", "BaiheStudio"), ("stop", "BaiheCaddy"), ("stop", "BaiheStudio")]
-    assert svc.caddy is True and svc.running is True
+    assert svc.caddy is False and svc.running is True and ("start", "BaiheCaddy") not in svc.order
 
 
 def test_a_rollback_that_ends_broken_leaves_caddy_stopped_and_keeps_its_own_error(env, monkeypatch):
@@ -827,14 +827,15 @@ def test_a_waiting_app_update_is_applied_before_a_requested_package_restart(env,
     assert (layout.data / "library" / "updates" / su.RESTART_REQUEST_NAME).exists()
 
 
-def test_a_running_caddy_is_stopped_first_and_started_again_after_the_install(env):
+def test_a_running_caddy_is_stopped_first_and_left_to_the_watchdog_after_the_install(env):
     layout, svc, _ = env
     svc.caddy = True
     svc.linked = True
     _queue_file(layout)
     _install(layout, svc, FakeRun(OK_RESULT))
     assert svc.order == [("stop", "BaiheStudio"), ("stop", "BaiheCaddy"), ("stop", "BaiheStudio"),
-                         ("start", "BaiheStudio"), ("start", "BaiheCaddy")]
+                         ("start", "BaiheStudio")]
+    assert svc.caddy is False
     assert _restart_result(layout)["outcome"] == "ok"
 
 
@@ -846,7 +847,7 @@ def test_a_stopped_caddy_is_left_stopped(env):
     assert ("start", "BaiheCaddy") not in svc.order and svc.caddy is False
 
 
-def test_a_failed_app_stop_puts_caddy_back(env, monkeypatch):
+def test_a_failed_app_stop_leaves_caddy_to_the_watchdog(env, monkeypatch):
     layout, svc, _ = env
     svc.caddy = True
     svc.linked = True
@@ -862,7 +863,8 @@ def test_a_failed_app_stop_puts_caddy_back(env, monkeypatch):
     with pytest.raises(service_layout.ServiceError, match="nothing was installed"):
         _install(layout, svc, run)
     assert _restart_result(layout)["outcome"] == "stop_failed"
-    assert ("stop", "BaiheCaddy") in svc.order and svc.caddy is True and run.calls == []
+    assert ("stop", "BaiheCaddy") in svc.order and svc.caddy is False and run.calls == []
+    assert ("start", "BaiheCaddy") not in svc.order
 
 
 class _Boom(FakeRun):
@@ -895,14 +897,14 @@ def test_an_app_that_will_not_start_still_gets_caddy_back(env, monkeypatch):
     assert _restart_result(layout)["outcome"] == "start_failed" and svc.caddy is True
 
 
-def test_an_app_update_on_an_old_install_stops_a_running_caddy_first_and_starts_it_again(env, key):
+def test_an_app_update_on_an_old_install_stops_a_running_caddy_first_and_leaves_it_stopped(env, key):
     layout, svc, _ = env
     svc.caddy = True
     svc.linked = True
     _release(layout, key)
     assert "0.1.0 to 0.2.0" in _apply(layout, svc)
     assert svc.order[:3] == [("stop", "BaiheStudio"), ("stop", "BaiheCaddy"), ("stop", "BaiheStudio")]
-    assert svc.running and svc.caddy is True and svc.order[-1] == ("start", "BaiheCaddy")
+    assert svc.running and svc.caddy is False and ("start", "BaiheCaddy") not in svc.order
 
 
 def test_a_rolled_back_app_update_still_gets_caddy_back(env, key, monkeypatch):
@@ -966,7 +968,7 @@ def flag_dirs(env, tmp_path, monkeypatch):
     return layout, svc, [layout.watchdog_dir / su.PAUSE_FLAG_NAME, external / su.PAUSE_FLAG_NAME]
 
 
-def test_the_pause_flag_is_up_while_caddy_is_stopped_and_gone_after(flag_dirs, monkeypatch):
+def test_the_pause_flag_is_up_while_caddy_is_stopped_and_gone_after_with_caddy_left_down(flag_dirs, monkeypatch):
     layout, svc, flags = flag_dirs
     svc.caddy = True
     svc.linked = True
@@ -980,7 +982,7 @@ def test_the_pause_flag_is_up_while_caddy_is_stopped_and_gone_after(flag_dirs, m
     _queue_file(layout)
     _install(layout, svc, FakeRun(OK_RESULT))
     assert ("BaiheCaddy", [True, True]) in seen
-    assert not any(f.exists() for f in flags) and svc.caddy is True
+    assert not any(f.exists() for f in flags) and svc.caddy is False
 
 
 def test_no_pause_flag_when_caddy_keeps_serving(flag_dirs):
