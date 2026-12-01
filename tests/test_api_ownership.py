@@ -51,6 +51,7 @@ OWNERSHIP_EXEMPT_PARAMS = {
     "chapter_id": "a source chapter id, not an item; the AI-recover route takes the drama in "
                   "its body and sources_import_service._require_drama checks ownership",
     "domain": "source profile domain (admin.settings)",
+    "site_id": "a phone site row: household-wide, written only with admin.settings",
     "kind": "an artifact/profile kind, not an item",
     "engine": "an engine name (PC-only key routes, engine Test)",
     "capability": "a Step 36 task capability id, not an item (settings)",

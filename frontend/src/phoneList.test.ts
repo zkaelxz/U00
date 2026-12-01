@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { canFetchList, canFetchSeries, fetchPhoneList, fetchPhoneSeries } from './phoneList'
+import { canFetchChapter, canFetchList, canFetchSeries, fetchPhoneChapter, fetchPhoneList, fetchPhoneSeries, phonePagePath } from './phoneList'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -71,5 +71,38 @@ describe('phone series call', () => {
     win.BaiheShell = { fetchList: vi.fn(), fetchSeries: (_k: string, id: string) => queueMicrotask(() => (win.__baiheSeriesDone as (i: string, j: string) => void)(id, 'junk')) }
     vi.stubGlobal('window', win)
     expect((await fetchPhoneSeries('https://a.example/x')).chapters).toEqual([])
+  })
+})
+
+describe('phone chapter call', () => {
+  it('needs an app build that has the chapter call', () => {
+    vi.stubGlobal('window', { BaiheShell: { fetchList: vi.fn(), fetchSeries: vi.fn() }, __baiheSaveKey: 'k' })
+    expect(canFetchChapter()).toBe(false)
+  })
+
+  it('returns how many pictures were found, under the id the app answered', async () => {
+    const win: Record<string, unknown> = { __baiheSaveKey: 'k' }
+    win.BaiheShell = {
+      fetchList: vi.fn(),
+      fetchChapter: (key: string, id: string, url: string) => {
+        expect(key).toBe('k')
+        expect(url).toBe('https://a.example/r/1')
+        queueMicrotask(() => (win.__baiheChapterDone as (i: string, j: string) => void)(id, JSON.stringify({ count: 7, complete: true })))
+      },
+    }
+    vi.stubGlobal('window', win)
+    const pages = await fetchPhoneChapter('https://a.example/r/1')
+    expect(pages.count).toBe(7)
+    expect(pages.complete).toBe(true)
+    expect(phonePagePath(pages.id, 2)).toBe(`/phone-page/${pages.id}/2`)
+  })
+
+  it('answers no pictures when the app throws or sends junk', async () => {
+    const win: Record<string, unknown> = { __baiheSaveKey: 'k' }
+    win.BaiheShell = { fetchList: vi.fn(), fetchChapter: (_k: string, id: string) => queueMicrotask(() => (win.__baiheChapterDone as (i: string, j: string) => void)(id, 'junk')) }
+    vi.stubGlobal('window', win)
+    expect((await fetchPhoneChapter('https://a.example/r/1')).count).toBe(0)
+    win.BaiheShell = { fetchList: vi.fn(), fetchChapter: () => { throw new Error('gone') } }
+    expect((await fetchPhoneChapter('https://a.example/r/1')).count).toBe(0)
   })
 })

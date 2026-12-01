@@ -13,6 +13,8 @@ import { useLoad } from '../hooks/useLoad'
 import { routeHref } from '../router'
 import { followingRows, placeLabel } from './following/followingModel'
 import { LibrarySegment } from './libraryNav/LibrarySegment'
+import { usePhoneTrackedCount } from '../phoneTracked'
+import { PhoneTracked } from './sources/PhoneTracked'
 import { SearchCover } from './sources/SearchCover'
 import { loadLastRead, loadReadList } from './sources/sourceReadLogic'
 import './following/following.css'
@@ -24,13 +26,14 @@ export default function FollowingPage() {
   const sources = useLoad(listSources, reloadKey)
   const rows = useMemo(() => followingRows(tracked.data ?? [], notes.data ?? [], sources.data ?? []), [tracked.data, notes.data, sources.data])
   const error = tracked.error ?? notes.error ?? sources.error
+  const onPhone = usePhoneTrackedCount()
   const loading = !error && (tracked.data === null || sources.data === null)
 
   return (
     <PageShell width="wide" title="Following" label="Following" meta="English series you read online. Nothing here is translated or imported." back={<LibrarySegment current="following" />}>
       <RetryBanner error={error} what="your followed series" onRetry={() => setReloadKey((k) => k + 1)} />
       {loading && <p className="muted">Loading…</p>}
-      {!loading && !error && rows.length === 0 && (
+      {!loading && !error && rows.length === 0 && onPhone === 0 && (
         <p className="muted" data-testid="following-empty">
           Nothing here yet. In <a href={routeHref({ name: 'sources' })}>Browse</a>, tap the heart on an English series to follow it.
         </p>
@@ -52,6 +55,7 @@ export default function FollowingPage() {
           )
         })}
       </ul>
+      <PhoneTracked />
     </PageShell>
   )
 }

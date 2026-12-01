@@ -1,6 +1,6 @@
 {
   "_about": "Step 40: known cloud-model lifecycle facts, shipped with the app. status is current | legacy (older, still served) | deprecated (announced for removal) | retired (no longer served). Only facts with a source go here; a model not listed is simply 'not in the registry', and the manual provider check covers what this file doesn't know yet.",
-  "updated": "2026-09-29",
+  "updated": "2026-12-01",
   "models": [
     {
       "engine": "deepseek",
@@ -17,6 +17,39 @@
       "retired_on": "2026-07",
       "replacement": "deepseek-flash",
       "note": "DeepSeek's legacy alias, retired July 2026 (api-docs.deepseek.com). DeepSeek Flash is the model this app uses for DeepSeek (it has no model choice here)."
+    },
+    {
+      "engine": "openai",
+      "model": "gpt-5",
+      "status": "deprecated",
+      "deprecated_on": "2026-06-11",
+      "retired_on": "2026-12-11",
+      "note": "Announced Jun 11, 2026; shutdown Dec 11, 2026 (developers.openai.com deprecations page). The page names gpt-6.2-sol as its replacement, which this app does not offer."
+    },
+    {
+      "engine": "openai",
+      "model": "gpt-5-mini",
+      "status": "deprecated",
+      "deprecated_on": "2026-06-11",
+      "retired_on": "2026-12-11",
+      "replacement": "gpt-6.1-terra",
+      "note": "Announced Jun 11, 2026; shutdown Dec 11, 2026 (developers.openai.com deprecations page)."
+    },
+    {
+      "engine": "openai",
+      "model": "gpt-5-nano",
+      "status": "deprecated",
+      "deprecated_on": "2026-06-11",
+      "retired_on": "2026-12-11",
+      "replacement": "gpt-6-luna",
+      "note": "Announced Jun 11, 2026; shutdown Dec 11, 2026 (developers.openai.com deprecations page)."
+    },
+    {
+      "engine": "deepseek",
+      "model": "deepseek-v4-flash",
+      "status": "legacy",
+      "replacement": "deepseek-flash",
+      "note": "Previous-generation V4 Flash was retired; this name is temporarily routed to the current Flash model and billed at its price, no end date given (api-docs.deepseek.com)."
     }
   ]
 }
