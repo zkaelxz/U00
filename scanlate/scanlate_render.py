@@ -595,8 +595,10 @@ def _erase_site_stamps(page, bubbles: list) -> None:
         for other in bubbles:
             if other is b or is_site_mark_region(other) or other.get("skip"):
                 continue
-            ox0, oy0 = max(x, other["x"]), max(y, other["y"])
-            ox1, oy1 = min(x + w, other["x"] + other["w"]), min(y + h, other["y"] + other["h"])
+            # The OCR box is inside the balloon's rim; the rim and tail lie a little beyond it.
+            pad = max(12, int(0.12 * min(other["w"], other["h"])))
+            ox0, oy0 = max(x, other["x"] - pad), max(y, other["y"] - pad)
+            ox1, oy1 = min(x + w, other["x"] + other["w"] + pad), min(y + h, other["y"] + other["h"] + pad)
             if ox0 < ox1 and oy0 < oy1:
                 page[oy0:oy1, ox0:ox1] = before[oy0 - y:oy1 - y, ox0 - x:ox1 - x]
 
