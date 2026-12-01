@@ -35,6 +35,10 @@ MAX_LEARN_PAGES = 40
 MAX_PNG_BYTES = 12 * 1024 * 1024
 MAX_RAW_PAGE_BYTES = 4 * 1024 * 1024
 CLUSTER_CORR = 0.3
+MAX_SEEDS = 150
+# The real overlay measured p95 28 against p95 138 for a printed header; opaque ink is page art.
+MAX_STAMP_AMPLITUDE = 60
+MIN_STAMP_AMPLITUDE = 8
 
 TextMask = Callable[[np.ndarray], "np.ndarray | None"]
 Inpaint = Callable[[np.ndarray, np.ndarray], "np.ndarray | None"]
@@ -100,23 +104,68 @@ def _crop(detail: np.ndarray, x: int, y: int, size: tuple[int, int]) -> np.ndarr
     return detail[y:y + size[1], x:x + size[0]]
 
 
+def _not_a_translucent_stamp(template: np.ndarray) -> bool:
+    """Opaque ink is page art; a template with no structure is only the median of noise."""
+    amplitude = float(np.percentile(np.abs(template).max(axis=2), 95))
+    return not MIN_STAMP_AMPLITUDE <= amplitude <= MAX_STAMP_AMPLITUDE
+
+
 def _seed_template(details: Sequence[np.ndarray], size: tuple[int, int]) -> np.ndarray | None:
-    """Pages that share the stamp at one anchor correlate with each other there; the
-    anchor with the biggest such group seeds the template."""
-    best = None
-    for ax, ay in _anchors(details[0].shape[1], details[0].shape[0]):
-        crops = np.stack([_crop(d, ax, ay, size) for d in details])
-        flat = crops.reshape(len(crops), -1)
-        flat = flat - flat.mean(axis=1, keepdims=True)
-        flat /= np.linalg.norm(flat, axis=1, keepdims=True) + 1e-6
-        gram = flat @ flat.T
-        support = (gram > CLUSTER_CORR).sum(axis=1)
-        i = int(support.argmax())
-        if best is None or support[i] > best[0]:
-            best = (int(support[i]), np.median(crops[gram[i] > CLUSTER_CORR], axis=0))
-    if best is None or best[0] < MIN_SUPPORT:
+    """Pages that share the stamp match each other's windows around the anchors, even when the
+    stamp sits a few pixels differently on each. The seed with the most matches wins; a seed
+    that is opaque ink (a printed header, a panel border) is skipped, because a translucent
+    overlay is all this removes."""
+    rad = max(2, round(SEARCH_RADIUS * _scale(details[0].shape[1])))
+    windows = []
+    for d in details:
+        h, w = d.shape[:2]
+        for ax, ay in _anchors(w, h):
+            x0, y0 = max(0, ax - rad), max(0, ay - rad)
+            win = d[y0:min(h, ay + size[1] + rad), x0:min(w, ax + size[0] + rad)]
+            if win.shape[0] >= size[1] and win.shape[1] >= size[0]:
+                windows.append((win, (ax - x0, ay - y0)))
+    if len(windows) < MIN_SUPPORT:
         return None
-    return best[1].astype(np.float32)
+    # Every window is tried as the seed, at quarter size so that stays cheap; the winner is
+    # then registered against all windows at half size.
+    def shrink(win, f):
+        return cv2.resize(win.mean(axis=2), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+
+    def matches(f, si):
+        win, (ox, oy) = windows[si]
+        ref = shrink(win, f)[round(oy * f):round(oy * f) + round(size[1] * f),
+                             round(ox * f):round(ox * f) + round(size[0] * f)]
+        if ref.shape[0] < 4 or ref.shape[1] < 4 or ref.std() < 1e-3:
+            return []
+        found = []
+        for wi, g in grays[f].items():
+            res = cv2.matchTemplate(g, ref, cv2.TM_CCOEFF_NORMED)
+            _, best, _, loc = cv2.minMaxLoc(res)
+            if best > CLUSTER_CORR:
+                found.append((wi, loc))
+        return found
+
+    grays = {0.25: {i: shrink(w, 0.25) for i, (w, _) in enumerate(windows)}}
+    stride = max(1, len(windows) // MAX_SEEDS)
+    ranked = sorted(((len(matches(0.25, si)), si) for si in range(0, len(windows), stride)),
+                    reverse=True)
+    grays[0.5] = {i: shrink(w, 0.5) for i, (w, _) in enumerate(windows)}
+    for support, si in ranked[:5]:
+        if support < MIN_SUPPORT:
+            return None
+        found = matches(0.5, si)
+        if len(found) < MIN_SUPPORT:
+            continue
+        crops = []
+        for wi, (lx, ly) in found:
+            win = windows[wi][0]
+            x, y = min(lx * 2, win.shape[1] - size[0]), min(ly * 2, win.shape[0] - size[1])
+            crops.append(win[y:y + size[1], x:x + size[0]])
+        template = np.median(np.stack(crops), axis=0).astype(np.float32)
+        # Only the best-supported pattern is judged: a header printed on every page outranks a
+        # fainter stamp, and falling through to a weaker pattern would learn noise.
+        return None if _not_a_translucent_stamp(template) else template
+    return None
 
 
 class StampTemplate:
@@ -156,6 +205,8 @@ def learn(pages: Sequence[np.ndarray]) -> StampTemplate | None:
         if len(hits) < MIN_SUPPORT:
             return None
         template = np.median(np.stack(list(crops.values())), axis=0).astype(np.float32)
+    if _not_a_translucent_stamp(template):
+        return None
     return StampTemplate(template, width, hits, crops)
 
 

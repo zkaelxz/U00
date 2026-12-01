@@ -232,9 +232,12 @@ def write_cbz(path: str, images, series: str, title: str, number: int, language:
         raise
 
 
-def _without_site_stamp(images):
+def _without_site_stamp(images, language: str):
     """The chapter's pages with the site's repeating stamp erased where it can be proven;
-    a failure here never costs the chapter its pages."""
+    a failure here never costs the chapter its pages. Japanese chapters are left alone: the
+    repeating marks on Japanese scans are publisher headers and ads, which are not stamps."""
+    if language.lower().startswith("ja"):
+        return images
     try:
         from scanlate import scanlate_stamp
         return scanlate_stamp.clean_images(images)
@@ -337,7 +340,7 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
                     raise SourceError("This chapter is too large to save (its pages come to "
                                       f"over {MAX_CHAPTER_BYTES // (1024 ** 3)} GB).")
                 images.append((data, ext))
-            images = _without_site_stamp(images)
+            images = _without_site_stamp(images, language)
             write_cbz(path, images, series_title, ch.title or ch.chapter_id, number, language,
                       note=f"{label} series {series_id}")
             rows.append(_row(ch, "saved", pages=len(images)))

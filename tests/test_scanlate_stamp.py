@@ -31,7 +31,7 @@ def _stamped(seed: int, anchor: int) -> np.ndarray:
     page = _page(seed)
     x, y = st._anchors(W, H)[anchor]
     roi = page[y:y + 210, x:x + 190].astype(np.int16)
-    roi[_stamp()] += 60
+    roi[_stamp()] += 40
     page[y:y + 210, x:x + 190] = np.clip(roi, 0, 255).astype(np.uint8)
     return page
 
@@ -180,3 +180,37 @@ def test_a_learn_that_raises_is_not_retried_on_every_page(chapter, monkeypatch):
     for p in pages:
         assert run.clean(cv2.imencode(".png", p)[1].tobytes()) is None
     assert len(calls) <= 3
+
+
+def test_opaque_header_on_every_page_is_not_learned_as_a_stamp():
+    pages = []
+    for i in range(30):
+        page = _page(i)
+        cv2.putText(page, "HEADER", (20, 90), cv2.FONT_HERSHEY_SIMPLEX, 2.2, (0, 0, 0), 12)
+        pages.append(page)
+    assert st.learn(pages) is None
+    assert st.clean_chapter(pages, inpaint=_fill) == [None] * 30
+
+
+def test_stamp_that_sits_a_few_pixels_differently_on_each_page_is_learned():
+    pages = []
+    for i in range(30):
+        page = _page(i)
+        ax, ay = st._anchors(W, H)[4]
+        dx, dy = (i * 3) % 9 - 4, (i * 5) % 9 - 4
+        roi = page[ay + dy:ay + dy + 210, ax + dx:ax + dx + 190].astype(np.int16)
+        roi[_stamp()] += 40
+        page[ay + dy:ay + dy + 210, ax + dx:ax + dx + 190] = np.clip(roi, 0, 255).astype(np.uint8)
+        pages.append(page)
+    learned = st.learn(pages)
+    assert learned is not None and len(learned.hits) >= 25
+
+
+def test_japanese_chapters_are_never_cleaned(chapter, monkeypatch):
+    from services import sources_save_service as save
+    pages, _ = chapter
+    monkeypatch.setattr(st, "default_inpaint", _fill)
+    images = [(cv2.imencode(".png", p)[1].tobytes(), ".png") for p in pages]
+    assert save._without_site_stamp(images, "ja") is images
+    assert save._without_site_stamp(images, "ja-JP") is images
+    assert save._without_site_stamp(images, "zh") is not images
