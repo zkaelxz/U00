@@ -32,6 +32,15 @@ final class PhoneListLoader<T> {
         T empty();
 
         int count(T page);
+
+        /** How many 0.8 s looks the page gets before whatever was read is taken as the answer. */
+        default int maxPolls() { return 20; }
+
+        /** How long a load may take in all before it is answered empty. */
+        default long giveUpMs() { return 30_000; }
+
+        /** A page that wakes its pictures by scrolling needs a real viewport; a list does not. */
+        default boolean fullSize() { return false; }
     }
 
     static PhoneListLoader<BrowseCards.Page> cards(Context context, ViewGroup parent) throws java.io.IOException {
@@ -40,6 +49,19 @@ final class PhoneListLoader<T> {
             public BrowseCards.Page parse(String json) { return BrowseCards.parse(json); }
             public BrowseCards.Page empty() { return new BrowseCards.Page("", new java.util.ArrayList<>()); }
             public int count(BrowseCards.Page page) { return page.cards.size(); }
+        });
+    }
+
+    static PhoneListLoader<ChapterPages.Pages> chapter(Context context, ViewGroup parent) throws java.io.IOException {
+        return new PhoneListLoader<>(context, parent, new Reading<ChapterPages.Pages>() {
+            public String asset() { return "chapter_pages.js"; }
+            public ChapterPages.Pages parse(String json) { return ChapterPages.parse(json); }
+            public ChapterPages.Pages empty() { return ChapterPages.parse(null); }
+            // Nothing counts until the script has scrolled to the end, so a chapter is not cut off while pictures still load.
+            public int count(ChapterPages.Pages page) { return page.atEnd ? page.urls.size() : 0; }
+            public int maxPolls() { return 90; }
+            public long giveUpMs() { return 120_000; }
+            public boolean fullSize() { return true; }
         });
     }
 
@@ -54,8 +76,6 @@ final class PhoneListLoader<T> {
 
     // Sites that draw their list from data files need a few seconds after the page itself has loaded.
     private static final int POLL_MS = 800;
-    private static final int POLL_LIMIT = 20;
-    private static final int GIVE_UP_MS = 30_000;
 
     private final Context context;
     private final ViewGroup parent;
@@ -104,16 +124,28 @@ final class PhoneListLoader<T> {
         if (replaced != null) replaced.done(reading.empty());
         if (web == null) setUp();
         // The host may have replaced its content view since, which drops the hidden page and stops its scripts.
-        if (web.getParent() == null) parent.addView(web, new FrameLayout.LayoutParams(1, 1));
-        web.postDelayed(giveUp, GIVE_UP_MS);
+        if (web.getParent() == null) attach();
+        web.postDelayed(giveUp, reading.giveUpMs());
         web.loadUrl(url);
+    }
+
+    private void attach() {
+        if (reading.fullSize()) {
+            // Under the app's own page and deaf to touch, focus and screen readers, yet laid out at full size so lazy pictures load.
+            web.setFocusable(false);
+            web.setOnTouchListener((v, event) -> true);
+            web.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            parent.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            parent.addView(web, new FrameLayout.LayoutParams(1, 1));
+        }
     }
 
     private void setUp() {
         web = new WebView(context);
-        // One pixel and see-through: a web view that is not on screen does not run the page's scripts.
+        // See-through: a web view that is not on screen does not run the page's scripts.
         web.setAlpha(0f);
-        parent.addView(web, new FrameLayout.LayoutParams(1, 1));
+        attach();
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -136,7 +168,8 @@ final class PhoneListLoader<T> {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (destroyed || web != view) return;
+                // Nothing waits once an answer went out (or after the blank page below), so the page is not read again.
+                if (destroyed || web != view || callback == null) return;
                 polls = 0;
                 lastCount = -1;
                 view.removeCallbacks(pollTask);
@@ -179,7 +212,7 @@ final class PhoneListLoader<T> {
             polls++;
             boolean settled = count > 0 && count == lastCount;
             lastCount = count;
-            if (settled || polls >= POLL_LIMIT) {
+            if (settled || polls >= reading.maxPolls()) {
                 finish(page);
             } else {
                 web.postDelayed(pollTask, POLL_MS);
@@ -194,6 +227,11 @@ final class PhoneListLoader<T> {
         }
         Callback<T> done = callback;
         callback = null;
+        // A full-size page would otherwise keep its scripts, ads and network running under the app.
+        if (web != null && reading.fullSize()) {
+            web.stopLoading();
+            web.loadUrl("about:blank");
+        }
         if (done != null) done.done(page);
     }
 

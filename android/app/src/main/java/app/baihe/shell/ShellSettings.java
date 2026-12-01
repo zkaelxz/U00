@@ -57,6 +57,9 @@ final class ShellSettings {
 
         /** Loads a series page out of sight and answers the page with its details and chapters. */
         void fetchSeries(String id, String url);
+
+        /** Loads a chapter out of sight and answers the page with how many pages it has; the pictures stay in the app. */
+        void fetchChapter(String id, String url);
     }
 
     /** What Baihe's own pages can call as `BaiheShell`; only Baihe's address ever loads in the WebView. */
@@ -152,6 +155,14 @@ final class ShellSettings {
             if (!keyMatches(key) || id == null || id.length() > 64) return;
             String address = ServerAddress.browsable(url);
             if (address != null) host.fetchSeries(id, address);
+        }
+
+        /** Same guards as fetchList: the page key, a short id and a web address. */
+        @JavascriptInterface
+        public void fetchChapter(String key, String id, String url) {
+            if (!keyMatches(key) || id == null || id.length() > 64) return;
+            String address = ServerAddress.browsable(url);
+            if (address != null) host.fetchChapter(id, address);
         }
 
         /** True when Android itself blocks the alerts, whatever the switch says, so Settings can say so. */
