@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { startBrowse, startSearch } from '../../api/sources'
 import { usePersistedState } from '../../hooks/usePersistedState'
@@ -44,6 +44,8 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   const [pinned, setPinned] = usePersistedState<string[]>('browse.pinned', [])
   const [lastUsed, setLastUsed] = usePersistedState<string>('browse.last', '')
   const [filters, setFilters] = useState<Record<string, string>>({})
+  const [globalQ, setGlobalQ] = useState('')
+  const [globalAsked, setGlobalAsked] = useState('')
   const running = job.status === 'running'
   const result = job.status === 'done' ? job.result : null
   if (result && result !== lastResult) {
@@ -70,6 +72,8 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   }
   const pick = (s: SourceSummary) => {
     setFilters({})
+    setGlobalAsked('')
+    setGlobalQ('')
     setPicked(s.name)
     setLastUsed(s.name)
     go(s.name, s.supports.popular ? 'popular' : 'latest', 1, {})
@@ -78,29 +82,69 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   const rank = (name: string) => (pinned.includes(name) ? 0 : name === lastUsed ? 1 : 2)
 
   if (!source) {
+    const globalResults = globalAsked && search.status === 'done' ? search.result : null
+    const globalEntries = globalResults ? globalResults.results.flatMap((m) => m.entries) : []
+    const globalRunning = search.status === 'running' && !!globalAsked
+    const submitGlobal = (e: FormEvent) => {
+      e.preventDefault()
+      const q = globalQ.trim()
+      if (!q) return
+      setGlobalAsked(q)
+      onSearchOwner(true)
+      search.start(() => startSearch(q))
+    }
+    const clearGlobal = () => { setGlobalAsked(''); setGlobalQ(''); onSearchOwner(false) }
     return (
       <section className="sources-browse" aria-label="Browse a site">
-        <h2>Browse a site</h2>
-        <ul className="browse-sites">
-          {[...browsable].sort((a, b) => rank(a.name) - rank(b.name)).map((s) => (
-            <li key={s.name} className="browse-site-row">
-              <button type="button" className="browse-site" onClick={() => pick(s)}>
-                <span>{s.display_name}</span>
-                {lastUsed === s.name && <span className="muted">Last used</span>}
-              </button>
-              <button
-                type="button"
-                className="browse-pin"
-                aria-pressed={pinned.includes(s.name)}
-                aria-label={`${pinned.includes(s.name) ? 'Unpin' : 'Pin'} ${s.display_name}`}
-                onClick={() => setPinned(pinned.includes(s.name) ? pinned.filter((n) => n !== s.name) : [...pinned, s.name])}
-              >
-                {pinned.includes(s.name) ? '★' : '☆'}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <PhoneSites onOpen={setPhoneSite} />
+        {globalAsked ? (
+          <div className="browse-head">
+            <button type="button" className="browse-back" aria-label="All sites" onClick={clearGlobal}>‹</button>
+            <h2>Results for "{globalAsked}"</h2>
+          </div>
+        ) : (
+          <h2>Browse a site</h2>
+        )}
+        <form className="browse-global-search" role="search" onSubmit={submitGlobal}>
+          <input
+            type="search"
+            aria-label="Search all sources"
+            placeholder="Search all sources…"
+            value={globalQ}
+            onChange={(e) => setGlobalQ(e.target.value)}
+          />
+          <button type="submit" className={buttonClass('primary', 'sm')} disabled={globalRunning || !globalQ.trim()}>Search</button>
+        </form>
+        <ErrorBanner error={search.startError ?? search.error} onDismiss={search.clearStartError} describe={{ serverText: true }} />
+        {globalAsked ? (
+          <>
+            {globalRunning && <p className="muted" role="status">Searching all sources…</p>}
+            {!globalRunning && globalResults && globalEntries.length === 0 && <p className="muted">Nothing found.</p>}
+            <CoverGrid entries={globalEntries} library={library} onOpen={onOpen} />
+          </>
+        ) : (
+          <>
+            <ul className="browse-sites">
+              {[...browsable].sort((a, b) => rank(a.name) - rank(b.name)).map((s) => (
+                <li key={s.name} className="browse-site-row">
+                  <button type="button" className="browse-site" onClick={() => pick(s)}>
+                    <span>{s.display_name}</span>
+                    {lastUsed === s.name && <span className="muted">Last used</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className="browse-pin"
+                    aria-pressed={pinned.includes(s.name)}
+                    aria-label={`${pinned.includes(s.name) ? 'Unpin' : 'Pin'} ${s.display_name}`}
+                    onClick={() => setPinned(pinned.includes(s.name) ? pinned.filter((n) => n !== s.name) : [...pinned, s.name])}
+                  >
+                    {pinned.includes(s.name) ? '★' : '☆'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <PhoneSites onOpen={setPhoneSite} />
+          </>
+        )}
       </section>
     )
   }
