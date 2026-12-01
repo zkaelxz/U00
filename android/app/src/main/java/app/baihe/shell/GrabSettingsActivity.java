@@ -180,7 +180,7 @@ public class GrabSettingsActivity extends Activity {
                 return;
             }
             if (found.options.isEmpty()) return;
-            runOnUiThread(() -> showComicOptions(server, token, found));
+            runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) showComicOptions(server, token, found); });
         }, "grab-comic-options").start();
     }
 
@@ -197,7 +197,7 @@ public class GrabSettingsActivity extends Activity {
                 box.addView(text(option.label, 14, false, palette.text, 8));
                 String[] names = new String[option.choices.size()];
                 for (int i = 0; i < names.length; i++) names[i] = ComicOptions.shown(option.choices.get(i));
-                box.addView(segmented(names, Math.max(0, option.choices.indexOf(option.value)),
+                box.addView(segmented(names, option.choices.indexOf(option.value),
                         i -> sendComicOption(server, token, option.key, option.choices.get(i), status)));
             } else {
                 box.addView(optionRow(option.label + ": " + ComicOptions.shown(option.value)));
@@ -215,7 +215,7 @@ public class GrabSettingsActivity extends Activity {
                 new BaiheClient(server, token).setComicOption(key, value);
                 message = "Saved.";
             } catch (BaiheClient.BridgeException e) {
-                message = e.getMessage();
+                message = "Not saved: " + (e.getMessage() == null ? "Baihe did not accept it." : e.getMessage());
             }
             String shown = message;
             runOnUiThread(() -> status.setText(shown));
