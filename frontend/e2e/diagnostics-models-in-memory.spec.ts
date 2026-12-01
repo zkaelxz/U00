@@ -48,7 +48,7 @@ test('lists what is loaded and frees app models after a confirm', async ({ page 
   await expect(table).toContainText('large-v3-turbo')
   await expect(card.getByTestId('loaded-gpu')).toHaveText('RTX 4090: 9.0 GB used of 24.0 GB (15.0 GB free)')
   await expect(card.getByTestId('loaded-llama')).toHaveText('llama.cpp server: not found')
-  await expect(card).toContainText('Last refreshed')
+  await expect(page.getByTestId('memory-refreshed')).toContainText('Last refreshed')
 
   await card.getByRole('button', { name: /^Free app models/ }).click()
   expect(posts).toEqual([])
@@ -65,7 +65,9 @@ test('empty states are honest and Refresh re-reads', async ({ page }) => {
   await expect(card.getByTestId('loaded-empty')).toContainText('Nothing loaded.')
   await expect(card.getByTestId('loaded-gpu')).toHaveText('GPU info unavailable.')
   set(LOADED)
-  await card.getByRole('button', { name: 'Refresh' }).click()
+  // One Refresh at the top of the pane reloads both lists, with one reading time beside it.
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(page.getByTestId('memory-refreshed')).toContainText('Last refreshed')
   await expect(card.getByTestId('loaded-table')).toContainText('gemma4:12b')
 })
 

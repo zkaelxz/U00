@@ -51,6 +51,17 @@ class TestSearch:
         assert t.calls == []
 
 
+class TestLatest:
+    def test_latest_reads_the_new_list_with_the_search_card_markup(self):
+        a, t = _adapter({f"{TW}/list/new": html(_fx("search.html"))})
+        assert [r.series_id for r in a.latest()] == ["first-hit-aaa", "second-hit-bbb"]
+        assert a.supports("latest") and not a.supports("popular")
+
+    def test_later_pages_are_empty_without_a_request(self):
+        a, t = _adapter({})
+        assert a.latest(2) == [] and t.calls == []
+
+
 class TestSeries:
     def test_metadata(self):
         a, _ = _adapter({f"{TW}/comic/{SLUG}": html(_fx("series_short.html"))})
