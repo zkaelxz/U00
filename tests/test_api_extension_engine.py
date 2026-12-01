@@ -256,17 +256,16 @@ def _set_prefs(**prefs):
 def test_resolved_config_carries_no_ocr_overrides_by_default(env):
     config = extension_service.resolved_translation_config()
     assert config["tesseract_cmd"] is None and config["hf_token"] is None
-    assert config["ocr_backend"] is None and config["prefer_paddle_vl_manga"] is False
+    assert config["ocr_backend"] is None
+    assert "prefer_paddle_vl_manga" not in config
 
 
 def test_resolved_config_carries_the_saved_ocr_settings(env):
     env.write_text(f"BAIHE_HF_TOKEN={HF_TOKEN}\n", encoding="utf-8")
-    _set_prefs(tesseract_cmd="/opt/tess/tesseract", ocr_backend="tesseract",
-               ocr_prefer_paddle_vl_manga=True)
+    _set_prefs(tesseract_cmd="/opt/tess/tesseract", ocr_backend="tesseract")
     config = extension_service.resolved_translation_config()
     assert config["tesseract_cmd"] == "/opt/tess/tesseract"
     assert config["ocr_backend"] == "tesseract"
-    assert config["prefer_paddle_vl_manga"] is True
     assert config["hf_token"] == HF_TOKEN
     # Also with no engine chosen: OCR-only pages still use the saved OCR setup.
     extension_service.set_translation_settings(None)
