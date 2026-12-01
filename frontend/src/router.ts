@@ -87,6 +87,7 @@ export type Route =
   | { name: 'manga' }
   | { name: 'manga-series'; source: string; series: string }
   | { name: 'manga-read'; source: string; series: string; chapter: string; page: number | null }
+  | { name: 'source-read'; source: string; series: string; chapter: string; page: number | null }
 
 // A package key from diagnostics.OPTIONAL_DEPENDENCIES ("audio-separator", "pyannote.audio"): nothing else is read from a link.
 const PACKAGE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
@@ -214,6 +215,19 @@ export function parseRoute(hash: string): Route {
     const p = new URLSearchParams(qs).get('page')
     return { name: 'comic-edit', id: Number(a), page: p && /^\d+$/.test(p) && Number(p) >= 1 ? Number(p) : null }
   }
+  if (head === 'online') {
+    // "#/online/<source>/<series>/<chapter>[?page=N]": a source's chapter read without importing it, each name %-encoded.
+    let names: string[]
+    try {
+      names = parts.slice(1).map(decodeURIComponent)
+    } catch {
+      return { name: 'library' }
+    }
+    if (names.length !== 3 || names.some((n) => !n)) return { name: 'library' }
+    const p = new URLSearchParams(qs).get('page')
+    const page = p && /^\d+$/.test(p) && Number(p) >= 1 ? Number(p) : null
+    return { name: 'source-read', source: names[0], series: names[1], chapter: names[2], page }
+  }
   if (head === 'manga') {
     // "#/manga/<source>/<series>[/<chapter>][?page=N]", each name %-encoded.
     let names: string[]
@@ -275,6 +289,10 @@ export function routeHref(r: Route): string {
   if (r.name === 'manga-series') return `#/manga/${encodeURIComponent(r.source)}/${encodeURIComponent(r.series)}`
   if (r.name === 'manga-read') {
     const base = `#/manga/${[r.source, r.series, r.chapter].map(encodeURIComponent).join('/')}`
+    return r.page ? `${base}?page=${r.page}` : base
+  }
+  if (r.name === 'source-read') {
+    const base = `#/online/${[r.source, r.series, r.chapter].map(encodeURIComponent).join('/')}`
     return r.page ? `${base}?page=${r.page}` : base
   }
   if (r.name === 'library-tools' && r.tab) return `#/library-tools?tab=${r.tab}`
