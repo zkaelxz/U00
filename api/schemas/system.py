@@ -353,7 +353,6 @@ class SettingsPreferences(TimingPreferences):
     whisper_model_path: str
     ocr_backend: str
     speaker_model: str
-    ocr_prefer_paddle_vl_manga: bool
     tesseract_cmd: str
     cookies_browser: Optional[str] = None
     cookies_file: str
@@ -481,7 +480,6 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     whisper_model_path: Optional[StrictStr] = Field(None, max_length=1024)
     ocr_backend: Optional[StrictStr] = Field(None, max_length=40)
     speaker_model: Optional[StrictStr] = Field(None, max_length=40)
-    ocr_prefer_paddle_vl_manga: Optional[StrictBool] = None
     tesseract_cmd: Optional[StrictStr] = Field(None, max_length=1024)
     cookies_browser: Optional[StrictStr] = Field(None, max_length=40)
     cookies_file: Optional[StrictStr] = Field(None, max_length=1024)

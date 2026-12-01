@@ -1,4 +1,4 @@
-/** The phone's Library | Updates | History switch: the three pages are about titles you already have, and the bottom bar has no room for all of them. */
+/** The phone's Library | Updates | History switch: the pages are about titles you already have, and the bottom bar has no room for all of them. */
 import { featureOn } from '../../api/features'
 import { useFeatures } from '../../hooks/useFeatures'
 import { useMediaQuery } from '../../hooks/useMediaQuery'

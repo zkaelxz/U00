@@ -1,0 +1,73 @@
+/*
+ * Following (#/following): English series you read online and only follow. They are not Library titles, so nothing is
+ * imported or translated; each card shows where you stopped and how many new chapters there are, and opens the series.
+ */
+import { useMemo, useState } from 'react'
+
+import { listNotifications, listSources, listTracked, untrackSeries } from '../api/sources'
+import { ConfirmButton } from '../components/ConfirmButton'
+import { PageShell } from '../components/PageShell'
+import { RetryBanner } from '../components/RetryBanner'
+import { browserStorage } from '../hooks/usePersistedState'
+import { useLoad } from '../hooks/useLoad'
+import { routeHref } from '../router'
+import { followingRows, placeLabel } from './following/followingModel'
+import { FollowControls } from './following/FollowControls'
+import { applyView, useFollowView } from './following/followView'
+import { OnlineSegment } from './libraryNav/OnlineSegment'
+import { usePhoneTrackedCount } from '../phoneTracked'
+import { PhoneTracked } from './sources/PhoneTracked'
+import { SearchCover } from './sources/SearchCover'
+import { loadLastRead, loadReadList } from './sources/sourceReadLogic'
+import './following/following.css'
+
+export default function FollowingPage() {
+  const [reloadKey, setReloadKey] = useState(0)
+  const tracked = useLoad(listTracked, reloadKey)
+  const notes = useLoad(listNotifications, reloadKey)
+  const sources = useLoad(listSources, reloadKey)
+  const rows = useMemo(() => followingRows(tracked.data ?? [], notes.data ?? [], sources.data ?? []), [tracked.data, notes.data, sources.data])
+  const error = tracked.error ?? notes.error ?? sources.error
+  const onPhone = usePhoneTrackedCount()
+  const [view, setView] = useFollowView()
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const shown = useMemo(
+    () => applyView(rows.map((r) => ({ ...r, started: loadLastRead(browserStorage(), r.source, r.series_id) !== null })), view, query),
+    [rows, view, query],
+  )
+  const loading = !error && (tracked.data === null || sources.data === null)
+
+  return (
+    <PageShell width="wide" title="Following" label="Following" meta="English series you read online. Nothing here is translated or imported." back={<OnlineSegment current="following" />}
+      actions={<FollowControls view={view} onView={setView} searching={searching} onSearching={(on) => { setSearching(on); if (!on) setQuery("") }} />}>
+      {searching && <input type="search" className="input" aria-label="Search Following" placeholder="Search Following" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />}
+      <RetryBanner error={error} what="your followed series" onRetry={() => setReloadKey((k) => k + 1)} />
+      {loading && <p className="muted">Loading…</p>}
+      {!loading && !error && rows.length === 0 && onPhone === 0 && (
+        <p className="muted" data-testid="following-empty">
+          Nothing here yet. In <a href={routeHref({ name: 'sources' })}>Browse</a>, tap the heart on an English series to follow it.
+        </p>
+      )}
+      {!loading && !error && rows.length > 0 && shown.length === 0 && <p className="muted" data-testid="following-nothing">Nothing matches the search or filter.</p>}
+      <ul className={`following-grid mode-${view.mode}`} style={view.cols ? ({ '--following-cols': view.cols } as React.CSSProperties) : undefined} aria-label="Followed series">
+        {shown.map((r) => {
+          const last = loadLastRead(browserStorage(), r.source, r.series_id)
+          const place = placeLabel(last, loadReadList(browserStorage(), r.source, r.series_id), r.unread)
+          return (
+            <li key={r.key} className="following-card">
+              <a href={routeHref({ name: 'sources', open: { source: r.source, series_id: r.series_id, title: r.title } })}>
+                <SearchCover entry={{ source: r.source, series_id: r.series_id, cover_url: '' }} />
+                <strong>{r.title}</strong>
+                <span className="muted following-place">{place}</span>
+              </a>
+              {view.showUnread && r.unread > 0 && <span className="following-unread" aria-label={`${r.unread} new chapters`}>{r.unread}</span>}
+              <ConfirmButton label="Unfollow…" verb="unfollow" name={r.title} busy={false} onConfirm={() => untrackSeries(r.source, r.series_id).then(() => setReloadKey((k) => k + 1))} />
+            </li>
+          )
+        })}
+      </ul>
+      <PhoneTracked view={view} query={query} />
+    </PageShell>
+  )
+}

@@ -22,12 +22,13 @@ const src = (name: string, over: Partial<SourceSummary> = {}): SourceSummary => 
   auth_supported: false,
   supports_adult_toggle: false,
   enabled: true,
-  adult_enabled: false,
+  adult_enabled: false, watermark_auto: true,
   health: 'green',
   has_saved_signin: false,
   pace: 'normal',
   fast_allowed: false,
   slowed_down: false,
+  filter_schema: {},
   ...over,
 })
 

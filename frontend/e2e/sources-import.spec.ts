@@ -105,8 +105,19 @@ test('select all and the 200-chapter cap', async ({ page }) => {
   await expect(panel.getByRole('button', { name: 'Import 124 chapters' })).toBeEnabled()
   await expect(panel.getByRole('combobox', { name: 'Import into' })).toHaveValue('12')
   await panel.getByRole('checkbox', { name: 'Select all 124' }).uncheck()
-  await expect(panel.getByRole('button', { name: 'Import 0 chapters' })).toBeDisabled()
-  await expect(panel.getByText('Still needed: at least one chapter.')).toBeVisible()
+  await expect(panel.getByTestId('import-bar')).toHaveCount(0)
+  // A press held on a chapter row selects and highlights it, and the Import bar shows.
+  const row = panel.locator('.sources-pick > li').first()
+  await row.dispatchEvent('pointerdown')
+  await page.waitForTimeout(600)
+  await row.dispatchEvent('pointerup')
+  await expect(row).toHaveClass(/is-picked/)
+  await expect(panel.getByTestId('import-bar')).toBeVisible()
+  // The top bar counts the selection, and its close button leaves selecting.
+  await expect(panel.getByTestId('select-bar').getByText('1 selected')).toBeVisible()
+  await panel.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(panel.getByTestId('select-bar')).toHaveCount(0)
+  await expect(panel.getByTestId('import-bar')).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 
@@ -123,7 +134,7 @@ test('series link: Add to Library makes the title and follows it in one press', 
   const card = page.getByRole('article', { name: 'Link preview' })
   await card.getByRole('button', { name: 'Add to Library' }).click()
   await expect(card.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
-  await expect(card.getByText('Following', { exact: true })).toBeVisible()
+  await expect(card.getByText('Tracked', { exact: true })).toBeVisible()
 })
 
 test('novel page: pick a title, import the text', async ({ page }) => {
@@ -313,7 +324,7 @@ test('save chosen chapters of a comic series as CBZ files, without a title', asy
   await panel.getByRole('checkbox', { name: 'Chapter 2', exact: true }).uncheck()
 
   const save = panel.getByTestId('save-cbz')
-  await expect(save.getByRole('button', { name: 'Save 0 chapters as CBZ' })).toBeDisabled()
+  await expect(save).toHaveCount(0)
   await panel.getByRole('checkbox', { name: 'Chapter 1', exact: true }).check()
   await panel.getByRole('checkbox', { name: 'Chapter 3', exact: true }).check()
   // No drama is needed to save.

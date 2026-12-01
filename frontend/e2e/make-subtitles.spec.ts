@@ -325,7 +325,7 @@ test('Find & Add hands a name to Browse, whose result is added to the Library in
   await results.getByRole('button', { name: 'Add to Library' }).first().click()
   await expect(results.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
   // The same press follows the series for new chapters, with downloads on.
-  await expect(results.getByText('Following', { exact: true })).toBeVisible()
+  await expect(results.getByText('Tracked', { exact: true })).toBeVisible()
   expect(followed).toEqual([
     { source: 'alpha', series_id: 'a0', tracked: true, drama_id: 77 },
     { source: 'alpha', series_id: 'a0', auto_import: true },

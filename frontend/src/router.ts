@@ -65,6 +65,9 @@ export type Route =
   | { name: 'updates' }
   // Every title you opened, newest first (the menu item under Updates).
   | { name: 'history' }
+  | { name: 'following' }
+  // Chapters read on this phone from Online, newest first.
+  | { name: 'online-history' }
   // Every title and series with who can see it and its owner, for admins (linked from Settings > Sharing).
   | { name: 'sharing' }
   | { name: 'assistant' }
@@ -187,6 +190,8 @@ export function parseRoute(hash: string): Route {
   if (head === 'discover' && parts.length === 1) return { name: 'discover' }
   if (head === 'updates' && parts.length === 1) return { name: 'updates' }
   if (head === 'history' && parts.length === 1) return { name: 'history' }
+  if (head === 'following' && parts.length === 1) return { name: 'following' }
+  if (head === 'online-history' && parts.length === 1) return { name: 'online-history' }
   if (head === 'sharing' && parts.length === 1) return { name: 'sharing' }
   if (head === 'assistant' && parts.length === 1) return { name: 'assistant' }
   if (head === 'series' && parts.length === 1) {

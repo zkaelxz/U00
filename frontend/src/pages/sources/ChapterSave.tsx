@@ -39,6 +39,8 @@ export function ChapterSave({ source, seriesId, display, chapters, selected, bus
     if (reason || running || busy) return
     job.start(() => startChapterSave(source, { series_id: seriesId, chapter_ids: ids }))
   }
+  // The save bar shows only while chapters are selected; a save in progress or its outcomes stay.
+  if (ids.length === 0 && !running && !result && !failed) return null
   return (
     <div className="sources-save" role="group" aria-label="Save as CBZ" data-testid="save-cbz">
       <div className="actions">

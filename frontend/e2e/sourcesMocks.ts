@@ -14,21 +14,21 @@ export const SOURCES = [
   {
     name: 'alpha', display_name: 'Alpha Comics', content_types: ['manhua'], languages: ['zh'],
     supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: true, download_page: true, get_chapter_text: false, get_audio_url: false, login: false },
-    import_supported: true, auth_supported: false, supports_adult_toggle: true, enabled: true, adult_enabled: false,
+    import_supported: true, auth_supported: false, supports_adult_toggle: true, enabled: true, adult_enabled: false, watermark_auto: true,
     health: 'green', has_saved_signin: false,
     pace: 'normal', fast_allowed: false, slowed_down: false,
   },
   {
     name: 'beta', display_name: 'Beta Novels', content_types: ['novel'], languages: ['zh'],
     supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: false, download_page: false, get_chapter_text: true, get_audio_url: false, login: false },
-    import_supported: true, auth_supported: true, supports_adult_toggle: false, enabled: true, adult_enabled: false,
+    import_supported: true, auth_supported: true, supports_adult_toggle: false, enabled: true, adult_enabled: false, watermark_auto: true,
     health: 'yellow', has_saved_signin: true,
     pace: 'normal', fast_allowed: true, slowed_down: false,
   },
   {
     name: 'gamma', display_name: 'Gamma Video', content_types: ['video'], languages: ['zh'],
     supports: { popular: false, latest: false, search: false, get_series: false, get_chapters: false, get_pages: false, download_page: false, get_chapter_text: false, get_audio_url: false, login: false },
-    import_supported: false, auth_supported: false, supports_adult_toggle: false, enabled: true, adult_enabled: false,
+    import_supported: false, auth_supported: false, supports_adult_toggle: false, enabled: true, adult_enabled: false, watermark_auto: true,
     health: 'red', has_saved_signin: false,
     pace: 'normal', fast_allowed: false, slowed_down: false,
   },
@@ -187,6 +187,10 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
   await page.route(/\/api\/sources\/notifications(\?.*)?$/, (route) => {
     record(route)
     return json(route, s.notifications)
+  })
+  await page.route(/\/api\/sources\/phone-sites$/, (route) => {
+    record(route)
+    return route.request().method() === 'GET' ? json(route, []) : guard(route)
   })
   await page.route(/\/api\/sources\/settings$/, (route) => {
     record(route)

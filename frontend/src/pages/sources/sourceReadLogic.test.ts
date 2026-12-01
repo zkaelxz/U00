@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { writePref } from '../../hooks/usePersistedState'
-import { canReadInApp, loadReadList, neighbours, pagesAhead, READ_AHEAD, saveReadList } from './sourceReadLogic'
+import { canReadInApp, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, saveLastRead, saveReadList } from './sourceReadLogic'
 
 const memory = () => {
   const data = new Map<string, string>()
@@ -36,5 +36,20 @@ describe('reading a source chapter in the app', () => {
     expect(pagesAhead(1, 20)[0]).toBe(2)
     expect(pagesAhead(19, 20)).toEqual([20])
     expect(pagesAhead(20, 20)).toEqual([])
+  })
+})
+
+describe('last read place', () => {
+  it('keeps the chapter and page a series was last read at, per series', () => {
+    const s = memory()
+    saveLastRead(s, 'rawkuma', 's1', { chapter: 'c2', page: 4 })
+    expect(loadLastRead(s, 'rawkuma', 's1')).toEqual({ chapter: 'c2', page: 4 })
+    expect(loadLastRead(s, 'rawkuma', 's2')).toBeNull()
+  })
+
+  it('ignores a malformed saved place', () => {
+    const s = memory()
+    s.setItem('baihe.pref.sources.lastRead.rawkuma/s1', JSON.stringify({ chapter: '', page: 0 }))
+    expect(loadLastRead(s, 'rawkuma', 's1')).toBeNull()
   })
 })

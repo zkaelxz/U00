@@ -291,14 +291,15 @@ def start_search(query, sources=None) -> dict:
                   description="Sources search")
 
 
-def _browse_job(job_id: str, name: str, kind: str, page: int):
+def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | None = None):
     cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     adapter = registry.get_adapter(name, cancel_check=cancelled)
     adapter.allow_browser = False  # a list is read over plain HTTP; a browser tier is for what the person opens
     try:
         ladder.check_terms(name, adapter.capabilities())
         background_jobs.update_progress(job_id, 0.2, "Loading the list...")
-        rows = getattr(adapter, kind)(page)
+        row_fn = getattr(adapter, kind)
+        rows = row_fn(page, filters=filters) if filters and adapter.filter_schema() else row_fn(page)
     except Exception as e:
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "browse", "source": name, "list": kind, "page": page, "error": err})
@@ -313,7 +314,7 @@ def _browse_job(job_id: str, name: str, kind: str, page: int):
     })
 
 
-def start_browse(name: str, kind: str, page: int = 1) -> dict:
+def start_browse(name: str, kind: str, page: int = 1, filters: dict | None = None) -> dict:
     """Starts the fixed-id `sources_browse` job: one page of a source's Popular or Latest list.
     404 for an unknown source, 400 when the source is switched off or has no such list."""
     cls = enabled_source(name)
@@ -323,7 +324,7 @@ def start_browse(name: str, kind: str, page: int = 1) -> dict:
         raise InvalidInputError(f"The page must be from 1 to {MAX_BROWSE_PAGE}.")
     if not cls().supports(kind):
         raise UnsupportedOperationError(f"That source has no {kind} list.")
-    return start_job(BROWSE_JOB_ID, _browse_job, BROWSE_JOB_ID, name, kind, int(page), description="Sources browse")
+    return start_job(BROWSE_JOB_ID, _browse_job, BROWSE_JOB_ID, name, kind, int(page), filters, description="Sources browse")
 
 
 # ---------------------------------------------------------------------------

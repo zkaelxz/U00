@@ -231,7 +231,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const defaults = useMemo(() => defaultPrefs(data?.media_type, data?.reading_mode_default, readTypeReading(browserStorage(), data?.media_type)), [data])
   const prefs = useMemo(() => stored ?? loadComicPrefs(browserStorage(), id, defaults), [stored, id, defaults])
   const canTypeset = pages.some((p) => p.has_rendered)
-  const scroller = useAutoScroll(prefs.mode === 'vertical')
+  const scroller = useAutoScroll(prefs.mode === 'vertical' || prefs.mode === 'webtoon')
   // First page: ?page (clamped), else the saved page once it is known.
   const start =
     !data || count === 0
@@ -309,7 +309,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   usePageJump({
     activeJump,
     current,
-    vertical: prefs.mode === 'vertical',
+    vertical: prefs.mode === 'vertical' || prefs.mode === 'webtoon',
     pages,
     figures,
     stageRef,

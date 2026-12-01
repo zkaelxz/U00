@@ -17,7 +17,6 @@ import { LibraryList } from '../components/LibraryList'
 import { SameTitleNote } from '../components/SameTitleNote'
 import { Section } from '../components/Section'
 import { PageShell } from '../components/PageShell'
-import { SavedSection } from './libraryNav/SavedSection'
 import { LibrarySegment } from './libraryNav/LibrarySegment'
 import { useNewTitleIds } from './libraryNav/useNewTitleIds'
 import { featureOn } from '../api/features'
@@ -48,6 +47,7 @@ import {
 } from './libraryForm'
 import { GetStarted } from './libraryParity/GetStarted'
 import { MonthRecap } from './libraryParity/MonthRecap'
+import { ReadingStats } from './libraryParity/ReadingStats'
 import { GET_STARTED_PREF, showGetStarted } from './libraryParity/getStartedLogic'
 import {
   autofillHref, libraryHeadline, usageLine, usageSpent,
@@ -553,6 +553,7 @@ export default function LibraryPage() {
         </p>
       )}
       <MonthRecap />
+      <ReadingStats />
       {getStarted && <GetStarted canCreate={canCreate} onHide={() => setStartedDismissed(true)} />}
 
       {!canCreate && stats.data?.total_dramas === 0 && !showGetStarted(0, startedDismissed) && (
@@ -591,7 +592,6 @@ export default function LibraryPage() {
         chipsEnd={phone ? undefined : seriesLink || undefined}
         newTitleIds={newTitleIds}
       />
-      <SavedSection />
       {phone && bar}
 
       <Sheet open={creating} title="New title" onClose={() => setCreating(false)}>

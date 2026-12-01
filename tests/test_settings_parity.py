@@ -60,7 +60,7 @@ def test_preference_defaults(isolated_db, env_file):
         "narration_pace": 0.9, "max_upload_mb": 20480, "member_upload_mb": 1024, "ollama_num_ctx_override": 0, "keep_free_vram_gb": 0.0,
         "keep_free_ram_gb": 0.0, "gpu_guard": True, "second_hearing": False, "gpu_guard_temp_c": 85, "gpu_guard_stop_minutes": 2,
         "whisper_model_path": "", "ocr_backend": "auto", "speaker_model": "nemotron",
-        "ocr_prefer_paddle_vl_manga": False, "tesseract_cmd": "", "lncrawl_cmd": "",
+        "tesseract_cmd": "", "lncrawl_cmd": "",
         "cookies_browser": None, "cookies_file": ""}
 
 
@@ -70,12 +70,12 @@ def test_preferences_round_trip_and_persist(isolated_db, env_file):
         "default_style_note": "  Keep it casual.\nNo slang.  ",
         "episode_summary_engine": "gemini", "monthly_cap_usd": 12.5,
         "ollama_num_ctx_override": 16384, "whisper_model_path": r"D:\models\whisper-small",
-        "ocr_backend": "manga_ocr", "ocr_prefer_paddle_vl_manga": True,
+        "ocr_backend": "manga_ocr",
         "tesseract_cmd": r"C:\Program Files\Tesseract-OCR\tesseract.exe",
         "cookies_browser": "firefox", "cookies_file": "/home/me/cookies.txt"}
     out = settings_service.set_settings(updates)["preferences"]
     assert out["default_style_note"] == "Keep it casual.\nNo slang."
-    assert out["monthly_cap_usd"] == 12.5 and out["ocr_prefer_paddle_vl_manga"] is True
+    assert out["monthly_cap_usd"] == 12.5
     # Stored in db.app_settings: a fresh read sees them.
     import db
     assert db.get_app_setting("pref.default_engine") == "deepseek"
@@ -99,7 +99,7 @@ def test_preferences_round_trip_and_persist(isolated_db, env_file):
     ("max_upload_mb", 99), ("max_upload_mb", 1_048_577), ("max_upload_mb", 0), ("max_upload_mb", -5),
     ("max_upload_mb", 500.5), ("max_upload_mb", True), ("max_upload_mb", "2048"),
     ("ollama_num_ctx_override", True), ("ocr_backend", "easyocr"),
-    ("ocr_prefer_paddle_vl_manga", "yes"), ("cookies_browser", "netscape"),
+    ("cookies_browser", "netscape"),
     ("tesseract_cmd", "a\x00b"), ("cookies_file", "x" * 1025),
     ("default_style_note", SECRET * 200),
 ])
@@ -123,16 +123,20 @@ def test_monthly_cap_saved_value_wins_over_env(isolated_db, env_file):
     assert ov["effective_monthly_cap_usd"] == 40.0 and ov["monthly_cap_env_usd"] == 40.0
 
 
-@pytest.mark.parametrize("lang,prefer,expected", [
-    ("ja", False, "hayai_ocr"), ("ja", True, "paddle_vl_manga"), ("zh", False, "rapidocr"),
-    ("ko", False, "rapidocr"), ("en", False, "tesseract")])
-def test_resolve_ocr_backend_auto(isolated_db, lang, prefer, expected, monkeypatch):
+@pytest.mark.parametrize("lang,expected", [
+    ("ja", "hayai_ocr"), ("zh", "rapidocr"), ("ko", "rapidocr"), ("en", "tesseract")])
+def test_resolve_ocr_backend_auto(isolated_db, lang, expected, monkeypatch):
     import ocr
     from scanlate import scanlate
     monkeypatch.setattr(ocr, "backend_problem", lambda *a, **k: None)
-    settings_service.set_settings({"ocr_prefer_paddle_vl_manga": prefer})
     assert settings_service.resolve_ocr_backend(lang) == expected
-    assert expected == scanlate.auto_ocr_backend(lang, prefer)
+    assert expected == scanlate.auto_ocr_backend(lang)
+
+
+def test_saved_row_of_the_removed_paddle_vl_toggle_is_ignored(isolated_db, env_file):
+    import db
+    db.set_app_setting("pref.ocr_prefer_paddle_vl_manga", "1")
+    assert "ocr_prefer_paddle_vl_manga" not in settings_service.get_preferences()
 
 
 def test_resolve_ocr_backend_explicit_and_narrowed(isolated_db, monkeypatch):

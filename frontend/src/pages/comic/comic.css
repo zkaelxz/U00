@@ -61,6 +61,8 @@
 .comic-stage-vertical .comic-zoom-layer { display: grid; justify-items: center; }
 /* ComicPageView compensates for pages above the reader resizing; native anchoring on top would scroll twice. */
 .comic-stage-vertical { overflow-anchor: none; }
+.comic-stage-webtoon .comic-zoom-layer { display: grid; justify-items: center; gap: 0; }
+.comic-stage-webtoon { overflow-anchor: none; }
 .comic-stage-paged { min-height: var(--comic-avail-h); display: grid; }
 .comic-stage-paged .comic-zoom-layer { display: grid; place-items: center; }
 

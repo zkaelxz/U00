@@ -385,6 +385,8 @@ def _apply(row, result, now, manual=False) -> None:
     name = _tidy(c["channel"], follows.MAX_NAME_LEN)
     if name:
         fields["channel_name"] = name
+    if name and not row.get("avatar_url"):
+        follows._schedule_avatar_fetch(row["id"], row["channel_url"])
     stream_id, notify = c["stream_id"], None
     if c["state"] == "live" and stream_id and not (
             row.get("last_stream_id") == stream_id

@@ -91,7 +91,7 @@ function CardText({ d }: { d: DramaSummary }) {
       {d.media_type && <p className="drama-card-type">{mediaTypeLabel(d.media_type)}</p>}
       {d.release_date && <p className="drama-card-type" data-testid="card-release-date">{d.release_date}</p>}
       <div className="pill-row">
-        {d.followed && <Badge>Following</Badge>}
+        {d.followed && <Badge>Tracked</Badge>}
         {newChaptersText(d.new_chapters) && <Badge>{newChaptersText(d.new_chapters)}</Badge>}
         {unreadChaptersText(d.unread_chapters) && <Badge>{unreadChaptersText(d.unread_chapters)}</Badge>}
         {d.status && <Badge kind="status" value={d.status} />}

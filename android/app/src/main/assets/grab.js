@@ -309,7 +309,7 @@
   // Reaction emotes, avatars and ads sit among the pages (a reader can end each chapter with a
   // row of emoji pictures). They are named by their own or their wrappers' class or id, or by the
   // file name, never by the series' own words (a comic can be called "Avatar"); or dropped for
-  // being far smaller than the chapter's pages, square where they are tall, and repeated at one
+  // being far smaller than the chapter's pages, wide strips among tall pages, square where they are tall, and repeated at one
   // size, which a unique small or square page such as a credits page is not.
   var NOISE = /emoji|emoticon|emote|reaction|avatar|gravatar|sticker|favicon|sponsor|advert/i;
   function markup(item) {
@@ -357,6 +357,9 @@
       known.forEach(function (s) { sameSize[s.w + "x" + s.h] = (sameSize[s.w + "x" + s.h] || 0) + 1; });
       sizes.forEach(function (s, i) {
         if (!s) return;
+        // Ad banners run the pages' full width but are only a few hundred px tall, so size and area rules miss them.
+        var banner = ratio < 1 && s.w / s.h >= 2.5;
+        if (banner) drop[i] = true;
         var small = s.w * s.h < area / 4 && s.w < width * 0.6;
         var square = s.w * s.h < area / 2 && s.w / s.h > 0.8 && s.w / s.h < 1.25 && ratio < 0.9 &&
           sameSize[s.w + "x" + s.h] >= 2;

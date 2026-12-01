@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 FAKE_PAGE = r"""
 let now = 1e12;
 Date.now = () => now;
-globalThis.setTimeout = (fn, ms) => { now += ms || 0; setImmediate(fn); return 0; };
+globalThis.setTimeout = (fn, ms) => { now += ms || 0; setImmediate(fn); return { ref() {}, unref() {}, refresh() {} }; };
 globalThis.clearTimeout = () => {};
 const calls = [];
 globalThis.window = globalThis;
