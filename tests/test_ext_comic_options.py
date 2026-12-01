@@ -1,0 +1,70 @@
+"""The phone's comic cleaning choices (/api/ext-bridge/comic-options): any device reads them, only an admin account's device changes them."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from api.api_config import ApiSettings
+from api.server import create_app
+from services import auth_service, comic_options_service, settings_service
+from services import device_token_service as svc
+
+BASE = "/api/ext-bridge/comic-options"
+# Real settings stand in for the three comic keys, so the test does not depend on which of them this build has.
+KEYS = ("scanlate_rect_layout", "ocr_backend", "scanlate_not_in_this_build")
+
+
+@pytest.fixture(autouse=True)
+def stand_in_keys(monkeypatch):
+    monkeypatch.setattr(comic_options_service, "COMIC_KEYS", KEYS)
+
+
+def _token(email, admin=False):
+    u = auth_service.grant_admin_local(email) if admin else auth_service.add_user(email)
+    auth_service.grant_permission(u["id"], "extension.send")
+    perms = auth_service.effective_permissions(u["id"])
+    return svc.create_token(dict(user_id=u["id"], is_admin=admin, permissions=perms), "Phone", at_pc=True)["token"]
+
+
+def _client(household):
+    cfg = dict(serve_frontend=False, google_client_id="cid", google_client_secret="s3cr3t-value", public_url="https://baihe.example.com")
+    if household:
+        app = create_app(ApiSettings(household_port=8610, **cfg), listener="household")
+        return TestClient(app, base_url="https://baihe.example.com", client=("198.51.100.7", 5000), raise_server_exceptions=False)
+    return TestClient(create_app(ApiSettings(**cfg)), base_url="https://baihe.example.com", client=("127.0.0.1", 5000), raise_server_exceptions=False)
+
+
+def _auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_a_device_reads_the_choices_the_pc_has_and_is_told_it_cannot_change_them(isolated_db):
+    r = _client(True).get(BASE, headers=_auth(_token("member@example.com")))
+    assert r.status_code == 200
+    body = r.json()
+    assert [o["key"] for o in body["options"]] == ["scanlate_rect_layout", "ocr_backend"]
+    assert body["can_change"] is False
+    kinds = {o["key"]: o["kind"] for o in body["options"]}
+    assert kinds == {"scanlate_rect_layout": "bool", "ocr_backend": "choice"}
+    assert "auto" in next(o for o in body["options"] if o["key"] == "ocr_backend")["choices"]
+
+
+def test_a_member_device_cannot_change_them(isolated_db):
+    r = _client(True).put(BASE, json={"values": {"scanlate_rect_layout": True}}, headers=_auth(_token("member@example.com")))
+    assert r.status_code == 403
+    assert settings_service.get("scanlate_rect_layout") is False
+
+
+def test_an_admin_account_changes_them_through_the_normal_validation(isolated_db):
+    client = _client(True)
+    token = _token("owner@example.com", admin=True)
+    ok = client.put(BASE, json={"values": {"scanlate_rect_layout": True, "ocr_backend": "auto"}}, headers=_auth(token))
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["can_change"] is True
+    assert settings_service.get("scanlate_rect_layout") is True
+    for bad in ({"ocr_backend": "not-a-backend"}, {"scanlate_rect_layout": "yes"}, {"default_engine": "claude"}, {"scanlate_not_in_this_build": True}, {}):
+        assert client.put(BASE, json={"values": bad}, headers=_auth(token)).status_code in (422, 400)
+    assert settings_service.get("scanlate_rect_layout") is True
+
+
+def test_no_token_is_refused(isolated_db):
+    assert _client(True).get(BASE).status_code == 401

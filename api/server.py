@@ -80,6 +80,7 @@ from api.routers import (
     stronger_engine_routes,
     export_routes,
     extension_bridge_routes,
+    extension_comic_options_routes,
     extension_routes,
     glossary_routes,
     language_pack_routes,
@@ -270,7 +271,7 @@ _ROUTER_MODULES = (
     restructure_routes, discover_routes, web_search_routes, phone_sites_routes, sources_catalog_routes,
     source_domains_routes, workflow_routes, live_routes, live_follow_routes, discover_lookup_routes,
     sources_search_routes, sources_import_routes, saved_comics_routes, sources_extraction_routes,
-    sources_local_routes, diagnostics_gaps_routes, extension_routes, extension_bridge_routes,
+    sources_local_routes, diagnostics_gaps_routes, extension_routes, extension_bridge_routes, extension_comic_options_routes,
     library_admin_routes,
     backup_routes, disk_usage_routes, delete_routes, translation_version_routes,
     blocked_retry_routes, notification_routes, notification_center_routes, resource_alert_routes, asr_options_routes,
@@ -294,7 +295,7 @@ _FEATURE_ROUTERS = {
     "jellyfin": (jellyfin_routes,),
     "sources": (sources_catalog_routes, phone_sites_routes, source_domains_routes, sources_search_routes,
                 sources_import_routes, sources_extraction_routes, sources_local_routes),
-    "extension": (extension_routes, extension_bridge_routes),
+    "extension": (extension_routes, extension_bridge_routes, extension_comic_options_routes),
 }
 
 
