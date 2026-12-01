@@ -59,7 +59,6 @@ export function pageFilter(look: ReaderLook): string | undefined {
   return parts.length ? parts.join(' ') : undefined
 }
 
-// Keep screen on applies on a phone only; the setting itself is not offered elsewhere.
 export const lookToWire = (l: ReaderLook): ReaderLookWire => ({
   tap_zones: l.tapZones, background: l.background ?? 'app', page_number: l.pageNumber, keep_awake: l.keepAwake,
   brightness: l.brightness, colour: l.colour, invert_taps: l.invertTaps, crop_borders: l.cropBorders, trim_ads: l.trimAds,
@@ -84,6 +83,7 @@ export function useReaderLook(phone: boolean): { look: ReaderLook; setLook: (nex
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account?.id, savedKey])
   const look = sanitizeLook(raw)
+  // Keep screen on applies on a phone only; the setting itself is not offered elsewhere.
   useKeepAwake(phone && look.keepAwake)
   const setLook = (next: ReaderLook) => {
     setRaw(next)
