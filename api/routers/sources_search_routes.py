@@ -7,8 +7,11 @@ a different shape from its /{name}, /{name}/<action> routes, so neither
 shadows the other. Both starts are paced background jobs; poll
 GET /jobs/{job_id}/result, cancel with POST /api/jobs/{job_id}/cancel.
 
-All three are `library.read` (the remote-access decision's "read and
-search allowed"): nothing here writes the library, files or settings.
+The search, series and cover routes are `library.read` (the remote-access
+decision's "read and search allowed"): they write nothing the person keeps.
+chapter-pages is `library.read` too (it lists, like series); page-image is
+`media.stream`, as comic page pictures are, because it makes the PC download
+and keep a chapter's pictures.
 Importing chapters is `sources.import`, in
 sources_import_routes.py. The result route also serves the check-now job
 and, only to a request from this PC, the sign-in and tier-test jobs
@@ -94,7 +97,7 @@ def get_chapter_pages(request: Request, name: str = Path(min_length=1, max_lengt
     return {"page_count": sources_reader_service.chapter_pages(owner, name, series_id, chapter_id)}
 
 
-@router.get("/{name}/page-image", dependencies=[require_permission("library.read")],
+@router.get("/{name}/page-image", dependencies=[require_permission("media.stream")],
             summary="One page of a chapter opened with chapter-pages, kept on the PC (fetched on first use at the reader's pace)",
             responses=error_responses(400, 404, 409, 422, 503))
 def get_page_image(request: Request, name: str = Path(min_length=1, max_length=60),

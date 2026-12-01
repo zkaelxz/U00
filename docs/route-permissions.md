@@ -822,7 +822,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/{name}/import-state` | sources.import |
 | `POST /api/sources/{name}/import/{chapter_id}/ai-recover` | sources.import |
 | `POST /api/sources/{name}/pace` | local_only() |
-| `GET /api/sources/{name}/page-image` | library.read |
+| `GET /api/sources/{name}/page-image` | media.stream |
 | `POST /api/sources/{name}/save` | sources.import |
 | `POST /api/sources/{name}/series` | library.read |
 | `POST /api/sources/{name}/signin/forget` | local_only() |

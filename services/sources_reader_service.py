@@ -6,7 +6,7 @@ import threading
 import time
 from collections import OrderedDict
 
-from lib.errors import InvalidInputError, NotFoundError, UnsupportedOperationError
+from lib.errors import DependencyUnavailableError, InvalidInputError, NotFoundError, UnsupportedOperationError
 from services import sources_search_service as search
 from services.sources_extension_service import require_not_extension_only
 from sources import ladder, registry, store
@@ -21,9 +21,12 @@ MAX_PAGE_BYTES = 12 * 1024 * 1024
 MAX_PAGES_PER_CHAPTER = 400
 _KEEP_SECONDS = 3 * 86400
 _CACHE_CEILING_BYTES = 400 * 1024 * 1024
-_WAIT_FOR_TURN_SECONDS = 40
+# Short, because each waiting request holds one of the app's worker threads.
+_WAIT_FOR_TURN_SECONDS = 15
+# Per member, so one account's burst of page requests cannot fill the worker threads.
+_MAX_WAITING_PER_OWNER = 8
 _RETRY_AFTER_FAILURE = 120
-_MAX_CHAPTERS_REMEMBERED = 30
+_MAX_CHAPTERS_PER_OWNER = 10
 
 # Picture addresses are only ever ones the adapter read from the site's own chapter page, never one the client
 # sends, so this cannot be pointed at an address of the caller's choosing. Keyed by who opened the chapter too.
@@ -31,6 +34,7 @@ _chapters: "OrderedDict[tuple, list]" = OrderedDict()
 _failed: dict[tuple, float] = {}
 _lock = threading.Lock()
 _fetch_locks: dict[str, threading.Lock] = {}
+_waiting: dict[str, int] = {}
 
 _MAGIC = ((b"\xff\xd8\xff", "jpg", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "png", "image/png"),
           (b"GIF8", "gif", "image/gif"))
@@ -56,6 +60,23 @@ def _enabled(source: str) -> None:
     require_not_extension_only(source)
 
 
+def _take_turn(owner: str, source: str) -> threading.Lock:
+    """The source's lock, held by the caller; DependencyUnavailableError (503) when the site is busy, so a client can tell busy from missing."""
+    with _lock:
+        if _waiting.get(owner, 0) >= _MAX_WAITING_PER_OWNER:
+            raise DependencyUnavailableError("Too many pages are loading at once. Try again in a moment.")
+        _waiting[owner] = _waiting.get(owner, 0) + 1
+        lock = _fetch_locks.setdefault(source, threading.Lock())
+    try:
+        got = lock.acquire(timeout=_WAIT_FOR_TURN_SECONDS)
+    finally:
+        with _lock:
+            _waiting[owner] -= 1
+    if not got:
+        raise DependencyUnavailableError("The site is busy. Try again in a moment.")
+    return lock
+
+
 def _key(owner: str, source: str, series_id: str, chapter_id: str) -> tuple:
     return (owner, source, series_id, chapter_id)
 
@@ -72,9 +93,7 @@ def chapter_pages(owner: str, source: str, series_id: str, chapter_id: str) -> i
         if known is not None:
             _chapters.move_to_end(key)
             return len(known)
-        lock = _fetch_locks.setdefault(source, threading.Lock())
-    if not lock.acquire(timeout=_WAIT_FOR_TURN_SECONDS):
-        raise NotFoundError("The site is busy. Try again in a moment.")
+    lock = _take_turn(owner, source)
     try:
         adapter = registry.get_adapter(source)
         ladder.check_terms(source, adapter.capabilities())
@@ -88,8 +107,10 @@ def chapter_pages(owner: str, source: str, series_id: str, chapter_id: str) -> i
         raise NotFoundError("No pages were found in this chapter.")
     with _lock:
         _chapters[key] = refs
-        while len(_chapters) > _MAX_CHAPTERS_REMEMBERED:
-            old, _ = _chapters.popitem(last=False)
+        # Per member: one account opening many chapters must not push another's open chapter out.
+        mine = [k for k in _chapters if k[0] == owner]
+        for old in mine[:max(0, len(mine) - _MAX_CHAPTERS_PER_OWNER)]:
+            del _chapters[old]
             for k in [k for k in _failed if k[:4] == old]:
                 _failed.pop(k, None)
     return len(refs)
@@ -164,10 +185,7 @@ def page_file(owner: str, source: str, series_id: str, chapter_id: str, index: i
     kept = _kept(owner, source, series_id, chapter_id, index)
     if kept:
         return kept
-    with _lock:
-        lock = _fetch_locks.setdefault(source, threading.Lock())
-    if not lock.acquire(timeout=_WAIT_FOR_TURN_SECONDS):
-        raise NotFoundError("No such page.")
+    lock = _take_turn(owner, source)
     try:
         failed_key = key + (index,)
         with _lock:

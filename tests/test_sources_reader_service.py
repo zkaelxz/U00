@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from api.api_config import ApiSettings
 from api.server import create_app
-from lib.errors import NotFoundError, UnsupportedOperationError
+from lib.errors import DependencyUnavailableError, NotFoundError, UnsupportedOperationError
 from services import sources_reader_service as reader
 from sources import ladder, registry
 from sources.models import PageRef
@@ -58,6 +58,7 @@ def setup(isolated_db, monkeypatch):
     reader._chapters.clear()
     reader._failed.clear()
     reader._fetch_locks.clear()
+    reader._waiting.clear()
     return adapter
 
 
@@ -125,9 +126,25 @@ def test_a_busy_source_does_not_hold_the_request_for_ever(setup, monkeypatch):
     monkeypatch.setattr(reader, "_WAIT_FOR_TURN_SECONDS", 0.05)
     busy = reader._fetch_locks["mangak"] = threading.Lock()
     busy.acquire()
-    with pytest.raises(NotFoundError):
+    with pytest.raises(DependencyUnavailableError):
         reader.page_file("pc", "mangak", "s1", "c1", 0)
     assert setup.client.calls == []
+
+
+def test_one_member_cannot_queue_more_requests_than_the_cap(setup, monkeypatch):
+    reader.chapter_pages("pc", "mangak", "s1", "c1")
+    reader._waiting["pc"] = reader._MAX_WAITING_PER_OWNER
+    with pytest.raises(DependencyUnavailableError):
+        reader.page_file("pc", "mangak", "s1", "c1", 0)
+    assert reader._waiting["pc"] == reader._MAX_WAITING_PER_OWNER
+
+
+def test_one_member_opening_many_chapters_keeps_another_members_chapter(setup):
+    reader.chapter_pages("u7", "mangak", "s1", "keep")
+    for n in range(reader._MAX_CHAPTERS_PER_OWNER + 3):
+        reader.chapter_pages("pc", "mangak", "s1", f"c{n}")
+    reader.page_file("u7", "mangak", "s1", "keep", 0)
+    assert len([k for k in reader._chapters if k[0] == "pc"]) == reader._MAX_CHAPTERS_PER_OWNER
 
 
 def test_the_routes_answer_a_picture_and_never_the_site_address(setup):
