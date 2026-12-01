@@ -42,7 +42,7 @@ test('real API: add a free candidate, estimate, reject with a reason, re-adding 
   await expect(c.getByTestId('reeval-production')).toContainText('Claude · claude-sonnet-5')
   await expect(c.getByTestId('reeval-production')).toContainText('From Settings')
   await expect(c).toContainText('No candidates yet.')
-  await expect(c.getByRole('button', { name: 'Estimate cost' })).toBeDisabled()
+  await expect(c.getByRole('button', { name: 'Estimate cost' })).toHaveCount(0)
   await expect(c.getByRole('button', { name: 'Run now' })).toBeDisabled()
   await expect(c.getByTestId('reeval-run-reason')).toHaveText('Add a candidate model first.')
   expect(posts).toEqual([])
@@ -56,7 +56,6 @@ test('real API: add a free candidate, estimate, reject with a reason, re-adding 
   await expect(list.locator(':scope > li', { hasText: 'Fake' })).toContainText('Open')
 
   // Estimate (spends nothing); production has no key, so Run now stays off and says why.
-  await c.getByRole('button', { name: 'Estimate cost' }).click()
   await expect(c.getByTestId('bench-estimate')).toContainText('Estimate for')
   await expect(c.getByRole('button', { name: 'Run now' })).toBeDisabled()
   await expect(c.getByTestId('reeval-run-reason')).toHaveText('Claude has no key. Set one in Settings.')
@@ -98,8 +97,6 @@ test('estimate, then Run now (confirm: true), progress, and the report against p
 
   const run = c.getByRole('button', { name: 'Run now' })
   await expect(run).toBeDisabled()
-  await expect(c.getByTestId('reeval-run-reason')).toHaveText('Estimate the cost first.')
-  await c.getByRole('button', { name: 'Estimate cost' }).click()
   await expect(c.getByTestId('bench-estimate')).toContainText('Estimate for 12 cases: $0.00')
   await expect(run).toBeEnabled()
   await run.click()

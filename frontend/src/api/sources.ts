@@ -120,3 +120,9 @@ export const setSourcesProxy = (url: string, f?: Fetch) =>
 // An <img src>: the PC fetches the picture on first use at the site's pace and keeps it, so a page never loads a site's own address.
 export const searchCoverUrl = (source: string, seriesId: string) =>
   apiUrl(`/api/sources/${encodeURIComponent(source)}/cover?series_id=${encodeURIComponent(seriesId)}`)
+
+// Reading a chapter in the app without importing it (library.read): the page count, then each picture by index.
+export const getChapterPages = (source: string, series_id: string, chapter_id: string, f?: Fetch) =>
+  getJson<{ page_count: number }>(`${BASE}/${seg(source)}/chapter-pages?${new URLSearchParams({ series_id, chapter_id })}`, f)
+export const sourcePageUrl = (source: string, series_id: string, chapter_id: string, index: number) =>
+  apiUrl(`${BASE}/${seg(source)}/page-image?${new URLSearchParams({ series_id, chapter_id, index: String(index) })}`)

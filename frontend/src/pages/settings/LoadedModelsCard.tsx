@@ -11,13 +11,12 @@ import { Card } from '../../components/Card'
 import { CardFoldContext } from '../../components/cardFold'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
-import { buttonClass } from '../../components/uiClasses'
 import { usePcOnly } from '../../hooks/usePcOnly'
-import { FREE_BUSY_NOTE, OLLAMA_EMPTY, gpuJobLine, gpuLine, llamaLine, loadedRows, memoryLine, refreshedLine, unreadableReserveNote } from './loadedModelsModel'
+import { FREE_BUSY_NOTE, OLLAMA_EMPTY, gpuJobLine, gpuLine, llamaLine, loadedRows, memoryLine, unreadableReserveNote } from './loadedModelsModel'
 
 const TITLE = 'Models in memory'
 
-export function LoadedModelsCard({ openSignal = 0 }: { openSignal?: number }) {
+export function LoadedModelsCard({ openSignal = 0, onChecked }: { openSignal?: number; onChecked?: (at: string) => void }) {
   const pc = usePcOnly()
   const [data, setData] = useState<LoadedModels | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -40,6 +39,10 @@ export function LoadedModelsCard({ openSignal = 0 }: { openSignal?: number }) {
     getLoadedModels().then(setData, setError).finally(() => setBusy(false))
   }, [])
 
+  useEffect(() => {
+    if (data) onChecked?.(data.checked_at)
+  }, [data, onChecked])
+
   const rows = data ? loadedRows(data) : []
   const summary = data ? (rows.length === 0 ? 'Nothing loaded' : `${rows.length} loaded`) : undefined
   return (
@@ -47,13 +50,6 @@ export function LoadedModelsCard({ openSignal = 0 }: { openSignal?: number }) {
     <Card
       title={TITLE}
       aria-label={TITLE}
-      meta={data ? refreshedLine(data.checked_at) : undefined}
-      actions={
-        <button type="button" className={buttonClass('secondary')} disabled={busy}
-          onClick={() => void run(() => getLoadedModels())}>
-          Refresh
-        </button>
-      }
     >
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {!data ? (
