@@ -666,6 +666,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item("Save whole series", this::askWholeSeries);
         menu.section("My lists");
         menu.item("Site list", this::openSiteList);
+        menu.item("Browse this site's list", this::openBrowse);
         menu.item(marks.isEmpty() ? "Recent and bookmarks" : "Recent and bookmarks (" + marks.size() + ")",
                 () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
         menu.item(savedCount == 0 ? "Saved chapters" : "Saved chapters (" + savedCount + ")", this::showSaved);
@@ -1198,6 +1199,16 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private SharedPreferences prefs() {
         return getSharedPreferences(PREFS, MODE_PRIVATE);
+    }
+
+    /** The open page, if it is a site's list page, shown as the app's own list of titles. */
+    private void openBrowse() {
+        String url = ServerAddress.browsable(web.getUrl());
+        if (url == null) {
+            say("Open a site's list page first, such as its popular or latest list.");
+            return;
+        }
+        startActivity(new Intent(this, GrabBrowseActivity.class).putExtra(GrabBrowseActivity.EXTRA_URL, url));
     }
 
     /** The list covers a page a running grab is still reading, so it waits for the grab. */
