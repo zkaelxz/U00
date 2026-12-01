@@ -153,6 +153,12 @@ CREATE TABLE IF NOT EXISTS phone_sync (
     PRIMARY KEY (user_id, key)
 );
 CREATE INDEX IF NOT EXISTS idx_phone_sync_seq ON phone_sync(user_id, seq);
+-- The last sequence number handed out per account. It only grows, so purging old rows never lets a
+-- number be reused, and a phone ahead of it knows the PC lost data.
+CREATE TABLE IF NOT EXISTS phone_sync_seq (
+    user_id INTEGER PRIMARY KEY,
+    seq INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS access_attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,

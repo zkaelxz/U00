@@ -38,8 +38,20 @@ describe('buildRows', () => {
   it('keeps a long read list under the size limit', () => {
     const read = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`https://a.example/s/owl/${i}`, i + 1]))
     const [row] = buildRows([], {}, { [owl.url]: { read, last: '', lastAt: 1, at: 5 } }, SITES, 0)
-    expect(row.payload.length).toBeLessThanOrEqual(28_000)
+    expect(new TextEncoder().encode(row.payload).length).toBeLessThanOrEqual(30_000)
     expect(Object.keys(JSON.parse(row.payload).read).length).toBeGreaterThan(0)
+  })
+})
+
+describe('buildRows limits', () => {
+  it('keeps back a path the PC would refuse, and a long list of CJK-titled marks stays under the byte limit', () => {
+    const spaced = { ...owl, url: 'https://a.example/s/has space' }
+    expect(buildRows([spaced], {}, {}, SITES, 0)).toEqual([])
+    const long = { ...owl, url: `https://a.example/${'a'.repeat(600)}` }
+    expect(buildRows([long], {}, {}, SITES, 0)).toEqual([])
+    const read = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`https://a.example/s/owl/${i}`, i + 1]))
+    const [row] = buildRows([], {}, { [owl.url]: { read, last: '', lastAt: 1, at: 5, info: { title: '日本語'.repeat(50), cover: '', site: SITE, chapter: '' } } }, SITES, 0)
+    expect(new TextEncoder().encode(row.payload).length).toBeLessThanOrEqual(30_000)
   })
 })
 

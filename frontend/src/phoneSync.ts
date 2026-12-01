@@ -14,11 +14,13 @@ type StoredRow = SyncRow & { seq: number }
 
 const STATE_KEY = 'browse.phoneSync'
 // Stays well under the server's 32 KB per entry; a very long read list keeps its newest marks.
-const MAX_PAYLOAD_CHARS = 28_000
+const MAX_PAYLOAD_BYTES = 30_000
+const MAX_KEY_PATH = 500
 const ROWS_PER_CALL = 400
 
 type State = { seq: number; pushed: number }
 
+const bytes = (text: string): number => new TextEncoder().encode(text).length
 const originOf = (url: string): string => { try { return new URL(url).origin } catch { return '' } }
 
 /** The site a series address belongs to and its path, or null when no saved site shares its origin. */
@@ -32,14 +34,18 @@ export function locate(url: string, sites: PhoneSiteRow[]): { site: PhoneSiteRow
 
 const keyFor = (kind: 'tracked' | 'reads', siteId: number, path: string) => `${kind === 'tracked' ? 't' : 'r'}:${siteId}:${path}`
 
+// The PC refuses a key path with a space or control character or over 500 characters, so those never go up.
+const safePath = (path: string): boolean => path.startsWith('/') && [...path].every((c) => c.charCodeAt(0) > 0x20 && c.charCodeAt(0) !== 0x7f)
 function toPath(url: string, origin: string): string | null {
-  return url.startsWith(origin) && url.charAt(origin.length) === '/' ? url.slice(origin.length) : null
+  if (!url.startsWith(origin) || url.charAt(origin.length) !== '/') return null
+  const path = url.slice(origin.length)
+  return path.length <= MAX_KEY_PATH && !path.includes('#') && safePath(path) ? path : null
 }
 
 function readsPayload(r: SeriesReads, origin: string, title: string): string {
   const entries = Object.entries(r.read).flatMap(([u, at]) => { const p = toPath(u, origin); return p ? [[p, at] as const] : [] })
   entries.sort((a, b) => b[1] - a[1])
-  const marked = Object.keys(r.marked ?? {}).flatMap((u) => { const p = toPath(u, origin); return p ? [p] : [] })
+  const marked = Object.keys(r.marked ?? {}).flatMap((u) => { const p = toPath(u, origin); return p ? [p] : [] }).slice(0, 500)
   const build = (keep: number) => JSON.stringify({
     read: Object.fromEntries(entries.slice(0, keep)),
     marked: Object.fromEntries(marked.map((p) => [p, true])),
@@ -50,7 +56,7 @@ function readsPayload(r: SeriesReads, origin: string, title: string): string {
   })
   let keep = entries.length
   let out = build(keep)
-  while (out.length > MAX_PAYLOAD_CHARS && keep > 0) { keep = Math.floor(keep / 2); out = build(keep) }
+  while (bytes(out) > MAX_PAYLOAD_BYTES && keep > 0) { keep = Math.floor(keep / 2); out = build(keep) }
   return out
 }
 
@@ -61,7 +67,7 @@ export function buildRows(tracked: TrackedPhoneSeries[], gone: Record<string, nu
     // Entries from before stamps existed go up once.
     const at = t.at ?? 1
     const where = locate(t.url, sites)
-    if (!where || at <= since) continue
+    if (!where || !toPath(t.url, originOf(t.url)) || at <= since) continue
     const origin = originOf(t.url)
     const payload = JSON.stringify({ title: t.title, known: t.known, lastRead: toPath(t.lastRead, origin) ?? '' })
     rows.push({ key: keyFor('tracked', where.site.id, where.path), kind: 'tracked', payload, updated_ms: at, deleted: false })
@@ -69,13 +75,13 @@ export function buildRows(tracked: TrackedPhoneSeries[], gone: Record<string, nu
   const live = new Set(tracked.map((t) => t.url))
   for (const [url, at] of Object.entries(gone)) {
     const where = locate(url, sites)
-    if (!where || live.has(url) || at <= since) continue
+    if (!where || !toPath(url, originOf(url)) || live.has(url) || at <= since) continue
     rows.push({ key: keyFor('tracked', where.site.id, where.path), kind: 'tracked', payload: '{}', updated_ms: at, deleted: true })
   }
   for (const [url, r] of Object.entries(reads)) {
     const at = r.at ?? r.lastAt
     const where = locate(url, sites)
-    if (!where || at <= since) continue
+    if (!where || !toPath(url, originOf(url)) || at <= since) continue
     const title = tracked.find((t) => t.url === url)?.title ?? r.info?.title ?? ''
     rows.push({ key: keyFor('reads', where.site.id, where.path), kind: 'reads', payload: readsPayload(r, originOf(url), title), updated_ms: at, deleted: false })
   }
@@ -150,20 +156,22 @@ async function run(): Promise<boolean> {
   const reads = readPref<PhoneReads>(storage, READS_KEY, {})
   const outgoing = buildRows(tracked, gone, reads, sites, state.pushed)
   let seq = state.seq
+  let reset = false
   const incoming: StoredRow[] = []
   for (let i = 0; i === 0 || i < outgoing.length; i += ROWS_PER_CALL) {
-    const answer = await postJson<{ rows: StoredRow[]; seq: number }>('/api/sources/phone-sync', { since: state.seq, rows: outgoing.slice(i, i + ROWS_PER_CALL) })
+    const answer = await postJson<{ rows: StoredRow[]; seq: number; reset: boolean }>('/api/sources/phone-sync', { since: state.seq, rows: outgoing.slice(i, i + ROWS_PER_CALL) })
     incoming.push(...answer.rows)
-    seq = Math.max(seq, answer.seq)
+    // The PC's counter is behind the phone's: it lost data, so the cursor follows it and everything is sent again.
+    if (answer.reset) { reset = true; seq = answer.seq } else seq = Math.max(seq, answer.seq)
   }
   // Read again: the phone may have changed while the calls were in flight.
   const merged = applyRows(incoming, readPref(storage, TRACKED_KEY, tracked), readPref(storage, GONE_KEY, gone), readPref(storage, READS_KEY, reads), sites)
   const changed = incoming.length > 0
   if (changed) {
-    writePref(storage, TRACKED_KEY, merged.tracked)
-    writePref(storage, GONE_KEY, merged.gone)
-    writePref(storage, READS_KEY, merged.reads)
+    const saved = [writePref(storage, TRACKED_KEY, merged.tracked), writePref(storage, GONE_KEY, merged.gone), writePref(storage, READS_KEY, merged.reads)]
+    // A failed write (storage full) must not move the cursor past rows the phone never kept.
+    if (saved.includes(false)) return false
   }
-  writePref(storage, STATE_KEY, { seq, pushed: startedAt })
+  writePref(storage, STATE_KEY, { seq, pushed: reset ? 0 : startedAt })
   return changed
 }

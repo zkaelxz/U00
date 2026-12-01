@@ -45,9 +45,14 @@ def test_the_newer_row_wins_and_a_tombstone_is_kept(client):
     {**row(), "payload": "[1]"}, {**row(), "payload": "not json"},
     {**row(), "payload": json.dumps({"x": "y" * 40000})}, {**row(), "extra": 1},
 ])
-def test_bad_rows_are_refused(client, bad):
-    assert client.post(URL, json={"rows": [bad]}).status_code == 422
-    assert client.post(URL, json={"rows": []}).json()["rows"] == []
+def test_bad_rows_are_skipped_without_failing_the_sync(client, bad):
+    good = row("t:1:/ok")
+    if "extra" in bad:
+        assert client.post(URL, json={"rows": [bad, good]}).status_code == 422
+        return
+    answer = client.post(URL, json={"rows": [bad, good]})
+    assert answer.status_code == 200
+    assert [r["key"] for r in answer.json()["rows"]] == ["t:1:/ok"]
 
 
 def test_too_many_rows_in_one_call_are_refused(client):
@@ -66,7 +71,7 @@ def test_an_account_cannot_hold_more_than_the_cap(isolated_db, monkeypatch):
 def test_accounts_do_not_see_or_overwrite_each_other(isolated_db):
     phone_sync.apply(1, [row(at=NOW + 100, title="Mine")])
     phone_sync.apply(2, [row(at=NOW + 500, deleted=True)])
-    [mine], _ = phone_sync.rows_since(1, 0)
+    [mine], _, _ = phone_sync.rows_since(1, 0)
     assert mine["deleted"] is False and json.loads(mine["payload"])["title"] == "Mine"
     assert phone_sync.rows_since(3, 0)[0] == []
 
@@ -79,3 +84,32 @@ def test_old_tombstones_are_dropped(isolated_db):
     phone_sync.apply(1, [row(at=NOW - 100 * 86400 * 1000, deleted=True)])
     phone_sync.apply(1, [row("t:1:/other")])
     assert [r["key"] for r in phone_sync.rows_since(1, 0)[0]] == ["t:1:/other"]
+
+
+def test_a_purged_tombstone_never_lets_a_sequence_number_be_reused(isolated_db):
+    phone_sync.apply(1, [row("t:1:/old", at=NOW - 100 * 86400 * 1000, deleted=True)])
+    _, top, _ = phone_sync.rows_since(1, 0)
+    phone_sync.apply(1, [row("t:1:/new")])
+    rows, top2, _ = phone_sync.rows_since(1, top)
+    assert top2 > top and [r["key"] for r in rows] == ["t:1:/new"]
+
+
+def test_a_phone_ahead_of_the_pc_is_told_to_start_over(isolated_db):
+    phone_sync.apply(1, [row("t:1:/a")])
+    rows, top, reset = phone_sync.rows_since(1, 99)
+    assert reset and len(rows) == 1 and top == 1
+
+
+def test_a_far_future_stamp_is_pulled_back(isolated_db):
+    phone_sync.apply(1, [row(at=NOW + 10 * 365 * 86400 * 1000, title="Future")])
+    phone_sync.apply(1, [row(at=NOW + 3 * 86400 * 1000, title="Real")])
+    [kept], _, _ = phone_sync.rows_since(1, 0)
+    assert kept["updated_ms"] < NOW + 2 * 86400 * 1000
+
+
+def test_deleting_an_account_removes_its_rows(isolated_db):
+    phone_sync.apply(1, [row()])
+    phone_sync.apply(2, [row()])
+    phone_sync.forget(1)
+    assert phone_sync.rows_since(1, 0) == ([], 0, False)
+    assert len(phone_sync.rows_since(2, 0)[0]) == 1

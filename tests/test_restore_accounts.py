@@ -324,6 +324,8 @@ def test_tracked_series_links_and_extension_marks_follow_the_email_match(isolate
     # Phone sync rows follow the same match, so a restored account never reads another one's titles.
     assert [r["key"] for r in phone_sync.rows_since(live_mei, 0)[0]] == ["t:1:/s/mei"]
     assert phone_sync.rows_since(stranger, 0)[0] == []
+    # An account the match doesn't name is dropped, not handed to the PC owner (account 0).
+    assert phone_sync.rows_since(0, 0)[0] == []
 
 
 def _with_backup_users(data, rows, drop=False, id_type="PRIMARY KEY"):

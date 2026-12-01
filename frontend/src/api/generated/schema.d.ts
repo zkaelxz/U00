@@ -12580,6 +12580,8 @@ export interface components {
         };
         /** PhoneSyncResponse */
         PhoneSyncResponse: {
+            /** Reset */
+            reset: boolean;
             /** Rows */
             rows: components["schemas"]["PhoneSyncStored"][];
             /** Seq */

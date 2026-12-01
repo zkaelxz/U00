@@ -714,9 +714,9 @@ class PhoneSite(BaseModel):
 
 class PhoneSyncRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    key: StrictStr = Field(min_length=1, max_length=600)
+    key: StrictStr = Field(min_length=1, max_length=2000)
     kind: Literal["tracked", "reads"]
-    payload: StrictStr = Field(max_length=40000)
+    payload: StrictStr = Field(max_length=100000)
     updated_ms: StrictInt = Field(ge=0, le=2**53)
     deleted: StrictBool = False
 
@@ -734,3 +734,5 @@ class PhoneSyncStored(PhoneSyncRow):
 class PhoneSyncResponse(BaseModel):
     rows: List[PhoneSyncStored]
     seq: int
+    # True when the phone's cursor was ahead of the PC's (data was lost there): the phone sends everything again.
+    reset: bool
