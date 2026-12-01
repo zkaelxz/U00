@@ -23,6 +23,7 @@ import { engineOptionLabel } from '../translatePage'
 import { BenchSection } from './BenchSection'
 import { EngineBlockNotes } from './EngineBlockNotes'
 import { EstimateBlock, JobProgress } from './RunCard'
+import { useAutoEstimate } from './useAutoEstimate'
 import {
   TIER_LABELS, casesInSelection, deltaTone, formatCost, formatDelta, formatLatency, formatScore, formatWhen, plainError, runStatusLabel,
   runStatusTone, setOptions, benchmarkTierLabel,
@@ -409,19 +410,23 @@ function RunBlock({ overview, options, sets, remote, running, onStarted }: {
   const reasonId = 'reeval-run-reason'
   const s = overview.settings
 
-  const runEstimate = async () => {
+  const runEstimate = async (): Promise<boolean> => {
     setBusy('estimate')
     setFailure(null)
     try {
       const est = await estimateReeval()
       setEstimate(est)
       setEstimateFor(key)
+      return true
     } catch (e) {
       setFailure({ key, text: plainError(e) })
+      return false
     } finally {
       setBusy(null)
     }
   }
+  // The estimate costs nothing to compute, so it appears by itself once the choices stop changing.
+  useAutoEstimate(!noCandidates && !remote && !running && estimateFor !== key && busy === null, key, runEstimate)
   const runNow = async () => {
     setBusy('run')
     setFailure(null)
@@ -447,9 +452,6 @@ function RunBlock({ overview, options, sets, remote, running, onStarted }: {
       <EngineBlockNotes engines={missingKeys} />
       <div role="status">{shown && <EstimateBlock est={shown} stage="translation" />}</div>
       <div className="actions">
-        <button type="button" className={buttonClass('secondary')} disabled={noCandidates || busy !== null} onClick={() => void runEstimate()}>
-          {busy === 'estimate' ? 'Estimating…' : 'Estimate cost'}
-        </button>
         <button
           type="button"
           className={buttonClass('primary')}
