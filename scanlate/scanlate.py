@@ -140,6 +140,13 @@ def clean_ocr_crop(crop):
     return _PILImage.fromarray(stretched.astype(np.uint8))
 
 
+def _padded(box: dict, pad: int) -> dict:
+    """`box` grown by `pad` px on each side; the crop is clipped to the page where it is cut."""
+    if pad <= 0:
+        return box
+    return {"x": box["x"] - pad, "y": box["y"] - pad, "w": box["w"] + 2 * pad, "h": box["h"] + 2 * pad}
+
+
 def ocr_box_region(image_path: str, box: dict, source_language: str, backend: str | None = None,
                     chinese_script: str = "simplified", tesseract_cmd: str | None = None,
                     prefer_paddle_vl_manga: bool = False, image=None) -> str:
@@ -162,7 +169,7 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     from PIL import Image as _PILImage
 
     resolved_backend = backend or auto_ocr_backend(source_language, prefer_paddle_vl_manga)
-    ocr_box = inset_box_for_ocr(box)
+    ocr_box = _padded(inset_box_for_ocr(box), scanlate_tuning.OCR_PAD_PX)
     tmp_path = None
     if image is not None:
         x0, y0 = max(0, ocr_box["x"]), max(0, ocr_box["y"])
@@ -178,7 +185,7 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
             tmp_path = tmp.name
     else:
         with _PILImage.open(image_path) as img:
-            crop = img.crop((ocr_box["x"], ocr_box["y"],
+            crop = img.crop((max(0, ocr_box["x"]), max(0, ocr_box["y"]),
                               ocr_box["x"] + ocr_box["w"], ocr_box["y"] + ocr_box["h"]))
             if resolved_backend in scanlate_tuning.OCR_DENOISE_BACKENDS:
                 crop = clean_ocr_crop(crop)

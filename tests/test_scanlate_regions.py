@@ -1377,3 +1377,38 @@ class TestUnsureBalloonsOfEveryShape:
         box = {"x": 100, "y": 100, "w": 300, "h": 300, "label": "text_free", "confidence": 0.3}
         region = scanlate_balloons.classify_text_regions("", [box], image=cv2.cvtColor(page, cv2.COLOR_GRAY2BGR))[0]
         assert region["kind"] != "bubble"
+
+
+class TestOcrCropPadding:
+    def _crop_size(self, monkeypatch, pad, inset=0):
+        import ocr as ocr_module
+        seen = []
+
+        def fake(paths, **kwargs):
+            from PIL import Image
+            with Image.open(paths[0]) as im:
+                seen.append(im.size)
+            return "x"
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_PAD_PX", pad)
+        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_FRAC", inset)
+        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_MIN", 0)
+        page = np.full((300, 400, 3), 255, np.uint8)
+        scanlate.ocr_box_region("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend="manga_ocr", image=page)
+        return seen[0]
+
+    def test_the_crop_is_the_inset_box_unless_a_pad_is_set(self, monkeypatch):
+        assert self._crop_size(monkeypatch, 0, inset=0.1) == (80, 64)
+
+    def test_a_pad_grows_the_crop_past_the_detector_box(self, monkeypatch):
+        assert self._crop_size(monkeypatch, 16) == (132, 112)
+
+    def test_a_pad_at_the_page_edge_is_clipped_to_the_page(self, monkeypatch):
+        import ocr as ocr_module
+        seen = []
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", lambda paths, **k: seen.append(paths[0]) or "x")
+        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_PAD_PX", 16)
+        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_MIN", 0)
+        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_FRAC", 0)
+        page = np.full((300, 400, 3), 255, np.uint8)
+        assert scanlate.ocr_box_region("", {"x": 0, "y": 0, "w": 50, "h": 50}, "ja", backend="manga_ocr", image=page) == "x"
