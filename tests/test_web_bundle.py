@@ -95,6 +95,28 @@ def test_bundle_for_another_api_is_refused(env):
     assert env["client"].get("/").text == SHIPPED_INDEX
 
 
+def test_bundle_for_another_api_does_not_discard_other_kinds_in_the_pack(env):
+    src = env["tmp"] / "web-bundle.zip"
+    src.write_bytes(_bundle_bytes({}, stamp="b" * 64))
+    reg = env["tmp"] / "reg.json"
+    reg.write_text("{}")
+    cps.register_kind("probe", 1000, lambda data: True)
+    zip_path, sig_path = cps._paths("current")
+    os.makedirs(os.path.dirname(zip_path), exist_ok=True)
+    build_pack(Path(zip_path), 1, {wb.KIND: src, "probe": reg})
+    digest = hashlib.sha256(open(zip_path, "rb").read()).hexdigest()
+    open(sig_path, "w").write(rs.format_signature(rs.sign(env["seed"], cps.zip_name(1), digest)))
+    cps._verified_memo.clear()
+    wb.set_switch(True)
+    assert env["client"].get("/").text == SHIPPED_INDEX
+    assert cps.read_file("probe") == b"{}"
+
+
+def test_household_policy_forbids_service_workers():
+    from api.security_headers import HOUSEHOLD_CSP
+    assert "worker-src 'none'" in HOUSEHOLD_CSP
+
+
 def test_bundle_without_a_stamp_is_refused(env):
     _publish(env, _bundle_bytes({}, stamp=None))
     wb.set_switch(True)

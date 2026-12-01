@@ -78,14 +78,11 @@ def _read_names(zf: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo] | None:
 def validate(data: bytes) -> bool:
     """The check a bundle must pass before it is ever served. Never raises."""
     try:
-        shipped = _stamp_of(_shipped_dist)
-        if shipped is None:
-            return False
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
             names = _read_names(zf)
             if names is None or "index.html" not in names or STAMP_NAME not in names:
                 return False
-            if zf.read(STAMP_NAME).decode("ascii").strip() != shipped:
+            if not _HEX64.match(zf.read(STAMP_NAME).decode("ascii").strip()):
                 return False
             if zf.testzip() is not None:
                 return False
@@ -105,6 +102,11 @@ class Bundle:
         self._zip = zipfile.ZipFile(io.BytesIO(blob))
         self._names = _read_names(self._zip) or {}
         self._lock = threading.Lock()
+
+    def stamp(self) -> str | None:
+        """The API types this bundle was built for; compared with the shipped screens' in active()."""
+        with self._lock:
+            return self._zip.read(STAMP_NAME).decode("ascii").strip() if STAMP_NAME in self._names else None
 
     def read(self, name: str) -> bytes | None:
         if name not in self._names or name == STAMP_NAME:
@@ -141,6 +143,11 @@ def active() -> Bundle | None:
                 if _cache["blob"] is not blob:
                     _cache.update(blob=blob, bundle=Bundle(blob))
                 bundle = _cache["bundle"]
+            # Compared here, not in validate(): a bundle built for another API must only stop
+            # the screens, not discard the model list that rides in the same pack.
+            shipped = _stamp_of(_shipped_dist)
+            if shipped is None or bundle.stamp() != shipped:
+                bundle = None
     with _lock:
         _decision.update(at=now, bundle=bundle)
     return bundle
