@@ -163,6 +163,9 @@ CLASSIFY_OUTLINE_SOLIDITY = 0.9
 CLASSIFY_OUTLINE_RING_LIGHT = 0.5
 # Gaps in a thin outline up to twice this wide are closed before its inside is traced.
 CLASSIFY_OUTLINE_SEAL_PX = 4
+# The inside is near black (real balloons read 8-13): purple-outlined lettering on mid-grey, whose
+# outline passes every other test, read 70.
+CLASSIFY_OUTLINE_MAX_TONE = 40
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it
 # is read, a sound effect is a few big characters: more characters than this,
 # or more lines, is a caption or sign on the art and is translated like one.

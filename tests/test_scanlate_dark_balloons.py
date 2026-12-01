@@ -26,8 +26,8 @@ def _kind(page, box, tmp_path):
     return classify_text_regions(path, [dict(box)], image=page)[0]["kind"]
 
 
-@pytest.mark.parametrize("inside", [8, 70, 140])
-def test_lettering_boxed_inside_a_dark_or_grey_outlined_balloon_is_a_bubble(tmp_path, inside):
+@pytest.mark.parametrize("inside", [8, 30])
+def test_lettering_boxed_inside_a_near_black_outlined_balloon_is_a_bubble(tmp_path, inside):
     assert _kind(_dark_balloon(inside), TEXT_BOX, tmp_path) == "bubble"
 
 
@@ -104,3 +104,7 @@ def test_a_dark_patch_with_gaps_and_no_outline_is_still_not_a_balloon(tmp_path):
     page = _gapped_balloon()
     cv2.ellipse(page, (380, 2000), (172, 150), 0, 0, 360, (30, 30, 30), 8)
     assert _kind(page, OVERHANGING_BOX, tmp_path) != "bubble"
+
+
+def test_a_dark_grey_inside_above_the_near_black_gate_is_not_found_by_the_outline_check(tmp_path):
+    assert _kind(_dark_balloon(inside=50), TEXT_BOX, tmp_path) != "bubble"

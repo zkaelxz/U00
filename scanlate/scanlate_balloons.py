@@ -155,7 +155,7 @@ def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
     if not ring.any() or float((roi[ring] > t.CLASSIFY_LIGHT_LEVEL).mean()) < t.CLASSIFY_OUTLINE_RING_LIGHT:
         return False
     inside = roi[(filled > 0) & (roi <= t.CLASSIFY_LIGHT_LEVEL)]
-    return bool(inside.size) and float(np.median(inside)) < t.CLASSIFY_DARK_GRAY + 30
+    return bool(inside.size) and float(np.median(inside)) <= t.CLASSIFY_OUTLINE_MAX_TONE
 
 
 def is_flat_dark_balloon(roi) -> bool:
