@@ -41,6 +41,24 @@ def _near(new: dict, old: dict) -> bool:
     return all(old[k] / MAX_FACTOR <= new[k] <= old[k] * MAX_FACTOR for k in ("input", "output"))
 
 
+def _shipped_span(model: str) -> dict | None:
+    """Lowest and highest shipped rate for a model across its base price and shipped scheduled changes,
+    so a pack's own base price and schedule cannot stack two cuts on top of each other."""
+    base = pricing.PRICING_PER_MILLION_TOKENS.get(model)
+    if base is None:
+        return None
+    every = [base] + [r for _, r in pricing.SCHEDULED_PRICE_CHANGES.get(model, ())]
+    return {"low": {k: min(r[k] for r in every) for k in base}, "high": {k: max(r[k] for r in every) for k in base}}
+
+
+def _within_span(rates: dict, model: str) -> bool:
+    span = _shipped_span(model)
+    if span is None:
+        ceiling = pricing._highest_family_rates(model)
+        return ceiling is None or all(rates[k] * MAX_FACTOR >= ceiling[k] for k in rates)
+    return all(span["low"][k] / MAX_FACTOR <= rates[k] <= span["high"][k] * MAX_FACTOR for k in rates)
+
+
 def _date(value) -> datetime.date | None:
     if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         return None
@@ -63,8 +81,8 @@ def _parse(doc) -> dict | None:
     if not isinstance(doc, dict) or not set(doc) <= {"verified_on", "prices", "cache_read_factor_by_model",
                                                       "scheduled_changes", "haiku_long_rates"}:
         return None
-    verified = _date(doc.get("verified_on"))
-    if verified is None or verified > datetime.datetime.now(datetime.timezone.utc).date():
+    # No upper bound on the date: a PC clock a day behind must not refuse a whole pack.
+    if _date(doc.get("verified_on")) is None:
         return None
     given = doc.get("prices")
     if not isinstance(given, dict) or not given or len(given) > MAX_MODELS:
@@ -74,17 +92,14 @@ def _parse(doc) -> dict | None:
         rates = _rates(entry)
         if rates is None or not isinstance(model, str) or not _MODEL.fullmatch(model):
             return None
-        old = pricing.PRICING_PER_MILLION_TOKENS.get(model)
-        if old is None:
-            ceiling = pricing._highest_family_rates(model)
-            if ceiling is not None and not all(rates[k] * MAX_FACTOR >= ceiling[k] for k in rates):
-                return None
-        elif not _near(rates, old):
+        if not _within_span(rates, model):
             return None
         prices[model] = rates
     factors = dict(pricing.CACHE_READ_PRICE_FACTOR_BY_MODEL)
     for model, factor in (doc.get("cache_read_factor_by_model") or {}).items():
-        if not isinstance(model, str) or not _MODEL.fullmatch(model) or not _number(factor) or factor > 1:
+        shipped_factor = pricing.CACHE_READ_PRICE_FACTOR_BY_MODEL.get(model, pricing.CACHE_READ_PRICE_FACTOR)
+        if (not isinstance(model, str) or not _MODEL.fullmatch(model) or not _number(factor) or factor > 1
+                or factor < shipped_factor / MAX_FACTOR):
             return None
         factors[model] = float(factor)
     scheduled = dict(pricing.SCHEDULED_PRICE_CHANGES)
@@ -97,7 +112,7 @@ def _parse(doc) -> dict | None:
             if not isinstance(change, dict) or set(change) != {"on", "input", "output"} or _date(change["on"]) is None:
                 return None
             rates = _rates({"input": change["input"], "output": change["output"]})
-            if rates is None or not _near(rates, prices[model]):
+            if rates is None or not _within_span(rates, model):
                 return None
             parsed.append((_date(change["on"]), rates))
         scheduled[model] = parsed

@@ -95,7 +95,7 @@ def test_cache_read_factor_from_a_pack(env):
 
 
 @pytest.mark.parametrize("bad", [
-    "not json", [], {"prices": {}}, _doc(verified_on="2999-01-01"), _doc(verified_on="nope"),
+    "not json", [], {"prices": {}}, _doc(verified_on="nope"),
     _doc(prices={MODEL: {"input": 0.01, "output": 15.0}}),          # far below shipped
     _doc(prices={MODEL: {"input": 3.0 * 25, "output": 15.0}}),      # far above shipped
     _doc(prices={MODEL: {"input": 0, "output": 15.0}}),
@@ -105,6 +105,9 @@ def test_cache_read_factor_from_a_pack(env):
     _doc(prices={"claude-sonnet-9-9": {"input": 0.001, "output": 0.001}}),   # new model priced near free
     _doc(prices={"bad name!": {"input": 3.0, "output": 15.0}}),
     _doc(cache_read_factor_by_model={MODEL: 2.0}),
+    _doc(cache_read_factor_by_model={"claude-sonnet-5-5": 1e-9}),
+    _doc(prices={MODEL: {"input": 3.0 / 20, "output": 15.0 / 20}},       # base at the floor
+         scheduled_changes={MODEL: [{"on": "2000-01-01", "input": 3.0 / 400, "output": 15.0 / 400}]}),  # no second cut
     _doc(scheduled_changes={MODEL: [{"on": "2027-13-40", "input": 3.0, "output": 15.0}]}),
     _doc(scheduled_changes={MODEL: [{"on": "2027-01-01", "input": 0.01, "output": 15.0}]}),
     _doc(haiku_long_rates={"input": 0.0001, "output": 2.5}),
@@ -113,6 +116,11 @@ def test_unclean_pack_is_ignored_whole(env, bad):
     _install(env, bad)
     assert cps.read_file(svc.KIND) is None
     assert _cost() == sum(pricing.PRICING_PER_MILLION_TOKENS[MODEL].values())
+
+
+def test_a_future_verified_date_does_not_refuse_the_pack(env):
+    _install(env, _doc(verified_on="2999-01-01"))
+    assert _cost() == 24.0
 
 
 def test_bad_overlay_source_leaves_shipped_prices(env, monkeypatch):
