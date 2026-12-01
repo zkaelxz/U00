@@ -1175,3 +1175,77 @@ class TestOutlinelessGuesses:
         regions = [{"x": 215, "y": 95, "w": 150, "h": 110, "kind": "bubble", "confidence": 0.4},
                    {"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.9}]
         assert flag_outlineless_guesses(regions, self._page()) == 0
+
+
+def _burst_balloon_on_hatching(cv2):
+    """A star-shaped balloon (light, black outline) on hatched art: its points leave art in the corners
+    of its box, so the box is mostly not light. Box (100, 100, 300, 300) on a 600x900 page."""
+    page = np.full((900, 600), 255, np.uint8)
+    for y in range(0, 900, 4):
+        page[y:y + 3, :] = 30
+    points = []
+    for k in range(24):
+        angle, radius = np.pi * k / 12, (150 if k % 2 == 0 else 85)
+        points.append((int(250 + radius * np.cos(angle)), int(250 + radius * np.sin(angle))))
+    points = np.array(points)
+    cv2.fillPoly(page, [points], 255)
+    cv2.polylines(page, [points], True, 0, 3)
+    for row in range(3):
+        page[220 + row * 22:232 + row * 22, 200:300] = 20
+    return page
+
+
+class TestDetectorBalloonLabel:
+    BURST_BOX = {"x": 100, "y": 100, "w": 300, "h": 300}
+
+    def _kind(self, cv2, page, box):
+        img = cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
+        return scanlate_balloons.classify_text_regions("", [box], image=img)[0]
+
+    def test_a_box_the_detector_calls_a_balloon_stays_one_on_dark_busy_art(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30                       # dark and busy: the pixel rules say effect
+        for label in ("bubble", "text_bubble"):
+            region = self._kind(cv2, page, dict(self.BURST_BOX, label=label, confidence=0.9))
+            assert (region["kind"], region["kind_rule"]) == ("bubble", "detector")
+        assert self._kind(cv2, page, dict(self.BURST_BOX, label="text_free"))["kind"] != "bubble"
+
+    def test_a_burst_balloon_without_a_label_is_a_balloon_by_its_outline(self, cv2):
+        region = self._kind(cv2, _burst_balloon_on_hatching(cv2), dict(self.BURST_BOX))
+        assert (region["kind"], region["kind_rule"]) == ("bubble", "burst")
+
+    def test_a_big_balloon_the_detector_names_is_not_turned_into_a_sign(self, cv2):
+        page = np.full((400, 400), 255, np.uint8)
+        whole = {"x": 0, "y": 0, "w": 380, "h": 380}
+        assert self._kind(cv2, page, dict(whole, label="bubble"))["kind"] == "bubble"
+        assert self._kind(cv2, page, dict(whole))["kind_rule"] == "too_large"
+
+    def test_a_wide_light_edge_box_the_detector_calls_a_balloon_is_narration(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        region = self._kind(cv2, page, {"x": 0, "y": 10, "w": 400, "h": 60, "label": "bubble"})
+        assert region["kind"] == "narration"
+
+
+class TestUnsureBalloonsOfEveryShape:
+    def test_an_unsure_box_on_a_burst_balloon_is_kept(self, cv2):
+        regions = [{"x": 100, "y": 100, "w": 300, "h": 300, "kind": "bubble", "confidence": 0.3}]
+        assert scanlate_regions.flag_outlineless_guesses(regions, _burst_balloon_on_hatching(cv2)) == 0
+        assert not regions[0].get("skip")
+
+    def test_an_unsure_box_on_plain_hatching_is_still_left_as_drawn(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30
+        regions = [{"x": 100, "y": 100, "w": 300, "h": 300, "kind": "bubble", "confidence": 0.3}]
+        assert scanlate_regions.flag_outlineless_guesses(regions, page) == 1
+
+
+def test_a_balloon_the_detector_named_is_not_joined_to_a_row_of_effects():
+    from scanlate import scanlate_tuning
+    sfx = {"x": 160, "y": 1203, "w": 142, "h": 248, "kind": "sfx", "source_text": "点赞", "include_sfx": False}
+    named = dict(sfx, x=480, kind="bubble", source_text="评论",
+                 kind_confidence=scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE)
+    regions = [sfx, named]
+    assert scanlate_regions.join_sibling_sfx(regions) == 0
+    assert named["kind"] == "bubble"

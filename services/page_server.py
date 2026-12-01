@@ -337,10 +337,14 @@ def failure_detail(e: Exception, member: bool) -> str:
     return "the engine did not answer"
 
 
-def _detect_notes(notes, member: bool) -> list:
+def _detect_notes(notes, member: bool, config: dict) -> list:
     from engine_backends import shared as engine_shared
-    return [[n[0], "some text may not have been read" if member
-             else engine_shared.redact_secrets(str(n[1]))] for n in (notes or [])]
+    from scanlate import scanlate_detect
+    shown = [[n[0], "some text may not have been read" if member
+              else engine_shared.redact_secrets(str(n[1]))] for n in (notes or [])]
+    if (config.get("detect_backend") or "auto") == "auto" and not scanlate_detect.bubble_ml_weights_cached():
+        shown.append(["warning", scanlate_detect.ML_MISSING_NOTE])
+    return shown
 
 
 def _page_source_language(drama, requested, source_url: str = ""):
@@ -774,7 +778,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
 
         # Detector/OCR notes can quote a Hugging Face download error;
         # the saved HF token now reaches that call, so redact them.
-        notes.extend(_detect_notes(detect_notes, member))
+        notes.extend(_detect_notes(detect_notes, member, config))
         with _timed_entry(seconds, "translate_wait", turn.translating()):
             translate_seconds = _translate_read_page(bubbles, config, drama, drama_id, source_url,
                                                      notes, member, data, store, source_language, turn, cover, seconds, cover_confirmed=cover_confirmed)

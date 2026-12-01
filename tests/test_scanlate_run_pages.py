@@ -716,3 +716,8 @@ def test_a_junk_answer_that_stays_junk_is_left_blank(monkeypatch):
     st.translate_page_bubbles(bubbles, object(), {"source_language": "ja"},
                               page_image={"data": b"", "mime": "image/png", "scale": 1.0})
     assert bubbles[0]["translated_text"] == ""
+
+
+def test_a_run_without_the_ml_detector_downloaded_warns_that_the_rougher_one_read_it(monkeypatch):
+    monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: False)
+    assert run_svc._detector_note("auto", []) == ("warning", scanlate_detect.ML_MISSING_NOTE)

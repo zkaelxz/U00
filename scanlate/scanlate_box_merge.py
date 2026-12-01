@@ -37,6 +37,7 @@ def _contained_share(a: dict, b: dict) -> float:
 # whole balloon, which is the cleaner crop boundary to keep over a
 # "text_bubble"/"text_free" box describing the same physical object.
 _LABEL_MERGE_PRIORITY = {"bubble": 0, "text_bubble": 1, "text_free": 1}
+_BALLOON_LABEL = "bubble"
 _TEXT_LABELS = ("text_bubble", "text_free")
 
 
@@ -85,6 +86,15 @@ def dedupe_overlapping_boxes(boxes: list, iou_threshold: float | None = None) ->
 
     if iou_threshold is None:
         iou_threshold = scanlate_tuning.ML_MERGE_IOU
+    # The "bubble" boxes of each cluster: two clusters that each hold one of the model's balloons
+    # join only when those balloons are the same one, so a lettering box overlapping two touching
+    # balloons can't chain them into one region.
+    balloons_of = {i: [i] if boxes[i].get("label") == _BALLOON_LABEL else [] for i in range(n)}
+
+    def same_balloons(ri, rj) -> bool:
+        return all(_box_iou(boxes[a], boxes[b]) >= iou_threshold
+                   for a in balloons_of[ri] for b in balloons_of[rj])
+
     for i in range(n):
         for j in range(i + 1, n):
             area_i, area_j = boxes[i]["w"] * boxes[i]["h"], boxes[j]["w"] * boxes[j]["h"]
@@ -95,7 +105,10 @@ def dedupe_overlapping_boxes(boxes: list, iou_threshold: float | None = None) ->
             if (_box_iou(boxes[i], boxes[j]) >= iou_threshold
                     or (boxes[i].get("label") != boxes[j].get("label")
                         and _contained_share(boxes[i], boxes[j]) >= contain_thresh)):
-                union(i, j)
+                ri, rj = find(i), find(j)
+                if ri != rj and same_balloons(ri, rj):
+                    union(i, j)
+                    balloons_of[rj] = balloons_of[rj] + balloons_of.pop(ri)
 
     def rank(b):
         return (_LABEL_MERGE_PRIORITY.get(b.get("label"), 1), -(b.get("confidence") or 0.0))
@@ -203,6 +216,11 @@ def _is_stray_mark(a: dict, b: dict) -> bool:
 
 
 def _fragments_of_one_region(a: dict, b: dict, gray=None) -> bool:
+    if a.get("label") == b.get("label") == _BALLOON_LABEL:
+        # The model's balloon boxes trace whole balloons: two of them are one balloon only when
+        # they are the same box twice. Touching or nested balloons overlap and share an outline,
+        # and joining them gave one English block for two balloons.
+        return _box_iou(a, b) >= scanlate_tuning.ML_MERGE_IOU
     if a.get("label") != b.get("label"):
         # The detector often labels a stray mark in a balloon differently from its text; the
         # outline test, not the label, says whether they share a balloon. Only a mark: two

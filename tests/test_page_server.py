@@ -1845,3 +1845,12 @@ class TestVideoAndLiveOnLoopback:
     @pytest.mark.parametrize("path", ["/video", "/live"])
     def test_a_missing_link_is_a_400(self, token, path):
         assert _post(token, {}, path=path).status == 400
+
+
+def test_a_page_read_without_the_ml_detector_downloaded_says_so(monkeypatch):
+    from scanlate import scanlate_detect
+    monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: False)
+    assert page_server._detect_notes([], False, {}) == [["warning", scanlate_detect.ML_MISSING_NOTE]]
+    assert page_server._detect_notes([], False, {"detect_backend": "cv"}) == []
+    monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: True)
+    assert page_server._detect_notes([], False, {}) == []

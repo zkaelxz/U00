@@ -144,6 +144,12 @@ CLASSIFY_LIGHT_LEVEL = 200
 CLASSIFY_MIN_LIGHT_SHARE = 0.55
 # A box this much filled by an outlined balloon interior is a balloon whatever its shade.
 CLASSIFY_BALLOON_FILL = 0.5
+# A light interior ringed by a dark outline that fills this much of its box is a burst or spiky
+# balloon: its points leave art in the box's corners, so it fills less than CLASSIFY_BALLOON_FILL.
+CLASSIFY_BURST_MIN_FILL = 0.3
+# The kind_confidence of a region whose kind came from the ML detector's balloon class. The rules
+# run after classification (join_sibling_sfx) leave a region at or above it as it is.
+CLASSIFY_DETECTOR_KIND_CONFIDENCE = 0.8
 # A dark balloon with white lettering: the box is mostly dark pixels of one flat tone with a
 # minority of light lettering. Tuned on a flat dark-brown balloon. A busy ground stays a sign; white
 # lettering on a flat dark-grey wall is indistinguishable from this by pixels and is read as a balloon.

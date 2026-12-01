@@ -345,7 +345,7 @@ def _detector_note(detect_backend: str, notes: list) -> tuple:
         return ("info", f"Detector: OpenCV heuristic{why}.")
     if detect_backend == "ml" or scanlate_detect.bubble_ml_weights_cached():
         return ("info", "Detector: ML model.")
-    return ("info", "Detector: OpenCV heuristic (the ML model is not downloaded).")
+    return ("warning", scanlate_detect.ML_MISSING_NOTE)
 
 
 def load_translation_guide(drama: dict) -> tuple:

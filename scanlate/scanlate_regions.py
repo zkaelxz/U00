@@ -15,7 +15,7 @@ import numpy as np
 
 from scanlate import scanlate_tuning
 from scanlate.scanlate_balloons import (
-    TEXT_REGION_KINDS, _holds_balloon_interior, _inside_outlined_balloon, classify_text_regions, is_flat_dark_balloon,
+    TEXT_REGION_KINDS, _holds_balloon_interior, classify_text_regions, holds_any_balloon, is_flat_dark_balloon,
 )
 from scanlate.scanlate_detect import inset_box_for_ocr
 from scanlate.scanlate_page_decode import page_gray
@@ -159,7 +159,8 @@ def drop_read_again_fragments(regions: list) -> int:
 
 def flag_outlineless_guesses(regions: list, gray) -> int:
     """Sets skip on a speech balloon the detector was unsure of (under
-    scanlate_tuning.GUESS_MAX_CONFIDENCE) that holds no outlined balloon: lettering on an object in
+    scanlate_tuning.GUESS_MAX_CONFIDENCE) that holds no outlined balloon of any shape or tone (bursts
+    and dark balloons count, see holds_any_balloon()): lettering on an object in
     the art (an English guild tag) read as a couple of kana, which would be translated and painted
     over the object. Returns how many it flagged."""
     flagged = 0
@@ -167,9 +168,7 @@ def flag_outlineless_guesses(regions: list, gray) -> int:
         if (region.get("skip") or (region.get("kind") or "bubble") != "bubble"
                 or region.get("confidence", 1.0) is None or region.get("confidence", 1.0) >= scanlate_tuning.GUESS_MAX_CONFIDENCE):
             continue
-        roi = gray[max(0, region["y"]):region["y"] + region["h"], max(0, region["x"]):region["x"] + region["w"]]
-        if roi.size and not _holds_balloon_interior(roi) and not _inside_outlined_balloon(
-                gray, max(0, region["x"]), max(0, region["y"]), region["w"], region["h"]):
+        if not holds_any_balloon(gray, region["x"], region["y"], region["w"], region["h"]):
             region["skip"] = True
             flagged += 1
     return flagged
@@ -178,11 +177,13 @@ def flag_outlineless_guesses(regions: list, gray) -> int:
 def join_sibling_sfx(regions: list) -> int:
     """Marks as a sound effect a speech region that is the same size and sits on the same row as one:
     a row of identical buttons or ribbons has one of them read as a balloon, and the balloon path draws
-    text past a ribbon's edge. Returns the count."""
+    text past a ribbon's edge. A balloon the ML detector named stays one: next to a wrongly sorted
+    effect, the rule turned whole rows of real balloons into effects. Returns the count."""
     sfx = [r for r in regions if r.get("kind") == "sfx"]
     changed = 0
     for region in regions:
-        if region.get("kind") != "bubble" or region.get("include_sfx"):
+        if (region.get("kind") != "bubble" or region.get("include_sfx")
+                or region.get("kind_confidence", 0.0) >= scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE):
             continue
         if len("".join((region.get("source_text") or "").split())) > scanlate_tuning.SFX_MAX_CHARS:
             continue

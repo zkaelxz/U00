@@ -807,3 +807,18 @@ def test_white_lettering_cut_by_the_box_edge_on_a_black_balloon_is_still_erased(
     inner = (slice(300, 400), slice(350, 650))
     assert _ink_left(before, ink) > 1000
     assert int((np.abs(page[inner].astype(int) - np.array(ink)).sum(axis=2) < 60).sum()) == 0
+
+
+class TestTouchingBalloonsStayApart:
+    def test_a_text_box_inside_two_touching_balloons_does_not_chain_them(self):
+        a = {"x": 0, "y": 0, "w": 100, "h": 100, "label": "bubble"}
+        b = {"x": 40, "y": 0, "w": 100, "h": 100, "label": "bubble"}
+        text = {"x": 45, "y": 20, "w": 50, "h": 50, "label": "text_bubble"}
+        assert scanlate_box_merge._box_iou(a, b) < 0.5
+        kept = scanlate_box_merge.dedupe_overlapping_boxes([a, b, text])
+        assert sorted((k["x"], k["label"]) for k in kept) == [(0, "bubble"), (40, "bubble")]
+
+    def test_a_balloon_box_mostly_inside_another_balloon_box_is_not_merged_into_it(self):
+        big = {"x": 0, "y": 0, "w": 300, "h": 300, "label": "bubble"}
+        small = {"x": 200, "y": 200, "w": 80, "h": 80, "label": "bubble"}
+        assert len(scanlate_box_merge.merge_fragment_boxes([big, small])) == 2
