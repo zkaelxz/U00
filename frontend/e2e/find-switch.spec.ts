@@ -20,7 +20,7 @@ test('the Find & Add tabs move between Add and Discover, and Browse, Updates and
   await expect(tabs.getByRole('link', { name: 'Add', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(rail.getByRole('link', { name: 'Find & Add' })).toHaveAttribute('aria-current', 'page')
 
-  for (const [entry, hash, heading] of [['Browse', '#/sources', 'Browse'], ['Updates', '#/updates', 'Updates'], ['History', '#/history', 'History']] as const) {
+  for (const [entry, hash, heading] of [['Online', '#/sources', 'Browse'], ['Updates', '#/updates', 'Updates'], ['History', '#/history', 'History']] as const) {
     await rail.getByRole('link', { name: entry, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`${hash}$`))
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
@@ -29,7 +29,7 @@ test('the Find & Add tabs move between Add and Discover, and Browse, Updates and
   }
 
   // Browse's Paste a link still points to Discover.
-  await rail.getByRole('link', { name: 'Browse', exact: true }).click()
+  await rail.getByRole('link', { name: 'Online', exact: true }).click()
   await page.getByRole('radio', { name: 'Paste a link' }).check()
   await page.getByRole('main').getByRole('link', { name: 'Discover', exact: true }).last().click()
   await expect(page).toHaveURL(/#\/discover$/)

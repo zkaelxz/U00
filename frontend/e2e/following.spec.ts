@@ -31,3 +31,17 @@ test('Following lists followed English series with where you stopped and how man
   await expect(page.getByText('In Library Already')).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
+
+test('Online holds Following and Browse behind one switch, and the old links still land on them', async ({ page }) => {
+  const s = await mockSources(page)
+  await page.goto('/#/following')
+  const online = page.getByRole('navigation', { name: 'Online sections' })
+  await expect(online.getByRole('link', { name: 'Following' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Online', exact: true })).toHaveAttribute('aria-current', 'page')
+  await online.getByRole('link', { name: 'Browse' }).click()
+  await expect(page).toHaveURL(/#\/sources$/)
+  await expect(page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'Browse' })).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'Following' }).click()
+  await expect(page).toHaveURL(/#\/following$/)
+  expect(s.unmocked).toEqual([])
+})

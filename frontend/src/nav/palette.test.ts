@@ -111,7 +111,7 @@ const owner_: NavContext = {
 describe('page keywords', () => {
   it('finds Browse by Sources and Find & Add by Discover', () => {
     const entries = paletteEntries(owner_, { name: 'library' })
-    expect(labels(filterEntries(entries, 'sources'))).toContain('Browse')
+    expect(labels(filterEntries(entries, 'sources'))).toContain('Online')
     expect(labels(filterEntries(entries, 'discover'))).toContain('Find & Add')
   })
 
