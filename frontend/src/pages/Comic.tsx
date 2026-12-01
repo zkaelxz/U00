@@ -505,6 +505,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
               peekSrc={prefs.typeset && p.has_rendered && !original.originals.has(p.id) ? comicImageUrl(id, p.id, 'original', p.image_version, lowData.active ? 'low' : 'reader') : undefined}
               onProblem={onProblem}
               figureRef={figureRef(n)}
+              cropBorders={look.cropBorders}
             />
             </Fragment>
           )
