@@ -8,6 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from api.schemas.common import ConfirmRequest, JobStarted
 
 __all__ = [
+    "PhoneRecipe",
+    "PhoneRecipeRequest",
+    "PhoneRecipePut",
     "PhoneSite",
     "PhoneSiteRequest",
     "KnownTitle",
@@ -706,3 +709,18 @@ class PhoneSite(BaseModel):
     name: str
     url: str
     lang: str
+
+
+class PhoneRecipeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: StrictStr = Field(min_length=1, max_length=70000)
+
+
+class PhoneRecipePut(BaseModel):
+    name: str
+    version: int
+    sha256: str
+
+
+class PhoneRecipe(PhoneRecipePut):
+    body: str
