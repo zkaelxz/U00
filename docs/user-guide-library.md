@@ -599,7 +599,7 @@ read** / **Mark unread**, **Bookmark** / **Remove bookmark**, and **Mark this an
 are your own: each sign-in account keeps its own ticks and stars, and at the PC without sign-in they are the
 PC's. Marks made before accounts had their own went to the PC and to each admin account as a starting point.
 Deleting an account deletes its marks.
-- **Cover pages**: in **Chapters & pages**, type page numbers of the chapter (1-3, or 1, 4) and press **Mark as covers**. A cover stays visible as drawn, is marked "Cover" in the reader, and automatic Translate and Scanlate runs skip it; **Clear covers in this chapter** undoes it. None is marked by default. For Quick read from the phone, **Settings > Translation > Quick read cover pages** names the pages to leave as drawn (empty keeps the automatic check of page 1).
+- **Cover pages**: in **Chapters & pages**, type page numbers of the chapter (1-3, or 1, 4) and press **Mark as covers**. A cover stays visible as drawn, is marked "Cover" in the reader, and automatic Translate and Scanlate runs skip it; **Clear covers in this chapter** undoes it. None is marked by default. For Quick read from the phone, **Settings > Translation > Quick read cover pages** names the pages to leave as drawn (empty keeps the automatic check of page 1). When a chapter's first pages look like a cover (no spoken balloon, at most two lettered regions, once they have been read), the sheet also offers **Looks like a cover: mark pages …**; nothing is marked until you press it.
 
 **Your own reading data**: where you stopped in a title (the Continue shelf, the Library's Started and
 Finished, a comic's resume page), your reading history (**Clear reading history**, which is a PC-only button,
@@ -759,7 +759,7 @@ browser, such as a Google account page, cannot be signed in to here. A full-scre
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
 This page (Translate, Bookmark this page), This series (Follow, Save
-whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Recent and bookmarks, Saved chapters, Queue and
+whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Browse this site's list, which shows the open list page's titles (and, on sites that offer it, This week, All time and Latest) as the app's own screen with a tap to open one in Grab, Recent and bookmarks, Saved chapters, Queue and
 history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Recent and bookmarks is one screen with three lists: Where I left off (the page last read on each site, from any of your phones, asked from your PC), Recent on this phone and Bookmarks. Each is a plain line with the full name: tap it to
 open it; the small cross drops a bookmark or recent page, Back is the arrow beside the title, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
 adds it too, and reads Remove bookmark on a page already saved). Recent has a Clear button, and the cleared list can be brought back with Undo for five seconds. Bookmarks and Recent are kept on this phone, not on your account. The
