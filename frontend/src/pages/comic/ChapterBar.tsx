@@ -43,9 +43,11 @@ type Props = {
   onMarks: (marks: ComicChapterMarks) => void
   // Phone: only the chapter picker stays in the bar; the rest moves into the Chapters & pages sheet so the top bar stays slim.
   compact?: boolean
+  // Phone: the reader's Chapters button asks for the sheet by changing this number.
+  openSignal?: number
 }
 
-export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, hiddenCount, onPrefs, onGo, onChanged, onMarks, compact = false }: Props) {
+export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, hiddenCount, onPrefs, onGo, onChanged, onMarks, compact = false, openSignal = 0 }: Props) {
   const features = useFeatures()
   // The page and chapter the sheet was opened on: opening a modal can shift the
   // layout and move the reading position, and "Hide" must act on what was seen.
@@ -59,6 +61,7 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
     const y = openY.current
     requestAnimationFrame(() => window.scrollTo(0, y))
   }
+  const [lastSignal, setLastSignal] = useState(openSignal)
   const [edge, setEdge] = useState('1')
   const [newTitle, setNewTitle] = useState('')
   const [coverRange, setCoverRange] = useState('')
@@ -75,6 +78,12 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
   const jump = (i: number) => {
     const target = chapters[i]
     if (target) onGo(chapterStart(target, visible))
+  }
+
+  // Opening from the reader's Chapters button: derived while rendering, so no extra effect pass.
+  if (openSignal !== lastSignal) {
+    setLastSignal(openSignal)
+    if (page) setTarget({ page, ordinal: current, chapter: chapter ?? null, index: at })
   }
 
   const startChapter = async (pageId: number) => {
@@ -149,7 +158,9 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
     </button>
   )
   return (
-    <div className="comic-chapters" role="group" aria-label="Chapters" data-testid="comic-chapters">
+    <div className={compact ? 'comic-chapters-sheet-only' : 'comic-chapters'} role="group" aria-label="Chapters" data-testid="comic-chapters">
+      {!compact && (
+        <>
       {multi && (
         <>
           <button type="button" aria-label="Previous chapter" disabled={at <= 0} onClick={() => jump(at - 1)}>‹</button>
@@ -184,10 +195,23 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
       >
         ⋯
       </button>
+        </>
+      )}
 
       <Sheet open={open} title="Chapters & pages" onClose={closeSheet}>
         <div className="stack comic-chapter-tools">
           <ErrorBanner error={error} onDismiss={() => setError(null)} />
+          {compact && multi && (
+            <div className="comic-chapters" role="group" aria-label="Choose chapter">
+              <button type="button" aria-label="Previous chapter" disabled={at <= 0} onClick={() => { closeSheet(); jump(at - 1) }}>‹</button>
+              <select aria-label="Chapter" value={chapter?.id ?? ''} onChange={(e) => { closeSheet(); jump(chapterIndex(chapters, e.target.value)) }}>
+                {chapters.map((c, i) => (
+                  <option key={c.id} value={c.id}>{optionText(c, i, prefs.showHidden)}</option>
+                ))}
+              </select>
+              <button type="button" aria-label="Next chapter" disabled={at < 0 || at >= chapters.length - 1} onClick={() => { closeSheet(); jump(at + 1) }}>›</button>
+            </div>
+          )}
           {compact && (
             <div className="actions">
               <SourceLink href={chapter?.url}>Open chapter page</SourceLink>

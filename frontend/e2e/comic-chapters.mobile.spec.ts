@@ -27,11 +27,12 @@ test('phone: chapter row, divider, hidden toggle and scope fit the screen', asyn
   const { scroll, client } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
   expect(scroll).toBeLessThanOrEqual(client)
 
-  await bar(page).getByRole('button', { name: 'Chapters and pages' }).tap()
+  await page.getByRole('button', { name: 'Chapters', exact: true }).tap()
   await page.getByRole('dialog').getByRole('button', { name: 'Show hidden (1)' }).tap()
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap()
   await expect(page.getByText('Hidden: not part of the story')).toBeVisible()
-  await bar(page).getByLabel('Chapter', { exact: true }).selectOption({ index: 1 })
+  await page.getByRole('button', { name: 'Chapters', exact: true }).tap()
+  await page.getByRole('dialog').getByRole('combobox', { name: 'Chapter' }).selectOption({ index: 1 })
   await expect(page).toHaveURL(/page=4$/)
 
   await page.getByRole('button', { name: 'Translate', exact: true }).click()
@@ -44,7 +45,7 @@ test('phone: Go to counts pages the way the pager does when some are hidden', as
   const s = await mockScanlate(page, { mediaType: 'manhwa', chapters: CHAPTERS, hidden: [1], pageCount: 6 })
   await page.goto('/#/comic/7?page=1')
   await expect(page.getByTestId('comic-page-label')).toHaveText('1 / 5')
-  await page.getByRole('button', { name: 'View settings' }).tap()
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap()
   const sheet = page.getByRole('dialog')
   await sheet.getByLabel('Go to page').fill('5')
   await sheet.getByRole('button', { name: 'Go', exact: true }).tap()

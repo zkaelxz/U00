@@ -29,6 +29,16 @@ async function pinchOut(page: Page, cx: number, cy: number) {
   await cdp.detach()
 }
 
+// The settings sheet carries Page text and More, so the bars stay slim.
+async function openPageText(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Reader settings' }).getByRole('button', { name: 'Page text' }).click()
+}
+async function openMore(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Reader settings' }).getByRole('button', { name: 'More', exact: true }).click()
+}
+
 test('phone: vertical manhwa is full width, no sideways scroll, 44 px bars, text in a sheet', async ({ page }) => {
   const s = await mockComic(page, { mediaType: 'manhwa', lastPage: 2 })
   await page.goto('/#/comic/7')
@@ -41,8 +51,17 @@ test('phone: vertical manhwa is full width, no sideways scroll, 44 px bars, text
   await expectNoSidewaysScroll(page)
   await tallTargets(page)
 
+  // Pinch zoom: the page scales; a double tap goes back to fit.
+  await pinchOut(page, 195, 500)
+  await expect(page.getByTestId('comic-zoom-layer')).toHaveAttribute('style', /scale\((1\.[5-9]|[2-4])/)
+  await expect(stage(page)).toHaveClass(/comic-zoomed/)
+  await expectNoSidewaysScroll(page)
+  await page.touchscreen.tap(195, 500)
+  await page.touchscreen.tap(195, 500)
+  await expect(stage(page)).not.toHaveClass(/comic-zoomed/)
+
   // Text: boxes are numbered on the page and the lines are in a bottom sheet.
-  await page.getByRole('button', { name: 'Text', exact: true }).click()
+  await openPageText(page)
   const sheet = page.getByRole('dialog', { name: 'Page 2 text' })
   await expect(sheet).toBeVisible()
   await expect(sheet.getByTestId('comic-lines').locator('li')).toHaveCount(3)
@@ -53,14 +72,6 @@ test('phone: vertical manhwa is full width, no sideways scroll, 44 px bars, text
   await expect(page.getByTestId('comic-page').nth(1).locator('.comic-box-line')).toHaveCount(0)
   await expectNoSidewaysScroll(page)
 
-  // Pinch zoom: the page scales; a double tap goes back to fit.
-  await pinchOut(page, 195, 500)
-  await expect(page.getByTestId('comic-zoom-layer')).toHaveAttribute('style', /scale\((1\.[5-9]|[2-4])/)
-  await expect(stage(page)).toHaveClass(/comic-zoomed/)
-  await expectNoSidewaysScroll(page)
-  await page.touchscreen.tap(195, 500)
-  await page.touchscreen.tap(195, 500)
-  await expect(stage(page)).not.toHaveClass(/comic-zoomed/)
   expect(s.unmocked).toEqual([])
 })
 
@@ -95,8 +106,8 @@ test('phone: one page at a time at original size scrolls to both edges of a wide
   const s = await mockComic(page, { id: 15, mediaType: 'manga', pageCount: 3, lastPage: 1, width: 800, height: 1200 })
   await page.goto('/#/comic/15')
   await expect(stage(page)).toHaveClass(/comic-stage-paged/)
-  await page.getByRole('button', { name: 'View settings' }).click()
-  const sheet = page.getByRole('dialog', { name: 'View settings' })
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Reader settings' })
   await sheet.getByLabel('Fit', { exact: true }).selectOption('original')
   await sheet.getByRole('button', { name: 'Close' }).click()
   const fig = page.getByTestId('comic-page')
@@ -149,7 +160,7 @@ test('screenshots: phone vertical, paged right to left and the text sheet', asyn
     await stage(page).scrollIntoViewIfNeeded()
     await page.screenshot({ path: `${SHOTS_DIR}/phone-paged-rtl-${scheme}.png` })
 
-    await page.getByRole('button', { name: 'Text', exact: true }).click()
+    await openPageText(page)
     await expect(page.getByRole('dialog', { name: 'Page 2 text' }).locator('li')).toHaveCount(3)
     await page.screenshot({ path: `${SHOTS_DIR}/phone-text-${scheme}.png` })
     await page.evaluate(() => localStorage.clear())
@@ -191,7 +202,7 @@ async function tapHeight(link: ReturnType<Page['locator']>) {
 test('phone: the original-page link in the More sheet has a 44 px tap area and no sideways scroll', async ({ page }) => {
   await mockComic(page, { id: 7, mediaType: 'manhua', sourceUrl: 'https://example.org/series/7' })
   await page.goto('/#/comic/7')
-  await page.locator('.comic-head').getByRole('button', { name: 'More' }).click()
+  await openMore(page)
   const link = page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Open original page' })
   await expect(link).toBeVisible()
   expect(await tapHeight(link)).toBeGreaterThanOrEqual(44)
@@ -201,14 +212,14 @@ test('phone: the original-page link in the More sheet has a 44 px tap area and n
 test('phone: moving to another title drops the previous title\'s original-page link', async ({ page }) => {
   await mockComic(page, { id: 7, mediaType: 'manhua', sourceUrl: 'https://example.org/series/7' })
   await page.goto('/#/comic/7')
-  const more = page.locator('.comic-head').getByRole('button', { name: 'More' })
-  await more.click()
+  await openMore(page)
   const link = page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Open original page' })
   await expect(link).toBeVisible()
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
   // Title 8 has no mocked detail, so its load fails; A's link must not linger.
   await page.evaluate(() => { window.location.hash = '#/comic/8' })
-  await more.click()
+  await openMore(page)
   await expect(link).toHaveCount(0)
 })
 
@@ -238,13 +249,12 @@ test('phone: holding a translated page shows its original until release', async 
   expect(s.images.some((i) => i.endsWith(':original'))).toBe(true)
 })
 
-test('phone: the bottom bar keeps "Text" on one line and a page badge shows the position', async ({ page }) => {
+test('phone: the bottom bar keeps each action on one line and a page badge shows the position', async ({ page }) => {
   await mockComic(page, { mediaType: 'manhwa', pageCount: 13, lastPage: 5 })
   await page.goto('/#/comic/7')
-  const text = page.locator('.comic-bottom .comic-text-btn')
-  await expect(text).toBeVisible()
-  const box = await text.boundingBox()
-  expect(box!.height).toBeLessThan(60)
+  const actions = page.locator('.comic-bottom .pbar-action')
+  await expect(actions).toHaveCount(5)
+  for (const a of await actions.all()) expect((await a.boundingBox())!.height).toBeLessThan(80)
   await expect(page.getByTestId('comic-page-badge')).toHaveText('5 / 13')
   await expectNoSidewaysScroll(page)
 })

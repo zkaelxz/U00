@@ -311,3 +311,109 @@
 /* Phone: the title takes the row's slack and truncates, so back, title, count, Warnings and More fit one line; the chapter picker is the only other row. */
 .comic-phone .comic-head > .reader-title { flex: 1 1 0; }
 .comic-phone .comic-head > .comic-chapters { flex: 1 1 100%; }
+
+/* Phone reader bars: dark and calm whatever the app theme, with round 44 px buttons, as in the reader mock. */
+.comic-phone {
+  --pb-bg: #171a21;
+  --pb-btn: #232834;
+  --pb-fg: #eef1f6;
+  --pb-mut: #9aa3b2;
+  --pb-acc: #5b8def;
+  --comic-avail-h: calc(100dvh - var(--bar-h, 0px) - 72px - 172px - env(safe-area-inset-bottom, 0px));
+}
+.comic-phone .comic-stage,
+.comic-phone .comic-page { scroll-margin-top: calc(var(--bar-h, 0px) + 72px); }
+.pbar-top {
+  flex-wrap: nowrap;
+  gap: 12px;
+  min-height: 64px;
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  background: var(--pb-bg);
+  color: var(--pb-fg);
+  border-bottom: 0;
+}
+.pbar-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: var(--pb-btn);
+  color: var(--pb-fg);
+  font-size: 18px;
+  line-height: 1;
+  text-decoration: none;
+}
+.pbar-circle:disabled { opacity: 0.4; }
+.pbar-titles { flex: 1 1 0; min-width: 0; }
+.pbar-titles .reader-title { font-size: 15px; font-weight: 600; color: var(--pb-fg); }
+.pbar-sub { font-size: 12px; color: var(--pb-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pbar-pill {
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--pb-btn);
+  color: var(--pb-fg);
+  font-size: 13px;
+}
+.pbar-pill[aria-pressed='true'] { background: var(--pb-acc); }
+.pbar-pill:disabled { opacity: 0.4; }
+.pbar-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--pb-bg);
+  color: var(--pb-fg);
+  border-top: 0;
+}
+.pbar-scrub-row { display: flex; align-items: center; gap: 10px; }
+.pbar-scrub { flex: 1 1 0; min-width: 0; }
+.pbar-scrub .comic-scrubber { width: 100%; height: 44px; margin: -8px 0; accent-color: var(--pb-acc); }
+.pbar-scrub-labels { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--pb-mut); font-variant-numeric: tabular-nums; }
+.pbar-actions { display: flex; justify-content: space-around; }
+.pbar-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #c7cedb;
+  font-size: 11px;
+  line-height: 1.2;
+  min-height: 0;
+}
+.pbar-action[aria-pressed='true'] .pbar-circle { background: var(--pb-acc); }
+.comic-chapters-sheet-only { display: contents; }
+.reader-prefs-grouped section { display: grid; gap: var(--space-2); padding-block: var(--space-3); border-top: 1px solid var(--border); }
+.reader-prefs-grouped section:first-child { border-top: 0; }
+.reader-prefs-grouped h3 { margin: 0; font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.reader-sheet-note { margin: 0 0 var(--space-2); }
+
+/* Dark settings sheet: one row per setting, label left and control right, as in the reader mock. */
+dialog.sheet.sheet-reader { background: #171a21; color: #eef1f6; border: 0; border-radius: 20px 20px 0 0; max-height: calc(100dvh - 90px); }
+.sheet-reader .sheet-head h2 { font-size: 17px; }
+.sheet-reader .sheet-close { color: #eef1f6; }
+.sheet-reader .muted, .sheet-reader .reader-sheet-note { color: #9aa3b2; }
+.sheet-reader .reader-prefs-grouped section { border-top: 0; padding-block: 0 var(--space-2); gap: 0; }
+.sheet-reader .reader-prefs-grouped h3 { margin: 18px 0 2px; font-size: 11px; color: #7f8899; }
+.sheet-reader .field-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid #232834; font-size: 14px; }
+.sheet-reader .field-label-row { flex: 1 1 auto; }
+.sheet-reader .field-control { flex: none; }
+.sheet-reader select, .sheet-reader input[type='number'] { min-height: 36px; border: 0; border-radius: 8px; background: #232834; color: #eef1f6; }
+.sheet-reader input[type='range'] { width: 8rem; accent-color: #5b8def; }
+.sheet-reader button { background: #232834; color: #eef1f6; border-color: transparent; }
+.sheet-reader .reader-goto { padding-top: var(--space-2); }
+.comic-phone .pbar-top.pbar-top, .comic-phone .pbar-bottom.pbar-bottom { background: var(--pb-bg); color: var(--pb-fg); }
+.sheet-reader label, .sheet-reader .field-label-row { color: #eef1f6; }
+.pbar-bottom .pbar-action { padding: 0; min-height: 0; border: 0; background: none; }
