@@ -75,3 +75,12 @@ A local app for transcribing, translating, reviewing, dubbing and exporting subt
   - A test on the shared test PC never disturbs a live Live session: check the GPU and the live job list first, then wait or run a CPU test.
 - Model: Sonnet 5.5 at medium effort by default (sessions and agents). Use Opus 5.5 for security reviews and audits, auth/remote-access changes, and concurrency or data-integrity bugs; `security-reviewer` and `security-auditor` are pinned to Opus. (User decision 2026-09-30, for cost.)
 - Commit trailers name the model actually used.
+
+## Standing rules for every coding session (owner)
+- Status first: @docs/STATUS.md (open PRs, decisions in force, what waits on the owner). It can lag; verify a PR with `gh api repos/zkaelxz/U00/pulls/<n>` before relying on it.
+- Plan first for anything bigger than a small fix: scope, files, tests; keep to it.
+- When a coordinator session runs the work, check in with it before opening or merging a PR, before moving, renaming or deleting files, and before any change on a PC (`docs/agent-roles.md`, Coder step 5).
+- Android PRs and comic pipeline PRs: draft, one review round, merge only on the owner's OK (small Grab UI PRs: self-check plus CI, then auto-merge). Nothing in comic cleaning ships until a test-PC run on the owner's real pages shows the problem fixed.
+- No comment, review or reply on a GitHub PR or issue without the owner's OK.
+- A change on a PC, a delete, a stop, a tag or a live-data read needs the owner's typed OK in that session; a relayed OK does not count.
+- Keep code comments and PR text minimal.
