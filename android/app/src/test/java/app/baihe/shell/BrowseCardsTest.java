@@ -46,4 +46,14 @@ public class BrowseCardsTest {
         assertEquals("", BrowseCards.currentSort("https://a.example/search"));
         assertEquals("", BrowseCards.currentSort("https://a.example/search?x=1"));
     }
+
+    @Test
+    public void cardsSurviveTheTripBackToAPage() {
+        String json = "{\"shape\":\"toon\",\"cards\":[{\"url\":\"https://a.example/t/1\",\"title\":\"One\",\"cover\":\"https://a.example/c.png\",\"badge\":\"Updated today\"}]}";
+        BrowseCards.Page back = BrowseCards.parse(BrowseCards.toJson(BrowseCards.parse(json)));
+        assertEquals("toon", back.shape);
+        assertEquals(1, back.cards.size());
+        assertEquals("Updated today", back.cards.get(0).badge);
+        assertEquals("https://a.example/c.png", back.cards.get(0).cover);
+    }
 }

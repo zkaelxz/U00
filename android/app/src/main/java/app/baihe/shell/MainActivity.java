@@ -276,6 +276,11 @@ public class MainActivity extends Activity {
                 MediaState state = MediaState.parse(json);
                 if (state != null) runOnUiThread(() -> MediaPlayback.report(MainActivity.this, state));
             }
+
+            @Override
+            public void fetchList(String id, String url) {
+                runOnUiThread(() -> fetchListFor(id, url));
+            }
         });
         web.addJavascriptInterface(bridge, "BaiheShell");
         MediaPlayback.attach(mediaPage);
@@ -291,6 +296,34 @@ public class MainActivity extends Activity {
             prefs().edit().putBoolean("alerts_asked", true).apply();
             askForAlertPermission();
         }
+    }
+
+    private PhoneListLoader listLoader;
+
+    /** A list the Baihe page asked for: read out of sight, then handed back to that page only if it is still Baihe's. */
+    private void fetchListFor(String id, String url) {
+        String address = savedAddress();
+        // The phone must not be made to browse Baihe's own address, only the sites Baihe lists.
+        if (web == null || address == null || ServerAddress.sameOrigin(address, url)) {
+            answerList(id, new BrowseCards.Page("", new java.util.ArrayList<>()));
+            return;
+        }
+        try {
+            if (listLoader == null) listLoader = new PhoneListLoader(this, (android.view.ViewGroup) findViewById(android.R.id.content));
+        } catch (java.io.IOException e) {
+            answerList(id, new BrowseCards.Page("", new java.util.ArrayList<>()));
+            return;
+        }
+        listLoader.load(url, page -> answerList(id, page));
+    }
+
+    private void answerList(String id, BrowseCards.Page page) {
+        String address = savedAddress();
+        String open = web == null ? null : web.getUrl();
+        // evaluateJavascript runs in the top page only; a page that has since left Baihe never gets the answer.
+        if (address == null || open == null || !ServerAddress.sameOrigin(address, open)) return;
+        web.evaluateJavascript("window.__baiheListDone&&window.__baiheListDone(" + org.json.JSONObject.quote(id)
+                + "," + org.json.JSONObject.quote(BrowseCards.toJson(page)) + ")", null);
     }
 
     /** Android 13+ shows notifications only after the person allows them; asked again whenever they switch alerts on. */
@@ -1036,6 +1069,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         MediaPlayback.detach(mediaPage);
+        if (listLoader != null) listLoader.destroy();
         // The WebView is not destroyed with the activity, so a player still going would play on with no controls.
         mediaPage.send(MediaState.PAUSE, 0);
         super.onDestroy();
