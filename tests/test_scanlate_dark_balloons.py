@@ -83,3 +83,24 @@ def test_a_dark_patch_of_art_without_a_light_outline_is_not_a_balloon(tmp_path):
     cv2.ellipse(page, (380, 2000), (168, 146), 0, 0, 360, (6, 6, 6), -1)
     cv2.putText(page, "WHAT IS IT", (300, 2000), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
     assert _kind(page, OVERHANGING_BOX, tmp_path) != "bubble"
+
+
+def _gapped_balloon(gap=7):
+    """The stacked-page balloon with small breaks in its thin outline, through which its dark
+    inside joins the dark page, as on real scans."""
+    page = _stacked_page()
+    for angle in range(0, 360, 45):
+        x = int(380 + 170 * np.cos(np.radians(angle)))
+        y = int(2000 + 148 * np.sin(np.radians(angle)))
+        cv2.circle(page, (x, y), gap // 2 + 1, (30, 30, 30), -1)
+    return page
+
+
+def test_a_balloon_whose_thin_outline_has_gaps_is_still_found(tmp_path):
+    assert _kind(_gapped_balloon(), OVERHANGING_BOX, tmp_path) == "bubble"
+
+
+def test_a_dark_patch_with_gaps_and_no_outline_is_still_not_a_balloon(tmp_path):
+    page = _gapped_balloon()
+    cv2.ellipse(page, (380, 2000), (172, 150), 0, 0, 360, (30, 30, 30), 8)
+    assert _kind(page, OVERHANGING_BOX, tmp_path) != "bubble"

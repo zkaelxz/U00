@@ -122,7 +122,12 @@ def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
     roi = gray[y0:y1, x0:x1]
     if roi.size == 0:
         return False
-    dark = (roi <= t.CLASSIFY_LIGHT_LEVEL).astype(np.uint8)
+    # A thin outline has small gaps where the dark inside would run out into a dark page, so the
+    # light pixels are grown to seal them before the inside is traced, and the inside grown back.
+    seal = int(t.CLASSIFY_OUTLINE_SEAL_PX)
+    seal_kernel = np.ones((2 * seal + 1, 2 * seal + 1), np.uint8)
+    light = (roi > t.CLASSIFY_LIGHT_LEVEL).astype(np.uint8)
+    dark = (cv2.dilate(light, seal_kernel) == 0).astype(np.uint8)
     n, labels, stats, _ = cv2.connectedComponentsWithStats(dark, connectivity=4)
     bx0, by0 = max(0, x - x0), max(0, y - y0)
     bx1, by1 = min(roi.shape[1], bx0 + w), min(roi.shape[0], by0 + h)
@@ -131,18 +136,20 @@ def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
         return False
     label = int(np.bincount(in_box[in_box > 0]).argmax())
     cx, cy, cw, ch = stats[label, :4]
-    if cx == 0 or cy == 0 or cx + cw == roi.shape[1] or cy + ch == roi.shape[0]:
+    cx, cy, cw, ch = cx - seal, cy - seal, cw + 2 * seal, ch + 2 * seal
+    if cx <= 0 or cy <= 0 or cx + cw >= roi.shape[1] or cy + ch >= roi.shape[0]:
         return False
     contours, _ = cv2.findContours((labels == label).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     filled = np.zeros_like(dark)
     cv2.drawContours(filled, contours, -1, 1, thickness=-1)
+    hull = cv2.contourArea(cv2.convexHull(max(contours, key=cv2.contourArea)))
+    if hull <= 0 or filled.sum() / hull < t.CLASSIFY_OUTLINE_SOLIDITY:
+        return False
+    filled = cv2.dilate(filled, seal_kernel)
     # The inside's bounding box, not its pixels: an oval balloon's corners are outside it however
     # well the box fits.
     overlap = (max(0, min(cx + cw, bx1) - max(cx, bx0)) * max(0, min(cy + ch, by1) - max(cy, by0)))
     if overlap < t.CLASSIFY_OUTLINE_BOX_COVER * (bx1 - bx0) * (by1 - by0):
-        return False
-    hull = cv2.contourArea(cv2.convexHull(max(contours, key=cv2.contourArea)))
-    if hull <= 0 or filled.sum() / hull < t.CLASSIFY_OUTLINE_SOLIDITY:
         return False
     ring = (cv2.dilate(filled, np.ones((5, 5), np.uint8)) > 0) & (filled == 0)
     if not ring.any() or float((roi[ring] > t.CLASSIFY_LIGHT_LEVEL).mean()) < t.CLASSIFY_OUTLINE_RING_LIGHT:
