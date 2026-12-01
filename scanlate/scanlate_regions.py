@@ -15,7 +15,7 @@ import numpy as np
 
 from scanlate import scanlate_tuning
 from scanlate.scanlate_balloons import (
-    TEXT_REGION_KINDS, _holds_balloon_interior, _inside_outlined_balloon, classify_text_regions, is_flat_dark_balloon,
+    TEXT_REGION_KINDS, _holds_balloon_interior, classify_text_regions, is_flat_dark_balloon,
 )
 from scanlate.scanlate_detect import inset_box_for_ocr
 from scanlate.scanlate_page_decode import page_gray
@@ -168,8 +168,7 @@ def flag_outlineless_guesses(regions: list, gray) -> int:
                 or region.get("confidence", 1.0) is None or region.get("confidence", 1.0) >= scanlate_tuning.GUESS_MAX_CONFIDENCE):
             continue
         roi = gray[max(0, region["y"]):region["y"] + region["h"], max(0, region["x"]):region["x"] + region["w"]]
-        if roi.size and not _holds_balloon_interior(roi) and not _inside_outlined_balloon(
-                gray, max(0, region["x"]), max(0, region["y"]), region["w"], region["h"]):
+        if roi.size and not _holds_balloon_interior(roi):
             region["skip"] = True
             flagged += 1
     return flagged

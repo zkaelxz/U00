@@ -81,11 +81,6 @@ def classify_text_regions(image_path: str, boxes, image=None):
         elif is_flat_dark_balloon(roi):
             kind = "bubble"
             conf = 0.6
-        elif _inside_outlined_balloon(gray, x, y, bw, bh):
-            # A dark balloon with a light outline, boxed tightly round its lettering, is as dark
-            # and busy as art; only the outline round the box tells it from a sign or effect.
-            kind = "bubble"
-            conf = 0.55
         elif mean_val < 140 and fill_uniformity < 0.4:
             # Dark and busy -- lettering laid over artwork.
             kind = "sfx"
@@ -176,10 +171,6 @@ def _near_black_or_smooth_gradient(roi, inside) -> bool:
         return True
     spread = float(np.median([np.median(np.abs(r - np.median(r))) for r in rows]))
     return spread <= t.CLASSIFY_OUTLINE_GRADIENT_ROW_SPREAD
-
-
-def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
-    return dark_balloon_inside(gray, x, y, w, h) is not None
 
 
 def is_flat_dark_balloon(roi) -> bool:
