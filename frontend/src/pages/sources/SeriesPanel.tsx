@@ -59,6 +59,8 @@ type Props = {
 
 // A long description is clamped to 3 lines with More/Less.
 const LONG_DESCRIPTION = 180
+// A press held this long selects a chapter.
+const HOLD_MS = 450
 
 export function SeriesPanel({
   open, display, job, view, tracked, remote, cleared, busyEnded, focusKey, showBack, onReload, onClose, onUntrack, untrackBusy,
@@ -311,8 +313,8 @@ export function SeriesPanel({
         </Section>
       )}
       <ReadFab open={open} chapters={chapters} hidden={importing && selected.length > 0} />
-      {importing && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
-      {importing && sourceInfo?.supports.get_pages && (
+      {importing && (selected.length > 0 || imp.running) && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
+      {importing && (selected.length > 0 || imp.running) && sourceInfo?.supports.get_pages && (
         <ChapterSave
           source={open.source}
           seriesId={open.series_id}
@@ -344,31 +346,56 @@ function ChapterList({ groups, shown, selected, marks, disabled, onToggle, read 
   read?: { href: (id: string) => string; remember: () => void }
 }) {
   const many = groups.length > 1
+  const timer = useRef<number | null>(null)
+  // The click that ends a long press must not also flip the row back.
+  const held = useRef(false)
+  const stop = () => { if (timer.current != null) { window.clearTimeout(timer.current); timer.current = null } }
   return (
     <div className="sources-chapters">
       {limitGroups(groups, shown).map((g) => (
         <div key={g.group || '-'}>
           {many && <h3>{g.group || 'Other'}</h3>}
           <ul className={selected ? 'sources-pick' : undefined}>
-            {g.chapters.map((c) => (
-              <li key={c.chapter_id}>
-                {selected ? (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(c.chapter_id)}
-                      disabled={disabled}
-                      onChange={(e) => onToggle?.(c.chapter_id, e.target.checked)}
-                    />
-                    {c.title || c.chapter_id}
-                  </label>
-                ) : (
-                  c.title || c.chapter_id
-                )}
-                {read && <a className="sources-read-link" href={read.href(c.chapter_id)} onClick={read.remember}>Read</a>}
-                {marks?.has(c.chapter_id) && <MarkTag mark={marks.get(c.chapter_id)!} />}
-              </li>
-            ))}
+            {g.chapters.map((c) => {
+              const picked = !!selected?.includes(c.chapter_id)
+              return (
+                <li
+                  key={c.chapter_id}
+                  className={picked ? 'is-picked' : undefined}
+                  onPointerDown={selected && !disabled ? () => {
+                    held.current = false
+                    stop()
+                    timer.current = window.setTimeout(() => { held.current = true; onToggle?.(c.chapter_id, !picked) }, HOLD_MS)
+                  } : undefined}
+                  onPointerUp={stop}
+                  onPointerLeave={stop}
+                  onPointerCancel={stop}
+                >
+                  {selected ? (
+                    <label
+                      onClick={(e) => {
+                        // Text taps do nothing until something is selected; the box itself stays usable from the keyboard.
+                        if ((e.target as HTMLElement).tagName === 'INPUT') return
+                        if (held.current) { held.current = false; e.preventDefault(); return }
+                        if (selected.length === 0) e.preventDefault()
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={picked}
+                        disabled={disabled}
+                        onChange={(e) => onToggle?.(c.chapter_id, e.target.checked)}
+                      />
+                      {c.title || c.chapter_id}
+                    </label>
+                  ) : (
+                    c.title || c.chapter_id
+                  )}
+                  {read && <a className="sources-read-link" href={read.href(c.chapter_id)} onClick={read.remember}>Read</a>}
+                  {marks?.has(c.chapter_id) && <MarkTag mark={marks.get(c.chapter_id)!} />}
+                </li>
+              )
+            })}
           </ul>
         </div>
       ))}

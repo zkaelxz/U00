@@ -105,8 +105,14 @@ test('select all and the 200-chapter cap', async ({ page }) => {
   await expect(panel.getByRole('button', { name: 'Import 124 chapters' })).toBeEnabled()
   await expect(panel.getByRole('combobox', { name: 'Import into' })).toHaveValue('12')
   await panel.getByRole('checkbox', { name: 'Select all 124' }).uncheck()
-  await expect(panel.getByRole('button', { name: 'Import 0 chapters' })).toBeDisabled()
-  await expect(panel.getByText('Still needed: at least one chapter.')).toBeVisible()
+  await expect(panel.getByTestId('import-bar')).toHaveCount(0)
+  // A press held on a chapter row selects and highlights it, and the Import bar shows.
+  const row = panel.locator('.sources-pick > li').filter({ has: panel.getByRole('checkbox', { name: 'Chapter 3', exact: true }) })
+  await row.dispatchEvent('pointerdown')
+  await page.waitForTimeout(600)
+  await row.dispatchEvent('pointerup')
+  await expect(row).toHaveClass(/is-picked/)
+  await expect(panel.getByTestId('import-bar')).toBeVisible()
   expect(s.unmocked).toEqual([])
 })
 
