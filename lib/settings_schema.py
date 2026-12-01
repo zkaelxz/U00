@@ -323,7 +323,7 @@ SETTINGS = (
           help="For a PC that can't reach Hugging Face: a folder on the Baihe PC with a downloaded faster-whisper model. Blank downloads it on first use.",
           tab="system", section="Advanced"),
     _pref("ocr_backend", "choice", "auto", choices="ocr_backends", label="Default backend",
-          help="Auto uses manga_ocr for Japanese, RapidOCR for Chinese and Korean, else Tesseract.",
+          help="Auto uses Hayai OCR for Japanese if it is installed, else manga_ocr. For Chinese and Korean it uses RapidOCR, then PaddleOCR, then Tesseract.",
           tab="system", section="Advanced"),
     _pref("speaker_model", "choice", "nemotron", choices="speaker_models", label="Speaker detection model",
           help="Nemotron-3 is NVIDIA's newer model and mixed up fewer lines than pyannote on the titles we scored; "
@@ -331,9 +331,6 @@ SETTINGS = (
                "and downloads about 380 MB the first time. "
                "Pyannote (community-1) is the older choice: pick it to go back. "
                "Nemotron ignores a typed speaker count; pyannote runs only when Nemotron isn't available on this PC.",
-          tab="system", section="Advanced"),
-    _pref("ocr_prefer_paddle_vl_manga", "bool", False, label="Japanese: prefer PaddleOCR-VL",
-          help="Changes only what Auto picks for Japanese. Leave off unless it reads your pages better than manga_ocr.",
           tab="system", section="Advanced"),
     _pref("tesseract_cmd", "path", "", max_len=_PATH_MAX, label="Tesseract program", placeholder=r"C:\Program Files\Tesseract-OCR\tesseract.exe",
           help="Full path to tesseract.exe on the Baihe PC. Needed only if OCR says Tesseract is missing after you installed it. Leave blank otherwise.",

@@ -180,6 +180,34 @@ def test_browse_refuses_a_list_the_source_does_not_have_and_bad_pages(client, fa
     assert client.post("/api/sources/nope/browse", json={"kind": "popular"}).status_code == 404
 
 
+def test_browse_passes_filters_to_an_adapter_that_declares_them(client, fakes):
+    received = []
+    cls = _make("alpha")
+
+    def filter_schema(self):
+        return {"genre": ["Action", "Romance"]}
+
+    def popular(self, page=1, filters=None):
+        received.append(filters)
+        return []
+
+    cls.filter_schema = filter_schema
+    cls.popular = popular
+    fakes["alpha"] = cls
+    r = client.post("/api/sources/alpha/browse", json={"kind": "popular", "filters": {"genre": "Action"}})
+    assert r.status_code == 200
+    wait_for_job("sources_browse", missing_ok=True)
+    assert received == [{"genre": "Action"}]
+
+
+def test_browse_filter_schema_appears_in_source_summary(client, fakes):
+    cls = _make("alpha")
+    cls.filter_schema = lambda self: {"genre": ["Action", "Romance"]}
+    fakes["alpha"] = cls
+    row = next(r for r in client.get("/api/sources").json() if r["name"] == "alpha")
+    assert row["filter_schema"] == {"genre": ["Action", "Romance"]}
+
+
 def test_the_source_list_says_which_lists_a_source_has(client, fakes):
     _listing(fakes, kinds=("latest",))
     row = next(r for r in client.get("/api/sources").json() if r["name"] == "alpha")

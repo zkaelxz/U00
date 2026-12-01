@@ -64,6 +64,10 @@ REVISIONS = {
     "Qwen/Qwen3-VL-4B-Instruct": "ebb281ec70b05090aa6165b016eac8ec08e71b17",
     "Qwen/Qwen3-VL-8B-Instruct": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
     "kha-white/manga-ocr-base": "aa6573bd10b0d446cbf622e29c3e084914df9741",
+    # Hayai OCR (Apache-2.0). Its model repo ships the Python the app runs (trust_remote_code), so the
+    # commit that was tested is the only one loaded. Its vision config is fetched by the repo's own code
+    # from the SigLIP2 repo by name and can't be pinned from here.
+    "JustANormalTinkerer/hayai-ocr-v2.7-supernova": "90fc61482c33858ee9ea227cd797f6fdff33345c",
     "ogkalu/comic-text-and-bubble-detector": "16e8a622f91fabc6b5b65c96d32d1183f8843546",
     "mayocream/lama-manga": "f91c85b26913b3e83f9877867b4c336da3675238",
     "mayocream/koharu-text-sam-ts-l": "5dd97423e0fbf2404264979136d47e8101144046",

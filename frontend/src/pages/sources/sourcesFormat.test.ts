@@ -28,6 +28,7 @@ const src = (name: string, over: Partial<SourceSummary> = {}): SourceSummary => 
   pace: 'normal',
   fast_allowed: false,
   slowed_down: false,
+  filter_schema: {},
   ...over,
 })
 

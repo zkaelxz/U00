@@ -416,8 +416,42 @@ class TestExtractTextFromImagesUsesResolvedLang:
     def test_hayai_ocr_on_disk_true_when_snapshot_exists(self, monkeypatch):
         monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: None)
         from lib import model_offline
-        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, **kw: "/fake/path")
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: "/fake/path" if revision else None)
+        monkeypatch.setattr(ocr.os.path, "getsize", lambda p: ocr.HAYAI_OCR_FILES[os.path.basename(p)])
         assert ocr.hayai_ocr_on_disk() is True
+
+    def test_a_cut_off_hayai_download_is_fetched_again_not_trusted(self, monkeypatch, tmp_path):
+        import sys
+        import types
+        from lib import model_offline
+        huggingface_hub = types.SimpleNamespace(snapshot_download=lambda repo, **kw: "/fetched")
+        monkeypatch.setitem(sys.modules, "huggingface_hub", huggingface_hub)
+        for name, size in ocr.HAYAI_OCR_FILES.items():
+            (tmp_path / name).write_bytes(b"x" * (10 if name == "model.safetensors" else size))
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: str(tmp_path))
+        monkeypatch.setattr(model_offline, "active", lambda: False)
+        assert ocr.hayai_ocr_on_disk() is False
+        assert ocr._pinned_snapshot(ocr.HAYAI_OCR_REPO, ocr.HAYAI_OCR_FILES) == "/fetched"
+        monkeypatch.setattr(model_offline, "active", lambda: True)
+        with pytest.raises(RuntimeError):
+            ocr._pinned_snapshot(ocr.HAYAI_OCR_REPO, ocr.HAYAI_OCR_FILES)
+
+    def test_hayai_ocr_is_loaded_from_its_pinned_folder(self, monkeypatch):
+        import sys
+        import types
+        import model_pins
+        from lib import model_offline
+        asked = []
+        monkeypatch.setattr(model_offline, "hf_snapshot",
+                            lambda repo, revision=None: (asked.append((repo, revision)), "/hub/hayai")[1])
+        monkeypatch.setattr(ocr.os.path, "getsize", lambda p: ocr.HAYAI_OCR_FILES[os.path.basename(p)])
+        monkeypatch.setitem(sys.modules, "hayai_ocr", types.SimpleNamespace(HayaiOcr=lambda path: ("loaded", path)))
+        ocr.__dict__.pop("_hayai_ocr_instance", None)
+        try:
+            assert ocr._hayai_ocr_loaded() == ("loaded", "/hub/hayai")
+        finally:
+            ocr.__dict__.pop("_hayai_ocr_instance", None)
+        assert asked == [(ocr.HAYAI_OCR_REPO, model_pins.revision(ocr.HAYAI_OCR_REPO))]
 
     def test_release_models_clears_hayai(self, monkeypatch):
         import gc

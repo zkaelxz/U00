@@ -44,7 +44,6 @@ const PREFS = {
   whisper_model_path: '',
   ocr_backend: 'auto',
   speaker_model: 'pyannote',
-  ocr_prefer_paddle_vl_manga: false,
   tesseract_cmd: '',
   cookies_browser: null as string | null,
   cookies_file: '',
@@ -190,8 +189,6 @@ test('spending, offline and OCR fields check input before saving', async ({ page
   const ocr = await open(page, 'OCR')
   await ocr.getByLabel('Default backend', { exact: true }).selectOption('manga_ocr')
   await expect(ocr.getByRole('status')).toHaveText('✓ Saved')
-  await ocr.getByRole('switch', { name: 'Japanese: prefer PaddleOCR-VL' }).click()
-  await expect(ocr.getByRole('status')).toHaveText('✓ Saved')
 
   const locations = await open(page, 'Program locations')
   await locations.getByLabel('Tesseract program', { exact: true }).fill('  C:\\Tess\\tesseract.exe ')
@@ -210,7 +207,6 @@ test('spending, offline and OCR fields check input before saving', async ({ page
     { keep_free_vram_gb: 4 },
     { gpu_guard_stop_minutes: 5 },
     { ocr_backend: 'manga_ocr' },
-    { ocr_prefer_paddle_vl_manga: true },
     { tesseract_cmd: 'C:\\Tess\\tesseract.exe' },
     { cookies_browser: 'firefox' },
   ])

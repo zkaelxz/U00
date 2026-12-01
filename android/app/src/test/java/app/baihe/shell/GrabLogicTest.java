@@ -623,6 +623,13 @@ public class GrabLogicTest {
     }
 
     @Test
+    public void wifiUploadsSendThePicturesUntouched() {
+        List<PageImage> batch = java.util.Collections.singletonList(
+                new PageImage("k", "u", "image/png", "A".repeat(ImageShrink.SMALL_BASE64_CHARS + 1)));
+        assertTrue(ImageShrink.forUpload(batch, true) == batch);
+    }
+
+    @Test
     public void smallPicturesAreSentAsTheyAre() {
         PageImage small = new PageImage("k", "u", "image/png", "AAAA");
         assertFalse(ImageShrink.worthShrinking(small));

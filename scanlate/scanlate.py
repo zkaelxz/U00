@@ -149,7 +149,7 @@ def _padded(box: dict, pad: int) -> dict:
 
 def ocr_box_region(image_path: str, box: dict, source_language: str, backend: str | None = None,
                     chinese_script: str = "simplified", tesseract_cmd: str | None = None,
-                    prefer_paddle_vl_manga: bool = False, image=None, inset: bool = False) -> str:
+                    image=None, inset: bool = False) -> str:
     """
     Crops `box` out of image_path -- inset first via inset_box_for_ocr(),
     same reason as auto-detected bubbles (OCRing a bubble's own border
@@ -168,7 +168,7 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     import tempfile
     from PIL import Image as _PILImage
 
-    resolved_backend = backend or auto_ocr_backend(source_language, prefer_paddle_vl_manga)
+    resolved_backend = backend or auto_ocr_backend(source_language)
     # Tesseract returns nothing on a bordered crop, hence the inset; the other readers took the inset's
     # cut-off edges for lettering (a third of the gate's crops lost text), so they get the box padded.
     ocr_box = inset_box_for_ocr(box) if inset or resolved_backend == "tesseract" else _padded(box, scanlate_tuning.OCR_PAD_PX)
@@ -342,11 +342,17 @@ def _keep_watermark_reading(image_path: str, box: dict, source_language: str, te
     confidence read is checked again, so most boxes cost no second read."""
     conf = box.get("ocr_confidence")
     # No confidence (a reader that gives none) or Tesseract (always inset) means nothing to compare.
-    if (not text.strip() or conf is None or conf >= scanlate_tuning.OCR_WATERMARK_RECHECK_CONF
+    # Korean only: the watermarks that need it are the Korean sites'; ja and zh read as before.
+    if (source_language != "ko" or not text.strip() or conf is None
+            or conf >= scanlate_tuning.OCR_WATERMARK_RECHECK_CONF
             or (kwargs.get("backend") or auto_ocr_backend(source_language)) == "tesseract"):
         return text
     take_read_confidence()
-    inset_text = ocr_box_region(image_path, box, source_language, inset=True, **kwargs)
+    try:
+        inset_text = ocr_box_region(image_path, box, source_language, inset=True, **kwargs)
+    except Exception:
+        box["ocr_confidence"] = conf
+        return text  # the padded read is already good enough to keep if the check can't run
     inset_conf = take_read_confidence()
     other = _hangul_fallback_read(inset_text, box, source_language, kwargs)
     if other is not None:
@@ -386,7 +392,7 @@ def _post_classify_flags(bubbles: list, source_language: str, notes: list, gray=
 
 def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: str = "auto",
                         hf_token: str | None = None, ocr_backend: str | None = None,
-                        tesseract_cmd: str | None = None, prefer_paddle_vl_manga: bool = False,
+                        tesseract_cmd: str | None = None,
                         page_id: int | None = None, art_captions: bool = False,
                         art_captions_max_regions: int | None = None, art_caption_stamps: bool = True):
     """Detect -> structure (analyze_page_regions) -> OCR -> font-style
@@ -441,7 +447,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         try:
             b["source_text"] = _ocr_scored(
                 image_path, b, source_language, backend=ocr_backend,
-                tesseract_cmd=tesseract_cmd, prefer_paddle_vl_manga=prefer_paddle_vl_manga,
+                tesseract_cmd=tesseract_cmd,
                 image=page)
         except HeadroomError:
             raise  # blank text would hide the refusal

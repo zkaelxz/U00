@@ -181,7 +181,7 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
 // How the "Offline, paths and limits" card's rows fold. A row of the section that no fold names lands in
 // "Other", so a newly declared setting shows up without touching this list.
 const ADVANCED_FOLDS: { title: string; keys: string[] }[] = [
-  { title: 'OCR', keys: ['ocr_backend', 'ocr_prefer_paddle_vl_manga'] },
+  { title: 'OCR', keys: ['ocr_backend'] },
   { title: 'Offline models', keys: ['whisper_model_path', 'ollama_num_ctx_override'] },
   { title: 'Downloads', keys: ['cookies_browser'] },
   { title: 'Program locations', keys: ['cookies_file', 'tesseract_cmd', 'lncrawl_cmd'] },

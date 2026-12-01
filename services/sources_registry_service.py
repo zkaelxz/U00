@@ -163,6 +163,7 @@ def _summary(name: str, cls) -> dict:
         "fast_allowed": bool(cls.pacing_profile.fast_allowed),
         "slowed_down": pacing.is_slowed(name),
         "extension_only": extension_marker.is_marked(name),
+        "filter_schema": adapter.filter_schema(),
     }
 
 

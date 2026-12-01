@@ -97,7 +97,6 @@ export interface SettingsPreferences extends TimingPreferences {
   whisper_model_path: string
   ocr_backend: string
   speaker_model: string
-  ocr_prefer_paddle_vl_manga: boolean
   tesseract_cmd: string
   cookies_browser: string | null
   cookies_file: string

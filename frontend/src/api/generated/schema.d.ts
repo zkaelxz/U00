@@ -13844,6 +13844,29 @@ export interface components {
             /** Updated */
             updated: number;
         };
+        /**
+         * ReadingActivity
+         * @description Per-day reading and chapter activity for the last `days` days.
+         */
+        ReadingActivity: {
+            /** Active Days */
+            active_days: number;
+            /** Chapters Read */
+            chapters_read: number;
+            /** Days */
+            days: number;
+            /** Heatmap */
+            heatmap: components["schemas"]["ReadingActivityDay"][];
+            /** Titles Read */
+            titles_read: number;
+        };
+        /** ReadingActivityDay */
+        ReadingActivityDay: {
+            /** Count */
+            count: number;
+            /** Day */
+            day: string;
+        };
         /** ReadingHistoryClearResult */
         ReadingHistoryClearResult: {
             /** Cleared */
@@ -17009,8 +17032,6 @@ export interface components {
             novel_parallel_chapters: number;
             /** Ocr Backend */
             ocr_backend: string;
-            /** Ocr Prefer Paddle Vl Manga */
-            ocr_prefer_paddle_vl_manga: boolean;
             /**
              * Ollama Cloud Default
              * @default false
@@ -17407,8 +17428,6 @@ export interface components {
             novel_parallel_chapters?: number | null;
             /** Ocr Backend */
             ocr_backend?: string | null;
-            /** Ocr Prefer Paddle Vl Manga */
-            ocr_prefer_paddle_vl_manga?: boolean | null;
             /** Offer Provider Models */
             offer_provider_models?: boolean | null;
             /** Ollama Cloud Default */
@@ -18157,6 +18176,13 @@ export interface components {
              * @description False until the adapter records evidence for fast.
              */
             fast_allowed: boolean;
+            /**
+             * Filter Schema
+             * @description Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.
+             */
+            filter_schema: {
+                [key: string]: string[];
+            };
             /** Has Saved Signin */
             has_saved_signin: boolean;
             /**
@@ -18540,6 +18566,13 @@ export interface components {
              * @description False until the adapter records evidence for fast.
              */
             fast_allowed: boolean;
+            /**
+             * Filter Schema
+             * @description Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.
+             */
+            filter_schema: {
+                [key: string]: string[];
+            };
             /** Has Saved Signin */
             has_saved_signin: boolean;
             /**
@@ -18841,6 +18874,10 @@ export interface components {
         };
         /** SourcesBrowseRequest */
         SourcesBrowseRequest: {
+            /** Filters */
+            filters?: {
+                [key: string]: string;
+            } | null;
             /**
              * Kind
              * @enum {string}

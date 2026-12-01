@@ -257,6 +257,10 @@ class SourceAdapter:
         return f"{name} keeps {what} behind an adult-content switch this source can't send."
 
     # -- the interface -------------------------------------------------------
+    def filter_schema(self) -> dict[str, list[str]]:
+        """Optional: genre/tag filters for popular/latest. Keys are filter names, values are selectable options."""
+        return {}
+
     def search(self, query: str, page: int = 1):
         raise NotSupportedError(f"{self.display_name or self.name} doesn't support search.")
 

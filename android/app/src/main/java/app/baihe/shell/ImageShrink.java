@@ -1,7 +1,11 @@
 package app.baihe.shell;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.util.Base64;
 
 import java.io.ByteArrayOutputStream;
@@ -30,10 +34,25 @@ final class ImageShrink {
         return image.base64.length() > SMALL_BASE64_CHARS;
     }
 
-    static List<PageImage> forUpload(List<PageImage> batch) {
+    /** On wifi the upload is quick enough that full-quality pages cost little, so they go up untouched. */
+    static List<PageImage> forUpload(List<PageImage> batch, boolean onWifi) {
+        if (onWifi) return batch;
         List<PageImage> out = new ArrayList<>(batch.size());
         for (PageImage image : batch) out.add(forUpload(image));
         return out;
+    }
+
+    /** A failed check counts as mobile data: shrinking is the safe side on a slow link. */
+    static boolean onWifi(Context context) {
+        try {
+            ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+            Network network = manager.getActiveNetwork();
+            if (network == null) return false;
+            NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+            return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** The smaller copy, or the original when it is small already or cannot be decoded. */
