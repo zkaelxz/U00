@@ -166,6 +166,9 @@ CLASSIFY_OUTLINE_SEAL_PX = 4
 # The inside is near black (real balloons read 8-13): purple-outlined lettering on mid-grey, whose
 # outline passes every other test, read 70.
 CLASSIFY_OUTLINE_MAX_TONE = 40
+# A balloon that fades from near black to grey has a median above that, but each row of it is even:
+# the middle of a row's pixels sit within this many levels of the row's median.
+CLASSIFY_OUTLINE_GRADIENT_ROW_SPREAD = 8
 # A near-black balloon's lettering is erased flat, only inside its inside shrunk by this share of
 # its smaller side so the rim stays; lettering is what is this much lighter than the balloon's tone,
 # grown by GLOW_PX for its glow.

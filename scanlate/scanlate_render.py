@@ -570,7 +570,7 @@ def _inset_mask(b: dict):
 
 
 def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
-    """Erases a near-black outlined balloon's lettering with the balloon's own flat tone, only inside
+    """Erases a near-black outlined balloon's lettering with the balloon's own tone (one per row, so a fade stays), only inside
     the balloon's inside shrunk by scanlate_tuning.DARK_BALLOON_ERASE_INSET, so the outline, rim and
     tail are never touched. Inpainting here smeared the paper-less dark ground into a grey patch.
     True when it erased; False when the box is in no such balloon."""
@@ -592,8 +592,15 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
     erase = glow & kept
     ground = page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
-    flat = np.median(ground[kept & ~erase], axis=0) if (kept & ~erase).any() else ground[kept].mean(axis=0)
-    ground[erase] = flat.astype(page.dtype)
+    # One tone per row, so a balloon that fades keeps its fade where the lettering was.
+    clean = kept & ~erase
+    if not clean.any():
+        return False
+    clean_rows = np.flatnonzero(clean.any(axis=1))
+    row_tone = np.array([np.median(ground[r][clean[r]], axis=0) for r in clean_rows])
+    for r in np.flatnonzero(erase.any(axis=1)):
+        nearest = clean_rows[np.abs(clean_rows - r).argmin()]
+        ground[r][erase[r]] = row_tone[np.searchsorted(clean_rows, nearest)].astype(page.dtype)
     return True
 
 

@@ -143,3 +143,40 @@ def test_a_balloon_that_is_not_near_black_keeps_the_usual_erase(tmp_path):
     cv2.putText(page, "HELLO", (100, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 3)
     gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
     assert _flat_erase_dark_balloon(page, gray, {"x": 60, "y": 90, "w": 280, "h": 100}) is False
+
+
+def _gradient_balloon(uneven=False):
+    """A balloon that fades from near black at the top to grey at the bottom, with a light outline."""
+    page = np.full((500, 400, 3), 25, np.uint8)
+    cv2.ellipse(page, (200, 190), (122, 112), 0, 0, 360, (255, 255, 255), 5)
+    for row in range(80, 300):
+        tone = 8 + (row - 80) * 0.5
+        line = np.full((400, 3), tone, np.float32)
+        if uneven:
+            line[::2] = 220 if row % 2 else 10
+        mask = np.zeros((500, 400), np.uint8)
+        cv2.ellipse(mask, (200, 190), (118, 108), 0, 0, 360, 255, -1)
+        page[row][mask[row] > 0] = line[mask[row] > 0].astype(np.uint8)
+    cv2.putText(page, "WHAT", (150, 180), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    return page
+
+
+GRADIENT_BOX = {"x": 80, "y": 80, "w": 240, "h": 220}
+
+
+def test_a_balloon_fading_from_near_black_to_grey_is_a_bubble(tmp_path):
+    assert _kind(_gradient_balloon(), GRADIENT_BOX, tmp_path) == "bubble"
+
+
+def test_a_uneven_patch_with_a_near_black_end_is_not_a_balloon(tmp_path):
+    assert _kind(_gradient_balloon(uneven=True), GRADIENT_BOX, tmp_path) != "bubble"
+
+
+def test_a_fading_balloon_keeps_its_fade_where_the_lettering_was(tmp_path):
+    page = _gradient_balloon()
+    out = _erased(page, GRADIENT_BOX, tmp_path)
+    top, bottom = out[135:140, 150:250], out[215:220, 150:250]
+    assert abs(float(top.mean()) - (8 + (137 - 80) * 0.5)) < 6
+    assert float(bottom.mean()) > float(top.mean()) + 20
+    word = out[150:190, 150:250]
+    assert int(word.max()) < 140

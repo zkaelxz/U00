@@ -155,10 +155,27 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     ring = (cv2.dilate(filled, np.ones((5, 5), np.uint8)) > 0) & (filled == 0)
     if not ring.any() or float((roi[ring] > t.CLASSIFY_LIGHT_LEVEL).mean()) < t.CLASSIFY_OUTLINE_RING_LIGHT:
         return None
-    inside = roi[(filled > 0) & (roi <= t.CLASSIFY_LIGHT_LEVEL)]
-    if not inside.size or float(np.median(inside)) > t.CLASSIFY_OUTLINE_MAX_TONE:
+    if not _near_black_or_smooth_gradient(roi, (filled > 0) & (roi <= t.CLASSIFY_LIGHT_LEVEL)):
         return None
     return filled, x0, y0
+
+
+def _near_black_or_smooth_gradient(roi, inside) -> bool:
+    """True when the balloon's inside (the mask `inside` of `roi`, lettering left out) is near black,
+    or fades smoothly from near black: its darkest rows are near black and each row is even across
+    its width. Outlined lettering on flat grey has no near-black end, and an uneven patch of art
+    is uneven along its rows."""
+    t = scanlate_tuning
+    rows = [roi[r][inside[r]] for r in range(roi.shape[0]) if inside[r].sum() >= 8]
+    if not rows:
+        return False
+    tones = np.array([np.median(r) for r in rows])
+    if float(np.percentile(tones, 10)) > t.CLASSIFY_OUTLINE_MAX_TONE:
+        return False
+    if float(np.median(tones)) <= t.CLASSIFY_OUTLINE_MAX_TONE:
+        return True
+    spread = float(np.median([np.median(np.abs(r - np.median(r))) for r in rows]))
+    return spread <= t.CLASSIFY_OUTLINE_GRADIENT_ROW_SPREAD
 
 
 def _inside_outlined_balloon(gray, x: int, y: int, w: int, h: int) -> bool:
