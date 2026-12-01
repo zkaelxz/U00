@@ -47,13 +47,13 @@ def test_text_outside_balloons_is_floating_text_and_panels_are_dropped():
     assert (free["x"], free["y"], free["w"], free["h"], free["confidence"]) == (500, 600, 40, 300, 0.4)
 
 
-def test_a_sound_effect_outside_balloons_keeps_its_label_and_one_inside_is_lettering():
+def test_a_sound_effect_outside_balloons_is_free_text_and_one_inside_is_lettering():
     boxes = koharu.to_detector_boxes([
         _det("bubble", 100, 100, 300, 400),
         _det("onomatopoeia", 150, 150, 250, 250),
         _det("onomatopoeia", 600, 100, 900, 500),
     ], 1000, 1500)
-    assert _labels(boxes) == ["bubble", "onomatopoeia"]
+    assert _labels(boxes) == ["bubble", "text_free"]
     assert set(next(b for b in boxes if b["label"] == "bubble")["member_labels"]) == {"bubble", "text_bubble"}
 
 
@@ -67,14 +67,6 @@ def test_boxes_are_cut_to_the_page_and_slivers_dropped():
 
 def test_nothing_found_is_no_boxes():
     assert koharu.to_detector_boxes([_det("panel", 0, 0, 10, 10)], 100, 100) == []
-
-
-def test_the_classifier_makes_a_koharu_sound_effect_a_sound_effect():
-    pytest.importorskip("cv2")
-    page = np.full((400, 400, 3), 255, np.uint8)
-    out = classify_text_regions("", [{"x": 50, "y": 50, "w": 200, "h": 200, "confidence": 0.9,
-                                      "label": "onomatopoeia"}], image=page)
-    assert (out[0]["kind"], out[0]["kind_rule"]) == ("sfx", "detector_sfx")
 
 
 def test_a_missing_model_or_package_falls_back_with_a_note(monkeypatch):

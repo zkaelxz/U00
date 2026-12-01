@@ -10,7 +10,6 @@ import numpy as np
 import model_pins
 import vram
 from lib import device_use
-from scanlate.scanlate_balloons import DETECTOR_SFX_LABEL
 
 KOHARU_REPO = "mayocream/koharu-layout-highres"
 KOHARU_FILES = ("config.json", "model.safetensors")
@@ -198,8 +197,9 @@ def to_detector_boxes(detections: list, page_w: int, page_h: int) -> list:
     """Koharu's detections in the live detector's box format and labels (detect_bubbles_ml):
     a balloon is "bubble"; a text line or sound effect mostly inside a balloon is that balloon's
     lettering ("text_bubble", cut to the balloon so dedupe_overlapping_boxes folds it in); other
-    text lines are "text_free", which merge_fragment_boxes joins into blocks; other sound effects
-    keep their own label, which the classifier makes a sound effect; panels are dropped."""
+    text lines and sound effects are "text_free", which merge_fragment_boxes joins into blocks and the
+    classifier then judges by pixels as for the live detector (Koharu's sound-effect class also covers
+    ordinary floating text, so it is not trusted as a kind); panels are dropped."""
     from scanlate.scanlate_box_merge import dedupe_overlapping_boxes
     from scanlate.scanlate_detect import _reading_order
 
@@ -213,13 +213,11 @@ def to_detector_boxes(detections: list, page_w: int, page_h: int) -> list:
         box["confidence"] = det["score"]
         (balloons if det["cls"] == "bubble" else letters).append((det["cls"], box))
     boxes = [dict(b, label="bubble") for _, b in balloons]
-    for cls, box in letters:
+    for _, box in letters:
         best = max(((_share_inside(box, b), b) for _, b in balloons), default=(0.0, None),
                    key=lambda t: t[0])
         if best[1] is not None and best[0] >= _IN_BALLOON_SHARE:
             boxes.append(dict(_clipped_to(box, best[1]), label="text_bubble"))
-        elif cls == "onomatopoeia":
-            boxes.append(dict(box, label=DETECTOR_SFX_LABEL))
         else:
             boxes.append(dict(box, label="text_free"))
     boxes.sort(key=_reading_order)

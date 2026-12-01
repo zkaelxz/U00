@@ -24,7 +24,6 @@ TEXT_REGION_KINDS = {
 DETECTOR_BALLOON_LABELS = ("bubble", "text_bubble")
 _LOOSE_TEXT_LABEL = "text_free"
 # Only the Koharu detector has a sound-effect class (scanlate_koharu); the live one never sets it.
-DETECTOR_SFX_LABEL = "onomatopoeia"
 
 
 def detector_calls_balloon(box: dict) -> bool:
@@ -88,7 +87,6 @@ _SHAPE_CONFIDENCE = {"outlined_interior": 0.6, "flat_dark": 0.6, "outlined_dark"
 
 def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
     """(kind, kind_confidence, kind_rule) for one box, by the first of these that holds:
-    0. detector_sfx: the Koharu detector named it a sound effect.
     1. detector: the ML detector named it a balloon with some certainty (detector_calls_balloon());
        its pixels can't tell a burst, spiky or dark balloon from art, and text inside a balloon is
        never a caption.
@@ -104,8 +102,6 @@ def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
     7. fallback: a bubble."""
     x, y, bw, bh = box
     h, w = gray.shape[:2]
-    if b.get("label") == DETECTOR_SFX_LABEL:
-        return "sfx", scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE, "detector_sfx"
     if detector_calls_balloon(b):
         return "bubble", scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE, "detector"
     if (bw * bh) / (h * w) > 0.30:
