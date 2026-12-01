@@ -793,8 +793,9 @@ def manga_ocr_on_disk() -> bool:
 # -- Hayai OCR (ja/zh/ko/en, SigLIP2 encoder + GQA decoder) -----------------
 
 HAYAI_OCR_REPO = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
-HAYAI_OCR_FILES = ("config.json", "model.safetensors", "modeling_hayai.py", "processing_hayai.py",
-                   "tokenizer.json")
+# Byte sizes at the pinned revision: a cut-off download has the file but not its length.
+HAYAI_OCR_FILES = {"config.json": 540, "model.safetensors": 633564960, "modeling_hayai.py": 149966,
+                   "processing_hayai.py": 18135, "tokenizer.json": 1247253}
 
 
 def extract_text_hayai_ocr(image_path: str) -> str:
@@ -894,21 +895,26 @@ def release_models(empty_cuda: bool = True, keep_text_reader: bool = False) -> N
 MANGA_OCR_REPO = "kha-white/manga-ocr-base"
 
 
-def _snapshot_complete(folder, required: tuple) -> bool:
-    return folder is not None and all(os.path.isfile(os.path.join(folder, name)) for name in required)
+def _snapshot_complete(folder, required: dict) -> bool:
+    if folder is None:
+        return False
+    try:
+        return all(os.path.getsize(os.path.join(folder, name)) == size for name, size in required.items())
+    except OSError:
+        return False
 
 
-def _pinned_snapshot(repo: str, required: tuple = (), **download_kwargs) -> str:
+def _pinned_snapshot(repo: str, required: dict | None = None, **download_kwargs) -> str:
     """The folder of `repo` at its pinned revision: downloaded here at the pin, or offline (a run
-    started away from the PC) only the one already on disk. `required` names files that must be
-    there: the folder appears when the first file lands, so a cut-off download would otherwise
-    count as done and fail every load until someone deleted it."""
+    started away from the PC) only the one already on disk. `required` maps files that must be
+    there to their sizes: the folder appears when the first file lands and a cut-off file exists too,
+    so such a download would otherwise count as done and fail every load."""
     from lib import model_offline
     revision = model_pins.revision(repo)
     # A model already on disk at the pin is used as it is: asking the server about every one of its
     # files first cost a first read minutes on a PC whose route to Hugging Face is slow.
     on_disk = model_offline.hf_snapshot(repo, revision)
-    if _snapshot_complete(on_disk, required):
+    if _snapshot_complete(on_disk, required or {}) if required else on_disk is not None:
         return on_disk
     if not model_offline.active():
         import huggingface_hub
