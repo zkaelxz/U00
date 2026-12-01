@@ -96,6 +96,7 @@ class TestDetectBubblesDispatcherYolo:
     def test_auto_selects_yolo_for_ja(self, monkeypatch):
         """When YOLO is cached and language is 'ja', auto should try YOLO."""
         monkeypatch.setattr(scanlate_detect, "yolo_weights_cached", lambda: True)
+        monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: False)
         called = {}
 
         def fake_yolo(image_path, image=None, **kw):
@@ -294,3 +295,35 @@ def test_the_detectors_effect_class_makes_the_region_an_effect(tmp_path):
     page = np.full((200, 200, 3), 255, np.uint8)
     box = {"x": 40, "y": 40, "w": 80, "h": 80, "label": "sfx"}
     assert classify_text_regions("", [box], image=page)[0]["kind"] == "sfx"
+
+
+class TestRunBoth:
+    @staticmethod
+    def _box(x, y, w, h, label):
+        return {"x": x, "y": y, "w": w, "h": h, "confidence": 0.9, "label": label}
+
+    def test_japanese_auto_keeps_the_ml_boxes_and_adds_only_what_they_missed(self, monkeypatch):
+        monkeypatch.setattr(scanlate_detect, "yolo_weights_cached", lambda: True)
+        monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: True)
+        ml = [self._box(0, 0, 100, 100, "bubble")]
+        hayai = [self._box(10, 10, 40, 40, "text_bubble"), self._box(300, 300, 50, 50, "sfx")]
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_ml", lambda *a, **k: ml)
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_yolo", lambda *a, **k: hayai)
+        boxes = scanlate_detect.detect_bubbles("p.png", source_language="ja",
+                                               image=np.zeros((64, 64, 3), np.uint8))
+        assert [b["label"] for b in boxes] == ["bubble", "sfx"]
+
+    def test_if_the_ml_detector_cannot_run_hayai_alone_stands(self, monkeypatch):
+        monkeypatch.setattr(scanlate_detect, "yolo_weights_cached", lambda: True)
+        monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: True)
+
+        def broken(*a, **k):
+            raise ImportError("no transformers")
+
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_ml", broken)
+        monkeypatch.setattr(scanlate_detect, "detect_bubbles_yolo",
+                            lambda *a, **k: [self._box(5, 5, 30, 30, "bubble")])
+        monkeypatch.setattr(scanlate_detect, "_ml_failure", None)
+        boxes = scanlate_detect.detect_bubbles("p.png", source_language="ja",
+                                               image=np.zeros((64, 64, 3), np.uint8))
+        assert [b["label"] for b in boxes] == ["bubble"]

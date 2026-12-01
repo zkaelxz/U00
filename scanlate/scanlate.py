@@ -68,7 +68,7 @@ def warm_models(detect_backend: str = "auto") -> list:
             warmed.append("balloon detector (YOLO)")
         except Exception:
             pass
-    if "balloon detector (YOLO)" not in warmed and detect_backend in ("auto", "ml") and scanlate_detect.bubble_ml_weights_cached():
+    if detect_backend in ("auto", "ml") and scanlate_detect.bubble_ml_weights_cached():
         detect_bubbles("", backend="ml", image=blank)
         warmed.append("balloon detector")
     if scanlate_lama.lama_ml_weights_cached():

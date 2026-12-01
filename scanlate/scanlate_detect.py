@@ -825,16 +825,44 @@ def forget_ml_failure() -> None:
     _ml_failure = None
 
 
+def _inside_any(box: dict, others: list, share: float = 0.5) -> bool:
+    area = float(box["w"] * box["h"]) or 1.0
+    for o in others:
+        ox = min(box["x"] + box["w"], o["x"] + o["w"]) - max(box["x"], o["x"])
+        oy = min(box["y"] + box["h"], o["y"] + o["h"]) - max(box["y"], o["y"])
+        if ox > 0 and oy > 0 and ox * oy / area > share:
+            return True
+    return False
+
+
+def _detect_both(image_path: str, image, source_language, **kwargs) -> list:
+    """RT-DETR's boxes, plus the hayai boxes it did not find. On real Japanese pages hayai alone
+    found barely half the balloons and none of the lettering on the art that RT-DETR sorts into
+    signs and effects; RT-DETR alone missed some of hayai's small effects and text. If either
+    detector cannot run, the other's boxes stand."""
+    try:
+        base = detect_bubbles(image_path, backend="ml", image=image, **kwargs)
+    except BubbleModelUnavailable:
+        return detect_bubbles(image_path, backend="yolo", image=image, **kwargs)
+    try:
+        extra = detect_bubbles_yolo(image_path, image=image)
+    except Exception:
+        return base
+    merged = base + [b for b in extra if not _inside_any(b, base)]
+    merged.sort(key=_reading_order)
+    return merged
+
+
 def detect_bubbles(image_path: str, backend: str = "auto", image=None,
                     source_language: str | None = None, **kwargs):
     """Dispatcher: backend='cv' (free heuristic), 'ml' (trained model,
     better accuracy, heavier install), 'yolo' (YOLO segmentation model,
     Japanese pages), 'yolo8m' (YOLOv8m colour-page text segmenter,
-    zh/ko/colour pages), or 'auto' (default).
+    zh/ko/colour pages), 'yolo+ml' (both, for Japanese), or 'auto' (default).
 
     'auto' never triggers a fresh multi-hundred-MB download on its own;
     pick 'ml'/'yolo'/'yolo8m' explicitly for that.  Language preferences:
-    ja → hayai YOLO, zh/ko → YOLOv8m colour segmenter, else RT-DETR-v2.
+    ja → RT-DETR-v2 plus hayai YOLO, zh/ko → YOLOv8m colour segmenter, else RT-DETR-v2.
 
     If the ML backend can't run -- not installed, or the model can't be
     downloaded -- this falls back to the heuristic and raises
@@ -851,13 +879,15 @@ def detect_bubbles(image_path: str, backend: str = "auto", image=None,
     global _ml_failure
     if backend == "auto":
         if source_language == "ja" and yolo_weights_cached():
-            backend = "yolo"
+            backend = "yolo+ml" if bubble_ml_weights_cached() else "yolo"
         elif source_language in ("zh", "ko") and yolo8m_weights_cached():
             backend = "yolo8m"
         elif bubble_ml_weights_cached():
             backend = "ml"
         else:
             backend = "cv"
+    if backend == "yolo+ml":
+        return _detect_both(image_path, image, source_language, **kwargs)
     if backend == "yolo8m":
         try:
             return detect_bubbles_yolo8m(image_path, image=image, **kwargs)
