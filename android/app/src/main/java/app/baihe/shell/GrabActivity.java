@@ -678,10 +678,49 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.section("App");
         menu.item("Settings", this::showSettings);
         menu.item("Report a problem", () -> ProblemReportDialog.show(this, "Grab", web.getUrl(), web));
+        menu.item("Save this page's data to Downloads", this::capturePageData);
         menu.show();
     }
 
     private String lastRemembered = "";
+
+    /** Saves the open page's markup and same-site scripts to Downloads, so a site's real list data can be inspected. */
+    private void capturePageData() {
+        String url = web.getUrl();
+        if (url == null || ServerAddress.browsable(url) == null) {
+            say(OPEN_FIRST);
+            return;
+        }
+        String script;
+        try (InputStream in = getAssets().open("capture_page.js")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[4096];
+            for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
+            script = new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            say("Could not read the capture script.");
+            return;
+        }
+        web.evaluateJavascript(script, raw -> {
+            String text = "";
+            try {
+                text = new org.json.JSONTokener(raw == null ? "\"\"" : raw).nextValue().toString();
+            } catch (org.json.JSONException ignored) {
+                // Nothing readable is reported below.
+            }
+            if (text.isEmpty()) {
+                say("Nothing could be read from this page.");
+                return;
+            }
+            String json = text;
+            // Writing the file is slow disk work, so it stays off the main thread like the bridge's saveFile.
+            sender.execute(() -> {
+                String base64 = android.util.Base64.encodeToString(json.getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+                boolean saved = SaveDownload.saveBytes(this, "baihe-page-data-" + System.currentTimeMillis() + ".json", "application/json", base64);
+                runOnUiThread(() -> say(saved ? "Saved to Downloads." : "Could not save to Downloads."));
+            });
+        });
+    }
 
     /** Tells the PC which page of a public site is open, so this account's other phones can go on from it. */
     private void rememberPlace(String url, String title) {
