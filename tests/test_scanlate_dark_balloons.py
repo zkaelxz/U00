@@ -85,3 +85,21 @@ def test_a_fading_balloon_keeps_its_fade_where_the_lettering_was(tmp_path):
     assert float(bottom.mean()) > float(top.mean()) + 20
     word = out[150:190, 150:250]
     assert int(word.max()) < 140
+
+
+def _off_white_burst(paper):
+    page = np.full((400, 400), 255, np.uint8)
+    points = []
+    for k in range(28):
+        angle, r = np.pi * k / 14, (1.0 if k % 2 == 0 else 0.9)
+        points.append((int(200 + 150 * r * np.cos(angle)), int(200 + 150 * r * np.sin(angle))))
+    cv2.fillPoly(page, [np.array(points)], paper)
+    cv2.polylines(page, [np.array(points)], True, 0, 12)
+    cv2.putText(page, "!?", (140, 260), cv2.FONT_HERSHEY_SIMPLEX, 4, 0, 10)
+    return page
+
+
+def test_an_off_white_burst_balloon_with_a_thick_outline_is_not_a_dark_balloon():
+    from scanlate.scanlate_balloons import dark_balloon_inside
+
+    assert dark_balloon_inside(_off_white_burst(187), 150, 140, 100, 120) is None
