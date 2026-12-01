@@ -136,6 +136,18 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                // Only Baihe's own origin may ask, and only for a picture its own chapter fetch found.
+                String address = savedAddress();
+                if (address == null || !"GET".equals(request.getMethod())
+                        || !ServerAddress.sameOrigin(address, request.getUrl().toString())
+                        || !String.valueOf(request.getUrl().getPath()).startsWith("/phone-page/")) {
+                    return null;
+                }
+                return pictures.serve(request.getUrl().getPath(), address, chapterAgent);
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
                 if (!LoadFailure.coversPage(request.isForMainFrame(), error.getErrorCode())) return;
                 loadFailed = true;
@@ -151,7 +163,8 @@ public class MainActivity extends Activity {
                 // A fresh load has not re-announced a Live picture yet, and the old page's cleanup never ran.
                 setLiveWatching(false);
                 String address = savedAddress();
-                if (address != null && ServerAddress.sameOrigin(address, url)) {
+                // A picture served under /phone-page/ is the site's bytes; it never gets the key even if opened as a page.
+                if (address != null && ServerAddress.sameOrigin(address, url) && !String.valueOf(Uri.parse(url).getPath()).startsWith("/phone-page/")) {
                     // evaluateJavascript runs in the top page only, so no iframe ever sees the key.
                     view.evaluateJavascript("window.__baiheSaveKey=" + org.json.JSONObject.quote(bridge.newSaveKey())
                             + ";window.dispatchEvent(new Event('baihekey'))", null);
@@ -311,6 +324,10 @@ public class MainActivity extends Activity {
     private PhoneListLoader<BrowseCards.Page> listLoader;
     private PhoneListLoader<SeriesChapters.Series> seriesLoader;
     private PhoneListLoader<ChapterPages.Pages> chapterLoader;
+    // Read on a WebView background thread, so it is copied here on the UI thread instead of asking the hidden view.
+    private volatile String chapterAgent = "";
+    private final PictureRegistry pictureRegistry = new PictureRegistry();
+    private final PictureServer pictures = new PictureServer(pictureRegistry, PicturePolicy.system());
 
     /** A list the Baihe page asked for: read out of sight, then handed back to that page only if it is still Baihe's. */
     private void fetchListFor(String id, String url) {
@@ -358,7 +375,15 @@ public class MainActivity extends Activity {
             answerChapter(id, ChapterPages.parse(null));
             return;
         }
-        chapterLoader.load(url, pages -> answerChapter(id, pages));
+        chapterLoader.load(url, pages -> {
+            // The addresses stay here; the page is told only how many there are and asks for each by number.
+            // An empty answer (a replaced or failed read) must not wipe what an earlier read of the chapter found.
+            if (!pages.urls.isEmpty()) {
+                chapterAgent = chapterLoader == null ? "" : chapterLoader.userAgent();
+                pictureRegistry.put(id, url, pages.urls);
+            }
+            answerChapter(id, pages);
+        });
     }
 
     private void answerChapter(String id, ChapterPages.Pages pages) {
