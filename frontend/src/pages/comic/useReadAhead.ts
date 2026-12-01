@@ -49,7 +49,7 @@ interface Options {
 
 export function useReadAhead({ titleId, pages, visible, position, count, canTypeset, onFinished }: Options) {
   const readTranslated = isReadTranslated(browserStorage(), titleId)
-  const [choice, setChoice] = usePersistedState<EnglishAsIRead>(`comic.englishAsIRead.${titleId}`, 'auto')
+  const [choice] = usePersistedState<EnglishAsIRead>(`comic.englishAsIRead.${titleId}`, 'auto')
   const asIRead = readAheadOn(choice, canTypeset || readTranslated)
   const current = position > 0 ? pages[visible[position - 1] - 1] : undefined
   // The reader's page and the few after it.
@@ -141,6 +141,4 @@ export function useReadAhead({ titleId, pages, visible, position, count, canType
       }
     }
   }, [titleId])
-
-  return { on: asIRead, set: (on: boolean) => setChoice(on ? 'on' : 'off') }
 }

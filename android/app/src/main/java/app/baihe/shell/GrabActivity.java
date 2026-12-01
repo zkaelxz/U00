@@ -49,7 +49,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     static final String KEY_READ_AHEAD = "read_ahead";
     static final String KEY_SAVE_ORIGINALS = "save_originals";
     /** On while the owner checks what the phone photographs; the next release turns it off. */
-    static final boolean DEFAULT_SAVE_ORIGINALS = true;
+    static final boolean DEFAULT_SAVE_ORIGINALS = false;
 
     private WebView web;
     private EditText address;

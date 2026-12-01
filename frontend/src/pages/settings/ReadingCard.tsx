@@ -12,7 +12,6 @@ import { LOW_DATA_OPTIONS, useLowData, type LowDataMode } from '../comic/lowData
 import { BACKGROUND_OPTIONS, TAP_ZONE_OPTIONS, useReaderLook, type ReaderBackground, type TapZones } from '../comic/readerLook'
 import { PrefsForm } from '../reader/ReaderPrefs'
 import { loadPrefs, savePrefs, type ReaderPrefs } from '../reader/readerPrefsStore'
-import { AutoImportLine } from '../sources/AutoImportLine'
 import { routeHref } from '../../router'
 
 const COMIC_TYPES: [string, string][] = [['manhua', 'Manhua (Chinese)'], ['manhwa', 'Manhwa (Korean)'], ['manga', 'Manga (Japanese)']]
@@ -69,9 +68,9 @@ export function ReadingCard() {
         </Field>
       </div>
       <p className="muted">Reading mode, fit, double page and the other per-series choices are in each comic's View settings.</p>
-      <h3 className="source-subhead">Library updates</h3>
-      <AutoImportLine />
       <p className="muted">
+        <a href={routeHref({ name: 'updates' })}>Updates: check interval and new chapters</a>
+        {' · '}
         <a href={routeHref({ name: 'sources-manage' })}>Sites: turn sites on or off, pace, sign-in</a>
         {' · '}
         <a href={routeHref({ name: 'library-tools', tab: 'storage' })}>Save folder and saved manga</a>
