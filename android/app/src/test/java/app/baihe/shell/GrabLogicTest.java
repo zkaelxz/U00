@@ -526,10 +526,31 @@ public class GrabLogicTest {
         batch.add(new PageImage("a", "https://img.example/a.jpg", "image/jpeg", "", true));
         batch.add(new PageImage("b", "https://img.example/b.jpg", "image/jpeg", "AQID"));
         batch.add(new PageImage("c", "", "image/jpeg", ""));
-        assertEquals("https://img.example/a.jpg", QuickRead.addressOnly(batch, "a").url);
-        assertNull(QuickRead.addressOnly(batch, "b"));
-        assertNull(QuickRead.addressOnly(batch, "c"));
-        assertNull(QuickRead.addressOnly(batch, "missing"));
+        List<String> none = new ArrayList<>();
+        assertEquals("https://img.example/a.jpg", QuickRead.addressSlices(batch, "a", none).get(0).url);
+        assertNull(QuickRead.addressSlices(batch, "b", none));
+        assertNull(QuickRead.addressSlices(batch, "c", none));
+        assertNull(QuickRead.addressSlices(batch, "missing", none));
+    }
+
+    @Test
+    public void aJoinedChunksArtCoversEverySliceTheServerJoinedIntoIt() {
+        List<PageImage> batch = new ArrayList<>();
+        batch.add(new PageImage("s1", "https://img.example/1.jpg", "image/jpeg", "AQID"));
+        batch.add(new PageImage("s2", "https://img.example/2.jpg", "image/jpeg", ""));
+        batch.add(new PageImage("s3", "https://img.example/3.jpg", "image/jpeg", ""));
+        batch.add(new PageImage("s4", "", "image/jpeg", ""));
+        List<String> merged = java.util.Arrays.asList("s3", "s2");
+        List<PageImage> slices = QuickRead.slices(batch, "s1", merged);
+        assertEquals(3, slices.size());
+        // The server's own order: the chunk's key, then the merged keys as listed.
+        assertEquals("s1", slices.get(0).key);
+        assertEquals("s3", slices.get(1).key);
+        assertEquals("s2", slices.get(2).key);
+        assertEquals(3, QuickRead.addressSlices(batch, "s1", merged).size());
+        // A slice with neither bytes nor an address would shift the art against the redraw.
+        assertNull(QuickRead.addressSlices(batch, "s1", java.util.Arrays.asList("s2", "s4")));
+        assertNull(QuickRead.addressSlices(batch, "s1", java.util.Arrays.asList("s2", "gone")));
     }
 
     @Test

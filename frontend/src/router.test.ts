@@ -162,6 +162,16 @@ describe('parseRoute', () => {
     expect(routeHref({ name: 'manga' })).toBe('#/manga')
   })
 
+  it('parses the in-app source reader route, names %-encoded', () => {
+    const read = { name: 'source-read', source: 'mangak', series: 'a b', chapter: 'ch/1', page: 4 } as const
+    expect(routeHref(read)).toBe('#/online/mangak/a%20b/ch%2F1?page=4')
+    expect(parseRoute(routeHref(read))).toEqual(read)
+    expect(parseRoute('#/online/mangak/s/c?page=0')).toEqual({ name: 'source-read', source: 'mangak', series: 's', chapter: 'c', page: null })
+    for (const h of ['#/online/mangak/s', '#/online/a/b/c/d', '#/online/%E0%A4%A/b/c']) {
+      expect(parseRoute(h)).toEqual({ name: 'library' })
+    }
+  })
+
   it('parses the series route with an optional tab', () => {
     expect(parseRoute('#/series/3')).toEqual({ name: 'series', id: 3 })
     expect(parseRoute('#/series/3?tab=glossary')).toEqual({ name: 'series', id: 3, tab: 'glossary' })

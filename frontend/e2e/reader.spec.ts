@@ -536,6 +536,8 @@ test.describe('phone', () => {
   test('Edit in Translate is reachable on a phone and lands on the Glossary', async ({ page }) => {
     await mockEditLinks(page, ['library.read', 'lines.read', 'lines.edit'])
     await page.goto('/#/read/2?page=1')
+    // On a phone the sections under the text live in the Tools sheet.
+    await page.getByRole('button', { name: 'Tools', exact: true }).tap()
     await page.locator('summary', { hasText: 'Glossary' }).click()
     await page.getByRole('link', { name: 'Edit in Translate' }).tap()
     await expect(page).toHaveURL(/#\/drama\/2\/translate\?focus=glossary$/)

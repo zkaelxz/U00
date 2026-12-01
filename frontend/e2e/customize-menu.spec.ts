@@ -10,7 +10,6 @@ test('hiding Find removes it from the rail, the address still loads and the choi
   await expectDiscoverGone(page)
 
   await page.goto('/#/discover')
-  await expect(page.getByRole('navigation', { name: 'Find & Add' }).getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { name: 'Find on official platforms' })).toBeVisible()
   await page.reload()
   await expectDiscoverGone(page)

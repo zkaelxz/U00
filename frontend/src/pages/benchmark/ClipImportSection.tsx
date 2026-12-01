@@ -151,6 +151,7 @@ export function ClipImportSection({ options, pc, onDone }: Props) {
         <Field label="Audio files" help="mp3, wav, m4a, flac or ogg. Choose several at once.">
           <input
             type="file"
+            className="bench-file"
             multiple
             accept=".mp3,.wav,.m4a,.flac,.ogg,audio/*"
             onChange={(e) => {
@@ -222,7 +223,7 @@ export function ClipImportSection({ options, pc, onDone }: Props) {
       )}
 
       <Field label="Or load a manifest" help="Optional: a file with one JSON object per line ({&quot;audio&quot;: &quot;clip01.wav&quot;, &quot;language&quot;: &quot;zh&quot;, &quot;transcript&quot;: …}). It fills the rows of the files you have chosen. You never need one.">
-        <input type="file" accept=".jsonl,.json,.txt" disabled={rows.length === 0} onChange={(e) => void loadManifest(e.target.files?.[0])} />
+        <input type="file" className="bench-file" accept=".jsonl,.json,.txt" disabled={rows.length === 0} onChange={(e) => void loadManifest(e.target.files?.[0])} />
       </Field>
 
       {info && <p className="muted" role="status">{info}</p>}

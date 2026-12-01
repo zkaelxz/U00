@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react
 import { probeImage, type ImageProblem } from '../../api/comic'
 import type { ComicPageInfo, ComicRegionsResponse } from '../../types/comic'
 import { orderedLines, pageAlt, regionBox, type ComicFit } from './comicLogic'
+import { mergeCrops, dropTouchedSides, useAdStrips } from './adStrips'
 import { boxInCrop, useCrop } from './cropBounds'
 import { PageActions } from './PageActions'
 import { longPress, MENU_AFTER_PEEK_MS } from './pageActionsLogic'
@@ -47,9 +48,11 @@ type Props = {
   figureRef?: Ref<HTMLElement>
   // Trim the page's blank margin (measured once the picture is in).
   cropBorders?: boolean
+  // Set to trim strips that repeat across the chapter: its id, the chapter's page pictures and the title they belong to.
+  adStrips?: { key: string; srcs: string[]; series: string }
 }
 
-export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, flashBoxes, menu, peekSrc, onProblem, figureRef, cropBorders = false }: Props) {
+export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, flashBoxes, menu, peekSrc, onProblem, figureRef, cropBorders = false, adStrips }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [peeking, setPeeking] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -108,7 +111,15 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
   }
 
   // Only a page with stored dimensions is trimmed: its box can then be sized without waiting for the picture.
-  const crop = useCrop(shownSrc, cropBorders && mounted && !shownProblem && !!(w && h))
+  const sizedForTrim = mounted && !shownProblem && !!(w && h)
+  const borderCrop = useCrop(shownSrc, cropBorders && sizedForTrim)
+  const repeating = useAdStrips(adStrips?.key ?? '', adStrips?.srcs ?? [], adStrips?.series ?? '', shownSrc, !!adStrips && sizedForTrim)
+  // Wait for the page's text boxes: a strip is trimmed only once we know no text reaches it.
+  const textKnown = !page.has_regions || !!regions
+  const textBoxes = regions ? regions.regions.map((r) => regionBox(r, regions.width, regions.height)) : []
+  // A box that can't be placed means the text can't be ruled out, so nothing is trimmed.
+  const adCrop = repeating && textKnown && !textBoxes.includes(null) ? dropTouchedSides(repeating, textBoxes as NonNullable<(typeof textBoxes)[number]>[]) : null
+  const crop = mergeCrops(borderCrop, adCrop)
   const inner: CSSProperties = {}
   if (!mounted && !sized && measured) inner.minHeight = `${measured}px`
   // The shown part of the page, in the picture's own pixels.

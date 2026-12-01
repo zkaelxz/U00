@@ -25,6 +25,7 @@ import { routeHref } from '../router'
 import type { LiveFollow } from '../types/live'
 import type { CheckResult, SourceNotification, SourceSummary, TrackedSeries } from '../types/sources'
 import { AutoImportLine } from './sources/AutoImportLine'
+import { SearchCover } from './sources/SearchCover'
 import { FollowedSeries } from './sources/FollowedSeries'
 import { ago, isoTime, kindOf, sourceProgressPercent } from './sources/sourcesFormat'
 import { checkSummary } from './sources/sourcesSettings'
@@ -45,6 +46,7 @@ function Row({ item, busy, onDismiss }: { item: UpdateItem; busy: boolean; onDis
   const href = item.kind === 'chapter' ? routeHref({ name: 'sources', open: item.series }) : routeHref({ name: 'live' })
   return (
     <li className="updates-row" data-testid={`update-${item.key}`}>
+      {item.kind === 'chapter' && <SearchCover entry={{ source: item.series.source, series_id: item.series.series_id, cover_url: '' }} />}
       <span className="updates-main">
         <a className="updates-title" href={href}>{item.title}</a>
         <span className="muted updates-sub">

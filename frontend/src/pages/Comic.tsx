@@ -42,10 +42,12 @@ import {
 } from './comic/chapterLogic'
 import { useChapterMarks } from './comic/useChapterMarks'
 import { useAutoScroll } from './comic/useAutoScroll'
-import { ComicGoTo, ComicPager, ComicViewControl } from './comic/ComicControls'
+import { adStripsFor, storyPictures } from './comic/adStrips'
+import { ComicGoTo, ComicPager, ComicPhoneSettings, ComicViewControl } from './comic/ComicControls'
+import { ComicToggles } from './comic/ComicToggles'
+import { PageTextSheet, PhoneBottomBar, PhoneMore, PhoneTopBar } from './comic/PhoneBars'
 import { ComicLines } from './comic/ComicText'
 import { LineEditSheet, type TappedLine } from './comic/LineEditSheet'
-import { ShowOriginalButton } from './comic/PageOriginal'
 import { ComicMoreMenu } from './comic/ComicMoreMenu'
 import { ComicPageBadge } from './comic/ComicPageBadge'
 import { useLowData } from './comic/lowData'
@@ -69,7 +71,6 @@ import {
   savedComicPrefs,
   spreadDisplayOrder,
   textPages,
-  ZOOM,
   type ComicPrefs,
   type RegionsState,
 } from './comic/comicLogic'
@@ -129,6 +130,9 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const [editing, setEditing] = useState<TappedLine | null>(null)
   const original = useOriginalPages()
   const [toolsOpen, setToolsOpen] = useState(false)
+  // Phone: which settings group the Mode and Filters buttons open the sheet at, and the Chapters button's request to ChapterBar.
+  const [settingsAt, setSettingsAt] = useState<{ section: string | null } | null>(null)
+  const [chaptersSignal, setChaptersSignal] = useState(0)
   const [initialPage] = useState(routePage)
   const [chapterPrefs, setChapterPrefs] = useState<ChapterPrefs | null>(null)
 
@@ -246,7 +250,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const position = current === null ? 0 : visible.indexOf(current) + 1
   // Every listed page ignoring the one-chapter limit: chapter jumps and the overall position.
   const visibleAll = useMemo(() => visibleOrdinals(pages, { ...cprefs, chapterOnly: false }, null), [pages, cprefs])
-  const readAhead = useReadAhead({ titleId: id, pages, visible, position, count, canTypeset, onFinished: loadPages })
+  useReadAhead({ titleId: id, pages, visible, position, count, canTypeset, onFinished: loadPages })
   const resumed = initialPage === null && !resumeDismissed && start !== null && start > 1 ? start : null
   // Set after hiding or restoring pages: the reload shifts the layout, so the reader is put back on their page.
   const reanchor = useRef(false)
@@ -294,12 +298,12 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   )
 
   const { warningMenu, flash, goToWarning } = useWarningMenu(id, data, current, go)
-  const lowData = useLowData(), { look, setLook } = useReaderLook(phone)
+  const lowData = useLowData(), { look, setLook } = useReaderLook(phone), japanese = data?.source_language === 'ja'
   const srcFor = useCallback(
     (p: ComicPageInfo) => comicImageUrl(id, p.id, prefs.typeset && p.has_rendered && !original.originals.has(p.id) ? 'rendered' : 'original', p.image_version, lowData.active ? 'low' : 'reader'),
     [id, prefs.typeset, original.originals, lowData.active],
   )
-  const { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
+  const chapterSrcs = useMemo(() => storyPictures(pages, srcFor), [pages, srcFor]), { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
   const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones, invertTaps: look.invertTaps, phone })
 
   usePageJump({
@@ -413,40 +417,17 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
       onChanged={refreshPages}
       onJob={setWatchedJob}
       onGoToPage={goToWarning}
-      readAhead={readAhead}
     />
   )
 
+  const viewProps = { look, onLook: setLook, prefs, autoScroll: { speed: scroller.speed, onChange: scroller.setSpeed }, onChange: setPrefs, canTypeset, phone, japanese, lowData: lowData.mode, onLowData: lowData.setMode, panels }
   const view = (
-    <ComicViewControl look={look} onLook={setLook} prefs={prefs} autoScroll={{ speed: scroller.speed, onChange: scroller.setSpeed }} onChange={setPrefs} canTypeset={canTypeset} phone={phone} lowData={lowData.mode} onLowData={lowData.setMode} panels={panels}>
+    <ComicViewControl {...viewProps}>
       {phone && current !== null && count > 1 && <ComicGoTo count={visible.length || count} onGo={goListed} />}
     </ComicViewControl>
   )
 
-  const toggles = !phone && !empty && (
-    <div className="comic-toggles" role="group" aria-label="Show">
-      <button
-        type="button"
-        aria-pressed={prefs.typeset && canTypeset}
-        disabled={!canTypeset}
-        title={canTypeset ? 'Show the typeset (translated) pages' : 'No page has been typeset yet'}
-        onClick={() => setPrefs({ ...prefs, typeset: !prefs.typeset })}
-      >
-        Typeset
-      </button>
-      <button type="button" aria-pressed={prefs.text} onClick={() => setPrefs({ ...prefs, text: !prefs.text })}>
-        Text
-      </button>
-      <ShowOriginalButton page={currentPage} typeset={prefs.typeset} originals={original.originals} onToggle={original.toggle} />
-      <span className="comic-zoom" role="group" aria-label="Zoom">
-        <button type="button" aria-label="Zoom out" disabled={!zoomed} onClick={() => act('zoomOut')}>−</button>
-        <button type="button" className="comic-zoom-level" aria-label={`${Math.round(z.scale * 100)}%, reset zoom`} disabled={!zoomed} onClick={() => act('zoomReset')}>
-          {Math.round(z.scale * 100)}%
-        </button>
-        <button type="button" aria-label="Zoom in" disabled={z.scale >= ZOOM.max} onClick={() => act('zoomIn')}>+</button>
-      </span>
-    </div>
-  )
+  const toggles = !phone && !empty && <ComicToggles prefs={prefs} onPrefs={setPrefs} canTypeset={canTypeset} page={currentPage} original={original} scale={z.scale} act={act} />
 
   const visibleSet = new Set(visible)
   const shownPages: [ComicPageInfo, number][] =
@@ -505,7 +486,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
               peekSrc={prefs.typeset && p.has_rendered && !original.originals.has(p.id) ? comicImageUrl(id, p.id, 'original', p.image_version, lowData.active ? 'low' : 'reader') : undefined}
               onProblem={onProblem}
               figureRef={figureRef(n)}
-              cropBorders={look.cropBorders}
+              cropBorders={look.cropBorders} adStrips={japanese && look.trimAds ? adStripsFor(id, p, chapterSrcs) : undefined}
             />
             </Fragment>
           )
@@ -532,22 +513,28 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
           refreshPages()
         }}
         onMarks={applyMarks}
+        compact={phone}
+        openSignal={chaptersSignal}
       />
     ) : null
 
+  const phoneChapterAt = chapterIndex(chapters, currentPage?.chapter_id)
+  const phoneSubtitle = phoneChapterAt >= 0 && chapters.length > 1 ? chapterLabel(chapters[phoneChapterAt], phoneChapterAt) : ''
   const label = current !== null && count ? spreadCounter(visible.length || count) : data === null ? '- / -' : ''
 
   return (
     <div className={readerClasses(phone, chrome, prefs.mode, look.background)}>
       {phone ? (
-        <header className="reader-phone-head comic-head">
-          <a href={libraryHref} className="reader-back" aria-label="Back to Library">‹</a>
-          <h1 className="reader-title">{title ?? (titleError ? 'This title' : 'Loading…')}</h1>
-          {empty && <SourceLink href={sourceUrl} dramaId={id} />}
-          {label && <span className="comic-count" data-testid="comic-page-label">{label}</span>}
-          {!empty && <>{warningMenu}<ComicMoreMenu dramaId={id} sourceUrl={sourceUrl} editHref={canEdit ? routeHref({ name: 'comic-edit', id, page: current }) : null} /></>}
+        <>
+          <PhoneTopBar
+            backHref={libraryHref}
+            title={title ?? (titleError ? 'This title' : 'Loading…')}
+            subtitle={phoneSubtitle}
+            original={{ page: currentPage, typeset: prefs.typeset, originals: original.originals, onToggle: original.toggle }}
+            extra={empty ? <SourceLink href={sourceUrl} dramaId={id} /> : undefined}
+          />
           {chapterBar}
-        </header>
+        </>
       ) : (
         <div className="comic-top comic-head">
           <h1 className="visually-hidden">{title ?? (titleError ? 'This title' : 'Loading…')}</h1>
@@ -616,25 +603,41 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
         </div>
       )}
 
-      {phone && current !== null && count > 0 && (
-        <div className="reader-bottom comic-bottom">
-          <ComicPager page={position} count={visible.length || count} rtl={rtl} onGo={goListed} onStep={spreads ? step : undefined} compact />
-          <div className="comic-actions">
-          {!empty && <>{toolsButton}{view}</>}
-          <button
-            type="button"
-            className="comic-text-btn"
-            aria-pressed={prefs.text}
-            onClick={() => {
-              if (!prefs.text) setPrefs({ ...prefs, text: true })
-              setLinesOpen(true)
-            }}
-          >
-            Text
-          </button>
-          <ShowOriginalButton page={currentPage} typeset={prefs.typeset} originals={original.originals} onToggle={original.toggle} />
-          </div>
-        </div>
+      {phone && !empty && (
+        <PhoneBottomBar
+          position={position}
+          count={visible.length || count}
+          label={label || '- / -'}
+          rtl={rtl}
+          onGo={goListed}
+          chapter={chapters.length > 1 && phoneChapterAt >= 0 ? {
+            hasPrev: phoneChapterAt > 0,
+            hasNext: phoneChapterAt < chapters.length - 1,
+            onPrev: () => go(chapterStart(chapters[phoneChapterAt - 1], visibleAll), false, true),
+            onNext: () => go(chapterStart(chapters[phoneChapterAt + 1], visibleAll), false, true),
+          } : null}
+          onChapters={() => setChaptersSignal((n) => n + 1)}
+          onMode={() => setSettingsAt({ section: 'reading' })}
+          onFilters={() => setSettingsAt({ section: 'filters' })}
+          onSettings={() => setSettingsAt({ section: null })}
+          onTranslate={() => setToolsOpen((v) => !v)}
+          toolsOpen={toolsOpen}
+        />
+      )}
+      {phone && !empty && (
+        <ComicPhoneSettings
+          open={settingsAt !== null}
+          onClose={() => setSettingsAt(null)}
+          section={settingsAt?.section ?? null}
+          {...viewProps}
+        >
+          <PhoneMore
+            onText={currentPage ? () => { setSettingsAt(null); if (!prefs.text) setPrefs({ ...prefs, text: true }); setLinesOpen(true) } : null}
+            warnings={warningMenu}
+            menu={<ComicMoreMenu dramaId={id} sourceUrl={sourceUrl} editHref={canEdit ? routeHref({ name: 'comic-edit', id, page: current }) : null} />}
+            goTo={current !== null && count > 1 ? <ComicGoTo count={visible.length || count} onGo={goListed} /> : null}
+          />
+        </ComicPhoneSettings>
       )}
       {phone && !empty && (
         <Sheet open={toolsOpen} title="Translate pages" onClose={() => setToolsOpen(false)}>
@@ -643,20 +646,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
       )}
       {editing && <LineEditSheet dramaId={id} line={editing} onClose={() => setEditing(null)} onSaved={setWatchedJob} />}
       {phone && currentPage && current !== null && (
-        <Sheet open={linesOpen} title={`Page ${current} text`} onClose={() => setLinesOpen(false)}>
-          <ComicLines page={current} state={regionsFor(currentPage)} onRetry={() => retryText(currentPage.id)} />
-          {prefs.text && (
-            <button
-              type="button"
-              onClick={() => {
-                setPrefs({ ...prefs, text: false })
-                setLinesOpen(false)
-              }}
-            >
-              Hide text boxes
-            </button>
-          )}
-        </Sheet>
+        <PageTextSheet open={linesOpen} onClose={() => setLinesOpen(false)} page={current} state={regionsFor(currentPage)} onRetry={() => retryText(currentPage.id)} textOn={prefs.text} onHideBoxes={() => { setPrefs({ ...prefs, text: false }); setLinesOpen(false) }} />
       )}
     </div>
   )

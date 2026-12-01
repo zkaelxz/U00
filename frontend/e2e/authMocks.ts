@@ -122,6 +122,8 @@ export const GET_FIXTURES: Record<string, unknown> = {
   // Find & Add (where + Add on the Library goes): its readiness, Sources list, saved search and run defaults.
   '/api/setup/readiness': {},
   '/api/sources': [],
+  '/api/sources/notifications': [],
+  '/api/sources/tracked': [],
   '/api/sources/jobs/sources_search/result': { job_id: '', status: 'idle', progress: 0, message: '', result: null, source: null, series_id: null },
   '/api/settings': { use_gpu: false, preferences: {} },
 }

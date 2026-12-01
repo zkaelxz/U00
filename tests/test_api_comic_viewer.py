@@ -67,6 +67,7 @@ def test_list_pages_shape(client, comic):
     body = r.json()
     assert body["drama_id"] == comic["drama"] and body["media_type"] == "manga"
     assert body["reading_mode_default"] == "paged"
+    assert body["source_language"] == "zh"
     assert body["page_count"] == 2
     # No chapter data (an old title): one "unknown" group, never an error.
     assert body["hidden_count"] == 0 and len(body["chapters"]) == 1
@@ -75,7 +76,7 @@ def test_list_pages_shape(client, comic):
                                    "read": False, "bookmarked": False}
     p1, p2 = body["pages"]
     assert set(p1) == {"id", "ordinal", "width", "height", "has_rendered", "has_regions",
-                       "image_version", "chapter_id", "chapter_page", "hidden", "cover"}
+                       "image_version", "chapter_id", "chapter_page", "hidden", "cover", "cover_guess"}
     assert (p1["id"], p1["ordinal"], p1["width"], p1["height"]) == (comic["p1"], 1, 800, 1200)
     assert p1["has_rendered"] is True and p1["has_regions"] is True and p1["image_version"] > 0
     assert (p2["ordinal"], p2["has_rendered"], p2["has_regions"]) == (2, False, False)
@@ -529,3 +530,44 @@ def test_each_account_keeps_its_own_chapter_marks_and_unread_count(client, isola
     assert db.get_chapter_marks(d, bo["id"]) == {}
     assert db.get_chapter_marks(d, kim["id"]) == {one: {"read": True, "bookmarked": False}}
     assert db.get_chapter_marks(d) == {two: {"read": False, "bookmarked": True}}
+
+
+def _chapter(isolated_db, count, regions):
+    import db
+    d = db.create_drama(title_en="Guess", media_type="manga")
+    ids = []
+    for i in range(count):
+        _write(d, f"pages/page_{i:04d}.png", PNG)
+        ids.append(db.create_page(d, i, f"pages/page_{i:04d}.png", 800, 1200))
+    for i, found in regions.items():
+        db.save_bubbles(ids[i], found)
+    return d
+
+
+_LOGO = {"x": 1, "y": 1, "w": 9, "h": 9, "source_text": "TITLE", "translated_text": "", "kind": "sfx"}
+_SPEECH = {"x": 1, "y": 1, "w": 9, "h": 9, "source_text": "你好", "translated_text": "Hello"}
+
+
+def test_cover_guess_marks_the_leading_pages_with_no_spoken_balloon(client, isolated_db):
+    d = _chapter(isolated_db, 5, {0: [_LOGO], 1: [_LOGO], 2: [_SPEECH]})
+    pages = client.get(f"/api/scanlate/dramas/{d}/pages").json()["pages"]
+    assert [p["cover_guess"] for p in pages] == [True, True, False, False, False]
+
+
+def test_cover_guess_takes_a_picture_only_first_page_alone_once_the_chapter_was_read(client, isolated_db):
+    d = _chapter(isolated_db, 5, {1: [_LOGO], 2: [_SPEECH]})
+    pages = client.get(f"/api/scanlate/dramas/{d}/pages").json()["pages"]
+    assert [p["cover_guess"] for p in pages] == [True, False, False, False, False]
+
+
+def test_cover_guess_skips_a_chapter_nothing_was_read_on(client, isolated_db):
+    d = _chapter(isolated_db, 5, {})
+    pages = client.get(f"/api/scanlate/dramas/{d}/pages").json()["pages"]
+    assert not any(p["cover_guess"] for p in pages)
+
+
+def test_cover_guess_leaves_a_lone_page_and_never_takes_the_whole_chapter(client, isolated_db):
+    one = _chapter(isolated_db, 1, {0: [_LOGO]})
+    assert not any(p["cover_guess"] for p in client.get(f"/api/scanlate/dramas/{one}/pages").json()["pages"])
+    two = _chapter(isolated_db, 2, {0: [_LOGO], 1: [_LOGO]})
+    assert [p["cover_guess"] for p in client.get(f"/api/scanlate/dramas/{two}/pages").json()["pages"]] == [True, False]

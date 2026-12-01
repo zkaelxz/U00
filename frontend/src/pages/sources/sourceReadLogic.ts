@@ -1,0 +1,40 @@
+// Reading a source's chapter in the app: which sites offer it, the chapter order carried from the series panel, and the pages to load ahead.
+import { routeHref } from '../../router'
+import type { StorageLike } from '../../components/sectionStorage'
+import { readPref, writePref } from '../../hooks/usePersistedState'
+
+// Mirrors READER_SOURCES in services/sources_reader_service.py; the server refuses any other site.
+export const READABLE_SOURCES = ['mangak', 'rawkuma']
+export const READ_AHEAD = 3
+
+export type ReadChapter = { id: string; title: string }
+
+export const canReadInApp = (source: string) => READABLE_SOURCES.includes(source)
+
+export const sourceReadHref = (source: string, series: string, chapter: string, page: number | null = null) =>
+  routeHref({ name: 'source-read', source, series, chapter, page })
+
+const listKey = (source: string, series: string) => `sources.readList.${source}/${series}`
+
+/** The series panel hands its chapter order to the reader, which has no chapter list of its own. */
+export function saveReadList(storage: StorageLike | null, source: string, series: string, chapters: ReadChapter[]): boolean {
+  return writePref(storage, listKey(source, series), chapters.map((c) => ({ id: c.id, title: c.title })))
+}
+
+export function loadReadList(storage: StorageLike | null, source: string, series: string): ReadChapter[] {
+  const raw = readPref<unknown>(storage, listKey(source, series), [])
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((c): ReadChapter[] =>
+    c && typeof c.id === 'string' && c.id && typeof c.title === 'string' ? [{ id: c.id, title: c.title }] : [])
+}
+
+export function neighbours(list: ReadChapter[], chapter: string): { prev: ReadChapter | null; next: ReadChapter | null; title: string } {
+  const i = list.findIndex((c) => c.id === chapter)
+  if (i < 0) return { prev: null, next: null, title: chapter }
+  return { prev: list[i - 1] ?? null, next: list[i + 1] ?? null, title: list[i].title || chapter }
+}
+
+/** The 1-based pages after `current` worth loading before the reader gets there. */
+export function pagesAhead(current: number, count: number): number[] {
+  return Array.from({ length: READ_AHEAD }, (_, k) => current + 1 + k).filter((n) => n <= count)
+}

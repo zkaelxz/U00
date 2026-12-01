@@ -2,7 +2,21 @@
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ReaderLookPrefs(BaseModel):
+    """The comic reader's look. `background` is "app" when the reader follows the app's theme (the wire has no null)."""
+    model_config = ConfigDict(extra="forbid")
+    tap_zones: Optional[Literal["thirds", "sides", "off"]] = None
+    background: Optional[Literal["app", "white", "grey", "black"]] = None
+    page_number: Optional[bool] = None
+    keep_awake: Optional[bool] = None
+    brightness: Optional[int] = Field(default=None, ge=40, le=100)
+    colour: Optional[Literal["none", "grayscale", "invert"]] = None
+    invert_taps: Optional[bool] = None
+    crop_borders: Optional[bool] = None
+    trim_ads: Optional[bool] = None
 
 
 class AccountPreferences(BaseModel):
@@ -10,6 +24,7 @@ class AccountPreferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
     theme: Optional[Literal["system", "light", "dark", "sepia", "oled"]] = None
     live_focus: Optional[bool] = None
+    reader_look: Optional[ReaderLookPrefs] = None
 
 
 
@@ -23,4 +38,4 @@ class MemberLimits(BaseModel):
     titles_owned: int
 
 
-__all__ = ["AccountPreferences", "MemberLimits"]
+__all__ = ["AccountPreferences", "MemberLimits", "ReaderLookPrefs"]

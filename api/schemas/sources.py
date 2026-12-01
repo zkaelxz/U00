@@ -58,6 +58,7 @@ __all__ = [
     "SourcesSeriesRequest",
     "SourcesBrowseRequest",
     "SourcesJobStarted",
+    "SourcesChapterPages",
     "SourcesJobResult",
     "SourcesChapterImportRequest",
     "SourcesChapterSaveRequest",
@@ -498,6 +499,10 @@ class SourcesBrowseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["popular", "latest"]
     page: int = Field(default=1, ge=1, le=50)
+
+
+class SourcesChapterPages(BaseModel):
+    page_count: int
 
 
 class SourcesJobStarted(BaseModel):

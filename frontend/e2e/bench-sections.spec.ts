@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { SECTIONS, benchTab, checkHelp, openBench, selectTab } from './benchSectionsCases'
+import { expectPickedTab } from './tabPicker'
 import { enableDeveloperMode } from './sourceHelpers'
 
 // The Benchmark Lab page is behind Developer Mode.
@@ -37,10 +38,12 @@ test('Add cases and Golden sets fold: the main part is open, the rest closed, an
   await page.reload()
   await expect(page.locator('.bench-page .card')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Golden sets', level: 2 })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Build a set from a reviewed title' })).toBeVisible()
-  await selectTab(page, 'Add cases')
+  // The Sets pane is the list plus one button on to Add cases, where building a set from a title now lives.
+  await expect(page.getByRole('heading', { name: 'Build a set from a reviewed title' })).toHaveCount(0)
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Add cases' }).click()
+  await expectPickedTab(page, 'Benchmark Lab', 'Add cases')
   const add = page.getByRole('tabpanel')
-  for (const name of ['Your own clips', "Add a title's corrections to a test set", 'Import golden set', 'Add one case']) {
+  for (const name of ['Your own clips', 'Build a set from a reviewed title', "Add a title's corrections to a test set", 'Import golden set', 'Add one case']) {
     await expect(add.getByRole('heading', { name })).toBeVisible()
   }
   const fold = (name: string) => add.locator('details.section', { has: page.getByRole('heading', { name, exact: true }) })
@@ -60,6 +63,10 @@ test('a tab shows one section; the others are hidden until their tab is picked',
   await selectTab(page, 'Runs and averages')
   await expect(page.getByRole('region', { name: 'Recent runs' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Golden sets' })).toBeHidden()
+  // The runs come first; the per-model averages follow as a fold that starts closed.
+  const averages = page.locator('details.section', { has: page.getByRole('heading', { name: 'Average per model', exact: true }) })
+  await expect(averages).toBeVisible()
+  await expect(averages).not.toHaveAttribute('open', '')
   // Up and Down move along the list.
   await benchTab(page, 'Runs and averages').press('ArrowUp')
   await expect(benchTab(page, 'Model re-evaluation')).toHaveAttribute('aria-selected', 'true')

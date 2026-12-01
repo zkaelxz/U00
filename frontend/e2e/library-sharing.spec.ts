@@ -72,7 +72,7 @@ test.describe('member without admin.library', () => {
     await expect(page.getByTestId('no-rename-note').first()).toBeVisible()
   })
 
-  test('an empty library points to Sources and Discover, not the Add box', async ({ page }) => {
+  test('an empty library points to Sources, not the Add box', async ({ page }) => {
     await mockLibrarySharing(page, ME.signedIn)
     await page.route('**/api/library/dramas', (r) => r.fulfill({ json: { items: [], count: 0 } }))
     await page.route('**/api/library/stats', (r) => r.fulfill({ json: {

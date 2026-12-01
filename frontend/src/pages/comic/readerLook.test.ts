@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { tapAction } from './comicLogic'
-import { DEFAULT_LOOK, pageFilter, sanitizeLook } from './readerLook'
+import { DEFAULT_LOOK, lookFromWire, lookToWire, pageFilter, sanitizeLook } from './readerLook'
 
 describe('tap zones', () => {
   it('thirds turn at the edges and leave the middle for the bars', () => {
@@ -44,6 +44,10 @@ describe('invert taps and the page filter', () => {
 })
 
 describe('sanitizeLook', () => {
+  it('keeps the screen on and trims empty borders unless the reader chose otherwise', () => {
+    expect(DEFAULT_LOOK).toMatchObject({ keepAwake: true, cropBorders: true })
+    expect(sanitizeLook({ keepAwake: false, cropBorders: false })).toMatchObject({ keepAwake: false, cropBorders: false })
+  })
   it('falls back to the defaults for nothing or nonsense', () => {
     expect(sanitizeLook(null)).toEqual(DEFAULT_LOOK)
     expect(sanitizeLook({ tapZones: 'x', background: 'pink', pageNumber: 'no', keepAwake: 1 })).toEqual(DEFAULT_LOOK)
@@ -52,5 +56,17 @@ describe('sanitizeLook', () => {
   it('keeps valid choices', () => {
     expect(sanitizeLook({ tapZones: 'sides', background: 'black', pageNumber: false, keepAwake: true }))
       .toEqual({ ...DEFAULT_LOOK, tapZones: 'sides', background: 'black', pageNumber: false, keepAwake: true })
+  })
+})
+
+describe('the account copy of the look', () => {
+  it('round-trips, with "follow the app theme" sent as app and back as null', () => {
+    const look = { ...DEFAULT_LOOK, tapZones: 'sides' as const, brightness: 60, trimAds: true }
+    expect(lookToWire(look).background).toBe('app')
+    expect(lookFromWire(lookToWire(look))).toEqual(look)
+    expect(lookFromWire(lookToWire({ ...look, background: 'black' })).background).toBe('black')
+  })
+  it('fills a field the server does not have yet from the defaults', () => {
+    expect(lookFromWire({ brightness: 80 })).toEqual({ ...DEFAULT_LOOK, brightness: 80 })
   })
 })

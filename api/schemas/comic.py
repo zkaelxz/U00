@@ -26,6 +26,7 @@ class ComicPage(BaseModel):
     chapter_page: int = 0
     hidden: bool = False
     cover: bool = False
+    cover_guess: bool = False
 
 
 class ComicChapter(BaseModel):
@@ -48,6 +49,7 @@ class ComicPageList(BaseModel):
     page_count: int
     pages: List[ComicPage]
     hidden_count: int = 0
+    source_language: str = ""
     chapters: List[ComicChapter] = Field(default_factory=list)
 
 

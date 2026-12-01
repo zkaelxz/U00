@@ -535,3 +535,27 @@ test('away from the PC, a member deletes a title they made and is not offered ot
   // The Library reloads its list after a delete; let that read finish unmocked.
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
+
+test('a followed title with unseen chapters gets a New chapters chip that narrows the list to it', async ({ page }) => {
+  await page.route('**/api/sources/notifications', (r) => r.fulfill({ json: [{ id: 1, source: 'alpha', series_id: 's1', title: 'Signal', dismissed: false, created_at: 1 }] }))
+  await page.route('**/api/sources/tracked', async (r) => {
+    const list = await (await page.request.get('/api/library/dramas')).json()
+    const signalId = list.items.find((d: { title_en: string }) => d.title_en === 'Signal').id
+    await r.fulfill({ json: [{ source: 'alpha', series_id: 's1', title: 'Signal', url: 'https://alpha.example/s', drama_id: signalId }] })
+  })
+  await page.goto('/')
+  await expect(page.getByTestId('stats')).toContainText('3 titles')
+  await page.getByRole('button', { name: 'New chapters', exact: true }).click()
+  await expect(page.getByTestId('drama-count')).toHaveText('1 title')
+  await page.getByRole('button', { name: 'All titles', exact: true }).click()
+  await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
+})
+
+test('saved comics show in a read-only Saved section that opens the saved series', async ({ page }) => {
+  await page.route('**/api/saved-comics/series', (r) => r.fulfill({ json: [{ source: 'rawkuma', series: 'Moon Garden', chapter_count: 3, updated_at: 1759000000 }] }))
+  await page.goto('/')
+  await expect(page.getByTestId('stats')).toContainText('3 titles')
+  const section = page.getByText('Saved', { exact: true }).first()
+  await section.click()
+  await expect(page.getByRole('link', { name: 'Moon Garden' })).toHaveAttribute('href', /#\/manga\/rawkuma\/Moon(%20| )Garden$/)
+})

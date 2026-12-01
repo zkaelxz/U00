@@ -25,6 +25,8 @@ export interface ComicPageInfo {
   hidden?: boolean
   // Marked as a cover: shown as drawn, left alone by automatic runs.
   cover?: boolean
+  // Looks like a cover or title page (a hint to confirm, nothing is marked by it).
+  cover_guess?: boolean
 }
 
 export type ComicChapter = Schemas['ComicChapter']
@@ -40,6 +42,8 @@ export interface ComicPagesResponse {
   page_count: number
   pages: ComicPageInfo[]
   hidden_count?: number
+  // 'ja', 'zh' or 'ko'; empty from older servers.
+  source_language?: string
   // Reading-order chapter groups; empty from older servers.
   chapters: ComicChapter[]
 }

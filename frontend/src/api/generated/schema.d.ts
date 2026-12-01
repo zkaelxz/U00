@@ -14,6 +14,7 @@ export interface components {
         AccountPreferences: {
             /** Live Focus */
             live_focus?: boolean | null;
+            reader_look?: components["schemas"]["ReaderLookPrefs"] | null;
             /** Theme */
             theme?: ("system" | "light" | "dark" | "sepia" | "oled") | null;
         };
@@ -3937,6 +3938,11 @@ export interface components {
              * @default false
              */
             cover: boolean;
+            /**
+             * Cover Guess
+             * @default false
+             */
+            cover_guess: boolean;
             /** Has Regions */
             has_regions: boolean;
             /** Has Rendered */
@@ -3979,6 +3985,11 @@ export interface components {
              * @enum {string}
              */
             reading_mode_default: "paged" | "vertical";
+            /**
+             * Source Language
+             * @default
+             */
+            source_language: string;
         };
         /** ComicPagePanels */
         ComicPagePanels: {
@@ -13399,6 +13410,30 @@ export interface components {
             /** Up To Line Idx */
             up_to_line_idx?: number | null;
         };
+        /**
+         * ReaderLookPrefs
+         * @description The comic reader's look. `background` is "app" when the reader follows the app's theme (the wire has no null).
+         */
+        ReaderLookPrefs: {
+            /** Background */
+            background?: ("app" | "white" | "grey" | "black") | null;
+            /** Brightness */
+            brightness?: number | null;
+            /** Colour */
+            colour?: ("none" | "grayscale" | "invert") | null;
+            /** Crop Borders */
+            crop_borders?: boolean | null;
+            /** Invert Taps */
+            invert_taps?: boolean | null;
+            /** Keep Awake */
+            keep_awake?: boolean | null;
+            /** Page Number */
+            page_number?: boolean | null;
+            /** Tap Zones */
+            tap_zones?: ("thirds" | "sides" | "off") | null;
+            /** Trim Ads */
+            trim_ads?: boolean | null;
+        };
         /** ReaderLookupRequest */
         ReaderLookupRequest: {
             /**
@@ -18747,6 +18782,11 @@ export interface components {
             drama_id: number;
             /** Series Id */
             series_id: string;
+        };
+        /** SourcesChapterPages */
+        SourcesChapterPages: {
+            /** Page Count */
+            page_count: number;
         };
         /**
          * SourcesChapterSaveRequest

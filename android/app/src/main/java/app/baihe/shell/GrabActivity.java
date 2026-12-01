@@ -49,7 +49,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     static final String KEY_READ_AHEAD = "read_ahead";
     static final String KEY_SAVE_ORIGINALS = "save_originals";
     /** On while the owner checks what the phone photographs; the next release turns it off. */
-    static final boolean DEFAULT_SAVE_ORIGINALS = true;
+    static final boolean DEFAULT_SAVE_ORIGINALS = false;
 
     private WebView web;
     private EditText address;
@@ -666,6 +666,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item("Save whole series", this::askWholeSeries);
         menu.section("My lists");
         menu.item("Site list", this::openSiteList);
+        menu.item("Browse this site's list", this::openBrowse);
         menu.item(marks.isEmpty() ? "Recent and bookmarks" : "Recent and bookmarks (" + marks.size() + ")",
                 () -> startActivity(new Intent(this, GrabBookmarksActivity.class)));
         menu.item(savedCount == 0 ? "Saved chapters" : "Saved chapters (" + savedCount + ")", this::showSaved);
@@ -678,10 +679,49 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.section("App");
         menu.item("Settings", this::showSettings);
         menu.item("Report a problem", () -> ProblemReportDialog.show(this, "Grab", web.getUrl(), web));
+        menu.item("Save this page's data to Downloads", this::capturePageData);
         menu.show();
     }
 
     private String lastRemembered = "";
+
+    /** Saves the open page's markup and same-site scripts to Downloads, so a site's real list data can be inspected. */
+    private void capturePageData() {
+        String url = web.getUrl();
+        if (url == null || ServerAddress.browsable(url) == null) {
+            say(OPEN_FIRST);
+            return;
+        }
+        String script;
+        try (InputStream in = getAssets().open("capture_page.js")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[4096];
+            for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
+            script = new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            say("Could not read the capture script.");
+            return;
+        }
+        web.evaluateJavascript(script, raw -> {
+            String text = "";
+            try {
+                text = new org.json.JSONTokener(raw == null ? "\"\"" : raw).nextValue().toString();
+            } catch (org.json.JSONException ignored) {
+                // Nothing readable is reported below.
+            }
+            if (text.isEmpty()) {
+                say("Nothing could be read from this page.");
+                return;
+            }
+            String json = text;
+            // Writing the file is slow disk work, so it stays off the main thread like the bridge's saveFile.
+            sender.execute(() -> {
+                String base64 = android.util.Base64.encodeToString(json.getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+                boolean saved = SaveDownload.saveBytes(this, "baihe-page-data-" + System.currentTimeMillis() + ".json", "application/json", base64);
+                runOnUiThread(() -> say(saved ? "Saved to Downloads." : "Could not save to Downloads."));
+            });
+        });
+    }
 
     /** Tells the PC which page of a public site is open, so this account's other phones can go on from it. */
     private void rememberPlace(String url, String title) {
@@ -1159,6 +1199,16 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     private SharedPreferences prefs() {
         return getSharedPreferences(PREFS, MODE_PRIVATE);
+    }
+
+    /** The open page, if it is a site's list page, shown as the app's own list of titles. */
+    private void openBrowse() {
+        String url = ServerAddress.browsable(web.getUrl());
+        if (url == null) {
+            say("Open a site's list page first, such as its popular or latest list.");
+            return;
+        }
+        startActivity(new Intent(this, GrabBrowseActivity.class).putExtra(GrabBrowseActivity.EXTRA_URL, url));
     }
 
     /** The list covers a page a running grab is still reading, so it waits for the grab. */
@@ -2012,7 +2062,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             // The picture as the phone sent it, kept beside the redraw so a tap can show the original art.
             java.util.Map<byte[], byte[]> originalOf = new java.util.IdentityHashMap<>();
             // A redraw whose picture only the PC downloaded: the phone fetches the art itself, after the page shows.
-            java.util.Map<byte[], PageImage> addressOf = new java.util.IdentityHashMap<>();
+            java.util.Map<byte[], List<PageImage>> addressOf = new java.util.IdentityHashMap<>();
             List<List<byte[]>> held = new ArrayList<>();
             boolean[] finished = new boolean[n];
             for (int i = 0; i < n; i++) held.add(new ArrayList<>());
@@ -2062,7 +2112,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 if (meta != null) QuickReadActivity.writeReportText(this, name, meta);
                 byte[] originalArt = originalOf.remove(jpeg);
                 if (originalArt != null) QuickReadActivity.writeOriginal(this, name, originalArt);
-                PageImage wanted = addressOf.remove(jpeg);
+                List<PageImage> wanted = addressOf.remove(jpeg);
                 if (wanted != null) fetchOriginal(originals, wanted, url, name, readNumber);
                 shown[0]++;
                 QuickReadSession.add(name);
@@ -2105,8 +2155,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                             List<byte[]> jpegs = QuickRead.typesetPages(wrapped);
                             String meta = PageReport.meta(page, QuickRead.sourceUrl(batches.get(index), page.optString("key", "")),
                                     url, runName);
+                            boolean redrawn = !jpegs.isEmpty();
+                            // A chunk's redraw covers every slice the server joined, so its art is stacked from all of
+                            // them; done before the lock, since stacking decodes and re-encodes pictures.
+                            byte[] originalArt = redrawn
+                                    ? QuickRead.originalOfChunk(batches.get(index), page.optString("key", ""), mergedKeys(page)) : null;
                             synchronized (lock) {
-                                boolean redrawn = !jpegs.isEmpty();
                                 if (jpegs.isEmpty()) {
                                     if (firstError[0].isEmpty()) firstError[0] = QuickRead.firstWarning(wrapped);
                                     byte[] original = QuickRead.original(batches.get(index), page.optString("key", ""));
@@ -2118,12 +2172,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                                     }
                                     jpegs = java.util.Collections.singletonList(original);
                                 }
-                                byte[] originalArt = redrawn ? QuickRead.original(batches.get(index), page.optString("key", "")) : null;
-                                PageImage byAddress = redrawn && originalArt == null
-                                        ? QuickRead.addressOnly(batches.get(index), page.optString("key", "")) : null;
+                                List<PageImage> byAddress = redrawn && originalArt == null
+                                        ? QuickRead.addressSlices(batches.get(index), page.optString("key", ""), mergedKeys(page)) : null;
                                 final List<byte[]> placing = jpegs;
                                 final byte[] placedArt = originalArt;
-                                final PageImage placedAddress = byAddress;
+                                final List<PageImage> placedAddress = byAddress;
                                 Runnable place = () -> {
                                     for (byte[] jpeg : placing) {
                                         metaOf.put(jpeg, meta);
@@ -2301,15 +2354,27 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
      * Downloads the site's picture for a page whose redraw is already showing, so a tap can flip to the
      * art. The page file is checked again before writing: a new read reuses the names.
      */
-    private void fetchOriginal(java.util.concurrent.ExecutorService originals, PageImage wanted, String pageUrl,
+    private void fetchOriginal(java.util.concurrent.ExecutorService originals, List<PageImage> wanted, String pageUrl,
                                String name, int readNumber) {
         String agent = pageAgent;
         android.content.Context app = getApplicationContext();
         originals.execute(() -> {
-            if (QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
-            PageImage got = ImageFetch.download(wanted, pageUrl, android.webkit.CookieManager.getInstance()::getCookie, agent);
-            if (got == null || QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
-            QuickReadActivity.writeOriginal(app, name, android.util.Base64.decode(got.base64, android.util.Base64.DEFAULT));
+            List<byte[]> pictures = new ArrayList<>();
+            for (PageImage slice : wanted) {
+                if (QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
+                // A slice sent as bytes needs no download.
+                PageImage got = slice.base64.isEmpty()
+                        ? ImageFetch.download(slice, pageUrl, android.webkit.CookieManager.getInstance()::getCookie, agent) : slice;
+                if (got == null) return;
+                try {
+                    pictures.add(android.util.Base64.decode(got.base64, android.util.Base64.DEFAULT));
+                } catch (IllegalArgumentException notBase64) {
+                    return;
+                }
+            }
+            byte[] art = QuickRead.stack(pictures);
+            if (art == null || QuickReadSession.isAbandoned() || readCounter.get() != readNumber) return;
+            QuickReadActivity.writeOriginal(app, name, art);
         });
     }
 

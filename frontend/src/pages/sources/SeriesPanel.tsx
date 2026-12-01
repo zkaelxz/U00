@@ -13,9 +13,12 @@ import { NeedsInstall } from '../readiness/NeedsInstall'
 import type { OpenSeries, SeriesResult, SourceSummary, TrackedSeries } from '../../types/sources'
 import { ImportBar, ImportSetup, TrackRow } from './ChapterImport'
 import { MoveHere } from './MoveHere'
+import { SeriesHero } from './SeriesHero'
 import { ChapterSave } from './ChapterSave'
 import { useChapterImport } from './useChapterImport'
 import { SourceErrorLine } from './SearchPanel'
+import { browserStorage } from '../../hooks/usePersistedState'
+import { canReadInApp, saveReadList, sourceReadHref } from './sourceReadLogic'
 import { CHAPTERS_PAGE, describeSourceError, sourceProgressPercent } from './sourcesFormat'
 import { groupChapters, limitGroups, seriesSafeHref, seriesExtra, seriesLinks, seriesMeta, type SeriesView } from './sourcesSeries'
 import type { SourcesJob } from './useSourcesJob'
@@ -179,6 +182,7 @@ export function SeriesPanel({
 
       {result && (
         <>
+          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} firstChapter={chapters[0]?.chapter_id ?? null} readable={canReadInApp(open.source)} />
           <p className="sources-meta">{seriesMeta(display, info, chapters.length)}</p>
           {extra && <p className="muted">{extra}</p>}
           {description && (
@@ -292,6 +296,10 @@ export function SeriesPanel({
             marks={importing ? chapterMarks(imp.importState.state) : undefined}
             disabled={imp.running}
             onToggle={(id, on) => setSelected((cur) => toggleUrlId(cur, id, on))}
+            read={canReadInApp(open.source) ? {
+              href: (id) => sourceReadHref(open.source, open.series_id, id),
+              remember: () => saveReadList(browserStorage(), open.source, open.series_id, chapters.map((c) => ({ id: c.chapter_id, title: c.title }))),
+            } : undefined}
           />
           {chapters.length > shown && (
             <button type="button" className={buttonClass('secondary')} onClick={() => setShown(chapters.length)}>
@@ -320,7 +328,7 @@ export function SeriesPanel({
   )
 }
 
-function ChapterList({ groups, shown, selected, marks, disabled, onToggle }: {
+function ChapterList({ groups, shown, selected, marks, disabled, onToggle, read }: {
   groups: ReturnType<typeof groupChapters>
   shown: number
   // Import: tick boxes when given.
@@ -329,6 +337,8 @@ function ChapterList({ groups, shown, selected, marks, disabled, onToggle }: {
   marks?: Map<string, ChapterMark>
   disabled?: boolean
   onToggle?: (id: string, on: boolean) => void
+  // A site the app can read in place: a Read link on each chapter.
+  read?: { href: (id: string) => string; remember: () => void }
 }) {
   const many = groups.length > 1
   return (
@@ -352,6 +362,7 @@ function ChapterList({ groups, shown, selected, marks, disabled, onToggle }: {
                 ) : (
                   c.title || c.chapter_id
                 )}
+                {read && <a className="sources-read-link" href={read.href(c.chapter_id)} onClick={read.remember}>Read</a>}
                 {marks?.has(c.chapter_id) && <MarkTag mark={marks.get(c.chapter_id)!} />}
               </li>
             ))}
