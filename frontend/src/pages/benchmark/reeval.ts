@@ -144,7 +144,7 @@ export function runNowState(args: {
   if (!runCandidates(overview).length) reasons.push('Add a candidate model first.')
   if (running) reasons.push('A benchmark run is already going.')
   for (const e of missingKeys) reasons.push(engineBlockReason(e))
-  if (!estimate || estimateFor !== reevalEstimateKey(overview, args.caseCount)) reasons.push('Estimate the cost first.')
+  if (!estimate || estimateFor !== reevalEstimateKey(overview, args.caseCount)) reasons.push('Working out the cost.')
   else if (estimate.monthly_refusal) reasons.push(estimate.monthly_refusal)
   else if (estimate.estimate_above_cap) reasons.push("The estimate is more than what's left of this month's cap.")
   return { ok: reasons.length === 0, reasons }
