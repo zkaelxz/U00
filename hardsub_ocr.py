@@ -344,8 +344,6 @@ _OVERLAY_LOOSE_LENGTH = 0.6
 
 
 def _is_overlay_line(norm: str, overlays) -> bool:
-    if len(norm) <= 1:
-        return True
     for known in overlays:
         if _same_caption(norm, known):
             return True
@@ -358,8 +356,11 @@ def _is_overlay_line(norm: str, overlays) -> bool:
 def _drop_overlay_lines(text: str, overlays) -> str:
     if not overlays:
         return text
-    keep = [line for line in text.split("\n") if not _is_overlay_line(_normalize_for_compare(line), overlays)]
-    return "\n".join(keep)
+    lines = text.split("\n")
+    keep = [line for line in lines if not _is_overlay_line(_normalize_for_compare(line), overlays)]
+    # A lone character is a real caption ("好") as often as a stray glyph; beside other lines it is the glyph.
+    kept = [line for line in keep if len(_normalize_for_compare(line)) > 1]
+    return "\n".join(kept if kept else keep)
 
 
 def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3, overlays=()):
@@ -810,7 +811,12 @@ def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_
             picture_track["size"], picture_track["duration"], job_id=job_id)
         return frames, (0.0, 1.0), [], []
     frames = extract_frames(video_path, frame_dir, interval_sec=sample_interval, job_id=job_id)
-    zones, band, overlays = _detect_zones(frames, language) if frames and find_zones else ([], None, [])
+    zones, band, overlays = [], None, []
+    if frames and find_zones:
+        try:
+            zones, band, overlays = _detect_zones(frames, language)
+        except Exception:
+            zones, band, overlays = [], None, []  # zone finding is an aid; a failure there must not fail the run
     if band is None and frames:
         band = detect_caption_band([p for _, p in frames], **({"zones": zones} if zones else {}))
     if info is not None and zones:

@@ -963,6 +963,9 @@ class TestOverlayTexts:
     def test_a_one_character_line_is_dropped(self):
         assert hardsub_ocr._drop_overlay_lines("9\nhello there", ["StreamTitle"]) == "hello there"
 
+    def test_a_lone_one_character_caption_is_kept(self):
+        assert hardsub_ocr._drop_overlay_lines("好", ["StreamTitle"]) == "好"
+
     def test_band_ignores_overlays_and_stays_narrow(self):
         frames = self._frames()
         band = hardsub_ocr.caption_band_from_boxes(frames, [], overlays=["StreamTitle"])
