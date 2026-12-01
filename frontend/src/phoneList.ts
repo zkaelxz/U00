@@ -187,3 +187,10 @@ export function listStep(chapters: { title: string }[]): number {
   if (a === null || b === null || a === b) return 0
   return a < b ? 1 : -1
 }
+
+/** Whether a title has every word typed in it, in any case; an empty box matches all. */
+export const titleMatches = (title: string, typed: string): boolean => {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  const t = title.toLowerCase()
+  return words.every((w) => t.includes(w))
+}

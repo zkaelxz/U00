@@ -12510,6 +12510,26 @@ export interface components {
             restart: components["schemas"]["PendingInstallRestart"];
             result: components["schemas"]["PendingInstallOutcome"] | null;
         };
+        /** PhoneSite */
+        PhoneSite: {
+            /** Id */
+            id: number;
+            /** Lang */
+            lang: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
+        /** PhoneSiteRequest */
+        PhoneSiteRequest: {
+            /** Lang */
+            lang: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
         /** PictureSubtitleStarted */
         PictureSubtitleStarted: {
             /** Drama Id */

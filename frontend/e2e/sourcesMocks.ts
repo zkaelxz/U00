@@ -188,6 +188,10 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
     record(route)
     return json(route, s.notifications)
   })
+  await page.route(/\/api\/sources\/phone-sites$/, (route) => {
+    record(route)
+    return route.request().method() === 'GET' ? json(route, []) : guard(route)
+  })
   await page.route(/\/api\/sources\/settings$/, (route) => {
     record(route)
     return route.request().method() === 'GET' ? json(route, SETTINGS) : guard(route)

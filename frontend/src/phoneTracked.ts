@@ -1,5 +1,5 @@
 import { browserStorage, readPref, usePersistedState, writePref } from './hooks/usePersistedState'
-import type { PhoneSeries } from './phoneList'
+import { canFetchList, type PhoneSeries } from './phoneList'
 
 /** A series followed on this phone only: kept in this phone's storage, never sent to the server. */
 export type TrackedPhoneSeries = {
@@ -51,4 +51,10 @@ export function noteSeen(url: string, seen: { known?: number; lastRead?: string;
   const next = update(list, url, change)
   writePref(storage, KEY, next)
   return next
+}
+
+/** How many series are tracked on this phone; 0 outside the app, where they are not shown. */
+export function usePhoneTrackedCount(): number {
+  const [tracked] = usePhoneTracked()
+  return canFetchList() ? tracked.length : 0
 }

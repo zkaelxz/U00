@@ -29,7 +29,7 @@ export const isManageTab = (v: unknown): v is ManageTab => MANAGE_TABS.some((t) 
 export const MANAGE_CARDS = {
   sites: ['sites'],
   timing: ['pacing', 'saved-pages', 'developer'],
-  network: ['proxy', 'away-sites', 'addresses', 'layouts'],
+  network: ['proxy', 'away-sites', 'phone-sites', 'addresses', 'layouts'],
   activity: ['imports'],
 } as const satisfies Record<ManageTab, readonly string[]>
 
