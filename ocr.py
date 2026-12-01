@@ -17,6 +17,7 @@ Backends:
 
 import functools
 import importlib.util
+import os
 import re
 import shutil
 import sys
@@ -792,6 +793,8 @@ def manga_ocr_on_disk() -> bool:
 # -- Hayai OCR (ja/zh/ko/en, SigLIP2 encoder + GQA decoder) -----------------
 
 HAYAI_OCR_REPO = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
+HAYAI_OCR_FILES = ("config.json", "model.safetensors", "modeling_hayai.py", "processing_hayai.py",
+                   "tokenizer.json")
 
 
 def extract_text_hayai_ocr(image_path: str) -> str:
@@ -814,7 +817,7 @@ def _hayai_ocr_loaded():
         # HayaiOcr takes no revision, and a folder is read as that repo's checkpoint only while its
         # path keeps the repo's name (hf_snapshot's does). The weights' .pt detector is not used here.
         globals()["_hayai_ocr_instance"] = HayaiOcr(
-            _pinned_snapshot(HAYAI_OCR_REPO, ignore_patterns=["*.pt", "*.md"]))
+            _pinned_snapshot(HAYAI_OCR_REPO, HAYAI_OCR_FILES, ignore_patterns=["*.pt", "*.md"]))
         model_activity.loaded(globals()["_hayai_ocr_instance"])
     model_activity.used(globals()["_hayai_ocr_instance"])
     return globals()["_hayai_ocr_instance"]
@@ -825,7 +828,8 @@ def hayai_ocr_on_disk() -> bool:
     from lib import model_offline
     if backend_problem("hayai_ocr") is not None:
         return False
-    return model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO)) is not None
+    return _snapshot_complete(
+        model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO)), HAYAI_OCR_FILES)
 
 
 def _hayai_ocr_on_gpu() -> bool:
@@ -890,15 +894,21 @@ def release_models(empty_cuda: bool = True, keep_text_reader: bool = False) -> N
 MANGA_OCR_REPO = "kha-white/manga-ocr-base"
 
 
-def _pinned_snapshot(repo: str, **download_kwargs) -> str:
+def _snapshot_complete(folder, required: tuple) -> bool:
+    return folder is not None and all(os.path.isfile(os.path.join(folder, name)) for name in required)
+
+
+def _pinned_snapshot(repo: str, required: tuple = (), **download_kwargs) -> str:
     """The folder of `repo` at its pinned revision: downloaded here at the pin, or offline (a run
-    started away from the PC) only the one already on disk."""
+    started away from the PC) only the one already on disk. `required` names files that must be
+    there: the folder appears when the first file lands, so a cut-off download would otherwise
+    count as done and fail every load until someone deleted it."""
     from lib import model_offline
     revision = model_pins.revision(repo)
     # A model already on disk at the pin is used as it is: asking the server about every one of its
     # files first cost a first read minutes on a PC whose route to Hugging Face is slow.
     on_disk = model_offline.hf_snapshot(repo, revision)
-    if on_disk is not None:
+    if _snapshot_complete(on_disk, required):
         return on_disk
     if not model_offline.active():
         import huggingface_hub
