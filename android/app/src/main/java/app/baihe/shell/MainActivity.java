@@ -136,6 +136,19 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                // Only Baihe's own origin may ask, and only for a picture its own chapter fetch found.
+                String address = savedAddress();
+                if (address == null || !"GET".equals(request.getMethod())
+                        || !ServerAddress.sameOrigin(address, request.getUrl().toString())
+                        || !String.valueOf(request.getUrl().getPath()).startsWith("/phone-page/")) {
+                    return null;
+                }
+                return pictures.serve(request.getUrl().getPath(), address,
+                        chapterLoader == null ? "" : chapterLoader.userAgent());
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
                 if (!LoadFailure.coversPage(request.isForMainFrame(), error.getErrorCode())) return;
                 loadFailed = true;
@@ -311,6 +324,8 @@ public class MainActivity extends Activity {
     private PhoneListLoader<BrowseCards.Page> listLoader;
     private PhoneListLoader<SeriesChapters.Series> seriesLoader;
     private PhoneListLoader<ChapterPages.Pages> chapterLoader;
+    private final PictureRegistry pictureRegistry = new PictureRegistry();
+    private final PictureServer pictures = new PictureServer(pictureRegistry, PicturePolicy.system());
 
     /** A list the Baihe page asked for: read out of sight, then handed back to that page only if it is still Baihe's. */
     private void fetchListFor(String id, String url) {
@@ -358,7 +373,11 @@ public class MainActivity extends Activity {
             answerChapter(id, ChapterPages.parse(null));
             return;
         }
-        chapterLoader.load(url, pages -> answerChapter(id, pages));
+        chapterLoader.load(url, pages -> {
+            // The addresses stay here; the page is told only how many there are and asks for each by number.
+            pictureRegistry.put(id, url, pages.urls);
+            answerChapter(id, pages);
+        });
     }
 
     private void answerChapter(String id, ChapterPages.Pages pages) {
