@@ -324,3 +324,30 @@ def test_run_learner_handles_a_corner_stamp(corner_chapter, monkeypatch):
     run = st.RunStamp()
     results = [run.clean(cv2.imencode(".png", p)[1].tobytes()) for p in stamped]
     assert any(r is not None for r in results[st.MIN_PAGES:])
+
+
+def test_small_repeating_blob_is_not_a_corner_stamp():
+    from scanlate import scanlate_stamp_fixed as fx
+    pages = []
+    for i in range(30):
+        art = _flat_art(i)
+        cv2.rectangle(art, (40, FW - 120), (110, FW - 60), (0, 0, 0), -1)
+        page = art.astype(np.float32)
+        page[FW - 120:FW - 60, 40:110] = 0.55 * page[FW - 120:FW - 60, 40:110] + 0.45 * 200
+        pages.append(page.astype(np.uint8))
+    assert fx.learn_fixed(pages) is None
+
+
+def test_corner_stamp_with_mixed_page_heights(corner_chapter):
+    from scanlate import scanlate_stamp_fixed as fx
+    arts, stamped = corner_chapter
+    short = [p[FW - 420:] for p in stamped[:6]]
+    tiny = [p[FW - 100:] for p in stamped[:2]]
+    learned = fx.learn_fixed(stamped + short + tiny)
+    assert learned is not None
+    assert all(learned.apply(p) is not None for p in short)
+    assert all(learned.apply(p) is None for p in tiny)
+    for p, art in zip(short, arts):
+        out = learned.apply(p)
+        changed = (out != p).any(axis=2)
+        assert not changed[:-300].any()

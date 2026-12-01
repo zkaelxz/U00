@@ -23,7 +23,11 @@ OPAQUE_ALPHA = 0.85
 # Outside the stamp the chapter's art reaches both black and white, which is what the learning
 # relies on; a window where it doesn't says nothing about a stamp.
 MIN_CLEAR_SPREAD = 235
-MIN_REGION_FRACTION = 0.01
+MIN_REGION_FRACTION = 0.08
+# A stamp is a sizeable logo (about half the window on the pages seen); a smaller blob is page art
+# that happens to repeat.
+MIN_REGION_SIDE = 0.2
+EDGE_MARGIN = 4
 MAX_REGION_FRACTION = 0.65
 MIN_FILL = 0.55
 # A stamped page keeps every region pixel inside the learned range; a clean one has white
@@ -34,16 +38,18 @@ IN_RANGE_SHARE = 0.995
 Inpaint = Callable[[np.ndarray, np.ndarray], "np.ndarray | None"]
 
 
-def _window(width: int, height: int) -> int:
-    return max(MIN_WINDOW, round(min(width, height) * WINDOW_FRACTION))
+def _window(width: int) -> int:
+    return max(MIN_WINDOW, round(width * WINDOW_FRACTION))
 
 
 def _corner(page: np.ndarray, corner: int, size: int) -> np.ndarray:
-    """Corner 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right."""
+    """The size x size block at a corner (a shorter block when the page is less than size tall).
+    Corner 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right."""
     h, w = page.shape[:2]
-    y = 0 if corner < 2 else h - size
+    rows = min(size, h)
+    y = 0 if corner < 2 else h - rows
     x = 0 if corner % 2 == 0 else w - size
-    return page[y:y + size, x:x + size]
+    return page[y:y + rows, x:x + size]
 
 
 class FixedStamp:
@@ -57,43 +63,56 @@ class FixedStamp:
         self.low = low
         self.high = high
         self.mask = mask
+        rows = np.nonzero(mask.any(axis=1))[0]
+        # Rows the stamp reaches in from the page's top or bottom edge, so a page shorter than the
+        # window but tall enough for the stamp (a cropped strip) still counts.
+        self.reach = int(rows.max()) + 1 if corner < 2 else size - int(rows.min())
 
-    def _fits(self, page: np.ndarray) -> bool:
+    def _view(self, page: np.ndarray):
+        """(crop, low, high, mask) cut to the rows this page has, or None when the page is not
+        the learned width or too short to hold the whole stamp."""
         h, w = page.shape[:2]
-        return w == self.width and h >= self.size
+        if w != self.width or h < self.reach + EDGE_MARGIN:
+            return None
+        rows = min(self.size, h)
+        cut = slice(0, rows) if self.corner < 2 else slice(self.size - rows, self.size)
+        return (_corner(page, self.corner, self.size), self.low[cut], self.high[cut], self.mask[cut])
 
     def is_stamped(self, page: np.ndarray) -> bool:
-        if not self._fits(page):
+        view = self._view(page)
+        if view is None:
             return False
-        crop = _corner(page, self.corner, self.size).astype(np.float32)
-        inside = (crop >= self.low - IN_RANGE_SLACK) & (crop <= self.high + IN_RANGE_SLACK)
-        return float(inside[self.mask].mean()) >= IN_RANGE_SHARE
+        crop, low, high, mask = view
+        inside = (crop.astype(np.float32) >= low - IN_RANGE_SLACK) & (crop <= high + IN_RANGE_SLACK)
+        return float(inside[mask].mean()) >= IN_RANGE_SHARE
 
     def apply(self, page: np.ndarray, inpaint: Inpaint | None = None) -> np.ndarray | None:
         """The page with the art under the stamp restored, or None when it shows no stamp or
         the result would change a pixel outside the stamp's shape."""
-        if not self.is_stamped(page):
+        view = self._view(page)
+        if view is None or not self.is_stamped(page):
             return None
-        crop = _corner(page, self.corner, self.size)
-        span = np.maximum(self.high - self.low, 1.0)
-        restored = np.clip((crop.astype(np.float32) - self.low) * 255.0 / span, 0, 255)
-        out = np.where(self.mask[..., None], restored, crop).astype(np.uint8)
-        opaque = self.mask & (span.mean(axis=2) < 255 * (1 - OPAQUE_ALPHA))
+        crop, low, high, mask = view
+        span = np.maximum(high - low, 1.0)
+        restored = np.clip((crop.astype(np.float32) - low) * 255.0 / span, 0, 255)
+        out = np.where(mask[..., None], restored, crop).astype(np.uint8)
+        opaque = mask & (span.mean(axis=2) < 255 * (1 - OPAQUE_ALPHA))
         if opaque.any() and inpaint is not None:
             filled = inpaint(out, opaque.astype(np.uint8) * 255)
             if filled is not None and filled.shape == out.shape:
                 out[opaque] = filled[opaque]
         result = page.copy()
         _corner(result, self.corner, self.size)[:] = out
-        return result if _only_mask_changed(page, result, self) else None
+        return result if _only_mask_changed(page, result, self, mask) else None
 
 
-def _only_mask_changed(page: np.ndarray, result: np.ndarray, stamp: FixedStamp) -> bool:
+def _only_mask_changed(page: np.ndarray, result: np.ndarray, stamp: FixedStamp,
+                       mask: np.ndarray) -> bool:
     if result.shape != page.shape or result.dtype != page.dtype:
         return False
     changed = (result != page).any(axis=2)
     allowed = np.zeros(changed.shape, bool)
-    _corner(allowed, stamp.corner, stamp.size)[:] = stamp.mask
+    _corner(allowed, stamp.corner, stamp.size)[:] = mask
     return not (changed & ~allowed).any()
 
 
@@ -107,6 +126,8 @@ def _region(alpha: np.ndarray) -> np.ndarray | None:
         return None
     best = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
     x, y, w, h, area = stats[best]
+    if min(w, h) < MIN_REGION_SIDE * alpha.shape[1]:
+        return None
     total = alpha.shape[0] * alpha.shape[1]
     if not MIN_REGION_FRACTION * total <= area <= MAX_REGION_FRACTION * total:
         return None
@@ -121,12 +142,12 @@ def learn_fixed(pages: Sequence[np.ndarray]) -> FixedStamp | None:
     if len(widths) < MIN_PAGES:
         return None
     width = max(set(widths), key=widths.count)
-    use = [p for p in pages if p.shape[1] == width and p.shape[0] >= _window(width, p.shape[0])]
+    size = _window(width)
+    use = [p for p in pages if p.shape[1] == width and p.shape[0] >= size]
     if len(use) < MIN_PAGES:
         return None
     if len(use) > SAMPLE_PAGES:
         use = use[::-(-len(use) // SAMPLE_PAGES)]
-    size = _window(width, min(p.shape[0] for p in use))
     best = None
     for corner in range(4):
         stack = np.stack([_corner(p, corner, size) for p in use])
