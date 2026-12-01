@@ -1033,7 +1033,10 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
     decoded = _decode_images(images, allow_fetch=not store)
     job = {"drama_id": drama_id, "source_url": source_url, "store": store,
            "source_language": _comic_language(payload.get("source_language")),
-           "typeset": payload.get("typeset") is True, "typeset_style": typeset_style,
+           # The phone's save sends no flag and wants the drawn page; only the extension, whose
+           # "Clean and typeset" is off by default because it costs seconds, sends an explicit false.
+           "typeset": payload.get("typeset") is True or (store and payload.get("typeset") is not False),
+           "typeset_style": typeset_style,
            "typeset_max_width": _typeset_max_width(payload.get("typeset_max_width")),
            "cover_pages": cover_page_numbers(settings_service.get("quick_read_cover_pages")),
            "glossary_version": _glossary_version(drama_id),
