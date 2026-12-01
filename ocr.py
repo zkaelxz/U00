@@ -914,7 +914,7 @@ def _pinned_snapshot(repo: str, required: dict | None = None, **download_kwargs)
     # A model already on disk at the pin is used as it is: asking the server about every one of its
     # files first cost a first read minutes on a PC whose route to Hugging Face is slow.
     on_disk = model_offline.hf_snapshot(repo, revision)
-    if _snapshot_complete(on_disk, required or {}) if required else on_disk is not None:
+    if on_disk is not None and _snapshot_complete(on_disk, required or {}):
         return on_disk
     if not model_offline.active():
         import huggingface_hub
