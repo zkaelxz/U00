@@ -16,6 +16,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { RetryBanner } from '../components/RetryBanner'
 import { Field } from '../components/Field'
 import { Section } from '../components/Section'
+import { Sheet } from '../components/Sheet'
 import { buttonClass } from '../components/uiClasses'
 import { SourceLink } from './discover/ExternalLink'
 import { useDelayedSave } from '../hooks/useDelayedSave'
@@ -243,6 +244,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   const [loadTick, setLoadTick] = useState(0)
   const [initialPage] = useState(routePage)
   const [vocabTick, setVocabTick] = useState(0)
+  const [toolsOpen, setToolsOpen] = useState(false)
 
   // Title A's link must not show on title B while B loads, or if B's load fails.
   const [seenLoad, setSeenLoad] = useState({ id, loadTick })
@@ -458,6 +460,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     setEditing(null)
     goToPage(id, clampPage(n, count))
   }
+  const sectionsReady = page !== null && !!overview && !!data
   const onFrameLoad = useFrameShow(frameRef, prefs.show, live.onFrameLoad)
   const workspaceHref = routeHref({ name: 'drama', id, stage: 'source' })
   const metrics = overview && !empty ? metricsLine(overview) : null
@@ -476,6 +479,19 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         setEditNote(null)
       }}
     />
+  )
+
+  const picker = { engines, enginesOff, engine, chosen, onEngine: setEngine }
+  const sections = sectionsReady && (
+    <div className="reader-sections">
+      <WordsSection dramaId={id} page={page} chapterSize={prefs.chapterSize} language={sourceLanguage} {...picker}
+        onLookedUp={() => { setPageTick((n) => n + 1); setVocabTick((n) => n + 1) }} />
+      {vocab && vocab.count > 0 && <VocabSection dramaId={id} vocab={vocab} onChanged={() => setVocabTick((n) => n + 1)} />}
+      {terms.length > 0 && <GlossarySection dramaId={id} terms={terms} />}
+      <StorySection dramaId={id} page={page} chapterSize={prefs.chapterSize} boundary={boundary} spoilerFree={prefs.spoilerFree} {...picker} />
+      <NotesSection dramaId={id} />
+      <SaveBookCard id={id} canRead={holds(session, 'lines.read')} />
+    </div>
   )
 
   return (
@@ -564,45 +580,14 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
             />
           )}
           {!data && !loadError && !pageError && <p className="muted">Loading…</p>}
-          {/* After the page text, so the Sections don't jump down when it arrives. */}
-          {page !== null && overview && data && (
-            <div className="reader-sections">
-              <WordsSection
-                dramaId={id}
-                page={page}
-                chapterSize={prefs.chapterSize}
-                language={sourceLanguage}
-                engines={engines}
-                enginesOff={enginesOff}
-                engine={engine} chosen={chosen}
-                onEngine={setEngine}
-                onLookedUp={() => {
-                  setPageTick((n) => n + 1)
-                  setVocabTick((n) => n + 1)
-                }}
-              />
-              {vocab && vocab.count > 0 && (
-                <VocabSection dramaId={id} vocab={vocab} onChanged={() => setVocabTick((n) => n + 1)} />
-              )}
-              {terms.length > 0 && <GlossarySection dramaId={id} terms={terms} />}
-              <StorySection
-                dramaId={id}
-                page={page}
-                chapterSize={prefs.chapterSize}
-                boundary={boundary}
-                spoilerFree={prefs.spoilerFree}
-                engines={engines}
-                enginesOff={enginesOff}
-                engine={engine} chosen={chosen}
-                onEngine={setEngine}
-              />
-              <NotesSection dramaId={id} />
-              <SaveBookCard id={id} canRead={holds(session, 'lines.read')} />
-            </div>
-          )}
+          {/* After the page text, so the Sections don't jump down when it arrives. A phone keeps them in the Tools sheet. */}
+          {sectionsReady && (phone ? (
+            <Sheet open={toolsOpen} title="Tools" onClose={() => setToolsOpen(false)}>{sections}</Sheet>
+          ) : sections)}
           {phone && page !== null && (
             <div className="reader-bottom">
               <Pager page={page} count={count} loading={pageLoading} onGo={onGo} goTo={false} chapters={<ChapterJump dramaId={id} page={page} starts={starts} onGo={onGo} />} />
+              {sectionsReady && <button type="button" className={buttonClass('secondary')} aria-haspopup="dialog" onClick={() => setToolsOpen(true)}>Tools</button>}
             </div>
           )}
         </>
