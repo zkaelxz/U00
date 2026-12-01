@@ -110,6 +110,22 @@ test('select all and the 200-chapter cap', async ({ page }) => {
   expect(s.unmocked).toEqual([])
 })
 
+test('series link: Add to Library makes the title and follows it in one press', async ({ page }) => {
+  const s = await mockSources(page)
+  await mockImports(page, s)
+  await page.route('**/api/dramas', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 201, json: { id: 77 } }) : r.fallback()))
+  await page.route('**/api/sources/tracked', (r) => (r.request().method() === 'POST' ? r.fulfill({ json: [] }) : r.fallback()))
+  await page.route('**/api/sources/tracked/auto-import', (r) => r.fulfill({ json: [] }))
+  await page.goto('/#/sources')
+  await page.getByRole('radio', { name: 'Paste a link' }).check()
+  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://alpha.example/a/c2')
+  await page.getByRole('button', { name: 'Preview' }).click()
+  const card = page.getByRole('article', { name: 'Link preview' })
+  await card.getByRole('button', { name: 'Add to Library' }).click()
+  await expect(card.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
+  await expect(card.getByText('Following', { exact: true })).toBeVisible()
+})
+
 test('novel page: pick a title, import the text', async ({ page }) => {
   const s = await mockSources(page)
   await mockImports(page, s, { previewBody: NOVEL_PREVIEW })
