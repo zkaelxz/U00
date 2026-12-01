@@ -337,11 +337,28 @@ def find_overlay_texts(frames_boxes):
     return overlays
 
 
+# A leftover of an overlay (a glyph or two misread) is half or more the overlay's text at a similar
+# length; a caption that merely shares a few words with long UI text is much shorter.
+_OVERLAY_LOOSE_RATIO = 0.5
+_OVERLAY_LOOSE_LENGTH = 0.6
+
+
+def _is_overlay_line(norm: str, overlays) -> bool:
+    if len(norm) <= 1:
+        return True
+    for known in overlays:
+        if _same_caption(norm, known):
+            return True
+        if (known and min(len(norm), len(known)) / max(len(norm), len(known)) >= _OVERLAY_LOOSE_LENGTH
+                and difflib.SequenceMatcher(None, norm, known).ratio() >= _OVERLAY_LOOSE_RATIO):
+            return True
+    return False
+
+
 def _drop_overlay_lines(text: str, overlays) -> str:
     if not overlays:
         return text
-    keep = [line for line in text.split("\n")
-            if not any(_same_caption(_normalize_for_compare(line), known) for known in overlays)]
+    keep = [line for line in text.split("\n") if not _is_overlay_line(_normalize_for_compare(line), overlays)]
     return "\n".join(keep)
 
 
@@ -367,14 +384,76 @@ def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3, overlays=()
     return max(0.0, top - _BAND_PAD), min(1.0, bottom + _BAND_PAD)
 
 
+class _ZoneSet(list):
+    """The zones, plus the video's static picture for the zones that hold fixed text over a fixed
+    background: a caption drawn across such a zone keeps its strokes (see _blank_zones)."""
+    layer = None        # (median picture, mask of pixels that stay put) of the sampled frames
+    pixel_zones = ()    # the zones to blank pixel by pixel
+
+
+_STATIC_PIXEL_TOL = 35
+_STATIC_PIXEL_SHARE = 0.6
+_LAYER_FRAMES = 16
+
+
+def _static_layer(images):
+    """(median picture, mask of pixels within tolerance of it in most frames), or None."""
+    images = [im for im in images if im is not None]
+    if len(images) < 3 or any(im.shape != images[0].shape for im in images):
+        return None
+    stack = np.stack(images)
+    median = np.median(stack, axis=0).astype(np.uint8)
+    close = np.abs(stack.astype(np.int16) - median.astype(np.int16)).max(axis=3) <= _STATIC_PIXEL_TOL
+    return median, close.mean(axis=0) >= _STATIC_PIXEL_SHARE
+
+
 def _blank_zones(img: np.ndarray, zones) -> np.ndarray:
-    """img with each zone filled with the frame's median grey, so no text stroke is left to read."""
+    """img with each zone filled with the frame's median grey, so no text stroke is left to read.
+    A zone of fixed text over a fixed background blanks only the pixels that match the video's static
+    picture, so a caption drawn across it is still read whole."""
     if not zones:
         return img
     out = img.copy()
     h, w = out.shape[:2]
-    for x0, y0, x1, y1 in zones:
-        out[int(y0 * h):int(y1 * h + 1), int(x0 * w):int(x1 * w + 1)] = np.median(out)
+    grey = np.median(out)
+    layer = getattr(zones, "layer", None)
+    pixel = set(getattr(zones, "pixel_zones", ()))
+    if layer is not None and layer[0].shape != out.shape:
+        layer = None
+    for zone in zones:
+        x0, y0, x1, y1 = zone
+        ys, ye, xs, xe = int(y0 * h), int(y1 * h + 1), int(x0 * w), int(x1 * w + 1)
+        if layer is None or tuple(zone) not in pixel:
+            out[ys:ye, xs:xe] = grey
+            continue
+        same = np.abs(out[ys:ye, xs:xe].astype(np.int16) - layer[0][ys:ye, xs:xe].astype(np.int16)).max(axis=2)
+        mask = cv2.dilate(((same <= _STATIC_PIXEL_TOL) & layer[1][ys:ye, xs:xe]).astype(np.uint8),
+                          np.ones((3, 3), np.uint8)).astype(bool)
+        out[ys:ye, xs:xe][mask] = grey
+    return out
+
+
+# Text that reads the same in this share of the frames it is seen in is fixed, not a caption.
+_FIXED_TEXT_SHARE = 0.7
+_FIXED_ZONE_MAX_WIDTH = 0.45
+
+
+def _pixel_zones(zones, frames_boxes, stable_of):
+    """The zones to blank pixel by pixel: those over fixed text (the same words at the same place in
+    most frames) whose background is also fixed, so only text could differ from the static picture."""
+    fixed = []
+    for box in _static_boxes([[tuple(b[:4]) for b in boxes] for boxes in frames_boxes]):
+        texts = [_normalize_for_compare(o[4]) for boxes in frames_boxes for o in boxes if _same_place(tuple(o[:4]), box)]
+        if texts and max(texts.count(t) for t in set(texts)) / len(texts) >= _FIXED_TEXT_SHARE:
+            fixed.append(box)
+    out = []
+    for z in zones:
+        if z[2] - z[0] >= _FIXED_ZONE_MAX_WIDTH:
+            continue
+        over = any(max(0, min(z[2], b[2]) - max(z[0], b[0])) * max(0, min(z[3], b[3]) - max(z[1], b[1]))
+                   >= 0.6 * max(1e-9, (b[2] - b[0]) * (b[3] - b[1])) for b in fixed)
+        if over and stable_of(z) >= _STATIC_PIXEL_SHARE:
+            out.append(tuple(z))
     return out
 
 
@@ -384,8 +463,9 @@ def _detect_zones(frames, language="zh"):
     if len(frames) < 2:
         return [], None, []
     idxs = sorted(set(np.linspace(0, len(frames) - 1, min(ZONE_SAMPLE_FRAMES, len(frames))).astype(int)))
-    frames_boxes = []
-    for i in idxs:
+    frames_boxes, kept = [], []
+    layer_every = max(1, len(idxs) // _LAYER_FRAMES)
+    for n, i in enumerate(idxs):
         img = cv2.imread(frames[i][1])
         if img is None:
             continue
@@ -396,7 +476,16 @@ def _detect_zones(frames, language="zh"):
             return [], None, []
         frames_boxes.append([(x / w, y / h, (x + bw) / w, (y + bh) / h, text)
                              for text, _c, (x, y, bw, bh) in lines])
-    zones = find_no_touch_zones(frames_boxes)
+        if n % layer_every == 0:
+            kept.append(img)
+    zones = _ZoneSet(find_no_touch_zones(frames_boxes))
+    layer = _static_layer(kept) if zones else None
+    if layer is not None:
+        def stable_of(z):
+            ys, ye, xs, xe = (int(z[1] * h), int(z[3] * h + 1), int(z[0] * w), int(z[2] * w + 1))
+            return float(layer[1][ys:ye, xs:xe].mean()) if ye > ys and xe > xs else 0.0
+        zones.layer = layer
+        zones.pixel_zones = _pixel_zones(zones, frames_boxes, stable_of)
     overlays = find_overlay_texts(frames_boxes)
     return zones, caption_band_from_boxes(frames_boxes, zones, overlays=overlays), overlays
 

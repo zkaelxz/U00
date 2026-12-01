@@ -861,6 +861,37 @@ class TestNoTouchZones:
         assert img[10:20, 10:30].min() == 255  # the original is left alone
 
 
+class TestStaticLayerBlanking:
+    def _zones(self, pixel):
+        zones = hardsub_ocr._ZoneSet([(0.0, 0.0, 0.5, 0.5)])
+        median = np.full((100, 100, 3), 60, dtype=np.uint8)
+        median[10:20, 10:30] = 255
+        zones.layer = (median, np.ones((100, 100), dtype=bool))
+        zones.pixel_zones = [(0.0, 0.0, 0.5, 0.5)] if pixel else []
+        return zones
+
+    def _frame(self):
+        img = np.full((100, 100, 3), 60, dtype=np.uint8)
+        img[10:20, 10:30] = 255      # the fixed label
+        img[30:34, 5:45] = 0         # a caption stroke drawn across the zone
+        return img
+
+    def test_a_fixed_label_is_blanked_but_a_caption_stroke_over_it_survives(self):
+        out = hardsub_ocr._blank_zones(self._frame(), self._zones(pixel=True))
+        assert out[12:18, 12:28].max() == np.median(self._frame())
+        assert out[31:33, 10:40].max() == 0
+
+    def test_a_zone_not_flagged_is_filled_whole(self):
+        out = hardsub_ocr._blank_zones(self._frame(), self._zones(pixel=False))
+        assert out[31:33, 10:40].min() == np.median(self._frame())
+
+    def test_the_static_layer_needs_several_frames_of_one_size(self):
+        frame = np.zeros((10, 10, 3), dtype=np.uint8)
+        assert hardsub_ocr._static_layer([frame, frame]) is None
+        median, still = hardsub_ocr._static_layer([frame, frame, frame])
+        assert still.all() and median.max() == 0
+
+
 class TestCaptionBandFromBoxes:
     def test_covers_the_rows_the_captions_use_and_ignores_zoned_text(self):
         frames = _chat_frames()
@@ -922,6 +953,15 @@ class TestOverlayTexts:
 
     def test_overlay_lines_are_dropped_from_a_read(self):
         assert hardsub_ocr._drop_overlay_lines("Stream Title\nhello there", ["StreamTitle"]) == "hello there"
+
+    def test_a_misread_of_an_overlay_is_dropped_but_a_short_caption_that_shares_its_words_is_kept(self):
+        overlays = ["抓住他们的头发在他们耳边低声说"]
+        assert hardsub_ocr._drop_overlay_lines("抓住他们的头发在他们耳边低声", overlays) == ""
+        caption = "抓住头发低声说\nGrab her hair"
+        assert hardsub_ocr._drop_overlay_lines(caption, overlays) == caption
+
+    def test_a_one_character_line_is_dropped(self):
+        assert hardsub_ocr._drop_overlay_lines("9\nhello there", ["StreamTitle"]) == "hello there"
 
     def test_band_ignores_overlays_and_stays_narrow(self):
         frames = self._frames()
