@@ -22,7 +22,7 @@ const saved: SettingsPreferences = {
   quick_read_cover_pages: "",
   scanlate_match_text_color: false,
   scanlate_rect_layout: false,
-  scanlate_hisam_erase: false,
+  scanlate_hisam_erase: true,
   episode_brief: true,
   stream_plain_prompt: true,
   ollama_cloud_default: false,

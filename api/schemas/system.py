@@ -329,7 +329,7 @@ class SettingsPreferences(TimingPreferences):
     quick_read_cover_pages: str = ""
     scanlate_match_text_color: bool = True
     scanlate_rect_layout: bool = False
-    scanlate_hisam_erase: bool = False
+    scanlate_hisam_erase: bool = True
     episode_brief: bool = True
     stream_plain_prompt: bool = True
     ollama_cloud_default: bool = False

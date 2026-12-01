@@ -606,7 +606,7 @@ def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow:
                 raise
             if not any(n[1] == "inpaint_fallback" for n in notes if len(n) > 1):
                 notes.append(("warning", "inpaint_fallback", str(exc)))
-    if notes is not None and scanlate_text_mask.enabled():
+    if notes is not None and scanlate_text_mask.enabled() and scanlate_text_mask.weights_cached():
         notes.append(("info", "erase_stats", scanlate_text_mask.stats_line(
             page_mask is not None, len(regions), mask_seconds, time.perf_counter() - started)))
 
@@ -614,7 +614,11 @@ def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow:
 def _hisam_page_mask(page, notes):
     """The page's Hi-SAM lettering mask when that opt-in erase is on and usable, else None
     (the current erase then runs unchanged). A failure is noted once and never stops the page."""
-    if not scanlate_text_mask.enabled() or not scanlate_text_mask.weights_cached():
+    if not scanlate_text_mask.enabled():
+        return None
+    if not scanlate_text_mask.weights_cached():
+        if notes is not None and not any(n[1] == "text_mask_missing" for n in notes if len(n) > 1):
+            notes.append(("info", "text_mask_missing", scanlate_text_mask.MISSING_NOTE))
         return None
     try:
         return scanlate_text_mask.text_mask(page)

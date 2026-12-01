@@ -24,21 +24,29 @@ _load_error = None
 _last_peak_vram_mb = None
 
 
+MISSING_NOTE = ("The Hi-SAM text model is not downloaded, so the lettering was erased the usual way. "
+                "Download it under Packages and installs (Hi-SAM text mask), or turn the setting off.")
+
+
 class TextMaskUnavailable(RuntimeError):
     """The Hi-SAM mask can't be produced; the caller falls back to the current erase."""
 
 
 def enabled() -> bool:
-    """The Settings toggle, or BAIHE_HISAM_ERASE=1 for a test run. A settings read problem
-    means off: it must not change how pages are erased."""
-    if os.environ.get("BAIHE_HISAM_ERASE", "").strip().lower() in ("1", "true", "yes", "on"):
+    """The Settings toggle (on by default; it only does anything once the model is downloaded),
+    or BAIHE_HISAM_ERASE=0 or 1 to force it for a test run. A settings read problem means the
+    usual erase: it must not change how pages are erased."""
+    forced = os.environ.get("BAIHE_HISAM_ERASE", "").strip().lower()
+    if forced in ("1", "true", "yes", "on"):
         return True
+    if forced in ("0", "false", "no", "off"):
+        return False
     try:
         import db
         if not os.path.exists(db.DB_PATH):
-            return False  # no library yet means no saved setting; reading would create one
+            return True  # no library yet means no saved setting; reading would create one
         import stored_settings
-        return stored_settings.read("scanlate_hisam_erase") is True
+        return stored_settings.read("scanlate_hisam_erase") is not False
     except Exception:
         return False
 
