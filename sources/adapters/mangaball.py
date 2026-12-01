@@ -4,13 +4,14 @@ sources/adapters/mangaball.py -- MangaBall (mangaball.com, English manga/manhwa/
 A Next.js app whose pages are client-rendered, so every list comes from its JSON API under
 /api/v1 (plain GETs, no cookies, checked 2026-12-01 from a home connection):
 
-  latest      GET /title/recently-updated?page=<n>&limit=24&adult_mode=no_18
+  latest      GET /title/recently-updated?page=<n>&limit=24&adult_mode=<mode>
   popular     GET /title/search-advanced?sort=views_week&order=desc&page=<n>&limit=24
   search      GET /title/search-advanced?keyword=<q>&page=<n>&limit=24
   series      GET /title/<id>
   chapters    GET /title/chapter-listing?title_id=<id>&page=<n>   (5 per page)
   pages       GET /chapter-detail?chapter_id=<id>                 data.chapter.pages = image URLs
 
+`adult_mode` is `no_18` (the default here) or `all` when the adult switch is on, on every list.
 Lists answer 200 with an empty `data` past the last page. Page images need the site's Referer.
 
 The site's robots.txt disallows /api/ and its site rules prohibit automated scraping without
@@ -88,6 +89,7 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
     default_headers = {"Referer": REFERER, "Accept": "application/json"}
     images_only = True
     default_page_ext = ".webp"
+    supports_adult_toggle = True
 
     def _json(self, path: str, action: str) -> dict:
         resp = self.client.get(API + path, action=action, use_cache=False)
@@ -99,14 +101,20 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
             raise LayoutChanged("a successful reply")
         return data
 
+    @property
+    def _adult_mode(self) -> str:
+        # Server-side filter, so pages stay full and totals match; with no value the site
+        # already mixes adult titles in.
+        return "all" if self.allow_adult else "no_18"
+
     def _rows(self, path: str, action: str):
-        data = self._json(path, action)
+        data = self._json(f"{path}&adult_mode={self._adult_mode}", action)
         rows = data.get("data")
         if not isinstance(rows, list):
             raise LayoutChanged("the title list")
         out = []
         for entry in rows:
-            if not isinstance(entry, dict) or entry.get("is18plus"):
+            if not isinstance(entry, dict) or (entry.get("is18plus") and not self.allow_adult):
                 continue
             sid, name = entry.get("id"), str(entry.get("name") or "").strip()
             if not _ID.fullmatch(str(sid or "")) or not name:
@@ -128,8 +136,8 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
                           f"&page={int(page)}&limit={PAGE_SIZE}", "Loading MangaBall's popular list")
 
     def latest(self, page: int = 1):
-        return self._rows(f"/title/recently-updated?page={int(page)}&limit={PAGE_SIZE}"
-                          "&adult_mode=no_18", "Loading MangaBall's latest list")
+        return self._rows(f"/title/recently-updated?page={int(page)}&limit={PAGE_SIZE}",
+                          "Loading MangaBall's latest list")
 
     def get_series(self, series_id: str):
         series_id = _safe_id(series_id, "series id")

@@ -19,7 +19,7 @@ SID = "68528127a377e45f934bf104"
 OTHER = "6afd4d88c6e5a3f890c761f6"
 C1, C2, C3 = ("6b0e10bddf2ada302cf008f%d" % i for i in (1, 2, 3))
 LATEST = f"{API}/title/recently-updated?page=%d&limit=24&adult_mode=no_18"
-POPULAR = f"{API}/title/search-advanced?sort=views_week&order=desc&page=1&limit=24"
+POPULAR = f"{API}/title/search-advanced?sort=views_week&order=desc&page=1&limit=24&adult_mode=no_18"
 
 
 def js(body, status=200):
@@ -53,6 +53,18 @@ class TestLists:
         assert results[0].url == f"{mangaball.BASE_URL}/title-detail/{SID}"
         assert results[0].cover_url == "https://uploads.example/c/1.jpg"
 
+    def test_adult_switch_asks_the_site_for_adult_titles_and_keeps_them(self):
+        rows = [entry(SID, "Test Camp"), entry(OTHER, "Adult", is18plus=True)]
+        a, _ = _adapter({LATEST.replace("no_18", "all") % 1: js(listing(rows))})
+        a.allow_adult = True
+        assert [r.series_id for r in a.latest()] == [SID, OTHER]
+        assert mangaball.MangaBallSource.supports_adult_toggle
+
+    def test_adult_rows_are_dropped_when_the_switch_is_off(self):
+        rows = [entry(SID, "Test Camp"), entry(OTHER, "Adult", is18plus=True)]
+        a, _ = _adapter({LATEST % 1: js(listing(rows))})
+        assert [r.series_id for r in a.latest()] == [SID]
+
     def test_popular_sorts_by_weekly_views(self):
         a, _ = _adapter({POPULAR: js(listing([entry(SID, "Test Camp")]))})
         assert [r.series_id for r in a.popular()] == [SID]
@@ -62,7 +74,7 @@ class TestLists:
         assert a.latest(99999) == []
 
     def test_search_quotes_the_query(self):
-        url = f"{API}/title/search-advanced?keyword=sword%20art&page=1&limit=24"
+        url = f"{API}/title/search-advanced?keyword=sword%20art&page=1&limit=24&adult_mode=no_18"
         a, _ = _adapter({url: js(listing([entry(SID, "Sword Art")]))})
         assert [r.title for r in a.search(" sword art ")] == ["Sword Art"]
         assert a.search("  ") == []
