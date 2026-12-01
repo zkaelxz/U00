@@ -37,8 +37,10 @@
       seen[href] = true;
       shape = "series";
       // Start above the link itself: its own classes can name a card (a hover style) and hold no picture.
-      var box = link.parentElement.closest('article, li, [class*="card"], [class*="group"]') || link.parentElement;
-      cards.push({ url: href, title: name, cover: pictureOf(box), badge: "" });
+      var box = link.parentElement.closest('article, li, [class*="card"]');
+      // A container that holds several titles would give every card the first picture in the grid.
+      var cover = box && box.querySelectorAll('a[href*="/series/"]').length <= 4 ? pictureOf(box) : "";
+      cards.push({ url: href, title: name, cover: cover, badge: "" });
     }
   }
   return JSON.stringify({ shape: shape, cards: cards });

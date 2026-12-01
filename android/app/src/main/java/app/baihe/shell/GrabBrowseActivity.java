@@ -36,6 +36,8 @@ public class GrabBrowseActivity extends Activity {
     // Sites that draw their list from data files need a few seconds after the page itself has loaded.
     private static final int POLL_MS = 800;
     private static final int POLL_LIMIT = 20;
+    private static final int GIVE_UP_MS = 30_000;
+    private static final long MAX_COVER_PIXELS = 40_000_000L;
     private static final int COVER_MAX_BYTES = 2_000_000;
 
     private GrabUi.Palette palette;
@@ -47,6 +49,12 @@ public class GrabBrowseActivity extends Activity {
     private String script = "";
     private int polls;
     private int lastCount = -1;
+    // A load that is replaced (a tab tapped, a redirect) must not let the older load's polling draw over it.
+    private int loadId;
+    private final Runnable pollTask = this::poll;
+    private final Runnable giveUp = () -> {
+        if (!isFinishing() && !isDestroyed()) show(new BrowseCards.Page("", new java.util.ArrayList<>()));
+    };
     private String shape = "";
     private final ExecutorService covers = Executors.newFixedThreadPool(3);
     private final LruCache<String, Bitmap> coverCache = new LruCache<>(60);
@@ -129,12 +137,25 @@ public class GrabBrowseActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 polls = 0;
                 lastCount = -1;
-                hidden.postDelayed(GrabBrowseActivity.this::poll, POLL_MS);
+                hidden.removeCallbacks(pollTask);
+                hidden.postDelayed(pollTask, POLL_MS);
+            }
+
+            // Without this the system ends the whole app when the hidden page's renderer runs out of memory.
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                finish();
+                return true;
             }
         });
     }
 
     private void load(String url) {
+        loadId++;
+        hidden.removeCallbacks(pollTask);
+        hidden.removeCallbacks(giveUp);
+        // A blocked redirect or a page that never finishes would leave "Loading" on screen for good.
+        hidden.postDelayed(giveUp, GIVE_UP_MS);
         listUrl = url;
         list.removeAllViews();
         status.setVisibility(View.VISIBLE);
@@ -145,8 +166,9 @@ public class GrabBrowseActivity extends Activity {
     /** Reads the cards until their number stops growing, since the list may still be drawing after the page loaded. */
     private void poll() {
         if (isFinishing() || isDestroyed()) return;
+        int mine = loadId;
         hidden.evaluateJavascript(script, raw -> {
-            if (isFinishing() || isDestroyed()) return;
+            if (isFinishing() || isDestroyed() || mine != loadId) return;
             String json = "{}";
             try {
                 json = new org.json.JSONTokener(raw == null ? "\"{}\"" : raw).nextValue().toString();
@@ -161,12 +183,14 @@ public class GrabBrowseActivity extends Activity {
             if (settled || polls >= POLL_LIMIT) {
                 show(page);
             } else {
-                hidden.postDelayed(this::poll, POLL_MS);
+                hidden.postDelayed(pollTask, POLL_MS);
             }
         });
     }
 
     private void show(BrowseCards.Page page) {
+        hidden.removeCallbacks(giveUp);
+        hidden.removeCallbacks(pollTask);
         shape = page.shape;
         list.removeAllViews();
         showTabs();
@@ -251,11 +275,17 @@ public class GrabBrowseActivity extends Activity {
         covers.execute(() -> {
             HttpURLConnection connection = null;
             try {
-                connection = (HttpURLConnection) new URL(address).openConnection();
-                connection.setConnectTimeout(8000);
-                connection.setReadTimeout(8000);
-                connection.setRequestProperty("Referer", referer);
-                if (connection.getResponseCode() != 200) return;
+                connection = open(address, referer);
+                // The address comes from a page, so a redirect is followed once and only to another web address.
+                int code = connection.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String next = ServerAddress.browsable(connection.getHeaderField("Location"));
+                    connection.disconnect();
+                    if (next == null || !next.startsWith("https://")) return;
+                    connection = open(next, referer);
+                    code = connection.getResponseCode();
+                }
+                if (code != 200) return;
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 try (InputStream in = connection.getInputStream()) {
                     byte[] chunk = new byte[8192];
@@ -268,8 +298,10 @@ public class GrabBrowseActivity extends Activity {
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
                 bounds.inJustDecodeBounds = true;
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0
+                        || (long) bounds.outWidth * bounds.outHeight > MAX_COVER_PIXELS) return;
                 BitmapFactory.Options sample = new BitmapFactory.Options();
-                sample.inSampleSize = Math.max(1, bounds.outWidth / 200);
+                sample.inSampleSize = Math.max(1, Math.max(bounds.outWidth, bounds.outHeight) / 300);
                 Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sample);
                 if (bitmap == null) return;
                 coverCache.put(address, bitmap);
@@ -282,6 +314,15 @@ public class GrabBrowseActivity extends Activity {
                 if (connection != null) connection.disconnect();
             }
         });
+    }
+
+    private static HttpURLConnection open(String address, String referer) throws java.io.IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(8000);
+        connection.setReadTimeout(8000);
+        connection.setRequestProperty("Referer", referer);
+        return connection;
     }
 
     private View titleRow() {

@@ -1201,7 +1201,6 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         return getSharedPreferences(PREFS, MODE_PRIVATE);
     }
 
-    /** The list covers a page a running grab is still reading, so it waits for the grab. */
     /** The open page, if it is a site's list page, shown as the app's own list of titles. */
     private void openBrowse() {
         String url = ServerAddress.browsable(web.getUrl());
@@ -1212,6 +1211,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         startActivity(new Intent(this, GrabBrowseActivity.class).putExtra(GrabBrowseActivity.EXTRA_URL, url));
     }
 
+    /** The list covers a page a running grab is still reading, so it waits for the grab. */
     private void openSiteList() {
         if (grabbing) say("Wait for the current grab to finish.");
         else showSites();
