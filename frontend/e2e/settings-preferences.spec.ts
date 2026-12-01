@@ -19,6 +19,7 @@ const PREFS = {
   quick_read_cover_pages: "",
   scanlate_match_text_color: false,
   scanlate_rect_layout: false,
+  scanlate_hisam_erase: false,
   episode_brief: true,
   stream_plain_prompt: true,
   ollama_cloud_default: false,

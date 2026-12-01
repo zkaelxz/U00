@@ -75,6 +75,7 @@ export interface SettingsPreferences extends TimingPreferences {
   quick_read_cover_pages: string // pages Quick read leaves as drawn, e.g. "1-3"
   scanlate_match_text_color: boolean // letter comic balloons in the original lettering's colour
   scanlate_rect_layout: boolean // set balloon text in one rectangle instead of following the outline
+  scanlate_hisam_erase: boolean // erase comic lettering with the Hi-SAM text model (opt-in)
   translate_reply_guard: string // auto | on | off
   novel_parallel_chapters: number // 1..3 novel chapters translated at once
   claude_reasoning: string // default | less

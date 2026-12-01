@@ -66,6 +66,7 @@ REVISIONS = {
     "kha-white/manga-ocr-base": "aa6573bd10b0d446cbf622e29c3e084914df9741",
     "ogkalu/comic-text-and-bubble-detector": "16e8a622f91fabc6b5b65c96d32d1183f8843546",
     "mayocream/lama-manga": "f91c85b26913b3e83f9877867b4c336da3675238",
+    "mayocream/koharu-text-sam-ts-l": "5dd97423e0fbf2404264979136d47e8101144046",
 }
 
 
