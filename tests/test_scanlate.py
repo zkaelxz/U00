@@ -1485,6 +1485,12 @@ class TestKoreanPageReadAgainWithoutHangul:
         bubbles, asked = self._read(tmp_path, monkeypatch, "WAIT, WHAT?", ["女友達"])
         assert asked == [] and bubbles[0]["source_text"] == "WAIT, WHAT?"
 
+    def test_a_japanese_title_with_latin_noise_is_still_read_again(self, tmp_path, monkeypatch):
+        bubbles, asked = self._read(tmp_path, monkeypatch, "No.12 東京都", ["東京都は", "晴れ"])
+        assert asked == ["ja"] and bubbles[0]["source_text"] == "東京都は\n晴れ"
+        _bubbles, asked = self._read(tmp_path, monkeypatch, "ll", ["女友達"])
+        assert asked == ["ja"]
+
     def test_a_korean_read_is_kept_without_a_second_read(self, tmp_path, monkeypatch):
         bubbles, asked = self._read(tmp_path, monkeypatch, "나랑 같아.", ["女友達"])
         assert asked == [] and bubbles[0]["source_text"] == "나랑 같아."

@@ -251,9 +251,18 @@ def bulk_find_replace_preview(items: list, find: str, replace: str, text_field: 
 _HANGUL = re.compile(r"[\uac00-\ud7af]")
 # Kana and kanji, without the long-vowel bar and middle dot that dashes and dots read as.
 _KANA_OR_HAN = re.compile(r"[\u3040-\u30fa\u30fd-\u30ff\u4e00-\u9fff]")
-# Two Latin letters in the Korean read: English lettering or an address the Korean recognizer
-# already reads, so asking the other recognizer would only repeat it.
-_LATIN = re.compile(r"[A-Za-z].*[A-Za-z]", re.S)
+# A read that is mostly Latin letters is English lettering or an address the Korean recognizer
+# already reads, so asking the other recognizer would only repeat it. Three letters, because
+# strokes of kana read as "ll" or "rn".
+_LATIN_LETTER = re.compile(r"[A-Za-z]")
+_MIN_LATIN_LETTERS = 3
+
+
+def _reads_as_latin(text: str) -> bool:
+    letters = len(_LATIN_LETTER.findall(text))
+    return letters >= _MIN_LATIN_LETTERS and letters * 2 >= len("".join(text.split()))
+
+
 # One kana or kanji, or one repeated (a rule line read as 一一), is as likely a misread stroke
 # ("•" read as 二) as lettering.
 _MIN_OTHER_SCRIPT_CHARS = 2
@@ -301,7 +310,7 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     box["ocr_confidence"] = take_read_confidence()
     page = kwargs.get("image")
     if (source_language == "ko" and page is not None and not _HANGUL.search(text)
-            and not _LATIN.search(text)
+            and not _reads_as_latin(text)
             and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
         other = _read_without_hangul(page, box)
         if other is not None:

@@ -157,7 +157,9 @@ def read(key: str, source, allow_download: bool = True):
     same process, torch's import held the CPU reads up (V100: a 63 s first page)."""
     reply = None
     started = time.monotonic()
-    if (not getattr(_cpu_only, "on", False) and _gpu_allowed(key)
+    # A job's own process keeps every engine it loaded, so there is no swap to avoid there.
+    skip_gpu = getattr(_cpu_only, "on", False) and not (inline or multiprocessing.current_process().daemon)
+    if (not skip_gpu and _gpu_allowed(key)
             and (allow_download or _gpu_weights_on_disk(key)) and _gpu_ready_or_nearly(key)):
         reply = _ask(_gpu, ("read", f"{key}:gpu", None, source))
         if reply[0] == "gpu_failed":
