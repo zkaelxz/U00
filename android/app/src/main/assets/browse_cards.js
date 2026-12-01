@@ -11,6 +11,16 @@
     }
     return "";
   }
+  // The chapter count and score a card states, as one short line.
+  function factsOf(box) {
+    var text = clean(box.innerText || box.textContent);
+    var parts = [];
+    var chapters = text.match(/(\d[\d,.]*)\s*(?:ch\b|chapters?\b)/i);
+    if (chapters) parts.push(chapters[1] + " ch");
+    var score = text.match(/Score\s*([\d.]+)/i);
+    if (score) parts.push("\u2605 " + score[1]);
+    return parts.join(" \u00b7 ");
+  }
   function clean(text) { return (text || "").replace(/\s+/g, " ").trim(); }
   var seen = {}, cards = [], shape = "";
 
@@ -25,22 +35,29 @@
       if (!title) continue;
       seen[url] = true;
       var badge = card ? card.querySelector(".badge-dark") : null;
-      cards.push({ url: url, title: title, cover: pictureOf(card), badge: clean(badge && badge.textContent) });
+      var age = clean(badge && badge.textContent);
+      cards.push({ url: url, title: title, cover: pictureOf(card), badge: age ? "Updated " + age : "" });
     }
   } else {
+    // A card can hold several links to one title (the title itself, the cover, a full-card overlay), so
+    // the shortest text is the title and the longer ones are the whole card's words.
     var links = document.querySelectorAll('a[href*="/series/"]');
-    for (var j = 0; j < links.length && cards.length < MAX; j++) {
+    var best = {}, order = [];
+    for (var j = 0; j < links.length; j++) {
       var link = links[j], href = link.href;
-      if (/\/reader\//.test(href) || seen[href]) continue;
+      if (/\/reader\//.test(href)) continue;
       var name = clean(link.textContent);
       if (!name) continue;
-      seen[href] = true;
+      if (!(href in best)) { order.push(href); best[href] = { name: name, link: link }; }
+      else if (name.length < best[href].name.length) best[href] = { name: name, link: link };
+    }
+    for (var k = 0; k < order.length && cards.length < MAX; k++) {
+      var entry = best[order[k]];
       shape = "series";
-      // Start above the link itself: its own classes can name a card (a hover style) and hold no picture.
-      var box = link.parentElement.closest('article, li, [class*="card"]');
+      var box = entry.link.parentElement.closest('article, li, [class*="card"]');
       // A container that holds several titles would give every card the first picture in the grid.
-      var cover = box && box.querySelectorAll('a[href*="/series/"]').length <= 4 ? pictureOf(box) : "";
-      cards.push({ url: href, title: name, cover: cover, badge: "" });
+      var single = box && box.querySelectorAll('a[href*="/series/"]').length <= 4;
+      cards.push({ url: order[k], title: entry.name, cover: single ? pictureOf(box) : "", badge: single ? factsOf(box) : "" });
     }
   }
   return JSON.stringify({ shape: shape, cards: cards });

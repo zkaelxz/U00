@@ -247,7 +247,7 @@ public class GrabBrowseActivity extends Activity {
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
         cover.setBackground(GrabUi.box(this, palette.border, palette.border, 10, 0));
         row.addView(cover, new LinearLayout.LayoutParams(GrabUi.dp(this, 52), GrabUi.dp(this, 72)));
-        loadCover(cover, card.cover, card.url);
+        loadCover(cover, card.cover, listUrl);
 
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
@@ -264,7 +264,7 @@ public class GrabBrowseActivity extends Activity {
         return row;
     }
 
-    /** Best effort: the site wants to see which page asks for its pictures, so the title's own address goes as Referer. */
+    /** Best effort: the site wants to see which page asks for its pictures, so the list page goes as Referer. */
     private void loadCover(ImageView into, String address, String referer) {
         if (address.isEmpty()) return;
         Bitmap cached = coverCache.get(address);
@@ -272,17 +272,21 @@ public class GrabBrowseActivity extends Activity {
             into.setImageBitmap(cached);
             return;
         }
+        // The site's browser check is passed by the hidden page's cookie and browser identity; a bare request
+        // would be turned away, which left every cover grey.
+        String agent = hidden.getSettings().getUserAgentString();
+        String cookie = android.webkit.CookieManager.getInstance().getCookie(address);
         covers.execute(() -> {
             HttpURLConnection connection = null;
             try {
-                connection = open(address, referer);
+                connection = open(address, referer, agent, cookie);
                 // The address comes from a page, so a redirect is followed once and only to another web address.
                 int code = connection.getResponseCode();
                 if (code >= 300 && code < 400) {
                     String next = ServerAddress.browsable(connection.getHeaderField("Location"));
                     connection.disconnect();
                     if (next == null || !next.startsWith("https://")) return;
-                    connection = open(next, referer);
+                    connection = open(next, referer, agent, android.webkit.CookieManager.getInstance().getCookie(next));
                     code = connection.getResponseCode();
                 }
                 if (code != 200) return;
@@ -316,12 +320,14 @@ public class GrabBrowseActivity extends Activity {
         });
     }
 
-    private static HttpURLConnection open(String address, String referer) throws java.io.IOException {
+    private static HttpURLConnection open(String address, String referer, String agent, String cookie) throws java.io.IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(8000);
         connection.setReadTimeout(8000);
         connection.setRequestProperty("Referer", referer);
+        if (agent != null && !agent.isEmpty()) connection.setRequestProperty("User-Agent", agent);
+        if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
         return connection;
     }
 
