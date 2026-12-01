@@ -708,3 +708,12 @@ def test_a_check_line_that_cannot_be_stored_does_not_stop_the_back_up_notice(env
                                            "finished": 1100, "message": "Installed librosa"})
     monkeypatch.setattr(svc, "_record_check", lambda *a: (_ for _ in ()).throw(ValueError("x")))
     assert _back_up(now=1150.0) is True and sent[-1].startswith("Baihe is back up")
+
+
+def test_a_plain_install_previews_as_restart_under_the_service_helper_only(client, env, monkeypatch):
+    env["plan"] = dict(make_plan(["paddleocr"], mode="now"), changes=[], needs_confirm=[])
+    monkeypatch.setattr(svc, "service_can_restart", lambda: False)
+    assert client.post(f"{BASE}/plan", json={"packages": ["paddleocr"]}).json()["mode"] == "now"
+    monkeypatch.setattr(svc, "service_can_restart", lambda: True)
+    b = client.post(f"{BASE}/plan", json={"packages": ["paddleocr"]}).json()
+    assert b["mode"] == "restart" and "restart" in b["note"]

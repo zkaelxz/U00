@@ -118,12 +118,21 @@ def _plan(keys: list, fresh: bool) -> dict:
     return plan
 
 
+SERVICE_NOTE = ("Baihe runs as a Windows service, so this installs through a short automatic restart "
+                "(a few minutes away).")
+
+
 def _view(plan: dict) -> dict:
-    return {"packages": plan["keys"], "available": plan["available"], "mode": plan["mode"],
+    mode, note = plan["mode"], plan["note"]
+    # The service can't write its locked install folder, so a direct install is always refused
+    # there; showing "now" would skip the panel that leads to the queue.
+    if mode == "now" and not plan["blocked"] and service_can_restart():
+        mode, note = "restart", note or SERVICE_NOTE
+    return {"packages": plan["keys"], "available": plan["available"], "mode": mode,
             "changes": [{"name": c["name"], "from_version": c["from"], "to_version": c["to"],
                          "kind": c["kind"]} for c in plan["changes"]],
             "summary": plan["summary"], "loaded": plan["loaded"], "blocked": plan["blocked"],
-            "needs_confirm": plan["needs_confirm"], "note": plan["note"]}
+            "needs_confirm": plan["needs_confirm"], "note": note}
 
 
 def preview(packages) -> dict:
