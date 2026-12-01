@@ -41,7 +41,7 @@ def _repos_the_loaders_name():
     repos.add(whisper_models.ANIME_WHISPER_PIN["repo"])
     repos |= {qwen3_native.asr_repo_id(size) for size in qwen3_native.APPROX_DOWNLOAD_GB
               if size != "aligner"}
-    repos |= {qwen3_native.ALIGNER_REPO, ocr.MANGA_OCR_REPO, ocr._PADDLE_VL_MANGA_REPO,
+    repos |= {qwen3_native.ALIGNER_REPO, ocr.MANGA_OCR_REPO, ocr.HAYAI_OCR_REPO, ocr._PADDLE_VL_MANGA_REPO,
               ocr._PADDLE_VL_PROCESSOR_REPO, scanlate_detect._BUBBLE_ML_REPO,
               scanlate_lama._LAMA_ML_REPO}
     return repos
