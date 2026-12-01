@@ -158,6 +158,8 @@ class RejectedReason(str):
     every comparison (Live matches LEFTOVER_SOURCE), so the engines' {id: reason} maps need
     no new plumbing to keep the text for the flag note."""
 
+    reply: str
+
     def __new__(cls, reason: str, reply: str):
         obj = super().__new__(cls, reason)
         obj.reply = reply
