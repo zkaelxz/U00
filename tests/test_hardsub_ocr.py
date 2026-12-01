@@ -879,7 +879,7 @@ class TestZonesReachTheRead:
         zone = (0.0, 0.4, 0.3, 0.8)
         monkeypatch.setattr(hardsub_ocr, "extract_frames",
                             lambda video_path, out_dir, interval_sec, job_id=None: fake_frames)
-        monkeypatch.setattr(hardsub_ocr, "_detect_zones", lambda frames: ([zone], (0.7, 1.0)))
+        monkeypatch.setattr(hardsub_ocr, "_detect_zones", lambda frames, language="zh": ([zone], (0.7, 1.0), []))
         band_zones = []
         monkeypatch.setattr(hardsub_ocr, "detect_caption_band",
                             lambda paths, zones=(): band_zones.append(zones) or (0.8, 1.0))
@@ -897,7 +897,7 @@ class TestZonesReachTheRead:
         monkeypatch.setattr(hardsub_ocr, "extract_frames",
                             lambda video_path, out_dir, interval_sec, job_id=None: [(0.0, "f0.png"), (1.0, "f1.png")])
         monkeypatch.setattr(hardsub_ocr, "_detect_zones",
-                            lambda frames: pytest.fail("zones searched for a non-RapidOCR backend"))
+                            lambda frames, language="zh": pytest.fail("zones searched for a non-RapidOCR backend"))
         monkeypatch.setattr(hardsub_ocr, "detect_caption_band", lambda paths, **k: (0.8, 1.0))
         monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region", lambda *a, **k: "hi")
         hardsub_ocr.extract_hardsub_subtitles("/v.mp4", ocr_backend="tesseract", tmp_dir=str(tmp_path))
@@ -909,7 +909,24 @@ class TestZonesReachTheRead:
         def boom(*a, **k):
             raise RuntimeError("reader gone")
         monkeypatch.setattr(ocr_module, "rapidocr_lines", boom)
-        assert hardsub_ocr._detect_zones([(0.0, path), (1.0, path)]) == ([], None)
+        assert hardsub_ocr._detect_zones([(0.0, path), (1.0, path)]) == ([], None, [])
+
+
+class TestOverlayTexts:
+    def _frames(self):
+        title = (0.1, 0.05, 0.4, 0.1, "Stream Title")
+        return [[title, (0.2, 0.85, 0.8, 0.92, w)] for w in ("alpha sentence", "bravo remark", "charlie words", "delta phrase", "echo talking", "foxtrot lines", "golf speech", "hotel chatter", "india report", "juliet reply")]
+
+    def test_text_in_many_frames_is_an_overlay_but_changing_captions_are_not(self):
+        assert hardsub_ocr.find_overlay_texts(self._frames()) == ["StreamTitle"]
+
+    def test_overlay_lines_are_dropped_from_a_read(self):
+        assert hardsub_ocr._drop_overlay_lines("Stream Title\nhello there", ["StreamTitle"]) == "hello there"
+
+    def test_band_ignores_overlays_and_stays_narrow(self):
+        frames = self._frames()
+        band = hardsub_ocr.caption_band_from_boxes(frames, [], overlays=["StreamTitle"])
+        assert band[0] > 0.8
 
 
 class TestDedupeMissingLinesAndShortCaptions:

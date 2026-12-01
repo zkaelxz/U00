@@ -207,6 +207,8 @@ _STATIC_SHARE = 0.3
 _STATIC_TOL = 0.012
 ZONE_SAMPLE_FRAMES = 40
 _BAND_PAD = 0.04
+# Wider than this the text found is scattered scene text, not one caption area.
+_MAX_BAND = 0.5
 # A caption line only grazing a zone's edge trims the zone; one that crosses a large panel does not.
 _EDGE_OVERLAP = 0.012
 
@@ -312,16 +314,56 @@ def _in_zone(box, zones) -> bool:
     return False
 
 
-def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3):
-    """(top, bottom) fractions covering the text that is outside every zone, or None when too little
-    of it was seen to say. The rows the captions really use, however the video was composed."""
-    kept = [b for boxes in frames_boxes if boxes for b in boxes if not _in_zone(b, zones)]
+# Text that shows in this share of the sampled frames is an overlay (a title, a logo, a prop's
+# lettering), wherever the picture moves it; captions change.
+_OVERLAY_SHARE = 0.35
+_OVERLAY_MIN_CHARS = 2
+
+
+def find_overlay_texts(frames_boxes):
+    """Normalized texts that recur across the sampled frames, from boxes whose fifth item is the
+    text. Pure digits and punctuation (a clock, a score) are left to the zones."""
+    frames = [[_normalize_for_compare(b[4]) for b in boxes if len(b) > 4] for boxes in frames_boxes]
+    need = max(_ZONE_MIN_FRAMES, _OVERLAY_SHARE * len(frames))
+    overlays = []
+    for texts in frames:
+        for norm in texts:
+            if len(norm) < _OVERLAY_MIN_CHARS or not any(c.isalpha() for c in norm):
+                continue
+            if any(_same_caption(norm, known) for known in overlays):
+                continue
+            if sum(any(_same_caption(norm, other) for other in frame) for frame in frames) >= need:
+                overlays.append(norm)
+    return overlays
+
+
+def _drop_overlay_lines(text: str, overlays) -> str:
+    if not overlays:
+        return text
+    keep = [line for line in text.split("\n")
+            if not any(_same_caption(_normalize_for_compare(line), known) for known in overlays)]
+    return "\n".join(keep)
+
+
+def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3, overlays=()):
+    """(top, bottom) fractions covering the text that is outside every zone and is not an overlay,
+    or None when too little of it was seen to say. The rows the captions really use, however the
+    video was composed; when the text is scattered over most of the frame, the densest stretch of
+    rows is taken, since captions keep to their rows and scene text does not."""
+    kept = [b for boxes in frames_boxes if boxes for b in boxes
+            if not _in_zone(b, zones) and not (len(b) > 4 and any(
+                _same_caption(_normalize_for_compare(b[4]), o) for o in overlays))]
     if len(kept) < min_boxes:
         return None
+    top, bottom = min(b[1] for b in kept), max(b[3] for b in kept)
+    if bottom - top > _MAX_BAND:
+        best = max((sum(t <= (b[1] + b[3]) / 2 <= t + _MAX_BAND for b in kept), t)
+                   for t in np.arange(0.0, 1.0 - _MAX_BAND + 1e-9, 0.01))
+        top = best[1]
+        inside = [b for b in kept if top <= (b[1] + b[3]) / 2 <= top + _MAX_BAND]
+        top, bottom = min(b[1] for b in inside), max(b[3] for b in inside)
     # The sampled frames show only some of the captions, so the extremes seen are padded: a band that
     # clips the top or bottom line of a longer caption loses text, a band a little tall loses nothing.
-    top = min(b[1] for b in kept)
-    bottom = max(b[3] for b in kept)
     return max(0.0, top - _BAND_PAD), min(1.0, bottom + _BAND_PAD)
 
 
@@ -336,11 +378,11 @@ def _blank_zones(img: np.ndarray, zones) -> np.ndarray:
     return out
 
 
-def _detect_zones(frames):
-    """(no-touch zones, caption band or None) of a video, found from a full-frame read of a few
-    sampled frames. A reader that fails or is absent means no zones, never a failed run."""
+def _detect_zones(frames, language="zh"):
+    """(no-touch zones, caption band or None, overlay texts) of a video, found from a full-frame read
+    of a few sampled frames. A reader that fails or is absent means nothing found, never a failed run."""
     if len(frames) < 2:
-        return [], None
+        return [], None, []
     idxs = sorted(set(np.linspace(0, len(frames) - 1, min(ZONE_SAMPLE_FRAMES, len(frames))).astype(int)))
     frames_boxes = []
     for i in idxs:
@@ -349,12 +391,14 @@ def _detect_zones(frames):
             continue
         h, w = img.shape[:2]
         try:
-            lines = ocr_module.rapidocr_lines(img, "zh")
+            lines = ocr_module.rapidocr_lines(img, language)
         except Exception:
-            return [], None
-        frames_boxes.append([(x / w, y / h, (x + bw) / w, (y + bh) / h) for _t, _c, (x, y, bw, bh) in lines])
+            return [], None, []
+        frames_boxes.append([(x / w, y / h, (x + bw) / w, (y + bh) / h, text)
+                             for text, _c, (x, y, bw, bh) in lines])
     zones = find_no_touch_zones(frames_boxes)
-    return zones, caption_band_from_boxes(frames_boxes, zones)
+    overlays = find_overlay_texts(frames_boxes)
+    return zones, caption_band_from_boxes(frames_boxes, zones, overlays=overlays), overlays
 
 
 def _upscale_for_ocr(crop: np.ndarray, min_height: int = 120, max_scale: float = 3.0) -> np.ndarray:
@@ -668,20 +712,21 @@ def _to_title_script(text: str, language: str, chinese_script: str) -> str:
         return text
 
 
-def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id, find_zones=False, info=None):
+def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id, find_zones=False, info=None,
+                     language="zh"):
     """The sampled frames, the (top, bottom) band of the frame to read, and the zones not to read."""
     if picture_track is not None:
         frames = extract_picture_subtitle_frames(
             video_path, picture_track["index"], frame_dir, sample_interval,
             picture_track["size"], picture_track["duration"], job_id=job_id)
-        return frames, (0.0, 1.0), []
+        return frames, (0.0, 1.0), [], []
     frames = extract_frames(video_path, frame_dir, interval_sec=sample_interval, job_id=job_id)
-    zones, band = _detect_zones(frames) if frames and find_zones else ([], None)
+    zones, band, overlays = _detect_zones(frames, language) if frames and find_zones else ([], None, [])
     if band is None and frames:
         band = detect_caption_band([p for _, p in frames], **({"zones": zones} if zones else {}))
     if info is not None and zones:
         info["no_touch_zones"] = len(zones)
-    return frames, band or (0.75, 1.0), zones  # fallback: bottom quarter, the common default
+    return frames, band or (0.75, 1.0), zones, overlays  # fallback: bottom quarter, the common default
 
 
 def extract_hardsub_subtitles(video_path: str, language: str = "zh",
@@ -729,8 +774,9 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
     else:
         lang = ocr_module.resolve_tesseract_lang(language, chinese_script)
     with storage.job_workdir(job_id, dir=tmp_dir) as frame_dir:
-        frames, band, zones = _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id,
-                                               find_zones=ocr_backend == "rapidocr", info=info)
+        frames, band, zones, overlays = _frames_and_band(
+            video_path, frame_dir, sample_interval, picture_track, job_id,
+            find_zones=ocr_backend == "rapidocr", info=info, language=language)
         zone_args = {"zones": zones} if zones else {}
         if not frames:
             return []
@@ -772,7 +818,7 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                                                  cancel_check), path, band)
             if cancel_check:
                 cancel_check()  # a frame stopped early by Cancel is partial text, never kept
-            text = _to_title_script(text, language, chinese_script)
+            text = _to_title_script(_drop_overlay_lines(text, overlays), language, chinese_script)
             timed_texts.append((ts, text))
             # A frame Tesseract timed out on read as blank by accident, so its twin is read again.
             read_band, read_text = (None, "") if timeouts[0] > timeouts_before else (frame_band, text)
