@@ -230,9 +230,9 @@ READING_ROW_OVERLAP = 0.3
 OCR_INSET_FRAC = 0.10
 OCR_INSET_MIN = 4
 OCR_INSET_MAX = 15
-# Pixels added round the inset box before the crop is read. 0 keeps the crop the inset gives; a reader
-# measured on cut crops sets this with the inset at 0 (a crop must reach past a box that cut lettering).
-OCR_PAD_PX = 0
+# Pixels added round the detector box before a reader other than Tesseract reads the crop (gate
+# run on 263 crops: no inset, a small pad, read the text a 10% inset had cut off).
+OCR_PAD_PX = 6
 # For these backends, a crop whose paper varies by more than this (standard
 # deviation, gray levels) is a noisy scan and is denoised before OCR; a clean
 # crop is not. Tesseract and manga-ocr read the noisy crops better as they are.

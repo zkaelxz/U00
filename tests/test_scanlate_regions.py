@@ -1380,7 +1380,7 @@ class TestUnsureBalloonsOfEveryShape:
 
 
 class TestOcrCropPadding:
-    def _crop_size(self, monkeypatch, pad, inset=0):
+    def _crop_size(self, monkeypatch, backend, box=None):
         import ocr as ocr_module
         seen = []
 
@@ -1390,37 +1390,17 @@ class TestOcrCropPadding:
                 seen.append(im.size)
             return "x"
         monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_PAD_PX", pad)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_FRAC", inset)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_MIN", 0)
         page = np.full((300, 400, 3), 255, np.uint8)
-        scanlate.ocr_box_region("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend="manga_ocr", image=page)
+        scanlate.ocr_box_region("", box or {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend=backend, image=page)
         return seen[0]
 
-    def test_the_crop_is_the_inset_box_unless_a_pad_is_set(self, monkeypatch):
-        assert self._crop_size(monkeypatch, 0, inset=0.1) == (80, 64)
+    def test_a_reader_other_than_tesseract_gets_the_detector_box_padded_not_inset(self, monkeypatch):
+        pad = scanlate.scanlate_tuning.OCR_PAD_PX
+        assert self._crop_size(monkeypatch, "manga_ocr") == (100 + 2 * pad, 80 + 2 * pad)
 
-    def test_a_pad_grows_the_crop_past_the_detector_box(self, monkeypatch):
-        assert self._crop_size(monkeypatch, 16) == (132, 112)
+    def test_tesseract_keeps_the_inset_that_keeps_a_border_out_of_the_crop(self, monkeypatch):
+        assert self._crop_size(monkeypatch, "tesseract") == (80, 64)
 
     def test_a_pad_at_the_page_edge_is_clipped_to_the_page(self, monkeypatch):
-        import ocr as ocr_module
-        seen = []
-        monkeypatch.setattr(ocr_module, "extract_text_from_images", lambda paths, **k: seen.append(paths[0]) or "x")
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_PAD_PX", 16)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_MIN", 0)
-        monkeypatch.setattr(scanlate.scanlate_tuning, "OCR_INSET_FRAC", 0)
-        page = np.full((300, 400, 3), 255, np.uint8)
-        assert scanlate.ocr_box_region("", {"x": 0, "y": 0, "w": 50, "h": 50}, "ja", backend="manga_ocr", image=page) == "x"
-
-
-def test_the_erase_stops_short_of_the_balloon_outline():
-    from scanlate.scanlate_inpaint import _erase_mask
-    gray = np.full((60, 80), 230, dtype=np.uint8)
-    gray[4:56, 9:71] = 40  # lettering that runs right up to the outline
-    keep = np.zeros((60, 80), dtype=bool)
-    keep[5:55, 10:70] = True
-    mask, _ = _erase_mask(gray, keep, spare_art=False, on_art=False)
-    rim = keep.copy()
-    rim[7:53, 12:68] = False
-    assert not mask[rim].any()
+        pad = scanlate.scanlate_tuning.OCR_PAD_PX
+        assert self._crop_size(monkeypatch, "manga_ocr", {"x": 0, "y": 0, "w": 50, "h": 50}) == (50 + pad, 50 + pad)

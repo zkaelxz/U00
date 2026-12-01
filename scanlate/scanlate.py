@@ -169,7 +169,9 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     from PIL import Image as _PILImage
 
     resolved_backend = backend or auto_ocr_backend(source_language, prefer_paddle_vl_manga)
-    ocr_box = _padded(inset_box_for_ocr(box), scanlate_tuning.OCR_PAD_PX)
+    # Tesseract returns nothing on a bordered crop, hence the inset; the other readers took the inset's
+    # cut-off edges for lettering (a third of the gate's crops lost text), so they get the box padded.
+    ocr_box = inset_box_for_ocr(box) if resolved_backend == "tesseract" else _padded(box, scanlate_tuning.OCR_PAD_PX)
     tmp_path = None
     if image is not None:
         x0, y0 = max(0, ocr_box["x"]), max(0, ocr_box["y"])
