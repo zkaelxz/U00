@@ -9,6 +9,8 @@ import {
   type ReevalSettingsSaved,
 } from '../../api/reeval'
 import { Badge } from '../../components/Badge'
+import { ButtonLink } from '../../components/Button'
+import { routeHref } from '../../router'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
@@ -134,7 +136,13 @@ export function ReevalCard({ options, sets, pc, phone, job, running, onStarted, 
       </p>
       <p className="reeval-production" data-testid="reeval-production">
         <span className="muted">Production model:</span> <strong>{modelLabel(overview.production)}</strong>{' '}
-        <Badge tone={overview.production.source === 'promoted' ? 'accent' : 'neutral'}>{productionSource(overview)}</Badge>
+        {overview.production.source === 'promoted' ? (
+          <Badge tone="accent">{productionSource(overview)}</Badge>
+        ) : (
+          <ButtonLink href={routeHref({ name: 'settings', card: 'engine-routing' })} variant="ghost" size="sm">
+            {productionSource(overview)}
+          </ButtonLink>
+        )}
       </p>
 
       <CandidatesBlock overview={overview} options={options} remote={remote} onChanged={changed} />
@@ -661,6 +669,15 @@ function ScheduleSection({ overview, options, sets, remote, savedEstimate, onSav
     }
   }
 
+  // A change saves itself shortly after the last edit; an invalid value (dirty is false then) waits until it is fixed.
+  const saveRef = useRef(save)
+  useEffect(() => { saveRef.current = save })
+  useEffect(() => {
+    if (remote || !dirty) return
+    const timer = setTimeout(() => void saveRef.current(), 800)
+    return () => clearTimeout(timer)
+  }, [remote, dirty, draft])
+
   return (
     <Section title="Schedule and golden set" summary={scheduleSummary(saved, tierName)} storageKey="benchmark.reevalSchedule" defaultOpen keepFold>
       <div className="setting-list">
@@ -728,13 +745,10 @@ function ScheduleSection({ overview, options, sets, remote, savedEstimate, onSav
       ) : savedEstimate?.error ? (
         <p className="muted" data-testid="reeval-schedule-estimate">No estimate for a scheduled run yet: {savedEstimate.error}</p>
       ) : null}
-      {remote ? null : (
-        <div className="actions">
-          <button type="button" className={buttonClass('secondary')} disabled={!dirty || busy} onClick={() => void save()}>
-            {busy ? 'Saving…' : 'Save schedule'}
-          </button>
-          {dirty && setChoiceDirty(draft, saved) && <span className="muted">Estimates and runs use the saved golden set.</span>}
-        </div>
+      {!remote && (busy || (dirty && setChoiceDirty(draft, saved))) && (
+        <p className="muted" role="status">
+          {busy ? 'Saving…' : 'Estimates and runs use the saved golden set.'}
+        </p>
       )}
       <MsgLine msg={msg} />
     </Section>

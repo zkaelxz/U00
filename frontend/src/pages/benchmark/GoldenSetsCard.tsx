@@ -312,7 +312,7 @@ function ImportSection({ options, pc, onDone }: { options: BenchmarkOptions; pc:
         <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={IMPORT_PLACEHOLDER[fmt]} spellCheck={false} />
       </Field>
       <Field label="Or open a file" help="Read from this device into the box above; nothing is uploaded until you press Import.">
-        <input type="file" accept=".jsonl,.json,.tsv,.txt" onChange={(e) => void openFile(e.target.files?.[0])} />
+        <input type="file" className="bench-file" accept=".jsonl,.json,.tsv,.txt" onChange={(e) => void openFile(e.target.files?.[0])} />
       </Field>
       <div className="actions">
         <button type="button" className={buttonClass('primary')} disabled={!!missing || busy} onClick={() => void submit()}>

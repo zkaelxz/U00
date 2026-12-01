@@ -13,9 +13,9 @@ export function EngineBlockNotes({ engines }: { engines: BenchmarkEngineOption[]
   return (
     <>
       {noKey.length > 0 && (
-        <p className="warn bench-note">
+        <p className="warn-bar bench-note">
           {noKey.map((e) => engineOptionLabel(e)).join(', ')}: no key yet.{' '}
-          <ButtonLink href={routeHref({ name: 'settings' })} variant="ghost" size="sm">
+          <ButtonLink href={routeHref({ name: 'settings', card: 'engine-routing' })} variant="ghost" size="sm">
             Set a key in Settings
           </ButtonLink>
         </p>

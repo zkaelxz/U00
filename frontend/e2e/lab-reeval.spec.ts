@@ -224,23 +224,21 @@ test('schedule: off by default, saves every field with the limit, shows the next
   const toggle = c.getByRole('switch', { name: 'Re-evaluate on a schedule' })
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   await expect(c.getByTestId('reeval-next-due')).toHaveText('Schedule off: runs only when you press Run now.')
-  const save = c.getByRole('button', { name: 'Save schedule' })
-  await expect(save).toBeDisabled()
+  // There is no Save button: a valid change saves itself.
+  await expect(c.getByRole('button', { name: 'Save schedule' })).toHaveCount(0)
 
   await toggle.click()
   await c.getByLabel('Every', { exact: true }).fill('0')
   await expect(c.getByText('Between 1 and 365 days.')).toBeVisible()
-  await expect(save).toBeDisabled()
   await c.getByLabel('Every', { exact: true }).fill('14')
   await c.getByLabel('Limit per scheduled run', { exact: true }).fill('0.5')
-  await save.click()
-  expect(calls.find((x) => x.path === '/settings')?.body).toEqual({
+  await expect.poll(() => calls.find((x) => x.path === '/settings')?.body).toEqual({
     schedule_enabled: true, interval_days: 14, tier: null, set_name: null, max_cost_usd: 0.5,
   })
   await expect(c.getByTestId('reeval-next-due')).toHaveText('Next run: 2099-10-14 12:00 (UTC).')
   await expect(c.locator('.bench-section-meta')).toContainText('schedule on')
   await expect(c.getByRole('switch', { name: 'Re-evaluate on a schedule' })).toHaveAttribute('aria-checked', 'true')
-  await expect(save).toBeDisabled()
+  expect(calls.filter((x) => x.path === '/settings')).toHaveLength(1)
   expect(unmocked).toEqual([])
 
   if (SHOTS) {
