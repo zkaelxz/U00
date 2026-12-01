@@ -30,4 +30,5 @@ def get_comic_options(request: Request):
 def put_comic_options(body: ComicOptionsUpdate, request: Request):
     if not _is_admin_device(request):
         raise ForbiddenError("Only the owner's account can change these.")
-    return {"options": svc.change(body.values, (request.state.principal or {}).get("user_id")), "can_change": True}
+    return {"options": svc.change(body.values, (request.state.principal or {}).get("user_id"),
+                                     (request.state.principal or {}).get("device_token_id")), "can_change": True}

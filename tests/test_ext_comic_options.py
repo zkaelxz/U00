@@ -72,12 +72,12 @@ def test_no_token_is_refused(isolated_db):
 
 
 def test_a_demoted_admin_device_can_no_longer_change_them(isolated_db):
-    token = _token("owner@example.com", admin=True)
-    uid = auth_service.get_user_by_email("owner@example.com")["id"] if hasattr(auth_service, "get_user_by_email") else 1
     import db
+    token = _token("owner@example.com", admin=True)
+    uid = db.auth_get_user_by_email("owner@example.com")["id"]
     db.auth_update_user(uid, is_admin=0)
     r = _client(True).put(BASE, json={"values": {"scanlate_rect_layout": True}}, headers=_auth(token))
-    assert r.status_code in (401, 403)
+    assert r.status_code == 403
     assert settings_service.get("scanlate_rect_layout") is False
 
 
@@ -92,7 +92,7 @@ def test_a_change_leaves_an_audit_row_with_key_names_only(isolated_db):
     token = _token("owner@example.com", admin=True)
     _client(True).put(BASE, json={"values": {"scanlate_rect_layout": True}}, headers=_auth(token))
     rows = [r for r in auth_service.list_audit() if r["action"] == "comic_options.change"]
-    assert len(rows) == 1 and "scanlate_rect_layout" in rows[0]["detail_redacted"] and "True" not in rows[0]["detail_redacted"]
+    assert len(rows) == 1 and "scanlate_rect_layout" in rows[0]["detail_redacted"] and "device" in rows[0]["detail_redacted"] and "True" not in rows[0]["detail_redacted"]
 
 
 def test_only_plain_switches_and_choices_are_ever_offered(monkeypatch):

@@ -29,13 +29,13 @@ def options() -> list:
     return out
 
 
-def change(values: dict, user_id=None) -> list:
+def change(values: dict, user_id=None, device_id=None) -> list:
     offered = {s.key for s in _offered()}
     if not values or any(k not in offered for k in values):
         raise InvalidInputError("Those are not comic cleaning choices this Baihe offers.")
     settings_service.set_settings(values)
     # Key names only, never values: the owner can tell which device changed what after a lost phone.
-    auth_service.write_audit(user_id, "comic_options.change", f"device keys {sorted(values)}")
+    auth_service.write_audit(user_id, "comic_options.change", f"device {device_id} keys {sorted(values)}")
     return options()
 
 
