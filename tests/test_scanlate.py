@@ -654,9 +654,6 @@ class TestAutoOcrBackend:
     def test_japanese_defaults_to_manga_ocr(self):
         assert scanlate.auto_ocr_backend("ja") == "manga_ocr"
 
-    def test_japanese_prefers_paddle_vl_manga_when_asked(self):
-        assert scanlate.auto_ocr_backend("ja", prefer_paddle_vl_manga=True) == "paddle_vl_manga"
-
     def test_chinese_defaults_to_rapidocr(self, monkeypatch):
         monkeypatch.setattr(__import__("ocr"), "backend_problem", lambda *a, **k: None)
         assert scanlate.auto_ocr_backend("zh") == "rapidocr"

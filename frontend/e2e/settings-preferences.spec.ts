@@ -43,7 +43,6 @@ const PREFS = {
   whisper_model_path: '',
   ocr_backend: 'auto',
   speaker_model: 'pyannote',
-  ocr_prefer_paddle_vl_manga: false,
   tesseract_cmd: '',
   cookies_browser: null as string | null,
   cookies_file: '',
@@ -209,7 +208,6 @@ test('spending, offline and OCR fields check input before saving', async ({ page
     { keep_free_vram_gb: 4 },
     { gpu_guard_stop_minutes: 5 },
     { ocr_backend: 'manga_ocr' },
-    { ocr_prefer_paddle_vl_manga: true },
     { tesseract_cmd: 'C:\\Tess\\tesseract.exe' },
     { cookies_browser: 'firefox' },
   ])
