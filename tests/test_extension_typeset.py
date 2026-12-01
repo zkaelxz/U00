@@ -36,9 +36,15 @@ def _recording_render(monkeypatch, result=None):
     return calls
 
 
-def test_a_page_is_not_typeset_unless_asked(token, fake_pipeline, drama, monkeypatch):
+def test_a_saved_page_is_typeset_when_the_request_names_no_choice(token, fake_pipeline, drama, monkeypatch):
     calls = _recording_render(monkeypatch)
     page = _send(token, drama).payload["pages"][0]
+    assert calls == [(drama, page["page_id"])] and page["typeset"] is True
+
+
+def test_a_page_is_not_typeset_when_the_extension_turns_it_off(token, fake_pipeline, drama, monkeypatch):
+    calls = _recording_render(monkeypatch)
+    page = _send(token, drama, typeset=False).payload["pages"][0]
     assert calls == [] and "typeset" not in page
 
 
@@ -232,7 +238,7 @@ def test_a_recapture_of_a_typeset_page_still_sends_its_image(token, fake_pipelin
 
 def test_no_image_is_sent_when_typeset_is_off(token, fake_pipeline, drama, monkeypatch):
     _writing_render(monkeypatch)
-    assert "typeset_image" not in _send(token, drama).payload["pages"][0]
+    assert "typeset_image" not in _send(token, drama, typeset=False).payload["pages"][0]
 
 
 def test_lines_the_engine_left_empty_are_asked_for_again_and_the_rest_are_counted(
