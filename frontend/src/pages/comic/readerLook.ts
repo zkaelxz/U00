@@ -1,6 +1,6 @@
 // How the comic reader looks and answers touches on this device: tap zones, page colour, the page number and keeping the screen on.
 // Kept in this browser; a signed-in account also keeps it on the server so a phone and a PC can share it (the server stores the title's reading choices separately).
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { putPreferences, type ReaderLookWire } from '../../api/auth'
 import { menuUser, useSession } from '../../hooks/useSession'
@@ -80,14 +80,30 @@ export function useReaderLook(phone: boolean): { look: ReaderLook; setLook: (nex
   const savedKey = saved ? JSON.stringify(saved) : ''
   useEffect(() => {
     if (account && saved) setRaw(lookFromWire(saved))
+    // An account with no copy yet takes this browser's look, so a choice made before signing in is not lost.
+    else if (account && raw) void putPreferences({ reader_look: lookToWire(sanitizeLook(raw)) }).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account?.id, savedKey])
   const look = sanitizeLook(raw)
   // Keep screen on applies on a phone only; the setting itself is not offered elsewhere.
   useKeepAwake(phone && look.keepAwake)
+  // A slider fires many changes; only the last is sent, so an older value cannot arrive after a newer one.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pending = useRef<ReaderLook | null>(null)
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    const next = pending.current
+    pending.current = null
+    if (next) void putPreferences({ reader_look: lookToWire(next) }).catch(() => {})
+  }
+  useEffect(() => flush, [])
   const setLook = (next: ReaderLook) => {
     setRaw(next)
-    if (account) void putPreferences({ reader_look: lookToWire(next) }).catch(() => {})
+    if (!account) return
+    pending.current = next
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(flush, 400)
   }
   return { look, setLook }
 }

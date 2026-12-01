@@ -593,3 +593,19 @@ test('a signed-in account\'s saved reader look is adopted on this device, and a 
   expect(puts[0]).toMatchObject({ reader_look: { brightness: 70, page_number: true, background: 'black' } })
   expect(s.unmocked).toEqual([])
 })
+
+test('an account with no saved reader look takes this browser\'s look when it signs in', async ({ page }) => {
+  const s = await mockComic(page, { mediaType: 'manhua' })
+  await page.addInitScript(() => localStorage.setItem('baihe.pref.comic.look', JSON.stringify({ brightness: 60, pageNumber: false })))
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: ME.signedIn }))
+  const puts: unknown[] = []
+  await page.route('**/api/auth/preferences', (r) => {
+    puts.push(r.request().postDataJSON())
+    return r.fulfill({ json: {} })
+  })
+  await page.goto('/#/comic/7')
+  await expect(label(page)).toBeVisible()
+  await expect.poll(() => puts.length).toBeGreaterThan(0)
+  expect(puts[0]).toMatchObject({ reader_look: { brightness: 60, page_number: false } })
+  expect(s.unmocked).toEqual([])
+})
