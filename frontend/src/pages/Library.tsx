@@ -18,6 +18,9 @@ import { SameTitleNote } from '../components/SameTitleNote'
 import { Section } from '../components/Section'
 import { PageShell } from '../components/PageShell'
 import { LibrarySegment } from './libraryNav/LibrarySegment'
+import { useNewTitleIds } from './libraryNav/useNewTitleIds'
+import { featureOn } from '../api/features'
+import { useFeatures } from '../hooks/useFeatures'
 import { Sheet } from '../components/Sheet'
 import {
   continueAction, continueItems, dramaName, needsCheckCount, tileHue, tileText, workspaceHref,
@@ -399,6 +402,7 @@ export default function LibraryPage() {
   const canLinkRun = useHolds('media.import_url')
   const [startedDismissed, setStartedDismissed] = usePersistedState(GET_STARTED_PREF, false)
   const phone = useMediaQuery('(max-width: 640px)')
+  const newTitleIds = useNewTitleIds(featureOn('sources', useFeatures()))
   const stats = useLoad(getStats, reloadKey)
   const getStarted = showGetStarted(stats.data?.total_dramas, startedDismissed)
   const showFirstSteps = canCreate && startedDismissed && stats.data?.total_dramas === 0
@@ -584,6 +588,7 @@ export default function LibraryPage() {
         onLoadError={onLoadError}
         // A computer has room for it at the end of the quick-filter row.
         chipsEnd={phone ? undefined : seriesLink || undefined}
+        newTitleIds={newTitleIds}
       />
       {phone && bar}
 

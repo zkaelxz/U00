@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { startBrowse, startSearch } from '../../api/sources'
+import { usePersistedState } from '../../hooks/usePersistedState'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import type { BrowseResult, OpenSeries, SearchResult, SourceSummary } from '../../types/sources'
@@ -36,6 +37,9 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   const [loaded, setLoaded] = useState<{ key: string; pages: Record<number, Entries> }>({ key: '', pages: {} })
   const [lastResult, setLastResult] = useState<BrowseResult | null>(null)
   const library = useAddToLibrary(sources)
+  // Pinned sites lead the list, then the one opened last; kept in this browser only.
+  const [pinned, setPinned] = usePersistedState<string[]>('browse.pinned', [])
+  const [lastUsed, setLastUsed] = usePersistedState<string>('browse.last', '')
   const running = job.status === 'running'
   const result = job.status === 'done' ? job.result : null
   if (result && result !== lastResult) {
@@ -61,19 +65,31 @@ export function BrowsePanel({ sources, job, search, onSearchOwner, onOpen }: {
   }
   const pick = (s: SourceSummary) => {
     setPicked(s.name)
+    setLastUsed(s.name)
     go(s.name, s.supports.popular ? 'popular' : 'latest', 1)
   }
+
+  const rank = (name: string) => (pinned.includes(name) ? 0 : name === lastUsed ? 1 : 2)
 
   if (!source) {
     return (
       <section className="sources-browse" aria-label="Browse a site">
         <h2>Browse a site</h2>
         <ul className="browse-sites">
-          {browsable.map((s) => (
-            <li key={s.name}>
+          {[...browsable].sort((a, b) => rank(a.name) - rank(b.name)).map((s) => (
+            <li key={s.name} className="browse-site-row">
               <button type="button" className="browse-site" onClick={() => pick(s)}>
                 <span>{s.display_name}</span>
-                <span className="muted" aria-hidden="true">›</span>
+                {lastUsed === s.name && <span className="muted">Last used</span>}
+              </button>
+              <button
+                type="button"
+                className="browse-pin"
+                aria-pressed={pinned.includes(s.name)}
+                aria-label={`${pinned.includes(s.name) ? 'Unpin' : 'Pin'} ${s.display_name}`}
+                onClick={() => setPinned(pinned.includes(s.name) ? pinned.filter((n) => n !== s.name) : [...pinned, s.name])}
+              >
+                {pinned.includes(s.name) ? '★' : '☆'}
               </button>
             </li>
           ))}
