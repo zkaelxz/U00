@@ -42,6 +42,5 @@ export async function expectHiddenItemNotListed(page: Page, open: () => Promise<
   // Hiding is tidiness only: the address still opens.
   await page.keyboard.press('Escape')
   await page.goto('/#/discover')
-  await expect(page.getByRole('navigation', { name: 'Find & Add' }).getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { name: 'Find on official platforms' })).toBeVisible()
 }

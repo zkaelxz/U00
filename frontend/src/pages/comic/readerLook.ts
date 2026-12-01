@@ -30,7 +30,7 @@ export interface ReaderLook {
   trimAds: boolean
 }
 
-export const DEFAULT_LOOK: ReaderLook = { tapZones: 'thirds', background: null, pageNumber: true, keepAwake: false, brightness: 100, colour: 'none', invertTaps: false, cropBorders: false, trimAds: false }
+export const DEFAULT_LOOK: ReaderLook = { tapZones: 'thirds', background: null, pageNumber: true, keepAwake: true, brightness: 100, colour: 'none', invertTaps: false, cropBorders: true, trimAds: false }
 
 export function sanitizeLook(raw: unknown): ReaderLook {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}

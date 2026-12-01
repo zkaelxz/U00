@@ -651,9 +651,9 @@ and Live are not covered yet.
 viewer's View settings, and also this device only. **Tap zones** picks where a tap turns the page: **Thirds**
 (the middle shows or hides the bars), **Left / right** or **Off** (a tap only shows or hides the bars).
 **Background** sets the colour behind the pages (White, Grey, Black, or Follow theme, the default).
-**Show page number** controls the small page count that appears when the page changes.
+**Show page number** controls the small page count that appears when the page changes. **Keep screen on** and **Crop borders** are on by default (on a phone, the screen stays awake while you read; empty page margins are trimmed) and can be turned off. The English as I read choice is on the series page only.
 **Trim ad strips** (Japanese titles only, off by default) trims a strip along any edge where the same marks repeat on
-several pages of a chapter, such as an ad or a publisher header, and a wide title strip along an edge of a single page that is parted from the art by a blank line. A page where a text box reaches the strip, or that lacks the strip, stays whole.
+several pages of a chapter, such as an ad or a publisher header, and a wide title strip along an edge of a single page that is parted from the art by a blank line. A title's found strips are kept on this device and reused in its other chapters. A page where a text box reaches the strip, or that lacks the strip, stays whole.
 **Already in your Library**: while you type a title or paste a link in the New title form, Add a Comic or the
 Sources "New title…" box, Baihe lists the titles you can see that have the same name (ignoring capitals and
 spacing) or the same link, each with a link to open it. It is only a warning; you can still add a separate
@@ -803,7 +803,7 @@ Once you are halfway through a chapter (or three pages from its end, if that is 
 next-chapter link, Quick read fetches and translates the next chapter into the same reader, one chapter ahead
 at most (on a billed engine that chapter is paid for even if you stop reading); it stops when the spending
 limit is reached, and the switch in Grab's Settings turns it off. It uses your engine and spending limit
-like a saved Grab, and a page the PC could not translate is left out. On a site that blocks reading its pictures Grab photographs the screen; "Save the photo of each page to the gallery" (Settings, on for now) keeps each photo in Pictures/Baihe, one folder per grab, in page order, for checking what was captured; "Delete all Grab photos" under it removes them in one tap, with no confirmation. Quick read reads the small captions on a page only when it has
+like a saved Grab, and a page the PC could not translate is left out. On a site that blocks reading its pictures Grab photographs the screen; "Save the photo of each page to the gallery" (Settings, off unless you turn it on) keeps each photo in Pictures/Baihe, one folder per grab, in page order, for checking what was captured; "Delete all Grab photos" under it removes them in one tap, with no confirmation. Quick read reads the small captions on a page only when it has
 up to 4 balloons (title pages, banners and splash art), and the PC keeps its text reader on the GPU for five minutes
 after a Quick read, freeing it earlier only when a starting GPU job would not fit beside it. On a novel chapter (a page of text with
 no comic pictures, Chinese, Japanese or Korean) Quick read translates the text on the PC in parts and shows it

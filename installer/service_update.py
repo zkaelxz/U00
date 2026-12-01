@@ -167,16 +167,13 @@ EXTERNAL_PAUSE_DIR_FILE = "external-pause-dir.txt"
 
 
 def _external_dir_problem(folder: Path) -> str | None:
-    """Why LocalSystem must not create or delete files in `folder`, or None. The folder is outside
-    the install, so a user who can write it or a folder above it could redirect those by-path
-    operations onto a system file."""
+    """Why LocalSystem must not write the pause flag in `folder`, or None. Ownership is not checked:
+    the owner's watchdog runs as a normal user and the folder is theirs. What is refused is a link in
+    the path, since a user who can write it could redirect the by-path write onto a system file."""
     for part in (folder, *folder.parents):
         if is_reparse_point(part):
             return f"{part} is a link"
-    if owner_sid(folder) not in OWNER_SIDS:
-        return "it is not owned by administrators"
-    trusted = frozenset({"SY", "BA", SYSTEM_SID, ADMINISTRATORS_SID})
-    return write_access_problem(security_sddl(folder), trusted, protected=False)
+    return None
 
 
 def _pause_flag_paths(layout, run=None) -> list:
@@ -196,6 +193,16 @@ def _pause_flag_paths(layout, run=None) -> list:
     return paths
 
 
+def _write_flag_without_following(path: Path) -> None:
+    """Removes whatever sits at `path` (a link is removed, never its target) and creates the file
+    exclusively, which fails rather than follow a link planted in between."""
+    path.unlink(missing_ok=True)
+    # Empty on purpose: the external watchdog reads an empty flag as "30 minutes from its save time"
+    # and may parse any content as an end time.
+    with open(path, "x"):
+        pass
+
+
 def _set_pause_flag(layout, run, on: bool) -> None:
     """Best effort: the flag only quiets outage alerts, so a failure here must never stop or hide an update.
     A flag left behind by a crash is ignored by readers once 30 minutes old."""
@@ -204,7 +211,7 @@ def _set_pause_flag(layout, run, on: bool) -> None:
     for path in _pause_flag_paths(layout, run):
         try:
             if on:
-                path.write_text("caddy stopped for an update\n", encoding="ascii")
+                _write_flag_without_following(path)
             else:
                 path.unlink(missing_ok=True)
         except OSError as exc:

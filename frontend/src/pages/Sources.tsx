@@ -51,6 +51,7 @@ import { BrowsePanel } from './sources/BrowsePanel'
 import { SearchPanel } from './sources/SearchPanel'
 import { SeriesPanel } from './sources/SeriesPanel'
 import { UrlBox } from './sources/UrlBox'
+import { useDeveloperMode } from './assistant/developerMode'
 import { seriesView } from './sources/sourcesSeries'
 import { useSourcesJob } from './sources/useSourcesJob'
 import './sources/sources.css'
@@ -67,6 +68,7 @@ const PREFIX = 'sources'
 // tab comes from the URL; area is the old "#/sources/manage?tab=network" link's target within Manage.
 export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, openSeries: linkedSeries, query }: { tab?: SourcesTab; area?: ManageTab; sharedUrl?: string; openSeries?: OpenSeries; query?: string }) {
   const pc = usePcOnly()
+  const developerMode = useDeveloperMode()
   const remote = pc === 'remote'
   const session = useSession()
   const wide = useMediaQuery('(min-width: 1024px)')
@@ -283,7 +285,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
             {canLink && (
               <div className="sources-find" hidden={mode !== 'link'}>
                 <UrlBox display={display} onOpenSeries={openFromUrl} handoff={linkHandoff} />
-                <p className="muted">No link yet? <a href={routeHref({ name: 'discover' })}>Discover</a> finds titles on official platforms and baihehub.</p>
+                {developerMode && <p className="muted">No link yet? <a href={routeHref({ name: 'discover' })}>Discover</a> finds titles on official platforms and baihehub.</p>}
               </div>
             )}
             {canSearch && !sources && !loadError && (
