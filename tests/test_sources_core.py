@@ -1431,6 +1431,7 @@ _LAYOUT_CHANGED_MESSAGES = {
     "kuaikan": "Kuaikan's page layout has changed",
     "lightnovel_fun": "轻之国度's page layout has changed",
     "mangak": "MangaK's page layout has changed",
+    "mangaball": "MangaBall's API response has changed",
     "marumaru": "Marumaru's API response has changed",
     "manhuagui": "manhuagui's page layout has changed",
     "mh03": "mh03's page layout has changed",
@@ -1533,7 +1534,7 @@ def test_sites_with_misnamed_pages_name_the_file_by_its_bytes(name, isolated_db)
 
 
 @pytest.mark.parametrize("name,default_ext", [
-    ("mangak", ".webp"), ("marumaru", ".webp"), ("newxtoon", ".jpg"), ("nihonkuni", ".jpg"),
+    ("mangak", ".webp"), ("mangaball", ".webp"), ("marumaru", ".webp"), ("newxtoon", ".jpg"), ("nihonkuni", ".jpg"),
     ("rawkuma", ".jpg"), ("weloma", ".jpg"), ("wfwf", ".jpg")])
 def test_sites_that_send_block_pages_refuse_non_images_and_keep_their_default_extension(
         name, default_ext, isolated_db):

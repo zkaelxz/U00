@@ -282,6 +282,20 @@ work".
 | Reference | Read directly from the live site. No code ported. |
 | Tests | `tests/test_sources_piaotian.py` (small invented GBK fixtures shaped like the live pages; no network). |
 
+## MangaBall — `sources/adapters/mangaball.py`
+
+| | |
+|---|---|
+| URL patterns | `mangaball.com/title-detail/<id>[-<slug>]` (series; `mangaball.net` redirects to `.com`). Chapter links carry no series id and are not routed. |
+| Content type / language | manga, manhwa, manhua; en (other chapter languages are dropped) |
+| Status | **Read 2026-12-01 from the owner's connection** (plain requests, no cookies): lists, search, series, chapter list, chapter pages and an image fetch. **No import has been run through the app.** The same URLs get a Cloudflare challenge from a cloud datacenter address. |
+| Access tier | `STATIC_HTTP` against the JSON API; the pages themselves are client-rendered. |
+| Extraction | **Latest:** `/api/v1/title/recently-updated?page=<n>&limit=24&adult_mode=no_18`. **Popular:** `/api/v1/title/search-advanced?sort=views_week&order=desc&page=<n>&limit=24`. **Search:** same endpoint with `keyword=<q>`. **Series:** `/api/v1/title/<id>`. **Chapters:** `/api/v1/title/chapter-listing?title_id=<id>&page=<n>` (5 per page; the same chapter number appears once per scan site, the first copy is kept). **Pages:** `/api/v1/chapter-detail?chapter_id=<id>`, `data.chapter.pages`. Past the last page a list answers 200 with an empty `data`. **Images:** third-party CDN webp, 403 without a `https://mangaball.com/` Referer. |
+| Adult works | Rows with `is18plus` are skipped. |
+| Terms | `mangaball.com/robots.txt` (2026-12-01): `Disallow: /api/` for `*` and named AI crawlers, no Crawl-delay. `/article/site-rule`: "Automated scraping tools or spam scripts are prohibited without explicit API approval." Recorded as `EXPLICITLY_RESTRICTED`; enforcement is off app-wide. |
+| Owner decision | 2026-12-01: ship the adapter although robots.txt disallows `/api/` and the rule forbids automated tools; personal-scale use through the shared client's pacing, no login, no cookies. |
+| Tests | `tests/test_sources_mangaball.py` (small invented JSON; no network). |
+
 ## MangaK — `sources/adapters/mangak.py`
 
 | | |
