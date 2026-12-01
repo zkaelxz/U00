@@ -278,3 +278,19 @@ class TestYolo8mModelPin:
     def test_pin_exists(self):
         import model_pins
         assert model_pins.revision("ogkalu/comic-text-segmenter-yolov8m")
+
+
+class TestPageFurniture:
+    def test_edge_strip_text_and_specks_are_dropped_but_balloons_are_not_asked(self):
+        from scanlate.scanlate_detect import _is_page_furniture
+        assert _is_page_furniture(10, 300, 30, 400, 1000, 1500)       # spine
+        assert _is_page_furniture(300, 5, 400, 40, 1000, 1500)        # header
+        assert _is_page_furniture(500, 700, 8, 8, 1000, 1500)         # speck
+        assert not _is_page_furniture(400, 600, 80, 120, 1000, 1500)  # ordinary lettering
+
+
+def test_the_detectors_effect_class_makes_the_region_an_effect(tmp_path):
+    from scanlate.scanlate_balloons import classify_text_regions
+    page = np.full((200, 200, 3), 255, np.uint8)
+    box = {"x": 40, "y": 40, "w": 80, "h": 80, "label": "sfx"}
+    assert classify_text_regions("", [box], image=page)[0]["kind"] == "sfx"

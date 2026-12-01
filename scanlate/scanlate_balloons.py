@@ -100,6 +100,11 @@ def classify_text_regions(image_path: str, boxes, image=None):
         if area_frac > 0.30:
             kind, conf = "sign", 0.4  # implausibly large for a balloon
 
+        if b.get("label") == "sfx" and kind != "sign":
+            # The detector's own effect class beats the pixel guess: a tight box on an
+            # effect's glyphs reads as a balloon interior and would be erased.
+            kind, conf = "sfx", 0.7
+
         out.append(dict(b, kind=kind, kind_confidence=conf))
     return out
 

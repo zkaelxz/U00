@@ -732,7 +732,7 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
             "language": detect_script_language(c["source_text"], source_language),
             "confidence": None,
             "orientation": "vertical" if c["h"] > 1.4 * c["w"] else "horizontal",
-            "panel_id": None, "kind": "caption", "kind_confidence": 0.5,
+            "panel_id": None, "kind": "sfx" if c.get("sound_effect") else "caption", "kind_confidence": 0.5,
             "source_text": c["source_text"], "ocr_confidence": c.get("ocr_confidence"),
             "line_boxes": c.get("line_boxes", []),
             "font_category": "bold",

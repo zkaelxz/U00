@@ -1107,3 +1107,8 @@ def test_a_panel_border_round_a_caption_on_line_art_is_not_a_see_through_box():
     cv2.line(page, (60, 280), (200, 270), (0, 0, 0), 2)
     cv2.putText(page, "TEXT HERE", (80, 170), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 0), 3)
     assert art._light_frame_round(page, {"x": 70, "y": 90, "w": 250, "h": 150}) is None
+
+
+def test_a_lone_big_glyph_is_a_sound_effect_not_a_caption():
+    assert art._is_sound_effect_text("喔")
+    assert not art._is_sound_effect_text("他转身离开了")

@@ -677,6 +677,8 @@ def detect_bubbles_yolo(image_path: str, confidence: float | None = None, image=
             continue
         cls_name = _YOLO_CLASSES[int(filt_classes[idx])]
         label = {"text": "text_bubble", "onomatopoeia": "sfx", "bubble": "bubble"}[cls_name]
+        if label != "bubble" and _is_page_furniture(x1, y1, bw, bh, orig_w, orig_h):
+            continue
         boxes.append({
             "x": int(x1), "y": int(y1), "w": int(bw), "h": int(bh),
             "confidence": float(filt_scores[idx]),
@@ -685,6 +687,17 @@ def detect_bubbles_yolo(image_path: str, confidence: float | None = None, image=
 
     boxes.sort(key=_reading_order)
     return dedupe_overlapping_boxes(boxes)
+
+
+def _is_page_furniture(x: float, y: float, w: float, h: float, page_w: int, page_h: int) -> bool:
+    """True for a text or effect box too small to be lettering, or lying wholly in the
+    page-edge strip where magazine headers, spines and folios sit. Balloons are exempt
+    (the caller only asks about the other classes): a balloon at the edge is real."""
+    tune = scanlate_tuning
+    if w * h < tune.YOLO_MIN_BOX_AREA_FRAC * page_w * page_h:
+        return True
+    mx, my = tune.YOLO_EDGE_STRIP_FRAC * page_w, tune.YOLO_EDGE_STRIP_FRAC * page_h
+    return x + w <= mx or x >= page_w - mx or y + h <= my or y >= page_h - my
 
 
 def yolo_weights_cached() -> bool:

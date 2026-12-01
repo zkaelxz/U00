@@ -241,10 +241,19 @@ def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=No
         if any(_overlap(box, e) > 0.5 for e in existing_boxes):
             continue
         lines.append({**box, "text": text.strip(), "conf": conf})
-    return [g for g in group_lines(lines)
-            if _is_caption_text(g["source_text"], big=min(g["w"], g["h"]) >= _BIG_GLYPH_PX
-                                and (g.get("ocr_confidence") or 0) >= _BIG_GLYPH_MIN_CONFIDENCE
-                                and _ink_contrast(page, g) >= _BIG_GLYPH_MIN_INK_CONTRAST)]
+    found = [g for g in group_lines(lines)
+             if _is_caption_text(g["source_text"], big=min(g["w"], g["h"]) >= _BIG_GLYPH_PX
+                                 and (g.get("ocr_confidence") or 0) >= _BIG_GLYPH_MIN_CONFIDENCE
+                                 and _ink_contrast(page, g) >= _BIG_GLYPH_MIN_INK_CONTRAST)]
+    for g in found:
+        g["sound_effect"] = _is_sound_effect_text(g["source_text"])
+    return found
+
+
+def _is_sound_effect_text(text: str) -> bool:
+    """A caption short enough to have passed only as a big glyph ("喔") is a sound effect
+    drawn on the art, and an effect is never painted out."""
+    return sum(1 for c in text if c.isalpha() or "\u3040" <= c <= "\u9fff") < _MIN_CAPTION_CHARS
 
 
 def _ink_contrast(page, box: dict) -> float:
