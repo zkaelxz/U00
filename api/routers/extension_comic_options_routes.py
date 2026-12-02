@@ -22,7 +22,7 @@ def _is_admin_device(request: Request) -> bool:
 @router.get("/comic-options", dependencies=[require_device_token()],
             summary="Device token: the comic cleaning choices and whether this device may change them")
 def get_comic_options(request: Request):
-    return {"options": svc.options(), "can_change": _is_admin_device(request)}
+    return {"options": svc.options(), "can_change": _is_admin_device(request), "downloaded": svc.downloaded()}
 
 
 @router.put("/comic-options", dependencies=[require_device_token()],
@@ -31,4 +31,5 @@ def put_comic_options(body: ComicOptionsUpdate, request: Request):
     if not _is_admin_device(request):
         raise ForbiddenError("Only the owner's account can change these.")
     return {"options": svc.change(body.values, (request.state.principal or {}).get("user_id"),
-                                     (request.state.principal or {}).get("device_token_id")), "can_change": True}
+                                     (request.state.principal or {}).get("device_token_id")), "can_change": True,
+            "downloaded": svc.downloaded()}

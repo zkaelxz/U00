@@ -5,7 +5,15 @@ import { pcOnlyFetch } from './pcOnly'
 export type PhoneSiteRow = { id: number; name: string; url: string; popular_url: string; latest_url: string; lang: string }
 export type PhoneSiteInput = { name: string; popular_url: string; latest_url: string; lang: string }
 export type PhoneSetupFile = { version: 1; phone_sites: PhoneSiteInput[]; allowed_hosts: string[] }
-export type PhoneSetupResult = { sites_added: number; sites_skipped: number; hosts_added: number }
+export type PhoneSetupResult = { sites_added: number; sites_skipped: number; hosts_added: number; extension_sites_added: number }
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** The line shown after an import; extension sites are named only when the file carried some. */
+export function setupSummary(r: PhoneSetupResult): string {
+  const ext = r.extension_sites_added > 0 ? ` and ${plural(r.extension_sites_added, 'extension site', 'extension sites')}` : ''
+  return `Added ${plural(r.sites_added, 'phone site', 'phone sites')} (skipped ${r.sites_skipped} already saved), ${plural(r.hosts_added, 'allowed site', 'allowed sites')}${ext}.`
+}
 
 const BASE = '/api/sources/phone-sites'
 
