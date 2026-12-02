@@ -21,7 +21,7 @@ const PREFS = {
   scanlate_rect_layout: false,
   scanlate_hisam_erase: true,
   scanlate_ja_reader: 'auto',
-  scanlate_detector: 'live',
+  scanlate_detector: 'auto',
   episode_brief: true,
   stream_plain_prompt: true,
   ollama_cloud_default: false,

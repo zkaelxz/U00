@@ -77,7 +77,7 @@ export interface SettingsPreferences extends TimingPreferences {
   scanlate_rect_layout: boolean // set balloon text in one rectangle instead of following the outline
   scanlate_hisam_erase: boolean // erase comic lettering with the Hi-SAM text model (on once downloaded)
   scanlate_ja_reader: string // auto | hayai_ocr | manga_ocr: reader for Japanese comic pages
-  scanlate_detector: string // live | koharu_highres: comic balloon and text detector
+  scanlate_detector: string // auto | live | koharu_highres: comic balloon and text detector
   translate_reply_guard: string // auto | on | off
   novel_parallel_chapters: number // 1..3 novel chapters translated at once
   claude_reasoning: string // default | less

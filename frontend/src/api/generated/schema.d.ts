@@ -17156,7 +17156,7 @@ export interface components {
             scanlate_chapter_brief: boolean;
             /**
              * Scanlate Detector
-             * @default live
+             * @default auto
              */
             scanlate_detector: string;
             /**

@@ -336,9 +336,9 @@ def failure_detail(e: Exception, member: bool) -> str:
     return "the engine did not answer"
 
 
-def _detect_backend(config: dict) -> str:
+def _detect_backend(config: dict, language: str | None = None) -> str:
     from services import settings_service
-    return settings_service.resolve_detect_backend(config.get("detect_backend") or "auto")
+    return settings_service.resolve_detect_backend(config.get("detect_backend") or "auto", language)
 
 
 def _detect_notes(notes, member: bool, backend: str) -> list:
@@ -748,7 +748,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                 read_started = time.monotonic()
                 bubbles, detect_notes = scanlate.detect_and_ocr_page(
                     image_path, lang,
-                    detect_backend=(detect_backend := _detect_backend(config)),
+                    detect_backend=(detect_backend := _detect_backend(config, lang)),
                     hf_token=config.get("hf_token") or None,
                     ocr_backend=ocr_backend,
                     art_captions=_reads_art_captions(lang, ocr_backend),

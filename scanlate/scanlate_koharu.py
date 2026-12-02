@@ -67,6 +67,18 @@ def ready() -> bool:
     return package_installed() and weights_cached()
 
 
+def usable() -> bool:
+    """Ready and a GPU to run on: what it takes for the Auto detector pick to choose Koharu
+    without a note on every page. Cheap when the package or weights are missing (no torch import)."""
+    if not ready():
+        return False
+    try:
+        import torch
+        return _use_cuda(torch)
+    except Exception:
+        return False
+
+
 def _build(path: str, device: str):
     import torch
     from rfdetr import RFDETRSeg2XLarge

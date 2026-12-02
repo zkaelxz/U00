@@ -418,7 +418,7 @@ def _voice_detector_choices() -> tuple:
 
 REPLY_GUARD_MODES = ("auto", "on", "off")
 JA_READERS = ("auto", "hayai_ocr", "manga_ocr")
-COMIC_DETECTORS = ("live", "koharu_highres")
+COMIC_DETECTORS = ("auto", "live", "koharu_highres")
 
 
 def reasoning_override(engine_name):
@@ -632,11 +632,20 @@ def resolve_ocr_backend(source_language: str, allowed=None, is_installed=None) -
     return backend
 
 
-def resolve_detect_backend(detect_backend: str) -> str:
+def resolve_detect_backend(detect_backend: str, source_language: str | None = None) -> str:
     """The detector a comic page is read with: the Koharu pick replaces the ML detector ("auto"
-    or "ml"), and a run that chose the OpenCV heuristic keeps it."""
-    if detect_backend in ("auto", "ml") and str(get("scanlate_detector")) == "koharu_highres":
+    or "ml"), and a run that chose the OpenCV heuristic keeps it. The Auto pick uses Koharu only
+    for Japanese pages and only when it can run (package, model, GPU); anything else is the live
+    detector, with no note, since the person never asked for Koharu."""
+    if detect_backend not in ("auto", "ml"):
+        return detect_backend
+    pick = str(get("scanlate_detector"))
+    if pick == "koharu_highres":
         return "koharu"
+    if pick == "auto" and source_language == "ja":
+        from scanlate import scanlate_koharu
+        if scanlate_koharu.usable():
+            return "koharu"
     return detect_backend
 
 

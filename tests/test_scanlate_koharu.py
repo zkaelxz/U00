@@ -176,8 +176,8 @@ def test_a_page_the_koharu_detector_read_skips_the_live_detector(monkeypatch, tm
     assert seen == []
 
 
-def test_the_detector_setting_defaults_to_live_and_rejects_unknown_values(isolated_db):
-    assert settings_service.get_preferences()["scanlate_detector"] == "live"
+def test_the_detector_setting_defaults_to_auto_and_rejects_unknown_values(isolated_db):
+    assert settings_service.get_preferences()["scanlate_detector"] == "auto"
     assert settings_service.resolve_detect_backend("auto") == "auto"
     settings_service.set_settings({"scanlate_detector": "koharu_highres"})
     assert settings_service.get_preferences()["scanlate_detector"] == "koharu_highres"
@@ -189,6 +189,26 @@ def test_the_detector_setting_defaults_to_live_and_rejects_unknown_values(isolat
 def test_the_koharu_pick_replaces_only_the_ml_detector(monkeypatch, run_pick, expected):
     patch_setting(monkeypatch, "scanlate_detector", "koharu_highres")
     assert settings_service.resolve_detect_backend(run_pick) == expected
+
+
+@pytest.mark.parametrize("language, usable, expected", [
+    ("ja", True, "koharu"), ("ja", False, "auto"), ("ko", True, "auto"), ("zh", True, "auto"), (None, True, "auto")])
+def test_auto_uses_koharu_only_for_japanese_pages_it_can_run_on(monkeypatch, language, usable, expected):
+    patch_setting(monkeypatch, "scanlate_detector", "auto")
+    monkeypatch.setattr(koharu, "usable", lambda: usable)
+    assert settings_service.resolve_detect_backend("auto", language) == expected
+    assert settings_service.resolve_detect_backend("cv", language) == "cv"
+
+
+def test_the_live_pick_never_uses_koharu(monkeypatch):
+    patch_setting(monkeypatch, "scanlate_detector", "live")
+    monkeypatch.setattr(koharu, "usable", lambda: True)
+    assert settings_service.resolve_detect_backend("auto", "ja") == "auto"
+
+
+def test_usable_needs_the_package_the_weights_and_the_gpu(monkeypatch):
+    monkeypatch.setattr(koharu, "ready", lambda: False)
+    assert koharu.usable() is False
 
 
 def test_the_run_note_names_the_detector_that_read_the_page(monkeypatch):

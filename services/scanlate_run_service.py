@@ -1219,7 +1219,7 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
     guide = load_translation_guide(drama)
     ocr_backend = settings_service.resolve_ocr_backend(lang)
     _start_text_reader_gpu(ocr_backend, lang)
-    detect_kwargs = {"detect_backend": settings_service.resolve_detect_backend(detect_backend),
+    detect_kwargs = {"detect_backend": settings_service.resolve_detect_backend(detect_backend, lang),
                      "hf_token": settings_service.resolve_key("hf_token") or None,
                      "ocr_backend": ocr_backend,
                      "tesseract_cmd": settings_service.get("tesseract_cmd") or None,
