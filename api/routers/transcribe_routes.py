@@ -103,7 +103,8 @@ def post_start_transcribe(payload: TranscribeRunRequest, request: Request,
         expected_speakers=payload.expected_speakers,
         min_speakers=payload.min_speakers, max_speakers=payload.max_speakers,
         initial_prompt=payload.initial_prompt, tesseract_cmd=payload.tesseract_cmd,
-        extra_names=payload.extra_names, detect_language=payload.detect_language)
+        extra_names=payload.extra_names, detect_language=payload.detect_language,
+        start_at_seconds=payload.start_at_seconds)
 
 
 # --- Speech coverage: speech the lines don't cover (read-only, CPU) ----------

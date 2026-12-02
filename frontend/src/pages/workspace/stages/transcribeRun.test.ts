@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { runLine, whisperNotUsedReason, whisperOnlyControlReason } from './transcribeRun'
+import { cleanStartAt, runLine, startAtFields, startAtSeconds, whisperNotUsedReason, whisperOnlyControlReason } from './transcribeRun'
 
 const base = { backend: 'whisper', whisperSize: 'large-v3', useGroq: false, useGpu: true, gpuRuntime: 'ok' }
 
@@ -56,5 +56,25 @@ describe('Whisper-only controls', () => {
     expect(whisperOnlyControlReason('anime_whisper', 'repeat_guard')).toBeNull()
     expect(whisperOnlyControlReason('anime_whisper', 'fast_mode')).toBe('Not used with Anime-whisper')
     expect(whisperOnlyControlReason('qwen3_asr_long', 'repeat_guard')).toBe('Not used with Qwen3 ASR')
+  })
+})
+
+describe('start at', () => {
+  it('reads seconds, minutes:seconds and hours:minutes:seconds', () => {
+    expect(startAtSeconds('90')).toBe(90)
+    expect(startAtSeconds('12:30')).toBe(750)
+    expect(startAtSeconds('1:02:03')).toBe(3723)
+    expect(startAtSeconds('')).toBe(0)
+    expect(startAtSeconds('5:')).toBe(300)
+  })
+
+  it('keeps only digits and colons', () => {
+    expect(cleanStartAt('1 2:3x0')).toBe('12:30')
+  })
+
+  it('sends nothing for empty or zero and the seconds otherwise', () => {
+    expect(startAtFields('')).toEqual({})
+    expect(startAtFields('0:00')).toEqual({})
+    expect(startAtFields('2:05')).toEqual({ start_at_seconds: 125 })
   })
 })

@@ -870,7 +870,7 @@ title): **Add media** (where the lines come from, upload (with a **Choose a file
 or URL, import a subtitle file, Keep original files; the media file box also takes a dropped file, and a
 dropped `.srt`, `.vtt`, `.ass` or `.lrc` lands in Import subtitle file), **Run** (the language and the
 Transcribe button come first, with the time estimate, any Still needed line and the last run; the model,
-Chinese script, transcript text and Detect speakers sit under **More options**, whose closed line names the
+Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there, lines before it are not made, it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
 current choices; Advanced options, Auto-tune and Speech coverage sit under **Tools**; both folds remember how
 you left them) and **Details** (titles, language, media type, series, status, episode, summary, link and tags,
 then the credits: author, studio, director, cast, genre, the cover and romanized names, Fill in details; an

@@ -70,7 +70,8 @@ import { mediaFileInputId, needsReplaceConfirm, replaceBoxId } from './stageBloc
 import { withoutUntouchedBackend } from './transcribeBackendField'
 import { longRunWarning, measuredRunSeconds, transcribeEstimate, whisperEstimateSeconds } from './transcribeEstimate'
 import { promptFields } from './transcribePrompt'
-import { replacementModel, runLine, runSettingsLine, whisperOnlyControlReason } from './transcribeRun'
+import { replacementModel, runLine, runSettingsLine, startAtFields, whisperOnlyControlReason } from './transcribeRun'
+import { StartAtField } from './StartAtField'
 import './source.css'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 
@@ -197,7 +198,6 @@ export default function TranscribeStage({
   const transcriptRef = useRef<HTMLTextAreaElement>(null)
   // The stored media's length, for the time estimates (null = unknown).
   const [duration, setDuration] = useState<number | null>(null)
-
   useCancellableEffect((cancelled) => {
     getSettings().then(
       (s) => !cancelled() && setUseGpu(s.use_gpu),
@@ -396,7 +396,7 @@ export default function TranscribeStage({
       ...(expected !== undefined ? { expected_speakers: expected } : {}),
       ...(hints?.min !== undefined ? { min_speakers: hints.min } : {}),
       ...(hints?.max !== undefined ? { max_speakers: hints.max } : {}),
-      ...promptFields(override, extraNames),
+      ...promptFields(override, extraNames), ...(haveTranscript ? {} : startAtFields(form.startAt)),
     }
   }
 
@@ -707,6 +707,7 @@ export default function TranscribeStage({
                 </select>
               </Field>
             )}
+            {!haveTranscript && <StartAtField value={form.startAt} onChange={form.setStartAt} />}
             {language === 'zh' && (
               <Field label="Chinese script">
                 <select className="w-md" value={script} onChange={(e) => setScript(e.target.value)}>

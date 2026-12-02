@@ -2,6 +2,7 @@ import { expect, test } from './fixtures'
 
 import { untilTestEnds } from './stageLineMocks'
 import { enableDeveloperMode, openAdvanced, openTranscribeOptions, transcribeCard } from './sourceHelpers'
+import { mockTranscribeCard } from './transcribeEstimateMocks'
 
 // Basic Transcribe: the everyday controls on the Transcribe tab, the Advanced options folds on Tools, and the seven
 // developer knobs only in the DOM when Developer Mode is on.
@@ -207,4 +208,28 @@ test('the notes above Transcribe are one closed "Before you run" line with the d
   await details.locator('summary').click()
   await expect(card.getByTestId('run-line')).toBeVisible()
   await expect(card.getByTestId('gpu-unavailable-reason')).toContainText('cublas64_12.dll is missing')
+})
+
+test('Start at is on the Transcribe tab in Guided and goes with the run as seconds', async ({ page }) => {
+  await mockTranscribeCard(page, { durationSeconds: 60 }, { progress: null, message: 'starting' })
+  const bodies: Record<string, unknown>[] = []
+  // Registered last, so it answers before the mock's own run route.
+  await page.route('**/api/transcribe/dramas/1/run', async (route) => {
+    bodies.push(route.request().postDataJSON() as Record<string, unknown>)
+    await route.fulfill({ json: { job_id: 'transcribe_1' } })
+  })
+  await page.route('**/api/transcribe/dramas/1/config', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    // Answered here so the seeded title keeps its saved options.
+    await route.fulfill({ json: { ...(await (await route.fetch({ method: 'GET' })).json()), ...(route.request().postDataJSON() as object) } })
+  })
+  await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
+  await page.goto('/#/drama/1/source')
+  await openTranscribeOptions(page)
+  const field = transcribeCard(page).getByTestId('start-at')
+  await field.fill('12:3x0')
+  await expect(field).toHaveValue('12:30')
+  await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
+  await expect.poll(() => bodies.length).toBe(1)
+  expect(bodies[0]).toMatchObject({ start_at_seconds: 750 })
 })
