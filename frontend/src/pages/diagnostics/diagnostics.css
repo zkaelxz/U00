@@ -282,3 +282,8 @@
 .install-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .install-bar > p, .install-bar-intro > p { margin: 0; }
 .install-bar-intro summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); }
+
+/* Filter, Lines, Refresh and Copy on one row; the Lines choice stays narrow so the filter keeps the width. */
+.log-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.log-toolbar > :first-child { flex: 1 1 14rem; }
+.log-toolbar select { width: 5.5rem; }

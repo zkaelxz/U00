@@ -55,10 +55,37 @@ export function LogSection({ openSignal }: { openSignal?: number }) {
     }
   }, [open, n, keyword, tick])
 
+  const preRef = useRef<HTMLPreElement>(null)
+  const touch = useMediaQuery('(pointer: coarse)')
+  const [note, setNote] = useState('')
+
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(''), COPIED_MS)
+    return () => clearTimeout(t)
+  }, [note])
+
+  // Without the clipboard API (plain http on another device, or a refusal) the text is selected and the person is told how to copy it.
+  const copy = async () => {
+    if (await copyText((lines ?? []).join('\n'))) {
+      setNote('Copied.')
+      return
+    }
+    const pre = preRef.current
+    const sel = window.getSelection()
+    if (pre && sel) {
+      const range = document.createRange()
+      range.selectNodeContents(pre)
+      sel.removeAllRanges()
+      sel.addRange(range)
+    }
+    setNote(copyFallbackText(touch))
+  }
+
   return (
     <Section title="Log" storageKey="diagnostics.log" summary="Recent lines from the app log" openSignal={openSignal}>
       <div ref={openRef} className="diag-stack">
-        <div className="field-row">
+        <div className="log-toolbar">
           <Field label="Filter" help="A title name, or ERROR. Searches the last 5,000 lines of the log and shows the newest matches.">
             <input
               type="search"
@@ -84,19 +111,22 @@ export function LogSection({ openSignal }: { openSignal?: number }) {
               ))}
             </select>
           </Field>
-        </div>
-        <div className="actions">
           <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Refresh" title={loading ? 'Loading…' : 'Refresh'}
             aria-busy={loading} disabled={loading} onClick={() => setTick((t) => t + 1)}>
             <ActionIcon d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
           </button>
+          <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Copy" title="Copy"
+            disabled={!lines?.length} onClick={() => void copy()}>
+            <ActionIcon d="M9 9h10v11H9zM5 15V4h10" />
+          </button>
         </div>
+        <span className="muted" aria-live="polite">{note}</span>
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
         {lines !== null &&
           (lines.length === 0 ? (
             <p className="muted" data-testid="log-empty">{logEmptyText(keyword)}</p>
           ) : (
-            <CopyBlock text={lines.join('\n')} label="Log lines" />
+            <pre ref={preRef} className="diag-pre" aria-label="Log lines" tabIndex={0}>{lines.join('\n')}</pre>
           ))}
       </div>
     </Section>
@@ -108,57 +138,5 @@ function ActionIcon({ d }: { d: string }) {
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={d} />
     </svg>
-  )
-}
-
-/**
- * A <pre> with a Copy button. Without the clipboard API (plain http on
- * another device, or a refusal), the text is selected and the person is
- * told how to copy it themselves.
- */
-function CopyBlock({ text, label }: { text: string; label: string }) {
-  const preRef = useRef<HTMLPreElement>(null)
-  const touch = useMediaQuery('(pointer: coarse)')
-  const [note, setNote] = useState('')
-
-  useEffect(() => {
-    if (!note) return
-    const t = setTimeout(() => setNote(''), COPIED_MS)
-    return () => clearTimeout(t)
-  }, [note])
-
-  const selectAll = () => {
-    const pre = preRef.current
-    const sel = window.getSelection()
-    if (!pre || !sel) return
-    const range = document.createRange()
-    range.selectNodeContents(pre)
-    sel.removeAllRanges()
-    sel.addRange(range)
-  }
-
-  const copy = async () => {
-    if (await copyText(text)) {
-      setNote('Copied.')
-    } else {
-      selectAll()
-      setNote(copyFallbackText(touch))
-    }
-  }
-
-  return (
-    <div className="diag-stack">
-      <div className="actions">
-        <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Copy" title="Copy" onClick={() => void copy()}>
-          <ActionIcon d="M9 9h10v11H9zM5 15V4h10" />
-        </button>
-        <span className="muted" aria-live="polite">
-          {note}
-        </span>
-      </div>
-      <pre ref={preRef} className="diag-pre" aria-label={label} tabIndex={0}>
-        {text}
-      </pre>
-    </div>
   )
 }

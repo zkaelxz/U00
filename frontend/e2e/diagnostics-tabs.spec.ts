@@ -87,6 +87,18 @@ test('a pane shows its sections in full: nothing to open', async ({ page }) => {
   await expect(heading(page, /^Packages/)).toBeVisible()
 })
 
+test('Packages comes first and open, then the voice cloning engines under their own heading', async ({ page }) => {
+  await guardWrites(page)
+  await mockDiagnostics(page)
+  await page.goto('/#/diagnostics?tab=packages')
+  const packages = page.locator('.diag-panel:not([hidden]) details.section', { hasText: 'Packages' }).first()
+  await expect(packages).toHaveAttribute('open', '')
+  const engines = page.getByRole('heading', { name: 'Voice cloning engines' })
+  await expect(engines).toBeVisible()
+  const [pkgY, enginesY] = [(await packages.boundingBox())!.y, (await engines.boundingBox())!.y]
+  expect(pkgY).toBeLessThan(enginesY)
+})
+
 test('Models on disk has no Benchmark Lab link (the menu has it) and Test models its own pane; the old places are gone', async ({ page }) => {
   await guardWrites(page)
   await mockDiagnostics(page)
