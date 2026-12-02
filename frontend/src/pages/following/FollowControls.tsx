@@ -33,8 +33,8 @@ export function FollowControls({ view, onView, searching, onSearching }: {
     <>
       <button type="button" className={buttonClass('secondary')} aria-label="Search" aria-pressed={searching} onClick={() => onSearching(!searching)}>⌕</button>
       <button type="button" className={buttonClass('secondary')} aria-label="Filter, sort and display" onClick={() => setOpen(true)}>☰</button>
-      <Sheet open={open} title="Following view" onClose={() => setOpen(false)}>
-        <Tabs label="Following view" idPrefix="following-view" tabs={TABS} active={part} onSelect={setPart} />
+      <Sheet open={open} title="Tracking view" onClose={() => setOpen(false)}>
+        <Tabs label="Tracking view" idPrefix="following-view" tabs={TABS} active={part} onSelect={setPart} />
         <div id={tabPanelId('following-view', part)} role="tabpanel" aria-labelledby={tabButtonId('following-view', part)} className="following-view-panel">
           {part === 'filter' && (
             <>

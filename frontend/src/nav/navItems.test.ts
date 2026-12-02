@@ -254,7 +254,7 @@ describe('feature switches', () => {
     const off = { ...owner, features: { sources: false } }
     expect(labels(off)).not.toContain('Online')
     expect(labels(off)).not.toContain('Updates')
-    expect(labels(off)).not.toContain('Following')
+    expect(labels(off)).not.toContain('Tracking')
     expect(labels(off)).toContain('History')
     expect(labels({ ...owner, features: { sources: true } })).toEqual(expect.arrayContaining(['Online', 'Updates']))
   })
