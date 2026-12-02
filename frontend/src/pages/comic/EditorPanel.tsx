@@ -78,6 +78,10 @@ export function EditorPanel({ number, source, draft, busy, setDraft, onDelete, o
           ))}
         </div>
       </div>
+      <label className="ce-field ce-lock">
+        <input type="checkbox" checked={draft.locked} onChange={(e) => setDraft({ locked: e.target.checked })} />
+        <span>Lock: Redo keeps this box as it is</span>
+      </label>
       <div className="ce-row ce-apply">
         <button type="button" className={buttonClass()} disabled={busy} onClick={() => onDelete()}>
           Delete box
