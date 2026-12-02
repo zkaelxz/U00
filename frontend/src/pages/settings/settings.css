@@ -148,3 +148,16 @@ html:not([data-style='soft']) .settings-page .settings-card details.section[open
 html:not([data-style='soft']) .settings-page .settings-card details.section { margin: 0; padding-block: 0; border-bottom: 1px solid var(--border); }
 html:not([data-style='soft']) .settings-page .settings-card details.section[open] > summary { margin-bottom: var(--space-2); }
 .settings-group-title { display: flex; align-items: center; gap: var(--space-2); }
+
+/* Wide screens: engines and task pickers in two columns (one on a phone), so the card needs less scrolling. */
+.settings-page .status-list.engine-list,
+.settings-page .status-list.routing-tasks { grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); column-gap: var(--space-4); }
+
+/* Wide screens: switch rows two to a line. The first row drops its top rule so it doesn't double the list's own edge. */
+@media (min-width: 1000px) {
+  .settings-page .setting-list:has(> .field-item:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-page .setting-list:has(> .field-item:nth-child(2)) > .field-item:nth-child(-n + 2) { border-top: 0; }
+  .settings-page .setting-list:has(> .field-item:nth-child(2)) > .field-item:nth-child(odd) { padding-inline-end: var(--space-4); }
+  .settings-page .setting-list:has(> .field-item:nth-child(2)) > .field-item:nth-child(even) { padding-inline-start: var(--space-4); border-left: 1px solid var(--border); }
+  .settings-page .setting-list > :not(.field-item) { grid-column: 1 / -1; }
+}
