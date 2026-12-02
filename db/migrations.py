@@ -390,6 +390,9 @@ def _migrate_scanlate_columns(conn):
         # "#rrggbb" set by hand in the comic editor; NULL keeps the render's
         # own choice (white on a dark balloon, black otherwise).
         db._safe_alter(conn, "ALTER TABLE bubbles ADD COLUMN text_color TEXT")
+    if "locked" not in bubble_cols:
+        # 1 = the box was fixed by hand: Redo and automatic runs keep it as it is.
+        db._safe_alter(conn, "ALTER TABLE bubbles ADD COLUMN locked INTEGER DEFAULT 0")
     page_cols = {r[1] for r in conn.execute("PRAGMA table_info(pages)").fetchall()}
     if "rev" not in page_cols:
         # rev is bumped by every id-preserving region write

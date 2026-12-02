@@ -542,6 +542,19 @@ def test_a_redo_that_keeps_the_text_does_not_detect_or_read_again(harness, monke
     assert "reused" in json.dumps(json.loads(db.get_page(p1)["run_notes"]))
 
 
+def test_a_redo_keeps_a_locked_box_and_drops_the_box_read_over_it(harness, monkeypatch):
+    did, p1, _, _ = _two_pages(monkeypatch)
+    db.save_bubbles(p1, [_region("你好", translated_text="Hi there, friend", locked=True),
+                         _region("世界", y=50, h=20, translated_text="Old")])
+    _detect_by_page(monkeypatch, {p1: [_region("你好", y=12), _region("世界", y=50, h=20)]})
+    engine = _MT()
+    run_svc._run_job("j", did, "all", [p1], "mt", engine, "auto")
+    rows = db.load_bubbles(p1)
+    assert [(b["source_text"], b["translated_text"], bool(b["locked"])) for b in rows] == [
+        ("你好", "Hi there, friend", True), ("世界", "World", False)]
+    assert engine.calls == ["世界"]
+
+
 def test_a_redo_does_not_shorten_a_sign_the_person_typed_by_hand(harness, monkeypatch):
     from scanlate import scanlate_render
     did, p1, _, _ = _two_pages(monkeypatch)
