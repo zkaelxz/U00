@@ -42,6 +42,11 @@ SEARCH_JOB_ID = "sources_search"
 # A source's Popular or Latest list, one at a time in the process like search.
 BROWSE_JOB_ID = "sources_browse"
 # Popular/Latest change slowly and a series' chapters only grow, so reopening one soon after costs the site nothing.
+def _phone_covers(source: str) -> bool:
+    """Whether the phone loads this source's covers itself (the PC's own request is turned away)."""
+    return bool(getattr(registry.adapter_classes().get(source), "phone_covers", False))
+
+
 _LIST_KEEP_SECONDS = 60
 _SERIES_KEEP_SECONDS = 300
 BROWSE_KINDS = ("popular", "latest")
@@ -270,7 +275,7 @@ def _search_job(job_id: str, query: str, names):
             "sources": list(m.sources),
             "entries": [{"source": e.source, "series_id": str(e.series_id),
                          "title": scrub(e.title), "url": safe_url(e.url),
-                         "cover_url": safe_url(e.cover_url)} for e in m.entries],
+                         "cover_url": safe_url(e.cover_url), "phone_cover": _phone_covers(e.source)} for e in m.entries],
         } for m in res.results],
         "errors": errors,
         "per_source_counts": dict(res.per_source_counts),
@@ -317,7 +322,8 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
     background_jobs.set_result(job_id, {
         "kind": "browse", "source": name, "list": kind, "page": page,
         "entries": [{"source": r.source, "series_id": str(r.series_id), "title": scrub(r.title),
-                     "url": safe_url(r.url), "cover_url": safe_url(r.cover_url)} for r in rows],
+                     "url": safe_url(r.url), "cover_url": safe_url(r.cover_url),
+                     "phone_cover": _phone_covers(r.source)} for r in rows],
     })
 
 

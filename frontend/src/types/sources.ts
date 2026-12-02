@@ -113,7 +113,7 @@ export interface BrowseResult {
   source: string
   list: 'popular' | 'latest'
   page: number
-  entries: { source: string; series_id: string; title: string; url: string; cover_url: string }[]
+  entries: { source: string; series_id: string; title: string; url: string; cover_url: string; phone_cover?: boolean }[]
 }
 
 export interface SearchResult {
