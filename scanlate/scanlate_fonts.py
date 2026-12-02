@@ -103,7 +103,7 @@ class TypesetStyle:
             copy.line_spacing = max(MIN_LINE_SPACING, min(_finite(spacing, 1.0), MAX_LINE_SPACING))
         return copy
 
-    def spaced(self, line_height: int) -> int:
+    def spaced(self, line_height: float) -> int:
         """A line's pitch with the chosen line spacing applied (1.0 leaves it as it is)."""
         return max(1, round(line_height * self.line_spacing))
 
