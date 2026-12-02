@@ -135,9 +135,8 @@ html:not([data-style='soft']) .settings-page .status-list:not(.engine-list, .rou
 .settings-page .status-list.routing-tasks > li .field-control { flex: 0 1 22rem; }
 .settings-page .status-list.routing-tasks > li .field-control select { width: 100%; }
 
-/* Tap areas reach past the box into the next row; keep them on top so they stay tappable. */
-.engine-row .btn-sm { z-index: 1; }
-.engine-row .field-help-btn { z-index: 2; }
+/* When the buttons wrap under the name on a phone, the gap keeps the tip's tap area and the button's from overlapping. */
+.engine-row { row-gap: 1.25rem; }
 
 /* Calm look inside Settings: group labels are small capitals and each fold is one tight row with its chevron at the right. */
 html:not([data-style='soft']) .settings-page .settings-group-head { font-size: var(--text-xs); font-weight: var(--weight-bold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
