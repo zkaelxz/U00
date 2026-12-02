@@ -33,7 +33,7 @@ test('phone: the card fits, targets are 44px, and a switch asks twice', async ({
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 
-  const targets = card.locator('ul.model-list').first().locator('button, a').or(card.locator('.actions button'))
+  const targets = card.locator('ul.model-list').first().locator('button, a').or(card.locator('.model-health-lead button'))
   const n = await targets.count()
   expect(n).toBeGreaterThanOrEqual(4)
   for (let i = 0; i < n; i++) {

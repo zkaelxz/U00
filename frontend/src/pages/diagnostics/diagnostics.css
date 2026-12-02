@@ -291,3 +291,6 @@
 .task-head { align-items: center; gap: var(--space-2); }
 .task-head h2 { margin: 0; }
 .task-head > :nth-child(3) { margin-inline-start: auto; }
+
+.model-health-lead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.model-health-lead > p { margin: 0; flex: 1 1 16rem; }
