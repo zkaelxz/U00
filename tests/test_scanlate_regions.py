@@ -1513,6 +1513,7 @@ def test_the_erase_stops_short_of_the_balloon_outline():
 
 
 def test_the_watermark_re_read_is_korean_only_and_survives_a_failing_second_read(monkeypatch):
+    pytest.importorskip("cv2")
     import ocr as ocr_module
     calls = []
     state = {}
