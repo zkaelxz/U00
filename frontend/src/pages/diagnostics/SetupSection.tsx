@@ -1,6 +1,7 @@
 import { Badge } from '../../components/Badge'
 import { Section } from '../../components/Section'
 import { buttonClass } from '../../components/uiClasses'
+import { useReadiness } from '../../hooks/useReadiness'
 import { capFirst } from '../../labels'
 import type { DiagnosticsSetupChecks, GpuStatus } from '../../types/diagnostics'
 import { setupRows, setupSummary } from './diagnosticsAdmin'
@@ -17,7 +18,9 @@ export function SetupSection({ checks, gpu, openSignal, checking, onRecheck }: {
   checking: boolean
   onRecheck: () => void
 }) {
-  const rows = setupRows(checks, gpu)
+  const { readiness } = useReadiness()
+  const noNvidia = readiness?.gpu_found === false
+  const rows = setupRows(checks, gpu, noNvidia)
   const sorted = [...rows.filter((r) => r.problem), ...rows.filter((r) => !r.problem)]
   return (
     <Section key={gpu ? 'gpu' : 'no-gpu'} title="Setup" storageKey="diagnostics.setup" summary={setupSummary(rows)} defaultOpen openSignal={openSignal}>
@@ -38,6 +41,7 @@ export function SetupSection({ checks, gpu, openSignal, checking, onRecheck }: {
           </li>
         ))}
       </ul>
+      {noNvidia && <p className="muted" data-testid="setup-no-gpu">No NVIDIA GPU: transcription runs on the CPU</p>}
       {checks.warnings?.map((w) => <p key={w} className="warn" data-testid="setup-warning">{w}</p>)}
     </Section>
   )

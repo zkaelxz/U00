@@ -1125,7 +1125,7 @@ https://huggingface.co/pyannote/speaker-diarization-community-1. First run downl
 Face refuses the token or the terms aren't accepted yet, the run says so in one sentence (the server log has
 Hugging Face's own reply). CPU works, GPU is faster.
 
-**Speaker detection model** (Settings > Advanced > Offline, paths and limits > Other) picks Nemotron-3 (the
+**Speaker detection model** (Settings > Transcription and jobs > Speaker detection) picks Nemotron-3 (the
 default) or pyannote community-1. Nemotron-3 is NVIDIA's newer model and mixed up fewer lines on the four
 titles we scored (those four only; on a 3 h and a 5.5 h file it ran without errors and about 6-8 times faster,
 but without corrected labels to score it against; not tried on a V100). It needs `transformers` 5.18 or newer,

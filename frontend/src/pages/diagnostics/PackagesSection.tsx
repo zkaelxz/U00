@@ -395,7 +395,7 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
     )
 
   return (
-    <Section title="Packages" keepFold openSignal={openSignal} storageKey="diagnostics.packages" summary={`${deps.installed.length} installed, ${deps.missing.length} missing.`}>
+    <Section title="Packages" keepFold defaultOpen openSignal={openSignal} storageKey="diagnostics.packages" summary={`${deps.installed.length} installed, ${deps.missing.length} missing.`}>
       <div ref={(el) => { openRef(el); panelRef.current = el }} data-testid="dependency-panel" className="diag-stack">
         {local && (
           <WarnBar role="status" testId="services-off-notice"

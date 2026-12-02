@@ -39,6 +39,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
       { id: 'performance' },
       { id: 'timing-splitting' },
       { id: 'blocked-phrases' },
+      { id: 'speaker-detection' },
       { id: 'transcription-experiments' },
     ],
   },
@@ -95,7 +96,7 @@ export const PC_ONLY_CARDS: ReadonlySet<string> = new Set([
   'server-addresses', 'defaults', 'quick-video', 'spending', 'spend-history', 'past-costs',
   'notifications', 'pc-alerts',
   'jellyfin', 'web-search', 'inbox', 'log-copy', 'quick-read-cache', 'extension',
-  'performance', 'advanced', 'keys-file', 'timing-splitting', 'blocked-phrases', 'transcription-experiments', 'developer-mode',
+  'performance', 'advanced', 'keys-file', 'timing-splitting', 'blocked-phrases', 'speaker-detection', 'transcription-experiments', 'developer-mode',
 ])
 
 const TAB_OF_CARD = new Map(SETTINGS_TABS.flatMap((t) => t.cards.map((c) => [c.id, t.id] as const)))
@@ -155,6 +156,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   e('advanced', 'Upload size limit', 'uploads max mb'),
   e('keys-file', 'Keys file and environment', 'env dotenv keys file environment variables set not set port public address webhook'),
   e('blocked-phrases', 'Blocked phrases', 'hallucination invented made up subscribe credits remove filter'),
+  e('speaker-detection', 'Speaker detection model', 'speaker model nemotron pyannote diarization who is speaking'),
   e('timing-splitting', 'Timing and splitting', 'voice detection vad silence line length split long lines sentence grouping scene break pause threshold seconds characters reset default'),
   e('transcription-experiments', 'Advanced transcription', 'transcription experiments asr whisper experimental qwen batch size mixed languages forced aligner'),
   e('developer-mode', 'Developer Mode', 'assistant benchmark lab maintenance ai developer'),
