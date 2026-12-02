@@ -396,6 +396,35 @@ class TestOcrNoteInScanlateTranslation:
         assert "read by OCR" not in self._prompt_for(monkeypatch, "en")
 
 
+class TestNoHonorificsInComicTranslation:
+    def _run(self, monkeypatch, reply, glossary=None):
+        prompts = []
+
+        def fake_call(engine, prompt, max_tokens=2000, fallback="[]", usage_cb=None):
+            prompts.append(prompt)
+            return json.dumps({"translations": {"0": reply}, "context_summary": "s"})
+        monkeypatch.setattr(llm_tasks, "call_llm_json", fake_call)
+        got, _ = scanlate_translate.translate_regions_by_id(
+            {"0": "旦那様"}, _FakeLLM(), {"source_language": "ja"}, glossary_terms=glossary)
+        return got["0"], prompts[0]
+
+    def test_the_prompt_forbids_honorifics_instead_of_keeping_them(self, monkeypatch):
+        _, prompt = self._run(monkeypatch, "Husband")
+        assert "Never write honorific suffixes" in prompt
+        assert "keep an honorific" not in prompt
+
+    def test_a_suffix_the_model_left_on_a_name_or_role_is_dropped(self, monkeypatch):
+        assert self._run(monkeypatch, "Husband-sama, Tanaka-san!")[0] == "Husband, Tanaka!"
+
+    def test_words_that_only_look_like_a_suffix_are_left_alone(self, monkeypatch):
+        assert self._run(monkeypatch, "Saint Sanchez sang")[0] == "Saint Sanchez sang"
+
+    def test_a_form_the_glossary_names_is_kept(self, monkeypatch):
+        glossary = [{"term_original": "旦那様", "term_translation": "Master-sama",
+                     "category": "honorific", "policy": "translate", "notes": ""}]
+        assert self._run(monkeypatch, "Master-sama!", glossary)[0] == "Master-sama!"
+
+
 class TestGlossaryInScanlateTranslation:
     def _fake_llm_that_follows_the_glossary(self, monkeypatch, prompts):
         def fake_call(engine, prompt, max_tokens=2000, fallback="[]", usage_cb=None):
