@@ -696,7 +696,9 @@ def _redo_would_lose_work(existing: list, bubbles: list, translated_ok: bool,
     regions for nothing (detection found none), for OCR-only text (the
     translation failed or was partial), for a page where OCR lost some
     regions, or for one where no region ended up translated; the page then
-    keeps what it has."""
+    keeps what it has. A locked region is put back by the run, so it never counts as what
+    the read found."""
+    bubbles = [b for b in bubbles if not b.get("locked")]
     if not bubbles or _ocr_lost_text(existing, notes):
         return True
     # Captions on the art come from a separate detector: when it fails, or the
@@ -802,6 +804,7 @@ def _flag_repeated_site_marks(drama_id: int, page_id: int, bubbles: list,
     translated beside this one, whose stored regions are not yet the new ones."""
     unsaved = unsaved or {}
     from scanlate import scanlate_watermark
+    bubbles = [b for b in bubbles if not b.get("locked")]     # the flags edit regions in place
     page = db.get_page(page_id) or {}
     width, height = int(page.get("width") or 0), int(page.get("height") or 0)
     earlier = []

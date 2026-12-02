@@ -555,6 +555,25 @@ def test_a_redo_keeps_a_locked_box_and_drops_the_box_read_over_it(harness, monke
     assert engine.calls == ["世界"]
 
 
+def test_a_redo_that_reads_nothing_keeps_the_page_even_with_a_locked_box(harness, monkeypatch):
+    did, p1, _, _ = _two_pages(monkeypatch)
+    db.save_bubbles(p1, [_region("你好", translated_text="Kept by lock", locked=True),
+                         _region("世界", y=50, h=20, translated_text="Also kept")])
+    _detect_by_page(monkeypatch, {p1: []})
+    run_svc._run_job("j", did, "all", [p1], "mt", _MT(), "auto")
+    assert [b["translated_text"] for b in db.load_bubbles(p1)] == ["Kept by lock", "Also kept"]
+
+
+def test_the_run_does_not_flag_a_locked_box(harness, monkeypatch):
+    from scanlate import scanlate_watermark
+    did, p1, _, _ = _two_pages(monkeypatch)
+    monkeypatch.setattr(scanlate_watermark, "flag_page_numbers",
+                        lambda boxes, w, h: [b.update(skip=True) for b in boxes])
+    locked, loose = _region("你好", locked=True), _region("世界", y=50)
+    run_svc._flag_repeated_site_marks(did, p1, [locked, loose])
+    assert (locked["skip"], loose["skip"]) == (False, True)
+
+
 def test_a_redo_does_not_shorten_a_sign_the_person_typed_by_hand(harness, monkeypatch):
     from scanlate import scanlate_render
     did, p1, _, _ = _two_pages(monkeypatch)
