@@ -6,7 +6,7 @@ import numpy as np
 from PIL import ImageDraw, ImageFont
 
 from scanlate import scanlate_tuning
-from scanlate.scanlate_fonts import (_CJK_CHARS, _CJK_PUNCTUATION, _PLAIN, TypesetStyle, _find_font, find_cjk_font,
+from scanlate.scanlate_fonts import (_CJK_CHARS, draw_safe_text, _CJK_PUNCTUATION, _PLAIN, TypesetStyle, _find_font, find_cjk_font,
                             has_cjk)
 
 
@@ -529,6 +529,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
             resolved_font_path = cjk_font
         else:
             text = " ".join(_CJK_CHARS.sub("", text).split())
+    text = draw_safe_text(text, resolved_font_path)
 
     load_font = _font_loader(resolved_font_path, {} if fonts is None else fonts)
     if mask is not None:
