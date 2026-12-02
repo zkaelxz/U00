@@ -462,6 +462,7 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
                 />
               )}
             </div>
+            <div className="task-groups">
             {groupsNeedingInstallFirst(presets.tasks.filter((t) => t !== noTranscription)).map((g) => (
               <Section key={g.group} title={g.group} count={g.tasks.length} keepFold storageKey={`diagnostics.tasks.${g.group}`}
                 summary={taskGroupSummary(g.tasks)}>
@@ -470,6 +471,7 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
                 </ul>
               </Section>
             ))}
+            </div>
           </div>
         )}
         {leftover.length > 0 && (
