@@ -14,6 +14,7 @@ import pytest
 
 import db
 from scanlate import scanlate
+from scanlate import scanlate_watermark
 from scanlate import scanlate_regions
 from scanlate import scanlate_fonts
 from scanlate import scanlate_render
@@ -751,6 +752,32 @@ def test_two_blocks_of_lettering_far_apart_become_two_regions_inside_the_box():
     assert all(0 <= p["x"] and p["x"] + p["w"] <= 800 and p["y"] + p["h"] <= 700 for p in parts)
 
 
+def _line_in_two_blocks(rule: bool = False):
+    """One row of letters in a big balloon, split in two blocks whose padded boxes overlap."""
+    cv2 = pytest.importorskip("cv2")
+    page = np.full((700, 800), 255, np.uint8)
+    for x in list(range(150, 290, 28)) + list(range(390, 530, 28)):
+        cv2.rectangle(page, (x, 330), (x + 20, 356), 40, -1)
+    if rule:
+        cv2.line(page, (340, 250), (340, 440), 40, 3)
+    return page
+
+
+def test_blocks_close_enough_on_one_line_stay_one_region_unless_a_line_parts_them():
+    box = {"x": 0, "y": 0, "w": 800, "h": 700}
+    assert len(scanlate_regions.split_separate_lettering(_line_in_two_blocks(), box)) == 1
+    assert len(scanlate_regions.split_separate_lettering(_line_in_two_blocks(rule=True), box)) == 2
+
+
+def test_overlapping_blocks_of_unlike_height_or_stacked_are_not_joined():
+    pytest.importorskip("cv2")
+    page = np.full((700, 800), 255, np.uint8)
+    joined = scanlate_regions._join_pieces_of_one_line
+    assert joined([(100, 200, 400, 330), (380, 205, 600, 330)], page) == [(100, 200, 600, 330)]
+    assert len(joined([(100, 0, 940, 214), (929, 0, 1031, 74)], page)) == 2
+    assert len(joined([(125, 0, 941, 214), (125, 208, 945, 392)], page)) == 2
+
+
 def test_one_block_of_lettering_and_a_small_box_stay_one_region():
     page = _glyph_page([(300, 300)])
     box = {"x": 0, "y": 0, "w": 800, "h": 700}
@@ -1114,17 +1141,18 @@ class TestSiblingSoundEffects:
     def _box(self, x, kind, text="点赞", w=142, h=248, y=1203):
         return {"x": x, "y": y, "w": w, "h": h, "kind": kind, "source_text": text, "include_sfx": False}
 
-    def test_a_short_speech_box_beside_identical_sound_effect_ribbons_joins_them(self):
-        from scanlate.scanlate_regions import join_sibling_sfx
+    def test_a_speech_box_in_a_row_of_identical_effect_ribbons_is_page_furniture(self):
+        # Replaces join_sibling_sfx: the whole row is left as drawn, not just relabelled.
+        from scanlate.scanlate_regions import flag_furniture_rows
         regions = [self._box(160, "sfx"), self._box(480, "sfx", "收藏"), self._box(799, "bubble", "评论", w=144, h=252)]
-        assert join_sibling_sfx(regions) == 1
-        assert regions[2]["kind"] == "sfx"
+        assert flag_furniture_rows(regions) == 3
+        assert {(r["kind"], r["kind_rule"]) for r in regions} == {("sign", "furniture_row")}
 
-    def test_a_balloon_of_another_size_or_a_long_line_stays_a_balloon(self):
-        from scanlate.scanlate_regions import join_sibling_sfx
+    def test_a_balloon_of_another_size_or_a_long_line_is_not_furniture(self):
+        from scanlate.scanlate_regions import flag_furniture_rows
         regions = [self._box(160, "sfx"), self._box(480, "bubble", w=300, h=120),
                    self._box(799, "bubble", "这是一句很长的话要说完而且还没有说完", w=142)]
-        assert join_sibling_sfx(regions) == 0
+        assert flag_furniture_rows(regions) == 0
 
     def test_display_size_sound_effects_are_not_auto_included_but_small_ones_are(self):
         from scanlate.scanlate_regions import include_small_sfx
@@ -1156,22 +1184,386 @@ class TestReadAgainFragments:
 
 
 class TestOutlinelessGuesses:
+    """Unsure ML boxes, decided in classify_text_regions (rule unsure_no_balloon)."""
+
     def _page(self):
-        import numpy as np
         cv2 = pytest.importorskip("cv2")
         page = np.full((300, 400), 120, np.uint8)               # grey art
         cv2.ellipse(page, (290, 150), (80, 60), 0, 0, 360, 0, -1)
         cv2.ellipse(page, (290, 150), (76, 56), 0, 0, 360, 255, -1)   # an outlined balloon
-        return page
+        return cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
 
-    def test_an_unsure_box_on_art_without_a_balloon_is_left_as_drawn(self):
-        from scanlate.scanlate_regions import flag_outlineless_guesses
-        regions = [{"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.4}]
-        assert flag_outlineless_guesses(regions, self._page()) == 1
-        assert regions[0]["skip"] is True
+    def _region(self, box):
+        return scanlate_balloons.classify_text_regions("", [box], image=self._page())[0]
+
+    def test_an_unsure_box_on_a_pale_object_without_an_outline_is_left_as_drawn(self):
+        page = self._page()
+        rng = np.random.default_rng(0)
+        page[60:220, 10:150] = rng.integers(150, 256, (160, 140, 1))   # a pale, textured object, no outline
+        page[115:135, 40:110] = 30                                     # lettering on it (a tag read as kana)
+        box = {"x": 30, "y": 100, "w": 90, "h": 50, "label": "text_free", "confidence": 0.4}
+        region = scanlate_balloons.classify_text_regions("", [box], image=page)[0]
+        assert (region["kind"], region["kind_rule"], region["skip"]) == ("sign", "unsure_no_balloon", True)
+        sure = scanlate_balloons.classify_text_regions("", [dict(box, confidence=0.9)], image=page)[0]
+        assert sure["kind"] == "bubble" and not sure.get("skip")
+
+    def test_the_left_as_drawn_choice_survives_reading_the_page(self, tmp_path, monkeypatch):
+        cv2 = pytest.importorskip("cv2")
+        page = self._page()
+        rng = np.random.default_rng(0)
+        page[60:220, 10:150] = rng.integers(150, 256, (160, 140, 1))
+        page[115:135, 40:110] = 30
+        path = tmp_path / "p.png"
+        cv2.imwrite(str(path), page)
+        box = {"x": 30, "y": 100, "w": 90, "h": 50, "label": "text_free", "confidence": 0.4}
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [dict(box)])
+        monkeypatch.setattr(scanlate, "_ocr_scored", lambda *a, **k: "ギルド")
+        bubbles, _ = scanlate.detect_and_ocr_page(str(path), "ja")
+        assert [(b["kind_rule"], b["skip"]) for b in bubbles] == [("unsure_no_balloon", True)]
 
     def test_an_unsure_box_in_a_balloon_and_a_sure_box_on_art_stay(self):
-        from scanlate.scanlate_regions import flag_outlineless_guesses
-        regions = [{"x": 215, "y": 95, "w": 150, "h": 110, "kind": "bubble", "confidence": 0.4},
-                   {"x": 20, "y": 90, "w": 100, "h": 80, "kind": "bubble", "confidence": 0.9}]
-        assert flag_outlineless_guesses(regions, self._page()) == 0
+        inside = self._region({"x": 240, "y": 120, "w": 100, "h": 60, "label": "text_free", "confidence": 0.4})
+        sure = self._region({"x": 20, "y": 90, "w": 100, "h": 80, "label": "text_free", "confidence": 0.9})
+        assert inside["kind"] == "bubble" and not inside.get("skip")
+        assert not sure.get("skip")
+
+def _burst_balloon_on_hatching(cv2):
+    """A star-shaped balloon (light, black outline) on hatched art: its points leave art in the corners
+    of its box, so the box is mostly not light. Box (100, 100, 300, 300) on a 600x900 page."""
+    page = np.full((900, 600), 255, np.uint8)
+    for y in range(0, 900, 4):
+        page[y:y + 3, :] = 30
+    points = []
+    for k in range(24):
+        angle, radius = np.pi * k / 12, (150 if k % 2 == 0 else 85)
+        points.append((int(250 + radius * np.cos(angle)), int(250 + radius * np.sin(angle))))
+    points = np.array(points)
+    cv2.fillPoly(page, [points], 255)
+    cv2.polylines(page, [points], True, 0, 3)
+    for row in range(3):
+        page[220 + row * 22:232 + row * 22, 200:300] = 20
+    return page
+
+
+class TestDetectorBalloonLabel:
+    BURST_BOX = {"x": 100, "y": 100, "w": 300, "h": 300}
+
+    def _kind(self, cv2, page, box):
+        img = cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
+        return scanlate_balloons.classify_text_regions("", [box], image=img)[0]
+
+    def test_a_box_the_detector_calls_a_balloon_stays_one_on_dark_busy_art(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30                       # dark and busy: the pixel rules say effect
+        for label in ("bubble", "text_bubble"):
+            region = self._kind(cv2, page, dict(self.BURST_BOX, label=label, confidence=0.9))
+            assert (region["kind"], region["kind_rule"]) == ("bubble", "detector")
+        assert self._kind(cv2, page, dict(self.BURST_BOX, label="text_free"))["kind"] != "bubble"
+
+    def test_an_unsure_balloon_label_keeps_the_pixel_rules_kind(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30
+        region = self._kind(cv2, page, dict(self.BURST_BOX, label="bubble", confidence=0.32))
+        assert region["kind_rule"] != "detector" and region["kind"] != "bubble"
+
+    def test_a_burst_balloon_without_a_label_is_a_balloon_by_its_outline(self, cv2):
+        region = self._kind(cv2, _burst_balloon_on_hatching(cv2), dict(self.BURST_BOX))
+        assert (region["kind"], region["kind_rule"]) == ("bubble", "burst")
+
+    def test_a_big_balloon_the_detector_names_is_not_turned_into_a_sign(self, cv2):
+        page = np.full((400, 400), 255, np.uint8)
+        whole = {"x": 0, "y": 0, "w": 380, "h": 380}
+        assert self._kind(cv2, page, dict(whole, label="bubble", confidence=0.9))["kind"] == "bubble"
+        assert self._kind(cv2, page, dict(whole))["kind_rule"] == "too_large"
+
+    def test_a_wide_light_edge_box_the_detector_calls_a_balloon_is_a_balloon_not_a_caption(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        region = self._kind(cv2, page, {"x": 0, "y": 10, "w": 400, "h": 60, "label": "bubble", "confidence": 0.9})
+        assert (region["kind"], region["kind_rule"]) == ("bubble", "detector")
+
+    def test_lettering_the_detector_called_free_in_a_balloon_shaped_box_is_not_trusted(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30
+        ribbon = dict(self.BURST_BOX, label="bubble", confidence=0.9, member_labels=("bubble", "text_free"))
+        assert self._kind(cv2, page, ribbon)["kind_rule"] != "detector"
+        inside = dict(ribbon, member_labels=("bubble", "text_free", "text_bubble"))
+        assert self._kind(cv2, page, inside)["kind_rule"] == "detector"
+
+    def test_the_rule_and_the_detector_classes_reach_the_saved_region(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30
+        img = cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
+        boxes = [dict(self.BURST_BOX, label="bubble", confidence=0.9, member_labels=("bubble", "text_bubble")),
+                 {"x": 450, "y": 600, "w": 100, "h": 100}]
+        first, second = (r.to_bubble() for r in scanlate_regions.analyze_page_regions("", boxes, "ko", image=img))
+        assert (first["kind_rule"], first["detector_label"], first["detector_labels"]) == (
+            "detector", "bubble", ("bubble", "text_bubble"))
+        assert second["kind_rule"] and second["detector_label"] is None and second["detector_labels"] == ()
+        assert first["ink_contrast"] > 150    # dark hatching on white
+
+
+class TestStampsAndPageFurnitureAreNeverBalloons:
+    def _region(self, cv2, page, box):
+        img = cv2.cvtColor(page, cv2.COLOR_GRAY2BGR)
+        return scanlate_regions.analyze_page_regions("", [box], "ko", image=img)[0].to_bubble()
+
+    def _page_with_lettering(self, ink):
+        page = np.full((900, 600), 245, np.uint8)
+        for x in range(110, 290, 30):
+            page[720:760, x:x + 18] = ink            # strokes of a stamp's lettering
+        return page
+
+    def test_a_grey_watermark_ocr_could_not_read_is_left_as_drawn(self, cv2):
+        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_free", "confidence": 0.6}
+        region = dict(self._region(cv2, self._page_with_lettering(170), box), source_text="")
+        assert scanlate_regions.flag_grey_stamps([region]) == 1
+        assert (region["kind"], region["kind_rule"], region["skip"]) == ("sign", "grey_stamp", True)
+
+    @pytest.mark.parametrize("text,ocr_confidence", [("あなたが", None), ("え？", None), ("バファ", None),
+                                                     ("지금 어디야", 0.93)])
+    def test_grey_floating_text_that_reads_is_kept_for_translation(self, cv2, text, ocr_confidence):
+        # Gate run 4: grey lettering with no balloon round it (webtoon floating text) on ja and ko
+        # pages, ink floor 106-155; the owner says it is real text to translate, not a stamp.
+        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_free", "confidence": 0.6}
+        region = dict(self._region(cv2, self._page_with_lettering(140), box),
+                      source_text=text, ocr_confidence=ocr_confidence)
+        assert scanlate_regions.flag_grey_stamps([region]) == 0
+        assert region["kind"] == "bubble" and not region.get("skip")
+
+    def test_black_lettering_on_the_same_light_ground_stays_a_balloon(self, cv2):
+        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_free", "confidence": 0.6}
+        region = self._region(cv2, self._page_with_lettering(20), box)
+        assert scanlate_regions.flag_grey_stamps([region]) == 0
+        assert region["kind"] == "bubble" and not region.get("skip")
+
+    def test_a_grey_box_the_detector_calls_a_balloon_is_not_taken_for_a_stamp(self, cv2):
+        box = {"x": 100, "y": 700, "w": 200, "h": 80, "label": "text_bubble", "confidence": 0.9}
+        region = self._region(cv2, self._page_with_lettering(170), box)
+        assert scanlate_regions.flag_grey_stamps([region]) == 0
+
+    def test_a_site_stamp_the_text_check_finds_becomes_a_sign(self):
+        region = {"x": 0, "y": 0, "w": 90, "h": 30, "kind": "bubble", "kind_rule": "detector",
+                  "source_text": "example-comics.com"}
+        assert scanlate_watermark.flag_site_marks([region]) == 1
+        assert (region["kind"], region["kind_rule"], region["skip"]) == ("sign", "site_mark", True)
+
+    def test_a_row_of_same_size_buttons_is_page_furniture(self):
+        row = [{"x": 60 + 160 * i, "y": 1200, "w": 120, "h": 50, "kind": "bubble", "source_text": t}
+               for i, t in enumerate(("点赞", "收藏", "评论"))]
+        assert scanlate_regions.flag_furniture_rows(row) == 3
+        assert {(r["kind"], r["kind_rule"], r["skip"]) for r in row} == {("sign", "furniture_row", True)}
+
+    def test_two_balloons_side_by_side_are_not_furniture(self):
+        pair = [{"x": 60 + 160 * i, "y": 300, "w": 120, "h": 50, "kind": "bubble", "source_text": "好"}
+                for i in range(2)]
+        assert scanlate_regions.flag_furniture_rows(pair) == 0
+        assert all(r["kind"] == "bubble" for r in pair)
+
+
+class TestUnsureBalloonsOfEveryShape:
+    def test_an_unsure_box_on_a_burst_balloon_is_kept(self, cv2):
+        img = cv2.cvtColor(_burst_balloon_on_hatching(cv2), cv2.COLOR_GRAY2BGR)
+        box = {"x": 100, "y": 100, "w": 300, "h": 300, "label": "text_free", "confidence": 0.3}
+        region = scanlate_balloons.classify_text_regions("", [box], image=img)[0]
+        assert (region["kind"], region["kind_rule"]) == ("bubble", "burst") and not region.get("skip")
+
+    def test_an_unsure_box_on_plain_hatching_is_not_a_balloon(self, cv2):
+        page = np.full((900, 600), 255, np.uint8)
+        for y in range(0, 900, 4):
+            page[y:y + 3, :] = 30
+        box = {"x": 100, "y": 100, "w": 300, "h": 300, "label": "text_free", "confidence": 0.3}
+        region = scanlate_balloons.classify_text_regions("", [box], image=cv2.cvtColor(page, cv2.COLOR_GRAY2BGR))[0]
+        assert region["kind"] != "bubble"
+
+
+class TestOcrCropPadding:
+    def _crop_size(self, monkeypatch, backend, box=None):
+        import ocr as ocr_module
+        seen = []
+
+        def fake(paths, **kwargs):
+            from PIL import Image
+            with Image.open(paths[0]) as im:
+                seen.append(im.size)
+            return "x"
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+        page = np.full((300, 400, 3), 255, np.uint8)
+        scanlate.ocr_box_region("", box or {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend=backend, image=page)
+        return seen[0]
+
+    def test_a_reader_other_than_tesseract_gets_the_detector_box_padded_not_inset(self, monkeypatch):
+        pad = scanlate.scanlate_tuning.OCR_PAD_PX
+        assert self._crop_size(monkeypatch, "manga_ocr") == (100 + 2 * pad, 80 + 2 * pad)
+
+    def test_tesseract_keeps_the_inset_that_keeps_a_border_out_of_the_crop(self, monkeypatch):
+        assert self._crop_size(monkeypatch, "tesseract") == (80, 64)
+
+    def test_a_pad_at_the_page_edge_is_clipped_to_the_page(self, monkeypatch):
+        pad = scanlate.scanlate_tuning.OCR_PAD_PX
+        assert self._crop_size(monkeypatch, "manga_ocr", {"x": 0, "y": 0, "w": 50, "h": 50}) == (50 + pad, 50 + pad)
+
+
+class TestWatermarkReadingSurvivesThePad:
+    """The 6 px pad garbled faint site watermarks (confidence 0.72 to 0.84) and made a grey stamp
+    read text where the inset read nothing, so neither skip rule fired."""
+
+    def _read(self, monkeypatch, padded, inset, conf=0.75, box_extra=None, backend="rapidocr"):
+        pytest.importorskip("cv2")
+        import ocr as ocr_module
+        reads = {"padded": (padded, conf), "inset": (inset, 0.95)}
+        calls = []
+        state = {}
+
+        def fake(paths, **kwargs):
+            from PIL import Image
+            with Image.open(paths[0]) as im:
+                kind = "padded" if im.size[0] > 100 else "inset"
+            calls.append(kind)
+            state["conf"] = reads[kind][1]
+            return reads[kind][0]
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+        monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+        box = {"x": 100, "y": 100, "w": 100, "h": 80, **(box_extra or {})}
+        page = np.full((300, 400, 3), 255, np.uint8)
+        text = scanlate._ocr_scored("", box, "ko", backend=backend, image=page)
+        return text, box, calls
+
+    def test_a_low_confidence_read_that_the_inset_read_shows_to_be_a_site_mark_uses_the_inset_read(self, monkeypatch):
+        text, box, calls = self._read(monkeypatch, "HITPS:/NENTOK468", "468 HTTPS://NEWTOKI468")
+        assert text == "468 HTTPS://NEWTOKI468" and calls == ["padded", "inset"]
+        assert box["ocr_confidence"] == 0.95
+
+    def test_a_grey_stamp_candidate_the_inset_read_found_empty_stays_empty(self, monkeypatch):
+        text, _box, _calls = self._read(monkeypatch, "인툰왕국뉴토", "",
+                                        box_extra={"ink_floor": 167, "light_share": 0.8, "kind_rule": "light"})
+        assert text == ""
+
+    def test_real_dialogue_the_pad_recovered_keeps_the_padded_read(self, monkeypatch):
+        text, _box, calls = self._read(monkeypatch, "저는언니의과자를 몰래 먹었습니다", "", conf=0.954,
+                                       box_extra={"ink_floor": 0, "light_share": 0.67, "kind_rule": "light"})
+        assert text.startswith("저는") and calls == ["padded"]
+
+    def test_a_low_confidence_dark_ink_box_with_an_empty_inset_read_keeps_the_padded_read(self, monkeypatch):
+        text, _box, _calls = self._read(monkeypatch, "저는언니", "", conf=0.8,
+                                        box_extra={"ink_floor": 0, "light_share": 0.67, "kind_rule": "light"})
+        assert text == "저는언니"
+
+    def test_a_memory_refusal_in_the_inset_re_read_is_not_swallowed(self, monkeypatch):
+        import ocr as ocr_module
+        from memory_headroom import HeadroomError
+        state = {}
+
+        def fake(paths, **kwargs):
+            from PIL import Image
+            with Image.open(paths[0]) as im:
+                if im.size[0] <= 100:
+                    raise HeadroomError("no room")
+            state["conf"] = 0.8
+            return "저는언니"
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+        monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+        with pytest.raises(HeadroomError):
+            scanlate._ocr_scored("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ko", backend="rapidocr",
+                                 image=np.full((300, 400, 3), 255, np.uint8))
+
+    def test_a_reader_with_no_confidence_is_not_read_twice(self, monkeypatch):
+        import ocr as ocr_module
+        calls = []
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", lambda p, **k: calls.append(1) or "ねえ")
+        monkeypatch.setattr(scanlate, "take_read_confidence", lambda: None)
+        scanlate._ocr_scored("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ja", backend="manga_ocr",
+                             image=np.full((300, 400, 3), 255, np.uint8))
+        assert len(calls) == 1
+
+
+def test_an_empty_inset_re_read_gets_the_other_recognizer_so_a_garbled_address_is_still_a_site_mark(monkeypatch):
+    """ko-01 on the gate: the padded read garbled the address, the inset read was empty, and the
+    other recognizer read the address cleanly, as it did before the pad."""
+    import ocr as ocr_module
+    state = {}
+
+    def fake(paths, **kwargs):
+        from PIL import Image
+        with Image.open(paths[0]) as im:
+            padded = im.size[0] > 100
+        state["conf"] = 0.734
+        return "가장사이트\n웹툰왕국뉴토까468" if padded else ""
+    monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+    monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+    monkeypatch.setattr(scanlate, "_read_without_hangul", lambda page, box: ("468 HTTPS://NEWTOKI468.COM", 0.989))
+    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    text = scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=np.full((300, 400, 3), 255, np.uint8))
+    assert text == "468 HTTPS://NEWTOKI468.COM" and box["ocr_confidence"] == 0.989
+
+
+def test_the_erase_stops_short_of_the_balloon_outline():
+    pytest.importorskip("cv2")
+    from scanlate.scanlate_inpaint import _erase_mask
+    gray = np.full((60, 80), 230, dtype=np.uint8)
+    gray[6:10, 30:40] = 40  # a lettering stroke touching the outline
+    gray[30:34, 30:40] = 40  # one well inside
+    keep = np.zeros((60, 80), dtype=bool)
+    keep[5:55, 10:70] = True
+    mask, _ = _erase_mask(gray, keep, spare_art=False, on_art=False)
+    rim = keep.copy()
+    rim[7:53, 12:68] = False
+    assert not mask[rim].any()
+    assert mask[30:34, 30:40].any()
+
+
+def test_the_watermark_re_read_is_korean_only_and_survives_a_failing_second_read(monkeypatch):
+    pytest.importorskip("cv2")
+    import ocr as ocr_module
+    calls = []
+    state = {}
+
+    def fake(paths, **kwargs):
+        from PIL import Image
+        with Image.open(paths[0]) as im:
+            padded = im.size[0] > 100
+        calls.append(padded)
+        if not padded:
+            raise RuntimeError("reader failed")
+        state["conf"] = 0.7
+        return "こんにちは"
+    monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+    monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+    page = np.full((300, 400, 3), 255, np.uint8)
+    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    assert scanlate._ocr_scored("", box, "ja", backend="rapidocr", image=page) == "こんにちは"
+    assert calls == [True]
+    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    assert scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=page) == "こんにちは"
+    assert calls == [True, True, False]
+
+
+class TestCornerMarks:
+    def _r(self, x, y, w, h, **kw):
+        return {"x": x, "y": y, "w": w, "h": h, "kind": "caption", "skip": False, **kw}
+
+    def test_a_tiny_box_in_a_page_corner_is_left_as_drawn(self):
+        from scanlate.scanlate_regions import flag_corner_marks
+        corner, far = self._r(0, 1, 42, 31), self._r(758, 1068, 40, 30)
+        assert flag_corner_marks([corner, far], 800, 1100) == 2
+        assert corner["skip"] and corner["kind"] == "sign" and corner["kind_rule"] == "corner_mark"
+
+    def test_a_box_that_is_big_or_not_in_a_corner_is_kept(self):
+        from scanlate.scanlate_regions import flag_corner_marks
+        regions = [self._r(0, 1, 200, 31), self._r(0, 500, 42, 31), self._r(400, 0, 42, 31),
+                   self._r(0, 1, 42, 31, kind_rule="detector")]
+        assert flag_corner_marks(regions, 800, 1100) == 0
+        assert not any(r["skip"] for r in regions)
+
+
+def test_a_corner_mark_found_as_an_art_caption_is_left_as_drawn(monkeypatch):
+    from scanlate import scanlate_art_text
+    found = [{"x": 0, "y": 1, "w": 42, "h": 31, "source_text": "ab"},
+             {"x": 300, "y": 400, "w": 200, "h": 60, "source_text": "cd"}]
+    monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: found)
+    page = np.full((1100, 800, 3), 255, np.uint8)
+    regions = scanlate._art_caption_regions("", "ja", [], page, [], "rapidocr", False)
+    assert [(r["skip"], r["kind"]) for r in regions] == [(True, "sign"), (False, "caption")]

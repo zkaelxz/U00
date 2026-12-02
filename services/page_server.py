@@ -336,10 +336,24 @@ def failure_detail(e: Exception, member: bool) -> str:
     return "the engine did not answer"
 
 
-def _detect_notes(notes, member: bool) -> list:
+def _detect_backend(config: dict, language: str | None = None) -> str:
+    from services import settings_service
+    return settings_service.resolve_detect_backend(config.get("detect_backend") or "auto", language)
+
+
+def _detect_notes(notes, member: bool, backend: str) -> list:
     from engine_backends import shared as engine_shared
-    return [[n[0], "some text may not have been read" if member
-             else engine_shared.redact_secrets(str(n[1]))] for n in (notes or [])]
+    from scanlate import scanlate_detect, scanlate_koharu
+    notes = notes or []
+    # The detector's timing line is for the PC owner's troubleshooting, not a reader's problem.
+    shown = [[n[0], "some text may not have been read" if member
+              else engine_shared.redact_secrets(str(n[1]))] for n in notes
+             if not (member and str(n[1]).startswith(scanlate_koharu.STATS_PREFIX))]
+    if backend == "koharu" and any(scanlate_koharu.FALLBACK_SENTENCE in str(n[1]) for n in notes):
+        backend = "auto"
+    if backend == "auto" and not scanlate_detect.bubble_ml_weights_cached():
+        shown.append(["warning", scanlate_detect.ML_MISSING_NOTE])
+    return shown
 
 
 def _page_source_language(drama, requested, source_url: str = ""):
@@ -734,7 +748,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                 read_started = time.monotonic()
                 bubbles, detect_notes = scanlate.detect_and_ocr_page(
                     image_path, lang,
-                    detect_backend=config.get("detect_backend") or "auto",
+                    detect_backend=(detect_backend := _detect_backend(config, lang)),
                     hf_token=config.get("hf_token") or None,
                     ocr_backend=ocr_backend,
                     art_captions=_reads_art_captions(lang, ocr_backend),
@@ -773,7 +787,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
 
         # Detector/OCR notes can quote a Hugging Face download error;
         # the saved HF token now reaches that call, so redact them.
-        notes.extend(_detect_notes(detect_notes, member))
+        notes.extend(_detect_notes(detect_notes, member, detect_backend))
         with _timed_entry(seconds, "translate_wait", turn.translating()):
             translate_seconds = _translate_read_page(bubbles, config, drama, drama_id, source_url,
                                                      notes, member, data, store, source_language, turn, cover, seconds, cover_confirmed=cover_confirmed)
@@ -1163,7 +1177,7 @@ def warm_models_soon() -> bool:
         try:
             from scanlate import scanlate
             with PIPELINE_LOCK:
-                warmed = scanlate.warm_models(get_translation_config().get("detect_backend") or "auto")
+                warmed = scanlate.warm_models(_detect_backend(get_translation_config()))
             if warmed:
                 get_logger().info("Extension bridge: loaded the %s ahead of the first page", " and ".join(warmed))
         except Exception as e:

@@ -40,11 +40,11 @@ from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
-                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, join_sibling_sfx, include_small_sfx, drop_read_again_fragments, flag_outlineless_guesses,
+                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
-from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark
+from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark, reads_as_stamp
 
 
 # About twice the usual GPU engine load (9 s on the V100), so a slow load still finishes.
@@ -63,6 +63,10 @@ def warm_models(detect_backend: str = "auto") -> list:
     if detect_backend in ("auto", "ml") and scanlate_detect.bubble_ml_weights_cached():
         detect_bubbles("", backend="ml", image=blank)
         warmed.append("balloon detector")
+    elif detect_backend == "koharu":
+        from scanlate import scanlate_koharu
+        if scanlate_koharu.ready() and scanlate_koharu.detect_boxes(blank, []) is not None:
+            warmed.append("Koharu high-res detector")
     if scanlate_lama.lama_ml_weights_cached():
         mask = np.zeros((64, 64), dtype=np.uint8)
         mask[24:40, 24:40] = 255
@@ -140,13 +144,20 @@ def clean_ocr_crop(crop):
     return _PILImage.fromarray(stretched.astype(np.uint8))
 
 
+def _padded(box: dict, pad: int) -> dict:
+    """`box` grown by `pad` px on each side; the crop is clipped to the page where it is cut."""
+    if pad <= 0:
+        return box
+    return {"x": box["x"] - pad, "y": box["y"] - pad, "w": box["w"] + 2 * pad, "h": box["h"] + 2 * pad}
+
+
 def ocr_box_region(image_path: str, box: dict, source_language: str, backend: str | None = None,
                     chinese_script: str = "simplified", tesseract_cmd: str | None = None,
-                    image=None) -> str:
+                    image=None, inset: bool = False) -> str:
     """
-    Crops `box` out of image_path -- inset first via inset_box_for_ocr(),
-    same reason as auto-detected bubbles (OCRing a bubble's own border
-    can make some backends return nothing at all) -- and OCRs it with
+    Crops `box` out of image_path -- Tesseract, or `inset=True`, via inset_box_for_ocr()
+    (OCRing a bubble's own border can make some backends return nothing at all); other
+    readers get the box plus a few pixels of margin (OCR_PAD_PX) -- and OCRs it with
     the auto-routed backend for source_language, or an explicit
     `backend` override.
 
@@ -162,7 +173,9 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     from PIL import Image as _PILImage
 
     resolved_backend = backend or auto_ocr_backend(source_language)
-    ocr_box = inset_box_for_ocr(box)
+    # Tesseract returns nothing on a bordered crop, hence the inset; the other readers took the inset's
+    # cut-off edges for lettering (a third of the gate's crops lost text), so they get the box padded.
+    ocr_box = inset_box_for_ocr(box) if inset or resolved_backend == "tesseract" else _padded(box, scanlate_tuning.OCR_PAD_PX)
     tmp_path = None
     if image is not None:
         x0, y0 = max(0, ocr_box["x"]), max(0, ocr_box["y"])
@@ -178,7 +191,7 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
             tmp_path = tmp.name
     else:
         with _PILImage.open(image_path) as img:
-            crop = img.crop((ocr_box["x"], ocr_box["y"],
+            crop = img.crop((max(0, ocr_box["x"]), max(0, ocr_box["y"]),
                               ocr_box["x"] + ocr_box["w"], ocr_box["y"] + ocr_box["h"]))
             if resolved_backend in scanlate_tuning.OCR_DENOISE_BACKENDS:
                 crop = clean_ocr_crop(crop)
@@ -302,19 +315,65 @@ def _read_without_hangul(page, box: dict):
     return other, sum(conf for _t, conf, _b in lines) / len(lines)
 
 
+def _hangul_fallback_read(text: str, box: dict, source_language: str, kwargs: dict):
+    """(text, confidence) from the other recognizer when the Korean one read no Hangul, else None.
+    The same fallback runs on the inset re-read, since that is where a faint site address
+    ("NEWTOKI468") turns up that the Korean recognizer cannot read."""
+    page = kwargs.get("image")
+    if (source_language == "ko" and page is not None and not _HANGUL.search(text)
+            and not _reads_as_latin(text)
+            and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
+        return _read_without_hangul(page, box)
+    return None
+
+
 def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> str:
     """ocr_box_region() that also records the read's confidence on the box, None when the
     backend gives none, so a later step can tell which text deserves a second look."""
     take_read_confidence()
     text = ocr_box_region(image_path, box, source_language, **kwargs)
     box["ocr_confidence"] = take_read_confidence()
-    page = kwargs.get("image")
-    if (source_language == "ko" and page is not None and not _HANGUL.search(text)
-            and not _reads_as_latin(text)
-            and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
-        other = _read_without_hangul(page, box)
-        if other is not None:
-            text, box["ocr_confidence"] = other
+    other = _hangul_fallback_read(text, box, source_language, kwargs)
+    if other is not None:
+        text, box["ocr_confidence"] = other
+    return _keep_watermark_reading(image_path, box, source_language, text, kwargs)
+
+
+def _keep_watermark_reading(image_path: str, box: dict, source_language: str, text: str, kwargs: dict) -> str:
+    """The padded read of `box`, unless the old inset read says it is a site watermark. The pad
+    garbled faint watermarks (the site-mark rule then missed them) and made a grey stamp read
+    something where the inset read nothing (the grey-stamp rule then missed it). Only a low
+    confidence read is checked again, so most boxes cost no second read."""
+    conf = box.get("ocr_confidence")
+    # No confidence (a reader that gives none) or Tesseract (always inset) means nothing to compare.
+    # Korean only: the watermarks that need it are the Korean sites'; ja and zh read as before.
+    if (source_language != "ko" or not text.strip() or conf is None
+            or conf >= scanlate_tuning.OCR_WATERMARK_RECHECK_CONF
+            or (kwargs.get("backend") or auto_ocr_backend(source_language)) == "tesseract"):
+        return text
+    take_read_confidence()
+    try:
+        inset_text = ocr_box_region(image_path, box, source_language, inset=True, **kwargs)
+    except HeadroomError:
+        raise
+    except Exception:
+        box["ocr_confidence"] = conf
+        return text  # the padded read is already good enough to keep if the check can't run
+    inset_conf = take_read_confidence()
+    other = _hangul_fallback_read(inset_text, box, source_language, kwargs)
+    if other is not None:
+        inset_text, inset_conf = other
+    t = scanlate_tuning
+    floor, light = box.get("ink_floor"), box.get("light_share")
+    could_be_grey_stamp = (floor is not None and light is not None and box.get("kind_rule") != "detector"
+                           and light >= t.CLASSIFY_MIN_LIGHT_SHARE and floor >= t.STAMP_MIN_INK_FLOOR)
+    if reads_as_stamp(inset_text):
+        box["ocr_confidence"] = inset_conf
+        return inset_text
+    if could_be_grey_stamp and not inset_text.strip():
+        box["ocr_confidence"] = None
+        return ""
+    box["ocr_confidence"] = conf
     return text
 
 
@@ -325,11 +384,12 @@ def _post_classify_flags(bubbles: list, source_language: str, notes: list, gray=
     if drop_read_again_fragments(bubbles):
         for order, b in enumerate(bubbles):
             b["reading_order"] = order
-    join_sibling_sfx(bubbles)
+    flag_furniture_rows(bubbles)
     if gray is not None:
         include_small_sfx(bubbles, gray.shape[0] * gray.shape[1])
-        flag_outlineless_guesses(bubbles, gray)
+        flag_corner_marks(bubbles, gray.shape[1], gray.shape[0])
     flag_site_marks(bubbles)
+    flag_grey_stamps(bubbles)
     english_flagged = flag_english_text(bubbles, source_language)
     flag_bare_numbers(bubbles, source_language)
     _flag_already_english_page(bubbles, english_flagged, notes)
@@ -352,6 +412,9 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
     detector fell back to the heuristic, "error" when nothing was found --
     for the caller to show.
 
+    detect_backend "koharu" reads the page with the Koharu high-res detector
+    (scanlate_koharu), and with "auto" when it can't run, after a note.
+
     art_captions: also find lettering drawn straight onto the artwork (see
     scanlate_art_text), which the bubble detector never sees, and return it as
     regions of kind "caption" after the bubbles; a page with more bubbles than
@@ -367,12 +430,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         # (or falls back) exactly where and how it did before.
         page = None
     gray = page_gray(image_path, page) if page is not None else None
-    try:
-        boxes = detect_bubbles(image_path, backend=detect_backend, hf_token=hf_token, image=page)
-    except BubbleModelUnavailable as exc:
-        notes.append(("warning", str(exc)))
-        boxes = detect_bubbles_cv(image_path, image=page)
-    boxes = merge_fragment_boxes(boxes, gray)
+    boxes = merge_fragment_boxes(_detected_boxes(image_path, detect_backend, hf_token, page, notes), gray)
     boxes, split_parts = _split_frames(boxes, gray)
 
     captions = None
@@ -390,7 +448,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
     for region in analyze_page_regions(image_path, boxes, source_language, page_id=page_id,
                                        image=page):
         b = region.to_bubble()
-        # ocr_box_region() insets the box (a border can blank OCR).
+        # ocr_box_region() pads or insets the box as the reader needs.
         try:
             b["source_text"] = _ocr_scored(
                 image_path, b, source_language, backend=ocr_backend,
@@ -415,7 +473,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         b["font_category"] = _font_category(b, style)
         b["ink_ratio"] = style.get("ink_ratio")
         b["irregular"] = style.get("irregular")
-        b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=False,
+        b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=bool(b.get("skip")),
                  include_sfx=False)
         bubbles.append(b)
     for order, b in enumerate(bubbles):
@@ -432,6 +490,22 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         notes.append(("error", f"OCR failed on {ocr_failed} of {len(bubbles)} regions. Check "
                                "that the OCR backend is installed (Diagnostics)."))
     return bubbles, notes
+
+
+def _detected_boxes(image_path: str, detect_backend: str, hf_token, page, notes: list) -> list:
+    """The detector's boxes for the page; a detector that can't run leaves a note and the next
+    one reads it: Koharu, then the live "auto" choice, then the OpenCV heuristic."""
+    if detect_backend == "koharu":
+        from scanlate import scanlate_koharu
+        boxes = scanlate_koharu.detect_boxes(page, notes)
+        if boxes is not None:
+            return boxes
+        detect_backend = "auto"
+    try:
+        return detect_bubbles(image_path, backend=detect_backend, hf_token=hf_token, image=page)
+    except BubbleModelUnavailable as exc:
+        notes.append(("warning", str(exc)))
+        return detect_bubbles_cv(image_path, image=page)
 
 
 BALLOON_KINDS = SHAPE_FITTED_KINDS + ("narration",)
@@ -580,12 +654,20 @@ def suggest_font_size(gray, region: dict) -> int:
     if not size:
         by_box = round(min(region["w"], region["h"]) * t.TYPESET_UNMEASURED_PER_BOX_SIDE)
         return int(min(max(t.TYPESET_DEFAULT_FONT_PX, by_box), t.TYPESET_START_MAX_PX))
-    size *= t.TYPESET_FONT_PER_SOURCE_PX
-    fill = lettering_fill(gray, region)
-    if fill and fill < t.TYPESET_GROW_BELOW_FILL:
-        # Linear size grows with the square root of the free area.
-        size *= min(t.TYPESET_GROW_MAX, (t.TYPESET_GROW_BELOW_FILL / fill) ** 0.5)
-    return int(min(max(round(size), t.TYPESET_START_MIN_PX), t.TYPESET_START_MAX_PX))
+    ko = region.get("language") == "ko"
+    size *= t.TYPESET_KO_FONT_PER_SOURCE_PX if ko else t.TYPESET_FONT_PER_SOURCE_PX
+    ceiling = t.TYPESET_START_MAX_PX
+    if ko:
+        # Korean lettering is small in a big balloon, so growing into the free area
+        # puts English far above the original; keep it near the source and in scale
+        # with the balloon.
+        ceiling = min(ceiling, round(min(region["w"], region["h"]) * t.TYPESET_KO_MAX_PER_BOX_SIDE))
+    else:
+        fill = lettering_fill(gray, region)
+        if fill and fill < t.TYPESET_GROW_BELOW_FILL:
+            # Linear size grows with the square root of the free area.
+            size *= min(t.TYPESET_GROW_MAX, (t.TYPESET_GROW_BELOW_FILL / fill) ** 0.5)
+    return int(min(max(round(size), t.TYPESET_START_MIN_PX), max(ceiling, t.TYPESET_START_MIN_PX)))
 
 
 def _note_skipped_sfx(bubbles: list, notes: list) -> None:
@@ -738,6 +820,9 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
             "font_category": "bold",
             "ink_ratio": None, "irregular": None,
             "translated_text": "", "font_size": 18, "skip": False, "include_sfx": False})
+    if page is not None:
+        # A mark no detector box covers reaches the page as an art caption, past the flags above.
+        flag_corner_marks(regions, page.shape[1], page.shape[0])
     return regions
 
 

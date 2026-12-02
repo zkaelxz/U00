@@ -37,6 +37,7 @@ def _contained_share(a: dict, b: dict) -> float:
 # whole balloon, which is the cleaner crop boundary to keep over a
 # "text_bubble"/"text_free" box describing the same physical object.
 _LABEL_MERGE_PRIORITY = {"bubble": 0, "text_bubble": 1, "text_free": 1}
+_BALLOON_LABEL = "bubble"
 _TEXT_LABELS = ("text_bubble", "text_free")
 
 
@@ -85,6 +86,15 @@ def dedupe_overlapping_boxes(boxes: list, iou_threshold: float | None = None) ->
 
     if iou_threshold is None:
         iou_threshold = scanlate_tuning.ML_MERGE_IOU
+    # The "bubble" boxes of each cluster: two clusters that each hold one of the model's balloons
+    # join only when those balloons are the same one, so a lettering box overlapping two touching
+    # balloons can't chain them into one region.
+    balloons_of = {i: [i] if boxes[i].get("label") == _BALLOON_LABEL else [] for i in range(n)}
+
+    def same_balloons(ri, rj) -> bool:
+        return all(_box_iou(boxes[a], boxes[b]) >= iou_threshold
+                   for a in balloons_of[ri] for b in balloons_of[rj])
+
     for i in range(n):
         for j in range(i + 1, n):
             area_i, area_j = boxes[i]["w"] * boxes[i]["h"], boxes[j]["w"] * boxes[j]["h"]
@@ -95,7 +105,10 @@ def dedupe_overlapping_boxes(boxes: list, iou_threshold: float | None = None) ->
             if (_box_iou(boxes[i], boxes[j]) >= iou_threshold
                     or (boxes[i].get("label") != boxes[j].get("label")
                         and _contained_share(boxes[i], boxes[j]) >= contain_thresh)):
-                union(i, j)
+                ri, rj = find(i), find(j)
+                if ri != rj and same_balloons(ri, rj):
+                    union(i, j)
+                    balloons_of[rj] = balloons_of[rj] + balloons_of.pop(ri)
 
     def rank(b):
         return (_LABEL_MERGE_PRIORITY.get(b.get("label"), 1), -(b.get("confidence") or 0.0))
@@ -111,12 +124,28 @@ def dedupe_overlapping_boxes(boxes: list, iou_threshold: float | None = None) ->
         if boxes[i].get("label") in _TEXT_LABELS:
             lines_of.setdefault(find(i), []).append(
                 {k: boxes[i][k] for k in ("x", "y", "w", "h")})
+    labels_of = {}
+    for i in range(n):
+        labels_of.setdefault(find(i), []).append(boxes[i])
     kept = []
     for root, i in sorted(winner_of.items(), key=lambda t: t[1]):
         # The text boxes merged away are where the lettering lies, which
         # split_separate_lettering() must not cut through.
-        kept.append(dict(boxes[i], text_boxes=lines_of[root]) if root in lines_of else boxes[i])
+        box = dict(boxes[i], text_boxes=lines_of[root]) if root in lines_of else dict(boxes[i])
+        if _member_labels(labels_of[root]):
+            box["member_labels"] = _member_labels(labels_of[root])
+        kept.append(box)
     return kept
+
+
+def _member_labels(group) -> tuple:
+    """The detector classes merged into one region, each once, for the gate's per-region log."""
+    labels = []
+    for b in group:
+        for lb in b.get("member_labels") or ((b["label"],) if b.get("label") else ()):
+            if lb not in labels:
+                labels.append(lb)
+    return tuple(labels)
 
 
 _LOOSE_TEXT_LABEL = "text_free"
@@ -127,17 +156,22 @@ _STRAY_MARK_MAX_ASPECT = 2.0
 
 
 def _fill_leaks(gray, x0: int, y0: int, x1: int, y1: int) -> bool:
-    """Whether the paper round the boxes, seen with a margin that takes in a balloon's outline, runs to the edge
-    of that view: the fill then reached page paper outside, so a frame and a balloon on a blank page would
-    look like one balloon."""
-    pad = int(scanlate_tuning.BALLOON_COLUMN_VIEW_PAD * max(x1 - x0, y1 - y0))
-    ex0, ey0, ex1, ey1 = max(0, x0 - pad), max(0, y0 - pad), min(gray.shape[1], x1 + pad), min(gray.shape[0], y1 + pad)
-    found = _balloon_interior(gray[ey0:ey1, ex0:ex1])
-    if found is None:
-        return False
-    inside = found[0]
-    edge = np.concatenate([inside[0], inside[-1], inside[:, 0], inside[:, -1]])
-    return bool(edge.mean() > scanlate_tuning.BALLOON_COLUMN_MAX_LEAK)
+    """Whether the paper round the boxes runs to the edge of every view of it, each with a wider margin to take
+    in a balloon's outline: the fill then reached page paper outside, so a frame and a balloon on a blank page
+    would look like one balloon. A burst or a wide balloon round one line has its outline far from the
+    lettering, past the first margin, and only the wider views find it closed."""
+    for share in scanlate_tuning.BALLOON_COLUMN_VIEW_PADS:
+        pad = int(share * max(x1 - x0, y1 - y0))
+        ex0, ey0 = max(0, x0 - pad), max(0, y0 - pad)
+        ex1, ey1 = min(gray.shape[1], x1 + pad), min(gray.shape[0], y1 + pad)
+        found = _balloon_interior(gray[ey0:ey1, ex0:ex1])
+        if found is None:
+            return False
+        inside = found[0]
+        edge = np.concatenate([inside[0], inside[-1], inside[:, 0], inside[:, -1]])
+        if edge.mean() <= scanlate_tuning.BALLOON_COLUMN_MAX_LEAK:
+            return False
+    return True
 
 
 def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) -> bool:
@@ -152,8 +186,11 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
     gap_y = max(a["y"], b["y"]) - min(a["y"] + a["h"], b["y"] + b["h"])
     if gap_x > 0 and gap_y > 0:
         return False
-    gap, narrow = (gap_x, min(a["w"], b["w"])) if gap_x > 0 else (gap_y, min(a["h"], b["h"]))
-    if gap_x > 0:
+    # Two boxes that touch or overlap a little are side by side when they share less of their width
+    # than of their height: two halves of one line ("不不，" and "我只是…") were judged as stacked.
+    side_by_side = gap_x > 0 or (gap_y <= 0 and -gap_x * min(a["h"], b["h"]) < -gap_y * min(a["w"], b["w"]))
+    gap, narrow = (gap_x, min(a["w"], b["w"])) if side_by_side else (gap_y, min(a["h"], b["h"]))
+    if side_by_side:
         along, shorter = -gap_y, min(a["h"], b["h"])
     else:
         along, shorter = -gap_x, min(a["w"], b["w"])
@@ -162,7 +199,7 @@ def _columns_of_one_balloon(gray, a: dict, b: dict, stray_mark: bool = False) ->
         return False
     # The columns of one balloon are drawn about alike, the last often shorter: a box far smaller than its
     # neighbour in area and not as wide across as it is a second balloon tucked against it.
-    across = sorted((a["w"], b["w"]) if gap_x > 0 else (a["h"], b["h"]))
+    across = sorted((a["w"], b["w"]) if side_by_side else (a["h"], b["h"]))
     areas = sorted((a["w"] * a["h"], b["w"] * b["h"]))
     if (not stray_mark and areas[0] < scanlate_tuning.BALLOON_COLUMN_MIN_AREA * areas[1]
             and across[0] < scanlate_tuning.BALLOON_COLUMN_SAME_ACROSS * across[1]):
@@ -203,6 +240,11 @@ def _is_stray_mark(a: dict, b: dict) -> bool:
 
 
 def _fragments_of_one_region(a: dict, b: dict, gray=None) -> bool:
+    if a.get("label") == b.get("label") == _BALLOON_LABEL:
+        # The model's balloon boxes trace whole balloons: two of them are one balloon only when
+        # they are the same box twice. Touching or nested balloons overlap and share an outline,
+        # and joining them gave one English block for two balloons.
+        return _box_iou(a, b) >= scanlate_tuning.ML_MERGE_IOU
     if a.get("label") != b.get("label"):
         # The detector often labels a stray mark in a balloon differently from its text; the
         # outline test, not the label, says whether they share a balloon. Only a mark: two
@@ -338,5 +380,7 @@ def merge_fragment_boxes(boxes: list, gray=None) -> list:
         text_boxes = [t for b in group for t in b.get("text_boxes", ())]
         if text_boxes:
             joined["text_boxes"] = text_boxes
+        if _member_labels(group):
+            joined["member_labels"] = _member_labels(group)
         merged.append((members[0], joined))
     return [b for _, b in sorted(merged, key=lambda t: t[0])]

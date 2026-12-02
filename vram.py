@@ -91,13 +91,17 @@ _comic_timer = None
 
 
 def release_comic_gpu_copies() -> None:
-    """Drops the comic detector's and eraser's GPU copies (each reloads from its CPU copy on
-    the next page) and hands CUDA's cached memory back. Only touches modules already loaded."""
+    """Drops the comic detectors' and eraser's GPU copies (each reloads on the next page) and
+    hands CUDA's cached memory back. Only touches modules already loaded."""
     for module_name, cache_name in (("scanlate.scanlate_lama", "_lama_gpu"),
                                     ("scanlate.scanlate_detect", "_bubble_ml_gpu")):
         module = sys.modules.get(module_name)
         if module is not None:
             getattr(module, cache_name).clear()
+    for module_name in ("scanlate.scanlate_text_mask", "scanlate.scanlate_koharu"):
+        module = sys.modules.get(module_name)
+        if module is not None:
+            module.release()
     import gc
     gc.collect()
     torch = sys.modules.get("torch")

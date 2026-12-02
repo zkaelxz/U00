@@ -1,0 +1,6 @@
+Hi-SAM (https://github.com/ymy-k/Hi-SAM), commit 69009434, Apache License 2.0 (LICENSE in this folder).
+Files copied from hi_sam/modeling: hi_sam.py, image_encoder.py, common.py, prompt_encoder.py, modal_aligner.py,
+mask_decoder.py, transformer.py. build.py is trimmed to the ViT-L builder with no checkpoint loading; modal_aligner.py
+uses tensor flatten/transpose in place of einops. Segment Anything portions: Copyright (c) Meta Platforms, Inc. and affiliates.
+Weights: mayocream/koharu-text-sam-ts-l (Apache-2.0), downloaded on request, not shipped in this repository.
+scanlate/hi_sam/image_encoder.py: cp.checkpoint calls pass use_reentrant=False (silences the torch warning; no change in output).

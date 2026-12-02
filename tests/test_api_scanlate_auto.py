@@ -506,7 +506,7 @@ def test_translate_all_skips_pages_with_regions(client, fake_detect, monkeypatch
         assert page["rendered_filename"] == f"pages/typeset_id{p}.png"
         assert os.path.isfile(os.path.join(db.drama_dir(did), page["rendered_filename"]))
     notes = json.loads(db.get_page(p2)["run_notes"])
-    assert any("Detector" in n["message"] for n in notes)
+    assert any("Detector" in n["message"] or "ML balloon detector" in n["message"] for n in notes)
     assert any(re.fullmatch(r"Time: detect and OCR wait [\d.]+s, AI call [\d.]+s, typeset [\d.]+s\.",
                             n["message"]) for n in notes)
     # the reader can now serve the typeset image

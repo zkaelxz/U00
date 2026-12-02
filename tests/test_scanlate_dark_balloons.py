@@ -1,0 +1,235 @@
+"""A dark balloon with a light outline, boxed tightly round its lettering, is a balloon, not a sign or effect. Made-up pages."""
+
+import numpy as np
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+
+from scanlate.scanlate_balloons import classify_text_regions
+from scanlate.scanlate_regions import reclassify_wordy_sfx
+
+TEXT_BOX = {"x": 280, "y": 300, "w": 240, "h": 110}
+
+
+def _dark_balloon(inside=8):
+    page = np.zeros((700, 760, 3), np.uint8)
+    cv2.ellipse(page, (380, 350), (170, 150), 0, 0, 360, (255, 255, 255), 5)
+    cv2.ellipse(page, (380, 350), (165, 145), 0, 0, 360, (inside,) * 3, -1)
+    for text, at in (("WHAT IS IT", (290, 340)), ("COACHMAN", (290, 390))):
+        cv2.putText(page, text, at, cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3)
+    return page
+
+
+def _kind(page, box, tmp_path):
+    path = str(tmp_path / "page.png")
+    cv2.imwrite(path, page)
+    return classify_text_regions(path, [dict(box)], image=page)[0]["kind"]
+
+
+@pytest.mark.parametrize("inside", [8, 30])
+def test_lettering_boxed_inside_a_near_black_outlined_balloon_is_a_bubble(tmp_path, inside):
+    assert _kind(_dark_balloon(inside), TEXT_BOX, tmp_path) == "bubble"
+
+
+def test_the_same_lettering_without_an_outline_stays_an_effect(tmp_path):
+    page = np.zeros((700, 760, 3), np.uint8)
+    cv2.putText(page, "WHAT IS IT", (290, 340), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3)
+    assert _kind(page, dict(TEXT_BOX, h=60), tmp_path) == "sfx"
+
+
+def test_an_outlined_letter_is_not_taken_for_a_balloon(tmp_path):
+    page = np.zeros((700, 760, 3), np.uint8)
+    cv2.putText(page, "O", (250, 500), cv2.FONT_HERSHEY_SIMPLEX, 12, (255, 255, 255), 14)
+    assert _kind(page, {"x": 330, "y": 250, "w": 120, "h": 120}, tmp_path) != "bubble"
+
+
+def test_a_korean_sentence_in_a_dark_balloon_is_not_turned_into_a_sign(tmp_path):
+    kind = _kind(_dark_balloon(), TEXT_BOX, tmp_path)
+    region = {"kind": kind, "source_text": "무슨 일이지,\n마부"}
+    assert reclassify_wordy_sfx([region]) == 0
+    assert region["kind"] == "bubble"
+
+
+def test_an_unsure_box_in_a_dark_outlined_balloon_is_not_skipped():
+    region = classify_text_regions("", [dict(TEXT_BOX, label="text_free", confidence=0.4)], image=_dark_balloon())[0]
+    assert (region["kind"], region["kind_rule"]) == ("bubble", "outlined_dark") and not region.get("skip")
+
+
+def _stacked_page(white_beside=False):
+    """A 760x2200 page, the shape of two pages grabbed together, with a dark balloon near the bottom."""
+    page = np.full((2200, 760, 3), 30, np.uint8)
+    if white_beside:
+        page[1700:2100, 0:210] = 255
+    cv2.ellipse(page, (380, 2000), (172, 150), 0, 0, 360, (255, 255, 255), 4)
+    cv2.ellipse(page, (380, 2000), (168, 146), 0, 0, 360, (6, 6, 6), -1)
+    cv2.fillPoly(page, [np.array([[330, 2140], [300, 2195], [380, 2145]])], (255, 255, 255))
+    cv2.putText(page, "WHAT IS IT", (300, 1990), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    cv2.putText(page, "COACHMAN", (300, 2035), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    return page
+
+
+# The text box of a balloon read off a real page overhangs its outline by a few pixels.
+OVERHANGING_BOX = {"x": 200 - 6, "y": 1850 - 7, "w": 341 + 6 + 4, "h": 300}
+
+
+@pytest.mark.parametrize("white_beside", [False, True])
+def test_a_box_overhanging_the_outline_still_finds_its_balloon_on_a_stacked_page(tmp_path, white_beside):
+    assert _kind(_stacked_page(white_beside), OVERHANGING_BOX, tmp_path) == "bubble"
+
+
+def test_a_dark_patch_of_art_without_a_light_outline_is_not_a_balloon(tmp_path):
+    page = np.full((2200, 760, 3), 90, np.uint8)
+    cv2.ellipse(page, (380, 2000), (168, 146), 0, 0, 360, (6, 6, 6), -1)
+    cv2.putText(page, "WHAT IS IT", (300, 2000), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    assert _kind(page, OVERHANGING_BOX, tmp_path) != "bubble"
+
+
+def _gapped_balloon(gap=7):
+    """The stacked-page balloon with small breaks in its thin outline, through which its dark
+    inside joins the dark page, as on real scans."""
+    page = _stacked_page()
+    for angle in range(0, 360, 45):
+        x = int(380 + 170 * np.cos(np.radians(angle)))
+        y = int(2000 + 148 * np.sin(np.radians(angle)))
+        cv2.circle(page, (x, y), gap // 2 + 1, (30, 30, 30), -1)
+    return page
+
+
+def test_a_balloon_whose_thin_outline_has_gaps_is_still_found(tmp_path):
+    assert _kind(_gapped_balloon(), OVERHANGING_BOX, tmp_path) == "bubble"
+
+
+def test_a_dark_patch_with_gaps_and_no_outline_is_still_not_a_balloon(tmp_path):
+    page = _gapped_balloon()
+    cv2.ellipse(page, (380, 2000), (172, 150), 0, 0, 360, (30, 30, 30), 8)
+    assert _kind(page, OVERHANGING_BOX, tmp_path) != "bubble"
+
+
+def test_a_dark_grey_inside_above_the_near_black_gate_is_not_found_by_the_outline_check(tmp_path):
+    assert _kind(_dark_balloon(inside=50), TEXT_BOX, tmp_path) != "bubble"
+
+
+def _erased(page, box, tmp_path):
+    from scanlate.scanlate_render import erase_lettering
+
+    path = str(tmp_path / "page.png")
+    cv2.imwrite(path, page)
+    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+    out = page.copy()
+    erase_lettering(path, dict(box, kind="bubble"), out, gray)
+    return out
+
+
+def test_a_near_black_balloon_is_erased_to_a_flat_tone_and_its_outline_is_untouched(tmp_path):
+    page = _stacked_page()
+    out = _erased(page, OVERHANGING_BOX, tmp_path)
+    letters = np.zeros(page.shape[:2], bool)
+    letters[1960:2045, 295:480] = True
+    assert (cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)[letters] > 200).any()
+    assert int(out[letters].max()) <= 12
+    ring = np.zeros(page.shape[:2], np.uint8)
+    cv2.ellipse(ring, (380, 2000), (170, 148), 0, 0, 360, 1, 12)
+    tail = np.zeros(page.shape[:2], np.uint8)
+    cv2.fillPoly(tail, [np.array([[330, 2140], [300, 2195], [380, 2145]])], 1)
+    untouched = (ring > 0) | (tail > 0)
+    assert np.array_equal(out[untouched], page[untouched])
+
+
+def test_a_balloon_that_is_not_near_black_keeps_the_usual_erase(tmp_path):
+    from scanlate.scanlate_render import _flat_erase_dark_balloon
+
+    page = np.full((300, 400, 3), 240, np.uint8)
+    cv2.putText(page, "HELLO", (100, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 3)
+    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+    assert _flat_erase_dark_balloon(page, gray, {"x": 60, "y": 90, "w": 280, "h": 100}) is False
+
+
+def _gradient_balloon(uneven=False):
+    """A balloon that fades from near black at the top to grey at the bottom, with a light outline."""
+    page = np.full((500, 400, 3), 25, np.uint8)
+    cv2.ellipse(page, (200, 190), (122, 112), 0, 0, 360, (255, 255, 255), 5)
+    for row in range(80, 300):
+        tone = 8 + (row - 80) * 0.5
+        line = np.full((400, 3), tone, np.float32)
+        if uneven:
+            line[::2] = 220 if row % 2 else 10
+        mask = np.zeros((500, 400), np.uint8)
+        cv2.ellipse(mask, (200, 190), (118, 108), 0, 0, 360, 255, -1)
+        page[row][mask[row] > 0] = line[mask[row] > 0].astype(np.uint8)
+    cv2.putText(page, "WHAT", (150, 180), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    return page
+
+
+GRADIENT_BOX = {"x": 80, "y": 80, "w": 240, "h": 220}
+
+
+def test_a_balloon_fading_from_near_black_to_grey_is_a_bubble(tmp_path):
+    assert _kind(_gradient_balloon(), GRADIENT_BOX, tmp_path) == "bubble"
+
+
+def test_a_uneven_patch_with_a_near_black_end_is_not_a_balloon(tmp_path):
+    assert _kind(_gradient_balloon(uneven=True), GRADIENT_BOX, tmp_path) != "bubble"
+
+
+def test_a_fading_balloon_keeps_its_fade_where_the_lettering_was(tmp_path):
+    page = _gradient_balloon()
+    out = _erased(page, GRADIENT_BOX, tmp_path)
+    top, bottom = out[135:140, 150:250], out[215:220, 150:250]
+    assert abs(float(top.mean()) - (8 + (137 - 80) * 0.5)) < 6
+    assert float(bottom.mean()) > float(top.mean()) + 20
+    word = out[150:190, 150:250]
+    assert int(word.max()) < 140
+
+
+def _off_white_burst(paper):
+    page = np.full((400, 400), 255, np.uint8)
+    points = []
+    for k in range(28):
+        angle, r = np.pi * k / 14, (1.0 if k % 2 == 0 else 0.9)
+        points.append((int(200 + 150 * r * np.cos(angle)), int(200 + 150 * r * np.sin(angle))))
+    cv2.fillPoly(page, [np.array(points)], paper)
+    cv2.polylines(page, [np.array(points)], True, 0, 12)
+    cv2.putText(page, "!?", (140, 260), cv2.FONT_HERSHEY_SIMPLEX, 4, 0, 10)
+    return page
+
+
+def test_an_off_white_burst_balloon_with_a_thick_outline_is_not_a_dark_balloon():
+    from scanlate.scanlate_balloons import dark_balloon_inside
+
+    assert dark_balloon_inside(_off_white_burst(187), 150, 140, 100, 120) is None
+
+
+def _balloon_cut_by_the_page_bottom():
+    page = np.full((300, 400, 3), 30, np.uint8)
+    cv2.ellipse(page, (200, 250), (150, 120), 0, 0, 360, (255, 255, 255), 4)
+    cv2.ellipse(page, (200, 250), (146, 116), 0, 0, 360, (6, 6, 6), -1)
+    cv2.putText(page, "SHH", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
+    return cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+
+
+def test_a_dark_balloon_cut_off_by_the_page_edge_is_still_a_balloon():
+    from scanlate.scanlate_balloons import dark_balloon_inside
+
+    assert dark_balloon_inside(_balloon_cut_by_the_page_bottom(), 120, 160, 160, 70) is not None
+
+
+def test_dark_art_running_off_a_side_that_is_not_the_page_edge_is_still_refused():
+    from scanlate.scanlate_balloons import dark_balloon_inside
+
+    page = np.full((400, 400, 3), 30, np.uint8)
+    cv2.putText(page, "SHH", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
+    assert dark_balloon_inside(cv2.cvtColor(page, cv2.COLOR_BGR2GRAY), 120, 160, 160, 70) is None
+
+
+def test_text_in_a_dark_balloon_is_laid_out_inside_its_outline_not_across_the_box(tmp_path):
+    from scanlate import scanlate_render
+    page = _stacked_page()
+    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+    mask = scanlate_render._layout_mask(str(tmp_path / "p.png"), dict(OVERHANGING_BOX), gray)
+    assert mask is not None and mask.shape == (OVERHANGING_BOX["h"], OVERHANGING_BOX["w"])
+    assert not mask[0, 0] and not mask[-1, -1]
+    assert mask.sum() < 0.9 * mask.size and mask.any()
+    # the balloon's centre is room, its outline is not
+    cy, cx = 2000 - OVERHANGING_BOX["y"], 380 - OVERHANGING_BOX["x"]
+    assert mask[cy, cx]
+    assert not mask[cy, 380 - 172 - OVERHANGING_BOX["x"] + 4]

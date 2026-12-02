@@ -703,7 +703,14 @@ def _key_settings(job: dict, config: dict) -> list:
             job["drama_id"], job["source_language"], job["typeset"],
             _style_key(job["typeset_style"]), job["typeset_max_width"],
             job["glossary_version"], quick_read_cache.pipeline_version(),
-            config.get("engine"), config.get("model")]
+            config.get("engine"), config.get("model")] + _detector_key(job["source_language"])
+
+
+def _detector_key(language: str) -> list:
+    """The detector that will read a page of this language, only when it is Koharu, so pages
+    cached with the live detector are still found."""
+    from services import settings_service
+    return ["koharu"] if settings_service.resolve_detect_backend("auto", language) == "koharu" else []
 
 
 def _quick_read_url_key(image: dict, job: dict) -> str | None:

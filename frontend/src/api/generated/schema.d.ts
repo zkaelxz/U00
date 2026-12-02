@@ -17370,6 +17370,21 @@ export interface components {
              */
             scanlate_chapter_brief: boolean;
             /**
+             * Scanlate Detector
+             * @default auto
+             */
+            scanlate_detector: string;
+            /**
+             * Scanlate Hisam Erase
+             * @default true
+             */
+            scanlate_hisam_erase: boolean;
+            /**
+             * Scanlate Ja Reader
+             * @default auto
+             */
+            scanlate_ja_reader: string;
+            /**
              * Scanlate Match Text Color
              * @default true
              */
@@ -17698,6 +17713,12 @@ export interface components {
             retime_window_pad_seconds?: number | null;
             /** Scanlate Chapter Brief */
             scanlate_chapter_brief?: boolean | null;
+            /** Scanlate Detector */
+            scanlate_detector?: string | null;
+            /** Scanlate Hisam Erase */
+            scanlate_hisam_erase?: boolean | null;
+            /** Scanlate Ja Reader */
+            scanlate_ja_reader?: string | null;
             /** Scanlate Match Text Color */
             scanlate_match_text_color?: boolean | null;
             /** Scanlate Page Image */

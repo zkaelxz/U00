@@ -148,6 +148,11 @@ def looks_like_site_mark(text: str) -> bool:
     return any(name in squashed for name in _SITE_NAMES)
 
 
+def reads_as_stamp(text: str) -> bool:
+    """True when the text is a site mark by the address, site-name or cut-short-name rules."""
+    return looks_like_site_mark(text) or _resembles_stamp(text)
+
+
 def _is_stamp_line(line: str) -> bool:
     return looks_like_site_mark(line) or bool(_STAMP_LINE.match(_normal(line))) or _resembles_stamp(line)
 
@@ -207,7 +212,8 @@ def flag_site_marks(regions: list, earlier_pages: Sequence[list] = (), width: in
             mark = _on_edge(centre) and any(
                 _same_stamp(region, centre, earlier, width, height) for earlier in earlier_pages)
         if mark:
-            region["skip"] = True
+            # A stamp is never a balloon, whatever shape the detector or the pixel rules gave it.
+            region.update(skip=True, kind="sign", kind_rule="site_mark")
             flagged += 1
     return flagged
 
