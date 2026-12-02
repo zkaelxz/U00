@@ -32,6 +32,7 @@ from urllib.parse import quote, urljoin, urlsplit
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef,
                       SearchResult, SeriesInfo)
+from ..pacing import PaceLevel, PacingProfile
 from ..registry import register
 
 BASE_URL = "https://mangak.io"
@@ -82,6 +83,15 @@ class MangaKSource(PlainImageDownload, SourceAdapter):
     default_headers = {"Referer": REFERER}
     images_only = True
     default_page_ext = ".webp"
+    cover_pace = (0.3, 0.9)
+    # Fast keeps the session breaks. The terms forbid bots (recorded, not enforced), so this is the owner's
+    # choice for browsing from a home connection, and the client still slows down on 429s and blocks.
+    pacing_profile = PacingProfile(
+        fast=PaceLevel(min_delay=1.0, max_delay=2.5, max_concurrent=2),
+        evidence=("terms of service section 4 forbid automated tools (read 2026-10-09, recorded, not enforced); "
+                  "no Crawl-delay known. Fast chosen by the owner 2026-12-02 because Browse and chapter lists "
+                  "took minutes; the pace is never faster than 1 s and the client slows on 429s."),
+        fast_allowed=True)
 
     def __init__(self, client=None, **client_kwargs):
         super().__init__(client, **client_kwargs)

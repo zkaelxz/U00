@@ -25,7 +25,7 @@ import threading
 
 import background_jobs
 from jobs import job_launch
-from services import ownership_service, sources_cover_service
+from services import ownership_service, sources_cover_service, sources_list_cache
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, NotFoundError, RateLimitedError,
                                      ServiceError, UnsupportedOperationError)
@@ -41,6 +41,9 @@ from sources.models import (ChallengeDetected, ContentHidden, FailureReason, Not
 SEARCH_JOB_ID = "sources_search"
 # A source's Popular or Latest list, one at a time in the process like search.
 BROWSE_JOB_ID = "sources_browse"
+# Popular/Latest change slowly and a series' chapters only grow, so reopening one soon after costs the site nothing.
+_LIST_KEEP_SECONDS = 60
+_SERIES_KEEP_SECONDS = 300
 BROWSE_KINDS = ("popular", "latest")
 MAX_BROWSE_PAGE = 50
 SERIES_JOB_PREFIX = "sources_series_"
@@ -299,7 +302,11 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
         ladder.check_terms(name, adapter.capabilities())
         background_jobs.update_progress(job_id, 0.2, "Loading the list...")
         row_fn = getattr(adapter, kind)
-        rows = row_fn(page, filters=filters) if filters and adapter.filter_schema() else row_fn(page)
+        key = ("browse", name, kind, page, tuple(sorted((filters or {}).items())))
+        rows = sources_list_cache.get(key)
+        if rows is None:
+            rows = row_fn(page, filters=filters) if filters and adapter.filter_schema() else row_fn(page)
+            sources_list_cache.put(key, rows, _LIST_KEEP_SECONDS)
     except Exception as e:
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "browse", "source": name, "list": kind, "page": page, "error": err})
@@ -352,10 +359,19 @@ def _series_job(job_id: str, name: str, series_id: str, local: bool = True):
     adapter.allow_browser = local  # no browser for a request not from this PC
     try:
         ladder.check_terms(name, adapter.capabilities())
-        background_jobs.update_progress(job_id, 0.2, "Loading the series...")
-        info = adapter.get_series(series_id) if adapter.supports("get_series") else None
-        background_jobs.update_progress(job_id, 0.6, "Loading the chapter list...")
-        chapters = chapter_order.reading_order(adapter, adapter.get_chapters(series_id))
+        # Keyed by where the request came from: a series read at the PC may include what a sign-in unlocks.
+        key = ("series", name, series_id, bool(local))
+        kept = sources_list_cache.get(key)
+        if kept is None:
+            background_jobs.update_progress(job_id, 0.2, "Loading the series...")
+            info = adapter.get_series(series_id) if adapter.supports("get_series") else None
+            background_jobs.update_progress(job_id, 0.6, "Loading the chapter list...")
+            adapter.progress_cb = lambda frac, text: background_jobs.update_progress(job_id, 0.6 + 0.35 * frac, text)
+            chapters = chapter_order.reading_order(adapter, adapter.get_chapters(series_id))
+            sources_list_cache.put(key, (info, chapters, getattr(adapter, "chapter_notice", "")), _SERIES_KEEP_SECONDS)
+        else:
+            info, chapters, notice = kept
+            adapter.chapter_notice = notice
     except Exception as e:
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "series", "source": name,

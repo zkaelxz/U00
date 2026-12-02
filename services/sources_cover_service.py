@@ -87,13 +87,15 @@ def _trim(folder: str) -> None:
 
 
 def _download(owner: str, source: str, series_id: str, cover_url: str, page_url: str):
-    client = registry.get_adapter(source).client
+    adapter = registry.get_adapter(source)
+    client = adapter.client
     client.max_image_bytes = _MAX_COVER_BYTES
     # A page-typed reply (a block page) is otherwise read up to the larger page cap before it is refused.
     client.max_page_bytes = _MAX_COVER_BYTES
     referer = cover_art_service.cover_referer(cover_url, page_url)
     data = client.get(cover_url, classify_body=False, headers={"Referer": referer} if referer else {},
-                      action="Loading a cover", record_health=False).content
+                      action="Loading a cover", record_health=False,
+                      image_pace=adapter.cover_pace).content
     if not data or len(data) > _MAX_COVER_BYTES:
         raise InvalidInputError("No usable cover.")
     clean, ext, _, _ = cover_art_service._clean_image(data)

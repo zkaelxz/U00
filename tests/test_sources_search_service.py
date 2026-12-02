@@ -508,3 +508,42 @@ def test_a_parse_error_outside_the_adapters_stays_an_internal_error():
     except KeyError as e:
         view = svc.error_view(e, "alpha")
     assert view["status"] == 500
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_opening_a_series_twice_asks_the_site_once_per_local_flag(fakes, local):
+    calls = []
+    Fake = _make("alpha")
+    real = Fake.get_series
+
+    def get_series(self, series_id):
+        calls.append(local)
+        return real(self, series_id)
+
+    Fake.get_series = get_series
+    fakes["alpha"] = Fake
+    for _ in range(2):
+        svc.start_series("alpha", "s1", local=local)
+        assert wait_for_job("sources_series_alpha")["status"] == "done"
+    assert calls == [local]
+    svc.start_series("alpha", "s1", local=not local)
+    assert wait_for_job("sources_series_alpha")["status"] == "done"
+    assert len(calls) == 2
+
+
+def test_chapter_progress_ticks_reach_the_series_job(fakes, monkeypatch):
+    seen = []
+    real = background_jobs.update_progress
+    monkeypatch.setattr(background_jobs, "update_progress",
+                        lambda job_id, frac, message="": (seen.append((frac, message)), real(job_id, frac, message)))
+    Fake = _make("alpha")
+
+    def get_chapters(self, series_id):
+        self.progress_cb(0.5, "half")
+        return []
+
+    Fake.get_chapters = get_chapters
+    fakes["alpha"] = Fake
+    svc.start_series("alpha", "s1")
+    wait_for_job("sources_series_alpha")
+    assert any(abs(f - 0.775) < 1e-6 and m == "half" for f, m in seen)

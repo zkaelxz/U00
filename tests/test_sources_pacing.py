@@ -252,7 +252,8 @@ class TestHardening:
 
 # Each Fast site and the date its vetting evidence must carry.
 FAST_EVIDENCE_DATE = {"52shuku": "2026-10-09", "xbanxia": "2026-10-09", "piaotian": "2026-10-09",
-                      "zerosumonline": "2026-10-09", "marumaru": "2026-11-03"}
+                      "zerosumonline": "2026-10-09", "marumaru": "2026-11-03",
+                      "mangak": "2026-12-02"}
 FAST_VETTED = set(FAST_EVIDENCE_DATE)
 # Marumaru's API hosts keep their floor in the client while its image host (no floor) runs at the
 # Fast delay; test_marumaru_fast_keeps_the_api_floor_and_speeds_up_the_image_host pins that.

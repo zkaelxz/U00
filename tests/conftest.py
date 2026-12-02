@@ -257,6 +257,15 @@ def _nemotron_packages_present():
 
 
 @pytest.fixture(autouse=True)
+def _sources_list_cache_empty():
+    """The Browse/series result cache is process-wide; a test must not see another test's entry."""
+    from services import sources_list_cache
+    sources_list_cache.clear()
+    yield
+    sources_list_cache.clear()
+
+
+@pytest.fixture(autouse=True)
 def _uploads_not_probed():
     """Most upload tests send a few placeholder bytes as audio; tests/test_api_media_upload.py
     puts the real ffprobe check back. Set by hand for the same ordering reason as above."""
