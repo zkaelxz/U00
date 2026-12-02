@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures'
 
 import { untilTestEnds } from './stageLineMocks'
+import { mediaPanel, selectMediaTab } from './mediaTabs'
 import { enableDeveloperMode, openAdvanced, openTranscribeOptions, transcribeCard } from './sourceHelpers'
 
 // Basic Transcribe: the everyday controls on the Transcribe tab, the Advanced options folds on Tools, and the seven
@@ -207,4 +208,13 @@ test('the notes above Transcribe are one closed "Before you run" line with the d
   await details.locator('summary').click()
   await expect(card.getByTestId('run-line')).toBeVisible()
   await expect(card.getByTestId('gpu-unavailable-reason')).toContainText('cublas64_12.dll is missing')
+})
+
+test('Guided shows the speaker count on Tools but not the tuning', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
+  await page.goto('/#/drama/1/source')
+  await selectMediaTab(page, 'tools')
+  const speakers = mediaPanel(page, 'tools').getByRole('region', { name: 'Speakers' })
+  await expect(speakers.getByLabel('Expected speakers', { exact: true })).toBeVisible()
+  await expect(mediaPanel(page, 'tools').getByLabel('Sensitivity', { exact: true })).toHaveCount(0)
 })
