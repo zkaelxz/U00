@@ -16,6 +16,7 @@ __all__ = [
     "PhoneRecipeRequest",
     "PhoneRecipePut",
     "PhoneSetupFile",
+    "PrivateSite",
     "PhoneSetupImport",
     "PhoneSetupResult",
     "PhoneSetupSite",
@@ -261,6 +262,21 @@ class SourceCacheStats(BaseModel):
 class ExtensionSite(BaseModel):
     name: str
     host: str
+    # Present for sites on the owner's private list; the built-in names carry only name and host.
+    lang: str = ""
+    content_type: str = ""
+    screenshot_only: bool = False
+    extension_only: bool = True
+
+
+class PrivateSite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: StrictStr = Field(min_length=1, max_length=60)
+    url: StrictStr = Field(min_length=1, max_length=500)
+    lang: StrictStr = Field(min_length=2, max_length=2)
+    content_type: StrictStr = Field(min_length=3, max_length=20)
+    screenshot_only: StrictBool = False
+    extension_only: StrictBool = True
 
 
 class SourcesSettings(BaseModel):
@@ -737,6 +753,8 @@ class PhoneSetupFile(BaseModel):
     version: StrictInt = Field(1, ge=1, le=1)
     phone_sites: List[PhoneSetupSite] = Field(default_factory=list, max_length=30)
     allowed_hosts: List[StrictStr] = Field(default_factory=list, max_length=100)
+    # The owner's private list of sites with no reader (labels for the Sources table and Grab list).
+    extension_sites: List[PrivateSite] = Field(default_factory=list, max_length=50)
 
 
 class PhoneSetupImport(BaseModel):
@@ -749,6 +767,7 @@ class PhoneSetupResult(BaseModel):
     sites_added: int
     sites_skipped: int
     hosts_added: int
+    extension_sites_added: int = 0
 
 
 class PhoneSyncRow(BaseModel):

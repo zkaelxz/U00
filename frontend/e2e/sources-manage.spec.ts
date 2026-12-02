@@ -50,6 +50,17 @@ test('the header is the Sources page header with its tabs; switching tabs keeps 
   await expect(page).toHaveURL(/#\/sources\?tab=manage$/)
 })
 
+test('Sites with no reader sit under the others, labelled, with no switch or pace', async ({ page }) => {
+  await mockSources(page)
+  const manage = await openManage(page)
+  const rows = manage.getByTestId('extension-site-row')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(1)).toContainText('Site A')
+  await expect(rows.nth(1)).toContainText('Extension only · Screenshot only')
+  await expect(rows.nth(0)).toContainText('Extension only')
+  await expect(rows.nth(1).getByRole('switch')).toHaveCount(0)
+})
+
 test('Sites is a compact row: name, status, On, Pace, Details', async ({ page }) => {
   await mockSources(page)
   const manage = await openManage(page)

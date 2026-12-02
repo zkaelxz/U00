@@ -7144,10 +7144,30 @@ export interface components {
         };
         /** ExtensionSite */
         ExtensionSite: {
+            /**
+             * Content Type
+             * @default
+             */
+            content_type: string;
+            /**
+             * Extension Only
+             * @default true
+             */
+            extension_only: boolean;
             /** Host */
             host: string;
+            /**
+             * Lang
+             * @default
+             */
+            lang: string;
             /** Name */
             name: string;
+            /**
+             * Screenshot Only
+             * @default false
+             */
+            screenshot_only: boolean;
         };
         /**
          * ExtensionStatus
@@ -12594,6 +12614,8 @@ export interface components {
         PhoneSetupFile: {
             /** Allowed Hosts */
             allowed_hosts?: string[];
+            /** Extension Sites */
+            extension_sites?: components["schemas"]["PrivateSite"][];
             /** Phone Sites */
             phone_sites?: components["schemas"]["PhoneSetupSite"][];
             /**
@@ -12613,6 +12635,11 @@ export interface components {
         };
         /** PhoneSetupResult */
         PhoneSetupResult: {
+            /**
+             * Extension Sites Added
+             * @default 0
+             */
+            extension_sites_added: number;
             /** Hosts Added */
             hosts_added: number;
             /** Sites Added */
@@ -12845,6 +12872,27 @@ export interface components {
             deleted: number;
             /** Freed Bytes */
             freed_bytes: number;
+        };
+        /** PrivateSite */
+        PrivateSite: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * Extension Only
+             * @default true
+             */
+            extension_only?: boolean;
+            /** Lang */
+            lang: string;
+            /** Name */
+            name: string;
+            /**
+             * Screenshot Only
+             * @default false
+             */
+            screenshot_only?: boolean;
+            /** Url */
+            url: string;
         };
         /** ProcessMemory */
         ProcessMemory: {

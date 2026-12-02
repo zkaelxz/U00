@@ -23,4 +23,5 @@ def export_setup():
              summary="Load a setup file: add to what is saved, or replace it", responses=error_responses(422))
 def import_setup(body: PhoneSetupImport):
     f = body.file
-    return svc.import_setup([s.model_dump() for s in f.phone_sites], f.allowed_hosts, body.replace)
+    return svc.import_setup([s.model_dump() for s in f.phone_sites], f.allowed_hosts, body.replace,
+                            [e.model_dump() for e in f.extension_sites])
