@@ -83,10 +83,6 @@ ul.source-results > li {
 .sources-subsection > h3 + p { margin: 0; }
 .source-on { display: inline-flex; align-items: center; gap: var(--space-2); }
 .source-on label { cursor: pointer; }
-.sources-table { width: 100%; border-collapse: collapse; }
-.sources-table th, .sources-table td { text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); vertical-align: middle; }
-.sources-table th { font-size: var(--text-sm); color: var(--muted); font-weight: 600; }
-.source-detail-row > td { background: var(--field-bg); }
 .source-adult { margin: 0; }
 .source-adult .field-label-row { font-size: var(--text-sm); }
 .source-detail { display: grid; gap: var(--space-2); padding-block: var(--space-2); }
@@ -269,9 +265,6 @@ ul.source-cards > li {
 .source-pace select { width: 10rem; max-width: 100%; }
 .source-pace small { max-width: 18rem; }
 /* Fixed-width columns for the controls: the select sits inside its own cell and the Details button never lands under it. */
-.sources-table th:nth-child(3), .sources-table td:nth-child(3) { width: 5.5rem; }
-.sources-table th:nth-child(4), .sources-table td:nth-child(4) { width: 12.5rem; }
-.sources-table th:nth-child(5), .sources-table td:nth-child(5) { width: 7rem; white-space: nowrap; }
 .sources-search-in-pick { display: flex; gap: var(--space-2); margin: 0 0 var(--space-2); }
 .source-site-link { text-decoration: none; }
 
@@ -281,8 +274,8 @@ ul.source-cards > li {
 .sources-read-link { margin-left: var(--space-2); }
 
 /* Browse: site rows, then a cover grid (3 across on a phone, 6 on a wide screen) */
-.browse-sites { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.browse-site { width: 100%; min-height: 56px; display: flex; align-items: center; justify-content: space-between; padding-inline: var(--space-4); text-align: start; }
+.browse-sites { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-2); }
+.browse-site { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; padding-inline: var(--space-4); text-align: start; }
 .browse-head { display: flex; align-items: center; gap: var(--space-2); }
 .browse-back { min-width: 44px; min-height: 44px; border-radius: 50%; font-size: var(--text-xl); line-height: 1; }
 .browse-segment { display: inline-flex; width: fit-content; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
@@ -320,3 +313,27 @@ ul.source-cards > li {
 .browse-site-row { display: flex; align-items: stretch; gap: var(--space-2); }
 .browse-site-row .browse-site { flex: 1 1 auto; gap: var(--space-2); }
 .browse-pin { min-width: 44px; min-height: 56px; font-size: var(--text-xl); }
+
+/* Sites: cards in a wrapping grid on wide screens (3 to 4 columns), one column on a phone, so the list needs little scrolling. */
+ul.source-grid { grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--space-2); }
+ul.source-grid > li.source-open { grid-column: 1 / -1; }
+ul.source-ext { margin-top: var(--space-2); }
+ul.source-ext > li { background: transparent; border-style: dashed; }
+.source-card-controls { flex-wrap: nowrap; justify-content: flex-start; }
+.source-card-controls { align-items: flex-start; }
+.source-card-controls .source-pace { flex: 1 1 auto; }
+.source-card-controls .source-pace select { width: 100%; }
+@media (max-width: 640px) {
+  ul.source-grid { grid-template-columns: 1fr; gap: var(--space-1); }
+  ul.source-grid > li { padding: var(--space-1) var(--space-2) !important; }
+}
+ul.source-grid > li > .source-card-line:first-child { flex-wrap: nowrap; align-items: flex-start; }
+ul.source-grid > li > .source-card-line:first-child > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+/* Phone: one compact row per site (name over status, On, Details); Pace moves behind Details. */
+@media (max-width: 640px) {
+  ul.source-grid > li:not(.source-ext-row) { grid-template-columns: 1fr auto; align-items: center; column-gap: var(--space-2); }
+  ul.source-grid > li > .source-card-line:first-child { flex-direction: column; align-items: flex-start; gap: 2px; }
+  ul.source-grid > li > .source-card-controls { justify-content: flex-end; }
+  ul.source-grid > li > .source-detail-wrap { grid-column: 1 / -1; }
+  ul.source-ext > li { display: block; }
+}

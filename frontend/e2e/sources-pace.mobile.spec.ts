@@ -27,22 +27,26 @@ test('phone rules: Fast is disabled and says so where unvetted, a change posts, 
 
   const settings = await openManage(page)
 
+  // On a phone Pace sits behind Details to keep the list one row per site.
+  await settings.getByRole('button', { name: 'Details: Alpha Comics' }).click()
   const alpha = settings.getByRole('combobox', { name: 'Pace: Alpha Comics' })
   await expect(alpha).toHaveValue('normal')
   await expect(alpha.locator('option')).toHaveText(['Gentle', 'Standard', 'Fast (not available)'])
   await expect(alpha.locator('option[value="fast"]')).toBeDisabled()
   await expect(settings.getByText("Fast is only available for sites whose rules we've checked.")).toHaveCount(1)
   await expect(settings.locator('.source-cards li', { hasText: 'Alpha Comics' })).not.toContainText('Fast is')
-  const beta = settings.getByRole('combobox', { name: 'Pace: Beta Novels' })
-  await expect(beta.locator('option[value="fast"]')).toBeEnabled()
-
-  for (const sel of [alpha, beta]) expect(await sel.evaluate((e) => window.hitHeight(e as HTMLElement))).toBeGreaterThanOrEqual(44)
+  expect(await alpha.evaluate((e) => window.hitHeight(e as HTMLElement))).toBeGreaterThanOrEqual(44)
   const { scroll, client } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
   expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(client)
 
   await alpha.selectOption('careful')
   await expect(alpha).toHaveValue('careful')
   expect(s.calls.filter((c) => c.path === '/api/sources/alpha/pace').map((c) => c.body)).toEqual([{ pace: 'careful' }])
+
+  await settings.getByRole('button', { name: 'Details: Beta Novels' }).click()
+  const beta = settings.getByRole('combobox', { name: 'Pace: Beta Novels' })
+  await expect(beta.locator('option[value="fast"]')).toBeEnabled()
+  expect(await beta.evaluate((e) => window.hitHeight(e as HTMLElement))).toBeGreaterThanOrEqual(44)
 
   status = 422
   await beta.selectOption('fast')
