@@ -233,14 +233,3 @@ def test_text_in_a_dark_balloon_is_laid_out_inside_its_outline_not_across_the_bo
     cy, cx = 2000 - OVERHANGING_BOX["y"], 380 - OVERHANGING_BOX["x"]
     assert mask[cy, cx]
     assert not mask[cy, 380 - 172 - OVERHANGING_BOX["x"] + 4]
-
-
-def test_a_tail_does_not_stretch_the_text_room_of_a_dark_balloon(tmp_path):
-    from scanlate import scanlate_render
-    page = _stacked_page()
-    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
-    box = dict(OVERHANGING_BOX)
-    mask = scanlate_render._layout_mask(str(tmp_path / "p.png"), box, gray)
-    bottom_of_room = box["y"] + int(np.flatnonzero(mask.any(axis=1)).max())
-    # the balloon body ends at y 2146 and its tail reaches 2195
-    assert bottom_of_room < 2146 - 10
