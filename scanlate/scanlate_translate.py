@@ -71,9 +71,12 @@ _FLOW_NOTE = (" Write the English a skilled comic letterer would: short, natural
 # now wants no honorific suffixes at all (a role word or the name), so only voice and terms are kept.
 _TONE_NOTE = (" Keep the source's flavour: follow the glossary's forms of address when it has one; "
               "keep cultural terms and match the genre's voice (wuxia, xianxia, fantasy, romance, school) "
-              "instead of plain modern English. Never write honorific suffixes or romanised forms of "
-              "address (-san, -sama, -kun, -chan, -nim, -ssi, oppa, senpai, shixiong): a role word is "
-              "plain English (\"Husband\", \"Teacher\") and a person is just their name.")
+              "instead of plain modern English. Never write romanised honorific suffixes or forms of "
+              "address (-san, -sama, -kun, -chan, -nim, -ssi, oppa, senpai, shixiong). Decide each one "
+              "from who speaks to whom and the setting: where it carries rank or respect, use a natural "
+              "English title (a maid's \"Roselotte-sama\" to her lady is \"Lady Roselotte\"; \"Master\", "
+              "\"Lord X\", \"Madam\", \"Mr.\" or \"Ms.\" as fits); a wife to her husband says \"Husband\" or "
+              "his name; a casual -san, -kun or -chan between peers is dropped, leaving just the name.")
 # The picture call used to have no pronoun rule at all, and a girl drawn on the page could
 # still come out "he" when the source dropped the subject.
 _SEEN_NOTE = (" The source often drops who is meant: decide he or she from the art, the cast "

@@ -410,8 +410,16 @@ class TestNoHonorificsInComicTranslation:
 
     def test_the_prompt_forbids_honorifics_instead_of_keeping_them(self, monkeypatch):
         _, prompt = self._run(monkeypatch, "Husband")
-        assert "Never write honorific suffixes" in prompt
+        assert "Never write romanised honorific suffixes" in prompt
         assert "keep an honorific" not in prompt
+
+    def test_the_prompt_lets_rank_become_an_english_title(self, monkeypatch):
+        _, prompt = self._run(monkeypatch, "Husband")
+        assert "Lady Roselotte" in prompt and "who speaks to whom" in prompt
+
+    def test_an_english_title_is_never_stripped(self, monkeypatch):
+        assert self._run(monkeypatch, "Lady Roselotte, Mr. Tanaka and Master Lord X")[0] == \
+            "Lady Roselotte, Mr. Tanaka and Master Lord X"
 
     def test_a_suffix_the_model_left_on_a_name_or_role_is_dropped(self, monkeypatch):
         assert self._run(monkeypatch, "Husband-sama, Tanaka-san!")[0] == "Husband, Tanaka!"
