@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test'
 
 import { mockAssistant } from './assistantMocks'
 
-// Find & Add is one rail entry with two tabs (Add and Discover, the latter in Developer Mode). Browse, Updates and History are rail entries of their own,
-// and each address lights its own entry only.
-test('the Find & Add tabs move between Add and Discover, and Browse, Updates and History have their own entries', async ({ page }) => {
+// Find & Add is one rail entry with two tabs (Add and Discover, the latter in Developer Mode). Browse is a rail entry of its own, and
+// Updates and History are Library tabs, so each address lights one entry only.
+test('the Find & Add tabs move between Add and Discover, and Updates and History are Library tabs', async ({ page }) => {
   // Discover's tab and the links to it show only with Developer Mode on.
   await mockAssistant(page, { developerMode: true })
   await page.goto('/#/discover')
@@ -20,11 +20,21 @@ test('the Find & Add tabs move between Add and Discover, and Browse, Updates and
   await expect(tabs.getByRole('link', { name: 'Add', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(rail.getByRole('link', { name: 'Find & Add' })).toHaveAttribute('aria-current', 'page')
 
-  for (const [entry, hash, heading] of [['Online', '#/sources', 'Browse'], ['Updates', '#/updates', 'Updates'], ['History', '#/history', 'History']] as const) {
-    await rail.getByRole('link', { name: entry, exact: true }).click()
+  await rail.getByRole('link', { name: 'Online', exact: true }).click()
+  await expect(page).toHaveURL(/#\/sources$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Browse' })).toBeVisible()
+  await expect(rail.locator('[aria-current="page"]')).toHaveCount(1)
+
+  // Updates and History are tabs of Library, not rail entries: the Library entry stays lit on both.
+  await expect(rail.getByRole('link', { name: 'Updates', exact: true })).toHaveCount(0)
+  await expect(rail.getByRole('link', { name: 'History', exact: true })).toHaveCount(0)
+  await page.goto('/#/library')
+  const library = page.getByRole('navigation', { name: 'Library sections' })
+  for (const [tab, hash] of [['Updates', '#/updates'], ['History', '#/history']] as const) {
+    await library.getByRole('link', { name: tab, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`${hash}$`))
-    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
-    await expect(rail.getByRole('link', { name: entry, exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { level: 1, name: tab })).toBeVisible()
+    await expect(rail.getByRole('link', { name: 'Library', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(rail.locator('[aria-current="page"]')).toHaveCount(1)
   }
 

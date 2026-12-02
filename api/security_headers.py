@@ -16,6 +16,7 @@ HOUSEHOLD_CSP = ("default-src 'self'; script-src 'self'; "
                  "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
                  "media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
                  "object-src 'none'; base-uri 'self'; form-action 'self'; "
+                 "worker-src 'none'; "
                  "frame-src 'self' https://www.youtube-nocookie.com https://player.twitch.tv; "
                  "frame-ancestors 'none'")
 HOUSEHOLD_SECURITY_HEADERS = (
