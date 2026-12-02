@@ -449,11 +449,12 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         extra: dict[str, Any] = ({"dark": _dark_under(gray, b, shape_mask.shape)}
                                  if shape_mask is not None and gray is not None and _symmetrised(shape_mask) is not None
                                  else {})
+        box_style = style.for_box(b)
         render_text_in_box(target, _lettering_box(gray, b) if shape_mask is None else b, b["translated_text"],
                            font_size=size, font_path=font_path,
                            font_category=b.get("font_category") or "regular",
                            custom_fonts=custom_fonts, mask=shape_mask, rect_layout=rect_layout,
-                           style=style.outlined() if outlined else style,
+                           style=box_style.outlined() if outlined else box_style,
                            fill=forced or _text_fill(target, b, ink), report=report, balance=balance,
                            fonts=fonts, cut_bottom=_cut_at_bottom(b, shape_mask, gray), **extra)
 
@@ -489,7 +490,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                 lambda target, shifted, sz, shifted_mask: render_text_in_box(
                     target, shifted, b["translated_text"], font_size=sz, font_path=font_path,
                     font_category=b.get("font_category") or "regular", custom_fonts=custom_fonts,
-                    mask=shifted_mask, rect_layout=rect_layout, style=style, fill=fill))
+                    mask=shifted_mask, rect_layout=rect_layout, style=style.for_box(b), fill=fill))
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.

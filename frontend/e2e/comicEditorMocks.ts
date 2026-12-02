@@ -23,6 +23,10 @@ export interface EditorRegion {
   skip: boolean
   include_sfx: boolean
   text_color: string | null
+  locked: boolean
+  align: string | null
+  outline: string | null
+  line_spacing: number | null
 }
 
 export interface EditorStub {
@@ -43,7 +47,8 @@ export interface EditorStub {
 
 const region = (id: number, idx: number, x: number, y: number, text: string, source: string): EditorRegion => ({
   id, idx, x, y, w: 300, h: 100, source_text: source, translated_text: text, font_size: 18, font_category: 'regular',
-  kind: 'bubble', skip: false, include_sfx: false, text_color: null,
+  kind: 'bubble', skip: false, include_sfx: false, text_color: null, locked: false,
+  align: null, outline: null, line_spacing: null,
 })
 
 export async function mockEditor(page: Page): Promise<EditorStub> {

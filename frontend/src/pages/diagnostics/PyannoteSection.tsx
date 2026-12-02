@@ -5,6 +5,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { buttonClass } from '../../components/uiClasses'
+import { routeHref } from '../../router'
 import type { DiagnosticsPyannoteReadiness } from '../../types/diagnostics'
 import { hfModelUrl, pyannoteSummary } from './diagnosticsAdmin'
 
@@ -52,6 +53,7 @@ export function PyannoteSection({ openSignal }: { openSignal?: number }) {
               {checking ? 'Checking…' : 'Check access online'}
             </button>
           </Field>
+          <p><a href={routeHref({ name: 'settings', card: 'speaker-detection' })}>Change the speaker model ›</a></p>
           {checked && data.models === null && (
             <p className="muted">Can't check: huggingface_hub isn't installed.</p>
           )}

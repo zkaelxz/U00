@@ -56,6 +56,8 @@ type SectionProps = {
   closeSignal?: number
   group?: string
   keepFold?: boolean
+  // A small control beside the heading of a flat section (a fold has no room for it).
+  headAction?: ReactNode
   children: ReactNode
 }
 
@@ -66,7 +68,7 @@ export function Section(props: SectionProps) {
 }
 
 // Not a labelled region: the cards inside already name theirs, and a second region of the same name would be noise.
-function FlatSection({ title, summary, count, children }: SectionProps) {
+function FlatSection({ title, summary, count, headAction, children }: SectionProps) {
   return (
     <div className="section section-flat">
       <div className="section-flat-head">
@@ -75,6 +77,7 @@ function FlatSection({ title, summary, count, children }: SectionProps) {
         {count !== undefined && <span className="badge section-count">{count}</span>}
         {/* The one-line state a closed fold showed; a long pane is easier to scan with it. */}
         {summary && <span className="section-summary">{capFirst(summary)}</span>}
+        {headAction}
       </div>
       <div className="section-body">{children}</div>
     </div>

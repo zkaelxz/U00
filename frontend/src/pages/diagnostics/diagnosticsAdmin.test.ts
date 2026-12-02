@@ -25,6 +25,11 @@ const gpu: GpuStatus = {
 const err = (status: number, code: string, message: string) => new ApiError(status, { code, message })
 
 describe('setup rows', () => {
+  it('leaves the GPU row out when no NVIDIA card was found', () => {
+    expect(setupRows(checks(), gpu).map((r) => r.key)).toContain('gpu')
+    expect(setupRows(checks(), gpu, true).map((r) => r.key)).not.toContain('gpu')
+  })
+
   it('adds a browser row only when the server reports one', () => {
     expect(setupRows(checks(), gpu).map((r) => r.key)).not.toContain('browser')
     const ok = setupRows(checks({ browser: { found: true, name: 'Chrome' } }), gpu).find((r) => r.key === 'browser')

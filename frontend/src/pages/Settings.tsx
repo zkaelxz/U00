@@ -59,8 +59,7 @@ import { AdvancedCard, DefaultsCard, EndpointsCard, KeepFreeMemory, SpendingCard
 import { SharingCard } from './settings/SharingCard'
 import { YourLimitsCard } from './settings/YourLimitsCard'
 import { myLimits } from './settings/limitsModel'
-import { SchemaCard } from './settings/SchemaCard'
-import { blockedPhrasesSummary } from './settings/schemaValues'
+import { BlockedPhrasesCard, SpeakerDetectionCard } from './settings/TranscriptionCards'
 import { TimingSettingsCard } from './settings/TimingSettingsCard'
 import { useDeveloperMode } from './assistant/developerMode'
 import { TranscriptionExperimentsCard } from './settings/TranscriptionExperimentsCard'
@@ -416,18 +415,8 @@ export default function SettingsPage() {
               </SettingsCard>
             )}
             {shown('timing-splitting') && <SettingsCard id="timing-splitting"><TimingSettingsCard {...prefProps} /></SettingsCard>}
-            {shown('blocked-phrases') && (
-              <SettingsCard id="blocked-phrases">
-                <SchemaCard
-                  {...prefProps}
-                  section="Transcription experiments"
-                  keys={['blocked_phrases']}
-                  as="card"
-                  title="Blocked phrases"
-                  summary={blockedPhrasesSummary(settings.preferences.blocked_phrases)}
-                />
-              </SettingsCard>
-            )}
+            {shown('blocked-phrases') && <SettingsCard id="blocked-phrases"><BlockedPhrasesCard {...prefProps} /></SettingsCard>}
+            {shown('speaker-detection') && <SettingsCard id="speaker-detection"><SpeakerDetectionCard {...prefProps} /></SettingsCard>}
             {shown('transcription-experiments') && <SettingsCard id="transcription-experiments"><TranscriptionExperimentsCard /></SettingsCard>}
           </>
         ))}

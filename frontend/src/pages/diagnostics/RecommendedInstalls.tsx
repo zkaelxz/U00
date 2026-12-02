@@ -1,6 +1,9 @@
+import { useId } from 'react'
+
 import { Badge } from '../../components/Badge'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
+import { HelpTip } from '../../components/HelpTip'
 import { Section } from '../../components/Section'
 import { useHolds } from '../../hooks/useHolds'
 import { usePcOnly } from '../../hooks/usePcOnly'
@@ -31,21 +34,10 @@ export function RecommendedInstalls({ openSignal }: { openSignal?: number }) {
         {!rows && <p className="muted">Checking what is installed…</p>}
         {rows && (
           <ul className="preflight-rows" aria-label="Recommended installs">
-            {rows.map((r) => (
-              <li key={r.id} className="preflight-row" data-testid={`recommended-${r.id}`}>
-                <strong className="preflight-label">{r.label}</strong>
-                <span className="preflight-state">
-                  <Badge tone={r.ready ? 'ok' : r.required ? 'warn' : 'info'}>{r.ready ? 'Ready' : 'Missing'}</Badge>{' '}
-                  {r.required ? 'Required' : 'Optional'}
-                </span>
-                <div className="preflight-action">
-                  <p className="muted">{r.why} Size: {r.size}.</p>
-                  {r.needs.map((n) => <NeedsInstall key={n.id} need={n} />)}
-                </div>
-              </li>
-            ))}
+            {[...rows.filter((r) => !r.ready), ...rows.filter((r) => r.ready)].map((r) => <PreflightRow key={r.id} row={r} />)}
           </ul>
         )}
+        {readiness && !readiness.gpu_found && <p className="muted" data-testid="setup-no-gpu">No NVIDIA GPU: transcription runs on the CPU</p>}
         {admin && atPc && installable.length > 0 && <p className="muted">Install all adds every Missing item above that can be installed from here.</p>}
         {admin && atPc && installable.length > 0 && (
           <div className="actions">
@@ -61,5 +53,31 @@ export function RecommendedInstalls({ openSignal }: { openSignal?: number }) {
         {install.planView}
       </div>
     </Section>
+  )
+}
+
+type Row = NonNullable<ReturnType<typeof recommendedRows>>[number]
+
+// A ready row is one line with its explanation behind an (i); a missing row keeps the sentence and its install.
+function PreflightRow({ row: r }: { row: Row }) {
+  const tipId = useId()
+  return (
+    <li className="preflight-row" data-testid={`recommended-${r.id}`}>
+      <strong className="preflight-label">{r.label}</strong>
+      <span className="preflight-state">
+        <Badge tone={r.ready ? 'ok' : r.required ? 'warn' : 'info'}>{r.ready ? 'Ready' : 'Missing'}</Badge>{' '}
+        {r.required ? 'Required' : 'Optional'}
+      </span>
+      {r.ready ? (
+        <div className="preflight-action">
+          <HelpTip label={r.label} id={tipId}>{r.why} Size: {r.size}.</HelpTip>
+        </div>
+      ) : (
+        <div className="preflight-action">
+          <p className="muted">{r.why} Size: {r.size}.</p>
+          {r.needs.map((n) => <NeedsInstall key={n.id} need={n} />)}
+        </div>
+      )}
+    </li>
   )
 }

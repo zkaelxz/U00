@@ -135,3 +135,41 @@ def test_a_chosen_font_changes_how_the_text_is_drawn():
     plain, _ = _render(TypesetStyle())
     bangers, _ = _render(TypesetStyle(font="bangers"), font_path=TypesetStyle(font="bangers").font_file())
     assert not (plain == bangers).all()
+
+
+def test_a_box_style_overrides_only_what_the_box_sets():
+    from scanlate.scanlate_fonts import TypesetStyle
+    base = TypesetStyle(align="center", stroke=False)
+    assert base.for_box({}) is base
+    own = base.for_box({"align": "left", "outline": "on", "line_spacing": 1.3})
+    assert (own.align, own.stroke, own.line_spacing) == ("left", True, 1.3)
+    assert (base.align, base.stroke, base.line_spacing) == ("center", False, 1.0)
+    assert base.for_box({"outline": "off"}).stroke is False
+    assert base.for_box({"line_spacing": 9}).line_spacing == 1.6
+    assert base.for_box({"align": "bogus"}).align == "center"
+    assert own.spaced(20) == 26 and base.spaced(20) == 20
+
+
+def test_line_spacing_spreads_or_tightens_the_lines():
+    narrow = {"x": 0, "y": 0, "w": 90, "h": 120}
+
+    def tall(spacing):
+        image = Image.new("RGB", (200, 120), "white")
+        scanlate_text_layout.render_text_in_box(image, narrow, "Hello there friend again", font_size=20,
+                                                style=TypesetStyle(line_spacing=spacing))
+        ink = np.where((np.asarray(image.convert("L")) < 128).any(axis=1))[0]
+        return ink.max() - ink.min()
+    assert tall(1.4) > tall(1.0) > tall(0.8)
+
+
+def test_a_balloon_layout_honours_line_spacing_too():
+    mask = np.ones((120, 90), dtype=bool)
+
+    def tall(spacing):
+        image = Image.new("RGB", (200, 120), "white")
+        scanlate_text_layout.render_text_in_box(
+            image, {"x": 0, "y": 0, "w": 90, "h": 120}, "Hello there friend again", font_size=20,
+            mask=mask, style=TypesetStyle(line_spacing=spacing))
+        ink = np.where((np.asarray(image.convert("L")) < 128).any(axis=1))[0]
+        return ink.max() - ink.min()
+    assert tall(1.4) > tall(1.0)

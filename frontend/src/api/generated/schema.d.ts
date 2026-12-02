@@ -4085,6 +4085,8 @@ export interface components {
          *     count. text_color null puts the automatic colour back.
          */
         ComicRegionFields: {
+            /** Align */
+            align?: ("left" | "center" | "right") | null;
             /** Font Category */
             font_category?: string | null;
             /** Font Size */
@@ -4093,6 +4095,12 @@ export interface components {
             h?: number | null;
             /** Kind */
             kind?: string | null;
+            /** Line Spacing */
+            line_spacing?: number | null;
+            /** Locked */
+            locked?: boolean | null;
+            /** Outline */
+            outline?: ("on" | "off") | null;
             /** Text Color */
             text_color?: string | null;
             /** Translated Text */
@@ -16286,6 +16294,8 @@ export interface components {
         };
         /** ScanlateRegion */
         ScanlateRegion: {
+            /** Align */
+            align: string | null;
             /** Font Category */
             font_category: string;
             /** Font Size */
@@ -16302,8 +16312,17 @@ export interface components {
             kind: string;
             /** Language */
             language: string | null;
+            /** Line Spacing */
+            line_spacing: number | null;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
             /** Orientation */
             orientation: string | null;
+            /** Outline */
+            outline: string | null;
             /** Skip */
             skip: boolean;
             /** Source Text */

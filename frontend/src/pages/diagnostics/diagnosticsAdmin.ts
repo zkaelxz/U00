@@ -97,7 +97,7 @@ const BROWSER_NAMES: Record<string, string> = {
 }
 
 /** The Setup rows ("Label: value", or "Problem: …") from setup-checks plus the overview's GPU. */
-export function setupRows(c: DiagnosticsSetupChecks, gpu: GpuStatus | null): SetupRow[] {
+export function setupRows(c: DiagnosticsSetupChecks, gpu: GpuStatus | null, noNvidia = false): SetupRow[] {
   const rows: SetupRow[] = []
   const add = (key: string, label: string, ok: boolean, good: string, bad: string) =>
     rows.push({ key, label, problem: !ok, value: ok ? good : bad, text: ok ? `${label}: ${good}` : `Problem: ${bad}` })
@@ -123,9 +123,10 @@ export function setupRows(c: DiagnosticsSetupChecks, gpu: GpuStatus | null): Set
     }
   }
   const gpuBlind = c.cuda.torch_installed && c.cuda.cuda_available === false
-  if (gpu || gpuBlind) add('gpu', 'GPU', !gpuBlind, gpu ? describeGpu(gpu) : '', "PyTorch can't see the GPU")
+  // With no NVIDIA card the pane says so in one grey line instead of a GPU row counted OK or Problem.
+  if (!noNvidia && (gpu || gpuBlind)) add('gpu', 'GPU', !gpuBlind, gpu ? describeGpu(gpu) : '', "PyTorch can't see the GPU")
   // Without PyTorch nothing looked at the GPU, so the row is neither OK nor a problem.
-  if (gpu && !gpuBlind && !c.cuda.torch_installed) rows[rows.length - 1].unknown = true
+  if (!noNvidia && gpu && !gpuBlind && !c.cuda.torch_installed) rows[rows.length - 1].unknown = true
   const missing = c.files.missing_top_level.length
   add('files', 'App files', missing === 0, 'all present', `${missing} missing`)
   add('library', 'Library folder', c.library_writable, 'writable', "can't be written to")

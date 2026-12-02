@@ -288,18 +288,6 @@ function DiagnosticsContent() {
 
       {panel('packages', (
         <>
-          {card('omnivoice', (
-            <VoiceEngineInstall engine="omnivoice" pc={pc} jobsActive={active} busy={adminBusy}
-              onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
-          ))}
-          {card('qwen3-tts', (
-            <VoiceEngineInstall engine="qwen3_tts" pc={pc} jobsActive={active} busy={adminBusy}
-              onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
-          ))}
-          {card('chatterbox', (
-            <VoiceEngineInstall engine="chatterbox" pc={pc} jobsActive={active} busy={adminBusy}
-              onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
-          ))}
           {card('packages', overview && (
             <PackagesSection
               overview={overview}
@@ -314,6 +302,19 @@ function DiagnosticsContent() {
               openSignal={signal('packages')}
               pickPackage={route.name === 'diagnostics' ? route.pkg : undefined}
             />
+          ))}
+          <h2 className="subhead" id="voice-engines-heading">Voice cloning engines</h2>
+          {card('omnivoice', (
+            <VoiceEngineInstall engine="omnivoice" pc={pc} jobsActive={active} busy={adminBusy}
+              onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
+          ))}
+          {card('qwen3-tts', (
+            <VoiceEngineInstall engine="qwen3_tts" pc={pc} jobsActive={active} busy={adminBusy}
+              onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
+          ))}
+          {card('chatterbox', (
+            <VoiceEngineInstall engine="chatterbox" pc={pc} jobsActive={active} busy={adminBusy}
+              onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
           ))}
         </>
       ))}

@@ -831,3 +831,37 @@ def test_an_entry_whose_undo_raises_clears_the_history_as_broken(client):
     r = _undo(client, did, pid, 1)
     assert r.status_code == 409 and r.json()["error"]["details"]["reason"] == "history_changed"
     assert db.get_page(pid)["edit_history"] is None
+
+
+def test_a_box_can_be_locked_and_unlocked(client):
+    did, pid, (rid, other) = _page()
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"locked": True}})
+    assert r.status_code == 200, r.text
+    assert next(g for g in r.json()["regions"] if g["id"] == rid)["locked"] is True
+    assert _row(pid, other)["locked"] == 0
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 1, "changes": {"locked": False}})
+    assert next(g for g in r.json()["regions"] if g["id"] == rid)["locked"] is False
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 2, "changes": {"locked": None}})
+    assert r.status_code in (400, 422)
+
+
+def test_a_box_can_take_its_own_alignment_outline_and_line_spacing(client):
+    did, pid, (rid, other) = _page()
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {
+        "align": "left", "outline": "on", "line_spacing": 1.25}})
+    assert r.status_code == 200, r.text
+    box = next(g for g in r.json()["regions"] if g["id"] == rid)
+    assert (box["align"], box["outline"], box["line_spacing"]) == ("left", "on", 1.25)
+    assert _row(pid, other)["align"] is None
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 1, "changes": {
+        "align": None, "outline": None, "line_spacing": None}})
+    box = next(g for g in r.json()["regions"] if g["id"] == rid)
+    assert (box["align"], box["outline"], box["line_spacing"]) == (None, None, None)
+
+
+def test_alignment_outline_and_line_spacing_refuse_other_values(client):
+    did, pid, (rid, _o) = _page()
+    for changes in ({"align": "justify"}, {"outline": "maybe"}, {"line_spacing": 3},
+                    {"line_spacing": 0.2}):
+        r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": changes})
+        assert r.status_code in (400, 422), changes

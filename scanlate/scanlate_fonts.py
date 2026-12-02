@@ -60,6 +60,9 @@ def _finite(value: Any, default: float) -> float:
     return number if math.isfinite(number) else default
 
 
+MIN_LINE_SPACING, MAX_LINE_SPACING = 0.7, 1.6
+
+
 class TypesetStyle:
     """Look settings a person picks for the on-page typeset (extension popup); the
     defaults reproduce the plain render, so nothing changes until one is set."""
@@ -73,7 +76,8 @@ class TypesetStyle:
     }
 
     def __init__(self, min_font: Any = 0, stroke: bool = False, align: str = "auto",
-                 erase_grow: Any = 1.0, bubble_fill: Any = 0, font: str = "default", halo: bool = True):
+                 erase_grow: Any = 1.0, bubble_fill: Any = 0, font: str = "default", halo: bool = True,
+                 line_spacing: Any = 1.0):
         self.font = font if font in self.FONTS else "default"
         self.min_font = int(max(0, min(_finite(min_font, 0), 40)))
         self.erase_grow = max(1.0, min(_finite(erase_grow, 1.0), 3.0))
@@ -81,6 +85,27 @@ class TypesetStyle:
         self.stroke = bool(stroke)
         self.halo = bool(halo)
         self.align = align if align in self.ALIGNS else "auto"
+        self.line_spacing = max(MIN_LINE_SPACING, min(_finite(line_spacing, 1.0), MAX_LINE_SPACING))
+
+    def for_box(self, box: dict) -> "TypesetStyle":
+        """This style with the box's own alignment, outline and line spacing over it; a box
+        that sets none of them keeps the style as it is (the same object)."""
+        align, outline, spacing = box.get("align"), box.get("outline"), box.get("line_spacing")
+        if not (align or outline or spacing):
+            return self
+        copy = TypesetStyle.__new__(TypesetStyle)
+        copy.__dict__.update(self.__dict__)
+        if align in self.ALIGNS:
+            copy.align = align
+        if outline in ("on", "off"):
+            copy.stroke = outline == "on"
+        if spacing:
+            copy.line_spacing = max(MIN_LINE_SPACING, min(_finite(spacing, 1.0), MAX_LINE_SPACING))
+        return copy
+
+    def spaced(self, line_height: float) -> int:
+        """A line's pitch with the chosen line spacing applied (1.0 leaves it as it is)."""
+        return max(1, round(line_height * self.line_spacing))
 
     def outlined(self) -> "TypesetStyle":
         """This style with the outline on, for lettering the halo sits under."""

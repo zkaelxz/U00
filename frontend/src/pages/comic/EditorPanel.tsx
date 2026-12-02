@@ -78,6 +78,42 @@ export function EditorPanel({ number, source, draft, busy, setDraft, onDelete, o
           ))}
         </div>
       </div>
+      <div className="ce-row">
+        <label className="ce-field">
+          <span>Align</span>
+          <select value={draft.align ?? ''} onChange={(e) => setDraft({ align: e.target.value || null })}>
+            <option value="">auto</option>
+            <option value="left">left</option>
+            <option value="center">centre</option>
+            <option value="right">right</option>
+          </select>
+        </label>
+        <label className="ce-field">
+          <span>Outline</span>
+          <select value={draft.outline ?? ''} onChange={(e) => setDraft({ outline: e.target.value || null })}>
+            <option value="">auto</option>
+            <option value="on">on</option>
+            <option value="off">off</option>
+          </select>
+        </label>
+        <label className="ce-field ce-size">
+          <span>Line spacing</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min={0.7}
+            max={1.6}
+            step={0.1}
+            placeholder="auto"
+            value={draft.spacing}
+            onChange={(e) => setDraft({ spacing: e.target.value })}
+          />
+        </label>
+      </div>
+      <label className="ce-field ce-lock">
+        <input type="checkbox" checked={draft.locked} onChange={(e) => setDraft({ locked: e.target.checked })} />
+        <span>Lock: Redo keeps this box as it is</span>
+      </label>
       <div className="ce-row ce-apply">
         <button type="button" className={buttonClass()} disabled={busy} onClick={() => onDelete()}>
           Delete box

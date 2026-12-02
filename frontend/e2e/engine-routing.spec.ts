@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { hitHeight, installHitArea } from './hitArea'
 import { openSettingsGroups } from './settingsNav'
+import { enableDeveloperMode } from './sourceHelpers'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -16,8 +17,16 @@ const task = (page: Page) => card(page).getByLabel('Line helpers when a title ha
 const saved = (page: Page) =>
   page.waitForResponse((r) => r.url().includes('/api/settings/engine-routing/capabilities/') && r.request().method() === 'POST')
 
+test('the offline test engine is left out of the key list unless Developer Mode is on', async ({ page }) => {
+  await page.goto('/#/settings')
+  await openSettingsGroups(page, 'Engines and keys')
+  await expect(page.getByTestId('engine-claude')).toBeVisible()
+  await expect(page.getByTestId('engine-fake')).toHaveCount(0)
+})
+
 test('choose an engine for a task, see it persist, and test the offline engine', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  await enableDeveloperMode(page)
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Engines and keys')
   await expect(card(page)).toBeVisible()
@@ -32,7 +41,6 @@ test('choose an engine for a task, see it persist, and test the offline engine',
   await expect(task(page)).toHaveValue('deepseek')
   await Promise.all([saved(page), task(page).selectOption('')])
   await expect(task(page)).toHaveValue('')
-  await expect(page.getByTestId('task-llm.instructions').getByText('Default', { exact: true })).toBeVisible()
 
   // An engine that needs a key and has none offers no Test at all (the e2e server has no keys).
   await expect(page.getByTestId('engine-claude').getByText('Missing')).toBeVisible()
@@ -42,7 +50,7 @@ test('choose an engine for a task, see it persist, and test the offline engine',
   const row = page.getByTestId('engine-fake')
   await row.getByRole('button', { name: 'Test Fake' }).click()
   await expect(row.getByText('Working', { exact: true })).toBeVisible({ timeout: 20_000 })
-  await expect(row.getByText(/Tested just now/)).toBeVisible()
+  await expect(row.locator('[role=tooltip]')).toContainText(/Tested just now/)
 
   if (SHOTS) {
     await card(page).scrollIntoViewIfNeeded()
@@ -52,6 +60,7 @@ test('choose an engine for a task, see it persist, and test the offline engine',
 
 test('the card fits a phone with 44px controls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  await enableDeveloperMode(page)
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Engines and keys')
   await expect(task(page)).toBeVisible()
@@ -63,6 +72,7 @@ test('the card fits a phone with 44px controls', async ({ page }) => {
 })
 
 test('a refused change rolls the choice back and says it is PC only', async ({ page }) => {
+  await enableDeveloperMode(page)
   await page.route('**/api/settings/engine-routing/capabilities/**', (route) =>
     route.fulfill({
       status: 403,

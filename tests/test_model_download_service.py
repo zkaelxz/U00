@@ -151,6 +151,20 @@ def test_hub_progress_bar_reports_bytes_and_survives_a_disabled_bar(monkeypatch)
     assert messages[-1] == "Downloading kha-white/manga-ocr-base… 1.5 GB so far"
 
 
+def test_hub_progress_moves_with_the_bytes_of_a_single_repo(monkeypatch):
+    hub = pytest.importorskip("huggingface_hub")
+    bars = []
+    monkeypatch.setattr(hub, "snapshot_download", lambda repo, **kw: bars.append(kw["tqdm_class"]))
+    fractions = []
+    svc._fetch_hub(["kha-white/manga-ocr-base"], lambda f, m: fractions.append(f), lambda: False)
+    bar = bars[0](total=1000, unit="B")
+    bar.update(250)
+    bar.update(250)
+    assert fractions[-2:] == [0.25, 0.5]
+    bar.update(2000)          # more bytes than announced never reads as finished
+    assert fractions[-1] < 1.0
+
+
 def test_start_is_pc_only_and_reading_needs_admin(models):
     app = create_app(ApiSettings(auth_mode="on"))
     remote = TestClient(app, base_url=REMOTE, raise_server_exceptions=False)

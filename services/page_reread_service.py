@@ -114,12 +114,11 @@ def _read_one(bubble: dict, image: bytes, language: str, readers: list) -> str:
     crop = _crop(image, bubble)
     for reader in readers:
         try:
-            text, usage = vision.ask_about_image(reader["engine"], prompt, crop, "image/jpeg",
-                                                 max_tokens=REPLY_TOKENS)
+            text, _usage = vision.ask_about_image_logged(
+                reader["engine"], prompt, crop, "image/jpeg", reader.get("usage_cb"),
+                max_tokens=REPLY_TOKENS)
         except Exception:
             continue
-        if reader.get("usage_cb"):
-            reader["usage_cb"](usage.get("input_tokens", 0), usage.get("output_tokens", 0))
         return clean_reading(text, bubble["source_text"], language)
     return ""
 
