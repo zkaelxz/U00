@@ -153,13 +153,6 @@ export function ModelHealthCard({ pc, onProblems, openSignal }: {
   return (
     <Section key={status ? 'loaded' : 'loading'} title="Model status" storageKey="diagnostics.modelHealth" summary={summary} defaultOpen openSignal={openSignal}>
       <div className="model-health" role="region" aria-label="Model status">
-      <div className="actions">
-        {canAct && (
-          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy !== null} onClick={check}>
-            {busy === 'check' ? 'Checking…' : 'Check providers now'}
-          </button>
-        )}
-      </div>
       {loadError && (
         <p className="error" role="alert">
           {loadError}
@@ -167,12 +160,18 @@ export function ModelHealthCard({ pc, onProblems, openSignal }: {
       )}
       {status && (
         <>
-          <p className="muted">
-            Nothing switches automatically: a preset only changes when you confirm it here.{' '}
-            {canAct
-              ? 'Checking providers asks each engine with a key for its model list; it never runs by itself.'
-              : 'Checking providers and switching presets are PC only.'}
-          </p>
+          <div className="model-health-lead">
+            <p className="muted">
+              Nothing switches automatically: a preset only changes when you confirm it here.
+              {!canAct && ' Checking providers and switching presets are PC only.'}
+            </p>
+            {canAct && (
+              <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy !== null} onClick={check}
+                title="Asks each engine with a key for its model list; it never runs by itself.">
+                {busy === 'check' ? 'Checking…' : 'Check providers now'}
+              </button>
+            )}
+          </div>
 
           {canAct && (
             <div className="model-offer setting-list">
