@@ -286,10 +286,7 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
         from services import line_provenance_service
         line_provenance_service.carry_forward(drama_id, substituted)
 
-    # A translation too dense to read in the time it's on screen goes into
-    # the review queue like any other flag (never replacing an existing one).
-    # Unconditional (not just when flag_dense_lines finds something new):
-    # translate_lines_with_engine may already have set a content_blocked flag
+    # Saved unconditionally: translate_lines_with_engine may already have set a content_blocked flag
     # on some lines, and that has to reach the database too, or it
     # only ever exists on this run's in-memory copies.
     _flag_for_review(drama_id, lines, landed, embed_texts, judge, stage_cb)
