@@ -4,12 +4,13 @@
  * Python packages (a count and a link to Diagnostics > Packages, where they are installed) and
  * the browser extension. The PC-only parts are left out away from the PC.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 
 import { getInstallPresets } from '../../api/diagnostics'
 import { fetchPhoneApp } from '../../api/update'
 import { Card } from '../../components/Card'
 import { ErrorBanner } from '../../components/ErrorBanner'
+import { HelpTip } from '../../components/HelpTip'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcOnly } from '../../hooks/usePcOnly'
 import { routeHref } from '../../router'
@@ -27,22 +28,26 @@ export function UpdatesCard() {
       <SourceUpdateCard />
       {pc === 'local' && <PhoneAppBlock />}
       {pc === 'local' && <PackagesBlock />}
-      <UpdateRow title="Browser extension" label="Updates for the extension">
-        <p className="muted">
-          {EXTENSION_UPDATE_NOTE}
-          {/* The Browser extension card is PC only, so away from the PC the link would lead nowhere. */}
-          {pc === 'local' && <>{' '}<a href={routeHref({ name: 'settings', card: 'extension' })}>Open Browser extension</a></>}
-        </p>
-      </UpdateRow>
+      <UpdateRow title="Browser extension" label="Updates for the extension" tip={EXTENSION_UPDATE_NOTE}
+        // The Browser extension card is PC only, so away from the PC the link would lead nowhere.
+        control={pc === 'local' ? <a href={routeHref({ name: 'settings', card: 'extension' })} aria-label="Open Browser extension">Open ›</a> : undefined} />
     </Card>
   )
 }
 
-/** One thing that updates: a plain titled row separated by a thin line, not a box inside the card. */
-function UpdateRow({ title, label, children }: { title: string; label: string; children: ReactNode }) {
+/** One thing that updates: a plain row (title, info tip, control on the right) under a thin line, not a box. */
+function UpdateRow({ title, label, meta, tip, control, children }: {
+  title: string; label: string; meta?: ReactNode; tip?: string; control?: ReactNode; children?: ReactNode
+}) {
+  const tipId = useId()
   return (
     <section className="update-row" aria-label={label}>
-      <h3 className="update-row-title">{title}</h3>
+      <div className="update-row-line">
+        <h3 className="update-row-title">{title}</h3>
+        {meta}
+        {tip && <HelpTip label={title} id={tipId}>{tip}</HelpTip>}
+        {control && <span className="update-row-control">{control}</span>}
+      </div>
       {children}
     </section>
   )
@@ -67,15 +72,14 @@ function PhoneAppBlock() {
   }
 
   return (
-    <UpdateRow title="Phone app" label="Phone app">
-      <ErrorBanner error={error} describe={SERVER} onDismiss={() => setError(null)} />
-      <div className="settings-actions">
+    <UpdateRow title="Phone app" label="Phone app" tip={PHONE_APP_NOTE}
+      control={(
         <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={() => void fetchIt()}>
           Get the newest phone app
         </button>
-      </div>
+      )}>
+      <ErrorBanner error={error} describe={SERVER} onDismiss={() => setError(null)} />
       {line && <p role="status" data-testid="update-phone-line">{line}</p>}
-      <p className="muted">{PHONE_APP_NOTE}</p>
     </UpdateRow>
   )
 }
@@ -87,11 +91,8 @@ function PackagesBlock() {
     getInstallPresets().then((p) => setOutdated(p.outdated.length), () => undefined)
   }, [])
   return (
-    <UpdateRow title="Packages" label="Packages">
-      <p data-testid="update-packages-line">
-        {packagesLine(outdated)}{' '}
-        <a href={routeHref({ name: 'diagnostics', card: 'packages' })}>Open Diagnostics &gt; Packages</a>
-      </p>
-    </UpdateRow>
+    <UpdateRow title="Packages" label="Packages"
+      meta={<span className="muted" data-testid="update-packages-line">{packagesLine(outdated)}</span>}
+      control={<a href={routeHref({ name: 'diagnostics', card: 'packages' })} aria-label="Open Diagnostics > Packages">Open ›</a>} />
   )
 }
