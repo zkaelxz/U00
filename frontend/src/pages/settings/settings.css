@@ -132,3 +132,6 @@
 .settings-page .status-list.routing-tasks > li .field-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .settings-page .status-list.routing-tasks > li .field-control { flex: 0 1 22rem; }
 .settings-page .status-list.routing-tasks > li .field-control select { width: 100%; }
+
+/* The tip's tap area reaches into a wrapped row below (Set key); keep it on top so it stays tappable. */
+.engine-row .field-help-btn { z-index: 1; }
