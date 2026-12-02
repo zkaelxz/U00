@@ -297,3 +297,7 @@
 @media (max-width: 640px) {
   .diag-panel { gap: var(--space-3); }
 }
+.diag-voice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); gap: var(--page-gap); align-items: start; }
+/* Task groups: closed folds sit two to a line; an open one takes the whole row so its list keeps its width. */
+.task-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); column-gap: var(--space-4); align-items: start; }
+.task-groups > details[open], .task-groups > .section[open] { grid-column: 1 / -1; }
