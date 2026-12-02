@@ -365,27 +365,26 @@ def _layout_mask(image_path: str, b: dict, gray):
 
 
 def _dark_balloon_layout_mask(gray, b: dict):
-    """The room a near-black balloon gives its text, in the box's frame, or None. The shape tracer
-    only knows paper-coloured balloons, so without this the text is set across the whole box and
-    runs into the rim."""
-    import cv2
-
+    """The room a near-black balloon gives its text, in the box's frame, or None: the rectangle
+    around the balloon's inside, kept off the outline. The shape tracer only knows paper-coloured
+    balloons, so without this the text is set across the whole box and runs into the rim. A
+    rectangle, not the traced shape, because a tail or bump in the shape squeezed the text small
+    and low."""
     found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
     if found is None:
         return None
     inside, x0, y0 = found
+    rows, cols = np.nonzero(inside)
     margin = scanlate_tuning.DARK_BALLOON_TEXT_MARGIN_PX
-    inside = cv2.erode(inside.astype(np.uint8), np.ones((2 * margin + 1,) * 2, np.uint8)) > 0
-    mask = np.zeros((b["h"], b["w"]), bool)
-    ox, oy = x0 - b["x"], y0 - b["y"]
-    sx0, sy0 = max(0, -ox), max(0, -oy)
-    dx0, dy0 = max(0, ox), max(0, oy)
-    w = min(inside.shape[1] - sx0, b["w"] - dx0)
-    h = min(inside.shape[0] - sy0, b["h"] - dy0)
-    if w <= 0 or h <= 0:
+    left, right = x0 + int(cols.min()) + margin - b["x"], x0 + int(cols.max()) + 1 - margin - b["x"]
+    top, bottom = y0 + int(rows.min()) + margin - b["y"], y0 + int(rows.max()) + 1 - margin - b["y"]
+    left, top = max(0, left), max(0, top)
+    right, bottom = min(b["w"], right), min(b["h"], bottom)
+    if right <= left or bottom <= top:
         return None
-    mask[dy0:dy0 + h, dx0:dx0 + w] = inside[sy0:sy0 + h, sx0:sx0 + w]
-    return mask if mask.any() else None
+    mask = np.zeros((b["h"], b["w"]), bool)
+    mask[top:bottom, left:right] = True
+    return mask
 
 
 def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:

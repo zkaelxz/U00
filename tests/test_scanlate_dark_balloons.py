@@ -228,7 +228,7 @@ def test_text_in_a_dark_balloon_is_laid_out_inside_its_outline_not_across_the_bo
     mask = scanlate_render._layout_mask(str(tmp_path / "p.png"), dict(OVERHANGING_BOX), gray)
     assert mask is not None and mask.shape == (OVERHANGING_BOX["h"], OVERHANGING_BOX["w"])
     assert not mask[0, 0] and not mask[-1, -1]
-    assert mask.sum() < 0.9 * mask.size
+    assert mask.sum() < 0.9 * mask.size and mask.any()
     # the balloon's centre is room, its outline is not
     cy, cx = 2000 - OVERHANGING_BOX["y"], 380 - OVERHANGING_BOX["x"]
     assert mask[cy, cx]
