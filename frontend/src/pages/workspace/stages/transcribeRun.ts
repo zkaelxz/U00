@@ -125,10 +125,13 @@ export function runSettingsLine(i: RunSettingsInput): string {
 /** Keeps only digits and colons, so a typed "1:30" or "90" stays readable and nothing else gets in. */
 export const cleanStartAt = (text: string): string => text.replace(/[^\d:]/g, '').slice(0, 9)
 
+/** The server refuses more than a day. */
+const MAX_START_AT_SECONDS = 86400
+
 /** Seconds into the file for "90", "1:30" or "1:02:03" (hours:minutes:seconds, right to left); 0 for empty. */
 export function startAtSeconds(text: string): number {
   const parts = cleanStartAt(text).split(':').map(Number)
-  return parts.reduce((total, p) => total * 60 + p, 0)
+  return Math.min(parts.reduce((total, p) => total * 60 + p, 0), MAX_START_AT_SECONDS)
 }
 
 /** The request field for the Start at box, left out when it is empty or zero. */

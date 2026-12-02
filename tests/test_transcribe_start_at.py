@@ -60,3 +60,14 @@ def test_an_offset_past_the_end_ends_as_no_lines_without_running_the_pipeline(mo
 def test_a_failed_run_is_left_alone(monkeypatch, tmp_path):
     (_, result), _, _ = _run(monkeypatch, tmp_path, 30.0, {"failed_reason": "no_lines", "stage_summary": ""})
     assert result == {"failed_reason": "no_lines", "stage_summary": ""}
+
+
+def test_an_ffmpeg_failure_past_the_end_also_ends_as_no_lines(monkeypatch, tmp_path):
+    def fail(*a, **k):
+        raise audio_extract.FfmpegError(1, ["ffmpeg"])
+    monkeypatch.setattr(process_worker, "start_own_process_group", lambda: None)
+    monkeypatch.setattr(tempfile, "tempdir", tempfile.tempdir)
+    monkeypatch.setattr(audio_extract, "extract_audio_slice", fail)
+    q = queue.Queue()
+    transcribe_pipeline._transcribe_worker(*ARGS_HEAD, 9999.0, None, str(tmp_path / "scratch"), q)
+    assert q.get_nowait()[1]["failed_reason"] == "no_lines"

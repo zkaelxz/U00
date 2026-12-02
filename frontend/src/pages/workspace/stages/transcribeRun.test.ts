@@ -66,6 +66,7 @@ describe('start at', () => {
     expect(startAtSeconds('1:02:03')).toBe(3723)
     expect(startAtSeconds('')).toBe(0)
     expect(startAtSeconds('5:')).toBe(300)
+    expect(startAtSeconds('999999')).toBe(86400)
   })
 
   it('keeps only digits and colons', () => {

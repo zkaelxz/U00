@@ -163,8 +163,11 @@ def _cut_from_start(audio_path, start_at, scratch_dir):
     separation time; _shift_outcome puts the times back on the original timeline."""
     import audio_extract
     cut = os.path.join(scratch_dir, "from_start.wav")
-    audio_extract.extract_audio_slice(audio_path, start_at, start_at + 365 * 86400.0, cut,
-                                      timeout=audio_extract.EXTRACT_AUDIO_TIMEOUT_SECONDS)
+    try:
+        audio_extract.extract_audio_slice(audio_path, start_at, start_at + 365 * 86400.0, cut,
+                                          timeout=audio_extract.EXTRACT_AUDIO_TIMEOUT_SECONDS)
+    except audio_extract.FfmpegError:
+        return None   # an offset past the end can make ffmpeg fail instead of writing an empty file
     return cut if os.path.getsize(cut) > _WAV_HEADER_BYTES else None
 
 
