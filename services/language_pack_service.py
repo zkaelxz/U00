@@ -17,10 +17,16 @@ import sqlite3
 import applog
 import db
 import language_packs
-from services import ownership_service
+from services import content_pack_service, ownership_service
 from lib.errors import InvalidInputError, NotFoundError
 
 logger = logging.getLogger(__name__)
+
+PACK_KIND = "language_packs"
+MAX_PACK_BYTES = 2 * 1024 * 1024
+
+content_pack_service.register_kind(PACK_KIND, MAX_PACK_BYTES, lambda data: language_packs.parse_overlay(data) is not None)
+language_packs.set_overlay_reader(lambda: content_pack_service.read_file(PACK_KIND))
 
 _TITLE_KEY = "language_packs.title.{}"
 _DEFAULT_KEY = "language_packs.default.{}"
