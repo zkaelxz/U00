@@ -19,7 +19,7 @@ import {
 
 const region = (over: Partial<ScanlateRegion> = {}): ScanlateRegion => ({
   id: 5, idx: 0, x: 10, y: 20, w: 100, h: 50, source_text: '原文', translated_text: 'Hello',
-  font_size: 18, font_category: 'regular', kind: 'bubble', text_color: null, include_sfx: false, language: null, orientation: null, skip: false, locked: false, ...over,
+  font_size: 18, font_category: 'regular', kind: 'bubble', text_color: null, include_sfx: false, language: null, orientation: null, skip: false, locked: false, align: null, outline: null, line_spacing: null, ...over,
 })
 const detail = (over: Partial<ScanlatePageDetail> = {}): ScanlatePageDetail => ({
   id: 1, drama_id: 7, ordinal: 1, width: 800, height: 1200, rev: 3, undo_depth: 0, has_rendered: false,
@@ -216,6 +216,13 @@ describe('draft', () => {
   it('sends the lock alone when only the lock changed', () => {
     const r = region()
     expect(changedFields(r, draftFields({ ...draftOf(r), locked: true }))).toEqual({ locked: true })
+  })
+  it('sends the look fields and puts the automatic ones back with null', () => {
+    const r = region({ align: 'left', line_spacing: 1.2 })
+    const d = { ...draftOf(r), align: null, outline: 'on', spacing: '' }
+    expect(changedFields(r, draftFields(d))).toEqual({ align: null, outline: 'on', line_spacing: null })
+    expect(draftValid({ ...draftOf(r), spacing: '3' })).toBe(false)
+    expect(draftValid({ ...draftOf(r), spacing: '1.1' })).toBe(true)
   })
   it('sends a kind change alone, with the kind the editor saw', async () => {
     const api = fakeApi()

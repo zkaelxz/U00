@@ -80,6 +80,10 @@ class ScanlateRegion(BaseModel):
     text_color: Optional[str] = None
     # True: Redo and automatic runs keep this box as it is.
     locked: bool = False
+    # Per-box lettering looks set in the editor; None keeps the page's own style.
+    align: Optional[str] = None
+    outline: Optional[str] = None
+    line_spacing: Optional[float] = None
 
 
 class ScanlatePageDetail(BaseModel):
