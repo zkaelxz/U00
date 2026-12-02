@@ -23,11 +23,11 @@ def export_setup() -> dict:
     }
 
 
-def import_setup(sites: list, hosts: list, replace: bool, extension_sites: list = ()) -> dict:
+def import_setup(sites: list, hosts: list, replace: bool, extension_sites: list | None = None) -> dict:
     """Checks the whole file, then applies it in one transaction, so a bad row or a failed write leaves the PC as it was."""
     cleaned = [phone_sites_service.clean_site(s["name"], s["popular_url"], s["latest_url"], s["lang"]) for s in sites]
     new_hosts = sources_registry_service.clean_import_hosts(hosts)
-    new_private = [private_sites_service.clean_entry(e) for e in extension_sites]
+    new_private = [private_sites_service.clean_entry(e) for e in extension_sites or []]
 
     # One transaction for the reads, the limit checks and the writes: a storage failure part-way rolls back, and
     # another change made at the same moment cannot slip past a limit.
