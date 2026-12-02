@@ -8,6 +8,17 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from api.schemas.common import ConfirmRequest, JobStarted
 
 __all__ = [
+    "PhoneSyncRequest",
+    "PhoneSyncResponse",
+    "PhoneSyncRow",
+    "PhoneSyncStored",
+    "PhoneRecipe",
+    "PhoneRecipeRequest",
+    "PhoneRecipePut",
+    "PhoneSetupFile",
+    "PhoneSetupImport",
+    "PhoneSetupResult",
+    "PhoneSetupSite",
     "PhoneSite",
     "PhoneSiteRequest",
     "KnownTitle",
@@ -697,12 +708,85 @@ class LncrawlImportRequest(BaseModel):
 class PhoneSiteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: StrictStr = Field(min_length=1, max_length=60)
-    url: StrictStr = Field(min_length=1, max_length=500)
+    popular_url: StrictStr = Field("", max_length=500)
+    latest_url: StrictStr = Field("", max_length=500)
     lang: StrictStr = Field(min_length=2, max_length=2)
 
 
 class PhoneSite(BaseModel):
     id: int
     name: str
+    # The address the phone matches pages against: the Popular list, or the Latest one when that is all there is.
     url: str
+    popular_url: str
+    latest_url: str
     lang: str
+
+
+class PhoneSetupSite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: StrictStr = Field(min_length=1, max_length=60)
+    popular_url: StrictStr = Field("", max_length=500)
+    latest_url: StrictStr = Field("", max_length=500)
+    lang: StrictStr = Field(min_length=2, max_length=2)
+
+
+class PhoneSetupFile(BaseModel):
+    """The one file that carries the owner's phone sites and the sites allowed from away between installs."""
+    model_config = ConfigDict(extra="forbid")
+    version: StrictInt = Field(1, ge=1, le=1)
+    phone_sites: List[PhoneSetupSite] = Field(default_factory=list, max_length=30)
+    allowed_hosts: List[StrictStr] = Field(default_factory=list, max_length=100)
+
+
+class PhoneSetupImport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    file: PhoneSetupFile
+    replace: StrictBool = False
+
+
+class PhoneSetupResult(BaseModel):
+    sites_added: int
+    sites_skipped: int
+    hosts_added: int
+
+
+class PhoneSyncRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: StrictStr = Field(min_length=1, max_length=2000)
+    kind: Literal["tracked", "reads"]
+    payload: StrictStr = Field(max_length=100000)
+    updated_ms: StrictInt = Field(ge=0, le=2**53)
+    deleted: StrictBool = False
+
+
+class PhoneSyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    since: StrictInt = Field(0, ge=0)
+    rows: List[PhoneSyncRow] = Field(default_factory=list, max_length=500)
+
+
+class PhoneSyncStored(PhoneSyncRow):
+    seq: int
+
+
+class PhoneSyncResponse(BaseModel):
+    rows: List[PhoneSyncStored]
+    seq: int
+    # True when the phone's cursor was ahead of the PC's (data was lost there): the phone sends everything again.
+    reset: bool
+
+
+class PhoneRecipeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: StrictStr = Field(min_length=1, max_length=70000)
+
+
+class PhoneRecipePut(BaseModel):
+    name: str
+    version: int
+    sha256: str
+
+
+class PhoneRecipe(PhoneRecipePut):
+    body: str

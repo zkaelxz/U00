@@ -22,11 +22,12 @@ import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from starlette.exceptions import HTTPException
 from starlette.routing import Match
 
 from api.auth import public_route
+from services import web_bundle_service
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +85,33 @@ def install_unbuilt_page(app: FastAPI):
     app.exception_handler(HTTPException)(handler)
 
 
+def _serve_from_bundle(bundle, path: str, root: Path, index: Path):
+    """The response for `path` from a content-pack bundle, or None to answer from the shipped screens.
+    A hashed asset the bundle lacks falls back to the shipped file of the same name (same name, same
+    content), so a tab opened before the switch keeps working; nothing else is mixed in."""
+    name = path or "index.html"
+    data = bundle.read(name)
+    if data is not None:
+        headers = {"X-Content-Type-Options": "nosniff"}
+        if name == "index.html":
+            headers["Cache-Control"] = "no-cache"
+        elif name.startswith("assets/"):
+            headers["Cache-Control"] = "max-age=31536000, immutable"
+        return Response(data, headers=headers, media_type=_media_type(Path(name)))
+    if name.startswith("assets/"):
+        shipped = (root / name).resolve()
+        if root in shipped.parents and shipped.is_file():
+            return None
+        raise HTTPException(status_code=404)
+    if "." in name.rsplit("/", 1)[-1]:
+        raise HTTPException(status_code=404)
+    page = bundle.read("index.html")
+    if page is None:
+        return None
+    return Response(page, media_type=_MEDIA_TYPES[".html"],
+                    headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
+
 def install_frontend(app: FastAPI, dist_dir=None) -> bool:
     """Registers the catch-all GET route that serves `dist_dir`
     (default `frontend/dist`). Must run after every API router so their
@@ -96,6 +124,7 @@ def install_frontend(app: FastAPI, dist_dir=None) -> bool:
         install_unbuilt_page(app)
         return False
     root = dist.resolve()
+    web_bundle_service.set_shipped_dist(root)
 
     # public_route(): the app shell and its assets carry no data and must
     # load before login; /api paths below it are never answered with data.
@@ -122,6 +151,11 @@ def install_frontend(app: FastAPI, dist_dir=None) -> bool:
         # account's NTLM hash) before the inside check below runs.
         if "\\" in path or ":" in path or "\0" in path or path.startswith("/"):
             raise HTTPException(status_code=404)
+        bundle = web_bundle_service.active()
+        if bundle is not None:
+            served = _serve_from_bundle(bundle, path, root, index)
+            if served is not None:
+                return served
         candidate = (root / path).resolve() if path else index
         inside = candidate == root or root in candidate.parents
         if inside and candidate.is_file():

@@ -1,3 +1,5 @@
+import { syncRecipes } from './phoneRecipes'
+
 /** Asks the Android app to read a site's list page in its hidden web view, which the site's browser check lets through. */
 export type PhoneCard = { url: string; title: string; cover: string; badge: string }
 export type PhonePage = { shape: string; cards: PhoneCard[] }
@@ -68,7 +70,9 @@ function install(w: ListWindow): void {
 }
 
 /** The cards the phone read off `url`; an empty page when it could not read any. */
-export function fetchPhoneList(url: string): Promise<PhonePage> {
+export const fetchPhoneList = (url: string): Promise<PhonePage> => syncRecipes().then(() => loadList(url))
+
+function loadList(url: string): Promise<PhonePage> {
   if (!canFetchList()) return Promise.resolve(EMPTY)
   const w = window as ListWindow
   install(w)
@@ -113,7 +117,9 @@ function readSeries(json: string): PhoneSeries {
 }
 
 /** The title's details and the chapters the phone read off its series page; empty when it could not read any. */
-export function fetchPhoneSeries(url: string): Promise<PhoneSeries> {
+export const fetchPhoneSeries = (url: string): Promise<PhoneSeries> => syncRecipes().then(() => loadSeries(url))
+
+function loadSeries(url: string): Promise<PhoneSeries> {
   if (!canFetchSeries()) return Promise.resolve(EMPTY_SERIES)
   const w = window as ListWindow
   w.__baiheSeriesDone = (id, json) => {
@@ -148,7 +154,9 @@ export const phonePagePath = (id: string, n: number): string => `/phone-page/${e
 const CHAPTER_WAIT_MS = 130_000
 
 /** Asks the phone to find a chapter's pictures; `count` 0 when it found none. */
-export function fetchPhoneChapter(url: string): Promise<PhoneChapterPages> {
+export const fetchPhoneChapter = (url: string): Promise<PhoneChapterPages> => syncRecipes().then(() => loadChapter(url))
+
+function loadChapter(url: string): Promise<PhoneChapterPages> {
   if (!canFetchChapter()) return Promise.resolve(NO_PAGES)
   const w = window as ListWindow
   w.__baiheChapterDone = (id, json) => {
@@ -195,4 +203,10 @@ export const titleMatches = (title: string, typed: string): boolean => {
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
   const t = title.toLowerCase()
   return words.every((w) => t.includes(w))
+}
+
+/** The lists a site has, Popular first. A site saved before the two lists existed has only `url`, which was its Popular list. */
+export function phoneLists(site: { url: string; popular_url?: string; latest_url?: string }): [string, string][] {
+  const all: [string, string][] = [['Popular', site.popular_url || (site.latest_url ? '' : site.url)], ['Latest', site.latest_url ?? '']]
+  return all.filter(([, u]) => u !== '')
 }

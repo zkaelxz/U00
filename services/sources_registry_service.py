@@ -441,6 +441,11 @@ def _import_hosts(value) -> list:
     return out
 
 
+def clean_import_hosts(value) -> list:
+    """The same cleaning the Sites-allowed-from-away box applies, for the owner's setup file."""
+    return _import_hosts(value)
+
+
 def update_settings(changes: dict) -> dict:
     """Partial update of the whitelisted settings. Unknown keys (including
     http_proxy_url and page_server_enabled) are rejected. The pacing floor:
