@@ -10,6 +10,8 @@
 import { useEffect, useState } from 'react'
 
 import { getEngineRouting, setCapabilityEngine, testEngine } from '../../api/engineRouting'
+import { HelpTip } from '../../components/HelpTip'
+import { useDeveloperMode } from '../assistant/developerMode'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { ErrorBanner } from '../../components/ErrorBanner'
@@ -38,7 +40,6 @@ import {
   tagsText,
   testBlockedReason,
   testedText,
-  unsetBadge,
   unsetOptionLabel,
   withChoice,
   workingCount,
@@ -116,7 +117,9 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
     }
   }
 
-  const allRows = engineRows(routing, settings.engine_keys)
+  const developerMode = useDeveloperMode()
+  // The offline test engine is a developer tool: out of the list unless Developer Mode is on.
+  const allRows = engineRows(routing, settings.engine_keys).filter((r) => developerMode || r.engine !== 'fake')
   // Fixed when the engines first load, so a row doesn't jump away while its key is being set or tested.
   const [order, setOrder] = useState<string[] | null>(null)
   if (routing && !order) setOrder(engineOrder(allRows))
@@ -150,14 +153,11 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                     ))}
                   </select>
                 </Field>
-                {(cap.is_default || !cap.engine_supported) && (
+                {!cap.engine_supported && (
                   <div className="routing-task-meta">
-                    {cap.is_default && <Badge>{unsetBadge(cap)}</Badge>}
-                    {!cap.engine_supported && (
-                      <span className="warn">
-                        {humanize('engine', cap.engine)} can't do this task. Pick another engine.
-                      </span>
-                    )}
+                    <span className="warn">
+                      {humanize('engine', cap.engine)} can't do this task. Pick another engine.
+                    </span>
                   </div>
                 )}
                 {need && <NeedsInstall need={need} />}
@@ -192,7 +192,9 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
           return (
             <li key={engine} data-testid={`engine-${engine}`}>
               <div className="status-row engine-row">
-                <span className="status-row-name">{label}</span>
+                <span className="status-row-name">
+                  {label}{details && <> <HelpTip label={label} id={`engine-note-${engine}`}>{details}</HelpTip></>}
+                </span>
                 <span data-testid={`key-${engine}`}>
                   <Badge tone={keyState === 'set' ? 'ok' : 'neutral'}>{KEY_BADGE[keyState]}</Badge>
                 </span>
@@ -224,7 +226,6 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                   </button>
                 )}
               </div>
-              {details && <p className="settings-note" id={`engine-note-${engine}`}>{details}</p>}
               {engine === 'gemini' && keyState === 'set' && (
                 <div className="setting-list">
                   <Field label="My Gemini key is free-tier" help="Turn on only for a free-tier Gemini key. Baihe then slows Gemini requests to stay inside its rate limits, counts Gemini as $0, leaves it out of the monthly cap, and turns off Bulk and online research on Gemini. With a paid key leave this off: Google would bill you while Baihe shows $0.">

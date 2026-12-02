@@ -66,13 +66,12 @@ html:not([data-style='soft']) .settings-page .status-list:not(.engine-list, .rou
 /* The merged engine list is plain rows with dividers, not another bordered box. */
 .settings-page .status-list.engine-list { border: 0; border-radius: 0; background: none; }
 .settings-page .status-list.engine-list > li { padding-inline: 0; }
-/* Engines sit three to a row; the one with its key form open takes the whole row so the form keeps its width. */
-.settings-page .status-list.engine-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); column-gap: var(--space-5); }
+/* One engine per line. */
+.settings-page .status-list.engine-list { grid-template-columns: 1fr; }
 .settings-page .status-list.engine-list > li { border-top: 1px solid var(--border); }
 .settings-page .status-list.engine-list > li:has(.status-form) { grid-column: 1 / -1; }
 .engine-row { flex-wrap: wrap; }
-/* Five task selects side by side instead of one full-width row each; the Default badge sits under its select without a row gap. */
-.settings-page .status-list.routing-tasks { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--space-2) var(--space-5); border: 0; border-radius: 0; background: none; }
+.settings-page .status-list.routing-tasks { grid-template-columns: 1fr; gap: 0; border: 0; border-radius: 0; background: none; }
 .settings-page .status-list.routing-tasks > li { gap: var(--space-1); padding: var(--space-1) 0; align-content: start; }
 .settings-page .status-list.routing-tasks > li + li { border-top: 0; }
 .engine-row .status-row-name { flex-basis: 8rem; }
@@ -129,3 +128,12 @@ html:not([data-style='soft']) .settings-page .status-list:not(.engine-list, .rou
 .settings-group-head { margin: var(--space-4) 0 var(--space-1); }
 .gpu-limit-row { display: inline-flex; align-items: center; gap: var(--space-3); }
 .gpu-limit-row input[type="number"] { width: 5rem; }
+
+/* One line per task: the label (and its tip) on the left, the engine choice on the right. */
+.settings-page .status-list.routing-tasks > li, .settings-page .status-list.routing-tasks > li + li { border-top: 1px solid var(--border); padding: var(--space-2) 0; }
+.settings-page .status-list.routing-tasks > li .field-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.settings-page .status-list.routing-tasks > li .field-control { flex: 0 1 22rem; }
+.settings-page .status-list.routing-tasks > li .field-control select { width: 100%; }
+
+/* Tap areas reach past the box into the next row; keep them on top so they stay tappable. */
+.engine-row .field-help-btn, .engine-row .btn-sm { z-index: 1; }
