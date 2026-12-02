@@ -28,6 +28,9 @@ def clean_entry(entry: dict) -> dict:
     if content_type not in CONTENT_TYPES:
         raise InvalidInputError("The type must be one of " + ", ".join(CONTENT_TYPES) + ".")
     url = phone_sites_service.clean_address(str(entry.get("url") or ""))
+    # A bare "com" would make the stop refuse every pasted link under that suffix.
+    if "." not in host_of(url):
+        raise InvalidInputError("The address needs a full site name, such as www.example.test.")
     return {"name": name, "url": url, "lang": lang, "content_type": content_type,
             "screenshot_only": bool(entry.get("screenshot_only")), "extension_only": bool(entry.get("extension_only"))}
 
@@ -53,15 +56,19 @@ def merge(current: list, new: list) -> list:
     return out
 
 
-def entries() -> list:
-    """What is saved; anything that no longer passes the checks (an edited database) is left out."""
+def clean_saved(raw) -> list:
+    """Saved entries; anything that no longer passes the checks (an edited database) is left out."""
     out = []
-    for e in store.get_setting(SETTING) or []:
+    for e in raw if isinstance(raw, list) else []:
         try:
             out.append(clean_entry(e))
-        except (InvalidInputError, AttributeError):
+        except (InvalidInputError, AttributeError, TypeError):
             continue
     return out
+
+
+def entries() -> list:
+    return clean_saved(store.get_setting(SETTING))
 
 
 def blocked_hosts() -> list:

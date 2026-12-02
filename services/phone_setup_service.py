@@ -53,7 +53,7 @@ def import_setup(sites: list, hosts: list, replace: bool, extension_sites: list 
             raise InvalidInputError(f"At most {sources_registry_service.MAX_IMPORT_HOSTS} sites can be allowed from away.")
 
         row = conn.execute("SELECT value FROM settings WHERE key=?", (private_sites_service.SETTING,)).fetchone()
-        saved_private = [] if replace or not row else [e for e in json.loads(row["value"]) if isinstance(e, dict) and "url" in e]
+        saved_private = [] if replace or not row else private_sites_service.clean_saved(json.loads(row["value"]))
         merged_private = private_sites_service.merge(saved_private, new_private)
 
         if replace:

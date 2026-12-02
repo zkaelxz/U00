@@ -72,6 +72,7 @@ def test_export_round_trips_and_replace_swaps_the_list(client):
 
 @pytest.mark.parametrize("bad", [
     {"lang": "fr"}, {"content_type": "comic"}, {"url": "ftp://x.example.test/"}, {"url": "https://u:p@x.example.test/"},
+    {"url": "https://com/"},
     {"name": "  "},
 ])
 def test_a_bad_entry_changes_nothing(client, bad):
@@ -84,3 +85,9 @@ def test_the_list_is_capped(client):
     many = [{**PRIVATE_B, "name": f"S{i}", "url": f"https://s{i}.example.test/"} for i in range(60)]
     assert _import(client, many).status_code == 422
     assert store.get_setting("private_sites") in (None, [])
+
+
+def test_a_damaged_saved_list_does_not_break_a_merge_import(client):
+    store.set_setting("private_sites", [{"url": 5}, "text", {**PRIVATE_A}])
+    assert _import(client, [PRIVATE_B]).status_code == 200
+    assert client.get("/api/sources/phone-setup/export").json()["extension_sites"] == [PRIVATE_A, PRIVATE_B]
