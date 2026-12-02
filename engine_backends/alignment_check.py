@@ -76,7 +76,7 @@ def _embed_one(base_url: str, model: str, text: str):
     return [sum(v[i] for v in got) / len(got) for i in range(len(got[0]))]
 
 
-def _embed_around_nan(base_url: str, model: str, chunk: list) -> list:
+def _embed_around_nan(base_url: str, model: str, chunk: list) -> tuple:
     """Vectors for a batch the server refused with a 500, in a handful of requests rather
     than one per text: the refusal comes from its longest texts (the NaN answer above
     starts at a length), so the shortest texts that still go through together are found
@@ -98,7 +98,29 @@ def _embed_around_nan(base_url: str, model: str, chunk: list) -> list:
         vectors[i] = vector
     for i in order[fits:]:
         vectors[i] = _embed_one(base_url, model, chunk[i])
-    return vectors
+    # The first text that would not go through with the others: from this length on, a text can fail a request.
+    return vectors, len(chunk[order[fits]])
+
+
+def _embed_split_at(base_url: str, model: str, chunk: list, too_long: int):
+    """(status, vectors, too_long) for a batch once an earlier batch showed where the server starts
+    refusing: the texts shorter than that go in one request and each longer one alone, which are the
+    requests _embed_around_nan ends with, without the refused whole batch and the halving before them.
+    A short text that is refused after all lowers the length."""
+    short = [i for i, t in enumerate(chunk) if len(t) < too_long]
+    vectors: list = [None] * len(chunk)
+    if short:
+        status, got = _post_embed(base_url, model, [chunk[i] for i in short])
+        if got is None and status == 500:
+            got, too_long = _embed_around_nan(base_url, model, [chunk[i] for i in short])
+        elif got is None:
+            return status, None, too_long
+        for i, vector in zip(short, got):
+            vectors[i] = vector
+    for i, text in enumerate(chunk):
+        if len(text) >= too_long:
+            vectors[i] = _embed_one(base_url, model, text)
+    return 200, vectors, too_long
 
 
 def embed(base_url: str, texts: list, model: str = EMBED_MODEL, should_stop=None, on_progress=None):
@@ -107,6 +129,7 @@ def embed(base_url: str, texts: list, model: str = EMBED_MODEL, should_stop=None
     turns true between requests (a stopped run). A missing model must never fail the
     translate run. on_progress(texts done, texts) is called before each request."""
     vectors = []
+    too_long = None   # set by the first refused batch; later batches are split by it up front
     for start in range(0, len(texts), EMBED_BATCH):
         if should_stop and should_stop():
             return None
@@ -114,10 +137,13 @@ def embed(base_url: str, texts: list, model: str = EMBED_MODEL, should_stop=None
             on_progress(start, len(texts))
         chunk = texts[start:start + EMBED_BATCH]
         try:
-            status, got = _post_embed(base_url, model, chunk)
-            if got is None and status == 500:
-                got = _embed_around_nan(base_url, model, chunk)
-            elif got is None:
+            if too_long is None:
+                status, got = _post_embed(base_url, model, chunk)
+                if got is None and status == 500:
+                    got, too_long = _embed_around_nan(base_url, model, chunk)
+            else:
+                status, got, too_long = _embed_split_at(base_url, model, chunk, too_long)
+            if got is None:
                 log.warning("Source-match check skipped: Ollama returned HTTP %s for %s "
                             "(is it pulled? `ollama pull %s`)", status, model, model)
                 return None
