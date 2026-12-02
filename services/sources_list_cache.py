@@ -3,13 +3,14 @@
 import threading
 import time
 from collections import OrderedDict
+from typing import Any
 
 _MAX_ENTRIES = 64
 _lock = threading.Lock()
-_kept: "OrderedDict[tuple, tuple[float, object]]" = OrderedDict()
+_kept: "OrderedDict[tuple, tuple[float, Any]]" = OrderedDict()
 
 
-def get(key: tuple):
+def get(key: tuple) -> Any:
     with _lock:
         hit = _kept.get(key)
         if hit is None or hit[0] < time.time():
@@ -19,7 +20,7 @@ def get(key: tuple):
         return hit[1]
 
 
-def put(key: tuple, value, ttl_seconds: float) -> None:
+def put(key: tuple, value: Any, ttl_seconds: float) -> None:
     with _lock:
         _kept[key] = (time.time() + ttl_seconds, value)
         _kept.move_to_end(key)
