@@ -30,10 +30,13 @@ final class ComicOptions {
     final List<Option> options;
     /** True only for an admin account's device; others see the values but cannot change them. */
     final boolean canChange;
+    /** Notes for models the PC has not downloaded; an older PC sends no `downloaded` and so none. */
+    final List<String> notes;
 
-    private ComicOptions(List<Option> options, boolean canChange) {
+    private ComicOptions(List<Option> options, boolean canChange, List<String> notes) {
         this.options = options;
         this.canChange = canChange;
+        this.notes = notes;
     }
 
     /** Anything unreadable is "nothing offered", never an error: the screen simply shows no group. */
@@ -51,7 +54,15 @@ final class ComicOptions {
             out.add(new Option(o.optString("key"), o.optString("label", o.optString("key")), bool,
                     bool && o.optBoolean("value"), bool ? "" : o.optString("value"), choices));
         }
-        return new ComicOptions(out, answer != null && answer.optBoolean("can_change"));
+        List<String> notes = new ArrayList<>();
+        JSONObject have = answer == null ? null : answer.optJSONObject("downloaded");
+        if (have != null && !have.optBoolean("hisam", true)) {
+            notes.add("The Hi-SAM erase model is not downloaded on the PC yet, so pages are cleaned the usual way.");
+        }
+        if (have != null && !have.optBoolean("koharu", true)) {
+            notes.add("The Koharu detector is not downloaded on the PC yet, so the usual detector is used.");
+        }
+        return new ComicOptions(out, answer != null && answer.optBoolean("can_change"), notes);
     }
 
     /** The request body that sets one choice. */

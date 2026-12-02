@@ -203,6 +203,7 @@ public class GrabSettingsActivity extends Activity {
                 box.addView(optionRow(option.label + ": " + ComicOptions.shown(option.value)));
             }
         }
+        for (String note : found.notes) box.addView(text(note, 13, false, palette.muted, 8));
         box.addView(status);
         list.addView(box);
     }

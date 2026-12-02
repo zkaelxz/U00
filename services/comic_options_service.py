@@ -20,6 +20,15 @@ def _offered() -> list:
     return [s for s in found if s.type in ("bool", "choice") and s.store == "db" and not s.secret and not s.dev_only]
 
 
+def downloaded() -> dict:
+    """Which optional models are on the PC, so a phone can say a choice falls back instead of looking broken."""
+    try:
+        from scanlate import scanlate_koharu, scanlate_text_mask
+        return {"hisam": bool(scanlate_text_mask.weights_cached()), "koharu": bool(scanlate_koharu.weights_cached())}
+    except Exception:
+        return {"hisam": False, "koharu": False}
+
+
 def options() -> list:
     out = []
     for s in _offered():

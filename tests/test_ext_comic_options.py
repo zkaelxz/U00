@@ -101,3 +101,11 @@ def test_only_plain_switches_and_choices_are_ever_offered(monkeypatch):
     assert [s.key for s in comic_options_service._offered()] == ["scanlate_rect_layout"]
     real = [settings_schema.BY_KEY[k] for k in ("scanlate_hisam_erase", "scanlate_ja_reader", "scanlate_detector") if k in settings_schema.BY_KEY]
     assert all(s.type in ("bool", "choice") and not s.secret and not s.dev_only for s in real)
+
+
+def test_the_answer_says_which_models_are_downloaded(isolated_db, monkeypatch):
+    from scanlate import scanlate_koharu, scanlate_text_mask
+    monkeypatch.setattr(scanlate_text_mask, "weights_cached", lambda: True)
+    monkeypatch.setattr(scanlate_koharu, "weights_cached", lambda: False)
+    body = _client(True).get(BASE, headers=_auth(_token("member@example.com"))).json()
+    assert body["downloaded"] == {"hisam": True, "koharu": False}

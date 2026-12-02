@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { addPhoneSite, exportPhoneSetup, importPhoneSetup, listPhoneSites, removePhoneSite, type PhoneSetupFile, type PhoneSetupResult, type PhoneSiteRow } from '../../api/phoneSites'
+import { addPhoneSite, exportPhoneSetup, importPhoneSetup, listPhoneSites, removePhoneSite, setupSummary, type PhoneSetupFile, type PhoneSetupResult, type PhoneSiteRow } from '../../api/phoneSites'
 import { downloadText } from '../../components/downloadBlob'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -94,7 +94,7 @@ export function PhoneSitesCard() {
             <input type="file" accept="application/json,.json" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }} />
           </label>
         </div>
-        {imported && <p role="status" data-testid="phone-setup-result">Added {imported.sites_added} phone site{imported.sites_added === 1 ? '' : 's'} (skipped {imported.sites_skipped} already saved) and {imported.hosts_added} allowed site{imported.hosts_added === 1 ? '' : 's'}.</p>}
+        {imported && <p role="status" data-testid="phone-setup-result">{setupSummary(imported)}</p>}
         <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true, serverText: true }} />
       </div>
     </ManageCard>

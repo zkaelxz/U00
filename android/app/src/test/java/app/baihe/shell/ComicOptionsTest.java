@@ -25,6 +25,15 @@ public class ComicOptionsTest {
     }
 
     @Test
+    public void saysWhichModelsTheConfiguredPcHasNotDownloaded() throws Exception {
+        ComicOptions parsed = ComicOptions.parse(new JSONObject(
+                "{\"options\":[],\"downloaded\":{\"hisam\":false,\"koharu\":true}}"));
+        assertEquals(1, parsed.notes.size());
+        assertTrue(parsed.notes.get(0).contains("Hi-SAM"));
+        assertTrue(ComicOptions.parse(new JSONObject(ANSWER)).notes.isEmpty());
+    }
+
+    @Test
     public void anUnreadableAnswerOffersNothing() {
         assertTrue(ComicOptions.parse(null).options.isEmpty());
         assertFalse(ComicOptions.parse(new JSONObject()).canChange);
