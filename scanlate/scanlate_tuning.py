@@ -151,7 +151,7 @@ CLASSIFY_BURST_MIN_FILL = 0.3
 CLASSIFY_DETECTOR_KIND_CONFIDENCE = 0.8
 # Same-size short balloons in one row that are page furniture (buttons, ribbons), not dialogue.
 FURNITURE_ROW_MIN = 3
-# A light box whose darkest 1% is no darker than this holds grey lettering only. Gate run 4: pale
+# A light box whose darkest 1% is no darker than this holds grey lettering only. Pale
 # dialogue and floating text reach 106-155 too, so a grey box is a watermark only when OCR read
 # nothing from it.
 STAMP_MIN_INK_FLOOR = 90
@@ -170,7 +170,6 @@ CLASSIFY_DARK_BALLOON_MIN_TONE = 60
 # outside it light, which is the outline.
 CLASSIFY_OUTLINE_SEARCH_PAD = 1.5
 CLASSIFY_OUTLINE_BOX_COVER = 0.85
-CLASSIFY_OUTLINE_SOLIDITY = 0.9
 CLASSIFY_OUTLINE_RING_LIGHT = 0.5
 # Gaps in a thin outline up to twice this wide are closed before its inside is traced.
 CLASSIFY_OUTLINE_SEAL_PX = 4
@@ -186,13 +185,9 @@ CLASSIFY_OUTLINE_GRADIENT_ROW_SPREAD = 8
 DARK_BALLOON_ERASE_INSET = 0.06
 DARK_BALLOON_LETTERING_ABOVE = 28
 DARK_BALLOON_GLOW_PX = 6
-<<<<<<< ours
-# Looser than CLASSIFY_OUTLINE_SOLIDITY: the erase stays inside the inset, and a tail or bump is common.
-=======
 # Text in a near-black balloon keeps this far from its outline.
 DARK_BALLOON_TEXT_MARGIN_PX = 14
 # A dark balloon's outline is often less convex (a tail, a bump); the erase stays inside the inset.
->>>>>>> theirs
 DARK_BALLOON_SOLIDITY = 0.80
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it
 # is read, a sound effect is a few big characters: more characters than this,
