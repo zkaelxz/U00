@@ -4595,7 +4595,9 @@ export interface components {
         /** ContentPackSettingsRequest */
         ContentPackSettingsRequest: {
             /** Enabled */
-            enabled: boolean;
+            enabled?: boolean | null;
+            /** Web Bundle */
+            web_bundle?: boolean | null;
         };
         /** ContentPackStatus */
         ContentPackStatus: {
@@ -4619,6 +4621,18 @@ export interface components {
              * @description Version of the pack in use; null when none is.
              */
             pack_version: number | null;
+            /**
+             * Web Bundle Active
+             * @description The web screens are being served from the pack right now.
+             * @default false
+             */
+            web_bundle_active: boolean;
+            /**
+             * Web Bundle Enabled
+             * @description The switch that lets a pack's web screens replace the shipped ones.
+             * @default false
+             */
+            web_bundle_enabled: boolean;
         };
         /** CoverArtResult */
         CoverArtResult: {
@@ -12580,14 +12594,68 @@ export interface components {
             /** Body */
             body: string;
         };
+        /**
+         * PhoneSetupFile
+         * @description The one file that carries the owner's phone sites and the sites allowed from away between installs.
+         */
+        PhoneSetupFile: {
+            /** Allowed Hosts */
+            allowed_hosts?: string[];
+            /** Phone Sites */
+            phone_sites?: components["schemas"]["PhoneSetupSite"][];
+            /**
+             * Version
+             * @default 1
+             */
+            version?: number;
+        };
+        /** PhoneSetupImport */
+        PhoneSetupImport: {
+            file: components["schemas"]["PhoneSetupFile"];
+            /**
+             * Replace
+             * @default false
+             */
+            replace?: boolean;
+        };
+        /** PhoneSetupResult */
+        PhoneSetupResult: {
+            /** Hosts Added */
+            hosts_added: number;
+            /** Sites Added */
+            sites_added: number;
+            /** Sites Skipped */
+            sites_skipped: number;
+        };
+        /** PhoneSetupSite */
+        PhoneSetupSite: {
+            /** Lang */
+            lang: string;
+            /**
+             * Latest Url
+             * @default
+             */
+            latest_url?: string;
+            /** Name */
+            name: string;
+            /**
+             * Popular Url
+             * @default
+             */
+            popular_url?: string;
+        };
         /** PhoneSite */
         PhoneSite: {
             /** Id */
             id: number;
             /** Lang */
             lang: string;
+            /** Latest Url */
+            latest_url: string;
             /** Name */
             name: string;
+            /** Popular Url */
+            popular_url: string;
             /** Url */
             url: string;
         };
@@ -12595,10 +12663,77 @@ export interface components {
         PhoneSiteRequest: {
             /** Lang */
             lang: string;
+            /**
+             * Latest Url
+             * @default
+             */
+            latest_url?: string;
             /** Name */
             name: string;
-            /** Url */
-            url: string;
+            /**
+             * Popular Url
+             * @default
+             */
+            popular_url?: string;
+        };
+        /** PhoneSyncRequest */
+        PhoneSyncRequest: {
+            /** Rows */
+            rows?: components["schemas"]["PhoneSyncRow"][];
+            /**
+             * Since
+             * @default 0
+             */
+            since?: number;
+        };
+        /** PhoneSyncResponse */
+        PhoneSyncResponse: {
+            /** Reset */
+            reset: boolean;
+            /** Rows */
+            rows: components["schemas"]["PhoneSyncStored"][];
+            /** Seq */
+            seq: number;
+        };
+        /** PhoneSyncRow */
+        PhoneSyncRow: {
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted?: boolean;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tracked" | "reads";
+            /** Payload */
+            payload: string;
+            /** Updated Ms */
+            updated_ms: number;
+        };
+        /** PhoneSyncStored */
+        PhoneSyncStored: {
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted: boolean;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tracked" | "reads";
+            /** Payload */
+            payload: string;
+            /** Seq */
+            seq: number;
+            /** Updated Ms */
+            updated_ms: number;
         };
         /** PictureSubtitleStarted */
         PictureSubtitleStarted: {

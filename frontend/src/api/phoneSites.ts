@@ -2,8 +2,10 @@
 import { deleteJson, getJson, postJson, putJson, type Fetch } from './client'
 import { pcOnlyFetch } from './pcOnly'
 
-export type PhoneSiteRow = { id: number; name: string; url: string; lang: string }
-export type PhoneSiteInput = { name: string; url: string; lang: string }
+export type PhoneSiteRow = { id: number; name: string; url: string; popular_url: string; latest_url: string; lang: string }
+export type PhoneSiteInput = { name: string; popular_url: string; latest_url: string; lang: string }
+export type PhoneSetupFile = { version: 1; phone_sites: PhoneSiteInput[]; allowed_hosts: string[] }
+export type PhoneSetupResult = { sites_added: number; sites_skipped: number; hosts_added: number }
 
 const BASE = '/api/sources/phone-sites'
 
@@ -11,3 +13,8 @@ export const listPhoneSites = (f?: Fetch) => getJson<PhoneSiteRow[]>(BASE, f)
 export const addPhoneSite = (body: PhoneSiteInput, f?: Fetch) => postJson<PhoneSiteRow>(BASE, body, pcOnlyFetch(f))
 export const changePhoneSite = (id: number, body: PhoneSiteInput, f?: Fetch) => putJson<PhoneSiteRow>(`${BASE}/${id}`, body, pcOnlyFetch(f))
 export const removePhoneSite = (id: number, f?: Fetch) => deleteJson<unknown>(`${BASE}/${id}`, pcOnlyFetch(f))
+
+// The one file that carries the phone sites and the sites allowed from away between installs (PC only).
+export const exportPhoneSetup = (f?: Fetch) => getJson<PhoneSetupFile>('/api/sources/phone-setup/export', pcOnlyFetch(f))
+export const importPhoneSetup = (file: PhoneSetupFile, replace: boolean, f?: Fetch) =>
+  postJson<PhoneSetupResult>('/api/sources/phone-setup/import', { file, replace }, pcOnlyFetch(f))

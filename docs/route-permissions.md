@@ -792,10 +792,13 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/phone-recipes` | library.read |
 | `DELETE /api/sources/phone-recipes/{name}` | admin.settings |
 | `PUT /api/sources/phone-recipes/{name}` | admin.settings |
+| `GET /api/sources/phone-setup/export` | local_only() |
+| `POST /api/sources/phone-setup/import` | local_only() |
 | `GET /api/sources/phone-sites` | library.read |
 | `POST /api/sources/phone-sites` | admin.settings |
 | `DELETE /api/sources/phone-sites/{site_id}` | admin.settings |
 | `PUT /api/sources/phone-sites/{site_id}` | admin.settings |
+| `POST /api/sources/phone-sync` | library.read |
 | `GET /api/sources/profiles` | admin.settings |
 | `POST /api/sources/profiles/{domain}/{kind}/rollback` | admin.settings |
 | `POST /api/sources/search` | library.read |

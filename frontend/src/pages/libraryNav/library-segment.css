@@ -1,5 +1,6 @@
 /* The shared .segmented chip is a label; here each chip is a link, so it needs the same box. */
-.library-segment a {
+.library-segment a,
+.library-segment button {
   flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
@@ -13,5 +14,8 @@
   text-decoration: none;
   white-space: nowrap;
 }
-.library-segment a.on { background: var(--accent-soft); color: var(--text); font-weight: var(--weight-bold); }
-.library-segment a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.library-segment button { border: 0; background: transparent; cursor: pointer; font-family: inherit; }
+.library-segment a.on,
+.library-segment button.on { background: var(--accent-soft); color: var(--text); font-weight: var(--weight-bold); }
+.library-segment a:focus-visible,
+.library-segment button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

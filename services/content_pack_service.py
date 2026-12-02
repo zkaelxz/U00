@@ -55,13 +55,16 @@ class Kind:
     same check the shipped copy of that data passes."""
     max_bytes: int
     validate: Callable[[bytes], bool]
+    # For data that lives in a store of its own: called with the file's bytes once a new pack is installed.
+    apply: Callable[[bytes], None] | None = None
 
 
 _KINDS: dict[str, Kind] = {}
 
 
-def register_kind(name: str, max_bytes: int, validate: Callable[[bytes], bool]) -> None:
-    _KINDS[name] = Kind(max_bytes, validate)
+def register_kind(name: str, max_bytes: int, validate: Callable[[bytes], bool],
+                  apply: Callable[[bytes], None] | None = None) -> None:
+    _KINDS[name] = Kind(max_bytes, validate, apply)
 
 
 def enabled() -> bool:
@@ -170,48 +173,52 @@ def high_water() -> int:
 def _check_pack(zip_path: str, sig_path: str, key=None) -> dict | None:
     """{"manifest", "files": {kind: bytes}} when the zip's signature, manifest and every known
     file check out, else None. Everything is parsed from the one blob that was hashed, and the
-    result is cached by file identity so reading a file doesn't re-hash the zip each time."""
-    ident = None
+    result, failures included, is cached by file identity so a bad pack isn't re-hashed on every read."""
     try:
         st = os.stat(zip_path)
-        # Registered kinds are part of the identity: a kind registered after a first check must not
-        # stay ignored because that check was remembered without it.
-        ident = (zip_path, st.st_mtime_ns, st.st_size, tuple(sorted(_KINDS)))
         key = key or _public_key()
         if key is None or st.st_size > MAX_PACK_BYTES:
             return None
+        # Registered kinds are part of the identity: a kind registered after a first check must not
+        # stay ignored because that check was remembered without it.
+        ident = (zip_path, st.st_mtime_ns, st.st_size, tuple(sorted(_KINDS)))
         if ident in _verified_memo:
             return _verified_memo[ident]
-        with open(zip_path, "rb") as fh:
-            blob = fh.read(MAX_PACK_BYTES + 1)
-        if len(blob) > MAX_PACK_BYTES:
-            return None
-        with open(sig_path, "rb") as fh:
-            signature = release_signature.parse_signature(fh.read(1024))
-        with zipfile.ZipFile(io.BytesIO(blob)) as zf:
-            raw = _read_member(zf, MANIFEST_NAME, MAX_MANIFEST_BYTES)
-            manifest = parse_manifest(raw) if raw is not None else None
-            # The signed name carries the version, so it comes from the manifest before the check.
-            if manifest is None or not release_signature.verify(
-                    key, signature, zip_name(manifest["pack_version"]), hashlib.sha256(blob).hexdigest()):
-                return None
-            if not _app_version_ok(manifest):
-                return None
-            files = {}
-            for kind, entry in manifest["files"].items():
-                data = _read_member(zf, "files/" + entry["name"], entry["size"])
-                if (data is None or len(data) != entry["size"]
-                        or hashlib.sha256(data).hexdigest() != entry["sha256"]
-                        or not _KINDS[kind].validate(data)):
-                    return None
-                files[kind] = data
-    except Exception:  # noqa: BLE001 - zipfile raises many types for damaged input; all mean "not usable"
-        if ident is not None:
-            _remember(ident, None)
+    except Exception:  # noqa: BLE001 - a missing or unreadable file means no pack
         return None
-    checked = {"manifest": manifest, "files": files}
+    try:
+        checked = _verify(zip_path, sig_path, key)
+    except Exception:  # noqa: BLE001 - zipfile raises many types for damaged input; all mean "not usable"
+        checked = None
     _remember(ident, checked)
     return checked
+
+
+def _verify(zip_path: str, sig_path: str, key) -> dict | None:
+    with open(zip_path, "rb") as fh:
+        blob = fh.read(MAX_PACK_BYTES + 1)
+    if len(blob) > MAX_PACK_BYTES:
+        return None
+    with open(sig_path, "rb") as fh:
+        signature = release_signature.parse_signature(fh.read(1024))
+    with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+        raw = _read_member(zf, MANIFEST_NAME, MAX_MANIFEST_BYTES)
+        manifest = parse_manifest(raw) if raw is not None else None
+        # The signed name carries the version, so it comes from the manifest before the check.
+        if manifest is None or not release_signature.verify(
+                key, signature, zip_name(manifest["pack_version"]), hashlib.sha256(blob).hexdigest()):
+            return None
+        if not _app_version_ok(manifest):
+            return None
+        files = {}
+        for kind, entry in manifest["files"].items():
+            data = _read_member(zf, "files/" + entry["name"], entry["size"])
+            if (data is None or len(data) != entry["size"]
+                    or hashlib.sha256(data).hexdigest() != entry["sha256"]
+                    or not _KINDS[kind].validate(data)):
+                return None
+            files[kind] = data
+    return {"manifest": manifest, "files": files}
 
 
 def _remember(ident, checked) -> None:
@@ -353,6 +360,20 @@ def _install(new_zip: str, new_sig: str, pack_version: int) -> None:
     os.replace(new_zip, cur_zip)
     os.replace(new_sig, cur_sig)
     db.set_app_setting(HIGH_WATER_KEY, pack_version)
+    _apply_installed()
+
+
+def _apply_installed() -> None:
+    """Hands each file that has an `apply` to it; one kind failing never stops the others or the install."""
+    for name, kind in list(_KINDS.items()):
+        if kind.apply is None:
+            continue
+        try:
+            data = read_file(name)
+            if data is not None:
+                kind.apply(data)
+        except Exception:  # noqa: BLE001 - the pack stays installed; the data just isn't taken up
+            pass
 
 
 def refresh_quietly() -> None:

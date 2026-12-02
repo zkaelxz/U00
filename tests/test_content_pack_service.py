@@ -299,7 +299,8 @@ def test_routes_are_local_only_and_report_status(env, monkeypatch):
     from tests.api_helpers import loopback_client
     client = loopback_client(create_app(ApiSettings()))
     got = client.get("/api/system/content-pack").json()
-    assert got == {"enabled": True, "pack_version": None, "kinds": [], "last_error": None}
+    assert got == {"enabled": True, "pack_version": None, "kinds": [], "last_error": None,
+                   "web_bundle_enabled": False, "web_bundle_active": False}
     off = client.post("/api/system/content-pack/settings", json={"enabled": False}).json()
     assert off["enabled"] is False
     assert client.post("/api/system/content-pack/settings", json={"enabled": "no"}).status_code == 422
