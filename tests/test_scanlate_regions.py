@@ -1535,3 +1535,21 @@ def test_the_watermark_re_read_is_korean_only_and_survives_a_failing_second_read
     box = {"x": 100, "y": 100, "w": 100, "h": 80}
     assert scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=page) == "こんにちは"
     assert calls == [True, True, False]
+
+
+class TestCornerMarks:
+    def _r(self, x, y, w, h, **kw):
+        return {"x": x, "y": y, "w": w, "h": h, "kind": "caption", "skip": False, **kw}
+
+    def test_a_tiny_box_in_a_page_corner_is_left_as_drawn(self):
+        from scanlate.scanlate_regions import flag_corner_marks
+        corner, far = self._r(0, 1, 42, 31), self._r(758, 1068, 40, 30)
+        assert flag_corner_marks([corner, far], 800, 1100) == 2
+        assert corner["skip"] and corner["kind"] == "sign" and corner["kind_rule"] == "corner_mark"
+
+    def test_a_box_that_is_big_or_not_in_a_corner_is_kept(self):
+        from scanlate.scanlate_regions import flag_corner_marks
+        regions = [self._r(0, 1, 200, 31), self._r(0, 500, 42, 31), self._r(400, 0, 42, 31),
+                   self._r(0, 1, 42, 31, kind_rule="detector")]
+        assert flag_corner_marks(regions, 800, 1100) == 0
+        assert not any(r["skip"] for r in regions)

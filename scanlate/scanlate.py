@@ -40,7 +40,7 @@ from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
-                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
+                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
@@ -387,6 +387,7 @@ def _post_classify_flags(bubbles: list, source_language: str, notes: list, gray=
     flag_furniture_rows(bubbles)
     if gray is not None:
         include_small_sfx(bubbles, gray.shape[0] * gray.shape[1])
+        flag_corner_marks(bubbles, gray.shape[1], gray.shape[0])
     flag_site_marks(bubbles)
     flag_grey_stamps(bubbles)
     english_flagged = flag_english_text(bubbles, source_language)

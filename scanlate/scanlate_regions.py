@@ -184,6 +184,26 @@ def flag_furniture_rows(regions: list) -> int:
     return changed
 
 
+def flag_corner_marks(regions: list, page_width: int, page_height: int) -> int:
+    """Leaves as drawn a tiny box in a page corner: the mark a site or reader app puts there. The
+    ML detectors box it as lettering; a box that small and that far out is not dialogue or an
+    effect. Returns the count."""
+    limit = scanlate_tuning.CORNER_MARK_MAX_SIDE_SHARE * min(page_width, page_height)
+    edge = scanlate_tuning.CORNER_MARK_EDGE_PX
+    changed = 0
+    for region in regions:
+        if region.get("skip") or region.get("include_sfx") or region.get("kind_rule") == "detector":
+            continue
+        if region["w"] > limit or region["h"] > limit:
+            continue
+        near_x = region["x"] <= edge or region["x"] + region["w"] >= page_width - edge
+        near_y = region["y"] <= edge or region["y"] + region["h"] >= page_height - edge
+        if near_x and near_y:
+            region.update(kind="sign", kind_rule="corner_mark", skip=True)
+            changed += 1
+    return changed
+
+
 def flag_grey_stamps(regions: list) -> int:
     """Leaves as drawn a box of grey lettering on a light ground that the ML detector did not call a
     balloon and that OCR read nothing from: a site's semi-transparent watermark that
