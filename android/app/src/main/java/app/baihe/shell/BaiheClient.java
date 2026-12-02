@@ -157,6 +157,20 @@ final class BaiheClient {
         return call("GET", "/health", null);
     }
 
+    /** The comic cleaning choices the PC offers, and whether this device may change them. */
+    JSONObject comicOptions() throws BridgeException {
+        return call("GET", "/comic-options", null);
+    }
+
+    /** Sets one choice (an admin account's device only); answers with the refreshed list. */
+    JSONObject setComicOption(String key, Object value) throws BridgeException {
+        try {
+            return call("PUT", "/comic-options", ComicOptions.change(key, value));
+        } catch (JSONException e) {
+            throw new BridgeException(0, "Could not send that choice.");
+        }
+    }
+
     /** The source sites the server can read, from its own source list, as name and front-page address. */
     List<GrabBookmarks.Mark> sites() throws BridgeException {
         List<GrabBookmarks.Mark> out = new ArrayList<>();

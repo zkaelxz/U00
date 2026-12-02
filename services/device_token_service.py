@@ -19,7 +19,9 @@ Security rules kept here:
   Failures are throttled per client address and per network prefix.
 - A token acts as its user with member rights only: never an admin
   permission or the admin override, whatever the account, so a stolen
-  token is never more than a member's extension. `extension.send` is
+  token is never more than a member's extension (one narrow exception: an admin account's device may change the comic
+  cleaning choices through /api/ext-bridge/comic-options, by the account's admin flag read on each call; owner
+  decision, see docs/remote-access-permissions-core.md). `extension.send` is
   re-read on every request; losing it (permission revoked, admin rights
   removed, account deactivated) also revokes the user's tokens, so a later
   re-grant doesn't silently revive a forgotten one.
