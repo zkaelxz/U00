@@ -132,12 +132,11 @@ def _store_episode_summary(drama_id: int, summary_engine, summary_engine_choice,
 
 
 def _flag_for_review(drama_id: int, lines, landed: set, embed_texts, judge=None, stage_cb=None) -> None:
-    """Review flags computed from the run's English: reading speed on every line,
-    and the optional source-match check (embed_texts, None skips it) only on the
-    lines this run's English landed on. `judge` confirms the lines that check doubts."""
-    import reading_speed_dismissal as dismissals
+    """Review flags computed from the run's English: the optional source-match check
+    (embed_texts, None skips it) on the lines this run's English landed on. `judge`
+    confirms the lines that check doubts. Reading speed is not flagged here: the owner
+    does not want lines in Review for it; the Export action still checks on request."""
     started = time.monotonic()
-    dismissals.flag_dense_lines(drama_id, lines)
     if embed_texts is not None:
         from engine_backends import alignment_check
         # Its own timing stage: on a CPU Ollama the embedding and the judge can take

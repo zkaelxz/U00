@@ -122,7 +122,9 @@ def _acceptable(ln, reply, terms, allowed_runs) -> bool:
 
 
 def enforce(lines, terms, ask, stop, allowed_runs=()) -> int:
-    """Re-asks for the lines missing a required term and flags those still wrong.
+    """Re-asks for the lines missing a required term. A line still wrong afterwards is
+    no longer flagged for Review (the owner does not want glossary flags); one carrying
+    an older glossary flag has it cleared.
 
     ask(lines, pairs) returns one reply per line, in order, or None when the
     request was abandoned or failed; the caller has already put the lines' ids
@@ -140,10 +142,6 @@ def enforce(lines, terms, ask, stop, allowed_runs=()) -> int:
                     ln.en = drop_em_dashes(reply, ln.zh)
                     misses[id(ln)] = []
     for ln in lines:
-        left = misses.get(id(ln))
-        if left:
-            if not ln.flag or ln.flag == GLOSSARY_FLAG:
-                ln.flag, ln.flag_note = GLOSSARY_FLAG, flag_note(left)
-        elif ln.flag == GLOSSARY_FLAG:
+        if ln.flag == GLOSSARY_FLAG:
             ln.flag, ln.flag_note = None, ""
     return len(asked)

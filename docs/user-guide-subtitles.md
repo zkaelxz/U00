@@ -507,10 +507,8 @@ profiles in groups; tap one to choose it.
   written in either Chinese script (a term typed in Traditional also counts on Simplified lines and the other
   way round, when OpenCC is installed; a one-character term must match exactly), must have the term's English
   in its translation. A line that misses goes back once to the same engine, with the missed names listed
-  first, and only a reply that now has the name replaces it. A line still wrong is flagged in Review
-  ("Glossary: <term> missing") and the Translate stage offers **Redo these with <stronger engine>** (the
-  engine picked in **Settings > Which engine does what**; with none picked, the notice links there), limited
-  to those lines and counted against the monthly cap. A local Ollama model also gets the batch's names next to
+  first, and only a reply that now has the name replaces it. A line still wrong keeps its English and is
+  not flagged in Review. An older "Glossary: <term> missing" flag clears when the line is translated again, and the Translate stage's **Redo these with <stronger engine>** only lists lines that still carry one. A local Ollama model also gets the batch's names next to
   its lines, where it pays attention to them. The re-ask costs one extra request only for the lines that
   missed. A Gemma 4 stream run with the plain stream prompt checks only the names and terms that prompt lists,
   so an ordinary word in the glossary (a food, clothing or custom entry) is not demanded or flagged.
@@ -743,8 +741,7 @@ the stronger engine use the English variant, style note and Style of the title's
 Re-translate selected (the line AI's Improve uses that Style too); a title that was never translated uses the
 Settings defaults (a historical novel gets its genre style note). On a stream title with the plain stream
 prompt on, Fix flagged and the line AI actions use that prompt too. New English that still leaves out a
-glossary name is saved, but the line stays flagged for that name (with the plain stream prompt, only the names
-and terms that prompt lists). When hearing a line again changes its source text, the AI is still told the
+glossary name is saved without a flag. When hearing a line again changes its source text, the AI is still told the
 reason you flagged it for, and if no new English lands the line is marked "Source changed" with that reason
 kept in its note. Fix flagged, the AI flag pass, the consistency check, emotion tagging, translation notes and
 AI re-segmentation are refused with "the monthly cap is used up" once this month's Spending cap is spent.

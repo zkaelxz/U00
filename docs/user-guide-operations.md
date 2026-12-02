@@ -463,8 +463,9 @@ a flag; it never changes a saved time. It judges the English subtitle, at the Ne
 17 characters per second (Relaxed allows 20, and streamer titles allow 20% more than Relaxed). Cues under 1.5
 seconds are never flagged. A flag is often right that the person really talks that fast, so its note says what
 is true: either the next line leaves room and the cue "could be shown N s longer", or "The speech is this
-fast: shorten the text". Nothing stretches a cue to fit. Reading-speed flags you dismiss are not remembered:
-flagging again, or finishing a translation, flags the line again if it is still too dense.
+fast: shorten the text". Nothing stretches a cue to fit. Finishing a translation or a bulk result does
+not flag reading speed any more (lines are not put in Review for it); the manual reading-speed check in Export still does on
+request, and flags you dismiss are not remembered when you run it again.
 
 **Speaker names** (Export > Subtitle file, next to Format; off by default and remembered with your other
 export choices) starts each cue with its speaker's name, using the character name from the Characters tab:
