@@ -1437,6 +1437,7 @@ class TestWatermarkReadingSurvivesThePad:
         assert box["ocr_confidence"] == 0.95
 
     def test_a_grey_stamp_candidate_the_inset_read_found_empty_stays_empty(self, monkeypatch):
+        pytest.importorskip("cv2")
         text, _box, _calls = self._read(monkeypatch, "인툰왕국뉴토", "",
                                         box_extra={"ink_floor": 167, "light_share": 0.8, "kind_rule": "light"})
         assert text == ""
