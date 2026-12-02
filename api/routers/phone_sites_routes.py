@@ -27,13 +27,13 @@ def list_phone_sites():
 @router.post("", dependencies=[require_permission("admin.settings")], response_model=PhoneSite,
              summary="Save a phone site", responses=_ERR)
 def post_phone_site(body: PhoneSiteRequest):
-    return svc.add_site(body.name, body.url, body.lang)
+    return svc.add_site(body.name, body.popular_url, body.latest_url, body.lang)
 
 
 @router.put("/{site_id}", dependencies=[require_permission("admin.settings")], response_model=PhoneSite,
             summary="Change a saved phone site", responses=_ERR)
 def put_phone_site(body: PhoneSiteRequest, site_id: int = _ID):
-    return svc.update_site(site_id, body.name, body.url, body.lang)
+    return svc.update_site(site_id, body.name, body.popular_url, body.latest_url, body.lang)
 
 
 @router.delete("/{site_id}", dependencies=[require_permission("admin.settings")], status_code=204,

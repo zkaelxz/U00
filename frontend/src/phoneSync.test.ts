@@ -4,7 +4,7 @@ import { applyRows, buildRows, locate } from './phoneSync'
 import type { TrackedPhoneSeries } from './phoneTracked'
 import type { PhoneReads } from './phoneReads'
 
-const SITES = [{ id: 4, name: 'Site A', url: 'https://a.example/list', lang: 'en' }]
+const SITES = [{ id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }]
 const SITE = { name: 'Site A', url: 'https://a.example/list', lang: 'en' }
 const owl: TrackedPhoneSeries = { url: 'https://a.example/s/owl', title: 'Owl Tales', cover: 'https://a.example/c.jpg', site: SITE, known: 12, lastRead: 'https://a.example/s/owl/3', at: 100 }
 
@@ -65,7 +65,7 @@ describe('applyRows', () => {
     ], [], {}, {}, SITES)
     expect(out.tracked[0]).toMatchObject({ url: owl.url, title: 'Owl Tales', known: 12, lastRead: 'https://a.example/s/owl/3', cover: '' })
     expect(out.reads[owl.url]).toMatchObject({ read: { 'https://a.example/s/owl/1': 5 }, marked: { 'https://a.example/s/owl/2': true } })
-    expect(out.reads[owl.url].info?.site).toEqual(SITE)
+    expect(out.reads[owl.url].info?.site).toEqual({ ...SITE, popular_url: SITE.url, latest_url: '' })
   })
 
   it('keeps the phone\'s own copy when it is newer, and removes a series another phone stopped', () => {

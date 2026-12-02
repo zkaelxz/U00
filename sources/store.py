@@ -514,7 +514,9 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("tracked_series", "save_cbz_by_user_id", "INTEGER"),
                   ("tracked_series", "auto_import", "INTEGER"),
                   ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"),
-                  ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"))
+                  ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"),
+                  ("phone_sites", "popular_url", "TEXT NOT NULL DEFAULT ''"),
+                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"))
 
 
 def _add_missing_columns(conn) -> None:
@@ -529,6 +531,10 @@ def _add_missing_columns(conn) -> None:
                 if "duplicate column name" not in str(e).lower() and column not in {
                         r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                     raise
+    # A site saved before the two lists existed had one address: it was the Popular list. A latest-only site has
+    # latest_url set, so it is never touched here.
+    conn.execute("UPDATE phone_sites SET popular_url=url WHERE popular_url='' AND latest_url=''")
+    conn.commit()
 
 
 # ---------------------------------------------------------------------------

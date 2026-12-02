@@ -873,16 +873,14 @@ workflow, which runs by itself when a merge changes the phone app.
 
 ### The Sources page
 
-**Following** (its own item in the menu, after Updates; on a phone the second part of the Library | Following |
-Updates | History switch) is a cover grid of the English series you read online and only follow: tap the heart on a
+**Following** (the first part of the Online switch: Following | Browse | History) is a cover grid of the English series you read online and only follow: tap the heart on a
 series from an English site in Browse and it lands here, with where you stopped and how many chapters are new. Nothing
 is imported or translated, and no Library title is made. **Unfollow…** removes it. A title that is in your Library and
 followed for new chapters shows a **Tracked** tag on its cover instead.
 
 A title added from a series page in Browse starts with that page's summary and its genres as tags. Its Details show a small icon, with a tooltip, for how it was added: Browse, Grab, the extension or a pasted link.
 
-**Updates** (its own item in the menu, right after Library; on a phone the middle part of the Library | Following | Updates |
-History switch) is one list of everything new under day headings, newest first: the new chapters of followed series
+**Updates** (the second tab of the Library | Updates | History switch at the top of Library, on the PC and the phone) is one list of everything new under day headings, newest first: the new chapters of followed series
 (several chapters of one series are one row) and your own followed Live channels that are live now or have a
 stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (on a site the app reads itself, the first unseen chapter; on others the series
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
@@ -890,7 +888,7 @@ at the top right, looks for new chapters; the list reloads by itself when a chec
 settings** holds the check interval and Auto-import, and **Followed series** lists each followed series with
 "Auto-import into", "Save new chapters as CBZ" and "Stop tracking…". If a list fails to load, Updates says so with
 **Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** and **Follow a
-channel**. **History** (its own menu item under Updates) lists the titles you opened under day headings with
+channel**. **History** (the third tab of that switch) lists the titles you opened under day headings with
 **Resume**, a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
 out of Library tools, which links to it. A member account can
 track at most 100 series ("You are already tracking 100 series"); the owner has no limit. What you track is

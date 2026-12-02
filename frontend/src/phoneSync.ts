@@ -116,7 +116,7 @@ export function applyRows(rows: StoredRow[], tracked: TrackedPhoneSeries[], gone
       } else if (!have || (have.at ?? 0) < row.updated_ms) {
         if ((nextGone[url] ?? 0) >= row.updated_ms) continue
         const entry: TrackedPhoneSeries = {
-          url, title: text(p.title), cover: have?.cover ?? '', site: { name: site.name, url: site.url, lang: site.lang },
+          url, title: text(p.title), cover: have?.cover ?? '', site: { name: site.name, url: site.url, lang: site.lang, popular_url: site.popular_url, latest_url: site.latest_url },
           known: typeof p.known === 'number' ? p.known : 0, lastRead: text(p.lastRead) ? origin + text(p.lastRead) : '', at: row.updated_ms,
         }
         nextTracked = have ? nextTracked.map((t) => (t.url === url ? entry : t)) : [...nextTracked, entry]
@@ -129,7 +129,7 @@ export function applyRows(rows: StoredRow[], tracked: TrackedPhoneSeries[], gone
       const last = abs(p.last)
       nextReads[url] = {
         read, marked, last, lastAt: Number(p.lastAt) || 0, at: row.updated_ms,
-        info: last ? { title: text(p.title), cover: nextReads[url]?.info?.cover ?? '', site: { name: site.name, url: site.url, lang: site.lang }, chapter: abs(p.chapter) || last } : nextReads[url]?.info,
+        info: last ? { title: text(p.title), cover: nextReads[url]?.info?.cover ?? '', site: { name: site.name, url: site.url, lang: site.lang, popular_url: site.popular_url, latest_url: site.latest_url }, chapter: abs(p.chapter) || last } : nextReads[url]?.info,
       }
     }
   }

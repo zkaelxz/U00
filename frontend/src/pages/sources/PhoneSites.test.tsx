@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { titleMatches } from '../../phoneList'
+import { phoneLists, titleMatches } from '../../phoneList'
 import { PhoneSites } from './PhoneSites'
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -31,4 +31,10 @@ describe('PhoneSites', () => {
     expect(titleMatches('Anything', '  ')).toBe(true)
   })
 
+  it('gives a site a tab for each list it has, and an older single address is its Popular list', () => {
+    const base = { name: 'Site A', url: 'https://a.example/top', lang: 'en' }
+    expect(phoneLists(base)).toEqual([['Popular', 'https://a.example/top']])
+    expect(phoneLists({ ...base, popular_url: 'https://a.example/top', latest_url: 'https://a.example/new' }).map(([l]) => l)).toEqual(['Popular', 'Latest'])
+    expect(phoneLists({ ...base, url: 'https://a.example/new', popular_url: '', latest_url: 'https://a.example/new' })).toEqual([['Latest', 'https://a.example/new']])
+  })
 })
