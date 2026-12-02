@@ -183,8 +183,10 @@ CLASSIFY_OUTLINE_GRADIENT_ROW_SPREAD = 8
 # its smaller side so the rim stays; lettering is what is this much lighter than the balloon's tone,
 # grown by GLOW_PX for its glow.
 DARK_BALLOON_ERASE_INSET = 0.06
-DARK_BALLOON_LETTERING_ABOVE = 45
+DARK_BALLOON_LETTERING_ABOVE = 28
 DARK_BALLOON_GLOW_PX = 6
+# Text in a near-black balloon keeps this far from its outline.
+DARK_BALLOON_TEXT_MARGIN_PX = 14
 # A dark balloon's outline is often less convex (a tail, a bump); the erase stays inside the inset.
 DARK_BALLOON_SOLIDITY = 0.80
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it
