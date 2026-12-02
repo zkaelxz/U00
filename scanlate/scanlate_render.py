@@ -374,12 +374,8 @@ def _dark_balloon_layout_mask(gray, b: dict):
     if found is None:
         return None
     inside, x0, y0 = found
+    rows, cols = np.nonzero(inside)
     margin = scanlate_tuning.DARK_BALLOON_TEXT_MARGIN_PX
-    # Only the rows and columns where the balloon is at least half as wide as at its widest, so a
-    # tail or a bump does not stretch the room past the body.
-    row_widths, col_widths = inside.sum(axis=1), inside.sum(axis=0)
-    rows = np.flatnonzero(row_widths >= 0.5 * row_widths.max())
-    cols = np.flatnonzero(col_widths >= 0.5 * col_widths.max())
     left, right = x0 + int(cols.min()) + margin - b["x"], x0 + int(cols.max()) + 1 - margin - b["x"]
     top, bottom = y0 + int(rows.min()) + margin - b["y"], y0 + int(rows.max()) + 1 - margin - b["y"]
     left, top = max(0, left), max(0, top)
