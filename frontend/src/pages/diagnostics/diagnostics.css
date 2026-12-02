@@ -301,3 +301,7 @@
 /* Task groups: closed folds sit two to a line; an open one takes the whole row so its list keeps its width. */
 .task-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); column-gap: var(--space-4); align-items: start; }
 .task-groups > details[open], .task-groups > .section[open] { grid-column: 1 / -1; }
+@media (max-width: 640px) {
+  .task-head > :nth-child(3) { margin-inline-start: 0; }
+  .task-head > :nth-child(n + 3) { flex: 0 0 auto; }
+}
