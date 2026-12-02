@@ -921,6 +921,12 @@ button.toggle::after { content: ''; position: absolute; inset: -11px -4px; }
 .customize-menu-row + .customize-menu-row { border-top: 1px solid var(--border); }
 .customize-menu-row > :first-child { flex: 1 1 auto; font-weight: var(--weight-medium); }
 .setting-list .field-control > :first-child { flex: 0 0 auto; }
+/* The default look has no boxes: thin lines between rows. Soft keeps the bordered panel. */
+html:not([data-style='soft']) .setting-list { border: 0; border-radius: 0; background: none; border-top: 1px solid var(--border); }
+html:not([data-style='soft']) :is(.setting-list > .field-item, .setting-list.setting-list-flat .field-item, .alert-rule > .field-item) { padding-inline: 0; }
+html:not([data-style='soft']) :is(.setting-list > .muted, .alert-limits, .setting-list > .needs-install) { padding-inline: 0; }
+html:not([data-style='soft']) .setting-list > .field-item:first-child { border-top: 0; }
+html:not([data-style='soft']) .setting-list > .field-item:not(:first-child), html:not([data-style='soft']) .setting-list.setting-list-flat .field-item:not(.reader-prefs-form > .field-item:first-child) { border-top: 1px solid var(--border); }
 
 /* Buttons: .btn + one of primary / secondary / ghost / danger / ok; .btn-sm for dense rows.
    Works on <button> and on <a> (ButtonLink). */

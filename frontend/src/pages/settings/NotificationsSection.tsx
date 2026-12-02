@@ -25,6 +25,7 @@ import { Card } from '../../components/Card'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
+import { HelpTip } from '../../components/HelpTip'
 import { Toggle } from '../../components/Toggle'
 import { useReadiness } from '../../hooks/useReadiness'
 import { buttonClass } from '../../components/uiClasses'
@@ -34,6 +35,7 @@ import type { NotificationChannel, NotificationStatus } from '../../types/notifi
 import { SAVED_ON_PC_NOTE } from './preferences'
 import {
   CATEGORIES,
+  ALERTS_INTRO,
   CATEGORIES_NOTE,
   CHANNELS,
   PC_NAME_HELP,
@@ -121,19 +123,21 @@ function NotificationControls({ notifyToggle, popupOn }: { notifyToggle: ReactNo
       aria-label={TITLE}
       actions={
         status && (
-          <button type="button" className={buttonClass('secondary', 'sm')} disabled={testing || !anyConfigured} onClick={sendTest}>
-            {testing ? 'Sending…' : 'Send test'}
-          </button>
+          <>
+            <button type="button" className={buttonClass('secondary', 'sm')} disabled={testing || !anyConfigured} onClick={sendTest}>
+              {testing ? 'Sending…' : 'Send test'}
+            </button>
+            <HelpTip label="Alerts" id="notify-intro-tip">
+              {ALERTS_INTRO}
+              {!anyConfigured && ' Set up Discord or ntfy first to send a test.'}
+            </HelpTip>
+          </>
         )
       }
     >
       {notifyToggle}
       {popupNeed && <NeedsInstall need={popupNeed} />}
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />
-      <p className="settings-note">
-        Sends a short message (job type, title name) when a job finishes or fails, when a run stops
-        and waits for you, or when tracked sources have new chapters.
-      </p>
       {!status ? (
         !error && <p className="muted">Loading…</p>
       ) : (
@@ -175,14 +179,16 @@ function NotificationControls({ notifyToggle, popupOn }: { notifyToggle: ReactNo
               )
             })}
           </ul>
-          {!anyConfigured && <p className="settings-note">Set up Discord or ntfy first to send a test.</p>}
           <p className="muted" role="status" data-testid="notify-test-result">
             {testNote ?? ''}
           </p>
           <div className="settings-group" role="group" aria-labelledby="notify-categories-title">
-            <h2 className="settings-subhead subhead" id="notify-categories-title">
-              What to send
-            </h2>
+            <div className="settings-group-title">
+              <h2 className="settings-subhead subhead" id="notify-categories-title">
+                What to send
+              </h2>
+              <HelpTip label="What to send" id="notify-categories-tip">{CATEGORIES_NOTE}</HelpTip>
+            </div>
             <div className="setting-list">
               {CATEGORIES.map((c) => (
                 <Field key={c.field} label={c.label} help={c.help}>
@@ -194,7 +200,6 @@ function NotificationControls({ notifyToggle, popupOn }: { notifyToggle: ReactNo
                 </Field>
               ))}
             </div>
-            <p className="settings-note">{CATEGORIES_NOTE}</p>
           </div>
           <PcNameField status={status} onSaved={setStatus} onError={setError} />
         </>
@@ -203,7 +208,7 @@ function NotificationControls({ notifyToggle, popupOn }: { notifyToggle: ReactNo
   )
 }
 
-// Saved on the button, not on every keystroke: each save is a request, and a
+// Saved when the field is left, not on every keystroke: each save is a request, and a
 // half-typed name would otherwise reach Discord.
 function PcNameField({
   status,
@@ -216,13 +221,16 @@ function PcNameField({
 }) {
   const [draft, setDraft] = useState(status.pc_name)
   const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
   const changed = draft.trim() !== status.pc_name
   const save = () => {
+    if (!changed || busy) return
     setBusy(true)
     setNotificationCategories({ pc_name: draft.trim() }).then(
       (s) => {
         onSaved(s)
         setDraft(s.pc_name)
+        setSaved(true)
         setBusy(false)
       },
       (e: unknown) => {
@@ -242,11 +250,14 @@ function PcNameField({
           value={draft}
           placeholder={status.pc_name_default || 'This PC'}
           disabled={busy}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setSaved(false)
+          }}
+          onBlur={save}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
-        <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy || !changed} onClick={save}>
-          Save name
-        </button>
+        <span className="muted" role="status">{saved ? 'Saved' : ''}</span>
       </div>
     </Field>
   )

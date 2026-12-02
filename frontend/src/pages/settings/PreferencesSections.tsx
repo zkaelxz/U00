@@ -219,7 +219,8 @@ export function AdvancedCard(props: AdvancedProps) {
     Uploads: `Limit ${formatSizeMb(settings.effective_upload_max_mb)}${settings.upload_max_mb_from_env ? ' · set by the environment' : ''}`,
   }
   return (
-    <Card title={ADVANCED_TITLE} meta="OCR, offline models, downloads, program locations, uploads" aria-label={ADVANCED_TITLE}>
+    <Card aria-label={ADVANCED_TITLE}>
+      <h2 className="settings-subhead subhead settings-group-head">{ADVANCED_TITLE}</h2>
       {ADVANCED_FOLDS.map((fold) => (
         <SchemaCard
           key={fold.title}
