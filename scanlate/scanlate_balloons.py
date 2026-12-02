@@ -89,7 +89,7 @@ def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
     1. detector: the ML detector named it a balloon with some certainty (detector_calls_balloon());
        its pixels can't tell a burst, spiky or dark balloon from art, and text inside a balloon is
        never a caption.
-    2. too_large: over 30% of the page is no balloon.
+    2. too_large: over a third of the page is no balloon.
     3. light: a light ground, a balloon or floating text, both translated; narration when wide and at
        the page's edge. An unsure ML box also needs a balloon shape here (an object in the art is
        light too).
@@ -179,7 +179,7 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     cx, cy, cw, ch = stats[label, :4]
     cx, cy, cw, ch = cx - seal, cy - seal, cw + 2 * seal, ch + 2 * seal
     # A side of the search area that is the page's own border is no sign of dark art running on: a
-    # balloon cut off by the page's edge reaches it too.
+    # balloon cut off by the page's edge reaches it too (the ko-11 bottom balloon).
     if ((cx <= 0 and x0 > 0) or (cy <= 0 and y0 > 0)
             or (cx + cw >= roi.shape[1] and x1 < pw) or (cy + ch >= roi.shape[0] and y1 < ph)):
         return None

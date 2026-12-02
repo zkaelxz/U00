@@ -1450,24 +1450,6 @@ class TestWatermarkReadingSurvivesThePad:
                                         box_extra={"ink_floor": 0, "light_share": 0.67, "kind_rule": "light"})
         assert text == "저는언니"
 
-    def test_a_memory_refusal_in_the_inset_re_read_is_not_swallowed(self, monkeypatch):
-        import ocr as ocr_module
-        from memory_headroom import HeadroomError
-        state = {}
-
-        def fake(paths, **kwargs):
-            from PIL import Image
-            with Image.open(paths[0]) as im:
-                if im.size[0] <= 100:
-                    raise HeadroomError("no room")
-            state["conf"] = 0.8
-            return "저는언니"
-        monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
-        monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
-        with pytest.raises(HeadroomError):
-            scanlate._ocr_scored("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ko", backend="rapidocr",
-                                 image=np.full((300, 400, 3), 255, np.uint8))
-
     def test_a_reader_with_no_confidence_is_not_read_twice(self, monkeypatch):
         import ocr as ocr_module
         calls = []

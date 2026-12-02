@@ -356,10 +356,34 @@ def _layout_mask(image_path: str, b: dict, gray):
     """The shape a balloon's text is set in: its interior with hatching dents filled in."""
     mask = bubble_shape_mask(image_path, b, image=gray, margin=scanlate_tuning.TYPESET_OUTLINE_MARGIN_PX)
     if mask is None:
-        return None
+        return _dark_balloon_layout_mask(gray, b)
     return _without_small_dents(mask, _box_gray(gray, b, mask.shape),
                                 balloon_outside_mask(image_path, b, image=gray),
                                 _page_edge(gray.shape, b, mask.shape))
+
+
+def _dark_balloon_layout_mask(gray, b: dict):
+    """The room a near-black balloon gives its text, in the box's frame, or None. The shape tracer
+    only knows paper-coloured balloons, so without this the text is set across the whole box and
+    runs into the rim."""
+    import cv2
+
+    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    if found is None:
+        return None
+    inside, x0, y0 = found
+    margin = scanlate_tuning.DARK_BALLOON_TEXT_MARGIN_PX
+    inside = cv2.erode(inside.astype(np.uint8), np.ones((2 * margin + 1,) * 2, np.uint8)) > 0
+    mask = np.zeros((b["h"], b["w"]), bool)
+    ox, oy = x0 - b["x"], y0 - b["y"]
+    sx0, sy0 = max(0, -ox), max(0, -oy)
+    dx0, dy0 = max(0, ox), max(0, oy)
+    w = min(inside.shape[1] - sx0, b["w"] - dx0)
+    h = min(inside.shape[0] - sy0, b["h"] - dy0)
+    if w <= 0 or h <= 0:
+        return None
+    mask[dy0:dy0 + h, dx0:dx0 + w] = inside[sy0:sy0 + h, sx0:sx0 + w]
+    return mask if mask.any() else None
 
 
 def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:
@@ -643,10 +667,7 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     if not kept.any():
         return False
     area = gray[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
-    dark = kept & (area <= t.CLASSIFY_LIGHT_LEVEL)
-    if not dark.any():
-        return False
-    tone = float(np.median(area[dark]))
+    tone = float(np.median(area[kept & (area <= t.CLASSIFY_LIGHT_LEVEL)]))
     lettering = (area > tone + t.DARK_BALLOON_LETTERING_ABOVE) & kept
     glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
     erase = glow & kept
