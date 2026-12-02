@@ -23,7 +23,6 @@ TEXT_REGION_KINDS = {
 # outside any balloon, which the pixel rules below still sort into captions, signs and effects.
 DETECTOR_BALLOON_LABELS = ("bubble", "text_bubble")
 _LOOSE_TEXT_LABEL = "text_free"
-# Only the Koharu detector has a sound-effect class (scanlate_koharu); the live one never sets it.
 
 
 def detector_calls_balloon(box: dict) -> bool:
