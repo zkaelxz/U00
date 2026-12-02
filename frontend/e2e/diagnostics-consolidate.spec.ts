@@ -118,6 +118,7 @@ test('Packages has no Missing packages fold; a task lists what it still needs', 
   await mockDiagnostics(page)
   await page.goto('/#/diagnostics?card=packages')
   await expect(page.locator('.section-title', { hasText: /^Missing packages/ })).toHaveCount(0)
+  await diagSectionHead(page, /^Video/).click()
   const ocr = page.getByTestId('task-details-hardsub_ocr')
   await ocr.locator('summary').click()
   await expect(ocr).toContainText('paddleocr')

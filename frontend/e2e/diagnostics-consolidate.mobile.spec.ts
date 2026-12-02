@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { diagSection, openDiagTab } from './diagnosticsTabsNav'
+import { diagSection, diagSectionHead, openDiagTab } from './diagnosticsTabsNav'
 
 import { guardWrites, mockDiagnostics } from './diagnosticsConsolidateMocks'
 import { installHitArea } from './hitArea'
@@ -21,6 +21,7 @@ test('Setup with models, speaker detection and a task fit a phone with 44px targ
   await openDiagTab(page, 'Speaker detection')
   await expect(page.getByRole('button', { name: 'Check access online' })).toBeVisible()
   await openDiagTab(page, 'Packages and installs')
+  await diagSectionHead(page, /^Video/).click()
   await page.getByTestId('task-details-hardsub_ocr').locator('summary').click()
   await expectNoSidewaysScroll(page)
   const small = await page.locator('button:not(.field-help-btn):not(.toggle), summary, a.btn').evaluateAll((els) =>
