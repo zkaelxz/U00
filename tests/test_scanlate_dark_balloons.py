@@ -219,3 +219,17 @@ def test_dark_art_running_off_a_side_that_is_not_the_page_edge_is_still_refused(
     page = np.full((400, 400, 3), 30, np.uint8)
     cv2.putText(page, "SHH", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
     assert dark_balloon_inside(cv2.cvtColor(page, cv2.COLOR_BGR2GRAY), 120, 160, 160, 70) is None
+
+
+def test_text_in_a_dark_balloon_is_laid_out_inside_its_outline_not_across_the_box(tmp_path):
+    from scanlate import scanlate_render
+    page = _stacked_page()
+    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+    mask = scanlate_render._layout_mask(str(tmp_path / "p.png"), dict(OVERHANGING_BOX), gray)
+    assert mask is not None and mask.shape == (OVERHANGING_BOX["h"], OVERHANGING_BOX["w"])
+    assert not mask[0, 0] and not mask[-1, -1]
+    assert mask.sum() < 0.9 * mask.size
+    # the balloon's centre is room, its outline is not
+    cy, cx = 2000 - OVERHANGING_BOX["y"], 380 - OVERHANGING_BOX["x"]
+    assert mask[cy, cx]
+    assert not mask[cy, 380 - 172 - OVERHANGING_BOX["x"] + 4]
