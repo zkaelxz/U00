@@ -138,25 +138,21 @@ for (const width of WIDTHS) {
       await noPageScroll(page)
     })
 
-    test('Sources All sites: the Rules select stays in its cell, clear of Details', async ({ page }) => {
+    test('Sources All sites: the Pace select stays in its card, clear of Details', async ({ page }) => {
       await page.goto('/#/sources')
       await page.getByRole('tab', { name: 'Sites' }).click()
-      const rows = page.locator('.sources-table tbody tr')
-      if (width < 641) {
-        // Phones list the sites as cards, not a table.
-        await expect(page.locator('ul.source-cards')).toBeVisible()
-        await noPageScroll(page)
-        return
-      }
-      await expect(rows.first()).toBeVisible()
-      for (const row of (await rows.all()).slice(0, 6)) {
-        const select = row.locator('select')
-        const details = row.getByRole('button', { name: /Details/ })
-        if (!(await select.count())) continue
-        await expectInside(select, select.locator('xpath=ancestor::td'))
-        const a = (await select.boundingBox())!
-        const b = (await details.boundingBox())!
-        expect(a.x + a.width).toBeLessThanOrEqual(b.x)
+      const cards = page.locator('ul.source-cards > li')
+      await expect(cards.first()).toBeVisible()
+      if (width >= 641) {
+        for (const card of (await cards.all()).slice(0, 6)) {
+          const select = card.locator('select')
+          const details = card.getByRole('button', { name: /Details/ })
+          if (!(await select.count())) continue
+          await expectInside(select, card)
+          const a = (await select.boundingBox())!
+          const b = (await details.boundingBox())!
+          expect(a.x + a.width).toBeLessThanOrEqual(b.x)
+        }
       }
       await noPageScroll(page)
     })

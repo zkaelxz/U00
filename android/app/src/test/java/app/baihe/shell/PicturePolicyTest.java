@@ -101,9 +101,9 @@ public class PicturePolicyTest {
     @Test
     public void registryKeepsOnlyTheLatestChapters() {
         PictureRegistry registry = new PictureRegistry();
-        for (int i = 0; i < 6; i++) registry.put("c" + i, "r", Arrays.asList("https://cdn.example/x.jpg"));
+        for (int i = 0; i < 10; i++) registry.put("c" + i, "r", Arrays.asList("https://cdn.example/x.jpg"));
         assertNull(registry.find("c0", 0));
-        assertNotNull(registry.find("c5", 0));
+        assertNotNull(registry.find("c9", 0));
     }
 
     @Test

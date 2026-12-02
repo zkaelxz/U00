@@ -547,3 +547,15 @@ def test_chapter_progress_ticks_reach_the_series_job(fakes, monkeypatch):
     svc.start_series("alpha", "s1")
     wait_for_job("sources_series_alpha")
     assert any(abs(f - 0.775) < 1e-6 and m == "half" for f, m in seen)
+
+
+def test_results_say_which_covers_the_phone_loads_itself(fakes):
+    Phone = _make("alpha", _ok_routes("alpha"))
+    Phone.phone_covers = True
+    fakes["alpha"] = Phone
+    fakes["beta"] = _make("beta", _ok_routes("beta"))
+    svc.start_search("abc")
+    wait_for_job("sources_search")
+    flags = {e["source"]: e["phone_cover"] for m in svc.get_job_result("sources_search")["result"]["results"]
+             for e in m["entries"]}
+    assert flags == {"alpha": True, "beta": False}

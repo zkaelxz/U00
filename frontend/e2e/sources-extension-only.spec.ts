@@ -8,7 +8,7 @@ import { mockSources, openManage, posted } from './sourcesMocks'
 
 async function openAlpha(page: import('@playwright/test').Page) {
   const settings = await openManage(page)
-  await settings.getByRole('row', { name: /Alpha Comics/ }).getByRole('button', { name: 'Details: Alpha Comics' }).click()
+  await settings.locator('ul.source-cards > li', { hasText: 'Alpha Comics' }).first().getByRole('button', { name: 'Details: Alpha Comics' }).click()
   return settings
 }
 
@@ -28,7 +28,7 @@ test('marking a source shows Extension only and keeps the failed tests', async (
   // The automated tiers stay as tested.
   await expect(dl).toContainText('Static: failed (empty spa shell)')
   await expect(dl).toContainText('Browser: failed (javascript required)')
-  await expect(settings.getByRole('row', { name: /Alpha Comics/ }).locator('.pill', { hasText: 'Extension only' })).toBeVisible()
+  await expect(settings.locator('ul.source-cards > li', { hasText: 'Alpha Comics' }).first().locator('.pill', { hasText: 'Extension only' })).toBeVisible()
   expect(posted(s, '/api/sources/alpha/extension-only')[0].body).toEqual({ extension_only: true, note: '' })
 
   await settings.getByRole('textbox', { name: 'Note' }).fill('Needs Chrome')

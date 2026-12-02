@@ -60,6 +60,9 @@ final class ShellSettings {
 
         /** Loads a chapter out of sight and answers the page with how many pages it has; the pictures stay in the app. */
         void fetchChapter(String id, String url);
+
+        /** Lists the cover addresses of an Online list so the page can show them from this phone (`/phone-page/<id>/<n>`). */
+        void registerCovers(String id, String referer, java.util.List<String> urls);
     }
 
     /** What Baihe's own pages can call as `BaiheShell`; only Baihe's address ever loads in the WebView. */
@@ -173,6 +176,16 @@ final class ShellSettings {
             if (!keyMatches(key) || id == null || id.length() > 64) return;
             String address = ServerAddress.browsable(url);
             if (address != null) host.fetchChapter(id, address);
+        }
+
+        /** The page key, a short id, the site's address as referer and a JSON list of cover addresses (never fetched here until asked for by number). */
+        @JavascriptInterface
+        public void registerCovers(String key, String id, String referer, String urlsJson) {
+            if (!keyMatches(key) || !CoverList.validId(id)) return;
+            String site = ServerAddress.browsable(referer);
+            if (site == null || !site.startsWith("https://")) return;
+            java.util.List<String> urls = CoverList.parse(urlsJson);
+            if (!urls.isEmpty()) host.registerCovers(id, site, urls);
         }
 
         /** True when Android itself blocks the alerts, whatever the switch says, so Settings can say so. */
