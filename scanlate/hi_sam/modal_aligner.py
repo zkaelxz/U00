@@ -7,9 +7,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from typing import Type, Tuple
-from .common import LayerNorm2d
-import math
+from typing import Type
 
 
 class CrossModalMLP(nn.Module):

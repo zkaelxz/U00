@@ -5,7 +5,6 @@ import pytest
 
 import vram
 from scanlate import scanlate, scanlate_koharu as koharu
-from scanlate.scanlate_balloons import classify_text_regions
 from services import scanlate_run_service as run_svc
 from services import settings_service
 from lib.errors import InvalidInputError

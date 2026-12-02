@@ -75,7 +75,6 @@ def _load(device: str):
     if path is None:
         raise TextMaskUnavailable("The Hi-SAM text-mask model is not downloaded.")
     try:
-        import torch
         from safetensors.torch import load_file
 
         from scanlate.hi_sam.build import build_text_sam_vit_l
