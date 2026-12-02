@@ -30,9 +30,9 @@ test('the help (i) button has a 44px hit area', async ({ page }) => {
   // The button itself stays small; the hit area is the ::after outset, so points 21px away on every side still hit it.
   expect(b.width).toBeLessThan(30)
   // Settings fills in after it loads and moves the button, and a point outside the viewport hits nothing: scroll it in
-  // again on every try so the check reads the settled layout.
+  // again on every try so the check reads the settled layout. Centred, so the sticky header and the bottom bar never cover the points probed.
   await expect.poll(async () => {
-    await help.scrollIntoViewIfNeeded()
+    await help.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     return help.evaluate((el) => {
       const r = el.getBoundingClientRect()
       const cx = r.left + r.width / 2

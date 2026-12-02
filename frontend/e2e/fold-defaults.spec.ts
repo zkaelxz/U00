@@ -22,7 +22,8 @@ test('Settings: one card open per tab on a fresh browser, and a fold made by han
   for (const name of ['Engines and keys', 'Costs', 'Transcription and jobs', 'Alerts and connections', 'Updates', 'My account and look', 'Advanced']) {
     await page.getByRole('tab', { name, exact: true }).click()
     await page.locator('.settings-panel:not([hidden])').waitFor()
-    expect(await openTitles(page, '.settings-panel')).toHaveLength(1)
+    // Advanced is a plain list of rows now (no outer fold), so nothing starts open there.
+    expect(await openTitles(page, '.settings-panel')).toHaveLength(name === 'Advanced' ? 0 : 1)
   }
   await page.getByRole('tab', { name: 'Engines and keys', exact: true }).click()
   const first = topLevel(page, '.settings-panel').first()

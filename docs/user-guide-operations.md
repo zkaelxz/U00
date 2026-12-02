@@ -301,7 +301,7 @@ except jobs sent from the browser extension, which are held like a member's.
   Studio"), which is not who ran the job, so one channel shared by several PCs shows which one it came from. A
   job's card instead names the device it was requested from when that is known, such as "Chrome on Android"
   for a phone or "Browser extension"; a job started on the PC itself, or with sign-in off, shows the PC. Set
-  **PC name** under Settings > Notifications (for example "V100" or "3080") to use your own name instead;
+  **PC name** under Settings > Notifications (for example "V100" or "3080"; it saves when you leave the field) to use your own name instead;
   leave it empty for the Windows name. ntfy keeps plain text. While the PC is on its Guest profile, a "Waiting
   for you" pop-up on the desktop leaves out the name of a private title.
 - SQLite runs in WAL mode; the review table is paginated; real token usage is logged per drama (estimates
