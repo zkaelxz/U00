@@ -820,6 +820,9 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
             "font_category": "bold",
             "ink_ratio": None, "irregular": None,
             "translated_text": "", "font_size": 18, "skip": False, "include_sfx": False})
+    if page is not None:
+        # A mark no detector box covers reaches the page as an art caption, past the flags above.
+        flag_corner_marks(regions, page.shape[1], page.shape[0])
     return regions
 
 

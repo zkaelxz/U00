@@ -1553,3 +1553,13 @@ class TestCornerMarks:
                    self._r(0, 1, 42, 31, kind_rule="detector")]
         assert flag_corner_marks(regions, 800, 1100) == 0
         assert not any(r["skip"] for r in regions)
+
+
+def test_a_corner_mark_found_as_an_art_caption_is_left_as_drawn(monkeypatch):
+    from scanlate import scanlate_art_text
+    found = [{"x": 0, "y": 1, "w": 42, "h": 31, "source_text": "ab"},
+             {"x": 300, "y": 400, "w": 200, "h": 60, "source_text": "cd"}]
+    monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: found)
+    page = np.full((1100, 800, 3), 255, np.uint8)
+    regions = scanlate._art_caption_regions("", "ja", [], page, [], "rapidocr", False)
+    assert [(r["skip"], r["kind"]) for r in regions] == [(True, "sign"), (False, "caption")]
