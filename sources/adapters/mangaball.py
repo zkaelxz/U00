@@ -95,6 +95,8 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
     images_only = True
     default_page_ext = ".webp"
     supports_adult_toggle = True
+    # Covers sit on a picture server of their own; the API host keeps its 5 s floor above.
+    cover_pace = (0.3, 0.9)
 
     def _json(self, path: str, action: str) -> dict:
         resp = self.client.get(API + path, action=action, use_cache=False)
@@ -174,6 +176,8 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
             if not isinstance(rows, list) or not isinstance(pagination, dict):
                 raise LayoutChanged("the chapter list")
             total = int(pagination.get("total_pages") or 1)
+            if self.progress_cb:
+                self.progress_cb(min(page / max(total, 1), 1.0), f"Loading the chapter list (page {page} of {total})...")
             for chapter in rows:
                 if not isinstance(chapter, dict) or chapter.get("lang") != CHAPTER_LANGUAGE:
                     continue
