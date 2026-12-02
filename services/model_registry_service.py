@@ -225,7 +225,7 @@ def _listed_extras(engine: str) -> list:
 
 def extra_model_label(engine: str, model: str) -> str:
     name = _PROVIDER_NAMES.get(engine, engine)
-    if model in pricing.PRICING_PER_MILLION_TOKENS:
+    if pricing.is_priced(model):
         return f"{model} -- listed by {name}"
     if engine == "openai":
         return f"{model} -- newly listed (cost estimated at a high ceiling, not its real price)"
