@@ -119,6 +119,8 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         // The shell has no menu of its own: Baihe's Settings and Diagnostics read this build and its
         // date from here and show them beside Baihe's version.
+        // Covers are asked for as a plain phone browser would, without the app's own tag added here.
+        plainAgent = s.getUserAgentString();
         s.setUserAgentString(s.getUserAgentString() + " BaiheAndroid/" + BuildConfig.VERSION_CODE
                 + " (" + BuildConfig.BUILD_DATE + ")");
         // Only Baihe's own origin loads here. Google blocks sign-in inside an embedded WebView and
@@ -144,7 +146,7 @@ public class MainActivity extends Activity {
                         || !String.valueOf(request.getUrl().getPath()).startsWith("/phone-page/")) {
                     return null;
                 }
-                return pictures.serve(request.getUrl().getPath(), address, chapterAgent);
+                return pictures.serve(request.getUrl().getPath(), address, chapterAgent.isEmpty() ? plainAgent : chapterAgent);
             }
 
             @Override
@@ -304,6 +306,11 @@ public class MainActivity extends Activity {
             public void fetchChapter(String id, String url) {
                 runOnUiThread(() -> fetchChapterFor(id, url));
             }
+
+            @Override
+            public void registerCovers(String id, String referer, java.util.List<String> urls) {
+                pictureRegistry.put(PictureRegistry.COVER_PREFIX + id, referer, urls);
+            }
         });
         web.addJavascriptInterface(bridge, "BaiheShell");
         MediaPlayback.attach(mediaPage);
@@ -326,6 +333,8 @@ public class MainActivity extends Activity {
     private PhoneListLoader<ChapterPages.Pages> chapterLoader;
     // Read on a WebView background thread, so it is copied here on the UI thread instead of asking the hidden view.
     private volatile String chapterAgent = "";
+    /** The web view's browser identity before the app's own tag was added; covers are asked for with it. */
+    private volatile String plainAgent = "";
     private final PictureRegistry pictureRegistry = new PictureRegistry();
     private final PictureServer pictures = new PictureServer(pictureRegistry, PicturePolicy.system());
 

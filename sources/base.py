@@ -146,6 +146,9 @@ class PlainImageDownload:
     #: (min, max) seconds between cover downloads for a site whose covers sit on a picture server of their own, so
     #: a grid of covers fills in seconds; None keeps the person's page pace. A declared host interval still applies.
     cover_pace = None
+    #: True when the site turns the PC's cover requests away (a challenge page) but the phone's own browser request
+    #: may pass: the phone app loads these covers itself. The PC route stays as the fallback.
+    phone_covers = False
     #: Set by a job that wants to show progress while a long list loads: called with (fraction 0-1, text).
     progress_cb = None
     #: The extension for a page URL whose file name has none.
