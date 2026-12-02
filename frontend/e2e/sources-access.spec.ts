@@ -47,7 +47,7 @@ test('details: test one tier, sign in, forget the sign-in', async ({ page }) => 
   const s = await mockSources(page)
   await mockAccess(page, s)
   const settings = await openManage(page)
-  const row = settings.getByRole('row', { name: /Beta Novels/ })
+  const row = settings.locator('ul.source-cards > li', { hasText: 'Beta Novels' }).first()
   await row.getByRole('button', { name: 'Details: Beta Novels' }).click()
   const access = settings.getByRole('group', { name: 'Access tests and sign-in: Beta Novels' })
 
@@ -64,7 +64,7 @@ test('details: test one tier, sign in, forget the sign-in', async ({ page }) => 
 
   await access.getByRole('button', { name: 'Forget Beta Novels sign-in' }).click()
   await access.getByRole('button', { name: 'Confirm forget Beta Novels sign-in' }).click()
-  await expect(settings.locator('tbody tr').filter({ hasText: 'Beta Novels' }).first()).not.toContainText('Signed in')
+  await expect(settings.locator('ul.source-cards > li').filter({ hasText: 'Beta Novels' }).first()).not.toContainText('Signed in')
   expect(posted(s, '/api/sources/beta/signin/forget')[0].body).toEqual({ confirm: true })
   // PC-only calls carry the local header.
   expect(s.unmocked).toEqual([])

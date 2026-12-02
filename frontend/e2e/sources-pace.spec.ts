@@ -29,7 +29,7 @@ test('rules: Fast is disabled and says so where unvetted, a change posts, a refu
   await expect(alpha.locator('option[value="fast"]')).toBeDisabled()
   // The reason is said once above the table, not on the row.
   await expect(settings.getByText("Fast is only available for sites whose rules we've checked.")).toHaveCount(1)
-  await expect(settings.locator('tbody tr', { hasText: 'Alpha Comics' })).not.toContainText('Fast is')
+  await expect(settings.locator('ul.source-cards > li', { hasText: 'Alpha Comics' })).not.toContainText('Fast is')
   // A site whose rules were checked offers a plain Fast.
   const beta = settings.getByRole('combobox', { name: 'Pace: Beta Novels' })
   await expect(beta.locator('option')).toHaveText(['Gentle', 'Standard', 'Fast'])

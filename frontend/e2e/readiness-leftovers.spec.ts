@@ -67,7 +67,7 @@ test('Sources Browser and Signed-in tests are off, with the fix, when no browser
   const s = await mockSources(page)
   await mockAccess(page, s)
   const settings = await openManage(page)
-  await settings.getByRole('row', { name: /Beta Novels/ }).getByRole('button', { name: 'Details: Beta Novels' }).click()
+  await settings.locator('ul.source-cards > li', { hasText: 'Beta Novels' }).first().getByRole('button', { name: 'Details: Beta Novels' }).click()
   const access = settings.getByRole('group', { name: 'Access tests and sign-in: Beta Novels' })
   await access.getByRole('textbox', { name: 'Page on this site' }).fill('https://beta.example/book/1')
   await expect(access.getByTestId('needs-browser_program')).toContainText('No browser was found')
