@@ -287,6 +287,7 @@ def test_an_address_whose_second_slash_was_misread_is_a_mark():
 
 def test_stamp_erase_leaves_a_neighbouring_balloon_untouched():
     np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
     from scanlate import scanlate_render as r
     page = np.full((600, 400, 3), 200, np.uint8)
     stamp = _r("www.site.com", x=100, y=500, w=140, h=30, skip=True)

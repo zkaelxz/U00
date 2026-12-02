@@ -338,7 +338,11 @@ _WAITING_NOTE = "Waiting for another comic job to finish with the OCR and detect
 
 
 def _detector_note(detect_backend: str, notes: list) -> tuple:
-    from scanlate import scanlate_detect
+    from scanlate import scanlate_detect, scanlate_koharu
+    if detect_backend == "koharu":
+        if not any(scanlate_koharu.FALLBACK_SENTENCE in str(n[-1]) for n in notes):
+            return ("info", "Detector: Koharu high-res (experimental).")
+        detect_backend = "auto"
     fell_back = any(scanlate_detect.ML_FALLBACK_SENTENCE in str(n[-1]) for n in notes)
     if detect_backend == "cv" or fell_back:
         why = " (the ML detector could not run)" if fell_back else ""
@@ -1215,7 +1219,7 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
     guide = load_translation_guide(drama)
     ocr_backend = settings_service.resolve_ocr_backend(lang)
     _start_text_reader_gpu(ocr_backend, lang)
-    detect_kwargs = {"detect_backend": detect_backend,
+    detect_kwargs = {"detect_backend": settings_service.resolve_detect_backend(detect_backend, lang),
                      "hf_token": settings_service.resolve_key("hf_token") or None,
                      "ocr_backend": ocr_backend,
                      "tesseract_cmd": settings_service.get("tesseract_cmd") or None,

@@ -83,8 +83,24 @@ def bundled_extension_version() -> str | None:
         return None
 
 
+def _site_kind(content_types) -> str:
+    """The old three-way kind, kept for phones that still read it; grouping uses `content_type`."""
+    types = {str(getattr(t, "value", t)) for t in content_types}
+    if "video" in types:
+        return "video"
+    if types == {"novel"}:
+        return "novel"
+    return "comic"
+
+
+def _labels(extension_only: bool, screenshot_only: bool) -> list:
+    return (["Extension only"] if extension_only else []) + (["Screenshot only"] if screenshot_only else [])
+
+
 def sites_payload() -> dict:
-    """The listed, switched-on sources with a front page, for the phone's empty Grab screen."""
+    """The listed, switched-on sources with a front page, plus the owner's private extension sites, for the
+    phone's empty Grab screen. Each carries its language and type so the phone can group and label them."""
+    from services import private_sites_service
     from sources import registry
     sites = []
     for name, cls in registry.adapter_classes().items():
@@ -92,10 +108,19 @@ def sites_payload() -> dict:
             continue
         if not cls.homepage.startswith("https://"):
             continue
-        types = {str(getattr(t, "value", t)) for t in cls.content_types}
-        kind = "video" if "video" in types else "novel" if types == {"novel"} else "comic"
-        sites.append({"name": cls.display_name or name, "url": cls.homepage, "kind": kind})
-    sites.sort(key=lambda site: (site["kind"], site["name"].lower()))
+        shot = bool(getattr(cls, "screenshot_only", False))
+        types = [str(getattr(t, "value", t)) for t in cls.content_types]
+        sites.append({"name": cls.display_name or name, "url": cls.homepage, "kind": _site_kind(cls.content_types),
+                      "lang": (cls.languages or [""])[0], "content_type": (types or [""])[0],
+                      "labels": _labels(False, shot)})
+    listed = {private_sites_service.host_of(s["url"]) for s in sites}
+    for e in private_sites_service.entries():
+        if not e["url"].startswith("https://") or private_sites_service.host_of(e["url"]) in listed:
+            continue
+        sites.append({"name": e["name"], "url": e["url"], "kind": _site_kind([e["content_type"]]),
+                      "lang": e["lang"], "content_type": e["content_type"],
+                      "labels": _labels(e["extension_only"], e["screenshot_only"])})
+    sites.sort(key=lambda site: (site["lang"], site["content_type"], site["name"].lower()))
     return {"sites": sites}
 
 
@@ -678,7 +703,14 @@ def _key_settings(job: dict, config: dict) -> list:
             job["drama_id"], job["source_language"], job["typeset"],
             _style_key(job["typeset_style"]), job["typeset_max_width"],
             job["glossary_version"], quick_read_cache.pipeline_version(),
-            config.get("engine"), config.get("model")]
+            config.get("engine"), config.get("model")] + _detector_key(job["source_language"])
+
+
+def _detector_key(language: str) -> list:
+    """The detector that will read a page of this language, only when it is Koharu, so pages
+    cached with the live detector are still found."""
+    from services import settings_service
+    return ["koharu"] if settings_service.resolve_detect_backend("auto", language) == "koharu" else []
 
 
 def _quick_read_url_key(image: dict, job: dict) -> str | None:

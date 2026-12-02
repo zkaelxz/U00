@@ -157,14 +157,37 @@ final class BaiheClient {
         return call("GET", "/health", null);
     }
 
+    /** The comic cleaning choices the PC offers, and whether this device may change them. */
+    JSONObject comicOptions() throws BridgeException {
+        return call("GET", "/comic-options", null);
+    }
+
+    /** Sets one choice (an admin account's device only); answers with the refreshed list. */
+    JSONObject setComicOption(String key, Object value) throws BridgeException {
+        try {
+            return call("PUT", "/comic-options", ComicOptions.change(key, value));
+        } catch (JSONException e) {
+            throw new BridgeException(0, "Could not send that choice.");
+        }
+    }
+
     /** The source sites the server can read, from its own source list, as name and front-page address. */
-    List<GrabBookmarks.Mark> sites() throws BridgeException {
-        List<GrabBookmarks.Mark> out = new ArrayList<>();
+    List<GrabSiteList.Site> sites() throws BridgeException {
+        List<GrabSiteList.Site> out = new ArrayList<>();
         JSONArray sites = call("GET", "/sites", null).optJSONArray("sites");
         for (int i = 0; sites != null && i < sites.length(); i++) {
             JSONObject site = sites.optJSONObject(i);
             String url = site == null ? null : ServerAddress.browsable(site.optString("url"));
-            if (url != null) out.add(new GrabBookmarks.Mark(site.optString("name"), url));
+            if (url == null) continue;
+            // An older PC sends no language, type or labels: the site is then listed ungrouped, as before.
+            List<String> labels = new ArrayList<>();
+            JSONArray given = site.optJSONArray("labels");
+            for (int j = 0; given != null && j < given.length() && labels.size() < 3; j++) {
+                String label = GrabSiteList.flat(given.optString(j));
+                if (!label.isEmpty() && label.length() <= 40) labels.add(label);
+            }
+            out.add(new GrabSiteList.Site(GrabSiteList.flat(site.optString("name")), url,
+                    GrabSiteList.flat(site.optString("lang")), GrabSiteList.flat(site.optString("content_type")), labels));
         }
         return out;
     }

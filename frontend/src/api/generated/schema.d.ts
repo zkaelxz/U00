@@ -3924,6 +3924,13 @@ export interface components {
             /** Cover Count */
             cover_count: number;
         };
+        /** ComicOptionsUpdate */
+        ComicOptionsUpdate: {
+            /** Values */
+            values: {
+                [key: string]: boolean | string;
+            };
+        };
         /** ComicPage */
         ComicPage: {
             /** Chapter Id */
@@ -7144,10 +7151,30 @@ export interface components {
         };
         /** ExtensionSite */
         ExtensionSite: {
+            /**
+             * Content Type
+             * @default
+             */
+            content_type: string;
+            /**
+             * Extension Only
+             * @default true
+             */
+            extension_only: boolean;
             /** Host */
             host: string;
+            /**
+             * Lang
+             * @default
+             */
+            lang: string;
             /** Name */
             name: string;
+            /**
+             * Screenshot Only
+             * @default false
+             */
+            screenshot_only: boolean;
         };
         /**
          * ExtensionStatus
@@ -12594,6 +12621,8 @@ export interface components {
         PhoneSetupFile: {
             /** Allowed Hosts */
             allowed_hosts?: string[];
+            /** Extension Sites */
+            extension_sites?: components["schemas"]["PrivateSite"][];
             /** Phone Sites */
             phone_sites?: components["schemas"]["PhoneSetupSite"][];
             /**
@@ -12613,6 +12642,11 @@ export interface components {
         };
         /** PhoneSetupResult */
         PhoneSetupResult: {
+            /**
+             * Extension Sites Added
+             * @default 0
+             */
+            extension_sites_added: number;
             /** Hosts Added */
             hosts_added: number;
             /** Sites Added */
@@ -12845,6 +12879,27 @@ export interface components {
             deleted: number;
             /** Freed Bytes */
             freed_bytes: number;
+        };
+        /** PrivateSite */
+        PrivateSite: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * Extension Only
+             * @default true
+             */
+            extension_only?: boolean;
+            /** Lang */
+            lang: string;
+            /** Name */
+            name: string;
+            /**
+             * Screenshot Only
+             * @default false
+             */
+            screenshot_only?: boolean;
+            /** Url */
+            url: string;
         };
         /** ProcessMemory */
         ProcessMemory: {
@@ -17315,6 +17370,21 @@ export interface components {
              */
             scanlate_chapter_brief: boolean;
             /**
+             * Scanlate Detector
+             * @default auto
+             */
+            scanlate_detector: string;
+            /**
+             * Scanlate Hisam Erase
+             * @default true
+             */
+            scanlate_hisam_erase: boolean;
+            /**
+             * Scanlate Ja Reader
+             * @default auto
+             */
+            scanlate_ja_reader: string;
+            /**
              * Scanlate Match Text Color
              * @default true
              */
@@ -17643,6 +17713,12 @@ export interface components {
             retime_window_pad_seconds?: number | null;
             /** Scanlate Chapter Brief */
             scanlate_chapter_brief?: boolean | null;
+            /** Scanlate Detector */
+            scanlate_detector?: string | null;
+            /** Scanlate Hisam Erase */
+            scanlate_hisam_erase?: boolean | null;
+            /** Scanlate Ja Reader */
+            scanlate_ja_reader?: string | null;
             /** Scanlate Match Text Color */
             scanlate_match_text_color?: boolean | null;
             /** Scanlate Page Image */

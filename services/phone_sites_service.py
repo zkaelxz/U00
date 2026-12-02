@@ -16,7 +16,7 @@ LANGUAGES = ("en", "ko", "ja", "zh")
 _CONTROL = re.compile(r"[\x00-\x20\x7f]")
 
 
-def _address(url: str) -> str:
+def clean_address(url: str) -> str:
     url = url.strip()
     # A space or control character would not survive as one address on the phone.
     if _CONTROL.search(url):
@@ -43,8 +43,8 @@ def clean_site(name: str, popular_url: str, latest_url: str, lang: str) -> tuple
         raise InvalidInputError("The language must be one of en, ko, ja, zh.")
     if not popular_url.strip() and not latest_url.strip():
         raise InvalidInputError("Give the address of its Popular list, its Latest list, or both.")
-    popular = _address(popular_url) if popular_url.strip() else ""
-    latest = _address(latest_url) if latest_url.strip() else ""
+    popular = clean_address(popular_url) if popular_url.strip() else ""
+    latest = clean_address(latest_url) if latest_url.strip() else ""
     # One page given as both lists would show two identical tabs.
     if latest == popular:
         latest = ""

@@ -245,6 +245,29 @@ def _fetch_lama(report, cancelled) -> None:
     report(0.99, "Downloaded LaMa-manga")
 
 
+def _hisam_ready() -> bool:
+    from scanlate import scanlate_text_mask
+    return scanlate_text_mask.weights_cached()
+
+
+def _fetch_hisam(report, cancelled) -> None:
+    # Only the weights file: the repo's inference script is not used, the model code ships in the app.
+    from scanlate import scanlate_text_mask
+    _fetch_hub([scanlate_text_mask.TEXT_MASK_REPO], report, cancelled,
+               allow_patterns=[scanlate_text_mask.TEXT_MASK_FILE])
+
+
+def _koharu_ready() -> bool:
+    from scanlate import scanlate_koharu
+    return scanlate_koharu.weights_cached()
+
+
+def _fetch_koharu(report, cancelled) -> None:
+    from scanlate import scanlate_koharu
+    _fetch_hub([scanlate_koharu.KOHARU_REPO], report, cancelled,
+               allow_patterns=list(scanlate_koharu.KOHARU_FILES))
+
+
 def _separation_fv4_ready() -> bool:
     return readiness.separation_ready("mel_roformer_fv4")
 
@@ -331,6 +354,16 @@ CATALOG = {
         "label": "LaMa-manga (Scanlate text cleanup)",
         "ready": _lama_ready,
         "fetch": _fetch_lama,
+    },
+    "hisam_text_mask": {
+        "label": "Hi-SAM text mask (Scanlate lettering erase, about 1.4 GB)",
+        "ready": _hisam_ready,
+        "fetch": _fetch_hisam,
+    },
+    "koharu_highres": {
+        "label": "Koharu high-res layout (experimental Scanlate detector, about 190 MB)",
+        "ready": _koharu_ready,
+        "fetch": _fetch_koharu,
     },
     "vocal_separation_fv4": {
         "label": "Mel-Band RoFormer FV4 (vocal separation)",

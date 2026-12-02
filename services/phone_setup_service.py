@@ -6,7 +6,7 @@ PC-only by route: the file widens what a signed-in device may import from, which
 import json
 
 from lib.errors import InvalidInputError
-from services import auth_service, phone_sites_service, sources_registry_service, sources_url_service
+from services import auth_service, phone_sites_service, private_sites_service, sources_registry_service, sources_url_service
 from sources import phone_sites, store
 
 FORMAT_VERSION = 1
@@ -19,13 +19,15 @@ def export_setup() -> dict:
         "phone_sites": [{"name": r["name"], "popular_url": r["popular_url"], "latest_url": r["latest_url"],
                          "lang": r["lang"]} for r in phone_sites.rows()],
         "allowed_hosts": list(store.get_setting(sources_url_service.IMPORT_HOSTS_SETTING) or []),
+        "extension_sites": private_sites_service.entries(),
     }
 
 
-def import_setup(sites: list, hosts: list, replace: bool) -> dict:
+def import_setup(sites: list, hosts: list, replace: bool, extension_sites: list | None = None) -> dict:
     """Checks the whole file, then applies it in one transaction, so a bad row or a failed write leaves the PC as it was."""
     cleaned = [phone_sites_service.clean_site(s["name"], s["popular_url"], s["latest_url"], s["lang"]) for s in sites]
     new_hosts = sources_registry_service.clean_import_hosts(hosts)
+    new_private = [private_sites_service.clean_entry(e) for e in extension_sites or []]
 
     # One transaction for the reads, the limit checks and the writes: a storage failure part-way rolls back, and
     # another change made at the same moment cannot slip past a limit.
@@ -50,16 +52,24 @@ def import_setup(sites: list, hosts: list, replace: bool) -> dict:
         if len(merged) > sources_registry_service.MAX_IMPORT_HOSTS:
             raise InvalidInputError(f"At most {sources_registry_service.MAX_IMPORT_HOSTS} sites can be allowed from away.")
 
+        row = conn.execute("SELECT value FROM settings WHERE key=?", (private_sites_service.SETTING,)).fetchone()
+        saved_private = [] if replace or not row else private_sites_service.clean_saved(json.loads(row["value"]))
+        merged_private = private_sites_service.merge(saved_private, new_private)
+
         if replace:
             phone_sites.remove_all(conn)
         for name, popular, latest, lang in to_add:
             phone_sites.add(name, popular, latest, lang, conn)
         conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                      (sources_url_service.IMPORT_HOSTS_SETTING, json.dumps(merged)))
+        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                     (private_sites_service.SETTING, json.dumps(merged_private)))
 
-    result = {"sites_added": len(to_add), "sites_skipped": skipped, "hosts_added": len(merged) - len(current)}
+    result = {"sites_added": len(to_add), "sites_skipped": skipped, "hosts_added": len(merged) - len(current),
+              "extension_sites_added": len(merged_private) - len(saved_private)}
     # Counts only: the addresses are the owner's and the audit log is shown to other admins.
     auth_service.write_audit(None, "phone_setup.import",
-                             f"sites +{result['sites_added']} skipped {skipped} hosts +{result['hosts_added']}"
+                             f"sites +{result['sites_added']} skipped {skipped} hosts +{result['hosts_added']} "
+                             f"extension +{result['extension_sites_added']}"
                              f"{' (replaced)' if replace else ''}")
     return result

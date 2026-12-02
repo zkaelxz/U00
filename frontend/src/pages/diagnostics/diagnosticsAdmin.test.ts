@@ -296,6 +296,8 @@ describe('model downloads', () => {
     expect(MODEL_DOWNLOAD_IDS['SenseVoice (FunASR)']).toEqual(['sensevoice'])
     expect(MODEL_DOWNLOAD_IDS['manga-ocr']).toEqual(['manga_ocr'])
     expect(MODEL_DOWNLOAD_IDS['LaMa-manga']).toEqual(['lama_manga'])
+    expect(MODEL_DOWNLOAD_IDS['Hi-SAM text mask']).toEqual(['hisam_text_mask'])
+    expect(MODEL_DOWNLOAD_IDS['Koharu high-res layout']).toEqual(['koharu_highres'])
     expect(MODEL_DOWNLOAD_IDS['Whisper (faster-whisper)']).toContain('whisper_breeze_asr_25')
   })
 

@@ -192,6 +192,8 @@ class SourceAdapter:
     content_types = []
     #: ISO-639-1 codes
     languages = []
+    #: True when only a screenshot of a page works there (no direct image grab); Grab labels it.
+    screenshot_only = False
     #: Regexes matched against a pasted URL, for the front door's routing.
     url_patterns = []
     #: Stricter-than-default minimum gap per host, in seconds -- e.g. a

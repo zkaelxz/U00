@@ -40,7 +40,7 @@ from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
-                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
+                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
@@ -63,6 +63,10 @@ def warm_models(detect_backend: str = "auto") -> list:
     if detect_backend in ("auto", "ml") and scanlate_detect.bubble_ml_weights_cached():
         detect_bubbles("", backend="ml", image=blank)
         warmed.append("balloon detector")
+    elif detect_backend == "koharu":
+        from scanlate import scanlate_koharu
+        if scanlate_koharu.ready() and scanlate_koharu.detect_boxes(blank, []) is not None:
+            warmed.append("Koharu high-res detector")
     if scanlate_lama.lama_ml_weights_cached():
         mask = np.zeros((64, 64), dtype=np.uint8)
         mask[24:40, 24:40] = 255
@@ -383,6 +387,7 @@ def _post_classify_flags(bubbles: list, source_language: str, notes: list, gray=
     flag_furniture_rows(bubbles)
     if gray is not None:
         include_small_sfx(bubbles, gray.shape[0] * gray.shape[1])
+        flag_corner_marks(bubbles, gray.shape[1], gray.shape[0])
     flag_site_marks(bubbles)
     flag_grey_stamps(bubbles)
     english_flagged = flag_english_text(bubbles, source_language)
@@ -407,6 +412,9 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
     detector fell back to the heuristic, "error" when nothing was found --
     for the caller to show.
 
+    detect_backend "koharu" reads the page with the Koharu high-res detector
+    (scanlate_koharu), and with "auto" when it can't run, after a note.
+
     art_captions: also find lettering drawn straight onto the artwork (see
     scanlate_art_text), which the bubble detector never sees, and return it as
     regions of kind "caption" after the bubbles; a page with more bubbles than
@@ -422,12 +430,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         # (or falls back) exactly where and how it did before.
         page = None
     gray = page_gray(image_path, page) if page is not None else None
-    try:
-        boxes = detect_bubbles(image_path, backend=detect_backend, hf_token=hf_token, image=page)
-    except BubbleModelUnavailable as exc:
-        notes.append(("warning", str(exc)))
-        boxes = detect_bubbles_cv(image_path, image=page)
-    boxes = merge_fragment_boxes(boxes, gray)
+    boxes = merge_fragment_boxes(_detected_boxes(image_path, detect_backend, hf_token, page, notes), gray)
     boxes, split_parts = _split_frames(boxes, gray)
 
     captions = None
@@ -487,6 +490,22 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         notes.append(("error", f"OCR failed on {ocr_failed} of {len(bubbles)} regions. Check "
                                "that the OCR backend is installed (Diagnostics)."))
     return bubbles, notes
+
+
+def _detected_boxes(image_path: str, detect_backend: str, hf_token, page, notes: list) -> list:
+    """The detector's boxes for the page; a detector that can't run leaves a note and the next
+    one reads it: Koharu, then the live "auto" choice, then the OpenCV heuristic."""
+    if detect_backend == "koharu":
+        from scanlate import scanlate_koharu
+        boxes = scanlate_koharu.detect_boxes(page, notes)
+        if boxes is not None:
+            return boxes
+        detect_backend = "auto"
+    try:
+        return detect_bubbles(image_path, backend=detect_backend, hf_token=hf_token, image=page)
+    except BubbleModelUnavailable as exc:
+        notes.append(("warning", str(exc)))
+        return detect_bubbles_cv(image_path, image=page)
 
 
 BALLOON_KINDS = SHAPE_FITTED_KINDS + ("narration",)
@@ -801,6 +820,9 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
             "font_category": "bold",
             "ink_ratio": None, "irregular": None,
             "translated_text": "", "font_size": 18, "skip": False, "include_sfx": False})
+    if page is not None:
+        # A mark no detector box covers reaches the page as an art caption, past the flags above.
+        flag_corner_marks(regions, page.shape[1], page.shape[0])
     return regions
 
 

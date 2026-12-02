@@ -1,0 +1,115 @@
+"""Tests for the opt-in Hi-SAM text-mask erase (mask cutting, region erase, fallback)."""
+import numpy as np
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+
+from scanlate import scanlate_render, scanlate_text_mask as tm
+
+
+def _page_with_lettering():
+    page = np.full((200, 300, 3), 255, np.uint8)
+    cv2.putText(page, "AB", (100, 100), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0, 0, 0), 4)
+    mask = page[:, :, 0] < 128
+    return page, mask
+
+
+BOX = {"x": 80, "y": 50, "w": 140, "h": 80, "kind": "bubble"}
+
+
+def test_region_mask_is_cut_to_the_box_and_grown():
+    page_mask = np.zeros((200, 300), bool)
+    page_mask[100, 100] = True
+    page_mask[10, 10] = True  # outside the box: never part of its erase
+    local = tm.region_erase_mask(page_mask, BOX)
+    assert local.shape == (80, 140)
+    assert local[100 - 50, 100 - 80] and local[100 - 50 + 3, 100 - 80 + 3]
+    assert local.sum() < 200
+
+
+def test_erase_region_removes_masked_lettering_and_leaves_the_rest():
+    page, mask = _page_with_lettering()
+    page[0:20, 0:20] = (0, 0, 0)  # unmasked dark art outside the box
+    assert tm.erase_region(page, BOX, mask)
+    assert page[60:120, 90:200].min() > 200
+    assert (page[0:20, 0:20] == 0).all()
+
+
+def test_erase_region_without_lettering_returns_false_and_keeps_the_page():
+    page, _ = _page_with_lettering()
+    before = page.copy()
+    assert not tm.erase_region(page, BOX, np.zeros(page.shape[:2], bool))
+    assert (page == before).all()
+
+
+def test_balloon_shape_limits_the_erase():
+    page, mask = _page_with_lettering()
+    inside = np.zeros((80, 140), bool)  # nothing inside the balloon: nothing erased
+    assert not tm.erase_region(page, BOX, mask, inside)
+
+
+def test_off_when_the_setting_or_switch_says_so_and_a_note_when_the_model_is_missing(monkeypatch):
+    page = np.zeros((10, 10, 3), np.uint8)
+    monkeypatch.setenv("BAIHE_HISAM_ERASE", "0")
+    notes = []
+    assert scanlate_render._hisam_page_mask(page, notes) is None and notes == []
+    monkeypatch.setenv("BAIHE_HISAM_ERASE", "1")
+    monkeypatch.setattr(tm, "weights_path", lambda: None)
+    assert scanlate_render._hisam_page_mask(page, notes) is None
+    scanlate_render._hisam_page_mask(page, notes)
+    assert [n[1] for n in notes] == ["text_mask_missing"]
+
+
+def test_a_model_failure_notes_once_and_falls_back(monkeypatch):
+    monkeypatch.setenv("BAIHE_HISAM_ERASE", "1")
+    monkeypatch.setattr(tm, "weights_path", lambda: "x")
+
+    def boom(_page):
+        raise tm.TextMaskUnavailable("no")
+    monkeypatch.setattr(tm, "text_mask", boom)
+    notes = []
+    page = np.zeros((10, 10, 3), np.uint8)
+    assert scanlate_render._hisam_page_mask(page, notes) is None
+    scanlate_render._hisam_page_mask(page, notes)
+    assert [n[1] for n in notes] == ["text_mask_fallback"]
+
+
+def test_stats_line_records_method_timings_and_regions(monkeypatch):
+    monkeypatch.setattr(tm, "_last_peak_vram_mb", 4700.0)
+    line = tm.stats_line(True, 9, 0.5, 1.7)
+    assert "erase=hisam" in line and "9 regions" in line and "4700 MB" in line
+    assert "no mask made" in tm.stats_line(False, 3, 0.0, 0.4)
+
+
+def test_erase_pass_writes_a_stats_note_only_when_the_model_is_in_use(monkeypatch):
+    page = np.full((50, 50, 3), 255, np.uint8)
+    monkeypatch.setattr(scanlate_render, "erase_lettering", lambda *a, **k: None)
+    monkeypatch.setenv("BAIHE_HISAM_ERASE", "0")
+    notes = []
+    scanlate_render._erase_lettering_of("p.png", [{}], page, None, notes)
+    assert notes == []
+    monkeypatch.setenv("BAIHE_HISAM_ERASE", "1")
+    monkeypatch.setattr(tm, "weights_path", lambda: None)
+    scanlate_render._erase_lettering_of("p.png", [{}], page, None, notes)
+    assert [n[1] for n in notes] == ["text_mask_missing"]
+    monkeypatch.setattr(tm, "weights_path", lambda: "x")
+    monkeypatch.setattr(tm, "text_mask", lambda _p: np.zeros((50, 50), bool))
+    notes.clear()
+    scanlate_render._erase_lettering_of("p.png", [{}], page, None, notes)
+    assert [n[1] for n in notes] == ["erase_stats"]
+
+
+def test_it_is_on_by_default_and_the_setting_turns_it_off(isolated_db, monkeypatch):
+    monkeypatch.delenv("BAIHE_HISAM_ERASE", raising=False)
+    assert tm.enabled() is True
+    from services import settings_service
+    settings_service.set_settings({"scanlate_hisam_erase": False})
+    assert tm.enabled() is False
+
+
+def test_a_failed_load_is_retried_after_the_idle_release(monkeypatch):
+    monkeypatch.setattr(tm, "_load_error", "boom")
+    with pytest.raises(tm.TextMaskUnavailable):
+        tm._load("cpu")
+    tm.release()
+    assert tm._load_error is None

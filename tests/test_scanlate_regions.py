@@ -770,6 +770,7 @@ def test_blocks_close_enough_on_one_line_stay_one_region_unless_a_line_parts_the
 
 
 def test_overlapping_blocks_of_unlike_height_or_stacked_are_not_joined():
+    pytest.importorskip("cv2")
     page = np.full((700, 800), 255, np.uint8)
     joined = scanlate_regions._join_pieces_of_one_line
     assert joined([(100, 200, 400, 330), (380, 205, 600, 330)], page) == [(100, 200, 600, 330)]
@@ -1411,6 +1412,7 @@ class TestWatermarkReadingSurvivesThePad:
     read text where the inset read nothing, so neither skip rule fired."""
 
     def _read(self, monkeypatch, padded, inset, conf=0.75, box_extra=None, backend="rapidocr"):
+        pytest.importorskip("cv2")
         import ocr as ocr_module
         reads = {"padded": (padded, conf), "inset": (inset, 0.95)}
         calls = []
@@ -1498,7 +1500,23 @@ def test_an_empty_inset_re_read_gets_the_other_recognizer_so_a_garbled_address_i
     assert text == "468 HTTPS://NEWTOKI468.COM" and box["ocr_confidence"] == 0.989
 
 
+def test_the_erase_stops_short_of_the_balloon_outline():
+    pytest.importorskip("cv2")
+    from scanlate.scanlate_inpaint import _erase_mask
+    gray = np.full((60, 80), 230, dtype=np.uint8)
+    gray[6:10, 30:40] = 40  # a lettering stroke touching the outline
+    gray[30:34, 30:40] = 40  # one well inside
+    keep = np.zeros((60, 80), dtype=bool)
+    keep[5:55, 10:70] = True
+    mask, _ = _erase_mask(gray, keep, spare_art=False, on_art=False)
+    rim = keep.copy()
+    rim[7:53, 12:68] = False
+    assert not mask[rim].any()
+    assert mask[30:34, 30:40].any()
+
+
 def test_the_watermark_re_read_is_korean_only_and_survives_a_failing_second_read(monkeypatch):
+    pytest.importorskip("cv2")
     import ocr as ocr_module
     calls = []
     state = {}
@@ -1521,3 +1539,31 @@ def test_the_watermark_re_read_is_korean_only_and_survives_a_failing_second_read
     box = {"x": 100, "y": 100, "w": 100, "h": 80}
     assert scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=page) == "こんにちは"
     assert calls == [True, True, False]
+
+
+class TestCornerMarks:
+    def _r(self, x, y, w, h, **kw):
+        return {"x": x, "y": y, "w": w, "h": h, "kind": "caption", "skip": False, **kw}
+
+    def test_a_tiny_box_in_a_page_corner_is_left_as_drawn(self):
+        from scanlate.scanlate_regions import flag_corner_marks
+        corner, far = self._r(0, 1, 42, 31), self._r(758, 1068, 40, 30)
+        assert flag_corner_marks([corner, far], 800, 1100) == 2
+        assert corner["skip"] and corner["kind"] == "sign" and corner["kind_rule"] == "corner_mark"
+
+    def test_a_box_that_is_big_or_not_in_a_corner_is_kept(self):
+        from scanlate.scanlate_regions import flag_corner_marks
+        regions = [self._r(0, 1, 200, 31), self._r(0, 500, 42, 31), self._r(400, 0, 42, 31),
+                   self._r(0, 1, 42, 31, kind_rule="detector")]
+        assert flag_corner_marks(regions, 800, 1100) == 0
+        assert not any(r["skip"] for r in regions)
+
+
+def test_a_corner_mark_found_as_an_art_caption_is_left_as_drawn(monkeypatch):
+    from scanlate import scanlate_art_text
+    found = [{"x": 0, "y": 1, "w": 42, "h": 31, "source_text": "ab"},
+             {"x": 300, "y": 400, "w": 200, "h": 60, "source_text": "cd"}]
+    monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: found)
+    page = np.full((1100, 800, 3), 255, np.uint8)
+    regions = scanlate._art_caption_regions("", "ja", [], page, [], "rapidocr", False)
+    assert [(r["skip"], r["kind"]) for r in regions] == [(True, "sign"), (False, "caption")]

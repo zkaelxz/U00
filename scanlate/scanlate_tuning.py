@@ -155,6 +155,11 @@ FURNITURE_ROW_MIN = 3
 # dialogue and floating text reach 106-155 too, so a grey box is a watermark only when OCR read
 # nothing from it.
 STAMP_MIN_INK_FLOOR = 90
+# A box this small, touching two of the page's edges (a corner), is a site's mark or a page number
+# mark, not dialogue: its sides are at most this share of the page's smaller side, and it lies
+# within CORNER_MARK_EDGE_PX of each of the two edges.
+CORNER_MARK_MAX_SIDE_SHARE = 0.08
+CORNER_MARK_EDGE_PX = 4
 # A dark balloon with white lettering: the box is mostly dark pixels of one flat tone with a
 # minority of light lettering. Tuned on a flat dark-brown balloon. A busy ground stays a sign; white
 # lettering on a flat dark-grey wall is indistinguishable from this by pixels and is read as a balloon.

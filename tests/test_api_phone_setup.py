@@ -20,7 +20,7 @@ def test_export_has_only_the_listed_fields(client):
     client.post("/api/sources/phone-sites", json=SITE_A)
     store.set_setting("import_allowed_hosts", ["one.example.test"])
     body = client.get("/api/sources/phone-setup/export").json()
-    assert body == _file([SITE_A], ["one.example.test"])
+    assert body == {**_file([SITE_A], ["one.example.test"]), "extension_sites": []}
 
 
 def test_import_merges_skips_duplicates_and_reports_counts(client):
@@ -28,7 +28,7 @@ def test_import_merges_skips_duplicates_and_reports_counts(client):
     store.set_setting("import_allowed_hosts", ["one.example.test"])
     r = client.post("/api/sources/phone-setup/import", json={"file": _file([SITE_A, SITE_B], ["One.Example.test", "two.example.test"])})
     assert r.status_code == 200
-    assert r.json() == {"sites_added": 1, "sites_skipped": 1, "hosts_added": 1}
+    assert r.json() == {"sites_added": 1, "sites_skipped": 1, "hosts_added": 1, "extension_sites_added": 0}
     assert [s["name"] for s in phone_sites.rows()] == ["Site A", "Site B"]
     assert store.get_setting("import_allowed_hosts") == ["one.example.test", "two.example.test"]
 
@@ -37,7 +37,7 @@ def test_import_replace_swaps_everything(client):
     client.post("/api/sources/phone-sites", json=SITE_A)
     store.set_setting("import_allowed_hosts", ["old.example.test"])
     r = client.post("/api/sources/phone-setup/import", json={"file": _file([SITE_B], ["new.example.test"]), "replace": True})
-    assert r.json() == {"sites_added": 1, "sites_skipped": 0, "hosts_added": 1}
+    assert r.json() == {"sites_added": 1, "sites_skipped": 0, "hosts_added": 1, "extension_sites_added": 0}
     assert [s["name"] for s in phone_sites.rows()] == ["Site B"]
     assert store.get_setting("import_allowed_hosts") == ["new.example.test"]
 

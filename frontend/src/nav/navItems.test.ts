@@ -255,7 +255,7 @@ describe('feature switches', () => {
   it('hides Online and Following with the Sources switch', () => {
     const off = { ...owner, features: { sources: false } }
     expect(labels(off)).not.toContain('Online')
-    expect(labels(off)).not.toContain('Following')
+    expect(labels(off)).not.toContain('Tracking')
     expect(labels({ ...owner, features: { sources: true } })).toEqual(expect.arrayContaining(['Online']))
   })
 })

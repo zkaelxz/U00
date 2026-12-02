@@ -1853,7 +1853,27 @@ class TestVideoAndLiveOnLoopback:
 def test_a_page_read_without_the_ml_detector_downloaded_says_so(monkeypatch):
     from scanlate import scanlate_detect
     monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: False)
-    assert page_server._detect_notes([], False, {}) == [["warning", scanlate_detect.ML_MISSING_NOTE]]
-    assert page_server._detect_notes([], False, {"detect_backend": "cv"}) == []
+    assert page_server._detect_notes([], False, "auto") == [["warning", scanlate_detect.ML_MISSING_NOTE]]
+    assert page_server._detect_notes([], False, "cv") == []
     monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: True)
-    assert page_server._detect_notes([], False, {}) == []
+    assert page_server._detect_notes([], False, "auto") == []
+
+
+@pytest.mark.parametrize("pick, backend", [("auto", "auto"), ("live", "auto"), ("koharu_highres", "koharu")])
+def test_quick_read_reads_with_the_detector_picked_in_settings(token, fake_pipeline, monkeypatch, pick, backend):
+    from tests.saved_settings import patch_setting
+    patch_setting(monkeypatch, "scanlate_detector", pick)
+    handler = _post(token, {"images": [{"data": _b64(_png_bytes()), "content_type": "image/png"}],
+                            "store": False})
+    assert handler.status == 200
+    assert fake_pipeline["detect"][0]["kwargs"]["detect_backend"] == backend
+
+
+def test_a_koharu_page_that_fell_back_warns_like_a_live_page(monkeypatch):
+    from scanlate import scanlate_detect, scanlate_koharu
+    monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: False)
+    fell_back = [("warning", scanlate_koharu.MISSING_NOTE)]
+    assert page_server._detect_notes(fell_back, False, "koharu")[-1] == ["warning", scanlate_detect.ML_MISSING_NOTE]
+    stats = [("info", scanlate_koharu.STATS_PREFIX + " 0.90s")]
+    assert page_server._detect_notes(stats, False, "koharu") == [["info", stats[0][1]]]
+    assert page_server._detect_notes(stats, True, "koharu") == []

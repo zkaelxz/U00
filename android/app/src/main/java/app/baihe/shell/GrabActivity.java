@@ -347,16 +347,16 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         String server = prefs().getString(KEY_SERVER, "");
         String token = prefs().getString(KEY_TOKEN, "");
         boolean setUp = !server.isEmpty() && !token.isEmpty();
-        drawSites(GrabBookmarks.parse(saved), setUp ? SITES_LOADING : SITES_NOT_SET_UP);
+        drawSites(GrabSiteList.parse(saved), setUp ? SITES_LOADING : SITES_NOT_SET_UP);
         if (!setUp) return;
         sender.execute(() -> {
             try {
-                List<GrabBookmarks.Mark> fresh = new BaiheClient(server, token).sites();
+                List<GrabSiteList.Site> fresh = new BaiheClient(server, token).sites();
                 if (fresh.isEmpty()) {
                     if (saved.isEmpty()) runOnUiThread(() -> drawSites(fresh, SITES_EMPTY));
                     return;
                 }
-                prefs().edit().putString(GrabSites.KEY_SITES, GrabBookmarks.serialize(fresh)).apply();
+                prefs().edit().putString(GrabSites.KEY_SITES, GrabSiteList.serialize(fresh)).apply();
                 runOnUiThread(() -> drawSites(fresh, SITES_EMPTY));
             } catch (BaiheClient.BridgeException e) {
                 // The saved list stays; with none saved, say why instead of showing a bare empty list.
@@ -373,7 +373,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     private static final String SITES_UNREACHABLE = "Couldn't load the list from your PC: it may be off, or need updating "
             + "to a newer Baihe. You can still enter a comic site address above.";
 
-    private void drawSites(List<GrabBookmarks.Mark> sites, String emptyNote) {
+    private void drawSites(List<GrabSiteList.Site> sites, String emptyNote) {
         sitesHolder.removeAllViews();
         sitesHolder.addView(GrabSites.panel(this, palette, sites, emptyNote, url -> web.loadUrl(url),
                 emptyNote == SITES_NOT_SET_UP ? this::showSettings : null));
@@ -814,7 +814,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         sender.execute(() -> {
             try {
                 String title = new BaiheClient(server, token).follow(link);
-                say("Following " + (title.isEmpty() ? "this series" : title)
+                say("Tracking " + (title.isEmpty() ? "this series" : title)
                         + ". With alerts on and the Studio tab signed in, your phone tells you when a new chapter comes out.", GrabUi.Kind.OK);
             } catch (BaiheClient.BridgeException e) {
                 say(e.getMessage(), GrabUi.Kind.BAD);
