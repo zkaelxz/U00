@@ -77,6 +77,8 @@ def test_series_flow_and_challenge_409(client, fakes):
     b = _clean(client.get("/api/sources/jobs/sources_series_alpha/result"))
     assert [c["chapter_id"] for c in b["result"]["chapters"]] == ["c1", "c2", "c10"]
     assert (b["source"], b["series_id"]) == ("alpha", "s1")
+    from services import sources_list_cache
+    sources_list_cache.clear()  # a kept good answer would otherwise hide the challenge
     fakes["alpha"] = _make("alpha", series_exc=ChallengeDetected(
         "challenge", f"{HOST}/p?cf_token={SECRET}", FailureReason.CLOUDFLARE_CHALLENGE))
     client.post("/api/sources/alpha/series", json={"series_id": "s1"})

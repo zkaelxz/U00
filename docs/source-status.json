@@ -134,8 +134,8 @@
         "mangak.io",
         "api.mangak.io"
       ],
-      "pace": "Fast off: terms of service section 4 forbid automated access.",
-      "pace_verified": "2026-10-09"
+      "pace": "Fast on by the owner's choice (1.0-2.5 s apart, 2 at a time, session breaks kept; covers 0.3-0.9 s) so Browse and covers load quickly; the terms (section 4) still forbid automated access, recorded not enforced. Set Pace to Normal to go back.",
+      "pace_verified": "2026-12-02"
     },
     "mangaball": {
       "status": "caveat",

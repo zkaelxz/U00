@@ -125,9 +125,9 @@ class TestChapters:
             return js({"status": "success", "data": rows,
                        "pagination": {"page": n, "limit": 5, "total": 4, "total_pages": 2}})
         a, t = _adapter({
-            f"{API}/title/chapter-listing?title_id={SID}&page=1": page(
+            f"{API}/title/chapter-listing?title_id={SID}&limit=50&page=1": page(
                 1, [_chapter(C2, 2), _chapter(C1, 1), _chapter("6b0e10bddf2ada302cf00999", 1)]),
-            f"{API}/title/chapter-listing?title_id={SID}&page=2": page(
+            f"{API}/title/chapter-listing?title_id={SID}&limit=50&page=2": page(
                 2, [_chapter(C3, 1.5), _chapter("6b0e10bddf2ada302cf00998", 3, lang="es")]),
         })
         chapters = a.get_chapters(SID)
@@ -136,8 +136,18 @@ class TestChapters:
         assert chapters[0].url == f"{mangaball.BASE_URL}/chapter-detail/{C1}"
         assert len(t.calls) == 2
 
+    def test_each_page_reports_progress(self):
+        def page(n):
+            return js({"status": "success", "data": [_chapter(f"6b0e10bddf2ada302cf0000{n}", n)],
+                       "pagination": {"page": n, "limit": 5, "total": 2, "total_pages": 2}})
+        a, _ = _adapter({f"{API}/title/chapter-listing?title_id={SID}&limit=50&page={n}": page(n) for n in (1, 2)})
+        ticks = []
+        a.progress_cb = lambda frac, text: ticks.append((frac, text))
+        a.get_chapters(SID)
+        assert [f for f, _ in ticks] == [0.5, 1.0] and "page 2 of 2" in ticks[1][1]
+
     def test_no_english_chapters_is_a_layout_change(self):
-        a, _ = _adapter({f"{API}/title/chapter-listing?title_id={SID}&page=1": js(
+        a, _ = _adapter({f"{API}/title/chapter-listing?title_id={SID}&limit=50&page=1": js(
             {"status": "success", "data": [_chapter(C1, 1, lang="fr")],
              "pagination": {"total_pages": 1}})})
         with pytest.raises(mangaball.LayoutChanged):

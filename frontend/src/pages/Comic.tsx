@@ -300,7 +300,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const { warningMenu, flash, goToWarning } = useWarningMenu(id, data, current, go)
   const lowData = useLowData(), { look, setLook } = useReaderLook(phone), japanese = data?.source_language === 'ja'
   const srcFor = useCallback(
-    (p: ComicPageInfo) => comicImageUrl(id, p.id, prefs.typeset && p.has_rendered && !original.originals.has(p.id) ? 'rendered' : 'original', p.image_version, lowData.active ? 'low' : 'reader'),
+    (p: ComicPageInfo) => comicImageUrl(id, p.id, prefs.typeset && p.has_rendered && !p.cover && !original.originals.has(p.id) ? 'rendered' : 'original', p.image_version, lowData.active ? 'low' : 'reader'),
     [id, prefs.typeset, original.originals, lowData.active],
   )
   const chapterSrcs = useMemo(() => storyPictures(pages, srcFor), [pages, srcFor]), { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
@@ -483,7 +483,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
               flashBoxes={flash?.page === n ? flash.boxes : undefined}
               onLineTap={canEdit ? (idx) => setEditing({ pageId: p.id, number: n, idx }) : undefined}
               menu={{ dramaId: id, title: title ?? '' }}
-              peekSrc={prefs.typeset && p.has_rendered && !original.originals.has(p.id) ? comicImageUrl(id, p.id, 'original', p.image_version, lowData.active ? 'low' : 'reader') : undefined}
+              peekSrc={prefs.typeset && p.has_rendered && !p.cover && !original.originals.has(p.id) ? comicImageUrl(id, p.id, 'original', p.image_version, lowData.active ? 'low' : 'reader') : undefined}
               onProblem={onProblem}
               figureRef={figureRef(n)}
               cropBorders={look.cropBorders} adStrips={japanese && look.trimAds ? adStripsFor(id, p, chapterSrcs) : undefined}

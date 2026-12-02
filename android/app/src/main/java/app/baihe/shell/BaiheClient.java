@@ -560,6 +560,11 @@ final class BaiheClient {
         }
     }
 
+    /** Whether `batch` opens with the picture the person called a cover. By key: the batch is rebuilt (downloaded, shrunk on mobile data) into new objects before it is sent. */
+    static boolean holdsCover(List<PageImage> batch, PageImage cover) {
+        return cover != null && !batch.isEmpty() && cover.key.equals(batch.get(0).key);
+    }
+
     private JSONObject requestBody(String pageUrl, List<PageImage> batch, long dramaId, boolean store)
             throws JSONException {
         JSONArray images = new JSONArray();
@@ -585,7 +590,7 @@ final class BaiheClient {
                 .put("filter_pages", true);
         if (runId != null) body.put("run_id", runId);
         // The PC treats the first picture of a request as the cover, so only the batch holding it says so.
-        if (coverPage != null && !batch.isEmpty() && batch.get(0) == coverPage) body.put("first_page_is_cover", true);
+        if (holdsCover(batch, coverPage)) body.put("first_page_is_cover", true);
         if (asksPc) {
             body.put("fetch_referer", pageUrl);
             if (fetchUserAgent != null) body.put("fetch_user_agent", fetchUserAgent);
