@@ -264,7 +264,7 @@ def _region_view(b: dict) -> dict:
             "kind": b.get("kind") or "bubble",
             "skip": bool(b.get("skip")), "include_sfx": bool(b.get("include_sfx")),
             "language": b.get("language"), "orientation": b.get("orientation"),
-            "text_color": b.get("text_color") or None}
+            "text_color": b.get("text_color") or None, "locked": bool(b.get("locked"))}
 
 
 def get_page_detail(drama_id: int, page_id: int) -> dict:
@@ -299,7 +299,7 @@ def list_run_notes(drama_id: int) -> dict:
 # --- Comic editor: one text box at a time ------------------------------------
 
 REGION_EDIT_FIELDS = ("translated_text", "x", "y", "w", "h", "font_size", "font_category",
-                      "kind", "text_color")
+                      "kind", "text_color", "locked")
 _NULLABLE_EDIT_FIELDS = ("text_color",)          # None = the render picks the colour
 _STALE = ("This page changed since you opened it (a job or another edit wrote it). "
           "Reload the page and make the change again.")
