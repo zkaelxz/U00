@@ -8,7 +8,7 @@ A Next.js app whose pages are client-rendered, so every list comes from its JSON
   popular     GET /title/search-advanced?sort=views_week&order=desc&page=<n>&limit=24
   search      GET /title/search-advanced?keyword=<q>&page=<n>&limit=24
   series      GET /title/<id>
-  chapters    GET /title/chapter-listing?title_id=<id>&page=<n>   (5 per page)
+  chapters    GET /title/chapter-listing?title_id=<id>&page=<n>   (5 per page by default; `limit=50` is honoured, 2026-12-02)
   pages       GET /chapter-detail?chapter_id=<id>                 data.chapter.pages = image URLs
 
 `adult_mode` is `no_18` (the default here) or `all` when the adult switch is on, on every list.
@@ -36,6 +36,9 @@ PAGE_SIZE = 24
 # readers here want, so other languages are dropped.
 CHAPTER_LANGUAGE = "en"
 # A series of thousands of chapters would otherwise keep a job fetching 5 chapters a request.
+# 50 rows a page is 3 requests for 110 chapters instead of 22; at the 5 s host floor that is the
+# difference between a minute-plus and a few seconds.
+CHAPTER_PAGE_LIMIT = 50
 MAX_CHAPTER_PAGES = 400
 
 _ID = re.compile(r"[0-9a-f]{24}")
@@ -169,7 +172,7 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
         series_id = _safe_id(series_id, "series id")
         by_number, page, total = {}, 1, 1
         while page <= min(total, MAX_CHAPTER_PAGES):
-            data = self._json(f"/title/chapter-listing?title_id={series_id}&page={page}",
+            data = self._json(f"/title/chapter-listing?title_id={series_id}&limit={CHAPTER_PAGE_LIMIT}&page={page}",
                               f"Loading the chapter list (page {page})")
             rows = data.get("data")
             pagination = data.get("pagination")
