@@ -28,7 +28,6 @@ class ComicRegionFields(BaseModel):
     font_category: Optional[str] = Field(None, min_length=1, max_length=20)
     kind: Optional[str] = Field(None, min_length=1, max_length=20)
     text_color: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
-    locked: Optional[bool] = None
 
 
 class ComicRegionEditRequest(BaseModel):

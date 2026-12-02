@@ -831,15 +831,3 @@ def test_an_entry_whose_undo_raises_clears_the_history_as_broken(client):
     r = _undo(client, did, pid, 1)
     assert r.status_code == 409 and r.json()["error"]["details"]["reason"] == "history_changed"
     assert db.get_page(pid)["edit_history"] is None
-
-
-def test_a_box_can_be_locked_and_unlocked(client):
-    did, pid, (rid, other) = _page()
-    r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"locked": True}})
-    assert r.status_code == 200, r.text
-    assert next(g for g in r.json()["regions"] if g["id"] == rid)["locked"] is True
-    assert _row(pid, other)["locked"] == 0
-    r = client.patch(_url(did, pid, rid), json={"expected_rev": 1, "changes": {"locked": False}})
-    assert next(g for g in r.json()["regions"] if g["id"] == rid)["locked"] is False
-    r = client.patch(_url(did, pid, rid), json={"expected_rev": 2, "changes": {"locked": None}})
-    assert r.status_code in (400, 422)

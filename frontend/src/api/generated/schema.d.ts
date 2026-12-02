@@ -4093,8 +4093,6 @@ export interface components {
             h?: number | null;
             /** Kind */
             kind?: string | null;
-            /** Locked */
-            locked?: boolean | null;
             /** Text Color */
             text_color?: string | null;
             /** Translated Text */
@@ -16304,11 +16302,6 @@ export interface components {
             kind: string;
             /** Language */
             language: string | null;
-            /**
-             * Locked
-             * @default false
-             */
-            locked: boolean;
             /** Orientation */
             orientation: string | null;
             /** Skip */

@@ -237,9 +237,9 @@ def _missing_run_has_work(drama_id: int, page_id) -> bool:
 def _is_sent_for_translation(region: dict, gloss_sfx: bool) -> bool:
     """Whether _translate asks for this region's English. A skipped region (an
     effect, stamp or already-English text) and a sound effect left to the art
-    are deliberately left in their own language; a locked region keeps the English it has."""
+    are deliberately left in their own language."""
     from scanlate import scanlate_regions
-    return bool(not region.get("skip") and not region.get("locked")
+    return bool(not region.get("skip")
                 and (gloss_sfx or not scanlate_regions.region_excluded_from_auto(region))
                 and (region.get("source_text") or "").strip())
 
@@ -696,9 +696,7 @@ def _redo_would_lose_work(existing: list, bubbles: list, translated_ok: bool,
     regions for nothing (detection found none), for OCR-only text (the
     translation failed or was partial), for a page where OCR lost some
     regions, or for one where no region ended up translated; the page then
-    keeps what it has. A locked region is put back by the run, so it never counts as what
-    the read found."""
-    bubbles = [b for b in bubbles if not b.get("locked")]
+    keeps what it has."""
     if not bubbles or _ocr_lost_text(existing, notes):
         return True
     # Captions on the art come from a separate detector: when it fails, or the
@@ -766,32 +764,7 @@ def _detect_stage(drama_id: int, drama: dict, page_id: int, mode: str, detect_kw
     if bubbles and not any((b.get("source_text") or "").strip() for b in bubbles):
         ocr_errored = any(level == "error" for level, _ in detect_notes)
         raise OcrReadFailed(_OCR_ERRORED if ocr_errored else _OCR_NO_TEXT)
-    return existing, expected_ids, expected_rev, _with_locked_regions(existing, bubbles), detect_notes
-
-
-_LOCKED_COVER_SHARE = 0.3
-
-
-def _with_locked_regions(existing: list, bubbles: list) -> list:
-    """A fresh read with the page's locked regions put back as they are. A detected box that
-    mostly sits on a locked one is that same text read again, so it is dropped, not doubled."""
-    locked = [(i, dict(b)) for i, b in enumerate(existing) if b.get("locked")]
-    if not locked:
-        return bubbles
-
-    def covered(box: dict) -> bool:
-        for _, keep in locked:
-            w = min(box["x"] + box["w"], keep["x"] + keep["w"]) - max(box["x"], keep["x"])
-            h = min(box["y"] + box["h"], keep["y"] + keep["h"]) - max(box["y"], keep["y"])
-            smaller = min(box["w"] * box["h"], keep["w"] * keep["h"])
-            if w > 0 and h > 0 and smaller > 0 and w * h / smaller >= _LOCKED_COVER_SHARE:
-                return True
-        return False
-
-    merged = [b for b in bubbles if not covered(b)]
-    for i, keep in locked:
-        merged.insert(min(i, len(merged)), keep)
-    return merged
+    return existing, expected_ids, expected_rev, bubbles, detect_notes
 
 
 def _flag_repeated_site_marks(drama_id: int, page_id: int, bubbles: list,
@@ -804,7 +777,6 @@ def _flag_repeated_site_marks(drama_id: int, page_id: int, bubbles: list,
     translated beside this one, whose stored regions are not yet the new ones."""
     unsaved = unsaved or {}
     from scanlate import scanlate_watermark
-    bubbles = [b for b in bubbles if not b.get("locked")]     # the flags edit regions in place
     page = db.get_page(page_id) or {}
     width, height = int(page.get("width") or 0), int(page.get("height") or 0)
     earlier = []
