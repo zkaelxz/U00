@@ -770,6 +770,7 @@ def test_blocks_close_enough_on_one_line_stay_one_region_unless_a_line_parts_the
 
 
 def test_overlapping_blocks_of_unlike_height_or_stacked_are_not_joined():
+    pytest.importorskip("cv2")
     page = np.full((700, 800), 255, np.uint8)
     joined = scanlate_regions._join_pieces_of_one_line
     assert joined([(100, 200, 400, 330), (380, 205, 600, 330)], page) == [(100, 200, 600, 330)]
@@ -1499,6 +1500,7 @@ def test_an_empty_inset_re_read_gets_the_other_recognizer_so_a_garbled_address_i
 
 
 def test_the_erase_stops_short_of_the_balloon_outline():
+    pytest.importorskip("cv2")
     from scanlate.scanlate_inpaint import _erase_mask
     gray = np.full((60, 80), 230, dtype=np.uint8)
     gray[6:10, 30:40] = 40  # a lettering stroke touching the outline
