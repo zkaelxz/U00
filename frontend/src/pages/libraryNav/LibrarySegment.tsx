@@ -1,7 +1,6 @@
-/** The phone's Library | Updates | History switch: the pages are about titles you already have, and the bottom bar has no room for all of them. */
+/** The Library | Updates | History switch: the pages are about titles you already have, so they share one place instead of each taking a sidebar entry. */
 import { featureOn } from '../../api/features'
 import { useFeatures } from '../../hooks/useFeatures'
-import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { routeHref, type Route } from '../../router'
 import './library-segment.css'
 
@@ -14,9 +13,7 @@ const PARTS: { id: Part; label: string; route: Route }[] = [
 ]
 
 export function LibrarySegment({ current }: { current: Part }) {
-  const phone = useMediaQuery('(max-width: 640px)')
   const sourcesOn = featureOn('sources', useFeatures())
-  if (!phone) return null
   return (
     <nav className="segmented library-segment" aria-label="Library sections">
       {PARTS.filter((p) => p.id !== 'updates' || sourcesOn).map((p) => (

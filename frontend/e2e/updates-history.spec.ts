@@ -26,7 +26,7 @@ test('Updates: day headings, chips, Dismiss with Undo, and the followed series u
   })
   await page.goto('/#/updates')
   await expect(page.getByRole('heading', { level: 1, name: 'Updates' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Updates' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('region', { name: 'Today' }).getByText('Heaven Book 1 · new chapter')).toBeVisible()
   await expect(page.getByRole('region', { name: 'This week' }).getByText('Old Book · new chapter')).toBeVisible()
   // The title and Read open the series in Browse.
