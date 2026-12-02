@@ -127,7 +127,7 @@ function NotificationControls({ notifyToggle, popupOn }: { notifyToggle: ReactNo
             <button type="button" className={buttonClass('secondary', 'sm')} disabled={testing || !anyConfigured} onClick={sendTest}>
               {testing ? 'Sending…' : 'Send test'}
             </button>
-            <HelpTip label="alerts" id="notify-intro-tip">
+            <HelpTip label="Alerts" id="notify-intro-tip">
               {ALERTS_INTRO}
               {!anyConfigured && ' Set up Discord or ntfy first to send a test.'}
             </HelpTip>
@@ -187,7 +187,7 @@ function NotificationControls({ notifyToggle, popupOn }: { notifyToggle: ReactNo
               <h2 className="settings-subhead subhead" id="notify-categories-title">
                 What to send
               </h2>
-              <HelpTip label="what to send" id="notify-categories-tip">{CATEGORIES_NOTE}</HelpTip>
+              <HelpTip label="What to send" id="notify-categories-tip">{CATEGORIES_NOTE}</HelpTip>
             </div>
             <div className="setting-list">
               {CATEGORIES.map((c) => (
