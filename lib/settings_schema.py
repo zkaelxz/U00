@@ -278,6 +278,8 @@ SETTINGS = (
          tab="preferences", section="App updates"),
     # The content pack's master switch, saved through /api/system/content-pack/settings.
     _own("content_pack_enabled", "bool", True),
+    # Off until the owner turns it on: a pack's web screens are code that runs in the browser.
+    _own("content_pack_web_bundle", "bool", False),
     # The newest content pack ever accepted; an older one is refused (services/content_pack_service.py).
     _own("content_pack_high_water", "int", 0, min=0),
     _own("household.share_by_default", "bool", False, label="Share new items with the household",

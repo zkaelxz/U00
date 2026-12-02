@@ -7,14 +7,19 @@ export type TrackedPhoneSeries = {
   title: string
   cover: string
   // The site it came from, so it can be opened again without picking the site first.
-  site: { name: string; url: string; lang: string }
+  site: { name: string; url: string; lang: string; popular_url?: string; latest_url?: string }
   /** How many chapters the series had when it was last looked at; anything above is new. */
   known: number
   /** The chapter last opened. */
   lastRead: string
+  /** When this entry last changed, for syncing with the PC. */
+  at?: number
 }
 
-const KEY = 'browse.phoneTracked'
+export const TRACKED_KEY = 'browse.phoneTracked'
+/** Series stopped on this phone and when, so a sync can tell "removed" from "never had". */
+export const GONE_KEY = 'browse.phoneTrackedGone'
+const KEY = TRACKED_KEY
 
 export function usePhoneTracked(): [TrackedPhoneSeries[], (next: TrackedPhoneSeries[]) => void] {
   return usePersistedState<TrackedPhoneSeries[]>(KEY, [])
@@ -26,14 +31,18 @@ export const chapterCount = (s: Pick<PhoneSeries, 'total' | 'chapters'>): number
 export const isTracked = (list: TrackedPhoneSeries[], url: string): boolean => list.some((t) => t.url === url)
 
 export function track(list: TrackedPhoneSeries[], entry: TrackedPhoneSeries): TrackedPhoneSeries[] {
-  return isTracked(list, entry.url) ? list : [...list, entry]
+  return isTracked(list, entry.url) ? list : [...list, { ...entry, at: Date.now() }]
 }
 
-export const untrack = (list: TrackedPhoneSeries[], url: string): TrackedPhoneSeries[] => list.filter((t) => t.url !== url)
+export function untrack(list: TrackedPhoneSeries[], url: string): TrackedPhoneSeries[] {
+  const storage = browserStorage()
+  writePref(storage, GONE_KEY, { ...readPref<Record<string, number>>(storage, GONE_KEY, {}), [url]: Date.now() })
+  return list.filter((t) => t.url !== url)
+}
 
 /** Changes one entry; the list is returned as it was when the series is not tracked. */
 export function update(list: TrackedPhoneSeries[], url: string, change: Partial<TrackedPhoneSeries>): TrackedPhoneSeries[] {
-  return list.map((t) => (t.url === url ? { ...t, ...change } : t))
+  return list.map((t) => (t.url === url ? { ...t, ...change, at: Date.now() } : t))
 }
 
 /** Chapters the series has beyond those known when it was last looked at. */

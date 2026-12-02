@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { buttonClass } from '../../components/uiClasses'
 import { canFetchList, fetchPhoneSeries } from '../../phoneList'
@@ -6,11 +6,24 @@ import { chapterCount, noteSeen, untrack, usePhoneTracked, type TrackedPhoneSeri
 import { loadReads, readCount, unreadChapters } from '../../phoneReads'
 import { applyView, type FollowView } from '../following/followView'
 import { PhoneSeries, RESUME } from './PhoneSeries'
+import { syncPhone } from '../../phoneSync'
+import { TRACKED_KEY } from '../../phoneTracked'
+import { browserStorage, readPref } from '../../hooks/usePersistedState'
 
 /** Series tracked on this phone, for the Following page: they open the phone's own series page and reader. Nothing shows outside the app. */
 export function PhoneTracked({ view, query }: { view: FollowView; query: string }) {
   const [tracked, setTracked] = usePhoneTracked()
   const [open, setOpen] = useState<{ series: TrackedPhoneSeries; resume: boolean } | null>(null)
+  const [, redraw] = useState(0)
+  // Trades changes with the PC on opening Following and on coming back from a series; what the PC held fills in a fresh phone.
+  useEffect(() => {
+    if (!canFetchList() || open) return
+    let live = true
+    void syncPhone().then((changed) => {
+      if (live && changed) { setTracked(readPref<TrackedPhoneSeries[]>(browserStorage(), TRACKED_KEY, [])); redraw((n) => n + 1) }
+    })
+    return () => { live = false }
+  }, [open, setTracked])
   const reads = loadReads()
   // Chapter counts the phone found when it last looked, by series address; empty until "Check" runs.
   const [latest, setLatest] = useState<Record<string, number>>({})

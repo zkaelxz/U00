@@ -400,24 +400,31 @@ def match_source_owners(sources_path: str, mapping: dict) -> None:
         remap_owners(conn, mapping, _SOURCES_ACCOUNT_ID_COLUMNS)
         _match_dismissal_accounts(conn, mapping)
         _match_follower_accounts(conn, mapping)
+        _match_follower_accounts(conn, mapping, "phone_sync", drop_unmatched=True)
+        _match_follower_accounts(conn, mapping, "phone_sync_seq", drop_unmatched=True)
     finally:
         conn.close()
 
 
-def _match_follower_accounts(conn, mapping: dict) -> None:
-    """Who tracks each series goes to the live account `mapping` names, or to the PC (0) for an
-    account it doesn't name, like the series' other account columns."""
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'tracked_series_followers'").fetchone():
+def _match_follower_accounts(conn, mapping: dict, table: str = "tracked_series_followers", drop_unmatched: bool = False) -> None:
+    """Who tracks each series (or whose phone sync rows these are) goes to the live account `mapping`
+    names, or to the PC (0) for an account it doesn't name, like the series' other account columns.
+    `table` is always one of this module's own table names. With `drop_unmatched`, rows of an account the
+    mapping doesn't name are deleted instead (personal data, like the reading marks, must not be mixed into the PC's own)."""
+    assert table in ("tracked_series_followers", "phone_sync", "phone_sync_seq")
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone():
         return
     conn.execute("CREATE TEMP TABLE follower_map (old INTEGER PRIMARY KEY, new INTEGER)")
     try:
         conn.executemany("INSERT INTO temp.follower_map (old, new) VALUES (?, ?)",
                          [(old, new) for old, new in mapping.items() if old > 0 and new > 0])
-        conn.execute("DELETE FROM main.tracked_series_followers WHERE user_id < 0")
+        conn.execute(f"DELETE FROM main.{table} WHERE user_id < 0")
+        if drop_unmatched:
+            conn.execute(f"DELETE FROM main.{table} WHERE user_id > 0 AND user_id NOT IN (SELECT old FROM temp.follower_map)")
         # Through negative ids, so a swap (1 -> 2, 2 -> 1) can't collide on the primary key.
-        conn.execute("UPDATE OR REPLACE main.tracked_series_followers SET user_id = "
+        conn.execute(f"UPDATE OR REPLACE main.{table} SET user_id = "
                      "-COALESCE((SELECT new FROM temp.follower_map WHERE old = user_id), 0) WHERE user_id > 0")
-        conn.execute("UPDATE OR REPLACE main.tracked_series_followers SET user_id = -user_id WHERE user_id < 0")
+        conn.execute(f"UPDATE OR REPLACE main.{table} SET user_id = -user_id WHERE user_id < 0")
         conn.commit()
     finally:
         conn.execute("DROP TABLE temp.follower_map")
