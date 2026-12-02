@@ -171,15 +171,24 @@ def _fetch_hub(repos, report, cancelled, allow_patterns=None) -> None:
             "or manga-ocr package in Packages and installs first.") from exc
 
     for step, repo_id in enumerate(repos):
-        received = [0]
+        received, expected = [0], [0]
 
         class Bar(huggingface_hub.utils.tqdm):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                # Each file's bar starts with its size: the total grows as files begin, so the
+                # fraction is of what is known so far (a single file is exact).
+                if getattr(self, "unit", None) == "B" and getattr(self, "total", None):
+                    expected[0] += self.total
+
             def update(self, n=1):
                 # The file-count bar has no unit "B"; only bytes are reported. A bar
                 # the library disables never sets `unit` at all.
                 if getattr(self, "unit", None) == "B" and n:
                     received[0] += n
-                    report(step / len(repos), f"Downloading {repo_id}… {received[0] / 1e9:.1f} GB so far")
+                    inside = min(received[0] / expected[0], 0.99) if expected[0] else 0.0
+                    report((step + inside) / len(repos),
+                           f"Downloading {repo_id}… {received[0] / 1e9:.1f} GB so far")
                     if cancelled():
                         raise background_jobs.JobCancelled()
                 return super().update(n)
