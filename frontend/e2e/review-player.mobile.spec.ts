@@ -42,3 +42,13 @@ test('phone: the Full screen button is a 44px target and works', async ({ page }
   expect(await page.evaluate(() => (window as unknown as { __fsRequests: string[] }).__fsRequests)).toEqual(['player-frame'])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+
+test('phone: turning sideways while full screen keeps the player full screen', async ({ page }) => {
+  await page.getByRole('button', { name: 'Full screen' }).tap()
+  await expect(page.getByRole('button', { name: 'Exit full screen' })).toHaveAttribute('aria-pressed', 'true')
+  // The shell turns the phone to landscape for full screen; the page's layout changes with it.
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.waitForTimeout(500)
+  await expect(page.getByRole('button', { name: 'Exit full screen' })).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.evaluate(() => document.fullscreenElement?.getAttribute('data-testid'))).toBe('player-frame')
+})
