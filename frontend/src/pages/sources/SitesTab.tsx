@@ -6,7 +6,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
-import type { SourceHealth, SourcePace, SourcesSettings, SourceSummary } from '../../types/sources'
+import type { ExtensionSite, SourceHealth, SourcePace, SourcesSettings, SourceSummary } from '../../types/sources'
 import { ManageCard } from './ManageCard'
 import { PaceSelect } from './PaceSelect'
 import { SiteLink } from './SiteLink'
@@ -107,6 +107,9 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
       {s.auth_supported && s.has_saved_signin && <small className="muted source-signed-in"> Signed in</small>}
     </>
   )
+  // Sites with no reader: shown with what is known about them, but never searched, counted or switched here.
+  const extensionRows = settings?.extension_sites ?? []
+  const extensionStatus = (x: ExtensionSite) => [x.extension_only ? 'Extension only' : '', x.screenshot_only ? 'Screenshot only' : ''].filter(Boolean).join(' · ') || 'No reader here'
   const detail = (s: SourceSummary) => (
     <div className="source-detail-wrap">
       {s.supports_adult_toggle && (
@@ -143,6 +146,14 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
               </div>
               <div className="source-card-line">{detailsButton(s)}</div>
               {open === s.name && detail(s)}
+            </li>
+          ))}
+          {extensionRows.map((x) => (
+            <li key={`ext-${x.host}`} data-testid="extension-site-row">
+              <div className="source-card-line">
+                <span><strong>{x.name}</strong> <small className="muted">{x.host}</small></span>
+                <span className="muted">{extensionStatus(x)}</span>
+              </div>
             </li>
           ))}
         </ul>
@@ -183,15 +194,16 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
                   )}
                 </Fragment>
               ))}
+              {extensionRows.map((x) => (
+                <tr key={`ext-${x.host}`} data-testid="extension-site-row">
+                  <td><strong>{x.name}</strong> <small className="muted">{x.host}</small></td>
+                  <td>{extensionStatus(x)}</td>
+                  <td colSpan={3} className="muted">Not searched or counted here</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
-      )}
-      {!!settings?.extension_sites.length && (
-        <p className="muted" data-testid="extension-sites">
-          Works through the browser extension only (not searched or counted here):{' '}
-          {settings.extension_sites.map((x) => `${x.name} (${x.host})`).join(', ')}.
-        </p>
       )}
     </ManageCard>
   )

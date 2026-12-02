@@ -26,6 +26,7 @@ import db
 from services import ownership_service
 from lib.errors import (InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
+from services import private_sites_service
 from services.sources_extension_service import EXTENSION_ONLY_SITES, require_not_extension_only
 from sources import auth_browser, cache as src_cache, extension_marker, health, ladder, pacing, registry, store
 from sources import http as src_http
@@ -236,7 +237,14 @@ def get_settings() -> dict:
     out["cache_modes"] = list(src_cache.MODES)
     stats = src_cache.RawCache().stats()
     out["cache"] = {"entries": stats["entries"], "bytes": stats["bytes"]}
-    out["extension_sites"] = [{"name": n, "host": h} for n, h in EXTENSION_ONLY_SITES]
+    # The owner's private list first (it carries the labels); the built-in names fill in for any host it lacks.
+    private = private_sites_service.entries()
+    listed = {private_sites_service.host_of(e["url"]) for e in private}
+    out["extension_sites"] = (
+        [{"name": e["name"], "host": private_sites_service.host_of(e["url"]), "lang": e["lang"],
+          "content_type": e["content_type"], "screenshot_only": e["screenshot_only"],
+          "extension_only": e["extension_only"]} for e in private]
+        + [{"name": n, "host": h} for n, h in EXTENSION_ONLY_SITES if h not in listed])
     return out
 
 

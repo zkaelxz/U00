@@ -42,7 +42,7 @@ export const SETTINGS = {
   auto_queue_new_chapters: false, demo_source_enabled: false, extraction_diagnostics: false, import_allowed_hosts: [],
   proxy_configured: false,
   cache_modes: ['none', 'temporary', 'keep_originals', 'keep_translated', 'keep_both'],
-  extension_sites: [{ name: 'Blacktoon', host: 'blacktoon511.com' }],
+  extension_sites: [{ name: 'Blacktoon', host: 'blacktoon511.com', extension_only: true, screenshot_only: false }, { name: 'Site A', host: 'a.example.test', lang: 'ko', content_type: 'manhwa', screenshot_only: true, extension_only: true }],
   cache: { entries: 120, bytes: 45_200_000 },
 }
 

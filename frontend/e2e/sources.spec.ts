@@ -459,7 +459,8 @@ test('manage sources, Sites: status text, On rollback, the Fast sentence once, A
   await expect(table.getByText('Slow')).toBeVisible()
   await expect(table.getByText('Paused')).toBeVisible()
   // All three adapters are listed, each with a Rules select and a Details button.
-  await expect(table.locator('tbody tr')).toHaveCount(3)
+  await expect(table.locator('tbody tr:not([data-testid="extension-site-row"])')).toHaveCount(3)
+  await expect(table.getByTestId('extension-site-row')).toHaveCount(2)
   await expect(table.getByRole('button', { name: /^Details: / })).toHaveCount(3)
 
   // The Fast sentence is said once, above the table, and not on each unvetted row.
