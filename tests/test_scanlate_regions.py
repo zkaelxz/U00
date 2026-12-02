@@ -416,6 +416,7 @@ class TestNoHonorificsInComicTranslation:
     def test_the_prompt_lets_rank_become_an_english_title(self, monkeypatch):
         _, prompt = self._run(monkeypatch, "Husband")
         assert "Lady Roselotte" in prompt and "who speaks to whom" in prompt
+        assert all(w in prompt for w in ("ojou-sama", "ojou-chan", "hime-sama", "botchan"))
 
     def test_an_english_title_is_never_stripped(self, monkeypatch):
         assert self._run(monkeypatch, "Lady Roselotte, Mr. Tanaka and Master Lord X")[0] == \

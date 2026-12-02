@@ -74,7 +74,9 @@ _TONE_NOTE = (" Keep the source's flavour: follow the glossary's forms of addres
               "instead of plain modern English. Never write romanised honorific suffixes or forms of "
               "address (-san, -sama, -kun, -chan, -nim, -ssi, oppa, senpai, shixiong). Decide each one "
               "from who speaks to whom and the setting: where it carries rank or respect, use a natural "
-              "English title (a maid's \"Roselotte-sama\" to her lady is \"Lady Roselotte\"; \"Master\", "
+              "English title (a maid's \"Roselotte-sama\" to her lady is \"Lady Roselotte\"; a servant's "
+              "\"ojou-sama\" is \"my lady\" or \"Miss\", \"ojou-chan\" \"little miss\", \"hime-sama\" "
+              "\"Princess\" or \"Your Highness\", \"botchan\" \"young master\"; \"Master\", "
               "\"Lord X\", \"Madam\", \"Mr.\" or \"Ms.\" as fits); a wife to her husband says \"Husband\" or "
               "his name; a casual -san, -kun or -chan between peers is dropped, leaving just the name.")
 # The picture call used to have no pronoun rule at all, and a girl drawn on the page could
