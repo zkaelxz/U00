@@ -2,6 +2,7 @@
 import pytest
 
 from engine_backends import vision
+from engine_backends.shared import LLMTaskTimeout
 from scanlate import scanlate_translate
 from services import page_reread_service as reread
 
@@ -25,10 +26,10 @@ def test_success_logs_the_real_tokens_once(monkeypatch):
 def test_failure_logs_the_worst_case_once(monkeypatch):
     def boom(on_done):
         on_done({})
-        raise TimeoutError("late")
+        raise ConnectionError("dropped")
     _patch(monkeypatch, boom)
     seen = []
-    with pytest.raises(TimeoutError):
+    with pytest.raises(ConnectionError):
         vision.ask_about_image_logged(object(), "prompt", b"x", "image/png",
                                       lambda i, o: seen.append((i, o)), max_tokens=500)
     assert len(seen) == 1
@@ -40,10 +41,10 @@ def test_an_abandoned_request_is_not_logged_twice(monkeypatch):
 
     def abandoned(on_done):
         late.append(on_done)
-        raise TimeoutError("deadline")
+        raise LLMTaskTimeout("deadline")
     _patch(monkeypatch, abandoned)
     seen = []
-    with pytest.raises(TimeoutError):
+    with pytest.raises(LLMTaskTimeout):
         vision.ask_about_image_logged(object(), "p", b"x", "image/png", lambda i, o: seen.append((i, o)))
     late[0]({"input_tokens": 9, "output_tokens": 1})
     assert len(seen) == 1
@@ -51,6 +52,7 @@ def test_an_abandoned_request_is_not_logged_twice(monkeypatch):
 
 def test_a_failed_page_picture_call_is_logged(monkeypatch):
     def boom(on_done):
+        on_done({})
         raise RuntimeError("down")
     _patch(monkeypatch, boom)
     seen = []
@@ -64,6 +66,7 @@ def test_a_failed_page_picture_call_is_logged(monkeypatch):
 
 def test_a_failed_reread_is_logged(monkeypatch):
     def boom(on_done):
+        on_done({})
         raise RuntimeError("down")
     _patch(monkeypatch, boom)
     seen = []
@@ -94,3 +97,27 @@ def test_a_failed_text_only_page_call_is_logged():
     with pytest.raises(RuntimeError):
         scanlate_translate.translate_regions_by_id({"0": "a"}, Engine(), {}, usage_cb=lambda i, o: seen.append((i, o)))
     assert seen == [(11, 2)]
+
+
+def test_an_engine_that_takes_no_pictures_logs_nothing():
+    class Engine:
+        name = "deepseek"
+
+    seen = []
+    with pytest.raises(RuntimeError):
+        vision.ask_about_image_logged(Engine(), "p", b"x", "image/png", lambda i, o: seen.append((i, o)))
+    assert seen == []
+
+
+def test_a_rejected_request_logs_nothing(monkeypatch):
+    class Rejected(Exception):
+        status_code = 401
+
+    def boom(on_done):
+        on_done({})
+        raise Rejected("bad key")
+    _patch(monkeypatch, boom)
+    seen = []
+    with pytest.raises(Rejected):
+        vision.ask_about_image_logged(object(), "p", b"x", "image/png", lambda i, o: seen.append((i, o)))
+    assert seen == []

@@ -14,7 +14,7 @@ from .gemini import GeminiEngine, gemini_reply
 from .llm_tasks import _bounded
 from .local import OllamaEngine, _ollama_chat, strip_ollama_thinking
 from .openai_compat import OpenAIEngine
-from .shared import call_with_backoff, post_json
+from .shared import LLMTaskTimeout, TranslationCancelled, call_with_backoff, post_json
 from .temperature import ollama_sampling
 from .thinking import ollama_chat_with_think
 
@@ -54,6 +54,10 @@ def read_image_text(engine, image: bytes, mime: str, language: str = "", on_done
     return ask_about_image(engine, build_prompt(language), image, mime, on_done=on_done)
 
 
+class PicturesNotSupported(RuntimeError):
+    """The engine has no way to take a picture, found before any request was sent."""
+
+
 def ask_about_image(engine, prompt: str, image: bytes, mime: str,
                     max_tokens: int = MAX_REPLY_TOKENS, on_done=None) -> tuple:
     """(text, usage) for one request that sends `prompt` with `image`. The
@@ -62,15 +66,18 @@ def ask_about_image(engine, prompt: str, image: bytes, mime: str,
     data = base64.b64encode(image).decode("ascii")
     name = getattr(engine, "name", type(engine).__name__)
     if name not in VISION_ENGINES:
-        raise RuntimeError(f"{name} can't read pictures.")
+        raise PicturesNotSupported(f"{name} can't read pictures.")
 
     def run():
-        usage = {}
+        usage, sent = {}, True
         try:
             text, usage = _dispatch(engine, prompt, data, mime, max_tokens)
             return text, usage
+        except PicturesNotSupported:
+            sent = False  # refused before any request: nothing was billed
+            raise
         finally:
-            if on_done is not None:
+            if sent and on_done is not None:
                 on_done(usage)
 
     return _bounded(run, engine)
@@ -81,12 +88,21 @@ def ask_about_image(engine, prompt: str, image: bytes, mime: str,
 FAILED_READ_IMAGE_TOKENS = 1600
 
 
+def _may_have_been_billed(exc: BaseException) -> bool:
+    """False for a failure that cannot have cost anything: refused before sending, or
+    answered with a 4xx (bad key, bad request, rate limit)."""
+    if isinstance(exc, (PicturesNotSupported, TypeError)):
+        return False
+    status = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+    return not (isinstance(status, int) and 400 <= status < 500)
+
+
 def ask_about_image_logged(engine, prompt: str, image: bytes, mime: str, usage_cb=None,
                            max_tokens: int = MAX_REPLY_TOKENS) -> tuple:
-    """ask_about_image that reports usage to usage_cb(input, output) exactly once. The
-    request's own thread reports real tokens when it ends; a request that fails or is
-    abandoned at its deadline is reported at its worst case at once, because the provider
-    may have billed it and the caller's fallback pays again."""
+    """ask_about_image that reports usage to usage_cb(input, output) exactly once: the real
+    tokens when the request ends, or a worst case for a failure that may have been billed
+    (a timeout, a 5xx, a dropped connection) because the caller's fallback pays again. One
+    abandoned at its deadline is reported at once; its own late result is then ignored."""
     from .pricing import estimate_text_tokens
     lock = threading.Lock()
     reported = []
@@ -104,9 +120,13 @@ def ask_about_image_logged(engine, prompt: str, image: bytes, mime: str, usage_c
 
     try:
         text, usage = ask_about_image(engine, prompt, image, mime, max_tokens=max_tokens,
-                                      on_done=lambda u: report(u or worst_case()))
-    except BaseException:
+                                      on_done=lambda u: u and report(u))
+    except (LLMTaskTimeout, TranslationCancelled):
         report(worst_case())
+        raise
+    except BaseException as exc:
+        if _may_have_been_billed(exc):
+            report(worst_case())
         raise
     report(usage or {})
     return text, usage
@@ -122,7 +142,7 @@ def _dispatch(engine, prompt: str, data: str, mime: str, max_tokens: int) -> tup
         return _openai(engine, prompt, data, mime, max_tokens)
     if isinstance(engine, OllamaEngine):
         return _ollama(engine, prompt, data, max_tokens)
-    raise RuntimeError(f"{getattr(engine, 'name', type(engine).__name__)} can't read pictures.")
+    raise PicturesNotSupported(f"{getattr(engine, 'name', type(engine).__name__)} can't read pictures.")
 
 
 def _claude(engine, client, prompt, data, mime, max_tokens):
