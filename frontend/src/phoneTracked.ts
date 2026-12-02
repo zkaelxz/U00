@@ -7,7 +7,7 @@ export type TrackedPhoneSeries = {
   title: string
   cover: string
   // The site it came from, so it can be opened again without picking the site first.
-  site: { name: string; url: string; lang: string }
+  site: { name: string; url: string; lang: string; popular_url?: string; latest_url?: string }
   /** How many chapters the series had when it was last looked at; anything above is new. */
   known: number
   /** The chapter last opened. */

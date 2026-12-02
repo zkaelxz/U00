@@ -18,7 +18,7 @@ export interface SeriesReads {
 export interface SeriesInfo {
   title: string
   cover: string
-  site: { name: string; url: string; lang: string }
+  site: { name: string; url: string; lang: string; popular_url?: string; latest_url?: string }
   chapter: string
 }
 
