@@ -115,7 +115,8 @@ test('Diagnostics shows a neutral OK or Off line', async ({ page }) => {
   await expect(page.getByTestId('remote-health-banner')).toHaveCount(0)
   m.body = REMOTE_HEALTH_OFF
   await page.reload()
-  await expect(page.getByTestId('remote-health-line')).toContainText('Remote access: Off')
-  await expect(page.getByTestId('remote-health-line')).toContainText('not set up on this PC')
+  const off = page.getByTestId('remote-health-line').getByRole('link', { name: 'Remote access off' })
+  await expect(off).toBeVisible()
+  await expect(off).toHaveAttribute('title', /not set up on this PC/)
   expect(m.unmocked).toEqual([])
 })

@@ -287,3 +287,7 @@
 .log-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
 .log-toolbar > :first-child { flex: 1 1 14rem; }
 .log-toolbar select { width: 5.5rem; }
+
+.task-head { align-items: center; gap: var(--space-2); }
+.task-head h2 { margin: 0; }
+.task-head > :nth-child(3) { margin-inline-start: auto; }

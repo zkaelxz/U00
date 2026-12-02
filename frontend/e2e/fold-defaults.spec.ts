@@ -58,7 +58,7 @@ test('Diagnostics: only the long blocks (Packages, Models) fold; Packages starts
     const folds = page.locator('.diag-panel:not([hidden]) details.section')
     for (const fold of await folds.all()) {
       const title = (await fold.locator(':scope > summary .section-title').textContent()) ?? ''
-      expect(['Packages', 'Models', 'Installed packages', 'Output']).toContain(title)
+      expect(['Packages', 'Models', 'Installed packages', 'Output', 'Audio', 'Video', 'Novels & reader', 'Narration', 'GPU PyTorch']).toContain(title)
       if (title === 'Packages') await expect(fold).toHaveAttribute('open', '')
       else await expect(fold).not.toHaveAttribute('open', '')
     }
