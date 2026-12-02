@@ -23,15 +23,14 @@ export function SetupSection({ checks, gpu, openSignal, checking, onRecheck }: {
   const rows = setupRows(checks, gpu, noNvidia)
   const sorted = [...rows.filter((r) => r.problem), ...rows.filter((r) => !r.problem)]
   return (
-    <Section key={gpu ? 'gpu' : 'no-gpu'} title="Setup" storageKey="diagnostics.setup" summary={setupSummary(rows)} defaultOpen openSignal={openSignal}>
-      <div className="actions">
-        <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Check again" title={checking ? 'Checking…' : 'Check again'}
-          aria-busy={checking} disabled={checking} onClick={onRecheck}>
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
-          </svg>
-        </button>
-      </div>
+    <Section key={gpu ? 'gpu' : 'no-gpu'} title="Setup" storageKey="diagnostics.setup" summary={setupSummary(rows)} defaultOpen openSignal={openSignal} headAction={
+      <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Check again" title={checking ? 'Checking…' : 'Check again'}
+        aria-busy={checking} disabled={checking} onClick={onRecheck}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
+        </svg>
+      </button>
+    }>
       <ul data-testid="setup-rows" className="setup-list" aria-label="Setup checks">
         {sorted.map((r) => (
           <li key={r.key} className={r.problem ? 'problem' : undefined}>
@@ -41,7 +40,6 @@ export function SetupSection({ checks, gpu, openSignal, checking, onRecheck }: {
           </li>
         ))}
       </ul>
-      {noNvidia && <p className="muted" data-testid="setup-no-gpu">No NVIDIA GPU: transcription runs on the CPU</p>}
       {checks.warnings?.map((w) => <p key={w} className="warn" data-testid="setup-warning">{w}</p>)}
     </Section>
   )

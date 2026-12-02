@@ -37,6 +37,7 @@ export function RecommendedInstalls({ openSignal }: { openSignal?: number }) {
             {[...rows.filter((r) => !r.ready), ...rows.filter((r) => r.ready)].map((r) => <PreflightRow key={r.id} row={r} />)}
           </ul>
         )}
+        {readiness && !readiness.gpu_found && <p className="muted" data-testid="setup-no-gpu">No NVIDIA GPU: transcription runs on the CPU</p>}
         {admin && atPc && installable.length > 0 && <p className="muted">Install all adds every Missing item above that can be installed from here.</p>}
         {admin && atPc && installable.length > 0 && (
           <div className="actions">
