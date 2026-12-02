@@ -65,6 +65,10 @@ def set_covers(drama_id: int, page_ids, cover: bool) -> dict:
         comic_chapters.set_covers(drama_id, names, cover)
     except comic_chapters.ManifestUnreadable:
         raise ConflictError("The chapter data could not be updated, so no pages were changed.")
+    if cover:
+        # A page translated before it was marked would otherwise keep showing its English, erase patches included.
+        for pid in set(page_ids):
+            db.update_page(pid, rendered_filename=None)
     live = {p["filename"] for p in pages}
     return {"changed": len(set(names)), "cover_count": len(set(comic_chapters.load(drama_id)["covers"]) & live)}
 

@@ -487,6 +487,18 @@ def test_cover_pages_stay_visible_but_automatic_runs_skip_them(client, drama):
     assert svc.run_page_ids(drama) == [ids[0], *ids[2:]]
 
 
+def test_marking_a_translated_page_as_a_cover_drops_its_typeset_image(drama):
+    from services import comic_chapters_service as svc
+    import db
+    _add(drama, ("c1", "One", "src"), 2)
+    first, second = [p["id"] for p in db.list_pages(drama)]
+    for pid in (first, second):
+        db.update_page(pid, rendered_filename=f"pages/r{pid}.png")
+    svc.set_covers(drama, [first], True)
+    rendered = {p["id"]: p.get("rendered_filename") for p in db.list_pages(drama)}
+    assert rendered == {first: None, second: f"pages/r{second}.png"}
+
+
 def test_cover_marks_reject_a_page_of_another_title_and_follow_removed_pages(drama):
     from services import comic_chapters_service as svc
     from lib.errors import NotFoundError
