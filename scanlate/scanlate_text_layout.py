@@ -158,7 +158,7 @@ def _layout_in_mask(draw, text: str, mask, font_size: int, load_font, style=_PLA
     passes += ((True, smallest, False, 0.0), (True, smallest, True, 0.0))
     for hyphenate, floor, split_twice_ok, pad_em in passes:
         for size in range(font_size, style.floor(floor, font_size) - 1, -1):
-            laid_out = _layout_at_size(draw, words, mask, mh, load_font(size), hyphenate, pad_em)
+            laid_out = _layout_at_size(draw, words, mask, mh, load_font(size), hyphenate, pad_em, style)
             if laid_out is not None and (split_twice_ok
                                          or not _split_twice([ln[0] for ln in laid_out[1]])):
                 return _balanced(draw, words, laid_out) if balance else laid_out
@@ -272,13 +272,14 @@ def _narrowest(fits, hi: int, lo: int = 1):
     return best
 
 
-def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0):
-    line_height = draw.textbbox((0, 0), "Ag", font=font)[3] + scanlate_tuning.TYPESET_LINE_GAP_PX
+def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_PLAIN):
+    natural = draw.textbbox((0, 0), "Ag", font=font)[3] + scanlate_tuning.TYPESET_LINE_GAP_PX
+    line_height = style.spaced(natural)
 
     def width_of(t):
         return _ink_width(draw, t, font)
 
-    pad = int(pad_em * (line_height - scanlate_tuning.TYPESET_LINE_GAP_PX))
+    pad = int(pad_em * (natural - scanlate_tuning.TYPESET_LINE_GAP_PX))
     for n_lines in range(1, max(mh // line_height, 0) + 1):
         top0 = (mh - line_height * n_lines) // 2
         found = [_mask_band_span(mask, top0 + i * line_height, top0 + (i + 1) * line_height)
@@ -553,7 +554,8 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
         # Balanced lines are as many and no wider, so the fit is tried on first-fit lines and
         # only the size that is drawn is balanced.
         lines = wrap_lines(font, hyphenate, False)
-        line_height = draw.textbbox((0, 0), "Ag", font=font)[3] + scanlate_tuning.TYPESET_LINE_GAP_PX
+        line_height = style.spaced(draw.textbbox((0, 0), "Ag", font=font)[3]
+                                   + scanlate_tuning.TYPESET_LINE_GAP_PX)
         return font, lines, line_height
 
     def overflows(font, lines, line_height, split_twice_ok=True):

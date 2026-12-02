@@ -91,6 +91,15 @@ export function RemoteHealthLine({ inline = false }: { inline?: boolean } = {}) 
       {health.state !== 'off' && <span className="muted"> {checkedLine(health)}</span>}
     </>
   )
-  // `inline` is for Diagnostics, which joins its header lines into one.
+  // `inline` is for Diagnostics, which joins its header lines into one; when remote access is off the long sentence moves
+  // into a tooltip and the short words link to where it is set up.
+  if (inline && health.state === 'off') {
+    return (
+      <span data-testid="remote-health-line">
+        {' · '}
+        <a href={routeHref({ name: 'admin', card: 'remote' })} title={diagnosticsText(health)}>Remote access off ›</a>
+      </span>
+    )
+  }
   return inline ? <span data-testid="remote-health-line">{' · '}{body}</span> : <p className="page-meta" data-testid="remote-health-line">{body}</p>
 }

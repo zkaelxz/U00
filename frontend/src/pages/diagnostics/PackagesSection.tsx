@@ -4,6 +4,7 @@ import { checkPackageUpdates, getGpuTorch, getInstallPresets, installDependency,
 import { getCudaRuntimeStatus, getUpgradeCheck, testUpgrade } from '../../api/diagnosticsInstalls'
 import { cancelPendingInstall, queueOutdatedUpdate, queueRepair, dismissInstallResult, getPendingInstall } from '../../api/pendingInstall'
 import { Badge } from '../../components/Badge'
+import { HelpTip } from '../../components/HelpTip'
 import { WarnBar } from '../../components/WarnBar'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { ButtonLink } from '../../components/Button'
@@ -430,29 +431,24 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
         )}
         {presets && presets.tasks.length > 0 && (
           <div className="diag-stack" data-testid="install-tasks" role="group" aria-labelledby={tasksId}>
-            <h2 id={tasksId} className="subhead">Install by task</h2>
-            <p className="muted">Pick a task; only the packages it needs are installed.</p>
-            {local && allTasks && (
-              <>
-                <div className="actions">
-                  <ConfirmButton
-                    name={allTasks.label}
-                    label="Install all…"
-                    ariaLabel="Install all missing packages for every task"
-                    verb="install"
-                    tone="primary"
-                    confirmLabel={taskConfirmLabel(allTasks)}
-                    disabled={!!blocked}
-                    describedBy={running ? runningId : blocked ? reasonId : undefined}
-                    busy={!!busy && taskRunning === allTasks.id}
-                    onConfirm={() => void installTask(allTasks)}
-                  />
-                </div>
-                <p className="muted">{INSTALL_ALL_NOTE}</p>
-              </>
-            )}
-            {local && outdated.length > 0 && (
-              <div className="actions">
+            <div className="actions task-head">
+              <h2 id={tasksId} className="subhead">Install by task</h2>
+              <HelpTip label="Install by task" id={`${tasksId}-tip`}>Pick a task; only the packages it needs are installed. {INSTALL_ALL_NOTE}</HelpTip>
+              {local && allTasks && (
+                <ConfirmButton
+                  name={allTasks.label}
+                  label="Install all…"
+                  ariaLabel="Install all missing packages for every task"
+                  verb="install"
+                  tone="primary"
+                  confirmLabel={taskConfirmLabel(allTasks)}
+                  disabled={!!blocked}
+                  describedBy={running ? runningId : blocked ? reasonId : undefined}
+                  busy={!!busy && taskRunning === allTasks.id}
+                  onConfirm={() => void installTask(allTasks)}
+                />
+              )}
+              {local && outdated.length > 0 && (
                 <ConfirmButton
                   name={UPDATE_NAME}
                   label="Update these"
@@ -464,10 +460,10 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
                   busy={busy?.name === UPDATE_NAME}
                   onConfirm={() => void withPlan(UPDATE_NAME, outdated, (accepted) => runUpdateOutdated(accepted), () => planUpgradeOutdated(), queueOutdatedUpdate)}
                 />
-              </div>
-            )}
+              )}
+            </div>
             {groupsNeedingInstallFirst(presets.tasks.filter((t) => t !== noTranscription)).map((g) => (
-              <Section key={g.group} title={g.group} count={g.tasks.length} storageKey={`diagnostics.tasks.${g.group}`}
+              <Section key={g.group} title={g.group} count={g.tasks.length} keepFold storageKey={`diagnostics.tasks.${g.group}`}
                 summary={taskGroupSummary(g.tasks)}>
                 <ul aria-label={`${g.group} tasks`} className="pkg-list task-list">
                   {g.tasks.map(taskRow)}

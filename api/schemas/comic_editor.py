@@ -4,7 +4,7 @@
 undo (POST .../pages/{page_id}/undo) under /api/scanlate. All answer with
 the page detail (api.schemas.scanlate.ScanlatePageDetail)."""
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,6 +29,9 @@ class ComicRegionFields(BaseModel):
     kind: Optional[str] = Field(None, min_length=1, max_length=20)
     text_color: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
     locked: Optional[bool] = None
+    align: Optional[Literal["left", "center", "right"]] = None
+    outline: Optional[Literal["on", "off"]] = None
+    line_spacing: Optional[float] = Field(None, ge=0.7, le=1.6)
 
 
 class ComicRegionEditRequest(BaseModel):
