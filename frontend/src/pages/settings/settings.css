@@ -161,3 +161,9 @@ html:not([data-style='soft']) .settings-page .settings-card details.section[open
   .settings-page .setting-list:has(> .field-item:nth-child(2)) > .field-item:nth-child(even) { padding-inline-start: var(--space-4); border-left: 1px solid var(--border); }
   .settings-page .setting-list > :not(.field-item) { grid-column: 1 / -1; }
 }
+
+/* Phone: tighter gaps between cards and folds; a fold's own rule already separates it. */
+@media (max-width: 640px) {
+  .settings-panel, .settings-card { gap: var(--space-2); }
+  .settings-card > .card-fold { padding-block: 0; }
+}

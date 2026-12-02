@@ -10,6 +10,9 @@
 /* Phones: label, state, then the action at full width; nothing waits on hover. */
 @media (max-width: 640px) {
   .preflight-row { grid-template-columns: minmax(0, 1fr); }
+  /* A ready row is one line: label, state, (i). */
+  .preflight-row-ready { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .preflight-rows { gap: var(--space-2); }
   .preflight-action .btn, .preflight-action .confirm-button, .preflight-actions .btn { width: 100%; }
   .preflight-actions { flex-direction: column; }
 }

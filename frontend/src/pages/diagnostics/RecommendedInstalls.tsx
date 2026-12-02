@@ -62,7 +62,7 @@ type Row = NonNullable<ReturnType<typeof recommendedRows>>[number]
 function PreflightRow({ row: r }: { row: Row }) {
   const tipId = useId()
   return (
-    <li className="preflight-row" data-testid={`recommended-${r.id}`}>
+    <li className={r.ready ? 'preflight-row preflight-row-ready' : 'preflight-row'} data-testid={`recommended-${r.id}`}>
       <strong className="preflight-label">{r.label}</strong>
       <span className="preflight-state">
         <Badge tone={r.ready ? 'ok' : r.required ? 'warn' : 'info'}>{r.ready ? 'Ready' : 'Missing'}</Badge>{' '}
