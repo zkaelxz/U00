@@ -41,12 +41,11 @@ test('every tab starts with only its first card open', async ({ page }) => {
   for (const name of ['Timing and splitting']) expect(await isOpen(page, name)).toBe(false)
 
   await tab(page, 'Advanced').click()
-  expect(await isOpen(page, 'Offline, paths and limits')).toBe(true)
+  await expect(page.getByRole('region', { name: 'Offline, paths and limits' })).toBeVisible()
   expect(await isOpen(page, 'Developer Mode')).toBe(false)
   await expect(page.getByRole('region', { name: 'Automatic backups' })).toHaveCount(0)
   // A closed card still tells the current value.
-  await fold(page, 'Offline, paths and limits').locator('> summary').click()
-  await expect(fold(page, 'Offline, paths and limits').locator('> summary .section-summary')).toBeVisible()
+  await expect(fold(page, 'Developer Mode').locator('> summary .section-summary')).toBeVisible()
 })
 
 test('a card remembers whether it is open after a reload, and shows its value while closed', async ({ page }) => {
@@ -68,19 +67,17 @@ test('Expand all and Collapse all act on the tab on screen only', async ({ page 
   await page.goto('/#/settings')
   await tab(page, 'Advanced').click()
   await page.getByRole('button', { name: 'Expand all' }).click()
-  for (const name of ['Offline, paths and limits', 'Developer Mode'])
-    await expect(fold(page, name)).toHaveAttribute('open', '')
+  await expect(fold(page, 'Developer Mode')).toHaveAttribute('open', '')
   // One button: once every card is open it offers Collapse all instead.
   await expect(page.getByRole('button', { name: 'Expand all' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Collapse all' }).click()
-  for (const name of ['Offline, paths and limits', 'Developer Mode'])
-    await expect(fold(page, name)).not.toHaveAttribute('open', '')
+  await expect(fold(page, 'Developer Mode')).not.toHaveAttribute('open', '')
   await expect(page.getByRole('button', { name: 'Collapse all' })).toHaveCount(0)
   await tab(page, 'Costs').click()
   expect(await isOpen(page, 'Spending')).toBe(true)
   await page.reload()
   await tab(page, 'Advanced').click()
-  expect(await isOpen(page, 'Offline, paths and limits')).toBe(false)
+  expect(await isOpen(page, 'Developer Mode')).toBe(false)
 })
 
 test('searching "ollama url" switches to Engines and keys, opens Server addresses, and Escape clears', async ({ page }) => {
@@ -146,7 +143,6 @@ test('deep links land on the Advanced tab with the card open', async ({ page }) 
   await expect(page.getByRole('region', { name: 'Developer Mode' })).toBeInViewport()
   await page.goto('/#/settings?section=uploads')
   await expect(page.locator('details.section:has(> summary > .section-title:text-is("Uploads"))')).toHaveAttribute('open', '')
-  await expect(fold(page, 'Offline, paths and limits')).toHaveAttribute('open', '')
 })
 
 test('Settings has no Ports card; Diagnostics owns the ports', async ({ page }) => {
