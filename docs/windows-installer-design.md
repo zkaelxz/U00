@@ -467,9 +467,9 @@ side) and `services/app_update_service.py` (offer, download, hand-off).
   click. A release that needs the full installer runs Setup with
   `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTAPP=1`, once per version,
   only for the Start-menu app on a PC without the background service (whose
-  service step would stop at an administrator prompt); Setup's
-  `RestartAfterSilentUpdate` [Run] entry starts the app again with
-  `--no-browser`. That restart has Setup's environment, so `*_KEY`
+  service step would stop at an administrator prompt); Setup starts the app again with
+  `--no-browser` after the packages and the service step (`RestartAppAfterSilentUpdate`, only without a
+  running service, whose own start is the app again). That restart has Setup's environment, so `*_KEY`
   variables set only for the old server are missing until the next
   Start-menu start.
 - **Locked files and crashes.** A rename Windows refuses for 30 s (a file

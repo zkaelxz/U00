@@ -149,9 +149,6 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\python\pythonw.exe"; Paramete
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-s ""{app}\app\installer\launcher.py"""; WorkingDir: "{app}\app"; Description: "Start Baihe Studio now"; Flags: postinstall nowait skipifsilent; Check: PackagesInstalled
-; The app's automatic update runs Setup with /VERYSILENT /RESTARTAPP=1: the app
-; it stopped starts again, without a window, since nobody may be at the PC.
-Filename: "{app}\python\pythonw.exe"; Parameters: "-s ""{app}\app\installer\launcher.py"" --no-browser"; WorkingDir: "{app}\app"; Flags: nowait runhidden; Check: RestartAfterSilentUpdate
 
 [UninstallRun]
 Filename: "{app}\python\python.exe"; Parameters: "-s ""{app}\app\installer\launcher.py"" --stop"; WorkingDir: "{app}\app"; Flags: runhidden waituntilterminated; RunOnceId: "StopServer"
@@ -979,6 +976,24 @@ begin
       'are in ' + AdminDir() + '\service.log.', mbError, MB_OK, IDOK);
 end;
 
+// The app's automatic update runs Setup with /VERYSILENT /RESTARTAPP=1: the app it
+// stopped starts again, without a window, since nobody may be at the PC. It starts
+// here, after the service step, not from a [Run] entry: [Run] ran before the service
+// came back, so the app took the ports and the service then crash-looped. A running
+// service already is the app again; only without one (or if it failed) is it started here.
+procedure RestartAppAfterSilentUpdate();
+var
+  ResultCode: Integer;
+begin
+  if not RestartAfterSilentUpdate() then
+    Exit;
+  if WizardIsTaskSelected('service') and not ServiceFailed then
+    Exit;
+  Exec(ExpandConstant('{app}\python\pythonw.exe'),
+    '-s "' + ExpandConstant('{app}\app\installer\launcher.py') + '" --no-browser',
+    ExpandConstant('{app}\app'), SW_HIDE, ewNoWait, ResultCode);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   // A full install replaces the versions an app-only update kept; checked
@@ -990,7 +1005,10 @@ begin
     PostInstallStarted := True;
     RunPostInstall();
     if not PostInstallFailed then
+    begin
       ConfigureService();
+      RestartAppAfterSilentUpdate();
+    end;
   end;
 end;
 

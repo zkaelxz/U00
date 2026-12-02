@@ -586,7 +586,7 @@ class TestBootService:
 
     def test_set_up_after_the_packages_and_removed_when_unticked(self, iss):
         step = _func(iss, "CurStepChanged")
-        assert re.search(r"RunPostInstall\(\);\s+if not PostInstallFailed then\s+ConfigureService\(\);", step)
+        assert re.search(r"RunPostInstall\(\);\s+if not PostInstallFailed then\s+begin\s+ConfigureService\(\);", step)
         assert "WizardIsTaskSelected('service')" in _func(iss, "ConfigureService")
 
     def test_key_writes_box_is_off_by_default_and_under_the_service(self, iss):
@@ -961,8 +961,14 @@ def test_setup_names_the_same_boot_service_as_service_py(iss):
 def test_a_silent_automatic_update_starts_the_app_again_without_a_window(iss):
     from services import update_service
     assert "/RESTARTAPP=1" in update_service.SILENT_SETUP_ARGS
-    restart = [e for e in _entries(iss, "Run") if "RestartAfterSilentUpdate" in e]
-    assert len(restart) == 1 and "--no-browser" in restart[0] and "runhidden" in restart[0]
+    # Not a [Run] entry: those run before the packages install and before the service is
+    # back, so the app took the service's ports and the service crash-looped.
+    assert not [e for e in _entries(iss, "Run") if "--no-browser" in e]
+    step = _func(iss, "RestartAppAfterSilentUpdate")
+    assert "--no-browser" in step and "ewNoWait" in step and "SW_HIDE" in step
+    assert "WizardIsTaskSelected('service') and not ServiceFailed" in step
+    post = _func(iss, "CurStepChanged")
+    assert post.index("RunPostInstall();") < post.index("ConfigureService();") < post.index("RestartAppAfterSilentUpdate();")
     assert re.search(r"function RestartAfterSilentUpdate\(\): Boolean;\s*begin\s*Result := "
                      r"WizardSilent\(\) and \(ExpandConstant\('\{param:RESTARTAPP\|0\}'\) = '1'\)"
                      r" and PackagesInstalled\(\);", iss)
