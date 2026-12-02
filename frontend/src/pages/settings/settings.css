@@ -45,6 +45,8 @@
 .settings-page .status-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-2); }
 .settings-page .status-list > li { display: grid; gap: var(--space-3); padding: var(--space-3) var(--space-4); min-width: 0; }
 .settings-page .status-list > li + li { border-top: 1px solid var(--border); }
+html:not([data-style='soft']) .settings-page .status-list:not(.engine-list, .routing-tasks) { border: 0; border-radius: 0; background: none; border-top: 1px solid var(--border); }
+html:not([data-style='soft']) .settings-page .status-list:not(.engine-list, .routing-tasks) > li { padding-inline: 0; }
 .status-row { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
 .status-row > :not(.status-row-name) { flex: 0 0 auto; }
 .status-row-name { flex: 1 1 auto; font-weight: var(--weight-medium); min-width: 0; overflow-wrap: anywhere; }
