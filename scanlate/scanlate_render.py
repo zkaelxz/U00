@@ -490,7 +490,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                 lambda target, shifted, sz, shifted_mask: render_text_in_box(
                     target, shifted, b["translated_text"], font_size=sz, font_path=font_path,
                     font_category=b.get("font_category") or "regular", custom_fonts=custom_fonts,
-                    mask=shifted_mask, rect_layout=rect_layout, style=style, fill=fill))
+                    mask=shifted_mask, rect_layout=rect_layout, style=style.for_box(b), fill=fill))
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
