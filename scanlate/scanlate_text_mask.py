@@ -1,0 +1,203 @@
+"""Owns the opt-in Hi-SAM text mask: which pixels of a page are lettering, used to erase it."""
+from __future__ import annotations
+
+import os
+import threading
+
+import numpy as np
+
+import model_pins
+import vram
+
+TEXT_MASK_REPO = "mayocream/koharu-text-sam-ts-l"
+TEXT_MASK_FILE = "model.safetensors"
+TEXT_MASK_BYTES = 1_355_824_988
+# About 4.7 GB measured in bf16 at 1024 px; the figure is the lower bound check_fits compares.
+TEXT_MASK_VRAM_MB = 4800
+_SIDE = 1024
+_ERASE_DILATION_PX = 13  # 5 left ghosts of anti-aliased edges on the gate pages
+
+_lock = threading.Lock()
+_model = None
+_model_device = None
+_load_error = None
+_last_peak_vram_mb = None
+
+
+MISSING_NOTE = ("The Hi-SAM text model is not downloaded, so the lettering was erased the usual way. "
+                "Download it under Packages and installs (Hi-SAM text mask), or turn the setting off.")
+
+
+class TextMaskUnavailable(RuntimeError):
+    """The Hi-SAM mask can't be produced; the caller falls back to the current erase."""
+
+
+def enabled() -> bool:
+    """The Settings toggle (on by default; it only does anything once the model is downloaded),
+    or BAIHE_HISAM_ERASE=0 or 1 to force it for a test run. A settings read problem means the
+    usual erase: it must not change how pages are erased."""
+    forced = os.environ.get("BAIHE_HISAM_ERASE", "").strip().lower()
+    if forced in ("1", "true", "yes", "on"):
+        return True
+    if forced in ("0", "false", "no", "off"):
+        return False
+    try:
+        import db
+        if not os.path.exists(db.DB_PATH):
+            return True  # no library yet means no saved setting; reading would create one
+        import stored_settings
+        return stored_settings.read("scanlate_hisam_erase") is not False
+    except Exception:
+        return False
+
+
+def weights_path() -> str | None:
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return None
+    hit = try_to_load_from_cache(repo_id=TEXT_MASK_REPO, filename=TEXT_MASK_FILE,
+                                 revision=model_pins.revision(TEXT_MASK_REPO))
+    return hit if isinstance(hit, str) and os.path.exists(hit) else None
+
+
+def weights_cached() -> bool:
+    return weights_path() is not None
+
+
+def _load(device: str):
+    global _model, _model_device, _load_error
+    if _model is not None and _model_device == device:
+        return _model
+    if _load_error:
+        raise TextMaskUnavailable(_load_error)
+    path = weights_path()
+    if path is None:
+        raise TextMaskUnavailable("The Hi-SAM text-mask model is not downloaded.")
+    try:
+        from safetensors.torch import load_file
+
+        from scanlate.hi_sam.build import build_text_sam_vit_l
+
+        model = build_text_sam_vit_l()
+        # strict: a partly loaded mask model would erase the wrong pixels silently.
+        model.load_state_dict(load_file(path), strict=True)
+        model.eval().to(device)
+    except Exception as exc:
+        _load_error = f"The Hi-SAM text-mask model could not be loaded: {type(exc).__name__}: {exc}"
+        raise TextMaskUnavailable(_load_error) from exc
+    _model, _model_device = model, device
+    return model
+
+
+def release() -> None:
+    """Drops the model so the next page reloads it; called by the idle GPU release."""
+    global _model, _model_device, _load_error
+    # A load that failed (a full card, a half-written download) is tried again after the idle release.
+    _load_error = None
+    # No _lock: the idle release holds the comic GPU lock, and text_mask takes it first.
+    _model, _model_device = None, None
+
+
+def text_mask(bgr: np.ndarray) -> np.ndarray:
+    """Boolean page-sized mask of lettering pixels (not dilated)."""
+    import cv2
+    import torch
+
+    use_cuda = torch.cuda.is_available()
+    if not use_cuda:
+        # A ViT-L pass per page on the CPU is too slow to be on by default; the old erase runs.
+        raise TextMaskUnavailable("The Hi-SAM text mask needs a GPU; this PC has none available.")
+    device = "cuda"
+    h, w = bgr.shape[:2]
+    scale = _SIDE / max(h, w)
+    rh, rw = max(1, round(h * scale)), max(1, round(w * scale))
+    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    small = cv2.resize(rgb, (rw, rh), interpolation=cv2.INTER_LINEAR)
+    canvas = np.full((_SIDE, _SIDE, 3), 128, np.float32)
+    canvas[:rh, :rw] = small
+    with vram.comic_gpu_use(), _lock:
+        # Once the model sits on the card, its own weights and cache are what is "missing" from
+        # free memory, so the fit check applies only before the first load.
+        if use_cuda and not (_model is not None and _model_device == "cuda"):
+            try:
+                vram.check_fits("Hi-SAM text mask", TEXT_MASK_VRAM_MB)
+            except vram.InsufficientVramError as exc:
+                raise TextMaskUnavailable(str(exc)) from exc
+        model = _load(device)
+        if use_cuda:
+            torch.cuda.reset_peak_memory_stats()
+        tensor = torch.from_numpy(canvas).permute(2, 0, 1).to(device)
+        try:
+            with torch.inference_mode(), torch.autocast(device, dtype=torch.bfloat16, enabled=use_cuda):
+                out = model([{"image": tensor, "original_size": (_SIDE, _SIDE)}],
+                            multimask_output=False)
+        except Exception as exc:
+            raise TextMaskUnavailable(f"Hi-SAM failed: {type(exc).__name__}: {exc}") from exc
+        if use_cuda:
+            global _last_peak_vram_mb
+            _last_peak_vram_mb = torch.cuda.max_memory_allocated() / (1024 * 1024)
+        mask = (out[4][0, 0, :rh, :rw] > 0.5).cpu().numpy().astype(np.uint8)
+    return cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST) > 0
+
+
+def region_erase_mask(page_mask: np.ndarray, box: dict) -> np.ndarray:
+    """The page mask dilated and cut to `box`, in box-local coordinates."""
+    import cv2
+
+    h, w = page_mask.shape[:2]
+    x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    x1, y1 = min(w, int(box["x"] + box["w"])), min(h, int(box["y"] + box["h"]))
+    local = np.zeros((max(0, y1 - y0), max(0, x1 - x0)), bool)
+    if local.size == 0:
+        return local
+    pad = _ERASE_DILATION_PX
+    ya, xa = max(0, y0 - pad), max(0, x0 - pad)
+    near = cv2.dilate(page_mask[ya:min(h, y1 + pad), xa:min(w, x1 + pad)].astype(np.uint8),
+                      np.ones((pad, pad), np.uint8)) > 0
+    return near[y0 - ya:y0 - ya + local.shape[0], x0 - xa:x0 - xa + local.shape[1]]
+
+
+_CONTEXT_PX = 12  # untouched art round the lettering that the fill continues from
+_MIN_MASK_PX = 20  # fewer pixels are specks, not lettering
+
+
+def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None) -> bool:
+    """Paints out the masked lettering of `box` in `page` (BGR, in place). `inside`, when it
+    has the box's shape, limits the erase to the balloon so its outline and the art survive.
+    False when the box has no lettering mask, so the caller keeps the current erase."""
+    import cv2
+
+    from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
+
+    local = region_erase_mask(page_mask, box)
+    if inside is not None and np.shape(inside) == local.shape:
+        local = local & np.asarray(inside, bool)
+    if int(local.sum()) < _MIN_MASK_PX:
+        return False
+    h, w = page.shape[:2]
+    x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    ax0, ay0 = max(0, x0 - _CONTEXT_PX), max(0, y0 - _CONTEXT_PX)
+    ax1, ay1 = min(w, x0 + local.shape[1] + _CONTEXT_PX), min(h, y0 + local.shape[0] + _CONTEXT_PX)
+    roi = page[ay0:ay1, ax0:ax1]
+    roi_mask = np.zeros(roi.shape[:2], np.uint8)
+    roi_mask[y0 - ay0:y0 - ay0 + local.shape[0], x0 - ax0:x0 - ax0 + local.shape[1]] = local * 255
+    painted = None
+    if lama_ml_weights_cached():
+        try:
+            painted = _run_ml_inpaint(roi, roi_mask, allow_download=False)
+        except Exception:
+            painted = None  # Telea below: one failed fill must not lose the page
+    if painted is None:
+        painted = cv2.inpaint(roi, roi_mask, 5, cv2.INPAINT_TELEA)
+    page[ay0:ay1, ax0:ax1] = painted
+    return True
+
+
+def stats_line(used: bool, regions: int, mask_seconds: float, total_seconds: float) -> str:
+    """One line for the page's run notes: which erase ran, timings, peak VRAM, regions.
+    Numbers only, no page content, so it is safe to paste into a bug report."""
+    method = "hisam" if used else "threshold (Hi-SAM on, no mask made: unavailable or failed)"
+    vram_part = f", peak VRAM {_last_peak_vram_mb:.0f} MB" if used and _last_peak_vram_mb else ""
+    return (f"erase={method}; mask {mask_seconds:.2f}s, mask+erase {total_seconds:.2f}s, "
+            f"{regions} regions{vram_part}")

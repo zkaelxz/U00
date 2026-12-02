@@ -30,6 +30,8 @@ def pipeline(isolated_db, monkeypatch):
     from scanlate import scanlate
     from scanlate import scanlate_translate
     monkeypatch.setattr(page_server, "_build_engine", lambda config: object())
+    from scanlate import scanlate_detect
+    monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: True)   # no missing-detector note
     state = {"reads": 0, "log": [], "contexts": {}, "second_read": threading.Event(),
              "overlapped": None, "fail_read": None, "on_read": None, "in_translation": 0,
              "most_translating": 0, "translating": {"p0": threading.Event(), "p1": threading.Event()},

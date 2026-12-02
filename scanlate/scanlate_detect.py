@@ -450,6 +450,11 @@ _ml_failure = None            # (monotonic time, message)
 # Ends every BubbleModelUnavailable message, so a caller can tell this fallback
 # apart from the page's other warnings (no bubbles found, captions unread).
 ML_FALLBACK_SENTENCE = "Falling back to the free heuristic for this page."
+# "auto" picks the heuristic without raising when the weights were never downloaded, so without this
+# nothing tells the person that every balloon on the page was found by the rougher detector.
+ML_MISSING_NOTE = ("The ML balloon detector isn't downloaded, so this page was read with the rougher "
+                   "OpenCV detector and some balloons may be missed or mislabelled. To get it, run "
+                   "Scanlate once at the PC with Text detector set to \"ML model (downloads once)\".")
 
 
 def release_bubble_model() -> None:

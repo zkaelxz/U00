@@ -69,7 +69,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
     const key = `${entry.source}:${entry.series_id}`
     const src = sources.find((x) => x.name === entry.source)
     if (followedOnly[key]) {
-      return <ButtonLink size="sm" variant="secondary" href={routeHref({ name: 'following' })}>In Following: Open</ButtonLink>
+      return <ButtonLink size="sm" variant="secondary" href={routeHref({ name: 'following' })}>In Tracking: Open</ButtonLink>
     }
     if (added[key] != null) {
       return (
@@ -88,7 +88,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
     if (canCreate && src && kindOf(src) !== 'media' && entry.url) {
       return (
         <button type="button" className={buttonClass('primary', 'sm')} disabled={adding !== null} onClick={() => add(entry, title)}>
-          {adding === key ? 'Adding…' : isEnglishSource(src) ? 'Add to Following' : 'Add to Library'}
+          {adding === key ? 'Adding…' : isEnglishSource(src) ? 'Add to Tracking' : 'Add to Library'}
         </button>
       )
     }
@@ -102,7 +102,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
     return {
       dramaId: added[key] ?? null,
       followed: !!followedOnly[key],
-      target: isEnglishSource(src) ? 'Following' : 'Library',
+      target: isEnglishSource(src) ? 'Tracking' : 'Library',
       adding: adding === key,
       busy: adding !== null,
       canAdd: canCreate && !!src && kindOf(src) !== 'media' && !!entry.url,

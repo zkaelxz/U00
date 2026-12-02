@@ -86,7 +86,10 @@ final class PhoneListLoader<T> {
 
     private final Context context;
     private final ViewGroup parent;
-    private final String script;
+    private final String builtin;
+    private String script;
+    private final String recipeName;
+    private boolean usingRecipe;
     private WebView web;
     private final Reading<T> reading;
     private Callback<T> callback;
@@ -109,8 +112,10 @@ final class PhoneListLoader<T> {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] chunk = new byte[4096];
             for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
-            script = new String(out.toByteArray(), StandardCharsets.UTF_8);
+            builtin = new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
+        recipeName = reading.asset().replace(".js", "");
+        script = builtin;
     }
 
     /** The agent the page is loaded with, which a cover request must repeat for the site to accept it. */
@@ -121,6 +126,10 @@ final class PhoneListLoader<T> {
     /** Must be called on the main thread. */
     void load(String url, Callback<T> next) {
         if (destroyed) return;
+        // Picked on every load so a script the PC just handed over is used without restarting the app.
+        Recipes recipes = Recipes.shared(context);
+        usingRecipe = recipes.hasRecipe(recipeName);
+        script = recipes.script(recipeName, builtin);
         Callback<T> replaced = callback;
         callback = next;
         loadId++;
@@ -219,6 +228,11 @@ final class PhoneListLoader<T> {
             polls++;
             boolean settled = count > 0 && count == lastCount && !reading.growing(page);
             lastCount = count;
+            // Only a script that ran for its whole allowance and read nothing is dropped; a slow or offline page is not its fault.
+            if (usingRecipe && count == 0 && polls >= reading.maxPolls()) {
+                Recipes.shared(context).markFailed(recipeName);
+                usingRecipe = false;
+            }
             if (settled || polls >= reading.maxPolls()) {
                 finish(page);
             } else {

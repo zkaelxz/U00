@@ -7,6 +7,8 @@ export interface SeriesReads {
   /** The chapter last opened. */
   last: string
   lastAt: number
+  /** When anything about this series' marks last changed, for syncing with the PC. */
+  at?: number
   /** Bookmarked chapter addresses. */
   marked?: Record<string, true>
   /** What History needs to reopen the series; set when a chapter is opened. */
@@ -16,17 +18,17 @@ export interface SeriesReads {
 export interface SeriesInfo {
   title: string
   cover: string
-  site: { name: string; url: string; lang: string }
+  site: { name: string; url: string; lang: string; popular_url?: string; latest_url?: string }
   chapter: string
 }
 
 export type PhoneReads = Record<string, SeriesReads>
 
-const KEY = 'browse.phoneReads'
+export const READS_KEY = 'browse.phoneReads'
 // A phone that reads for years would otherwise grow this without end; the longest-ago series go first.
 const MAX_SERIES = 300
 
-export const loadReads = (): PhoneReads => readPref<PhoneReads>(browserStorage(), KEY, {})
+export const loadReads = (): PhoneReads => readPref<PhoneReads>(browserStorage(), READS_KEY, {})
 
 function save(all: PhoneReads): PhoneReads {
   const urls = Object.keys(all)
@@ -35,7 +37,7 @@ function save(all: PhoneReads): PhoneReads {
     const newest = urls.sort((a, b) => all[b].lastAt - all[a].lastAt).slice(0, MAX_SERIES)
     kept = Object.fromEntries(newest.map((u) => [u, all[u]]))
   }
-  writePref(browserStorage(), KEY, kept)
+  writePref(browserStorage(), READS_KEY, kept)
   return kept
 }
 
@@ -45,14 +47,14 @@ const entry = (all: PhoneReads, url: string): SeriesReads => all[url] ?? { read:
 export function recordOpen(url: string, chapter: string, now = Date.now(), info?: SeriesInfo): PhoneReads {
   const all = loadReads()
   const mine = entry(all, url)
-  return save({ ...all, [url]: { ...mine, last: chapter, lastAt: now, info: info ?? mine.info } })
+  return save({ ...all, [url]: { ...mine, last: chapter, lastAt: now, at: now, info: info ?? mine.info } })
 }
 
 /** Notes that a chapter was read to its end. */
 export function recordRead(url: string, chapter: string, now = Date.now()): PhoneReads {
   const all = loadReads()
   const mine = entry(all, url)
-  return save({ ...all, [url]: { ...mine, read: { ...mine.read, [chapter]: now }, last: chapter, lastAt: now } })
+  return save({ ...all, [url]: { ...mine, read: { ...mine.read, [chapter]: now }, last: chapter, lastAt: now, at: now } })
 }
 
 /** Marks chapters read or unread by hand. Leaves "last opened" alone so History only shows what was opened. */
@@ -64,7 +66,7 @@ export function setRead(url: string, chapters: string[], on: boolean, now = Date
     if (on) read[c] = read[c] ?? now
     else delete read[c]
   }
-  return save({ ...all, [url]: { ...mine, read } })
+  return save({ ...all, [url]: { ...mine, read, at: now } })
 }
 
 export function toggleMark(url: string, chapter: string): PhoneReads {
@@ -73,7 +75,7 @@ export function toggleMark(url: string, chapter: string): PhoneReads {
   const marked = { ...mine.marked }
   if (marked[chapter]) delete marked[chapter]
   else marked[chapter] = true
-  return save({ ...all, [url]: { ...mine, marked } })
+  return save({ ...all, [url]: { ...mine, marked, at: Date.now() } })
 }
 
 export const isMarked = (reads: SeriesReads | undefined, chapter: string): boolean => !!reads?.marked?.[chapter]

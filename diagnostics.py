@@ -80,6 +80,7 @@ OPTIONAL_DEPENDENCIES = {
     "sudachidict_core": ("sudachidict_core", "Japanese word segmentation dictionary (sudachipy)",
                          "feature"),
     "safetensors": ("safetensors", "ML inpainting (Scanlate, LaMa-manga checkpoint)", "feature"),
+    "rfdetr": ("rfdetr", "Koharu high-res comic detector (Scanlate, experimental; Settings choice)", "feature"),
     "huggingface_hub": ("huggingface_hub", "ML bubble detection/inpainting, voice cloning model downloads",
                         "feature"),
     "pypdf": ("pypdf", "Scanlate PDF import (splitting a PDF into pages)", "feature"),
@@ -191,10 +192,10 @@ APPROX_DOWNLOAD_MB = {
     "lightnovel-crawler": 30,
     "playwright": 40, "trafilatura": 5, "audio-separator": 30, "audioread": 1, "funasr": 5,
     "cryptography": 4, "authlib": 1, "numpy": 15, "httpx": 1, "nagisa": 22, "soynlp": 1,
-    "jiwer": 3, "sacrebleu": 2, "onnxruntime": 15, "onnxruntime-gpu": 280,
+    "jiwer": 3, "sacrebleu": 2, "rfdetr": 150, "onnxruntime": 15, "onnxruntime-gpu": 280,
     "nvidia-cublas-cu12": 470, "nvidia-cudnn-cu12": 700,
 }
-PULLS_TORCH = {"pyannote-audio", "hayai-ocr", "manga-ocr", "audio-separator", "funasr", "torchaudio"}
+PULLS_TORCH = {"pyannote-audio", "hayai-ocr", "manga-ocr", "audio-separator", "funasr", "torchaudio", "rfdetr"}
 
 
 def approx_download_mb(name: str):
@@ -300,11 +301,11 @@ INSTALL_TASKS = [
     {"id": "scanlate", "group": "Scanlate", "label": "Scanlate (manga/manhua pages)",
      "help": "Bubble detection, Japanese OCR, inpainting and PDF import.",
      "packages": ["cv2", "PIL", "numpy", "hayai_ocr", "manga_ocr", "paddleocr", "paddlepaddle", "pypdf",
-                  "transformers", "torch", "safetensors", "huggingface_hub", "sentencepiece"],
+                  "transformers", "torch", "safetensors", "huggingface_hub", "sentencepiece", "rfdetr"],
      "recommended": ["hayai_ocr", "manga_ocr", "pypdf", "transformers", "torch",
                      "safetensors", "huggingface_hub"],
      # Not recommended: it is heavy, and RapidOCR covers Chinese and Korean.
-     "optional": ["paddleocr", "paddlepaddle", "sentencepiece"]},
+     "optional": ["paddleocr", "paddlepaddle", "sentencepiece", "rfdetr"]},
     {"id": "ocr_rapidocr", "group": "Scanlate", "label": "RapidOCR (Chinese, Japanese, Korean text)",
      "help": "Light OCR for pages and captions that runs without PaddlePaddle.",
      "packages": ["rapidocr", "onnxruntime", "shapely", "pyclipper", "omegaconf", "colorlog", "six", "tqdm", "PyYAML"]},

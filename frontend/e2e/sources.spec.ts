@@ -459,7 +459,8 @@ test('manage sources, Sites: status text, On rollback, the Fast sentence once, A
   await expect(table.getByText('Slow')).toBeVisible()
   await expect(table.getByText('Paused')).toBeVisible()
   // All three adapters are listed, each with a Rules select and a Details button.
-  await expect(table.locator('tbody tr')).toHaveCount(3)
+  await expect(table.locator('tbody tr:not([data-testid="extension-site-row"])')).toHaveCount(3)
+  await expect(table.getByTestId('extension-site-row')).toHaveCount(2)
   await expect(table.getByRole('button', { name: /^Details: / })).toHaveCount(3)
 
   // The Fast sentence is said once, above the table, and not on each unvetted row.
@@ -641,8 +642,8 @@ test('browse an English site: the heart follows the series for the Following pag
   await page.goto('/#/sources')
   const panel = page.getByRole('region', { name: 'Browse a site' })
   await panel.getByRole('button', { name: 'Alpha Comics', exact: true }).click()
-  await panel.getByRole('button', { name: 'Add to Following: Popular 1' }).click()
-  await expect(panel.getByLabel('In Following')).toBeVisible()
+  await panel.getByRole('button', { name: 'Add to Tracking: Popular 1' }).click()
+  await expect(panel.getByLabel('In Tracking')).toBeVisible()
   expect(made).toEqual([])
   expect(followed).toEqual([{ source: 'alpha', series_id: 'p1', tracked: true }])
   expect(s.unmocked).toEqual([])

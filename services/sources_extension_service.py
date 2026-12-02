@@ -12,6 +12,7 @@ import re
 from urllib.parse import urlsplit
 
 from lib.errors import ExtensionOnlyError
+from services import private_sites_service
 from sources import extension_marker, registry
 
 EXTENSION_ONLY_MESSAGE = ("This site only works through the browser extension. Open the chapter "
@@ -47,7 +48,8 @@ def require_not_extension_only(name) -> None:
 def _is_built_in_extension_only_host(host) -> bool:
     host = str(host or "").lower().rstrip(".")
     return (any(host == h or host.endswith("." + h) for h in BUILT_IN_EXTENSION_ONLY_HOSTS)
-            or bool(_ROTATING_EXTENSION_ONLY_HOST.search(host)))
+            or bool(_ROTATING_EXTENSION_ONLY_HOST.search(host))
+            or any(host == h or host.endswith("." + h) for h in private_sites_service.blocked_hosts()))
 
 
 def require_url_not_extension_only(url) -> None:

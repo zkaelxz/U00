@@ -164,6 +164,63 @@ public class GrabSettingsActivity extends Activity {
             if (!focused) saveHosts();
         });
         list.addView(ads);
+        addComicOptions();
+    }
+
+    /** Comic cleaning choices from the PC. Shown only once it answers with some, so an older PC or no connection shows nothing. */
+    private void addComicOptions() {
+        String server = prefs().getString(GrabActivity.KEY_SERVER, "");
+        String token = prefs().getString(GrabActivity.KEY_TOKEN, "");
+        if (server.isEmpty() || token.isEmpty()) return;
+        new Thread(() -> {
+            ComicOptions found;
+            try {
+                found = ComicOptions.parse(new BaiheClient(server, token).comicOptions());
+            } catch (BaiheClient.BridgeException e) {
+                return;
+            }
+            if (found.options.isEmpty()) return;
+            runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) showComicOptions(server, token, found); });
+        }, "grab-comic-options").start();
+    }
+
+    private void showComicOptions(String server, String token, ComicOptions found) {
+        list.addView(section("Comic cleaning"));
+        LinearLayout box = card();
+        TextView status = text(found.canChange ? "These apply to everyone using this Baihe." : "Set on the PC or from the owner's phone.", 13, false, palette.muted, 8);
+        for (ComicOptions.Option option : found.options) {
+            if (option.bool && found.canChange) {
+                box.addView(toggle(option.label, option.on, on -> sendComicOption(server, token, option.key, on, status)));
+            } else if (option.bool) {
+                box.addView(optionRow(option.label + ": " + (option.on ? "on" : "off")));
+            } else if (found.canChange) {
+                box.addView(text(option.label, 14, false, palette.text, 8));
+                String[] names = new String[option.choices.size()];
+                for (int i = 0; i < names.length; i++) names[i] = ComicOptions.shown(option.choices.get(i));
+                box.addView(segmented(names, option.choices.indexOf(option.value),
+                        i -> sendComicOption(server, token, option.key, option.choices.get(i), status)));
+            } else {
+                box.addView(optionRow(option.label + ": " + ComicOptions.shown(option.value)));
+            }
+        }
+        for (String note : found.notes) box.addView(text(note, 13, false, palette.muted, 8));
+        box.addView(status);
+        list.addView(box);
+    }
+
+    private void sendComicOption(String server, String token, String key, Object value, TextView status) {
+        status.setText("Saving...");
+        new Thread(() -> {
+            String message;
+            try {
+                new BaiheClient(server, token).setComicOption(key, value);
+                message = "Saved.";
+            } catch (BaiheClient.BridgeException e) {
+                message = "Not saved: " + (e.getMessage() == null ? "Baihe did not accept it." : e.getMessage());
+            }
+            String shown = message;
+            runOnUiThread(() -> status.setText(shown));
+        }, "grab-comic-option").start();
     }
 
     /**

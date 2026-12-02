@@ -182,6 +182,17 @@ SETTINGS = (
     _pref("scanlate_rect_layout", "bool", False, label="Set comic balloon text in one rectangle",
           help="A comic balloon's English follows the balloon's outline, so each line is as wide as the balloon is at that height and the block can look staggered in an oval. Turn on to set the text in the largest rectangle that fits inside the balloon instead: even lines, but often a smaller size. A balloon where that rectangle is too small keeps the outline layout. Applies to pages typeset after you turn it on.",
           tab="translation", section="Translation style"),
+    _pref("scanlate_hisam_erase", "bool", True, label="Erase comic lettering with the Hi-SAM text model",
+          help="On: comic pages are cleaned by finding the lettering pixels with a model (Hi-SAM) instead of the plain darkness threshold, which looked better on the Japanese and Chinese test pages but costs about 0.5 s and 5 GB of graphics memory a page. It is used only once its model is downloaded (Packages and installs, Hi-SAM text mask, about 1.4 GB); until then, and whenever graphics memory is short or the model fails, pages are erased the usual way and the page's run notes say so. Each page's run notes record which method ran and how long it took. Turn off to always use the usual erase. Applies to pages cleaned after you change it.",
+          tab="translation", section="Translation style"),
+    _pref("scanlate_ja_reader", "choice", "auto", choices="ja_readers",
+          label="Japanese comic text reader",
+          help="Which reader reads the text of Japanese comic pages. Auto uses Hayai OCR when it is installed and manga-ocr otherwise. Pick one to force it; a reader that is not installed is reported when a run starts. Chinese and Korean pages always use RapidOCR, and a default backend you set under OCR still applies to every language. Applies to pages read after you change it.",
+          tab="translation", section="Translation style"),
+    _pref("scanlate_detector", "choice", "auto", choices="comic_detectors",
+          label="Comic balloon and text detector",
+          help="Which model finds the balloons, text and sound effects on a comic page, for Scanlate runs, Quick read and Grab. Auto uses Koharu high-res for Japanese pages when it is installed and the GPU is on, and the live detector for everything else. Live is the usual detector for every language. Koharu high-res finds tighter text lines and small sound effects, but on the test pages it missed about two thirds of the Korean and a third of the Chinese text, so Auto never uses it for those; picking it by hand uses it for every language. Koharu needs the rfdetr package, its model (Packages and installs, Koharu high-res layout, about 190 MB) and the GPU, and takes about 1 s a page there. When any of these is missing or the model fails, the page is read with the live detector and its run notes say so; each page's run notes record the detector's time. The OpenCV text detector, when picked for a run, is still used. Applies to pages read after you change it.",
+          tab="translation", section="Translation style"),
     _pref("episode_brief", "bool", True, label="Read the whole episode before translating",
           help="Before a subtitle or novel-narration run translates in batches, one extra request reads the whole episode and writes a short brief (who is who, register, recurring terms, ambiguous lines) that every batch carries; it is shown under Details > More details to edit, and an edited brief is used as written. It costs one request per episode and delays the first batch while the episode is read; the brief is kept, so running the episode again is free. A wrong brief colours every line, so check it. Turn off to translate each batch with only its neighbouring lines and the previous episode's summary as context.",
           tab="translation", section="Translation style"),
@@ -267,6 +278,8 @@ SETTINGS = (
          tab="preferences", section="App updates"),
     # The content pack's master switch, saved through /api/system/content-pack/settings.
     _own("content_pack_enabled", "bool", True),
+    # Off until the owner turns it on: a pack's web screens are code that runs in the browser.
+    _own("content_pack_web_bundle", "bool", False),
     # The newest content pack ever accepted; an older one is refused (services/content_pack_service.py).
     _own("content_pack_high_water", "int", 0, min=0),
     _own("household.share_by_default", "bool", False, label="Share new items with the household",

@@ -1156,16 +1156,24 @@ def drop_colour_rules(mask, roi) -> None:
         mask[cv2.dilate(rules, np.ones((5, 5), np.uint8)) > 0] = 0
 
 
+_ERASE_INSET_SHARE = 0.03
+
+
 def _erase_mask(gray_roi, keep, spare_art: bool, on_art: bool, roi=None):
     """(uint8 mask of the lettering to erase in a crop, whether it is a single line's strokes).
     `keep` is the balloon's inside, or None for a box with no outline."""
     if keep is not None:
-        mask = _lettering_mask(_without_hatching(gray_roi, keep), wide=True)
-        mask[~keep] = 0
-        _drop_rim_rings(mask, keep)
+        import cv2
+        # Erasing short of the outline keeps rims and shapes the balloon is drawn with intact.
+        inset_px = max(2, int(_ERASE_INSET_SHARE * min(keep.shape[:2])))
+        inset = cv2.erode(keep.astype(np.uint8), np.ones((3, 3), np.uint8),
+                          iterations=inset_px).astype(bool)
+        mask = _lettering_mask(_without_hatching(gray_roi, inset), wide=True)
+        mask[~inset] = 0
+        _drop_rim_rings(mask, inset)
         # The lettering mask keys on the balloon's own paper level; a thin white halo on tone
         # or black leaves the halo's white fringe behind as a ghost.
-        mask[haloed_lettering(gray_roi) & keep] = 255
+        mask[haloed_lettering(gray_roi) & inset] = 255
         return mask, False
     mask = _lettering_mask(gray_roi)
     # Mid-tone art lettered in white is mostly "lettering" by the fixed cut-off, which is what

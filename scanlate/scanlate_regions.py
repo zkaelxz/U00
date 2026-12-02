@@ -110,7 +110,7 @@ def flag_katakana_effects(regions: list) -> int:
         if region.get("kind") != "bubble" or region.get("include_sfx"):
             continue
         if _KATAKANA_EFFECT.match((region.get("source_text") or "").strip()):
-            region["kind"] = "sfx"
+            region["kind"], region["kind_rule"] = "sfx", "katakana_effect"
             changed += 1
     return changed
 
@@ -157,38 +157,67 @@ def drop_read_again_fragments(regions: list) -> int:
     return len(drop)
 
 
-def flag_outlineless_guesses(regions: list, gray) -> int:
-    """Sets skip on a speech balloon the detector was unsure of (under
-    scanlate_tuning.GUESS_MAX_CONFIDENCE) that holds no outlined balloon: lettering on an object in
-    the art (an English guild tag) read as a couple of kana, which would be translated and painted
-    over the object. Returns how many it flagged."""
-    flagged = 0
+def flag_furniture_rows(regions: list) -> int:
+    """Leaves as drawn a row of FURNITURE_ROW_MIN or more same-size regions with a few characters
+    each: a chapter's like/save/comment buttons or a row of ribbons, which the detector reads as
+    balloons or effects. Real balloons are not cut to one size. Returns the count."""
+    rows = []
     for region in regions:
-        if (region.get("skip") or (region.get("kind") or "bubble") != "bubble"
-                or region.get("confidence", 1.0) is None or region.get("confidence", 1.0) >= scanlate_tuning.GUESS_MAX_CONFIDENCE):
+        if (region.get("kind") not in ("bubble", "sfx") or region.get("skip") or region.get("include_sfx")
+                or len("".join((region.get("source_text") or "").split())) > scanlate_tuning.SFX_MAX_CHARS):
             continue
-        roi = gray[max(0, region["y"]):region["y"] + region["h"], max(0, region["x"]):region["x"] + region["w"]]
-        if roi.size and not _holds_balloon_interior(roi):
-            region["skip"] = True
-            flagged += 1
-    return flagged
+        for row in rows:
+            first = row[0]
+            if (abs(first["w"] - region["w"]) <= 0.15 * first["w"] and abs(first["h"] - region["h"]) <= 0.15 * first["h"]
+                    and abs(first["y"] - region["y"]) <= 0.15 * first["h"]):
+                row.append(region)
+                break
+        else:
+            rows.append([region])
+    changed = 0
+    for row in rows:
+        if len(row) < scanlate_tuning.FURNITURE_ROW_MIN:
+            continue
+        for region in row:
+            region.update(kind="sign", kind_rule="furniture_row", skip=True)
+            changed += 1
+    return changed
 
 
-def join_sibling_sfx(regions: list) -> int:
-    """Marks as a sound effect a speech region that is the same size and sits on the same row as one:
-    a row of identical buttons or ribbons has one of them read as a balloon, and the balloon path draws
-    text past a ribbon's edge. Returns the count."""
-    sfx = [r for r in regions if r.get("kind") == "sfx"]
+def flag_corner_marks(regions: list, page_width: int, page_height: int) -> int:
+    """Leaves as drawn a tiny box in a page corner: the mark a site or reader app puts there. The
+    ML detectors box it as lettering; a box that small and that far out is not dialogue or an
+    effect. Returns the count."""
+    limit = scanlate_tuning.CORNER_MARK_MAX_SIDE_SHARE * min(page_width, page_height)
+    edge = scanlate_tuning.CORNER_MARK_EDGE_PX
     changed = 0
     for region in regions:
-        if region.get("kind") != "bubble" or region.get("include_sfx"):
+        if region.get("skip") or region.get("include_sfx") or region.get("kind_rule") == "detector":
             continue
-        if len("".join((region.get("source_text") or "").split())) > scanlate_tuning.SFX_MAX_CHARS:
+        if region["w"] > limit or region["h"] > limit:
             continue
-        if any(abs(r["w"] - region["w"]) <= 0.15 * region["w"] and abs(r["h"] - region["h"]) <= 0.15 * region["h"]
-               and abs(r["y"] - region["y"]) <= 0.15 * region["h"] for r in sfx):
-            region["kind"] = "sfx"
+        near_x = region["x"] <= edge or region["x"] + region["w"] >= page_width - edge
+        near_y = region["y"] <= edge or region["y"] + region["h"] >= page_height - edge
+        if near_x and near_y:
+            region.update(kind="sign", kind_rule="corner_mark", skip=True)
             changed += 1
+    return changed
+
+
+def flag_grey_stamps(regions: list) -> int:
+    """Leaves as drawn a box of grey lettering on a light ground that the ML detector did not call a
+    balloon and that OCR read nothing from: a site's semi-transparent watermark that
+    flag_site_marks() could not read. Grey alone is not enough: pale dialogue and webtoon floating
+    text are as grey, but read. Returns the count."""
+    changed = 0
+    for region in regions:
+        floor, light = region.get("ink_floor"), region.get("light_share")
+        if (region.get("skip") or region.get("kind_rule") == "detector" or floor is None or light is None
+                or light < scanlate_tuning.CLASSIFY_MIN_LIGHT_SHARE or floor < scanlate_tuning.STAMP_MIN_INK_FLOOR
+                or (region.get("source_text") or "").strip()):
+            continue
+        region.update(kind="sign", kind_rule="grey_stamp", skip=True)
+        changed += 1
     return changed
 
 
@@ -208,7 +237,7 @@ def reclassify_wordy_sfx(regions: list) -> int:
         if (chars > scanlate_tuning.SFX_MAX_CHARS or lines > scanlate_tuning.SFX_MAX_LINES
                 or _reads_as_japanese_sentence(text) or _reads_as_korean_sentence(text)
                 or _reads_as_chinese_sentence(text)):
-            region["kind"] = "sign"
+            region["kind"], region["kind_rule"] = "sign", "wordy_sfx"
             changed += 1
     return changed
 
@@ -311,6 +340,8 @@ _SPLIT_JOIN_SPAN = 0.12          # lettering closer than this is one block
 _SPLIT_MIN_GLYPHS = 4
 _SPLIT_MIN_BOX_SIDE = 300
 _SPLIT_PAD_SPAN = 0.08
+_SPLIT_ROW_SHARE = 0.8             # of the shorter piece, shared by two pieces of one row
+_SPLIT_ROW_HEIGHT_RATIO = 0.6     # shorter piece over taller, for two pieces of one line
 _SPLIT_ROW_GAP = 1.5             # of the taller mark's height, between letters of a line
 
 
@@ -393,10 +424,44 @@ def split_separate_lettering(gray, box: dict) -> list:
         nx1, ny1 = min(roi.shape[1], fx1 + pad), min(roi.shape[0], fy1 + pad)
         pieces.append((x0 + nx0, y0 + ny0, x0 + nx1, y0 + ny1))
     bounds = (x0, y0, x0 + roi.shape[1], y0 + roi.shape[0])
+    pieces = _join_pieces_of_one_line(pieces, gray)
     pieces = _around_text_boxes(pieces, box.get("text_boxes") or (), bounds)
     if len(pieces) < 2:
         return [box]
     return [dict(box, x=a, y=b, w=c - a, h=d - b) for a, b, c, d in pieces]
+
+
+def _join_pieces_of_one_line(pieces: list, gray) -> list:
+    """`pieces` (x0, y0, x1, y1) with those on one row whose padded boxes overlap joined: blocks that
+    close, of like height, are the words of one line, as in a burst balloon ("不不，" then "我只是…"). A
+    ruled line between them parts them (joined frames), and a block twice the height of the other is
+    a banner beside a logo, not a word."""
+    from scanlate.scanlate_box_merge import _ruled_line_between
+
+    def one_row(a, b):
+        shared = min(a[3], b[3]) - max(a[1], b[1])
+        short, tall = sorted((a[3] - a[1], b[3] - b[1]))
+        return short > 0 and shared >= _SPLIT_ROW_SHARE * short and short >= _SPLIT_ROW_HEIGHT_RATIO * tall
+
+    def as_box(piece):
+        return {"x": piece[0], "y": piece[1], "w": piece[2] - piece[0], "h": piece[3] - piece[1]}
+
+    pieces = list(pieces)
+    joined = True
+    while joined and len(pieces) > 1:
+        joined = False
+        for i in range(len(pieces)):
+            for j in range(i + 1, len(pieces)):
+                if (_overlap(pieces[i], pieces[j]) and one_row(pieces[i], pieces[j])
+                        and not _ruled_line_between(gray, as_box(pieces[i]), as_box(pieces[j]))):
+                    pieces[i] = (min(pieces[i][0], pieces[j][0]), min(pieces[i][1], pieces[j][1]),
+                                 max(pieces[i][2], pieces[j][2]), max(pieces[i][3], pieces[j][3]))
+                    del pieces[j]
+                    joined = True
+                    break
+            if joined:
+                break
+    return pieces
 
 
 def _overlap(a: tuple, b: tuple) -> bool:
@@ -655,6 +720,15 @@ class TextRegion:
     kind: str
     kind_confidence: float
     page_id: Optional[int] = None
+    # Which rule set the kind, and the ML detector's classes behind the box (None for the OpenCV
+    # detector): gate runs read them to prove which override fired on each region.
+    kind_rule: Optional[str] = None
+    detector_label: Optional[str] = None
+    detector_labels: tuple = ()
+    ink_contrast: Optional[float] = None
+    ink_floor: Optional[float] = None
+    light_share: Optional[float] = None
+    skip: bool = False
 
     @property
     def bbox(self) -> tuple:
@@ -761,5 +835,8 @@ def analyze_page_regions(image_path: str, boxes: list, source_language: str,
             confidence=float(conf) if conf is not None else None,
             orientation=orientation, panel_id=panel_id,
             kind=b.get("kind", "bubble"), kind_confidence=float(b.get("kind_confidence", 0.0)),
-            page_id=page_id))
+            page_id=page_id, kind_rule=b.get("kind_rule"), detector_label=b.get("label"),
+            detector_labels=tuple(b.get("member_labels") or ((b["label"],) if b.get("label") else ())),
+            ink_contrast=b.get("ink_contrast"), ink_floor=b.get("ink_floor"),
+            light_share=b.get("light_share"), skip=bool(b.get("skip"))))
     return regions

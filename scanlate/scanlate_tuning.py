@@ -96,7 +96,7 @@ BALLOON_COLUMN_MIN_AREA = 0.5
 BALLOON_COLUMN_SAME_ACROSS = 0.8
 # Most of the pair's crop edge may not be balloon interior; more means the fill leaked out onto page paper.
 BALLOON_COLUMN_MAX_LEAK = 0.2
-BALLOON_COLUMN_VIEW_PAD = 0.3
+BALLOON_COLUMN_VIEW_PADS = (0.3, 0.6, 1.0)
 # A sound effect larger than this share of the page is display lettering (a cover title) whose
 # erase left a blotchy patch on real pages, so it stays untouched rather than risk a smear.
 SFX_AUTO_MAX_PAGE_SHARE = 0.03
@@ -144,6 +144,22 @@ CLASSIFY_LIGHT_LEVEL = 200
 CLASSIFY_MIN_LIGHT_SHARE = 0.55
 # A box this much filled by an outlined balloon interior is a balloon whatever its shade.
 CLASSIFY_BALLOON_FILL = 0.5
+# A light interior ringed by a dark outline that fills this much of its box is a burst or spiky
+# balloon: its points leave art in the box's corners, so it fills less than CLASSIFY_BALLOON_FILL.
+CLASSIFY_BURST_MIN_FILL = 0.3
+# The kind_confidence of a region whose kind came from the ML detector's balloon class.
+CLASSIFY_DETECTOR_KIND_CONFIDENCE = 0.8
+# Same-size short balloons in one row that are page furniture (buttons, ribbons), not dialogue.
+FURNITURE_ROW_MIN = 3
+# A light box whose darkest 1% is no darker than this holds grey lettering only. Pale
+# dialogue and floating text reach 106-155 too, so a grey box is a watermark only when OCR read
+# nothing from it.
+STAMP_MIN_INK_FLOOR = 90
+# A box this small, touching two of the page's edges (a corner), is a site's mark or a page number
+# mark, not dialogue: its sides are at most this share of the page's smaller side, and it lies
+# within CORNER_MARK_EDGE_PX of each of the two edges.
+CORNER_MARK_MAX_SIDE_SHARE = 0.08
+CORNER_MARK_EDGE_PX = 4
 # A dark balloon with white lettering: the box is mostly dark pixels of one flat tone with a
 # minority of light lettering. Tuned on a flat dark-brown balloon. A busy ground stays a sign; white
 # lettering on a flat dark-grey wall is indistinguishable from this by pixels and is read as a balloon.
@@ -153,6 +169,31 @@ CLASSIFY_DARK_BALLOON_MAX_SPREAD = 13
 CLASSIFY_DARK_BALLOON_LIGHT_SHARE = (0.08, 0.27)
 # Black is not a balloon's tone: white lettering on a black panel is a sound effect or a caption.
 CLASSIFY_DARK_BALLOON_MIN_TONE = 60
+# A text box in a dark balloon is looked at with this share of its size added on each side, to find
+# the balloon's inside: it must cover at least BOX_COVER of the box (a box may stick out a few pixels
+# past the outline), be at least SOLIDITY of its convex hull, and have RING_LIGHT of the pixels just
+# outside it light, which is the outline.
+CLASSIFY_OUTLINE_SEARCH_PAD = 1.5
+CLASSIFY_OUTLINE_BOX_COVER = 0.85
+CLASSIFY_OUTLINE_RING_LIGHT = 0.5
+# Gaps in a thin outline up to twice this wide are closed before its inside is traced.
+CLASSIFY_OUTLINE_SEAL_PX = 4
+# The inside is near black (real balloons read 8-13): purple-outlined lettering on mid-grey, whose
+# outline passes every other test, read 70.
+CLASSIFY_OUTLINE_MAX_TONE = 40
+# A balloon that fades from near black to grey has a median above that, but each row of it is even:
+# the middle of a row's pixels sit within this many levels of the row's median.
+CLASSIFY_OUTLINE_GRADIENT_ROW_SPREAD = 8
+# A near-black balloon's lettering is erased flat, only inside its inside shrunk by this share of
+# its smaller side so the rim stays; lettering is what is this much lighter than the balloon's tone,
+# grown by GLOW_PX for its glow.
+DARK_BALLOON_ERASE_INSET = 0.06
+DARK_BALLOON_LETTERING_ABOVE = 45
+DARK_BALLOON_GLOW_PX = 6
+# Text in a near-black balloon keeps this far from its outline.
+DARK_BALLOON_TEXT_MARGIN_PX = 14
+# A dark balloon's outline is often less convex (a tail, a bump); the erase stays inside the inset.
+DARK_BALLOON_SOLIDITY = 0.80
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it
 # is read, a sound effect is a few big characters: more characters than this,
 # or more lines, is a caption or sign on the art and is translated like one.
@@ -197,6 +238,14 @@ READING_ROW_OVERLAP = 0.3
 OCR_INSET_FRAC = 0.10
 OCR_INSET_MIN = 4
 OCR_INSET_MAX = 15
+# Pixels added round the detector box before a reader other than Tesseract reads the crop (gate
+# run on 263 crops: no inset, a small pad, read the text a 10% inset had cut off).
+OCR_PAD_PX = 6
+# A padded read below this confidence on a box that could be a site watermark is checked against the
+# old inset read: the pad garbled the watermarks' text (confidence 0.72 to 0.84, against 0.85 to 0.99
+# inset), which hid them from the site-mark and grey-stamp rules, while real dialogue the pad
+# recovered read at 0.95.
+OCR_WATERMARK_RECHECK_CONF = 0.9
 # For these backends, a crop whose paper varies by more than this (standard
 # deviation, gray levels) is a noisy scan and is denoised before OCR; a clean
 # crop is not. Tesseract and manga-ocr read the noisy crops better as they are.
@@ -219,7 +268,19 @@ TYPESET_DEFAULT_FONT_PX = 18
 # side (never below DEFAULT), so a big balloon starts big.
 TYPESET_UNMEASURED_PER_BOX_SIDE = 0.11
 TYPESET_START_MIN_PX = 12
-TYPESET_START_MAX_PX = 64
+TYPESET_START_MAX_PX = 50
+# A balloon box with at least this share of its area inside another is a piece of that balloon, not a
+# neighbour tucked against it (scanlate_render._clear_of_neighbouring_balloons).
+TYPESET_NEIGHBOUR_INSIDE = 0.5
+# A box set in its rectangle is cut clear of a neighbour only if that costs at most this share of its
+# width or height, and by the vertical cut unless the horizontal one is smaller by more than the margin.
+TYPESET_NEIGHBOUR_MAX_CUT = 0.4
+TYPESET_NEIGHBOUR_PREFER_VERTICAL = 0.1
+TYPESET_KO_MAX_PER_BOX_SIDE = 0.17
+# Korean English starts at the source lettering's size, not 1.6 times it: a Korean syllable block is
+# wide for its height and the capitals are not, so the same pixel size reads about twice as big in
+# English. Gate review: dark balloons drawn at 1.1 to 1.3 times the source looked too big beside base.
+TYPESET_KO_FONT_PER_SOURCE_PX = 1.0
 # Lettering whose block takes less than GROW_BELOW_FILL of its box starts the
 # English larger, by up to GROW_MAX times, so a short line fills its balloon.
 TYPESET_GROW_BELOW_FILL = 0.25

@@ -417,6 +417,8 @@ def _voice_detector_choices() -> tuple:
 
 
 REPLY_GUARD_MODES = ("auto", "on", "off")
+JA_READERS = ("auto", "hayai_ocr", "manga_ocr")
+COMIC_DETECTORS = ("auto", "live", "koharu_highres")
 
 
 def reasoning_override(engine_name):
@@ -495,6 +497,8 @@ _SCHEMA_CHOICES = {
     "voice_detectors": _voice_detector_choices,
     "speaker_models": _speaker_model_choices,
     "reply_guard_modes": lambda: REPLY_GUARD_MODES,
+    "ja_readers": lambda: JA_READERS,
+    "comic_detectors": lambda: COMIC_DETECTORS,
     "reasoning_modes": lambda: __import__("engine_backends.thinking", fromlist=["x"]).REASONING_MODES,
 }
 
@@ -616,13 +620,33 @@ def resolve_ocr_backend(source_language: str, allowed=None, is_installed=None) -
     explicit pick is kept, so the caller can say it isn't installed)."""
     backend = str(get("ocr_backend"))
     auto = backend == "auto"
-    if auto:
+    if auto and source_language == "ja" and str(get("scanlate_ja_reader")) != "auto":
+        # The Japanese comic reader pick is an explicit choice, so a missing install is reported.
+        backend, auto = str(get("scanlate_ja_reader")), False
+    elif auto:
         import ocr
         backend = ocr.auto_ocr_backend(source_language)
     if allowed and (backend not in allowed
                     or (auto and is_installed is not None and not is_installed(backend))):
         return allowed[0]
     return backend
+
+
+def resolve_detect_backend(detect_backend: str, source_language: str | None = None) -> str:
+    """The detector a comic page is read with: the Koharu pick replaces the ML detector ("auto"
+    or "ml"), and a run that chose the OpenCV heuristic keeps it. The Auto pick uses Koharu only
+    for Japanese pages and only when it can run (package, model, GPU); anything else is the live
+    detector, with no note, since the person never asked for Koharu."""
+    if detect_backend not in ("auto", "ml"):
+        return detect_backend
+    pick = str(get("scanlate_detector"))
+    if pick == "koharu_highres":
+        return "koharu"
+    if pick == "auto" and source_language == "ja":
+        from scanlate import scanlate_koharu
+        if scanlate_koharu.usable():
+            return "koharu"
+    return detect_backend
 
 
 # --- Endpoint URLs (settings parity G06, URL part). Stored in .env under

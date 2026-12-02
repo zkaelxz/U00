@@ -56,7 +56,7 @@ type AdvancedProps = Props & { openSignal?: number; uploadsSignal?: number }
 
 const TRANSLATION_STYLE_GROUPS = [
   { title: 'Style', keys: ['default_locale', 'default_style_note'] },
-  { title: 'Comics', keys: ['scanlate_chapter_brief', 'scanlate_page_image', 'scanlate_sfx_gloss', 'scanlate_match_text_color', 'scanlate_rect_layout'] },
+  { title: 'Comics', keys: ['scanlate_chapter_brief', 'scanlate_page_image', 'scanlate_sfx_gloss', 'scanlate_match_text_color', 'scanlate_rect_layout', 'scanlate_hisam_erase', 'scanlate_ja_reader', 'scanlate_detector'] },
   { title: 'Checks', keys: ['translate_alignment_check', 'translate_reply_guard'] },
   { title: 'Speed', keys: ['scene_aware_batches', 'episode_brief', 'stream_plain_prompt', 'novel_parallel_chapters'] },
   { title: 'Model reasoning', keys: ['ollama_cloud_default', 'claude_reasoning', 'openai_reasoning'] },

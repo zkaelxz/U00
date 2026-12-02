@@ -8,6 +8,7 @@ colours in scanlate_ink.
 """
 
 import os
+import time
 from typing import Any
 
 import numpy as np
@@ -18,9 +19,10 @@ from lib.atomic_write import replace_file
 from scanlate import scanlate_art_text
 from scanlate import scanlate_halo
 from scanlate import scanlate_sfx
+from scanlate import scanlate_text_mask
 from scanlate import scanlate_tilt
 from scanlate import scanlate_tuning
-from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask
+from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask, dark_balloon_inside
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_fonts import _CJK_PUNCTUATION, _PLAIN, TypesetStyle, _find_font, _note_missing_cjk_font
 from scanlate.scanlate_ink import _fade_lettering, _sampled_inks, _text_fill, chosen_color
@@ -356,10 +358,73 @@ def _layout_mask(image_path: str, b: dict, gray):
     """The shape a balloon's text is set in: its interior with hatching dents filled in."""
     mask = bubble_shape_mask(image_path, b, image=gray, margin=scanlate_tuning.TYPESET_OUTLINE_MARGIN_PX)
     if mask is None:
-        return None
+        return _dark_balloon_layout_mask(gray, b)
     return _without_small_dents(mask, _box_gray(gray, b, mask.shape),
                                 balloon_outside_mask(image_path, b, image=gray),
                                 _page_edge(gray.shape, b, mask.shape))
+
+
+def _dark_balloon_layout_mask(gray, b: dict):
+    """The room a near-black balloon gives its text, in the box's frame, or None: the rectangle
+    around the balloon's inside, kept off the outline. The shape tracer only knows paper-coloured
+    balloons, so without this the text is set across the whole box and runs into the rim. A
+    rectangle, not the traced shape, because a tail or bump in the shape squeezed the text small
+    and low."""
+    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    if found is None:
+        return None
+    inside, x0, y0 = found
+    rows, cols = np.nonzero(inside)
+    margin = scanlate_tuning.DARK_BALLOON_TEXT_MARGIN_PX
+    left, right = x0 + int(cols.min()) + margin - b["x"], x0 + int(cols.max()) + 1 - margin - b["x"]
+    top, bottom = y0 + int(rows.min()) + margin - b["y"], y0 + int(rows.max()) + 1 - margin - b["y"]
+    left, top = max(0, left), max(0, top)
+    right, bottom = min(b["w"], right), min(b["h"], bottom)
+    if right <= left or bottom <= top:
+        return None
+    mask = np.zeros((b["h"], b["w"]), bool)
+    mask[top:bottom, left:right] = True
+    return mask
+
+
+def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:
+    """(regions, masks) with the area a bigger balloon's box shares with a smaller balloon's box taken
+    out of the bigger one's room, when the smaller box is mostly outside it: two balloons tucked
+    together have boxes that overlap, and the bigger one's last line ran into the smaller one's room.
+    A balloon with a traced shape loses that area from its mask; one set in its box has the box cut
+    on the side that loses the smaller share of its width or height. A box mostly inside another is
+    a piece of that balloon and is left alone."""
+    out_regions, out_masks = list(regions), list(masks)
+    for i, big in enumerate(regions):
+        for j, small in enumerate(regions):
+            if i == j or small["w"] * small["h"] >= big["w"] * big["h"]:
+                continue
+            x0, y0 = max(big["x"], small["x"]), max(big["y"], small["y"])
+            x1, y1 = min(big["x"] + big["w"], small["x"] + small["w"]), min(big["y"] + big["h"], small["y"] + small["h"])
+            if x1 <= x0 or y1 <= y0:
+                continue
+            if (x1 - x0) * (y1 - y0) >= scanlate_tuning.TYPESET_NEIGHBOUR_INSIDE * small["w"] * small["h"]:
+                continue
+            if masks[i] is not None:
+                out_masks[i] = out_masks[i].copy()
+                out_masks[i][y0 - big["y"]:y1 - big["y"], x0 - big["x"]:x1 - big["x"]] = False
+                continue
+            cur = out_regions[i]
+            cx0, cy0, cx1, cy1 = cur["x"], cur["y"], cur["x"] + cur["w"], cur["y"] + cur["h"]
+            if x1 <= cx0 or y1 <= cy0 or x0 >= cx1 or y0 >= cy1:
+                continue
+            # The shorter cut is taken, the vertical one when they tie: tucked balloons are mostly stacked,
+            # and a cut that left the bigger balloon a narrow strip set its English far smaller.
+            lost_x, lost_y = (x1 - x0) / cur["w"], (y1 - y0) / cur["h"]
+            if min(lost_x, lost_y) > scanlate_tuning.TYPESET_NEIGHBOUR_MAX_CUT:
+                continue
+            if lost_y <= lost_x + scanlate_tuning.TYPESET_NEIGHBOUR_PREFER_VERTICAL:
+                cy0, cy1 = (y1, cy1) if small["y"] + small["h"] / 2 < cur["y"] + cur["h"] / 2 else (cy0, y0)
+            else:
+                cx0, cx1 = (x1, cx1) if small["x"] + small["w"] / 2 < cur["x"] + cur["w"] / 2 else (cx0, x0)
+            if cx1 > cx0 and cy1 > cy0:
+                out_regions[i] = dict(cur, x=cx0, y=cy0, w=cx1 - cx0, h=cy1 - cy0)
+    return out_regions, out_masks
 
 
 def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
@@ -375,6 +440,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
     masks = [_layout_mask(image_path, b, gray) if (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
              else None for b in to_render]
 
+    to_render, masks = _clear_of_neighbouring_balloons(to_render, masks)
     fonts: dict = {}
 
     def draw(target, b, shape_mask, size, ink, report=None, balance=True, forced=None, outlined=False):
@@ -509,7 +575,7 @@ def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path) -> N
     sign, inside its panel and clear of every other region, whose lettering is still there."""
     for b in bubbles:
         if scanlate_sfx.is_glossed(b):
-            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path)
+            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, page_bgr=page)
     if not art_signs:
         return
     from scanlate.scanlate_panels import detect_panels
@@ -522,7 +588,8 @@ def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path) -> N
         index = _panel_for_box(a, panels)
         scanlate_sfx.draw_gloss(pil_img, a, font_path=font_path,
                                 avoid=tuple(b for b in bubbles if b is not a),
-                                bounds=panels[index] if index is not None else None)
+                                bounds=panels[index] if index is not None else None,
+                                page_bgr=page)
 
 
 def _fill_balloon(pil_img, box: dict, mask, share: float) -> None:
@@ -543,22 +610,60 @@ def _erase_site_stamps(page, bubbles: list) -> None:
     """Paints out each skipped region that is a site's stamp, over the logo's area."""
     page_h, page_w = page.shape[:2]
     for b in bubbles:
-        if is_site_mark_region(b):
-            erase_box(page, logo_box(b, page_w, page_h))
+        if not is_site_mark_region(b):
+            continue
+        area = logo_box(b, page_w, page_h)
+        x, y, w, h = area["x"], area["y"], area["w"], area["h"]
+        before = page[y:y + h, x:x + w].copy()
+        erase_box(page, area)
+        # The logo area grows upward past the stamp's strip and must not paint over a
+        # neighbouring balloon's rim.
+        for other in bubbles:
+            if other is b or is_site_mark_region(other) or other.get("skip"):
+                continue
+            # The OCR box is inside the balloon's rim; the rim and tail lie a little beyond it.
+            pad = max(12, int(0.12 * min(other["w"], other["h"])))
+            ox0, oy0 = max(x, other["x"] - pad), max(y, other["y"] - pad)
+            ox1, oy1 = min(x + w, other["x"] + other["w"] + pad), min(y + h, other["y"] + other["h"] + pad)
+            if ox0 < ox1 and oy0 < oy1:
+                page[oy0:oy1, ox0:ox1] = before[oy0 - y:oy1 - y, ox0 - x:ox1 - x]
 
 
 def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow: float = 1.0) -> None:
     """Erases each region's original lettering from `page`. A LaMa failure is
     recorded once in `notes` and the render goes on with the OpenCV result that
     is already in `page`; with no `notes` list it is raised."""
+    started = time.perf_counter()
+    page_mask = _hisam_page_mask(page, notes)
+    mask_seconds = time.perf_counter() - started
     for b in regions:
         try:
-            erase_lettering(image_path, b, page, gray, grow)
+            erase_lettering(image_path, b, page, gray, grow, page_mask)
         except InpaintModelUnavailable as exc:
             if notes is None:
                 raise
             if not any(n[1] == "inpaint_fallback" for n in notes if len(n) > 1):
                 notes.append(("warning", "inpaint_fallback", str(exc)))
+    if notes is not None and scanlate_text_mask.enabled() and scanlate_text_mask.weights_cached():
+        notes.append(("info", "erase_stats", scanlate_text_mask.stats_line(
+            page_mask is not None, len(regions), mask_seconds, time.perf_counter() - started)))
+
+
+def _hisam_page_mask(page, notes):
+    """The page's Hi-SAM lettering mask when that opt-in erase is on and usable, else None
+    (the current erase then runs unchanged). A failure is noted once and never stops the page."""
+    if not scanlate_text_mask.enabled():
+        return None
+    if not scanlate_text_mask.weights_cached():
+        if notes is not None and not any(n[1] == "text_mask_missing" for n in notes if len(n) > 1):
+            notes.append(("info", "text_mask_missing", scanlate_text_mask.MISSING_NOTE))
+        return None
+    try:
+        return scanlate_text_mask.text_mask(page)
+    except scanlate_text_mask.TextMaskUnavailable as exc:
+        if notes is not None and not any(n[1] == "text_mask_fallback" for n in notes if len(n) > 1):
+            notes.append(("warning", "text_mask_fallback", str(exc)))
+        return None
 
 
 def _inset_mask(b: dict):
@@ -569,16 +674,60 @@ def _inset_mask(b: dict):
     return mask
 
 
-def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0) -> None:
+def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
+    """Erases a near-black outlined balloon's lettering with the balloon's own tone (one per row, so a fade stays), only inside
+    the balloon's inside shrunk by scanlate_tuning.DARK_BALLOON_ERASE_INSET, so the outline, rim and
+    tail are never touched. Inpainting here smeared the paper-less dark ground into a grey patch.
+    True when it erased; False when the box is in no such balloon."""
+    import cv2
+
+    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    if found is None:
+        return False
+    inside, x0, y0 = found
+    t = scanlate_tuning
+    rows, cols = np.nonzero(inside)
+    inset = max(2, int(t.DARK_BALLOON_ERASE_INSET * min(np.ptp(rows) + 1, np.ptp(cols) + 1)))
+    kept = cv2.erode(inside, np.ones((2 * inset + 1, 2 * inset + 1), np.uint8)) > 0
+    if not kept.any():
+        return False
+    area = gray[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
+    dark = kept & (area <= t.CLASSIFY_LIGHT_LEVEL)
+    if not dark.any():
+        return False
+    tone = float(np.median(area[dark]))
+    lettering = (area > tone + t.DARK_BALLOON_LETTERING_ABOVE) & kept
+    glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
+    erase = glow & kept
+    ground = page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
+    # One tone per row, so a balloon that fades keeps its fade where the lettering was.
+    clean = kept & ~erase
+    if not clean.any():
+        return False
+    clean_rows = np.flatnonzero(clean.any(axis=1))
+    row_tone = np.array([np.median(ground[r][clean[r]], axis=0) for r in clean_rows])
+    for r in np.flatnonzero(erase.any(axis=1)):
+        nearest = clean_rows[np.abs(clean_rows - r).argmin()]
+        ground[r][erase[r]] = row_tone[np.searchsorted(clean_rows, nearest)].astype(page.dtype)
+    return True
+
+
+def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, text_mask=None) -> None:
     """Erases region `b`'s original lettering from `page` (BGR, in place). A
     speech or thought balloon is erased only inside its outline, so the
     outline and the art around it survive; other kinds, and a balloon whose
     shape can't be found, are erased across their box. `gray`: the page in
     grayscale before any erasing, or None when no region is shape-fitted.
-    InpaintModelUnavailable as inpaint_region() raises it."""
+    InpaintModelUnavailable as inpaint_region() raises it. `text_mask`: the page's Hi-SAM
+    lettering mask; a box with lettering in it is erased by that mask alone."""
     inside = None
     if gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
+        if _flat_erase_dark_balloon(page, gray, b):
+            return
         inside = bubble_erase_mask(image_path, b, image=gray)
+    if text_mask is not None and b.get("kind") not in ("sign", "sfx") and \
+            scanlate_text_mask.erase_region(page, b, text_mask, inside):
+        return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
     if b.get("kind") == "sfx":
         # A sound effect's box is often a whole ribbon or label; its rim and notches sit in the box margin

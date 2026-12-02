@@ -292,6 +292,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/export/dramas/{drama_id}/subtitle` | lines.read |
 | `POST /api/ext-bridge/cancel` | device_token (extension.send) |
 | `POST /api/ext-bridge/capture-summary` | device_token (extension.send) |
+| `GET /api/ext-bridge/comic-options` | device_token (extension.send) |
+| `PUT /api/ext-bridge/comic-options` | device_token (extension.send) |
 | `POST /api/ext-bridge/follow` | device_token (extension.send) |
 | `GET /api/ext-bridge/health` | device_token (extension.send) |
 | `POST /api/ext-bridge/last-page` | device_token (extension.send) |
@@ -787,10 +789,16 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/notifications` | library.read |
 | `POST /api/sources/notifications/{notification_id}/dismiss` | sources.import |
 | `POST /api/sources/notifications/{notification_id}/restore` | sources.import |
+| `GET /api/sources/phone-recipes` | library.read |
+| `DELETE /api/sources/phone-recipes/{name}` | admin.settings |
+| `PUT /api/sources/phone-recipes/{name}` | admin.settings |
+| `GET /api/sources/phone-setup/export` | local_only() |
+| `POST /api/sources/phone-setup/import` | local_only() |
 | `GET /api/sources/phone-sites` | library.read |
 | `POST /api/sources/phone-sites` | admin.settings |
 | `DELETE /api/sources/phone-sites/{site_id}` | admin.settings |
 | `PUT /api/sources/phone-sites/{site_id}` | admin.settings |
+| `POST /api/sources/phone-sync` | library.read |
 | `GET /api/sources/profiles` | admin.settings |
 | `POST /api/sources/profiles/{domain}/{kind}/rollback` | admin.settings |
 | `POST /api/sources/search` | library.read |

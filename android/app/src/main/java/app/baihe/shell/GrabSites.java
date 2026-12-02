@@ -18,7 +18,7 @@ final class GrabSites {
     static final String KEY_SITES = "sites";
 
     /** The panel for `sites`; an empty list shows `emptyNote` instead, so the screen is never blank. */
-    static View panel(Context c, GrabUi.Palette p, List<GrabBookmarks.Mark> sites, String emptyNote, Consumer<String> open,
+    static View panel(Context c, GrabUi.Palette p, List<GrabSiteList.Site> sites, String emptyNote, Consumer<String> open,
                   Runnable setUp) {
         ScrollView scroll = new ScrollView(c);
         scroll.setBackgroundColor(p.bg);
@@ -37,16 +37,23 @@ final class GrabSites {
             button.setOnClickListener(v -> setUp.run());
             list.addView(button, spaced(c, 0, 12));
         }
-        for (GrabBookmarks.Mark site : sites) {
-            TextView row = text(c, site.name, 16, p.text, false);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinHeight(GrabUi.dp(c, 52));
-            int inset = GrabUi.dp(c, 14);
-            row.setPadding(inset, 0, inset, 0);
-            row.setBackground(GrabUi.box(c, p.field, p.fieldEdge, 8, 1));
-            row.setContentDescription("Open " + site.name);
-            row.setOnClickListener(v -> open.accept(site.url));
-            list.addView(row, spaced(c, 0, 8));
+        for (GrabSiteList.Group group : GrabSiteList.group(sites)) {
+            list.addView(text(c, group.heading, 14, p.muted, true), spaced(c, 8, 6));
+            for (GrabSiteList.Site site : group.sites) {
+                LinearLayout row = new LinearLayout(c);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setMinimumHeight(GrabUi.dp(c, 52));
+                int inset = GrabUi.dp(c, 14);
+                row.setPadding(inset, GrabUi.dp(c, 8), inset, GrabUi.dp(c, 8));
+                row.setBackground(GrabUi.box(c, p.field, p.fieldEdge, 8, 1));
+                row.addView(text(c, site.name, 16, p.text, false));
+                String labels = GrabSiteList.labelLine(site);
+                if (!labels.isEmpty()) row.addView(text(c, labels, 13, p.muted, false));
+                row.setContentDescription("Open " + site.name + (labels.isEmpty() ? "" : ", " + labels));
+                row.setOnClickListener(v -> open.accept(site.url));
+                list.addView(row, spaced(c, 0, 8));
+            }
         }
         scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return scroll;

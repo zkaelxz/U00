@@ -389,8 +389,9 @@ def admin_delete_user(user_id: int, actor_id=None) -> dict:
     # meanwhile with its groups still linked; the groups keep the old id.
     db.detach_shared_glossary_owner_groups(user_id)
     # sources.db is a separate file, so no foreign key reaches this account's Grab places.
-    from sources import store_last_page
+    from sources import phone_sync, store_last_page
     store_last_page.forget(user_id)
+    phone_sync.forget(user_id)
     _recheck_streams(user_id)
     write_audit(actor_id, "user.delete", f"user {user_id}")
     return {"user_id": user_id, "deleted": True}
@@ -587,6 +588,10 @@ def grant_admin_local(email: str) -> dict:
     db.auth_update_user(uid, is_admin=1, is_active=1)
     for p in HOUSEHOLD_DEFAULT_PERMISSIONS:
         db.auth_grant_permission(uid, p)
+    # A device added away from the PC while this was a member account must not become an admin's device by promotion;
+    # admin devices are added at the PC after this.
+    from services import device_token_service
+    device_token_service.revoke_all_for_user(uid)
     write_audit(None, "user.grant_admin_local", f"user {uid}")
     return get_user(uid)
 
