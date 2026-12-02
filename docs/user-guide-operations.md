@@ -465,7 +465,7 @@ seconds are never flagged. A flag is often right that the person really talks th
 is true: either the next line leaves room and the cue "could be shown N s longer", or "The speech is this
 fast: shorten the text". Nothing stretches a cue to fit. Finishing a translation or a bulk result does
 not flag reading speed any more (lines are not put in Review for it); the manual reading-speed check in Export still does on
-request, and flags you dismiss are not remembered when you run it again.
+request, and flags you dismiss are not remembered when you run it again. The first start of this version also clears the reading-speed and glossary flags already saved, once; every other flag stays.
 
 **Speaker names** (Export > Subtitle file, next to Format; off by default and remembered with your other
 export choices) starts each cue with its speaker's name, using the character name from the Characters tab:
