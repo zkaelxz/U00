@@ -191,7 +191,7 @@ DARK_BALLOON_ERASE_INSET = 0.06
 DARK_BALLOON_LETTERING_ABOVE = 45
 DARK_BALLOON_GLOW_PX = 6
 # Text in a near-black balloon keeps this far from its outline.
-DARK_BALLOON_TEXT_MARGIN_PX = 8
+DARK_BALLOON_TEXT_MARGIN_PX = 14
 # A dark balloon's outline is often less convex (a tail, a bump); the erase stays inside the inset.
 DARK_BALLOON_SOLIDITY = 0.80
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it
