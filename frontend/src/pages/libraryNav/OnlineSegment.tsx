@@ -1,11 +1,11 @@
-/** The Online switch (Following | Browse | History): the two pages for series you read on sites rather than keep in the Library. */
+/** The Online switch (Tracking | Browse | History): the two pages for series you read on sites rather than keep in the Library. */
 import { routeHref, type Route } from '../../router'
 import './library-segment.css'
 
 type Part = 'following' | 'browse' | 'history'
 
 const PARTS: { id: Part; label: string; route: Route }[] = [
-  { id: 'following', label: 'Following', route: { name: 'following' } },
+  { id: 'following', label: 'Tracking', route: { name: 'following' } },
   { id: 'browse', label: 'Browse', route: { name: 'sources' } },
   { id: 'history', label: 'History', route: { name: 'online-history' } },
 ]

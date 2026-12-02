@@ -22,7 +22,7 @@ export default function OnlineHistoryPage() {
   }
   return (
     <PageShell width="wide" title="History" label="Online history" meta="Chapters you opened on this phone." back={<OnlineSegment current="history" />}>
-      {rows.length === 0 && <p className="muted" data-testid="online-history-empty">Nothing read yet. Chapters you open from Following or Browse show up here.</p>}
+      {rows.length === 0 && <p className="muted" data-testid="online-history-empty">Nothing read yet. Chapters you open from Tracking or Browse show up here.</p>}
       {groups.map((g) => (
         <section key={g.label} aria-label={g.label}>
           <h2 className="subhead online-history-day">{g.label}</h2>

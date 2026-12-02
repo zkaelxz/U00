@@ -814,7 +814,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         sender.execute(() -> {
             try {
                 String title = new BaiheClient(server, token).follow(link);
-                say("Following " + (title.isEmpty() ? "this series" : title)
+                say("Tracking " + (title.isEmpty() ? "this series" : title)
                         + ". With alerts on and the Studio tab signed in, your phone tells you when a new chapter comes out.", GrabUi.Kind.OK);
             } catch (BaiheClient.BridgeException e) {
                 say(e.getMessage(), GrabUi.Kind.BAD);

@@ -39,18 +39,18 @@ export default function FollowingPage() {
   const loading = !error && (tracked.data === null || sources.data === null)
 
   return (
-    <PageShell width="wide" title="Following" label="Following" meta="English series you read online. Nothing here is translated or imported." back={<OnlineSegment current="following" />}
+    <PageShell width="wide" title="Tracking" label="Tracking" meta="English series you read online. Nothing here is translated or imported." back={<OnlineSegment current="following" />}
       actions={<FollowControls view={view} onView={setView} searching={searching} onSearching={(on) => { setSearching(on); if (!on) setQuery("") }} />}>
-      {searching && <input type="search" className="input" aria-label="Search Following" placeholder="Search Following" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />}
-      <RetryBanner error={error} what="your followed series" onRetry={() => setReloadKey((k) => k + 1)} />
+      {searching && <input type="search" className="input" aria-label="Search Tracking" placeholder="Search Tracking" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />}
+      <RetryBanner error={error} what="your tracked series" onRetry={() => setReloadKey((k) => k + 1)} />
       {loading && <p className="muted">Loading…</p>}
       {!loading && !error && rows.length === 0 && onPhone === 0 && (
         <p className="muted" data-testid="following-empty">
-          Nothing here yet. In <a href={routeHref({ name: 'sources' })}>Browse</a>, tap the heart on an English series to follow it.
+          Nothing here yet. In <a href={routeHref({ name: 'sources' })}>Browse</a>, tap the heart on an English series to track it.
         </p>
       )}
       {!loading && !error && rows.length > 0 && shown.length === 0 && <p className="muted" data-testid="following-nothing">Nothing matches the search or filter.</p>}
-      <ul className={`following-grid mode-${view.mode}`} style={view.cols ? ({ '--following-cols': view.cols } as React.CSSProperties) : undefined} aria-label="Followed series">
+      <ul className={`following-grid mode-${view.mode}`} style={view.cols ? ({ '--following-cols': view.cols } as React.CSSProperties) : undefined} aria-label="Tracked series">
         {shown.map((r) => {
           const last = loadLastRead(browserStorage(), r.source, r.series_id)
           const place = placeLabel(last, loadReadList(browserStorage(), r.source, r.series_id), r.unread)
@@ -62,7 +62,7 @@ export default function FollowingPage() {
                 <span className="muted following-place">{place}</span>
               </a>
               {view.showUnread && r.unread > 0 && <span className="following-unread" aria-label={`${r.unread} new chapters`}>{r.unread}</span>}
-              <ConfirmButton label="Unfollow…" verb="unfollow" name={r.title} busy={false} onConfirm={() => untrackSeries(r.source, r.series_id).then(() => setReloadKey((k) => k + 1))} />
+              <ConfirmButton label="Stop tracking…" verb="stop tracking" name={r.title} busy={false} onConfirm={() => untrackSeries(r.source, r.series_id).then(() => setReloadKey((k) => k + 1))} />
             </li>
           )
         })}
