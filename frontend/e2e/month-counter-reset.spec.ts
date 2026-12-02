@@ -30,6 +30,7 @@ test('spending: reset this month\'s counter with a confirm, then undo', async ({
   const box = page.getByTestId('month-counter')
   await expect(box).toContainText('Keeps your history, starts counting from now.')
   await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50 · cap $20.00')
+  await box.locator('summary').click()
   await box.getByRole('button', { name: /Reset this month's counter/ }).click()
   await box.getByRole('button', { name: /Confirm reset/ }).click()
   await expect(page.getByTestId('month-spend')).toContainText('counted toward the cap since reset: $0.00')
