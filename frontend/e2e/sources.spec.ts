@@ -434,11 +434,11 @@ test('source detail: last failure reads in plain words, raw type only in the too
   const s = await mockSources(page)
   await mockAccess(page, s)
   const settings = await openManage(page)
-  await settings.locator('tbody tr', { hasText: 'Beta Novels' }).getByRole('button', { name: 'Details' }).click()
+  await settings.locator('ul.source-cards > li', { hasText: 'Beta Novels' }).getByRole('button', { name: 'Details' }).click()
   const line = settings.getByText(/Last failure .* \(site down\)/)
   await expect(line).toBeVisible()
   await expect(line).toHaveAttribute('title', 'Error type: SERVER_ERROR')
-  await expect(settings.locator('.source-detail-row')).not.toContainText('SERVER_ERROR')
+  await expect(settings.locator('li.source-open')).not.toContainText('SERVER_ERROR')
   expect(s.unmocked).toEqual([])
 })
 
@@ -454,12 +454,12 @@ test('manage sources, Sites: status text, On rollback, the Fast sentence once, A
   })
   const manage = await openManage(page)
   await expect(page.getByTestId('sources-summary')).toHaveText('3 sources on · 2 searchable · 1 paused · 3–8 s gap · cache: Keep originals')
-  const table = manage.locator('table.sources-table')
-  await expect(table.getByText('Working')).toBeVisible()
-  await expect(table.getByText('Slow')).toBeVisible()
-  await expect(table.getByText('Paused')).toBeVisible()
+  const table = manage
+  await expect(table.locator('.pill', { hasText: /^Working$/ })).toBeVisible()
+  await expect(table.locator('.pill', { hasText: /^Slow$/ })).toBeVisible()
+  await expect(table.locator('.pill', { hasText: /^Paused$/ })).toBeVisible()
   // All three adapters are listed, each with a Rules select and a Details button.
-  await expect(table.locator('tbody tr:not([data-testid="extension-site-row"])')).toHaveCount(3)
+  await expect(table.locator('ul.source-cards > li:not([data-testid="extension-site-row"])')).toHaveCount(3)
   await expect(table.getByTestId('extension-site-row')).toHaveCount(2)
   await expect(table.getByRole('button', { name: /^Details: / })).toHaveCount(3)
 
@@ -469,7 +469,7 @@ test('manage sources, Sites: status text, On rollback, the Fast sentence once, A
 
   // Adult works and Sign-in are behind Details; the row only says "Signed in".
   await expect(manage.getByRole('switch', { name: 'Adult works' })).toHaveCount(0)
-  await expect(table.locator('tbody tr', { hasText: 'Beta Novels' })).toContainText('Signed in')
+  await expect(table.locator('ul.source-cards > li', { hasText: 'Beta Novels' })).toContainText('Signed in')
   await table.getByRole('button', { name: 'Details: Alpha Comics' }).click()
   await expect(manage.getByRole('switch', { name: 'Adult works' })).toBeVisible()
   await table.getByRole('button', { name: 'Details: Alpha Comics' }).click()
