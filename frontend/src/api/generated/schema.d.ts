@@ -20814,6 +20814,11 @@ export interface components {
             run_diarize?: boolean;
             /** Source Language */
             source_language?: string | null;
+            /**
+             * Start At Seconds
+             * @default 0
+             */
+            start_at_seconds?: number;
             /** Tesseract Cmd */
             tesseract_cmd?: string | null;
             /** Transcript Text */

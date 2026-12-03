@@ -34,6 +34,8 @@ export function useTranscribeForm({ dramaId, defaultLanguage, busy, onLoadError,
   const [maxSpeakers, setMaxSpeakers] = useState(restored.maxSpeakers ?? '')
   const [extraNames, setExtraNames] = useState(restored.extraNames ?? '')
   const [override, setOverride] = useState(restored.override ?? '')
+  // One run's choice, not saved with the title: the next chapter usually has a different intro.
+  const [startAt, setStartAt] = useState('')
   // The last run's speaker count and the hand-corrected speakers.
   const [diar, setDiar] = useState<DiarizationConfig | null>(null)
   const [diarReloads, setDiarReloads] = useState(0)
@@ -150,7 +152,7 @@ export function useTranscribeForm({ dramaId, defaultLanguage, busy, onLoadError,
     config, setConfig, cf: shownCf, setCf, separateTouched, setSeparateTouched,
     language, setLanguage, script, setScript, transcriptText, setTranscriptText,
     runDiarize, setRunDiarize, speakers, setSpeakers, minSpeakers, setMinSpeakers, maxSpeakers, setMaxSpeakers,
-    extraNames, setExtraNames, override, setOverride,
+    extraNames, setExtraNames, override, setOverride, startAt, setStartAt,
     diar, overwriteManual, setOverwriteManual, overwriteAck, setOverwriteAck,
     resetUndo, resetToDefaults,
   }
