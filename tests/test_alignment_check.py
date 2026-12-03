@@ -204,6 +204,22 @@ def test_a_refused_batch_takes_fewer_requests_and_gives_the_one_by_one_vectors(m
     assert out == alone and all(v is not None for v in out)
 
 
+@pytest.mark.parametrize("alone_ok", [False, True])
+def test_later_batches_skip_the_refused_whole_batch_once_the_first_showed_where_it_starts(monkeypatch, alone_ok):
+    """Only the first batch pays for finding the length the server refuses from: later ones send the
+    short texts together and each long text alone, and every vector stays what one-by-one gave."""
+    batch = ["短句%d" % i for i in range(24)] + ["这是一个很长的句子，" * (7 + i) for i in range(8)]
+    texts = batch * 4
+    sent = _nan_server(monkeypatch, alone_ok=alone_ok)
+    out = alignment_check.embed("http://o:1", texts)
+    refused_after_first = [b for b in sent[len(sent) - 3 * 9:] if len(b) > 1 and any(len(t) >= 60 for t in b)]
+    assert refused_after_first == []
+    assert len(sent) <= (1 + 5 + 8 * 2) + 3 * (1 + 8 * 2)   # old: the same cost for every batch
+    sent.clear()
+    alone = [alignment_check._embed_one("http://o:1", alignment_check.EMBED_MODEL, t) for t in texts]
+    assert out == alone and all(v is not None for v in out)
+
+
 def test_a_text_that_fails_even_in_pieces_gives_none_in_its_place(monkeypatch):
     _nan_server(monkeypatch, limit=1)
     assert alignment_check.embed("http://o:1", ["短句", "又一句话"]) == [None, None]
