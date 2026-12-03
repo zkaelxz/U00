@@ -368,7 +368,8 @@ def test_user_backup_round_trip(isolated_db, tmp_path):
         assert sorted(r[0] for r in conn.execute("SELECT key FROM app_settings")) == \
             [db.APP_VERSION_SETTING, "backfills.per_line_confidence", "migrations.members_library_create",
              "migrations.members_live_delayed_player",
-             "migrations.min_silence_unset", "migrations.separate_vocals_unset"]
+             "migrations.min_silence_unset", "migrations.reading_speed_glossary_flags_cleared",
+             "migrations.separate_vocals_unset"]
     finally:
         conn.close()
     _assert_clean_db_file(db.DB_PATH)

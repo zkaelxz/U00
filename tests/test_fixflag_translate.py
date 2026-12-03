@@ -105,33 +105,15 @@ def test_the_reply_check_follows_the_translate_runs_switch(llm_replies, monkeypa
     assert (lines[0].en, lines[0].flag) == ("x", "uncertain_translation")
 
 
-def test_new_english_still_missing_a_glossary_name_stays_flagged_for_it(llm_replies):
+def test_new_english_missing_a_glossary_name_is_not_flagged_for_it(llm_replies):
     terms = [{"term_original": "林晚", "term_translation": "Lin Wan"}]
     llm_replies["replies"] = {"林晚来了": "Lynn came.", "林晚走了": "Lin Wan left."}
     lines = [_line(0, "林晚来了", "x", flag="reading_speed"),
              _line(1, "林晚走了", "y", flag="glossary_missing", note="Glossary: 林晚 -> Lin Wan missing")]
     out, _ = _run(lines, _LLM(), base_context={"glossary_terms": terms})
-    assert (lines[0].en, lines[0].flag) == ("Lynn came.", "glossary_missing")
-    assert "Lin Wan" in lines[0].flag_note
+    assert (lines[0].en, lines[0].flag, lines[0].flag_note) == ("Lynn came.", None, "")
     assert (lines[1].en, lines[1].flag, lines[1].flag_note) == ("Lin Wan left.", None, "")
-    assert out["fixed"] == 1
-
-
-def test_a_plain_stream_fix_checks_only_the_terms_its_prompt_lists(llm_replies):
-    from engine_backends import stream_recipe
-    terms = [{"term_original": "牛肉", "term_translation": "beef", "category": "culture_item"},
-             {"term_original": "林晚", "term_translation": "Lin Wan"}]
-    llm_replies["replies"] = {"林晚吃牛肉": "Lynn ate steak."}
-    lines = [_line(0, "林晚吃牛肉", "x", flag="reading_speed")]
-    _run(lines, _LLM(), base_context={"glossary_terms": terms,
-                                      "style_guidelines": stream_recipe.build_guidelines(terms)})
-    assert (lines[0].en, lines[0].flag) == ("Lynn ate steak.", "glossary_missing")
-    assert "Lin Wan" in lines[0].flag_note and "beef" not in lines[0].flag_note
-    llm_replies["replies"] = {"林晚吃牛肉": "Lin Wan ate steak."}
-    lines = [_line(0, "林晚吃牛肉", "x", flag="reading_speed")]
-    _run(lines, _LLM(), base_context={"glossary_terms": terms,
-                                      "style_guidelines": stream_recipe.build_guidelines(terms)})
-    assert (lines[0].en, lines[0].flag) == ("Lin Wan ate steak.", None)
+    assert out["fixed"] == 2
 
 
 def test_prompt_carries_the_flag_note_and_current_english(llm_replies):
@@ -165,15 +147,14 @@ def test_new_heard_text_with_a_refused_reply_stays_source_changed_with_the_reaso
     assert errors == ["line 1: the reply was not used (source text left in it)"]
 
 
-def test_new_heard_text_whose_english_misses_a_glossary_name_is_flagged_for_it(llm_replies):
+def test_new_heard_text_whose_english_misses_a_glossary_name_is_not_flagged_for_it(llm_replies):
     terms = [{"term_original": "林晚", "term_translation": "Lin Wan"}]
     llm_replies["replies"] = {"林晚来了。": "Lynn came."}
     lines = [_line(0, "林晚来了", "x", "ambiguous_reference", "who?")]
     out, _ = _run(lines, _LLM(), heard_by_idx={0: {"text": "林晚来了。"}},
                   base_context={"glossary_terms": terms})
-    assert (lines[0].zh, lines[0].en, lines[0].flag) == ("林晚来了。", "Lynn came.", "glossary_missing")
-    assert "Lin Wan" in lines[0].flag_note
-    assert out["fixed"] == 0
+    assert (lines[0].zh, lines[0].en, lines[0].flag) == ("林晚来了。", "Lynn came.", None)
+    assert out["fixed"] == 1
 
 
 def test_batches_split_at_batch_size(llm_replies, monkeypatch):

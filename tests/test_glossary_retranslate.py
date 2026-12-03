@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 import background_jobs
 import translation_finish
 import db
-import subtitle_formats
 from engine_backends import prompts, engine_registry, local
 from tests import fake_engine
 from api import auth as api_auth
@@ -347,10 +346,10 @@ LIN_EXACT = {"term_original": "林晚", "term_translation": "Lin Wan", "notes": 
              "enforce_exact": True}
 
 
-def _flag_all_dense(lines, field="en", mode="normal", **_):
+def _flag_all_for_review(drama_id, lines, landed, embed_texts, judge=None, stage_cb=None):
+    """Stands in for the run's finish-time flagging, so the saves of those flags can be tested."""
     for ln in lines:
         ln.flag, ln.flag_note = "dense", "too fast"
-    return len(lines)
 
 
 def _landed_run(texts):
@@ -427,11 +426,7 @@ class TestOwnLinesOnly:
     def test_mid_run_edit_gets_no_flag_from_the_run(self, isolated_db, monkeypatch):
         did, _sid, rows = _seed([("林晚一", "one"), ("林晚二", "two")], terms=[LIN])
 
-        def flag_all(lines, field="en", mode="normal", **_):
-            for ln in lines:
-                ln.flag, ln.flag_note = "dense", "too fast"
-            return len(lines)
-        monkeypatch.setattr(subtitle_formats, "flag_dense_lines", flag_all)
+        monkeypatch.setattr(translation_finish, "_flag_for_review", _flag_all_for_review)
         entered, release = _slow_engine(monkeypatch)
         p, ids = _preview_ids(did)
         out = svc.start_affected_retranslate(did, ids, p["preview_hash"], engine_name="fake")
@@ -448,11 +443,7 @@ class TestOwnLinesOnly:
             self, isolated_db, monkeypatch):
         did, _sid, rows = _seed([("林晚一", "one"), ("林晚二", "two")], terms=[LIN])
 
-        def flag_all(lines, field="en", mode="normal", **_):
-            for ln in lines:
-                ln.flag, ln.flag_note = "dense", "too fast"
-            return len(lines)
-        monkeypatch.setattr(subtitle_formats, "flag_dense_lines", flag_all)
+        monkeypatch.setattr(translation_finish, "_flag_for_review", _flag_all_for_review)
         real_finish, real_load = translation_finish.finish_translation_run, db.load_line_objects
         edited = []
 
@@ -492,11 +483,7 @@ class TestOwnLinesOnly:
             self, isolated_db, monkeypatch, edit, expected):
         did, _sid, rows = _seed([("林晚一", "one"), ("林晚二", "two")], terms=[LIN])
 
-        def flag_all(lines, field="en", mode="normal", **_):
-            for ln in lines:
-                ln.flag, ln.flag_note = "dense", "too fast"
-            return len(lines)
-        monkeypatch.setattr(subtitle_formats, "flag_dense_lines", flag_all)
+        monkeypatch.setattr(translation_finish, "_flag_for_review", _flag_all_for_review)
         real_finish, real_load = translation_finish.finish_translation_run, db.load_line_objects
         edited = []
 
@@ -576,7 +563,7 @@ class TestOwnLinesOnly:
         assert [ln.id for ln in saved] == [rows[0]["id"]]
 
     def test_english_for_a_source_changed_mid_run_never_lands(self, isolated_db, monkeypatch):
-        monkeypatch.setattr(subtitle_formats, "flag_dense_lines", _flag_all_dense)
+        monkeypatch.setattr(translation_finish, "_flag_for_review", _flag_all_for_review)
         did, _sid, rows = _seed([("他走了", ""), ("她来了", "")], series=None)
         lines = db.load_line_objects(did)
         saved = []
@@ -603,7 +590,7 @@ class TestOwnLinesOnly:
 
     def test_source_changed_before_finish_gets_no_substitution_or_flag(
             self, isolated_db, monkeypatch):
-        monkeypatch.setattr(subtitle_formats, "flag_dense_lines", _flag_all_dense)
+        monkeypatch.setattr(translation_finish, "_flag_for_review", _flag_all_for_review)
         did, rows, lines = _landed_run([("林晚一", "Lynn one"), ("林晚二", "Lynn two")])
         # Hand-editing the source of a translated line keeps its English and flags it.
         assert db.update_line_fields_if(
@@ -629,7 +616,7 @@ class TestOwnLinesOnly:
 
     def test_source_edit_right_after_the_final_read_gets_no_substitution_or_flag(
             self, isolated_db, monkeypatch):
-        monkeypatch.setattr(subtitle_formats, "flag_dense_lines", _flag_all_dense)
+        monkeypatch.setattr(translation_finish, "_flag_for_review", _flag_all_for_review)
         did, rows, lines = _landed_run([("林晚一", "Lynn one"), ("林晚二", "Lynn two")])
         real_load, edited = db.load_line_objects, []
 
