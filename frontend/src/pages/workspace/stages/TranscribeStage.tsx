@@ -783,7 +783,7 @@ export default function TranscribeStage({
               {'Also: '}
               {runSettingsLine({
                 language, script, titleScript: config.chinese_script, voiceDetection: cf.sensitivity_preset, beamSize: Number(cf.beam_size),
-                separateVocals: cf.separate_vocals_first, useGroq: cf.use_groq, runDiarize, speakers, extraNames, promptOverride: override,
+                separateVocals: cf.separate_vocals_first, useGroq: cf.use_groq, runDiarize, speakers, speakerCountIgnored, extraNames, promptOverride: override,
               })}
               {' · '}
               <span data-testid="run-settings-saved">{runSettingsUnsaved ? 'not saved yet (Transcribe saves it)' : 'saved with this title'}</span>
@@ -792,10 +792,10 @@ export default function TranscribeStage({
         </Section>
       </MediaTabPanel>
       <MediaTabPanel id="tools" shownOn="transcribe" active={tab} className="source-panel media-tabpanel transcribe-tools">
-        <Section title="Tools" storageKey="transcribe.tools" openSignal={toolsLinked} summary={simple && !fieldProblem ? 'Auto-tune, speech coverage and more' : 'Tuning, Auto-tune, speech coverage and more'}>
-          {/* Simple leaves the tuning out, but a highlighted field must stay reachable. */}
-          {cf && !(simple && !fieldProblem) && (
+        <Section title="Tools" storageKey="transcribe.tools" openSignal={toolsLinked} summary={simple && !fieldProblem ? 'Speakers, auto-tune, speech coverage' : 'Tuning, Auto-tune, speech coverage and more'}>
+          {cf && (
             <TranscribeAdvanced
+              onlySpeakers={simple && !fieldProblem}
               dramaId={dramaId}
               cf={cf}
               form={form}

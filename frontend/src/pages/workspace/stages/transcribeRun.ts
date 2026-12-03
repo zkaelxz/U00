@@ -102,6 +102,8 @@ interface RunSettingsInput {
   useGroq: boolean
   runDiarize: boolean
   speakers: string
+  /** Nemotron finds the count itself and ignores a typed one. */
+  speakerCountIgnored?: boolean
   extraNames: string
   promptOverride: string
 }
@@ -114,7 +116,7 @@ export function runSettingsLine(i: RunSettingsInput): string {
     `voice detection ${i.voiceDetection}`,
     `beam ${i.beamSize}`,
     `vocals first ${i.separateVocals ? 'on' : 'off'}`,
-    i.runDiarize ? `speakers on${i.speakers.trim() && i.speakers.trim() !== '0' ? `, ${i.speakers.trim()}` : ''}` : 'speakers off',
+    i.runDiarize ? `speakers on${!i.speakerCountIgnored && i.speakers.trim() && i.speakers.trim() !== '0' ? `, ${i.speakers.trim()}` : i.speakerCountIgnored ? ', auto' : ''}` : 'speakers off',
   ]
   if (i.promptOverride.trim()) parts.push('your own prompt')
   else if (i.extraNames.trim()) parts.push('extra names added')

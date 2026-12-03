@@ -265,8 +265,10 @@ instead. Each of the two views, Need a look and All, reopens on the line you wer
 the title and when you switch to it, kept for each title in this browser ("Back where you stopped, on line N."
 above the list, and the line lights up for a moment); a glance at a filter or a search does not move it, and a
 card no longer listed opens the first card.
-In Guided, the Run tab leaves out its **Advanced options** (the tuning and the speaker-count and re-detect
-controls); the basic choices, Transcribe and the estimate stay, and All tools shows everything.
+In Guided, the Run tab leaves out its **Advanced options** (the tuning); the basic choices, Transcribe and the
+estimate stay, and the **Tools** tab keeps a **Speakers** group (expected, min and max speakers, re-detect). With
+Nemotron the typed count is ignored: the note says so and links to Settings to switch the speaker model to Pyannote,
+and the line under Transcribe says "speakers on, auto". All tools shows everything.
 While an audio or video title has no lines yet, its Guided page shows a title panel under the steps with tabs:
 **Video** (only when the title has a source video; a plain player), **Glossary** (**Open glossary**),
 **Details** (**Open details**, which opens Media > Details, and **Where settings come from**) and, for a title
