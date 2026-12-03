@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cleanStartAt, runLine, startAtFields, startAtSeconds, whisperNotUsedReason, whisperOnlyControlReason } from './transcribeRun'
+import { cleanStartAt, runLine, runSettingsLine, startAtFields, startAtSeconds, whisperNotUsedReason, whisperOnlyControlReason } from './transcribeRun'
 
 const base = { backend: 'whisper', whisperSize: 'large-v3', useGroq: false, useGpu: true, gpuRuntime: 'ok' }
 
@@ -77,5 +77,23 @@ describe('start at', () => {
     expect(startAtFields('')).toEqual({})
     expect(startAtFields('0:00')).toEqual({})
     expect(startAtFields('2:05')).toEqual({ start_at_seconds: 125 })
+  })
+})
+
+describe('run settings line speakers', () => {
+  const i = { language: 'ja', script: '', voiceDetection: 'auto', beamSize: 5, separateVocals: false, useGroq: false, runDiarize: true, speakers: '2', extraNames: '', promptOverride: '' }
+
+  it('shows a typed count when the model uses it', () => {
+    expect(runSettingsLine(i)).toContain('speakers on, 2')
+  })
+
+  it('says auto when Nemotron ignores the typed count', () => {
+    const line = runSettingsLine({ ...i, speakerCountIgnored: true })
+    expect(line).toContain('speakers on, auto')
+    expect(line).not.toContain(', 2')
+  })
+
+  it('stays off when speakers are off', () => {
+    expect(runSettingsLine({ ...i, runDiarize: false, speakerCountIgnored: true })).toContain('speakers off')
   })
 })

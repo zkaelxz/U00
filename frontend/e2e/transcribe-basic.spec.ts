@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures'
 
 import { untilTestEnds } from './stageLineMocks'
+import { mediaPanel, selectMediaTab } from './mediaTabs'
 import { enableDeveloperMode, openAdvanced, openTranscribeOptions, transcribeCard } from './sourceHelpers'
 import { mockTranscribeCard } from './transcribeEstimateMocks'
 
@@ -232,4 +233,13 @@ test('Start at is on the Transcribe tab in Guided and goes with the run as secon
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
   await expect.poll(() => bodies.length).toBe(1)
   expect(bodies[0]).toMatchObject({ start_at_seconds: 750 })
+})
+
+test('Guided shows the speaker count on Tools but not the tuning', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
+  await page.goto('/#/drama/1/source')
+  await selectMediaTab(page, 'tools')
+  const speakers = mediaPanel(page, 'tools').getByRole('region', { name: 'Speakers' })
+  await expect(speakers.getByLabel('Expected speakers', { exact: true })).toBeVisible()
+  await expect(mediaPanel(page, 'tools').getByLabel('Sensitivity', { exact: true })).toHaveCount(0)
 })

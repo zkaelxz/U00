@@ -61,16 +61,16 @@ test('Sites with no reader sit under the others, labelled, with no switch or pac
   await expect(rows.nth(1).getByRole('switch')).toHaveCount(0)
 })
 
-test('Sites is a compact row: name, status, On, Pace, Details', async ({ page }) => {
+test('Sites is a compact card: name, status, On, Pace, Details', async ({ page }) => {
   await mockSources(page)
   const manage = await openManage(page)
-  await expect(manage.getByRole('columnheader')).toHaveText(['Site', 'Status', 'On', 'Pace', 'Details'])
-  const row = manage.locator('tbody tr').first()
+  await expect(manage.locator('table')).toHaveCount(0)
+  const row = manage.locator('ul.source-cards > li').first()
   await expect(row.getByRole('switch', { name: 'On: Alpha Comics' })).toBeVisible()
   await expect(row.getByRole('combobox', { name: 'Pace: Alpha Comics' })).toBeVisible()
   await expect(row.getByRole('button', { name: 'Details: Alpha Comics' })).toBeVisible()
-  // Nothing else sits in the row: no Adult cell, no Sign-in column.
-  await expect(manage.getByRole('columnheader', { name: /Adult|Sign-in|Health/ })).toHaveCount(0)
+  // Nothing else sits in the card: no Adult switch, no Sign-in field until Details is opened.
+  await expect(row.getByRole('switch', { name: /Adult/ })).toHaveCount(0)
 })
 
 test('the old Manage sources link opens that tab and scrolls to the area; keyboard focus is visible on its controls', async ({ page }) => {

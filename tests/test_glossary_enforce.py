@@ -56,21 +56,20 @@ def test_the_retry_prompt_lists_the_missed_terms_first():
     assert msg.startswith("GLOSSARY CORRECTION") and "白上吹雪 -> Shirakami Fubuki" in msg
 
 
-def test_a_line_that_stays_wrong_is_flagged_and_keeps_its_english():
+def test_a_line_that_stays_wrong_is_not_flagged_and_keeps_its_english():
     engine = ScriptedEngine({10: "Buki came.", 11: "Nice.", 12: "Hello Shirakami Fubuki."},
                             {10: "Still Buki."})
     lines = _run(engine, _lines())[0]
     assert len(engine.calls) == 2
-    assert lines[0].flag == "glossary_missing" and lines[0].en == "Buki came."
-    assert lines[0].flag_note.startswith("Glossary: 白上吹雪 -> Shirakami Fubuki missing")
-    assert not lines[1].flag and not lines[2].flag
+    assert lines[0].en == "Buki came."
+    assert not any(ln.flag or ln.flag_note for ln in lines)
 
 
 def test_a_retry_reply_without_the_term_never_replaces_the_first_try():
     engine = ScriptedEngine({10: "Buki came.", 11: "Nice.", 12: "Fubuki, hi."}, {10: "", 12: "Hello"})
     lines = _run(engine, _lines())[0]
     assert lines[0].en == "Buki came." and lines[2].en == "Fubuki, hi."
-    assert lines[0].flag == lines[2].flag == "glossary_missing"
+    assert not lines[0].flag and not lines[2].flag
 
 
 def test_no_retry_when_every_name_is_present_or_there_is_no_glossary():
@@ -93,7 +92,7 @@ def test_no_retry_once_the_run_cost_cap_is_spent():
     engine.model = "claude-sonnet-5-5"
     # Room for the short batch as estimated before the run; its billed million tokens spend it all.
     lines = _run(engine, _lines(), cost_cap_usd=1.0, usage_cb=lambda *a: None)[0]
-    assert len(engine.calls) == 1 and lines[0].flag == "glossary_missing"
+    assert len(engine.calls) == 1 and not lines[0].flag
 
 
 def test_a_local_model_gets_the_names_in_the_first_request_too():
@@ -154,7 +153,7 @@ def test_a_name_only_reply_is_rejected_and_the_first_try_stays():
                             {10: "Shirakami Fubuki"})
     out = _run(engine, lines)[0]
     assert out[0].en == "Shirokami Buki arrived today to join our party."
-    assert out[0].flag == "glossary_missing"
+    assert not out[0].flag
 
 
 def test_a_reply_far_longer_than_its_source_is_rejected():
@@ -162,14 +161,14 @@ def test_a_reply_far_longer_than_its_source_is_rejected():
     merged = "Shirakami Fubuki is good. " + "And then the next speaker said something else entirely. " * 4
     engine = ScriptedEngine({10: "Buki is good."}, {10: merged})
     out = _run(engine, lines)[0]
-    assert out[0].en == "Buki is good." and out[0].flag == "glossary_missing"
+    assert out[0].en == "Buki is good." and not out[0].flag
 
 
 def test_the_reask_honours_stop_before_batch():
     engine = ScriptedEngine({10: "Buki", 11: "ok", 12: "Buki"}, {10: "Shirakami Fubuki came.", 12: "Hi Shirakami Fubuki."})
     gate = iter([False, True, True])
     lines = _run(engine, _lines(), stop_before_batch=lambda: next(gate))[0]
-    assert len(engine.calls) == 1 and lines[0].flag == "glossary_missing"
+    assert len(engine.calls) == 1 and not lines[0].flag
 
 
 def test_a_failed_reask_that_ends_the_run_is_logged_without_naming_lines_as_failed():

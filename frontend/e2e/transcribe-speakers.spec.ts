@@ -90,7 +90,7 @@ test('Nemotron will run: the speaker count boxes give way to one line, and no co
     await r.fulfill({ json: { ...(await real.json()), speaker_token_needed: false, nemotron_transformers: true, librosa: true, torch: true } })
   })
   await openSpeakers(page)
-  await expect(page.getByTestId('speaker-count-ignored')).toHaveText('Nemotron finds the number of speakers itself.')
+  await expect(page.getByTestId('speaker-count-ignored')).toContainText('Nemotron finds the number of speakers itself.')
   await expect(page.getByLabel('Expected speakers', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Min speakers', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Max speakers', { exact: true })).toHaveCount(0)

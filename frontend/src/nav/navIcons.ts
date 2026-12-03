@@ -1,6 +1,7 @@
 // Feather-style 24px paths, keyed by registry label. Labels stay the accessible names when the rail is collapsed.
 const ICONS: Record<string, string> = {
   Library: 'm16 6 4 14M12 6v14M8 8v12M4 4v16',
+  Online: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z',
   'Library tools': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z',
   Updates: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
   History: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
