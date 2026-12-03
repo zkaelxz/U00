@@ -220,6 +220,41 @@ def test_later_batches_skip_the_refused_whole_batch_once_the_first_showed_where_
     assert out == alone and all(v is not None for v in out)
 
 
+def test_long_texts_are_sent_a_few_at_a_time_and_keep_their_vectors_in_order(monkeypatch):
+    import threading
+    import time
+    lock, state = threading.Lock(), {"now": 0, "most": 0}
+
+    def post(url, **kw):
+        texts = kw["json"]["input"]
+        if any(len(t) >= 60 for t in texts) and len(texts) > 1:
+            return http.Response(500, {}, b'{"error":"NaN"}', url)
+        with lock:
+            state["now"] += 1
+            state["most"] = max(state["most"], state["now"])
+        time.sleep(0.02)   # a slow request, so overlapping ones are seen
+        with lock:
+            state["now"] -= 1
+        return http.Response(200, {}, json.dumps({"embeddings": [[float(len(t)), 1.0] for t in texts]}).encode(), url)
+
+    monkeypatch.setattr(alignment_check.http, "post", post)
+    texts = ["短句%d" % i for i in range(20)] + ["这是一个很长的句子，" * (7 + i) for i in range(12)]
+    out = alignment_check.embed("http://o:1", texts * 2)
+    assert out == [[float(len(t)), 1.0] for t in texts * 2]
+    assert 2 <= state["most"] <= alignment_check.EMBED_PARALLEL
+
+
+def test_a_failing_long_text_request_still_ends_the_check_quietly(monkeypatch):
+    def post(url, **kw):
+        texts = kw["json"]["input"]
+        if len(texts) > 1:
+            return http.Response(500, {}, b'{"error":"NaN"}', url)
+        raise http.FetchError("connection reset")
+    monkeypatch.setattr(alignment_check.http, "post", post)
+    texts = ["短句"] * 4 + ["这是一个很长的句子，" * 8] * 4
+    assert alignment_check.embed("http://o:1", texts) is None
+
+
 def test_a_text_that_fails_even_in_pieces_gives_none_in_its_place(monkeypatch):
     _nan_server(monkeypatch, limit=1)
     assert alignment_check.embed("http://o:1", ["短句", "又一句话"]) == [None, None]
