@@ -99,8 +99,43 @@ def release() -> None:
     _model, _model_device = None, None
 
 
+# The model reads a 1024 px square, so a page is shrunk until its long side fits: a 2900 px tall chunk
+# was read at a third of its size, where thin outlines, furigana and dots are 1 to 3 px and get missed.
+# A page longer than _TILE_PX is therefore read in overlapping tiles, each shrunk no further than
+# _SIDE / _TILE_PX (about 0.65, what an ordinary manga page gets).
+_TILE_PX = 1575
+_TILE_OVERLAP_PX = 128
+
+
+def plan_tiles(h: int, w: int) -> list[tuple[int, int, int, int]]:
+    """(y0, y1, x0, x1) windows covering an h x w page, each at most _TILE_PX on a side, overlapping by
+    _TILE_OVERLAP_PX so lettering cut by one window's edge is whole in the next. One window for a page
+    that already fits."""
+    def spans(length: int) -> list[tuple[int, int]]:
+        if length <= _TILE_PX:
+            return [(0, length)]
+        step = _TILE_PX - _TILE_OVERLAP_PX
+        count = -(-(length - _TILE_OVERLAP_PX) // step)
+        starts = [min(i * step, length - _TILE_PX) for i in range(count)]
+        return [(start, start + _TILE_PX) for start in starts]
+    return [(y0, y1, x0, x1) for y0, y1 in spans(h) for x0, x1 in spans(w)]
+
+
 def text_mask(bgr: np.ndarray) -> np.ndarray:
-    """Boolean page-sized mask of lettering pixels (not dilated)."""
+    """Boolean page-sized mask of lettering pixels (not dilated), read tile by tile when the page is
+    longer than one tile."""
+    h, w = bgr.shape[:2]
+    windows = plan_tiles(h, w)
+    if len(windows) == 1:
+        return _text_mask_of(bgr)
+    mask = np.zeros((h, w), bool)
+    for y0, y1, x0, x1 in windows:
+        mask[y0:y1, x0:x1] |= _text_mask_of(bgr[y0:y1, x0:x1])
+    return mask
+
+
+def _text_mask_of(bgr: np.ndarray) -> np.ndarray:
+    """One model pass over `bgr` (at most one tile)."""
     import cv2
     import torch
 
