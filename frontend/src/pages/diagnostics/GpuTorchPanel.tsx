@@ -45,65 +45,82 @@ export function GpuTorchPanel({ refreshKey, action }: {
   const badge = status ? stateBadge(status) : null
   const blocked = status && status.state !== 'recommended' ? setupBlockedReason(status, status.recommended) : null
   const summary = status ? gpuTorchSummary(status) : failed ? 'Unavailable' : 'Checking…'
-  return (
-    <Section key={status ? 'loaded' : 'loading'} title="GPU PyTorch" storageKey="diagnostics.gpuTorch" summary={summary} defaultOpen={!!status && stateIsProblem(status)}>
-      <div className="diag-stack gpu-torch" data-testid="gpu-torch" role="group" aria-label="GPU PyTorch">
+  const healthy = !!status && status.state === 'recommended'
+  const details = status && (
+    <>
       {badge && <div><Badge tone={badge.tone}>{badge.text}</Badge></div>}
-      {failed && !status && <p className="muted">Couldn't read the PyTorch status.</p>}
-      {!status && !failed && <p className="muted">Checking…</p>}
-      {status && (
-        <>
-          <p className={stateIsProblem(status) ? 'warn' : status.state === 'recommended' ? 'ok' : undefined}
-            data-testid="gpu-torch-state">
-            {stateText(status)}
-          </p>
-          <GpuBanner status={status} />
-          <p data-testid="gpu-torch-driver" className={status.nvidia.status === 'too_old' ? 'warn' : undefined}>
-            {driverText(status.nvidia)}
-          </p>
-          <div className="table-scroll">
-            <table className="torch-table" aria-label="PyTorch versions">
-              <thead>
-                <tr>
-                  <th scope="col">Package</th>
-                  <th scope="col">Installed</th>
-                  <th scope="col">Recommended</th>
+      <p className={stateIsProblem(status) ? 'warn' : healthy ? 'ok' : undefined} data-testid="gpu-torch-state">
+        {stateText(status)}
+      </p>
+      <GpuBanner status={status} />
+      <p data-testid="gpu-torch-driver" className={status.nvidia.status === 'too_old' ? 'warn' : undefined}>
+        {driverText(status.nvidia)}
+      </p>
+      <div className="table-scroll">
+        <table className="torch-table" aria-label="PyTorch versions">
+          <thead>
+            <tr>
+              <th scope="col">Package</th>
+              <th scope="col">Installed</th>
+              <th scope="col">Recommended</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...new Set([...TORCH_PACKAGES, ...status.installed.map((x) => x.name)])].map((name) => {
+              const p = status.installed.find((x) => x.name === name) ?? { name, version: null, build: null }
+              return (
+                <tr key={name}>
+                  <th scope="row">{name}</th>
+                  <td>{packageVersionText(p)}</td>
+                  <td>{status.recommended.versions[name] ?? '—'}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {[...new Set([...TORCH_PACKAGES, ...status.installed.map((x) => x.name)])].map((name) => {
-                  const p = status.installed.find((x) => x.name === name) ?? { name, version: null, build: null }
-                  return (
-                    <tr key={name}>
-                      <th scope="row">{name}</th>
-                      <td>{packageVersionText(p)}</td>
-                      <td>{status.recommended.versions[name] ?? '—'}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p className="muted" data-testid="gpu-torch-recommended">
-            Recommended: {status.recommended.label}, from <code>{status.recommended.index_url}</code>.
-            {status.recommended_reason ? ` ${status.recommended_reason}` : ''}
-          </p>
-          {status.problems.map((p) => <p key={p} className="warn">{p}</p>)}
-          {probeError && <p className="error" role="alert">{probeError}</p>}
-          {status.probe && (
-            <p data-testid="gpu-torch-probe" className={status.probe.cuda_available ? 'ok' : 'warn'}>
-              {verifyText(status.probe)}
-            </p>
-          )}
-          <div className="actions">
-            <button type="button" className={buttonClass('secondary', 'sm')} onClick={probe} disabled={probing} aria-busy={probing}>
-              {probing ? 'Checking CUDA…' : 'Check CUDA'}
-            </button>
-            {status.state !== 'recommended' && action(status.recommended, blocked)}
-          </div>
-          {blocked && <p className="muted">{blocked}</p>}
-        </>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted" data-testid="gpu-torch-recommended">
+        Recommended: {status.recommended.label}, from <code>{status.recommended.index_url}</code>.
+        {status.recommended_reason ? ` ${status.recommended_reason}` : ''}
+      </p>
+      {status.problems.map((p) => <p key={p} className="warn">{p}</p>)}
+    </>
+  )
+  return (
+    <Section
+      key={status ? 'loaded' : 'loading'}
+      title="GPU PyTorch"
+      storageKey="diagnostics.gpuTorch"
+      summary={summary}
+      defaultOpen={!!status && stateIsProblem(status)}
+      headAction={status && (
+        <button type="button" className={buttonClass('secondary', 'sm')} onClick={probe} disabled={probing} aria-busy={probing}>
+          {probing ? 'Checking CUDA…' : 'Check CUDA'}
+        </button>
       )}
+    >
+      <div className="diag-stack gpu-torch" data-testid="gpu-torch" role="group" aria-label="GPU PyTorch">
+        {failed && !status && <p className="muted">Couldn't read the PyTorch status.</p>}
+        {!status && !failed && <p className="muted">Checking…</p>}
+        {status && (healthy ? (
+          // A matched set needs no reading: the head already says so, the versions stay one click away.
+          <details className="gpu-torch-more">
+            <summary>Versions and driver</summary>
+            <div className="diag-stack">{details}</div>
+          </details>
+        ) : details)}
+        {probeError && <p className="error" role="alert">{probeError}</p>}
+        {status?.probe && (
+          <p data-testid="gpu-torch-probe" className={status.probe.cuda_available ? 'ok' : 'warn'}>
+            {verifyText(status.probe)}
+          </p>
+        )}
+        {status && !healthy && (
+          <>
+            <div className="actions">{action(status.recommended, blocked)}</div>
+            {blocked && <p className="muted">{blocked}</p>}
+          </>
+        )}
       </div>
     </Section>
   )
