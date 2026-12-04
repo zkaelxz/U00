@@ -249,3 +249,13 @@ def test_a_flat_band_that_is_not_blank_is_cut_before_a_cut_is_forced_and_a_short
     avoid[1690:1770] = True
     cuts, forced = scanlate_panels.gutter_cuts(np.zeros(2500, dtype=bool), calm=calm, avoid=avoid)
     assert forced >= 1
+
+
+def test_a_row_lying_along_an_edge_costs_more_than_a_plain_row_of_the_same_ink():
+    import services.webtoon_reslice_service as webtoon_reslice_service
+    grey = np.full((60, 80), 128, np.uint8)
+    grey[30:] = 220
+    buffer = io.BytesIO()
+    Image.fromarray(grey).save(buffer, "PNG")
+    _empty, ink, _calm = webtoon_reslice_service._row_stats(buffer.getvalue())
+    assert ink[29] > 0.9 and ink[30] > 0.9 and ink[10] == 0 and ink[50] == 0

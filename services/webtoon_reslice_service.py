@@ -12,6 +12,8 @@ from lib.errors import InvalidInputError
 # A row is a gutter when it is nearly one flat grey; the strip slicer uses the same test.
 GUTTER_ROW_STD = 6
 CALM_ROW_STD = 20
+# A vertical step this big between the rows either side of a row is an edge running along it.
+ALONG_EDGE_STEP = 40
 TARGET_PAGE_HEIGHT = 1600
 # Two pages that meet in the same dark flat colour with drawing (a caption's glow on black, at the
 # very edge or a few rows in) this close on both sides are one picture: the edge test calls a plain or
@@ -33,14 +35,18 @@ def _read(drama_id: int, page: dict):
 
 
 def _row_stats(content: bytes):
-    """(empty, ink, calm) per row: empty when nearly one flat grey, ink the share of pixels off the row's grey, calm when only loosely flat."""
+    """(empty, ink, calm) per row: empty when nearly one flat grey, ink the share of pixels off the row's grey plus the share on an edge running along it, calm when only loosely flat."""
     import numpy as np
     from PIL import Image
     with Image.open(io.BytesIO(content)) as image:
         gray = np.asarray(image.convert("L"), dtype=np.float32)
     off = np.abs(gray - np.median(gray, axis=1, keepdims=True)) > SPECK_DEVIATION
     spread = gray.std(axis=1)
-    return spread < GUTTER_ROW_STD, off.mean(axis=1), spread < CALM_ROW_STD
+    # A forced cut that runs along a balloon's arc or a panel line shows as a seam, so such rows cost as much as ink.
+    along = np.zeros(len(gray), dtype=np.float32)
+    if len(gray) > 2:
+        along[1:-1] = (np.abs(gray[2:] - gray[:-2]) > ALONG_EDGE_STEP).mean(axis=1)
+    return spread < GUTTER_ROW_STD, off.mean(axis=1) + along, spread < CALM_ROW_STD
 
 
 def _dark_seam_runs_on(upper: bytes, lower: bytes) -> bool:
