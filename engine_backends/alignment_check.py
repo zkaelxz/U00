@@ -2,6 +2,7 @@
 import json
 import logging
 import math
+from concurrent.futures import ThreadPoolExecutor
 
 from lib import http
 
@@ -22,6 +23,9 @@ MIN_SIMILARITY = 0.55
 # A one- or two-character line ("はい", "嗯") has too little for an embedding to compare.
 MIN_SOURCE_CHARS = 3
 EMBED_BATCH = 32
+# Long texts the server takes only one per request go this many at a time: each request is slow on a
+# busy PC and Ollama serves several at once. Results come back in order, so the vectors are unchanged.
+EMBED_PARALLEL = 3
 # The first request can load the model into memory, so it gets longer than a chat tick.
 EMBED_TIMEOUT = 120
 # A switched-off PC at the Ollama address must not hold Finish for the whole read timeout.
@@ -76,7 +80,15 @@ def _embed_one(base_url: str, model: str, text: str):
     return [sum(v[i] for v in got) / len(got) for i in range(len(got[0]))]
 
 
-def _embed_around_nan(base_url: str, model: str, chunk: list) -> list:
+def _embed_each(base_url: str, model: str, texts: list) -> list:
+    """_embed_one for every text, EMBED_PARALLEL at a time, in the order given."""
+    if len(texts) < 2:
+        return [_embed_one(base_url, model, t) for t in texts]
+    with ThreadPoolExecutor(max_workers=EMBED_PARALLEL) as pool:
+        return list(pool.map(lambda t: _embed_one(base_url, model, t), texts))
+
+
+def _embed_around_nan(base_url: str, model: str, chunk: list) -> tuple:
     """Vectors for a batch the server refused with a 500, in a handful of requests rather
     than one per text: the refusal comes from its longest texts (the NaN answer above
     starts at a length), so the shortest texts that still go through together are found
@@ -96,9 +108,31 @@ def _embed_around_nan(base_url: str, model: str, chunk: list) -> list:
     vectors: list = [None] * len(chunk)
     for i, vector in zip(order[:fits], fitted):
         vectors[i] = vector
-    for i in order[fits:]:
-        vectors[i] = _embed_one(base_url, model, chunk[i])
-    return vectors
+    for i, vector in zip(order[fits:], _embed_each(base_url, model, [chunk[i] for i in order[fits:]])):
+        vectors[i] = vector
+    # The first text that would not go through with the others: from this length on, a text can fail a request.
+    return vectors, len(chunk[order[fits]])
+
+
+def _embed_split_at(base_url: str, model: str, chunk: list, too_long: int):
+    """(status, vectors, too_long) for a batch once an earlier batch showed where the server starts
+    refusing: the texts shorter than that go in one request and each longer one alone, which are the
+    requests _embed_around_nan ends with, without the refused whole batch and the halving before them.
+    A short text that is refused after all lowers the length."""
+    short = [i for i, t in enumerate(chunk) if len(t) < too_long]
+    vectors: list = [None] * len(chunk)
+    if short:
+        status, got = _post_embed(base_url, model, [chunk[i] for i in short])
+        if got is None and status == 500:
+            got, too_long = _embed_around_nan(base_url, model, [chunk[i] for i in short])
+        elif got is None:
+            return status, None, too_long
+        for i, vector in zip(short, got):
+            vectors[i] = vector
+    long = [i for i, t in enumerate(chunk) if len(t) >= too_long]
+    for i, vector in zip(long, _embed_each(base_url, model, [chunk[i] for i in long])):
+        vectors[i] = vector
+    return 200, vectors, too_long
 
 
 def embed(base_url: str, texts: list, model: str = EMBED_MODEL, should_stop=None, on_progress=None):
@@ -107,6 +141,7 @@ def embed(base_url: str, texts: list, model: str = EMBED_MODEL, should_stop=None
     turns true between requests (a stopped run). A missing model must never fail the
     translate run. on_progress(texts done, texts) is called before each request."""
     vectors = []
+    too_long = None   # set by the first refused batch; later batches are split by it up front
     for start in range(0, len(texts), EMBED_BATCH):
         if should_stop and should_stop():
             return None
@@ -114,10 +149,13 @@ def embed(base_url: str, texts: list, model: str = EMBED_MODEL, should_stop=None
             on_progress(start, len(texts))
         chunk = texts[start:start + EMBED_BATCH]
         try:
-            status, got = _post_embed(base_url, model, chunk)
-            if got is None and status == 500:
-                got = _embed_around_nan(base_url, model, chunk)
-            elif got is None:
+            if too_long is None:
+                status, got = _post_embed(base_url, model, chunk)
+                if got is None and status == 500:
+                    got, too_long = _embed_around_nan(base_url, model, chunk)
+            else:
+                status, got, too_long = _embed_split_at(base_url, model, chunk, too_long)
+            if got is None:
                 log.warning("Source-match check skipped: Ollama returned HTTP %s for %s "
                             "(is it pulled? `ollama pull %s`)", status, model, model)
                 return None

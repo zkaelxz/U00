@@ -64,6 +64,13 @@ export async function stubFullscreen(page: Page): Promise<void> {
       document.dispatchEvent(new Event('fullscreenchange'))
       return Promise.resolve()
     }
+    // A browser leaves full screen when the full-screen element is moved or removed; a stub that
+    // stayed put would hide a re-parent that ends it on a real phone.
+    const append = Node.prototype.appendChild
+    Node.prototype.appendChild = function <T extends Node>(this: Node, child: T): T {
+      if (fs.current && child.parentNode && child.contains(fs.current)) void document.exitFullscreen()
+      return append.call(this, child) as T
+    }
     document.exitFullscreen = () => {
       if (fs.current) (fs.current as HTMLElement).style.cssText = ''
       fs.current = null

@@ -16,8 +16,6 @@ from .translation_guard import line_problems, unusable_reply
 
 NAME_CATEGORIES = ("person_name", "courtesy_name", "clan_sect")
 GLOSSARY_FLAG = "glossary_missing"
-FLAG_NOTE_PREFIX = "Glossary: "
-MAX_TERMS_IN_NOTE = 3
 
 
 def _has_required_word(en: str, translation: str) -> bool:
@@ -65,12 +63,6 @@ def required_terms(zh: str, terms) -> list:
 def missing_terms(zh: str, en: str, terms) -> list:
     """The required terms of this line that its English does not contain."""
     return [(src, tr) for src, tr in required_terms(zh, terms) if not _has_required_word(en or "", tr)]
-
-
-def flag_note(missing) -> str:
-    shown = [f"{src} -> {tr}" for src, tr in missing[:MAX_TERMS_IN_NOTE]]
-    more = len(missing) - len(shown)
-    return f"{FLAG_NOTE_PREFIX}{'; '.join(shown)} missing" + (f" (+{more} more)" if more > 0 else "")
 
 
 def required_note(context: dict) -> str:
@@ -122,7 +114,9 @@ def _acceptable(ln, reply, terms, allowed_runs) -> bool:
 
 
 def enforce(lines, terms, ask, stop, allowed_runs=()) -> int:
-    """Re-asks for the lines missing a required term and flags those still wrong.
+    """Re-asks for the lines missing a required term. A line still wrong afterwards is
+    no longer flagged for Review (the owner does not want glossary flags); one carrying
+    an older glossary flag has it cleared.
 
     ask(lines, pairs) returns one reply per line, in order, or None when the
     request was abandoned or failed; the caller has already put the lines' ids
@@ -140,10 +134,6 @@ def enforce(lines, terms, ask, stop, allowed_runs=()) -> int:
                     ln.en = drop_em_dashes(reply, ln.zh)
                     misses[id(ln)] = []
     for ln in lines:
-        left = misses.get(id(ln))
-        if left:
-            if not ln.flag or ln.flag == GLOSSARY_FLAG:
-                ln.flag, ln.flag_note = GLOSSARY_FLAG, flag_note(left)
-        elif ln.flag == GLOSSARY_FLAG:
+        if ln.flag == GLOSSARY_FLAG:
             ln.flag, ln.flag_note = None, ""
     return len(asked)

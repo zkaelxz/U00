@@ -619,6 +619,23 @@ def _migrate_min_silence_to_new_default(conn):
         conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')", (marker,))
 
 
+def _migrate_clear_reading_speed_and_glossary_flags(conn):
+    # Review no longer flags reading speed or glossary names (the owner asked for both to stop), so the
+    # flags already saved go too. Only these two reasons: every other flag, and the note of a source-match
+    # flag, is kept except the reading-speed tail it may carry. The marker keeps a flag set later.
+    marker = "migrations.reading_speed_glossary_flags_cleared"
+    if conn.execute("SELECT 1 FROM app_settings WHERE key = ?", (marker,)).fetchone() is not None:
+        return
+    conn.execute("UPDATE lines SET flag = NULL, flag_note = NULL "
+                 "WHERE flag IN ('reading_speed', 'glossary_missing')")
+    tail = " Also (too fast to read): "
+    for line_id, note in conn.execute(
+            "SELECT id, flag_note FROM lines WHERE flag = 'source_mismatch' AND flag_note LIKE ?",
+            (f"%{tail}%",)).fetchall():
+        conn.execute("UPDATE lines SET flag_note = ? WHERE id = ?", (note.partition(tail)[0], line_id))
+    conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')", (marker,))
+
+
 def _migrate_off_removed_test_engine(conn):
     # The fake "test_offline" engine is gone: a drama or preset still on it
     # goes back to the default engine instead of failing to start a run.

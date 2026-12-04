@@ -70,7 +70,8 @@ import { mediaFileInputId, needsReplaceConfirm, replaceBoxId } from './stageBloc
 import { withoutUntouchedBackend } from './transcribeBackendField'
 import { longRunWarning, measuredRunSeconds, transcribeEstimate, whisperEstimateSeconds } from './transcribeEstimate'
 import { promptFields } from './transcribePrompt'
-import { replacementModel, runLine, runSettingsLine, whisperOnlyControlReason } from './transcribeRun'
+import { replacementModel, runLine, runSettingsLine, startAtFields, whisperOnlyControlReason } from './transcribeRun'
+import { StartAtField } from './StartAtField'
 import './source.css'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 
@@ -197,7 +198,6 @@ export default function TranscribeStage({
   const transcriptRef = useRef<HTMLTextAreaElement>(null)
   // The stored media's length, for the time estimates (null = unknown).
   const [duration, setDuration] = useState<number | null>(null)
-
   useCancellableEffect((cancelled) => {
     getSettings().then(
       (s) => !cancelled() && setUseGpu(s.use_gpu),
@@ -396,7 +396,7 @@ export default function TranscribeStage({
       ...(expected !== undefined ? { expected_speakers: expected } : {}),
       ...(hints?.min !== undefined ? { min_speakers: hints.min } : {}),
       ...(hints?.max !== undefined ? { max_speakers: hints.max } : {}),
-      ...promptFields(override, extraNames),
+      ...promptFields(override, extraNames), ...(haveTranscript ? {} : startAtFields(form.startAt)),
     }
   }
 
@@ -707,6 +707,7 @@ export default function TranscribeStage({
                 </select>
               </Field>
             )}
+            {!haveTranscript && <StartAtField value={form.startAt} onChange={form.setStartAt} />}
             {language === 'zh' && (
               <Field label="Chinese script">
                 <select className="w-md" value={script} onChange={(e) => setScript(e.target.value)}>
@@ -783,7 +784,7 @@ export default function TranscribeStage({
               {'Also: '}
               {runSettingsLine({
                 language, script, titleScript: config.chinese_script, voiceDetection: cf.sensitivity_preset, beamSize: Number(cf.beam_size),
-                separateVocals: cf.separate_vocals_first, useGroq: cf.use_groq, runDiarize, speakers, extraNames, promptOverride: override,
+                separateVocals: cf.separate_vocals_first, useGroq: cf.use_groq, runDiarize, speakers, speakerCountIgnored, extraNames, promptOverride: override,
               })}
               {' · '}
               <span data-testid="run-settings-saved">{runSettingsUnsaved ? 'not saved yet (Transcribe saves it)' : 'saved with this title'}</span>
@@ -792,10 +793,10 @@ export default function TranscribeStage({
         </Section>
       </MediaTabPanel>
       <MediaTabPanel id="tools" shownOn="transcribe" active={tab} className="source-panel media-tabpanel transcribe-tools">
-        <Section title="Tools" storageKey="transcribe.tools" openSignal={toolsLinked} summary={simple && !fieldProblem ? 'Auto-tune, speech coverage and more' : 'Tuning, Auto-tune, speech coverage and more'}>
-          {/* Simple leaves the tuning out, but a highlighted field must stay reachable. */}
-          {cf && !(simple && !fieldProblem) && (
+        <Section title="Tools" storageKey="transcribe.tools" openSignal={toolsLinked} summary={simple && !fieldProblem ? 'Speakers, auto-tune, speech coverage' : 'Tuning, Auto-tune, speech coverage and more'}>
+          {cf && (
             <TranscribeAdvanced
+              onlySpeakers={simple && !fieldProblem}
               dramaId={dramaId}
               cf={cf}
               form={form}

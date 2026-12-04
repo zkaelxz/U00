@@ -265,8 +265,10 @@ instead. Each of the two views, Need a look and All, reopens on the line you wer
 the title and when you switch to it, kept for each title in this browser ("Back where you stopped, on line N."
 above the list, and the line lights up for a moment); a glance at a filter or a search does not move it, and a
 card no longer listed opens the first card.
-In Guided, the Run tab leaves out its **Advanced options** (the tuning and the speaker-count and re-detect
-controls); the basic choices, Transcribe and the estimate stay, and All tools shows everything.
+In Guided, the Run tab leaves out its **Advanced options** (the tuning); the basic choices, Transcribe and the
+estimate stay, and the **Tools** tab keeps a **Speakers** group (expected, min and max speakers, re-detect). With
+Nemotron the typed count is ignored: the note says so and links to Settings to switch the speaker model to Pyannote,
+and the line under Transcribe says "speakers on, auto". All tools shows everything.
 While an audio or video title has no lines yet, its Guided page shows a title panel under the steps with tabs:
 **Video** (only when the title has a source video; a plain player), **Glossary** (**Open glossary**),
 **Details** (**Open details**, which opens Media > Details, and **Where settings come from**) and, for a title
@@ -507,10 +509,8 @@ profiles in groups; tap one to choose it.
   written in either Chinese script (a term typed in Traditional also counts on Simplified lines and the other
   way round, when OpenCC is installed; a one-character term must match exactly), must have the term's English
   in its translation. A line that misses goes back once to the same engine, with the missed names listed
-  first, and only a reply that now has the name replaces it. A line still wrong is flagged in Review
-  ("Glossary: <term> missing") and the Translate stage offers **Redo these with <stronger engine>** (the
-  engine picked in **Settings > Which engine does what**; with none picked, the notice links there), limited
-  to those lines and counted against the monthly cap. A local Ollama model also gets the batch's names next to
+  first, and only a reply that now has the name replaces it. A line still wrong keeps its English and is
+  not flagged in Review. An older "Glossary: <term> missing" flag clears when the line is translated again, and the Translate stage's **Redo these with <stronger engine>** only lists lines that still carry one. A local Ollama model also gets the batch's names next to
   its lines, where it pays attention to them. The re-ask costs one extra request only for the lines that
   missed. A Gemma 4 stream run with the plain stream prompt checks only the names and terms that prompt lists,
   so an ordinary word in the glossary (a food, clothing or custom entry) is not demanded or flagged.
@@ -743,8 +743,7 @@ the stronger engine use the English variant, style note and Style of the title's
 Re-translate selected (the line AI's Improve uses that Style too); a title that was never translated uses the
 Settings defaults (a historical novel gets its genre style note). On a stream title with the plain stream
 prompt on, Fix flagged and the line AI actions use that prompt too. New English that still leaves out a
-glossary name is saved, but the line stays flagged for that name (with the plain stream prompt, only the names
-and terms that prompt lists). When hearing a line again changes its source text, the AI is still told the
+glossary name is saved without a flag. When hearing a line again changes its source text, the AI is still told the
 reason you flagged it for, and if no new English lands the line is marked "Source changed" with that reason
 kept in its note. Fix flagged, the AI flag pass, the consistency check, emotion tagging, translation notes and
 AI re-segmentation are refused with "the monthly cap is used up" once this month's Spending cap is spent.
@@ -870,7 +869,7 @@ title): **Add media** (where the lines come from, upload (with a **Choose a file
 or URL, import a subtitle file, Keep original files; the media file box also takes a dropped file, and a
 dropped `.srt`, `.vtt`, `.ass` or `.lrc` lands in Import subtitle file), **Run** (the language and the
 Transcribe button come first, with the time estimate, any Still needed line and the last run; the model,
-Chinese script, transcript text and Detect speakers sit under **More options**, whose closed line names the
+Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there, lines before it are not made, it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
 current choices; Advanced options, Auto-tune and Speech coverage sit under **Tools**; both folds remember how
 you left them) and **Details** (titles, language, media type, series, status, episode, summary, link and tags,
 then the credits: author, studio, director, cast, genre, the cover and romanized names, Fill in details; an
