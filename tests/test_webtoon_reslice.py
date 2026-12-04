@@ -119,3 +119,66 @@ def test_the_route_asks_for_confirm_and_reports_counts(client, title):
     r = client.post(f"/api/scanlate/dramas/{title}/pages/reslice", json={"confirm": True})
     assert r.json()["applied"] is True
     assert client.post(f"/api/scanlate/dramas/{title}/pages/reslice", json={"chapter_id": "nope"}).status_code == 422
+
+
+def test_more_new_pages_than_old_push_later_pages_down_and_resume_pages_follow(isolated_db):
+    import db
+    import services.webtoon_reslice_service as svc
+    drama = isolated_db.create_drama(title_en="W", media_type="manhwa")
+    strip = _strip(4000, [(1000, 1010), (2500, 2510), (3300, 3310)])
+    ref = comic_chapters.chapter_ref("c1", "C", "s")
+    pipeline.add_page_images(drama, _slices(strip, 2000), chapter=ref)
+    pipeline.add_page_images(drama, [(_png(np.full((300, WIDTH, 3), 255, np.uint8)), ".png")], chapter=ref)
+    last_id = db.list_pages(drama)[-1]["id"]
+    db.save_progress(drama, last_page=3, percent_complete=100.0)
+    result = svc.reslice(drama, confirm=True)
+    assert result["pages_before"] == 2 < result["pages_after"]
+    pages = db.list_pages(drama)
+    total = result["pages_after"] + 1
+    assert [p["id"] for p in pages][-1] == last_id and len(pages) == total
+    assert len({p["idx"] for p in pages}) == total
+    assert db.get_progress(drama)["last_page"] == total
+
+
+def test_a_failure_while_cutting_leaves_the_title_as_it_was(title, monkeypatch):
+    import db
+    import services.webtoon_reslice_service as svc
+    before = [(p["id"], p["filename"]) for p in db.list_pages(title)]
+    real, calls = svc._piece, []
+
+    def flaky(*args):
+        calls.append(1)
+        if len(calls) == 2:
+            raise MemoryError
+        return real(*args)
+    monkeypatch.setattr(svc, "_piece", flaky)
+    with pytest.raises(MemoryError):
+        svc.reslice(title, confirm=True)
+    assert [(p["id"], p["filename"]) for p in db.list_pages(title)] == before
+    pages_dir = os.path.join(db.drama_dir(title), "pages")
+    assert len(os.listdir(pages_dir)) == len(before)
+
+
+def test_a_label_failure_keeps_the_old_pictures_and_the_new_pages(title, monkeypatch):
+    import db
+    import services.webtoon_reslice_service as svc
+    old = [p["filename"] for p in db.list_pages(title)]
+
+    def broken(*_args):
+        raise OSError("disk full")
+    monkeypatch.setattr(comic_chapters, "replace_pages", broken)
+    assert svc.reslice(title, confirm=True)["applied"] is True
+    assert len(db.list_pages(title)) == 3
+    assert all(os.path.exists(os.path.join(db.drama_dir(title), n)) for n in old)
+
+
+def test_replace_pages_keeps_place_and_remaps_source_records(isolated_db):
+    drama = isolated_db.create_drama(title_en="W", media_type="manhwa")
+    for names in (["a", "b"], ["c"]):
+        comic_chapters.record_pages(drama, comic_chapters.chapter_ref("k" + names[0], "T", "s"), names)
+    comic_chapters.record_pages(drama, {**comic_chapters.chapter_ref("k1", "T", "s"), "source": "pic"}, ["a"])
+    comic_chapters.set_covers(drama, ["b"], True)
+    comic_chapters.replace_pages(drama, ["a", "b"], ["x", "y", "z"])
+    manifest = comic_chapters.load(drama)
+    assert [c["files"] for c in manifest["chapters"]][0] == ["x", "y", "z"]
+    assert manifest["covers"] == []

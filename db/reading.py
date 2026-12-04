@@ -223,6 +223,19 @@ def reading_marks_by_drama(user_id: int = 0) -> dict:
     return out
 
 
+def remap_last_pages(drama_id: int, new_page) -> None:
+    """Rewrites every reader's resume page of a drama with `new_page(old_ordinal)`, for pages that
+    were renumbered; the percent follows. `new_page` returns (ordinal, page_count)."""
+    with contextlib.closing(db.get_conn()) as conn:
+        rows = conn.execute("SELECT profile_id, last_page FROM progress WHERE drama_id = ? AND last_page IS NOT NULL",
+                            (drama_id,)).fetchall()
+        for row in rows:
+            ordinal, count = new_page(row["last_page"])
+            conn.execute("UPDATE progress SET last_page = ?, percent_complete = ? WHERE drama_id = ? AND profile_id = ?",
+                         (ordinal, round(ordinal / count * 100, 2) if count else 0.0, drama_id, row["profile_id"]))
+        conn.commit()
+
+
 def get_progress(drama_id: int, profile_id: int | None = None, user_id: int = 0):
     with contextlib.closing(db.get_conn()) as conn:
         profile_id = _profile_id(conn, profile_id, user_id, create=False)

@@ -100,7 +100,9 @@ def _piece(drama_id: int, run: list, heights: list, start: int, end: int) -> byt
     for page, height in zip(run, heights):
         lo, hi = max(start, top), min(end, top + height)
         if lo < hi:
-            content = _read(drama_id, page) or b""
+            content = _read(drama_id, page)
+            if content is None:
+                raise InvalidInputError("A page picture went missing while re-cutting.")
             with Image.open(io.BytesIO(content)) as image:
                 rgba = image.convert("RGBA").crop((0, lo - top, image.size[0], hi - top))
             canvas.paste(rgba, (0, lo - start), rgba)
@@ -129,20 +131,41 @@ def reslice(drama_id: int, chapter_id=None, confirm: bool = False) -> dict:
         summary = _summary(plan)
         if not confirm or not plan:
             return {**summary, "applied": False}
+        before = [p["id"] for p in db.list_pages(drama_id)]
         for item in reversed(plan):
-            _swap(drama_id, item)
+            item["new_ids"] = _swap(drama_id, item)
+        _keep_reading_place(drama_id, before, plan)
     return {**summary, "applied": True}
 
 
-def _swap(drama_id: int, item: dict) -> None:
+def _keep_reading_place(drama_id: int, before: list, plan: list) -> None:
+    """Resume pages are ordinals, so a re-cut moves them: a page that was replaced maps to the same
+    share of the way through the pages that replaced it."""
+    after = [p["id"] for p in db.list_pages(drama_id)]
+    ordinal = {pid: n for n, pid in enumerate(after, start=1)}
+    replaced = {}
+    for item in plan:
+        old, new = [p["id"] for p in item["pages"]], item["new_ids"]
+        for offset, pid in enumerate(old):
+            replaced[pid] = ordinal[new[min(len(new) - 1, offset * len(new) // len(old))]]
+
+    def new_page(old_ordinal: int):
+        if not 1 <= old_ordinal <= len(before):
+            return min(max(old_ordinal, 1), len(after)), len(after)
+        pid = before[old_ordinal - 1]
+        return replaced.get(pid) or ordinal.get(pid, 1), len(after)
+    db.remap_last_pages(drama_id, new_page)
+
+
+def _swap(drama_id: int, item: dict) -> list:
     from sources import pipeline
     run, heights = item["pages"], item["heights"]
     new_ids: list = []
-    pipeline.add_page_images(
-        drama_id,
-        ((_piece(drama_id, run, heights, start, end), ".png") for start, end in item["cuts"]),
-        ids_out=new_ids)
     try:
+        pipeline.add_page_images(
+            drama_id,
+            ((_piece(drama_id, run, heights, start, end), ".png") for start, end in item["cuts"]),
+            ids_out=new_ids)
         _commit_swap(drama_id, [p["id"] for p in run], new_ids)
     except BaseException:
         pipeline._discard_pages(drama_id, new_ids)
@@ -151,11 +174,15 @@ def _swap(drama_id: int, item: dict) -> None:
     old_names = [p["filename"] for p in run]
     try:
         comic_chapters.replace_pages(drama_id, old_names, fresh)
-    except OSError:
+    except Exception:
+        # The old pictures stay on disk: without them the new pages would have no chapter and
+        # nothing to say where they came from.
         pipeline._warn("Could not move a re-cut chapter's label")
+        return new_ids
     for name in old_names:
         with contextlib.suppress(OSError):
             os.remove(os.path.join(db.drama_dir(drama_id), name))
+    return new_ids
 
 
 def _commit_swap(drama_id: int, old_ids: list, new_ids: list) -> None:
