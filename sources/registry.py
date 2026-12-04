@@ -162,7 +162,7 @@ def multi_search(query: str, adapters=None, max_workers: int = 4,
     futures = {pool.submit(one, a): a for a in adapters}
     done, late = wait(futures, timeout=deadline)
     pool.shutdown(wait=False, cancel_futures=True)
-    outcomes = [f.result() if f in done else (futures[f].name, [], f"No answer within {int(deadline)} s")
+    outcomes = [f.result() if f in done else (futures[f].name, [], f"No answer within {int(deadline or 0)} s")
                 for f in futures]
 
     merged = {}
