@@ -218,3 +218,20 @@ def test_a_dark_flat_seam_with_drawing_on_both_sides_is_joined():
     assert svc._dark_seam_runs_on(_png(far[:700]), _png(far[700:])) is False
     white = _png(np.full((700, WIDTH, 3), 255, np.uint8))
     assert svc._dark_seam_runs_on(white, white) is False
+
+
+def test_a_forced_cut_keeps_out_of_a_known_region():
+    avoid = np.zeros(5000, dtype=bool)
+    avoid[1300:1900] = True
+    cuts, forced = scanlate_panels.gutter_cuts(np.zeros(5000, dtype=bool), ink=np.zeros(5000), avoid=avoid)
+    assert forced >= 1 and not avoid[cuts[0][1]]
+
+
+def test_the_two_halves_of_a_split_balloon_count_as_one_known_region(title):
+    import db
+    import services.webtoon_reslice_service as svc
+    pages = db.list_pages(title)[:2]
+    db.save_bubbles(pages[0]["id"], [{"x": 10, "y": 600, "w": 50, "h": 100}])
+    db.save_bubbles(pages[1]["id"], [{"x": 12, "y": 0, "w": 50, "h": 120}])
+    mask = svc._known_regions(pages, [700, 700])
+    assert mask[600:820].all() and not mask[500] and not mask[830]

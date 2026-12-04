@@ -132,6 +132,8 @@ _RECUT_MIN_TAIL_PX = 400
 # two lines of one caption, which a cut must not fall in while a real gutter is within reach.
 _RECUT_WIDE_GUTTER_PX = 24
 _RECUT_INK_SMOOTH_PX = 9
+# More than any row's ink share (at most 1), so a row inside a known region loses to every other.
+_RECUT_AVOID_COST = 10.0
 
 
 def _runs(flags):
@@ -149,12 +151,13 @@ def _gutter_cut(empty_rows, lo: int, hi: int, ideal: int, minimum: int):
     return min(found, key=lambda y: abs(y - ideal)) if found else None
 
 
-def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, ink=None):
+def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, ink=None, avoid=None):
     """([(y_start, y_end), ...], forced) cutting a strip whose rows `empty_rows` (a bool per row:
     nothing drawn) into pages near `target_height`, every cut on an empty row, a tall gutter in
     preference to a thin one. The search runs on past the usual window, up to `max_height`, before a
     cut is forced; a forced cut falls on the row with the least `ink` (a float per row, how much is
-    drawn there) rather than at a fixed height. `forced` counts them. No overlap: a cut in a gutter
+    drawn there) rather than at a fixed height, and not inside `avoid` (a bool per row: a region
+    already read there, such as a balloon) while any other row will do. `forced` counts them. No overlap: a cut in a gutter
     crosses no lettering."""
     import numpy as np
 
@@ -177,7 +180,10 @@ def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, i
             forced += 1
             if ink is not None and far > lo:
                 kernel = np.ones(_RECUT_INK_SMOOTH_PX) / _RECUT_INK_SMOOTH_PX
-                smooth = np.convolve(np.asarray(ink, dtype=float)[lo:far], kernel, mode="same")
+                cost = np.asarray(ink, dtype=float)[lo:far]
+                if avoid is not None:
+                    cost = cost + _RECUT_AVOID_COST * np.asarray(avoid, dtype=float)[lo:far]
+                smooth = np.convolve(cost, kernel, mode="same")
                 cut = lo + int(np.argmin(smooth + 1e-6 * np.abs(np.arange(lo, far) - ideal)))
             else:
                 cut = min(ideal, hi)

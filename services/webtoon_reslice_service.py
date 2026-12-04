@@ -100,7 +100,8 @@ def _plan_run(drama_id: int, run: list):
         empty.append(rows_empty)
         ink.append(rows_ink)
     heights = [len(rows) for rows in empty]
-    cuts, forced = scanlate_panels.gutter_cuts(np.concatenate(empty), TARGET_PAGE_HEIGHT, ink=np.concatenate(ink))
+    cuts, forced = scanlate_panels.gutter_cuts(np.concatenate(empty), TARGET_PAGE_HEIGHT, ink=np.concatenate(ink),
+                                               avoid=_known_regions(run, heights))
     edges, total = [], 0
     for height in heights:
         total += height
@@ -109,6 +110,31 @@ def _plan_run(drama_id: int, run: list):
         return None
     kept, lost = _carry_regions(run, heights, cuts)
     return {"cuts": cuts, "forced": forced, "heights": heights, "kept": kept, "lost": lost}
+
+
+def _known_regions(run: list, heights: list):
+    """A bool per row of the joined run: covered by a region already read on the old pages. A region
+    the old seam split is two pieces touching it, so the pieces are joined into one span: a forced
+    cut then keeps off the whole balloon, not just each half."""
+    import numpy as np
+    total = sum(heights)
+    mask = np.zeros(total, dtype=bool)
+    top, spans = 0, []
+    for page, height in zip(run, heights):
+        for region in db.load_bubbles(page["id"]):
+            if region.get("skip"):
+                continue
+            first, last = top + region["y"], top + region["y"] + region["h"]
+            spans.append((first, last, region["x"], region["x"] + region["w"], top, top + height))
+            mask[max(first, 0):min(last, total)] = True
+        top += height
+    for first, last, left, right, _page_top, page_bottom in spans:
+        if last < page_bottom - 3:
+            continue
+        for first2, last2, left2, right2, page_top2, _bottom2 in spans:
+            if page_top2 == page_bottom and first2 <= page_bottom + 3 and left < right2 and left2 < right:
+                mask[max(first, 0):min(last2, total)] = True
+    return mask
 
 
 def _carry_regions(run: list, heights: list, cuts: list):
