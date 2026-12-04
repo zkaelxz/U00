@@ -1363,6 +1363,32 @@ class TestInitDbSchema:
         isolated_db.init_db()
         assert isolated_db.get_drama(old)["min_silence_ms"] == 300
 
+    def test_saved_reading_speed_and_glossary_flags_are_cleared_once_and_other_flags_stay(self, isolated_db):
+        from core import Line
+        did = isolated_db.create_drama(title_en="A")
+        isolated_db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh=f"句{i}", en=f"s{i}") for i in range(5)])
+        ids = [r["id"] for r in isolated_db.load_lines(did)]
+        tail = " Also (too fast to read): 25 characters/second"
+        saved = [("reading_speed", "25.0 characters/second"), ("glossary_missing", "Glossary: x missing"),
+                 ("uncertain_translation", "worth a look"), ("source_mismatch", "reads unlike its source" + tail),
+                 ("name_uncertain", "a name")]
+        with contextlib.closing(sqlite3.connect(isolated_db.DB_PATH)) as conn:
+            for line_id, (flag, note) in zip(ids, saved):
+                conn.execute("UPDATE lines SET flag = ?, flag_note = ? WHERE id = ?", (flag, note, line_id))
+            conn.execute("DELETE FROM app_settings WHERE key = 'migrations.reading_speed_glossary_flags_cleared'")
+            conn.commit()
+        isolated_db.init_db()
+        rows = isolated_db.load_lines(did)
+        assert [(r["flag"], r["flag_note"] or "") for r in rows] == [
+            (None, ""), (None, ""), ("uncertain_translation", "worth a look"),
+            ("source_mismatch", "reads unlike its source"), ("name_uncertain", "a name")]
+        # A flag set after the one-time clear stays through later starts.
+        with contextlib.closing(sqlite3.connect(isolated_db.DB_PATH)) as conn:
+            conn.execute("UPDATE lines SET flag = 'reading_speed', flag_note = 'again' WHERE id = ?", (ids[0],))
+            conn.commit()
+        isolated_db.init_db()
+        assert isolated_db.load_lines(did)[0]["flag"] == "reading_speed"
+
     def test_library_read_holders_get_lines_read_once_for_the_reader_page(self, isolated_db):
         from services import auth_service
         reader = auth_service.add_user("reader@example.com")["id"]

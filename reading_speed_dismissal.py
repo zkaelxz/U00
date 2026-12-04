@@ -54,14 +54,6 @@ def load_dismissed(drama_id: int) -> set:
     return set(_read(drama_id))
 
 
-def flag_dense_lines(drama_id: int, lines, mode: str | None = None) -> int:
-    """subtitle_formats.flag_dense_lines that leaves dismissed lines alone,
-    at the title's own flagging mode unless one is given."""
-    if mode is None:
-        mode = subtitle_formats.flagging_mode_of(db.get_drama(drama_id))
-    return subtitle_formats.flag_dense_lines(lines, mode=mode, dismissed=load_dismissed(drama_id))
-
-
 def note_dismissed(drama_id: int, line_id: int, en_text: str) -> None:
     key = (line_id, subtitle_formats.text_hash(en_text))
     with _lock:

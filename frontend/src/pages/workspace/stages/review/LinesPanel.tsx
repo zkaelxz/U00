@@ -32,6 +32,7 @@ import { ReadFromVideo } from './ReadFromVideo'
 import { ReviewWaveform } from './ReviewWaveform'
 import { nextGap, prevGap } from './gapModel'
 import { useGapFocus } from './useGapFocus'
+import { useHoldWhileFullscreen } from './useHoldWhileFullscreen'
 import { buildSheetActions } from './lineSheetActions'
 import { useLinesLoad } from './useLinesLoad'
 import { useKeepPlace, useReviewPlace } from './useReviewPlace'
@@ -338,9 +339,9 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const editingActive = edit !== null && edit.lineId === activeId
   // Phones: the pager shares the player's row so the sticky toolbar stays short.
   const pagerInPlayer = isPhone && mediaKind !== null && showPager && !collapsed && !mediaFolded
-  const sideVideo = isWide && !isPhone && mediaKind === 'video' && !emptyDrama
+  const sideVideo = useHoldWhileFullscreen(isWide && !isPhone && mediaKind === 'video' && !emptyDrama)
   const videoInSlot = sideVideo && watchDock !== null // its waveform then stays over the lines, where it has their width
-  const looseMedia = isPhone || (isShort && !sideVideo) // pinned, they left one list line visible on a short screen
+  const looseMedia = useHoldWhileFullscreen(isPhone || (isShort && !sideVideo)) // pinned, they left one list line visible on a short screen
 
   // Tall wide screens pin it in the toolbar; phones and short screens put it under the player dock.
   const gaps = useWaveformGaps({

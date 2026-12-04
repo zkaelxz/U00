@@ -427,10 +427,10 @@ class TestReadingSpeed:
         sf.flag_dense_lines([ln])
         assert "The speech is this fast: shorten the text" in ln.flag_note
 
-    def test_translation_finishing_honours_the_titles_mode(self, isolated_db):
+    def test_translation_finishing_never_flags_reading_speed_in_any_mode(self, isolated_db):
         import translation_finish
-        text = "word " * 20  # 19.8 cps over 5 s
-        for mode, expected in (("normal", sf.READING_SPEED_FLAG), ("relaxed", None), ("off", None)):
+        text = "word " * 20  # 19.8 cps over 5 s: dense in normal mode
+        for mode, expected in (("normal", None), ("relaxed", None), ("off", None)):
             did = isolated_db.create_drama(title_en=mode)
             isolated_db.update_drama(did, reading_speed_mode=mode)
             isolated_db.save_lines(did, [Line(idx=0, start=0, end=5, zh="你好", en=text)])
@@ -439,7 +439,7 @@ class TestReadingSpeed:
                                                   enforce_ids={ln.id for ln in lines})
             assert isolated_db.load_lines(did)[0]["flag"] == expected, mode
 
-    def test_translate_job_puts_dense_lines_in_the_review_queue(self, isolated_db, monkeypatch):
+    def test_translate_job_leaves_dense_lines_out_of_the_review_queue(self, isolated_db, monkeypatch):
         from jobs import job_table
         from engine_backends import translate_pipeline
         from services.workspace_job_service import run_translate_job
@@ -461,7 +461,8 @@ class TestReadingSpeed:
                           None, "", "claude", "audio_drama")
         job_table._jobs.pop(job_id, None)
         rows = isolated_db.load_lines(did)
-        assert rows[0]["flag"] == sf.READING_SPEED_FLAG and rows[1]["flag"] is None
+        assert rows[0]["flag"] is None and rows[1]["flag"] is None
+        assert sf.dense_lines(isolated_db.load_line_objects(did))  # the first line is still too dense
 
 
 class TestLinesForClip:
