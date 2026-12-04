@@ -235,3 +235,17 @@ def test_the_two_halves_of_a_split_balloon_count_as_one_known_region(title):
     db.save_bubbles(pages[1]["id"], [{"x": 12, "y": 0, "w": 50, "h": 120}])
     mask = svc._known_regions(pages, [700, 700])
     assert mask[600:820].all() and not mask[500] and not mask[830]
+
+
+def test_a_flat_band_that_is_not_blank_is_cut_before_a_cut_is_forced_and_a_short_one_is_not():
+    calm = np.zeros(2500, dtype=bool)
+    calm[1700:1760] = True
+    calm[1300:1303] = True
+    cuts, forced = scanlate_panels.gutter_cuts(np.zeros(2500, dtype=bool), calm=calm)
+    assert forced == 0 and 1700 <= cuts[0][1] < 1760
+    cuts, forced = scanlate_panels.gutter_cuts(np.zeros(2500, dtype=bool), calm=np.where(np.arange(2500) < 1303, calm, False))
+    assert forced >= 1
+    avoid = np.zeros(2500, dtype=bool)
+    avoid[1690:1770] = True
+    cuts, forced = scanlate_panels.gutter_cuts(np.zeros(2500, dtype=bool), calm=calm, avoid=avoid)
+    assert forced >= 1

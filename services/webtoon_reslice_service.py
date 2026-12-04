@@ -11,6 +11,7 @@ from lib.errors import InvalidInputError
 
 # A row is a gutter when it is nearly one flat grey; the strip slicer uses the same test.
 GUTTER_ROW_STD = 6
+CALM_ROW_STD = 20
 TARGET_PAGE_HEIGHT = 1600
 # Two pages that meet in the same dark flat colour with drawing (a caption's glow on black, at the
 # very edge or a few rows in) this close on both sides are one picture: the edge test calls a plain or
@@ -32,13 +33,14 @@ def _read(drama_id: int, page: dict):
 
 
 def _row_stats(content: bytes):
-    """(empty, ink) per row: empty when nearly one flat grey, ink the share of pixels off the row's grey."""
+    """(empty, ink, calm) per row: empty when nearly one flat grey, ink the share of pixels off the row's grey, calm when only loosely flat."""
     import numpy as np
     from PIL import Image
     with Image.open(io.BytesIO(content)) as image:
         gray = np.asarray(image.convert("L"), dtype=np.float32)
     off = np.abs(gray - np.median(gray, axis=1, keepdims=True)) > SPECK_DEVIATION
-    return gray.std(axis=1) < GUTTER_ROW_STD, off.mean(axis=1)
+    spread = gray.std(axis=1)
+    return spread < GUTTER_ROW_STD, off.mean(axis=1), spread < CALM_ROW_STD
 
 
 def _dark_seam_runs_on(upper: bytes, lower: bytes) -> bool:
@@ -91,17 +93,19 @@ def _plan_run(drama_id: int, run: list):
     """The pieces the run is cut into (and the regions each keeps), or None when they are the pages it already is."""
     from scanlate import scanlate_panels
     import numpy as np
-    empty, ink = [], []
+    empty, ink, calm = [], [], []
     for page in run:
         content = _read(drama_id, page)
         if content is None:
             return None
-        rows_empty, rows_ink = _row_stats(content)
+        rows_empty, rows_ink, rows_calm = _row_stats(content)
         empty.append(rows_empty)
         ink.append(rows_ink)
+        calm.append(rows_calm)
     heights = [len(rows) for rows in empty]
-    cuts, forced = scanlate_panels.gutter_cuts(np.concatenate(empty), TARGET_PAGE_HEIGHT, ink=np.concatenate(ink),
-                                               avoid=_known_regions(run, heights))
+    cuts, forced = scanlate_panels.gutter_cuts(
+        np.concatenate(empty), TARGET_PAGE_HEIGHT, ink=np.concatenate(ink), calm=np.concatenate(calm),
+        avoid=_known_regions(run, heights))
     edges, total = [], 0
     for height in heights:
         total += height

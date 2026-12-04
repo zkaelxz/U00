@@ -132,6 +132,9 @@ _RECUT_MIN_TAIL_PX = 400
 # two lines of one caption, which a cut must not fall in while a real gutter is within reach.
 _RECUT_WIDE_GUTTER_PX = 24
 _RECUT_INK_SMOOTH_PX = 9
+# Between a true gutter and a forced cut: a flat band (sky, tone, paper) is a fair place to cut even
+# though it is not one flat grey, but a few rows of it can be a gap inside a drawing.
+_RECUT_CALM_MIN_PX = 8
 # More than any row's ink share (at most 1), so a row inside a known region loses to every other.
 _RECUT_AVOID_COST = 10.0
 
@@ -151,18 +154,24 @@ def _gutter_cut(empty_rows, lo: int, hi: int, ideal: int, minimum: int):
     return min(found, key=lambda y: abs(y - ideal)) if found else None
 
 
-def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, ink=None, avoid=None):
+def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, ink=None, avoid=None, calm=None):
     """([(y_start, y_end), ...], forced) cutting a strip whose rows `empty_rows` (a bool per row:
     nothing drawn) into pages near `target_height`, every cut on an empty row, a tall gutter in
     preference to a thin one. The search runs on past the usual window, up to `max_height`, before a
     cut is forced; a forced cut falls on the row with the least `ink` (a float per row, how much is
     drawn there) rather than at a fixed height, and not inside `avoid` (a bool per row: a region
-    already read there, such as a balloon) while any other row will do. `forced` counts them. No overlap: a cut in a gutter
+    already read there, such as a balloon) while any other row will do. `calm` (a bool per row: a
+    flat but not blank band) is tried after the gutters and before a cut is forced. `forced` counts them. No overlap: a cut in a gutter
     crosses no lettering."""
     import numpy as np
 
     empty_rows = np.asarray(empty_rows, dtype=bool)
     h = len(empty_rows)
+    calm_rows = None
+    if calm is not None:
+        calm_rows = np.asarray(calm, dtype=bool)
+        if avoid is not None:
+            calm_rows = calm_rows & ~np.asarray(avoid, dtype=bool)
     slices, forced, y = [], 0, 0
     while True:
         lo = y + int(target_height * 0.6)
@@ -176,6 +185,9 @@ def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, i
         for minimum in (_RECUT_WIDE_GUTTER_PX, 1):
             for end in (hi, far):
                 cut = cut if cut is not None else _gutter_cut(empty_rows, lo, end, ideal, minimum)
+        if cut is None and calm_rows is not None:
+            for end in (hi, far):
+                cut = cut if cut is not None else _gutter_cut(calm_rows, lo, end, ideal, _RECUT_CALM_MIN_PX)
         if cut is None:
             forced += 1
             if ink is not None and far > lo:
