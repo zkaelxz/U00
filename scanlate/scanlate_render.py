@@ -723,13 +723,14 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
     InpaintModelUnavailable as inpaint_region() raises it. `text_mask`: the page's Hi-SAM
     lettering mask; a box with lettering in it is erased by that mask alone."""
     inside = None
+    before = scanlate_mopup.box_pixels(page, b)
     if gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
         if _flat_erase_dark_balloon(page, gray, b):
             return
         inside = bubble_erase_mask(image_path, b, image=gray)
     if text_mask is not None and b.get("kind") not in ("sign", "sfx") and \
             scanlate_text_mask.erase_region(page, b, text_mask, inside):
-        scanlate_mopup.clean(page, b, inside)
+        scanlate_mopup.clean(page, b, before, inside)
         return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
     if b.get("kind") == "sfx":
@@ -741,4 +742,4 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
     inpaint_region(image_path, b, image=page, inside=inside, spare_art=shape_fitted,
                    on_art=b.get("kind") == "sign", grow=grow)
     if b.get("kind") not in ("sign", "sfx"):
-        scanlate_mopup.clean(page, b, inside)
+        scanlate_mopup.clean(page, b, before, inside)

@@ -437,4 +437,6 @@ MOPUP_DEVIATION = 10
 MOPUP_MAX_SHARE = 0.15
 MOPUP_MAX_PATCH_SHARE = 0.08
 MOPUP_GROW_PX = 2
+# Leftovers count only this close to the pixels the erase changed: ghosts sit beside the strokes it painted out.
+MOPUP_REACH_PX = 14
 MOPUP_MIN_AREA_PX = 400
