@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { LiveCue } from '../../types/live'
-import { HOLD_MAX_S, HOLD_MIN_S, HOLD_UNTIL_NEXT_MAX_S, captionAt, chatDue } from './captions'
+import { HOLD_MAX_S, HOLD_MIN_S, HOLD_UNTIL_NEXT_MAX_S, CAPTION_PIECE_CHARS, captionAt, chatDue, pieceAt, splitCaption } from './captions'
 
 const cue = (id: number, start: number, translation: LiveCue['translation'] = 'done', end = start + 2): LiveCue => ({
   id, start, end, text: `src${id}`, translated: translation === 'done' ? `en${id}` : '', translation,
@@ -102,5 +102,45 @@ describe('chatDue', () => {
   })
   it('does not hold back what was there when the panel opened', () => {
     expect(chatDue(msgs, seen, 10, 2000, 2)).toEqual([{ id: 1 }, { id: 2 }])
+  })
+})
+
+describe('splitCaption and pieceAt', () => {
+  const sentence = 'I saw a comment saying that one is stronger.'
+  const long = `${sentence} Yeah, yeah, I think so too. We should keep going, because the night is long and the road is longer.`
+
+  it('leaves a short caption whole', () => {
+    expect(splitCaption(sentence)).toEqual([sentence])
+    expect(pieceAt(sentence, 0.9)).toBe(sentence)
+  })
+
+  it('cuts a long caption into pieces that fit, losing no words', () => {
+    const pieces = splitCaption(long)
+    expect(pieces.length).toBeGreaterThan(1)
+    for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(CAPTION_PIECE_CHARS)
+    expect(pieces.join(' ')).toBe(long)
+  })
+
+  it('prefers a sentence end to a word boundary', () => {
+    expect(splitCaption(long)[0]).toBe(sentence)
+  })
+
+  it('cuts text with no spaces at the limit', () => {
+    const text = '字'.repeat(CAPTION_PIECE_CHARS * 2 + 5)
+    expect(splitCaption(text).map((p) => p.length)).toEqual([CAPTION_PIECE_CHARS, CAPTION_PIECE_CHARS, 5])
+  })
+
+  it('steps through the pieces as time passes', () => {
+    const pieces = splitCaption(long)
+    expect(pieceAt(long, 0)).toBe(pieces[0])
+    expect(pieceAt(long, 1)).toBe(pieces[pieces.length - 1])
+    expect(pieceAt(long, 0.5)).not.toBe(pieces[0])
+  })
+
+  it('shows the first piece when the caption is due and the last just before it clears', () => {
+    const cues = [{ ...cue(0, 10), translated: long, translation: 'done' as const }]
+    const from = 1_000_000 + 14_000
+    expect(captionAt(cues, arrivals(cues), 0, from + 1)?.text).toBe(splitCaption(long)[0])
+    expect(captionAt(cues, arrivals(cues), 0, from + HOLD_MIN_S * 1000 - 1)?.text).toBe(splitCaption(long).at(-1))
   })
 })
