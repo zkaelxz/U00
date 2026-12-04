@@ -93,3 +93,10 @@ export function stallAction(stalledS: number): StallAction {
   if (stalledS >= STALL_REBUILD_S) return 'rebuild'
   return stalledS >= STALL_NUDGE_S ? 'nudge' : 'none'
 }
+
+/**
+ * A phone browser pauses the video of a tab that is out of sight. On return it stays paused while the
+ * captions run on, so it is resumed, but only when the pause happened while hidden: a pause the person
+ * made themselves is theirs to undo.
+ */
+export const shouldResumeOnReturn = (pausedWhileHidden: boolean, paused: boolean) => pausedWhileHidden && paused
