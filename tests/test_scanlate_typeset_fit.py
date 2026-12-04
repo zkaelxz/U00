@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 PIL = pytest.importorskip("PIL")
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from scanlate import scanlate_text_layout
 BOX = {"x": 100, "y": 20, "w": 90, "h": 60}
@@ -192,3 +192,61 @@ def test_dashes_the_bundled_font_lacks_are_set_as_hyphens(monkeypatch):
     joined = " ".join(drawn)
     assert "—" not in joined
     assert "-" in joined
+
+
+def _oval(w, h):
+    yy, xx = np.mgrid[0:h, 0:w]
+    return ((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2 <= 1
+
+
+def _fitted(w, h, text, start, monkeypatch=None, max_fill=None):
+    if max_fill is not None:
+        monkeypatch.setattr(scanlate_text_layout.scanlate_tuning, "TYPESET_MAX_FILL", max_fill)
+    img, rep = Image.new("RGB", (w, h), "white"), {}
+    scanlate_text_layout.render_text_in_box(img, {"x": 0, "y": 0, "w": w, "h": h}, text, font_size=start,
+                                            mask=_oval(w, h), report=rep)
+    return rep["size"]
+
+
+REFERENCE = "I'D LIKE TO SHOW YOU MY UNREVEALED PAINTINGS IN PRIVATE."
+LONG = "BUT SERIOUSLY, SURIEL IS A TOTAL ANGEL IN EVERY SENSE OF THE WORD."
+
+
+def test_a_roomy_balloon_with_little_text_keeps_its_size(monkeypatch):
+    capped = _fitted(290, 290, REFERENCE, 24)
+    with monkeypatch.context() as m:
+        assert capped == _fitted(290, 290, REFERENCE, 24, m, max_fill=10)
+
+
+def test_long_text_in_a_narrow_oval_is_not_set_edge_to_edge_or_in_cut_words(monkeypatch):
+    with monkeypatch.context() as m:
+        free = _fitted(150, 270, LONG, 50, m, max_fill=10)
+    capped_size = _fitted(150, 270, LONG, 50)
+    assert scanlate_text_layout.scanlate_tuning.TYPESET_COMFORT_PX <= capped_size < free
+
+
+def test_a_hyphenated_fit_gives_way_to_whole_words_a_little_smaller():
+    mask = _oval(150, 270)
+    draw = ImageDraw.Draw(Image.new("RGB", (150, 270)))
+    font_file = scanlate_text_layout._find_font(None, category="regular", custom_fonts=None)
+    laid = scanlate_text_layout._layout_in_mask(draw, LONG, mask, 50, lambda s: ImageFont.truetype(font_file, s))
+    assert not any(line.endswith("-") for line, *_ in laid[1])
+
+
+def test_prefer_whole_words_replaces_a_cut_word_when_whole_words_fit_a_little_smaller():
+    mask = _oval(150, 270)
+    draw = ImageDraw.Draw(Image.new("RGB", (150, 270)))
+    font_file = scanlate_text_layout._find_font(None, category="regular", custom_fonts=None)
+    load_font = lambda s: ImageFont.truetype(font_file, s)
+    words = LONG.split()
+    cut = None
+    for size in range(40, 12, -1):
+        cut = scanlate_text_layout._layout_at_size(draw, words, mask, 270, load_font(size), True, 0.0,
+                                                   scanlate_text_layout._PLAIN)
+        if cut is not None and any(line.endswith("-") for line, *_ in cut[1]):
+            break
+    assert cut is not None and any(line.endswith("-") for line, *_ in cut[1])
+    kept = scanlate_text_layout._prefer_whole_words(draw, words, mask, 270, load_font, cut, True, 0.0,
+                                                    scanlate_text_layout._PLAIN)
+    assert not any(line.endswith("-") for line, *_ in kept[1])
+    assert kept[0].size * 1.25 >= cut[0].size

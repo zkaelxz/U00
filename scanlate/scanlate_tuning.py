@@ -290,6 +290,11 @@ TYPESET_MIN_READABLE_PX = 10
 # Below this height English is hard to read, so a word too wide for its
 # balloon is hyphenated before the text shrinks past it.
 TYPESET_COMFORT_PX = 13
+# Text set in a balloon shape takes at most this share of its area (the lines' widths times the line height over
+# the area; a round balloon with four short lines is about 0.2, a tall oval packed edge to edge about 0.65), and a
+# hyphenated fit is kept only if whole words fit no more than this ratio smaller.
+TYPESET_MAX_FILL = 0.45
+TYPESET_HYPHEN_GAIN = 1.25
 # Halo behind lettering over art: how textured the cleaned area must be, the median luma
 # below which the lettering is light, and how strong the glow is.
 HALO_MIN_TEXTURE = 8.0

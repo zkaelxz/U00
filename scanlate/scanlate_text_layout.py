@@ -161,8 +161,48 @@ def _layout_in_mask(draw, text: str, mask, font_size: int, load_font, style=_PLA
             laid_out = _layout_at_size(draw, words, mask, mh, load_font(size), hyphenate, pad_em, style)
             if laid_out is not None and (split_twice_ok
                                          or not _split_twice([ln[0] for ln in laid_out[1]])):
+                laid_out = _prefer_whole_words(draw, words, mask, mh, load_font, laid_out, hyphenate, pad_em, style)
+                laid_out = _not_edge_to_edge(draw, words, mask, mh, load_font, laid_out, comfort, style)
                 return _balanced(draw, words, laid_out) if balance else laid_out
     return None
+
+
+def _prefer_whole_words(draw, words, mask, mh, load_font, laid_out, hyphenated: bool, pad_em: float, style):
+    """`laid_out` unless it split words and the same text fits in whole words at a size within
+    TYPESET_HYPHEN_GAIN of it: a word cut in two ("SERIOU-SLY") is worse than letters a little smaller."""
+    if not hyphenated or not any(ln[0].endswith("-") for ln in laid_out[1]):
+        return laid_out
+    cut = laid_out[0].size
+    for size in range(cut, max(scanlate_tuning.TYPESET_SMALLEST_PX, int(cut / scanlate_tuning.TYPESET_HYPHEN_GAIN)) - 1, -1):
+        for pad in (pad_em, 0.0):
+            whole = _layout_at_size(draw, words, mask, mh, load_font(size), False, pad, style)
+            if whole is not None:
+                return whole
+    return laid_out
+
+
+def _ink_share(draw, laid_out, mask, style) -> float:
+    """How much of the balloon the set text takes: its lines' widths times the line height, over the balloon's area."""
+    font, lines = laid_out
+    natural = draw.textbbox((0, 0), "Ag", font=font)[3] + scanlate_tuning.TYPESET_LINE_GAP_PX
+    area = float(mask.sum())
+    return sum(_ink_width(draw, ln[0], font) for ln in lines) * style.spaced(natural) / area if area else 0.0
+
+
+def _not_edge_to_edge(draw, words, mask, mh, load_font, laid_out, comfort: int, style):
+    """`laid_out` made a size or more smaller while it fills more than TYPESET_MAX_FILL of the balloon, never below
+    the comfortable size: the largest size that merely fits runs the text to the outline all round. A rectangle
+    (a plain box with no balloon shape) is left as it is."""
+    if mask.all():
+        return laid_out
+    size = laid_out[0].size
+    while size > comfort and _ink_share(draw, laid_out, mask, style) > scanlate_tuning.TYPESET_MAX_FILL:
+        size -= 1
+        smaller = _layout_at_size(draw, words, mask, mh, load_font(size), any(ln[0].endswith("-") for ln in laid_out[1]), 0.0, style)
+        if smaller is None:
+            break
+        laid_out = smaller
+    return laid_out
 
 
 # A balloon whose convex hull is this much bigger than it has a notch, lobe or tail; an oval's
