@@ -123,6 +123,7 @@ export async function mockLive(page: Page, opts: { remote?: boolean; ollama?: bo
   await page.route('**/api/notifications', (route) => json(route, { items: [] }))
   // The header Jobs button (every page) reads this; not part of the Live flow.
   await page.route((u) => u.pathname === '/api/jobs', (route) => json(route, { items: [] }))
+  await page.route((u) => u.pathname === '/api/jobs/quick-reads', (route) => json(route, { items: [], count: 0 }))
   // The app shell's remote-access banner (PC only): remote access off.
   await page.route('**/api/diagnostics/remote-health', (route) => json(route, REMOTE_HEALTH_OFF))
   await page.route('**/api/backups/settings', (route) => json(route, BACKUP_SETTINGS_QUIET))

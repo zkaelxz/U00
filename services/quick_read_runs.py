@@ -62,9 +62,11 @@ def begin(run_id: str, owner, source_url: str, pages: int, cancel, device=None) 
             site, chapter = _label(source_url)
             run = _runs[run_id] = {"owner": owner, "device": device, "source": source_url, "site": site,
                                    "chapter": chapter, "received": 0, "done": 0, "started": now,
-                                   "finished_at": 0.0, "first_done_at": 0.0, "cached": 0}
+                                   "finished_at": 0.0, "first_done_at": 0.0, "cached": 0,
+                                   "stopped_pages": 0}
         run["received"] += pages
         run["finished_at"] = 0.0
+        run["stopped_pages"] = 0
     get_logger().info("Quick read run %s: %d more pages (%s)", run_id[:8], pages, run["site"] or "no site")
     for old in dropped:
         _dropped[old] = "Stopped on the PC: a newer Quick read started from this phone."
@@ -96,6 +98,7 @@ def finish(run_id: str) -> None:
     with _lock:
         run = _runs.get(run_id)
         if run is not None:
+            run["stopped_pages"] = run["received"] - run["done"] or run["stopped_pages"]
             run["done"] = run["received"]
             run["finished_at"] = time.monotonic()
 
@@ -114,6 +117,20 @@ def list_runs(principal=None) -> list[dict]:
              "pages_received": r["received"], "pages_left": r["received"] - r["done"],
              "running_seconds": int(now - r["started"])}
             for k, r in sorted(rows, key=lambda kv: kv[1]["started"])]
+
+
+def recent_runs(principal=None) -> list[dict]:
+    """Runs that ended within the hour the PC remembers them, newest first: done, or stopped with the reason
+    (a phone's own Cancel records none)."""
+    now = time.monotonic()
+    with _lock:
+        rows = [(k, dict(r)) for k, r in _runs.items() if r["finished_at"] and r["received"] <= r["done"]
+                and _visible(principal, r)]
+    return [{"run_id": k, "site": r["site"], "chapter": r["chapter"], "pages_received": r["received"],
+             "pages_stopped": r["stopped_pages"], "status": "stopped" if r["stopped_pages"] else "done",
+             "reason": (_dropped.get(k) or "Cancelled from the phone.") if r["stopped_pages"] else "",
+             "ended_seconds_ago": int(now - r["finished_at"])}
+            for k, r in sorted(rows, key=lambda kv: kv[1]["finished_at"], reverse=True)]
 
 
 def drop_run(run_id: str, principal=None) -> dict:

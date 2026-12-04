@@ -10,11 +10,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import { api } from '../api/client'
-import { cancelJob, forceStopJob } from '../api/jobs'
+import { cancelJob, dropQuickRead, forceStopJob } from '../api/jobs'
 import { ConfirmButton } from './ConfirmButton'
 import { usePopoverDismiss } from '../hooks/usePopoverDismiss'
 import { jobsRefusal, useJobs, useNow } from '../hooks/useJobs'
 import { useHolds } from '../hooks/useHolds'
+import { useQuickReadRuns } from '../hooks/useQuickReadRuns'
+import { runLabel } from '../pages/jobs/quickReadLabel'
 import { cancelsAnyJob, useSession } from '../hooks/useSession'
 import { isActive, jobDetail, jobStatusLabel, jobTitledName, plainJobText } from '../pages/diagnosticsFormat'
 import { jobLinks } from '../pages/jobs/jobsFilter'
@@ -49,6 +51,7 @@ export function JobsMenu() {
   const canSeeGpu = useHolds('admin.diagnostics.read')
   const { jobs: loaded, error, reload } = useJobs()
   const jobs = loaded ?? []
+  const { runs: quickRuns, reload: reloadQuick } = useQuickReadRuns()
   const [open, setOpen] = useState(false)
   const [alignStart, setAlignStart] = useState(false)
   const [titles, setTitles] = useState<ReadonlyMap<number, string>>(new Map())
@@ -56,7 +59,7 @@ export function JobsMenu() {
   const button = useRef<HTMLButtonElement>(null)
   const panelId = useId()
 
-  const running = activeCount(jobs)
+  const running = activeCount(jobs) + quickRuns.length
   // Elapsed times keep counting while the panel shows a running job.
   const now = useNow(open && running > 0)
 
@@ -82,6 +85,14 @@ export function JobsMenu() {
   const toggle = () => {
     if (!open) setAlignStart(panelFitsLeftwards(button.current) === false)
     setOpen(!open)
+  }
+  const dropQuick = async (runId: string) => {
+    try {
+      await dropQuickRead(runId)
+    } catch {
+      // quiet: the list below shows what the PC says
+    }
+    void reloadQuick()
   }
   const cancel = async (id: string, action: (id: string) => Promise<unknown> = cancelJob) => {
     try {
@@ -119,7 +130,30 @@ export function JobsMenu() {
             Jobs
           </p>
           {canSeeGpu && <GpuLine />}
-          {shown.length === 0 ? (
+          {quickRuns.length > 0 && (
+            <section aria-label="Quick read" data-testid="jobs-quick-reads">
+              <p className="jobs-note">Quick read, working on the PC</p>
+              <ul className="jobs-list">
+                {quickRuns.map((r) => (
+                  <li key={r.run_id} className="jobs-item">
+                    <p className="jobs-item-name">{runLabel(r)}</p>
+                    <div className="jobs-item-meta">
+                      <span>{r.pages_left} of {r.pages_received} pages left</span>
+                      {anyJob && (
+                        <button type="button" className={buttonClass('secondary', 'sm', 'jobs-cancel')} aria-label={`Drop ${runLabel(r)}`} onClick={() => void dropQuick(r.run_id)}>
+                          Drop
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className="jobs-foot">
+                <a href={routeHref({ name: 'jobs', view: 'quick' })} onClick={() => setOpen(false)}>All Quick reads</a>
+              </p>
+            </section>
+          )}
+          {shown.length === 0 && quickRuns.length > 0 ? null : shown.length === 0 ? (
             <p className="muted jobs-empty">{loaded !== null ? 'No jobs yet.' : error ? 'Could not load jobs.' : 'Loading…'}</p>
           ) : (
             <ul className="jobs-list">

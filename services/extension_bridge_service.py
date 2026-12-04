@@ -452,6 +452,9 @@ def cancel_run(payload) -> dict:
         raise page_server.EndpointError(400, "run_id must be 8 to 64 letters, digits or dashes")
     mark_cancelled(run_id)
     quick_read_runs.finish(run_id)
+    from applog import get_logger
+    # A phone's own Cancel left no line, so a run that ended short could not be told from one that finished.
+    get_logger().info("Quick read run %s cancelled from the phone", run_id[:8])
     return {"cancelled": True}
 
 

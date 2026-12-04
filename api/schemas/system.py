@@ -47,6 +47,7 @@ __all__ = [
     "SettingsUpdateRequest",
     "JobCancelResult",
     "QuickReadRun",
+    "QuickReadRecent",
     "QuickReadRunList",
     "QuickReadDropResult",
     "JobDeleteResult",
@@ -517,9 +518,21 @@ class QuickReadRun(BaseModel):
     running_seconds: int
 
 
+class QuickReadRecent(BaseModel):
+    run_id: str
+    site: str
+    chapter: str
+    pages_received: int
+    pages_stopped: int
+    status: Literal["done", "stopped"]
+    reason: str
+    ended_seconds_ago: int
+
+
 class QuickReadRunList(BaseModel):
     items: List[QuickReadRun]
     count: int
+    recent: List[QuickReadRecent] = []
 
 
 class QuickReadDropResult(BaseModel):

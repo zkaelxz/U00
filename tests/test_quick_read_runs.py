@@ -215,3 +215,30 @@ def test_a_finished_run_logs_its_counts_and_timings(monkeypatch):
     [line] = [line for line in lines if "finished" in line]
     assert "2 pages (1 from cache)" in line and "first page after" in line
     assert "site.example" not in line and "token" not in line
+
+
+def test_recent_runs_say_done_or_stopped_with_the_reason_and_hide_what_is_working():
+    _start("run-aaaaaaaa", pages=1)
+    quick_read_runs.page_finished("run-aaaaaaaa")
+    _start("run-bbbbbbbb", pages=3, url="https://site.example/series/ch-5")
+    quick_read_runs.page_finished("run-bbbbbbbb")
+    quick_read_runs.drop_run("run-bbbbbbbb", OWNER)
+    _start("run-cccccccc", pages=2, url="https://site.example/series/ch-6")
+    extension_bridge_service.cancel_run({"run_id": "run-cccccccc"})
+    _start("run-dddddddd", pages=2, url="https://site.example/series/ch-7")
+    by_id = {r["run_id"]: r for r in quick_read_runs.recent_runs(OWNER)}
+    assert set(by_id) == {"run-aaaaaaaa", "run-bbbbbbbb", "run-cccccccc"}
+    assert (by_id["run-aaaaaaaa"]["status"], by_id["run-aaaaaaaa"]["reason"]) == ("done", "")
+    assert (by_id["run-bbbbbbbb"]["status"], by_id["run-bbbbbbbb"]["pages_stopped"]) == ("stopped", 2)
+    assert by_id["run-bbbbbbbb"]["reason"] == "Stopped on the PC: dropped from Jobs."
+    assert by_id["run-cccccccc"]["reason"] == "Cancelled from the phone."
+
+
+def test_recent_runs_are_forgotten_after_an_hour_and_a_member_sees_only_their_own(monkeypatch):
+    _start("run-aaaaaaaa", owner=7, pages=1)
+    quick_read_runs.page_finished("run-aaaaaaaa")
+    assert quick_read_runs.recent_runs(OTHER) == []
+    assert [r["run_id"] for r in quick_read_runs.recent_runs(MEMBER)] == ["run-aaaaaaaa"]
+    monkeypatch.setattr(time, "monotonic", lambda: time.time() + 4000)
+    _start("run-zzzzzzzz", owner=7, pages=1)
+    assert "run-aaaaaaaa" not in [r["run_id"] for r in quick_read_runs.recent_runs(MEMBER)]

@@ -13444,6 +13444,28 @@ export interface components {
             /** Dropped Runs */
             dropped_runs: number;
         };
+        /** QuickReadRecent */
+        QuickReadRecent: {
+            /** Chapter */
+            chapter: string;
+            /** Ended Seconds Ago */
+            ended_seconds_ago: number;
+            /** Pages Received */
+            pages_received: number;
+            /** Pages Stopped */
+            pages_stopped: number;
+            /** Reason */
+            reason: string;
+            /** Run Id */
+            run_id: string;
+            /** Site */
+            site: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "stopped";
+        };
         /** QuickReadRun */
         QuickReadRun: {
             /** Chapter */
@@ -13465,6 +13487,11 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["QuickReadRun"][];
+            /**
+             * Recent
+             * @default []
+             */
+            recent: components["schemas"]["QuickReadRecent"][];
         };
         /** QuickVideoProfile */
         QuickVideoProfile: {

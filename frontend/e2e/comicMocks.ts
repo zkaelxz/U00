@@ -243,6 +243,7 @@ export async function mockComic(page: Page, over: Partial<ComicMockOptions> = {}
   await page.route(/\/api\/notifications$/, (route) => json(route, { items: [] }))
   // The header Jobs button (every page) reads this; not part of the comic flow.
   await page.route(/\/api\/jobs$/, (route) => json(route, { items: [] }))
+  await page.route(/\/api\/jobs\/quick-reads$/, (route) => json(route, { items: [], count: 0 }))
   await page.route(new RegExp(`/api/library/dramas/${id}$`), (route) => {
     record(route)
     return json(route, {
