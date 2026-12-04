@@ -47,7 +47,6 @@ import {
 } from './libraryForm'
 import { GetStarted } from './libraryParity/GetStarted'
 import { MonthRecap } from './libraryParity/MonthRecap'
-import { ReadingStats } from './libraryParity/ReadingStats'
 import { GET_STARTED_PREF, showGetStarted } from './libraryParity/getStartedLogic'
 import {
   autofillHref, libraryHeadline, usageLine, usageSpent,
@@ -553,7 +552,6 @@ export default function LibraryPage() {
         </p>
       )}
       <MonthRecap />
-      <ReadingStats />
       {getStarted && <GetStarted canCreate={canCreate} onHide={() => setStartedDismissed(true)} />}
 
       {!canCreate && stats.data?.total_dramas === 0 && !showGetStarted(0, startedDismissed) && (
