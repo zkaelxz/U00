@@ -293,6 +293,9 @@ TYPESET_COMFORT_PX = 13
 # Halo behind lettering over art: how textured the cleaned area must be, the median luma
 # below which the lettering is light, and how strong the glow is.
 HALO_MIN_TEXTURE = 8.0
+# Lettering is over art only if the strip this wide round its box is textured as well; smooth fill all
+# round it means a balloon the outline finder missed.
+HALO_RING_PX = 12
 HALO_LIGHT_TEXT_BELOW = 150
 HALO_STRENGTH = 0.85
 # How far the glow leans from the background colour toward the contrasting one (0 to 1).

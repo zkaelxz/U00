@@ -77,3 +77,19 @@ def test_a_sign_is_set_where_its_lettering_stood_when_the_box_is_the_wide_balloo
     assert narrowed["x"] > 60 and narrowed["x"] + narrowed["w"] < 340
     assert scanlate_render._lettering_box(gray, dict(box, kind="bubble")) == dict(box, kind="bubble")
     assert scanlate_render._lettering_box(None, box) == box
+
+
+def test_a_smeared_box_in_smooth_fill_is_not_over_art_but_the_same_box_on_striped_art_is():
+    rng = np.random.default_rng(3)
+    smooth = np.tile(np.linspace(225, 245, 200), (100, 1))[..., None].repeat(3, axis=2)
+    smear = smooth.copy()
+    smear[20:80, 20:180] += rng.normal(0, 18, (60, 160, 1))     # the erase's smear, inside the box only
+    in_fill = Image.fromarray(np.clip(smear, 0, 255).astype(np.uint8))
+    assert not scanlate_halo.over_art(in_fill, BOX)
+    striped = np.clip(smear, 0, 255).astype(np.uint8).copy()
+    stripes = np.where(np.arange(200) % 6 < 3, 40, 200).astype(np.uint8)
+    band = np.broadcast_to(stripes[None, :, None], (100, 200, 3))
+    keep = np.zeros((100, 200), bool)
+    keep[20:80, 20:180] = True
+    striped = np.where(keep[..., None], striped, band)
+    assert scanlate_halo.over_art(Image.fromarray(striped), BOX)

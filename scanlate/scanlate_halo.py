@@ -17,12 +17,29 @@ def over_art(page, box: dict) -> bool:
     gray = np.asarray(page.crop((x0, y0, x1, y1)).convert("L")).astype(float)
     if float(gray.std()) < scanlate_tuning.HALO_MIN_TEXTURE:
         return False
+    if _ring_is_smooth(page, x0, y0, x1, y1):
+        return False
     h, w = gray.shape
     ch, cw = max(2, int(h * 0.12)), max(2, int(w * 0.12))
     corners = [gray[:ch, :cw], gray[:ch, -cw:], gray[-ch:, :cw], gray[-ch:, -cw:]]
     centre = float(np.median(gray[int(h * 0.3):int(h * 0.7), int(w * 0.3):int(w * 0.7)]))
     apart = sum(abs(float(np.median(c)) - centre) >= scanlate_tuning.HALO_BALLOON_CONTRAST for c in corners)
     return apart < 2
+
+
+def _ring_is_smooth(page, x0: int, y0: int, x1: int, y1: int) -> bool:
+    """True when the strip just outside the box is smooth too: lettering inside a balloon's own fill
+    (a spiked burst the outline finder missed) has smooth fill all round it, and the erase's smear
+    inside the box is not art. Art round the box has texture there. A box with no room round it says nothing."""
+    reach = scanlate_tuning.HALO_RING_PX
+    ox0, oy0 = max(0, x0 - reach), max(0, y0 - reach)
+    ox1, oy1 = min(page.width, x1 + reach), min(page.height, y1 + reach)
+    gray = np.asarray(page.crop((ox0, oy0, ox1, oy1)).convert("L")).astype(float)
+    ring = np.ones(gray.shape, bool)
+    ring[y0 - oy0:y1 - oy0, x0 - ox0:x1 - ox0] = False
+    if ring.sum() < 4 * reach:
+        return False
+    return float(gray[ring].std()) < scanlate_tuning.HALO_MIN_TEXTURE
 
 
 def colours(page, box: dict) -> tuple:
