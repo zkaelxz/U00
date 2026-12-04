@@ -182,12 +182,12 @@ def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, i
         ideal = y + target_height
         far = min(y + max_height, h - _RECUT_MIN_TAIL_PX)
         cut = None
-        for minimum in (_RECUT_WIDE_GUTTER_PX, 1):
-            for end in (hi, far):
-                cut = cut if cut is not None else _gutter_cut(empty_rows, lo, end, ideal, minimum)
-        if cut is None and calm_rows is not None:
-            for end in (hi, far):
-                cut = cut if cut is not None else _gutter_cut(calm_rows, lo, end, ideal, _RECUT_CALM_MIN_PX)
+        # The usual window is tried with every kind of place before the search runs on towards
+        # max_height, so a page grows tall only when nothing nearer will do.
+        for end in (hi, far):
+            for rows, minimum in ((empty_rows, _RECUT_WIDE_GUTTER_PX), (calm_rows, _RECUT_CALM_MIN_PX), (empty_rows, 1)):
+                if cut is None and rows is not None:
+                    cut = _gutter_cut(rows, lo, end, ideal, minimum)
         if cut is None:
             forced += 1
             if ink is not None and far > lo:
