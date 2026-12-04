@@ -52,7 +52,6 @@ export function GpuTorchPanel({ refreshKey, action }: {
       <p className={stateIsProblem(status) ? 'warn' : healthy ? 'ok' : undefined} data-testid="gpu-torch-state">
         {stateText(status)}
       </p>
-      <GpuBanner status={status} />
       <p data-testid="gpu-torch-driver" className={status.nvidia.status === 'too_old' ? 'warn' : undefined}>
         {driverText(status.nvidia)}
       </p>
@@ -102,6 +101,8 @@ export function GpuTorchPanel({ refreshKey, action }: {
       <div className="diag-stack gpu-torch" data-testid="gpu-torch" role="group" aria-label="GPU PyTorch">
         {failed && !status && <p className="muted">Couldn't read the PyTorch status.</p>}
         {!status && !failed && <p className="muted">Checking…</p>}
+        {/* Outside the fold: Turn on GPU is an action, not detail. */}
+        {status && <GpuBanner status={status} />}
         {status && (healthy ? (
           // A matched set needs no reading: the head already says so, the versions stay one click away.
           <details className="gpu-torch-more">
