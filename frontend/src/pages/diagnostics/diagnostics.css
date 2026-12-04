@@ -304,3 +304,9 @@
   .task-head > :nth-child(3) { margin-inline-start: 0; }
   .task-head > :nth-child(n + 3) { flex: 0 0 auto; }
 }
+
+/* Wide screens: two fields in one form (Google client id and secret) sit side by side. */
+@media (min-width: 1000px) {
+  .diag-rows .status-form:has(> .field-item + .field-item) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-4); }
+  .diag-rows .status-form:has(> .field-item + .field-item) > :not(.field-item) { grid-column: 1 / -1; }
+}
