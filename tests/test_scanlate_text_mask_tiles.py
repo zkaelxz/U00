@@ -46,3 +46,4 @@ def test_a_page_that_fits_is_read_in_one_pass(monkeypatch):
     calls = []
     monkeypatch.setattr(tm, "_text_mask_of", lambda tile: calls.append(1) or np.ones(tile.shape[:2], bool))
     assert tm.text_mask(np.zeros((1400, 900, 3), np.uint8)).all() and calls == [1]
+

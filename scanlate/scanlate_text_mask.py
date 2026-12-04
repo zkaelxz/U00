@@ -121,17 +121,35 @@ def plan_tiles(h: int, w: int) -> list[tuple[int, int, int, int]]:
     return [(y0, y1, x0, x1) for y0, y1 in spans(h) for x0, x1 in spans(w)]
 
 
+# The inside of a letter's loop (the O of a Latin word, a Korean ieung) is not lettering, so the mask
+# leaves it; the erase then fills the loop from the edge of the mask round it, and on flat colour
+# that came out as a dark blot. A hole this small is part of the glyph.
+_MAX_LOOP_AREA_PX = 1500
+
+
+def _fill_letter_loops(mask: np.ndarray) -> np.ndarray:
+    import cv2
+    found, hierarchy = cv2.findContours(mask.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    if hierarchy is None:
+        return mask
+    filled = mask.astype(np.uint8)
+    for contour, (_next, _prev, _child, parent) in zip(found, hierarchy[0]):
+        if parent != -1 and cv2.contourArea(contour) <= _MAX_LOOP_AREA_PX:
+            cv2.drawContours(filled, [contour], -1, 1, thickness=cv2.FILLED)
+    return filled > 0
+
+
 def text_mask(bgr: np.ndarray) -> np.ndarray:
     """Boolean page-sized mask of lettering pixels (not dilated), read tile by tile when the page is
     longer than one tile."""
     h, w = bgr.shape[:2]
     windows = plan_tiles(h, w)
     if len(windows) == 1:
-        return _text_mask_of(bgr)
+        return _fill_letter_loops(_text_mask_of(bgr))
     mask = np.zeros((h, w), bool)
     for y0, y1, x0, x1 in windows:
         mask[y0:y1, x0:x1] |= _text_mask_of(bgr[y0:y1, x0:x1])
-    return mask
+    return _fill_letter_loops(mask)
 
 
 def _text_mask_of(bgr: np.ndarray) -> np.ndarray:

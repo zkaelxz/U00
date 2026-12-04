@@ -113,3 +113,13 @@ def test_a_failed_load_is_retried_after_the_idle_release(monkeypatch):
         tm._load("cpu")
     tm.release()
     assert tm._load_error is None
+
+
+def test_the_inside_of_a_letter_loop_is_part_of_the_mask():
+    ring = np.zeros((60, 60), np.uint8)
+    cv2.circle(ring, (30, 30), 12, 1, 4)
+    assert not ring[30, 30]
+    assert tm._fill_letter_loops(ring > 0)[30, 30]
+    frame = np.zeros((200, 200), np.uint8)
+    cv2.rectangle(frame, (10, 10), (190, 190), 1, 3)
+    assert not tm._fill_letter_loops(frame > 0)[100, 100]
