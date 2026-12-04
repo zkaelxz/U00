@@ -80,6 +80,8 @@
 
 /* GPU PyTorch: installed beside recommended; the index URL wraps on phones. */
 .gpu-torch code { overflow-wrap: anywhere; }
+.gpu-torch-more > summary { cursor: pointer; font-size: var(--text-sm); color: var(--muted); padding-block: var(--space-2); }
+.gpu-torch-more[open] > summary { margin-bottom: var(--space-2); }
 .table-scroll .torch-table, .torch-table { min-width: 0; width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .torch-table th, .torch-table td { text-align: left; padding: var(--space-1) var(--space-2) var(--space-1) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .torch-table thead th { color: var(--muted); font-weight: 500; font-size: var(--text-sm); }

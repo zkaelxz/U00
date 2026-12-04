@@ -38,6 +38,7 @@ type SchemaCardProps = {
   title: string
   summary: string
   openSignal?: number
+  sideBySide?: boolean // short fields (caps) sit two to a row on wide screens
   // Shown above / below the fields, inside the form.
   before?: ReactNode
   after?: ReactNode
@@ -142,7 +143,7 @@ export function SchemaCard(props: SchemaCardProps) {
 
   return (
     <Block as={as} openSignal={openSignal} title={title} summary={summary}>
-      <div style={grid}>
+      <div style={grid} className={props.sideBySide ? 'schema-side-by-side' : undefined}>
         <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />
         {props.before}
         {groupRows(rows, props.groups).map((g, n) => (

@@ -17,7 +17,7 @@ import {
 } from './modelHealth'
 
 /**
- * "Model status": every model this app is set up to use (built-in
+ * "Cloud models": every model this app is set up to use (built-in
  * defaults, workflow tiers, saved presets), with the ones that are retired,
  * deprecated, no longer listed or older shown first. The provider check is a
  * button, never automatic, and PC only; so is switching a preset or choosing
@@ -151,8 +151,8 @@ export function ModelHealthCard({ pc, onProblems, openSignal }: {
   const summary = status ? `${badge?.text ?? ''} · ${lastCheckedLine(status.checked_at)}` : 'Loading…'
 
   return (
-    <Section key={status ? 'loaded' : 'loading'} title="Model status" storageKey="diagnostics.modelHealth" summary={summary} defaultOpen openSignal={openSignal}>
-      <div className="model-health" role="region" aria-label="Model status">
+    <Section key={status ? 'loaded' : 'loading'} title="Cloud models" storageKey="diagnostics.modelHealth" summary={summary} defaultOpen openSignal={openSignal}>
+      <div className="model-health" role="region" aria-label="Cloud models">
       {loadError && (
         <p className="error" role="alert">
           {loadError}

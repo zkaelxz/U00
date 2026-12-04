@@ -25,7 +25,7 @@ const CARD_TABS: [string, DiagnosticsTabName][] = [
   ['Packages', 'Packages and installs'],
   ['Voice cloning', 'Packages and installs'],
   ['Speaker detection', 'Speaker detection'],
-  ['Model status', 'Cloud models'],
+  ['Cloud models', 'Cloud models'],
   ['Models in memory', 'In memory'],
   ['Memory by process', 'In memory'],
   ['Models', 'On disk'],
