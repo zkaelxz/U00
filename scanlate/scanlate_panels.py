@@ -128,15 +128,37 @@ def split_webtoon_strip(image_path: str, target_height: int = 1600, overlap: int
 # A re-cut of a strip already stored as pages keeps every cut in a gutter: a balloon cut by the
 # previous site's slicing is what this repairs, so it must not be cut again.
 _RECUT_MIN_TAIL_PX = 400
+# A gap this tall between drawings is a panel gutter; a shorter flat band is often the space between
+# two lines of one caption, which a cut must not fall in while a real gutter is within reach.
+_RECUT_WIDE_GUTTER_PX = 24
+_RECUT_INK_SMOOTH_PX = 9
 
 
-def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200):
+def _runs(flags):
+    """(start, end) of each run of True in `flags`."""
+    import numpy as np
+    padded = np.concatenate(([False], np.asarray(flags, dtype=bool), [False]))
+    edges = np.flatnonzero(padded[1:] != padded[:-1])
+    return list(zip(edges[::2].tolist(), edges[1::2].tolist()))
+
+
+def _gutter_cut(empty_rows, lo: int, hi: int, ideal: int, minimum: int):
+    """The middle of the empty run of at least `minimum` rows in [lo, hi) nearest `ideal`, or None."""
+    found = [(max(a, lo) + min(b, hi)) // 2 for a, b in _runs(empty_rows)
+             if b > lo and a < hi and b - a >= minimum]
+    return min(found, key=lambda y: abs(y - ideal)) if found else None
+
+
+def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, ink=None):
     """([(y_start, y_end), ...], forced) cutting a strip whose rows `empty_rows` (a bool per row:
-    nothing drawn) into pages near `target_height`, every cut on an empty row. The search runs on
-    past the usual window, up to `max_height`, before a cut is forced through artwork (`forced`
-    counts those). No overlap: a cut in a gutter crosses no lettering."""
+    nothing drawn) into pages near `target_height`, every cut on an empty row, a tall gutter in
+    preference to a thin one. The search runs on past the usual window, up to `max_height`, before a
+    cut is forced; a forced cut falls on the row with the least `ink` (a float per row, how much is
+    drawn there) rather than at a fixed height. `forced` counts them. No overlap: a cut in a gutter
+    crosses no lettering."""
     import numpy as np
 
+    empty_rows = np.asarray(empty_rows, dtype=bool)
     h = len(empty_rows)
     slices, forced, y = [], 0, 0
     while True:
@@ -146,13 +168,18 @@ def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200):
             slices.append((y, h))
             return slices, forced
         ideal = y + target_height
+        far = min(y + max_height, h - _RECUT_MIN_TAIL_PX)
         cut = None
-        for window_hi in (hi, min(y + max_height, h - _RECUT_MIN_TAIL_PX)):
-            idxs = np.flatnonzero(np.asarray(empty_rows[lo:window_hi]))
-            if idxs.size:
-                cut = lo + int(idxs[np.argmin(np.abs(idxs + lo - ideal))])
-                break
+        for minimum in (_RECUT_WIDE_GUTTER_PX, 1):
+            for end in (hi, far):
+                cut = cut if cut is not None else _gutter_cut(empty_rows, lo, end, ideal, minimum)
         if cut is None:
-            cut, forced = min(ideal, hi), forced + 1
+            forced += 1
+            if ink is not None and far > lo:
+                kernel = np.ones(_RECUT_INK_SMOOTH_PX) / _RECUT_INK_SMOOTH_PX
+                smooth = np.convolve(np.asarray(ink, dtype=float)[lo:far], kernel, mode="same")
+                cut = lo + int(np.argmin(smooth + 1e-6 * np.abs(np.arange(lo, far) - ideal)))
+            else:
+                cut = min(ideal, hi)
         slices.append((y, cut))
         y = cut

@@ -77,7 +77,10 @@ def test_confirmed_recut_cuts_in_gutters_and_keeps_the_chapter(title):
     import db
     import services.webtoon_reslice_service as svc
     old = db.list_pages(title)
-    db.save_bubbles(old[1]["id"], [{"x": 1, "y": 1, "w": 5, "h": 5, "source_text": "a"}])
+    db.save_bubbles(old[1]["id"], [{"x": 1, "y": 1, "w": 5, "h": 5, "source_text": "a", "translated_text": "A"},
+                                   {"x": 1, "y": 290, "w": 5, "h": 80, "source_text": "split"}])
+    preview = svc.reslice(title)
+    assert (preview["regions_kept"], preview["regions_lost"]) == (1, 1)
     result = svc.reslice(title, confirm=True)
     assert result["applied"] is True
     pages = db.list_pages(title)
@@ -89,7 +92,8 @@ def test_confirmed_recut_cuts_in_gutters_and_keeps_the_chapter(title):
         assert 1000 <= top <= 1050 or 2300 <= top <= 2330
     assert [p["idx"] for p in pages] == sorted(p["idx"] for p in pages)
     assert not {p["id"] for p in old} & {p["id"] for p in pages}
-    assert all(db.load_bubbles(p["id"]) == [] for p in pages)
+    kept = [b for p in pages for b in db.load_bubbles(p["id"])]
+    assert [(b["source_text"], b["translated_text"], b["y"]) for b in kept] == [("a", "A", 701)]
     drama_dir = db.drama_dir(title)
     assert not any(os.path.exists(os.path.join(drama_dir, p["filename"])) for p in old)
     assert [c["files"] for c in comic_chapters.load(title)["chapters"]] == [[p["filename"] for p in pages]]
@@ -182,3 +186,31 @@ def test_replace_pages_keeps_place_and_remaps_source_records(isolated_db):
     manifest = comic_chapters.load(drama)
     assert [c["files"] for c in manifest["chapters"]][0] == ["x", "y", "z"]
     assert manifest["covers"] == []
+
+
+def test_a_tall_gutter_is_preferred_to_a_thin_one_and_a_forced_cut_takes_the_quietest_row():
+    empty = np.zeros(4000, dtype=bool)
+    empty[1500:1506] = True
+    empty[1800:1860] = True
+    cuts, forced = scanlate_panels.gutter_cuts(empty)
+    assert 1800 <= cuts[0][1] < 1860
+    ink = np.ones(5000)
+    ink[1400:1420] = 0.0
+    cuts, forced = scanlate_panels.gutter_cuts(np.zeros(5000, dtype=bool), ink=ink)
+    assert forced >= 1 and 1400 <= cuts[0][1] < 1420
+
+
+def test_a_dark_flat_seam_with_drawing_on_both_sides_is_joined():
+    import services.webtoon_reslice_service as svc
+    black = np.zeros((1400, WIDTH, 3), dtype=np.uint8)
+    black[650:690, 20:80] = 255       # caption lines either side of the seam
+    black[710:750, 20:80] = 255
+    assert svc._dark_seam_runs_on(_png(black[:700]), _png(black[700:])) is True
+    far = black.copy()
+    far[650:690] = 0
+    far[710:750] = 0
+    far[300:340, 20:80] = 255         # drawing nowhere near the seam: a real gap
+    far[1100:1140, 20:80] = 255
+    assert svc._dark_seam_runs_on(_png(far[:700]), _png(far[700:])) is False
+    white = _png(np.full((700, WIDTH, 3), 255, np.uint8))
+    assert svc._dark_seam_runs_on(white, white) is False

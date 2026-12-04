@@ -331,7 +331,9 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
                     <>
                       <p>
                         {recut.pages_before} pages would become {recut.pages_after}.
-                        {recut.pages_with_text > 0 && ` ${recut.pages_with_text} already have text, which is dropped and read again.`}
+                        {recut.pages_with_text > 0 &&
+                          ` Text on ${recut.regions_kept} regions is kept, but those pages show the original until typeset again.${
+                            recut.regions_lost > 0 ? ` ${recut.regions_lost} regions cut by a seam are read again.` : ''}`}
                       </p>
                       <div className="actions">
                         <button type="button" disabled={busy} onClick={() => void reslice(sheetChapter.id, true)}>

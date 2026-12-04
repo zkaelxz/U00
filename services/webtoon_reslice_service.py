@@ -12,6 +12,11 @@ from lib.errors import InvalidInputError
 # A row is a gutter when it is nearly one flat grey; the strip slicer uses the same test.
 GUTTER_ROW_STD = 6
 TARGET_PAGE_HEIGHT = 1600
+# A dark flat seam (a caption's glow on black) with drawing this close on both sides is one
+# picture: the edge test calls a plain seam a clean cut, but a cut between a caption's lines is not.
+DARK_SEAM_MAX_GREY = 80
+DARK_SEAM_DRAWING_WITHIN_PX = 80
+SPECK_DEVIATION = 12
 
 
 def _read(drama_id: int, page: dict):
@@ -25,12 +30,42 @@ def _read(drama_id: int, page: dict):
         return None
 
 
-def _gutter_rows(content: bytes):
+def _row_stats(content: bytes):
+    """(empty, ink) per row: empty when nearly one flat grey, ink the share of pixels off the row's grey."""
     import numpy as np
     from PIL import Image
     with Image.open(io.BytesIO(content)) as image:
         gray = np.asarray(image.convert("L"), dtype=np.float32)
-    return gray.std(axis=1) < GUTTER_ROW_STD
+    off = np.abs(gray - np.median(gray, axis=1, keepdims=True)) > SPECK_DEVIATION
+    return gray.std(axis=1) < GUTTER_ROW_STD, off.mean(axis=1)
+
+
+def _dark_seam_runs_on(upper: bytes, lower: bytes) -> bool:
+    """Whether two pages meet in the same dark flat colour with drawing close on both sides."""
+    import numpy as np
+    from PIL import Image
+
+    def band(content, top):
+        with Image.open(io.BytesIO(content)) as image:
+            width, height = image.size
+            box = (0, 0, width, min(DARK_SEAM_DRAWING_WITHIN_PX, height)) if top else (
+                0, max(0, height - DARK_SEAM_DRAWING_WITHIN_PX), width, height)
+            return np.asarray(image.crop(box).convert("L"), dtype=np.int16)
+    above, below = band(upper, False), band(lower, True)
+    if abs(above.shape[1] - below.shape[1]) > quick_read_stitch.PAGE_PAIR_WIDTH_TOLERANCE:
+        return False
+
+    def specks(rows):
+        return (np.abs(rows - np.median(rows, axis=1, keepdims=True)) > SPECK_DEVIATION).sum(axis=1)
+    edge_up, edge_down = above[-1], below[0]
+    grey_up, grey_down = float(np.median(edge_up)), float(np.median(edge_down))
+    return bool(
+        specks(above[-1:])[0] <= quick_read_stitch.QUIET_EDGE_SPECK_PX
+        and specks(below[:1])[0] <= quick_read_stitch.QUIET_EDGE_SPECK_PX
+        and max(grey_up, grey_down) < DARK_SEAM_MAX_GREY
+        and abs(grey_up - grey_down) <= SPECK_DEVIATION
+        and (specks(above) > quick_read_stitch.QUIET_EDGE_SPECK_PX).any()
+        and (specks(below) > quick_read_stitch.QUIET_EDGE_SPECK_PX).any())
 
 
 def _joined_runs(drama_id: int, pages: list, skipped: set) -> list:
@@ -40,7 +75,8 @@ def _joined_runs(drama_id: int, pages: list, skipped: set) -> list:
     runs, run, previous = [], [], None
     for page in pages:
         content = None if page["filename"] in skipped else _read(drama_id, page)
-        if content is not None and previous is not None and quick_read_stitch.drawing_runs_on(previous, content):
+        if content is not None and previous is not None and (
+                quick_read_stitch.drawing_runs_on(previous, content) or _dark_seam_runs_on(previous, content)):
             run.append(page)
         else:
             if len(run) > 1:
@@ -53,24 +89,46 @@ def _joined_runs(drama_id: int, pages: list, skipped: set) -> list:
 
 
 def _plan_run(drama_id: int, run: list):
-    """The (y_start, y_end) pieces the run is cut into, or None when they are the pages it already is."""
+    """The pieces the run is cut into (and the regions each keeps), or None when they are the pages it already is."""
     from scanlate import scanlate_panels
     import numpy as np
-    empty = []
+    empty, ink = [], []
     for page in run:
         content = _read(drama_id, page)
         if content is None:
             return None
-        empty.append(_gutter_rows(content))
+        rows_empty, rows_ink = _row_stats(content)
+        empty.append(rows_empty)
+        ink.append(rows_ink)
     heights = [len(rows) for rows in empty]
-    cuts, forced = scanlate_panels.gutter_cuts(np.concatenate(empty), TARGET_PAGE_HEIGHT)
+    cuts, forced = scanlate_panels.gutter_cuts(np.concatenate(empty), TARGET_PAGE_HEIGHT, ink=np.concatenate(ink))
     edges, total = [], 0
     for height in heights:
         total += height
         edges.append(total)
     if [end for _start, end in cuts] == edges:
         return None
-    return {"cuts": cuts, "forced": forced, "heights": heights}
+    kept, lost = _carry_regions(run, heights, cuts)
+    return {"cuts": cuts, "forced": forced, "heights": heights, "kept": kept, "lost": lost}
+
+
+def _carry_regions(run: list, heights: list, cuts: list):
+    """([regions for each piece], count lost): a region lying wholly inside one new page keeps its
+    text and settings, moved to the page's own coordinates; one a cut runs through was a fragment
+    of a split balloon and is read again from the joined picture."""
+    pieces, lost, top = [[] for _ in cuts], 0, 0
+    for page, height in zip(run, heights):
+        for region in db.load_bubbles(page["id"]):
+            first, last = top + region["y"], top + region["y"] + region["h"]
+            home = next((n for n, (start, end) in enumerate(cuts) if start <= first and last <= end), None)
+            if home is None:
+                lost += 1
+                continue
+            carried = {k: v for k, v in region.items() if k not in ("id", "page_id", "idx", "panel_id")}
+            carried["y"] = first - cuts[home][0]
+            pieces[home].append(carried)
+        top += height
+    return pieces, lost
 
 
 def _plan(drama_id: int, chapter_id) -> list:
@@ -113,11 +171,12 @@ def _piece(drama_id: int, run: list, heights: list, start: int, end: int) -> byt
 
 
 def _summary(plan: list) -> dict:
-    texted = sum(1 for item in plan for p in item["pages"] if db.load_bubbles(p["id"]))
     return {"runs": len(plan),
             "pages_before": sum(len(i["pages"]) for i in plan),
             "pages_after": sum(len(i["cuts"]) for i in plan),
-            "pages_with_text": texted,
+            "pages_with_text": sum(1 for item in plan for p in item["pages"] if db.load_bubbles(p["id"])),
+            "regions_kept": sum(len(r) for item in plan for r in item["kept"]),
+            "regions_lost": sum(i["lost"] for i in plan),
             "forced_cuts": sum(i["forced"] for i in plan)}
 
 
@@ -166,6 +225,9 @@ def _swap(drama_id: int, item: dict) -> list:
             drama_id,
             ((_piece(drama_id, run, heights, start, end), ".png") for start, end in item["cuts"]),
             ids_out=new_ids)
+        for pid, regions in zip(new_ids, item["kept"]):
+            if regions:
+                db.save_bubbles(pid, regions)
         _commit_swap(drama_id, [p["id"] for p in run], new_ids)
     except BaseException:
         pipeline._discard_pages(drama_id, new_ids)

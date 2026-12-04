@@ -4167,6 +4167,10 @@ export interface components {
             pages_before: number;
             /** Pages With Text */
             pages_with_text: number;
+            /** Regions Kept */
+            regions_kept: number;
+            /** Regions Lost */
+            regions_lost: number;
             /** Runs */
             runs: number;
         };
