@@ -507,6 +507,9 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             if style.halo and m is None and scanlate_halo.over_art(
                     pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
                 _draw_with_halo(pil_img, b, m, size, draw)
+            elif style.halo and (rim := _rim_glow_colour(pil_img, gray, b)) is not None \
+                    and sum(_text_fill(pil_img, b, ink)[:3]) / 3 > 127:
+                _draw_with_rim_glow(pil_img, b, m, size, draw, ink, rim)
             else:
                 draw(pil_img, b, m, size, ink)
         if fade:
@@ -568,6 +571,23 @@ def _draw_with_halo(pil_img, b: dict, shape_mask, size: int, draw) -> None:
     text, edge = scanlate_halo.colours(pil_img, b)
     scanlate_halo.paint(pil_img, canvas.convert("L").point([0] + [255] * 255), edge, size, b)
     draw(pil_img, b, shape_mask, size, None, forced=text, outlined=True)
+
+
+def _rim_glow_colour(pil_img, gray, b: dict):
+    """The rim colour of the dark balloon holding `b` when it is a clearly coloured one, else None."""
+    if gray is None or (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS:
+        return None
+    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    return None if found is None else scanlate_halo.rim_colour(pil_img, *found)
+
+
+def _draw_with_rim_glow(pil_img, b: dict, shape_mask, size: int, draw, ink, rim) -> None:
+    """Light lettering in a dark balloon with a glow in the balloon's own rim colour around it."""
+    canvas = Image.new("RGB", pil_img.size, (0, 0, 0))
+    draw(canvas, b, shape_mask, size, None, forced=(255, 255, 255))
+    scanlate_halo.paint(pil_img, canvas.convert("L").point([0] + [255] * 255), rim, size, b,
+                        tint=scanlate_tuning.RIM_GLOW)
+    draw(pil_img, b, shape_mask, size, ink)
 
 
 def _split_art_signs(page, regions: list):

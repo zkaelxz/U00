@@ -93,3 +93,43 @@ def test_a_smeared_box_in_smooth_fill_is_not_over_art_but_the_same_box_on_stripe
     keep[20:80, 20:180] = True
     striped = np.where(keep[..., None], striped, band)
     assert scanlate_halo.over_art(Image.fromarray(striped), BOX)
+
+
+def _dark_balloon(rim):
+    cv2 = pytest.importorskip("cv2")
+    page = np.full((240, 360, 3), 90, np.uint8)
+    cv2.ellipse(page, (180, 120), (150, 90), 0, 0, 360, rim, 7)
+    cv2.ellipse(page, (180, 120), (146, 86), 0, 0, 360, (8, 8, 10), -1)
+    return page
+
+
+def _rim(rim):
+    from scanlate.scanlate_balloons import dark_balloon_inside
+    page = _dark_balloon(rim)
+    gray = np.asarray(Image.fromarray(page).convert("L"))
+    found = dark_balloon_inside(gray, 100, 80, 160, 80)
+    # A rim darker than the light level is no outline to the balloon finder, so it never gets here.
+    return None if found is None else scanlate_halo.rim_colour(Image.fromarray(page), *found)
+
+
+def test_a_dark_balloon_with_a_pink_rim_gives_the_rim_colour():
+    colour = _rim((255, 205, 235))
+    assert colour is not None and abs(colour[0] - 255) < 25 and abs(colour[1] - 205) < 25 and abs(colour[2] - 235) < 25
+
+
+def test_a_grey_white_or_dark_rim_gives_no_colour():
+    assert _rim((235, 235, 235)) is None
+    assert _rim((160, 160, 160)) is None
+    assert _rim((40, 40, 60)) is None
+
+
+def test_a_rim_that_changes_colour_all_round_gives_none():
+    cv2 = pytest.importorskip("cv2")
+    from scanlate.scanlate_balloons import dark_balloon_inside
+    page = _dark_balloon((255, 205, 235))
+    page[:, :180][(page[:, :180] == (255, 205, 235)).all(axis=2)] = (150, 255, 190)
+    gray = np.asarray(Image.fromarray(page).convert("L"))
+    found = dark_balloon_inside(gray, 100, 80, 160, 80)
+    assert found is not None
+    assert scanlate_halo.rim_colour(Image.fromarray(page), *found) is None
+    assert cv2 is not None

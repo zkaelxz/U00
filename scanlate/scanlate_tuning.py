@@ -435,3 +435,16 @@ GUESS_MAX_CONFIDENCE = 0.5
 # A balloon region with this share of its box inside a bigger one, and a text that is part of the bigger one's, is the
 # same lettering read twice (scanlate_regions.drop_read_again_fragments).
 READ_AGAIN_OVERLAP = 0.5
+
+
+# The coloured rim of a dark balloon (scanlate_halo.rim_colour): a band this wide just outside its inside,
+# of which at least BRIGHT_SHARE is lighter than MIN_VALUE (0-255), the same colour to within MAX_SPREAD per
+# channel, with at least MIN_CHROMA between its strongest and weakest channel (a grey or white rim has none).
+# The lettering gets a glow of that colour at RIM_GLOW (0 to 1).
+RIM_BAND_PX = 6
+RIM_MIN_PX = 200
+RIM_MIN_VALUE = 120
+RIM_BRIGHT_SHARE = 0.4
+RIM_MAX_SPREAD = 45
+RIM_MIN_CHROMA = 40
+RIM_GLOW = 0.8
