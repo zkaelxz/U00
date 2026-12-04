@@ -12,8 +12,9 @@ from lib.errors import InvalidInputError
 # A row is a gutter when it is nearly one flat grey; the strip slicer uses the same test.
 GUTTER_ROW_STD = 6
 TARGET_PAGE_HEIGHT = 1600
-# A dark flat seam (a caption's glow on black) with drawing this close on both sides is one
-# picture: the edge test calls a plain seam a clean cut, but a cut between a caption's lines is not.
+# Two pages that meet in the same dark flat colour with drawing (a caption's glow on black, at the
+# very edge or a few rows in) this close on both sides are one picture: the edge test calls a plain or
+# glowing black seam a clean cut, but a cut between a caption's lines is not.
 DARK_SEAM_MAX_GREY = 80
 DARK_SEAM_DRAWING_WITHIN_PX = 80
 SPECK_DEVIATION = 12
@@ -60,9 +61,7 @@ def _dark_seam_runs_on(upper: bytes, lower: bytes) -> bool:
     edge_up, edge_down = above[-1], below[0]
     grey_up, grey_down = float(np.median(edge_up)), float(np.median(edge_down))
     return bool(
-        specks(above[-1:])[0] <= quick_read_stitch.QUIET_EDGE_SPECK_PX
-        and specks(below[:1])[0] <= quick_read_stitch.QUIET_EDGE_SPECK_PX
-        and max(grey_up, grey_down) < DARK_SEAM_MAX_GREY
+        max(grey_up, grey_down) < DARK_SEAM_MAX_GREY
         and abs(grey_up - grey_down) <= SPECK_DEVIATION
         and (specks(above) > quick_read_stitch.QUIET_EDGE_SPECK_PX).any()
         and (specks(below) > quick_read_stitch.QUIET_EDGE_SPECK_PX).any())

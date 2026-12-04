@@ -206,6 +206,10 @@ def test_a_dark_flat_seam_with_drawing_on_both_sides_is_joined():
     black[650:690, 20:80] = 255       # caption lines either side of the seam
     black[710:750, 20:80] = 255
     assert svc._dark_seam_runs_on(_png(black[:700]), _png(black[700:])) is True
+    glow = black.copy()
+    glow[698:700, 20:40] = 200        # glow running right up to the seam on both sides
+    glow[700:702, 20:40] = 200
+    assert svc._dark_seam_runs_on(_png(glow[:700]), _png(glow[700:])) is True
     far = black.copy()
     far[650:690] = 0
     far[710:750] = 0
