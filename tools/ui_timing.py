@@ -1,0 +1,191 @@
+"""Read-only timings for the Library, Find & Add and Online screens; prints a markdown table.
+
+Usage:
+  python tools/ui_timing.py library --synthetic 2000        # throw-away database, in this process
+  python tools/ui_timing.py library --port 8640             # a running test instance
+  python tools/ui_timing.py find --port 8640
+  python tools/ui_timing.py online --port 8640 [--sites site-a,site-b]
+
+It never talks to the live instances (8600, 8610) and changes nothing: plain requests, one at a time.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import statistics
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+LIVE_PORTS = ("8600", "8610")
+RUNS = 5
+
+# Well-known public works; "expect" is a lowercase fragment that a correct top-5 result's title contains.
+FIND_QUERIES = [
+    ("ja", "進撃の巨人", "進撃"),
+    ("ja", "Spy x Family", "spy"),
+    ("ko", "나 혼자만 레벨업", "레벨업"),
+    ("ko", "Solo Leveling", "solo"),
+    ("zh", "斗罗大陆", "斗罗"),
+    ("zh", "Tomb Raider Notes", "tomb"),
+]
+TOP_N = 5
+
+
+def median_ms(fn, runs: int = RUNS) -> float:
+    samples = []
+    for _ in range(runs):
+        t0 = time.perf_counter()
+        fn()
+        samples.append((time.perf_counter() - t0) * 1000)
+    return statistics.median(samples)
+
+
+def table(title: str, header: list[str], rows: list[list[str]]) -> str:
+    out = [f"### {title}", "", "| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    out += ["| " + " | ".join(r) + " |" for r in rows]
+    return "\n".join(out)
+
+
+def _refuse_live(port: str) -> None:
+    if port in LIVE_PORTS:
+        sys.exit("Refusing: that is a live instance. Use the test instance.")
+
+
+class Client:
+    def __init__(self, port: str):
+        _refuse_live(port)
+        self.base = f"http://127.0.0.1:{port}/api"
+
+    def call(self, method: str, path: str, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base + path, data=data, method=method,
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def get_json(self, path: str):
+        status, raw = self.call("GET", path)
+        if status != 200:
+            raise RuntimeError(f"GET {path} answered {status}")
+        return json.loads(raw)
+
+    def job(self, path: str, body: dict, limit: float = 300):
+        """Starts a Sources job and waits for it: (result, seconds, state)."""
+        t0 = time.perf_counter()
+        status, raw = self.call("POST", path, body)
+        if status != 200:
+            return None, time.perf_counter() - t0, f"start answered {status}"
+        job_id = json.loads(raw)["job_id"]
+        while time.perf_counter() - t0 < limit:
+            _, raw = self.call("GET", f"/sources/jobs/{job_id}/result")
+            res = json.loads(raw)
+            if res.get("status") in ("done", "failed", "error", "cancelled"):
+                return res.get("result"), time.perf_counter() - t0, res.get("status")
+            time.sleep(0.3)
+        return None, time.perf_counter() - t0, "timed out"
+
+
+def library_http(port: str) -> str:
+    client = Client(port)
+    rows = []
+    for label, path in [
+        ("All titles with progress", "/library/dramas"),
+        ("All titles without progress", "/library/dramas?progress=false"),
+        ("Continue reading", "/library/continue"),
+        ("Search 'a'", "/library/dramas?search=a"),
+    ]:
+        count = len(client.get_json(path).get("items", [])) if path.startswith("/library/dramas") else ""
+        rows.append([label, str(count), f"{median_ms(lambda p=path: client.get_json(p)):.0f}"])
+    return table(f"Library on port {port} (median of {RUNS}, ms)", ["Call", "Titles", "ms"], rows)
+
+
+def library_synthetic(titles: int, lines_per_title: int) -> str:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import db
+    from services import library_service
+
+    parent = tempfile.mkdtemp(prefix="baihe_timing_")
+    db.configure_library_dir(os.path.join(parent, "library"))
+    db.init_db()
+    for n in range(titles):
+        db.create_drama(title_en=f"Sample Title {n}", source_language=("ja", "ko", "zh")[n % 3],
+                        studio=f"Studio {n % 40}", media_type="audio")
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.executemany(
+            "INSERT INTO lines (drama_id, idx, start, end, zh, en, speaker) VALUES (?,?,?,?,?,?,?)",
+            [(d, i, i * 2.0, i * 2.0 + 1.5, f"line {i}", f"line {i} translated" if i % 10 else None, "A")
+             for d in range(1, titles + 1) for i in range(lines_per_title)])
+        conn.commit()
+    rows = []
+    for label, fn in [
+        ("List with progress", lambda: library_service.list_library_dramas()),
+        ("List without progress", lambda: library_service.list_library_dramas(with_progress=False)),
+        ("Continue reading", lambda: library_service.list_continue_reading(8)),
+        ("Filter by studio", lambda: library_service.list_library_dramas(studio="Studio 7")),
+        ("Search 'Title 19'", lambda: library_service.list_library_dramas(search="Title 19")),
+    ]:
+        rows.append([label, f"{median_ms(fn):.0f}"])
+    return table(f"Library, synthetic: {titles} titles x {lines_per_title} lines (median of {RUNS}, ms)",
+                 ["Call", "ms"], rows)
+
+
+def find_http(port: str) -> str:
+    client = Client(port)
+    rows, hits = [], 0
+    for lang, query, expect in FIND_QUERIES:
+        result, secs, state = client.job("/sources/search", {"query": query, "sources": None})
+        entries = (result or {}).get("results") or []
+        top = [str(e.get("title", "")).lower() for e in entries[:TOP_N]]
+        ok = any(expect.lower() in t for t in top)
+        hits += ok
+        rows.append([lang, query, state, str(len(entries)), f"{secs:.1f}", "yes" if ok else "no"])
+    out = table("Find & Add search", ["Lang", "Query", "State", "Results", "Seconds", f"Expected in top {TOP_N}"], rows)
+    return out + f"\n\nAccuracy: {hits} of {len(FIND_QUERIES)} queries found the expected title in the top {TOP_N}."
+
+
+def online_http(port: str, sites: list[str] | None) -> str:
+    client = Client(port)
+    names = sites or [s["name"] for s in client.get_json("/sources") if s.get("enabled")]
+    rows = []
+    for site in names:
+        first = None
+        for kind in ("latest", "popular"):
+            result, secs, state = client.job(f"/sources/{site}/browse", {"kind": kind, "page": 1})
+            entries = (result or {}).get("entries", [])
+            covers = sum(1 for e in entries if e.get("cover_url"))
+            rows.append([site, f"{kind} list", state, str(len(entries)), str(covers), f"{secs:.1f}"])
+            if kind == "latest" and entries:
+                first = entries[0]["series_id"]
+        if first:
+            result, secs, state = client.job(f"/sources/{site}/series", {"series_id": first})
+            rows.append([site, "series", state, str(len((result or {}).get("chapters", []))), "", f"{secs:.1f}"])
+    return table("Online", ["Site", "Step", "State", "Items or chapters", "With cover address", "Seconds"], rows)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("screen", choices=["library", "find", "online"])
+    ap.add_argument("--port", default="8640")
+    ap.add_argument("--synthetic", type=int, default=0, metavar="TITLES")
+    ap.add_argument("--lines-per-title", type=int, default=200)
+    ap.add_argument("--sites", default="")
+    args = ap.parse_args(argv)
+    if args.screen == "library":
+        print(library_synthetic(args.synthetic, args.lines_per_title) if args.synthetic else library_http(args.port))
+    elif args.screen == "find":
+        print(find_http(args.port))
+    else:
+        print(online_http(args.port, [s for s in args.sites.split(",") if s] or None))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
