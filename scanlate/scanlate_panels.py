@@ -123,3 +123,36 @@ def split_webtoon_strip(image_path: str, target_height: int = 1600, overlap: int
             raise StripTooLong(f"This strip needs more than {_MAX_WEBTOON_SLICES} slices; "
                              "split it into shorter images before importing it.")
     return slices
+
+
+# A re-cut of a strip already stored as pages keeps every cut in a gutter: a balloon cut by the
+# previous site's slicing is what this repairs, so it must not be cut again.
+_RECUT_MIN_TAIL_PX = 400
+
+
+def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200):
+    """([(y_start, y_end), ...], forced) cutting a strip whose rows `empty_rows` (a bool per row:
+    nothing drawn) into pages near `target_height`, every cut on an empty row. The search runs on
+    past the usual window, up to `max_height`, before a cut is forced through artwork (`forced`
+    counts those). No overlap: a cut in a gutter crosses no lettering."""
+    import numpy as np
+
+    h = len(empty_rows)
+    slices, forced, y = [], 0, 0
+    while True:
+        lo = y + int(target_height * 0.6)
+        hi = min(y + int(target_height * 1.25), h - _RECUT_MIN_TAIL_PX)
+        if hi <= lo:
+            slices.append((y, h))
+            return slices, forced
+        ideal = y + target_height
+        cut = None
+        for window_hi in (hi, min(y + max_height, h - _RECUT_MIN_TAIL_PX)):
+            idxs = np.flatnonzero(np.asarray(empty_rows[lo:window_hi]))
+            if idxs.size:
+                cut = lo + int(idxs[np.argmin(np.abs(idxs + lo - ideal))])
+                break
+        if cut is None:
+            cut, forced = min(ideal, hi), forced + 1
+        slices.append((y, cut))
+        y = cut

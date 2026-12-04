@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 __all__ = ["ComicPage", "ComicChapter", "ComicPageList", "ComicRegion", "ComicPageRegions", "ComicPanel", "ComicPagePanels", "ComicViewPrefs",
            "ComicProgress", "ComicViewPrefsView", "ComicProgressRequest", "ComicVisibilityRequest",
-           "ComicVisibilityResult", "ComicCoverRequest", "ComicCoverResult", "ComicStartChapterRequest", "ComicStartChapterResult", "ComicSourceChapter",
+           "ComicVisibilityResult", "ComicCoverRequest", "ComicCoverResult", "ComicStartChapterRequest", "ComicStartChapterResult", "ComicResliceRequest", "ComicResliceResult", "ComicSourceChapter",
            "ComicSourceChapters", "ComicChapterMarksRequest", "ComicChapterMark", "ComicChapterMarks"]
 
 
@@ -148,6 +148,22 @@ class ComicStartChapterRequest(BaseModel):
 
 class ComicStartChapterResult(BaseModel):
     changed: int
+
+
+class ComicResliceRequest(BaseModel):
+    """Re-cut the pages a site sliced through a drawing; without `confirm` only says what would change."""
+    model_config = ConfigDict(extra="forbid")
+    chapter_id: Optional[str] = Field(None, max_length=200)
+    confirm: StrictBool = False
+
+
+class ComicResliceResult(BaseModel):
+    runs: int
+    pages_before: int
+    pages_after: int
+    pages_with_text: int
+    forced_cuts: int
+    applied: bool
 
 
 class ComicChapterMarksRequest(BaseModel):

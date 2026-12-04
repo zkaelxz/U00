@@ -4142,6 +4142,34 @@ export interface components {
             /** Expected Rev */
             expected_rev: number;
         };
+        /**
+         * ComicResliceRequest
+         * @description Re-cut the pages a site sliced through a drawing; without `confirm` only says what would change.
+         */
+        ComicResliceRequest: {
+            /** Chapter Id */
+            chapter_id?: string | null;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm?: boolean;
+        };
+        /** ComicResliceResult */
+        ComicResliceResult: {
+            /** Applied */
+            applied: boolean;
+            /** Forced Cuts */
+            forced_cuts: number;
+            /** Pages After */
+            pages_after: number;
+            /** Pages Before */
+            pages_before: number;
+            /** Pages With Text */
+            pages_with_text: number;
+            /** Runs */
+            runs: number;
+        };
         /** ComicSourceChapter */
         ComicSourceChapter: {
             /**
