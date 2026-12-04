@@ -153,11 +153,15 @@ def find_http(port: str) -> str:
 
 def online_http(port: str, sites: list[str] | None) -> str:
     client = Client(port)
-    names = sites or [s["name"] for s in client.get_json("/sources") if s.get("enabled")]
+    summaries = {s["name"]: s for s in client.get_json("/sources") if s.get("enabled")}
+    names = sites or list(summaries)
     rows = []
     for site in names:
         first = None
         for kind in ("latest", "popular"):
+            # A source without that list answers 400 at once; that is not a slowdown, so it is not timed.
+            if site in summaries and not summaries[site].get("supports", {}).get(kind):
+                continue
             result, secs, state = client.job(f"/sources/{site}/browse", {"kind": kind, "page": 1})
             entries = (result or {}).get("entries", [])
             covers = sum(1 for e in entries if e.get("cover_url"))
