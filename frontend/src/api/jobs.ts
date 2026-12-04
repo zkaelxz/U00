@@ -34,8 +34,9 @@ export const clearFinishedJobs = (f?: Fetch) =>
 
 // Quick read runs still working on the PC (the phone's and the extension's chapters), for the Jobs tab.
 export interface QuickReadRun { run_id: string; site: string; chapter: string; pages_received: number; pages_left: number; running_seconds: number }
+export interface QuickReadRecent { run_id: string; site: string; chapter: string; pages_received: number; pages_stopped: number; status: 'done' | 'stopped'; reason: string; ended_seconds_ago: number }
 export interface QuickReadDropResult { dropped_runs: number; dropped_pages: number }
-export const listQuickReads = (f?: Fetch) => getJson<{ items: QuickReadRun[]; count: number }>('/api/jobs/quick-reads', f)
+export const listQuickReads = (f?: Fetch) => getJson<{ items: QuickReadRun[]; count: number; recent?: QuickReadRecent[] }>('/api/jobs/quick-reads', f)
 export const dropQuickRead = (runId: string, f?: Fetch) =>
   postJson<QuickReadDropResult>(`/api/jobs/quick-reads/${encodeURIComponent(runId)}/drop`, undefined, f)
 export const dropAllQuickReads = (f?: Fetch) => postJson<QuickReadDropResult>('/api/jobs/quick-reads/drop-all', undefined, f)

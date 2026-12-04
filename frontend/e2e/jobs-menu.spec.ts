@@ -102,3 +102,28 @@ test("the GPU line sits in the panel, not under the Library's title", async ({ p
   await expect(panel.getByTestId('gpu-line')).toContainText('GPU memory 62% · 71 °C')
   await expect(panel.getByRole('button', { name: 'Refresh GPU reading' })).toBeVisible()
 })
+
+test('a Quick read working on the PC shows in the badge and the panel, and Drop stops it', async ({ page }) => {
+  await mockJobs(page, [])
+  const run = { run_id: 'run-aaaaaaaa', site: 'site.example', chapter: 'series/ch-4', pages_received: 5, pages_left: 3, running_seconds: 40 }
+  let items = [run]
+  const dropped: string[] = []
+  await page.route('**/api/jobs/quick-reads/*/drop', async (route) => {
+    dropped.push(route.request().url())
+    items = []
+    await route.fulfill({ json: { dropped_runs: 1, dropped_pages: 3 } })
+  })
+  await page.route('**/api/jobs/quick-reads', (route) => route.fulfill({ json: { items, count: items.length, recent: [] } }))
+  await page.goto('/#/library')
+  await expect(page.getByTestId('jobs-count')).toHaveText('1')
+  await page.getByRole('button', { name: /^Jobs/ }).click()
+  const section = page.getByTestId('jobs-quick-reads')
+  await expect(section).toContainText('site.example / series/ch-4')
+  await expect(section).toContainText('3 of 5 pages left')
+  await section.getByRole('link', { name: 'All Quick reads' }).click()
+  await expect(page.getByTestId('quick-read-runs')).toBeVisible()
+  await page.getByRole('button', { name: /^Jobs/ }).click()
+  await page.getByRole('button', { name: 'Drop site.example / series/ch-4' }).click()
+  await expect.poll(() => dropped.length).toBe(1)
+  await expect(page.getByTestId('jobs-quick-reads')).toHaveCount(0)
+})
