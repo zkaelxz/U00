@@ -18,6 +18,7 @@ from lib.atomic_write import replace_file
 
 from scanlate import scanlate_art_text
 from scanlate import scanlate_halo
+from scanlate import scanlate_mopup
 from scanlate import scanlate_sfx
 from scanlate import scanlate_text_mask
 from scanlate import scanlate_tilt
@@ -728,6 +729,7 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
         inside = bubble_erase_mask(image_path, b, image=gray)
     if text_mask is not None and b.get("kind") not in ("sign", "sfx") and \
             scanlate_text_mask.erase_region(page, b, text_mask, inside):
+        scanlate_mopup.clean(page, b, inside)
         return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
     if b.get("kind") == "sfx":
@@ -738,3 +740,5 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
         b = widen_to_dark_strip(page, b)
     inpaint_region(image_path, b, image=page, inside=inside, spare_art=shape_fitted,
                    on_art=b.get("kind") == "sign", grow=grow)
+    if b.get("kind") not in ("sign", "sfx"):
+        scanlate_mopup.clean(page, b, inside)
