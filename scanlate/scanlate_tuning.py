@@ -290,9 +290,17 @@ TYPESET_MIN_READABLE_PX = 10
 # Below this height English is hard to read, so a word too wide for its
 # balloon is hyphenated before the text shrinks past it.
 TYPESET_COMFORT_PX = 13
+# Text set in a balloon shape takes at most this share of its area (the lines' widths times the line height over
+# the area; a round balloon with four short lines is about 0.2, a tall oval packed edge to edge about 0.65), and a
+# hyphenated fit is kept only if whole words fit no more than this ratio smaller.
+TYPESET_MAX_FILL = 0.45
+TYPESET_HYPHEN_GAIN = 1.25
 # Halo behind lettering over art: how textured the cleaned area must be, the median luma
 # below which the lettering is light, and how strong the glow is.
 HALO_MIN_TEXTURE = 8.0
+# Lettering is over art only if the strip this wide round its box is textured as well; smooth fill all
+# round it means a balloon the outline finder missed.
+HALO_RING_PX = 12
 HALO_LIGHT_TEXT_BELOW = 150
 HALO_STRENGTH = 0.85
 # How far the glow leans from the background colour toward the contrasting one (0 to 1).
@@ -427,3 +435,16 @@ GUESS_MAX_CONFIDENCE = 0.5
 # A balloon region with this share of its box inside a bigger one, and a text that is part of the bigger one's, is the
 # same lettering read twice (scanlate_regions.drop_read_again_fragments).
 READ_AGAIN_OVERLAP = 0.5
+
+
+# The coloured rim of a dark balloon (scanlate_halo.rim_colour): a band this wide just outside its inside,
+# of which at least BRIGHT_SHARE is lighter than MIN_VALUE (0-255), the same colour to within MAX_SPREAD per
+# channel, with at least MIN_CHROMA between its strongest and weakest channel (a grey or white rim has none).
+# The lettering gets a glow of that colour at RIM_GLOW (0 to 1).
+RIM_BAND_PX = 6
+RIM_MIN_PX = 200
+RIM_MIN_VALUE = 120
+RIM_BRIGHT_SHARE = 0.4
+RIM_MAX_SPREAD = 45
+RIM_MIN_CHROMA = 40
+RIM_GLOW = 0.8

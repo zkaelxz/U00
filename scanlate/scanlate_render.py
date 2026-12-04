@@ -33,7 +33,7 @@ from scanlate.scanlate_inpaint import (
 from scanlate.scanlate_lama import lama_ml_weights_cached
 from scanlate.scanlate_regions import SHAPE_FITTED_KINDS, region_excluded_from_auto
 from scanlate.scanlate_text_layout import (
-    _dark_under, _layout_balloon_text, _layout_in_mask, _symmetrised, render_text_in_box,
+    _dark_under, _ink_share, _layout_balloon_text, _layout_in_mask, _symmetrised, render_text_in_box,
 )
 from scanlate.scanlate_watermark import is_site_mark_region, logo_box
 
@@ -139,11 +139,21 @@ def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_font
     # Only whether the readable size is reached matters, so a tall box's large start size is not searched from.
     start = max(scanlate_tuning.TYPESET_COMFORT_PX,
                 min(box.get("font_size", 18), scanlate_tuning.TYPESET_PROBE_START_PX))
+    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
     laid_out = _layout_balloon_text(
-        ImageDraw.Draw(Image.new("L", (1, 1))), text.translate(_CJK_PUNCTUATION), mask, start,
+        draw, text.translate(_CJK_PUNCTUATION), mask, start,
         lambda size: ImageFont.truetype(font, size) if font else ImageFont.load_default(size),
         rect_layout, _PLAIN, _dark_under(gray, box, mask.shape))
-    return laid_out[0].size if laid_out else scanlate_tuning.TYPESET_SMALLEST_PX - 1
+    if not laid_out:
+        return scanlate_tuning.TYPESET_SMALLEST_PX - 1
+    comfort = scanlate_tuning.TYPESET_COMFORT_PX
+    share = _ink_share(draw, laid_out, mask, _PLAIN)
+    if laid_out[0].size <= comfort and share > scanlate_tuning.TYPESET_MAX_FILL:
+        # Still crowded at the smallest comfortable size: report the size whose square-law room matches the
+        # cap, so the shortening asks for exactly the share of the text that sits well.
+        return max(scanlate_tuning.TYPESET_SMALLEST_PX - 1,
+                   int(comfort * (scanlate_tuning.TYPESET_MAX_FILL / share) ** 0.5))
+    return laid_out[0].size
 
 
 def _caption_styles(page, captions: list) -> list:
@@ -497,6 +507,9 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             if style.halo and m is None and scanlate_halo.over_art(
                     pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
                 _draw_with_halo(pil_img, b, m, size, draw)
+            elif style.halo and (rim := _rim_glow_colour(pil_img, gray, b)) is not None \
+                    and sum(_text_fill(pil_img, b, ink)[:3]) / 3 > 127:
+                _draw_with_rim_glow(pil_img, b, m, size, draw, ink, rim)
             else:
                 draw(pil_img, b, m, size, ink)
         if fade:
@@ -558,6 +571,23 @@ def _draw_with_halo(pil_img, b: dict, shape_mask, size: int, draw) -> None:
     text, edge = scanlate_halo.colours(pil_img, b)
     scanlate_halo.paint(pil_img, canvas.convert("L").point([0] + [255] * 255), edge, size, b)
     draw(pil_img, b, shape_mask, size, None, forced=text, outlined=True)
+
+
+def _rim_glow_colour(pil_img, gray, b: dict):
+    """The rim colour of the dark balloon holding `b` when it is a clearly coloured one, else None."""
+    if gray is None or (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS:
+        return None
+    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    return None if found is None else scanlate_halo.rim_colour(pil_img, *found)
+
+
+def _draw_with_rim_glow(pil_img, b: dict, shape_mask, size: int, draw, ink, rim) -> None:
+    """Light lettering in a dark balloon with a glow in the balloon's own rim colour around it."""
+    canvas = Image.new("RGB", pil_img.size, (0, 0, 0))
+    draw(canvas, b, shape_mask, size, None, forced=(255, 255, 255))
+    scanlate_halo.paint(pil_img, canvas.convert("L").point([0] + [255] * 255), rim, size, b,
+                        tint=scanlate_tuning.RIM_GLOW)
+    draw(pil_img, b, shape_mask, size, ink)
 
 
 def _split_art_signs(page, regions: list):
