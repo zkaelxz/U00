@@ -95,6 +95,7 @@ export const GET_FIXTURES: Record<string, unknown> = {
   '/api/notifications': EMPTY,
   // The header Jobs button (every page) reads this.
   '/api/jobs': EMPTY,
+  '/api/jobs/quick-reads': { items: [], count: 0 },
   // The remote-access banner reads this on the PC only (these specs are remote); off here.
   '/api/diagnostics/remote-health': REMOTE_HEALTH_OFF,
   // The Jobs panel's admin GPU line; no sample yet, so it stays hidden.
