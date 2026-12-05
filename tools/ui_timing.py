@@ -185,7 +185,7 @@ def trace_http(port: str, site: str) -> str:
     rows = [["browse latest", state, str(len(entries)), f"{secs:.1f}"]]
     if entries:
         result, secs, state = client.job(f"/sources/{site}/series", {"series_id": entries[0]["series_id"]})
-        rows.append(["series", state, str((result or {}).get("chapters") and len(result["chapters"]) or 0), f"{secs:.1f}"])
+        rows.append(["series", state, str(len((result or {}).get("chapters") or [])), f"{secs:.1f}"])
     attempts = sorted(client.get_json(f"/sources/{site}/attempts?limit=100"), key=lambda a: a.get("created_at") or 0)
     steps, last = [], None
     for a in attempts:
