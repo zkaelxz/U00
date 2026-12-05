@@ -295,6 +295,11 @@ TYPESET_COMFORT_PX = 13
 # hyphenated fit is kept only if whole words fit no more than this ratio smaller.
 TYPESET_MAX_FILL = 0.45
 TYPESET_HYPHEN_GAIN = 1.25
+# Width factors tried, in order, when a bubble's text fits only under the comfortable size: the lettering is laid out in
+# the balloon stretched by 1/factor and drawn back squeezed, so it cannot leave the balloon. Empty = off. A squeezed fit
+# is kept only if it reaches the comfortable size and its ink share (stretched) stays within the second value.
+TYPESET_SQUEEZE_FACTORS: tuple = ()
+TYPESET_SQUEEZE_MAX_FILL = 1.0
 # Halo behind lettering over art: how textured the cleaned area must be, the median luma
 # below which the lettering is light, and how strong the glow is.
 HALO_MIN_TEXTURE = 8.0
