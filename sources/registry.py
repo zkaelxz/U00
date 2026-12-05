@@ -8,7 +8,7 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 
-from . import ladder, store
+from . import ladder, query_variants, store
 from .models import NotSupportedError, SourceError
 
 _ADAPTERS = {}
@@ -127,25 +127,38 @@ class MultiSearchResult:
 SEARCH_DEADLINE_SECONDS = 30.0
 
 
-def rank_results(query: str, results: list) -> list:
+def fold_key(title: str) -> str:
+    """normalize_title with Traditional Chinese folded to Simplified, so the same work listed by a
+    Simplified and a Traditional site is one result."""
+    return normalize_title(query_variants.to_simplified(title or ""))
+
+
+def rank_results(query: str, results: list, aliases=()) -> list:
     """Best match first. Sources answer in whatever order they finish, so without this the title that was
-    searched for can sit below unrelated hits from a source that answered first. Ties keep the answer order."""
-    q = normalize_title(query)
+    searched for can sit below unrelated hits from a source that answered first. Ties keep the answer order.
+    An alias match ranks just below the query's match of the same kind."""
+    q = fold_key(query)
+    alias_keys = [k for k in (fold_key(a) for a in aliases) if k and k != q]
+
+    def tier_for(key, needle):
+        if key == needle:
+            return 0
+        if key.startswith(needle):
+            return 1
+        return 2 if needle in key else 3
 
     def tier(m):
-        if not q:
-            return 3
-        if m.key == q:
-            return 0
-        if m.key.startswith(q):
-            return 1
-        return 2 if q in m.key else 3
+        # Doubled so an alias match slots between the query's tiers: exact query, exact alias, starts-with query...
+        scores = [tier_for(m.key, q) * 2] if q else [6]
+        scores += [tier_for(m.key, k) * 2 + 1 for k in alias_keys]
+        return min(min(scores), 6)
 
     return sorted(results, key=lambda m: (tier(m), -len(m.sources)))
 
 
 def multi_search(query: str, adapters=None, max_workers: int = 4,
-                 limit_per_source: int = 20, deadline: float | None = SEARCH_DEADLINE_SECONDS) -> MultiSearchResult:
+                 limit_per_source: int = 20, deadline: float | None = SEARCH_DEADLINE_SECONDS,
+                 queries: dict | None = None, aliases=()) -> MultiSearchResult:
     """Fans `query` out to every adapter concurrently. Each adapter's own
     pacing still applies (it's per source, not per search); a slow or
     failing source only costs that source's results.
@@ -154,10 +167,13 @@ def multi_search(query: str, adapters=None, max_workers: int = 4,
     kept (an unbounded search against a source with a huge
     catalog could otherwise return hundreds of results with no way to
     trim them -- 20 per source is already generous for picking the
-    right series by title)."""
+    right series by title).
+
+    `queries` maps a source name to the text it is asked for (see query_variants.plan_queries); a source
+    missing from it is not asked at all. `aliases` only change how results rank."""
     if adapters is None:
         adapters = enabled_adapters()
-    adapters = [a for a in adapters if a.supports("search")]
+    adapters = [a for a in adapters if a.supports("search") and (queries is None or a.name in queries)]
     out = MultiSearchResult()
     if not adapters:
         return out
@@ -165,7 +181,7 @@ def multi_search(query: str, adapters=None, max_workers: int = 4,
     def one(adapter):
         try:
             ladder.check_terms(adapter.name, adapter.capabilities())
-            return adapter.name, list(adapter.search(query))[:limit_per_source], None
+            return adapter.name, list(adapter.search((queries or {}).get(adapter.name, query)))[:limit_per_source], None
         except NotSupportedError as e:
             return adapter.name, [], str(e)
         except SourceError as e:
@@ -188,9 +204,9 @@ def multi_search(query: str, adapters=None, max_workers: int = 4,
         if err:
             out.errors[name] = err
         for r in results:
-            key = normalize_title(r.title) or f"{r.source}:{r.series_id}"
+            key = fold_key(r.title) or f"{r.source}:{r.series_id}"
             if key not in merged:
                 merged[key] = MergedResult(title=r.title, key=key)
             merged[key].entries.append(r)
-    out.results = rank_results(query, list(merged.values()))
+    out.results = rank_results(query, list(merged.values()), aliases)
     return out
