@@ -466,7 +466,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                            custom_fonts=custom_fonts, mask=shape_mask, rect_layout=rect_layout,
                            style=box_style.outlined() if outlined else box_style,
                            fill=forced or _text_fill(target, b, ink), report=report, balance=balance,
-                           fonts=fonts, cut_bottom=_cut_at_bottom(b, shape_mask, gray), **extra)
+                           fonts=fonts, cut_bottom=_cut_at_bottom(b, shape_mask, gray),
+                           squeeze=(b.get("kind") or "bubble") == "bubble", **extra)
 
     starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in to_render]
     scratch = pil_img.copy()

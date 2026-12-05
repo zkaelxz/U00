@@ -532,13 +532,14 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
                         custom_fonts: dict | None = None, fill=(0, 0, 0), align="center",
                         mask=None, report: dict | None = None, rect_layout: bool = False,
                         style: TypesetStyle = _PLAIN, dark=None, balance: bool = True,
-                        fonts: dict | None = None, cut_bottom: bool = False):
+                        fonts: dict | None = None, cut_bottom: bool = False, squeeze: bool = False):
     """
     image: PIL Image (already inpainted/cleaned) -- mutated in place.
     report: when given, receives {"size": the font size that was drawn}.
     balance: balance the wrapped lines so the last one is not a stub; a pass that only wants
     the size can turn it off, since balancing never changes the size or the line count.
     cut_bottom: the page's bottom edge cuts the balloon (_lowered_in_cut_balloon).
+    squeeze: a layout under the comfortable size may be redone narrower-lettered (_squeezed).
     fonts: a dict the caller keeps over several calls for one page, so that they share the font
     objects and with them the widths already measured (_INK_WIDTHS).
     Auto-shrinks font_size until the wrapped text fits the box (a single
@@ -574,6 +575,16 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     if mask is not None:
         laid_out = _layout_balloon_text(draw, text, mask, font_size, load_font, rect_layout, style, dark,
                                         balance)
+        if squeeze and scanlate_tuning.TYPESET_SQUEEZE_FACTORS and (
+                laid_out is None or laid_out[0].size < scanlate_tuning.TYPESET_COMFORT_PX):
+            squeezed = _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom)
+            if squeezed is not None:
+                factor, stretched_laid, stretched_mask = squeezed
+                if report is not None:
+                    report["size"] = stretched_laid[0].size
+                    report["squeeze"] = factor
+                _draw_squeezed(image, box, stretched_laid, stretched_mask.shape, mask.shape[1], align, fill, style)
+                return image
         if laid_out is not None:
             if report is not None:
                 report["size"] = laid_out[0].size
@@ -627,6 +638,34 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
         report["size"] = size
     _draw_box_lines(draw, box, lines, font, line_height, align, fill, style)
     return image
+
+
+def _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom):
+    """(factor, layout, stretched mask) for the first width factor at which the text reaches the comfortable size
+    in `mask` stretched by 1/factor, or None. Drawn back at `factor` width, every line stays inside `mask`."""
+    t = scanlate_tuning
+    h, w = mask.shape
+    for factor in t.TYPESET_SQUEEZE_FACTORS:
+        wide = max(w + 1, int(round(w / factor)))
+        stretched = mask[:, np.minimum((np.arange(wide) * w) // wide, w - 1)]
+        laid_out = _layout_balloon_text(draw, text, stretched, font_size, load_font, rect_layout, style, None, balance)
+        if laid_out is None or laid_out[0].size < t.TYPESET_COMFORT_PX:
+            continue
+        if _ink_share(draw, laid_out, stretched, style) > t.TYPESET_SQUEEZE_MAX_FILL:
+            continue
+        return factor, (_lowered_in_cut_balloon(laid_out, stretched) if cut_bottom else laid_out), stretched
+    return None
+
+
+def _draw_squeezed(image, box, laid_out, stretched_shape, width, align, fill, style):
+    """Draw `laid_out` (made for a balloon stretched to `stretched_shape`) on a transparent layer and paste it back
+    squeezed to the balloon's own `width`."""
+    from PIL import Image
+    h, wide = stretched_shape
+    layer = Image.new("RGBA", (wide, h), (0, 0, 0, 0))
+    _draw_laid_out(ImageDraw.Draw(layer), {"x": 0, "y": 0}, laid_out, align, fill, style)
+    narrow = layer.resize((width, h), Image.LANCZOS)
+    image.paste(narrow, (box["x"], box["y"]), narrow)
 
 
 def _font_loader(path: str | None, fonts: dict):
