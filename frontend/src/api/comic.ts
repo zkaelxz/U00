@@ -14,6 +14,8 @@ import type {
   ComicViewPrefs,
   ComicViewPrefsView,
   ComicSourceChapters,
+  ComicResliceRequest,
+  ComicResliceResult,
   ComicStartChapterRequest,
   ComicStartChapterResult,
   ComicVisibilityRequest,
@@ -86,4 +88,6 @@ export const comicApi = {
     postJson<ComicChapterMarks>(`${root(id)}/chapters/marks`, body, f),
   startChapter: (id: number, body: ComicStartChapterRequest, f?: Fetch) =>
     postJson<ComicStartChapterResult>(`${root(id)}/pages/start-chapter`, body, f),
+  reslice: (id: number, body: ComicResliceRequest, f?: Fetch) =>
+    postJson<ComicResliceResult>(`${root(id)}/pages/reslice`, body, f),
 }

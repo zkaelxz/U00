@@ -15,7 +15,7 @@ import { SourceLink } from '../discover/ExternalLink'
 import { featureOn } from '../../api/features'
 import { useFeatures } from '../../hooks/useFeatures'
 import { SourceChapterList } from './SourceChapterList'
-import type { ComicChapter, ComicChapterMarks, ComicPageInfo } from '../../types/comic'
+import type { ComicChapter, ComicChapterMarks, ComicPageInfo, ComicResliceResult } from '../../types/comic'
 import {
   chapterIndex,
   chapterLabel,
@@ -58,6 +58,7 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
   const openY = useRef(0)
   const closeSheet = () => {
     setTarget(null)
+    setRecut(null)
     const y = openY.current
     requestAnimationFrame(() => window.scrollTo(0, y))
   }
@@ -66,6 +67,7 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
   const [newTitle, setNewTitle] = useState('')
   const [coverRange, setCoverRange] = useState('')
   const [busy, setBusy] = useState(false)
+  const [recut, setRecut] = useState<ComicResliceResult | null>(null)
   const [error, setError] = useState<unknown>(null)
 
   const page = pages[current - 1]
@@ -94,6 +96,25 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
       setNewTitle('')
       closeSheet()
       onChanged()
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const reslice = async (chapterId: string, confirm: boolean) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await comicApi.reslice(dramaId, { chapter_id: chapterId, confirm })
+      if (confirm) {
+        setRecut(null)
+        closeSheet()
+        onChanged()
+      } else {
+        setRecut(result)
+      }
     } catch (e) {
       setError(e)
     } finally {
@@ -294,6 +315,35 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
                   Clear covers in this chapter{chapterCovers.length ? ` (${chapterCovers.length})` : ''}
                 </button>
               </div>
+              <p className="muted">
+                Some sites cut a long strip into pages right through a speech bubble. This joins those pages and cuts again only between panels.
+              </p>
+              <div className="actions">
+                <button type="button" disabled={busy} onClick={() => void reslice(sheetChapter.id, false)}>
+                  Check this chapter for cut bubbles
+                </button>
+              </div>
+              {recut && (
+                <div className="stack" data-testid="comic-recut">
+                  {recut.runs === 0 ? (
+                    <p>No page cuts through a drawing in this chapter.</p>
+                  ) : (
+                    <>
+                      <p>
+                        {recut.pages_before} pages would become {recut.pages_after}.
+                        {recut.pages_with_text > 0 &&
+                          ` Text on ${recut.regions_kept} regions is kept, but those pages show the original until typeset again.${
+                            recut.regions_lost > 0 ? ` ${recut.regions_lost} regions cut by a seam are read again.` : ''}`}
+                      </p>
+                      <div className="actions">
+                        <button type="button" disabled={busy} onClick={() => void reslice(sheetChapter.id, true)}>
+                          Re-cut these pages
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               <Field label={`Pages at the start or end of ${chapterLabel(sheetChapter, target?.index ?? 0)}`}>
                 <input type="number" min={1} max={100} inputMode="numeric" value={edge} onChange={(e) => setEdge(e.target.value)} />
               </Field>

@@ -678,6 +678,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/scanlate/dramas/{drama_id}/pages` | library.read |
 | `POST /api/scanlate/dramas/{drama_id}/pages` | media.upload |
 | `POST /api/scanlate/dramas/{drama_id}/pages/covers` | lines.edit |
+| `POST /api/scanlate/dramas/{drama_id}/pages/reslice` | lines.edit |
 | `POST /api/scanlate/dramas/{drama_id}/pages/start-chapter` | lines.edit |
 | `POST /api/scanlate/dramas/{drama_id}/pages/visibility` | lines.edit |
 | `GET /api/scanlate/dramas/{drama_id}/pages/{page_id}` | lines.read |

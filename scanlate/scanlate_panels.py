@@ -123,3 +123,84 @@ def split_webtoon_strip(image_path: str, target_height: int = 1600, overlap: int
             raise StripTooLong(f"This strip needs more than {_MAX_WEBTOON_SLICES} slices; "
                              "split it into shorter images before importing it.")
     return slices
+
+
+# A re-cut of a strip already stored as pages keeps every cut in a gutter: a balloon cut by the
+# previous site's slicing is what this repairs, so it must not be cut again.
+_RECUT_MIN_TAIL_PX = 400
+# A gap this tall between drawings is a panel gutter; a shorter flat band is often the space between
+# two lines of one caption, which a cut must not fall in while a real gutter is within reach.
+_RECUT_WIDE_GUTTER_PX = 24
+_RECUT_INK_SMOOTH_PX = 9
+# Between a true gutter and a forced cut: a flat band (sky, tone, paper) is a fair place to cut even
+# though it is not one flat grey, but a few rows of it can be a gap inside a drawing.
+_RECUT_CALM_MIN_PX = 8
+# More than any row's ink share (at most 1), so a row inside a known region loses to every other.
+_RECUT_AVOID_COST = 10.0
+
+
+def _runs(flags):
+    """(start, end) of each run of True in `flags`."""
+    import numpy as np
+    padded = np.concatenate(([False], np.asarray(flags, dtype=bool), [False]))
+    edges = np.flatnonzero(padded[1:] != padded[:-1])
+    return list(zip(edges[::2].tolist(), edges[1::2].tolist()))
+
+
+def _gutter_cut(empty_rows, lo: int, hi: int, ideal: int, minimum: int):
+    """The middle of the empty run of at least `minimum` rows in [lo, hi) nearest `ideal`, or None."""
+    found = [(max(a, lo) + min(b, hi)) // 2 for a, b in _runs(empty_rows)
+             if b > lo and a < hi and b - a >= minimum]
+    return min(found, key=lambda y: abs(y - ideal)) if found else None
+
+
+def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, ink=None, avoid=None, calm=None):
+    """([(y_start, y_end), ...], forced) cutting a strip whose rows `empty_rows` (a bool per row:
+    nothing drawn) into pages near `target_height`, every cut on an empty row, a tall gutter in
+    preference to a thin one. The search runs on past the usual window, up to `max_height`, before a
+    cut is forced; a forced cut falls on the row with the least `ink` (a float per row, how much is
+    drawn there) rather than at a fixed height, and not inside `avoid` (a bool per row: a region
+    already read there, such as a balloon, which also hides its rows from the gutters) while any other row will do. `calm` (a bool per row: a
+    flat but not blank band) is tried after the gutters and before a cut is forced. `forced` counts them. No overlap: a cut in a gutter
+    crosses no lettering."""
+    import numpy as np
+
+    empty_rows = np.asarray(empty_rows, dtype=bool)
+    h = len(empty_rows)
+    calm_rows = None
+    if avoid is not None:
+        # A blank-looking row inside a balloon already read (its white interior between two lines) is no gutter.
+        empty_rows = empty_rows & ~np.asarray(avoid, dtype=bool)
+    if calm is not None:
+        calm_rows = np.asarray(calm, dtype=bool)
+        if avoid is not None:
+            calm_rows = calm_rows & ~np.asarray(avoid, dtype=bool)
+    slices, forced, y = [], 0, 0
+    while True:
+        lo = y + int(target_height * 0.6)
+        hi = min(y + int(target_height * 1.25), h - _RECUT_MIN_TAIL_PX)
+        if hi <= lo:
+            slices.append((y, h))
+            return slices, forced
+        ideal = y + target_height
+        far = min(y + max_height, h - _RECUT_MIN_TAIL_PX)
+        cut = None
+        # The usual window is tried with every kind of place before the search runs on towards
+        # max_height, so a page grows tall only when nothing nearer will do.
+        for end in (hi, far):
+            for rows, minimum in ((empty_rows, _RECUT_WIDE_GUTTER_PX), (calm_rows, _RECUT_CALM_MIN_PX), (empty_rows, 1)):
+                if cut is None and rows is not None:
+                    cut = _gutter_cut(rows, lo, end, ideal, minimum)
+        if cut is None:
+            forced += 1
+            if ink is not None and far > lo:
+                kernel = np.ones(_RECUT_INK_SMOOTH_PX) / _RECUT_INK_SMOOTH_PX
+                cost = np.asarray(ink, dtype=float)[lo:far]
+                if avoid is not None:
+                    cost = cost + _RECUT_AVOID_COST * np.asarray(avoid, dtype=float)[lo:far]
+                smooth = np.convolve(cost, kernel, mode="same")
+                cut = lo + int(np.argmin(smooth + 1e-6 * np.abs(np.arange(lo, far) - ideal)))
+            else:
+                cut = min(ideal, hi)
+        slices.append((y, cut))
+        y = cut

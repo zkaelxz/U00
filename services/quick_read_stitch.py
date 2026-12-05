@@ -70,7 +70,7 @@ def _edge_rows(content: bytes, top: bool):
         return None
 
 
-def _drawing_runs_on(upper: bytes, lower: bytes) -> bool:
+def drawing_runs_on(upper: bytes, lower: bytes) -> bool:
     """Whether the drawing at the bottom of `upper` continues at the top of `lower` (same width):
     both seam rows carry drawing, and they match about as well as neighbouring rows do."""
     import numpy as np
@@ -171,7 +171,7 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
             return False
         if abs(size[0] - before[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE or size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
             return False
-        if not _drawing_runs_on(before[0]["content"], image["content"]):
+        if not drawing_runs_on(before[0]["content"], image["content"]):
             return False
         # flush() leaves both as they were when the pair can't be joined or is too large to send;
         # the second may then still pair with the next.
