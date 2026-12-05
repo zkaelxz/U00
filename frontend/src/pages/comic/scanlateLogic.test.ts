@@ -69,7 +69,7 @@ describe('scanlate panel logic', () => {
 
   it('names what blocks a run', () => {
     expect(runBlockedReason(config(), 'ollama')).toBeNull()
-    expect(runBlockedReason(config({ page_count: 0 }), 'ollama')).toBe('Upload pages first.')
+    expect(runBlockedReason(config({ page_count: 0 }), 'ollama')).toMatch(/import finishes.*upload pages first/)
     expect(runBlockedReason(config(), '')).toMatch(/Settings/)
     expect(runBlockedReason(null, '')).toBeNull()
     expect(runBlockedReason(config(), null)).toBeNull()

@@ -21,7 +21,7 @@ export function defaultEngine(config: ScanlateConfig | null): string {
 // Why the run buttons are disabled (null when they can run). engine null: the server picks one.
 export function runBlockedReason(config: ScanlateConfig | null, engine: string | null): string | null {
   if (!config) return null
-  if (config.page_count === 0) return 'Upload pages first.'
+  if (config.page_count === 0) return 'No pages yet. If you added a link, they appear when the import finishes (see Jobs). Otherwise upload pages first.'
   if (engine === '') return 'No translation engine has a key yet. Add one in Settings.'
   return null
 }
