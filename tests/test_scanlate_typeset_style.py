@@ -173,3 +173,27 @@ def test_a_balloon_layout_honours_line_spacing_too():
         ink = np.where((np.asarray(image.convert("L")) < 128).any(axis=1))[0]
         return ink.max() - ink.min()
     assert tall(1.4) > tall(1.0)
+
+
+def test_accented_letters_the_face_cannot_draw_become_plain_letters():
+    import os
+    from scanlate import scanlate_fonts
+    fonts = os.path.join(os.path.dirname(scanlate_fonts.__file__), "..", "assets", "fonts")
+    anime = os.path.join(fonts, "AnimeAce-Bold.ttf")
+    bangers = os.path.join(fonts, "Bangers-Regular.ttf")
+    assert scanlate_fonts.draw_safe_text("FIANCÉ, naïve, façade, œuvre, Straße", anime) == "FIANCE, naive, facade, oeuvre, Strasse"
+    assert scanlate_fonts.draw_safe_text("FIANCÉ", bangers) == "FIANCÉ"
+    assert scanlate_fonts.draw_safe_text("plain ascii", anime) == "plain ascii"
+    assert scanlate_fonts.draw_safe_text("FIANCÉ", None) == "FIANCÉ"
+
+
+def test_no_accented_latin_letter_is_set_as_an_empty_box_in_any_bundled_face():
+    import glob
+    import os
+    import unicodedata
+    from scanlate import scanlate_fonts
+    letters = [c for cp in range(0xC0, 0x180) for c in [chr(cp)]
+               if unicodedata.category(c).startswith("L") and unicodedata.normalize("NFD", c)[0].isascii()]
+    for face in glob.glob(os.path.join(os.path.dirname(scanlate_fonts.__file__), "..", "assets", "fonts", "*.ttf")):
+        safe = scanlate_fonts.draw_safe_text("".join(letters), face)
+        assert all(scanlate_fonts._font_draws(face, c) for c in safe if not c.isascii()), face

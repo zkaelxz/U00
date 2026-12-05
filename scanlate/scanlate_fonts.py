@@ -1,9 +1,13 @@
 """Lettering faces for the comic typeset: font lookup, the look settings, CJK glyph cover and style sampling."""
 
+import functools
 import math
 import os
 import re
+import unicodedata
 from typing import Any
+
+from PIL import Image, ImageDraw, ImageFont
 
 from scanlate.scanlate_page_decode import page_gray
 
@@ -172,6 +176,41 @@ _CJK_PUNCTUATION = str.maketrans({
     # The bundled faces draw every dash but the hyphen as an empty box.
     "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-", "\u2500": "-", "\uff0d": "-",
 })
+
+
+# Letters NFKD does not split into a base letter plus a mark.
+_LATIN_EXTRAS = {"œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "ß": "ss", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L"}
+
+
+@functools.lru_cache(maxsize=4096)
+def _font_draws(font_path: str, char: str) -> bool:
+    """Whether the face has a glyph for `char`; a missing one is drawn as the same empty box as an
+    unassigned code point, so the two images are compared (Pillow has no cmap lookup)."""
+    def ink(c):
+        canvas = Image.new("L", (64, 64), 0)
+        ImageDraw.Draw(canvas).text((8, 8), c, font=ImageFont.truetype(font_path, 40), fill=255)
+        return canvas.tobytes()
+    try:
+        return ink(char) != ink("\u0378")
+    except OSError:
+        return True
+
+
+def draw_safe_text(text: str, font_path: str | None) -> str:
+    """`text` with each accented Latin letter the face cannot draw (the bundled comic faces have none)
+    replaced by its plain letter, so "fiancé" is set as "fiance" rather than with an empty box.
+    Mixing in another face for one glyph would break the width measuring used to wrap."""
+    if not font_path or text.isascii():
+        return text
+    out = []
+    for c in text:
+        if c.isascii() or not 0xC0 <= ord(c) <= 0x24F or _font_draws(font_path, c):
+            out.append(c)
+            continue
+        plain = _LATIN_EXTRAS.get(c) or "".join(
+            m for m in unicodedata.normalize("NFD", c) if not unicodedata.combining(m))
+        out.append(plain if plain and all(_font_draws(font_path, m) for m in plain) else c)
+    return "".join(out)
 
 
 # Kanji, kana and hangul that survive in the English text; the Latin fonts
