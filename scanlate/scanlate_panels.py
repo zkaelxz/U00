@@ -160,7 +160,7 @@ def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, i
     preference to a thin one. The search runs on past the usual window, up to `max_height`, before a
     cut is forced; a forced cut falls on the row with the least `ink` (a float per row, how much is
     drawn there) rather than at a fixed height, and not inside `avoid` (a bool per row: a region
-    already read there, such as a balloon) while any other row will do. `calm` (a bool per row: a
+    already read there, such as a balloon, which also hides its rows from the gutters) while any other row will do. `calm` (a bool per row: a
     flat but not blank band) is tried after the gutters and before a cut is forced. `forced` counts them. No overlap: a cut in a gutter
     crosses no lettering."""
     import numpy as np
@@ -168,6 +168,9 @@ def gutter_cuts(empty_rows, target_height: int = 1600, max_height: int = 3200, i
     empty_rows = np.asarray(empty_rows, dtype=bool)
     h = len(empty_rows)
     calm_rows = None
+    if avoid is not None:
+        # A blank-looking row inside a balloon already read (its white interior between two lines) is no gutter.
+        empty_rows = empty_rows & ~np.asarray(avoid, dtype=bool)
     if calm is not None:
         calm_rows = np.asarray(calm, dtype=bool)
         if avoid is not None:

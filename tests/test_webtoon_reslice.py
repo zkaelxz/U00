@@ -80,20 +80,20 @@ def test_confirmed_recut_cuts_in_gutters_and_keeps_the_chapter(title):
     db.save_bubbles(old[1]["id"], [{"x": 1, "y": 1, "w": 5, "h": 5, "source_text": "a", "translated_text": "A"},
                                    {"x": 1, "y": 290, "w": 5, "h": 80, "source_text": "split"}])
     preview = svc.reslice(title)
-    assert (preview["regions_kept"], preview["regions_lost"]) == (1, 1)
+    assert (preview["regions_kept"], preview["regions_lost"]) == (2, 0)
     result = svc.reslice(title, confirm=True)
     assert result["applied"] is True
     pages = db.list_pages(title)
-    assert len(pages) == 3
+    assert len(pages) == 2
     assert sum(p["height"] for p in pages) == 3200
     top = 0
     for page in pages[:-1]:
         top += page["height"]
-        assert 1000 <= top <= 1050 or 2300 <= top <= 2330
+        assert 2300 <= top <= 2330
     assert [p["idx"] for p in pages] == sorted(p["idx"] for p in pages)
     assert not {p["id"] for p in old} & {p["id"] for p in pages}
     kept = [b for p in pages for b in db.load_bubbles(p["id"])]
-    assert [(b["source_text"], b["translated_text"], b["y"]) for b in kept] == [("a", "A", 701)]
+    assert sorted((b["source_text"], b["translated_text"]) for b in kept) == [("a", "A"), ("split", "")]
     drama_dir = db.drama_dir(title)
     assert not any(os.path.exists(os.path.join(drama_dir, p["filename"])) for p in old)
     assert [c["files"] for c in comic_chapters.load(title)["chapters"]] == [[p["filename"] for p in pages]]
@@ -259,3 +259,13 @@ def test_a_row_lying_along_an_edge_costs_more_than_a_plain_row_of_the_same_ink()
     Image.fromarray(grey).save(buffer, "PNG")
     _empty, ink, _calm = webtoon_reslice_service._row_stats(buffer.getvalue())
     assert ink[29] > 0.9 and ink[30] > 0.9 and ink[10] == 0 and ink[50] == 0
+
+
+def test_a_blank_row_inside_a_known_region_is_no_gutter():
+    empty = np.zeros(2500, dtype=bool)
+    empty[1580:1620] = True
+    empty[1900:1960] = True
+    avoid = np.zeros(2500, dtype=bool)
+    avoid[1500:1700] = True
+    cuts, forced = scanlate_panels.gutter_cuts(empty, avoid=avoid)
+    assert forced == 0 and 1900 <= cuts[0][1] < 1960
