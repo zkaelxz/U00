@@ -1,6 +1,15 @@
 """
-scanlate_inpaint.py -- erase the original text inside a bubble or mask
-(LaMa-manga model, or plain OpenCV inpainting as the fallback).
+scanlate_inpaint.py -- erase the original text inside a bubble or mask.
+
+Tiered: a ring of unmasked pixels just outside each mask piece decides
+the cheapest method that keeps the background intact.
+
+  Tier 1 (flat):   ring within _RING_FLAT_TOLERANCE of its median → median fill
+  Tier 2 (telea):  ring within tolerance after subtracting a fitted gradient → OpenCV Telea
+  Tier 3 (model):  anything else (line crossings, screentone, art) → LaMa-manga
+
+Multi-piece masks are judged separately: flat pieces are filled without
+the model, and only pieces that need it go to LaMa.
 """
 
 import math
@@ -31,6 +40,159 @@ _TEXTURED_BG_STD = 15
 _SMALL_MASK_THRESHOLD = 2000
 # A halo that more than doubles the mask is shading, not lettering.
 _LETTERING_HALO_MAX_GROWTH = 2.5
+
+
+# -- Tiered inpainting (ring test) -------------------------------------------
+# Koharu's approach: sample the unmasked pixels in a narrow ring just outside
+# each mask piece's boundary. If they are uniform enough, the piece doesn't
+# need LaMa.
+_RING_WIDTH_PX = 3
+_RING_FLAT_TOLERANCE = 16
+_RING_MIN_PIXELS = 20
+
+
+def _ring_pixels(gray, mask_bool):
+    """Gray values of the unmasked pixels in a narrow ring round the mask.
+    Returns an empty array when the ring is too thin to be useful."""
+    import cv2
+    dilated = cv2.dilate(mask_bool.astype(np.uint8), np.ones((2 * _RING_WIDTH_PX + 1,) * 2, np.uint8))
+    ring = dilated.astype(bool) & ~mask_bool
+    values = gray[ring]
+    return values if len(values) >= _RING_MIN_PIXELS else np.array([], dtype=np.uint8)
+
+
+def _ring_is_flat(ring_values) -> bool:
+    """True when the ring's gray values are within _RING_FLAT_TOLERANCE of their median."""
+    if len(ring_values) < _RING_MIN_PIXELS:
+        return False
+    return float(np.max(np.abs(ring_values.astype(np.int16) - int(np.median(ring_values))))) <= _RING_FLAT_TOLERANCE
+
+
+def _ring_is_gradient(ring_values, ring_coords, gray_shape) -> bool:
+    """True when the ring, after subtracting a fitted linear gradient, is flat.
+    ring_coords: (row, col) arrays matching ring_values."""
+    if len(ring_values) < _RING_MIN_PIXELS:
+        return False
+    rows, cols = ring_coords
+    h, w = gray_shape
+    # Normalise coordinates to [0, 1] for numeric stability
+    r = rows.astype(np.float64) / max(h, 1)
+    c = cols.astype(np.float64) / max(w, 1)
+    v = ring_values.astype(np.float64)
+    # Fit plane: v ≈ a*r + b*c + d  (least-squares via pseudoinverse)
+    A = np.column_stack([r, c, np.ones(len(v))])
+    try:
+        coeffs, *_ = np.linalg.lstsq(A, v, rcond=None)
+    except np.linalg.LinAlgError:
+        return False
+    residuals = v - A @ coeffs
+    return float(np.max(np.abs(residuals))) <= _RING_FLAT_TOLERANCE
+
+
+def _ring_coords(gray, mask_bool):
+    """(row, col) arrays of the ring pixels, matching _ring_pixels order."""
+    import cv2
+    dilated = cv2.dilate(mask_bool.astype(np.uint8), np.ones((2 * _RING_WIDTH_PX + 1,) * 2, np.uint8))
+    ring = dilated.astype(bool) & ~mask_bool
+    return np.where(ring)
+
+
+def _mask_pieces(mask_bool):
+    """Yields (piece_mask_bool, piece_slice) for each connected component of the mask.
+    Single-piece masks yield once without the overhead of labelling."""
+    import cv2
+    num, labels = cv2.connectedComponents(mask_bool.astype(np.uint8))
+    if num <= 2:
+        yield mask_bool, (slice(None), slice(None))
+        return
+    for label in range(1, num):
+        piece = labels == label
+        rows, cols = np.where(piece)
+        if len(rows) == 0:
+            continue
+        yield piece, (slice(rows.min(), rows.max() + 1), slice(cols.min(), cols.max() + 1))
+
+
+def _tier_for_piece(gray, piece_bool):
+    """Returns 'flat', 'telea', or 'ml' for one mask piece."""
+    ring_vals = _ring_pixels(gray, piece_bool)
+    if _ring_is_flat(ring_vals):
+        return "flat"
+    coords = _ring_coords(gray, piece_bool)
+    if _ring_is_gradient(ring_vals, coords, gray.shape):
+        return "telea"
+    return "ml"
+
+
+def _flat_fill_piece(roi, gray, piece_bool):
+    """Fills a mask piece with the median colour of its ring (BGR, in place)."""
+    ring_vals = _ring_pixels(gray, piece_bool)
+    if len(ring_vals) < _RING_MIN_PIXELS:
+        return
+    # Use median of the BGR ring, not just gray, to preserve colour
+    import cv2
+    dilated = cv2.dilate(piece_bool.astype(np.uint8), np.ones((2 * _RING_WIDTH_PX + 1,) * 2, np.uint8))
+    ring_mask = dilated.astype(bool) & ~piece_bool
+    colour = np.median(roi[ring_mask], axis=0).astype(roi.dtype)
+    roi[piece_bool] = colour
+
+
+def _telea_fill_piece(roi, piece_bool):
+    """Fills a mask piece with OpenCV Telea inpainting."""
+    import cv2
+    piece_mask = (piece_bool.astype(np.uint8) * 255)
+    result = cv2.inpaint(roi, piece_mask, 5, cv2.INPAINT_TELEA)
+    roi[piece_bool] = result[piece_bool]
+
+
+def tiered_inpaint(roi, mask, gray, img, window, hf_token, backend, keep, inside, on_art):
+    """Apply the cheapest inpainting method to each mask piece. Returns
+    (inpainted_roi or None, fallback_error or None). None means no piece
+    needed the model and the caller already has the result in `roi`."""
+    import cv2
+    mask_bool = mask.astype(bool)
+    if not mask_bool.any():
+        return roi.copy(), None
+
+    pieces = list(_mask_pieces(mask_bool))
+    ml_pieces = []
+    any_changed = False
+
+    for piece_bool, piece_slice in pieces:
+        tier = _tier_for_piece(gray, piece_bool)
+        if tier == "flat":
+            _flat_fill_piece(roi, gray, piece_bool)
+            any_changed = True
+        elif tier == "telea":
+            _telea_fill_piece(roi, piece_bool)
+            any_changed = True
+        else:
+            ml_pieces.append(piece_bool)
+
+    if not ml_pieces:
+        return roi.copy() if any_changed else None, None
+
+    # Combine ML pieces into one mask and run LaMa once
+    ml_mask = np.zeros_like(mask)
+    for piece_bool in ml_pieces:
+        ml_mask[piece_bool] = 255
+
+    x, y, bw, bh = window
+    inpainted_roi, fallback_error = _ml_inpaint_region(
+        img, roi, ml_mask, keep, inside, on_art, x, y, bw, bh, hf_token, backend)
+
+    if inpainted_roi is not None:
+        # Composite: keep the flat/telea pieces we already filled, use LaMa only for ml pieces
+        ml_combined = np.zeros(mask_bool.shape, dtype=bool)
+        for piece_bool in ml_pieces:
+            ml_combined |= piece_bool
+        result = roi.copy()
+        result[ml_combined] = inpainted_roi[ml_combined]
+        return result, fallback_error
+    elif any_changed:
+        # LaMa failed but flat/telea pieces were handled
+        return roi.copy(), fallback_error
+    return None, fallback_error
 
 
 class InpaintModelUnavailable(RuntimeError):
@@ -1319,8 +1481,8 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
         inpainted_roi = roi.copy()
     resolved = "cv" if inpainted_roi is not None else _resolve_inpaint_backend(backend)
     if resolved == "ml" and inpainted_roi is None:
-        inpainted_roi, fallback_error = _ml_inpaint_region(
-            img, roi, mask, keep, inside, on_art, x, y, bw, bh, hf_token, backend)
+        inpainted_roi, fallback_error = tiered_inpaint(
+            roi, mask, gray_roi, img, (x, y, bw, bh), hf_token, backend, keep, inside, on_art)
 
     if inpainted_roi is None:
         inpainted_roi = cv2.inpaint(roi, mask, 5, cv2.INPAINT_TELEA)
