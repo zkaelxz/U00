@@ -301,7 +301,7 @@ chapters uses the engine you picked; a paid engine with no monthly cap set asks 
 the cost first. If the translation text is not exactly the first saved chapters (pasted, edited or cut) it
 stops and says so instead of overwriting or guessing; add the chapters in the Media tab then. An EPUB is split
 into chapters by its own table of contents (a document the contents doesn't name continues the chapter before
-it), and a blank title, author or cover is filled from the book's metadata. Once the title has lines, each
+it), and a blank title, author or cover is filled from the book's metadata. A file that is damaged or copy-protected (DRM) is refused with a message saying to use another copy or upload the text as a .txt file. Once the title has lines, each
 chapter row also shows how far it is translated (Not translated, a count such as 12 of 40 lines translated, or
 Translated) and a **Read** link that opens the Reader at that chapter's first page. A chapter that has some
 English also has **Translate again**: it shows how many lines will be translated and the most it can cost,
