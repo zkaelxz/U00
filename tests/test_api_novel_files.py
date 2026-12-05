@@ -376,6 +376,7 @@ def test_corrupt_epub_entry_is_422_not_500(client):
     r = _up(client, _raw(did), _corrupt_epub(), name="b.epub")
     assert r.status_code == 422, r.text
     assert "not a valid EPUB" in r.json()["error"]["message"]
+    assert "copy-protected" in r.json()["error"]["message"]
     r = client.post(f"/api/novel/dramas/{did}/attach-epub",
                     files={"file": ("b.epub", _corrupt_epub(), "application/epub+zip")})
     assert r.status_code == 422, r.text
@@ -509,3 +510,11 @@ def test_raw_novel_over_the_cap_is_still_read_uncapped(isolated_db, monkeypatch)
 
     assert gx._read_drama_file(did, gx.RAW_NOVEL_FILENAME, capped=False) == "y" * 20
     assert gx._read_drama_file(did, gx.RAW_NOVEL_FILENAME) == ""
+
+
+def test_a_file_that_is_not_a_zip_says_what_to_try(client):
+    did = _drama()
+    r = _up(client, _raw(did), b"this is not an epub at all", name="b.epub")
+    assert r.status_code == 422, r.text
+    message = r.json()["error"]["message"]
+    assert "not a valid EPUB" in message and ".txt" in message
