@@ -127,6 +127,23 @@ class MultiSearchResult:
 SEARCH_DEADLINE_SECONDS = 30.0
 
 
+def rank_results(query: str, results: list) -> list:
+    """Best match first. Sources answer in whatever order they finish, so without this the title that was
+    searched for can sit below unrelated hits from a source that answered first. Ties keep the answer order."""
+    q = normalize_title(query)
+
+    def tier(m):
+        if not q:
+            return 3
+        if m.key == q:
+            return 0
+        if m.key.startswith(q):
+            return 1
+        return 2 if q in m.key else 3
+
+    return sorted(results, key=lambda m: (tier(m), -len(m.sources)))
+
+
 def multi_search(query: str, adapters=None, max_workers: int = 4,
                  limit_per_source: int = 20, deadline: float | None = SEARCH_DEADLINE_SECONDS) -> MultiSearchResult:
     """Fans `query` out to every adapter concurrently. Each adapter's own
@@ -175,5 +192,5 @@ def multi_search(query: str, adapters=None, max_workers: int = 4,
             if key not in merged:
                 merged[key] = MergedResult(title=r.title, key=key)
             merged[key].entries.append(r)
-    out.results = list(merged.values())
+    out.results = rank_results(query, list(merged.values()))
     return out
