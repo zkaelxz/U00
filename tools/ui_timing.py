@@ -5,6 +5,7 @@ Usage:
   python tools/ui_timing.py library --port 8640             # a running test instance
   python tools/ui_timing.py find --port 8640
   python tools/ui_timing.py online --port 8640 [--sites site-a,site-b]
+  python tools/ui_timing.py trace --port 8640 --sites site-a      # where one site's time goes
 
 It never talks to the live instances (8600, 8610) and changes nothing: plain requests, one at a time.
 """
@@ -143,11 +144,12 @@ def find_http(port: str) -> str:
     for lang, query, expect in FIND_QUERIES:
         result, secs, state = client.job("/sources/search", {"query": query, "sources": None})
         entries = (result or {}).get("results") or []
-        top = [str(e.get("title", "")).lower() for e in entries[:TOP_N]]
-        ok = any(expect.lower() in t for t in top)
+        shown = [str(e.get("title", "")) for e in entries[:TOP_N]]
+        ok = any(expect.lower() in t.lower() for t in shown)
         hits += ok
-        rows.append([lang, query, state, str(len(entries)), f"{secs:.1f}", "yes" if ok else "no"])
-    out = table("Find & Add search", ["Lang", "Query", "State", "Results", "Seconds", f"Expected in top {TOP_N}"], rows)
+        rows.append([lang, query, state, str(len(entries)), f"{secs:.1f}", "yes" if ok else "no",
+                     " / ".join(shown).replace("|", "/")])
+    out = table("Find & Add search", ["Lang", "Query", "State", "Results", "Seconds", f"Expected in top {TOP_N}", "Top titles"], rows)
     return out + f"\n\nAccuracy: {hits} of {len(FIND_QUERIES)} queries found the expected title in the top {TOP_N}."
 
 
@@ -174,9 +176,31 @@ def online_http(port: str, sites: list[str] | None) -> str:
     return table("Online", ["Site", "Step", "State", "Items or chapters", "With cover address", "Seconds"], rows)
 
 
+def trace_http(port: str, site: str) -> str:
+    """Browse Latest then load the first series, then lists the site's recent access attempts with the gap
+    between them: shows whether time goes to the site's own pace or to extra requests."""
+    client = Client(port)
+    result, secs, state = client.job(f"/sources/{site}/browse", {"kind": "latest", "page": 1})
+    entries = (result or {}).get("entries", [])
+    rows = [["browse latest", state, str(len(entries)), f"{secs:.1f}"]]
+    if entries:
+        result, secs, state = client.job(f"/sources/{site}/series", {"series_id": entries[0]["series_id"]})
+        rows.append(["series", state, str((result or {}).get("chapters") and len(result["chapters"]) or 0), f"{secs:.1f}"])
+    attempts = sorted(client.get_json(f"/sources/{site}/attempts?limit=100"), key=lambda a: a.get("created_at") or 0)
+    steps, last = [], None
+    for a in attempts:
+        at = a.get("created_at") or 0
+        gap = "" if last is None else f"{at - last:.1f}"
+        steps.append([gap, str(a.get("tier") or ""), "ok" if a.get("ok") else "no", str(a.get("url", "")).split("?")[0]])
+        last = at
+    return (table(f"{site}: jobs", ["Step", "State", "Items", "Seconds"], rows) + "\n\n"
+            + table(f"{site}: recent access attempts, oldest first (the log keeps attempts, not every cached read)",
+                    ["Seconds since the one before", "Tier", "Worked", "Address"], steps))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("screen", choices=["library", "find", "online"])
+    ap.add_argument("screen", choices=["library", "find", "online", "trace"])
     ap.add_argument("--port", default="8640")
     ap.add_argument("--synthetic", type=int, default=0, metavar="TITLES")
     ap.add_argument("--lines-per-title", type=int, default=200)
@@ -184,6 +208,10 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if args.screen == "library":
         print(library_synthetic(args.synthetic, args.lines_per_title) if args.synthetic else library_http(args.port))
+    elif args.screen == "trace":
+        if not args.sites:
+            sys.exit("trace needs --sites <one site name>")
+        print(trace_http(args.port, args.sites.split(",")[0]))
     elif args.screen == "find":
         print(find_http(args.port))
     else:
