@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { CURRENT_ROWS, OLDER_PRESET, RETIRED_PRESET, guardWrites, status } from './modelHealthMocks'
 import { enableDeveloperMode } from './sourceHelpers'
 
-// Model status card on Diagnostics (desktop). The real e2e API has
+// Cloud models card on Diagnostics (desktop). The real e2e API has
 // no keys, so the first test only checks the card against the real status
 // route; the rest mock /api/models/* so the provider check and the preset
 // switch never touch the shared seeded library (a catch-all fails the test
@@ -12,9 +12,9 @@ import { enableDeveloperMode } from './sourceHelpers'
 
 const SHOTS = process.env.MODEL_HEALTH_SHOTS_DIR
 
-const card = (page: Page) => page.getByRole('region', { name: 'Model status' })
+const card = (page: Page) => page.getByRole('region', { name: 'Cloud models' })
 // The heading's one-line status, which is the only place the health and last check are said.
-const summary = (page: Page) => page.locator(':is(.section-flat-head, summary):has(> .section-title:text-is("Model status")) .section-summary')
+const summary = (page: Page) => page.locator(':is(.section-flat-head, summary):has(> .section-title:text-is("Cloud models")) .section-summary')
 
 
 test('the card reads the real status route and never checks providers by itself', async ({ page, request }) => {
@@ -29,7 +29,7 @@ test('the card reads the real status route and never checks providers by itself'
     if (r.url().includes('/api/models/') && r.method() !== 'GET') posts.push(r.url())
   })
   await page.goto('/#/diagnostics?card=model-status')
-  await expect(page.locator('.diag-panel:not([hidden]) .section-title', { hasText: /^Model status/ })).toBeVisible()
+  await expect(page.locator('.diag-panel:not([hidden]) .section-title', { hasText: /^Cloud models/ })).toBeVisible()
   await expect(summary(page)).toContainText('Providers not checked yet')
   await expect(card(page).getByRole('button', { name: 'Check providers now' })).toBeEnabled()
   expect(posts).toEqual([])
@@ -194,7 +194,7 @@ test('Compare in Benchmark Lab sets up both models in the run form', async ({ pa
 
   const run = page.getByRole('region', { name: 'Run a benchmark' })
   await expect(run.getByTestId('bench-compare-note')).toContainText(
-    'Set up from Model status: Claude · claude-sonnet-4-6 vs Claude · claude-sonnet-5.',
+    'Set up from Cloud models: Claude · claude-sonnet-4-6 vs Claude · claude-sonnet-5.',
   )
   await expect(run.getByLabel('Stage', { exact: true })).toHaveValue('translation')
   await expect(run.getByLabel('Engine 1', { exact: true })).toHaveValue('claude')

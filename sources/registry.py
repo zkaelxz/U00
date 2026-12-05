@@ -5,7 +5,7 @@ the top-level multi-source search.
 
 import re
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 
 from . import ladder, store
@@ -122,8 +122,13 @@ class MultiSearchResult:
     per_source_counts: dict = field(default_factory=dict)
 
 
+# Measured on the test PC: one slow site (80 to 140 s) held a whole Find & Add search for over a minute
+# although the others answered in seconds. Results that arrive in time are shown; the rest are reported.
+SEARCH_DEADLINE_SECONDS = 30.0
+
+
 def multi_search(query: str, adapters=None, max_workers: int = 4,
-                 limit_per_source: int = 20) -> MultiSearchResult:
+                 limit_per_source: int = 20, deadline: float | None = SEARCH_DEADLINE_SECONDS) -> MultiSearchResult:
     """Fans `query` out to every adapter concurrently. Each adapter's own
     pacing still applies (it's per source, not per search); a slow or
     failing source only costs that source's results.
@@ -151,8 +156,14 @@ def multi_search(query: str, adapters=None, max_workers: int = 4,
         except Exception as e:     # one bad adapter mustn't sink the others
             return adapter.name, [], f"{type(e).__name__}: {e}"
 
-    with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(adapters)))) as pool:
-        outcomes = list(pool.map(one, adapters))
+    # Not a `with` block: its exit would wait for the slow adapters, which is what the deadline avoids.
+    # A late adapter finishes in its own thread under its own request timeouts and its answer is dropped.
+    pool = ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(adapters))))
+    futures = {pool.submit(one, a): a for a in adapters}
+    done, late = wait(futures, timeout=deadline)
+    pool.shutdown(wait=False, cancel_futures=True)
+    outcomes = [f.result() if f in done else (futures[f].name, [], f"No answer within {int(deadline or 0)} s")
+                for f in futures]
 
     merged = {}
     for name, results, err in outcomes:

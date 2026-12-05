@@ -1287,9 +1287,11 @@ for the PC owner's own channels.
   Discord/ntfy alerts go out only for the PC owner's own channels.
 - **Start Live automatically** is offered only to the PC owner, for their own channels, is off by default and
   needs **Check every hour** on (turning that off returns the channel to Notify me). It starts Live with that
-  channel's saved options only when no other Live session and no GPU job is running and the monthly spending
-  cap has room, stops at the saved Stop-after limit, and never starts the same stream twice. When it can't
-  start, the channel's status says why ("not started: another Live session is running").
+  channel's saved options when fewer than two Live sessions are running and the monthly spending cap has
+  room, stops at the saved Stop-after limit, and never starts the same stream twice. If the channel uses the
+  GPU and no GPU room is free, it says "waiting for the GPU: no room right now, it starts when there is"
+  and starts when there is room. When it can't start, the channel's status says why ("not started: two Live
+  sessions are already running").
 
 ### Novel-narration line timing and EPUB
 

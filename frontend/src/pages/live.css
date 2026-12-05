@@ -130,7 +130,9 @@ html.shell-pip body { overflow: hidden; }
 .live-pip-stats { display: none; }
 html.shell-pip .live-pip-stats { display: block; position: absolute; top: 0; left: 0; right: 0; margin: 0; padding: var(--space-1) var(--space-2); background: rgba(0, 0, 0, 0.6); color: #ff0; font-size: var(--text-xs); z-index: 1; }
 /* The caption is the part of the picture that always reads in a window this small (the video surface can stay black there), so it is larger. */
-html.shell-pip .live-caption span { font-size: clamp(1rem, 7cqw, 1.75rem); }
+html.shell-pip .live-caption span { font-size: clamp(0.9rem, 5cqw, 1.4rem); }
+/* A caption is shown in pieces of about 60 characters, but the window can be narrow enough for a piece to run to many lines: the box never grows past the window. */
+html.shell-pip .live-caption { max-height: 92%; overflow: hidden; display: flex; align-items: flex-end; }
 
 /* TV mode: the session fills the screen (fixed, so it also covers the app's own bar and menu where full screen is refused),
    black with white lines for a room's distance. The picture goes beside or above the lines (data-tv='off' when there is none,

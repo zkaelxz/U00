@@ -68,6 +68,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/jobs/extra')).toEqual({ name: 'library' })
     expect(parseRoute('#/jobs?job=transcribe_3')).toEqual({ name: 'jobs', job: 'transcribe_3' })
     expect(parseRoute('#/jobs?job=%3Cscript%3E')).toEqual({ name: 'jobs' })
+    expect(parseRoute('#/jobs?view=quick')).toEqual({ name: 'jobs', view: 'quick' })
+    expect(routeHref({ name: 'jobs', view: 'quick' })).toBe('#/jobs?view=quick')
     expect(routeHref({ name: 'jobs', job: 'lines_glossary_12' })).toBe('#/jobs?job=lines_glossary_12')
     expect(parseRoute('#/diagnostics')).toEqual({ name: 'diagnostics' })
     expect(parseRoute('#/diagnostics?card=ports')).toEqual({ name: 'diagnostics', card: 'ports' })

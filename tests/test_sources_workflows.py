@@ -1179,3 +1179,30 @@ class TestTermsOfServiceBlocking:
         caps = ladder.load_capabilities("fake_comic")
         assert not caps.tiers.get("STATIC_HTTP") or not caps.tiers["STATIC_HTTP"].tested
 
+
+
+class TestMultiSearchDeadline:
+    def test_a_slow_source_does_not_hold_the_others(self, isolated_db):
+        import threading
+        import time
+
+        release = threading.Event()
+        A = _named("A", "src_a")
+        S = _named("S", "src_slow")
+
+        class Slow(S):
+            def search(self, query, page=1):
+                release.wait(10)
+                return []
+
+        a = A(make_client("src_a", ScriptedTransport()), results=[("1", "Demo Comic")])
+        slow = Slow(make_client("src_slow", ScriptedTransport()))
+        t0 = time.perf_counter()
+        try:
+            out = registry.multi_search("demo", adapters=[a, slow], deadline=0.3)
+        finally:
+            release.set()
+        assert time.perf_counter() - t0 < 5
+        assert out.per_source_counts["src_a"] == 1
+        assert "No answer within" in out.errors["src_slow"]
+        assert [m.key for m in out.results] == ["democomic"]

@@ -102,7 +102,7 @@ export const BENCH_SECTIONS: Record<BenchSectionId, SectionCopy> = {
       'Run now scores production and every candidate on a golden set.',
       'Read the Latest report. Differences are candidate minus production.',
       'Promote makes a candidate production, after you confirm.',
-      'Translations keep their model: change it in Diagnostics > Model status.',
+      'Translations keep their model: change it in Diagnostics > Cloud models.',
       'Promote also changes your default engine if its engine differs.',
       'Reject leaves a candidate out of later runs.',
       'The schedule is off by default. Nothing changes by itself.',

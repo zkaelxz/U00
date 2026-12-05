@@ -9,7 +9,7 @@ import { REV_OTHER, REV_WHISPER, cacheMock, guardWrites, mockDiagnostics } from 
 
 const fold = (page: Page, title: RegExp) => diagSection(page, title)
 
-test('Setup and Model status show in full on their panes; GPU PyTorch has a one-line state in Packages', async ({ page }) => {
+test('Setup and Cloud models show in full on their panes; GPU PyTorch has a one-line state in Packages', async ({ page }) => {
   const unmocked = await guardWrites(page)
   await mockDiagnostics(page)
   await page.goto('/#/diagnostics')
@@ -18,7 +18,7 @@ test('Setup and Model status show in full on their panes; GPU PyTorch has a one-
   const folds = await page.locator('.diag-panel > .diag-card > details.section > summary .section-title').allTextContents()
   for (const t of folds) expect(t).toMatch(/^(Packages|Models|Voice cloning|Installed packages|Output)/)
   await openDiagTab(page, 'Cloud models')
-  await expect(fold(page, /^Model status/)).toBeVisible()
+  await expect(fold(page, /^Cloud models/)).toBeVisible()
   await openDiagTab(page, 'Packages and installs')
   await expect(page.getByTestId('gpu-torch')).toBeVisible()
   await expect(diagSectionHead(page, /^GPU PyTorch/)).toContainText('PyTorch 2.11.0+cu128 · CUDA build · RTX 3080 Ti')
@@ -148,10 +148,10 @@ test('a not-installed engine on Models says what it is for and links to Packages
   expect(unmocked).toEqual([])
 })
 
-test('Model status links to Settings for keys', async ({ page }) => {
+test('Cloud models links to Settings for keys', async ({ page }) => {
   await guardWrites(page)
   await mockDiagnostics(page)
   await page.route('**/api/models/status', (r) => r.fulfill({ json: status({ items: [], checked_at: '2026-10-10T10:00:00Z' }) }))
   await page.goto('/#/diagnostics?card=model-status')
-  await expect(fold(page, /^Model status/).getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('href', '#/settings')
+  await expect(fold(page, /^Cloud models/).getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('href', '#/settings')
 })
