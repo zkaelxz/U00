@@ -21,7 +21,7 @@ subtitles, and keeps every title in one library on your PC.
 2. **Add a title.** Use **+ Add** at the top right of the Library, which opens Find & Add (on a phone, **Find & Add** in
    the bottom bar or menu): paste a link or choose or drop an audio or video file, and it says what it
    found and what **Make English subtitles** will do. For a file that transcribes with Whisper, translates and
-   gives you the SRT on the Add page (if a step fails it stops there and says why; a file of the wrong type,
+   gives you the SRT on the Add page (if a step fails it stops there and says why, and a missing audio file or nothing left to translate names what to do next; a file of the wrong type,
    or an empty one, is refused before any title is made; if an earlier run is still going there, the new file
    waits and is put back in the box to start once that run is done; after the upload the PC's queue carries
    the run on, so it transcribes and translates with the page closed (shown on the Jobs page as Transcribe and
