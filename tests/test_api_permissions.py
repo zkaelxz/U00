@@ -599,6 +599,15 @@ class TestCsrf:
         assert read == []
 
 
+def test_a_remote_admin_on_a_pc_only_route_is_told_it_is_about_the_pc(isolated_db):
+    c = _remote(_app())
+    _, s = _user(admin=True)
+    r = c.get("/api/backups/settings", headers=_h(s))
+    assert r.status_code == 403
+    message = r.json()["error"]["message"]
+    assert message != "Not allowed." and "PC" in message
+
+
 class TestRemoteUploadsOnTheSingleListener:
     """The old single-listener sign-in setup: a remote admin session there
     keeps admin rights, but media.upload still needs the PC's switch."""

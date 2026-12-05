@@ -107,7 +107,7 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
   accounts hold every right and have no column. An admin can also put anyone's title in any series and make a
   series private or shared with other people's titles in it, which a member can't (a member's private series
   takes only their own titles); away from the PC that covers series made at the PC (their Library sharing
-  button shows for an admin there too), and another member's private items still change only at the PC.
+  button shows for an admin there too), and another member's private items still change only at the PC. A PC-only action tried from another device now says so ("This can only be done on the PC that runs Baihe, not from another device.") instead of a bare "Not allowed."
   Settings > My account and look > **Sharing** lists every title and series for an admin, away from the PC
   too, grouped into Shared and Private (**Order**: Shared then private, Owner or Title; **Show**: Everything,
   Shared, Private or Private, created at the PC; and an **Owner** filter), with an **Owner** picker on each row once someone besides the PC owner
