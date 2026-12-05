@@ -269,3 +269,12 @@ def test_a_blank_row_inside_a_known_region_is_no_gutter():
     avoid[1500:1700] = True
     cuts, forced = scanlate_panels.gutter_cuts(empty, avoid=avoid)
     assert forced == 0 and 1900 <= cuts[0][1] < 1960
+
+
+def test_a_skipped_region_is_still_kept_off_by_the_cut(title):
+    import db
+    import services.webtoon_reslice_service as svc
+    old = db.list_pages(title)
+    db.save_bubbles(old[1]["id"], [{"x": 1, "y": 290, "w": 5, "h": 80, "source_text": "sign", "skip": True}])
+    mask = svc._known_regions(old[:2], [700, 700])
+    assert mask[990:1070].all()

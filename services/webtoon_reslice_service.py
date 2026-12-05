@@ -131,9 +131,8 @@ def _known_regions(run: list, heights: list):
     mask = np.zeros(total, dtype=bool)
     top, spans = 0, []
     for page, height in zip(run, heights):
+        # Skipped regions count too: a skipped sign box or foreign-script line is still lettering a cut must not slice.
         for region in db.load_bubbles(page["id"]):
-            if region.get("skip"):
-                continue
             first, last = top + region["y"], top + region["y"] + region["h"]
             spans.append((first, last, region["x"], region["x"] + region["w"], top, top + height))
             mask[max(first, 0):min(last, total)] = True
