@@ -17,7 +17,7 @@ subtitles, and keeps every title in one library on your PC.
 
 1. **Add a key or choose a hosted engine.** Open Settings and add a translation key, or choose Ollama's hosted
    Gemma (sign in to Ollama). An empty Library's Get started list keeps this step until a key is added or
-   Ollama is running with its model pulled, and adds **Install FFmpeg** when FFmpeg is missing.
+   Ollama is running with its model pulled, adds **Download a transcription model** when Whisper is installed but no model is on the PC, and **Install FFmpeg** when FFmpeg is missing.
 2. **Add a title.** Use **+ Add** at the top right of the Library, which opens Find & Add (on a phone, **Find & Add** in
    the bottom bar or menu): paste a link or choose or drop an audio or video file, and it says what it
    found and what **Make English subtitles** will do. For a file that transcribes with Whisper, translates and

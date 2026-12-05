@@ -48,6 +48,16 @@ describe('firstRunSteps', () => {
     expect(unknown.map((s) => [s.id, s.done])).toEqual([['transcription', false], ['subtitles', false]])
   })
 
+  it('asks for a model once Whisper is installed but no size is on the PC', () => {
+    const noModel = { ...NONE, faster_whisper: true, whisper_cached_tiny: false, whisper_cached_base: false }
+    const steps = firstRunSteps({ canSetUp: true, canCreate: true, readiness: noModel, totalDramas: 0 })
+    expect(steps.find((s) => s.id === 'model')).toEqual({ id: 'model', label: 'Download a transcription model', done: false, href: '#/diagnostics?card=models' })
+    const withModel = firstRunSteps({ canSetUp: true, canCreate: true, readiness: { ...noModel, whisper_cached_base: true }, totalDramas: 0 })
+    expect(ids(withModel)).not.toContain('model')
+    expect(ids(firstRunSteps({ canSetUp: true, canCreate: true, readiness: { ...NONE, faster_whisper: true }, totalDramas: 0 }))).not.toContain('model')
+    expect(ids(firstRunSteps({ canSetUp: true, canCreate: true, readiness: NONE, totalDramas: 0 }))).not.toContain('model')
+  })
+
   it('gives a member only the steps they can act on, with no link to install', () => {
     const steps = firstRunSteps({ canSetUp: false, canCreate: false, readiness: NONE, totalDramas: 0 })
     expect(steps).toEqual([{ id: 'transcription', label: 'Install transcription', done: false, href: null }])
