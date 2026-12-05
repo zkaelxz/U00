@@ -188,7 +188,7 @@ class TestHouseholdNeverLocal:
                     kw = {} if method in ("GET", "HEAD", "DELETE") else {"json": {"confirm": True}}
                     r = c.request(method, url, headers=headers, **kw)
                     if r.status_code != 403 or (method != "HEAD" and r.json() != {
-                            "error": {"code": "forbidden", "message": "Not allowed."}}):
+                            "error": {"code": "forbidden", "message": api_auth._PC_ONLY_403}}):
                         bad.append(f"{method} {path}: {r.status_code}")
         assert not bad, "household served PC-only routes:\n  " + "\n  ".join(bad)
 
