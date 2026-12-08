@@ -455,7 +455,7 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
               ))}
             </select>
           </Field>}
-          {detectorNeed && <NeedsInstall need={detectorNeed} />}
+          {detectorNeed && <NeedsInstall need={detectorNeed} onInstalled={reload} />}
         </div>
       </Section>
       </>)}
