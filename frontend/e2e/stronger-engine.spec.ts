@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Review → "Try with a stronger engine". Drama 3 (engine: Claude,
 // the column default) gets a flagged translated line; Settings' "Stronger
@@ -10,7 +11,7 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 // mocked with page.route; "Use this" saves through the real line patch.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 const shotDir = process.env.STRONGER_SHOTS_DIR
 
 function python(code: string): string {

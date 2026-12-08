@@ -2,13 +2,14 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Parity R05: a search hit on another page of the list opens on its own page,
 // active and briefly highlighted. Drama 3 gets 50 lines (two pages of 40)
 // written straight into the throwaway library the test server uses.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `import db

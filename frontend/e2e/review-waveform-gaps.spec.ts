@@ -3,13 +3,14 @@ import path from 'node:path'
 
 import { expect, test } from './fixtures'
 import { clearDrama3Lines } from './reviewResultsSeed'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Waveform labels never wrap or clip; a stretch with no line is drawn dashed and
 // says speech was detected, with a one-click "Transcribe this gap" and a Gaps
 // chip that jumps to it; a timing-uncertain line offers its two actions.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 const GAP = { start: 9, end: 11.5, seconds: 2.5, pieces: 1, part: 1, parts: 1, after_line_id: null, before_line_id: null, speech: true }
 
 test.beforeEach(() => {

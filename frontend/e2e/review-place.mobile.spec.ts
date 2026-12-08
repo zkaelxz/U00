@@ -6,12 +6,13 @@ import type { Page } from '@playwright/test'
 import { clearCheckLines, seedCheckLines } from './compareSelectedHelpers'
 import { expectNoSidewaysScroll } from './mockHelpers'
 import { expect, test } from './fixtures'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Review at phone width reopens on the kept line. Title 3 gets 100 lines; three of them need a look (#24, #7 and #12,
 // in that order).
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 // The seeded lines' audio goes too, so later specs see title 3 as seeded.
 test.afterAll(() => {
