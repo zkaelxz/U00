@@ -49,6 +49,7 @@ def configure_library_dir(path: str):
     # Under the init lock: a first use still migrating the old path would
     # otherwise mark the new, unmigrated path ready when it finishes.
     with _init_lock:
+        close_idle_connections()
         LIBRARY_DIR = path
         DRAMAS_DIR = os.path.join(LIBRARY_DIR, "dramas")
         DB_PATH = os.path.join(LIBRARY_DIR, "library.db")
@@ -96,14 +97,95 @@ class _TrackedConnection(sqlite3.Connection):
     that opened it (see _open_connections above), so only that thread's
     own list is looked at here."""
 
+    # Set by get_conn on a connection the pool may take back (see _idle below).
+    _pool_stamp = None
+    _in_pool = False
+
     def close(self):
+        if self._in_pool:
+            # A second close of a connection already given back: it may be checked out
+            # by someone else now, so closing it here would break their next statement.
+            return
+        self._deregister()
+        if self._pool_stamp is not None and self._give_back():
+            return
+        super().close()
+
+    def _deregister(self):
         ident = threading.get_ident()
         refs = _open_connections.get(ident)
         if refs is not None:
             refs[:] = [r for r in refs if r() is not None and r() is not self]
             if not refs:
                 del _open_connections[ident]
-        super().close()
+
+    def _give_back(self) -> bool:
+        """Keeps this connection for the next get_conn() instead of closing it, which skips the
+        ~1 ms schema parse a fresh connection pays. Only a connection that is back to its default
+        state and still points at the file on disk is kept."""
+        try:
+            if self.in_transaction:
+                self.rollback()
+            if (self.row_factory is not sqlite3.Row or self.isolation_level != ""
+                    or _file_stamp(DB_PATH) != self._pool_stamp):
+                return False
+            with _pool_lock:
+                if len(_idle) >= _POOL_MAX_IDLE:
+                    return False
+                self._in_pool = True
+                _idle.append(self)
+            return True
+        except sqlite3.Error:
+            return False
+
+
+# Connections handed back by close() and waiting for the next get_conn(). A pool of whole
+# connections, not one shared per thread: a caller that opens a second connection while it
+# holds the first (a helper called mid-transaction) must get its own, so nothing is shared
+# while in use. check_same_thread=False (see get_conn) lets any thread take an idle one.
+_idle: list = []
+_pool_lock = threading.Lock()
+_POOL_MAX_IDLE = 8
+# BAIHE_DB_POOL=0 opens a fresh connection every time again.
+_POOL_ENABLED = os.environ.get("BAIHE_DB_POOL", "1") != "0"
+
+
+def _file_stamp(path: str):
+    """Identifies the file behind `path`: a restore or a delete-and-recreate puts a different
+    file there, and a connection to the old one must not be reused."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (os.path.abspath(path), st.st_dev, st.st_ino)
+
+
+def close_idle_connections() -> None:
+    """Closes every connection the pool holds. A library restore or reset renames the folder,
+    which Windows refuses while a file in it is open."""
+    with _pool_lock:
+        idle, _idle[:] = list(_idle), []
+    for conn in idle:
+        conn._in_pool = False
+        try:
+            sqlite3.Connection.close(conn)
+        except sqlite3.Error:
+            pass
+
+
+def _take_idle(stamp):
+    with _pool_lock:
+        while _idle:
+            conn = _idle.pop()
+            if conn._pool_stamp == stamp:
+                conn._in_pool = False
+                return conn
+            conn._in_pool = False
+            try:
+                sqlite3.Connection.close(conn)
+            except sqlite3.Error:
+                pass
+    return None
 
 
 def _close_leaked_connections():
@@ -164,6 +246,16 @@ def get_conn():
     # connection whose owning thread has died, which sqlite3 forbids by
     # default even though it's safe (a dead thread can never race with us).
     path = getattr(_path_override, "path", None) or DB_PATH
+    stamp = _file_stamp(path) if _POOL_ENABLED and path == DB_PATH else None
+    if stamp is not None:
+        conn = _take_idle(stamp)
+        if conn is not None:
+            # Pragmas can be changed per connection by a caller; this one is load-bearing (see below).
+            conn.execute("PRAGMA foreign_keys = ON")
+            refs = _open_connections.setdefault(threading.get_ident(), [])
+            refs[:] = [r for r in refs if r() is not None]
+            refs.append(weakref.ref(conn))
+            return conn
     conn = sqlite3.connect(path, factory=_TrackedConnection, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     # SQLite leaves foreign keys off by default, per connection, so every
@@ -180,6 +272,7 @@ def get_conn():
     # write, and if another connection committed in between, that upgrade
     # fails at once with "database is locked" instead of waiting.
     conn.execute("PRAGMA journal_mode = WAL")
+    conn._pool_stamp = stamp
     refs = _open_connections.setdefault(threading.get_ident(), [])
     refs[:] = [r for r in refs if r() is not None]
     refs.append(weakref.ref(conn))
