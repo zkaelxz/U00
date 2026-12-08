@@ -20,3 +20,14 @@ def test_each_setting_is_fetched_from_the_database_once(client, path, limit, mon
     assert client.get(path).status_code == 200
     opened = len(reads)
     assert opened < limit, f"{path} opened {opened} connections"
+
+
+def test_the_sources_catalogue_reads_sources_db_once(client, monkeypatch):
+    from sources import store
+
+    opened = []
+    real = store.connect
+    monkeypatch.setattr(store, "connect", lambda: (opened.append(1), real())[1])
+    assert client.get("/api/sources").status_code == 200
+    # One connection to load the settings; it was one per source and setting before (205 on a full catalogue, 84 now; health and the extension marker still open one each per source).
+    assert len(opened) < 120, len(opened)
