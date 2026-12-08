@@ -55,15 +55,17 @@ def print_outputs(outputs, stream=sys.stdout):
 
 
 def after_tested(push, tested):
-    """The push run's outputs minus what `tested` (a green PR run's outputs) already ran.
+    """The push run's outputs minus what `tested` (a green PR run's outputs) already judged.
     `guards` and the `test` gate always run, and `test-shard` runs at least the tests that
-    read frontend files."""
+    read frontend files. A group the PR run skipped because the diff does not reach it is also
+    dropped: the tree and base are identical, so the push would judge it the same way. Only a
+    deferred browser run was never judged, so it stays."""
     out = dict(push)
     if tested["run_full_pytest"] and not tested["run_sources_subset"]:
         out["run_full_pytest"] = False
         out["run_sources_subset"] = False
     for name in _SKIPPABLE:
-        if tested[name]:
+        if tested[name] or not (name == "run_e2e" and tested["e2e_deferred"]):
             out[name] = False
     return out
 
