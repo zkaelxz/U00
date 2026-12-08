@@ -250,3 +250,34 @@ def test_gpu_status_is_cached_briefly(monkeypatch):
     diagnostics_torch.get_gpu_status_isolated()["available"] = True
     assert diagnostics_torch.get_gpu_status_isolated()["available"] is False
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("returncode, stdout, expected", [
+    (-1073741819, '{"whisper": {}, "gpu_runtime": {}}\n', "0xc0000005 (after answering)"),
+    (1, "", "0x00000001 (without an answer)"),
+])
+def test_gpu_status_child_crash_is_logged_with_its_exit_code(monkeypatch, returncode, stdout, expected):
+    """The helper's crash at exit is invisible otherwise: its answer was already printed, so the page works."""
+    import applog
+    import diagnostics_torch
+    from lib.proc import CapturedRun
+    lines = []
+
+    class _Log:
+        def warning(self, message):
+            lines.append(message)
+    monkeypatch.setattr(applog, "get_logger", lambda: _Log())
+    monkeypatch.setattr("lib.proc.run_captured",
+                        lambda *a, **k: CapturedRun(returncode, stdout, "", False, False))
+    diagnostics_torch._gpu_status_from_child()
+    assert len(lines) == 1 and expected in lines[0]
+
+
+def test_gpu_status_child_clean_exit_logs_nothing(monkeypatch):
+    import applog
+    import diagnostics_torch
+    from lib.proc import CapturedRun
+    monkeypatch.setattr(applog, "get_logger", lambda: pytest.fail("a clean exit must not log"))
+    monkeypatch.setattr("lib.proc.run_captured",
+                        lambda *a, **k: CapturedRun(0, '{"whisper": {}, "gpu_runtime": {}}\n', "", False, False))
+    assert diagnostics_torch._gpu_status_from_child()["probed"] is True
