@@ -1294,7 +1294,6 @@ class TestQueryVariants:
                                                       merged("Tomb Notes")], aliases=["盗墓笔记"])
         assert [m.title for m in ranked] == ["Tomb Notes", "盗墓笔记", "Tomb Notes Side"]
 
-    def test_traditional_and_simplified_listings_are_one_result(self, monkeypatch):
-        import segment
+    def test_traditional_and_simplified_listings_are_one_result(self):
         pytest.importorskip("opencc")
         assert registry.fold_key("盜墓筆記") == registry.fold_key("盗墓笔记")
