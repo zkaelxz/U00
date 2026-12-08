@@ -77,6 +77,7 @@ from services import benchmark_reference_service as reference_svc
 from services import benchmark_set_builder_service as builder_svc
 from services import benchmark_sweep_service as sweep_svc
 from services import benchmark_translate_sweep_service as tsweep_svc
+from services import settings_service
 
 router = APIRouter(prefix="/api/benchmark", tags=["benchmark"])
 
@@ -111,7 +112,8 @@ def _with_judge(runs: list, rows: list | None = None) -> None:
 @router.get("/options", dependencies=_READ, response_model=BenchmarkOptions,
             summary="Stages, tiers and the engines/models a run can use (no keys)")
 def get_options():
-    return svc.get_options()
+    with settings_service.read_once():
+        return svc.get_options()
 
 
 @router.get("/cases", dependencies=_READ, response_model=BenchmarkCaseList, responses=_ERRS,
