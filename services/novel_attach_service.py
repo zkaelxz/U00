@@ -43,6 +43,7 @@ import ocr as ocr_module
 import subtitle_parse
 from services import (cover_art_service, drama_service, media_upload_service, narration_service, ownership_service,
                       settings_service)
+from engine_backends.redaction import redact_secrets
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 
 log = logging.getLogger(__name__)
@@ -497,8 +498,8 @@ def _toc_and_metadata(zf, names) -> tuple:
                         label = " ".join("".join(label_el.itertext()).split()) if label_el is not None else ""
                         if src is not None and src.get("src"):
                             add(posixpath.dirname(ncx_name), src.get("src"), label)
-    except Exception:
-        pass
+    except Exception as exc:
+        log.warning("EPUB table of contents unreadable, importing without chapter titles: %s", redact_secrets(str(exc)))
     return titles, meta
 
 
