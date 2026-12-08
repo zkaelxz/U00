@@ -43,6 +43,7 @@ class TestPrintReport:
         out = _report(monkeypatch, ffmpeg_found=False)
         assert "ffmpeg not found" in out
         assert "ffmpeg.org" in out
+        assert "Diagnostics" in out and "Install FFmpeg" in out
 
     def test_missing_js_runtime_is_flagged(self, monkeypatch):
         out = _report(monkeypatch, js_found=False)

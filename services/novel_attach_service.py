@@ -324,6 +324,9 @@ def extract_epub_chapters_counting_drops(fileobj) -> tuple:
     return [text for _title, text in book["chapters"]], book["dropped"]
 
 
+EPUB_NOT_READABLE = "That file is not a valid EPUB."
+
+
 def read_epub(fileobj) -> dict:
     """{chapters: [(title, text)], dropped, meta: {title, author, cover}}: one
     chapter per reading-order document with text, titled from the EPUB's table
@@ -332,7 +335,7 @@ def read_epub(fileobj) -> dict:
     try:
         zf = zipfile.ZipFile(fileobj)
     except (zipfile.BadZipFile, OSError):
-        raise InvalidInputError("That file is not a valid EPUB.")
+        raise InvalidInputError(f"{EPUB_NOT_READABLE} It may be damaged or not an EPUB at all: export the book again, or upload its text as a .txt file.")
     with zf:
         infos = zf.infolist()
         if len(infos) > MAX_EPUB_ENTRIES:
@@ -354,7 +357,8 @@ def read_epub(fileobj) -> dict:
                     raw = f.read(MAX_EPUB_UNCOMPRESSED + 1)  # bounded even if the header lied
             except _BAD_ENTRY_ERRORS:
                 # corrupt/encrypted/unsupported entry: a client error, not a 500
-                raise InvalidInputError("That file is not a valid EPUB.") from None
+                raise InvalidInputError(f"{EPUB_NOT_READABLE} A chapter inside is damaged or copy-protected (DRM): "
+                                        "use a copy without protection, or upload the text as a .txt file.") from None
             if len(raw) > MAX_EPUB_UNCOMPRESSED:
                 raise InvalidInputError("That EPUB is too large once unpacked.")
             text = _html_to_text(raw)

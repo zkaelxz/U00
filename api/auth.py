@@ -82,6 +82,9 @@ _UNSAFE_METHODS = frozenset(("POST", "PUT", "PATCH", "DELETE"))
 MARKER_ATTR = "_baihe_auth"   # (kind, permission-or-None); read by the static test
 _GENERIC_401 = "Authentication required."
 _GENERIC_403 = "Not allowed."
+# A remote admin who reaches a PC-only action otherwise sees only "Not allowed." and
+# cannot tell it is a place problem, not a rights problem.
+_PC_ONLY_403 = "This can only be done on the PC that runs Baihe, not from another device."
 # Says why, unlike the generic text: a member who picks a paid engine (or leaves
 # the default, which resolves to one) otherwise gets no way forward.
 _PAID_ENGINE_403 = ("That engine costs money and your account can't use paid engines. "
@@ -313,9 +316,9 @@ def local_only():
     Household listener: always refused."""
     def dependency(request: Request):
         if _never_local(request.app):
-            raise ForbiddenError(_GENERIC_403)
+            raise ForbiddenError(_PC_ONLY_403)
         if is_auth_enabled(request.app) and not is_local_request(request):
-            raise ForbiddenError(_GENERIC_403)
+            raise ForbiddenError(_PC_ONLY_403)
         if not _cross_site_safe(request):
             raise ForbiddenError(_GENERIC_403)
         request.state.principal = local_owner_principal()

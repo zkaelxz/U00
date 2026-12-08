@@ -1206,3 +1206,23 @@ class TestMultiSearchDeadline:
         assert out.per_source_counts["src_a"] == 1
         assert "No answer within" in out.errors["src_slow"]
         assert [m.key for m in out.results] == ["democomic"]
+
+
+class TestSearchRanking:
+    def test_the_searched_title_comes_first_whatever_source_answers_first(self, isolated_db):
+        A = _named("A", "src_a")
+        B = _named("B", "src_b")
+        a = A(make_client("src_a", ScriptedTransport()),
+              results=[("1", "Unrelated One"), ("2", "Demo Comic Side Story"), ("3", "Another Demo Comic Tale")])
+        b = B(make_client("src_b", ScriptedTransport()), results=[("9", "Demo Comic")])
+        out = registry.multi_search("demo comic", adapters=[a, b])
+        assert [m.title for m in out.results] == ["Demo Comic", "Demo Comic Side Story",
+                                                  "Another Demo Comic Tale", "Unrelated One"]
+
+    def test_more_sources_win_a_tie_and_equal_ones_keep_their_order(self):
+        def merged(title, *sources):
+            m = registry.MergedResult(title=title, key=registry.normalize_title(title))
+            m.entries = [type("E", (), {"source": s})() for s in sources]
+            return m
+        ranked = registry.rank_results("x", [merged("First", "a"), merged("Second", "a", "b"), merged("Third", "a")])
+        assert [m.title for m in ranked] == ["Second", "First", "Third"]
