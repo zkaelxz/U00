@@ -129,6 +129,12 @@ class _TrackedConnection(sqlite3.Connection):
             if (self.row_factory is not sqlite3.Row or self.isolation_level != ""
                     or _file_stamp(DB_PATH) != self._pool_stamp):
                 return False
+            if _wal_has_content():
+                # Writes since the last checkpoint: SQLite folds the log into library.db when the
+                # last connection closes, and code that copies the file relies on that. Closing the
+                # idle ones too lets this close be the last.
+                close_idle_connections()
+                return False
             with _pool_lock:
                 if len(_idle) >= _POOL_MAX_IDLE:
                     return False
@@ -158,6 +164,13 @@ def _file_stamp(path: str):
     except OSError:
         return None
     return (os.path.abspath(path), st.st_dev, st.st_ino)
+
+
+def _wal_has_content() -> bool:
+    try:
+        return os.path.getsize(DB_PATH + "-wal") > 0
+    except OSError:
+        return False
 
 
 def close_idle_connections() -> None:
