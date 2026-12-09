@@ -113,3 +113,15 @@ def test_a_neighbours_text_inside_an_overlapping_box_is_not_this_balloons():
     interior[10:60, 10:80] = 1
     assert checks.text_extent(rendered, erased, BOX, interior) == (20, 20, 60, 40)
     assert checks.text_extent(rendered, erased, BOX) == (20, 20, 60, 220)
+
+
+def test_detector_text_in_counts_only_letter_boxes_whose_centre_is_inside_the_balloon():
+    interior = np.zeros((100, 100), np.uint8)
+    interior[10:90, 10:90] = 255
+    box = {"x": 200, "y": 300, "w": 100, "h": 100}
+    seen = [{"label": "text_bubble", "x": 230, "y": 330, "w": 20, "h": 20},
+            {"label": "text_free", "x": 205, "y": 302, "w": 4, "h": 4},
+            {"label": "bubble", "x": 230, "y": 330, "w": 20, "h": 20},
+            {"label": "text_bubble", "x": 600, "y": 600, "w": 20, "h": 20}]
+    assert checks.detector_text_in(seen, box, interior) == 1
+    assert checks.detector_text_in([], box, interior) == 0

@@ -95,6 +95,7 @@ def _images(payload: dict, single: bool, principal, write=None) -> dict | None:
 # A caller that asks for it hears a line this often while its pages wait their turn, so a long
 # queue is not mistaken for a dead PC by the phone's read timeout. After the limit with nothing
 # real to send the stream ends, and the caller asks again for what it did not get.
+_running: set = set()
 _HEARTBEAT_SECONDS = 15
 _HEARTBEAT_LIMIT_SECONDS = 20 * 60
 
@@ -153,7 +154,10 @@ async def _streamed(work, heartbeat: bool = False, run_id: str = "") -> Streamin
         except asyncio.TimeoutError:
             return None
 
-    asyncio.ensure_future(run_in_threadpool(run))
+    task = asyncio.ensure_future(run_in_threadpool(run))
+    # The loop keeps only a weak reference to a task, so an unreferenced one can be collected mid-run.
+    _running.add(task)
+    task.add_done_callback(_running.discard)
     try:
         first = await next_item()
     except BaseException:

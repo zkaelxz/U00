@@ -88,6 +88,27 @@ def leftover_share(erased_only, box: dict, interior) -> float:
     return float(((b < _DARK) & (inner > 0)).sum()) / float(inner.sum())
 
 
+_LETTER_LABELS = ("text_bubble", "text_free")
+
+
+def detector_text_in(boxes: list, box: dict, interior) -> int:
+    """How many of the detector's text boxes (found on an erase-only render) have their centre inside the
+    balloon's interior: lettering the reader's own detector still sees there. Unlike leftover_share this is judged
+    by a model that is not the eraser, so it cannot call a page clean because the eraser missed the same text."""
+    mask = np.asarray(interior)
+    if mask.size == 0:
+        return 0
+    count = 0
+    for found in boxes:
+        if found.get("label") not in _LETTER_LABELS:
+            continue
+        cx = int(found["x"] + found["w"] / 2) - int(box["x"])
+        cy = int(found["y"] + found["h"] / 2) - int(box["y"])
+        if 0 <= cy < mask.shape[0] and 0 <= cx < mask.shape[1] and mask[cy, cx] > 0:
+            count += 1
+    return count
+
+
 def region_problems(original, rendered, erased_only, box: dict, interior) -> list:
     """The names of the checks this region fails, for the report and the tests."""
     problems = []
