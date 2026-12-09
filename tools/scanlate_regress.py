@@ -50,8 +50,19 @@ def _as_the_app_would_have_them(regions: list, gray) -> list:
     return out
 
 
-def check_page(image: Path, regions: list, out_dir: Path, stem: str):
-    """(report rows, path of the typeset page) for one page."""
+def _detector_boxes(path: Path, bgr) -> list:
+    """The reader's own detector's boxes on `path`: Koharu's for a page it reads, else the live detector's."""
+    from scanlate import scanlate_detect, scanlate_koharu
+    if scanlate_koharu.ready():
+        found = scanlate_koharu.detect_boxes(bgr, [])
+        if found is not None:
+            return found
+    return scanlate_detect.detect_bubbles(str(path), image=bgr)
+
+
+def check_page(image: Path, regions: list, out_dir: Path, stem: str, judge: bool = False):
+    """(report rows, path of the typeset page) for one page. `judge`: also count, per balloon, the lettering the
+    reader's detector still finds on the erase-only render (`detector-left`), loading the detector."""
     original = cv2.imread(str(image), cv2.IMREAD_GRAYSCALE)
     regions = _as_the_app_would_have_them(regions, original)
     shown = [dict(r) for r in regions]
@@ -66,14 +77,18 @@ def check_page(image: Path, regions: list, out_dir: Path, stem: str):
     after = cv2.imread(str(typeset), cv2.IMREAD_GRAYSCALE)
     cleaned = cv2.imread(str(erased), cv2.IMREAD_GRAYSCALE)
     rows, extents = [], []
+    seen = _detector_boxes(erased, cv2.imread(str(erased))) if judge else []
     for region in regions:
         if not (region.get("translated_text") or "").strip() or region.get("kind", "bubble") != "bubble":
             continue
         interior = scanlate_balloons.bubble_erase_mask(str(image), region, image=original)
         if interior is None:
             continue
-        rows.append({"text": region["translated_text"][:40],
-                     "problems": scanlate_checks.region_problems(original, after, cleaned, region, interior)})
+        row = {"text": region["translated_text"][:40],
+               "problems": scanlate_checks.region_problems(original, after, cleaned, region, interior)}
+        if judge:
+            row["detector_left"] = scanlate_checks.detector_text_in(seen, region, interior)
+        rows.append(row)
         extents.append(scanlate_checks.text_extent(after, cleaned, region, interior))
     for index in scanlate_checks.colliding_texts(extents):
         rows[index]["problems"].append("text-overlap")
@@ -85,13 +100,15 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("samples")
     parser.add_argument("--out", default="scanlate-regress")
+    parser.add_argument("--detector-judge", action="store_true",
+                        help="also count lettering the reader's detector still finds in each balloon after the erase")
     args = parser.parse_args(argv)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     report, failing = {}, 0
     for stem, image, json_path in _pages(Path(args.samples)):
         regions = json.loads(json_path.read_text(encoding="utf-8")).get("regions", [])
-        rows, typeset = check_page(image, regions, out_dir, stem)
+        rows, typeset = check_page(image, regions, out_dir, stem, judge=args.detector_judge)
         before, after = cv2.imread(str(image)), cv2.imread(str(typeset))
         cv2.imwrite(str(out_dir / f"{stem}-sheet.jpg"), cv2.hconcat([before, after]))
         report[stem] = rows
@@ -99,6 +116,9 @@ def main(argv=None) -> int:
     (out_dir / "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     total = sum(len(rows) for rows in report.values())
     print(f"{failing} of {total} balloons fail a check; see {out_dir / 'report.json'}")
+    if args.detector_judge:
+        left = sum(1 for rows in report.values() for r in rows if r.get("detector_left"))
+        print(f"{left} of {total} balloons still hold lettering the detector sees after the erase")
     return 1 if failing else 0
 
 

@@ -9,6 +9,7 @@ db.LIBRARY_DIR at call time, so the tests' `isolated_db` fixture
 redirects it along with everything else.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -541,7 +542,28 @@ def _add_missing_columns(conn) -> None:
 # Settings
 # ---------------------------------------------------------------------------
 
+_read_memo = threading.local()
+
+
+@contextlib.contextmanager
+def settings_read_memo():
+    """Inside the block every setting is read from sources.db once, on this thread. A catalogue
+    view asks per source whether it is enabled, adult or paced, and each ask opened a connection.
+    Wrap read-only code only: a write inside the block is not seen by later reads in it."""
+    if getattr(_read_memo, "values", None) is not None:
+        yield
+        return
+    _read_memo.values = all_settings()
+    try:
+        yield
+    finally:
+        _read_memo.values = None
+
+
 def get_setting(key: str):
+    memo = getattr(_read_memo, "values", None)
+    if memo is not None:
+        return memo.get(key)
     with connect() as conn:
         row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
     if row is None:
