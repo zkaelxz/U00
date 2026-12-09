@@ -100,30 +100,38 @@ class _TrackedConnection(sqlite3.Connection):
     # Set by get_conn on a connection the pool may take back (see _idle below).
     _pool_stamp = None
     _in_pool = False
+    # The thread that has it checked out. Only that thread's close() counts: a stale second close
+    # from a caller that already gave the connection back must not touch whoever has it now.
+    _owner = None
 
     def close(self):
-        if self._in_pool:
-            # A second close of a connection already given back: it may be checked out
-            # by someone else now, so closing it here would break their next statement.
-            return
+        if self._pool_stamp is not None:
+            with _pool_lock:
+                if self._in_pool or self._owner != threading.get_ident():
+                    return
+                self._owner = None
         self._deregister()
         if self._pool_stamp is not None and self._give_back():
             return
         super().close()
 
     def _deregister(self):
-        ident = threading.get_ident()
-        refs = _open_connections.get(ident)
-        if refs is not None:
+        # Normally the closing thread's own list; a close from another thread still finds it.
+        for ident in [threading.get_ident(), *_open_connections]:
+            refs = _open_connections.get(ident)
+            if refs is None:
+                continue
             refs[:] = [r for r in refs if r() is not None and r() is not self]
             if not refs:
-                del _open_connections[ident]
+                _open_connections.pop(ident, None)
 
     def _give_back(self) -> bool:
         """Keeps this connection for the next get_conn() instead of closing it, which skips the
         ~1 ms schema parse a fresh connection pays. Only a connection that is back to its default
         state and still points at the file on disk is kept."""
         try:
+            # A SELECT cursor still open here keeps its read snapshot, and Python offers no way to
+            # reset it; callers read their rows before closing (fetchall), as this module does.
             if self.in_transaction:
                 self.rollback()
             if (self.row_factory is not sqlite3.Row or self.isolation_level != ""
@@ -152,6 +160,8 @@ class _TrackedConnection(sqlite3.Connection):
 _idle: list = []
 _pool_lock = threading.Lock()
 _POOL_MAX_IDLE = 8
+# sqlite3.connect's default wait for a lock, 5 s.
+_BUSY_TIMEOUT_MS = 5000
 # BAIHE_DB_POOL=0 opens a fresh connection every time again.
 _POOL_ENABLED = os.environ.get("BAIHE_DB_POOL", "1") != "0"
 
@@ -265,6 +275,9 @@ def get_conn():
         if conn is not None:
             # Pragmas can be changed per connection by a caller; this one is load-bearing (see below).
             conn.execute("PRAGMA foreign_keys = ON")
+            # A caller may have shortened the wait (job_store, gpu_slots do).
+            conn.execute(f"PRAGMA busy_timeout = {_BUSY_TIMEOUT_MS}")
+            conn._owner = threading.get_ident()
             refs = _open_connections.setdefault(threading.get_ident(), [])
             refs[:] = [r for r in refs if r() is not None]
             refs.append(weakref.ref(conn))
@@ -286,6 +299,7 @@ def get_conn():
     # fails at once with "database is locked" instead of waiting.
     conn.execute("PRAGMA journal_mode = WAL")
     conn._pool_stamp = stamp
+    conn._owner = threading.get_ident()
     refs = _open_connections.setdefault(threading.get_ident(), [])
     refs[:] = [r for r in refs if r() is not None]
     refs.append(weakref.ref(conn))
@@ -928,6 +942,7 @@ def reset_library():
     """
     import shutil
 
+    close_idle_connections()
     _close_leaked_connections()
     # The calling thread's own leftovers too: an open handle blocks removing
     # the files on Windows.

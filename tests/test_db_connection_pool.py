@@ -40,16 +40,60 @@ def test_an_open_transaction_does_not_reach_the_next_caller(isolated_db):
         assert not again.in_transaction
 
 
-def test_a_second_close_does_not_close_a_connection_someone_else_holds(isolated_db):
+def test_a_stale_second_close_leaves_the_new_holder_alone(isolated_db):
+    db = isolated_db
+    first = db.get_conn()
+    first.close()
+    taken, stale_close_done, result = threading.Event(), threading.Event(), {}
+
+    def other_thread():
+        conn = db.get_conn()
+        result["same"] = conn is first
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("INSERT INTO app_settings(key, value) VALUES ('held', ?)", ('"x"',))
+        taken.set()
+        stale_close_done.wait(5)
+        result["in_transaction"] = conn.in_transaction
+        result["pooled"] = conn in db._idle
+        conn.commit()
+        conn.close()
+
+    t = threading.Thread(target=other_thread)
+    t.start()
+    assert taken.wait(5)
+    first.close()   # the first caller's second close, while the other thread holds it
+    stale_close_done.set()
+    t.join()
+    assert result == {"same": True, "in_transaction": True, "pooled": False}
+    assert db.get_app_setting("held") == "x"
+
+
+def test_a_shortened_busy_timeout_does_not_reach_the_next_caller(isolated_db):
     db = isolated_db
     conn = db.get_conn()
+    conn.execute("PRAGMA busy_timeout = 0")
     conn.close()
-    taken = db.get_conn()
-    assert taken is conn
-    conn.close()   # the stale second close from the first caller
-    # still usable, though only the first close counted: a real second close would be an error here
-    taken.execute("SELECT 1").fetchone()
-    taken.close()
+    with _open(db) as again:
+        assert again.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+
+
+def test_a_close_from_another_thread_after_the_opener_died_is_safe(isolated_db):
+    db = isolated_db
+    box = []
+    t = threading.Thread(target=lambda: box.append(db.get_conn()))
+    t.start()
+    t.join()
+    box[0].close()
+    with _open(db) as again:
+        assert again.execute("SELECT 1").fetchone()[0] == 1
+
+
+def test_reset_library_releases_idle_connections(isolated_db):
+    db = isolated_db
+    db.get_conn().close()
+    assert db._idle
+    db.reset_library()
+    assert not db._idle
 
 
 def test_changed_connection_state_is_not_handed_on(isolated_db):
