@@ -26,6 +26,7 @@ from api.schemas import (ModelOverrideClearRequest, ModelOverrideRequest,
 from api.routers.settings_routes import require_confirm
 from api.schemas import error_responses
 from services import model_registry_service as svc
+from services import settings_service
 
 router = APIRouter(prefix="/api/models", tags=["models"])
 
@@ -36,7 +37,8 @@ _ERRS = error_responses(404, 409, 422, 429)
             response_model=ModelStatus,
             summary="Configured models: deprecated, retired or no longer listed (cached; no call out)")
 def get_status():
-    return svc.get_status()
+    with settings_service.read_once():
+        return svc.get_status()
 
 
 @router.post("/check", dependencies=[local_only()], response_model=ModelStatus, responses=_ERRS,
