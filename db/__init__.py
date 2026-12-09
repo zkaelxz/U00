@@ -13,6 +13,7 @@ import re
 import sqlite3
 import json
 import threading
+import typing
 import weakref
 
 import portable
@@ -98,11 +99,11 @@ class _TrackedConnection(sqlite3.Connection):
     own list is looked at here."""
 
     # Set by get_conn on a connection the pool may take back (see _idle below).
-    _pool_stamp = None
+    _pool_stamp: tuple | None = None
     _in_pool = False
     # The thread that has it checked out. Only that thread's close() counts: a stale second close
     # from a caller that already gave the connection back must not touch whoever has it now.
-    _owner = None
+    _owner: int | None = None
 
     def close(self):
         if self._pool_stamp is not None:
@@ -282,7 +283,7 @@ def get_conn():
             refs[:] = [r for r in refs if r() is not None]
             refs.append(weakref.ref(conn))
             return conn
-    conn = sqlite3.connect(path, factory=_TrackedConnection, check_same_thread=False)
+    conn = typing.cast(_TrackedConnection, sqlite3.connect(path, factory=_TrackedConnection, check_same_thread=False))
     conn.row_factory = sqlite3.Row
     # SQLite leaves foreign keys off by default, per connection, so every
     # connection has to turn them on or ON DELETE CASCADE silently no-ops.
