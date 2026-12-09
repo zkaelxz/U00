@@ -67,18 +67,15 @@ _FLOW_NOTE = (" Write the English a skilled comic letterer would: short, natural
               "sentence split across bubbles: translate them as that sentence, broken at "
               "the same point, so each bubble reads on from the one before.")
 
-# Comic English kept flat generic modern speech when forms of address were anglicised; the owner
-# now wants no honorific suffixes at all (a role word or the name), so only voice and terms are kept.
+# Names keep their honorific (it carries the relationship); role and relation words become polite
+# English, because "husband-sama" is a gloss, not English.
 _TONE_NOTE = (" Keep the source's flavour: follow the glossary's forms of address when it has one; "
               "keep cultural terms and match the genre's voice (wuxia, xianxia, fantasy, romance, school) "
-              "instead of plain modern English. Never write romanised honorific suffixes or forms of "
-              "address (-san, -sama, -kun, -chan, -nim, -ssi, oppa, senpai, shixiong). Decide each one "
-              "from who speaks to whom and the setting: where it carries rank or respect, use a natural "
-              "English title (a maid's \"Roselotte-sama\" to her lady is \"Lady Roselotte\"; a servant's "
-              "\"ojou-sama\" is \"my lady\" or \"Miss\", \"ojou-chan\" \"little miss\", \"hime-sama\" "
-              "\"Princess\" or \"Your Highness\", \"botchan\" \"young master\"; \"Master\", "
-              "\"Lord X\", \"Madam\", \"Mr.\" or \"Ms.\" as fits); a wife to her husband says \"Husband\" or "
-              "his name; a casual -san, -kun or -chan between peers is dropped, leaving just the name.")
+              "instead of plain modern English. A person's name keeps its honorific suffix (Tanaka-san, "
+              "Roselotte-sama, Minho-nim). A role or relation word is never given a suffix: write it as a "
+              "polite English phrase from who speaks to whom (\"husband-sama\" is \"my dear husband\", "
+              "\"ojou-sama\" \"my lady\" or \"Miss\", \"hime-sama\" \"Your Highness\", \"botchan\" "
+              "\"young master\", a servant's \"danna-sama\" \"Master\", \"okaa-sama\" \"dear mother\").")
 # The picture call used to have no pronoun rule at all, and a girl drawn on the page could
 # still come out "he" when the source dropped the subject.
 _SEEN_NOTE = (" The source often drops who is meant: decide he or she from the art, the cast "
@@ -278,19 +275,21 @@ def _translate_region_chunk(items: list, engine, drama_meta: dict, previous_cont
     return _matched_answer(text, ids, previous_context, names_out, dict(items), glossary_block)
 
 
-# Attached to a name or role word with a hyphen; a model that ignores the prompt rule still
-# leaves "Husband-sama" or "Tanaka-san". Only the hyphen form is touched, so ordinary words
-# ("san" alone, "Saint") stay.
-_HONORIFIC_SUFFIX = re.compile(
-    r"(?<=\w)-(?:san|sama|kun|chan|dono|sensei|senpai|nim|ssi|gege|jiejie|didi|meimei|shixiong|shijie)\b",
+# A model that ignores the prompt rule leaves "Husband-sama" on a role word. Only a hyphen suffix
+# after a known role or relation word is touched, so names ("Tanaka-san") keep theirs.
+_ROLE_WORDS = ("husband", "wife", "master", "mistress", "lady", "lord", "madam", "mother", "father",
+               "mom", "dad", "brother", "sister", "grandfather", "grandmother", "uncle", "aunt",
+               "princess", "prince", "king", "queen", "teacher", "doctor", "boss", "miss", "young master")
+_ROLE_HONORIFIC = re.compile(
+    r"\b(" + "|".join(_ROLE_WORDS) + r")-(?:san|sama|kun|chan|dono|sensei|senpai|nim|ssi|gege|jiejie|didi|meimei|shixiong|shijie)\b",
     re.IGNORECASE)
 
 
 def drop_honorifics(text: str, glossary_text: str = "") -> str:
-    """`text` without hyphen-attached honorific suffixes, except a form the glossary itself names:
-    an entry the owner typed overrides the no-honorific default."""
+    """`text` without a hyphen suffix on a role or relation word ("Husband-sama" -> "Husband"),
+    except a form the glossary itself names: a typed entry overrides the default. Names keep theirs."""
     kept = glossary_text.lower()
-    return _HONORIFIC_SUFFIX.sub(lambda m: m.group(0) if m.group(0).lower() in kept else "", text)
+    return _ROLE_HONORIFIC.sub(lambda m: m.group(0) if m.group(0).lower() in kept else m.group(1), text)
 
 
 def _matched_answer(text, ids: list, previous_context: str, names_out: dict | None = None,
