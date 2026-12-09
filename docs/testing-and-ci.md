@@ -158,11 +158,11 @@ ready is the owner's step once the work is finished; it is not a merge order ("M
 ### After a merge
 
 A squash merge of a PR whose last green run tested the same tree adds nothing that run did not test, so the push to
-`baihe-subtitler` runs only the groups that run skipped (`tools/ci_tested_tree.py`, tested by `tests/test_ci_tested_tree.py`).
+`baihe-subtitler` runs only the groups that run did not judge: a group it ran, or skipped because the diff does not reach it, is switched off, and only a browser run it deferred still runs (`tools/ci_tested_tree.py`, tested by `tests/test_ci_tested_tree.py`).
 Each PR run's `changes` job records the tree it tests (the PR merged into the base), the base tree under it and its outputs as
 the `tested-tree` artifact (kept 14 days). The push run asks the API for the PR merged into `baihe-subtitler` as that commit, its
 Tests runs at the PR's head, and their records. The newest run whose recorded tree is the pushed tree and whose recorded base
-tree is the pushed commit's parent's decides: if it is a green run from this repo (not a fork), a group it ran is switched off;
+tree is the pushed commit's parent's decides: if it is a green run from this repo (not a fork), a group it ran or judged unneeded is switched off;
 if it failed, is still running or came from a fork, nothing is. Which PR a run names does not matter (GitHub empties that list
 once the PR closes): matching trees mean the same code and the same workflow, so a run of the same head into another branch
 can only count if that branch held exactly the base the merge landed on. The lookup
