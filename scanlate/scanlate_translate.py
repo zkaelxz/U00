@@ -59,21 +59,23 @@ _FLOW_NOTE = (" Write the English a skilled comic letterer would: short, natural
               "what the next answers. Before you answer, silently check your lines in order; where "
               "one doesn't follow from the line before it, or only makes sense as a gloss "
               "of the source, reword it so the exchange flows, even when that departs from "
-              "the source's phrasing or sentence shape, except glossary terms, "
-              "honorifics and names. Keep every name, detail and "
+              "the source's phrasing or sentence shape, except glossary terms "
+              "and names. Keep every name, detail and "
               "nuance, and each line's meaning: add nothing and drop nothing, but the "
               "wording is yours. Keep each reply short enough for a speech "
               "bubble, and spell each name one way. Neighbouring regions are often one "
               "sentence split across bubbles: translate them as that sentence, broken at "
               "the same point, so each bubble reads on from the one before.")
 
-# The owner found comic English flattened into generic modern speech: a senpai became "my senior",
-# a wuxia sect elder spoke like an office manager.
-_TONE_NOTE = (" Keep the source's flavour: follow the glossary's forms of address, and where it "
-              "has none keep an honorific or term of address romanised (-san, -nim, senpai, "
-              "oppa, shixiong) rather than dropping or anglicising it; keep cultural terms, and "
-              "match the genre's voice (wuxia, xianxia, fantasy, romance, school) instead of "
-              "plain modern English.")
+# Names keep their honorific (it carries the relationship); role and relation words become polite
+# English, because "husband-sama" is a gloss, not English.
+_TONE_NOTE = (" Keep the source's flavour: follow the glossary's forms of address when it has one; "
+              "keep cultural terms and match the genre's voice (wuxia, xianxia, fantasy, romance, school) "
+              "instead of plain modern English. A person's name keeps its honorific suffix (Tanaka-san, "
+              "Roselotte-sama, Minho-nim). A role or relation word is never given a suffix: write it as a "
+              "polite English phrase from who speaks to whom (\"husband-sama\" is \"my dear husband\", "
+              "\"ojou-sama\" \"my lady\" or \"Miss\", \"hime-sama\" \"Your Highness\", \"botchan\" "
+              "\"young master\", a servant's \"danna-sama\" \"Master\", \"okaa-sama\" \"dear mother\").")
 # The picture call used to have no pronoun rule at all, and a girl drawn on the page could
 # still come out "he" when the source dropped the subject.
 _SEEN_NOTE = (" The source often drops who is meant: decide he or she from the art, the cast "
@@ -270,11 +272,28 @@ def _translate_region_chunk(items: list, engine, drama_meta: dict, previous_cont
     )
     max_tokens = min(max(1500, 200 * len(ids)), _MAX_TOKENS_PER_CALL)
     text = call_llm_json(engine, prompt, max_tokens=max_tokens, fallback=None, usage_cb=usage_cb)
-    return _matched_answer(text, ids, previous_context, names_out, dict(items))
+    return _matched_answer(text, ids, previous_context, names_out, dict(items), glossary_block)
+
+
+# A model that ignores the prompt rule leaves "Husband-sama" on a role word. Only a hyphen suffix
+# after a known role or relation word is touched, so names ("Tanaka-san") keep theirs.
+_ROLE_WORDS = ("husband", "wife", "master", "mistress", "lady", "lord", "madam", "mother", "father",
+               "mom", "dad", "brother", "sister", "grandfather", "grandmother", "uncle", "aunt",
+               "princess", "prince", "king", "queen", "teacher", "doctor", "boss", "miss", "young master")
+_ROLE_HONORIFIC = re.compile(
+    r"\b(" + "|".join(_ROLE_WORDS) + r")-(?:san|sama|kun|chan|dono|sensei|senpai|nim|ssi|gege|jiejie|didi|meimei|shixiong|shijie)\b",
+    re.IGNORECASE)
+
+
+def drop_honorifics(text: str, glossary_text: str = "") -> str:
+    """`text` without a hyphen suffix on a role or relation word ("Husband-sama" -> "Husband"),
+    except a form the glossary itself names: a typed entry overrides the default. Names keep theirs."""
+    kept = glossary_text.lower()
+    return _ROLE_HONORIFIC.sub(lambda m: m.group(0) if m.group(0).lower() in kept else m.group(1), text)
 
 
 def _matched_answer(text, ids: list, previous_context: str, names_out: dict | None = None,
-                    sources: dict | None = None):
+                    sources: dict | None = None, glossary_text: str = ""):
     """({id: translation}, new_context) from an engine's reply, or (None,
     previous_context) unless it names exactly the ids sent, each with a string.
     `names_out` receives the reply's "names" map of an applied answer, unchecked, and its
@@ -293,7 +312,7 @@ def _matched_answer(text, ids: list, previous_context: str, names_out: dict | No
     got.update({k: data[k] for k in ids if k not in got and isinstance(data.get(k), str)})
     if set(got) != set(ids) or not all(isinstance(v, str) for v in got.values()):
         return None, previous_context
-    got = {k: drop_em_dashes(v, (sources or {}).get(k, "")) for k, v in got.items()}
+    got = {k: drop_honorifics(drop_em_dashes(v, (sources or {}).get(k, "")), glossary_text) for k, v in got.items()}
     summary = data.get("context_summary")
     new_context = (summary.strip()[:_MAX_CONTEXT_CHARS]
                    if isinstance(summary, str) and summary.strip() else previous_context)
@@ -404,7 +423,7 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
     max_tokens = min(max(1500, 200 * len(ids)), _MAX_TOKENS_PER_CALL)
     text, _usage = ask_about_image_logged(engine, prompt, image, mime, usage_cb, max_tokens=max_tokens)
     sources = {str(r["id"]): r.get("text") or "" for r in regions}
-    return _matched_answer(text, ids, previous_context, names_out, sources)
+    return _matched_answer(text, ids, previous_context, names_out, sources, reference)
 
 
 def picture_chunks(regions: list, character_notes: str = "") -> list:
