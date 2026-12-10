@@ -6,7 +6,7 @@ the top-level multi-source search.
 import re
 import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 
 from . import ladder, query_variants, store
@@ -131,6 +131,10 @@ SEARCH_DEADLINE_SECONDS = 30.0
 # all 29 sources used to wait in a pool of 4 and spent most of the deadline in the queue: those sources were then
 # reported "No answer" without ever being asked.
 MAX_SEARCH_WORKERS = 32
+# Measured on the test PC: 17 of 19 sources answer within 5 s, and every slow search waited the whole deadline for one
+# dead or stuck source. Once most sources have answered, the others get this long after the latest answer.
+STRAGGLER_SHARE = 0.8
+STRAGGLER_GRACE_SECONDS = 10.0
 
 
 def fold_key(title: str) -> str:
@@ -164,7 +168,7 @@ def rank_results(query: str, results: list, aliases=()) -> list:
 
 def multi_search(query: str, adapters=None, max_workers: int = MAX_SEARCH_WORKERS,
                  limit_per_source: int = 20, deadline: float | None = SEARCH_DEADLINE_SECONDS,
-                 queries: dict | None = None, aliases=()) -> MultiSearchResult:
+                 grace: float | None = STRAGGLER_GRACE_SECONDS, queries: dict | None = None, aliases=()) -> MultiSearchResult:
     """Fans `query` out to every adapter concurrently. Each adapter's own
     pacing still applies (it's per source, not per search); a slow or
     failing source only costs that source's results.
@@ -204,9 +208,23 @@ def multi_search(query: str, adapters=None, max_workers: int = MAX_SEARCH_WORKER
     # A late adapter finishes in its own thread under its own request timeouts and its answer is dropped.
     pool = ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(adapters))))
     futures = {pool.submit(one, a): a for a in adapters}
-    done, late = wait(futures, timeout=deadline)
+    done, pending = set(), set(futures)
+    began = last_answer = time.monotonic()
+    while pending:
+        now = time.monotonic()
+        wait_for = None if deadline is None else began + deadline - now
+        if grace is not None and len(done) >= STRAGGLER_SHARE * len(futures):
+            until_grace = last_answer + grace - now
+            wait_for = until_grace if wait_for is None else min(wait_for, until_grace)
+        if wait_for is not None and wait_for <= 0:
+            break
+        answered, pending = wait(pending, timeout=wait_for, return_when=FIRST_COMPLETED)
+        if answered:
+            done |= answered
+            last_answer = time.monotonic()
     pool.shutdown(wait=False, cancel_futures=True)
-    outcomes = [f.result() if f in done else (futures[f].name, [], f"No answer within {int(deadline or 0)} s")
+    waited = int(time.monotonic() - began)
+    outcomes = [f.result() if f in done else (futures[f].name, [], f"No answer within {waited} s")
                 for f in futures]
 
     out.per_source_seconds = dict(seconds)

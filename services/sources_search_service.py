@@ -245,8 +245,10 @@ class _Recording:
 
 def _search_job(job_id: str, query: str, names):
     cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
+    finished = threading.Event()
     marked = extension_marker.marked_sources()
-    adapters = [a for a in registry.enabled_adapters(cancel_check=cancelled)
+    # Once the answer is shown, a source still working stops at its next request instead of running on for a minute.
+    adapters = [a for a in registry.enabled_adapters(cancel_check=lambda: cancelled() or finished.is_set())
                 if a.name not in marked]   # skipped quietly: a search can't read them
     if names is not None:
         adapters = [a for a in adapters if a.name in names]
@@ -255,8 +257,11 @@ def _search_job(job_id: str, query: str, names):
     aliases = title_alias_service.stored_aliases(query, owner_user_id)
     plan = query_variants.plan_queries(adapters, query, aliases)
     background_jobs.update_progress(job_id, 0.1, f"Searching {len(plan)} source(s)...")
-    res = registry.multi_search(query, adapters=[_Recording(a, raised) for a in adapters],
-                                queries=plan, aliases=aliases)
+    try:
+        res = registry.multi_search(query, adapters=[_Recording(a, raised) for a in adapters],
+                                    queries=plan, aliases=aliases)
+    finally:
+        finished.set()
     was_cancelled = bool(cancelled())
     errors = {}
     for name, text in res.errors.items():
