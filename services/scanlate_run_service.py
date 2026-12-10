@@ -1082,8 +1082,9 @@ class _SideBySide:
     read, with the newest summary and the English of the newest page stored, instead of the
     English it doesn't have."""
 
-    def __init__(self, width: int, page_ids: list, detected: dict, translate):
+    def __init__(self, width: int, page_ids: list, detected: dict, translate, keep=None):
         self.width = width
+        self._keep = keep                  # (page id, translated) stores a page the run stopped short of
         self._page_ids = page_ids
         self._detected = detected          # page id -> its detection Future (every page read)
         self._translate = translate        # (page id, detection Future, side_by_side) -> result
@@ -1132,10 +1133,27 @@ class _SideBySide:
         return self
 
     def __exit__(self, *_):
-        # Pages translated ahead of a stop are dropped unstored; one still asking waits
-        # here so no call of this job outlives its limits.
+        # A page still asking waits here so no call of this job outlives its limits; pages
+        # not yet asking are never started. Every page that did finish is already paid for.
         if self._pool is not None:
             self._pool.shutdown(wait=True, cancel_futures=True)
+        self._keep_finished()
+
+    def _keep_finished(self) -> None:
+        """Stores the pages translated ahead of a stop or cancel, in the run's order, with no
+        typesetting (an unrendered page shows its original until it is rendered)."""
+        if self._keep is None:
+            return
+        for pid in self._page_ids:
+            future = self._started.pop(pid, None)
+            if future is None or future.cancelled() or future.exception() is not None:
+                continue
+            try:
+                self._keep(pid, future.result())
+            except Exception as exc:
+                from applog import get_logger
+                get_logger().warning("Could not keep page %s translated before the stop: %s", pid,
+                                     engine_shared.redact_secrets(str(exc)))
 
 
 def _failure_note(exc: Exception) -> str:
@@ -1295,7 +1313,10 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
                 _SideBySide(width, page_ids, ahead, lambda pid, detected, side_by_side:
                             _translate_stage(drama_id, drama, pid, mode, engine, engine_name,
                                              detect_kwargs, guide, jid, detected, brief,
-                                             keep_text, side_by_side=side_by_side)) as side:
+                                             keep_text, side_by_side=side_by_side),
+                        keep=lambda pid, translated: _save_stage(
+                            drama_id, drama, pid, engine, engine_name, guide, jid, translated,
+                            None, lambda fn: None)) as side:
             for n, pid in enumerate(page_ids, start=1):
                 render_svc.check_cancel(jid)
                 if side.width > 1:
