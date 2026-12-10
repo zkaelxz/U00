@@ -2,12 +2,13 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Phones: the waveform starts folded away and opens from a button without
 // widening the page.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `import db, os, wave

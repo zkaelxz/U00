@@ -2,13 +2,14 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import type { Page } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Shared by the compare-selected specs: seed N lines on drama 3 and return
 // their ids in order, plus the tick box and the selection-bar action. The
 // Simple title specs seed the check queue's lines with seedCheckLines.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 export function seedLines(count: number): number[] {
   const code = `import db

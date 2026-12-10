@@ -559,3 +559,17 @@ def test_results_say_which_covers_the_phone_loads_itself(fakes):
     flags = {e["source"]: e["phone_cover"] for m in svc.get_job_result("sources_search")["result"]["results"]
              for e in m["entries"]}
     assert flags == {"alpha": True, "beta": False}
+
+
+def test_stored_names_of_a_title_become_aliases_and_private_ones_stay_private(isolated_db):
+    import db
+    from services import title_alias_service
+    db.create_drama(title_en="Sample Quest", title_zh="样例任务", source_language="zh", media_type="audio")
+    db.create_drama(title_en="Hidden Quest", title_zh="隐藏任务", source_language="zh",
+                              media_type="audio", owner_user_id=7, is_private=1)
+    db.create_known_title(title_original="サンプル探索", title_en="Sample Quest", language="ja", media_type="audio")
+    assert title_alias_service.stored_aliases("sample quest") == ["样例任务", "サンプル探索"]
+    assert title_alias_service.stored_aliases("hidden quest") == ["隐藏任务"]
+    assert title_alias_service.stored_aliases("hidden quest", owner_user_id=8) == []
+    assert title_alias_service.stored_aliases("hidden quest", owner_user_id=7) == ["隐藏任务"]
+    assert title_alias_service.stored_aliases("x") == []

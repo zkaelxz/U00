@@ -270,3 +270,11 @@ def test_nemotron_needs_transformers_new_enough(isolated_db, bare_pc, monkeypatc
     monkeypatch.setattr(diagnostics, "get_installed_version", lambda name: "5.18.0")
     svc.clear_cache()
     assert svc.get_readiness()["nemotron_transformers"] is True
+
+
+def test_a_probe_that_raises_reads_not_ready_and_is_logged(caplog):
+    def broken_probe():
+        raise RuntimeError("probe broke")
+    with caplog.at_level("WARNING", logger=svc.log.name):
+        assert svc._safe(broken_probe) is False
+    assert "broken_probe" in caplog.text and "probe broke" in caplog.text

@@ -129,7 +129,7 @@ def get_reader_page(drama_id: int, page: int = 1, chapter_size: int = DEFAULT_CH
         stamp = db.line_text_stamp(drama_id) if not include_html or line is not None \
             else _turn_line_text_stamp(drama_id, total, (chapter_size, page))
     if not total:
-        raise NotFoundError(f"Drama {drama_id} has no lines yet.")
+        raise NotFoundError("This title has no lines yet. Add or import its text first.")
     starts = page_plan(drama_id, drama, chapter_size, total, stamp)
     if line is not None:
         page = bisect.bisect_right(starts, min(line, total - 1))
@@ -291,7 +291,7 @@ def _lines(drama_id: int) -> list:
 def _require_lines(drama_id: int) -> list:
     lines = _lines(drama_id)
     if not lines:
-        raise NotFoundError(f"Drama {drama_id} has no lines yet.")
+        raise NotFoundError("This title has no lines yet. Add or import its text first.")
     return lines
 
 
@@ -541,7 +541,7 @@ def save_reading_position(drama_id: int, page: int, chapter_size: int = DEFAULT_
     drama = _require_drama(drama_id)
     total, _ = db.load_line_page(drama_id, 0, 0)
     if not total:
-        raise NotFoundError(f"Drama {drama_id} has no lines yet.")
+        raise NotFoundError("This title has no lines yet. Add or import its text first.")
     stamp = _turn_line_text_stamp(drama_id, total, (chapter_size, page)) \
         if medium_prompts.kind_for(drama) == "novel" else None
     starts = page_plan(drama_id, drama, chapter_size, total, stamp)

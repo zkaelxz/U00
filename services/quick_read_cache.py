@@ -4,6 +4,7 @@ never a saved series or title."""
 import functools
 import hashlib
 import json
+import logging
 import os
 import re
 import threading
@@ -19,6 +20,7 @@ MAX_AGE_SECONDS = 14 * 24 * 3600
 MEMORY_MAX_AGE_SECONDS = 180 * 24 * 3600
 DIRNAME = "quick_read_cache"
 _lock = threading.Lock()
+log = logging.getLogger(__name__)
 
 
 def _dir() -> str:
@@ -62,7 +64,11 @@ def get(key: str | None) -> dict | None:
             return None
         os.utime(path)   # the sweep drops the least recently used first
         return stored["result"]
-    except (OSError, ValueError, KeyError, TypeError):
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        # A missing entry is the normal miss; anything else means a damaged file the page is re-read over.
+        log.warning("Quick read cache entry %s unreadable: %s", key[:12], type(exc).__name__)
         return None
 
 

@@ -143,6 +143,7 @@ class TwmangaSource(SourceAdapter):
     homepage = "https://www.twmanga.com"
     content_types = [ContentType.MANHUA.value]
     languages = ["zh"]
+    query_script = "hant"
     url_patterns = [r"(?:twmanga|twbzmg)\.com/(?:comic/|user/page_direct\?)"]
     host_min_interval = dict(HOST_INTERVALS)
 

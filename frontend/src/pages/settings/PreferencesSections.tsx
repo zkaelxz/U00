@@ -102,6 +102,7 @@ export function SpendingCard(props: Props) {
       section="Spending"
       as="card"
       title="Spending"
+      sideBySide
       summary={capSummary(settings.preferences.monthly_cap_usd, settings.monthly_cap_env_usd)}
       placeholderOverride={{ monthly_cap_usd: settings.monthly_cap_env_usd ? String(settings.monthly_cap_env_usd) : 'None' }}
       before={<MonthCounter {...props} remote={remote} />}
@@ -208,6 +209,7 @@ export function AdvancedCard(props: AdvancedProps) {
   const other = (schema ?? []).filter((r) => r.section === 'Advanced' && !r.custom && !r.dev_only && !named.has(r.key)).map((r) => r.key)
   const common = { schema, settings, onSettings, section: 'Advanced' }
   const locations = [p.cookies_file_configured, p.tesseract_cmd_configured, p.lncrawl_cmd_configured].filter(Boolean).length
+  const otherSummary = other.length === 1 && other[0] === 'narration_pace' ? `Pace ${p.narration_pace}x` : `${other.length} settings`
   const summaries: Record<string, string> = {
     OCR: OCR_LABELS[p.ocr_backend] ?? humanizeValue(p.ocr_backend),
     'Offline models': [
@@ -236,7 +238,7 @@ export function AdvancedCard(props: AdvancedProps) {
         />
       ))}
       {other.length > 0 && (
-        <SchemaCard {...common} keys={other} title="Narration" summary={`${other.length} setting${other.length === 1 ? '' : 's'}`} openSignal={openSignal} />
+        <SchemaCard {...common} keys={other} title="Narration" summary={otherSummary} openSignal={openSignal} />
       )}
     </Card>
   )

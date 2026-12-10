@@ -1,20 +1,23 @@
 /* Quick read runs still working on the PC, with Drop: the pages not started are not worked on. */
 import { useCallback, useEffect, useState } from 'react'
 
-import { dropAllQuickReads, dropQuickRead, listQuickReads, type QuickReadRun } from '../../api/jobs'
+import { dropAllQuickReads, dropQuickRead, listQuickReads, type QuickReadRecent, type QuickReadRun } from '../../api/jobs'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import { useInterval } from '../../hooks/useInterval'
-import { runLabel } from './quickReadLabel'
+import { endedText, runLabel } from './quickReadLabel'
 
 const POLL_MS = 4000
 
 export function QuickReadRuns() {
   const [runs, setRuns] = useState<QuickReadRun[] | null>(null)
+  const [recent, setRecent] = useState<QuickReadRecent[]>([])
   const [error, setError] = useState<unknown>(null)
   const load = useCallback(async () => {
     try {
-      setRuns((await listQuickReads()).items)
+      const answer = await listQuickReads()
+      setRuns(answer.items)
+      setRecent(answer.recent ?? [])
       setError(null)
     } catch (e) {
       setError(e)
@@ -51,6 +54,19 @@ export function QuickReadRuns() {
             ))}
           </ul>
           <button type="button" className={buttonClass('danger')} onClick={() => void drop(dropAllQuickReads)}>Drop all</button>
+        </>
+      )}
+      {recent.length > 0 && (
+        <>
+          <h2 className="jobs-note">Ended in the last hour</h2>
+          <ul className="quick-read-list" data-testid="quick-read-recent">
+            {recent.map((run) => (
+              <li key={run.run_id}>
+                <strong>{runLabel(run)}</strong>
+                <span className="muted"> {endedText(run)}</span>
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </section>

@@ -70,7 +70,7 @@ export default function JobsPage() {
   const [storedSort, setSort] = usePersistedState<{ key: SortKey; dir: SortDir }>('jobs.sort', { key: 'default', dir: 'desc' })
   const sort = useMemo(() => normalizeSort(storedSort), [storedSort])
   const [limit, setLimit] = useState(PAGE)
-  const [tab, setTab] = useState<'jobs' | 'quick'>('jobs')
+  const [tab, setTab] = useState<'jobs' | 'quick'>(() => (window.location.hash.includes('view=quick') ? 'quick' : 'jobs'))
   const [queueShown, setQueueShown] = useState(false)
   const [addSignal, setAddSignal] = useState(0)
   const [titles, setTitles] = useState<ReadonlyMap<number, string>>(new Map())

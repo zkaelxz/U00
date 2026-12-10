@@ -114,3 +114,14 @@ def test_clearing_by_age_removes_only_pages_kept_longer_and_all_removes_every_pa
     assert qrc.clear_pages() == {"b", "c"}
     assert qrc.get("memory") == {"names": {}}
     assert qrc.stats()["pages"] == 0
+
+
+def test_a_corrupt_entry_is_a_miss_and_logged_but_a_missing_one_is_silent(isolated_db, caplog):
+    with caplog.at_level("WARNING", logger=qrc.log.name):
+        assert qrc.get("never-saved") is None
+        assert caplog.text == ""
+        qrc.put("bad", {"pages": 1})
+        with open(qrc._path("bad"), "w", encoding="utf-8") as f:
+            f.write("{not json")
+        assert qrc.get("bad") is None
+    assert "unreadable" in caplog.text

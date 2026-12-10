@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
 import { hitHeight, installHitArea } from './hitArea'
+import { e2eLibraryDir } from './e2eLibrary'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -12,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 // search results fit the screen without sideways scrolling.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `import db

@@ -388,8 +388,11 @@ class TestStartTranscribeRun:
 
     def test_missing_audio_raises_unsupported_operation(self, isolated_db):
         did = isolated_db.create_drama(title_en="D")
-        with pytest.raises(UnsupportedOperationError):
+        with pytest.raises(UnsupportedOperationError) as exc:
             transcribe_service.start_transcribe_run(did)
+        # The message names the next step and not the internal title id.
+        assert "Upload an audio or video file" in str(exc.value)
+        assert str(did) not in str(exc.value)
 
     def test_hardsub_ocr_mode_with_audio_but_no_video_still_raises(self, isolated_db):
         # hardsub_ocr checks for a video source specifically -- having

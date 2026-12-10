@@ -59,7 +59,9 @@ test('Diagnostics: only the long blocks (Packages, Models) fold; Packages starts
     const folds = page.locator('.diag-panel:not([hidden]) details.section')
     for (const fold of await folds.all()) {
       const title = (await fold.locator(':scope > summary .section-title').textContent()) ?? ''
-      expect(['Packages', 'Models', 'Installed packages', 'Output', 'Audio', 'Video', 'Novels & reader', 'Narration', 'GPU PyTorch']).toContain(title)
+      expect(['Packages', 'Models', 'Installed packages', 'Output', 'Audio', 'Video', 'Novels & reader', 'Narration', 'GPU PyTorch',
+        // The models card answers from the real seeded API, so these show once it has loaded.
+        'All configured models', 'Other configured models']).toContain(title)
       if (title === 'Packages') await expect(fold).toHaveAttribute('open', '')
       else await expect(fold).not.toHaveAttribute('open', '')
     }

@@ -2,13 +2,14 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // "Play around the cut" in the split dialog, shared by the desktop and phone
 // projects. The line runs 2s-6s of a real 8s tone; the cut time is typed in
 // so the expected window (cut -1.5s .. cut +1.5s) does not depend on the estimate.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 function python(code: string) {
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db\ndb.configure_library_dir(${JSON.stringify(libraryDir)})\n${code}`], { cwd: repoRoot })

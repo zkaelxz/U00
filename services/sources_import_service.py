@@ -69,6 +69,7 @@ Text is scrubbed, URLs reduced to scheme+host+path.
 """
 
 import dataclasses
+import logging
 import threading
 from typing import NoReturn
 from urllib.parse import urlsplit
@@ -77,6 +78,7 @@ import background_jobs
 import comic_chapters
 import db
 from engine_backends import shared as engine_shared
+from engine_backends.redaction import redact_secrets
 from services import cover_art_service, drama_service, ownership_service
 import page_import_limits as limits
 from services import sources_extraction_service as extraction
@@ -94,6 +96,8 @@ from services.sources_url_service import (check_public_url, fail_job, handoff_er
 from sources import adaptive, chapter_order, generic_import, ladder, novel_follow, pipeline, registry, store
 from sources.http_transport import Cancelled
 from sources.models import AccessTier, ChallengeDetected, ContentHidden, TermsProhibited
+
+log = logging.getLogger(__name__)
 
 MAX_CHAPTERS = 200
 MAX_SKIPPED_LISTED = 100
@@ -271,8 +275,8 @@ def _series_page_url(name: str, series_id: str) -> str:
         for row in store.list_tracked_series():
             if row["source"] == name and row["series_id"] == series_id:
                 return str(row.get("url") or "")
-    except Exception:
-        pass
+    except Exception as exc:
+        log.warning("Tracked series lookup failed: %s", redact_secrets(str(exc)))
     return ""
 
 
@@ -285,8 +289,8 @@ def _fill_cover(adapter, series_id: str, drama_id: int) -> None:
         info = adapter.get_series(series_id) if adapter.supports("get_series") else None
         cover_art_service.fill_missing_cover(drama_id, getattr(info, "cover_url", "") or "",
                                              getattr(info, "url", "") or "")
-    except Exception:
-        pass
+    except Exception as exc:
+        log.warning("Cover fill for title %s failed: %s", drama_id, redact_secrets(str(exc)))
 
 
 def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: list,
@@ -746,7 +750,8 @@ def _import_with_adapter(job_id: str, found, url: str, drama_id: int) -> bool:
         refs = adapter.get_pages(chapter)
     except ContentHidden as exc:
         fail_job(job_id, "comic_import", error_view(exc, adapter.name))
-    except Exception:
+    except Exception as exc:
+        log.warning("Adapter page list failed for %s: %s", adapter.name, redact_secrets(str(exc)))
         return False
     if not refs:
         return False
