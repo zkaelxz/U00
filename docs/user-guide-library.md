@@ -670,8 +670,14 @@ that unpacks to more than 20 GB is refused.
 2. Pick, when the title has chapters, this chapter or all chapters. Advanced holds the **AI engine** and
    **Translate captions on the art**, and **Text detector**: Auto (the ML detector
    `ogkalu/comic-text-and-bubble-detector` once it is downloaded, else the free OpenCV heuristic), OpenCV
-   heuristic, or ML model (downloads once; needs `transformers` and `huggingface_hub`). The OCR backend is the
-   one in Settings > Advanced > Offline, paths and limits > OCR.
+   heuristic, or ML model (downloads once; needs `transformers` and `huggingface_hub`). Which ML detector that
+   is comes from Settings > Translation > Translation style > **Comic balloon and text detector**: Auto (the
+   Koharu high-res detector for Japanese pages when it is installed and the GPU is on, the live detector
+   otherwise), Live, or Koharu high-res for every language (it missed much of the Korean and Chinese text on
+   the test pages). Koharu needs its model under Diagnostics > Packages and installs; without it the page is
+   read with the live detector and its run notes say so. The OCR backend is the one in Settings > Advanced >
+   Offline, paths and limits > OCR; **Japanese comic text reader** (same section) picks Hayai OCR or manga-ocr
+   for Japanese pages (Auto: Hayai OCR when installed), and Chinese and Korean pages use RapidOCR.
 3. With no page uploaded yet the panel shows only the upload; the translate controls appear with the first
    page. **Translate the rest** (for the chosen chapter or all chapters) detects, reads, cleans, translates
    and typesets each page, skipping pages that already have text; **Start fresh…** (beside it, on phones too)
@@ -692,7 +698,14 @@ that unpacks to more than 20 GB is refused.
    effect is translated like a sign, a stray "!?" or dash joins the text of its balloon, and caption lettering
    that runs past the page edge is moved inside. Settings > Translation > Translation style > **Translate comic sound effects beside the art** (off by
    default) also translates sound effects and art lettering the app is unsure about into a small English word
-   beside them; left off, they stay exactly as drawn.
+   beside them; left off, they stay exactly as drawn. **Erase comic lettering with the Hi-SAM text model** (same
+   section, on by default) finds the lettering pixels with a model instead of a darkness threshold; it needs the
+   model (Diagnostics > Packages and installs > Hi-SAM text mask, about 1.4 GB) and about 5 GB of graphics
+   memory, and until then, or when memory is short, pages are erased the usual way and the run notes say so.
+   **Set comic balloon text in one rectangle** (off by default) gives even lines in a smaller size instead of
+   following the balloon's outline. In Japanese, Korean and Chinese comics a person's name keeps its honorific
+   (Tanaka-san, Minho-nim), a role word such as "husband-sama" becomes polite English, and a form the series
+   glossary names is used as written. Where the lettering face has no accented letter the plain letter is used.
 4. Read the result with the **Typeset pages** view setting, then Export ZIP or PDF. The export follows that
    setting (off exports the original pages) and says which pages are untranslated.
 
