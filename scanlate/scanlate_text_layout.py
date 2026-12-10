@@ -679,7 +679,7 @@ def _draw_squeezed(image, box, laid_out, stretched_shape, width, align, fill, st
     h, wide = stretched_shape
     layer = Image.new("RGBA", (wide, h), (0, 0, 0, 0))
     _draw_laid_out(ImageDraw.Draw(layer), {"x": 0, "y": 0}, laid_out, align, fill, style)
-    narrow = layer.resize((width, h), Image.LANCZOS)
+    narrow = layer.resize((width, h), Image.Resampling.LANCZOS)
     image.paste(narrow, (box["x"], box["y"]), narrow)
 
 
