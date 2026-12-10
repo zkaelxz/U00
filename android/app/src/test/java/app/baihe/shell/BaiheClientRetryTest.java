@@ -59,4 +59,14 @@ public class BaiheClientRetryTest {
             assertEquals("Cancelled.", outcome[0]);
         }
     }
+
+    @Test
+    public void theCoverAnswerSurvivesACopyOfThePicture() {
+        PageImage cover = new PageImage("p0", "https://example.com/a.jpg", "image/jpeg", "");
+        PageImage shrunk = new PageImage("p0", "https://example.com/a.jpg", "image/jpeg", "x");
+        PageImage second = new PageImage("p1", "https://example.com/b.jpg", "image/jpeg", "");
+        assertTrue(BaiheClient.holdsCover(Arrays.asList(shrunk, second), cover));
+        assertFalse(BaiheClient.holdsCover(Arrays.asList(second), cover));
+        assertFalse(BaiheClient.holdsCover(Arrays.asList(shrunk), null));
+    }
 }

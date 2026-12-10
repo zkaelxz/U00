@@ -283,7 +283,7 @@ class TestThroughTheWorker:
         transcribe_pipeline._transcribe_worker(
             "a.wav", "whisper", None, "zh", "simplified", "small", 5, 300, 0.5, False, "auto",
             False, False, False, "", False, "whisper", "whisper_diff", None, 1, False, False,
-            2.0, 0.35, False, False, "normal", "standard", None, None, checkpoint,
+            2.0, 0.35, False, False, "normal", "standard", None, None, 0.0, checkpoint,
             str(tmp_path / "scratch"), q)
         items = []
         while not q.empty():

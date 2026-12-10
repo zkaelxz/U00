@@ -304,6 +304,7 @@ function DiagnosticsContent() {
             />
           ))}
           <h2 className="subhead" id="voice-engines-heading">Voice cloning engines</h2>
+          <div className="diag-voice-grid">
           {card('omnivoice', (
             <VoiceEngineInstall engine="omnivoice" pc={pc} jobsActive={active} busy={adminBusy}
               onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
@@ -316,6 +317,7 @@ function DiagnosticsContent() {
             <VoiceEngineInstall engine="chatterbox" pc={pc} jobsActive={active} busy={adminBusy}
               onStarted={() => void refreshJobs()} onFinished={refreshSetup} />
           ))}
+          </div>
         </>
       ))}
 

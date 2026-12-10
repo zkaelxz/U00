@@ -60,8 +60,8 @@ def _print_report(file=sys.stdout):
     if not ffmpeg["found"]:
         lines.append(
             f"{sym['warn']} ffmpeg not found on PATH -- required for every audio/video step in this app "
-            "(transcription, alignment, export, dubbing). Install it from https://ffmpeg.org/ "
-            "and make sure it's on PATH, then restart.")
+            "(transcription, alignment, export, dubbing). Open the app, go to Diagnostics and press "
+            "Install FFmpeg; or install it from https://ffmpeg.org/ and put it on PATH, then restart.")
 
     js = diagnostics.check_js_runtime()
     if not js["found"]:

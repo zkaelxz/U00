@@ -132,12 +132,11 @@ def _store_episode_summary(drama_id: int, summary_engine, summary_engine_choice,
 
 
 def _flag_for_review(drama_id: int, lines, landed: set, embed_texts, judge=None, stage_cb=None) -> None:
-    """Review flags computed from the run's English: reading speed on every line,
-    and the optional source-match check (embed_texts, None skips it) only on the
-    lines this run's English landed on. `judge` confirms the lines that check doubts."""
-    import reading_speed_dismissal as dismissals
+    """Review flags computed from the run's English: the optional source-match check
+    (embed_texts, None skips it) on the lines this run's English landed on. `judge`
+    confirms the lines that check doubts. Reading speed is not flagged here: the owner
+    does not want lines in Review for it; the Export action still checks on request."""
     started = time.monotonic()
-    dismissals.flag_dense_lines(drama_id, lines)
     if embed_texts is not None:
         from engine_backends import alignment_check
         # Its own timing stage: on a CPU Ollama the embedding and the judge can take
@@ -287,10 +286,7 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
         from services import line_provenance_service
         line_provenance_service.carry_forward(drama_id, substituted)
 
-    # A translation too dense to read in the time it's on screen goes into
-    # the review queue like any other flag (never replacing an existing one).
-    # Unconditional (not just when flag_dense_lines finds something new):
-    # translate_lines_with_engine may already have set a content_blocked flag
+    # Saved unconditionally: translate_lines_with_engine may already have set a content_blocked flag
     # on some lines, and that has to reach the database too, or it
     # only ever exists on this run's in-memory copies.
     _flag_for_review(drama_id, lines, landed, embed_texts, judge, stage_cb)

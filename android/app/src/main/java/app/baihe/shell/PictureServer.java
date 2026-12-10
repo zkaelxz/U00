@@ -49,7 +49,9 @@ final class PictureServer {
             for (int hop = 0; hop <= MAX_HOPS; hop++) {
                 // Each address, the first and every redirect, is judged again.
                 if (System.nanoTime() > deadline || !policy.allows(url, baiheAddress)) return notFound();
-                connection = open(url, found[1], agent, PicturePolicy.sameSite(url, found[1]));
+                // A cover list's referer is chosen by the page, so a cover never carries a stored cookie.
+                boolean cookie = !parts[0].startsWith(PictureRegistry.COVER_PREFIX) && PicturePolicy.sameSite(url, found[1]);
+                connection = open(url, found[1], agent, cookie);
                 int code = connection.getResponseCode();
                 if (code >= 300 && code < 400) {
                     String location = connection.getHeaderField("Location");

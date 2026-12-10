@@ -4,6 +4,7 @@ import { canFetchChapter, canFetchSeries, fetchPhoneSeries, listStep, type Phone
 import { chapterCount, isTracked, noteSeen, track, untrack, usePhoneTracked } from '../../phoneTracked'
 import { applyChapterView, DEFAULT_CHAPTER_VIEW, type ChapterView } from '../../phoneChapters'
 import { chaptersBefore, isMarked, isRead, loadReads, recordOpen, recordRead, resumeTarget, setRead, toggleMark, type SeriesInfo } from '../../phoneReads'
+import { readCachedSeries, writeCachedSeries } from '../../phoneSeriesCache'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { Sheet } from '../../components/Sheet'
 import { buttonClass } from '../../components/uiClasses'
@@ -31,20 +32,36 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
   const [filtering, setFiltering] = useState(false)
   const [menuFor, setMenuFor] = useState<number | null>(null)
   const infoFor = (s: Series, chapter: string) => seriesInfo(s, name, site, chapter)
+  const [stale, setStale] = useState(false)
   useEffect(() => {
     let live = true
-    void fetchPhoneSeries(url).then((s) => {
-      if (!live) return
-      setSeries(s)
-      // A hand-off from History or a Continue button opens that chapter as soon as the list is known.
+    let handled = false
+    // The first list known, kept copy or fresh, opens a hand-off chapter and clears the "new" count once.
+    const arrive = (s: Series) => {
+      if (handled) return
+      handled = true
       const resume = openChapter === RESUME ? resumeTarget(s.chapters, listStep(s.chapters), loadReads()[url]) : null
       const at = resume ? resume.index : openChapter ? s.chapters.findIndex((c) => c.url === openChapter) : -1
       if (at >= 0) {
         setReads(recordOpen(url, s.chapters[at].url, Date.now(), seriesInfo(s, meta.current.name, meta.current.site, s.chapters[at].url)))
         setReading(at)
       }
-      // Looking at a tracked series clears its "new" count.
       if (s.chapters.length > 0) setTracked(noteSeen(url, { known: chapterCount(s), title: s.title, cover: s.cover }))
+    }
+    let shownKept = false
+    void readCachedSeries(url).then((kept) => {
+      if (!live || !kept || kept.series.chapters.length === 0) return
+      shownKept = true
+      setSeries((now) => now ?? kept.series)
+      arrive(kept.series)
+    })
+    void fetchPhoneSeries(url).then((s) => {
+      if (!live) return
+      if (s.chapters.length === 0 && shownKept) { setStale(true); return }
+      setStale(false)
+      setSeries(s)
+      arrive(s)
+      void writeCachedSeries(url, s)
     })
     return () => { live = false }
   }, [url, setTracked, openChapter])
@@ -96,6 +113,7 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
       </div>
       {!supported && <p className="muted">Update the app to open titles from this list.</p>}
       {supported && series === null && <p className="muted" role="status">Loading the chapters…</p>}
+      {stale && series !== null && <p className="muted" role="status">Could not refresh. Showing the saved list.</p>}
       {series !== null && series.chapters.length === 0 && <p className="muted">No chapters found. Open the title in Grab once, then try again.</p>}
       {series !== null && series.chapters.length > 0 && (
         <>

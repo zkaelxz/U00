@@ -34,4 +34,13 @@ describe('StepList', () => {
     expect(html).not.toContain('remote-setup-all-done')
     expect(html).toContain('Sentence b')
   })
+
+  it('puts a step\'s own inputs inside it: open while to do, folded once done', () => {
+    const fields = { b: <input data-testid="own-input" /> }
+    const todo = renderToStaticMarkup(<StepList setup={setup([step('a', 'done'), step('b', 'todo')], 'b')} fields={fields} />)
+    expect(todo).toMatch(/<details open=""><summary>.*Title b.*<\/summary>.*Sentence b.*own-input/)
+    const done = renderToStaticMarkup(<StepList setup={setup([step('a', 'todo'), step('b', 'done')], 'a')} fields={fields} />)
+    expect(done).toMatch(/<details><summary>.*Title b.*<\/summary>.*own-input/)
+    expect(done).not.toContain('Sentence b')
+  })
 })

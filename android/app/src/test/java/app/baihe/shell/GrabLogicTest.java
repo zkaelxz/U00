@@ -72,6 +72,16 @@ public class GrabLogicTest {
         assertEquals("", ServerAddress.publicSourceUrl(null));
     }
 
+    @Test
+    public void sourceLinkAndCleartextShareOnePrivateNameList() {
+        for (String suffix : new String[]{".local", ".lan", ".internal"}) {
+            String host = "nas" + suffix;
+            assertEquals("", ServerAddress.publicSourceUrl("https://" + host + "/c"));
+            assertEquals("http://" + host, ServerAddress.shellAddress("http://" + host));
+        }
+        assertNull(ServerAddress.shellAddress("http://site.example"));
+    }
+
     private static PageImage image(int n, int chars) {
         return new PageImage("p" + n, "", "image/png", "A".repeat(chars));
     }

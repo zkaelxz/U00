@@ -301,6 +301,9 @@ class TranscribeRunRequest(BaseModel):
     initial_prompt: str = ""
     extra_names: str = Field("", max_length=1000)
     tesseract_cmd: Optional[str] = None
+    # Hear the audio only from this many seconds on (skips a long intro). Lines before it are
+    # not made, and a supplied transcript or on-screen-text run ignores it.
+    start_at_seconds: float = Field(default=0.0, ge=0, le=86400)
 
 
 class AsrAdviceRequest(BaseModel):

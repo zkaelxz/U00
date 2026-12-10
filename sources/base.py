@@ -143,6 +143,14 @@ class PlainImageDownload:
     #: (min, max) seconds between downloads from the picture server; None keeps
     #: the person's page pace. Set it for a site whose chapter is hundreds of slices.
     image_pace = None
+    #: (min, max) seconds between cover downloads for a site whose covers sit on a picture server of their own, so
+    #: a grid of covers fills in seconds; None keeps the person's page pace. A declared host interval still applies.
+    cover_pace = None
+    #: True when the site turns the PC's cover requests away (a challenge page) but the phone's own browser request
+    #: may pass: the phone app loads these covers itself. The PC route stays as the fallback.
+    phone_covers = False
+    #: Set by a job that wants to show progress while a long list loads: called with (fraction 0-1, text).
+    progress_cb = None
     #: The extension for a page URL whose file name has none.
     default_page_ext = ".jpg"
     #: True for a site that can send an error or block page with a 200: a reply not sent
@@ -192,6 +200,8 @@ class SourceAdapter:
     content_types = []
     #: ISO-639-1 codes
     languages = []
+    #: Chinese script the site's search reads: "hans" (Simplified) or "hant" (Traditional).
+    query_script = "hans"
     #: True when only a screenshot of a page works there (no direct image grab); Grab labels it.
     screenshot_only = False
     #: Regexes matched against a pasted URL, for the front door's routing.

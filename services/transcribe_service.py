@@ -126,6 +126,10 @@ def build_auto_initial_prompt(drama_id: int, extra_names: str = "") -> str:
 _NEUTRAL_PROMPTS = {"zh": "以下是普通話的句子。"}
 
 
+NO_AUDIO_MESSAGE = "This title has no audio to transcribe yet. Upload an audio or video file, or link a video, on its page."
+NO_VIDEO_MESSAGE = "This title has no video to read the burned-in subtitles from yet. Upload or link a video on its page."
+
+
 def _auto_prompt_for_run(drama_id: int, extra_names: str = "") -> str:
     """The automatic prompt a run uses: the name hint, except that a title with Difficult audio
     on and no typed names gets a neutral sentence. Names the user typed still apply."""
@@ -262,7 +266,7 @@ def start_transcribe_run(drama_id: int, source_language: Optional[str] = None,
                           initial_prompt: str = "", tesseract_cmd: Optional[str] = None,
                           extra_names: str = "", min_speakers: Optional[int] = None,
                           max_speakers: Optional[int] = None,
-                          overrides: Optional[dict] = None, detect_language: bool = False) -> dict:
+                          overrides: Optional[dict] = None, detect_language: bool = False, start_at_seconds: float = 0.0) -> dict:
     """Starts the background job that transcribes (or aligns a supplied
     transcript against) this drama's stored audio, then -- once that's
     done, inside the same job -- applies the result to the drama's lines
@@ -325,11 +329,11 @@ def start_transcribe_run(drama_id: int, source_language: Optional[str] = None,
         if transcript_mode == "hardsub_ocr":
             media["video"] = _drama_video_path(drama_id, drama)
             if media["video"] is None:
-                raise UnsupportedOperationError(f"No video source available for title {drama_id}.")
+                raise UnsupportedOperationError(NO_VIDEO_MESSAGE)
         else:
             media["audio"] = _drama_audio_path(drama_id, drama)
             if media["audio"] is None:
-                raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+                raise UnsupportedOperationError(NO_AUDIO_MESSAGE)
 
     (min_speakers, max_speakers, source_language, chinese_script, transcript_mode,
      asr_backend_choice, alignment_method) = _check_run_request(
@@ -342,7 +346,7 @@ def start_transcribe_run(drama_id: int, source_language: Optional[str] = None,
         audio_path=media.get("audio"), video_path=media.get("video"),
         diarize_audio_path=diarize_audio_path, run_diarize=run_diarize,
         expected_speakers=expected_speakers, min_speakers=min_speakers,
-        max_speakers=max_speakers, initial_prompt=initial_prompt, extra_names=extra_names)
+        max_speakers=max_speakers, initial_prompt=initial_prompt, extra_names=extra_names, start_at=start_at_seconds)
     job_id = f"transcribe_{drama_id}"
     # A stopped transcription applies nothing, so a fresh start is clean (a
     # Whisper decode picks up from its checkpoints).
@@ -371,7 +375,7 @@ def _detect_run_language(drama_id, overrides) -> tuple:
         raise UnsupportedOperationError("Auto language needs a title that transcribes with Whisper.")
     audio = _drama_audio_path(drama_id, stored)
     if audio is None:
-        raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+        raise UnsupportedOperationError(NO_AUDIO_MESSAGE)
     detected = language_detect_service.detect(drama_id, audio, bool(settings_service.get("use_gpu")))
     return detected, {**(overrides or {}), "source_language": detected,
                       "whisper_size": language_detect_service.DETECT_MODEL, "asr_backend_choice": "whisper"}
@@ -380,7 +384,7 @@ def _detect_run_language(drama_id, overrides) -> tuple:
 def _resolve_run(drama_id, drama, *, source_language, chinese_script, transcript_mode,
                  transcript_text, asr_backend_choice, alignment_method, audio_path, video_path,
                  diarize_audio_path, run_diarize, expected_speakers, min_speakers, max_speakers,
-                 initial_prompt, extra_names, resolved_prompt=None) -> SimpleNamespace:
+                 initial_prompt, extra_names, resolved_prompt=None, start_at=0.0) -> SimpleNamespace:
     """Every value the run needs, read in the parent before the job starts:
     the worker process must not read the database. resolved_prompt, when not
     None, is used as Whisper's prompt instead of building one from the title."""
@@ -431,6 +435,8 @@ def _resolve_run(drama_id, drama, *, source_language, chinese_script, transcript
         min_pause_sec=min_pause_sec, separation_backend=separation_backend, prompt=prompt,
         qwen_prompt=qwen_prompt, use_gpu=use_gpu, gpu_app_settings=gpu_app_settings,
         timing=timing, run_settings=run_settings,
+        # A supplied transcript is aligned against the whole audio, so it cannot start later.
+        start_at=start_at if transcript_mode == "whisper" else 0.0,
         description=f"Transcription (title #{drama_id})")
 
 
@@ -492,7 +498,8 @@ def _worker_args(drama, run, scratch_dir, use_gpu, checkpoint=None) -> tuple:
             run.hallucination_silence_sec, run.min_pause_sec,
             bool(drama.get("whisper_repeat_guard")),
             bool(drama.get("split_by_sentences")), run.preset, run.voice_detector,
-            run.qwen_prompt, difficult.mark(run.timing, {**drama, "separate_vocals_first": effective_separate_vocals(drama)}), checkpoint, scratch_dir)
+            run.qwen_prompt, difficult.mark(run.timing, {**drama, "separate_vocals_first": effective_separate_vocals(drama)}),
+            run.start_at, checkpoint, scratch_dir)
 
 
 def _cpu_retry_args(drama, run, scratch_dir, checkpoint=None):

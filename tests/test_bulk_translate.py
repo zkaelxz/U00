@@ -212,6 +212,18 @@ class TestApplyResults:
         summary = isolated_db.get_bulk_job(bulk_id)["result_summary"]
         assert summary["applied"] == 7
 
+    def test_a_too_fast_to_read_result_is_not_flagged_for_reading_speed(self, isolated_db):
+        engine = _claude_engine()
+        did = isolated_db.create_drama(title_en="Dense", status="aligned", translation_engine="claude")
+        isolated_db.save_lines(did, [Line(idx=i, start=i * 10, end=i * 10 + 2, zh=f"第{i}句") for i in range(3)])
+        bulk_id = _submit(isolated_db, did, engine)
+        batches = engine.client.messages.batches
+        _answer_every_request(batches, lambda zh: "An extremely long translation nobody could read in one second. " * 2)
+        batches.status = "ended"
+
+        assert bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine)) == "applied"
+        assert [r["flag"] for r in isolated_db.load_lines(did)] == [None, None, None]
+
     def test_a_line_merged_away_meanwhile_has_its_result_dropped(self, isolated_db):
         engine = _claude_engine()
         did = _drama(isolated_db)

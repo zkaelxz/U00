@@ -15,7 +15,7 @@ from fastapi import APIRouter, Header, Path, Request, Response
 from api.auth import local_only, require_permission
 from api.schemas import (DeleteConfirm, JobCancelResult, JobDeleteResult, JobForceStopResult,
                          JobListResponse, JobQueueSummary, JobRecord, JobsClearFinishedResult,
-                         QuickReadDropResult, QuickReadRun, QuickReadRunList, error_responses)
+                         QuickReadDropResult, QuickReadRecent, QuickReadRun, QuickReadRunList, error_responses)
 from lib.errors import NotFoundError
 from services import jobs_service, quick_read_runs
 
@@ -42,7 +42,8 @@ def queue_summary(request: Request):
             summary="Quick read runs still working (site, chapter, pages left), for the Jobs tab")
 def list_quick_reads(request: Request):
     items = [QuickReadRun(**r) for r in quick_read_runs.list_runs(principal=request.state.principal)]
-    return QuickReadRunList(items=items, count=len(items))
+    recent = [QuickReadRecent(**r) for r in quick_read_runs.recent_runs(principal=request.state.principal)]
+    return QuickReadRunList(items=items, count=len(items), recent=recent)
 
 
 @router.post("/quick-reads/drop-all", dependencies=[require_permission("jobs.cancel")],

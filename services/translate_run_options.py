@@ -129,7 +129,7 @@ def select_lines(drama_id, line_ids, expected_en, force_retranslate):
     """(all lines, target ids or None, lines this run will translate)."""
     lines = db.load_line_objects(drama_id)
     if not lines:
-        raise UnsupportedOperationError("This title has no lines to translate yet.")
+        raise UnsupportedOperationError("This title has no lines yet. Transcribe it or paste a transcript first.")
     target_ids = None
     if line_ids is not None:
         target_ids = set(line_ids)
@@ -145,7 +145,10 @@ def select_lines(drama_id, line_ids, expected_en, force_retranslate):
                 and (force_retranslate or not (ln.en or "").strip())
                 and (target_ids is None or ln.id in target_ids)]
     if not eligible:
-        raise UnsupportedOperationError("There are no lines to translate.")
+        has_source = any((ln.zh or "").strip() for ln in lines)
+        raise UnsupportedOperationError(
+            "Every chosen line already has an English translation." if has_source
+            else "No line has source text to translate yet. Transcribe the title or paste a transcript first.")
     if force_retranslate and any((ln.en or "").strip() for ln in eligible):
         ownership_service.require_acting_lines_edit()
     return lines, target_ids, eligible

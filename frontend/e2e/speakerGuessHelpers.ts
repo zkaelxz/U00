@@ -2,12 +2,13 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import type { Page } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Shared by the speaker-guess specs: drama 3 with six lines, three of them with no
 // speaker, and saved detection turns whose labels were since renamed to Anvil and Cray.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 const py = (code: string) =>
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db\ndb.configure_library_dir(${JSON.stringify(libraryDir)})\n${code}`], { cwd: repoRoot }).toString()
 

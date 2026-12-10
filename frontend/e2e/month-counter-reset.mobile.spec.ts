@@ -40,6 +40,7 @@ test('spending: reset with a confirm, then undo, on a phone', async ({ page }) =
   await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50 · cap $20.00')
   await noSideways(page)
 
+  await box.locator('summary').tap()
   const reset = box.getByRole('button', { name: /Reset this month's counter/ })
   expect(await hitHeight(reset)).toBeGreaterThanOrEqual(44)
   await reset.tap()

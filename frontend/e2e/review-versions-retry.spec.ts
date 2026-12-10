@@ -4,6 +4,7 @@ import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { shot } from './shots'
 import { openFoldFor } from './reviewFolds'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Review parity R39 (use a saved translation version) and R10 (retry a
 // content-blocked line). Both run against the real seeded API: the version
@@ -15,7 +16,7 @@ import { openFoldFor } from './reviewFolds'
 test.use({ viewport: { width: 1280, height: 800 } })
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 function python(code: string) {
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db\ndb.configure_library_dir(${JSON.stringify(libraryDir)})\n${code}`], { cwd: repoRoot })

@@ -64,8 +64,7 @@ final class ServerAddress {
             String host = uri.getHost();
             if (!"https".equalsIgnoreCase(uri.getScheme()) || host == null) return "";
             String h = host.toLowerCase(Locale.ROOT);
-            if (!h.contains(".") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".internal")
-                    || h.matches("[0-9.]+") || h.contains(":")) {
+            if (!h.contains(".") || hasPrivateNameSuffix(h) || h.matches("[0-9.]+") || h.contains(":")) {
                 return "";
             }
             return new URI("https", null, h, uri.getPort(), uri.getRawPath(), null, null).toString();
@@ -111,10 +110,15 @@ final class ServerAddress {
         }
     }
 
-    /** True for localhost, a .local/.lan name, or an IPv4 literal in a private range. */
+    /** One list of private-network name suffixes, so a host kept out of source links is also the host http may reach. */
+    private static boolean hasPrivateNameSuffix(String lowerHost) {
+        return lowerHost.endsWith(".local") || lowerHost.endsWith(".lan") || lowerHost.endsWith(".internal");
+    }
+
+    /** True for localhost, a .local/.lan/.internal name, or an IPv4 literal in a private range. */
     static boolean isPrivateHost(String host) {
         String h = host == null ? "" : host.toLowerCase(Locale.ROOT);
-        if (h.equals("localhost") || h.endsWith(".local") || h.endsWith(".lan")) return true;
+        if (h.equals("localhost") || hasPrivateNameSuffix(h)) return true;
         String[] p = h.split("\\.");
         if (p.length != 4) return false;
         int[] n = new int[4];

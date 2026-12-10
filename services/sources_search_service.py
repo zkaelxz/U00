@@ -25,7 +25,7 @@ import threading
 
 import background_jobs
 from jobs import job_launch
-from services import ownership_service, sources_cover_service
+from services import ownership_service, sources_cover_service, sources_list_cache, title_alias_service
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, NotFoundError, RateLimitedError,
                                      ServiceError, UnsupportedOperationError)
@@ -33,7 +33,7 @@ from services.sources_extension_service import require_not_extension_only
 from services.sources_registry_service import (require_source, scrub, scrub_any, safe_url,
                                                visible_tracked_keys)
 from sources import (base, chapter_order, extension_marker, generic_import, health, ladder,
-                     registry, store)
+                     query_variants, registry, store)
 from sources.http_transport import Cancelled, ResponseRefused
 from sources.models import (ChallengeDetected, ContentHidden, FailureReason, NotSupportedError,
                             SourceError, SourceUnavailable, TermsProhibited)
@@ -41,6 +41,14 @@ from sources.models import (ChallengeDetected, ContentHidden, FailureReason, Not
 SEARCH_JOB_ID = "sources_search"
 # A source's Popular or Latest list, one at a time in the process like search.
 BROWSE_JOB_ID = "sources_browse"
+# Popular/Latest change slowly and a series' chapters only grow, so reopening one soon after costs the site nothing.
+def _phone_covers(source: str) -> bool:
+    """Whether the phone loads this source's covers itself (the PC's own request is turned away)."""
+    return bool(getattr(registry.adapter_classes().get(source), "phone_covers", False))
+
+
+_LIST_KEEP_SECONDS = 60
+_SERIES_KEEP_SECONDS = 300
 BROWSE_KINDS = ("popular", "latest")
 MAX_BROWSE_PAGE = 50
 SERIES_JOB_PREFIX = "sources_series_"
@@ -243,8 +251,12 @@ def _search_job(job_id: str, query: str, names):
     if names is not None:
         adapters = [a for a in adapters if a.name in names]
     raised = {}
-    background_jobs.update_progress(job_id, 0.1, f"Searching {len(adapters)} source(s)...")
-    res = registry.multi_search(query, adapters=[_Recording(a, raised) for a in adapters])
+    owner_user_id = (background_jobs.get_status(job_id) or {}).get("owner_user_id")
+    aliases = title_alias_service.stored_aliases(query, owner_user_id)
+    plan = query_variants.plan_queries(adapters, query, aliases)
+    background_jobs.update_progress(job_id, 0.1, f"Searching {len(plan)} source(s)...")
+    res = registry.multi_search(query, adapters=[_Recording(a, raised) for a in adapters],
+                                queries=plan, aliases=aliases)
     was_cancelled = bool(cancelled())
     errors = {}
     for name, text in res.errors.items():
@@ -267,7 +279,7 @@ def _search_job(job_id: str, query: str, names):
             "sources": list(m.sources),
             "entries": [{"source": e.source, "series_id": str(e.series_id),
                          "title": scrub(e.title), "url": safe_url(e.url),
-                         "cover_url": safe_url(e.cover_url)} for e in m.entries],
+                         "cover_url": safe_url(e.cover_url), "phone_cover": _phone_covers(e.source)} for e in m.entries],
         } for m in res.results],
         "errors": errors,
         "per_source_counts": dict(res.per_source_counts),
@@ -299,7 +311,11 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
         ladder.check_terms(name, adapter.capabilities())
         background_jobs.update_progress(job_id, 0.2, "Loading the list...")
         row_fn = getattr(adapter, kind)
-        rows = row_fn(page, filters=filters) if filters and adapter.filter_schema() else row_fn(page)
+        key = ("browse", name, kind, page, tuple(sorted((filters or {}).items())))
+        rows = sources_list_cache.get(key)
+        if rows is None:
+            rows = row_fn(page, filters=filters) if filters and adapter.filter_schema() else row_fn(page)
+            sources_list_cache.put(key, rows, _LIST_KEEP_SECONDS)
     except Exception as e:
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "browse", "source": name, "list": kind, "page": page, "error": err})
@@ -310,7 +326,8 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
     background_jobs.set_result(job_id, {
         "kind": "browse", "source": name, "list": kind, "page": page,
         "entries": [{"source": r.source, "series_id": str(r.series_id), "title": scrub(r.title),
-                     "url": safe_url(r.url), "cover_url": safe_url(r.cover_url)} for r in rows],
+                     "url": safe_url(r.url), "cover_url": safe_url(r.cover_url),
+                     "phone_cover": _phone_covers(r.source)} for r in rows],
     })
 
 
@@ -352,10 +369,19 @@ def _series_job(job_id: str, name: str, series_id: str, local: bool = True):
     adapter.allow_browser = local  # no browser for a request not from this PC
     try:
         ladder.check_terms(name, adapter.capabilities())
-        background_jobs.update_progress(job_id, 0.2, "Loading the series...")
-        info = adapter.get_series(series_id) if adapter.supports("get_series") else None
-        background_jobs.update_progress(job_id, 0.6, "Loading the chapter list...")
-        chapters = chapter_order.reading_order(adapter, adapter.get_chapters(series_id))
+        # Keyed by where the request came from: a series read at the PC may include what a sign-in unlocks.
+        key = ("series", name, series_id, bool(local))
+        kept = sources_list_cache.get(key)
+        if kept is None:
+            background_jobs.update_progress(job_id, 0.2, "Loading the series...")
+            info = adapter.get_series(series_id) if adapter.supports("get_series") else None
+            background_jobs.update_progress(job_id, 0.6, "Loading the chapter list...")
+            adapter.progress_cb = lambda frac, text: background_jobs.update_progress(job_id, 0.6 + 0.35 * frac, text)
+            chapters = chapter_order.reading_order(adapter, adapter.get_chapters(series_id))
+            sources_list_cache.put(key, (info, chapters, getattr(adapter, "chapter_notice", "")), _SERIES_KEEP_SECONDS)
+        else:
+            info, chapters, notice = kept
+            adapter.chapter_notice = notice
     except Exception as e:
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "series", "source": name,

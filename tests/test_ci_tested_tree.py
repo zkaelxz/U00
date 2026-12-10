@@ -89,11 +89,15 @@ class TestAfterTested:
         assert out == {**ALL, "run_e2e": False, "run_full_pytest": False, "run_windows_scripts": False,
                        "run_caddy": False, "run_app_checks": False, "run_sources_subset": False}
 
-    def test_groups_the_pr_skipped_still_run(self):
+    def test_groups_the_diff_did_not_reach_are_not_rerun(self):
         tested = pr_outputs(run_e2e=False, run_windows_scripts=False, run_caddy=False)
         out = ctt.after_tested(ALL, tested)
-        assert out["run_e2e"] and out["run_windows_scripts"] and out["run_caddy"]
+        assert not out["run_e2e"] and not out["run_windows_scripts"] and not out["run_caddy"]
         assert not out["run_full_pytest"] and not out["run_app_checks"]
+
+    def test_a_deferred_browser_run_still_runs_after_the_merge(self):
+        tested = pr_outputs(run_e2e=False, e2e_deferred=True)
+        assert ctt.after_tested(ALL, tested)["run_e2e"] is True
 
     def test_a_sources_subset_or_frontend_only_pr_does_not_count_as_the_full_suite(self):
         assert ctt.after_tested(ALL, pr_outputs(run_sources_subset=True))["run_full_pytest"] is True
@@ -104,7 +108,7 @@ class TestAfterMerge:
     def test_a_green_run_of_the_same_tree_skips_what_it_ran(self):
         get, _ = fake_github(pr_outputs(run_e2e=False))
         out = after_merge(get)
-        assert out["run_e2e"] is True and out["run_full_pytest"] is False and out["run_app_checks"] is False
+        assert out["run_e2e"] is False and out["run_full_pytest"] is False and out["run_app_checks"] is False
 
     def test_a_different_tree_runs_everything(self):
         get, _ = fake_github(ALL, tree="x" * 40)
@@ -139,7 +143,7 @@ class TestAfterMerge:
                 (green_run(id=9, run_number=5, conclusion="cancelled"), None)]
         get, _ = fake_github(ALL, runs=runs)
         out = after_merge(get)
-        assert out["run_e2e"] is True and out["run_full_pytest"] is False
+        assert out["run_e2e"] is False and out["run_full_pytest"] is False
 
     def test_a_pr_merged_into_another_branch_does_not_count(self):
         get, _ = fake_github(ALL, pulls=[{"number": 41, "merge_commit_sha": SHA, "merged_at": "x",
@@ -178,7 +182,7 @@ class TestAfterMerge:
     def test_only_the_push_outputs_it_was_given_are_reduced(self):
         # A push the classifier already narrowed stays at least that narrow, never wider.
         push = pr_outputs(run_caddy=False)
-        get, _ = fake_github(pr_outputs(run_e2e=False))
+        get, _ = fake_github(pr_outputs(run_e2e=False, e2e_deferred=True))
         out = after_merge(get, stdin=lines(push))
         assert out["run_caddy"] is False and out["run_e2e"] is True
 

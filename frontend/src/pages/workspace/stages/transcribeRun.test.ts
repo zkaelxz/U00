@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { runLine, whisperNotUsedReason, whisperOnlyControlReason } from './transcribeRun'
+import { cleanStartAt, runLine, runSettingsLine, startAtFields, startAtSeconds, whisperNotUsedReason, whisperOnlyControlReason } from './transcribeRun'
 
 const base = { backend: 'whisper', whisperSize: 'large-v3', useGroq: false, useGpu: true, gpuRuntime: 'ok' }
 
@@ -56,5 +56,44 @@ describe('Whisper-only controls', () => {
     expect(whisperOnlyControlReason('anime_whisper', 'repeat_guard')).toBeNull()
     expect(whisperOnlyControlReason('anime_whisper', 'fast_mode')).toBe('Not used with Anime-whisper')
     expect(whisperOnlyControlReason('qwen3_asr_long', 'repeat_guard')).toBe('Not used with Qwen3 ASR')
+  })
+})
+
+describe('start at', () => {
+  it('reads seconds, minutes:seconds and hours:minutes:seconds', () => {
+    expect(startAtSeconds('90')).toBe(90)
+    expect(startAtSeconds('12:30')).toBe(750)
+    expect(startAtSeconds('1:02:03')).toBe(3723)
+    expect(startAtSeconds('')).toBe(0)
+    expect(startAtSeconds('5:')).toBe(300)
+    expect(startAtSeconds('999999')).toBe(86400)
+  })
+
+  it('keeps only digits and colons', () => {
+    expect(cleanStartAt('1 2:3x0')).toBe('12:30')
+  })
+
+  it('sends nothing for empty or zero and the seconds otherwise', () => {
+    expect(startAtFields('')).toEqual({})
+    expect(startAtFields('0:00')).toEqual({})
+    expect(startAtFields('2:05')).toEqual({ start_at_seconds: 125 })
+  })
+})
+
+describe('run settings line speakers', () => {
+  const i = { language: 'ja', script: '', voiceDetection: 'auto', beamSize: 5, separateVocals: false, useGroq: false, runDiarize: true, speakers: '2', extraNames: '', promptOverride: '' }
+
+  it('shows a typed count when the model uses it', () => {
+    expect(runSettingsLine(i)).toContain('speakers on, 2')
+  })
+
+  it('says auto when Nemotron ignores the typed count', () => {
+    const line = runSettingsLine({ ...i, speakerCountIgnored: true })
+    expect(line).toContain('speakers on, auto')
+    expect(line).not.toContain(', 2')
+  })
+
+  it('stays off when speakers are off', () => {
+    expect(runSettingsLine({ ...i, runDiarize: false, speakerCountIgnored: true })).toContain('speakers off')
   })
 })

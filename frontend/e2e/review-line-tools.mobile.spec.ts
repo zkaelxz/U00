@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { clearReviewResults } from './reviewResultsSeed'
 import { installHitArea } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
+import { e2eLibraryDir } from './e2eLibrary'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -16,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 // fit the width with 44px targets, and "Next flagged" crosses to page 2.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 const shotDir = path.join(repoRoot, 'frontend', 'test-results', 'review-line-tools')
 
 function python(code: string): string {

@@ -6,8 +6,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The picture addresses found for the chapters a Baihe page asked about. Only an address listed here for the
- * page's own id can be fetched, so the app never acts as an open proxy for an address the page makes up.
+ * The picture addresses found for the chapters a Baihe page asked about, and the cover lists it hands over. Only an
+ * address listed here can be fetched, and every one still passes PicturePolicy (public https only); a cover list's
+ * addresses come from the page, so those are fetched without any stored cookie.
  */
 final class PictureRegistry {
     static final class Listed {
@@ -20,7 +21,11 @@ final class PictureRegistry {
         }
     }
 
-    private static final int KEEP = 4;
+    // Chapter reads and the Online list's covers share these slots, so a list shown beside a chapter does not push it out.
+    /** Ids of Online-list cover lists; chapter ids never start with it. */
+    static final String COVER_PREFIX = "cv";
+
+    private static final int KEEP = 8;
 
     private final Map<String, Listed> entries = new LinkedHashMap<String, Listed>(8, 0.75f, false) {
         @Override

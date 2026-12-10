@@ -70,6 +70,9 @@ export const CATEGORIES: { field: CategoryField; body: keyof NotificationCategor
   },
 ]
 
+export const ALERTS_INTRO =
+  'Sends a short message (job type, title name) when a job finishes or fails, when a run stops and waits for you, or when tracked sources have new chapters.'
+
 export const PC_NAME_HELP =
   'Shown on every Discord message so you can tell your PCs apart, for example V100 or 3080. Leave it empty to use the Windows computer name.'
 

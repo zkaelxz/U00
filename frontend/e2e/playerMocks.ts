@@ -2,12 +2,13 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import type { Page } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Drama 3 gets a 12 s 16:9 silent webm (written with OpenCV, as review-stage.spec.ts does,
 // since CI has no ffmpeg) and three lines: one subtitle line at 0-3 s, four lines at
 // 3-6 s, and a gap after. False when OpenCV isn't installed.
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 export const FOUR_LINES = 'First line of a long subtitle\nSecond line of a long subtitle\nThird line of a long subtitle\nFourth line of a long subtitle'
 
@@ -63,6 +64,13 @@ export async function stubFullscreen(page: Page): Promise<void> {
       fs.current = this
       document.dispatchEvent(new Event('fullscreenchange'))
       return Promise.resolve()
+    }
+    // A browser leaves full screen when the full-screen element is moved or removed; a stub that
+    // stayed put would hide a re-parent that ends it on a real phone.
+    const append = Node.prototype.appendChild
+    Node.prototype.appendChild = function <T extends Node>(this: Node, child: T): T {
+      if (fs.current && child.parentNode && child.contains(fs.current)) void document.exitFullscreen()
+      return append.call(this, child) as T
     }
     document.exitFullscreen = () => {
       if (fs.current) (fs.current as HTMLElement).style.cssText = ''

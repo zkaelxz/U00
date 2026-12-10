@@ -99,7 +99,9 @@ except jobs sent from the browser extension, which are held like a member's.
   the queue answers again.
 - **Quick read tab** (on the Jobs page, next to Jobs): the Quick reads from the phone or the extension that
   are still working on the PC, each with its site, chapter and pages left, and **Drop** (or **Drop all**),
-  which stops the pages that have not started. Starting a new Quick read on a phone also drops that phone's
+  which stops the pages that have not started. The header Jobs button counts them too and lists each with
+  **Drop**, so they show from any page, and below the list the tab shows the runs that ended in the last hour:
+  Done, or Stopped with the reason (a Cancel from the phone says so). Starting a new Quick read on a phone also drops that phone's
   older ones (another phone of the same person is left alone), and a stopped read says on the phone that it
   was stopped on the PC. A Quick read the phone stops listening to (the app swiped away, Wi-Fi lost) and does
   not come back to within 90 seconds is dropped the same way; the page being worked on still finishes and is
@@ -301,7 +303,7 @@ except jobs sent from the browser extension, which are held like a member's.
   Studio"), which is not who ran the job, so one channel shared by several PCs shows which one it came from. A
   job's card instead names the device it was requested from when that is known, such as "Chrome on Android"
   for a phone or "Browser extension"; a job started on the PC itself, or with sign-in off, shows the PC. Set
-  **PC name** under Settings > Notifications (for example "V100" or "3080") to use your own name instead;
+  **PC name** under Settings > Notifications (for example "V100" or "3080"; it saves when you leave the field) to use your own name instead;
   leave it empty for the Windows name. ntfy keeps plain text. While the PC is on its Guest profile, a "Waiting
   for you" pop-up on the desktop leaves out the name of a private title.
 - SQLite runs in WAL mode; the review table is paginated; real token usage is logged per drama (estimates
@@ -463,8 +465,9 @@ a flag; it never changes a saved time. It judges the English subtitle, at the Ne
 17 characters per second (Relaxed allows 20, and streamer titles allow 20% more than Relaxed). Cues under 1.5
 seconds are never flagged. A flag is often right that the person really talks that fast, so its note says what
 is true: either the next line leaves room and the cue "could be shown N s longer", or "The speech is this
-fast: shorten the text". Nothing stretches a cue to fit. Reading-speed flags you dismiss are not remembered:
-flagging again, or finishing a translation, flags the line again if it is still too dense.
+fast: shorten the text". Nothing stretches a cue to fit. Finishing a translation or a bulk result does
+not flag reading speed any more (lines are not put in Review for it); the manual reading-speed check in Export still does on
+request, and flags you dismiss are not remembered when you run it again. The first start of this version also clears the reading-speed and glossary flags already saved, once; every other flag stays.
 
 **Speaker names** (Export > Subtitle file, next to Format; off by default and remembered with your other
 export choices) starts each cue with its speaker's name, using the character name from the Characters tab:
@@ -577,7 +580,7 @@ and Reset library are left out away from the main PC.
   about 8 GB; on Python 3.13 or older its package needs PyTorch 2.6 (CUDA 12.6), so there it is refused on
   cards newer than the RTX 40 series. **Speaker detection** shows whether pyannote and your Hugging Face token
   are ready, with an on-demand check that the token can open the gated models.
-- **Cloud models**, **On disk**, **In memory** and **Test models** -- **Cloud models** (the Model status list) lists every
+- **Cloud models**, **On disk**, **In memory** and **Test models** -- **Cloud models** lists every
   model the app is set up to use, flagged when it is retired, deprecated or no longer listed by its provider
   (the heading says how many warnings there are and when providers were last checked; the provider check runs only when you press "Check providers now"; engines that need a key link to
   Settings). **Models** (on Models on disk) lists each engine with its version and the model files you have
@@ -756,7 +759,7 @@ shows the time left while it sends. Link downloads, using Sources chapters as na
 lightnovel-crawler, chapter OCR and every delete stay at the PC.
 
 The Benchmark Lab page is behind Developer Mode (Settings > Developer Mode), like the Assistant: with the mode
-off it is left out of the menu, the command palette and Diagnostics > Models on disk, and Model status's
+off it is left out of the menu, the command palette and Diagnostics > Models on disk, and the Cloud models list's
 "Compare in Benchmark Lab" links open a notice with a link to Settings. It checks whether a model, engine or
 setting change actually helps on your own content. No test data ships with the app: you supply it.
 

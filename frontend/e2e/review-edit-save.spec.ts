@@ -2,13 +2,14 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // The real seeded API (drama 3 of the throwaway e2e library): typing in a line then leaving
 // the box by Tab or a click saves it, Ctrl+Enter saves like Enter, and an open Replace panel
 // is not covered by the sticky toolbar.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `import db, os, wave

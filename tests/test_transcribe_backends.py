@@ -633,7 +633,7 @@ class TestMissingPackageOutcome:
         transcribe_pipeline._transcribe_worker(
             "a.wav", "whisper", None, "zh", "simplified", "small", 5, 300, 0.5, False, "auto",
             False, False, False, "", False, "whisper", "whisper_diff", None, 1, False, False, 2.0, 0.35,
-            False, False, "normal", "standard", None, None, None, str(tmp_path / "scratch"), q)
+            False, False, "normal", "standard", None, None, 0.0, None, str(tmp_path / "scratch"), q)
         kind, outcome = q.get_nowait()
         assert kind == "ok"
         # import_error is for the server log only; _apply_transcription takes it out.
@@ -654,7 +654,7 @@ class TestMissingPackageOutcome:
         transcribe_pipeline._transcribe_worker(
             "a.wav", "whisper", None, "zh", "simplified", "small", 5, 300, 0.5, False, "auto",
             False, False, False, "", False, "whisper", "whisper_diff", None, 1, False, False, 2.0, 0.35,
-            False, False, "normal", "standard", None, None, None, str(tmp_path / "scratch"), q)
+            False, False, "normal", "standard", None, None, 0.0, None, str(tmp_path / "scratch"), q)
         kind, outcome = q.get_nowait()
         # The need lets the GPU guard wait for room (jobs/gpu_guard.py).
         assert (kind, outcome) == ("ok", {"failed_reason": "headroom", "detail": sentence,
@@ -672,7 +672,7 @@ class TestMissingPackageOutcome:
         transcribe_pipeline._transcribe_worker(
             "a.wav", "whisper", None, "zh", "simplified", "small", 5, 300, 0.5, False, "auto",
             False, False, False, "", False, "whisper", "whisper_diff", None, 1, False, False, 2.0, 0.35,
-            False, False, "normal", "standard", None, None, None, str(tmp_path / "scratch"), q)
+            False, False, "normal", "standard", None, None, 0.0, None, str(tmp_path / "scratch"), q)
         kind, outcome = q.get_nowait()
         assert (kind, outcome) == ("ok", {"failed_reason": "media_unreadable"})
         message = job_runner._failed_outcome_error(outcome, "transcribe_1")

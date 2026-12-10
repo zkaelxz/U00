@@ -427,3 +427,16 @@ GUESS_MAX_CONFIDENCE = 0.5
 # A balloon region with this share of its box inside a bigger one, and a text that is part of the bigger one's, is the
 # same lettering read twice (scanlate_regions.drop_read_again_fragments).
 READ_AGAIN_OVERLAP = 0.5
+
+
+# After a region's lettering is erased, bits of it that are still on flat ground are painted out (scanlate_mopup).
+# A pixel is a leftover when its grey is more than DEVIATION from the ground's median; the ground is flat
+# when leftovers are at most MAX_SHARE of the area, and a leftover patch larger than MAX_PATCH_SHARE of it
+# is art or a real mark, so then nothing is painted. Painted patches grow by GROW_PX to take their soft edge.
+MOPUP_DEVIATION = 10
+MOPUP_MAX_SHARE = 0.15
+MOPUP_MAX_PATCH_SHARE = 0.08
+MOPUP_GROW_PX = 2
+# Leftovers count only this close to the pixels the erase changed: ghosts sit beside the strokes it painted out.
+MOPUP_REACH_PX = 14
+MOPUP_MIN_AREA_PX = 400

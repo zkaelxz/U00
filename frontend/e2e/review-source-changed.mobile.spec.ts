@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test'
 
 import { openFoldFor } from './reviewFolds'
 import { mockSourceChanged } from './sourceChangedMocks'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Phone: the "Source changed" badge, the Review checks count and both actions
 // fit the screen with no sideways scroll.
@@ -32,7 +33,7 @@ test('phone: badge, count and both actions on screen', async ({ page }) => {
 })
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test("phone at 320 px: ⋯ stays in the row's top-right corner, nothing scrolls sideways, and the source text is not a ⋯ tap", async ({ page }) => {
   // Real lines, not the mock: the first one has a speaker and a Source changed badge, which is what filled the meta line.
