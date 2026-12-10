@@ -222,3 +222,13 @@ def test_navigation_help_job(monkeypatch, paid):
 
 def test_an_omitted_engine_is_gemini_like_metadata_autofill():
     assert svc._check_engine(None) == "gemini"
+
+
+def test_baihehub_failure_says_to_retry_and_logs(monkeypatch, caplog):
+    def down(q):
+        raise OSError("connection refused")
+    monkeypatch.setattr(title_library, "search_baihehub", down)
+    with caplog.at_level("WARNING", logger=svc.log.name):
+        with pytest.raises(DependencyUnavailableError) as err:
+            svc.baihehub_search("百合")
+    assert "Try again" in str(err.value) and "connection refused" in caplog.text

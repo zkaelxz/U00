@@ -2,11 +2,12 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // The Review pager's page number is a box you can type into (4 pages of 40 lines here).
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `import db

@@ -82,7 +82,7 @@ test('a pane shows its sections in full: nothing to open', async ({ page }) => {
   await mockDiagnostics(page)
   await page.goto('/#/diagnostics?tab=model-status')
   await expect(page.locator('.diag-panel:not([hidden]) details.section')).toHaveCount(0)
-  await expect(heading(page, /^Model status/)).toBeVisible()
+  await expect(heading(page, /^Cloud models/)).toBeVisible()
   await diagTab(page, 'Packages and installs').click()
   await expect(heading(page, /^Packages/)).toBeVisible()
 })

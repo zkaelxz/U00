@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await installHitArea(page)
 })
 
-// Model status card on a phone (390x844, touch): no sideways scroll, 44px
+// Cloud models card on a phone (390x844, touch): no sideways scroll, 44px
 // targets for its buttons and links, and the two-step preset switch.
 // Every /api/models call that isn't a GET is mocked (catch-all guard).
 // Set MODEL_HEALTH_SHOTS_DIR=<dir> to save phone screenshots.
@@ -26,8 +26,8 @@ test('phone: the card fits, targets are 44px, and a switch asks twice', async ({
     return r.fulfill({ json: { preset_id: 9, engine: 'deepseek', from_model: 'deepseek-chat', to_model: 'deepseek-v4-flash' } })
   })
   await page.goto('/#/diagnostics?card=model-status')
-  const card = page.getByRole('region', { name: 'Model status' })
-  await expect(page.locator(':is(.section-flat-head, summary):has(> .section-title:text-is("Model status")) .section-summary')).toContainText('2 warnings')
+  const card = page.getByRole('region', { name: 'Cloud models' })
+  await expect(page.locator(':is(.section-flat-head, summary):has(> .section-title:text-is("Cloud models")) .section-summary')).toContainText('2 warnings')
   await card.scrollIntoViewIfNeeded()
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

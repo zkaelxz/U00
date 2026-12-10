@@ -4,6 +4,7 @@ import path from 'node:path'
 import { expect, test } from './fixtures'
 
 import { currentTime, FOUR_LINES, seedVideo, seekVideo, silentWav, stubFullscreen } from './playerMocks'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // The Review video: arrow-key seeking, subtitles drawn over the picture (never
 // changing the layout) and full screen.
@@ -146,7 +147,7 @@ test('full screen fills the screen when the video is pinned beside the lines', a
 test('with the video pinned beside the lines, Review opens at the top and the page ends with the lines section', async ({ page }) => {
   // Sixty lines with the first flagged one far down: the starting line used to be scrolled into view, moving the page,
   // and the bottom pager's screen-reader text escaped the lines scroller and stretched the page thousands of pixels.
-  const libraryDir = path.join(path.resolve(process.cwd(), '..'), 'frontend', 'test-results', 'e2e-library')
+  const libraryDir = e2eLibraryDir(path.resolve(process.cwd(), '..'))
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db
 db.configure_library_dir(${JSON.stringify(libraryDir)})
 from core import Line

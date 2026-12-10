@@ -99,7 +99,9 @@ except jobs sent from the browser extension, which are held like a member's.
   the queue answers again.
 - **Quick read tab** (on the Jobs page, next to Jobs): the Quick reads from the phone or the extension that
   are still working on the PC, each with its site, chapter and pages left, and **Drop** (or **Drop all**),
-  which stops the pages that have not started. Starting a new Quick read on a phone also drops that phone's
+  which stops the pages that have not started. The header Jobs button counts them too and lists each with
+  **Drop**, so they show from any page, and below the list the tab shows the runs that ended in the last hour:
+  Done, or Stopped with the reason (a Cancel from the phone says so). Starting a new Quick read on a phone also drops that phone's
   older ones (another phone of the same person is left alone), and a stopped read says on the phone that it
   was stopped on the PC. A Quick read the phone stops listening to (the app swiped away, Wi-Fi lost) and does
   not come back to within 90 seconds is dropped the same way; the page being worked on still finishes and is
@@ -578,7 +580,7 @@ and Reset library are left out away from the main PC.
   about 8 GB; on Python 3.13 or older its package needs PyTorch 2.6 (CUDA 12.6), so there it is refused on
   cards newer than the RTX 40 series. **Speaker detection** shows whether pyannote and your Hugging Face token
   are ready, with an on-demand check that the token can open the gated models.
-- **Cloud models**, **On disk**, **In memory** and **Test models** -- **Cloud models** (the Model status list) lists every
+- **Cloud models**, **On disk**, **In memory** and **Test models** -- **Cloud models** lists every
   model the app is set up to use, flagged when it is retired, deprecated or no longer listed by its provider
   (the heading says how many warnings there are and when providers were last checked; the provider check runs only when you press "Check providers now"; engines that need a key link to
   Settings). **Models** (on Models on disk) lists each engine with its version and the model files you have
@@ -757,7 +759,7 @@ shows the time left while it sends. Link downloads, using Sources chapters as na
 lightnovel-crawler, chapter OCR and every delete stay at the PC.
 
 The Benchmark Lab page is behind Developer Mode (Settings > Developer Mode), like the Assistant: with the mode
-off it is left out of the menu, the command palette and Diagnostics > Models on disk, and Model status's
+off it is left out of the menu, the command palette and Diagnostics > Models on disk, and the Cloud models list's
 "Compare in Benchmark Lab" links open a notice with a link to Settings. It checks whether a model, engine or
 setting change actually helps on your own content. No test data ships with the app: you supply it.
 

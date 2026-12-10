@@ -3,13 +3,14 @@ import path from 'node:path'
 
 import { expect, type Page } from '@playwright/test'
 import { openTab } from './reviewFolds'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // The real seeded API (drama 3 of the throwaway e2e library): one line flagged
 // reading_speed (19.6 characters/second: over Normal's 17, under Relaxed's 20), one
 // flagged for overlap, one clean.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 function python(code: string) {
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db\ndb.configure_library_dir(${JSON.stringify(libraryDir)})\n${code}`], { cwd: repoRoot })

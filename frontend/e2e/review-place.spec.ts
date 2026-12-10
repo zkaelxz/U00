@@ -5,12 +5,13 @@ import type { Page } from '@playwright/test'
 
 import { clearCheckLines, seedCheckLines } from './compareSelectedHelpers'
 import { expect, test } from './fixtures'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Each of Review's two views, Need a look and All, reopens on the line the person was last on in it, per title, kept in
 // this browser. Title 3 gets 100 lines (three pages); three of them need a look (#24, #7 and #12, in that order).
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 const inLibrary = (code: string) =>
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db\ndb.configure_library_dir(${JSON.stringify(libraryDir)})\n${code}`], { cwd: repoRoot })
 
