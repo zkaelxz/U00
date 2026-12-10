@@ -161,8 +161,48 @@ def _layout_in_mask(draw, text: str, mask, font_size: int, load_font, style=_PLA
             laid_out = _layout_at_size(draw, words, mask, mh, load_font(size), hyphenate, pad_em, style)
             if laid_out is not None and (split_twice_ok
                                          or not _split_twice([ln[0] for ln in laid_out[1]])):
+                laid_out = _prefer_whole_words(draw, words, mask, mh, load_font, laid_out, hyphenate, pad_em, style)
+                laid_out = _not_edge_to_edge(draw, words, mask, mh, load_font, laid_out, comfort, style)
                 return _balanced(draw, words, laid_out) if balance else laid_out
     return None
+
+
+def _prefer_whole_words(draw, words, mask, mh, load_font, laid_out, hyphenated: bool, pad_em: float, style):
+    """`laid_out` unless it split words and the same text fits in whole words at a size within
+    TYPESET_HYPHEN_GAIN of it: a word cut in two ("SERIOU-SLY") is worse than letters a little smaller."""
+    if not hyphenated or not any(ln[0].endswith("-") for ln in laid_out[1]):
+        return laid_out
+    cut = laid_out[0].size
+    for size in range(cut, max(scanlate_tuning.TYPESET_SMALLEST_PX, int(cut / scanlate_tuning.TYPESET_HYPHEN_GAIN)) - 1, -1):
+        for pad in (pad_em, 0.0):
+            whole = _layout_at_size(draw, words, mask, mh, load_font(size), False, pad, style)
+            if whole is not None:
+                return whole
+    return laid_out
+
+
+def _ink_share(draw, laid_out, mask, style) -> float:
+    """How much of the balloon the set text takes: its lines' widths times the line height, over the balloon's area."""
+    font, lines = laid_out
+    natural = draw.textbbox((0, 0), "Ag", font=font)[3] + scanlate_tuning.TYPESET_LINE_GAP_PX
+    area = float(mask.sum())
+    return sum(_ink_width(draw, ln[0], font) for ln in lines) * style.spaced(natural) / area if area else 0.0
+
+
+def _not_edge_to_edge(draw, words, mask, mh, load_font, laid_out, comfort: int, style):
+    """`laid_out` made a size or more smaller while it fills more than TYPESET_MAX_FILL of the balloon, never below
+    the comfortable size: the largest size that merely fits runs the text to the outline all round. A rectangle
+    (a plain box with no balloon shape) is left as it is."""
+    if mask.all():
+        return laid_out
+    size = laid_out[0].size
+    while size > comfort and _ink_share(draw, laid_out, mask, style) > scanlate_tuning.TYPESET_MAX_FILL:
+        size -= 1
+        smaller = _layout_at_size(draw, words, mask, mh, load_font(size), any(ln[0].endswith("-") for ln in laid_out[1]), 0.0, style)
+        if smaller is None:
+            break
+        laid_out = smaller
+    return laid_out
 
 
 # A balloon whose convex hull is this much bigger than it has a notch, lobe or tail; an oval's
@@ -487,18 +527,50 @@ def _lowered_in_cut_balloon(laid_out, mask):
     return laid_out
 
 
+def _squeeze_drawn(image, box, draw, text, mask, laid_out, font_size, load_font, rect_layout, style, balance,
+                   cut_bottom, align, fill, report) -> bool:
+    """Draws the text narrower-lettered when the normal layout is under the comfortable size and a squeeze
+    reaches it; False leaves the normal layout to be drawn."""
+    if not scanlate_tuning.TYPESET_SQUEEZE_FACTORS or (
+            laid_out is not None and laid_out[0].size >= scanlate_tuning.TYPESET_COMFORT_PX):
+        return False
+    squeezed = _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom)
+    if squeezed is None:
+        return False
+    factor, stretched_laid, stretched_mask = squeezed
+    if report is not None:
+        report["size"] = stretched_laid[0].size
+        report["squeeze"] = factor
+    _draw_squeezed(image, box, stretched_laid, stretched_mask.shape, mask.shape[1], align, fill, style)
+    return True
+
+
+def _face_and_text(text: str, font_path, font_category, custom_fonts) -> tuple:
+    """(text, font path) to draw with. One face serves the whole region when it has CJK: the CJK fonts
+    carry Latin too, and mixing faces per glyph would break the width measuring used to wrap."""
+    resolved_font_path = _find_font(font_path, category=font_category, custom_fonts=custom_fonts)
+    if has_cjk(text):
+        cjk_font = find_cjk_font()
+        if cjk_font:
+            resolved_font_path = cjk_font
+        else:
+            text = " ".join(_CJK_CHARS.sub("", text).split())
+    return draw_safe_text(text, resolved_font_path), resolved_font_path
+
+
 def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
                         font_path: str | None = None, font_category: str = "regular",
                         custom_fonts: dict | None = None, fill=(0, 0, 0), align="center",
                         mask=None, report: dict | None = None, rect_layout: bool = False,
                         style: TypesetStyle = _PLAIN, dark=None, balance: bool = True,
-                        fonts: dict | None = None, cut_bottom: bool = False):
+                        fonts: dict | None = None, cut_bottom: bool = False, squeeze: bool = False):
     """
     image: PIL Image (already inpainted/cleaned) -- mutated in place.
     report: when given, receives {"size": the font size that was drawn}.
     balance: balance the wrapped lines so the last one is not a stub; a pass that only wants
     the size can turn it off, since balancing never changes the size or the line count.
     cut_bottom: the page's bottom edge cuts the balloon (_lowered_in_cut_balloon).
+    squeeze: a layout under the comfortable size may be redone narrower-lettered (_squeezed).
     fonts: a dict the caller keeps over several calls for one page, so that they share the font
     objects and with them the widths already measured (_INK_WIDTHS).
     Auto-shrinks font_size until the wrapped text fits the box (a single
@@ -520,20 +592,14 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     """
     text = text.translate(_CJK_PUNCTUATION)
     draw = ImageDraw.Draw(image)
-    resolved_font_path = _find_font(font_path, category=font_category, custom_fonts=custom_fonts)
-    if has_cjk(text):
-        # One face for the whole region: the CJK fonts carry Latin too, and
-        # mixing faces per glyph would break the width measuring used to wrap.
-        cjk_font = find_cjk_font()
-        if cjk_font:
-            resolved_font_path = cjk_font
-        else:
-            text = " ".join(_CJK_CHARS.sub("", text).split())
-    text = draw_safe_text(text, resolved_font_path)
+    text, resolved_font_path = _face_and_text(text, font_path, font_category, custom_fonts)
     load_font = _font_loader(resolved_font_path, {} if fonts is None else fonts)
     if mask is not None:
         laid_out = _layout_balloon_text(draw, text, mask, font_size, load_font, rect_layout, style, dark,
                                         balance)
+        if squeeze and _squeeze_drawn(image, box, draw, text, mask, laid_out, font_size, load_font, rect_layout,
+                                      style, balance, cut_bottom, align, fill, report):
+            return image
         if laid_out is not None:
             if report is not None:
                 report["size"] = laid_out[0].size
@@ -587,6 +653,34 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
         report["size"] = size
     _draw_box_lines(draw, box, lines, font, line_height, align, fill, style)
     return image
+
+
+def _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom):
+    """(factor, layout, stretched mask) for the first width factor at which the text reaches the comfortable size
+    in `mask` stretched by 1/factor, or None. Drawn back at `factor` width, every line stays inside `mask`."""
+    t = scanlate_tuning
+    h, w = mask.shape
+    for factor in t.TYPESET_SQUEEZE_FACTORS:
+        wide = max(w + 1, int(round(w / factor)))
+        stretched = mask[:, np.minimum((np.arange(wide) * w) // wide, w - 1)]
+        laid_out = _layout_balloon_text(draw, text, stretched, font_size, load_font, rect_layout, style, None, balance)
+        if laid_out is None or laid_out[0].size < t.TYPESET_COMFORT_PX:
+            continue
+        if _ink_share(draw, laid_out, stretched, style) > t.TYPESET_SQUEEZE_MAX_FILL:
+            continue
+        return factor, (_lowered_in_cut_balloon(laid_out, stretched) if cut_bottom else laid_out), stretched
+    return None
+
+
+def _draw_squeezed(image, box, laid_out, stretched_shape, width, align, fill, style):
+    """Draw `laid_out` (made for a balloon stretched to `stretched_shape`) on a transparent layer and paste it back
+    squeezed to the balloon's own `width`."""
+    from PIL import Image
+    h, wide = stretched_shape
+    layer = Image.new("RGBA", (wide, h), (0, 0, 0, 0))
+    _draw_laid_out(ImageDraw.Draw(layer), {"x": 0, "y": 0}, laid_out, align, fill, style)
+    narrow = layer.resize((width, h), Image.Resampling.LANCZOS)
+    image.paste(narrow, (box["x"], box["y"]), narrow)
 
 
 def _font_loader(path: str | None, fonts: dict):
