@@ -283,6 +283,7 @@ def _search_job(job_id: str, query: str, names):
         } for m in res.results],
         "errors": errors,
         "per_source_counts": dict(res.per_source_counts),
+        "per_source_seconds": dict(res.per_source_seconds),
     })
 
 

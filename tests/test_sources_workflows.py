@@ -1297,3 +1297,27 @@ class TestQueryVariants:
     def test_traditional_and_simplified_listings_are_one_result(self):
         pytest.importorskip("opencc")
         assert registry.fold_key("盜墓筆記") == registry.fold_key("盗墓笔记")
+
+
+class TestSearchRunsEverySourceAtOnce:
+    def test_all_sources_are_asked_together_and_their_times_are_kept(self):
+        import threading
+        n = 8
+        gate = threading.Barrier(n, timeout=5)    # trips only if all n searches are running at the same moment
+
+        class Slow:
+            def __init__(self, name):
+                self.name = name
+
+            def supports(self, m):
+                return True
+
+            def capabilities(self):
+                return None
+
+            def search(self, q):
+                gate.wait()
+                return [SearchResult(self.name, "1", "Same Title")]
+        out = registry.multi_search("same title", adapters=[Slow(f"s{i}") for i in range(n)], deadline=10)
+        assert out.errors == {} and out.per_source_counts == {f"s{i}": 1 for i in range(n)}
+        assert set(out.per_source_seconds) == {f"s{i}" for i in range(n)}

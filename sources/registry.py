@@ -4,6 +4,7 @@ the top-level multi-source search.
 """
 
 import re
+import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -120,11 +121,16 @@ class MultiSearchResult:
     results: list = field(default_factory=list)     # [MergedResult]
     errors: dict = field(default_factory=dict)      # source -> message
     per_source_counts: dict = field(default_factory=dict)
+    per_source_seconds: dict = field(default_factory=dict)   # source -> how long its search ran (answered ones only)
 
 
 # Measured on the test PC: one slow site (80 to 140 s) held a whole Find & Add search for over a minute
 # although the others answered in seconds. Results that arrive in time are shown; the rest are reported.
 SEARCH_DEADLINE_SECONDS = 30.0
+# One thread per source. Each source is a different site with its own pacing, so a Latin-script query that goes to
+# all 29 sources used to wait in a pool of 4 and spent most of the deadline in the queue: those sources were then
+# reported "No answer" without ever being asked.
+MAX_SEARCH_WORKERS = 32
 
 
 def fold_key(title: str) -> str:
@@ -156,7 +162,7 @@ def rank_results(query: str, results: list, aliases=()) -> list:
     return sorted(results, key=lambda m: (tier(m), -len(m.sources)))
 
 
-def multi_search(query: str, adapters=None, max_workers: int = 4,
+def multi_search(query: str, adapters=None, max_workers: int = MAX_SEARCH_WORKERS,
                  limit_per_source: int = 20, deadline: float | None = SEARCH_DEADLINE_SECONDS,
                  queries: dict | None = None, aliases=()) -> MultiSearchResult:
     """Fans `query` out to every adapter concurrently. Each adapter's own
@@ -178,7 +184,10 @@ def multi_search(query: str, adapters=None, max_workers: int = 4,
     if not adapters:
         return out
 
+    seconds = {}
+
     def one(adapter):
+        started = time.monotonic()
         try:
             ladder.check_terms(adapter.name, adapter.capabilities())
             return adapter.name, list(adapter.search((queries or {}).get(adapter.name, query)))[:limit_per_source], None
@@ -188,6 +197,8 @@ def multi_search(query: str, adapters=None, max_workers: int = 4,
             return adapter.name, [], f"{e.reason.value}: {e}"
         except Exception as e:     # one bad adapter mustn't sink the others
             return adapter.name, [], f"{type(e).__name__}: {e}"
+        finally:
+            seconds[adapter.name] = round(time.monotonic() - started, 1)
 
     # Not a `with` block: its exit would wait for the slow adapters, which is what the deadline avoids.
     # A late adapter finishes in its own thread under its own request timeouts and its answer is dropped.
@@ -198,6 +209,7 @@ def multi_search(query: str, adapters=None, max_workers: int = 4,
     outcomes = [f.result() if f in done else (futures[f].name, [], f"No answer within {int(deadline or 0)} s")
                 for f in futures]
 
+    out.per_source_seconds = dict(seconds)
     merged = {}
     for name, results, err in outcomes:
         out.per_source_counts[name] = len(results)
