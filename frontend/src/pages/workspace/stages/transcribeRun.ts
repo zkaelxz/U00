@@ -102,6 +102,8 @@ interface RunSettingsInput {
   useGroq: boolean
   runDiarize: boolean
   speakers: string
+  /** Nemotron finds the count itself and ignores a typed one. */
+  speakerCountIgnored?: boolean
   extraNames: string
   promptOverride: string
 }
@@ -114,10 +116,28 @@ export function runSettingsLine(i: RunSettingsInput): string {
     `voice detection ${i.voiceDetection}`,
     `beam ${i.beamSize}`,
     `vocals first ${i.separateVocals ? 'on' : 'off'}`,
-    i.runDiarize ? `speakers on${i.speakers.trim() && i.speakers.trim() !== '0' ? `, ${i.speakers.trim()}` : ''}` : 'speakers off',
+    i.runDiarize ? `speakers on${!i.speakerCountIgnored && i.speakers.trim() && i.speakers.trim() !== '0' ? `, ${i.speakers.trim()}` : i.speakerCountIgnored ? ', auto' : ''}` : 'speakers off',
   ]
   if (i.promptOverride.trim()) parts.push('your own prompt')
   else if (i.extraNames.trim()) parts.push('extra names added')
   if (i.useGroq) parts.push('Groq cloud (paid)')
   return parts.join(' · ')
+}
+
+/** Keeps only digits and colons, so a typed "1:30" or "90" stays readable and nothing else gets in. */
+export const cleanStartAt = (text: string): string => text.replace(/[^\d:]/g, '').slice(0, 9)
+
+/** The server refuses more than a day. */
+const MAX_START_AT_SECONDS = 86400
+
+/** Seconds into the file for "90", "1:30" or "1:02:03" (hours:minutes:seconds, right to left); 0 for empty. */
+export function startAtSeconds(text: string): number {
+  const parts = cleanStartAt(text).split(':').map(Number)
+  return Math.min(parts.reduce((total, p) => total * 60 + p, 0), MAX_START_AT_SECONDS)
+}
+
+/** The request field for the Start at box, left out when it is empty or zero. */
+export const startAtFields = (text: string): { start_at_seconds?: number } => {
+  const s = startAtSeconds(text)
+  return s > 0 ? { start_at_seconds: s } : {}
 }

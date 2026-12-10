@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test'
 
 import { seedLines, tickBox } from './compareSelectedHelpers'
 import { mockRetranscribeLines, type Proposal } from './retranscribeLinesMocks'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Review: tick lines and press "Re-transcribe selected"; one job runs on exactly
 // those ids, the proposals list old text next to new with a checkbox each, and
@@ -13,7 +14,7 @@ import { mockRetranscribeLines, type Proposal } from './retranscribeLinesMocks'
 // fills them with what was heard.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })

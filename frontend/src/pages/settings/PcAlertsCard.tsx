@@ -12,6 +12,7 @@ import { getPcMode, loadPcMode } from '../../api/pcOnly'
 import { Card } from '../../components/Card'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
+import { HelpTip } from '../../components/HelpTip'
 import { Toggle } from '../../components/Toggle'
 import type { ResourceAlertChange, ResourceAlertRule } from '../../types/resourceAlerts'
 import { type AlertDraft, changeOf, draftOf, hasProblem, limitProblem, minutesProblem, ruleSummary } from './pcAlerts'
@@ -109,11 +110,16 @@ export function PcAlertsCard() {
   }
 
   return (
-    <Card title={TITLE} aria-label={TITLE}>
-      <p className="settings-note">
-        Baihe alerts you when this PC stays past a limit for the minutes shown, once an hour while it lasts, and again
-        when it is back to normal. Alerts show in the bell and go to Discord or ntfy if one is set up.
-      </p>
+    <Card
+      title={TITLE}
+      aria-label={TITLE}
+      actions={
+        <HelpTip label={TITLE} id="pc-alerts-tip">
+          Baihe alerts you when this PC stays past a limit for the minutes shown, once an hour while it lasts, and again
+          when it is back to normal. Alerts show in the bell and go to Discord or ntfy if one is set up.
+        </HelpTip>
+      }
+    >
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />
       {!rules ? (
         !error && <p className="muted">Loading…</p>

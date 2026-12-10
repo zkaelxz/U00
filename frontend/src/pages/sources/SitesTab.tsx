@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useId, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 
 import { setAdultEnabled, setSourceEnabled, setSourcePace, setWatermarkAuto } from '../../api/sources'
 import { Badge } from '../../components/Badge'
@@ -112,6 +112,7 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
   const extensionStatus = (x: ExtensionSite) => [x.extension_only ? 'Extension only' : '', x.screenshot_only ? 'Screenshot only' : ''].filter(Boolean).join(' · ') || 'No reader here'
   const detail = (s: SourceSummary) => (
     <div className="source-detail-wrap">
+      {phone && <PaceSelect s={s} onChange={(p) => changePace(s, p)} />}
       {s.supports_adult_toggle && (
         <div className="toggle-list source-adult">
           <Field label="Adult works" help={ADULT_HELP}>
@@ -132,22 +133,24 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
     <ManageCard tab="sites" card="sites" title="All sites" count={sources.length} summary={settingsSummary(settings, sources)}>
       <p className="muted" data-testid="fast-note">{FAST_NOTE}</p>
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true, serverText: true }} />
-      {phone ? (
-        <ul className="source-cards">
-          {sortSourcesByKindAndLanguage(sources).map((s) => (
-            <li key={s.name}>
-              <div className="source-card-line">
-                <span>{nameCell(s)}</span>
-                <SiteState light={s.health} extensionOnly={s.extension_only} />
-              </div>
-              <div className="source-card-line">
-                <OnToggle s={s} labelled onChange={(on) => toggle(s, 'enabled', on)} />
-                <PaceSelect s={s} onChange={(p) => changePace(s, p)} />
-              </div>
-              <div className="source-card-line">{detailsButton(s)}</div>
-              {open === s.name && detail(s)}
-            </li>
-          ))}
+      <ul className="source-cards source-grid">
+        {sortSourcesByKindAndLanguage(sources).map((s) => (
+          <li key={s.name} className={open === s.name ? 'source-open' : undefined}>
+            <div className="source-card-line">
+              <span>{nameCell(s)}</span>
+              <SiteState light={s.health} extensionOnly={s.extension_only} />
+            </div>
+            <div className="source-card-line source-card-controls">
+              <OnToggle s={s} labelled={phone} onChange={(on) => toggle(s, 'enabled', on)} />
+              {!phone && <PaceSelect s={s} onChange={(p) => changePace(s, p)} />}
+              {detailsButton(s)}
+            </div>
+            {open === s.name && detail(s)}
+          </li>
+        ))}
+      </ul>
+      {extensionRows.length > 0 && (
+        <ul className="source-cards source-grid source-ext" aria-label="Not searched or counted here">
           {extensionRows.map((x) => (
             <li key={`ext-${x.host}`} data-testid="extension-site-row">
               <div className="source-card-line">
@@ -157,53 +160,6 @@ export function SitesTab({ phone, sources, settings, onSource, onHealth }: Props
             </li>
           ))}
         </ul>
-      ) : (
-        <div className="table-scroll">
-          <table className="sources-table">
-            <thead>
-              <tr>
-                <th scope="col">Site</th>
-                <th scope="col">Status</th>
-                <th scope="col">On</th>
-                <th scope="col">Pace</th>
-                <th scope="col">
-                  <span className="visually-hidden">Details</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortSourcesByKindAndLanguage(sources).map((s) => (
-                <Fragment key={s.name}>
-                  <tr>
-                    <td>{nameCell(s)}</td>
-                    <td>
-                      <SiteState light={s.health} extensionOnly={s.extension_only} />
-                    </td>
-                    <td>
-                      <OnToggle s={s} labelled={false} onChange={(on) => toggle(s, 'enabled', on)} />
-                    </td>
-                    <td>
-                      <PaceSelect s={s} onChange={(p) => changePace(s, p)} />
-                    </td>
-                    <td>{detailsButton(s)}</td>
-                  </tr>
-                  {open === s.name && (
-                    <tr className="source-detail-row">
-                      <td colSpan={5}>{detail(s)}</td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-              {extensionRows.map((x) => (
-                <tr key={`ext-${x.host}`} data-testid="extension-site-row">
-                  <td><strong>{x.name}</strong> <small className="muted">{x.host}</small></td>
-                  <td>{extensionStatus(x)}</td>
-                  <td colSpan={3} className="muted">Not searched or counted here</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       )}
     </ManageCard>
   )

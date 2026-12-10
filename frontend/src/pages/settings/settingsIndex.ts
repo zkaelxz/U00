@@ -205,7 +205,7 @@ export const ELSEWHERE_INDEX: ElsewhereEntry[] = [
   diag('ffmpeg', 'ffmpeg', 'video audio install'),
   diag('cuda-runtime', 'CUDA runtime for GPU Whisper', 'gpu cuda nvidia whisper install'),
   diag('models', 'Models', 'models download whisper ollama local model offline'),
-  diag('model-status', 'Model status', 'models health working check'),
+  diag('model-status', 'Cloud models', 'models health working check'),
   diag('loaded-models', 'Loaded models', 'models memory vram gpu unload ollama'),
   diag('process-memory', 'Memory by process', 'memory ram vram gpu'),
   diag('test-models', 'Test my models', 'models test check'),

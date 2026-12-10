@@ -388,8 +388,11 @@ class TestStartTranscribeRun:
 
     def test_missing_audio_raises_unsupported_operation(self, isolated_db):
         did = isolated_db.create_drama(title_en="D")
-        with pytest.raises(UnsupportedOperationError):
+        with pytest.raises(UnsupportedOperationError) as exc:
             transcribe_service.start_transcribe_run(did)
+        # The message names the next step and not the internal title id.
+        assert "Upload an audio or video file" in str(exc.value)
+        assert str(did) not in str(exc.value)
 
     def test_hardsub_ocr_mode_with_audio_but_no_video_still_raises(self, isolated_db):
         # hardsub_ocr checks for a video source specifically -- having
@@ -498,6 +501,17 @@ class TestStartTranscribeRun:
         did, _ = _drama_with_audio(isolated_db, transcript_mode="have_transcript")
         with pytest.raises(UnsupportedOperationError):
             transcribe_service.start_transcribe_run(did, detect_language=True)
+
+    def test_start_at_reaches_a_whisper_worker_and_a_supplied_transcript_ignores_it(self, isolated_db,
+                                                                                  monkeypatch):
+        did, _ = _drama_with_audio(isolated_db, transcript_mode="whisper")
+        captured = _capture_worker_start(monkeypatch)
+        transcribe_service.start_transcribe_run(did, start_at_seconds=95.5)
+        assert captured["start_at"] == 95.5
+        did2, _ = _drama_with_audio(isolated_db, transcript_mode="have_transcript")
+        captured = _capture_worker_start(monkeypatch)
+        transcribe_service.start_transcribe_run(did2, transcript_text="你好", start_at_seconds=95.5)
+        assert captured["start_at"] == 0.0
 
     def test_a_gpu_run_carries_the_same_args_on_the_cpu_for_a_crash_retry(self, isolated_db,
                                                                             monkeypatch):
@@ -1753,7 +1767,7 @@ def test_the_worker_reads_the_groq_key_from_its_environment(isolated_db, monkeyp
     transcribe_pipeline._transcribe_worker(
         str(tmp_path / "audio.wav"), "whisper", None, "zh", "simplified", "medium", 5, 300, 0.5,
         False, "auto", False, False, True, "", False, "whisper", "whisper_diff", None, 1,
-        False, False, 2.0, 0.35, False, False, "normal", "standard", None, None, None, str(tmp_path / "scratch"), result_queue)
+        False, False, 2.0, 0.35, False, False, "normal", "standard", None, None, 0.0, None, str(tmp_path / "scratch"), result_queue)
     items = []
     while not result_queue.empty():
         items.append(result_queue.get_nowait())
@@ -1859,7 +1873,7 @@ def test_the_worker_pickles_and_runs_in_a_spawned_process(tmp_path):
     proc = ctx.Process(target=transcribe_pipeline._transcribe_worker, daemon=True, args=(
         str(tmp_path / "audio.wav"), "whisper", None, "zh", "simplified", "medium", 5, 300, 0.5,
         True, "no_such_backend", False, False, False, "", False, "whisper", "whisper_diff", None,
-        1, False, False, 2.0, 0.35, False, False, "normal", "standard", None, None, None, str(tmp_path / "scratch"), result_queue))
+        1, False, False, 2.0, 0.35, False, False, "normal", "standard", None, None, 0.0, None, str(tmp_path / "scratch"), result_queue))
     proc.start()
     items = [result_queue.get(timeout=60)]
     while items[-1][0] == "progress":

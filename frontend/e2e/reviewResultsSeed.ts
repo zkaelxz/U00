@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Seeds drama 3 of the throwaway e2e library (the same SQLite file the test
 // API server uses) with lines and stored AI results: a consistency issue,
@@ -7,7 +8,7 @@ import path from 'node:path'
 // removes the results again so other specs see drama 3 as they expect.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 /** Runs `code` against the throwaway library and returns what it prints. */
 export function python(code: string): string {

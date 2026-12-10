@@ -7,6 +7,7 @@ import { Field } from '../../../components/Field'
 import { Section } from '../../../components/Section'
 import { Toggle } from '../../../components/Toggle'
 import { buttonClass } from '../../../components/uiClasses'
+import { routeHref } from '../../../router'
 import type { TitleKind } from '../titleKind'
 import { rangeHint } from '../formatRange'
 import {
@@ -60,6 +61,8 @@ interface Props {
   speakersExplainedAbove: boolean
   // Nemotron will detect speakers and ignores a typed count, so the count boxes are hidden.
   speakerCountIgnored: boolean
+  // The Guided view shows only the Speakers group: the count is something a person changes without wanting every tool.
+  onlySpeakers?: boolean
   onNeedInstalled: () => void
   // The title's options were saved before (see optionsSaved in TranscribeStage): decides which fold opens first.
   optionsSaved: boolean
@@ -157,7 +160,15 @@ export function TranscribeAdvanced(p: Props) {
   const asrOptions = asrBackendOptionsFor(language)
   const fields: Record<AdvancedFieldId, () => Placed | null> = {
     expected_speakers: () => p.speakerCountIgnored
-      ? { zone: 'block', node: <p className="muted" data-testid="speaker-count-ignored">Nemotron finds the number of speakers itself.</p> }
+      ? {
+        zone: 'block',
+        node: (
+          <p className="muted" data-testid="speaker-count-ignored">
+            Nemotron finds the number of speakers itself. To set a count yourself,{' '}
+            <a href={routeHref({ name: 'settings', card: 'speaker-detection' })}>switch the speaker model to Pyannote in Settings</a>.
+          </p>
+        ),
+      }
       : speaker('Expected speakers', 'expected', `${rangeHint(0, 20)} Blank lets the app decide.`),
     min_speakers: () => p.speakerCountIgnored ? null :
       speaker('Min speakers', 'min', `${rangeHint(1, 20)} When you know a range but not the exact count. Used by Detect speakers only and by detecting speakers after transcribing.`, true),
@@ -324,18 +335,20 @@ export function TranscribeAdvanced(p: Props) {
   }
 
   return (
-    <section className="panel" aria-label="Advanced options">
-      <h2 className="source-subhead">Advanced options</h2>
-      <p className="muted source-summary" data-testid="advanced-summary">
-        {readableSummary(advancedSummary({ ...cf, prompt: override, source_language: language }, developerMode))}
-      </p>
-      {advancedGroups(developerMode, p.optionsSaved, p.kind).map((g) => {
+    <section className="panel" aria-label={p.onlySpeakers ? 'Speakers' : 'Advanced options'}>
+      <h2 className="source-subhead">{p.onlySpeakers ? 'Speakers' : 'Advanced options'}</h2>
+      {!p.onlySpeakers && (
+        <p className="muted source-summary" data-testid="advanced-summary">
+          {readableSummary(advancedSummary({ ...cf, prompt: override, source_language: language }, developerMode))}
+        </p>
+      )}
+      {advancedGroups(developerMode, p.optionsSaved, p.kind).filter((g) => !p.onlySpeakers || g.id === 'speakers').map((g) => {
         const placed = g.fields.map((f) => fields[f]()).filter((x): x is Placed => x !== null)
         const grid = placed.filter((x) => x.zone === 'grid')
         const blocks = placed.filter((x) => x.zone === 'block')
         const list = placed.filter((x) => x.zone === 'list')
         return (
-          <Section key={g.id} storageKey={g.storageKey} defaultOpen={g.defaultOpen} title={g.label} summary={summaries[g.id]}>
+          <Section key={g.id} storageKey={g.storageKey} defaultOpen={p.onlySpeakers || g.defaultOpen} title={g.label} summary={summaries[g.id]}>
             {grid.length > 0 && <div className="source-grid">{grid.map((x, i) => <Fragment key={i}>{x.node}</Fragment>)}</div>}
             {blocks.map((x, i) => <Fragment key={i}>{x.node}</Fragment>)}
             {list.length > 0 && <div className={g.id === 'switches' ? 'setting-list source-switches' : 'setting-list'}>{list.map((x, i) => <Fragment key={i}>{x.node}</Fragment>)}</div>}

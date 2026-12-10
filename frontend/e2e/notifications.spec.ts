@@ -63,12 +63,13 @@ async function mockNotifications(
       if (o.categoriesGate) await o.categoriesGate
       if (o.categoriesStatus && o.categoriesStatus !== 200)
         return route.fulfill(json({ error: { code: 'internal_error', message: 'Boom.' } }, o.categoriesStatus))
-      const b = r.postDataJSON() as { jobs?: boolean; chapters?: boolean; remote?: boolean }
+      const b = r.postDataJSON() as { jobs?: boolean; chapters?: boolean; remote?: boolean; pc_name?: string }
       status = {
         ...status,
         ...(b.jobs !== undefined ? { send_jobs: b.jobs } : {}),
         ...(b.chapters !== undefined ? { send_chapters: b.chapters } : {}),
         ...(b.remote !== undefined ? { send_remote: b.remote } : {}),
+        ...(b.pc_name !== undefined ? { pc_name: b.pc_name } : {}),
       }
       return route.fulfill(json(status))
     }
@@ -100,7 +101,7 @@ test('set a Discord webhook, send a test, then clear it; the address is never sh
   await expect(section.locator('.card-meta')).toHaveText('On: Pop-up on this PC')
   await expect(section.getByTestId('notify-discord')).toHaveText('Missing')
   await expect(section.getByRole('button', { name: 'Send test' })).toBeDisabled()
-  await expect(section.getByText('Set up Discord or ntfy first to send a test.')).toBeVisible()
+  await expect(section.locator('#notify-intro-tip')).toContainText('Set up Discord or ntfy first to send a test.')
 
   await expect(section.getByRole('textbox', { name: /address/ })).toHaveCount(0) // forms open one row at a time
   await expect(section.getByTestId('ntfy-local-note')).toHaveCount(0)
@@ -181,8 +182,8 @@ test('What to send: each switch saves at once, sending only what changed', async
   const chapters = group.getByRole('switch', { name: 'New chapters found' })
   await expect(jobs).toBeChecked()
   await expect(chapters).not.toBeChecked()
-  await expect(group.getByText('The Alerts button at the top of the page always lists every event.')).toBeVisible()
-  await expect(section.getByText(/have new chapters/).first()).toBeVisible()
+  await expect(section.locator('#notify-categories-tip')).toContainText('The Alerts button at the top of the page always lists every event.')
+  await expect(section.locator('#notify-intro-tip')).toContainText('have new chapters')
 
   await jobs.click()
   // Saving: both switches wait for the answer.
@@ -204,6 +205,23 @@ test('What to send: each switch saves at once, sending only what changed', async
     { url: '/api/settings/notifications/categories', body: { jobs: false } },
     { url: '/api/settings/notifications/categories', body: { chapters: true } },
   ])
+  expect(unmocked).toEqual([])
+})
+
+test('PC name saves when the field is left, only if it changed', async ({ page }) => {
+  const unmocked = await guard(page)
+  const bodies = await mockNotifications(page, { ...OFF, discord_configured: true })
+  const section = await open(page)
+  const name = section.getByPlaceholder('DESKTOP-TEST')
+  await name.focus()
+  await name.blur()
+  await name.fill('  Desk PC ')
+  await name.press('Enter')
+  await expect(section.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+  await expect(name).toHaveValue('Desk PC')
+  await name.focus()
+  await name.blur()
+  expect(bodies).toEqual([{ url: '/api/settings/notifications/categories', body: { pc_name: 'Desk PC' } }])
   expect(unmocked).toEqual([])
 })
 

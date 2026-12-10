@@ -25,8 +25,8 @@ test('with Developer Mode off the rail has no Benchmark Lab and its page is a no
   await expect(navLink(page, 'Diagnostics')).toBeVisible()
   await expect(navLink(page, 'Benchmark Lab')).toHaveCount(0)
 
-  // Diagnostics offers no link to the Lab; a deep link (Model status compare) still lands on the notice.
-  await expect(page.getByRole('region', { name: 'Model status' })).toBeVisible()
+  // Diagnostics offers no link to the Lab; a deep link (Cloud models compare) still lands on the notice.
+  await expect(page.getByRole('region', { name: 'Cloud models' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open Benchmark Lab' })).toHaveCount(0)
   await page.goto('/#/benchmark')
   await expect(page.getByRole('heading', { name: 'Benchmark Lab' })).toBeVisible()

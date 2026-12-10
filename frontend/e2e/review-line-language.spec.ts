@@ -27,6 +27,9 @@ async function mockLines(page: Page) {
   const unmocked = await guardWrites(page)
   await page.route('**/api/review/dramas/3/lines?*', (route) =>
     json(route, { lines, page: 1, page_size: 40, total: lines.length, flagged_count: 0, untranslated_count: 0 }))
+  // The page asks for this when the drama has audio, which earlier specs on a worker's library may have given it.
+  await page.route('**/api/transcribe/dramas/3/compare-transcription/estimate', (route) =>
+    json(route, { line_count: 1, max_lines: 50, translate: false, estimated_usd: null, free: true, cap_applies: false, effective_cap_usd: null, monthly_refusal: false, estimate_above_cap: false }))
   await page.route('**/api/lines/dramas/3/lines/*', (route) => {
     const b = body(route)
     posts.push({ path: new URL(route.request().url()).pathname, body: b })

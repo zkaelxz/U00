@@ -30,7 +30,7 @@ export type Route =
   // "#/drama/3/translate?tab=glossary" that of the Translate stage.
   | { name: 'drama'; id: number; stage: string | null; focus?: DramaFocus; find?: string; tools?: ReviewToolsGroup; tab?: MediaTab | TranslateTab }
   // job: "#/jobs?job=transcribe_3" opens that job's details and scrolls to it.
-  | { name: 'jobs'; job?: string }
+  | { name: 'jobs'; job?: string; view?: 'quick' }
   // section: "#/settings?section=developer-mode" (or "uploads") opens that card's fold and scrolls to it.
   // card: "#/settings?card=display" does the same for any card id in the settings index; an unknown id is dropped.
   | { name: 'settings'; section?: 'developer-mode' | 'uploads'; card?: string }
@@ -123,8 +123,10 @@ export function parseRoute(hash: string): Route {
     return isLibraryToolsTab(wanted) ? { name: 'library-tools', tab: wanted } : { name: 'library-tools' }
   }
   if (head === 'jobs' && parts.length === 1) {
-    const job = new URLSearchParams(qs).get('job')
-    return job && JOB_KEY.test(job) ? { name: 'jobs', job } : { name: 'jobs' }
+    const q = new URLSearchParams(qs)
+    const job = q.get('job')
+    if (job && JOB_KEY.test(job)) return { name: 'jobs', job }
+    return q.get('view') === 'quick' ? { name: 'jobs', view: 'quick' } : { name: 'jobs' }
   }
   if (head === 'settings' && parts.length === 1) {
     const q = new URLSearchParams(qs)
@@ -315,6 +317,7 @@ export function routeHref(r: Route): string {
   if (r.name === 'live' && r.follow && !r.url) return `#/live?follow=${r.follow}`
   if ((r.name === 'make-subtitles' || r.name === 'share' || r.name === 'live' || r.name === 'sources') && r.url) return `#/${r.name}?url=${encodeURIComponent(r.url)}`
   if (r.name === 'jobs' && r.job) return `#/jobs?job=${encodeURIComponent(r.job)}`
+  if (r.name === 'jobs' && r.view) return '#/jobs?view=quick'
   if (r.name === 'admin' && r.card) return `#/admin?card=${r.card}`
   if (r.name === 'settings' && r.card) return `#/settings?card=${encodeURIComponent(r.card)}`
   if (r.name === 'settings' && r.section) return `#/settings?section=${r.section}`

@@ -2,13 +2,14 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Phone rhythm: breathing room between fields, boxes and a primary and its blocker; dense buttons look 32px but
 // keep a 44px hit area that overlaps no neighbour; no page-level sideways scroll; panels don't clip focus rings.
 // Drama 3 gets three lines (the same library file the server uses) so Review and Characters have content.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeAll(() => {
   execFileSync(

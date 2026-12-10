@@ -39,7 +39,7 @@ class _Client:
 @pytest.fixture
 def setup(isolated_db, monkeypatch):
     client = _Client(_png())
-    adapter = type("A", (), {"client": client})()
+    adapter = type("A", (), {"client": client, "cover_pace": (0.3, 0.9)})()
 
     class Alpha:
         name = "alpha"
@@ -52,6 +52,12 @@ def setup(isolated_db, monkeypatch):
     return client
 
 
+def test_covers_load_at_the_adapters_cover_pace(setup):
+    covers.remember("pc", "alpha", "s9", f"{SECRET_HOST}/c.png", "https://site.test/series/s9")
+    covers.cover_file("pc", "alpha", "s9")
+    assert setup.calls[0][1]["image_pace"] == (0.3, 0.9)
+
+
 def test_fetches_once_then_serves_from_the_kept_copy(setup):
     covers.remember("pc", "alpha", "s1", f"{SECRET_HOST}/c.png", "https://site.test/series/s1")
     path, media = covers.cover_file("pc", "alpha", "s1")
@@ -61,7 +67,7 @@ def test_fetches_once_then_serves_from_the_kept_copy(setup):
     url, kw = setup.calls[0]
     assert url == f"{SECRET_HOST}/c.png"
     # A cover that fails must not count against the source's health (three would pause its search and imports).
-    assert kw["record_health"] is False and "image_pace" not in kw
+    assert kw["record_health"] is False
     # A picture on another host gets only the page's origin as referer.
     assert kw["headers"] == {"Referer": "https://site.test/"}
 

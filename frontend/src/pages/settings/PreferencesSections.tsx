@@ -19,6 +19,7 @@ import { Card } from '../../components/Card'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
+import { RowMenu } from '../../components/RowMenu'
 import { humanize, humanizeValue } from '../../components/labels'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcOnly } from '../../hooks/usePcOnly'
@@ -101,18 +102,14 @@ export function SpendingCard(props: Props) {
       section="Spending"
       as="card"
       title="Spending"
+      sideBySide
       summary={capSummary(settings.preferences.monthly_cap_usd, settings.monthly_cap_env_usd)}
       placeholderOverride={{ monthly_cap_usd: settings.monthly_cap_env_usd ? String(settings.monthly_cap_env_usd) : 'None' }}
-      after={
-        <>
-          <p className="muted" data-testid="cap-effective">
-            {settings.effective_monthly_cap_usd > 0
-              ? `Cap in effect: $${settings.effective_monthly_cap_usd.toFixed(2)} a month.`
-              : 'No monthly cap in effect.'}
-          </p>
-          <MonthCounter {...props} remote={remote} />
-        </>
-      }
+      before={<MonthCounter {...props} remote={remote} />}
+      // With no cap the month line already says "no cap".
+      after={settings.effective_monthly_cap_usd > 0 ? (
+        <p className="muted" data-testid="cap-effective">Cap in effect: ${settings.effective_monthly_cap_usd.toFixed(2)} a month.</p>
+      ) : undefined}
     />
   )
 }
@@ -153,7 +150,7 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
       ) : null}
       {error ? <ErrorBanner error={error} /> : null}
       {remote ? null : (
-        <div className="actions">
+        <RowMenu label="Month counter actions">
           <ConfirmButton
             name="this month's counter"
             label="Reset this month's counter…"
@@ -167,12 +164,8 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
               Undo reset
             </button>
           ) : null}
-        </div>
-      )}
-      {remote ? null : (
-        <p className="muted">
-          Keeps your history, starts counting from now.
-        </p>
+          <p className="muted">Keeps your history, starts counting from now.</p>
+        </RowMenu>
       )}
     </div>
   )
@@ -216,6 +209,7 @@ export function AdvancedCard(props: AdvancedProps) {
   const other = (schema ?? []).filter((r) => r.section === 'Advanced' && !r.custom && !r.dev_only && !named.has(r.key)).map((r) => r.key)
   const common = { schema, settings, onSettings, section: 'Advanced' }
   const locations = [p.cookies_file_configured, p.tesseract_cmd_configured, p.lncrawl_cmd_configured].filter(Boolean).length
+  const otherSummary = other.length === 1 && other[0] === 'narration_pace' ? `Pace ${p.narration_pace}x` : `${other.length} settings`
   const summaries: Record<string, string> = {
     OCR: OCR_LABELS[p.ocr_backend] ?? humanizeValue(p.ocr_backend),
     'Offline models': [
@@ -227,7 +221,8 @@ export function AdvancedCard(props: AdvancedProps) {
     Uploads: `Limit ${formatSizeMb(settings.effective_upload_max_mb)}${settings.upload_max_mb_from_env ? ' · set by the environment' : ''}`,
   }
   return (
-    <Card title={ADVANCED_TITLE} meta="OCR, offline models, downloads, program locations, uploads" aria-label={ADVANCED_TITLE}>
+    <Card aria-label={ADVANCED_TITLE}>
+      <h2 className="settings-subhead subhead settings-group-head">{ADVANCED_TITLE}</h2>
       {ADVANCED_FOLDS.map((fold) => (
         <SchemaCard
           key={fold.title}
@@ -243,7 +238,7 @@ export function AdvancedCard(props: AdvancedProps) {
         />
       ))}
       {other.length > 0 && (
-        <SchemaCard {...common} keys={other} title="Narration" summary={`${other.length} setting${other.length === 1 ? '' : 's'}`} openSignal={openSignal} />
+        <SchemaCard {...common} keys={other} title="Narration" summary={otherSummary} openSignal={openSignal} />
       )}
     </Card>
   )

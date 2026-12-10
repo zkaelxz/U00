@@ -18,7 +18,7 @@ subtitle onto its audio, so split_timing_flags drops them before any call.
 """
 import db
 from en_cleanup import drop_em_dashes
-from engine_backends import engine_registry, flag_reasons, glossary_check, shared, pricing, stream_recipe
+from engine_backends import engine_registry, flag_reasons, shared, pricing
 from engine_backends import line_text
 from engine_backends import prompts as engine_prompts
 from engine_backends import llm_tasks as engine_llm_tasks
@@ -188,7 +188,6 @@ def fix_lines(flagged, *, engine, engine_choice, drama_id, base_context, charact
 
     glossary_terms = base_context.get("glossary_terms") or []
     allowed_runs = allowed_source_runs(glossary_terms, base_context.get("style_guidelines", ""))
-    required = stream_recipe.required_terms(glossary_terms, base_context.get("style_guidelines"))
     check_replies = reply_check_on(engine_choice, getattr(engine, "model", None))
     llm = getattr(engine, "supports_reference", False)
     batches = [to_translate[i:i + BATCH_SIZE] for i in range(0, len(to_translate), BATCH_SIZE)]
@@ -222,12 +221,6 @@ def fix_lines(flagged, *, engine, engine_choice, drama_id, base_context, charact
                 errors.append(f"line {ln.idx + 1}: the reply was not used ({reason})")
                 continue
             ln.en = new
-            missing = glossary_check.missing_terms(ln.zh, new, required)
-            if missing:
-                # The new English still lacks a glossary name: the line stays in review, with
-                # the note saying which name, whatever it was flagged for before.
-                ln.flag, ln.flag_note = glossary_check.GLOSSARY_FLAG, glossary_check.flag_note(missing)
-                continue
             ln.flag, ln.flag_note = None, ""
             fixed += 1
         on_progress(sum(len(b) for b in batches[:n + 1]), len(to_translate))

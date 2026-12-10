@@ -5,6 +5,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ctrlS, openFoldFor } from './reviewFolds'
 import { installHitArea } from './hitArea'
 import { shot } from './shots'
+import { e2eLibraryDir } from './e2eLibrary'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -16,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 // endpoints are mocked; edits (split, merge, add, delete) are real.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 function python(code: string): string {
   return execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db\ndb.configure_library_dir(${JSON.stringify(libraryDir)})\n${code}`], { cwd: repoRoot, encoding: 'utf8' })

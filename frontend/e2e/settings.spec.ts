@@ -51,7 +51,7 @@ test('Engines and keys: one list with key status on every row, Set key opens tha
   const list = card.getByRole('list', { name: 'Engines' })
   await expect(list.getByRole('listitem').first()).toBeVisible()
   // One row per engine: the keyed engines, the key-less local ones and the key-only rows.
-  for (const name of ['Claude', 'Ollama', 'Groq', 'Hugging Face']) await expect(list.getByText(name, { exact: true })).toBeVisible()
+  for (const name of ['Claude', 'Ollama', 'Groq', 'Hugging Face']) await expect(list.locator('.status-row-name', { hasText: name })).toBeVisible()
   // Server addresses have their own block; no raw ids like hf_token here.
   await expect(list).not.toContainText('_')
   await expect(card.getByRole('textbox')).toHaveCount(0)

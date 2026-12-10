@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from api.security_headers import ADMIN_SECURITY_HEADERS, HOUSEHOLD_SECURITY_HEADERS, HSTS_VALUE, with_default_headers
 from lib import acting
 from lib.errors import ForbiddenError, UnauthenticatedError
-from api.auth import (MARKER_ATTR, _BODY_METHODS, _GENERIC_403, _authenticate, _cross_site_safe,
+from api.auth import (MARKER_ATTR, _BODY_METHODS, _GENERIC_403, _PC_ONLY_403, _authenticate, _cross_site_safe,
                       _is_local_scope)
 
 
@@ -148,7 +148,7 @@ class EarlyAuthGate:
                                                      request.headers):
             return await self.app(scope, receive, send)
         if self._is_local_only(scope):
-            return await _json_refusal(403, "forbidden", _GENERIC_403)(scope, receive, send)
+            return await _json_refusal(403, "forbidden", _PC_ONLY_403)(scope, receive, send)
         try:
             # The session lookup reads and writes SQLite; on the event loop a
             # slow disk or a busy database would stall every other request.

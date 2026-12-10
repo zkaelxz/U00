@@ -12,7 +12,7 @@ import { canFullscreenWithCaptions } from './captions'
 import { FullscreenWithCaptions } from './LiveCaptions'
 import { shellSwitch } from '../../phoneShell'
 import {
-  LOAD_FAILED_NOTE, MAX_RELOADS, PREPARING_NOTE, RECOVERING_NOTE, SEEK_COOLDOWN_S, UNSUPPORTED_NOTE, errorAction, captionWait, pictureDelayWithoutWindow, placement, playerSrc, stallAction,
+  LOAD_FAILED_NOTE, MAX_RELOADS, PREPARING_NOTE, RECOVERING_NOTE, SEEK_COOLDOWN_S, UNSUPPORTED_NOTE, errorAction, captionWait, pictureDelayWithoutWindow, placement, playerSrc, shouldResumeOnReturn, stallAction,
 } from './playerLogic'
 
 export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDelay }: {
@@ -103,6 +103,11 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
     let hls: { destroy: () => void; startLoad: () => void; recoverMediaError: () => void } | null = null
     let lastSeekAt = -Infinity
     let onVisible: (() => void) | null = null
+    let pausedWhileHidden = false
+    const onPause = () => { if (document.visibilityState === 'hidden') pausedWhileHidden = true }
+    const onPlay = () => { pausedWhileHidden = false }
+    v.addEventListener('pause', onPause)
+    v.addEventListener('play', onPlay)
     let lastTime = -1
     let stalledS = 0
     // Fatal network errors since the picture last moved; a few are a blip, more mean start over.
@@ -188,6 +193,7 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
         if (document.visibilityState !== 'visible') return
         goalRef.current = null
         lastSeekAt = -Infinity
+        if (shouldResumeOnReturn(pausedWhileHidden, v.paused)) v.play().catch(() => {})
         tick()
       }
       document.addEventListener('visibilitychange', onVisible)
@@ -195,6 +201,8 @@ export function DelayedPlayer({ sessionId, ready, delay, captions, onPictureDela
 
     return () => {
       alive = false
+      v.removeEventListener('pause', onPause)
+      v.removeEventListener('play', onPlay)
       if (timer) clearInterval(timer)
       if (onVisible) document.removeEventListener('visibilitychange', onVisible)
       hls?.destroy()

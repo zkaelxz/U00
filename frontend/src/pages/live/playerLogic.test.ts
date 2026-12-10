@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { STALL_NUDGE_S, STALL_REBUILD_S, captionWait, errorAction, pictureDelayWithoutWindow, placement, playerSrc, stallAction } from './playerLogic'
+import { STALL_NUDGE_S, STALL_REBUILD_S, captionWait, errorAction, pictureDelayWithoutWindow, placement, playerSrc, shouldResumeOnReturn, stallAction } from './playerLogic'
 
 describe('placement', () => {
   it('places the picture the wanted number of seconds behind the newest recorded second', () => {
@@ -79,5 +79,15 @@ describe('captionWait', () => {
 
   it('uses the measure when no goal is held yet', () => {
     expect(captionWait(null, 6)).toBe(8)
+  })
+})
+
+describe('shouldResumeOnReturn', () => {
+  it('resumes a picture the browser paused while the tab was hidden', () => {
+    expect(shouldResumeOnReturn(true, true)).toBe(true)
+  })
+  it('leaves a pause the person made, and a picture already playing, alone', () => {
+    expect(shouldResumeOnReturn(false, true)).toBe(false)
+    expect(shouldResumeOnReturn(true, false)).toBe(false)
   })
 })

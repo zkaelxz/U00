@@ -17,7 +17,7 @@ import {
 } from './modelHealth'
 
 /**
- * "Model status": every model this app is set up to use (built-in
+ * "Cloud models": every model this app is set up to use (built-in
  * defaults, workflow tiers, saved presets), with the ones that are retired,
  * deprecated, no longer listed or older shown first. The provider check is a
  * button, never automatic, and PC only; so is switching a preset or choosing
@@ -151,15 +151,8 @@ export function ModelHealthCard({ pc, onProblems, openSignal }: {
   const summary = status ? `${badge?.text ?? ''} · ${lastCheckedLine(status.checked_at)}` : 'Loading…'
 
   return (
-    <Section key={status ? 'loaded' : 'loading'} title="Model status" storageKey="diagnostics.modelHealth" summary={summary} defaultOpen openSignal={openSignal}>
-      <div className="model-health" role="region" aria-label="Model status">
-      <div className="actions">
-        {canAct && (
-          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy !== null} onClick={check}>
-            {busy === 'check' ? 'Checking…' : 'Check providers now'}
-          </button>
-        )}
-      </div>
+    <Section key={status ? 'loaded' : 'loading'} title="Cloud models" storageKey="diagnostics.modelHealth" summary={summary} defaultOpen openSignal={openSignal}>
+      <div className="model-health" role="region" aria-label="Cloud models">
       {loadError && (
         <p className="error" role="alert">
           {loadError}
@@ -167,12 +160,18 @@ export function ModelHealthCard({ pc, onProblems, openSignal }: {
       )}
       {status && (
         <>
-          <p className="muted">
-            Nothing switches automatically: a preset only changes when you confirm it here.{' '}
-            {canAct
-              ? 'Checking providers asks each engine with a key for its model list; it never runs by itself.'
-              : 'Checking providers and switching presets are PC only.'}
-          </p>
+          <div className="model-health-lead">
+            <p className="muted">
+              Nothing switches automatically: a preset only changes when you confirm it here.
+              {!canAct && ' Checking providers and switching presets are PC only.'}
+            </p>
+            {canAct && (
+              <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy !== null} onClick={check}
+                title="Asks each engine with a key for its model list; it never runs by itself.">
+                {busy === 'check' ? 'Checking…' : 'Check providers now'}
+              </button>
+            )}
+          </div>
 
           {canAct && (
             <div className="model-offer setting-list">

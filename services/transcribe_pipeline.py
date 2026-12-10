@@ -11,7 +11,9 @@ fresh interpreter that imports only this module).
 """
 import contextlib
 import contextvars
+import dataclasses
 import glob
+import json
 import os
 import shutil
 import tempfile
@@ -90,7 +92,7 @@ def _transcribe_worker(audio_path, transcript_mode, transcript_text, source_lang
                        alignment_method, local_model_path, qwen_batch_size, vad_refine_timing,
                        mixed_languages, hallucination_silence_sec, min_pause_sec, repeat_guard,
                        split_by_sentences, sensitivity_preset, voice_detector, qwen_prompt,
-                       timing, checkpoint, scratch_dir, result_queue):
+                       timing, start_at, checkpoint, scratch_dir, result_queue):
     """Process-job target, started with spawn on every platform (top level
     and plain arguments only, so it pickles; nothing here may depend on
     state set up in the parent process after import): runs the pipeline for
@@ -112,6 +114,11 @@ def _transcribe_worker(audio_path, transcript_mode, transcript_text, source_lang
         tempfile.tempdir = scratch_dir
         groq_api_key = settings_service.resolve_key("groq") if use_groq else None
         rep = _ProcessReporter(result_queue)
+        if start_at:
+            audio_path = _cut_from_start(audio_path, start_at, scratch_dir)
+            if audio_path is None:
+                result_queue.put(("ok", {"failed_reason": "no_lines", "stage_summary": ""}))
+                return
         lev = difficult.prepare(rep, audio_path, scratch_dir, transcript_mode,
                                 asr_backend_choice, use_groq, mixed_languages, timing)
         outcome = _transcribe_pipeline(
@@ -126,7 +133,10 @@ def _transcribe_worker(audio_path, transcript_mode, transcript_text, source_lang
             repeat_guard=repeat_guard, split_by_sentences=split_by_sentences,
             sensitivity_preset=sensitivity_preset, voice_detector=voice_detector,
             qwen_prompt=qwen_prompt, timing=lev.timing, checkpoint=checkpoint)
-        result_queue.put(("ok", lev.annotate(outcome)))
+        outcome = lev.annotate(outcome)
+        if start_at:
+            _shift_outcome(outcome, start_at)
+        result_queue.put(("ok", outcome))
     except memory_headroom.HeadroomError as exc:
         # Its message is written for the user; the type name in front of it is not.
         result_queue.put(("ok", {"failed_reason": "headroom", "detail": redact_secrets(str(exc)),
@@ -142,6 +152,58 @@ def _transcribe_worker(audio_path, transcript_mode, transcript_text, source_lang
         result_queue.put(("ok", {"failed_reason": "media_unreadable"}))
     except Exception as exc:
         result_queue.put(process_worker.error_item(exc))
+
+# A wav with no samples is still this big.
+_WAV_HEADER_BYTES = 128
+
+
+def _cut_from_start(audio_path, start_at, scratch_dir):
+    """The audio from `start_at` seconds on, as a wav in scratch_dir, or None when nothing is left.
+    The run hears only this cut, so a long intro costs no decoding, voice detection or
+    separation time; _shift_outcome puts the times back on the original timeline."""
+    import audio_extract
+    cut = os.path.join(scratch_dir, "from_start.wav")
+    try:
+        audio_extract.extract_audio_slice(audio_path, start_at, start_at + 365 * 86400.0, cut,
+                                          timeout=audio_extract.EXTRACT_AUDIO_TIMEOUT_SECONDS)
+    except audio_extract.FfmpegError:
+        return None   # an offset past the end can make ffmpeg fail instead of writing an empty file
+    return cut if os.path.getsize(cut) > _WAV_HEADER_BYTES else None
+
+
+def _shift_word_timings(payload, seconds):
+    """A stored word_timings value with every word `seconds` later (it holds milliseconds)."""
+    if not isinstance(payload, str):
+        return payload
+    try:
+        data = json.loads(payload)
+        for row in data["w"]:
+            row[2] += round(seconds * 1000)
+            row[3] += round(seconds * 1000)
+        return json.dumps(data, separators=(",", ":"))
+    except (ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
+def _shift_outcome(outcome, seconds) -> None:
+    """Moves the lines and segments of a run made on audio cut `seconds` into the file back to
+    the original timeline. The outcome's audio_path stays the cut, which only supplies a length."""
+    if outcome.get("failed_reason"):
+        return
+    for key in ("segments", "dropped_segments"):
+        if outcome.get(key) is not None:
+            outcome[key] = [_shift_segment(seg, seconds) for seg in outcome[key]]
+    if outcome.get("lines") is not None:
+        outcome["lines"] = [dataclasses.replace(ln, start=ln.start + seconds, end=ln.end + seconds,
+                                                word_timings=_shift_word_timings(ln.word_timings, seconds))
+                            for ln in outcome["lines"]]
+
+
+def _shift_segment(seg, seconds):
+    out = {**seg, "start": seg["start"] + seconds, "end": seg["end"] + seconds}
+    if "words" in seg:
+        out["words"] = [{**w, "start": w["start"] + seconds, "end": w["end"] + seconds} for w in seg["words"]]
+    return out
 
 
 _move_into_place = storage.move_into_place
@@ -590,8 +652,8 @@ class _PipelineRun:
         if device_info.get("gpu_error"):
             self.gpu_fallback_msg.append(device_info["gpu_error"])
         self.device_suffix = f" ({self.device_msg})" if self.device_msg else ""
-        rep.progress(0.0, f"Transcribing... starting; the percent appears once "
-                          f"the first lines are found{self.device_suffix}")
+        rep.progress(0.0, f"Transcribing... listening for the first speech, the percent starts then "
+                          f"(a long quiet intro can take minutes; Start at skips it){self.device_suffix}")
 
     def _whisper_progress(self, frac):
         # The clock starts at the first percent: model download and
