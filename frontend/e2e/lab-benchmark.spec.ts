@@ -25,6 +25,11 @@ async function openMoreOptions(card: Locator) {
 }
 
 async function runOnce(page: Page, label: string, promptVersion: string) {
+  // The real estimate can answer before the pending message is ever on screen; hold it briefly so that state is observable.
+  await page.route('**/api/benchmark/estimate', async (route) => {
+    await new Promise((r) => setTimeout(r, 600))
+    await route.fallback()
+  })
   await openBenchTab(page, 'Run a benchmark')
   const card = page.getByRole('region', { name: 'Run a benchmark' })
   await openMoreOptions(card)
