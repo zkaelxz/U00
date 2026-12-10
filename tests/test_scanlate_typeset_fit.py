@@ -7,7 +7,7 @@ import pytest
 PIL = pytest.importorskip("PIL")
 from PIL import Image, ImageDraw, ImageFont
 
-from scanlate import scanlate_text_layout
+from scanlate import scanlate_text_layout, scanlate_tuning
 BOX = {"x": 100, "y": 20, "w": 90, "h": 60}
 
 
@@ -250,3 +250,39 @@ def test_prefer_whole_words_replaces_a_cut_word_when_whole_words_fit_a_little_sm
                                                     scanlate_text_layout._PLAIN)
     assert not any(line.endswith("-") for line, *_ in kept[1])
     assert kept[0].size * 1.25 >= cut[0].size
+
+
+def _narrow_oval(w=64, h=120):
+    yy, xx = np.mgrid[0:h, 0:w]
+    return ((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2 <= 1
+
+
+def _lettered(mask, **kw):
+    img = Image.new("RGB", (mask.shape[1], mask.shape[0]), (255, 255, 255))
+    rep = {}
+    scanlate_text_layout.render_text_in_box(
+        img, {"x": 0, "y": 0, "w": mask.shape[1], "h": mask.shape[0]}, "SERIOUSLY, SHE IS A TOTAL ANGEL.",
+        font_size=30, font_category="regular", mask=mask, report=rep, **kw)
+    return img, rep
+
+
+def test_squeezing_reaches_the_comfortable_size_without_leaving_the_balloon(monkeypatch):
+    mask = _narrow_oval()
+    _img, plain = _lettered(mask, squeeze=True)
+    with monkeypatch.context() as m:
+        m.setattr(scanlate_tuning, "TYPESET_SQUEEZE_FACTORS", (0.92, 0.85))
+        img, squeezed = _lettered(mask, squeeze=True)
+    assert plain["size"] < scanlate_tuning.TYPESET_COMFORT_PX and "squeeze" not in plain
+    assert squeezed.get("squeeze") in (0.92, 0.85) and squeezed["size"] >= scanlate_tuning.TYPESET_COMFORT_PX
+    ink = np.asarray(img.convert("L")) < 128
+    assert not (ink & ~mask).any()
+
+
+def test_squeeze_is_off_by_default_and_for_other_kinds(monkeypatch):
+    mask = _narrow_oval()
+    with monkeypatch.context() as m:
+        m.setattr(scanlate_tuning, "TYPESET_SQUEEZE_FACTORS", (0.92, 0.85))
+        _img, rep = _lettered(mask, squeeze=False)
+    assert "squeeze" not in rep
+    _img, rep = _lettered(mask, squeeze=True)
+    assert "squeeze" not in rep
