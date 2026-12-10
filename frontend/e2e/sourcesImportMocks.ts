@@ -132,6 +132,8 @@ export async function mockImports(page: Page, s: MockState, over: Partial<Import
   }
   // Guards for the other areas these flows touch.
   await page.route(/\/api\/dramas(\/.*)?(\?.*)?$/, guard)
+  // The New title field's debounced duplicate check; whether it fires before a spec ends is timing.
+  await page.route(/\/api\/dramas\/same$/, (route) => route.fulfill({ json: { items: [] } }))
   await page.route(/\/api\/media\/.*/, guard)
   await page.route(/\/api\/library\/.*/, guard)
   await page.route(/\/api\/jobs\/(sourceimport|urlmedia)_[^/]+(\/.*)?$/, guard)
