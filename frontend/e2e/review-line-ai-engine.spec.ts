@@ -3,13 +3,14 @@ import path from 'node:path'
 
 import { expect, test } from './fixtures'
 import type { Page } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // The engine and model picker on the per-line AI panels (Re-write,
 // Why this?, Alternatives, Grammar). The run config is the real one with the
 // keys faked; the AI answers are mocked.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 function python(code: string) {
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db\ndb.configure_library_dir(${JSON.stringify(libraryDir)})\n${code}`], { cwd: repoRoot })

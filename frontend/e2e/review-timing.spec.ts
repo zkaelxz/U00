@@ -2,12 +2,13 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Playback speed (remembered) and the timing hotkeys, against a
 // seeded drama with a 6 s tone and three lines at 0-1.5, 2-3.5 and 4-5.5 s.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `import db

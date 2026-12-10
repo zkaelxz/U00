@@ -35,6 +35,7 @@ No FastAPI import.
 """
 import contextvars
 import importlib.util
+import logging
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -42,6 +43,7 @@ from concurrent.futures import ThreadPoolExecutor
 import background_jobs
 import db
 import translation_guide as tguide
+from engine_backends.redaction import redact_secrets
 from engine_backends import engine_registry
 from engine_backends import shared as engine_shared
 from engine_backends import llm_tasks, paid_calls, translate_pipeline
@@ -65,6 +67,8 @@ from lib.errors import (
     MissingKeyError,
     UnsupportedOperationError,
 )
+
+log = logging.getLogger(__name__)
 
 _OCR_ERRORED = "OCR failed on this page, so nothing was saved. Check the OCR backend in Diagnostics."
 _OCR_NO_TEXT = ("OCR found no text on this page, so nothing was saved. If the page has no lettering "
@@ -657,7 +661,8 @@ def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_n
             lambda wanted: scanlate_condense.ask_for_shorter(engine, source, wanted, usage))
     except stops:
         raise
-    except Exception:
+    except Exception as exc:
+        log.warning("Shortening sign texts failed: %s", redact_secrets(str(exc)))
         return
     try:
         gray = scanlate_page_decode.page_gray(path, page)
@@ -669,8 +674,8 @@ def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_n
             "bubble")
     except stops:
         raise
-    except Exception:
-        pass
+    except Exception as exc:
+        log.warning("Shortening balloon texts failed: %s", redact_secrets(str(exc)))
     for count, name in ((len(changed), "sign"), (len(balloons), "balloon")):
         if count:
             notes.append(("info", f"{count} {name} text{'s were' if count > 1 else ' was'} shortened "

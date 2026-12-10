@@ -16,6 +16,54 @@ export const HOLD_MAX_S = 8
 /** A line stays up to this long when the next one is not due yet, so a long line is not cut mid-sentence. */
 export const HOLD_UNTIL_NEXT_MAX_S = 15
 
+/** A caption longer than this is shown in pieces: five lines filled the small floating window and pushed the first one off its top. */
+export const CAPTION_PIECE_CHARS = 60
+
+const SENTENCE_END = /[.!?。！？…]["'”’)）]*\s*/g
+const CLAUSE_END = /[,;:、，；：]\s*/g
+
+/** The last break (index just after it) in `text` matching `re`, at or past half of `text`, else -1. */
+function lastBreak(text: string, re: RegExp): number {
+  let at = -1
+  for (const m of text.matchAll(re)) {
+    const end = (m.index ?? 0) + m[0].length
+    if (end >= text.length / 2) at = end
+  }
+  return at
+}
+
+/** `text` cut into pieces of at most `max` characters, at a sentence end if there is one, else a comma, else a space, else anywhere (Chinese and Japanese have no spaces). */
+export function splitCaption(text: string, max = CAPTION_PIECE_CHARS): string[] {
+  const out: string[] = []
+  let rest = text.trim()
+  while (rest.length > max) {
+    // One past the limit, so a break right at the limit still counts.
+    const window = rest.slice(0, max + 1)
+    let cut = lastBreak(window, SENTENCE_END)
+    if (cut < 0) cut = lastBreak(window, CLAUSE_END)
+    if (cut < 0) cut = lastBreak(window, /\s+/g)
+    if (cut < 0 || cut > max) cut = max
+    out.push(rest.slice(0, cut).trim())
+    rest = rest.slice(cut).trim()
+  }
+  if (rest) out.push(rest)
+  return out
+}
+
+/** The piece of `text` to show `progress` (0 to 1) of the way through its time on screen; pieces take time in proportion to their length. */
+export function pieceAt(text: string, progress: number): string {
+  const pieces = splitCaption(text)
+  if (pieces.length < 2) return text
+  const total = pieces.reduce((n, piece) => n + piece.length, 0)
+  const at = Math.min(Math.max(progress, 0), 0.999999) * total
+  let seen = 0
+  for (const piece of pieces) {
+    seen += piece.length
+    if (at < seen) return piece
+  }
+  return pieces[pieces.length - 1]
+}
+
 export interface Caption {
   id: number
   text: string
@@ -111,7 +159,8 @@ export function captionAt(
     const until = nextFrom === null ? ownUntil : Math.max(ownUntil, Math.min(nextFrom, from + HOLD_UNTIL_NEXT_MAX_S * 1000))
     if (now >= until) return null
     const translated = c.translation === 'done' && c.translated.trim() !== ''
-    return { id: c.id, text: translated ? c.translated : c.text, pending: c.translation === 'pending' }
+    const text = translated ? c.translated : c.text
+    return { id: c.id, text: pieceAt(text, (now - from) / (until - from)), pending: c.translation === 'pending' }
   }
   return null
 }

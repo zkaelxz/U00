@@ -7,7 +7,7 @@ when auto-merge is turned on.
 
 `outputs` is the `name=true|false` lines tools/ci_changes.py printed. A squash merge of a PR whose
 last green run tested the same merge tree adds nothing that run did not test, so the push run keeps
-only the groups that run skipped. Every lookup failure prints the push run's outputs unchanged, so a
+only a browser run that run deferred. Every lookup failure prints the push run's outputs unchanged, so a
 broken lookup may cost minutes, never skip a job. A merge that changes CI or dependency files
 (ci_changes' "everything" files) always runs everything, since the PR run used its own copy of the
 workflow; so does a run from a fork, a newer run of the same tree that did not pass, and a merge onto
@@ -34,7 +34,7 @@ _FILE = "tested.json"
 _API = "https://api.github.com"
 _TIMEOUT = 10
 _MAX_ARTIFACT_BYTES = 64 * 1024
-# Groups a PR run's outputs say it ran, and the push output each one lets go.
+# Groups a PR run's outputs say it ran or judged unneeded, and the push output each one lets go.
 _SKIPPABLE = ("run_e2e", "run_windows_scripts", "run_caddy", "run_app_checks")
 
 
@@ -55,15 +55,18 @@ def print_outputs(outputs, stream=sys.stdout):
 
 
 def after_tested(push, tested):
-    """The push run's outputs minus what `tested` (a green PR run's outputs) already ran.
+    """The push run's outputs minus what `tested` (a green PR run's outputs) already judged.
     `guards` and the `test` gate always run, and `test-shard` runs at least the tests that
-    read frontend files."""
+    read frontend files. A group the PR run skipped because the diff does not reach it is also
+    dropped: the tree and base are identical, so the push would judge it the same way. Only a
+    deferred browser run was never judged, so it stays."""
     out = dict(push)
     if tested["run_full_pytest"] and not tested["run_sources_subset"]:
         out["run_full_pytest"] = False
         out["run_sources_subset"] = False
     for name in _SKIPPABLE:
-        if tested[name]:
+        deferred = name == "run_e2e" and tested["e2e_deferred"]
+        if not deferred:
             out[name] = False
     return out
 
@@ -201,7 +204,7 @@ def main(argv=None, stdin=None, stdout=None, env=None, tree=_tree, get=_get, mer
         print("ci_tested_tree: no green PR run of this tree; running everything this run needs", file=sys.stderr)
         print_outputs(push, stdout)
     else:
-        print("ci_tested_tree: a green PR run tested this tree; running only what it skipped", file=sys.stderr)
+        print("ci_tested_tree: a green PR run tested this tree; running only what it deferred", file=sys.stderr)
         print_outputs(after_tested(push, tested), stdout)
     return 0
 

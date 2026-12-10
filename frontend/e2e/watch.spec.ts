@@ -6,12 +6,13 @@ import type { Page, Request } from '@playwright/test'
 import { ME } from './authMocks'
 import { seedCheckLines } from './compareSelectedHelpers'
 import { expect, test } from './fixtures'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // The Watch page (#/watch/<id>) against the seeded API: drama 3 (Signal, a Korean video drama) with 24 lines two
 // seconds apart and, unless a test says otherwise, a minute of sound. Lines, saves and the media stream are real.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 const python = (code: string) =>
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db\ndb.configure_library_dir(${JSON.stringify(libraryDir)})\n${code}`], { cwd: repoRoot })
 

@@ -409,3 +409,14 @@ def test_chapter_range_must_fit_and_not_mix_with_line_ids(isolated_db):
         svc.start_translate_run(did, engine_name="fake", chapter_from=4, chapter_to=4)
     with pytest.raises(InvalidInputError):
         svc.start_translate_run(did, engine_name="fake", chapter_from=1, chapter_to=2, line_ids=[1])
+
+
+@pytest.mark.parametrize("texts, expected", [
+    ([], "Transcribe it or paste a transcript"),
+    ([("", ""), ("  ", "")], "No line has source text"),
+    ([("你好", "Hello")], "already has an English translation"),
+])
+def test_nothing_to_translate_says_why(isolated_db, texts, expected):
+    did = _seed(texts)
+    with pytest.raises(UnsupportedOperationError, match=expected):
+        svc.start_translate_run(did, engine_name="fake")
