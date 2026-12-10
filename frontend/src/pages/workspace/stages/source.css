@@ -98,3 +98,12 @@
 :is(.transcribe-run, .transcribe-tools) > details.section { border: 0; border-top: 1px solid var(--border); border-radius: 0; padding-inline: 0; margin: 0; }
 .transcribe-run > details.section > .section-body { display: grid; gap: var(--space-3); }
 .transcribe-run > details.section > .section-body > * { margin: 0; }
+
+/* Summary beside the source link on a wide screen: both are short, and stacked they cost a screen's worth of rows. */
+@media (min-width: 900px) {
+  .details-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3) var(--space-5); align-items: start; }
+  .details-pair textarea { min-height: 5.5rem; }
+}
+@media (max-width: 899px) {
+  .details-pair { display: grid; gap: var(--space-3); }
+}
