@@ -2,12 +2,13 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Collapsing the Review toolbar hides the header and stage tabs and shortens the page, which pulls scrollY down by about 110px. With
 // the old 60px expand line the bar collapsed at 161, landed at 57, expanded again and flickered on every scroll.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `import db

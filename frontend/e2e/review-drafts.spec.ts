@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 import { openFoldFor, unfold } from './reviewFolds'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // A line edit survives what used to lose it: leaving Review while its save
 // fails, and a Records write (Use this version) while it is open. Lines are
@@ -10,7 +11,7 @@ import { openFoldFor, unfold } from './reviewFolds'
 // save and the version endpoints are mocked, every other call is real.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db

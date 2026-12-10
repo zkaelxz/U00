@@ -6,12 +6,13 @@ import type { Page } from '@playwright/test'
 import { seedCheckLines } from './compareSelectedHelpers'
 import { expect, test } from './fixtures'
 import { installHitArea } from './hitArea'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // The Watch page on phones: player, "now" card and lines in that order, the line being spoken on the first screen,
 // 44px targets, no sideways scroll, and long titles and lines wrap instead of being cut off.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 const LONG_TITLE = 'A very long title that keeps going well past the width of any phone screen, '.repeat(2).trim()
 const LONG_LINE = 'An English line long enough to need several rows on the narrowest phone, with words like extraordinarily.'
 

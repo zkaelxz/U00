@@ -772,6 +772,8 @@ jobs:
         env:
           E2E_PREBUILT: '1'
           E2E_PROJECT_GROUP: ${{ matrix.group }}
+          # Each worker has its own API and library (frontend/e2e/support/test.ts).
+          E2E_WORKERS: '3'
         run: |
           npx playwright install chromium
           npx playwright test --shard=${{ matrix.part }}/${{ matrix.of }}

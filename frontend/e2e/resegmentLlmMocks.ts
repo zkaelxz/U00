@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { Page, Route } from '@playwright/test'
 import { untilTestEnds } from './stageLineMocks'
 import { openFoldFor, unfold } from './reviewFolds'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Shared by review-resegment-llm(.mobile).spec.ts (parity R47): three real
 // lines for drama 3 in the throwaway library, and mocks for the AI preview
@@ -11,7 +12,7 @@ import { openFoldFor, unfold } from './reviewFolds'
 // config is the real one with the engine list and spend pinned.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 function python(code: string) {
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db\ndb.configure_library_dir(${JSON.stringify(libraryDir)})\n${code}`], { cwd: repoRoot })

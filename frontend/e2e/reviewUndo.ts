@@ -2,13 +2,14 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, type Page } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Shared by review-undo.spec.ts and review-undo.mobile.spec.ts: three real lines
 // (plus an optional over-long one) written straight into the throwaway library
 // the test server uses; structure edits and undo then go through the real API.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 export const SENTENCE = '我今天早上很早就起床了然后去公园跑步。'
 
