@@ -527,6 +527,37 @@ def _lowered_in_cut_balloon(laid_out, mask):
     return laid_out
 
 
+def _squeeze_drawn(image, box, draw, text, mask, laid_out, font_size, load_font, rect_layout, style, balance,
+                   cut_bottom, align, fill, report) -> bool:
+    """Draws the text narrower-lettered when the normal layout is under the comfortable size and a squeeze
+    reaches it; False leaves the normal layout to be drawn."""
+    if not scanlate_tuning.TYPESET_SQUEEZE_FACTORS or (
+            laid_out is not None and laid_out[0].size >= scanlate_tuning.TYPESET_COMFORT_PX):
+        return False
+    squeezed = _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom)
+    if squeezed is None:
+        return False
+    factor, stretched_laid, stretched_mask = squeezed
+    if report is not None:
+        report["size"] = stretched_laid[0].size
+        report["squeeze"] = factor
+    _draw_squeezed(image, box, stretched_laid, stretched_mask.shape, mask.shape[1], align, fill, style)
+    return True
+
+
+def _face_and_text(text: str, font_path, font_category, custom_fonts) -> tuple:
+    """(text, font path) to draw with. One face serves the whole region when it has CJK: the CJK fonts
+    carry Latin too, and mixing faces per glyph would break the width measuring used to wrap."""
+    resolved_font_path = _find_font(font_path, category=font_category, custom_fonts=custom_fonts)
+    if has_cjk(text):
+        cjk_font = find_cjk_font()
+        if cjk_font:
+            resolved_font_path = cjk_font
+        else:
+            text = " ".join(_CJK_CHARS.sub("", text).split())
+    return draw_safe_text(text, resolved_font_path), resolved_font_path
+
+
 def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
                         font_path: str | None = None, font_category: str = "regular",
                         custom_fonts: dict | None = None, fill=(0, 0, 0), align="center",
@@ -561,30 +592,14 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     """
     text = text.translate(_CJK_PUNCTUATION)
     draw = ImageDraw.Draw(image)
-    resolved_font_path = _find_font(font_path, category=font_category, custom_fonts=custom_fonts)
-    if has_cjk(text):
-        # One face for the whole region: the CJK fonts carry Latin too, and
-        # mixing faces per glyph would break the width measuring used to wrap.
-        cjk_font = find_cjk_font()
-        if cjk_font:
-            resolved_font_path = cjk_font
-        else:
-            text = " ".join(_CJK_CHARS.sub("", text).split())
-    text = draw_safe_text(text, resolved_font_path)
+    text, resolved_font_path = _face_and_text(text, font_path, font_category, custom_fonts)
     load_font = _font_loader(resolved_font_path, {} if fonts is None else fonts)
     if mask is not None:
         laid_out = _layout_balloon_text(draw, text, mask, font_size, load_font, rect_layout, style, dark,
                                         balance)
-        if squeeze and scanlate_tuning.TYPESET_SQUEEZE_FACTORS and (
-                laid_out is None or laid_out[0].size < scanlate_tuning.TYPESET_COMFORT_PX):
-            squeezed = _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom)
-            if squeezed is not None:
-                factor, stretched_laid, stretched_mask = squeezed
-                if report is not None:
-                    report["size"] = stretched_laid[0].size
-                    report["squeeze"] = factor
-                _draw_squeezed(image, box, stretched_laid, stretched_mask.shape, mask.shape[1], align, fill, style)
-                return image
+        if squeeze and _squeeze_drawn(image, box, draw, text, mask, laid_out, font_size, load_font, rect_layout,
+                                      style, balance, cut_bottom, align, fill, report):
+            return image
         if laid_out is not None:
             if report is not None:
                 report["size"] = laid_out[0].size
