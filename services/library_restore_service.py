@@ -440,6 +440,7 @@ def _rename_dir(src: str, dst: str, attempts: int = 5) -> None:
     import applog
     for attempt in range(attempts):
         applog.release_log_file()
+        db.close_idle_connections()
         try:
             os.rename(src, dst)
             return
