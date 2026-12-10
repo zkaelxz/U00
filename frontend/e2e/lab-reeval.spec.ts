@@ -117,7 +117,10 @@ test('estimate, then Run now (confirm: true), progress, and the report against p
 
   const run_ = calls.find((x) => x.path === '/run')
   expect(run_?.body).toEqual({ confirm: true })
-  expect(calls.filter((x) => x.method === 'POST').map((x) => x.path)).toEqual(['/estimate', '/run'])
+  // The card re-estimates by itself once the finished report reloads, so a later /estimate is expected.
+  const posts = calls.filter((x) => x.method === 'POST').map((x) => x.path)
+  expect(posts.slice(0, 2)).toEqual(['/estimate', '/run'])
+  expect(posts.filter((x) => x === '/run')).toHaveLength(1)
 
   // Open in Arena: production run first, then the candidate's run.
   const arenaReq = page.waitForRequest((r) => r.url().includes('/api/benchmark/arena'))
