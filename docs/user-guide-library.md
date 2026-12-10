@@ -703,7 +703,10 @@ that unpacks to more than 20 GB is refused.
    model (Diagnostics > Packages and installs > Hi-SAM text mask, about 1.4 GB) and about 5 GB of graphics
    memory, and until then, or when memory is short, pages are erased the usual way and the run notes say so.
    **Set comic balloon text in one rectangle** (off by default) gives even lines in a smaller size instead of
-   following the balloon's outline. In Japanese, Korean and Chinese comics a person's name keeps its honorific
+   following the balloon's outline. **Read the whole comic chapter before translating** (on by default) costs one extra request
+   per chapter: it writes a short brief of who speaks and what happens that every page carries, kept for re-runs.
+   **Match the original lettering colour in comic balloons** (on by default) sets the English in a real colour
+   the original used; a colour set by hand on a box wins. In Japanese, Korean and Chinese comics a person's name keeps its honorific
    (Tanaka-san, Minho-nim), a role word such as "husband-sama" becomes polite English, and a form the series
    glossary names is used as written. Where the lettering face has no accented letter the plain letter is used.
 4. Read the result with the **Typeset pages** view setting, then Export ZIP or PDF. The export follows that
