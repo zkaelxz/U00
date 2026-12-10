@@ -133,3 +133,36 @@ def test_a_rim_that_changes_colour_all_round_gives_none():
     assert found is not None
     assert scanlate_halo.rim_colour(Image.fromarray(page), *found) is None
     assert cv2 is not None
+
+
+def _glow_crop(glow_bgr=None, ground_bgr=(20, 20, 20), ring=3):
+    pytest.importorskip("cv2")
+    page = np.full((100, 200, 3), ground_bgr, np.uint8)
+    if glow_bgr is not None:
+        page[40 - ring:60 + ring, 40 - ring:160 + ring] = glow_bgr
+    page[40:60, 40:160] = 250
+    return page
+
+
+def test_a_blue_glow_round_white_lettering_is_sampled_as_blue():
+    r, g, b = scanlate_halo.sample_glow(_glow_crop((230, 120, 30)), BOX)
+    assert b > r + 100
+
+
+def test_plain_white_lettering_on_black_has_no_glow():
+    assert scanlate_halo.sample_glow(_glow_crop(), BOX) is None
+
+
+def test_coloured_art_without_a_glow_is_not_a_glow():
+    assert scanlate_halo.sample_glow(_glow_crop(None, (200, 90, 20)), BOX) is None
+
+
+def test_the_halo_of_a_sampled_blue_glow_is_bluer_than_without():
+    def painted(glow):
+        page = _page(60, noise=5)
+        mask = Image.new("L", page.size, 0)
+        mask.paste(255, (60, 40, 140, 60))
+        scanlate_halo.paint(page, mask, (14, 14, 20), 20, BOX, glow)
+        a = np.asarray(page).astype(int)[30:70, 50:150]
+        return a[:, :, 2].mean() - a[:, :, 0].mean()
+    assert painted((30, 90, 230)) > painted(None) + 10
