@@ -530,7 +530,6 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
         else:
             text = " ".join(_CJK_CHARS.sub("", text).split())
     text = draw_safe_text(text, resolved_font_path)
-
     load_font = _font_loader(resolved_font_path, {} if fonts is None else fonts)
     if mask is not None:
         laid_out = _layout_balloon_text(draw, text, mask, font_size, load_font, rect_layout, style, dark,
