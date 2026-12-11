@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test'
+import { answeredSameTitle } from './sameTitle'
 
 // Shared page.route mocks for the sign-in specs. Every /api/* request is
 // fulfilled here or aborted -- none is continued to the seeded API (which
@@ -167,6 +168,7 @@ export async function mockAuth(page: Page, me: MeBody): Promise<AuthMockState> {
     if (req.method() === 'GET' && GET_NOT_FOUND.test(path)) {
       return jsonStatus(route, 404, { error: { code: 'not_found', message: 'Nothing yet.' } })
     }
+    if (answeredSameTitle(route)) return
     s.unmocked.push(`${req.method()} ${path}`)
     return route.abort()
   })
