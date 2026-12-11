@@ -1,6 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test'
 
 import { ME } from './authMocks'
+import { answeredSameTitle } from './sameTitle'
 
 // Resolves once no finite CSS transition or animation is still running (an endless spinner or a scroll-driven effect never ends), so a
 // layout read after a hover or focus sees the end state rather than a frame in between.
@@ -29,6 +30,7 @@ export async function guardWrites(page: Page): Promise<string[]> {
   await page.route('**/api/**', (route) => {
     const r = route.request()
     if (r.method() === 'GET') return route.fallback()
+    if (answeredSameTitle(route)) return
     unmocked.push(`${r.method()} ${r.url()}`)
     return route.abort()
   })

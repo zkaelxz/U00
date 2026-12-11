@@ -1,6 +1,6 @@
 # Agent role guides
 
-Last reviewed: 2026-11-29
+Last reviewed: 2026-12-11
 
 Short briefs for the three jobs a session can have, so a new session needs no re-briefing. They point at the rules in `CLAUDE.md`, `docs/testing-and-ci.md` and `docs/engineering-standards.md` instead of restating them; if a rule changes there, change it there, not here. "The coordinator" is the session that starts threads and talks to the owner; "the owner" is the person who decides what merges.
 
@@ -48,6 +48,7 @@ Runs real-hardware checks that mocked tests can't. It reports results; it does n
 - Deletes, stops, key changes, tags and installs outside the test folder need the owner's typed OK in that session.
 - Comparison only: a change that makes a run slower is not shipped, and no speed gain comes from lowering Whisper or voice-model precision.
 - Never disturb a live Live session: before a GPU test, check the GPU and the live job list, then wait or run a CPU test. Pause GPU test runs while the owner is using the app.
+- GPU test scripts import the shared GPU guard (`pool/gpu_guard`): a single-instance lock, a no-GPU main guard, and a stop when free VRAM drops under 14 GB or live GPU use rises. Run one arm at a time; stop and report on any dip.
 - Report numbers (what, how many, how long) without sample names or work titles.
 
 ## Usage (every role, owner 2026-11-29)

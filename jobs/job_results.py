@@ -477,6 +477,12 @@ def _bulk_outcome(bulk: dict) -> tuple:
     return ("partial" if done else "failed"), " ".join(parts)
 
 
+def _first_error(errors) -> str:
+    """The first problem as text. Most jobs keep a list of messages; a Sources search keeps {source: error view}."""
+    first = next(iter(errors.values())) if isinstance(errors, dict) else errors[0]
+    return str(first.get("message") or "") if isinstance(first, dict) else str(first)
+
+
 def _summary_outcome(result: dict) -> tuple:
     errors = result.get("errors") or []
     cap = result.get("cap_reached")
@@ -495,11 +501,11 @@ def _summary_outcome(result: dict) -> tuple:
         parts.append(f"{count} line(s) edited while it ran kept your edit.")
     if errors and result.get("translated_count") == 0:
         # A run that stopped on its engine's errors before writing any English must not read as done.
-        return "failed", f"Nothing was translated. First problem: {errors[0]}"
+        return "failed", f"Nothing was translated. First problem: {_first_error(errors)}"
     if isinstance(cap, (int, float)) and not isinstance(cap, bool):
         parts.append(f"Stopped at the spending cap after about ${cap:.2f}; finished work was kept.")
     if errors:
-        parts.append(f"{len(errors)} problem(s), first: {errors[0]}")
+        parts.append(f"{len(errors)} problem(s), first: {_first_error(errors)}")
     stopped = result.get("stopped")
     if stopped:
         parts.append(f"{str(stopped).rstrip('.')}. Finished work was kept.")

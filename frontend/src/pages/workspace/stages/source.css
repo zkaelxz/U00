@@ -11,8 +11,6 @@
 /* start, not the default stretch: a tall cell (Voice detector's note and button) would otherwise stretch its
    neighbours' grid rows and push their inputs to the bottom, away from their labels. */
 .source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); min-width: 0; align-items: start; }
-.source-pair { display: grid; gap: var(--space-3); min-width: 0; }
-@media (min-width: 900px) { .source-pair { grid-template-columns: 1fr 1fr; align-items: start; } }
 .source-grid select { text-overflow: ellipsis; }
 /* Field puts every child in one flex row, so notes and the button go below the Field instead of inside it. */
 .field-with-extras { display: grid; gap: var(--space-2); min-width: 0; align-content: start; }
@@ -100,3 +98,12 @@
 :is(.transcribe-run, .transcribe-tools) > details.section { border: 0; border-top: 1px solid var(--border); border-radius: 0; padding-inline: 0; margin: 0; }
 .transcribe-run > details.section > .section-body { display: grid; gap: var(--space-3); }
 .transcribe-run > details.section > .section-body > * { margin: 0; }
+
+/* Summary beside the source link on a wide screen: both are short, and stacked they cost a screen's worth of rows. */
+@media (min-width: 900px) {
+  .details-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3) var(--space-5); align-items: start; }
+  .details-pair textarea { min-height: 5.5rem; }
+}
+@media (max-width: 899px) {
+  .details-pair { display: grid; gap: var(--space-3); }
+}

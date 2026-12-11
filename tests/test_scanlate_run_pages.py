@@ -501,7 +501,7 @@ def test_an_engine_on_this_pc_still_carries_the_previous_pages_english(harness, 
     assert "你好 => EN 你好" in _page_prompt(prompts, "世界")
 
 
-def test_a_page_translated_ahead_of_a_stop_is_not_stored(harness, monkeypatch):
+def test_a_page_translated_ahead_of_a_stop_is_still_stored(harness, monkeypatch):
     from engine_backends import llm_tasks
     from engine_backends.run_limits import TranslateRunStopped
     did, pages = _three_pages(monkeypatch)
@@ -515,7 +515,8 @@ def test_a_page_translated_ahead_of_a_stop_is_not_stored(harness, monkeypatch):
     monkeypatch.setattr(llm_tasks, "call_llm_json", stops_on_the_second)
     run_svc._run_job("j", did, "all", pages, "llm", _HostedLLM(), "auto")
     assert _texts(pages[0]) == {"你好": "EN 你好"}
-    assert db.load_bubbles(pages[1]) == [] and db.load_bubbles(pages[2]) == []
+    assert db.load_bubbles(pages[1]) == []
+    assert _texts(pages[2]) == {"破裂": "EN 破裂"}      # paid for before the stop, so kept
 
 
 def test_a_stamp_is_found_on_a_page_translated_beside_the_one_before(harness, monkeypatch):

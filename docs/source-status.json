@@ -189,19 +189,6 @@
       "pace": "Fast off: robots.txt has no Crawl-delay but no terms page was found, so the site is not vetted for Fast.",
       "pace_verified": "2026-11-01"
     },
-    "marumaru": {
-      "status": "caveat",
-      "last_verified": "2026-11-01",
-      "reason": "Search, series, chapter list and a chapter's image list were read live (and the viewer loaded in a real browser) against marumaru108.com 2026-11-01; no image download or import has been run through the app. No terms page was found, so terms are unreviewed. The site moves between domains: the landing page is read only when every listed domain fails, and a new address waits for the owner's confirmation.",
-      "notes": "",
-      "hosts": [
-        "marumaru108.com",
-        "api.storagewebtoon.store",
-        "peer.storagewebtoon.store"
-      ],
-      "pace": "Fast on (owner's choice 2026-11-03): about 1-2.5 s between requests, 2 at a time, session breaks kept, the 2.5 s floor on the two API hosts kept (so only image downloads run at the Fast delay). robots.txt has no Crawl-delay but no terms page was found.",
-      "pace_verified": "2026-11-03"
-    },
     "nihonkuni": {
       "status": "caveat",
       "last_verified": "2026-11-02",

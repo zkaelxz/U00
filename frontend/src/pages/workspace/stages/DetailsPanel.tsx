@@ -321,25 +321,27 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
                 </Field>
                 {count('episode_number', 'Orders this title within its series, so the next episode gets this one\'s running summary. Leave empty to use the date added.')}
               </div>
-              <div className="source-pair">
+              <div className="details-pair">
                 <Field label="Summary" error={errors.summary}>
                   <textarea rows={2} value={form.summary} onChange={set('summary')} disabled={ro} />
                 </Field>
-                <div id={SOURCE_URL_FIELD_ID}>
-                  {text('source_url', 'The page this title came from. The full link is kept for the PC owner; everyone else sees it without any ?query part, which can hold a download token.', 'url')}
+                <div className="source-panel">
+                  <div id={SOURCE_URL_FIELD_ID}>
+                    {text('source_url', 'The page this title came from. The full link is kept for the PC owner; everyone else sees it without any ?query part, which can hold a download token.', 'url')}
+                  </div>
+                  <AddedViaIcon via={drama?.added_via} withText />
+                  {!ro && <FillFromLink
+                    dramaId={dramaId}
+                    link={form.source_url}
+                    savedLink={initial.source_url}
+                    current={form}
+                    onUse={(values) => {
+                      setNotice(null)
+                      setForm((f) => ({ ...f, ...values }))
+                    }}
+                  />}
                 </div>
               </div>
-              <AddedViaIcon via={drama?.added_via} withText />
-              {!ro && <FillFromLink
-                dramaId={dramaId}
-                link={form.source_url}
-                savedLink={initial.source_url}
-                current={form}
-                onUse={(values) => {
-                  setNotice(null)
-                  setForm((f) => ({ ...f, ...values }))
-                }}
-              />}
               <Section
                 storageKey="source.details.more"
                 openSignal={moreSignal}
