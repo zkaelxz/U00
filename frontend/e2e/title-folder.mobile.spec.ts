@@ -9,7 +9,10 @@ test('the Open folder notice fits a phone: Dismiss stays on one line and nothing
   await page.goto('/#/drama/3')
   await expect(page.getByTestId('drama-title')).toBeVisible()
   const open = page.getByRole('button', { name: 'Open folder' })
-  if (!(await open.isVisible())) await page.getByRole('button', { name: 'Title actions' }).click()
+  const actions = page.getByRole('button', { name: 'Title actions' })
+  // Wait for either control: a one-shot visibility check can run before the title's buttons render.
+  await expect(open.or(actions)).toBeVisible()
+  if (!(await open.isVisible())) await actions.click()
   await open.click()
   const notice = page.getByRole('status').filter({ hasText: 'Open this folder yourself' })
   await expect(notice).toBeVisible()
