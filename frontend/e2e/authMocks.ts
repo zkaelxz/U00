@@ -167,6 +167,8 @@ export async function mockAuth(page: Page, me: MeBody): Promise<AuthMockState> {
     if (req.method() === 'GET' && GET_NOT_FOUND.test(path)) {
       return jsonStatus(route, 404, { error: { code: 'not_found', message: 'Nothing yet.' } })
     }
+    // The New title field's debounced same-title check; inline because node loads this file for a schema test and it may only import types.
+    if (req.method() === 'POST' && path === '/api/dramas/same') return route.fulfill({ json: { items: [] } })
     s.unmocked.push(`${req.method()} ${path}`)
     return route.abort()
   })
