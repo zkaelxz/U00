@@ -208,6 +208,8 @@ nothing there can interfere with `db.save_lines()` or a library backup.
 
 ## 4. Rules learned from bugs
 
+**Connection pool.** `close()` keeps a connection for the next `db.get_conn()` (up to 8 idle ones , `db/__init__.py`), so a call skips the schema parse a fresh connection pays. `BAIHE_DB_POOL=0` (read at start) opens a fresh connection every time again. Callers `fetchall()` before closing: a half-read SELECT cursor left open keeps an old read snapshot, and the pool cannot reset it. A restore or reset closes every idle connection first (`db.close_idle_connections()`), because Windows refuses to rename a folder with an open file in it; that was proven only on one PC's restore and reset run.
+
 **Line writes**
 
 - *Field-scoped saves for background jobs.* A job writes only the fields it
