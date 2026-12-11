@@ -879,7 +879,7 @@ Transcribe button come first, with the time estimate, any Still needed line and 
 Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there, lines before it are not made, it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
 current choices; Advanced options, Auto-tune and Speech coverage sit under **Tools**; both folds remember how
 you left them) and **Details** (titles, language, media type, series, status, episode, summary, link and tags,
-then the credits: author, studio, director, cast, genre, the cover and romanized names, Fill in details; an
+then the credits (folded until you open them, or press Add credits): author, studio, director, cast, genre, the cover and romanized names, Fill in details; an
 account that can't save title details sees only its From the audio mode, no Read with AI (paid) under Fill
 from link, and no Create + fill with AI on the New title sheet, so a page or research lookup never spends for
 a result that would be refused). Details holds one draft: switching tabs keeps what you typed, and a dot on

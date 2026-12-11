@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { ME } from './authMocks'
-import { expectFitsScreens, gotoMedia, mediaPanel, topCards, selectMediaTab } from './mediaTabs'
+import { expectFitsScreens, gotoMedia, mediaPanel, topCards, openCreditsFold, selectMediaTab } from './mediaTabs'
 import { enableDeveloperMode, openAdvanced, openTranscribeOptions } from './sourceHelpers'
 
 // The cards inside each Media sub-tab: the one-open-card fold rule, the Switches card, the prompt fold, and
@@ -285,6 +285,7 @@ test.describe('Details and Credits share one draft', () => {
     await expect(page.getByTestId('tab-unsaved-details')).toBeVisible()
 
     // Credits sits under Details on the same tab, and the draft is one form.
+    await openCreditsFold(page)
     await mediaPanel(page, 'credits').getByLabel('Genre', { exact: true }).fill('xianxia')
     await expect(page.getByTestId('tab-unsaved-details')).toBeVisible()
 
@@ -317,6 +318,7 @@ test.describe('Details and Credits share one draft', () => {
 
   test('an error in the details shows when saving from Credits', async ({ page }) => {
     await gotoMedia(page, 'details')
+    await openCreditsFold(page)
     await mediaPanel(page, 'details').getByLabel('Episode number', { exact: true }).fill('abc')
     await mediaPanel(page, 'credits').getByLabel('Genre', { exact: true }).fill('x')
     await mediaPanel(page, 'credits').getByRole('button', { name: 'Save credits' }).click()

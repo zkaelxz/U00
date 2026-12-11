@@ -35,7 +35,7 @@ export async function openFold(panel: Locator, title: string) {
 }
 
 /** Opens the Credits card (it sits in its own panel section, not directly under the tab body, and starts folded). */
-async function openCreditsFold(page: Page) {
+export async function openCreditsFold(page: Page) {
   const fold = mediaPanel(page, 'credits').locator('details.section').filter({ has: page.locator(':scope > summary > .section-title', { hasText: /^Credits$/ }) })
   if ((await fold.getAttribute('open')) === null) await fold.locator(':scope > summary').click()
   await expect(fold).toHaveAttribute('open', '')
