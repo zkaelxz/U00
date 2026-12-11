@@ -31,6 +31,8 @@ def compact_if_worthwhile(path: str | None = None, notify=None) -> bool:
     busy or full disk just leaves the file as it was. `notify(message)` is
     called just before the pause. True when it ran."""
     path = path or db.DB_PATH
+    # The exclusive lock below needs this process to hold no other connection to the file.
+    db.close_idle_connections()
     try:
         conn = sqlite3.connect(path, isolation_level=None, timeout=1.0)
         try:
