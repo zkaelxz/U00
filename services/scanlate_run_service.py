@@ -993,6 +993,12 @@ def _save_stage(drama_id: int, drama: dict, page_id: int, engine, engine_name: s
     return "translated" if new_context is not None else "done"
 
 
+def _keep_untypeset(drama_id, drama, engine, engine_name, guide, jid):
+    """The `keep` of _SideBySide: stores a page without typesetting it."""
+    return lambda pid, translated: _save_stage(drama_id, drama, pid, engine, engine_name, guide,
+                                               jid, translated, None, lambda fn: None)
+
+
 # Each page beyond the first of a group loses the English of the page before it, so the
 # group is kept small; the hosted model's wait, most of a page's time, still overlaps.
 PAGES_SIDE_BY_SIDE = 3
@@ -1314,9 +1320,8 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
                             _translate_stage(drama_id, drama, pid, mode, engine, engine_name,
                                              detect_kwargs, guide, jid, detected, brief,
                                              keep_text, side_by_side=side_by_side),
-                        keep=lambda pid, translated: _save_stage(
-                            drama_id, drama, pid, engine, engine_name, guide, jid, translated,
-                            None, lambda fn: None)) as side:
+                        keep=_keep_untypeset(drama_id, drama, engine, engine_name, guide,
+                                             jid)) as side:
             for n, pid in enumerate(page_ids, start=1):
                 render_svc.check_cancel(jid)
                 if side.width > 1:
