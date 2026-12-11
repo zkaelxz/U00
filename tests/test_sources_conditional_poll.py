@@ -398,3 +398,18 @@ def test_a_partial_chapter_list_records_nothing_and_says_why(tracked):
         chapter_check.check_series(adapter, tracked)
     assert store.known_chapter_ids("condtest", "s1") == set()
     assert store.poll_validators("condtest", "s1") == {}
+
+
+def test_an_empty_list_for_a_series_that_had_chapters_is_a_failure_not_nothing_new(tracked):
+    server = FakeServer(chapters=("c1", "c2"))
+    adapter = ListAdapter(make_client("condtest", server, max_retries=0))
+    assert _check(adapter, tracked) == ["c1", "c2"]
+    server.change([])
+    with pytest.raises(chapter_check.FetchFailed, match="no chapters"):
+        chapter_check.check_series(adapter, tracked)
+    assert store.known_chapter_ids("condtest", "s1") == {"c1", "c2"}
+
+
+def test_an_empty_list_for_a_series_with_no_known_chapters_is_nothing_new(tracked):
+    adapter = ListAdapter(make_client("condtest", FakeServer(chapters=()), max_retries=0))
+    assert _check(adapter, tracked) == []

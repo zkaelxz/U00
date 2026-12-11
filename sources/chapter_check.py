@@ -57,6 +57,11 @@ def check_series(adapter, row: dict) -> list:
         # so the next poll is a full fetch.
         raise FetchFailed(f"Not checked: {partial}", FailureReason.HTTP_ERROR)
     known = store.known_chapter_ids(source, series_id)
+    if not chapters and known:
+        # A series that listed chapters before does not lose them all: a changed page or an
+        # error page parsed to nothing, which must not read as "nothing new".
+        raise FetchFailed("The site returned no chapters for a series that had some.",
+                          FailureReason.LAYOUT_CHANGED)
     new = [c for c in chapters if c.chapter_id not in known]
     if new:
         # Only what this call actually recorded: another process checking

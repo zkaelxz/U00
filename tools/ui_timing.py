@@ -147,9 +147,12 @@ def find_http(port: str) -> str:
         shown = [str(e.get("title", "")) for e in entries[:TOP_N]]
         ok = any(expect.lower() in t.lower() for t in shown)
         hits += ok
+        slow = sorted(((result or {}).get("per_source_seconds") or {}).items(), key=lambda kv: -kv[1])[:3]
         rows.append([lang, query, state, str(len(entries)), f"{secs:.1f}", "yes" if ok else "no",
+                     ", ".join(f"{n} {t:.1f}" for n, t in slow) or "not recorded",
                      " / ".join(shown).replace("|", "/")])
-    out = table("Find & Add search", ["Lang", "Query", "State", "Results", "Seconds", f"Expected in top {TOP_N}", "Top titles"], rows)
+    out = table("Find & Add search", ["Lang", "Query", "State", "Results", "Seconds", f"Expected in top {TOP_N}",
+                                      "Slowest sources (s)", "Top titles"], rows)
     return out + f"\n\nAccuracy: {hits} of {len(FIND_QUERIES)} queries found the expected title in the top {TOP_N}."
 
 
