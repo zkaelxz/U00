@@ -290,6 +290,34 @@ def forget_pages(drama_id: int, filenames) -> None:
         _save(drama_id, manifest)
 
 
+def replace_pages(drama_id: int, old, new) -> None:
+    """Puts the pages `new` (in order) where `old` were: re-cut pages stay in their chapter at
+    their place. A source picture recorded on an old page now points at the first new one, so
+    importing the chapter again still skips it."""
+    gone, fresh = set(old), list(new)
+    if not gone or not fresh:
+        return
+    with _lock(drama_id):
+        manifest = _load_for_write(drama_id)
+        for c in manifest["chapters"]:
+            if not gone & set(c["files"]):
+                continue
+            files, placed = [], False
+            for f in c["files"]:
+                if f in gone:
+                    if not placed:
+                        files.extend(fresh)
+                        placed = True
+                else:
+                    files.append(f)
+            c["files"] = files
+            if "sources" in c:
+                c["sources"] = {k: fresh[0] if f in gone else f for k, f in c["sources"].items()}
+        manifest["hidden"] = [f for f in manifest["hidden"] if f not in gone]
+        manifest["covers"] = [f for f in manifest["covers"] if f not in gone]
+        _save(drama_id, manifest)
+
+
 def set_hidden(drama_id: int, filenames, hidden: bool) -> None:
     with _lock(drama_id):
         manifest = _load_for_write(drama_id)

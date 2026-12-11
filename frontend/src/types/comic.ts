@@ -82,6 +82,10 @@ export type ComicStartChapterRequest = Schemas['ComicStartChapterRequest']
 
 export type ComicStartChapterResult = Schemas['ComicStartChapterResult']
 
+export type ComicResliceRequest = Schemas['ComicResliceRequest']
+
+export type ComicResliceResult = Schemas['ComicResliceResult']
+
 export type ComicSourceChapter = Schemas['ComicSourceChapter']
 
 export type ComicSourceChapters = Schemas['ComicSourceChapters']
