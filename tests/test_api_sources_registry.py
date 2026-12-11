@@ -232,6 +232,19 @@ def test_manhuaku_stored_data_still_lists_and_is_skipped(client, isolated_db):
         registry.get_adapter("manhuaku")
 
 
+def test_marumaru_is_gone_but_its_tracked_series_are_skipped(client, isolated_db):
+    from services import chapter_check_service
+    assert "marumaru" not in registry.adapter_classes()
+    assert registry.adapter_class_for_url("https://marumaru113.com/webtoon/1284") is None
+    store.track_series("marumaru", "1284", "Old Marumaru Title", url="https://example.invalid/webtoon/1284")
+    assert client.get("/api/sources/tracked").json()[0]["last_check_error"] == registry.SOURCE_REMOVED
+
+    def never(name):
+        raise AssertionError("no adapter may be built for a removed source")
+    summary = chapter_check_service.run_check_cycle(adapter_factory=never)
+    assert summary["errors"] == {"Old Marumaru Title": registry.SOURCE_REMOVED}
+
+
 def test_safe_url_refuses_non_http_schemes():
     assert svc.safe_url("javascript://x.com/%0aalert(1)") == ""
     assert svc.safe_url("data://x.com/a") == ""
