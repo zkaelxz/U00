@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { ME } from './authMocks'
-import { expectFitsScreens, gotoMedia, mediaPanel, topCards, selectMediaTab } from './mediaTabs'
+import { expectFitsScreens, gotoMedia, mediaPanel, topCards, openCreditsFold, selectMediaTab } from './mediaTabs'
 import { enableDeveloperMode, openAdvanced, openTranscribeOptions } from './sourceHelpers'
 
 // The cards inside each Media sub-tab: the one-open-card fold rule, the Switches card, the prompt fold, and
@@ -50,13 +50,13 @@ test.describe('one open card per sub-tab', () => {
     expect(await topCards(mediaPanel(page, 'details'))).toEqual([{ title: 'Edit details', open: true }])
   })
 
-  test('the first card is the one that opens: Import subtitle file, Credits, Switches', async ({ page }) => {
+  test('the first card is the one that opens: Import subtitle file, Switches; Credits starts folded', async ({ page }) => {
     await noNovel(page)
     await echoConfig(page)
     await gotoMedia(page, 'add')
     expect((await topCards(mediaPanel(page, 'add'))).find((c) => c.open)?.title).toBe('Import subtitle file')
-    await gotoMedia(page, 'credits')
-    expect((await topCards(mediaPanel(page, 'credits'))).find((c) => c.open)?.title).toBe('Credits')
+    await page.goto('/#/drama/1/source?tab=credits')
+    await expect(fold(mediaPanel(page, 'credits'), 'Credits')).not.toHaveAttribute('open', '')
     await gotoMedia(page, 'tools')
     await expect(mediaPanel(page, 'tools').getByRole('region', { name: 'Advanced options' })).toBeVisible()
     expect((await topCards(mediaPanel(page, 'tools'))).find((c) => c.open)?.title).toBe('Switches')
@@ -67,6 +67,7 @@ test.describe('one open card per sub-tab', () => {
     await gotoMedia(page, 'credits')
     const panel = mediaPanel(page, 'credits')
     await fold(panel, 'Cover and romanized credits').locator(':scope > summary').click()
+    await expect(fold(panel, 'Credits')).toHaveAttribute('open', '')
     await fold(panel, 'Credits').locator(':scope > summary').click()
     await expect(fold(panel, 'Cover and romanized credits')).toHaveAttribute('open', '')
     await expect(fold(panel, 'Credits')).not.toHaveAttribute('open', '')
@@ -284,6 +285,7 @@ test.describe('Details and Credits share one draft', () => {
     await expect(page.getByTestId('tab-unsaved-details')).toBeVisible()
 
     // Credits sits under Details on the same tab, and the draft is one form.
+    await openCreditsFold(page)
     await mediaPanel(page, 'credits').getByLabel('Genre', { exact: true }).fill('xianxia')
     await expect(page.getByTestId('tab-unsaved-details')).toBeVisible()
 
@@ -316,6 +318,7 @@ test.describe('Details and Credits share one draft', () => {
 
   test('an error in the details shows when saving from Credits', async ({ page }) => {
     await gotoMedia(page, 'details')
+    await openCreditsFold(page)
     await mediaPanel(page, 'details').getByLabel('Episode number', { exact: true }).fill('abc')
     await mediaPanel(page, 'credits').getByLabel('Genre', { exact: true }).fill('x')
     await mediaPanel(page, 'credits').getByRole('button', { name: 'Save credits' }).click()

@@ -378,7 +378,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
       </MediaTabPanel>
       <MediaTabPanel id="credits" shownOn="details" active={tab}>
         <section className="panel" aria-label="Credits">
-          <Section storageKey="source.credits" defaultOpen openSignal={creditsSignal} title="Credits" summary={creditsSummary}>
+          <Section storageKey="source.credits" openSignal={creditsSignal} title="Credits" summary={creditsSummary}>
             <form {...formProps}>
               {ro ? <p className="muted">You can look at the credits but not change them.</p> : saveBar('Save credits', false)}
               <div className="source-grid">

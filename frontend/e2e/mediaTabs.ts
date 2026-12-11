@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { expectPickedTab, pickTab } from './tabPicker'
 
 // Tools shares the Transcribe tab (as its Tools fold) and Credits the Details tab; each keeps its own panel, so a spec
-// can still say which. Going to 'tools' opens that fold.
+// can still say which. Going to 'tools' or 'credits' opens that fold (Credits starts folded).
 export type MediaTabName = 'add' | 'transcribe' | 'tools' | 'details' | 'credits'
 export const TAB_LABEL: Record<MediaTabName, string> = { add: 'Add media', transcribe: 'Run', tools: 'Run', details: 'Details', credits: 'Details' }
 
@@ -13,6 +13,7 @@ export async function gotoMedia(page: Page, tab: MediaTabName, id = 1) {
   // A phone shows the sections as a picker, not a tab row.
   await expectPickedTab(page, 'Media sections', new RegExp(`^${TAB_LABEL[tab]}( \\(unsaved changes\\))?$`))
   if (tab === 'tools') await openFold(mediaPanel(page, 'tools'), 'Tools')
+  if (tab === 'credits') await openCreditsFold(page)
 }
 
 // A tab with unsaved edits carries "(unsaved changes)" in its name.
@@ -23,11 +24,19 @@ export const mediaTab = (page: Page, tab: MediaTabName) =>
 export async function selectMediaTab(page: Page, tab: MediaTabName) {
   await pickTab(page, new RegExp(`^${TAB_LABEL[tab]}( \\(unsaved changes\\))?$`), 'Media sections')
   if (tab === 'tools') await openFold(mediaPanel(page, 'tools'), 'Tools')
+  if (tab === 'credits') await openCreditsFold(page)
 }
 
 /** Opens one of a sub-tab's top folds by its title, leaving it open if it already is (the state is remembered). */
 export async function openFold(panel: Locator, title: string) {
   const fold = panel.locator(':scope > details.section').filter({ has: panel.page().locator(':scope > summary > .section-title', { hasText: new RegExp(`^${title}$`) }) })
+  if ((await fold.getAttribute('open')) === null) await fold.locator(':scope > summary').click()
+  await expect(fold).toHaveAttribute('open', '')
+}
+
+/** Opens the Credits card (it sits in its own panel section, not directly under the tab body, and starts folded). */
+export async function openCreditsFold(page: Page) {
+  const fold = mediaPanel(page, 'credits').locator('details.section').filter({ has: page.locator(':scope > summary > .section-title', { hasText: /^Credits$/ }) })
   if ((await fold.getAttribute('open')) === null) await fold.locator(':scope > summary').click()
   await expect(fold).toHaveAttribute('open', '')
 }
