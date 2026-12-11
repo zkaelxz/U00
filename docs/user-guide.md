@@ -17,11 +17,11 @@ subtitles, and keeps every title in one library on your PC.
 
 1. **Add a key or choose a hosted engine.** Open Settings and add a translation key, or choose Ollama's hosted
    Gemma (sign in to Ollama). An empty Library's Get started list keeps this step until a key is added or
-   Ollama is running with its model pulled, and adds **Install FFmpeg** when FFmpeg is missing.
+   Ollama is running with its model pulled, adds **Download a transcription model** when Whisper is installed but no model is on the PC, and **Install FFmpeg** when FFmpeg is missing.
 2. **Add a title.** Use **+ Add** at the top right of the Library, which opens Find & Add (on a phone, **Find & Add** in
    the bottom bar or menu): paste a link or choose or drop an audio or video file, and it says what it
    found and what **Make English subtitles** will do. For a file that transcribes with Whisper, translates and
-   gives you the SRT on the Add page (if a step fails it stops there and says why; a file of the wrong type,
+   gives you the SRT on the Add page (if a step fails it stops there and says why, and a missing audio file or nothing left to translate names what to do next; a file of the wrong type,
    or an empty one, is refused before any title is made; if an earlier run is still going there, the new file
    waits and is put back in the box to start once that run is done; after the upload the PC's queue carries
    the run on, so it transcribes and translates with the page closed (shown on the Jobs page as Transcribe and
@@ -107,7 +107,7 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
   accounts hold every right and have no column. An admin can also put anyone's title in any series and make a
   series private or shared with other people's titles in it, which a member can't (a member's private series
   takes only their own titles); away from the PC that covers series made at the PC (their Library sharing
-  button shows for an admin there too), and another member's private items still change only at the PC.
+  button shows for an admin there too), and another member's private items still change only at the PC. A PC-only action tried from another device now says so ("This can only be done on the PC that runs Baihe, not from another device.") instead of a bare "Not allowed."
   Settings > My account and look > **Sharing** lists every title and series for an admin, away from the PC
   too, grouped into Shared and Private (**Order**: Shared then private, Owner or Title; **Show**: Everything,
   Shared, Private or Private, created at the PC; and an **Owner** filter), with an **Owner** picker on each row once someone besides the PC owner

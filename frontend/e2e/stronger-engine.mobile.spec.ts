@@ -4,6 +4,7 @@ import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { installHitArea } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
+import { e2eLibraryDir } from './e2eLibrary'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -13,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 // fit the width with 44px targets. The try is mocked.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 const shotDir = process.env.STRONGER_SHOTS_DIR
 
 function python(code: string): string {

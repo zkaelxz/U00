@@ -25,7 +25,7 @@ import threading
 
 import background_jobs
 from jobs import job_launch
-from services import ownership_service, sources_cover_service, sources_list_cache
+from services import ownership_service, sources_cover_service, sources_list_cache, title_alias_service
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, NotFoundError, RateLimitedError,
                                      ServiceError, UnsupportedOperationError)
@@ -33,7 +33,7 @@ from services.sources_extension_service import require_not_extension_only
 from services.sources_registry_service import (require_source, scrub, scrub_any, safe_url,
                                                visible_tracked_keys)
 from sources import (base, chapter_order, extension_marker, generic_import, health, ladder,
-                     registry, store)
+                     query_variants, registry, store)
 from sources.http_transport import Cancelled, ResponseRefused
 from sources.models import (ChallengeDetected, ContentHidden, FailureReason, NotSupportedError,
                             SourceError, SourceUnavailable, TermsProhibited)
@@ -251,8 +251,12 @@ def _search_job(job_id: str, query: str, names):
     if names is not None:
         adapters = [a for a in adapters if a.name in names]
     raised = {}
-    background_jobs.update_progress(job_id, 0.1, f"Searching {len(adapters)} source(s)...")
-    res = registry.multi_search(query, adapters=[_Recording(a, raised) for a in adapters])
+    owner_user_id = (background_jobs.get_status(job_id) or {}).get("owner_user_id")
+    aliases = title_alias_service.stored_aliases(query, owner_user_id)
+    plan = query_variants.plan_queries(adapters, query, aliases)
+    background_jobs.update_progress(job_id, 0.1, f"Searching {len(plan)} source(s)...")
+    res = registry.multi_search(query, adapters=[_Recording(a, raised) for a in adapters],
+                                queries=plan, aliases=aliases)
     was_cancelled = bool(cancelled())
     errors = {}
     for name, text in res.errors.items():

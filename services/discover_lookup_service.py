@@ -20,6 +20,7 @@ Rules (spec sections 3 and 5):
 Paid-engine spending: see PAID_ENGINE_FUNCTIONS. They spend only when the
 chosen engine is not in `engine_registry.FREE_ENGINES`.
 """
+import logging
 import threading
 import uuid
 from typing import Optional
@@ -67,6 +68,8 @@ _SUGGEST_FIELDS = ("title_en", "title_zh", "author", "studio", "director",
                    "voice_actors", "summary")
 _ENTRY_CAPS = {"title": 300, "author": 300, "tags": 500, "source_url": MAX_URL_LEN}
 _ENGINE_FAILED = "The AI engine could not complete this request."
+log = logging.getLogger(__name__)
+
 _TERMS_BLOCKED = "This site's recorded terms do not allow automatic reading."
 _JOB_BUSY = "A {} is already running. Wait for it to finish."
 _start_lock = threading.Lock()
@@ -168,8 +171,10 @@ def baihehub_search(q) -> dict:
     q = _check_text("q", q, MAX_QUERY_LEN)
     try:
         found = title_library.search_baihehub(q) or []
-    except Exception:
-        raise DependencyUnavailableError("baihehub search is unavailable right now.") from None
+    except Exception as exc:
+        log.warning("baihehub search failed: %s", _redact(str(exc)))
+        raise DependencyUnavailableError(
+            "baihehub search is unavailable right now. Try again in a moment, or search on the baihehub site yourself.") from None
     results = [{"title": _redact(str(r.get("title") or ""))[:300],
                 "url": str(r.get("url") or "")[:MAX_URL_LEN],
                 "snippet": _redact(str(r.get("snippet") or ""))[:200]}

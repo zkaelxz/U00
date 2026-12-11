@@ -149,7 +149,7 @@ class TestGetReaderPage:
 
     def test_drama_with_no_lines_raises_not_found(self, isolated_db):
         did = _drama(isolated_db, title_en="Empty")
-        with pytest.raises(NotFoundError):
+        with pytest.raises(NotFoundError, match="no lines yet. Add or import"):
             reader_service.get_reader_page(did, page=1)
 
     def test_page_past_the_end_is_rejected(self, isolated_db, monkeypatch):

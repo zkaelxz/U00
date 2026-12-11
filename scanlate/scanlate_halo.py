@@ -17,12 +17,29 @@ def over_art(page, box: dict) -> bool:
     gray = np.asarray(page.crop((x0, y0, x1, y1)).convert("L")).astype(float)
     if float(gray.std()) < scanlate_tuning.HALO_MIN_TEXTURE:
         return False
+    if _ring_is_smooth(page, x0, y0, x1, y1):
+        return False
     h, w = gray.shape
     ch, cw = max(2, int(h * 0.12)), max(2, int(w * 0.12))
     corners = [gray[:ch, :cw], gray[:ch, -cw:], gray[-ch:, :cw], gray[-ch:, -cw:]]
     centre = float(np.median(gray[int(h * 0.3):int(h * 0.7), int(w * 0.3):int(w * 0.7)]))
     apart = sum(abs(float(np.median(c)) - centre) >= scanlate_tuning.HALO_BALLOON_CONTRAST for c in corners)
     return apart < 2
+
+
+def _ring_is_smooth(page, x0: int, y0: int, x1: int, y1: int) -> bool:
+    """True when the strip just outside the box is smooth too: lettering inside a balloon's own fill
+    (a spiked burst the outline finder missed) has smooth fill all round it, and the erase's smear
+    inside the box is not art. Art round the box has texture there. A box with no room round it says nothing."""
+    reach = scanlate_tuning.HALO_RING_PX
+    ox0, oy0 = max(0, x0 - reach), max(0, y0 - reach)
+    ox1, oy1 = min(page.width, x1 + reach), min(page.height, y1 + reach)
+    gray = np.asarray(page.crop((ox0, oy0, ox1, oy1)).convert("L")).astype(float)
+    ring = np.ones(gray.shape, bool)
+    ring[y0 - oy0:y1 - oy0, x0 - ox0:x1 - ox0] = False
+    if ring.sum() < 4 * reach:
+        return False
+    return float(gray[ring].std()) < scanlate_tuning.HALO_MIN_TEXTURE
 
 
 def colours(page, box: dict) -> tuple:
@@ -37,7 +54,33 @@ def colours(page, box: dict) -> tuple:
     return (18, 18, 24), (250, 250, 250)
 
 
-def paint(page, text_mask: Image.Image, edge: tuple, size: int, box: dict) -> None:
+def rim_colour(page, inside, x0: int, y0: int):
+    """The colour of a dark balloon's rim, or None. `inside` is the balloon's dark inside as
+    dark_balloon_inside() traces it, in the area starting at (x0, y0) of `page`. A rim counts only when
+    it is clearly coloured (a pink or blue border, not grey, white or black) and the same colour all
+    round, so art behind a balloon with no rim of its own is never taken for one."""
+    import cv2
+    t = scanlate_tuning
+    mask = inside.astype(np.uint8)
+    wide = cv2.dilate(mask, np.ones((2 * t.RIM_BAND_PX + 1,) * 2, np.uint8))
+    band = (wide > 0) & (cv2.dilate(mask, np.ones((3, 3), np.uint8)) == 0)
+    height, width = inside.shape
+    crop = np.asarray(page.crop((x0, y0, x0 + width, y0 + height)).convert("RGB"))
+    if crop.shape[:2] != inside.shape or band.sum() < t.RIM_MIN_PX:
+        return None
+    hsv = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)
+    bright = band & (hsv[..., 2] >= t.RIM_MIN_VALUE)
+    if bright.sum() < t.RIM_BRIGHT_SHARE * band.sum():
+        return None
+    pixels = crop[bright].astype(float)
+    colour = np.median(pixels, axis=0)
+    if pixels.std(axis=0).max() > t.RIM_MAX_SPREAD or (colour.max() - colour.min()) < t.RIM_MIN_CHROMA:
+        return None
+    return tuple(int(c) for c in colour)
+
+
+def paint(page, text_mask: Image.Image, edge: tuple, size: int, box: dict, glow: tuple | None = None,
+          tint: float | None = None) -> None:
     """Pastes a soft glow in the surrounding background colour, leaning slightly to `edge`, behind the lettering whose coverage is `text_mask` ("L"),
     limited to `box` with a feathered edge so it does not tint the art beside a disc the box fits.
     Only the box and the glow's reach are blurred: a long page has many such regions."""
@@ -57,8 +100,11 @@ def paint(page, text_mask: Image.Image, edge: tuple, size: int, box: dict) -> No
     # into it, with only a slight lean toward the contrasting colour: a dark or white glow read as a
     # patch laid over the page.
     background = page.crop(window).filter(ImageFilter.GaussianBlur(max(reach * 3, size // 2)))
-    glow = Image.blend(background, Image.new("RGB", halo.size, edge), scanlate_tuning.HALO_TINT)
-    page.paste(glow, (x0, y0), ImageChops.multiply(halo, inside))
+    # A glow sampled from the source replaces the fixed colour as the lean, and leans harder: it is
+    # the lettering's own look, not a contrast aid. An explicit `tint` (a dark balloon's rim) wins.
+    lean, share = (glow, scanlate_tuning.HALO_GLOW_TINT) if glow else (edge, scanlate_tuning.HALO_TINT)
+    tinted = Image.blend(background, Image.new("RGB", halo.size, lean), share if tint is None else tint)
+    page.paste(tinted, (x0, y0), ImageChops.multiply(halo, inside))
     if sum(edge) < 3 * 128:
         # Light lettering gets a tight dark shadow beneath the soft glow, the way official releases
         # lift it off busy art; dark lettering has the light glow only.
@@ -68,3 +114,34 @@ def paint(page, text_mask: Image.Image, edge: tuple, size: int, box: dict) -> No
         shadow = shadow.crop(window).filter(ImageFilter.GaussianBlur(max(1.0, reach / 2)))
         shadow = shadow.point(lambda v: int(v * scanlate_tuning.HALO_SHADOW))
         page.paste(Image.new("RGB", shadow.size, edge), (x0, y0), ImageChops.multiply(shadow, inside))
+
+
+def sample_glow(page_bgr, box: dict) -> tuple | None:
+    """RGB of the coloured glow round the source's light lettering in `box`, or None. Read from the
+    page before the lettering is erased: the pixels just outside the light strokes that are clearly
+    more saturated than the wider ground, so coloured art with no glow hugging the strokes is not one."""
+    import cv2
+    h, w = page_bgr.shape[:2]
+    x0, y0 = max(0, box["x"]), max(0, box["y"])
+    crop = page_bgr[y0:min(h, box["y"] + box["h"]), x0:min(w, box["x"] + box["w"])]
+    if crop.shape[0] < 8 or crop.shape[1] < 8:
+        return None
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    ink = ((crop.min(axis=2) >= scanlate_tuning.HALO_GLOW_INK_MIN)
+           & (hsv[:, :, 1] < scanlate_tuning.HALO_GLOW_INK_MAX_SAT)).astype(np.uint8)
+    if int(ink.sum()) < scanlate_tuning.HALO_GLOW_MIN_INK_PX:
+        return None
+    reach = scanlate_tuning.HALO_GLOW_REACH_PX
+    near = cv2.dilate(ink, np.ones((2 * reach + 1, 2 * reach + 1), np.uint8))
+    far = cv2.dilate(ink, np.ones((6 * reach + 1, 6 * reach + 1), np.uint8))
+    ring = (near > 0) & (ink == 0)
+    ground = far == 0
+    sat = hsv[:, :, 1]
+    coloured = ring & (sat >= scanlate_tuning.HALO_GLOW_MIN_SAT)
+    if int(coloured.sum()) < scanlate_tuning.HALO_GLOW_MIN_RING_PX or int(coloured.sum()) < 0.3 * int(ring.sum()):
+        return None
+    if int(ground.sum()) >= scanlate_tuning.HALO_GLOW_MIN_RING_PX:
+        if float(np.median(sat[ground])) > float(np.median(sat[coloured])) - scanlate_tuning.HALO_GLOW_SAT_GAP:
+            return None
+    b, g, r = (float(np.median(crop[:, :, c][coloured])) for c in range(3))
+    return (int(r), int(g), int(b))

@@ -217,7 +217,9 @@ def main():
     # A fixed, gitignored folder wiped at every start, rather than a temp
     # dir cleaned up on exit: Playwright may kill this process outright,
     # and a `finally` never runs then.
-    library_dir = os.path.join(ROOT, "frontend", "test-results", "e2e-library")
+    # A second argument is the worker number (playwright.config.ts starts one API per worker).
+    worker = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+    library_dir = os.path.join(ROOT, "frontend", "test-results", f"e2e-library-{worker}" if worker else "e2e-library")
     shutil.rmtree(library_dir, ignore_errors=True)
     os.makedirs(library_dir)
     seed(library_dir)

@@ -149,6 +149,8 @@ test('a 401 mid-visit shows a sign-in overlay above the still-mounted app', asyn
 test('a 401 with a draft open keeps the draft; signing in from another tab brings it back', async ({ page }) => {
   // + Add, and with it New title, is for sessions that hold library.create.
   const s = await mockAuth(page, { ...ME.signedIn, permissions: [...ME.signedIn.permissions, 'library.create'] })
+  // Typing a title asks the duplicate check; whether it fires before the session ends depends on timing.
+  await page.route((u) => u.pathname === '/api/dramas/same', (route) => route.fulfill({ json: { items: [] } }))
   await page.goto('/#/library')
   await openNewTitle(page)
   const title = page.getByRole('dialog', { name: 'New title' }).getByLabel('English title')

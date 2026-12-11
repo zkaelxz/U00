@@ -43,6 +43,7 @@ import ocr as ocr_module
 import subtitle_parse
 from services import (cover_art_service, drama_service, media_upload_service, narration_service, ownership_service,
                       settings_service)
+from engine_backends.redaction import redact_secrets
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 
 log = logging.getLogger(__name__)
@@ -324,6 +325,9 @@ def extract_epub_chapters_counting_drops(fileobj) -> tuple:
     return [text for _title, text in book["chapters"]], book["dropped"]
 
 
+EPUB_NOT_READABLE = "That file is not a valid EPUB."
+
+
 def read_epub(fileobj) -> dict:
     """{chapters: [(title, text)], dropped, meta: {title, author, cover}}: one
     chapter per reading-order document with text, titled from the EPUB's table
@@ -332,7 +336,7 @@ def read_epub(fileobj) -> dict:
     try:
         zf = zipfile.ZipFile(fileobj)
     except (zipfile.BadZipFile, OSError):
-        raise InvalidInputError("That file is not a valid EPUB.")
+        raise InvalidInputError(f"{EPUB_NOT_READABLE} It may be damaged or not an EPUB at all: export the book again, or upload its text as a .txt file.")
     with zf:
         infos = zf.infolist()
         if len(infos) > MAX_EPUB_ENTRIES:
@@ -354,7 +358,8 @@ def read_epub(fileobj) -> dict:
                     raw = f.read(MAX_EPUB_UNCOMPRESSED + 1)  # bounded even if the header lied
             except _BAD_ENTRY_ERRORS:
                 # corrupt/encrypted/unsupported entry: a client error, not a 500
-                raise InvalidInputError("That file is not a valid EPUB.") from None
+                raise InvalidInputError(f"{EPUB_NOT_READABLE} A chapter inside is damaged or copy-protected (DRM): "
+                                        "use a copy without protection, or upload the text as a .txt file.") from None
             if len(raw) > MAX_EPUB_UNCOMPRESSED:
                 raise InvalidInputError("That EPUB is too large once unpacked.")
             text = _html_to_text(raw)
@@ -493,8 +498,8 @@ def _toc_and_metadata(zf, names) -> tuple:
                         label = " ".join("".join(label_el.itertext()).split()) if label_el is not None else ""
                         if src is not None and src.get("src"):
                             add(posixpath.dirname(ncx_name), src.get("src"), label)
-    except Exception:
-        pass
+    except Exception as exc:
+        log.warning("EPUB table of contents unreadable, importing without chapter titles: %s", redact_secrets(str(exc)))
     return titles, meta
 
 

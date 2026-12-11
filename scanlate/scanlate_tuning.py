@@ -290,14 +290,39 @@ TYPESET_MIN_READABLE_PX = 10
 # Below this height English is hard to read, so a word too wide for its
 # balloon is hyphenated before the text shrinks past it.
 TYPESET_COMFORT_PX = 13
+# Text set in a balloon shape takes at most this share of its area (the lines' widths times the line height over
+# the area; a round balloon with four short lines is about 0.2, a tall oval packed edge to edge about 0.65), and a
+# hyphenated fit is kept only if whole words fit no more than this ratio smaller.
+TYPESET_MAX_FILL = 0.45
+TYPESET_HYPHEN_GAIN = 1.25
+# Width factors tried, in order, when a bubble's text fits only under the comfortable size: the lettering is laid out in
+# the balloon stretched by 1/factor and drawn back squeezed, so it cannot leave the balloon. Empty = off. A squeezed fit
+# is kept only if it reaches the comfortable size and its ink share (stretched) stays within the second value.
+TYPESET_SQUEEZE_FACTORS: tuple = ()
+TYPESET_SQUEEZE_MAX_FILL = 1.0
 # Halo behind lettering over art: how textured the cleaned area must be, the median luma
 # below which the lettering is light, and how strong the glow is.
 HALO_MIN_TEXTURE = 8.0
+# Lettering is over art only if the strip this wide round its box is textured as well; smooth fill all
+# round it means a balloon the outline finder missed.
+HALO_RING_PX = 12
 HALO_LIGHT_TEXT_BELOW = 150
 HALO_STRENGTH = 0.85
 # How far the glow leans from the background colour toward the contrasting one (0 to 1).
 HALO_SHADOW = 0.7
 HALO_TINT = 0.25
+# Source glow round light lettering (saturation 0-255): the strokes are at least INK_MIN bright and
+# under INK_MAX_SAT saturated; the glow is the ring within REACH_PX of them that is at least MIN_SAT
+# saturated, covers 30% of the ring and beats the wider ground's saturation by SAT_GAP, so coloured
+# art alone is not read as a glow. GLOW_TINT leans harder than HALO_TINT: the colour is the look.
+HALO_GLOW_INK_MIN = 200
+HALO_GLOW_INK_MAX_SAT = 60
+HALO_GLOW_MIN_INK_PX = 30
+HALO_GLOW_REACH_PX = 4
+HALO_GLOW_MIN_SAT = 90
+HALO_GLOW_MIN_RING_PX = 40
+HALO_GLOW_SAT_GAP = 50
+HALO_GLOW_TINT = 0.55
 # Corner against centre brightness that marks a box as a balloon on other ground, not floating text.
 HALO_BALLOON_CONTRAST = 80
 # A sign's English is wrapped to where its original lettering stood when that spans under this share
@@ -427,3 +452,28 @@ GUESS_MAX_CONFIDENCE = 0.5
 # A balloon region with this share of its box inside a bigger one, and a text that is part of the bigger one's, is the
 # same lettering read twice (scanlate_regions.drop_read_again_fragments).
 READ_AGAIN_OVERLAP = 0.5
+
+
+# The coloured rim of a dark balloon (scanlate_halo.rim_colour): a band this wide just outside its inside,
+# of which at least BRIGHT_SHARE is lighter than MIN_VALUE (0-255), the same colour to within MAX_SPREAD per
+# channel, with at least MIN_CHROMA between its strongest and weakest channel (a grey or white rim has none).
+# The lettering gets a glow of that colour at RIM_GLOW (0 to 1).
+RIM_BAND_PX = 6
+RIM_MIN_PX = 200
+RIM_MIN_VALUE = 120
+RIM_BRIGHT_SHARE = 0.4
+RIM_MAX_SPREAD = 45
+RIM_MIN_CHROMA = 40
+RIM_GLOW = 0.8
+
+# After a region's lettering is erased, bits of it that are still on flat ground are painted out (scanlate_mopup).
+# A pixel is a leftover when its grey is more than DEVIATION from the ground's median; the ground is flat
+# when leftovers are at most MAX_SHARE of the area, and a leftover patch larger than MAX_PATCH_SHARE of it
+# is art or a real mark, so then nothing is painted. Painted patches grow by GROW_PX to take their soft edge.
+MOPUP_DEVIATION = 10
+MOPUP_MAX_SHARE = 0.15
+MOPUP_MAX_PATCH_SHARE = 0.08
+MOPUP_GROW_PX = 2
+# Leftovers count only this close to the pixels the erase changed: ghosts sit beside the strokes it painted out.
+MOPUP_REACH_PX = 14
+MOPUP_MIN_AREA_PX = 400

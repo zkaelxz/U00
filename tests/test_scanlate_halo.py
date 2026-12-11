@@ -77,3 +77,92 @@ def test_a_sign_is_set_where_its_lettering_stood_when_the_box_is_the_wide_balloo
     assert narrowed["x"] > 60 and narrowed["x"] + narrowed["w"] < 340
     assert scanlate_render._lettering_box(gray, dict(box, kind="bubble")) == dict(box, kind="bubble")
     assert scanlate_render._lettering_box(None, box) == box
+
+
+def test_a_smeared_box_in_smooth_fill_is_not_over_art_but_the_same_box_on_striped_art_is():
+    rng = np.random.default_rng(3)
+    smooth = np.tile(np.linspace(225, 245, 200), (100, 1))[..., None].repeat(3, axis=2)
+    smear = smooth.copy()
+    smear[20:80, 20:180] += rng.normal(0, 18, (60, 160, 1))     # the erase's smear, inside the box only
+    in_fill = Image.fromarray(np.clip(smear, 0, 255).astype(np.uint8))
+    assert not scanlate_halo.over_art(in_fill, BOX)
+    striped = np.clip(smear, 0, 255).astype(np.uint8).copy()
+    stripes = np.where(np.arange(200) % 6 < 3, 40, 200).astype(np.uint8)
+    band = np.broadcast_to(stripes[None, :, None], (100, 200, 3))
+    keep = np.zeros((100, 200), bool)
+    keep[20:80, 20:180] = True
+    striped = np.where(keep[..., None], striped, band)
+    assert scanlate_halo.over_art(Image.fromarray(striped), BOX)
+
+
+def _dark_balloon(rim):
+    cv2 = pytest.importorskip("cv2")
+    page = np.full((240, 360, 3), 90, np.uint8)
+    cv2.ellipse(page, (180, 120), (150, 90), 0, 0, 360, rim, 7)
+    cv2.ellipse(page, (180, 120), (146, 86), 0, 0, 360, (8, 8, 10), -1)
+    return page
+
+
+def _rim(rim):
+    from scanlate.scanlate_balloons import dark_balloon_inside
+    page = _dark_balloon(rim)
+    gray = np.asarray(Image.fromarray(page).convert("L"))
+    found = dark_balloon_inside(gray, 100, 80, 160, 80)
+    # A rim darker than the light level is no outline to the balloon finder, so it never gets here.
+    return None if found is None else scanlate_halo.rim_colour(Image.fromarray(page), *found)
+
+
+def test_a_dark_balloon_with_a_pink_rim_gives_the_rim_colour():
+    colour = _rim((255, 205, 235))
+    assert colour is not None and abs(colour[0] - 255) < 25 and abs(colour[1] - 205) < 25 and abs(colour[2] - 235) < 25
+
+
+def test_a_grey_white_or_dark_rim_gives_no_colour():
+    assert _rim((235, 235, 235)) is None
+    assert _rim((160, 160, 160)) is None
+    assert _rim((40, 40, 60)) is None
+
+
+def test_a_rim_that_changes_colour_all_round_gives_none():
+    cv2 = pytest.importorskip("cv2")
+    from scanlate.scanlate_balloons import dark_balloon_inside
+    page = _dark_balloon((255, 205, 235))
+    page[:, :180][(page[:, :180] == (255, 205, 235)).all(axis=2)] = (150, 255, 190)
+    gray = np.asarray(Image.fromarray(page).convert("L"))
+    found = dark_balloon_inside(gray, 100, 80, 160, 80)
+    assert found is not None
+    assert scanlate_halo.rim_colour(Image.fromarray(page), *found) is None
+    assert cv2 is not None
+
+
+def _glow_crop(glow_bgr=None, ground_bgr=(20, 20, 20), ring=3):
+    pytest.importorskip("cv2")
+    page = np.full((100, 200, 3), ground_bgr, np.uint8)
+    if glow_bgr is not None:
+        page[40 - ring:60 + ring, 40 - ring:160 + ring] = glow_bgr
+    page[40:60, 40:160] = 250
+    return page
+
+
+def test_a_blue_glow_round_white_lettering_is_sampled_as_blue():
+    r, g, b = scanlate_halo.sample_glow(_glow_crop((230, 120, 30)), BOX)
+    assert b > r + 100
+
+
+def test_plain_white_lettering_on_black_has_no_glow():
+    assert scanlate_halo.sample_glow(_glow_crop(), BOX) is None
+
+
+def test_coloured_art_without_a_glow_is_not_a_glow():
+    assert scanlate_halo.sample_glow(_glow_crop(None, (200, 90, 20)), BOX) is None
+
+
+def test_the_halo_of_a_sampled_blue_glow_is_bluer_than_without():
+    def painted(glow):
+        page = _page(60, noise=5)
+        mask = Image.new("L", page.size, 0)
+        mask.paste(255, (60, 40, 140, 60))
+        scanlate_halo.paint(page, mask, (14, 14, 20), 20, BOX, glow)
+        a = np.asarray(page).astype(int)[30:70, 50:150]
+        return a[:, :, 2].mean() - a[:, :, 0].mean()
+    assert painted((30, 90, 230)) > painted(None) + 10

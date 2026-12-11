@@ -164,8 +164,9 @@ class _Plan:
         self.markers = {k: context.get(k) for k in ("text_normaliser", "script_normaliser", "app_version")}
 
     def config(self, setup: dict) -> dict:
-        return lab.check_config(STAGE, {"engine": setup["engine"], "model": setup["model"],
-                                        "options": setup["changes"]})
+        with settings_service.read_once():
+            return lab.check_config(STAGE, {"engine": setup["engine"], "model": setup["model"],
+                                            "options": setup["changes"]})
 
     def key(self, setup: dict) -> str:
         cfg = self.config(setup)
@@ -297,7 +298,9 @@ def _run_job(job_id, set_name, language, use_gpu, planned):
                 # The model cache never evicts: on a small card the next model would run out of memory.
                 whisper_models.release_gpu_models()
             loaded["model"] = model
-            return sweep_core.run_pass(job_id, plan, setup, half, step, created, done, planned, plan.use_gpu)
+            # One pass reads the same settings for every case; a change made meanwhile applies from the next pass.
+            with settings_service.read_once():
+                return sweep_core.run_pass(job_id, plan, setup, half, step, created, done, planned, plan.use_gpu)
         return plan, run_pass
 
     # The job runs in the API process: models it loaded would otherwise stay on the GPU.

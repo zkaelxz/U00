@@ -209,3 +209,19 @@ def test_a_balloon_answer_that_cuts_more_than_a_trim_keeps_the_full_text():
     changed = scanlate_condense.condense_long_texts(
         bubbles, lambda b: 12, lambda wanted: {"0": "Manticores at the pass?"}, "bubble")
     assert changed == [] and bubbles[0]["translated_text"] == line
+
+
+def test_a_balloon_still_crowded_at_the_comfortable_size_is_measured_below_it(monkeypatch):
+    cv2 = pytest.importorskip("cv2")
+    from PIL import ImageFont
+    page, box = _small_balloon(cv2)
+    line = "Wouldn't you be able to show your talent more in a sports club than here?"
+    comfort = scanlate_tuning.TYPESET_COMFORT_PX
+    laid = (ImageFont.load_default(comfort), [("a", 0, 10, 0)])
+    monkeypatch.setattr(scanlate_render, "_layout_balloon_text", lambda *a, **k: laid)
+    monkeypatch.setattr(scanlate_render, "_ink_share", lambda *a, **k: 0.9)
+    crowded = scanlate_render.balloon_fitted_size("unused", page, box, line)
+    # The budget the shortening asks for is the share that sits well: len * (size / comfort) ** 2.
+    assert crowded == int(comfort * (scanlate_tuning.TYPESET_MAX_FILL / 0.9) ** 0.5) < comfort
+    monkeypatch.setattr(scanlate_render, "_ink_share", lambda *a, **k: 0.3)
+    assert scanlate_render.balloon_fitted_size("unused", page, box, line) == comfort

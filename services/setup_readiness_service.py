@@ -9,6 +9,7 @@ the answer is only ever true or false, so it carries no path, URL or key and a
 household member may read it.
 """
 
+import logging
 import shutil
 import sys
 import threading
@@ -19,7 +20,10 @@ import diagnostics_torch
 import qwen3_native
 from engine_backends import local, engine_registry
 import whisper_models
+from engine_backends.redaction import redact_secrets
 from services import settings_service
+
+log = logging.getLogger(__name__)
 
 # Long enough that a page of controls asking at once costs one nvidia-smi and one
 # Ollama probe, short enough that an install shows up on the next look.
@@ -73,7 +77,9 @@ def _safe(check, default=False) -> bool:
     """A check that fails reads as not ready: a broken probe must not break the page."""
     try:
         return bool(check())
-    except Exception:
+    except Exception as exc:
+        # Logged because the page only says "not installed", which hides a probe that itself broke.
+        log.warning("Setup readiness probe %s failed: %s", getattr(check, "__name__", "?"), redact_secrets(str(exc)))
         return default
 
 

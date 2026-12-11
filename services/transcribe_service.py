@@ -126,6 +126,10 @@ def build_auto_initial_prompt(drama_id: int, extra_names: str = "") -> str:
 _NEUTRAL_PROMPTS = {"zh": "以下是普通話的句子。"}
 
 
+NO_AUDIO_MESSAGE = "This title has no audio to transcribe yet. Upload an audio or video file, or link a video, on its page."
+NO_VIDEO_MESSAGE = "This title has no video to read the burned-in subtitles from yet. Upload or link a video on its page."
+
+
 def _auto_prompt_for_run(drama_id: int, extra_names: str = "") -> str:
     """The automatic prompt a run uses: the name hint, except that a title with Difficult audio
     on and no typed names gets a neutral sentence. Names the user typed still apply."""
@@ -325,11 +329,11 @@ def start_transcribe_run(drama_id: int, source_language: Optional[str] = None,
         if transcript_mode == "hardsub_ocr":
             media["video"] = _drama_video_path(drama_id, drama)
             if media["video"] is None:
-                raise UnsupportedOperationError(f"No video source available for title {drama_id}.")
+                raise UnsupportedOperationError(NO_VIDEO_MESSAGE)
         else:
             media["audio"] = _drama_audio_path(drama_id, drama)
             if media["audio"] is None:
-                raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+                raise UnsupportedOperationError(NO_AUDIO_MESSAGE)
 
     (min_speakers, max_speakers, source_language, chinese_script, transcript_mode,
      asr_backend_choice, alignment_method) = _check_run_request(
@@ -371,7 +375,7 @@ def _detect_run_language(drama_id, overrides) -> tuple:
         raise UnsupportedOperationError("Auto language needs a title that transcribes with Whisper.")
     audio = _drama_audio_path(drama_id, stored)
     if audio is None:
-        raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+        raise UnsupportedOperationError(NO_AUDIO_MESSAGE)
     detected = language_detect_service.detect(drama_id, audio, bool(settings_service.get("use_gpu")))
     return detected, {**(overrides or {}), "source_language": detected,
                       "whisper_size": language_detect_service.DETECT_MODEL, "asr_backend_choice": "whisper"}

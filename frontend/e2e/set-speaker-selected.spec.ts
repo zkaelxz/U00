@@ -4,13 +4,14 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 
 import { tickBox } from './compareSelectedHelpers'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Review: tick lines far down the page, press "Set speaker…" in the selection
 // bar; the panel shows where the person is looking and gives every ticked line
 // the chosen speaker.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 function seedSpokenLines(count: number): void {
   const code = `import db

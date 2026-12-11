@@ -676,3 +676,18 @@ class TestAppendEstimate:
         did = _drama(isolated_db)
         with pytest.raises(InvalidInputError):
             narration_service.estimate_tag_cost(did, "claude", append=True)
+
+
+def test_a_broken_tagging_checkpoint_is_logged_and_never_fails_the_run(monkeypatch, caplog):
+    from services import job_checkpoint_service as jcs
+
+    def boom(*a, **k):
+        raise RuntimeError("checkpoint store down")
+    monkeypatch.setattr(jcs, "done_units", boom)
+    monkeypatch.setattr(jcs, "record_unit", boom)
+    monkeypatch.setattr(jcs, "clear_prefix", boom)
+    with caplog.at_level("WARNING", logger=narration_service.log.name):
+        done, on_batch = narration_service.tagging_checkpoint(1, "text", "claude", None, set())
+        on_batch({0: "A"})
+        narration_service.finish_tagging_checkpoint(1)
+    assert done == {} and caplog.text.count("checkpoint store down") == 3

@@ -38,6 +38,7 @@ export async function mockManga(page: Page, opts: { local?: boolean; empty?: boo
     route.fulfill({ status: 429, json: { error: { code: 'rate_limited', message: 'No stream in this test.' } } }))
   await page.route(/\/api\/notifications$/, (route) => json(route, { items: [] }))
   await page.route(/\/api\/jobs$/, (route) => json(route, { items: [] }))
+  await page.route(/\/api\/jobs\/quick-reads$/, (route) => json(route, { items: [], count: 0 }))
 
   await mockSavedComics(page, s, opts)
   return s
