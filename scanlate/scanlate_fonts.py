@@ -81,13 +81,14 @@ class TypesetStyle:
 
     def __init__(self, min_font: Any = 0, stroke: bool = False, align: str = "auto",
                  erase_grow: Any = 1.0, bubble_fill: Any = 0, font: str = "default", halo: bool = True,
-                 line_spacing: Any = 1.0):
+                 line_spacing: Any = 1.0, squeeze: bool = True):
         self.font = font if font in self.FONTS else "default"
         self.min_font = int(max(0, min(_finite(min_font, 0), 40)))
         self.erase_grow = max(1.0, min(_finite(erase_grow, 1.0), 3.0))
         self.bubble_fill = int(max(0, min(_finite(bubble_fill, 0), 100)))
         self.stroke = bool(stroke)
         self.halo = bool(halo)
+        self.squeeze = bool(squeeze)
         self.align = align if align in self.ALIGNS else "auto"
         self.line_spacing = max(MIN_LINE_SPACING, min(_finite(line_spacing, 1.0), MAX_LINE_SPACING))
 

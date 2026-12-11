@@ -266,23 +266,24 @@ def _lettered(mask, **kw):
     return img, rep
 
 
-def test_squeezing_reaches_the_comfortable_size_without_leaving_the_balloon(monkeypatch):
+def test_squeezing_is_on_by_default_and_stays_inside_the_balloon():
     mask = _narrow_oval()
-    _img, plain = _lettered(mask, squeeze=True)
-    with monkeypatch.context() as m:
-        m.setattr(scanlate_tuning, "TYPESET_SQUEEZE_FACTORS", (0.92, 0.85))
-        img, squeezed = _lettered(mask, squeeze=True)
-    assert plain["size"] < scanlate_tuning.TYPESET_COMFORT_PX and "squeeze" not in plain
+    img, squeezed = _lettered(mask, squeeze=True)
     assert squeezed.get("squeeze") in (0.92, 0.85) and squeezed["size"] >= scanlate_tuning.TYPESET_COMFORT_PX
     ink = np.asarray(img.convert("L")) < 128
     assert not (ink & ~mask).any()
 
 
-def test_squeeze_is_off_by_default_and_for_other_kinds(monkeypatch):
+def test_turning_squeeze_off_restores_the_plain_fit(monkeypatch):
     mask = _narrow_oval()
+    _img, rep = _lettered(mask, squeeze=False)
+    assert "squeeze" not in rep and rep["size"] < scanlate_tuning.TYPESET_COMFORT_PX
     with monkeypatch.context() as m:
-        m.setattr(scanlate_tuning, "TYPESET_SQUEEZE_FACTORS", (0.92, 0.85))
-        _img, rep = _lettered(mask, squeeze=False)
+        m.setattr(scanlate_tuning, "TYPESET_SQUEEZE_FACTORS", ())
+        _img, rep = _lettered(mask, squeeze=True)
     assert "squeeze" not in rep
-    _img, rep = _lettered(mask, squeeze=True)
-    assert "squeeze" not in rep
+
+
+def test_a_style_without_squeeze_is_the_plain_style():
+    from scanlate.scanlate_fonts import TypesetStyle
+    assert TypesetStyle().squeeze is True and TypesetStyle(squeeze=False).squeeze is False
