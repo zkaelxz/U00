@@ -14094,29 +14094,6 @@ export interface components {
             /** Updated */
             updated: number;
         };
-        /**
-         * ReadingActivity
-         * @description Per-day reading and chapter activity for the last `days` days.
-         */
-        ReadingActivity: {
-            /** Active Days */
-            active_days: number;
-            /** Chapters Read */
-            chapters_read: number;
-            /** Days */
-            days: number;
-            /** Heatmap */
-            heatmap: components["schemas"]["ReadingActivityDay"][];
-            /** Titles Read */
-            titles_read: number;
-        };
-        /** ReadingActivityDay */
-        ReadingActivityDay: {
-            /** Count */
-            count: number;
-            /** Day */
-            day: string;
-        };
         /** ReadingHistoryClearResult */
         ReadingHistoryClearResult: {
             /** Cleared */
