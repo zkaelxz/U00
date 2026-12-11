@@ -21,6 +21,20 @@ _scheduler_lock = threading.Lock()
 _scheduler_stop = threading.Event()   # set by stop_scheduler (app shutdown)
 
 
+def _note_error(summary: dict, row: dict, message: str) -> None:
+    """Records a series' error under its title; the clients show the summary's keys as is, so a
+    title another followed series already used gains its source (then id) instead of
+    overwriting that series' error. `error_series` says whose each key is, for the per-viewer cut."""
+    errors, owners = summary["errors"], summary.setdefault("error_series", {})
+    me = [row["source"], row["series_id"]]
+    for key in (row["title"], f"{row['title']} ({row['source']})",
+                f"{row['title']} ({row['source']} {row['series_id']})"):
+        if key not in errors or owners.get(key) == me:
+            break
+    errors[key] = message
+    owners[key] = me
+
+
 def run_check_cycle(job_id: str | None = None, adapter_factory=None, scheduled: bool = False,
                     allow_browser: bool = True) -> dict:
     """One pass over every tracked series. `adapter_factory(name)` is
@@ -86,7 +100,7 @@ def _run_claimed_cycle(job_id, adapter_factory, allow_browser: bool = True) -> d
             background_jobs.update_progress(job_id, (i - 1) / max(len(rows), 1),
                                             "Checking tracked series")
         if row["source"] in registry.REMOVED_SOURCES:
-            summary["errors"][row["title"]] = registry.SOURCE_REMOVED
+            _note_error(summary, row, registry.SOURCE_REMOVED)
             store.mark_checked(row["source"], row["series_id"], error=registry.SOURCE_REMOVED)
             continue
         if not registry.is_enabled(row["source"]):
@@ -100,11 +114,11 @@ def _run_claimed_cycle(job_id, adapter_factory, allow_browser: bool = True) -> d
             adapter.allow_browser = allow_browser
             new = chapter_check.check_series(adapter, row)
         except SourceError as e:
-            summary["errors"][row["title"]] = f"{e.reason.value}: {e}"
+            _note_error(summary, row, f"{e.reason.value}: {e}")
             store.mark_checked(row["source"], row["series_id"], error=redact_for_storage(str(e))[:300])
             continue
         except Exception as e:
-            summary["errors"][row["title"]] = f"{type(e).__name__}: {e}"
+            _note_error(summary, row, f"{type(e).__name__}: {e}")
             store.mark_checked(row["source"], row["series_id"], error=redact_for_storage(str(e))[:300])
             continue
         summary["checked"] += 1
@@ -128,11 +142,11 @@ def _run_claimed_cycle(job_id, adapter_factory, allow_browser: bool = True) -> d
         if new and (auto_queue if series_auto is None else bool(series_auto)) and row.get("drama_id"):
             from sources.pipeline import start_import
             if db.get_drama(row["drama_id"]) is None or not _link_owner_can_edit(row):
-                summary["errors"][row["title"]] = LINK_UNAVAILABLE
+                _note_error(summary, row, LINK_UNAVAILABLE)
                 store.mark_checked(row["source"], row["series_id"], error=LINK_UNAVAILABLE)
                 continue
             if withheld:
-                summary["errors"][row["title"]] = f"Auto-import skipped: {withheld}"
+                _note_error(summary, row, f"Auto-import skipped: {withheld}")
                 store.record_import_retry(
                     row["source"], row["series_id"], row["drama_id"],
                     [(c.chapter_id, redact_for_storage(c.title or ""), "not_attempted", withheld)
@@ -148,7 +162,7 @@ def _run_claimed_cycle(job_id, adapter_factory, allow_browser: bool = True) -> d
                 # chapters are already known, so a later check won't offer
                 # them again: they wait in the retry list instead.
                 error = redact_for_storage(str(e))[:300]
-                summary["errors"][row["title"]] = error
+                _note_error(summary, row, error)
                 store.record_import_retry(
                     row["source"], row["series_id"], row["drama_id"],
                     [(c.chapter_id, redact_for_storage(c.title or ""), "not_attempted", error)
@@ -176,22 +190,22 @@ def _save_new(adapter, row, new, summary, withheld=None):
         return
     if withheld:
         store.set_save_pending(row["source"], row["series_id"], ids)
-        summary["errors"][row["title"]] = f"Saving as CBZ: {withheld}"
+        _note_error(summary, row, f"Saving as CBZ: {withheld}")
         return
     try:
         rows, _ = save_series_chapters(adapter, row["source"], row["series_id"], ids,
                                        owner_user_id=row.get("save_cbz_by_user_id"))
     except Exception as e:
         store.set_save_pending(row["source"], row["series_id"], ids)
-        summary["errors"][row["title"]] = f"Saving as CBZ: {redact_for_storage(str(e))[:300]}"
+        _note_error(summary, row, f"Saving as CBZ: {redact_for_storage(str(e))[:300]}")
         return
     failed = [r for r in rows if r["outcome"] in ("failed", "not_attempted")]
     store.set_save_pending(row["source"], row["series_id"], [r["chapter_id"] for r in failed])
     if any(r["outcome"] == "saved" for r in rows):
         summary["saved"].append(row["title"])
     if failed:
-        summary["errors"][row["title"]] = (f"Saving as CBZ: {len(failed)} chapter(s) not saved, "
-                                           f"retried next check ({failed[0].get('error') or 'failed'})")
+        _note_error(summary, row, (f"Saving as CBZ: {len(failed)} chapter(s) not saved, "
+                                           f"retried next check ({failed[0].get('error') or 'failed'})"))
 
 
 def check_due(now: float | None = None) -> bool:

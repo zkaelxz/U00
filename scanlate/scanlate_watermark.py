@@ -30,7 +30,7 @@ _CJK_DOMAIN = re.compile(
 
 # Names of reader sites whose stamp has no address in it. OCR drops the dots
 # of a stamped address often enough that the bare name has to match as well.
-_SITE_NAMES = ("marumaru", "마루마루", "newtoki", "뉴토끼", "newtojuso", "뉴토주소", "toonkor", "툰코",
+_SITE_NAMES = ("newtoki", "뉴토끼", "newtojuso", "뉴토주소", "toonkor", "툰코",
                "copymanga",
                "newtokki", "manatoki",
                "마나토끼", "만화왕국", "번역만화사이트",
