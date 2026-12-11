@@ -245,8 +245,10 @@ class _Recording:
 
 def _search_job(job_id: str, query: str, names):
     cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
+    finished = threading.Event()
     marked = extension_marker.marked_sources()
-    adapters = [a for a in registry.enabled_adapters(cancel_check=cancelled)
+    # Once the answer is shown, a source still working stops at its next request instead of running on for a minute.
+    adapters = [a for a in registry.enabled_adapters(cancel_check=lambda: cancelled() or finished.is_set())
                 if a.name not in marked]   # skipped quietly: a search can't read them
     if names is not None:
         adapters = [a for a in adapters if a.name in names]
@@ -255,8 +257,11 @@ def _search_job(job_id: str, query: str, names):
     aliases = title_alias_service.stored_aliases(query, owner_user_id)
     plan = query_variants.plan_queries(adapters, query, aliases)
     background_jobs.update_progress(job_id, 0.1, f"Searching {len(plan)} source(s)...")
-    res = registry.multi_search(query, adapters=[_Recording(a, raised) for a in adapters],
-                                queries=plan, aliases=aliases)
+    try:
+        res = registry.multi_search(query, adapters=[_Recording(a, raised) for a in adapters],
+                                    queries=plan, aliases=aliases)
+    finally:
+        finished.set()
     was_cancelled = bool(cancelled())
     errors = {}
     for name, text in res.errors.items():
@@ -283,6 +288,7 @@ def _search_job(job_id: str, query: str, names):
         } for m in res.results],
         "errors": errors,
         "per_source_counts": dict(res.per_source_counts),
+        "per_source_seconds": dict(res.per_source_seconds),
     })
 
 
@@ -502,14 +508,16 @@ def _check_result_for(result, principal):
     and admins)."""
     if not isinstance(result, dict):
         return result
-    out = {k: v for k, v in result.items() if k != "by_series"}
+    out = {k: v for k, v in result.items() if k not in ("by_series", "error_series")}
     keys = visible_tracked_keys(principal)
     if keys is None:
         return out
     titles = {r["title"] for r in store.list_tracked_series() if (r["source"], r["series_id"]) in keys}
     mine = [b for b in result.get("by_series") or [] if (b[0], b[1]) in keys]
     out["checked"], out["new"] = len(mine), sum(b[2] for b in mine)
-    out["errors"] = {t: e for t, e in (result.get("errors") or {}).items() if t in titles}
+    owners = result.get("error_series") or {}
+    out["errors"] = {t: e for t, e in (result.get("errors") or {}).items()
+                     if (tuple(owners[t]) in keys if t in owners else t in titles)}
     for key in ("queued", "saved", "extension_only"):
         if key in result:
             out[key] = [t for t in result[key] if t in titles]

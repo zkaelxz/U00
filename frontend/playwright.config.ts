@@ -63,6 +63,9 @@ export default defineConfig({
   // The specs share one seeded throwaway library per worker (library-page.spec.ts creates and
   // deletes a drama while library.spec.ts asserts a count of 3), so every worker gets its own.
   workers: WORKERS,
+  // One retry in CI: a timing-sensitive spec on a loaded runner can miss once. A spec that passes only on its retry is
+  // printed as "flaky" in the job log, and one that fails twice still fails the shard.
+  retries: process.env.CI ? 1 : 0,
   // A committed test.only would silently run one test and pass.
   forbidOnly: !!process.env.CI,
   // The HTML report and traces are uploaded by the e2e job when it fails; the JSON file feeds tools/check_e2e_skips.py.

@@ -1297,3 +1297,64 @@ class TestQueryVariants:
     def test_traditional_and_simplified_listings_are_one_result(self):
         pytest.importorskip("opencc")
         assert registry.fold_key("盜墓筆記") == registry.fold_key("盗墓笔记")
+
+
+class TestSearchRunsEverySourceAtOnce:
+    def test_all_sources_are_asked_together_and_their_times_are_kept(self):
+        import threading
+        n = 8
+        gate = threading.Barrier(n, timeout=5)    # trips only if all n searches are running at the same moment
+
+        class Slow:
+            def __init__(self, name):
+                self.name = name
+
+            def supports(self, m):
+                return True
+
+            def capabilities(self):
+                return None
+
+            def search(self, q):
+                gate.wait()
+                return [SearchResult(self.name, "1", "Same Title")]
+        out = registry.multi_search("same title", adapters=[Slow(f"s{i}") for i in range(n)], deadline=10)
+        assert out.errors == {} and out.per_source_counts == {f"s{i}": 1 for i in range(n)}
+        assert set(out.per_source_seconds) == {f"s{i}" for i in range(n)}
+
+
+class TestStragglersDoNotHoldTheSearch:
+    def _adapter(self, name, delay):
+        import time
+
+        class A:
+            def supports(self, m):
+                return True
+
+            def capabilities(self):
+                return None
+
+            def search(self, q):
+                time.sleep(delay)
+                return [SearchResult(name, "1", f"Title {name}")]
+        a = A()
+        a.name = name
+        return a
+
+    def test_the_search_ends_a_short_grace_after_most_sources_answered(self):
+        import time
+        adapters = [self._adapter(f"f{i}", 0.0) for i in range(8)] + [self._adapter("stuck", 5.0), self._adapter("late", 5.0)]
+        started = time.monotonic()
+        out = registry.multi_search("title", adapters=adapters, deadline=30, grace=0.4)
+        assert time.monotonic() - started < 2.5
+        assert set(out.errors) == {"stuck", "late"} and "No answer within" in out.errors["stuck"]
+        assert out.per_source_counts["f0"] == 1
+
+    def test_a_slow_source_that_answers_within_the_grace_is_kept(self):
+        adapters = [self._adapter(f"f{i}", 0.0) for i in range(8)] + [self._adapter("slowish", 0.3), self._adapter("x", 0.0)]
+        out = registry.multi_search("title", adapters=adapters, deadline=30, grace=2.0)
+        assert out.errors == {} and out.per_source_counts["slowish"] == 1
+
+    def test_a_small_search_still_waits_for_everyone_up_to_the_deadline(self):
+        out = registry.multi_search("title", adapters=[self._adapter("a", 0.0), self._adapter("b", 0.5)], deadline=30, grace=0.1)
+        assert out.errors == {} and out.per_source_counts["b"] == 1

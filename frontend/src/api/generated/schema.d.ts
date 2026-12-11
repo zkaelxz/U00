@@ -4142,6 +4142,38 @@ export interface components {
             /** Expected Rev */
             expected_rev: number;
         };
+        /**
+         * ComicResliceRequest
+         * @description Re-cut the pages a site sliced through a drawing; without `confirm` only says what would change.
+         */
+        ComicResliceRequest: {
+            /** Chapter Id */
+            chapter_id?: string | null;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm?: boolean;
+        };
+        /** ComicResliceResult */
+        ComicResliceResult: {
+            /** Applied */
+            applied: boolean;
+            /** Forced Cuts */
+            forced_cuts: number;
+            /** Pages After */
+            pages_after: number;
+            /** Pages Before */
+            pages_before: number;
+            /** Pages With Text */
+            pages_with_text: number;
+            /** Regions Kept */
+            regions_kept: number;
+            /** Regions Lost */
+            regions_lost: number;
+            /** Runs */
+            runs: number;
+        };
         /** ComicSourceChapter */
         ComicSourceChapter: {
             /**
@@ -14093,29 +14125,6 @@ export interface components {
             remaining: number;
             /** Updated */
             updated: number;
-        };
-        /**
-         * ReadingActivity
-         * @description Per-day reading and chapter activity for the last `days` days.
-         */
-        ReadingActivity: {
-            /** Active Days */
-            active_days: number;
-            /** Chapters Read */
-            chapters_read: number;
-            /** Days */
-            days: number;
-            /** Heatmap */
-            heatmap: components["schemas"]["ReadingActivityDay"][];
-            /** Titles Read */
-            titles_read: number;
-        };
-        /** ReadingActivityDay */
-        ReadingActivityDay: {
-            /** Count */
-            count: number;
-            /** Day */
-            day: string;
         };
         /** ReadingHistoryClearResult */
         ReadingHistoryClearResult: {
