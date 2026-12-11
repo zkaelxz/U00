@@ -993,10 +993,17 @@ def _save_stage(drama_id: int, drama: dict, page_id: int, engine, engine_name: s
     return "translated" if new_context is not None else "done"
 
 
-def _keep_untypeset(drama_id, drama, engine, engine_name, guide, jid):
-    """The `keep` of _SideBySide: stores a page without typesetting it."""
-    return lambda pid, translated: _save_stage(drama_id, drama, pid, engine, engine_name, guide,
-                                               jid, translated, None, lambda fn: None)
+def _side_by_side(width, page_ids, detected, drama_id, drama, mode, engine, engine_name,
+                  detect_kwargs, guide, jid, brief, keep_text) -> "_SideBySide":
+    return _SideBySide(
+        width, page_ids, detected,
+        lambda pid, read, side_by_side: _translate_stage(
+            drama_id, drama, pid, mode, engine, engine_name, detect_kwargs, guide, jid, read,
+            brief, keep_text, side_by_side=side_by_side),
+        # A page the run stopped short of is stored without typesetting.
+        keep=lambda pid, translated: _save_stage(
+            drama_id, drama, pid, engine, engine_name, guide, jid, translated, None,
+            lambda fn: None))
 
 
 # Each page beyond the first of a group loses the English of the page before it, so the
@@ -1316,12 +1323,8 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
         # With every page read first, nothing else wants the pipeline lock, so a page is
         # typeset while the next one is translated instead of between the two.
         with _Typesetter(background=bool(read_first)) as typeset, \
-                _SideBySide(width, page_ids, ahead, lambda pid, detected, side_by_side:
-                            _translate_stage(drama_id, drama, pid, mode, engine, engine_name,
-                                             detect_kwargs, guide, jid, detected, brief,
-                                             keep_text, side_by_side=side_by_side),
-                        keep=_keep_untypeset(drama_id, drama, engine, engine_name, guide,
-                                             jid)) as side:
+                _side_by_side(width, page_ids, ahead, drama_id, drama, mode, engine, engine_name,
+                              detect_kwargs, guide, jid, brief, keep_text) as side:
             for n, pid in enumerate(page_ids, start=1):
                 render_svc.check_cancel(jid)
                 if side.width > 1:
