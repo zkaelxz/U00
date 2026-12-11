@@ -279,6 +279,8 @@ test('the Jobs page and the header popover share one list and one read', async (
     reads += 1
     return route.fallback()
   })
+  // A stopped page clock keeps the 5 s running-jobs poll from adding a read on a slow runner.
+  await page.clock.install()
   await page.goto('/#/jobs')
   await expect(rows(page)).toHaveCount(2)
   await expect(page.getByRole('button', { name: 'Jobs (2 jobs running)' })).toBeVisible()
