@@ -187,6 +187,19 @@ def test_removed_source_stored_data_still_lists_and_is_skipped(client, isolated_
     assert r.status_code == 200 and r.json() == []
 
 
+def test_two_followed_series_with_one_title_each_keep_their_own_error(client, isolated_db, monkeypatch):
+    from services import chapter_check_service, sources_search_service
+    store.track_series("mangaz", "1", "Same Title", url="https://example.invalid/a")
+    store.track_series("toonkor", "2", "Same Title", url="https://example.invalid/b")
+    summary = chapter_check_service.run_check_cycle(adapter_factory=lambda n: pytest.fail("no adapter"))
+    assert sorted(summary["errors"]) == ["Same Title", "Same Title (toonkor)"] \
+        or sorted(summary["errors"]) == ["Same Title", "Same Title (mangaz)"]
+    # A member who follows only the second series sees only that series' error.
+    monkeypatch.setattr(sources_search_service, "visible_tracked_keys", lambda p: {("toonkor", "2")})
+    seen = sources_search_service._check_result_for(summary, None)
+    assert len(seen["errors"]) == 1 and "error_series" not in seen
+
+
 def test_toonkor_stored_data_still_lists_and_is_skipped(client, isolated_db):
     from services import chapter_check_service
     assert "toonkor" not in registry.adapter_classes()

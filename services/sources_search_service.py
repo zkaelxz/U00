@@ -508,14 +508,16 @@ def _check_result_for(result, principal):
     and admins)."""
     if not isinstance(result, dict):
         return result
-    out = {k: v for k, v in result.items() if k != "by_series"}
+    out = {k: v for k, v in result.items() if k not in ("by_series", "error_series")}
     keys = visible_tracked_keys(principal)
     if keys is None:
         return out
     titles = {r["title"] for r in store.list_tracked_series() if (r["source"], r["series_id"]) in keys}
     mine = [b for b in result.get("by_series") or [] if (b[0], b[1]) in keys]
     out["checked"], out["new"] = len(mine), sum(b[2] for b in mine)
-    out["errors"] = {t: e for t, e in (result.get("errors") or {}).items() if t in titles}
+    owners = result.get("error_series") or {}
+    out["errors"] = {t: e for t, e in (result.get("errors") or {}).items()
+                     if (tuple(owners[t]) in keys if t in owners else t in titles)}
     for key in ("queued", "saved", "extension_only"):
         if key in result:
             out[key] = [t for t in result[key] if t in titles]
