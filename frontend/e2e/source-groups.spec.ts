@@ -120,6 +120,9 @@ test('Details and Credits hide the fields another content type owns, and Add cre
   await expect(page.getByLabel('Director', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Voice actors', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Romanize credits' })).toHaveCount(0)
+  // Credits starts folded elsewhere, but the tab helper opens it: fold it again so Add credits has something to reveal.
+  await page.locator('details.section:has(> summary > .section-title:text-is("Credits")) > summary').click()
+  await expect(page.getByLabel('Author', { exact: true })).toBeHidden()
   await page.getByRole('button', { name: 'Add credits' }).click()
   await expect(page.getByLabel('Author', { exact: true })).toBeFocused()
 })

@@ -11,6 +11,8 @@
 /* start, not the default stretch: a tall cell (Voice detector's note and button) would otherwise stretch its
    neighbours' grid rows and push their inputs to the bottom, away from their labels. */
 .source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); min-width: 0; align-items: start; }
+.source-pair { display: grid; gap: var(--space-3); min-width: 0; }
+@media (min-width: 900px) { .source-pair { grid-template-columns: 1fr 1fr; align-items: start; } }
 .source-grid select { text-overflow: ellipsis; }
 /* Field puts every child in one flex row, so notes and the button go below the Field instead of inside it. */
 .field-with-extras { display: grid; gap: var(--space-2); min-width: 0; align-content: start; }

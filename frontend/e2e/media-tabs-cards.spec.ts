@@ -50,13 +50,13 @@ test.describe('one open card per sub-tab', () => {
     expect(await topCards(mediaPanel(page, 'details'))).toEqual([{ title: 'Edit details', open: true }])
   })
 
-  test('the first card is the one that opens: Import subtitle file, Credits, Switches', async ({ page }) => {
+  test('the first card is the one that opens: Import subtitle file, Switches; Credits starts folded', async ({ page }) => {
     await noNovel(page)
     await echoConfig(page)
     await gotoMedia(page, 'add')
     expect((await topCards(mediaPanel(page, 'add'))).find((c) => c.open)?.title).toBe('Import subtitle file')
-    await gotoMedia(page, 'credits')
-    expect((await topCards(mediaPanel(page, 'credits'))).find((c) => c.open)?.title).toBe('Credits')
+    await page.goto('/#/drama/1/source?tab=credits')
+    await expect(fold(mediaPanel(page, 'credits'), 'Credits')).not.toHaveAttribute('open', '')
     await gotoMedia(page, 'tools')
     await expect(mediaPanel(page, 'tools').getByRole('region', { name: 'Advanced options' })).toBeVisible()
     expect((await topCards(mediaPanel(page, 'tools'))).find((c) => c.open)?.title).toBe('Switches')
@@ -67,6 +67,7 @@ test.describe('one open card per sub-tab', () => {
     await gotoMedia(page, 'credits')
     const panel = mediaPanel(page, 'credits')
     await fold(panel, 'Cover and romanized credits').locator(':scope > summary').click()
+    await expect(fold(panel, 'Credits')).toHaveAttribute('open', '')
     await fold(panel, 'Credits').locator(':scope > summary').click()
     await expect(fold(panel, 'Cover and romanized credits')).toHaveAttribute('open', '')
     await expect(fold(panel, 'Credits')).not.toHaveAttribute('open', '')

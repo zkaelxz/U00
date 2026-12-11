@@ -321,11 +321,13 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
                 </Field>
                 {count('episode_number', 'Orders this title within its series, so the next episode gets this one\'s running summary. Leave empty to use the date added.')}
               </div>
-              <Field label="Summary" error={errors.summary}>
-                <textarea rows={2} value={form.summary} onChange={set('summary')} disabled={ro} />
-              </Field>
-              <div id={SOURCE_URL_FIELD_ID}>
-                {text('source_url', 'The page this title came from. The full link is kept for the PC owner; everyone else sees it without any ?query part, which can hold a download token.', 'url')}
+              <div className="source-pair">
+                <Field label="Summary" error={errors.summary}>
+                  <textarea rows={2} value={form.summary} onChange={set('summary')} disabled={ro} />
+                </Field>
+                <div id={SOURCE_URL_FIELD_ID}>
+                  {text('source_url', 'The page this title came from. The full link is kept for the PC owner; everyone else sees it without any ?query part, which can hold a download token.', 'url')}
+                </div>
               </div>
               <AddedViaIcon via={drama?.added_via} withText />
               {!ro && <FillFromLink
@@ -374,7 +376,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
       </MediaTabPanel>
       <MediaTabPanel id="credits" shownOn="details" active={tab}>
         <section className="panel" aria-label="Credits">
-          <Section storageKey="source.credits" defaultOpen openSignal={creditsSignal} title="Credits" summary={creditsSummary}>
+          <Section storageKey="source.credits" openSignal={creditsSignal} title="Credits" summary={creditsSummary}>
             <form {...formProps}>
               {ro ? <p className="muted">You can look at the credits but not change them.</p> : saveBar('Save credits', false)}
               <div className="source-grid">
