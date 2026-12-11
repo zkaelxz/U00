@@ -252,12 +252,8 @@ class TestHardening:
 
 # Each Fast site and the date its vetting evidence must carry.
 FAST_EVIDENCE_DATE = {"52shuku": "2026-10-09", "xbanxia": "2026-10-09", "piaotian": "2026-10-09",
-                      "zerosumonline": "2026-10-09", "marumaru": "2026-11-03",
-                      "mangak": "2026-12-02"}
+                      "zerosumonline": "2026-10-09", "mangak": "2026-12-02"}
 FAST_VETTED = set(FAST_EVIDENCE_DATE)
-# Marumaru's API hosts keep their floor in the client while its image host (no floor) runs at the
-# Fast delay; test_marumaru_fast_keeps_the_api_floor_and_speeds_up_the_image_host pins that.
-FAST_BELOW_FLOOR = {"marumaru"}
 
 
 class TestVettedAdapters:
@@ -285,8 +281,6 @@ class TestVettedAdapters:
             fast = pacing.apply_level(base, cls.pacing_profile, "fast")
             assert fast.min_delay <= normal.min_delay and fast.max_delay <= normal.max_delay, name
             assert fast.host_min_interval == cls.host_min_interval, name
-            if name in FAST_BELOW_FLOOR:
-                continue
             for floor in cls.host_min_interval.values():
                 assert cls.pacing_profile.fast.min_delay >= floor, name
 
@@ -303,21 +297,3 @@ class TestVettedAdapters:
         for name, cls in self._adapters().items():
             if name not in FAST_VETTED:
                 assert pacing.effective_level(cls.pacing_profile, "fast") == "normal", name
-
-
-def test_marumaru_fast_keeps_the_api_floor_and_speeds_up_the_image_host(isolated_db):
-    from sources.adapters.marumaru import MarumaruSource
-    clock = FakeClock()
-    api, img = "https://api.storagewebtoon.store/", "https://peer.storagewebtoon.store/"
-    t = ScriptedTransport({api: html("ok"), img: html("ok")}, clock)
-    base = PacingPolicy.from_settings(MarumaruSource.host_min_interval)
-    fast = pacing.apply_level(base, MarumaruSource.pacing_profile, "fast")
-    reset_pacing_state()
-    c = SourceClient("marumaru", policy=fast, transport=t, sleep=clock.sleep, clock=clock.clock, rng=FixedRng(0.0))
-    for _ in range(3):
-        c.get(api)
-    for _ in range(3):
-        c.get(img)
-    gaps = _gaps(t)
-    assert all(g >= 2.5 for g in gaps[:2])
-    assert all(1.0 <= g < 2.5 for g in gaps[3:])
