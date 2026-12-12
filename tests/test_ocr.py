@@ -436,6 +436,52 @@ class TestExtractTextFromImagesUsesResolvedLang:
         with pytest.raises(RuntimeError):
             ocr._pinned_snapshot(ocr.HAYAI_OCR_REPO, ocr.HAYAI_OCR_FILES)
 
+    def test_an_unreachable_hub_is_not_waited_on_again_for_a_few_minutes(self, monkeypatch):
+        import sys
+        import types
+        from lib import model_offline
+
+        class ConnectTimeout(Exception):
+            pass
+        calls = []
+
+        def download(repo, **kw):
+            calls.append(repo)
+            raise ConnectTimeout("hub")
+        monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(snapshot_download=download))
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: None)
+        monkeypatch.setattr(model_offline, "active", lambda: False)
+        monkeypatch.setattr(ocr, "_hub_down_until", {})
+        clock = [1000.0]
+        monkeypatch.setattr(ocr.time, "monotonic", lambda: clock[0])
+        with pytest.raises(ConnectTimeout):
+            ocr._pinned_snapshot(ocr.HAYAI_OCR_REPO, ocr.HAYAI_OCR_FILES)
+        with pytest.raises(RuntimeError, match="can't be reached"):
+            ocr._pinned_snapshot(ocr.HAYAI_OCR_REPO, ocr.HAYAI_OCR_FILES)
+        assert len(calls) == 1
+        clock[0] += ocr._HUB_RETRY_SECONDS + 1
+        with pytest.raises(ConnectTimeout):
+            ocr._pinned_snapshot(ocr.HAYAI_OCR_REPO, ocr.HAYAI_OCR_FILES)
+        assert len(calls) == 2
+
+    def test_a_failure_that_is_not_the_hub_being_down_is_not_remembered(self, monkeypatch):
+        import sys
+        import types
+        from lib import model_offline
+        calls = []
+
+        def download(repo, **kw):
+            calls.append(repo)
+            raise OSError("disk full")
+        monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(snapshot_download=download))
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: None)
+        monkeypatch.setattr(model_offline, "active", lambda: False)
+        monkeypatch.setattr(ocr, "_hub_down_until", {})
+        for _ in range(2):
+            with pytest.raises(OSError):
+                ocr._pinned_snapshot(ocr.HAYAI_OCR_REPO, ocr.HAYAI_OCR_FILES)
+        assert len(calls) == 2
+
     def test_hayai_ocr_is_loaded_from_its_pinned_folder(self, monkeypatch):
         import sys
         import types
