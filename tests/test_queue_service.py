@@ -1723,3 +1723,29 @@ def test_run_them_again_touches_only_the_callers_items(jobs):
     principal = {"user_id": member["id"], "is_admin": False, "permissions": ("jobs.start",)}
     assert q.retry_interrupted(principal, holds_paid=True, at_pc=False)["retried"] == 0
     assert q.get_queue(None)["items"][0]["status"] == "interrupted"
+
+
+def test_runner_loop_survives_a_scan_database_error(monkeypatch):
+    """One failing scan must not end the runner thread; nothing would restart it."""
+    import sqlite3
+    ticks = []
+
+    def tick():
+        ticks.append(1)
+        if len(ticks) >= 2:
+            q._stop.set()
+
+    def boom():
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(q, "tick", tick)
+    monkeypatch.setattr(q, "night_tick", lambda: None)
+    monkeypatch.setattr(q.series_auto_service, "scan", boom)
+    monkeypatch.setattr(q.inbox_service, "scan", boom)
+    monkeypatch.setattr(q, "POLL_SECONDS", 0)
+    q._stop.clear()
+    try:
+        q._loop()
+    finally:
+        q._stop.clear()
+    assert len(ticks) == 2

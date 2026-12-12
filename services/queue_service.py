@@ -1345,8 +1345,12 @@ def _loop() -> None:
             night_tick()
         except Exception as exc:
             _log.warning("Job queue night check failed: %s", engine_shared.redact_secrets(str(exc)))
-        series_auto_service.scan()
-        inbox_service.scan()
+        # A database error in a scan must not end this thread: nothing restarts it.
+        for scan in (series_auto_service.scan, inbox_service.scan):
+            try:
+                scan()
+            except Exception as exc:
+                _log.warning("Job queue scan failed: %s", engine_shared.redact_secrets(str(exc)))
         _wake.wait(POLL_SECONDS)
         _wake.clear()
 
