@@ -46,6 +46,38 @@ describe('api client', () => {
     expect(err.code).toBe('internal_error')
   })
 
+  it('throws on a 2xx body that is not JSON instead of returning null', async () => {
+    const err = await api.health(fakeFetch(200, '<html>proxy page</html>')).catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.code).toBe('bad_response')
+  })
+
+  it('still accepts an empty 2xx body', async () => {
+    const empty = (async () => new Response(null, { status: 204 })) as typeof fetch
+    await expect(api.health(empty)).resolves.toBeNull()
+  })
+
+  it('ends a request whose body stalls after the headers', async () => {
+    vi.useFakeTimers()
+    try {
+      const stalled = ((_url: string, init: RequestInit) => {
+        const stream = new ReadableStream({
+          start(controller) {
+            init.signal?.addEventListener('abort', () => controller.error(new DOMException('x', 'AbortError')))
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }) as unknown as typeof fetch
+      const pending = api.health(stalled).catch((e) => e)
+      await vi.advanceTimersByTimeAsync(121_000)
+      const err = await pending
+      expect(err).toBeInstanceOf(ApiError)
+      expect(err.code).toBe('timeout')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reports an unreachable server as a network error', async () => {
     const down = (async () => {
       throw new TypeError('fetch failed')
