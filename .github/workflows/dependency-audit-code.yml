@@ -81,8 +81,8 @@ jobs:
     timeout-minutes: 15
     env:
       # go.dev's published hash for this archive (the same Go as tests.yml's caddy job).
-      GO_URL: "https://go.dev/dl/go1.26.11.linux-amd64.tar.gz"
-      GO_SHA256: "9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec"
+      GO_URL: "https://go.dev/dl/go1.26.12.linux-amd64.tar.gz"
+      GO_SHA256: "625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
