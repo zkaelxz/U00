@@ -58,7 +58,13 @@ between Library, Updates and History.
 
 Each title has four stages along its top: **Transcribe**, **Translate**, **Review** and **Export**.
 
-![A title's Transcribe stage](images/title-transcribe.png)
+The Transcribe stage (the Media tab) has three sections: **Add media** to upload a file, paste a link or import a subtitle file, **Run** to start the transcription, and **Details** for the title's own information.
+
+![Add media on a title's Transcribe stage](images/title-add-media.png)
+
+![The Run section of a title's Transcribe stage](images/title-transcribe.png)
+
+![The Details section of a title's Transcribe stage](images/title-details.png)
 
 ![A title's Translate stage](images/title-translate.png)
 
@@ -70,6 +76,10 @@ the panel at the right looks for problems, changes many lines at once, shows Rec
 ![A title's Export stage](images/title-export.png)
 
 **Jobs** shows what the PC is working on, **Settings** holds keys and engines, and **Browse** lists sources.
+
+A comic opens in the reader, with page controls, **Typeset** / **Text** / **Show Original**, zoom and **Translate** along the top (the page here is a plain sample drawing, not a real comic).
+
+![The comic reader on a sample page](images/comic-reader.png)
 
 ![The Jobs page](images/jobs.png)
 
