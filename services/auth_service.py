@@ -627,7 +627,7 @@ def bind_google_sub(user_id: int, google_sub: str):
         raise ConflictError("That user is already bound.")
     try:
         bound = db.auth_bind_google_sub(user_id, google_sub)
-    except Exception:   # UNIQUE violation: that sub belongs to another user
+    except sqlite3.IntegrityError:   # UNIQUE: that sub belongs to another user. Other DB errors must surface, not read as this
         raise ConflictError("That Google account is already bound.")
     if not bound:
         # Another sign-in bound it after the check above: the same Google
