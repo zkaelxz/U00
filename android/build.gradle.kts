@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.application") version "9.5.2" apply false
+    id("com.android.application") version "9.5.3" apply false
 }
 
 // The Android Gradle Plugin pulls these onto the build classpath at older
@@ -17,7 +17,7 @@ buildscript {
             classpath("com.google.guava:guava:33.8.0-jre")
             classpath("org.bitbucket.b_c:jose4j:0.9.7")
             classpath("org.apache.commons:commons-lang3:3.22.0")
-            classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
+            classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
         }
     }
 }
