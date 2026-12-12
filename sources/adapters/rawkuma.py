@@ -25,11 +25,13 @@ refused rather than passed through.
 
 import json
 import re
+import threading
+import time
 from html import unescape
 from urllib.parse import quote, urljoin, urlsplit
 
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only, soup as _soup
-from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef,
+from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, FetchFailed, PageRef,
                       SearchResult, SeriesInfo)
 from ..registry import register
 
@@ -53,6 +55,13 @@ _TAGS = re.compile(r"<[^>]+>")
 _SENMANGA_PAGES = {"api", "assets", "img", "search", "genres", "latest", "popular", "login"}
 
 LayoutChanged = layout_changed_class("Rawkuma")
+
+# Adapters are built per call, so the token lives at module level: fetching it per search cost a
+# second request plus the pacing gap between the two. The hour cap only bounds how long a
+# rotated token is reused; a refused one is also refetched once (see search).
+_TOKEN_TTL = 3600.0
+_token_lock = threading.Lock()
+_token = {"value": "", "at": 0.0}
 
 
 def _safe_slug(value, what: str) -> str:
@@ -100,27 +109,42 @@ class RawkumaSource(PlainImageDownload, SourceAdapter):
     default_headers = {"Referer": REFERER}
     images_only = True
 
-    def _nonce(self) -> str:
-        resp = self.client.get(f"{AJAX_URL}?type=search_form&action=get_nonce",
-                               action="Preparing the Rawkuma search", use_cache=False)
-        m = _NONCE.search(resp.text)
-        if not m:
-            raise LayoutChanged("the search form's token")
-        return m.group(1)
+    def _nonce(self, fresh: bool = False) -> str:
+        with _token_lock:
+            if not fresh and _token["value"] and time.monotonic() - _token["at"] < _TOKEN_TTL:
+                return _token["value"]
+            resp = self.client.get(f"{AJAX_URL}?type=search_form&action=get_nonce",
+                                   action="Preparing the Rawkuma search", use_cache=False)
+            m = _NONCE.search(resp.text)
+            if not m:
+                _token["value"] = ""
+                raise LayoutChanged("the search form's token")
+            _token.update(value=m.group(1), at=time.monotonic())
+            return _token["value"]
+
+    def _search_html(self, query: str, nonce: str) -> str:
+        resp = self.client.post(
+            f"{AJAX_URL}?nonce={nonce}&action=search",
+            data=f"search_nonce={nonce}&query=" + quote(query, safe=""),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            action=f"Searching Rawkuma for {query!r}")
+        # WordPress answers a refused nonce with a bare 0 or -1 rather than an HTML fragment.
+        if resp.text.strip() in ("0", "-1"):
+            raise FetchFailed("Rawkuma refused the search token")
+        return resp.text
 
     def search(self, query: str, page: int = 1):
         query = query.strip()
         if page > 1 or not query:
             # The site's search box returns one fixed-size list with no paging.
             return []
-        nonce = self._nonce()
-        resp = self.client.post(
-            f"{AJAX_URL}?nonce={nonce}&action=search",
-            data=f"search_nonce={nonce}&query=" + quote(query, safe=""),
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            action=f"Searching Rawkuma for {query!r}")
+        try:
+            text = self._search_html(query, self._nonce())
+        except FetchFailed:
+            # A rotated token looks like a refusal; one fresh token settles whether it was that.
+            text = self._search_html(query, self._nonce(fresh=True))
         out, seen = [], set()
-        for slug, body in _CARD.findall(resp.text):
+        for slug, body in _CARD.findall(text):
             title_m = _CARD_TITLE.search(body)
             if not _SAFE_SLUG.fullmatch(slug) or slug in seen or not title_m:
                 continue
