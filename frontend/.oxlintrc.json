@@ -3,6 +3,10 @@
   "plugins": ["react", "typescript", "oxc"],
   "rules": {
     "react/rules-of-hooks": "error",
+    // Enabled by default from oxlint 1.96; existing effects and hooks predate them and fixing each is a behaviour change.
+    "react/set-state-in-effect": "off",
+    "react/immutability": "off",
+    "react/refs": "off",
     "react/only-export-components": ["warn", { "allowConstantExport": true }],
     // A function this long is hard to review, and nothing else stops it growing a line at a time.
     "max-lines-per-function": ["error", { "max": 400 }]
