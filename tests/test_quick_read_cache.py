@@ -125,3 +125,14 @@ def test_a_corrupt_entry_is_a_miss_and_logged_but_a_missing_one_is_silent(isolat
             f.write("{not json")
         assert qrc.get("bad") is None
     assert "unreadable" in caplog.text
+
+
+def test_the_size_cap_evicts_pages_not_title_memory(isolated_db, monkeypatch):
+    qrc.put("memory", {"names": {}}, qrc.MEMORY_MAX_AGE_SECONDS)
+    qrc.put("page", {"pages": 1})
+    memory = _age("memory", 0, 0)
+    page = _age("page", 0, 0)
+    os.utime(memory, (time.time() - 1000,) * 2)   # the oldest file, so a plain oldest-first sweep would take it
+    monkeypatch.setattr(qrc, "MAX_BYTES", os.path.getsize(memory))
+    qrc._sweep()
+    assert os.path.exists(memory) and not os.path.exists(page)

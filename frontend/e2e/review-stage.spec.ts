@@ -802,9 +802,10 @@ test('subtitles follow the playhead, switch language, and pick up an edit', asyn
     await panel.getByRole('button', { name: 'Jump' }).click()
   }
   // Wait for the English track's cues before seeking into them.
+  // The seeded middle line has no English yet, so it has no English cue.
   await expect
     .poll(() => audio.evaluate((a: HTMLAudioElement) => a.textTracks[0]?.cues?.length ?? 0))
-    .toBe(3)
+    .toBe(2)
   await seekTo(0.5)
   await expect(caption).toHaveText('Hello there')
   await seekTo(3.5)
@@ -844,7 +845,7 @@ test('with a source video, it shows by default with English subtitles drawn on i
   await expect(page.getByTestId('player-time')).toContainText('/ 0:06')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => ({ mode: v.textTracks[0]?.mode, cues: v.textTracks[0]?.cues?.length ?? 0 })))
-    .toEqual({ mode: 'hidden', cues: 3 })
+    .toEqual({ mode: 'hidden', cues: 2 })
   await expect(video.locator('track')).toHaveAttribute('src', /\/api\/reader\/dramas\/3\/captions\/English\?v=\d+$/)
   const player = page.getByRole('group', { name: 'Player' })
   await card.getByLabel('Jump to time').fill('0.5')

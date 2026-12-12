@@ -416,9 +416,18 @@ class Qwen3ASRBackend:
         extra = {"prompt": prompt} if prompt else {}
         paths = {}
         try:
-            for i in indices:
-                paths[i] = os.path.join(tmp_dir, f"seg_{i}.wav")
-                extract_audio_slice(audio_path, segments[i]["start"], segments[i]["end"], paths[i])
+            for i in list(indices):
+                path = os.path.join(tmp_dir, f"seg_{i}.wav")
+                try:
+                    extract_audio_slice(audio_path, segments[i]["start"], segments[i]["end"], path)
+                except Exception as exc:
+                    # A segment that can't be cut keeps Whisper's text, as an oversized one does.
+                    import applog
+                    applog.get_logger().warning(
+                        f"Qwen3-ASR skipped segment {i}: its audio could not be cut ({exc})")
+                    continue
+                paths[i] = path
+            indices = [i for i in indices if i in paths]
             if len(indices) > 1:
                 try:
                     results = model.transcribe(audio=[paths[i] for i in indices],
