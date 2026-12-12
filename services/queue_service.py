@@ -656,7 +656,7 @@ def move_item(principal, item_id: int, direction: str) -> dict:
 def remove_item(principal, item_id: int) -> dict:
     def change(doc, item):
         if item["status"] == RUNNING:
-            raise ConflictError("This item is running. Cancel its job in the list below first.")
+            raise ConflictError("This item is running. Cancel it first.")
         doc["items"].remove(item)
     return _mutate_item(principal, item_id, change)
 
@@ -704,6 +704,10 @@ def cancel_item(principal, item_id: int) -> dict:
             job_id = None
         elif item["status"] == RUNNING and item["job_id"]:
             job_id = item["job_id"]
+        elif item["status"] == RUNNING and item["step"] == "export":
+            # The export runs inside the runner thread with no job: it stops at its next stage.
+            _cancel_requested.add(item["id"])
+            job_id = None
         else:
             raise ConflictError("Only a waiting or running item can be cancelled.")
     if job_id:
@@ -1025,8 +1029,10 @@ def _start_item(item: dict) -> Optional[str]:
         if item["step"] in _PAGE_STEPS:
             from services import page_run_service
             return page_run_service.start_step(principal, drama, item["step"], item.get("settings") or {})
+        _check_not_cancelled(item["id"])
         if item.get("auto_series") is not None:
             export_service.run_auto_qc_flagging(drama["id"])
+        _check_not_cancelled(item["id"])
         run_export(drama, item.get("settings") or {})
         return None
     finally:
@@ -1242,6 +1248,8 @@ def _start_next(now: float, deferred=frozenset()) -> None:
             job_id = _start_item(claimed)
         if job_id is None:
             status = DONE
+    except _ItemCancelled:
+        status = CANCELLED
     except user_caps.DailyLimitError:
         status, wait_reason = WAITING, _WAITING_FOR_TOMORROW
         rest = (lambda other: other["user_id"] == claimed["user_id"], DAILY_LIMIT_RETRY_SECONDS)
@@ -1259,6 +1267,7 @@ def _start_next(now: float, deferred=frozenset()) -> None:
                      engine_shared.redact_secrets(str(exc)))
         status, reason = SKIPPED, "It could not start because of an unexpected error."
     with _lock:
+        _cancel_requested.discard(claimed["id"])    # first, so a failing load or save can't leave it
         doc = _load()
         item = next((i for i in doc["items"] if i["id"] == claimed["id"]), None)
         if item is not None:
@@ -1273,8 +1282,8 @@ def _start_next(now: float, deferred=frozenset()) -> None:
                         if (other["status"] == WAITING and shares(other)
                                 and (other.get("not_before") or 0) < now + seconds):
                             other.update(reason=wait_reason, not_before=now + seconds)
-            elif status == INTERRUPTED:
-                _finish(item, status, _INTERRUPTED, _clock())
+            elif status in (INTERRUPTED, CANCELLED):
+                _finish(item, status, _INTERRUPTED if status == INTERRUPTED else "Cancelled.", _clock())
             else:
                 _finish(item, status, reason and f"Skipped: {reason}", _clock())
                 item["job_id"] = job_id
@@ -1328,6 +1337,21 @@ def restore_at_startup(now: float | None = None) -> None:
     failure here can't let old work resume; this only saves the result."""
     with _lock:
         _save(_load(now, settle=True))
+
+
+# Items whose inline step (export) is running in the runner thread, with Cancel pressed: it has
+# no job to cancel, so the step checks this before its next stage.
+_cancel_requested: set = set()
+
+
+class _ItemCancelled(Exception):
+    pass
+
+
+def _check_not_cancelled(item_id: int) -> None:
+    with _lock:
+        if item_id in _cancel_requested:
+            raise _ItemCancelled()
 
 
 _wake = threading.Event()
