@@ -236,9 +236,15 @@ def _sweep() -> None:
             continue
         entries.append((stat.st_mtime, stat.st_size, full))
     total = sum(size for _, size, _ in entries)
+    if total <= MAX_BYTES:
+        return
+    # Title memory is tiny and costs a whole series to relearn: only page entries make room.
+    pages = {path for path, _, _ in _page_entries()}
     for _, size, full in sorted(entries):
         if total <= MAX_BYTES:
             break
+        if full not in pages:
+            continue
         try:
             os.remove(full)
             total -= size

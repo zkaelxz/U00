@@ -115,6 +115,29 @@ class TestQwen3ASRBackendTranscription:
         result = ab.Qwen3ASRBackend().transcribe("/fake.wav", "ja", whisper_segments=whisper_segments)
         assert result == [{"start": 0.0, "end": 2.0, "text": "qwen3 text"}]
 
+    def test_a_segment_whose_audio_cannot_be_cut_keeps_whisper_text(self, monkeypatch):
+        import asr_backend as ab
+
+        def cut(audio_path, start, end, out_path):
+            if start == 2.0:
+                raise RuntimeError("ffmpeg failed")
+            open(out_path, "wb").close()
+        monkeypatch.setattr(ab, "extract_audio_slice", cut)
+        whisper_segments = [
+            {"start": 0.0, "end": 2.0, "text": "first"},
+            {"start": 2.0, "end": 4.0, "text": "second"},
+            {"start": 4.0, "end": 6.0, "text": "third"},
+        ]
+
+        class FakeModel:
+            def transcribe(self, audio, language):
+                names = audio if isinstance(audio, list) else [audio]
+                return [FakeResult("qwen3 " + os.path.basename(n)) for n in names]
+
+        monkeypatch.setattr(ab, "load_qwen3_asr", lambda use_gpu=False, model_size="1.7B": FakeModel())
+        result = ab.Qwen3ASRBackend().transcribe("/fake.wav", "ja", whisper_segments=whisper_segments)
+        assert [r["text"] for r in result] == ["qwen3 seg_0.wav", "second", "qwen3 seg_2.wav"]
+
     def test_oversized_segment_falls_back_to_whisper_text_for_that_segment_only(self, monkeypatch):
         import asr_backend as ab
         self._stub_audio_slicing(monkeypatch, ab)
