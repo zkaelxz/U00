@@ -18,9 +18,7 @@ const SHOTS: { name: string; hash: string; ready: string }[] = [
   { name: 'title-export', hash: '#/drama/3/export', ready: '' },
   { name: 'jobs', hash: '#/jobs', ready: 'Jobs' },
   { name: 'settings', hash: '#/settings', ready: 'Settings' },
-  { name: 'diagnostics', hash: '#/diagnostics', ready: 'Diagnostics' },
   { name: 'browse', hash: '#/sources', ready: 'Browse' },
-  { name: 'library-tools', hash: '#/library-tools', ready: 'Library tools' },
 ]
 
 test.beforeAll(() => seedLines())
