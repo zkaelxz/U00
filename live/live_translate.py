@@ -1012,7 +1012,9 @@ class _LiveRun(ChunkCaptioner):
         self.stats = live_pipeline.LagStats(self.report_stats)
         self.log = live_pipeline.SessionLog(
             self.note, self.stats, getattr(self.spend_guard, "session_spend", None),
-            self._ffmpeg_procs, resolved_at=self.resolved_at)
+            self._ffmpeg_procs, resolved_at=self.resolved_at,
+            setup=f"language {self.source_language}, whisper {self.whisper_size}, engine "
+                  f"{getattr(self.engine, 'model', None) or getattr(self.engine, 'name', '') or 'unknown'}")
         # Backoff waits notice a cancel; a blocked Ollama request is abandoned.
         cancel_token = _cancel_check_var.set(self.should_stop)
         abort_token = abort_check_var.set(self.should_stop)
