@@ -296,3 +296,72 @@ def test_a_single_dated_line_late_in_a_chapter_is_prose_and_stays():
 def test_a_notice_just_above_the_tail_is_dropped_with_it():
     text = "\n".join([*_CHAPTER, "内容未完，请继续阅读下一页", "提交錯誤", "每日推薦"])
     assert novel_text.drop_page_notices(text) == "\n".join(_CHAPTER)
+
+
+# --- EPUB metadata files that declare entities ------------------------------
+
+def _epub_with(container_extra="", opf_extra="", ncx_extra=""):
+    """A two-chapter EPUB whose spine lists b.xhtml before a.xhtml, with an NCX table of contents."""
+    import io
+    import zipfile
+    dtd = '<!DOCTYPE x [<!ENTITY e "boom">]>'
+    parts = {
+        "META-INF/container.xml": (
+            '<?xml version="1.0"?>' + (dtd if container_extra else "") +
+            '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+            '<rootfile full-path="OEBPS/c.opf"/></rootfiles></container>'),
+        "OEBPS/c.opf": (
+            '<?xml version="1.0"?>' + (dtd if opf_extra else "") +
+            '<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            '<dc:title>Real Title</dc:title><dc:creator>Real Author</dc:creator></metadata>'
+            '<manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="b" href="b.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="n" href="t.ncx" media-type="application/x-dtbncx+xml"/></manifest>'
+            '<spine toc="n"><itemref idref="b"/><itemref idref="a"/></spine></package>'),
+        "OEBPS/t.ncx": (
+            '<?xml version="1.0"?>' + (dtd if ncx_extra else "") +
+            '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>'
+            '<navPoint><navLabel><text>Second</text></navLabel><content src="b.xhtml"/></navPoint>'
+            '<navPoint><navLabel><text>First</text></navLabel><content src="a.xhtml"/></navPoint>'
+            '</navMap></ncx>'),
+        "OEBPS/a.xhtml": "<html><body><p>Alpha text</p></body></html>",
+        "OEBPS/b.xhtml": "<html><body><p>Beta text</p></body></html>",
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, body in parts.items():
+            zf.writestr(name, body)
+    buf.seek(0)
+    return buf
+
+
+def _read(buf):
+    from services import novel_attach_service as svc
+    book = svc.read_epub(buf)
+    return [(t, x) for t, x in book["chapters"]], book["meta"]
+
+
+def test_a_clean_epub_follows_its_spine_and_names_its_chapters():
+    chapters, meta = _read(_epub_with())
+    assert [x for _t, x in chapters] == ["Beta text", "Alpha text"]
+    assert [t for t, _x in chapters] == ["Second", "First"]
+    assert meta["title"] == "Real Title"
+
+
+def test_entities_in_the_container_file_fall_back_to_file_name_order_and_no_titles():
+    chapters, meta = _read(_epub_with(container_extra="x"))
+    assert [x for _t, x in chapters] == ["Alpha text", "Beta text"]
+    assert meta["title"] == "" and all(t != "First" for t, _x in chapters)
+
+
+def test_entities_in_the_package_file_fall_back_to_file_name_order_and_no_metadata():
+    chapters, meta = _read(_epub_with(opf_extra="x"))
+    assert [x for _t, x in chapters] == ["Alpha text", "Beta text"]
+    assert meta["title"] == "" and meta["author"] == ""
+
+
+def test_entities_in_the_contents_file_keep_the_spine_but_lose_the_titles():
+    chapters, meta = _read(_epub_with(ncx_extra="x"))
+    assert [x for _t, x in chapters] == ["Beta text", "Alpha text"]
+    assert "Second" not in [t for t, _x in chapters]
+    assert meta["title"] == "Real Title"
