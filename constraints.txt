@@ -24,7 +24,7 @@ pyannote.audio<5     # 4.x changed pipeline(audio)'s return type (DiarizeOutput
 pytorch-metric-learning<4  # pyannote.audio 4 needs >=2.8.1; 3.0 requires torch>=2.14, so an uncapped resolve
                       # replaces the tested torch 2.11 cu128 build below with a newer CPU wheel.
 transformers<6        # backs Scanlate's ML models and Qwen3-ASR/ForcedAligner.
-rfdetr<1.8            # the Koharu high-res checkpoint (built with 1.7.0) loads strictly on 1.7.1; 1.12.1
+rfdetr<1.13            # the Koharu high-res checkpoint (built with 1.7.0) loads strictly on 1.7.1; 1.12.1
                       # adds a buffer the checkpoint lacks, so the strict load fails.
 torch<3               # the tested GPU set is torch 2.11.0 / torchvision 0.26.0 /
 torchaudio<3          # torchaudio 2.11.0 from the cu128 index (diagnostics_torch.TORCH_VARIANTS;
@@ -37,12 +37,12 @@ huggingface-hub<3      # transformers 5.22 and gradio 6.31 (pulled in by the opt
 faster-whisper<2       # core.transcribe_for_timing's main transcription backend.
 av<19                 # PyAV 19 breaks faster-whisper's decode_audio (tests/test_constraints_lock_parity.py
                       # decodes a WAV through it).
-onnxruntime-gpu>=1.19.2,<1.21  # the Korean text reader's GPU build (install_registry.ORT_PINS): the newest that runs on
+onnxruntime-gpu>=1.32.0,<1.33  # the Korean text reader's GPU build (install_registry.ORT_PINS): the newest that runs on
                       # a V100 with PyTorch's CUDA 12 DLLs; 1.19 has no Python 3.13 wheel, 1.22+ lacks V100 kernels.
 urllib3>=2.6           # a floor, not a cap: requests alone would allow 1.26, which has no
                        # read1 (sources/http.py, url_media_service) and CVE-2025-66471.
 nvidia-cublas-cu12>=12.9.2.10,<13         # the CUDA 12 / cuDNN 9 build of CTranslate2 (faster-whisper's
-nvidia-cudnn-cu12>=9.28.1.4,<10       # GPU runtime) needs cuBLAS 12 and cuDNN 9; a 13 or a cuDNN 8
+nvidia-cudnn-cu12>=9.29.0.40,<10       # GPU runtime) needs cuBLAS 12 and cuDNN 9; a 13 or a cuDNN 8
                                # would not load. Only the Diagnostics CUDA runtime row installs them.
                                # The cuBLAS floor is 12.9.2.10: 12.9.3.13 and later have no Windows wheel, so a higher floor
                                # makes the install impossible on the PCs this runtime is for.
@@ -50,8 +50,8 @@ nvidia-cudnn-cu12>=9.28.1.4,<10       # GPU runtime) needs cuBLAS 12 and cuDNN 9
 # The API stack is pinned exactly to the versions installer/wheels.lock.txt ships, so
 # CI and source installs test what the installer bundles. Bump these together with the
 # lock (tests/test_constraints_lock_parity.py fails if they differ).
-fastapi==0.165.0
+fastapi==0.165.1
 pydantic==2.14.4
 starlette==1.10.0
 python-multipart==0.0.34
-uvicorn==0.54.0
+uvicorn==0.55.0
