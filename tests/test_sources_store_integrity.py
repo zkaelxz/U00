@@ -307,3 +307,19 @@ class TestAutomaticBackup:
         _damage(store.db_path())
         with pytest.raises(InvalidInputError):
             abf_._verify_snapshot(write("damaged.zip"))
+
+
+@pytest.mark.usefixtures("isolated_db")
+def test_every_added_column_is_restored_on_an_old_sources_db():
+    """Covers every `_ADDED_COLUMNS` entry, so a new one needs no test of its own.
+    Retire it if the list moves to a numbered migration runner that tests itself."""
+    store.connect().close()
+    with sqlite3.connect(store.db_path()) as conn:
+        for table, column, _decl in store._ADDED_COLUMNS:
+            conn.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+    store._initialised.clear()   # the next process start: migrations run again
+    for _ in range(2):
+        with store.connect() as conn:
+            for table, column, _decl in store._ADDED_COLUMNS:
+                cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
+                assert cols.count(column) == 1, (table, column)
