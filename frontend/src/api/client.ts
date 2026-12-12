@@ -107,6 +107,17 @@ const REQUEST_TIMEOUT_MS = 120_000
 // Every request goes through here: the CSRF header on mutations, one
 // network-error shape, a timeout, and the 401 -> signed-out notification.
 async function send(path: string, init: RequestInit, fetchImpl: Fetch): Promise<Response> {
+  const [resp, done] = await sendTimed(path, init, fetchImpl)
+  done()
+  return resp
+}
+
+// The timeout keeps running until done() so a body that stalls after the headers also ends.
+async function sendTimed(
+  path: string,
+  init: RequestInit,
+  fetchImpl: Fetch,
+): Promise<[Response, () => void]> {
   const method = init.method ?? 'GET'
   // A caller that brings its own signal (withSignal) owns cancellation.
   const own = init.signal ? null : new AbortController()
@@ -121,6 +132,7 @@ async function send(path: string, init: RequestInit, fetchImpl: Fetch): Promise<
   try {
     resp = await fetchImpl(`${BASE}${path}`, withCsrf(own ? { ...init, signal: own.signal } : init))
   } catch (e) {
+    if (timer) clearTimeout(timer)
     if (timedOut) {
       recordFailedRequest(method, path, 0, 'timeout')
       throw new ApiError(0, { code: 'timeout', message: 'The Baihe API did not answer in time.' }, method)
@@ -134,11 +146,9 @@ async function send(path: string, init: RequestInit, fetchImpl: Fetch): Promise<
       { code: 'network_error', message: 'Could not reach the Baihe API. Is it running?' },
       method,
     )
-  } finally {
-    if (timer) clearTimeout(timer)
   }
   if (resp.status === 401) unauthorizedListeners.forEach((l) => l())
-  return resp
+  return [resp, () => timer && clearTimeout(timer)]
 }
 
 // Records the failure for "Report a problem" (method, path without query,
@@ -158,14 +168,35 @@ function failure(method: string | undefined, path: string, status: number, body:
 }
 
 async function request<T>(path: string, init: RequestInit, fetchImpl: Fetch): Promise<T> {
-  const resp = await send(path, init, fetchImpl)
-  let body: unknown = null
+  const [resp, done] = await sendTimed(path, init, fetchImpl)
+  let text = ''
   try {
-    body = await resp.json()
-  } catch {
-    // Non-JSON body (e.g. a proxy's own error page) -- handled below.
+    text = await resp.text()
+  } catch (e) {
+    // The timeout aborted a body that stalled after the headers.
+    if (resp.ok && (e as { name?: string } | null)?.name === 'AbortError') {
+      recordFailedRequest(init.method ?? 'GET', path, 0, 'timeout')
+      throw new ApiError(0, { code: 'timeout', message: 'The Baihe API did not answer in time.' }, init.method ?? 'GET')
+    }
+  } finally {
+    done()
+  }
+  let body: unknown = null
+  let unreadable = false
+  if (text.trim() !== '') {
+    try {
+      body = JSON.parse(text)
+    } catch {
+      unreadable = true // e.g. a proxy's own error page
+    }
   }
   if (!resp.ok) throw failure(init.method, path, resp.status, body)
+  // A 2xx the app can't read would otherwise look like an empty success.
+  if (unreadable) {
+    throw failure(init.method, path, resp.status, {
+      error: { code: 'bad_response', message: 'The Baihe API answered with something unreadable.' },
+    })
+  }
   return body as T
 }
 
