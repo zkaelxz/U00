@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Failed requests say the real reason: a 422 shows the server's own sentence,
 // a 429 its wait text, a failed read says "Could not load" with a Retry, and a
@@ -11,7 +12,7 @@ import { expect, test } from '@playwright/test'
 // are mocked.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `

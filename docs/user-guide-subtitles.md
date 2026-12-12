@@ -514,6 +514,13 @@ profiles in groups; tap one to choose it.
   its lines, where it pays attention to them. The re-ask costs one extra request only for the lines that
   missed. A Gemma 4 stream run with the plain stream prompt checks only the names and terms that prompt lists,
   so an ordinary word in the glossary (a food, clothing or custom entry) is not demanded or flagged.
+- **Plain prompt for Gemma 4 stream translations** (Settings > Translation > Translation style, on by default): a stream
+  title translated with Gemma 4 gets a short prompt (glossary names and terms, who talks to whom, normal
+  sentences) with no neighbouring-line context and 10 lines per request; the preset rules, learned style and
+  emotion notes are left out. Turn off for the full prompt. Other models are not affected.
+- **Hear doubtful lines a second time** (Settings > System > Performance, off by default): after transcribing,
+  the up to 30 lines Whisper was least sure of are heard again by Qwen3-ASR (by Whisper on a Qwen3 title) and
+  flagged where the two disagree; nothing is rewritten. It adds a model load and GPU time to every run.
 - **Doubtful lines.** When Review flags lines as unlike their source (the optional source-match check) or as
   uncertain (possible mistranslation, unclear reference, uncertain name, slang), the Translate stage says how
   many and offers **Redo these lines with <stronger engine>** (the engine picked in **Settings > Which engine
@@ -872,7 +879,7 @@ Transcribe button come first, with the time estimate, any Still needed line and 
 Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there, lines before it are not made, it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
 current choices; Advanced options, Auto-tune and Speech coverage sit under **Tools**; both folds remember how
 you left them) and **Details** (titles, language, media type, series, status, episode, summary, link and tags,
-then the credits: author, studio, director, cast, genre, the cover and romanized names, Fill in details; an
+then the credits (folded until you open them, or press Add credits): author, studio, director, cast, genre, the cover and romanized names, Fill in details; an
 account that can't save title details sees only its From the audio mode, no Read with AI (paid) under Fill
 from link, and no Create + fill with AI on the New title sheet, so a page or research lookup never spends for
 a result that would be refused). Details holds one draft: switching tabs keeps what you typed, and a dot on

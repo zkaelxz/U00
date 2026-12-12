@@ -2,12 +2,13 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Phone project: the split dialog's cut marker, 44px nudge buttons and the
 // suggested translation cut, with the same request payload as before.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `import db

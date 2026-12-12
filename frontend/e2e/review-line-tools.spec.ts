@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openFoldFor } from './reviewFolds'
 
 import { clearReviewResults } from './reviewResultsSeed'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Review per-line tools and navigation: flagged lines across pages (R08),
 // alternatives (R17), grammar (R18), translation-memory
@@ -15,7 +16,7 @@ import { clearReviewResults } from './reviewResultsSeed'
 // need a series, stored notes or a raw transcript file in the shared library).
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 const shotDir = path.join(repoRoot, 'frontend', 'test-results', 'review-line-tools')
 
 function python(code: string): string {

@@ -200,6 +200,8 @@ class SourceAdapter:
     content_types = []
     #: ISO-639-1 codes
     languages = []
+    #: Chinese script the site's search reads: "hans" (Simplified) or "hant" (Traditional).
+    query_script = "hans"
     #: True when only a screenshot of a page works there (no direct image grab); Grab labels it.
     screenshot_only = False
     #: Regexes matched against a pasted URL, for the front door's routing.

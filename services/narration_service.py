@@ -20,6 +20,7 @@ speakers" history snapshot of whatever lines existed.
 No FastAPI import.
 """
 import copy
+import logging
 import os
 import re
 import unicodedata
@@ -35,6 +36,7 @@ from engine_backends import paid_calls, pricing
 from core import Line
 from engine_backends.run_limits import TranslateRunStopped
 import job_timing
+from engine_backends.redaction import redact_secrets
 from services import (
     job_checkpoint_service,
     ownership_service,
@@ -46,6 +48,8 @@ from lib.errors import (
     ConflictError,
     InvalidInputError,
 )
+
+log = logging.getLogger(__name__)
 
 DEFAULT_ENGINE = "claude"
 # LLM-capable engines that can tag speakers (pure MT engines cannot).
@@ -305,15 +309,16 @@ def tagging_checkpoint(drama_id, text, engine_name, model, known, fresh=False,
             job_checkpoint_service.clear_prefix("narration_tag", drama_id)
         done = {int(k): v for k, v in job_checkpoint_service.done_units(scope).items()
                 if isinstance(v, str) and k.lstrip("-").isdigit()}
-    except Exception:
+    except Exception as exc:
+        log.warning("Narration tag checkpoint unreadable, tagging every batch: %s", redact_secrets(str(exc)))
         done = {}
 
     def on_batch(batch_labels):
         try:
             for idx, label in batch_labels.items():
                 job_checkpoint_service.record_unit(scope, idx, label)
-        except Exception:
-            pass
+        except Exception as exc:
+            log.warning("Narration tag checkpoint not saved: %s", redact_secrets(str(exc)))
     return done, on_batch
 
 
@@ -321,8 +326,8 @@ def finish_tagging_checkpoint(drama_id):
     """Call once the tagged lines are saved: the next run starts fresh."""
     try:
         job_checkpoint_service.clear_prefix("narration_tag", drama_id)
-    except Exception:
-        pass
+    except Exception as exc:
+        log.warning("Narration tag checkpoint not cleared: %s", redact_secrets(str(exc)))
 
 
 def _raise_if_cancelled(job_id):

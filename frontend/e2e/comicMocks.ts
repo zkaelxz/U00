@@ -4,6 +4,7 @@ import type { Page, Route } from '@playwright/test'
 
 import { BACKUP_SETTINGS_QUIET, SETTINGS_QUIET, ME, REMOTE_HEALTH_OFF } from './authMocks'
 import { json } from './mockHelpers'
+import { answeredSameTitle } from './sameTitle'
 
 // Shared page.route mocks for the comic viewer specs (routes under
 // /api/scanlate/dramas/{id}).
@@ -217,6 +218,7 @@ export async function mockComic(page: Page, over: Partial<ComicMockOptions> = {}
 
   // Catch-all first: later routes take precedence, so this only sees what nothing else mocks.
   await page.route('**/api/**', (route) => {
+    if (answeredSameTitle(route)) return
     record(route)
     s.unmocked.push(`${route.request().method()} ${route.request().url()}`)
     return route.abort()

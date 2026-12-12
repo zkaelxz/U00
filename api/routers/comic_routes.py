@@ -29,12 +29,12 @@ from fastapi.responses import FileResponse
 from api.auth import principal_user_id, require_permission
 from api.conditional_get import or_not_modified
 from api.schemas import (ComicChapterMarks, ComicChapterMarksRequest, ComicPageList, ComicPagePanels, ComicPageRegions, ComicProgress, ComicProgressRequest, ComicSourceChapters,
-                              ComicStartChapterRequest, ComicStartChapterResult,
+                              ComicResliceRequest, ComicResliceResult, ComicStartChapterRequest, ComicStartChapterResult,
                               ComicViewPrefs, ComicViewPrefsView, ComicVisibilityRequest, ComicVisibilityResult,
                               ComicCoverRequest, ComicCoverResult)
 from api.schemas import error_responses
 from services import (comic_chapters_service, comic_panels_service, comic_reader_copy_service, comic_source_chapters_service,
-                      comic_view_service)
+                      comic_view_service, webtoon_reslice_service)
 
 router = APIRouter(prefix="/api/scanlate", tags=["comic"])
 
@@ -145,6 +145,14 @@ def post_covers(body: ComicCoverRequest, drama_id: int = Path(ge=1)):
              responses=error_responses(404, 409, 422))
 def post_start_chapter(body: ComicStartChapterRequest, drama_id: int = Path(ge=1)):
     return comic_chapters_service.start_chapter(drama_id, body.page_id, body.title)
+
+
+@router.post("/dramas/{drama_id}/pages/reslice", dependencies=[require_permission("lines.edit")],
+             response_model=ComicResliceResult,
+             summary="Re-cut pages a site sliced through a drawing, cutting only in gutters",
+             responses=error_responses(404, 409, 422))
+def post_reslice(body: ComicResliceRequest, drama_id: int = Path(ge=1)):
+    return webtoon_reslice_service.reslice(drama_id, body.chapter_id, body.confirm)
 
 
 # lines.edit, as saving the resume page is: both record where a reader is in a title.

@@ -35,6 +35,8 @@ async function withoutLink(page: Page, view: 'simple' | 'full') {
 
 for (const view of ['simple', 'full'] as const) {
   test(`${view} view: Add a source link opens Edit details at the link field, also when pressed again on Details`, async ({ page }) => {
+    // Short, so the field starts below the fold at the top of the page even with Summary beside it.
+    await page.setViewportSize({ width: 1280, height: 420 })
     await withoutLink(page, view)
     await page.goto(`/#/drama/${ID}/source?tab=details`)
     await expect(await addLink(page, view)).toBeVisible()

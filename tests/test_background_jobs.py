@@ -1882,3 +1882,10 @@ class TestJobsWriteOnlyTheirDeclaredLineFields:
         bg.clear_job(job_id)
         assert status["status"] == "error" and "en" in status["error"]
         assert db.load_lines(did)[0]["en"] == "old"
+
+
+def test_a_sources_search_result_with_per_source_errors_reads_as_partial_not_a_crash():
+    from jobs import job_results
+    result = {"kind": "search", "results": [], "errors": {"site_a": {"status": 500, "message": "No answer within 30 s"}}}
+    outcome, message = job_results.derive_outcome("done", None, result)
+    assert outcome == "partial" and "1 problem(s), first: No answer within 30 s" in message

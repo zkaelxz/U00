@@ -187,6 +187,19 @@ def test_removed_source_stored_data_still_lists_and_is_skipped(client, isolated_
     assert r.status_code == 200 and r.json() == []
 
 
+def test_two_followed_series_with_one_title_each_keep_their_own_error(client, isolated_db, monkeypatch):
+    from services import chapter_check_service, sources_search_service
+    store.track_series("mangaz", "1", "Same Title", url="https://example.invalid/a")
+    store.track_series("toonkor", "2", "Same Title", url="https://example.invalid/b")
+    summary = chapter_check_service.run_check_cycle(adapter_factory=lambda n: pytest.fail("no adapter"))
+    assert sorted(summary["errors"]) == ["Same Title", "Same Title (toonkor)"] \
+        or sorted(summary["errors"]) == ["Same Title", "Same Title (mangaz)"]
+    # A member who follows only the second series sees only that series' error.
+    monkeypatch.setattr(sources_search_service, "visible_tracked_keys", lambda p: {("toonkor", "2")})
+    seen = sources_search_service._check_result_for(summary, None)
+    assert len(seen["errors"]) == 1 and "error_series" not in seen
+
+
 def test_toonkor_stored_data_still_lists_and_is_skipped(client, isolated_db):
     from services import chapter_check_service
     assert "toonkor" not in registry.adapter_classes()
@@ -230,6 +243,19 @@ def test_manhuaku_stored_data_still_lists_and_is_skipped(client, isolated_db):
     assert summary["errors"] == {"Old Manhuaku Title": registry.SOURCE_REMOVED}
     with pytest.raises(KeyError, match="removed"):
         registry.get_adapter("manhuaku")
+
+
+def test_marumaru_is_gone_but_its_tracked_series_are_skipped(client, isolated_db):
+    from services import chapter_check_service
+    assert "marumaru" not in registry.adapter_classes()
+    assert registry.adapter_class_for_url("https://marumaru113.com/webtoon/1284") is None
+    store.track_series("marumaru", "1284", "Old Marumaru Title", url="https://example.invalid/webtoon/1284")
+    assert client.get("/api/sources/tracked").json()[0]["last_check_error"] == registry.SOURCE_REMOVED
+
+    def never(name):
+        raise AssertionError("no adapter may be built for a removed source")
+    summary = chapter_check_service.run_check_cycle(adapter_factory=never)
+    assert summary["errors"] == {"Old Marumaru Title": registry.SOURCE_REMOVED}
 
 
 def test_safe_url_refuses_non_http_schemes():

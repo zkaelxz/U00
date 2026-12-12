@@ -78,8 +78,6 @@ export const GET_FIXTURES: Record<string, unknown> = {
   '/api/series': EMPTY,
   '/api/library/history': EMPTY,
   '/api/library/continue': EMPTY,
-  // ReadingStats shows last-13-weeks activity; empty keeps it hidden (active_days=0, chapters_read=0).
-  '/api/library/activity': { heatmap: [], active_days: 0, titles_read: 0, chapters_read: 0 },
   // Asked only in a month's first week, so a spec's unmocked list doesn't change with the date.
   '/api/library/recap': {
     month: '2026-10', titles_read: 0, titles_finished: 0, chapters_read: 0, moments_saved: 0, active_days: 0,
@@ -169,6 +167,8 @@ export async function mockAuth(page: Page, me: MeBody): Promise<AuthMockState> {
     if (req.method() === 'GET' && GET_NOT_FOUND.test(path)) {
       return jsonStatus(route, 404, { error: { code: 'not_found', message: 'Nothing yet.' } })
     }
+    // The New title field's debounced same-title check; inline because node loads this file for a schema test and it may only import types.
+    if (req.method() === 'POST' && path === '/api/dramas/same') return route.fulfill({ json: { items: [] } })
     s.unmocked.push(`${req.method()} ${path}`)
     return route.abort()
   })

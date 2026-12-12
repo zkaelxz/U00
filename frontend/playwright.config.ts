@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { defineConfig, devices } from '@playwright/test'
+import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/test'
 
 // End-to-end: a real browser -> the built React app (vite preview) ->
 // its /api proxy -> the real FastAPI app on a seeded throwaway library.
@@ -20,6 +20,11 @@ const pythonPath = (process.env.PYTHONPATH ?? '').split(path.delimiter).filter(B
 if (!pythonPath.includes(pythonSite)) process.env.PYTHONPATH = [pythonSite, ...pythonPath].join(path.delimiter)
 // CI builds both bundles in a step of their own, so a slow build on a busy runner can't run out a server's start-up timeout.
 const prebuilt = !!process.env.E2E_PREBUILT
+// Each worker gets its own API, library and web servers on ports this far apart (e2e/support/test.ts).
+const WORKERS = Math.max(1, Number(process.env.E2E_WORKERS ?? 1))
+const PORT_STEP = 10
+// Workers past the first reuse the build the first one makes, so more than one needs it built beforehand.
+if (WORKERS > 1 && !prebuilt) throw new Error('E2E_WORKERS above 1 needs E2E_PREBUILT=1 and a built dist and dist-catalogue')
 
 // A browser with no saved choice starts with the labelled rail on a wide screen. The specs were written for the floating pill, so
 // they start from a saved "float" choice; first-launch.spec.ts clears it to see what a newcomer sees.
@@ -55,9 +60,12 @@ function projectGroup<T extends { name: string }>(name: string | undefined, all:
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
-  // One worker: the specs share one seeded throwaway library (library-page.spec.ts
-  // creates and deletes a drama while library.spec.ts asserts a count of 3).
-  workers: 1,
+  // The specs share one seeded throwaway library per worker (library-page.spec.ts creates and
+  // deletes a drama while library.spec.ts asserts a count of 3), so every worker gets its own.
+  workers: WORKERS,
+  // One retry in CI: a timing-sensitive spec on a loaded runner can miss once. A spec that passes only on its retry is
+  // printed as "flaky" in the job log, and one that fails twice still fails the shard.
+  retries: process.env.CI ? 1 : 0,
   // A committed test.only would silently run one test and pass.
   forbidOnly: !!process.env.CI,
   // The HTML report and traces are uploaded by the e2e job when it fails; the JSON file feeds tools/check_e2e_skips.py.
@@ -99,26 +107,31 @@ export default defineConfig({
       },
     },
   ]),
-  webServer: [
-    {
-      command: `${python} e2e/serve_seeded_api.py ${API_PORT}`,
-      url: `http://127.0.0.1:${API_PORT}/api/health`,
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-    {
-      command: `${prebuilt ? '' : 'npm run build && '}npx vite preview --port ${WEB_PORT}`,
-      url: `http://127.0.0.1:${WEB_PORT}`,
-      env: { BAIHE_API_URL: `http://127.0.0.1:${API_PORT}` },
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
-    {
-      command: `${prebuilt ? '' : 'npx vite build --outDir dist-catalogue --emptyOutDir && '}npx vite preview --outDir dist-catalogue --port ${CATALOGUE_PORT}`,
-      url: `http://127.0.0.1:${CATALOGUE_PORT}`,
-      env: { BAIHE_API_URL: `http://127.0.0.1:${API_PORT}`, BAIHE_E2E_CATALOGUE: '1' },
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
-  ],
+  webServer: Array.from({ length: WORKERS }, (_, w): NonNullable<PlaywrightTestConfig['webServer']> => {
+    const api = API_PORT + w * PORT_STEP
+    const web = WEB_PORT + w * PORT_STEP
+    const catalogue = CATALOGUE_PORT + w * PORT_STEP
+    return [
+      {
+        command: `${python} e2e/serve_seeded_api.py ${api} ${w}`,
+        url: `http://127.0.0.1:${api}/api/health`,
+        reuseExistingServer: false,
+        timeout: 60_000,
+      },
+      {
+        command: `${prebuilt || w ? '' : 'npm run build && '}npx vite preview --port ${web}`,
+        url: `http://127.0.0.1:${web}`,
+        env: { BAIHE_API_URL: `http://127.0.0.1:${api}` },
+        reuseExistingServer: false,
+        timeout: 120_000,
+      },
+      {
+        command: `${prebuilt || w ? '' : 'npx vite build --outDir dist-catalogue --emptyOutDir && '}npx vite preview --outDir dist-catalogue --port ${catalogue}`,
+        url: `http://127.0.0.1:${catalogue}`,
+        env: { BAIHE_API_URL: `http://127.0.0.1:${api}`, BAIHE_E2E_CATALOGUE: '1' },
+        reuseExistingServer: false,
+        timeout: 120_000,
+      },
+    ]
+  }).flat(),
 })

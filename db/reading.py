@@ -223,6 +223,19 @@ def reading_marks_by_drama(user_id: int = 0) -> dict:
     return out
 
 
+def remap_last_pages(drama_id: int, new_page) -> None:
+    """Rewrites every reader's resume page of a drama with `new_page(old_ordinal)`, for pages that
+    were renumbered; the percent follows. `new_page` returns (ordinal, page_count)."""
+    with contextlib.closing(db.get_conn()) as conn:
+        rows = conn.execute("SELECT profile_id, last_page FROM progress WHERE drama_id = ? AND last_page IS NOT NULL",
+                            (drama_id,)).fetchall()
+        for row in rows:
+            ordinal, count = new_page(row["last_page"])
+            conn.execute("UPDATE progress SET last_page = ?, percent_complete = ? WHERE drama_id = ? AND profile_id = ?",
+                         (ordinal, round(ordinal / count * 100, 2) if count else 0.0, drama_id, row["profile_id"]))
+        conn.commit()
+
+
 def get_progress(drama_id: int, profile_id: int | None = None, user_id: int = 0):
     with contextlib.closing(db.get_conn()) as conn:
         profile_id = _profile_id(conn, profile_id, user_id, create=False)
@@ -358,47 +371,3 @@ def month_recap(user_id: int, start: str, end: str, visible_to: int | None = Non
     return {"titles": [{**dict(r), "first_finished": bool(r["reached_end"]) and not r["ended_before"]}
                        for r in titles],
             "chapters_read": len(chapters), "moments_saved": len(moments), "active_days": len(days)}
-
-
-def reading_heatmap(user_id: int, days: int = 91, visible_to: int | None = None) -> dict:
-    """Per-day reading and chapter activity for the last `days` days, plus summary counts."""
-    visible, vparams = "", []
-    if visible_to is not None:
-        clause, vparams = db.drama_visible_sql("d", visible_to)
-        visible = " AND " + clause
-    with contextlib.closing(db.get_conn()) as conn:
-        profile_id = _profile_id(conn, None, user_id)
-        end = clock.utcnow().strftime("%Y-%m-%dT23:59:59")
-        start_dt = clock.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-        import datetime as _dt
-        start_dt = start_dt - _dt.timedelta(days=days - 1)
-        start = start_dt.strftime("%Y-%m-%dT00:00:00")
-        history = conn.execute(
-            "SELECT substr(h.accessed_at, 1, 10) AS day, COUNT(*) AS cnt "
-            "FROM reading_history h JOIN dramas d ON d.id = h.drama_id "
-            "WHERE h.profile_id = ? AND h.accessed_at >= ? AND h.accessed_at <= ?" + visible +
-            " GROUP BY day", [profile_id, start, end] + vparams).fetchall() if profile_id else []
-        chapter_days = conn.execute(
-            "SELECT substr(m.read_at, 1, 10) AS day, COUNT(*) AS cnt "
-            "FROM chapter_marks m JOIN dramas d ON d.id = m.drama_id "
-            "WHERE m.user_id = ? AND m.read_at >= ? AND m.read_at <= ?" + visible +
-            " GROUP BY day", [user_id, start, end] + vparams).fetchall()
-        titles_q = conn.execute(
-            "SELECT COUNT(DISTINCT h.drama_id) AS n FROM reading_history h "
-            "JOIN dramas d ON d.id = h.drama_id "
-            "WHERE h.profile_id = ? AND h.accessed_at >= ? AND h.accessed_at <= ?" + visible,
-            [profile_id, start, end] + vparams).fetchone() if profile_id else None
-    # Combine history and chapter counts by day.
-    by_day: dict[str, int] = {}
-    for r in history:
-        by_day[r["day"]] = by_day.get(r["day"], 0) + r["cnt"]
-    for r in chapter_days:
-        by_day[r["day"]] = by_day.get(r["day"], 0) + r["cnt"]
-    heatmap = [{"day": d, "count": c} for d, c in sorted(by_day.items())]
-    return {
-        "days": days,
-        "heatmap": heatmap,
-        "active_days": len(by_day),
-        "titles_read": titles_q["n"] if titles_q else 0,
-        "chapters_read": sum(r["cnt"] for r in chapter_days),
-    }

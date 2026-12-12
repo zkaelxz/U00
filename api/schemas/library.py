@@ -9,8 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, model_
 from api.schemas.common import AssStyleOverrides, ConfirmRequest, DramaDetail, DramaSummary, LibraryPreset
 
 __all__ = [
-    "ReadingActivity",
-    "ReadingActivityDay",
     "LibraryRecap",
     "LibraryRecapTitle",
     "CaptureNote",
@@ -692,20 +690,6 @@ class LibraryContinueEntry(BaseModel):
 
 class LibraryContinueResponse(BaseModel):
     items: List[LibraryContinueEntry]
-
-
-class ReadingActivityDay(BaseModel):
-    day: str
-    count: int
-
-
-class ReadingActivity(BaseModel):
-    """Per-day reading and chapter activity for the last `days` days."""
-    days: int
-    heatmap: List[ReadingActivityDay]
-    active_days: int
-    titles_read: int
-    chapters_read: int
 
 
 class LibraryRecapTitle(BaseModel):

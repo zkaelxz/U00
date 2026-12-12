@@ -139,6 +139,18 @@ def _gpu_status_unavailable(message: str = "GPU info unavailable.") -> dict:
             "gpu_runtime": {"status": "unknown", "reason": None}}
 
 
+def _log_child_exit(returncode: int | None, answered: bool) -> None:
+    """A native crash while the helper exits (CUDA teardown) leaves no trace in the app, because the answer was already printed;
+    the code here is what ties a Windows crash report to this helper."""
+    if returncode in (0, None):
+        return
+    import applog
+    # Windows reports an access violation as a negative number; the unsigned form is what its crash reports show.
+    applog.get_logger().warning(
+        f"GPU status check child exited with code {returncode & 0xFFFFFFFF:#010x}"
+        f" ({'after answering' if answered else 'without an answer'})")
+
+
 def _gpu_status_from_child() -> dict:
     from lib import proc as proc_run
     try:
@@ -150,6 +162,7 @@ def _gpu_status_from_child() -> dict:
     if proc.timed_out:
         return _gpu_status_unavailable("GPU info unavailable -- the GPU check took too long.")
     data = parse_torch_verify_output(proc.stdout)
+    _log_child_exit(proc.returncode, "error" not in data)
     if ("error" in data or not isinstance(data.get("whisper"), dict)
             or not isinstance(data.get("gpu_runtime"), dict)):
         return _gpu_status_unavailable()

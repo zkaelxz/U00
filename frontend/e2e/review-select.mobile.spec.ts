@@ -4,12 +4,13 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 
 import { phoneBarAction } from './compareSelectedHelpers'
+import { e2eLibraryDir } from './e2eLibrary'
 
 // Phone: the tick box is a 44px target, sits in the row's own gutter and does
 // not take over taps on the row.
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.beforeEach(() => {
   const code = `import db

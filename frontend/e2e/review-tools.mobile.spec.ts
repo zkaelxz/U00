@@ -5,9 +5,10 @@ import { expect, test } from './fixtures'
 import { openTab } from './reviewFolds'
 import { clearDrama3Lines, clearReviewResults, seedReviewResults } from './reviewResultsSeed'
 import { seedVideo } from './playerMocks'
+import { e2eLibraryDir } from './e2eLibrary'
 
 const repoRoot = path.resolve(process.cwd(), '..')
-const libraryDir = path.join(repoRoot, 'frontend', 'test-results', 'e2e-library')
+const libraryDir = e2eLibraryDir(repoRoot)
 
 test.afterAll(() => {
   clearReviewResults()

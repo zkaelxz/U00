@@ -10,7 +10,7 @@ import os
 import pytest
 
 from services import chapter_check_service
-from sources import (adaptive, chapter_order, front_door, generic_import,
+from sources import (adaptive, chapter_order, front_door, generic_import, query_variants,
                      pipeline, registry, store)
 from sources.base import SourceAdapter
 from sources.models import ChapterInfo, PageRef, SearchResult, SourceError, FailureReason
@@ -1226,3 +1226,135 @@ class TestSearchRanking:
             return m
         ranked = registry.rank_results("x", [merged("First", "a"), merged("Second", "a", "b"), merged("Third", "a")])
         assert [m.title for m in ranked] == ["Second", "First", "Third"]
+
+
+class _Lang:
+    def __init__(self, name, languages, query_script="hans"):
+        self.name, self.languages, self.query_script = name, languages, query_script
+
+
+class TestQueryVariants:
+    def test_a_query_only_goes_to_sites_that_can_read_its_script(self):
+        sites = [_Lang("zh1", ["zh"]), _Lang("ja1", ["ja"]), _Lang("ko1", ["ko"]), _Lang("en1", ["en"])]
+        assert set(query_variants.plan_queries(sites, "나 혼자만 레벨업")) == {"ko1", "en1"}
+        assert set(query_variants.plan_queries(sites, "進撃の巨人")) == {"ja1", "en1"}
+        assert set(query_variants.plan_queries(sites, "斗罗大陆")) == {"zh1", "ja1", "en1"}
+        assert set(query_variants.plan_queries(sites, "Solo Leveling")) == {"zh1", "ja1", "ko1", "en1"}
+
+    def test_each_site_gets_its_own_alias(self):
+        sites = [_Lang("zh1", ["zh"]), _Lang("ko1", ["ko"]), _Lang("en1", ["en"])]
+        plan = query_variants.plan_queries(sites, "Tomb Raider Notes", ["盗墓笔记", "도굴 노트"])
+        assert plan == {"zh1": "盗墓笔记", "ko1": "도굴 노트", "en1": "Tomb Raider Notes"}
+
+    def test_traditional_sites_get_traditional_text_when_opencc_is_there(self, monkeypatch):
+        import segment
+        pytest.importorskip("opencc")
+        plan = query_variants.plan_queries([_Lang("tw", ["zh"], "hant"), _Lang("cn", ["zh"])], "盗墓笔记")
+        assert plan == {"tw": "盜墓筆記", "cn": "盗墓笔记"}
+        assert segment.opencc_t2s().convert("盜墓筆記") == "盗墓笔记"
+
+    def test_without_opencc_text_is_sent_unchanged(self, monkeypatch):
+        import segment
+
+        def missing():
+            raise ImportError("opencc")
+        monkeypatch.setattr(segment, "opencc_t2s", missing)
+        monkeypatch.setattr(segment, "opencc_s2t", missing)
+        plan = query_variants.plan_queries([_Lang("tw", ["zh"], "hant")], "盜墓筆記")
+        assert plan == {"tw": "盜墓筆記"}
+
+    def test_multi_search_asks_each_source_its_own_text_and_skips_the_rest(self, isolated_db):
+        A, B, C = _named("A", "src_a"), _named("B", "src_b"), _named("C", "src_c")
+        asked = []
+
+        class Spy:
+            def __init__(self, inner):
+                self._a, self.name = inner, inner.name
+
+            def supports(self, m):
+                return True
+
+            def capabilities(self):
+                return self._a.capabilities()
+
+            def search(self, q):
+                asked.append((self.name, q))
+                return self._a.search(q)
+        sources = [Spy(X(make_client(n, ScriptedTransport()), results=[("1", "x")]))
+                   for X, n in ((A, "src_a"), (B, "src_b"), (C, "src_c"))]
+        registry.multi_search("q", adapters=sources, queries={"src_a": "一", "src_b": "two"})
+        assert sorted(asked) == [("src_a", "一"), ("src_b", "two")]
+
+    def test_a_stored_alias_ranks_just_below_the_query_match(self):
+        def merged(title):
+            m = registry.MergedResult(title=title, key=registry.fold_key(title))
+            m.entries = [type("E", (), {"source": "a"})()]
+            return m
+        ranked = registry.rank_results("tomb notes", [merged("盗墓笔记"), merged("Tomb Notes Side"),
+                                                      merged("Tomb Notes")], aliases=["盗墓笔记"])
+        assert [m.title for m in ranked] == ["Tomb Notes", "盗墓笔记", "Tomb Notes Side"]
+
+    def test_traditional_and_simplified_listings_are_one_result(self):
+        pytest.importorskip("opencc")
+        assert registry.fold_key("盜墓筆記") == registry.fold_key("盗墓笔记")
+
+
+class TestSearchRunsEverySourceAtOnce:
+    def test_all_sources_are_asked_together_and_their_times_are_kept(self):
+        import threading
+        n = 8
+        gate = threading.Barrier(n, timeout=5)    # trips only if all n searches are running at the same moment
+
+        class Slow:
+            def __init__(self, name):
+                self.name = name
+
+            def supports(self, m):
+                return True
+
+            def capabilities(self):
+                return None
+
+            def search(self, q):
+                gate.wait()
+                return [SearchResult(self.name, "1", "Same Title")]
+        out = registry.multi_search("same title", adapters=[Slow(f"s{i}") for i in range(n)], deadline=10)
+        assert out.errors == {} and out.per_source_counts == {f"s{i}": 1 for i in range(n)}
+        assert set(out.per_source_seconds) == {f"s{i}" for i in range(n)}
+
+
+class TestStragglersDoNotHoldTheSearch:
+    def _adapter(self, name, delay):
+        import time
+
+        class A:
+            def supports(self, m):
+                return True
+
+            def capabilities(self):
+                return None
+
+            def search(self, q):
+                time.sleep(delay)
+                return [SearchResult(name, "1", f"Title {name}")]
+        a = A()
+        a.name = name
+        return a
+
+    def test_the_search_ends_a_short_grace_after_most_sources_answered(self):
+        import time
+        adapters = [self._adapter(f"f{i}", 0.0) for i in range(8)] + [self._adapter("stuck", 5.0), self._adapter("late", 5.0)]
+        started = time.monotonic()
+        out = registry.multi_search("title", adapters=adapters, deadline=30, grace=0.4)
+        assert time.monotonic() - started < 2.5
+        assert set(out.errors) == {"stuck", "late"} and "No answer within" in out.errors["stuck"]
+        assert out.per_source_counts["f0"] == 1
+
+    def test_a_slow_source_that_answers_within_the_grace_is_kept(self):
+        adapters = [self._adapter(f"f{i}", 0.0) for i in range(8)] + [self._adapter("slowish", 0.3), self._adapter("x", 0.0)]
+        out = registry.multi_search("title", adapters=adapters, deadline=30, grace=2.0)
+        assert out.errors == {} and out.per_source_counts["slowish"] == 1
+
+    def test_a_small_search_still_waits_for_everyone_up_to_the_deadline(self):
+        out = registry.multi_search("title", adapters=[self._adapter("a", 0.0), self._adapter("b", 0.5)], deadline=30, grace=0.1)
+        assert out.errors == {} and out.per_source_counts["b"] == 1
