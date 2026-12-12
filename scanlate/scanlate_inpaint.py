@@ -1,6 +1,15 @@
 """
-scanlate_inpaint.py -- erase the original text inside a bubble or mask
-(LaMa-manga model, or plain OpenCV inpainting as the fallback).
+scanlate_inpaint.py -- erase the original text inside a bubble or mask.
+
+Tiered: a ring of unmasked pixels just outside each mask piece decides
+the cheapest method that keeps the background intact.
+
+  Tier 1 (flat):   ring within _RING_FLAT_TOLERANCE of its median → median fill
+  Tier 2 (telea):  ring within tolerance after subtracting a fitted gradient → OpenCV Telea
+  Tier 3 (model):  anything else (line crossings, screentone, art) → LaMa-manga
+
+Multi-piece masks are judged separately: flat pieces are filled without
+the model, and only pieces that need it go to LaMa.
 """
 
 import math
@@ -31,6 +40,89 @@ _TEXTURED_BG_STD = 15
 _SMALL_MASK_THRESHOLD = 2000
 # A halo that more than doubles the mask is shading, not lettering.
 _LETTERING_HALO_MAX_GROWTH = 2.5
+
+
+# -- Tiered inpainting (ring test) -------------------------------------------
+# A narrow ring of unmasked pixels just outside a mask piece says how hard the
+# background under it is: uniform needs no model, so LaMa (GPU) only runs for
+# pieces whose surroundings are real art.
+_RING_WIDTH_PX = 3
+_RING_FLAT_TOLERANCE = 16
+_RING_MIN_PIXELS = 20
+
+
+def _mask_pieces(mask_bool):
+    """(bounding slices padded by the ring width, piece mask cropped to them) for each
+    connected piece of `mask_bool`; cropping keeps the ring test cheap on a big crop."""
+    import cv2
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask_bool.astype(np.uint8))
+    h, w = mask_bool.shape
+    pad = _RING_WIDTH_PX
+    for label in range(1, count):
+        x, y, bw, bh = (int(v) for v in stats[label, :4])
+        window = (slice(max(0, y - pad), min(h, y + bh + pad)), slice(max(0, x - pad), min(w, x + bw + pad)))
+        yield window, labels[window] == label
+
+
+def _piece_ring(piece, mask_bool):
+    """Boolean ring round `piece`, excluding every mask pixel: a neighbouring piece's ink
+    is about to be erased too, so it must not make this piece's surroundings look busy."""
+    import cv2
+    grown = cv2.dilate(piece.astype(np.uint8), np.ones((2 * _RING_WIDTH_PX + 1,) * 2, np.uint8))
+    return grown.astype(bool) & ~mask_bool
+
+
+def _ring_is_flat(values) -> bool:
+    return len(values) >= _RING_MIN_PIXELS and (
+        float(np.abs(values.astype(np.int16) - int(np.median(values))).max()) <= _RING_FLAT_TOLERANCE)
+
+
+def _ring_is_gradient(values, rows, cols, shape) -> bool:
+    """True when the ring is flat once a fitted plane (a linear gradient) is subtracted."""
+    if len(values) < _RING_MIN_PIXELS:
+        return False
+    design = np.column_stack([rows / max(shape[0], 1), cols / max(shape[1], 1), np.ones(len(values))])
+    try:
+        coeffs = np.linalg.lstsq(design, values.astype(np.float64), rcond=None)[0]
+    except np.linalg.LinAlgError:
+        return False
+    return float(np.abs(values - design @ coeffs).max()) <= _RING_FLAT_TOLERANCE
+
+
+def tiered_inpaint(roi, mask, gray, img, window, hf_token, backend, keep, inside, on_art):
+    """(inpainted crop or None, InpaintModelUnavailable or None). Pieces whose ring is flat
+    or a plain gradient are filled here, in `roi` itself (a view of the page, so the model
+    sees them filled); the rest go to LaMa in one call. None means nothing was filled and
+    the model could not run, so the caller finishes with OpenCV."""
+    import cv2
+    mask_bool = mask.astype(bool)
+    handled = np.zeros(mask_bool.shape, bool)
+    model_mask = np.zeros_like(mask)
+    for spot, piece in _mask_pieces(mask_bool):
+        crop = roi[spot]
+        rows, cols = np.nonzero(_piece_ring(piece, mask_bool[spot]))
+        values = gray[spot][rows, cols]
+        if _ring_is_flat(values):
+            # BGR median, not gray, so a tinted ground keeps its colour.
+            crop[piece] = np.median(crop[rows, cols], axis=0).astype(roi.dtype)
+        elif _ring_is_gradient(values, rows, cols, piece.shape):
+            crop[piece] = cv2.inpaint(crop, piece.astype(np.uint8) * 255, 5, cv2.INPAINT_TELEA)[piece]
+        else:
+            model_mask[spot][piece] = 255
+            continue
+        handled[spot] |= piece
+    if not model_mask.any():
+        return (roi.copy() if handled.any() else None), None
+
+    x, y, bw, bh = window
+    painted, error = _ml_inpaint_region(
+        img, roi, model_mask, keep, inside, on_art, x, y, bw, bh, hf_token, backend)
+    if painted is None:
+        return (roi.copy() if handled.any() else None), error
+    # The model also repaints glow past the mask and widened small masks; only the pieces
+    # filled above are taken back from `roi`.
+    painted[handled] = roi[handled]
+    return painted, error
 
 
 class InpaintModelUnavailable(RuntimeError):
@@ -1319,8 +1411,8 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
         inpainted_roi = roi.copy()
     resolved = "cv" if inpainted_roi is not None else _resolve_inpaint_backend(backend)
     if resolved == "ml" and inpainted_roi is None:
-        inpainted_roi, fallback_error = _ml_inpaint_region(
-            img, roi, mask, keep, inside, on_art, x, y, bw, bh, hf_token, backend)
+        inpainted_roi, fallback_error = tiered_inpaint(
+            roi, mask, gray_roi, img, (x, y, bw, bh), hf_token, backend, keep, inside, on_art)
 
     if inpainted_roi is None:
         inpainted_roi = cv2.inpaint(roi, mask, 5, cv2.INPAINT_TELEA)

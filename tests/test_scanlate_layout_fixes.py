@@ -524,3 +524,157 @@ def test_an_erase_reaching_past_the_paper_fill_still_goes_to_the_inpainter(monke
     # A stronger erase grows its mask into the ring by the outline that the fill leaves.
     scanlate_inpaint.inpaint_region("", box, image=page, inside=inside, backend="ml", grow=1.5)
     assert len(calls) == 1
+
+
+# -- Tiered inpainting (ring test) -------------------------------------------
+
+class TestTieredInpaint:
+    def test_flat_pieces_skip_lama(self, monkeypatch):
+        """A balloon on plain paper: every piece is flat, LaMa never runs."""
+        page = np.full((200, 200, 3), 220, np.uint8)
+        page[80:120, 80:120] = 30  # dark lettering
+        mask = np.zeros((200, 200), np.uint8)
+        mask[80:120, 80:120] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+        calls = []
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda *a, **k: (calls.append(1), (None, None))[1])
+        result, err = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:200], mask[0:200, 0:200], gray[0:200, 0:200],
+            page, (0, 0, 200, 200), None, "ml", None, None, False)
+        assert calls == [], "LaMa should not run for a flat region"
+        assert result is not None
+
+    def test_noisy_pieces_go_to_lama(self, monkeypatch):
+        """A region with noisy surroundings must go to LaMa."""
+        rng = np.random.default_rng(99)
+        page = rng.integers(0, 256, (200, 200, 3), dtype=np.uint8)
+        mask = np.zeros((200, 200), np.uint8)
+        mask[80:120, 80:120] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+        calls = []
+
+        def fake_ml(*args, **kwargs):
+            calls.append(1)
+            return page[0:200, 0:200].copy(), None
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region", fake_ml)
+        result, _ = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:200], mask[0:200, 0:200], gray[0:200, 0:200],
+            page, (0, 0, 200, 200), None, "ml", None, None, False)
+        assert len(calls) == 1, "LaMa should run for a noisy region"
+
+    def test_mixed_pieces_only_noisy_to_lama(self, monkeypatch):
+        """Two mask pieces: one flat, one noisy. Only the noisy one goes to LaMa."""
+        page = np.full((200, 300, 3), 220, np.uint8)
+        rng = np.random.default_rng(42)
+        page[80:120, 200:260] = rng.integers(0, 256, (40, 60, 3), dtype=np.uint8)
+        page[80:120, 50:90] = 30  # dark text on white
+
+        mask = np.zeros((200, 300), np.uint8)
+        mask[80:120, 50:90] = 255   # flat piece
+        mask[80:120, 200:240] = 255  # noisy piece
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+
+        ml_masks = []
+
+        def fake_ml(img, roi, ml_mask, *args, **kwargs):
+            ml_masks.append(ml_mask.copy())
+            return roi.copy(), None
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region", fake_ml)
+
+        result, _ = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:300], mask[0:200, 0:300], gray[0:200, 0:300],
+            page, (0, 0, 300, 200), None, "ml", None, None, False)
+        assert len(ml_masks) == 1
+        # The flat piece (cols 50-90) should NOT be in the LaMa mask
+        assert ml_masks[0][90, 60] == 0, "Flat piece should not go to LaMa"
+        # The noisy piece (cols 200-240) should be in the LaMa mask
+        assert ml_masks[0][100, 220] == 255, "Noisy piece should go to LaMa"
+
+    def test_gradient_pieces_use_telea_not_lama(self, monkeypatch):
+        """A balloon on a gradient background: telea tier handles it, LaMa never runs."""
+        page = np.zeros((200, 200, 3), np.uint8)
+        for r in range(200):
+            page[r, :] = min(255, r * 2)
+        page[80:120, 80:120] = 30
+        mask = np.zeros((200, 200), np.uint8)
+        mask[80:120, 80:120] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+        calls = []
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda *a, **k: (calls.append(1), (None, None))[1])
+        result, err = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:200], mask[0:200, 0:200], gray[0:200, 0:200],
+            page, (0, 0, 200, 200), None, "ml", None, None, False)
+        assert calls == [], "LaMa should not run for a gradient region"
+        assert result is not None
+
+    def test_empty_mask_does_nothing(self, monkeypatch):
+        page = np.full((100, 100, 3), 180, np.uint8)
+        gray = np.full((100, 100), 180, np.uint8)
+        calls = []
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda *a, **k: (calls.append(1), (None, None))[1])
+        result, err = scanlate_inpaint.tiered_inpaint(
+            page, np.zeros((100, 100), np.uint8), gray, page, (0, 0, 100, 100),
+            None, "ml", None, None, False)
+        assert calls == []
+        assert result is None and err is None
+
+    def test_a_neighbouring_pieces_ink_does_not_make_a_flat_piece_busy(self, monkeypatch):
+        page = np.full((120, 200, 3), 220, np.uint8)
+        page[40:80, 50:70] = 30
+        page[40:80, 74:94] = 30  # two strokes a gap apart: each sits inside the other's ring
+        mask = np.zeros((120, 200), np.uint8)
+        mask[40:80, 50:70] = 255
+        mask[40:80, 74:94] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+        calls = []
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda *a, **k: (calls.append(1), (None, None))[1])
+        result, _ = scanlate_inpaint.tiered_inpaint(
+            page, mask, gray, page, (0, 0, 200, 120), None, "ml", None, None, False)
+        assert calls == []
+        assert (result[40:80, 50:94] == 220)[:, :20].all()
+
+    def test_what_the_model_repaints_past_the_mask_is_kept(self, monkeypatch):
+        rng = np.random.default_rng(7)
+        page = rng.integers(0, 256, (100, 100, 3), dtype=np.uint8)
+        mask = np.zeros((100, 100), np.uint8)
+        mask[40:60, 40:60] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda img, roi, *a, **k: (np.full_like(roi, 9), None))
+        result, _ = scanlate_inpaint.tiered_inpaint(
+            page, mask, gray, page, (0, 0, 100, 100), None, "ml", None, None, False)
+        assert (result == 9).all()
+
+    def test_lama_failure_keeps_flat_fills(self, monkeypatch):
+        """When LaMa fails, flat pieces are still filled and returned."""
+        page = np.full((200, 300, 3), 220, np.uint8)
+        rng = np.random.default_rng(42)
+        page[80:120, 200:260] = rng.integers(0, 256, (40, 60, 3), dtype=np.uint8)
+        page[80:120, 50:90] = 30
+
+        mask = np.zeros((200, 300), np.uint8)
+        mask[80:120, 50:90] = 255
+        mask[80:120, 200:240] = 255
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+
+        monkeypatch.setattr(scanlate_inpaint, "_ml_inpaint_region",
+                            lambda *a, **k: (None, "LaMa unavailable"))
+        result, err = scanlate_inpaint.tiered_inpaint(
+            page[0:200, 0:300], mask[0:200, 0:300], gray[0:200, 0:300],
+            page, (0, 0, 300, 200), None, "ml", None, None, False)
+        assert result is not None, "flat pieces should still be filled even when LaMa fails"
+        assert err == "LaMa unavailable"
+
+    def test_a_balloon_on_plain_paper_is_erased_without_the_model(self, monkeypatch):
+        page = np.full((200, 200, 3), 220, np.uint8)
+        page[90:110, 90:110] = 30
+        monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda _: "ml")
+        monkeypatch.setattr(scanlate_inpaint, "_run_ml_inpaint",
+                            lambda *a, **k: pytest.fail("the model ran on plain paper"))
+        scanlate_inpaint.inpaint_region("", {"x": 70, "y": 70, "w": 70, "h": 70},
+                                        image=page, backend="ml")
+        assert (page[90:110, 90:110] > 200).all()

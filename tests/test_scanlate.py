@@ -48,6 +48,18 @@ def synthetic_page(temp_dir):
     return path
 
 
+@pytest.fixture
+def screentoned_page(synthetic_page):
+    """The synthetic page with a noisy bubble: its surroundings are not flat, so the
+    tiered inpainting sends the lettering to the model."""
+    img = cv2.imread(synthetic_page)
+    noise = np.random.default_rng(3).integers(0, 56, (138, 298, 1), dtype=np.uint8)
+    interior = img[81:219, 101:399]
+    img[81:219, 101:399] = np.where(interior > 200, 200 + noise, interior)
+    cv2.imwrite(synthetic_page, img)
+    return synthetic_page
+
+
 class TestDetectBubblesCv:
     def test_detects_the_synthetic_bubble(self, synthetic_page):
         boxes = scanlate_detect.detect_bubbles_cv(synthetic_page)
@@ -480,7 +492,7 @@ class TestAutoBackendSelection:
         assert "ml" not in called
         assert os.path.exists(result)
 
-    def test_inpaint_region_auto_uses_ml_when_cached(self, monkeypatch, synthetic_page, temp_dir):
+    def test_inpaint_region_auto_uses_ml_when_cached(self, monkeypatch, screentoned_page, temp_dir):
         monkeypatch.setattr(scanlate_inpaint, "lama_ml_weights_cached", lambda: True)
         called = {}
 
@@ -491,18 +503,18 @@ class TestAutoBackendSelection:
         monkeypatch.setattr(scanlate_inpaint, "_run_ml_inpaint", fake_ml_inpaint)
         box = {"x": 100, "y": 80, "w": 300, "h": 140}
         out_path = os.path.join(temp_dir, "auto_ml.png")
-        result = scanlate_inpaint.inpaint_region(synthetic_page, box, out_path=out_path, backend="auto")
+        result = scanlate_inpaint.inpaint_region(screentoned_page, box, out_path=out_path, backend="auto")
         assert called.get("used") is True
         assert os.path.exists(result)
 
     def test_inpaint_region_ml_unavailable_falls_back_to_cv_and_raises(
-            self, monkeypatch, synthetic_page, temp_dir):
+            self, monkeypatch, screentoned_page, temp_dir):
         monkeypatch.setattr(scanlate_inpaint, "_run_ml_inpaint",
                              lambda *a, **k: (_ for _ in ()).throw(ImportError("no torch")))
         box = {"x": 100, "y": 80, "w": 300, "h": 140}
         out_path = os.path.join(temp_dir, "fallback.png")
         with pytest.raises(scanlate_inpaint.InpaintModelUnavailable) as exc_info:
-            scanlate_inpaint.inpaint_region(synthetic_page, box, out_path=out_path, backend="ml")
+            scanlate_inpaint.inpaint_region(screentoned_page, box, out_path=out_path, backend="ml")
         assert exc_info.value.fell_back_to_cv is True
         # The CV-inpainted result was still produced and written, not lost.
         assert os.path.exists(out_path)
@@ -993,7 +1005,7 @@ class TestLamaGeneratorLayout:
     def test_an_oversized_box_falls_back_to_opencv(self, monkeypatch, temp_dir):
         monkeypatch.setattr(scanlate_inpaint, "lama_ml_weights_cached", lambda: True)
         path = os.path.join(temp_dir, "big.png")
-        page = np.full((1800, 1800, 3), 255, np.uint8)
+        page = np.random.default_rng(5).integers(150, 256, (1800, 1800, 3), dtype=np.uint8)
         cv2.putText(page, "A", (800, 900), cv2.FONT_HERSHEY_SIMPLEX, 3, (0, 0, 0), 6)
         cv2.imwrite(path, page)
         with pytest.raises(scanlate_inpaint.InpaintModelUnavailable) as exc_info:

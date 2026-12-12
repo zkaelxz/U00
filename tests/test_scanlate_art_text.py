@@ -666,18 +666,18 @@ def test_the_art_fill_fades_in_from_the_box_edge_instead_of_leaving_a_seam():
     assert np.abs(edge - before[box["y"] - 4, 100:600]).max() == 0
 
 
-def test_a_dark_art_sign_goes_through_lama_when_the_model_is_usable(monkeypatch):
+def test_a_dark_art_sign_uses_flat_fill_when_ring_is_uniform(monkeypatch):
     page = _outlined_red_lettering_on_dark_art()
-    seen = {}
+    calls = []
 
     def fake_lama(roi, mask, hf_token=None, allow_download=True):
-        seen["mask_area"] = int((mask > 0).sum())
+        calls.append(1)
         return np.full_like(roi, 25)
 
     monkeypatch.setattr(scanlate_inpaint, "_run_ml_inpaint", fake_lama)
     box = {"x": 70, "y": 120, "w": 460, "h": 140}
     scanlate_inpaint.inpaint_region(None, box, image=page, backend="ml", on_art=True)
-    assert seen["mask_area"] > 0
+    assert calls == [], "tiered inpainting should use flat fill for a uniform dark background"
     erased = page[box["y"]:box["y"] + box["h"], box["x"]:box["x"] + box["w"]]
     assert int(erased.max()) < 90
 
