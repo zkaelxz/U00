@@ -58,7 +58,7 @@ LayoutChanged = layout_changed_class("Rawkuma")
 
 # Adapters are built per call, so the token lives at module level: fetching it per search cost a
 # second request plus the pacing gap between the two. The hour cap only bounds how long a
-# rotated token is reused; a refused one is also refetched once (see search).
+# rotated token is reused; a refused one is dropped so the next search fetches a new one.
 _TOKEN_TTL = 3600.0
 _token_lock = threading.Lock()
 _token = {"value": "", "at": 0.0}
@@ -109,9 +109,9 @@ class RawkumaSource(PlainImageDownload, SourceAdapter):
     default_headers = {"Referer": REFERER}
     images_only = True
 
-    def _nonce(self, fresh: bool = False) -> str:
+    def _nonce(self) -> str:
         with _token_lock:
-            if not fresh and _token["value"] and time.monotonic() - _token["at"] < _TOKEN_TTL:
+            if _token["value"] and time.monotonic() - _token["at"] < _TOKEN_TTL:
                 return _token["value"]
             resp = self.client.get(f"{AJAX_URL}?type=search_form&action=get_nonce",
                                    action="Preparing the Rawkuma search", use_cache=False)
@@ -141,8 +141,11 @@ class RawkumaSource(PlainImageDownload, SourceAdapter):
         try:
             text = self._search_html(query, self._nonce())
         except FetchFailed:
-            # A rotated token looks like a refusal; one fresh token settles whether it was that.
-            text = self._search_html(query, self._nonce(fresh=True))
+            # Fetching a fresh token here ran past the search deadline on the test PC, so this search
+            # is lost either way; failing at once frees its slot and the next search fetches the token.
+            with _token_lock:
+                _token.update(value="", at=0.0)
+            raise
         out, seen = [], set()
         for slug, body in _CARD.findall(text):
             title_m = _CARD_TITLE.search(body)

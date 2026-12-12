@@ -76,14 +76,17 @@ class TestSearch:
         a.search("tent")
         assert [c["url"] for c in t.calls].count(NONCE_URL) == 1
 
-    def test_refused_token_is_fetched_once_more(self):
+    def test_a_refused_token_fails_that_search_at_once_and_the_next_search_fetches_a_new_one(self):
         a, t = _adapter({NONCE_URL: [html(NONCE.replace("abc123def4", "oldtoken99")), html(NONCE)],
                          f"{AJAX}?nonce=oldtoken99&action=search": html("-1"),
                          SEARCH_URL: html(SEARCH)})
+        with pytest.raises(SourceError):
+            a.search("camp")
+        assert [c["url"] for c in t.calls].count(NONCE_URL) == 1
         assert [r.series_id for r in a.search("camp")] == ["test-camp", "other-title"]
         assert [c["url"] for c in t.calls].count(NONCE_URL) == 2
 
-    def test_still_refused_after_a_fresh_token_is_an_error_not_an_empty_list(self):
+    def test_a_refused_search_is_an_error_not_an_empty_list(self):
         a, _ = _adapter({NONCE_URL: html(NONCE), SEARCH_URL: html("0")})
         with pytest.raises(SourceError):
             a.search("camp")
