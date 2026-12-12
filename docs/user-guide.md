@@ -41,6 +41,42 @@ subtitles, and keeps every title in one library on your PC.
 4. **Translate.** Run Translate, then fix lines in Review.
 5. **Export.** Download SRT, VTT, ASS or LRC from Export.
 
+### A look at the screens
+
+The pictures below come from a sample library of made-up titles, so your own screens will show your titles and
+may differ in detail; if a label here is off, the UI wins. They are made with `npm run docs:shots` (see
+[`testing-and-ci.md`](testing-and-ci.md)).
+
+**Library** holds every title; **+ Add** at the top right opens Find & Add, and the tabs above the heading switch
+between Library, Updates and History.
+
+![The Library with three sample titles, the Continue row and the + Add button](images/library.png)
+
+**Find & Add** takes a link or a file and says what it found.
+
+![Find & Add with the box for a link or a file](images/find-and-add.png)
+
+Each title has four stages along its top: **Transcribe**, **Translate**, **Review** and **Export**.
+
+![A title's Transcribe stage](images/title-transcribe.png)
+
+![A title's Translate stage](images/title-translate.png)
+
+**Review** lists the lines with the source on the left and the English on the right; flagged lines are marked, and
+the panel at the right looks for problems, changes many lines at once, shows Records and finishes the title.
+
+![Review with three lines, one of them flagged for a check](images/title-review.png)
+
+![A title's Export stage](images/title-export.png)
+
+**Jobs** shows what the PC is working on, **Settings** holds keys and engines, and **Browse** lists sources.
+
+![The Jobs page](images/jobs.png)
+
+![The Settings page](images/settings.png)
+
+![The Browse page](images/browse.png)
+
 Search pages and titles is the box at the top of the page (or Ctrl+K, ⌘+K), and inside a title it also finds
 that title's lines and opens Review on them; "/" searches the page you are on and "?" lists every key (so does
 **Keyboard shortcuts** in the **You** menu at the top right; the comic reader's keys are in the list). The
