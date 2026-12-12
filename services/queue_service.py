@@ -656,7 +656,7 @@ def move_item(principal, item_id: int, direction: str) -> dict:
 def remove_item(principal, item_id: int) -> dict:
     def change(doc, item):
         if item["status"] == RUNNING:
-            raise ConflictError("This item is running. Cancel its job in the list below first.")
+            raise ConflictError("This item is running. Cancel it first.")
         doc["items"].remove(item)
     return _mutate_item(principal, item_id, change)
 
@@ -1267,6 +1267,7 @@ def _start_next(now: float, deferred=frozenset()) -> None:
                      engine_shared.redact_secrets(str(exc)))
         status, reason = SKIPPED, "It could not start because of an unexpected error."
     with _lock:
+        _cancel_requested.discard(claimed["id"])    # first, so a failing load or save can't leave it
         doc = _load()
         item = next((i for i in doc["items"] if i["id"] == claimed["id"]), None)
         if item is not None:
@@ -1286,7 +1287,6 @@ def _start_next(now: float, deferred=frozenset()) -> None:
             else:
                 _finish(item, status, reason and f"Skipped: {reason}", _clock())
                 item["job_id"] = job_id
-        _cancel_requested.discard(claimed["id"])
         _save(doc)
     if status == WAITING:
         _start_next(now, deferred | {claimed["id"]})
