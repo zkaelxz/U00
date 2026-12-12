@@ -341,6 +341,16 @@ def _detect_backend(config: dict, language: str | None = None) -> str:
     return settings_service.resolve_detect_backend(config.get("detect_backend") or "auto", language)
 
 
+def _read_with(notes, detect_backend: str, ocr_backend) -> str:
+    """Names the detector and reader that read a page, so a bad-page report can say what made it
+    even when nothing fell back (a fallback gets its own warning from _detect_notes)."""
+    from scanlate import scanlate_koharu
+    fell_back = detect_backend == "koharu" and any(
+        scanlate_koharu.FALLBACK_SENTENCE in str(n[1]) for n in notes or [])
+    detector = "ml" if fell_back else detect_backend
+    return f"Read with detector {detector}, reader {ocr_backend or 'default'}."
+
+
 def _detect_notes(notes, member: bool, backend: str) -> list:
     from engine_backends import shared as engine_shared
     from scanlate import scanlate_detect, scanlate_koharu
@@ -706,6 +716,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     reuse_saved = busy = None
     claim = None
     read_seconds = 0.0
+    read_with = ""
     seconds = {}
     try:
         # The discard runs before the lock is released, while no other
@@ -757,6 +768,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     tesseract_cmd=config.get("tesseract_cmd") or None,
                     page_id=(page or {}).get("id"))
                 read_seconds = time.monotonic() - read_started
+                read_with = _read_with(detect_notes, detect_backend, ocr_backend)
                 page_capture_checks.leave_cut_lines(bubbles, cut_edges, data, detect_notes)
                 # Saved before release so a re-capture or Redo finds the read.
                 if page is not None:
@@ -814,6 +826,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
         "page_id": (page or {}).get("id"),
         "stored": page is not None,
         "untranslated_lines": len(_lines_without_english(bubbles)),
+        "read_with": read_with,
         "seconds": {"read": round(read_seconds, 2), "translate": round(translate_seconds, 2),
                     **seconds},
     }
