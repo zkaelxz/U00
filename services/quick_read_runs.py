@@ -63,7 +63,7 @@ def begin(run_id: str, owner, source_url: str, pages: int, cancel, device=None) 
             run = _runs[run_id] = {"owner": owner, "device": device, "source": source_url, "site": site,
                                    "chapter": chapter, "received": 0, "done": 0, "started": now,
                                    "finished_at": 0.0, "first_done_at": 0.0, "cached": 0,
-                                   "stopped_pages": 0}
+                                   "stopped_pages": 0, "stage_seconds": {}}
         run["received"] += pages
         run["finished_at"] = 0.0
         run["stopped_pages"] = 0
@@ -75,7 +75,12 @@ def begin(run_id: str, owner, source_url: str, pages: int, cancel, device=None) 
         get_logger().info("Quick read run %s dropped: run %s started for the same reader", old[:8], run_id[:8])
 
 
-def page_finished(run_id: str, cached: bool = False) -> None:
+_STAGES = ("read", "translate", "typeset")
+
+
+def page_finished(run_id: str, cached: bool = False, seconds=None) -> None:
+    """`seconds` is the page's own per-stage times; the run keeps their sum, so one log line
+    ranks the stages for a whole run (pages in parallel add up to more than the run's wall time)."""
     summary = None
     with _lock:
         run = _runs.get(run_id)
@@ -84,13 +89,18 @@ def page_finished(run_id: str, cached: bool = False) -> None:
         now = time.monotonic()
         run["done"] = min(run["done"] + 1, run["received"])
         run["cached"] += bool(cached)
+        for stage in _STAGES:
+            value = (seconds or {}).get(stage)
+            if isinstance(value, (int, float)):
+                run["stage_seconds"][stage] = run["stage_seconds"].get(stage, 0.0) + value
         run["first_done_at"] = run["first_done_at"] or now
         if run["done"] >= run["received"]:
             run["finished_at"] = now
-            summary = (run["received"], run["cached"], run["first_done_at"] - run["started"], now - run["started"])
+            summary = (run["received"], run["cached"], run["first_done_at"] - run["started"], now - run["started"],
+                       ", ".join(f"{k} {v:.1f}s" for k, v in run["stage_seconds"].items()))
     if summary:
         get_logger().info("Quick read run %s finished: %d pages (%d from cache), first page after %.1fs, "
-                          "all pages after %.1fs", run_id[:8], *summary)
+                          "all pages after %.1fs; summed per page: %s", run_id[:8], *summary)
 
 
 def finish(run_id: str) -> None:
