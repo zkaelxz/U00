@@ -907,10 +907,11 @@ HUB_UNREACHABLE_MESSAGE = ("This model is not downloaded and Hugging Face can't 
 
 
 def _hub_unreachable(exc: BaseException) -> bool:
-    while exc is not None:
-        if type(exc).__name__ in _HUB_DOWN_ERRORS:
+    current: BaseException | None = exc
+    while current is not None:
+        if type(current).__name__ in _HUB_DOWN_ERRORS:
             return True
-        exc = exc.__cause__ or exc.__context__
+        current = current.__cause__ or current.__context__
     return False
 
 
