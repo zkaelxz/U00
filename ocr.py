@@ -22,6 +22,7 @@ import re
 import shutil
 import sys
 import threading
+import time
 from typing import Any, NamedTuple, Optional
 
 import model_activity
@@ -896,6 +897,23 @@ def _snapshot_complete(folder, required: dict) -> bool:
         return False
 
 
+# A page read asks for the model again every time, and each ask waited out the hub's connect timeout
+# (about 35 s) when the PC had no route to it, so one unreachable hub cost every page that long.
+_HUB_RETRY_SECONDS = 300.0
+_hub_down_until: dict = {}
+_HUB_DOWN_ERRORS = ("ConnectionError", "ConnectTimeout", "ReadTimeout", "Timeout", "LocalEntryNotFoundError")
+HUB_UNREACHABLE_MESSAGE = ("This model is not downloaded and Hugging Face can't be reached from this PC. "
+                           "It is tried again in a few minutes.")
+
+
+def _hub_unreachable(exc: BaseException) -> bool:
+    while exc is not None:
+        if type(exc).__name__ in _HUB_DOWN_ERRORS:
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 def _pinned_snapshot(repo: str, required: dict | None = None, **download_kwargs) -> str:
     """The folder of `repo` at its pinned revision: downloaded here at the pin, or offline (a run
     started away from the PC) only the one already on disk. `required` maps files that must be
@@ -909,10 +927,17 @@ def _pinned_snapshot(repo: str, required: dict | None = None, **download_kwargs)
     if on_disk is not None and _snapshot_complete(on_disk, required or {}):
         return on_disk
     if not model_offline.active():
+        if time.monotonic() < _hub_down_until.get(repo, 0.0):
+            raise RuntimeError(HUB_UNREACHABLE_MESSAGE)
         import huggingface_hub
-        with model_pins.fetching(repo):
-            return huggingface_hub.snapshot_download(
-                repo, revision=revision, etag_timeout=30, **download_kwargs)
+        try:
+            with model_pins.fetching(repo):
+                return huggingface_hub.snapshot_download(
+                    repo, revision=revision, etag_timeout=30, **download_kwargs)
+        except Exception as exc:
+            if _hub_unreachable(exc):
+                _hub_down_until[repo] = time.monotonic() + _HUB_RETRY_SECONDS
+            raise
     raise RuntimeError(model_offline.NOT_DOWNLOADED_MESSAGE)
 
 
