@@ -179,6 +179,17 @@ def test_google_sub_binding_holds_when_two_first_sign_ins_race(adb, monkeypatch)
     auth.bind_google_sub(u["id"], "sub-1")   # the same account twice at once is fine
 
 
+def test_a_locked_database_is_not_reported_as_an_already_bound_account(adb, monkeypatch):
+    import sqlite3
+
+    def locked(*_a):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(db, "auth_bind_google_sub", locked)
+    u = auth.add_user("a@example.com")
+    with pytest.raises(sqlite3.OperationalError):
+        auth.bind_google_sub(u["id"], "sub-1")
+
+
 def test_audit_redacts_secrets_and_token_like_runs(adb):
     auth.write_audit(None, "test", "key sk-ant-TESTSECRET1234567890abcdef and "
                      "tok abcdefghijklmnopqrstuvwxyz0123456789ABCDEF")

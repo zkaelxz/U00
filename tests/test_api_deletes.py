@@ -422,3 +422,23 @@ def test_remove_raw_novel_open_elsewhere_still_says_in_use(client, monkeypatch):
     monkeypatch.setattr(delete_service.os, "remove", _refused(os.remove, "raw_novel_context.txt", 32))
     r = client.post(f"/api/novel/dramas/{did}/raw-novel/remove", json=YES)
     assert r.status_code == 409 and "in use" in r.json()["error"]["message"]
+
+
+def test_raw_novel_and_version_deletes_hold_the_title(client, monkeypatch):
+    """A job start between the idle check and the removal must be refused."""
+    from jobs import job_launch
+    did = _media_drama()
+    with open(os.path.join(_folder(did), "raw_novel_context.txt"), "w") as f:
+        f.write("x")
+    vid = _version(did)
+    held = []
+    real = db.delete_translation_version
+    monkeypatch.setattr(db, "delete_translation_version",
+                        lambda v: (held.append(did in job_launch._held_titles), real(v))[1])
+    from sources import chapter_manifest
+    real_drop = chapter_manifest.drop
+    monkeypatch.setattr(chapter_manifest, "drop",
+                        lambda d: (held.append(d in job_launch._held_titles), real_drop(d))[1])
+    assert client.post(f"/api/novel/dramas/{did}/raw-novel/remove", json=YES).status_code == 200
+    assert client.post(f"/api/review/dramas/{did}/versions/{vid}/delete", json=YES).status_code == 200
+    assert held == [True, True]

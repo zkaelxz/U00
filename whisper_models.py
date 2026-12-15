@@ -4,6 +4,7 @@ and the services call into it."""
 
 import os
 import sys
+import uuid
 from dataclasses import dataclass
 
 import cuda_runtime_path
@@ -699,7 +700,9 @@ def _fetch_anime_whisper(token) -> str:
             if os.path.lexists(folder):
                 # Present but not ready (a broken or older install): set it aside rather than
                 # delete files a running process might have open.
-                os.replace(folder, tempfile.mkdtemp(prefix="anime_whisper.", suffix=".old", dir=parent))
+                # A name that does not exist yet: Windows refuses os.replace onto an existing
+                # directory, which is what mkdtemp would hand back.
+                os.replace(folder, os.path.join(parent, f"anime_whisper.{uuid.uuid4().hex}.old"))
             os.replace(partial, folder)
             if not _anime_whisper_ready(folder):
                 raise ModelDownloadError("The anime-whisper install did not pass its own check.")

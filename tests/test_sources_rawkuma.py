@@ -15,6 +15,13 @@ from .sources_helpers import FakeClock, ScriptedTransport, html, make_client
 
 pytestmark = pytest.mark.usefixtures("isolated_db")
 
+
+@pytest.fixture(autouse=True)
+def _forget_token():
+    rawkuma._token.update(value="", at=0.0)
+    yield
+    rawkuma._token.update(value="", at=0.0)
+
 BASE = rawkuma.BASE_URL
 AJAX = rawkuma.AJAX_URL
 NONCE_URL = f"{AJAX}?type=search_form&action=get_nonce"
@@ -62,6 +69,27 @@ class TestSearch:
         assert results[0].url == SERIES_URL
         assert results[0].cover_url == "https://rawkuma.net/wp-content/uploads/c1.jpg"
         assert results[1].cover_url == ""
+
+    def test_second_search_reuses_the_token(self):
+        a, t = _adapter({NONCE_URL: html(NONCE), SEARCH_URL: html(SEARCH)})
+        a.search("camp")
+        a.search("tent")
+        assert [c["url"] for c in t.calls].count(NONCE_URL) == 1
+
+    def test_a_refused_token_fails_that_search_at_once_and_the_next_search_fetches_a_new_one(self):
+        a, t = _adapter({NONCE_URL: [html(NONCE.replace("abc123def4", "oldtoken99")), html(NONCE)],
+                         f"{AJAX}?nonce=oldtoken99&action=search": html("-1"),
+                         SEARCH_URL: html(SEARCH)})
+        with pytest.raises(SourceError):
+            a.search("camp")
+        assert [c["url"] for c in t.calls].count(NONCE_URL) == 1
+        assert [r.series_id for r in a.search("camp")] == ["test-camp", "other-title"]
+        assert [c["url"] for c in t.calls].count(NONCE_URL) == 2
+
+    def test_a_refused_search_is_an_error_not_an_empty_list(self):
+        a, _ = _adapter({NONCE_URL: html(NONCE), SEARCH_URL: html("0")})
+        with pytest.raises(SourceError):
+            a.search("camp")
 
     def test_later_pages_are_empty_without_a_request(self):
         a, t = _adapter({})

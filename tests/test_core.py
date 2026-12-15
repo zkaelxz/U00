@@ -306,13 +306,15 @@ class TestBlankSubtitleExportDetection:
     faithfully writes whatever field it's given) and gives the counting
     logic the UI/CLI guards rely on to warn before that happens."""
 
-    def test_untranslated_lines_produce_real_timing_blank_text(self):
+    def test_untranslated_lines_are_skipped_and_cues_stay_numbered(self):
         from core import Line, lines_to_srt
-        lines = [Line(idx=i, start=float(i * 2), end=float(i * 2 + 2), zh="z", en="")
-                 for i in range(5)]
-        srt = lines_to_srt(lines, "en")
-        block = srt.split("\n\n")[0].split("\n")
-        assert block == ["1", "00:00:00,000 --> 00:00:02,000"]  # no third (text) line
+        from subtitle_formats import lines_to_vtt
+        lines = [Line(idx=0, start=0, end=2, zh="z", en=""),
+                 Line(idx=1, start=2, end=4, zh="z", en="Hi"),
+                 Line(idx=2, start=4, end=6, zh="z", en="  ")]
+        assert lines_to_srt(lines, "en").split("\n") == ["1", "00:00:02,000 --> 00:00:04,000", "Hi", ""]
+        vtt = lines_to_vtt(lines, "en")
+        assert vtt.count("-->") == 1 and "\n1\n00:00:02.000" in vtt
 
     def test_translated_lines_include_text(self):
         from core import Line, lines_to_srt

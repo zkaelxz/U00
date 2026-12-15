@@ -3023,7 +3023,10 @@ export interface components {
         Body_add_voice_api_library_voice_bank_post: {
             /** Clone Engine */
             clone_engine?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Language */
             language?: string | null;
@@ -3046,7 +3049,10 @@ export interface components {
             chapter_from?: number | null;
             /** Chapter To */
             chapter_to?: number | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Mode
@@ -3073,17 +3079,26 @@ export interface components {
         };
         /** Body_post_raw_novel_api_novel_dramas__drama_id__raw_novel_post */
         Body_post_raw_novel_api_novel_dramas__drama_id__raw_novel_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_post_reference_api_novel_dramas__drama_id__reference_post */
         Body_post_reference_api_novel_dramas__drama_id__reference_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_post_reference_clip_api_characters_dramas__drama_id__reference_clip_post */
         Body_post_reference_clip_api_characters_dramas__drama_id__reference_clip_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Ref Text */
             ref_text?: string | null;
@@ -3106,7 +3121,10 @@ export interface components {
              * @default
              */
             extra_names?: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Initial Prompt
@@ -3136,12 +3154,18 @@ export interface components {
              * @default false
              */
             confirm_replace_audio?: boolean;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_replace_voice_clip_api_library_voice_bank__entry_id__clip_post */
         Body_replace_voice_clip_api_library_voice_bank__entry_id__clip_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BrowserInstallJob */
