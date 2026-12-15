@@ -1158,6 +1158,18 @@ def test_a_library_tools_backup_file_counts_for_the_guard(env, monkeypatch, tmp_
     assert aus._recent_backup() is False
 
 
+def test_a_backup_file_stamped_slightly_ahead_of_the_clock_still_counts(env, monkeypatch, tmp_path):
+    from services import auto_backup_service, library_admin_service
+    monkeypatch.setattr(auto_backup_service, "settings_overview", lambda: {"last_run_at": None})
+    path = tmp_path / "library_database.db"
+    path.write_bytes(b"x")
+    monkeypatch.setattr(library_admin_service, "find_admin_artifact",
+                        lambda kind: {"path": str(path)} if kind == "database" else None)
+    now = path.stat().st_mtime
+    assert aus._recent_backup(now=now - aus.CLOCK_SKEW_SECONDS + 1) is True
+    assert aus._recent_backup(now=now - aus.CLOCK_SKEW_SECONDS - 1) is False
+
+
 def test_a_changed_update_is_not_installed_by_a_backup_started_for_another(env, needs_backup):
     aus.apply()
     needs_backup["running"] = False
