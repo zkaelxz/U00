@@ -372,11 +372,11 @@ def test_a_signature_by_another_key_is_not_believed(env, monkeypatch):
     assert aus._offer_schema == ("0.2.0", None)
 
 
-def test_a_copy_without_a_release_key_believes_the_manifest(env, monkeypatch):
+def test_a_copy_without_a_release_key_never_believes_the_manifest(env, monkeypatch):
     monkeypatch.setattr(us, "PUBLIC_KEY_PATH", str(env["tmp"] / "no-key.txt"))
     _serve(env, manifest=_app_manifest(db_schema_sha256="1" * 64), manifest_sig=False)
     us.check()
-    assert aus._offer_schema == ("0.2.0", "1" * 64)
+    assert aus._offer_schema == ("0.2.0", None)
 
 
 def test_setup_asks_for_a_backup_when_the_schema_is_not_believed(env, monkeypatch):
@@ -1036,7 +1036,7 @@ def test_an_unsigned_update_is_never_applied_on_its_own(env, quiet, monkeypatch)
     _serve(env, signed=False)
     us.check()
     _settle_download()
-    assert us.status()["app_verified"] is True
+    assert us.status()["app_verified"] is False
     aus.auto_apply_tick()
     assert env["started"] == [] and app_swap.read_journal(env["root"]) is None
 

@@ -736,20 +736,22 @@ def _expected_hash(release) -> str:
 
 # --- signature ----------------------------------------------------------------
 
+_KEY_MISSING = ("This copy has no release key (installer/release_public_key.txt), so updates "
+                "can't be checked and are refused. Nothing was installed. Reinstall Baihe Studio "
+                "by hand from a trusted installer.")
 _KEY_DAMAGED = ("This copy's release key file can't be read, so updates can't be checked. "
                 "Nothing was installed. Reinstall Baihe Studio by hand from a trusted installer.")
 
 
 def _release_public_key():
-    """The raw release public key, or None when this copy has none (no key
-    file, or one with no key line): then updates are SHA-256 checked only.
-    A key file that exists but can't be used raises, never falls back to
-    None: a damaged key must not switch signature checks off."""
+    """The raw release public key. A missing or empty key file, or one that
+    can't be used, raises: updates are never accepted on a SHA-256 alone,
+    which only a tampered server would also be able to forge."""
     try:
         with open(PUBLIC_KEY_PATH, "rb") as fh:
             data = fh.read(release_signature.MAX_KEY_FILE_BYTES + 1)
     except FileNotFoundError:
-        return None
+        raise ConflictError(_KEY_MISSING) from None
     except OSError:
         raise ConflictError(_KEY_DAMAGED) from None
     try:
@@ -758,23 +760,20 @@ def _release_public_key():
         key = release_signature.parse_public_key(data.decode("utf-8"))
     except (UnicodeDecodeError, release_signature.SignatureFormatError):
         raise ConflictError(_KEY_DAMAGED) from None
-    if key is not None:
-        try:
-            from cryptography.hazmat.primitives.asymmetric import ed25519  # noqa: F401
-        except ImportError:
-            raise DependencyUnavailableError(
-                "This copy can't check release signatures: the cryptography package is "
-                "missing. Nothing was installed.") from None
+    if key is None:
+        raise ConflictError(_KEY_MISSING)
+    try:
+        from cryptography.hazmat.primitives.asymmetric import ed25519  # noqa: F401
+    except ImportError:
+        raise DependencyUnavailableError(
+            "This copy can't check release signatures: the cryptography package is "
+            "missing. Nothing was installed.") from None
     return key
 
 
 def signature_check_on() -> bool:
-    """True when updates must carry a valid release signature: this copy has
-    a release key, or a key file it can't use (which refuses every update)."""
-    try:
-        return _release_public_key() is not None
-    except ServiceError:
-        return True
+    """Always True: updates must carry a valid release signature."""
+    return True
 
 
 def _release_signature(release) -> bytes:
@@ -791,11 +790,8 @@ def _release_signature(release) -> bytes:
 
 
 def _signature_ok(public_key, signature, exe_name, sha256_hex) -> bool:
-    """True when no key is set (SHA-256 only), else only for a signature by
-    that key over this installer name and hash."""
-    if public_key is None:
-        return True
-    return signature is not None and release_signature.verify(public_key, signature, exe_name,
+    """True only for a signature by the release key over this name and hash."""
+    return public_key is not None and signature is not None and release_signature.verify(public_key, signature, exe_name,
                                                               sha256_hex)
 
 
@@ -827,7 +823,7 @@ def download_deadline_seconds(cap: int) -> float:
 
 
 def fetch_verified(url, final, size, max_bytes, expected, public_key, signature, name, progress,
-                   what="installer") -> None:
+                   what="installer", signed=True) -> None:
     """Streams `url` to `final` and keeps it only when its size, SHA-256 and
     (with a key) signature over `name` all match."""
     part = final + ".part"
@@ -855,7 +851,7 @@ def fetch_verified(url, final, size, max_bytes, expected, public_key, signature,
         if not hmac.compare_digest(sha.hexdigest(), expected):
             raise ConflictError("The download doesn't match the release's SHA-256, so it was "
                                 "deleted. Nothing was installed.")
-        if not _signature_ok(public_key, signature, name, sha.hexdigest()):
+        if signed and not _signature_ok(public_key, signature, name, sha.hexdigest()):
             raise ConflictError(f"The {what}'s signature doesn't match this copy's release "
                                 "key, so it was deleted. Nothing was installed.")
         os.replace(part, final)
