@@ -1041,6 +1041,25 @@ class TestLamaGeneratorLayout:
                 scanlate_lama._load_lama_generator()
         assert len(reads) == 1
 
+    def test_a_transient_load_error_is_not_remembered(self, monkeypatch):
+        import types
+        calls = []
+
+        def load_file(path):
+            calls.append(path)
+            raise MemoryError("not enough memory")
+        monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(
+            hf_hub_download=lambda repo_id, filename, token=None, **kw: "/fake/ckpt"))
+        monkeypatch.setitem(sys.modules, "safetensors", types.ModuleType("safetensors"))
+        monkeypatch.setitem(sys.modules, "safetensors.torch",
+                            types.SimpleNamespace(load_file=load_file))
+        monkeypatch.delitem(scanlate_lama.__dict__, "_lama_model", raising=False)
+        monkeypatch.setattr(scanlate_lama, "_lama_load_error", None)
+        for _ in range(2):
+            with pytest.raises(MemoryError):
+                scanlate_lama._load_lama_generator()
+        assert len(calls) == 2 and scanlate_lama._lama_load_error is None
+
     def test_the_weights_file_is_the_one_the_repo_publishes(self):
         assert scanlate_lama._LAMA_ML_FILE == "lama-manga.safetensors"
 
