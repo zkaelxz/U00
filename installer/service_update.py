@@ -88,8 +88,8 @@ def _b64(text: str, size: int, what: str) -> bytes:
 
 
 def read_release_key(path) -> bytes:
-    """The admin copy's release key. Unlike the app, which accepts an unsigned
-    release when it has no key, the elevated updater refuses without one."""
+    """The admin copy's release key. Both the app and the elevated updater
+    refuse an update when there is no usable key."""
     try:
         text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):

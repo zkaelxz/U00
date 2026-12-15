@@ -791,8 +791,9 @@ def _release_signature(release) -> bytes:
 
 def _signature_ok(public_key, signature, exe_name, sha256_hex) -> bool:
     """True only for a signature by the release key over this name and hash."""
-    return public_key is not None and signature is not None and release_signature.verify(public_key, signature, exe_name,
-                                                              sha256_hex)
+    if public_key is None or signature is None:
+        return False
+    return release_signature.verify(public_key, signature, exe_name, sha256_hex)
 
 
 def _progress(n):
@@ -880,7 +881,7 @@ def download() -> dict:
     expected = _expected_hash(release)
     # Fetched before the installer: an unsigned release is refused without
     # downloading hundreds of MB.
-    signature = _release_signature(release) if public_key is not None else None
+    signature = _release_signature(release)
     folder = updates_dir()
     os.makedirs(folder, exist_ok=True)
     _clear_old_files(folder)

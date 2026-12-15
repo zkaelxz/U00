@@ -1179,3 +1179,21 @@ def test_the_update_after_a_backup_never_starts_a_second_backup(env, needs_backu
     aus.continue_after_backup()
     assert len(needs_backup["started"]) == 1
     assert "did not start" in aus.status_fields()["app_backup_error"]
+
+
+def test_the_app_zip_download_refuses_when_this_copy_has_no_key(env, monkeypatch):
+    _serve(env)
+    us.check()
+    monkeypatch.setattr(us, "PUBLIC_KEY_PATH", str(env["tmp"] / "no-key.txt"))
+    with pytest.raises(ConflictError, match="no release key"):
+        aus.download()
+    assert aus._verified is None
+
+
+def test_the_private_copy_refuses_without_a_key(env, tmp_path):
+    zip_path = tmp_path / ZIP_NAME
+    zip_path.write_bytes(b"zip")
+    verified = {"path": str(zip_path), "name": ZIP_NAME, "sha256": us._file_sha256(str(zip_path)),
+                "signature": b"s" * 64}
+    with pytest.raises(ConflictError):
+        aus._private_copy(verified, None)

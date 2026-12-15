@@ -1647,3 +1647,18 @@ def test_a_restore_keeps_this_pcs_first_verified_times():
     assert us.FIRST_VERIFIED_INSTALLER_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
     assert aus.FIRST_VERIFIED_APP_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
     assert us.CHECK_FAILED_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
+
+
+def test_fetch_verified_refuses_a_signed_download_when_there_is_no_key(http):
+    _serve_release(http)
+    final = os.path.join(us.updates_dir(), NAME)
+    os.makedirs(us.updates_dir(), exist_ok=True)
+    with pytest.raises(ConflictError, match="signature"):
+        us.fetch_verified(EXE_URL, final, len(PAYLOAD), 10 ** 6, hashlib.sha256(PAYLOAD).hexdigest(),
+                          None, None, NAME, lambda _n: None)
+    assert _updates_files() == []
+
+
+def test_a_missing_key_never_passes_the_signature_check():
+    assert us._signature_ok(None, b"x" * 64, NAME, "0" * 64) is False
+    assert us._signature_ok(None, None, NAME, "0" * 64) is False
