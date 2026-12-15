@@ -95,5 +95,34 @@ jobs:
           echo "$GO_SHA256  $RUNNER_TEMP/go.tar.gz" | sha256sum -c -
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/go.tar.gz"
           cd installer/caddy
+          # go-jose v3 has no fixed release and Caddy still pulls it through caddypki. Only
+          # these four IDs are skipped, and only while the Caddyfile never turns the code on.
+          if grep -Eqi 'acme_server|^[[:space:]]*pki[[:space:]{]|tls[[:space:]]+internal|local_certs|issuer[[:space:]]+internal|skip_install_trust|ca[[:space:]]+local' ../../deploy/caddy/Caddyfile.template; then
+            echo "Caddyfile.template now turns on a local CA or ACME server: the go-jose ignore no longer holds" >&2
+            exit 1
+          fi
           GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
-            "$RUNNER_TEMP/go/bin/go" run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+            "$RUNNER_TEMP/go/bin/go" run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -format json ./... > "$RUNNER_TEMP/vuln.json"
+          python3 - "$RUNNER_TEMP/vuln.json" <<'PY'
+          import json, sys
+          ignored = {"GO-2026-6810", "GO-2026-6811", "GO-2026-6812", "GO-2026-6813"}
+          dec, text, bad, seen = json.JSONDecoder(), open(sys.argv[1]).read(), set(), set()
+          i = 0
+          while i < len(text):
+              if text[i].isspace():
+                  i += 1
+                  continue
+              msg, i = dec.raw_decode(text, i)
+              f = msg.get("finding")
+              # A trace frame with a function means the build can reach the vulnerable code.
+              if f and f["trace"][0].get("function"):
+                  skip = f["osv"] in ignored and f["trace"][0].get("module") == "github.com/go-jose/go-jose/v3"
+                  if not skip:
+                      bad.add(f["osv"])
+              seen.add(next(iter(msg)))
+          # An empty or config-less file means govulncheck did not really run.
+          if "config" not in seen:
+              sys.exit("govulncheck produced no config message")
+          print("reachable, not ignored:", sorted(bad) or "none")
+          sys.exit(1 if bad else 0)
+          PY
