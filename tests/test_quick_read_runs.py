@@ -217,6 +217,17 @@ def test_a_finished_run_logs_its_counts_and_timings(monkeypatch):
     assert "site.example" not in line and "token" not in line
 
 
+def test_a_finished_run_logs_the_sum_of_its_pages_stage_seconds(monkeypatch):
+    lines = []
+    monkeypatch.setattr(quick_read_runs, "get_logger", lambda: type(
+        "L", (), {"info": staticmethod(lambda msg, *args: lines.append(msg % args))})())
+    _start("run-bbbbbbbb", pages=2)
+    quick_read_runs.page_finished("run-bbbbbbbb", seconds={"read": 10.5, "translate": 2, "extras": 9})
+    quick_read_runs.page_finished("run-bbbbbbbb", seconds={"read": 4, "typeset": 1.25})
+    [line] = [line for line in lines if "finished" in line]
+    assert "read 14.5s, translate 2.0s, typeset 1.2s" in line
+
+
 def test_recent_runs_say_done_or_stopped_with_the_reason_and_hide_what_is_working():
     _start("run-aaaaaaaa", pages=1)
     quick_read_runs.page_finished("run-aaaaaaaa")

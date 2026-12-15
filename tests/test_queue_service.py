@@ -356,6 +356,37 @@ def test_export_writes_the_subtitle_download_inline(jobs):
     assert "path" not in _items()[0]
 
 
+def test_a_running_inline_export_can_be_cancelled_and_stops_before_writing(jobs, monkeypatch):
+    from services import artifact_service
+    did = _drama(lines=[("你好", "Hello")])
+    q.add_item(None, did, "export", True, at_pc=True)
+    q.start(None)
+    real = q._run_principal
+
+    def cancel_while_it_starts(item):
+        # The item is RUNNING with no job here, as for the whole of an inline step.
+        assert q.get_queue(None)["items"][0]["status"] == "running"
+        q.cancel_item(None, item["id"])
+        return real(item)
+    monkeypatch.setattr(q, "_run_principal", cancel_while_it_starts)
+    q.tick()
+    assert _status() == [("export", "cancelled")]
+    with pytest.raises(NotFoundError):
+        artifact_service.get_artifact(did, "subtitle")
+    assert q._cancel_requested == set()
+
+
+def test_cancelling_a_running_item_with_no_job_is_refused_for_other_steps(jobs):
+    did = _drama()
+    q.add_item(None, did, "transcribe", True, at_pc=True)
+    item_id = q.get_queue(None)["items"][0]["id"]
+    doc = q._load()
+    doc["items"][0].update(status="running", job_id=None)
+    q._save(doc)
+    with pytest.raises(ConflictError):
+        q.cancel_item(None, item_id)
+
+
 def test_export_is_skipped_with_nothing_to_export(jobs):
     did = _drama()
     q.add_item(None, did, "export", True, at_pc=True)
@@ -1723,3 +1754,29 @@ def test_run_them_again_touches_only_the_callers_items(jobs):
     principal = {"user_id": member["id"], "is_admin": False, "permissions": ("jobs.start",)}
     assert q.retry_interrupted(principal, holds_paid=True, at_pc=False)["retried"] == 0
     assert q.get_queue(None)["items"][0]["status"] == "interrupted"
+
+
+def test_runner_loop_survives_a_scan_database_error(monkeypatch):
+    """One failing scan must not end the runner thread; nothing would restart it."""
+    import sqlite3
+    ticks = []
+
+    def tick():
+        ticks.append(1)
+        if len(ticks) >= 2:
+            q._stop.set()
+
+    def boom():
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(q, "tick", tick)
+    monkeypatch.setattr(q, "night_tick", lambda: None)
+    monkeypatch.setattr(q.series_auto_service, "scan", boom)
+    monkeypatch.setattr(q.inbox_service, "scan", boom)
+    monkeypatch.setattr(q, "POLL_SECONDS", 0)
+    q._stop.clear()
+    try:
+        q._loop()
+    finally:
+        q._stop.clear()
+    assert len(ticks) == 2

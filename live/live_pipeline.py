@@ -589,8 +589,10 @@ class SessionLog:
     (spent_usd, limit_usd) or None; `processes()` the session's ffmpeg Popens."""
 
     def __init__(self, note, stats: LagStats, spend=None, processes=None, clock=time.monotonic,
-                 resolved_at=None):
-        self._note, self._stats, self._clock = note, stats, clock
+                 resolved_at=None, setup: str = ""):
+        # `setup` (language, Whisper size, engine) lets a per-language lag table be built from the
+        # stats lines alone; it is fixed text from settings, never a URL.
+        self._note, self._stats, self._clock, self._setup = note, stats, clock, setup
         self._spend = spend or (lambda: None)
         self._processes = processes or (lambda: [])
         now = clock()
@@ -655,7 +657,8 @@ class SessionLog:
         errors = ", ".join(f"{k} {n}" for k, n in sorted(f["errors"].items())) or "none"
         self._log(f"stats ({when}): {f['chunks']} chunks, median {f['median_s']} s each, worst lag "
                   f"{f['worst_lag_s']} s, {f['skipped']} translations skipped, errors: {errors}"
-                  + (f", ads {sum(self._ads.values()):.0f} s" if self._ads else ""))
+                  + (f", ads {sum(self._ads.values()):.0f} s" if self._ads else "")
+                  + (f"; {self._setup}" if self._setup else ""))
 
     def resources(self, when: str) -> None:
         rss, gpu = _rss_mb(), _gpu_mb()

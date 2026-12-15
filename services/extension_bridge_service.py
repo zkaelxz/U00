@@ -231,6 +231,8 @@ def _record_run_notes(result: dict) -> None:
     if not (result.get("stored") and page_id) or result.get("already_stored"):
         return
     notes = [(n[0], n[-1]) for n in result.get("notes") or []]
+    if result.get("read_with"):
+        notes.append(("info", result["read_with"]))
     seconds = result.get("seconds") or {}
     if seconds:
         notes.append(("info", "Time: read text " + f"{seconds.get('read', 0)}s, translate "
@@ -1039,7 +1041,8 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
             order.finish(index)
             page_turns.set_priority(None)   # a reused request thread must not keep this page's place
             outcome = outcomes[index]
-            quick_read_runs.page_finished(job["run_id"], cached=bool(outcome[1] and outcome[1].get("cached")))
+            quick_read_runs.page_finished(job["run_id"], cached=bool(outcome[1] and outcome[1].get("cached")),
+                                          seconds=(outcome[1] or {}).get("seconds"))
 
     if len(decoded) == 1:
         work(0)
