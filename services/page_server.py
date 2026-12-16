@@ -679,6 +679,18 @@ def _timed_entry(seconds: dict, key: str, *contexts):
         yield entered
 
 
+def _confirmed_cover_page(data: bytes, turn, drama_id) -> dict:
+    """A page the person called a cover is shown as drawn, so it is not read at all: the read would
+    only load the models cold for a picture that is left raw, and the title text it found would be
+    handed to the next page as story context. Nothing is stored for it, so no page row is skipped."""
+    with turn.reading():
+        turn.keep([])
+    width, height = page_capture_checks.image_size(data)
+    return {"width": width, "height": height, "regions": [], "notes": [], "read_with": "",
+            "drama_id": int(drama_id) if drama_id else None, "page_id": None, "stored": False,
+            "untranslated_lines": 0, "seconds": {"read": 0.0, "translate": 0.0}}
+
+
 def translate_image(data: bytes, content_type: str, drama_id=None,
                     source_url: str = "", source_language: str = "",
                     store: bool = True, member: bool = False, typeset: bool = False,
@@ -704,6 +716,9 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
         raise EndpointError(*sniffed[1])
     data, ext = page_capture_checks.upright(data, sniffed[0])
     drama = _drama_or_404(drama_id)
+
+    if cover_confirmed and not store:
+        return _confirmed_cover_page(data, turn, drama_id)
 
     config = get_translation_config()
     notes = []
