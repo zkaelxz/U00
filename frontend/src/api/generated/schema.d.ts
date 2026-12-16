@@ -21808,7 +21808,7 @@ export interface components {
             release_lookup: "unchecked" | "found" | "no_installer_release" | "not_found";
             /**
              * Signature Check
-             * @description This copy has a release public key, so an update is accepted only with a valid release signature.
+             * @description Always true: an update is accepted only with a valid release signature, and a copy with no usable release key refuses updates.
              */
             signature_check: boolean;
             /**
