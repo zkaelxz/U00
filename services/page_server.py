@@ -719,17 +719,14 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
 
     if cover_confirmed and not store:
         return _confirmed_cover_page(data, turn, drama_id)
-
     config = get_translation_config()
     notes = []
     page: dict | None = None
-    newly_stored = False
-    reused_rev = 0
+    newly_stored, reused_rev = False, 0
     temp_path = None
     typeset_image = ""
 
-    reuse_saved = busy = None
-    claim = None
+    reuse_saved = busy = claim = None
     read_seconds = 0.0
     seconds = {}
     try:
