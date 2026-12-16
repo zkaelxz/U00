@@ -285,9 +285,13 @@ def segment_ko(text: str):
     out = []
     last_end = 0
     for tok in tokens:
+        # Kiwi splits contracted forms (갔 -> 가+었) into morphemes sharing one
+        # surface span; emit that span once, as written, not the normalised form.
+        if tok.start < last_end:
+            continue
         if tok.start > last_end:
             out.append((text[last_end:tok.start], None))
-        out.append((tok.form, None))  # Hangul is phonetic; no reading needed
+        out.append((text[tok.start:tok.end], None))  # Hangul is phonetic; no reading needed
         last_end = tok.end
     if last_end < len(text):
         out.append((text[last_end:], None))

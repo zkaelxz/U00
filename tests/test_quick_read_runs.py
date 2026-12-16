@@ -15,6 +15,7 @@ OTHER = {"user_id": 8}
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     monkeypatch.setattr(quick_read_runs, "_runs", {})
+    monkeypatch.setattr(quick_read_runs, "_dropped", {})
     monkeypatch.setattr(extension_bridge_service, "_cancelled_runs", {})
     monkeypatch.setattr(extension_bridge_service, "_streams", {})
 

@@ -524,6 +524,12 @@ class TestUnusedClipsAfterARun:
                                                     "errors": []})
         assert isolated_db.get_drama(did)["status"] == "dubbed"
 
+    def test_narration_never_moves_an_exported_title_back_to_dubbed(self, isolated_db):
+        did = _drama(isolated_db, [_line(0, "A")], status="exported")
+        listen_service.apply_narration_result(
+            did, {"lines": self._produced(isolated_db, did, {0: "line_0000_aaaaaaaaaa.wav"}), "errors": []})
+        assert isolated_db.get_drama(did)["status"] == "exported"
+
 
 class TestEngineInstallChecks:
     """_engine_install_problem against what is really importable here."""

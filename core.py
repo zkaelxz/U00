@@ -315,13 +315,16 @@ def cue_speaker_name(ln, speaker_names: dict | None) -> str:
 def lines_to_srt(lines, field="en", notes_by_idx: dict | None = None,
                  speaker_names: dict | None = None) -> str:
     out = []
-    for i, ln in enumerate(lines, start=1):
+    for ln in lines:
         text = getattr(ln, field)
         if getattr(ln, "sfx", False):
             text = sfx_cue_text(text)
+        if not text.strip():
+            continue  # an untranslated line would show as an empty cue
         name = cue_speaker_name(ln, speaker_names)
         text = _srt_text((f"{name}: " if name and text.strip() else "") + text
                          + notes_suffix(ln.idx, notes_by_idx))
+        i = len(out) + 1
         out.append(f"{i}\n{fmt_ts(ln.start)} --> {fmt_ts(ln.end)}\n{text}\n")
     return "\n".join(out)
 

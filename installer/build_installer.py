@@ -126,8 +126,8 @@ DOWNLOAD_DEADLINE_SECONDS = 600
 CADDY_SOURCE_DIR = INSTALLER_DIR / "caddy"
 CADDY_MODULE = "baihe.local/caddy"
 CADDY_VERSION = "2.11.9"
-CADDY_GO_VERSION = "go1.26.11"
-CADDY_SHA256 = "452b383dc953ff6a912e9d22f4468a23d7ab99c527759d1c8896593cb5a79f74"
+CADDY_GO_VERSION = "go1.26.12"
+CADDY_SHA256 = "6485a645010b659b1f3a5cc80e8ccaf421c52a0895d9fc1f6d67e452f288ff10"
 CADDY_TEMPLATE = REPO_ROOT / "deploy" / "caddy" / "Caddyfile.template"
 _LICENSE_FILE_RE = re.compile(r"(?i)(licen[cs]e|notice|copying|patents)([._-].*)?")
 

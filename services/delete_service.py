@@ -150,10 +150,11 @@ def remove_raw_novel(drama_id, confirm=False) -> dict:
     if not os.path.isfile(path):
         raise NotFoundError("This title has no raw novel text saved.")
     _require_confirm(confirm, "the raw novel text")
-    _require_idle(drama_id)
-    # The page lock every raw-novel writer holds (chapter appends, moving
-    # chapters between titles), so the removal never lands mid-move.
-    with pipeline._page_lock(drama_id):
+    # Held so no job starts between the idle check and the removal.
+    with job_launch.hold_title(drama_id, _JOB_RUNNING), pipeline._page_lock(drama_id):
+        _require_idle(drama_id)
+        # The page lock every raw-novel writer holds (chapter appends, moving
+        # chapters between titles), so the removal never lands mid-move.
         # Dropped first so a manifest that can't be removed never outlives the file.
         if not chapter_manifest.drop(drama_id):
             raise ConflictError("The saved chapter list is in use and could not be removed. "
@@ -183,8 +184,9 @@ def delete_translation_version(drama_id, version_id, confirm=False) -> dict:
     if v is None or v.get("drama_id") != drama_id:
         raise NotFoundError(f"No translation version {version_id} for title {drama_id}.")
     _require_confirm(confirm, "a translation version")
-    _require_idle(drama_id)
-    db.delete_translation_version(version_id)
+    with job_launch.hold_title(drama_id, _JOB_RUNNING):
+        _require_idle(drama_id)
+        db.delete_translation_version(version_id)
     return {"drama_id": drama_id, "version_id": version_id, "deleted": True,
             "was_active": bool(v.get("is_active"))}
 

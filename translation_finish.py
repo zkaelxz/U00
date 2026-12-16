@@ -23,6 +23,12 @@ def untranslated_line_count(drama_id: int) -> int:
                if (r.zh or "").strip() and not (r.en or "").strip())
 
 
+def may_become_translated(drama_id: int) -> bool:
+    """Whether a finished translation may set the status to "translated": a dubbed or exported
+    title was built from the lines as they were, and a re-translation must not move it back."""
+    return (db.get_drama(drama_id) or {}).get("status") not in ("dubbed", "exported")
+
+
 def mark_translated_if_complete(drama_id: int) -> bool:
     """Moves a title from "aligned" to "translated" once every line with
     source text has a translation. Called after any write that can fill the
@@ -320,7 +326,7 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
         fields["last_translate_errors"] = (json.dumps(errors, ensure_ascii=False)
                                            if errors else None)
         fields["translation_engine"] = engine_choice
-    if untranslated_line_count(drama_id) == 0:
+    if untranslated_line_count(drama_id) == 0 and may_become_translated(drama_id):
         fields["status"] = "translated"
     db.update_drama(drama_id, **fields)
 
