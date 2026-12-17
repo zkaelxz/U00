@@ -144,10 +144,16 @@ test('the she/her and genre toggles are saved for the title when changed', async
   await page.goto('/#/drama/1/translate')
   const run = page.getByRole('region', { name: 'Translate run' })
   await run.getByText('More options', { exact: true }).click()
-  await run.getByRole('switch', { name: 'Default ambiguous pronouns to she/her' }).click()
+  // The switches start from whatever an earlier test left in this worker's library, so the test flips them
+  // from where they are instead of assuming where they start.
+  const pronouns = run.getByRole('switch', { name: 'Default ambiguous pronouns to she/her' })
+  const genre = run.getByRole('switch', { name: 'Include baihe/GL genre guidance' })
+  const pronounsBefore = await pronouns.isChecked()
+  const genreBefore = await genre.isChecked()
+  await pronouns.click()
   await expect(run.getByTestId('toggle-saved')).toHaveText('Saved for this title; every later run uses it.')
-  await run.getByRole('switch', { name: 'Include baihe/GL genre guidance' }).click()
-  await expect.poll(() => saved).toEqual([{ default_female_pronouns: false }, { include_genre_notes: false }])
+  await genre.click()
+  await expect.poll(() => saved).toEqual([{ default_female_pronouns: !pronounsBefore }, { include_genre_notes: !genreBefore }])
 })
 
 test('translate by sentence explains itself and is saved for the title when changed', async ({ page }) => {
