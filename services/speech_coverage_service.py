@@ -33,7 +33,7 @@ import vad_segments
 import video_export
 from services import ownership_service, timing_settings_service
 from jobs import job_results
-from lib.errors import (ConflictError, InvalidInputError, UnsupportedOperationError)
+from lib.errors import (NoAudioError, ConflictError, InvalidInputError, UnsupportedOperationError)
 from engine_backends.shared import redact_secrets
 from lib.no_window import NO_WINDOW
 
@@ -272,7 +272,7 @@ def start_speech_coverage(drama_id: int, min_gap_seconds: float = DEFAULT_MIN_GA
             f"min_gap_seconds must be between {MIN_GAP_SECONDS_MIN:g} and {MIN_GAP_SECONDS_MAX:g}.")
     audio_path = drama_audio_path(drama_id, drama)
     if audio_path is None:
-        raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+        raise NoAudioError()
     if not after_transcription and background_jobs.is_running(f"transcribe_{drama_id}"):
         raise ConflictError("A transcription is running for this title. "
                             "Check the coverage when it finishes.")
