@@ -26,6 +26,7 @@ import app_tools
 app_tools.activate()
 
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 
@@ -194,6 +195,9 @@ async def _lifespan(app: FastAPI):
     from jobs import job_store
     from services import jobs_service
     job_store.register_exit_flush()
+    import applog
+    applog.enable_crash_dump("app")
+    applog.get_logger().info(f"Baihe {portable.installed_app_version() or portable.SOURCE_VERSION} started, pid {os.getpid()}")
     started_at = time.time()
     cut_off = []
     try:

@@ -35,7 +35,7 @@ from services import (
     settings_service,
     timing_settings_service,
 )
-from lib.errors import (ConflictError, InvalidInputError, UnsupportedOperationError)
+from lib.errors import (NoAudioError, ConflictError, InvalidInputError, UnsupportedOperationError)
 from services.transcribe_options_service import _DEFAULT_TUNING, require_audio_pipeline, stored_whisper_size
 from services.transcribe_service import _drama_audio_path, _resolve_initial_prompt, get_transcribe_config
 from engine_backends.shared import redact_secrets
@@ -133,7 +133,7 @@ def start_autotune_run(drama_id: int, candidates: Optional[list] = None,
     require_audio_pipeline(drama_id, drama)
     audio_path = _drama_audio_path(drama_id, drama)
     if audio_path is None:
-        raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+        raise NoAudioError()
     if candidates is None:
         candidates = list(whisper_transcribe.DEFAULT_AUTOTUNE_CANDIDATES_MS)
     if (not isinstance(candidates, (list, tuple)) or not candidates or len(candidates) > 6
