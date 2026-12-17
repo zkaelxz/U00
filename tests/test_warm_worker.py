@@ -997,3 +997,15 @@ def test_another_programs_memory_is_not_counted_as_the_idle_workers(monkeypatch)
     _fake_card(monkeypatch, reading)
     _run("warm_other_program", tagged_worker, ("a", False), gpu_touching=True)
     assert _one().held_mb == 3000.0 + warm_worker.GROWTH_LIMIT_MB   # the separator's estimate and its growth
+
+
+def test_a_worker_that_crashed_between_jobs_is_logged_with_its_exit_code():
+    import applog
+    first = _run("warm_crash", tagged_worker, ("crash", True))
+    assert first["status"] == "done", first
+    worker = _one()
+    os.kill(worker.proc.pid, signal.SIGSEGV)
+    worker.proc.join(timeout=10)
+    worker.retire("test")
+    logged = "\n".join(applog.tail(200))
+    assert f"warm worker pid {worker.proc.pid} had already exited with code {worker.proc.exitcode}" in logged

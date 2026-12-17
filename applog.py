@@ -91,6 +91,12 @@ def get_logger():
     return logger
 
 
+def enable_crash_dump(name: str):
+    """Native-crash stacks of this process go to logs/crash-<name>-<pid>.log."""
+    from lib import crash_dump
+    return crash_dump.enable(os.path.join(db.LIBRARY_DIR, "logs"), name)
+
+
 def release_log_file():
     """Closes the log file so a folder holding it can be renamed: Windows
     refuses to rename a directory with an open file inside (WinError 5).

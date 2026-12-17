@@ -330,6 +330,8 @@ def _serve(jobs_conn, raw_queue, idle_exit_s):
     until it has been idle idle_exit_s, the parent closes the pipe, or a job
     leaves it unfit."""
     process_worker.start_own_process_group()
+    import applog
+    applog.enable_crash_dump("warm-worker")
     _keep_models()
     base_tempdir = tempfile.tempdir
     try:
@@ -493,6 +495,12 @@ class _Worker:
             self.conn.close()
         except OSError:
             pass
+        if self.started and not self.proc.is_alive() and self.proc.exitcode not in (0, None):
+            # Gone before this retire: the only record that it crashed between jobs.
+            import applog
+            applog.get_logger().warning(
+                f"warm worker pid {self.proc.pid} had already exited with code {self.proc.exitcode}"
+                f" ({reason}) after {self.jobs} jobs")
         if self.started and self.proc.is_alive():
             self.kill()
             self.proc.join(timeout=5)
