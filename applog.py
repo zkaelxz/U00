@@ -97,6 +97,12 @@ def enable_crash_dump(name: str):
     return crash_dump.enable(os.path.join(db.LIBRARY_DIR, "logs"), name)
 
 
+def drop_empty_crash_dump():
+    """For a spawned child's normal exit, which skips atexit."""
+    from lib import crash_dump
+    crash_dump.drop_if_empty()
+
+
 def release_log_file():
     """Closes the log file so a folder holding it can be renamed: Windows
     refuses to rename a directory with an open file inside (WinError 5).

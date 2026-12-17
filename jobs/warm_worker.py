@@ -359,6 +359,7 @@ def _serve(jobs_conn, raw_queue, idle_exit_s):
             raw_queue.put((seq, _IDLE))
     finally:
         _kill_leftover_children()
+        applog.drop_empty_crash_dump()
 
 
 # --- in the parent --------------------------------------------------------------
@@ -436,6 +437,7 @@ class _Worker:
         self.idle_round = 0
         self.jobs = 0
         self.retired = False
+        self.killed_here = False   # a stop or cancel ends it with a signal: not a crash
         # The card's used memory before this worker started, and what it holds
         # beyond that while idle: a job that reuses it takes that memory over.
         self.baseline_mb = None
@@ -468,6 +470,7 @@ class _Worker:
         return self.idle_round
 
     def kill(self):
+        self.killed_here = True
         proc_kill.kill_tree(self.proc)
 
     def release(self):
@@ -495,7 +498,8 @@ class _Worker:
             self.conn.close()
         except OSError:
             pass
-        if self.started and not self.proc.is_alive() and self.proc.exitcode not in (0, None):
+        if (self.started and not self.killed_here and not self.proc.is_alive()
+                and self.proc.exitcode not in (0, None)):
             # Gone before this retire: the only record that it crashed between jobs.
             import applog
             applog.get_logger().warning(

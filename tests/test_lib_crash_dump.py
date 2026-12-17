@@ -1,4 +1,3 @@
-import faulthandler
 import os
 import subprocess
 import sys
@@ -37,11 +36,11 @@ def test_a_clean_exit_leaves_no_file(tmp_path):
 
 
 def test_old_files_are_pruned_and_a_fresh_one_kept(tmp_path):
-    old_empty = tmp_path / "crash-x-1.log"
+    old_empty = tmp_path / "crash-x-4194901.log"
     old_empty.write_text("")
-    old_full = tmp_path / "crash-x-2.log"
+    old_full = tmp_path / "crash-x-4194902.log"
     old_full.write_text("stack")
-    fresh_full = tmp_path / "crash-x-3.log"
+    fresh_full = tmp_path / "crash-x-4194903.log"
     fresh_full.write_text("stack")
     day = 24 * 3600
     os.utime(old_empty, (time.time() - 2 * day,) * 2)
@@ -50,8 +49,16 @@ def test_old_files_are_pruned_and_a_fresh_one_kept(tmp_path):
     assert not old_empty.exists() and not old_full.exists() and fresh_full.exists()
 
 
+def test_an_empty_file_of_a_running_process_is_kept(tmp_path):
+    mine = tmp_path / f"crash-x-{os.getpid()}.log"
+    mine.write_text("")
+    os.utime(mine, (time.time() - 3 * 24 * 3600,) * 2)
+    crash_dump._prune(str(tmp_path))
+    assert mine.exists()
+
+
 def test_an_unwritable_folder_returns_none(tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("")
     assert crash_dump.enable(str(blocker / "sub"), "x") is None
-    assert not faulthandler.is_enabled() or crash_dump._open_file is None
+    assert crash_dump._open_file is None

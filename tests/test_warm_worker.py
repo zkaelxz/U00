@@ -1009,3 +1009,13 @@ def test_a_worker_that_crashed_between_jobs_is_logged_with_its_exit_code():
     worker.retire("test")
     logged = "\n".join(applog.tail(200))
     assert f"warm worker pid {worker.proc.pid} had already exited with code {worker.proc.exitcode}" in logged
+
+
+def test_a_worker_stopped_by_the_app_is_not_reported_as_a_crash():
+    import applog
+    assert _run("warm_stop", tagged_worker, ("stop", True))["status"] == "done"
+    worker = _one()
+    worker.kill()
+    worker.proc.join(timeout=10)
+    worker.retire("test")
+    assert f"warm worker pid {worker.proc.pid} had already exited" not in "\n".join(applog.tail(200))
