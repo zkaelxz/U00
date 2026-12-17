@@ -471,6 +471,9 @@ RIM_GLOW = 0.8
 # when leftovers are at most MAX_SHARE of the area, and a leftover patch larger than MAX_PATCH_SHARE of it
 # is art or a real mark, so then nothing is painted. Painted patches grow by GROW_PX to take their soft edge.
 MOPUP_DEVIATION = 10
+# A faint coloured leftover can sit within DEVIATION of the ground in grey: it also counts when its colour (the Lab a and b
+# channels, 8-bit) is more than this far from the ground's. 0 = grey only.
+MOPUP_CHROMA_DEVIATION = 12
 MOPUP_MAX_SHARE = 0.15
 MOPUP_MAX_PATCH_SHARE = 0.08
 MOPUP_GROW_PX = 2
