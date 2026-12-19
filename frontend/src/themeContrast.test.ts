@@ -153,6 +153,23 @@ describe('accent text on the selected fill (--tint-accent)', () => {
   }
 })
 
+// The flag note and the check queue's reason boxes: warn text on an opaque warn tint over the surface, whatever row is under it.
+const notePct = css.match(/--warn-note-bg: color-mix\(in srgb, var\(--warn\) (\d+)%, var\(--surface\)\)/)
+const warnNote = (theme: Record<string, string>) => over(resolve(theme, '--warn'), +notePct![1], resolve(theme, '--surface'))
+describe('warn text on the note fill (--warn-note-bg)', () => {
+  it('is the warn colour mixed into the surface', () => expect(notePct).toBeTruthy())
+  for (const [name, theme] of Object.entries(THEMES)) {
+    it(`${name}: --warn on --warn-note-bg`, () => {
+      expect(contrast(resolve(theme, '--warn'), warnNote(theme))).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+  it('is the box behind every warn-coloured note on Review', () => {
+    for (const cls of ['review-flag-note', 'review-queue-reason', 'review-queue-why']) {
+      expect(reviewCss, cls).toMatch(new RegExp(`\\n\\.${cls} \\{[^}]*background: var\\(--warn-note-bg\\)`))
+    }
+  })
+})
+
 // A pill is the status colour on a 14-16% tint of itself over the page, which is darker than the flat page the pair list above checks.
 describe('status text on its own soft tint', () => {
   const TONES: [string, string, string][] = [
@@ -503,12 +520,9 @@ describe('soft style: button edge and the flag note', () => {
   it('buttons draw the edge token', () => {
     expect(softCss).toMatch(/\.theme-menu-btn \{ border-color: var\(--btn-edge\);/)
   })
-  const note = softCss.match(/\.review-flag-note \{ background: color-mix\(in srgb, var\(--warn\) (\d+)%, var\((--[\w-]+)\)\)/)
   for (const [name, theme] of Object.entries(SOFT)) {
     it(`${name}: --warn on the flag note`, () => {
-      expect(note).toBeTruthy()
-      const fill = over(resolve(theme, '--warn'), +note![1], resolve(theme, note![2]))
-      expect(contrast(resolve(theme, '--warn'), fill)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(resolve(theme, '--warn'), warnNote(theme))).toBeGreaterThanOrEqual(4.5)
     })
   }
 })

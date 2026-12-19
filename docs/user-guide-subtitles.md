@@ -608,9 +608,10 @@ looks, in the saved speaker detection, for a stretch where a second speaker talk
 speaker's own next line starts within 1.5 seconds after the stretch (or part way into it), the line is started
 where their voice begins, so it overlaps the other line; if they have no line near, a blank flagged line is
 added for you to type into (Whisper cannot hear the quieter voice, so it is not transcribed for you). It is
-saved to line history and needs Detect speakers to have run. "Find shot changes" on the waveform looks for
-cuts in the video in the window on screen and marks them with orange ticks; a line edge dragged to within 8
-pixels of a tick lands on it, `,` and `.` move the playhead to the previous and next tick, and a title with no
+saved to line history and needs Detect speakers to have run. A line edge moves by as far as you drag it,
+wherever on its handle you took hold; on a phone each handle is a thumb wide and reaches out from the line.
+"Find shot changes" on the waveform looks for cuts in the video in the window on screen and marks them with
+orange ticks; a line edge dragged to within 8 pixels of a tick lands on it, `,` and `.` move the playhead to the previous and next tick, and a title with no
 video shows an error instead. A line transcribed with word timings shows its words in a strip along the
 bottom of its waveform region, with the word under the playhead lit; a dragged edge also lands on a word's
 start or end within 8 pixels (hold Alt to drag past every word and tick), and **Split at word** opens Split
