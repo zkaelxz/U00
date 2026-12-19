@@ -8,6 +8,7 @@ import { usePcOnly } from '../../hooks/usePcOnly'
 import { refreshReadiness } from '../../hooks/useReadiness'
 import { routeHref } from '../../router'
 import { InstallProgress } from '../diagnostics/InstallProgress'
+import { ModelDownload } from '../diagnostics/ModelDownload'
 import type { Need } from './needs'
 import { packagesHref } from './packagesHref'
 import { useNeedInstall } from './useNeedInstall'
@@ -47,6 +48,11 @@ export function NeedsInstall({ need, onInstalled }: { need: Need; onInstalled?: 
             confirmLabel={`Confirm GPU setup (${need.size ?? 'about 2.5 GB'})`}
             busy={!!install.busy} disabled={!!install.blocked} onConfirm={() => void install.installGpuTorch()} />
         )
+      case 'download_model':
+        return need.modelId ? (
+          <ModelDownload model={{ id: need.modelId, label: need.label, downloaded: false, job_id: `model_download_${need.modelId}` }}
+            onFinished={() => { void refreshReadiness(); onInstalled?.() }} />
+        ) : null
       case 'settings':
         return <ButtonLink variant="secondary" size="sm" href={routeHref({ name: 'settings' })}>Add in Settings</ButtonLink>
       default:

@@ -1514,3 +1514,15 @@ class TestKoreanPageReadAgainWithoutHangul:
     def test_a_chinese_page_is_never_read_twice(self, tmp_path, monkeypatch):
         _bubbles, asked = self._read(tmp_path, monkeypatch, "砰", ["女友達"], language="zh")
         assert asked == []
+
+
+def test_a_failed_crop_save_leaves_no_temp_file(monkeypatch, tmp_path):
+    import tempfile
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    class Crop:
+        def save(self, path):
+            raise OSError("disk full")
+    with pytest.raises(OSError):
+        scanlate._save_temp_png(Crop())
+    assert list(tmp_path.iterdir()) == []
