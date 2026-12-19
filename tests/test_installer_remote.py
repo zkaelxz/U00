@@ -2,6 +2,7 @@
 
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -12,7 +13,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "installer"))
 
 import service  # noqa: E402
-from installer import service, service_cli, service_config, service_control, service_layout, setup_lock  # noqa: E402
+from installer import (  # noqa: E402
+    service, service_cli, service_config, service_control, service_layout, service_update, setup_lock,
+)
 from tests.test_installer_service import (  # noqa: F401  (layout and source are fixtures)
     SIGN_IN, TEMPLATE, FakeWindows, _services, _xml_env, layout, source,
 )
@@ -324,6 +327,107 @@ class TestEnableRemote:
         win.rule = True
         assert "delete rule" in svc.uninstall()
         assert all(c[3] == "show" for c in win.commands("netsh.exe"))
+
+
+class _WatchCaddyStop:
+    """Records which pause flags exist at the moment each Caddy stop reaches sc.exe."""
+
+    def __init__(self, win, flags):
+        self.win, self.flags, self.at_stop = win, flags, []
+
+    def __call__(self, cmd, timeout=120):
+        if [str(c) for c in cmd[1:3]] == ["stop", "BaiheCaddy"]:
+            self.at_stop.append([f.exists() for f in self.flags])
+        return self.win(cmd, timeout)
+
+    def log(self, text):
+        self.win.log(text)
+
+
+class TestSetupPausesTheWatchdogWhileItStopsCaddy:
+    @pytest.fixture
+    def running(self, layout, source, tmp_path):
+        win = FakeWindows()
+        (layout.data / ".env").write_text(SIGN_IN, encoding="utf-8")
+        svc = _services(layout, win, source, port_check=lambda port: port == 443,
+                        is_baihe=lambda port, domain: True)
+        svc.install()
+        svc.enable_remote(8610)
+        external = tmp_path / "external-watchdog"
+        external.mkdir()
+        (layout.admin / service_update.EXTERNAL_PAUSE_DIR_FILE).write_text(str(external), encoding="utf-8")
+        flags = [layout.watchdog_dir / service_update.PAUSE_FLAG_NAME,
+                 external / service_update.PAUSE_FLAG_NAME]
+        for name in (service_layout.APP_SERVICE, service_layout.CADDY_SERVICE):
+            win.services[name]["state"] = "STOPPED" if name == service_layout.APP_SERVICE else "RUNNING"
+        return win, flags
+
+    def _setup(self, layout, source, win, flags, **kw):
+        svc = _services(layout, win, source, port_check=kw.pop("port_check", lambda p: p == 443),
+                        is_baihe=lambda p, d: True, **kw)
+        svc.run = _WatchCaddyStop(win, flags)
+        return svc
+
+    def test_the_flag_is_up_while_caddy_is_stopped_and_gone_once_it_answers(self, running, layout, source):
+        win, flags = running
+        (source / "caddy" / "caddy.exe").write_text("a newer caddy", encoding="utf-8")
+        svc = self._setup(layout, source, win, flags)
+        assert "remote access is on" in svc.install()
+        assert svc.run.at_stop == [[True, True]]
+        assert not any(f.exists() for f in flags)
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_a_failed_setup_takes_the_flag_down_and_puts_caddy_back(self, running, layout, source):
+        win, flags = running
+        (source / "caddy" / "caddy.exe").write_text("a newer caddy", encoding="utf-8")
+        svc = self._setup(layout, source, win, flags, health=False)
+        with pytest.raises(service_layout.ServiceError, match="doesn't answer"):
+            svc.install()
+        assert svc.run.at_stop[0] == [True, True]
+        assert not any(f.exists() for f in flags)
+        assert win.services["BaiheCaddy"]["state"] == "RUNNING"
+
+    def test_the_flag_comes_down_even_when_the_old_files_cannot_be_put_back(self, running, layout, source):
+        win, flags = running
+        (source / "caddy" / "caddy.exe").write_text("a newer caddy", encoding="utf-8")
+        svc = self._setup(layout, source, win, flags, health=False)
+        svc._restore = lambda swapped: False
+        with pytest.raises(service_layout.ServiceError):
+            svc.install()
+        assert svc.run.at_stop[0] == [True, True]
+        assert not any(f.exists() for f in flags)
+        assert win.services["BaiheCaddy"]["state"] == "STOPPED"
+
+    def test_a_caddy_that_keeps_running_is_never_flagged(self, running, layout, source):
+        win, flags = running
+        svc = self._setup(layout, source, win, flags)
+        flags_seen = []
+        real = svc.run
+
+        def watch(cmd, timeout=120):
+            flags_seen.append(any(f.exists() for f in flags))
+            return real(cmd, timeout)
+        watch.log = real.log
+        svc.run = watch
+        svc.install()
+        assert not any(flags_seen) and real.at_stop == []
+
+    def test_a_caddy_that_was_not_running_is_never_flagged(self, running, layout, source):
+        win, flags = running
+        win.services["BaiheCaddy"]["state"] = "STOPPED"
+        (source / "caddy" / "caddy.exe").write_text("a newer caddy", encoding="utf-8")
+        svc = self._setup(layout, source, win, flags)
+        svc.install()
+        assert svc.run.at_stop == []
+
+    def test_a_flag_that_cannot_be_written_does_not_stop_the_install(self, running, layout, source):
+        win, flags = running
+        shutil.rmtree(layout.watchdog_dir)
+        (source / "caddy" / "caddy.exe").write_text("a newer caddy", encoding="utf-8")
+        svc = self._setup(layout, source, win, flags)
+        assert "remote access is on" in svc.install()
+        assert svc.run.at_stop == [[False, True]]
+        assert any("watchdog pause flag not written" in line for line in win.logs)
 
 
 class TestChosenPort:
