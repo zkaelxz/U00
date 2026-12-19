@@ -597,3 +597,54 @@ class TestMarks:
         assert step(False, 2, "flagged_or_marked") == 0
         # The older kinds don't see marks.
         assert [step(True, 0, "flagged"), step(True, 1, "unreviewed")] == [4, 2]
+
+
+class TestLineWords:
+    WORDS = [{"word": "𠀀好，", "start": 0.2, "end": 0.6}, {"word": "世界", "start": 0.6, "end": 1.0}]
+
+    def _timed(self, db, zh="𠀀好，世界", start=0.0, end=2.0, words=None):
+        from segment_splitting import encode_line_words
+        did = _seed(db, [Line(idx=0, start=start, end=end, zh=zh, en="Hi",
+                              word_timings=encode_line_words(zh, words or self.WORDS)),
+                         Line(idx=1, start=3.0, end=4.0, zh="再见", en="Bye")])
+        return did, [r["id"] for r in db.load_lines(did)]
+
+    def test_words_with_code_point_offsets(self, isolated_db):
+        did, (lid, _other) = self._timed(isolated_db)
+        body = svc.get_line_words(did, lid)
+        assert body == {"line_id": lid, "zh": "𠀀好，世界", "words": [
+            {"start": 0.2, "end": 0.6, "text": "𠀀好，", "char_start": 0, "char_end": 3},
+            {"start": 0.6, "end": 1.0, "text": "世界", "char_start": 3, "char_end": 5}]}
+
+    def test_line_without_words_is_empty(self, isolated_db):
+        did, (_lid, other) = self._timed(isolated_db)
+        assert svc.get_line_words(did, other)["words"] == []
+
+    def test_text_edit_drops_words(self, isolated_db):
+        did, (lid, _other) = self._timed(isolated_db)
+        assert isolated_db.update_line_fields_if(did, lid, {"zh": "别的话"}, {"zh": "𠀀好，世界"})
+        assert svc.get_line_words(did, lid) == {"line_id": lid, "zh": "别的话", "words": []}
+
+    def test_words_for_other_text_are_never_sent(self, isolated_db):
+        # A row whose stored words were heard for other text (a restored backup)
+        # must not reach the waveform, even though the column still holds them.
+        from segment_splitting import encode_line_words
+        did, (lid, _other) = self._timed(isolated_db)
+        with contextlib.closing(isolated_db.get_conn()) as conn:
+            conn.execute("UPDATE lines SET word_timings = ? WHERE id = ?",
+                         (encode_line_words("你好，世界", [{"word": "你好，", "start": 0.2, "end": 0.6},
+                                                        {"word": "世界", "start": 0.6, "end": 1.0}]), lid))
+            conn.commit()
+        assert svc.get_line_words(did, lid)["words"] == []
+
+    def test_words_outside_the_line_time_are_not_sent(self, isolated_db):
+        did, (lid, _other) = self._timed(isolated_db, start=5.0, end=7.0)
+        assert svc.get_line_words(did, lid)["words"] == []
+
+    def test_unknown_title_and_foreign_line(self, isolated_db):
+        did, _ids = self._timed(isolated_db)
+        _other_did, (foreign, _x) = self._timed(isolated_db)
+        with pytest.raises(NotFoundError):
+            svc.get_line_words(999, foreign)
+        with pytest.raises(NotFoundError):
+            svc.get_line_words(did, foreign)

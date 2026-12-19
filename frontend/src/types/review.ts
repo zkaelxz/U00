@@ -314,6 +314,9 @@ export interface LineProvenance {
   prompt_version_note: string | null
 }
 
+export type LineWord = Schemas['ReviewLineWord']
+export type LineWords = Schemas['ReviewLineWords']
+
 export interface LineOriginalText {
   line_id: number
   idx: number
