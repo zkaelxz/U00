@@ -41,7 +41,7 @@ function setup(lines: ReviewLine[], edit: EditState | null = null, onEnglishSave
   const setPage = vi.fn()
   const setSpeakerUndo = vi.fn()
   const ctl = createLinesController({
-    dramaId: 7, st, pending, focusActive: { current: null }, player: { current: null },
+    dramaId: 7, st, pending, focusActive: { current: null }, revealEdit: { current: false }, player: { current: null },
     selectRef: { current: vi.fn() }, showOnPageRef: { current: vi.fn() },
     setData: vi.fn(), setFound: vi.fn(), setIssue, setEdit: vi.fn(), setStatus: status,
     setActiveId: vi.fn(), setPage, setFilter: vi.fn(), setError: vi.fn(), setSheet: vi.fn(),

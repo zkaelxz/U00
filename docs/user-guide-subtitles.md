@@ -668,7 +668,10 @@ any English ends as Failed with the first problem, not Done, and pressing Transl
 says the previous AI request is still finishing until the engine's own answer comes back or times out. The
 stage's Next link drops to its own line on tablet-width windows instead of covering the Export tab. With the
 keyboard, the second Tab stop on Review is **Skip to lines**, which jumps past the menu, header and toolbar to
-the current line.
+the current line. Opening a line's editor (Save & next, Enter or E, or a click) scrolls the whole line, its Save
+buttons included, into view between the sticky toolbar and the bottom of the window (above the line bar on a
+phone); a line taller than that keeps its top in view. With reduced motion turned on in your system it jumps
+there instead of gliding.
 
 Review > Look for problems > "Flag lines for a second look" asks the translation engine to flag only the
 already-translated lines worth a second look (possible mistranslation, unresolved pronoun, uncertain name,
