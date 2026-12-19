@@ -6,7 +6,7 @@ import { enableDeveloperMode } from './sourceHelpers'
 // Benchmark Lab is nav-visible and openable only with Developer Mode on; off, the page is a notice with a link to Settings.
 
 async function developerModeOff(page: Page) {
-  await page.route('**/api/assistant/settings', (route) =>
+  await page.route('**/api/developer-mode', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({ json: { developer_mode: false, engine: null, model: null, engine_choices: [] } })
       : route.fallback())
@@ -18,7 +18,7 @@ test('with Developer Mode off the rail has no Benchmark Lab and its page is a no
   page.on('request', (r) => {
     if (r.url().includes('/api/benchmark')) benchmarkCalls.push(r.url())
   })
-  const devModeAnswer = page.waitForResponse((r) => r.url().includes('/api/assistant/settings'))
+  const devModeAnswer = page.waitForResponse((r) => r.url().includes('/api/developer-mode'))
   await page.goto('/#/diagnostics?tab=model-status')
   await devModeAnswer
   await openMenu(page)

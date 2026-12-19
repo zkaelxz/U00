@@ -31,7 +31,7 @@ export async function openAdvanced(page: Page, prompt = true) {
 // Turns Developer Mode on for this page: the Transcribe knobs it gates (beam size, VAD threshold and so on) are
 // only in the DOM then. The setting is server-side and PC-only, so the read is answered here.
 export async function enableDeveloperMode(page: Page) {
-  await page.route('**/api/assistant/settings', (route) =>
+  await page.route('**/api/developer-mode', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({ json: { developer_mode: true, engine: null, model: null, engine_choices: [] } })
       : route.fallback())

@@ -46,7 +46,7 @@ from api.routers import (
     admin_users_routes,
     android_app_routes,
     artifact_routes,
-    assistant_routes,
+    developer_mode_routes,
     asr_options_routes,
     auth_routes,
     backup_routes,
@@ -182,8 +182,8 @@ async def _lifespan(app: FastAPI):
         yield
         return
     from engine_backends import echo
-    from services import assistant_settings_service, lncrawl_service
-    echo.set_enabled(assistant_settings_service.developer_mode_enabled())
+    from services import developer_mode_service, lncrawl_service
+    echo.set_enabled(developer_mode_service.developer_mode_enabled())
     from services import page_server
     page_server.set_app_port(app.state.settings.port)
     if not getattr(app.state.settings, "background_services", False):
@@ -289,7 +289,7 @@ _ROUTER_MODULES = (
     novel_files_routes, benchmark_routes, model_registry_routes, model_reeval_routes,
     diagnostics_installs_routes, pending_install_routes, diagnostics_browser_routes, diagnostics_ffmpeg_routes,
     diagnostics_voice_engine_routes, voices_routes,
-    real_model_check_routes, voice_bank_audio_routes, sources_tools_routes, assistant_routes,
+    real_model_check_routes, voice_bank_audio_routes, sources_tools_routes, developer_mode_routes,
     sharing_routes, android_app_routes, three_run_routes, private_pages_routes,
 )
 

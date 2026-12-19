@@ -77,9 +77,8 @@ def _create_job_tables(conn):
             value TEXT NOT NULL
         );
 
-        -- The maintenance assistant's small project backlog
-        -- ("track this as a bug"). Written only by the user, through
-        -- services/maintenance_assistant_service.py.
+        -- The removed maintenance assistant's backlog. Nothing reads or writes
+        -- it now; the table stays so a library keeps the owner's rows.
         CREATE TABLE IF NOT EXISTS assistant_backlog (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             kind TEXT NOT NULL,

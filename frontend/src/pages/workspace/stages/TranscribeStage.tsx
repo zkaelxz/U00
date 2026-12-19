@@ -44,7 +44,7 @@ import {
   type RunFieldProblem,
   whisperModelWarning,
 } from '../sourceForm'
-import { useDeveloperMode } from '../../assistant/developerMode'
+import { useDeveloperMode } from '../../../hooks/developerMode'
 import { shellSwitch } from '../../../phoneShell'
 import { GpuBanner } from '../../diagnostics/GpuBanner'
 import { PreflightCard } from '../../preflight/PreflightCard'

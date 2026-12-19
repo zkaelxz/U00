@@ -52,11 +52,9 @@ def ask_about_drama(question: str, lines, drama_meta: dict, engine, max_lines: i
 
 def dispatch_chat(system_prompt: str, messages: list, engine, max_tokens: int = 1000,
                   usage_cb=None) -> str:
-    """Shared multi-engine chat dispatch, factored out of ask_about_drama
-    so services/maintenance_assistant_service.py can reuse the exact same
-    Claude/OpenAI-shaped/Gemini/Ollama request handling -- only the
-    system_prompt/grounding differs per caller, the dispatch mechanics
-    (auth shape, free-tier throttling, Ollama's num_ctx estimate) don't.
+    """Shared multi-engine chat dispatch: Claude/OpenAI-shaped/Gemini/Ollama
+    request handling (auth shape, free-tier throttling, Ollama's num_ctx
+    estimate); only the system_prompt/grounding differs per caller.
     usage_cb(usage dict in the app's shape) is called once per reply that
     reported tokens, before an empty or refused reply is raised: it was billed."""
     report = usage_cb or (lambda _usage: None)
