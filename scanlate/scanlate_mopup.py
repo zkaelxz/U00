@@ -11,6 +11,16 @@ def box_pixels(page, box: dict):
     return page[y0:min(h, int(box["y"]) + int(box["h"])), x0:min(w, int(box["x"]) + int(box["w"]))].copy()
 
 
+def _off_in_colour(roi, area, limit: float):
+    """Pixels of `area` whose colour (Lab a and b) is more than `limit` from the ground's median colour:
+    faint coloured lettering is nearly the ground's grey, so the grey test alone lets it stay."""
+    import cv2
+
+    lab = cv2.cvtColor(roi, cv2.COLOR_BGR2LAB).astype(np.float32)[..., 1:]
+    ground = np.median(lab[area], axis=0)
+    return (np.linalg.norm(lab - ground, axis=2) > limit) & area
+
+
 def clean(page, box: dict, before, inside=None) -> int:
     """Paints the leftovers inside `box` of `page` (BGR, in place) with the ground's own colour and
     returns how many pixels it painted. `before` is box_pixels() from before the erase: only leftovers
@@ -41,6 +51,8 @@ def clean(page, box: dict, before, inside=None) -> int:
         return 0
     near = cv2.dilate(worked.astype(np.uint8), np.ones((2 * t.MOPUP_REACH_PX + 1,) * 2, np.uint8)) > 0
     off_ground = (np.abs(gray - float(np.median(gray[area]))) > t.MOPUP_DEVIATION) & area
+    if t.MOPUP_CHROMA_DEVIATION > 0:
+        off_ground |= _off_in_colour(roi, area, t.MOPUP_CHROMA_DEVIATION)
     # Judged on everything in the area that is off the ground, not only what is near the erase: the page
     # beyond a balloon or a picture in the box is large, and then nothing here is a ghost.
     if not off_ground.any() or off_ground.sum() > t.MOPUP_MAX_SHARE * area.sum():

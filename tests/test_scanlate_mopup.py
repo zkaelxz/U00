@@ -89,3 +89,33 @@ def test_a_patch_reaching_the_box_edge_is_the_page_beyond_not_a_ghost():
     kept = after.copy()
     assert _clean(before, after) == 0
     assert (after == kept).all()
+
+
+FAINT_RED = (185, 190, 225)  # nearly the ground's grey, clearly redder
+
+
+def test_faint_coloured_lettering_is_painted_out_by_its_colour():
+    before, after = _erased([(slice(44, 48), slice(40, 60), FAINT_RED)])
+    assert _clean(before, after) > 0
+    assert int(np.abs(after.astype(int) - _page().astype(int)).max()) <= 3
+
+
+def test_the_colour_test_can_be_turned_off(monkeypatch):
+    from scanlate import scanlate_tuning
+    monkeypatch.setattr(scanlate_tuning, "MOPUP_CHROMA_DEVIATION", 0)
+    before, after = _erased([(slice(44, 48), slice(40, 60), FAINT_RED)])
+    kept = after.copy()
+    assert _clean(before, after) == 0
+    assert (after == kept).all()
+
+
+def test_a_grey_ground_with_no_colour_change_is_unaffected_by_the_colour_test(monkeypatch):
+    from scanlate import scanlate_tuning
+    results = []
+    for chroma in (0, scanlate_tuning.MOPUP_CHROMA_DEVIATION):
+        monkeypatch.setattr(scanlate_tuning, "MOPUP_CHROMA_DEVIATION", chroma)
+        before, after = _erased([(slice(44, 48), slice(40, 60), (255, 255, 255)),
+                                 (slice(64, 68), slice(80, 83), (20, 30, 40))])
+        _clean(before, after)
+        results.append(after.copy())
+    assert (results[0] == results[1]).all()
