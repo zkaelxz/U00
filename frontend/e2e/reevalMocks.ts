@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test'
+import { isUsagePing } from './usagePing'
 
 // Model re-evaluation mocks shared by lab-reeval.spec.ts and
 // lab-reeval.mobile.spec.ts. The e2e API has no keys and its production
@@ -108,6 +109,7 @@ export async function mockReeval(page: Page, start: Json = overview()) {
   const ov = () => state.overview as { candidates: Json[]; settings: Json; production: Json; report: Json; next_due_at: string | null }
 
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     // fallback, not continue: a GET answered by an earlier route (Developer Mode on) must still reach it.
     if (r.method() === 'GET') return route.fallback()

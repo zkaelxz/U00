@@ -21,6 +21,7 @@ import './pages/login.css'
 import { GlobalShortcuts } from './nav/GlobalShortcuts'
 import { HeaderEnd } from './nav/HeaderEnd'
 import { useDocumentTitle } from './nav/documentTitle'
+import { useCountPageOpen } from './usage/pageUse'
 import { useHiddenNav } from './nav/hiddenNav'
 import { BackButton } from './nav/BackButton'
 import { MenuButton, NavDrawer } from './nav/NavDrawer'
@@ -168,6 +169,7 @@ export default function App() {
   const picking = view === 'app' && !!profile.status?.pin_set && !pickedHere
   // The key changes when the page behind these screens appears, so the title is set once <main> exists.
   useDocumentTitle(mainRef, `${view}:${route.name}:${picking ? 'gate' : 'page'}`)
+  useCountPageOpen(route, view === 'app' && !picking)
 
   if (view === 'connecting') {
     return (

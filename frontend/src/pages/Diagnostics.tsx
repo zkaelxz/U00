@@ -33,6 +33,7 @@ import { ProcessMemoryCard } from './settings/ProcessMemoryCard'
 import { PackagesSection } from './diagnostics/PackagesSection'
 import { PortsSection } from './diagnostics/PortsSection'
 import { ResourcesSection } from './diagnostics/ResourcesSection'
+import { UsageSection } from './diagnostics/UsageSection'
 import { PyannoteSection } from './diagnostics/PyannoteSection'
 import { RecommendedInstalls } from './diagnostics/RecommendedInstalls'
 import { RealModelCheck } from './diagnostics/RealModelCheck'
@@ -349,6 +350,7 @@ function DiagnosticsContent() {
           {card('ports', <PortsSection pc={pc} openSignal={signal('ports')} />)}
         </>
       ))}
+      {panel('usage', card('usage', <UsageSection openSignal={signal('usage')} />))}
       {panel('log', card('log', <LogSection openSignal={signal('log')} />))}
       {panel('reset', card('reset', (
         <DangerZone pc={pc} jobsActive={active} busy={adminBusy} onBusy={setAdminBusy} onReset={afterReset}

@@ -5,6 +5,7 @@ import type { Page, Route } from '@playwright/test'
 import { BACKUP_SETTINGS_QUIET, SETTINGS_QUIET, ME, REMOTE_HEALTH_OFF } from './authMocks'
 import { json } from './mockHelpers'
 import { answeredSameTitle } from './sameTitle'
+import { isUsagePing } from './usagePing'
 
 // Shared page.route mocks for the comic viewer specs (routes under
 // /api/scanlate/dramas/{id}).
@@ -218,6 +219,7 @@ export async function mockComic(page: Page, over: Partial<ComicMockOptions> = {}
 
   // Catch-all first: later routes take precedence, so this only sees what nothing else mocks.
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     if (answeredSameTitle(route)) return
     record(route)
     s.unmocked.push(`${route.request().method()} ${route.request().url()}`)

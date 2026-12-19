@@ -87,6 +87,7 @@ from api.routers import (
     language_pack_routes,
     job_stage_routes,
     activity_routes,
+    usage_routes,
     cast_routes,
     jellyfin_routes,
     jobs_routes,
@@ -165,6 +166,33 @@ from services import auth_service
 from services import paid_job_service  # noqa: F401
 
 
+def _startup_sweeps() -> list:
+    """The clean-ups the server runs once at start; each failure is logged and skipped. Returns the job
+    records a previous run left cut off."""
+    from jobs import gpu_slots
+    from services import jobs_service, usage_counts_service
+    log = logging.getLogger(__name__)
+    cut_off = []
+    try:
+        cut_off = jobs_service.sweep_at_startup()
+    except Exception:
+        log.warning("Stale job-record sweep failed", exc_info=True)
+    try:
+        gpu_slots.reap()
+    except Exception:
+        log.warning("Orphaned GPU slot release failed", exc_info=True)
+    try:
+        auth_service.sweep_stale_sessions()
+    except Exception:
+        log.warning("Stale session sweep failed", exc_info=True)
+    try:
+        auth_service.prune_audit_log()
+    except Exception:
+        log.warning("Activity log pruning failed", exc_info=True)
+    usage_counts_service.prune()
+    return cut_off
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     """Starts the background pieces (chapter-check
@@ -187,38 +215,23 @@ async def _lifespan(app: FastAPI):
     echo.set_enabled(developer_mode_service.developer_mode_enabled())
     from services import page_server
     page_server.set_app_port(app.state.settings.port)
+    from services import usage_counts_service
+    # Dev mode (uvicorn reload) has no clean shutdown, so the exit hook is what saves the last minute of counts.
+    usage_counts_service.register_exit_flush()
     if not getattr(app.state.settings, "background_services", False):
         try:
             yield
         finally:
             lncrawl_service.shutdown()
+            usage_counts_service.flush()
         return
     from jobs import job_store
-    from services import jobs_service
     job_store.register_exit_flush()
     import applog
     applog.enable_crash_dump("app")
     applog.get_logger().info(f"Baihe {portable.installed_app_version() or portable.SOURCE_VERSION} started, pid {os.getpid()}")
     started_at = time.time()
-    cut_off = []
-    try:
-        cut_off = jobs_service.sweep_at_startup()
-    except Exception:
-        logging.getLogger(__name__).warning("Stale job-record sweep failed", exc_info=True)
-    from jobs import gpu_slots
-    try:
-        gpu_slots.reap()
-    except Exception:
-        logging.getLogger(__name__).warning("Orphaned GPU slot release failed", exc_info=True)
-    from services import auth_service
-    try:
-        auth_service.sweep_stale_sessions()
-    except Exception:
-        logging.getLogger(__name__).warning("Stale session sweep failed", exc_info=True)
-    try:
-        auth_service.prune_audit_log()
-    except Exception:
-        logging.getLogger(__name__).warning("Activity log pruning failed", exc_info=True)
+    cut_off = _startup_sweeps()
     from services import cover_backfill_service
     cover_backfill_service.start_backfill_once()
     from services import novel_chapter_move_service
@@ -228,8 +241,8 @@ async def _lifespan(app: FastAPI):
         logging.getLogger(__name__).warning("Interrupted chapter move check failed", exc_info=True)
     from api.background import (start_background_services, start_gpu_queue_poller,
                                 start_keep_awake, start_reeval_scheduler,
-                                start_remote_health_monitor, start_resource_monitor,
-                                stop_gpu_queue_poller, stop_keep_awake, stop_reeval_scheduler,
+                                start_remote_health_monitor, start_resource_monitor, start_usage_flusher,
+                                stop_usage_flusher, stop_gpu_queue_poller, stop_keep_awake, stop_reeval_scheduler,
                                 stop_remote_health_monitor, stop_resource_monitor)
     # First, so fetches made by the services below wait for the home's
     # own addresses (url_guard) instead of going out before they are known.
@@ -239,6 +252,7 @@ async def _lifespan(app: FastAPI):
     start_reeval_scheduler()
     start_resource_monitor(app.state.settings)
     start_keep_awake(app.state.settings)
+    start_usage_flusher()
     from services import live_follow_poller, notification_service, queue_service
     queue_service.start_runner()
     try:
@@ -265,11 +279,12 @@ async def _lifespan(app: FastAPI):
         stop_remote_health_monitor()
         stop_resource_monitor()
         stop_keep_awake()
+        stop_usage_flusher()
 
 
 _ROUTER_MODULES = (
     system_routes, update_routes, content_pack_routes, source_update_routes, library_routes, reader_routes, help_routes, diagnostics_routes, setup_routes,
-    jobs_routes, queue_routes, quick_video_routes, events_routes, watch_party_routes, job_stage_routes, activity_routes, loaded_models_routes,
+    jobs_routes, queue_routes, quick_video_routes, events_routes, watch_party_routes, job_stage_routes, activity_routes, usage_routes, loaded_models_routes,
     settings_routes, translate_routes, export_routes, diarization_routes, source_suspect_routes, misheard_routes,
     timing_check_routes, source_routes, transcribe_routes, subtitle_import_routes, listen_routes,
     drama_routes, translate_run_routes, characters_routes, glossary_routes, language_pack_routes,
