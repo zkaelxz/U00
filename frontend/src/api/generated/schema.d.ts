@@ -16309,6 +16309,11 @@ export interface components {
         /** SeriesAutoRunState */
         SeriesAutoRunState: {
             /**
+             * Can Steer
+             * @description The caller may change the ceiling and press Continue: whoever switched auto-run on, or an admin.
+             */
+            can_steer: boolean;
+            /**
              * Ceiling Usd
              * @description What the auto-run may spend on its episodes in all.
              */

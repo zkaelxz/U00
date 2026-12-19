@@ -8,7 +8,7 @@ import db
 from core import Line
 from engine_backends import local
 from jobs import job_launch, job_runner
-from lib.errors import ConflictError, InvalidInputError, UnsupportedOperationError
+from lib.errors import ConflictError, ForbiddenError, InvalidInputError, UnsupportedOperationError
 from services import (auth_service, export_service, ownership_service, queue_service as q,
                       series_auto_service as auto, title_copy_service, transcribe_service,
                       translate_run_service)
@@ -272,6 +272,41 @@ def test_cannot_switch_on_twice_or_continue_when_not_waiting(jobs):
         _on(sid)
     with pytest.raises(ConflictError):
         auto.resume(None, sid)
+
+
+def test_only_its_starter_or_an_admin_may_raise_the_ceiling_or_continue(jobs):
+    """Episodes run as whoever switched it on, so another editor of the shared series must not
+    spend more on their behalf; any editor may still turn it off."""
+    sid, (e1, *_rest) = _series()
+    starter = auth_service.add_user("starter@example.com")
+    other = auth_service.add_user("other@example.com")
+    member = lambda u: {"user_id": u["id"], "is_admin": False, "is_local_owner": False,
+                        "permissions": ("library.read", "jobs.start")}
+    remote_admin = {"user_id": 999, "is_admin": True, "is_local_owner": False}
+    _on(sid)
+    auto.scan()
+    _run_episode(jobs, e1)
+    auto.scan()
+    assert auto.get_state(None, sid)["hold_kind"] == "review"
+
+    for who in (None, remote_admin):
+        assert auto.get_state(who, sid)["can_steer"] is True
+    assert auto.get_state(member(other), sid)["can_steer"] is False
+    with pytest.raises(ForbiddenError):
+        auto.set_ceiling(member(other), sid, 500)
+    with pytest.raises(ForbiddenError):
+        auto.resume(member(other), sid)
+    state = auto.get_state(None, sid)
+    assert (state["ceiling_usd"], state["hold_kind"]) == (1.0, "review")
+
+    _by(sid, starter["id"])
+    assert auto.get_state(member(starter), sid)["can_steer"] is True
+    assert auto.get_state(member(other), sid)["can_steer"] is False
+    assert auto.set_ceiling(member(starter), sid, 2)["ceiling_usd"] == 2.0
+    assert auto.set_ceiling(remote_admin, sid, 3)["ceiling_usd"] == 3.0
+    assert auto.resume(member(starter), sid)["hold_kind"] == ""
+
+    assert auto.switch_off(member(other), sid)["on"] is False
 
 
 # --- "Waiting for you" when a hold starts -----------------------------------------

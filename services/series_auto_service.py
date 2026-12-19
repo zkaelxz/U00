@@ -14,7 +14,8 @@ from typing import Optional
 
 import db
 from engine_backends import shared as engine_shared
-from lib.errors import ConflictError, InvalidInputError, NotFoundError, ServiceError, UnsupportedOperationError
+from lib.errors import (ConflictError, ForbiddenError, InvalidInputError, NotFoundError, ServiceError,
+                        UnsupportedOperationError)
 from services import auth_service, ownership_service, title_copy_service
 
 # Pre-filled when the series is switched on. It is stored on the series either way, so there is no
@@ -69,12 +70,32 @@ def _spent(state: dict) -> float:
     return db.get_spend_for_dramas(state["queued"])
 
 
-def _view(series_id: int, state: dict) -> dict:
+def _view(principal, series_id: int, state: dict) -> dict:
     spent = _spent(state)
     return {"series_id": series_id, "on": state["on"], "ceiling_usd": state["ceiling_usd"],
             "spent_usd": round(spent, 4), "left_usd": round(max(state["ceiling_usd"] - spent, 0.0), 4),
             "reviewed": state["reviewed"], "hold": state["hold"], "hold_kind": state["hold_kind"],
-            "current_drama_id": state["current"], "episodes_run": len(state["queued"])}
+            "current_drama_id": state["current"], "episodes_run": len(state["queued"]),
+            "can_steer": _may_steer(principal, state)}
+
+
+_NOT_STARTER = ("Only the person who turned on auto-run for this series, or an admin, can change its "
+                "spending ceiling or press Continue.")
+
+
+def _may_steer(principal, state: dict) -> bool:
+    """Episodes run as whoever switched auto-run on (their rights, keys and paid engines), so raising
+    the ceiling or pressing Continue spends on their behalf: only they or an admin may. An item
+    started at the PC records no account, and only an admin sits at the PC."""
+    if ownership_service.sees_every_job(principal):
+        return True
+    uid = ownership_service.user_id(principal)
+    return uid is not None and uid == state["by"]["user_id"]
+
+
+def _require_steer(principal, state: dict) -> None:
+    if not _may_steer(principal, state):
+        raise ForbiddenError(_NOT_STARTER)
 
 
 def _check_ceiling(value) -> float:
@@ -94,7 +115,7 @@ def _audit(principal, series_id: int, what: str) -> None:
 def get_state(principal, series_id: int) -> dict:
     ownership_service.require_visible(principal, "series", series_id)
     with _lock:
-        return _view(series_id, _read(series_id))
+        return _view(principal, series_id, _read(series_id))
 
 
 def switch_on(principal, series_id: int, ceiling_usd, at_pc: bool) -> dict:
@@ -113,7 +134,7 @@ def switch_on(principal, series_id: int, ceiling_usd, at_pc: bool) -> dict:
                         "override": queue_service._overrides(principal), "at_pc": bool(at_pc)}}
         _write(series_id, state)
         _audit(principal, series_id, f"auto-run on, ceiling ${ceiling:.2f}")
-        return _view(series_id, state)
+        return _view(principal, series_id, state)
 
 
 def switch_off(principal, series_id: int) -> dict:
@@ -126,7 +147,7 @@ def switch_off(principal, series_id: int) -> dict:
         state["on"] = False
         _write(series_id, state)
         _audit(principal, series_id, "auto-run off")
-        view = _view(series_id, state)
+        view = _view(principal, series_id, state)
     queue_service.remove_waiting_auto_items(series_id)
     return view
 
@@ -137,12 +158,13 @@ def set_ceiling(principal, series_id: int, ceiling_usd) -> dict:
     ceiling = _check_ceiling(ceiling_usd)
     with _lock:
         state = _read(series_id)
+        _require_steer(principal, state)
         state["ceiling_usd"] = ceiling
         if state["hold_kind"] == CEILING and ceiling > _spent(state):
             state["hold"], state["hold_kind"] = "", ""
         _write(series_id, state)
         _audit(principal, series_id, f"ceiling ${ceiling:.2f}")
-        return _view(series_id, state)
+        return _view(principal, series_id, state)
 
 
 def resume(principal, series_id: int) -> dict:
@@ -152,6 +174,7 @@ def resume(principal, series_id: int) -> dict:
     ownership_service.require_editable(principal, "series", series_id)
     with _lock:
         state = _read(series_id)
+        _require_steer(principal, state)
         if not state["on"] or not state["hold"]:
             raise ConflictError("This series is not waiting for you.")
         kind = state["hold_kind"]
@@ -166,7 +189,7 @@ def resume(principal, series_id: int) -> dict:
         state["hold"], state["hold_kind"] = "", ""
         _write(series_id, state)
         _audit(principal, series_id, f"continue after {kind}")
-        return _view(series_id, state)
+        return _view(principal, series_id, state)
 
 
 # --- the queue's side --------------------------------------------------------------
