@@ -12,6 +12,8 @@ from core import LINE_FIELDS as _LINE_COLUMNS
 from core import LINE_LANGUAGES as _LINE_LANGUAGES
 from core import LINE_MARKS as _LINE_MARKS
 from core import lines_from_rows
+# The rule core applies when it loads a row: words are kept only for the text they spell.
+from core import words_for_text
 from lib.errors import ConflictError
 
 
@@ -23,6 +25,10 @@ from lib.errors import ConflictError
 # lines (a transcription); only it may make a full-sync save.
 FULL_SYNC = "full_sync"
 _job_scope = threading.local()
+# Not a core.LINE_FIELDS column: a Line comparison, a full sync's changed-field
+# list and the compare-and-set edits must not treat word timings as an ordinary
+# field. A field-scoped save writes them only alone and guarded (_check_save_args).
+_WORDS = "word_timings"
 
 
 class UndeclaredLineWrite(RuntimeError):
@@ -38,7 +44,7 @@ def check_line_fields(declared):
     if isinstance(declared, str):
         raise ValueError(f"line_fields must be a tuple of line columns or FULL_SYNC, "
                          f"not {declared!r}")
-    unknown = sorted(set(declared) - set(_LINE_COLUMNS))
+    unknown = sorted(set(declared) - set(_LINE_COLUMNS) - {_WORDS})
     if unknown:
         raise ValueError(f"Unknown line column(s) in line_fields: {', '.join(unknown)}")
     if "mark" in declared:
@@ -297,6 +303,14 @@ def _check_save_args(fields, only_if_unchanged, guard_fields, guard_neighbours, 
         raise ValueError("guard_neighbours needs guard_fields")
     if fields is not None and any(arg is not None for arg in full_sync_only):
         raise ValueError("expect_unchanged, known_note_ids and known_emotion_ids need a full sync")
+    if fields is not None and _WORDS in fields:
+        # Words describe one text heard in one stretch of audio: saved beside other columns,
+        # a zh change in the same save would clear them, and saved unguarded they could land
+        # on text the user has since edited.
+        if set(fields) != {_WORDS}:
+            raise ValueError("word_timings is saved on its own, not beside other line fields")
+        if not only_if_unchanged or "zh" not in guard_fields:
+            raise ValueError("word_timings needs only_if_unchanged and a zh guard")
 
 
 def save_lines(drama_id: int, lines, fields=None, only_if_unchanged=False, guard_fields=(),
@@ -349,10 +363,9 @@ def save_lines(drama_id: int, lines, fields=None, only_if_unchanged=False, guard
     carries any other note or tag raises ConflictError, so one added since the
     caller looked isn't lost.
 
-    Word timings (Line.word_timings) are written only by a full sync, and
-    only when the Line carries a value that differs from `orig`; None leaves
-    the column alone. Any save that changes a line's `zh` without new words
-    clears them, since they described the old text.
+    Word timings are written by a full sync, or by fields=("word_timings",) alone with
+    only_if_unchanged and a "zh" guard (_update_line), when they differ from `orig`; None leaves
+    them alone. A save changing `zh` without new words clears them (they described the old text).
 
     Returns the ids only_if_unchanged left unwritten (an edit was kept);
     empty otherwise.
@@ -383,6 +396,7 @@ def save_lines(drama_id: int, lines, fields=None, only_if_unchanged=False, guard
             lid = getattr(ln, "id", None)
             if lid in existing and lid not in kept:
                 written, words[id(ln)] = _update_line(conn, drama_id, ln, cols, full_sync,
+                                                      not full_sync and _WORDS in fields,
                                                       only_if_unchanged, guard_cols, guard_neighbours)
                 if not written:
                     unwritten.add(lid)
@@ -405,11 +419,17 @@ def save_lines(drama_id: int, lines, fields=None, only_if_unchanged=False, guard
     return unwritten
 
 
-def _update_line(conn, drama_id: int, ln, cols, full_sync: bool, only_if_unchanged: bool,
-                 guard_cols, guard_neighbours) -> tuple:
+def _update_line(conn, drama_id: int, ln, cols, full_sync: bool, words_only: bool,
+                 only_if_unchanged: bool, guard_cols, guard_neighbours) -> tuple:
     """Writes one existing row's changed fields (save_lines). Returns (written, words): written
     is False when only_if_unchanged left the row as another writer saved it; words is "written"
-    or "cleared" for what happened to the row's word timings, else None."""
+    or "cleared" for what happened to the row's word timings, else None.
+
+    words_only (save_lines' fields=("word_timings",)): the row is written only while its stored
+    words are still `orig`'s (so the Line must be loaded with_words) and its guard fields hold
+    the Line's values. Words not computed against the Line's `zh` raise ValueError, rolling the
+    whole save back; with the zh guard in the same UPDATE, stored words always spell the row's
+    text. Any other field-scoped save never writes them."""
     lid = ln.id
     orig = getattr(ln, "orig", None)
     changed = [f for f in cols if orig is None or db.line_value(ln, f) != orig.get(f)]
@@ -419,7 +439,10 @@ def _update_line(conn, drama_id: int, ln, cols, full_sync: bool, only_if_unchang
     values = list(written.values())
     words = getattr(ln, "word_timings", None)
     outcome = None
-    if full_sync and words is not None and (orig is None or words != orig.get("word_timings")):
+    if ((full_sync or words_only) and words is not None
+            and (orig is None or words != orig.get("word_timings"))):
+        if words_only and words_for_text(words, ln.zh or "") is None:
+            raise ValueError(f"Line {lid}'s word timings weren't computed against its text.")
         sets.append("word_timings = ?")
         values.append(words)
         outcome = "written"
@@ -436,10 +459,12 @@ def _update_line(conn, drama_id: int, ln, cols, full_sync: bool, only_if_unchang
     more_sets, more_values = _implied_sql(_implied_writes(written, cols, full_sync), written.get("en"))
     sets += more_sets
     values += more_values
-    if changed and only_if_unchanged:
-        if orig is None:
+    words_written = words_only and outcome == "written"
+    if (changed or words_written) and only_if_unchanged:
+        if orig is None or (words_written and _WORDS not in orig):
             return False, None
-        where, args = _unchanged_where(drama_id, ln, changed, orig, guard_cols, guard_neighbours)
+        held = changed + [_WORDS] if words_written else changed
+        where, args = _unchanged_where(drama_id, ln, held, orig, guard_cols, guard_neighbours)
         cur = conn.execute(
             f"UPDATE lines SET {', '.join(sets)} WHERE id = ? AND drama_id = ? AND {where}",
             values + [lid, drama_id] + args)

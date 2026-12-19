@@ -81,7 +81,7 @@ test('phone: the selection bar stays one row and lists its actions in a sheet', 
 
   await bar.getByRole('button', { name: 'Actions…' }).tap()
   const sheet = page.getByRole('dialog', { name: '3 selected' })
-  await expect(sheet.getByRole('list', { name: 'Actions for the selected lines' }).getByRole('button')).toHaveText(['Copy line numbers', 'Compare transcription…', 'Re-time with Qwen3 aligner…', 'Set speaker…', 'Re-transcribe selected'])
+  await expect(sheet.getByRole('list', { name: 'Actions for the selected lines' }).getByRole('button')).toHaveText(['Copy line numbers', 'Compare transcription…', 'Re-time with Qwen3 aligner…', 'Set speaker…', 'Re-transcribe selected', /^Re-align words/])
   await sheet.getByRole('button', { name: 'Set speaker…' }).tap()
   await expect(sheet).toBeHidden()
   const panel = page.getByTestId('set-speaker')

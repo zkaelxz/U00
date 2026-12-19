@@ -615,7 +615,10 @@ video shows an error instead. A line transcribed with word timings shows its wor
 bottom of its waveform region, with the word under the playhead lit; a dragged edge also lands on a word's
 start or end within 8 pixels (hold Alt to drag past every word and tick), and **Split at word** opens Split
 with the cut before the word nearest the playhead, at that word's start. Editing a line's source text drops
-its words until it is transcribed again. On a title with a video, **Frame timing** opens the picture at the line's first
+its words until it is transcribed again, or until you tick it and choose **Re-align words** in the selection
+bar: a background job (up to 200 lines, shown under Jobs) hears each ticked line's own audio again and stores
+only its words. A line you edit or retime while it runs is left as you made it, and Jobs says how many; a line
+it can't place keeps its old words. It needs torch, torchaudio and uroman (Diagnostics). On a title with a video, **Frame timing** opens the picture at the line's first
 and last frame side by side: ◀ frame and frame ▶ (or ← and →, Shift for ten frames) step the edge you are on,
 and `,` and `.` jump it to the previous or next shot change. On a wide screen, a title with a video keeps the
 video and the waveform pinned in a card beside the line list, so you can adjust a line's edges on the
