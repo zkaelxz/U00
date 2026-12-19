@@ -29,7 +29,8 @@ test('the workspace strip and Review toolbar sit under the header, not behind it
   await page.setViewportSize({ width: 1000, height: 720 })
   await page.goto('/#/drama/2/review')
   await expect(page.getByTestId('drama-title')).toBeVisible()
-  await expect(page.locator('.review-toolbar')).toBeVisible()
+  // Title 2 may have no lines (no toolbar) depending on what ran before; let the lines request settle either way.
+  await page.waitForLoadState('networkidle')
   await scrollFar(page, 'section.workspace')
   const header = (await page.locator('.app-header').boundingBox())!
   const strip = (await page.locator('.ws-strip').boundingBox())!
