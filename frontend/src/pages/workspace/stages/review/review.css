@@ -366,6 +366,8 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
   .review-row-a .review-page-label { white-space: nowrap; min-width: 0; }
   .review-row-a .btn, .review-row-a .review-search input { min-height: var(--touch); }
   .review-row-a .btn::after { content: none; }
+  /* The row's 2px gap is too tight for a small button: its tap area runs 4px past each side, so these keep 4px clear. */
+  .review-row-a > .btn-sm { margin-inline: 2px; }
   button.review-filter-button { flex: 1 1 auto; min-width: 0; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .review-row-a .review-search { flex: 1 1 auto; min-width: 0; }
   .review-search-count { padding: 0 var(--space-2); font-size: var(--text-sm); }
