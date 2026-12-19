@@ -41,6 +41,7 @@ import { useClearAfter, useRevealEdit, useScrollCollapse, useToolbarHeight } fro
 import { useWaveformGaps } from './useWaveformGaps'
 import { pageCount, pageForPosition, structureErrorText, type PanelMode } from './reviewLogic'
 import { useSetSpeakerPanel } from './useSetSpeakerPanel'
+import { useRealignWords } from './useRealignWords'
 import { ReviewStatus, UndoNotice } from './UndoNotice'
 import { useSameFix } from './useSameFix'
 import { useUndoOffer } from './undoOffer'
@@ -335,6 +336,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
     openRetime: onRetimeSelected ?? (() => {}),
     openSetSpeaker: setSpeaker.open,
     openRetranscribe: (lineIds: number[]) => onRetranscribeLines?.(lineIds),
+    ...useRealignWords(dramaId, hasAudio, setStatus),
   })
   const showPager = !searching && !!data && pages > 1
   const editingActive = edit !== null && edit.lineId === activeId
@@ -384,7 +386,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
         onSplitAtWord={(id, at, time) => void ctl.openSheet(id, 'split', { splitAt: at, splitTime: time })}
         jobRunning={jobRunning}
         canTranscribe={canRetranscribeLine}
-        need={retranscribeNeed}
+        need={retranscribeNeed} wordsVersion={reloads}
       />
     ) : null
 
