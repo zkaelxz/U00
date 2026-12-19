@@ -71,6 +71,20 @@ for (const size of [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }]
     await saveAndNextFromLine11(page)
     await expect.poll(() => editorFits(page)).toEqual({ buttons: 3, below: true, inside: true })
   })
+
+  // #40 ends the first page of 40, so the next editor opens once page 2 has loaded.
+  test(`${size.width}x${size.height}: Save & next from a page's last line opens the next page's first line in view`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await page.goto('/#/drama/3/review')
+    await page.getByTestId('line-en').nth(39).click()
+    const box = page.getByLabel('Translation')
+    await expect(box).toHaveValue('Line 39')
+    await box.fill('Edited line 39')
+    await box.press('Enter')
+    await expect(page.getByLabel('Translation')).toHaveValue('Line 40')
+    await expect(page.getByLabel('Translation')).toBeFocused()
+    await expect.poll(() => editorFits(page)).toEqual({ buttons: 3, below: true, inside: true })
+  })
 }
 
 test('reduced motion: the next editor is brought into view without a scroll animation', async ({ page }) => {
