@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { nameLang } from '../../hanScript'
-import { openDramaFolder } from '../../api/library'
 import { getWorkflowProgress } from '../../api/workspace'
 import { Badge } from '../../components/Badge'
 import { Sheet } from '../../components/Sheet'
@@ -10,9 +9,6 @@ import { buttonClass } from '../../components/uiClasses'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { RetryBanner } from '../../components/RetryBanner'
 import { ApiError } from '../../api/client'
-import { OpenFolderButton } from '../../components/OpenFolderButton'
-import { safeHref } from '../discover/discoverFormat'
-import { SourceLink } from '../discover/ExternalLink'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { parseRoute, routeHref } from '../../router'
 import { isComicType } from '../comic/comicLogic'
@@ -21,14 +17,12 @@ import { ComicStageNotice } from './ComicStageNotice'
 import { COMIC_STAGE_TITLE, isLineStageForComic } from './comicStage'
 import { STAGE_COMPONENTS } from './stageRegistry'
 import { STAGE_IDS, STAGE_STATE_WORDS, stageLabel, type StageId, stageCount, nextAction, stageStates, startStage, isCastTab } from './stages'
-import { OpenInWindowButton } from '../../nav/OpenInWindowButton'
-import { isPopOutWindow } from '../../nav/popOut'
-import { AddSourceLink } from './AddSourceLink'
 import { JobPill } from './JobPill'
 import { NovelTitlePage } from './NovelTitlePage'
 import { SimpleStagePage } from './SimpleStagePage'
 import { ComicSeriesPage } from './ComicSeriesPage'
 import { TitleViewSwitch } from './TitleViewSwitch'
+import { TitleActionRows, TitleMoreMenu } from './TitleMoreMenu'
 import { TITLE_VIEW_PREF, asTitleView, defaultTitleView, hasSimpleView, opensSimpleStage, titleViewPref, trimsStages, type TitleView } from './titleView'
 import { titleKind } from './titleKind'
 import { usePersistedState } from '../../hooks/usePersistedState'
@@ -129,34 +123,6 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
 
   const title = drama ? drama.title_en || drama.title_zh || `Title #${id}` : `Title #${id}`
 
-  // On a phone the title row has room for one button only, so these sit behind "More". Review leaves them out:
-  // its first screen is for lines.
-  const actions = (
-    <div className="ws-actions">
-      <SourceLink href={drama?.source_url} dramaId={id} className={buttonClass('secondary', 'sm', 'ws-source')} />
-      {drama && !safeHref(drama.source_url) && (
-        <AddSourceLink id={id} />
-      )}
-      {drama && (
-        <ButtonLink
-          href={routeHref({ name: isComicType(drama.media_type) ? 'comic' : 'read', id, page: null })}
-          variant="secondary"
-          size="sm"
-          className="ws-read"
-          data-testid="header-open"
-        >
-          {comic ? 'Start reading' : 'Read'}
-        </ButtonLink>
-      )}
-      {drama && !comic && (
-        <ButtonLink href={routeHref({ name: 'follow', id })} variant="secondary" size="sm" className="ws-follow">
-          Follow along
-        </ButtonLink>
-      )}
-      {drama && <OpenFolderButton open={() => openDramaFolder(id)} size="sm" className="ws-folder" title="Show this title's files on the PC" />}
-      {drama && !isPopOutWindow() && <OpenInWindowButton />}
-    </div>
-  )
   // The phone stepper drops the counts and shows only a marker, so the open stage's state is spelled out below it.
   const activeState = active ? states[active] : undefined
   const activeDesc = active ? [activeState && STAGE_STATE_WORDS[activeState], stageCount(active, progress)].filter(Boolean).join(' · ') : ''
@@ -194,13 +160,19 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
           )}
         </div>
         <JobPill dramaId={id} onFinished={refetch} />
-        {twoViews && !phone && <TitleViewSwitch view={view} onChange={chooseView} />}
-        {!phone && actions}
-        {phone && active !== 'review' && (
-          <button type="button" className={buttonClass('ghost', 'sm', 'ws-more')} aria-label="Title actions" onClick={() => setMoreOpen(true)}>
-            <span aria-hidden="true">⋯</span>
-          </button>
-        )}
+        <div className="ws-end">
+          {twoViews && !phone && <TitleViewSwitch view={view} onChange={chooseView} />}
+          {drama && !phone && (
+            <TitleMoreMenu>
+              <TitleActionRows id={id} drama={drama} />
+            </TitleMoreMenu>
+          )}
+          {drama && phone && (
+            <button type="button" className={buttonClass('ghost', 'sm', 'ws-more')} aria-label="Title actions" onClick={() => setMoreOpen(true)}>
+              <span aria-hidden="true">⋯</span>
+            </button>
+          )}
+        </div>
       </header>
       <div className="stage-row">
       <nav className="stage-tabs" aria-label="Stages">
@@ -250,7 +222,7 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
         {/* Open folder keeps the sheet open: closing it unmounts the button and drops the path it shows when the PC can't open the folder. */}
         <div onClick={(e) => { if (!(e.target as Element).closest('.ws-folder, .open-folder-notice')) setMoreOpen(false) }}>
           {twoViews && <TitleViewSwitch view={view} onChange={chooseView} />}
-          {actions}
+          {drama && <TitleActionRows id={id} drama={drama} />}
         </div>
       </Sheet>
       {phone && active && activeDesc && <p className="ws-stage-state muted" data-testid="stage-state">{stageNames[active]}: {activeDesc}</p>}

@@ -28,14 +28,18 @@ async function settle(page: Page) {
   await page.waitForLoadState('networkidle').catch(() => {})
 }
 
+// The title's More menu is a <details> too, but it holds no headings, and opened it covers the controls under it
+// (Review's tool tabs), so the tab walk below could not click them.
+const CLOSED_FOLDS = 'main details:not([open]):not(.ws-more-menu)'
+
 /** Opens every closed fold in the page's main area so the headings inside them count too. */
 export async function openAllFolds(page: Page) {
   for (let pass = 0; pass < 3; pass++) {
-    const closed = await page.evaluate(() => {
-      const folds = [...document.querySelectorAll<HTMLDetailsElement>('main details:not([open])')]
+    const closed = await page.evaluate((sel) => {
+      const folds = [...document.querySelectorAll<HTMLDetailsElement>(sel)]
       for (const d of folds) d.open = true
       return folds.length
-    })
+    }, CLOSED_FOLDS)
     await settle(page)
     if (closed === 0) return
   }
@@ -53,12 +57,12 @@ async function expectHeadingOrderWithFoldsOpen(page: Page, where: string) {
   await openAllFolds(page)
   await expectNoSkips(page, where)
   // Opening one fold of a group closes others, so the folds still closed now are marked first and then opened one by one.
-  const closed = await page.evaluate(() => {
+  const closed = await page.evaluate((sel) => {
     document.querySelectorAll('[data-heading-check]').forEach((d) => d.removeAttribute('data-heading-check'))
-    const folds = [...document.querySelectorAll<HTMLDetailsElement>('main details:not([open])')]
+    const folds = [...document.querySelectorAll<HTMLDetailsElement>(sel)]
     folds.forEach((d, i) => d.setAttribute('data-heading-check', String(i)))
     return folds.length
-  })
+  }, CLOSED_FOLDS)
   for (let i = 0; i < closed; i++) {
     const fold = page.locator(`main details[data-heading-check="${i}"]`)
     if (!(await fold.isVisible())) continue
