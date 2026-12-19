@@ -9,6 +9,7 @@ import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { ConfirmButton } from '../../../../components/ConfirmButton'
 import { Field } from '../../../../components/Field'
 import { Section } from '../../../../components/Section'
+import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { plural } from '../../../../labels'
 import { Toggle } from '../../../../components/Toggle'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
@@ -273,7 +274,7 @@ export function ResplitLines({ dramaId, jobRunning, onChanged }: Props) {
 
   return (
     <div role="group" aria-label="Re-split long lines">
-      <Section storageKey="review.resplit" title="Re-split long lines" summary="Cut long blocks · re-assign speakers">
+      <Section group={CHANGE_FOLDS} storageKey="review.resplit" title="Re-split long lines" summary="Cut long blocks · re-assign speakers">
         <p className="muted">
           Cuts over-long lines at sentence ends (then commas) using the text you already have. Lines transcribed since word timings
           are kept can also be cut at real pauses between words, with real times; older lines keep the estimate. Only the split lines get speakers from

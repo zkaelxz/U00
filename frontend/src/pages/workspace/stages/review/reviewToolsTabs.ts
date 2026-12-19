@@ -5,9 +5,10 @@ import { sectionStorageKey, writeSectionOpen, type StorageLike } from '../../../
 // purpose. A deep link names a group ("#/drama/3/review?tools=problems").
 export type ReviewToolsGroup = 'problems' | 'change' | 'records' | 'finish'
 
-export const REVIEW_TOOLS_GROUPS: { id: ReviewToolsGroup; label: string }[] = [
-  { id: 'problems', label: 'Look for problems' },
-  { id: 'change', label: 'Change many lines' },
+// The tabs show the short label (the column fits four tabs on one row only with them); the label stays the accessible name.
+export const REVIEW_TOOLS_GROUPS: { id: ReviewToolsGroup; label: string; short?: string }[] = [
+  { id: 'problems', label: 'Look for problems', short: 'Problems' },
+  { id: 'change', label: 'Change many lines', short: 'Change' },
   { id: 'records', label: 'Records' },
   { id: 'finish', label: 'Finish' },
 ]
@@ -57,16 +58,17 @@ export const REVIEW_TOOLS: { id: ReviewTool; group: ReviewToolsGroup; simple?: t
   { id: 'coverage', group: 'problems' },
   { id: 'compareTranscription', group: 'problems' },
   { id: 'audioTags', group: 'problems' },
+  // Change many lines: most used first.
   { id: 'fixFlagged', group: 'change', simple: true },
   { id: 'retranslate', group: 'change' },
-  { id: 'threeRun', group: 'change' },
-  { id: 'structure', group: 'change' },
-  { id: 'resplit', group: 'change' },
-  { id: 'merge', group: 'change' },
   { id: 'shorten', group: 'change' },
   { id: 'cleanup', group: 'change' },
+  { id: 'merge', group: 'change' },
+  { id: 'resplit', group: 'change' },
   { id: 'retime', group: 'change' },
   { id: 'retranscribe', group: 'change' },
+  { id: 'threeRun', group: 'change' },
+  { id: 'structure', group: 'change' },
   { id: 'voices', group: 'change', simple: true },
   { id: 'records', group: 'records' },
   { id: 'versionsAndNotes', group: 'records' },
@@ -85,6 +87,9 @@ export const shownGroups = (simple: boolean, added: ReadonlySet<ReviewTool> = ne
 }
 
 export const groupOfTool = (tool: ReviewTool): ReviewToolsGroup => REVIEW_TOOLS.find((t) => t.id === tool)!.group
+
+// Change many lines holds a dozen folds: one open at a time keeps the column about a screen tall.
+export const CHANGE_FOLDS = 'review-tools-change'
 
 export const isReviewToolsGroup = (v: unknown): v is ReviewToolsGroup => REVIEW_TOOLS_GROUPS.some((g) => g.id === v)
 

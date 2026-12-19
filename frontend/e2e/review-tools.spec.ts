@@ -15,7 +15,7 @@ test.afterAll(() => {
 const TABS = ['Look for problems', 'Change many lines', 'Records', 'Finish']
 const tablist = (page: import('@playwright/test').Page) => page.getByRole('tablist', { name: 'Review tools' })
 
-test('one tab level with the four groups; Look for problems holds the four checks as a 2x2 grid with an inline Bulk', async ({ page }) => {
+test('one tab level with the four groups; Look for problems lists the four checks, each with its Bulk switch', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/#/drama/3/review')
   await expect(tablist(page)).toBeVisible()
@@ -25,11 +25,58 @@ test('one tab level with the four groups; Look for problems holds the four check
 
   const boxes = await page.getByTestId(/^review-job-/).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
   expect(boxes).toHaveLength(4)
-  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(2)
-  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(2)
+  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(4)
+  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(1)
+  for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(44)
   const row = page.getByTestId('review-job-consistency')
   await expect(row.getByRole('switch', { name: 'Bulk: Check consistency' })).toBeVisible()
-  await expect(row.getByRole('button', { name: 'Help: Bulk' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Help: Bulk', exact: true })).toBeVisible()
+})
+
+// The column is about 307px wide at 1280 and 381px from 1440; Larger text is the widest a label gets.
+for (const [width, style, text] of [[1280, 'frost', 'default'], [1280, 'soft', 'default'], [1440, 'frost', 'default'], [1280, 'soft', 'larger']] as const) {
+  test(`at ${width}px in ${style} with ${text} text the tabs keep one row and each check label one line`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/#/drama/3/review')
+    await page.evaluate(([style, text]) => {
+      if (style === 'soft') localStorage.setItem('baihe.style', style)
+      if (text !== 'default') localStorage.setItem('baihe.textSize', text)
+    }, [style, text])
+    await page.reload()
+    const tabs = tablist(page).getByRole('tab')
+    await expect(tabs.first()).toHaveText(/^Look for problems.*Problems/)
+    // Each one selected in turn: the selected tab is bold and so wider.
+    for (let n = 0; n < 4; n++) {
+      await tabs.nth(n).click()
+      const boxes = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
+      expect(new Set(boxes.map((b) => Math.round(b.top))).size, `one row with tab ${n + 1} selected`).toBe(1)
+      for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(44)
+    }
+    await tabs.first().click()
+    const lines = await page.getByTestId(/^review-job-/).getByRole('button').evaluateAll((els) =>
+      els.map((e) => [e.textContent, e.scrollWidth <= e.clientWidth, e.getClientRects().length]))
+    for (const [label, fits] of lines) expect(fits, `${label} fits on one line`).toBe(true)
+  })
+}
+
+test('Change many lines opens one tool at a time, in order of use, and a link still opens its tool', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/#/drama/3/review?tools=change')
+  const panel = page.locator('.review-toolbox-panel:not([hidden])')
+  await expect(page.getByRole('group', { name: 'Fix flagged lines' })).toBeVisible()
+  const tools = panel.locator('details.section:not(fieldset details.section):not(details.section details.section)')
+  const titles = await tools.locator(':scope > summary .section-title').allTextContents()
+  expect(titles.slice(0, 2)).toEqual(['Re-translate selected lines', 'Shorten overlong'])
+  expect(titles.slice(-2)).toEqual(['Run 3 times, review differences', 'Structure'])
+  for (const title of titles) {
+    await tools.locator(':scope > summary', { hasText: title }).click()
+    await expect(tools.and(page.locator('[open]'))).toHaveCount(1)
+    await expect(tools.and(page.locator('[open]')).locator(':scope > summary .section-title')).toHaveText(title)
+  }
+  // The marker stays on the title's line: a long title wraps inside itself instead of onto a line of its own.
+  const summary = tools.locator(':scope > summary', { hasText: 'Run 3 times' })
+  const [title, row] = await Promise.all([summary.locator('.section-title').boundingBox(), summary.boundingBox()])
+  expect(title!.x - row!.x).toBeGreaterThan(8)
 })
 
 // Below 1100px, where the tools sit under the lines in the page; beside them they scroll in their own column.

@@ -591,6 +591,9 @@ details.section > summary::-webkit-details-marker { display: none; }
 details.section > summary::before { content: '\25B8'; flex: none; width: 0.9em; color: var(--muted); font-size: 0.85em; line-height: 1; }
 details.section[open] > summary::before { content: '\25BE'; }
 .section-title { font-weight: 600; font-size: inherit; margin: 0; }
+/* Never wider than the line beside the marker: a title longer than that wraps inside itself, where it would otherwise
+   wrap whole onto the next line and leave the marker alone above it. */
+details.section > summary > .section-title { max-width: calc(100% - 1em - var(--space-2)); }
 /* A pane's sections drawn flat: a heading and its body, one after another; a nested one is a smaller sub-heading. */
 div.section-flat { margin: 0 0 var(--space-5); min-width: 0; }
 .section-flat-head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); }
