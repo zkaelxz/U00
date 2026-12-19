@@ -41,8 +41,10 @@ describe('SpeakerGuesses', () => {
   it('is one button per speaker, with the keys only when asked', () => {
     const html = renderToStaticMarkup(<SpeakerGuesses guesses={guesses} lineNumber={12} showKeys tabbable onAccept={() => {}} />)
     expect(html).toContain('aria-label="Suggested speaker for line 12"')
-    expect(html).toContain('aria-label="Chime: Same as the line above and the line below"')
-    expect(html).toContain('aria-label="Oumua: From what speaker detection heard"')
+    // The name starts with the visible speaker; the reason follows as hidden text, not an aria-label or a hover title.
+    expect(html).not.toMatch(/<button[^>]*(aria-label|title)=/)
+    expect(html).toContain('<span class="sr-only">Chime, same as the line above and the line below</span>')
+    expect(html).toContain('<span class="sr-only">Oumua, from what speaker detection heard</span>')
     expect(html).toContain('<kbd aria-hidden="true">2</kbd>')
     const plain = renderToStaticMarkup(<SpeakerGuesses guesses={guesses} lineNumber={12} showKeys={false} tabbable={false} onAccept={() => {}} />)
     expect(plain).not.toContain('<kbd')

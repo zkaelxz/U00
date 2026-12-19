@@ -89,7 +89,15 @@ test('docked at 1440 the header is search, Jobs, Alerts as icons with their word
   ] as const) {
     const button = end.locator(selector)
     await expect(button).toHaveAccessibleName(name)
-    expect(await button.evaluate((el) => (el as HTMLElement).innerText.trim().replace('Ctrl+K', ''))).toBe('')
+    // No words on show; a name held in visually hidden text is not seen.
+    expect(await button.evaluate((el) => {
+      const shown = el.cloneNode(true) as HTMLElement
+      shown.querySelectorAll('.visually-hidden').forEach((n) => n.remove())
+      el.after(shown)
+      const text = shown.innerText.trim().replace('Ctrl+K', '')
+      shown.remove()
+      return text
+    })).toBe('')
     await expect(button.locator('svg')).toBeVisible()
   }
   const you = end.locator('details.you-menu > summary')

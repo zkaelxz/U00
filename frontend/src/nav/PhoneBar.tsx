@@ -34,10 +34,10 @@ export function PhoneBar({ route, context, moreOpen, onMore, words = false }: { 
           <span>{item.label}</span>
         </a>
       ))}
-      <button type="button" aria-label="More" aria-expanded={moreOpen} aria-controls={NAV_DRAWER_ID} onClick={onMore}>
+      <button type="button" aria-expanded={moreOpen} aria-controls={NAV_DRAWER_ID} onClick={onMore}>
         <Icon d={MORE_ICON} />
         <span>More</span>
-        {running > 0 && <span className="phone-bar-badge" data-testid="phone-bar-jobs-count">{badgeText(running)}</span>}
+        {running > 0 && <span className="phone-bar-badge" aria-hidden="true" data-testid="phone-bar-jobs-count">{badgeText(running)}</span>}
       </button>
     </nav>
   )

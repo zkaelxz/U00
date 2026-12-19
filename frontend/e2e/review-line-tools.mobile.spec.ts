@@ -76,6 +76,11 @@ test('per-line tools fit a phone; next flagged crosses pages', async ({ page }) 
   await expect(row(page, 0)).toHaveAttribute('aria-current', 'true')
   await expect(row(page, 0).getByTestId('line-tm')).toBeVisible()
   await expectTouchTargets(page, '.review-flagnav button, .review-tm button', 4)
+  // Sized to its one digit, the page box was 14px wide.
+  const pageBoxes = await page.getByRole('textbox', { name: 'Page number' }).evaluateAll((els) =>
+    els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.getBoundingClientRect().width))
+  expect(pageBoxes.length).toBeGreaterThan(0)
+  for (const w of pageBoxes) expect(w).toBeGreaterThanOrEqual(44)
   await expectNoSidewaysScroll(page)
 
   await row(page, 0).getByRole('button', { name: 'More actions for line 1' }).tap()
