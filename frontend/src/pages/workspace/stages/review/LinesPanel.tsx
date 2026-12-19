@@ -449,18 +449,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           }
         />
         )}
-        {looseMedia && mediaKind && !emptyDrama && <div className="review-player-dock" ref={setPlayerDock} />}
-        {looseMedia && waveform}
-        {data && <LineCounts data={data} matching={searching && found ? `${found.length}${foundMore ? '+' : ''}` : null} />}
-        {suspectOpen && suspects.count > 0 && (
-          <SourceSuspectPanel dramaId={dramaId} items={suspects.items} misheard={suspects.misheard} onGoTo={(n) => void goToNumber(n)} onListen={mediaKind ? (l) => player.current?.playLine(l) : undefined} onChanged={onChanged} onClose={() => setSuspectOpen(false)} />
-        )}
-        {setSpeaker.node}
-        {replaceOpen && <FindReplacePanel dramaId={dramaId} onChanged={onChanged} onClose={toggleReplace} />}
-        {!simple && stepButtons}
-        <ReviewStatus text={status} onOpenHistory={onOpenHistory} />
-        {undo && <UndoNotice message={undo.message} busy={busy} onUndo={() => void edits.doUndo()} onDismiss={() => setUndo(null)} onOpenHistory={onOpenHistory} />}
-        {sameFix.node}
+        {/* Above the player and waveform, which push anything under them off a short screen. */}
         {data === null && found === null ? (
           <RetryBanner error={error} what="the lines" onRetry={retry} />
         ) : (
@@ -475,6 +464,18 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
             onDiscard={discardHidden}
           />
         )}
+        <ReviewStatus text={status} onOpenHistory={onOpenHistory} />
+        {looseMedia && mediaKind && !emptyDrama && <div className="review-player-dock" ref={setPlayerDock} />}
+        {looseMedia && waveform}
+        {data && <LineCounts data={data} matching={searching && found ? `${found.length}${foundMore ? '+' : ''}` : null} />}
+        {suspectOpen && suspects.count > 0 && (
+          <SourceSuspectPanel dramaId={dramaId} items={suspects.items} misheard={suspects.misheard} onGoTo={(n) => void goToNumber(n)} onListen={mediaKind ? (l) => player.current?.playLine(l) : undefined} onChanged={onChanged} onClose={() => setSuspectOpen(false)} />
+        )}
+        {setSpeaker.node}
+        {replaceOpen && <FindReplacePanel dramaId={dramaId} onChanged={onChanged} onClose={toggleReplace} />}
+        {!simple && stepButtons}
+        {undo && <UndoNotice message={undo.message} busy={busy} onUndo={() => void edits.doUndo()} onDismiss={() => setUndo(null)} onOpenHistory={onOpenHistory} />}
+        {sameFix.node}
 
         {loading && (
           <ul className="review-lines" aria-hidden="true">

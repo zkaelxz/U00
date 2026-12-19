@@ -220,20 +220,23 @@ def lines_for_clip(lines, start: float, end: float):
         c = copy.copy(ln)
         c.start = max(ln.start, start) - start
         c.end = min(ln.end, end) - start
-        c.word_timings = _shift_words(ln, start)
+        c.word_timings = _shift_words(ln, start, end - start)
         out.append(c)
     for i, ln in enumerate(out):
         ln.idx = i
     return out
 
 
-def _shift_words(ln, by: float):
+def _shift_words(ln, by: float, length: float):
     """The line's stored words moved `by` seconds earlier (word times are
-    absolute audio times, so a clip's karaoke needs them on its own timeline)."""
+    absolute audio times, so a clip's karaoke needs them on its own timeline) and kept inside
+    the clip's `length`, so a word that runs past the cut doesn't outlast the video."""
     words = segment_splitting.line_words(ln)
     if not words:
         return None
-    moved = [{**w, "start": max(0.0, w["start"] - by), "end": max(0.0, w["end"] - by)} for w in words]
+    def inside(t: float) -> float:
+        return min(length, max(0.0, t - by))
+    moved = [{**w, "start": inside(w["start"]), "end": inside(w["end"])} for w in words]
     return segment_splitting.encode_line_words(ln.zh or "", moved)
 
 

@@ -151,6 +151,20 @@ def _padded(box: dict, pad: int) -> dict:
     return {"x": box["x"] - pad, "y": box["y"] - pad, "w": box["w"] + 2 * pad, "h": box["h"] + 2 * pad}
 
 
+def _save_temp_png(crop) -> str:
+    """The crop in a temp file the caller removes; a failed save removes it here, since the
+    caller's cleanup only starts once it has the path."""
+    import tempfile
+    with tempfile.NamedTemporaryFile(prefix="baihe_tmp_", suffix=".png", delete=False) as tmp:
+        path = tmp.name
+    try:
+        crop.save(path)
+    except BaseException:
+        os.unlink(path)
+        raise
+    return path
+
+
 def ocr_box_region(image_path: str, box: dict, source_language: str, backend: str | None = None,
                     chinese_script: str = "simplified", tesseract_cmd: str | None = None,
                     image=None, inset: bool = False) -> str:
@@ -169,7 +183,6 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     bubbles share one decode; image_path is then not read.
     """
     import ocr as ocr_module
-    import tempfile
     from PIL import Image as _PILImage
 
     resolved_backend = backend or auto_ocr_backend(source_language)
@@ -186,18 +199,14 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
         crop = _PILImage.fromarray(np.ascontiguousarray(region[:, :, ::-1]))
         if resolved_backend in scanlate_tuning.OCR_DENOISE_BACKENDS:
             crop = clean_ocr_crop(crop)
-        with tempfile.NamedTemporaryFile(prefix="baihe_tmp_", suffix=".png", delete=False) as tmp:
-            crop.save(tmp.name)
-            tmp_path = tmp.name
+        tmp_path = _save_temp_png(crop)
     else:
         with _PILImage.open(image_path) as img:
             crop = img.crop((max(0, ocr_box["x"]), max(0, ocr_box["y"]),
                               ocr_box["x"] + ocr_box["w"], ocr_box["y"] + ocr_box["h"]))
             if resolved_backend in scanlate_tuning.OCR_DENOISE_BACKENDS:
                 crop = clean_ocr_crop(crop)
-            with tempfile.NamedTemporaryFile(prefix="baihe_tmp_", suffix=".png", delete=False) as tmp:
-                crop.save(tmp.name)
-                tmp_path = tmp.name
+            tmp_path = _save_temp_png(crop)
     try:
         return ocr_module.extract_text_from_images(
             [tmp_path], backend=resolved_backend, source_language=source_language,
