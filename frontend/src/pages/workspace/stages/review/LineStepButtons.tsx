@@ -1,16 +1,24 @@
+import { useId } from 'react'
+
 import { buttonClass } from '../../../../components/uiClasses'
+import { usePersistedState } from '../../../../hooks/usePersistedState'
 import type { StepKind } from '../../../../types/review'
+import { gapChipLabel, gapStepText } from './gapModel'
+import { JUMP_KEYS, JUMP_KINDS, JUMP_ONE, jumpKindLabel, pickJumpKind, type JumpKind } from './reviewLogic'
+import { JumpInput } from './ReviewToolbar'
 
 interface Props {
   flaggedCount: number
   unreviewedCount: number
   noSpeakerCount?: number
   onMove: (delta: 1 | -1, kind?: StepKind) => void
+  gapCount?: number
+  onGap?: () => void
 }
 
-// Previous/next flagged, "Next line to check" and "Next with no speaker"; a button shows only while it has somewhere to go.
-export function LineStepButtons({ flaggedCount, unreviewedCount, noSpeakerCount = 0, onMove }: Props) {
-  if (!flaggedCount && !unreviewedCount && !noSpeakerCount) return null
+// Simple view's step buttons: previous/next flagged, "Next line to check" and "Next with no speaker"; a button shows only while it has somewhere to go.
+export function LineStepButtons({ flaggedCount, unreviewedCount, noSpeakerCount = 0, onMove, gapCount = 0, onGap }: Props) {
+  if (!flaggedCount && !unreviewedCount && !noSpeakerCount && !gapCount) return null
   return (
     <div className="review-flagnav" role="group" aria-label="Move between lines">
       {!!flaggedCount && (
@@ -33,6 +41,87 @@ export function LineStepButtons({ flaggedCount, unreviewedCount, noSpeakerCount 
           Next with no speaker ({noSpeakerCount}) ›
         </button>
       )}
+      {!!gapCount && onGap && (
+        <button type="button" className={buttonClass('secondary', 'sm')} title="Key: G (Shift+G goes back)" onClick={onGap}>
+          Next gap ({gapCount}) ›
+        </button>
+      )}
+    </div>
+  )
+}
+
+interface JumpToProps {
+  counts: Record<JumpKind, number>
+  // No player: gaps can't be found, so Gap says so.
+  noMedia: boolean
+  onMove: (delta: 1 | -1, kind: StepKind) => void
+  onGap: (delta: 1 | -1) => void
+  // Which gap the last jump went to (1-based, null before the first) and the typed jump to a gap number.
+  gapIndex: number | null
+  onGoGap: (n: number) => void
+  // A phone's More sheet: the kinds as a list of rows, and done is called after a step so the sheet gets out of the way.
+  stacked?: boolean
+  onDone?: () => void
+}
+
+// Jump to: pick what to step through (flagged, to check, no speaker, gap) and step with ‹ ›; the choice is remembered.
+// One control instead of a row of buttons per kind, so the lines start higher.
+export function JumpTo({ counts, noMedia, onMove, onGap, gapIndex, onGoGap, stacked = false, onDone }: JumpToProps) {
+  const [remembered, setKind] = usePersistedState<string>('review.jumpKind', 'flagged')
+  const kind = pickJumpKind(remembered, counts)
+  const name = useId()
+  const any = counts[kind] > 0
+  const step = (delta: 1 | -1) => {
+    if (kind === 'gap') onGap(delta)
+    else onMove(delta, kind)
+    onDone?.()
+  }
+  const [prevKey, nextKey] = JUMP_KEYS[kind]
+  const arrow = (delta: 1 | -1) => {
+    const what = `${delta < 0 ? 'Previous' : 'Next'} ${JUMP_ONE[kind]}`
+    return (
+      <button type="button" className={stacked ? buttonClass('secondary', 'md') : 'review-jumpto-arrow'} aria-label={what}
+              title={`${what} (${delta < 0 ? prevKey : nextKey})`} disabled={!any} onClick={() => step(delta)}>
+        {stacked ? (delta < 0 ? '‹ Previous' : 'Next ›') : delta < 0 ? '‹' : '›'}
+      </button>
+    )
+  }
+  const kinds = (
+    <span className={stacked ? 'review-sheet-list' : 'review-jumpto-kinds'} role="radiogroup" aria-label="What to jump to">
+      {JUMP_KINDS.map((k) => {
+        const { text, label } = jumpKindLabel(k, counts[k], noMedia)
+        return (
+          <label key={k} className={stacked ? 'review-sheet-radio' : 'review-seg'} title={counts[k] > 0 ? undefined : label}>
+            <input type="radio" name={name} value={k} checked={kind === k} disabled={counts[k] === 0} aria-label={label} onChange={() => setKind(k)} />
+            <span aria-hidden="true">{text}</span>
+          </label>
+        )
+      })}
+    </span>
+  )
+  const gapPlace = kind === 'gap' && any && (stacked ? (
+    <span className="muted">{gapStepText(gapIndex, counts.gap)}</span>
+  ) : (
+    <span className="review-gap-place" role="group" aria-label={gapChipLabel(gapIndex, counts.gap)}>
+      <JumpInput className="review-gap-input" label="Go to gap number" placeholder="#" value={gapIndex === null ? '' : String(gapIndex)} max={counts.gap} onJump={onGoGap} />
+      <span aria-hidden="true">/{counts.gap}</span>
+    </span>
+  ))
+  if (stacked) {
+    return (
+      <div className="review-jumpto is-stacked">
+        {kinds}
+        <div className="review-jumpto-steps">{arrow(-1)}{gapPlace}{arrow(1)}</div>
+      </div>
+    )
+  }
+  return (
+    <div className="review-jumpto" role="group" aria-label="Jump to">
+      <span className="review-jumpto-title" aria-hidden="true">Jump to</span>
+      {arrow(-1)}
+      {kinds}
+      {gapPlace}
+      {arrow(1)}
     </div>
   )
 }

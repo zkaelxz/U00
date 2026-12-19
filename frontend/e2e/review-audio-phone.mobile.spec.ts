@@ -3,9 +3,10 @@ import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openReviewMore } from './reviewToolbar'
 
-// Phone, audio-only title: no blank caption card between cues, and the four filter chips fit
-// without being cut off.
+// Phone, audio-only title: no blank caption card between cues, one sticky row (filter, search, More)
+// that fits, and a single player strip whose other controls are in More's Player section.
 
 const repoRoot = path.resolve(process.cwd(), '..')
 const libraryDir = e2eLibraryDir(repoRoot)
@@ -23,22 +24,26 @@ db.save_lines(3, [Line(idx=i, start=i + 1, end=i + 2, zh='一', en='Line %d' % i
   execFileSync(process.env.PYTHON ?? 'python', ['-c', code], { cwd: repoRoot })
 })
 
-test('phone: no blank caption card and the filter chips are not clipped', async ({ page }) => {
+test('phone: no blank caption card and the sticky row is not clipped', async ({ page }) => {
   await page.goto('/#/drama/3/review')
-  await expect(page.getByRole('button', { name: 'Hide player' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show: All 6' })).toBeVisible()
+  await expect(page.locator('.review-player-row button.review-play')).toBeVisible()
   await expect(page.getByTestId('player-caption')).toBeHidden()
-  const chips = page.locator('.review-chips')
-  expect(await chips.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const row = page.locator('.review-row-a')
+  expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test('phone: Hide player and Pop out stay on the play row', async ({ page }) => {
+test('phone: one player strip on one row; Hide player and Pop out are 44px rows in More', async ({ page }) => {
   await page.goto('/#/drama/3/review')
-  const play = page.locator('.review-player-row button.review-play').first()
-  const rowTop = (await play.boundingBox())!.y
+  await expect(page.locator('.review-player-row')).toHaveCount(1)
+  const play = (await page.locator('.review-player-row button.review-play').boundingBox())!
+  const seek = (await page.locator('.review-player-row').getByRole('slider', { name: 'Seek' }).boundingBox())!
+  expect(Math.abs(seek.y + seek.height / 2 - (play.y + play.height / 2))).toBeLessThan(4)
+  const player = (await openReviewMore(page)).getByRole('region', { name: 'Player' })
   for (const name of ['Hide player', 'Pop out']) {
-    const box = (await page.getByRole('button', { name }).boundingBox())!
-    expect(box.y, name).toBeLessThan(rowTop + 44)
+    const box = (await player.getByRole('button', { name }).boundingBox())!
+    expect(box.height, name).toBeGreaterThanOrEqual(44)
   }
 })
 
@@ -64,8 +69,10 @@ db.save_lines(3, [Line(idx=i, start=i + 1, end=i + 2, zh='一', en='Line %d' % i
       await more.tap()
       await page.locator('.steps-fold-controls').getByRole('button', { name: 'Player', exact: true }).tap()
       await more.tap()
+      await page.getByRole('button', { name: 'Pop out' }).tap()
+    } else {
+      await (await openReviewMore(page)).getByRole('button', { name: 'Pop out' }).tap()
     }
-    await page.getByRole('button', { name: 'Pop out' }).tap()
     const float = page.getByRole('group', { name: 'Floating player' })
     await expect(float).toBeVisible()
     await expect
@@ -87,7 +94,7 @@ test('phone: the floating player opens above the selection bar, not over Actions
   await page.locator('.review-line:not(.review-skeleton)').first().getByRole('checkbox').check({ force: true })
   const selbar = page.getByTestId('selection-bar')
   await expect(selbar).toBeVisible()
-  await page.getByRole('button', { name: 'Pop out' }).tap()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Pop out' }).tap()
   const float = page.getByRole('group', { name: 'Floating player' })
   await expect(float).toBeVisible()
   await expect
@@ -99,7 +106,7 @@ test('phone: the floating player opens above the selection bar, not over Actions
   await selbar.getByRole('button', { name: 'Clear' }).tap({ trial: true })
 })
 
-test('phone: when the filter chips scroll, the row fades at the edge they continue past', async ({ page }) => {
+test('phone: with many lines the filter button keeps its count and the row still fits at 360px', async ({ page }) => {
   execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db
 from core import Line
 db.configure_library_dir(${JSON.stringify(libraryDir)})
@@ -107,11 +114,11 @@ db.save_lines(3, [Line(idx=i, start=i + 1, end=i + 1.5, zh='一', en='Line %d' %
 `], { cwd: repoRoot })
   await page.setViewportSize({ width: 360, height: 780 })
   await page.goto('/#/drama/3/review')
-  const chips = page.locator('.review-chips')
-  await expect(chips.getByText('All 120')).toBeVisible()
-  const fade = () => chips.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--chips-fade')) || 0)
-  expect(await chips.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-  expect(await fade()).toBeGreaterThan(0)
-  await chips.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
-  await expect.poll(fade).toBe(0)
+  const filter = page.getByRole('button', { name: 'Show: All 120' })
+  await expect(filter).toHaveText('All 120 ▾')
+  expect(await filter.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const row = page.locator('.review-row-a')
+  expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expect(row.getByRole('button', { name: 'Next page' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

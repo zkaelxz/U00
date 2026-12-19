@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { guardWrites } from './mockHelpers'
+import { sourceCheckButton } from './reviewToolbar'
 
-// The "Source looks off" chip in the Review toolbar opens the flagged lines; "Merge with
+// "Check source N" (under More filters ▾, or the Show sheet on a phone) opens the flagged lines; "Merge with
 // next" posts the ordinary merge for that line and the one after it. Lines and writes are
 // mocked, so the shared library is never touched.
 
@@ -44,21 +45,21 @@ for (const [name, size] of [['desktop', { width: 1280, height: 900 }], ['phone',
     await page.setViewportSize(size)
     const merges: string[] = []
     await open(page, merges)
-    const chip = page.locator('.review-suspect-chip')
-    await expect(chip).toContainText('1')
+    const chip = await sourceCheckButton(page)
+    await expect(chip).toHaveText('Check source 1')
     await chip.click()
     const item = page.getByTestId('suspect-item')
     await expect(item).toContainText('他不甘願的做起')
     await expect(item).toContainText('ends mid-phrase')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await item.getByRole('button', { name: /Merge with next/ }).click()
-    await expect(chip).toHaveCount(0)
+    await expect(page.locator('.review-suspect-item')).toHaveCount(0)
     expect(merges).toHaveLength(1)
     expect(JSON.parse(merges[0]).line_ids).toEqual([2, 3])
   })
 }
 
-// The chip sits in the sticky toolbar, so it can be pressed far down the list; the list it opens sits above the lines.
+// The button sits in the sticky toolbar's menu, so it can be pressed far down the list; the list it opens sits above the lines.
 for (const view of ['simple', 'full'] as const) test(`${view} view: pressed far down the lines, the chip opens the list where the person is looking`, async ({ page }) => {
   await page.addInitScript((v) => localStorage.setItem('baihe.pref.title.view', JSON.stringify(v)), view)
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -73,18 +74,18 @@ for (const view of ['simple', 'full'] as const) test(`${view} view: pressed far 
   await page.goto('/#/drama/3/review?focus=all')
   await expect(page.locator('.review-line:not(.review-skeleton)')).toHaveCount(40)
   await page.locator('[data-line-id="35"]').scrollIntoViewIfNeeded()
-  await page.locator('.review-suspect-chip').click()
+  await (await sourceCheckButton(page)).click()
   await expect(page.getByTestId('suspect-item')).toBeInViewport()
 })
 
-test('no chip when no line is flagged', async ({ page }) => {
+test('no Check source when no line is flagged', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await open(page, [])
   await page.unroute('**/api/source-suspect/dramas/3')
   await page.route('**/api/source-suspect/dramas/3', (route) => route.fulfill({ json: { count: 0, items: [] } }))
   await page.reload()
   await expect(page.locator('.review-line:not(.review-skeleton)')).not.toHaveCount(0)
-  await expect(page.locator('.review-suspect-chip')).toHaveCount(0)
+  await expect(page.locator('.review-suspect-item')).toHaveCount(0)
 })
 
 // The mis-heard group sits in the same list; Use here posts one line with the text the person saw,
@@ -120,8 +121,8 @@ for (const theme of ['light', 'dark', 'sepia', 'oled']) {
       })
       await page.reload()
       await expect(page.locator('.review-line:not(.review-skeleton)')).not.toHaveCount(0)
-      const chip = page.locator('.review-suspect-chip')
-      await expect(chip).toContainText('1')
+      const chip = await sourceCheckButton(page)
+      await expect(chip).toHaveText('Check source 1')
       await chip.click()
       const group = page.getByRole('group', { name: 'May be mis-heard' })
       await expect(group).toContainText('Maybe 達洛赫?')

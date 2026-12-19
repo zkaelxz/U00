@@ -31,7 +31,7 @@ test('phone: a search hit opens on its page from a 44px button', async ({ page }
   const rows = page.locator('.review-line:not(.review-skeleton)')
   await expect(rows).toHaveCount(40)
   await page.locator('.review-search-toggle').click()
-  await page.getByPlaceholder('Search source or translation').fill('独一无二')
+  await page.getByPlaceholder('Search lines').fill('独一无二')
   await expect(rows).toHaveCount(1)
 
   const show = page.getByRole('button', { name: 'Show on its page: line 45' })

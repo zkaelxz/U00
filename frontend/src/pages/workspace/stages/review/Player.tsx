@@ -61,10 +61,14 @@ interface Props {
   captionVersion?: number
   // Every line is known to have no translation, so the English track does not exist: it is not requested (the server answers 404 for it).
   englishAbsent?: boolean
-  // Extra controls at the end of the strip (the pager, on phones).
+  // Extra controls at the end of the strip.
   trailing?: ReactNode
-  // Phones: where the video, seek bar and tools go instead (outside the sticky
-  // toolbar, so they scroll away); null while that spot isn't mounted yet.
+  // Review: where the less-used player controls go (its More menu), so the strip stays one row. With it, a sound-only
+  // title's seek bar and speed join the strip and nothing is docked under it; a video keeps its own panel. Null while
+  // the menu is closed (a phone's sheet draws nothing then).
+  menuHost?: HTMLElement | null
+  // Where the video, seek bar and tools go instead (Review's card beside the lines); null while that spot isn't
+  // mounted yet.
   panelHost?: HTMLElement | null
   // Outside a title's workspace (the Watch page) there is no stage context to name the Media step from.
   sourceStage?: string
@@ -149,7 +153,7 @@ function usePlayState(onFailed: (() => void) | undefined, media: RefObject<HTMLM
 // A player over the Range endpoint, with a seek bar, jump to time and
 // subtitles from the current lines (the Reader's caption route). Only rendered
 // when the drama has audio (or a source video); the element fetches the stream itself.
-export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, onFailed, lines = [], selected = null, captionVersion = 0, englishAbsent = false, trailing, panelHost, sourceStage, alwaysOpen = false, lineShownByPage = false, loopLineAt }: Props) {
+export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, onFailed, lines = [], selected = null, captionVersion = 0, englishAbsent = false, trailing, menuHost, panelHost, sourceStage, alwaysOpen = false, lineShownByPage = false, loopLineAt }: Props) {
   const stage = useContext(StageContext)
   const media = useRef<HTMLMediaElement | null>(null)
   const trackEl = useRef<HTMLTrackElement | null>(null)
@@ -158,7 +162,8 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
   const [duration, setDuration] = useState(NaN)
   const [segment, setSegment] = useState<Segment | null>(null)
   const [loop, setLoop] = useLoopSwitch(loopLineAt !== undefined)
-  const [open, setOpen] = usePersistedState('review.playerOpen', !(useMediaQuery('(max-width: 640px)') && kind === 'video')) // closed on a phone: an open video hides the lines
+  const phone = useMediaQuery('(max-width: 640px)')
+  const [open, setOpen] = usePersistedState('review.playerOpen', !(phone && kind === 'video')) // closed on a phone: an open video hides the lines
   const [ratePref, setRatePref] = usePersistedState('review.rate', 1)
   const rate = validRate(ratePref)
   const [subsPref, setSubs] = usePersistedState<string>('review.subs', 'English')
@@ -168,9 +173,6 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
   const [missingSrc, setMissingSrc] = useState<string | null>(null)
   const [captionSizePref, setCaptionSize] = usePersistedState<string>('review.popoutCaptionSize', 'default')
   const captionSize: CaptionSize = CAPTION_SIZE_OPTIONS.some((o) => o.value === captionSizePref) ? (captionSizePref as CaptionSize) : 'default'
-  const [jump, setJump] = useState('')
-  const [jumpFocused, setJumpFocused] = useState(false)
-  const [jumpError, setJumpError] = useState<string | null>(null)
   const frameRef = useRef<HTMLDivElement | null>(null)
   const controlsRef = useRef<HTMLDivElement | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
@@ -395,17 +397,6 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
     else toggleFullscreen()
   }
 
-  const submitJump = (e: FormEvent) => {
-    e.preventDefault()
-    const t = parseJumpTime(jump)
-    if (t === null) {
-      setJumpError(JUMP_ERROR)
-      return
-    }
-    setJumpError(null)
-    seekTo(t)
-  }
-
   useImperativeHandle(
     ref,
     () => ({
@@ -493,6 +484,62 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
   const canFullscreen = kind === 'video' && !floating && fullscreenAvailable()
   const textSubs = !(lineShownByPage && kind !== 'video' && !floating && !boxed)
 
+  const inMenu = menuHost !== undefined
+  // A sound-only title in Review: the seek bar and speed sit in the strip, the rest in the menu; a phone keeps only
+  // the seek bar there and moves Loop line and Speed to the menu too.
+  const stripAudio = inMenu && kind !== 'video'
+  const loopInMenu = stripAudio && phone
+  // Popped out or boxed, the panel is the only player in view, so it carries its controls again.
+  const lean = stripAudio && !floating && !boxed
+  const seekBar = (
+    <input
+      type="range"
+      className="review-seek"
+      aria-label="Seek"
+      aria-valuetext={`${formatDuration(time)} of ${formatDuration(duration)}`}
+      min={0}
+      max={known ? duration : 0}
+      step={0.1}
+      value={known ? Math.min(time, duration) : 0}
+      disabled={!known || failed}
+      onChange={(e) => seekTo(Number(e.target.value))}
+    />
+  )
+  const jumpForm = <JumpToTime time={time} failed={failed} onSeek={seekTo} />
+  const speed = <ChoiceSelect label="Speed" value={String(rate)} options={PLAYBACK_RATES.map((r) => ({ value: String(r), label: `${r}×` }))} onChange={(v) => setRatePref(validRate(Number(v)))} />
+  const subtitles = textSubs && <ChoiceSelect label="Subtitles" value={subs} options={SUBTITLE_OPTIONS} onChange={setSubs} />
+  const loopSwitch = (
+    <span className="review-loop">
+      <Toggle id={loopId} checked={loop} onChange={setLoop} aria-label="Loop line" title="Key: L" />
+      <label htmlFor={loopId} aria-hidden="true">
+        Loop<span className="review-loop-word"> line</span>
+      </label>
+    </span>
+  )
+  const hideToggle = !alwaysOpen && (
+    <button type="button" className={buttonClass('ghost', 'sm', 'review-player-toggle')} aria-label={open ? 'Hide player' : 'Show player'} aria-expanded={open} onClick={() => setOpen(!open)}>
+      {open ? 'Hide player' : 'Show player'}
+    </button>
+  )
+  const popOut = <PopOutButton supported={pop.supported} floating={floating} boxed={boxed} onPop={() => void pop.open()} onReturn={pop.close} onToggleBox={() => setBoxed(!boxed)} />
+  // The menu's Player group. "Seek to", not "Go to": the menu's other "Go to line #" opens a line in the list.
+  const menuItems = inMenu && menuHost && createPortal(
+    <div className="review-menu-group" role="group" aria-label="Player">
+      {loopInMenu && loopSwitch}
+      {loopInMenu && speed}
+      {popOut}
+      {hideToggle}
+      {lean && jumpForm}
+      {lean && selected && (
+        <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => seekTo(selected.start)} disabled={failed}>
+          Seek to line #{lineNumber(selected.idx)}
+        </button>
+      )}
+      {lean && subtitles}
+    </div>,
+    menuHost,
+  )
+
   // Kept mounted while folded away, so the sound and the strip above still work.
   const panel = (
     <div className="review-player-panel" hidden={!open && !alwaysOpen && !floating && !boxed}>
@@ -535,73 +582,28 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
         )}
         </div>
       ) : null}
-      {(kind !== 'video' || floating) && textSubs && subs !== 'off' && (
+      {(kind !== 'video' || floating) && textSubs && subs !== 'off' && !(lean && !cue) && (
         <p className={cue ? 'review-caption' : 'review-caption is-empty'} data-testid="player-caption">
           {cue || '\u00a0'}
         </p>
       )}
+      {!lean && (
       <div className="review-player-controls" ref={controlsRef}>
         {fullscreen && (
           <button type="button" className={buttonClass('secondary', 'md', 'review-fs-play')} aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay} disabled={failed}>
             {playing ? '❚❚' : '▶'}
           </button>
         )}
-        <input
-          type="range"
-          className="review-seek"
-          aria-label="Seek"
-          aria-valuetext={`${formatDuration(time)} of ${formatDuration(duration)}`}
-          min={0}
-          max={known ? duration : 0}
-          step={0.1}
-          value={known ? Math.min(time, duration) : 0}
-          disabled={!known || failed}
-          onChange={(e) => seekTo(Number(e.target.value))}
-        />
+        {seekBar}
         <div className="review-player-tools">
-          <form className="review-jump" onSubmit={submitJump}>
-            <input
-              type="text"
-              inputMode="decimal"
-              enterKeyHint="go"
-              autoComplete="off"
-              aria-label="Jump to time"
-              placeholder={jumpPlaceholder(time, jumpFocused, jump)}
-              title="e.g. 1:23, 1:02:03 or 83.5"
-              value={jump}
-              onFocus={() => setJumpFocused(true)}
-              onBlur={() => setJumpFocused(false)}
-              onChange={(e) => setJump(e.target.value)}
-            />
-            <button type="submit" className={buttonClass('secondary', 'sm')} disabled={!jump.trim() || failed}>
-              Jump
-            </button>
-          </form>
+          {jumpForm}
           {selected && (
             <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => seekTo(selected.start)} disabled={failed}>
               Go to line #{lineNumber(selected.idx)}
             </button>
           )}
-          <label className="review-subs">
-            Speed
-            <select value={rate} onChange={(e) => setRatePref(validRate(Number(e.target.value)))}>
-              {PLAYBACK_RATES.map((r) => (
-                <option key={r} value={r}>
-                  {r}×
-                </option>
-              ))}
-            </select>
-          </label>
-          {textSubs && <label className="review-subs">
-            Subtitles
-            <select value={subs} onChange={(e) => setSubs(e.target.value)}>
-              {SUBTITLE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>}
+          {speed}
+          {subtitles}
           {canFullscreen && (
             <button
               type="button"
@@ -614,26 +616,11 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
               <span aria-hidden="true">{fullscreen ? '⤡' : '⤢'}</span>
             </button>
           )}
-          {floating && (
-            <label className="review-subs">
-              Subtitle size
-              <select value={captionSize} onChange={(e) => setCaptionSize(e.target.value)}>
-                {CAPTION_SIZE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          {floating && <ChoiceSelect label="Subtitle size" value={captionSize} options={CAPTION_SIZE_OPTIONS} onChange={setCaptionSize} />}
         </div>
       </div>
-      </div>
-      {jumpError && (
-        <p className="error" role="alert">
-          {jumpError}
-        </p>
       )}
+      </div>
       {subsMissing && textSubs && subs !== 'off' && <p className="muted">{NO_SUBS[subs]}</p>}
     </div>
   )
@@ -656,20 +643,14 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
           <span className="review-duration"> / {formatDuration(duration)}</span>
         </span>
         {here && <span className="muted" data-testid="player-line">Line #{lineNumber(here.idx)}</span>}
-        <span className="review-loop">
-          <Toggle id={loopId} checked={loop} onChange={setLoop} aria-label="Loop line" title="Key: L" />
-          <label htmlFor={loopId} aria-hidden="true">
-            Loop<span className="review-loop-word"> line</span>
-          </label>
-        </span>
-        {!alwaysOpen && (
-          <button type="button" className={buttonClass('ghost', 'sm', 'review-player-toggle')} aria-label={open ? 'Hide player' : 'Show player'} aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? 'Hide player' : 'Show player'}
-          </button>
-        )}
-        <PopOutButton supported={pop.supported} floating={floating} boxed={boxed} onPop={() => void pop.open()} onReturn={pop.close} onToggleBox={() => setBoxed(!boxed)} />
+        {stripAudio && seekBar}
+        {!loopInMenu && loopSwitch}
+        {stripAudio && !loopInMenu && speed}
+        {!inMenu && hideToggle}
+        {!inMenu && popOut}
         {trailing}
       </div>
+      {menuItems}
       {failed ? <p className="error" role="alert">{playErrorText(kind, sourceStage ?? stageLabel('source', titleKind(stage?.drama.media_type, stage?.drama.content_mode)))}</p> : fellBack && <p className="muted" role="status" data-testid="player-fallback">{VIDEO_FALLBACK_NOTE}</p>}
       <div className="review-player-slot" ref={slotRef} />
       {createPortal(panel, panelBox)}
@@ -734,4 +715,59 @@ function useLoop({ loop, loopRef, playing, loopLineAt, media, segRef, setSeg }: 
     return () => cancelAnimationFrame(raf)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loopLineAt, loop, playing])
+}
+
+// Jump to a typed time; a time it can't read is said under the box.
+function JumpToTime({ time, failed, onSeek }: { time: number; failed: boolean; onSeek: (t: number) => void }) {
+  const [jump, setJump] = useState('')
+  const [focused, setFocused] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const t = parseJumpTime(jump)
+    setError(t === null ? JUMP_ERROR : null)
+    if (t !== null) onSeek(t)
+  }
+  return (
+    <>
+      <form className="review-jump" onSubmit={submit}>
+        <input
+          type="text"
+          inputMode="decimal"
+          enterKeyHint="go"
+          autoComplete="off"
+          aria-label="Jump to time"
+          placeholder={jumpPlaceholder(time, focused, jump)}
+          title="e.g. 1:23, 1:02:03 or 83.5"
+          value={jump}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onChange={(e) => setJump(e.target.value)}
+        />
+        <button type="submit" className={buttonClass('secondary', 'sm')} disabled={!jump.trim() || failed}>
+          Jump
+        </button>
+      </form>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  )
+}
+
+function ChoiceSelect({ label, value, options, onChange }: { label: string; value: string; options: readonly { value: string; label: string }[]; onChange: (v: string) => void }) {
+  return (
+    <label className="review-subs">
+      {label}
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
 }

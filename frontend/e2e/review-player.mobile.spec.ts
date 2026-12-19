@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { installHitArea } from './hitArea'
 import { FOUR_LINES, seedVideo, seekVideo, stubFullscreen } from './playerMocks'
+import { openReviewMore } from './reviewToolbar'
 
 // Phone: the overlay fits the small picture, stays readable and the new button is a real touch target.
 
@@ -10,8 +11,9 @@ test.beforeEach(async ({ page }) => {
   await installHitArea(page)
   await stubFullscreen(page)
   await page.goto('/#/drama/3/review')
-  // The player starts closed on a phone so the lines are on the first screen.
-  await page.getByRole('button', { name: 'Show player' }).click()
+  // The player starts closed on a phone so the lines are on the first screen; Show player is in More's Player section.
+  await (await openReviewMore(page)).getByRole('button', { name: 'Show player' }).click()
+  await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden()
   await expect(page.locator('video.review-video')).toBeVisible()
 })
 

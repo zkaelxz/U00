@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openReviewMore } from './reviewToolbar'
 
 // Playback speed (remembered) and the timing hotkeys, against a
 // seeded drama with a 6 s tone and three lines at 0-1.5, 2-3.5 and 4-5.5 s.
@@ -49,8 +50,9 @@ test('hotkeys set and nudge the selected line through a normal edit', async ({ p
   await expect(second).toHaveAttribute('aria-current', 'true')
 
   // Playhead at 2.4 s: S sets the start there (the previous line ends at 1.5).
-  await page.getByLabel('Jump to time').fill('2.4')
-  await page.getByRole('button', { name: 'Jump' }).click()
+  const more = await openReviewMore(page)
+  await more.getByLabel('Jump to time').fill('2.4')
+  await more.getByRole('button', { name: 'Jump' }).click()
   await second.focus()
   await page.keyboard.press('s')
   await expect(second).toContainText('0:02.40')

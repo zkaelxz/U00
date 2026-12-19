@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { clearDrama3Lines } from './reviewResultsSeed'
+import { jumpToKind } from './reviewToolbar'
 import { clearTurns, flagLine, guesses, row, seedBlankSpeakers, speakers } from './speakerGuessHelpers'
 
 // Review: a line with no speaker offers the speakers around it and the voice detection's
@@ -28,7 +29,14 @@ for (const view of ['full', 'simple'] as const) test(`fill blank speakers from t
 
   // N goes to the first line with no speaker after the open one; 1 takes its first guess and moves to the next one.
   await row(page, 1).click()
-  await page.getByRole('button', { name: 'Next with no speaker (3) ›' }).click()
+  // All tools steps through them with Jump to; Guided keeps its own button.
+  const noSpeaker = (n: number) => view === 'full'
+    ? page.getByRole('group', { name: 'Jump to' }).getByRole('radio', { name: n ? `No speaker, ${n}` : /^No speaker: none/ })
+    : page.getByRole('button', { name: `Next with no speaker (${n}) ›` })
+  if (view === 'full') {
+    await jumpToKind(page, 'No speaker, 3')
+    await page.getByRole('group', { name: 'Jump to' }).getByRole('button', { name: 'Next line with no speaker' }).click()
+  } else await noSpeaker(3).click()
   await expect(row(page, 2)).toBeFocused()
   await page.keyboard.press('1')
   await expect(row(page, 2).locator('.review-speaker')).toHaveText('Cray')
@@ -45,13 +53,15 @@ for (const view of ['full', 'simple'] as const) test(`fill blank speakers from t
   // A click sets the speaker too, and stays on the line.
   await guesses(page, 6).getByRole('button', { name: /^Cray/ }).click()
   await expect(row(page, 6).locator('.review-speaker')).toHaveText('Cray')
-  await expect(page.getByRole('button', { name: /Next with no speaker/ })).toHaveCount(0)
+  if (view === 'full') await expect(noSpeaker(0)).toBeDisabled()
+  else await expect(page.getByRole('button', { name: /Next with no speaker/ })).toHaveCount(0)
   expect(speakers()).toEqual(['Anvil', 'Cray', 'Anvil', 'Cray', 'Anvil', 'Cray', 'Cray'])
 
   // Undo puts the last one back to no speaker, with its buttons.
   await page.getByTestId('speaker-undo').getByRole('button', { name: 'Undo' }).click()
   await expect(guesses(page, 6).getByRole('button')).toHaveText([/Anvil/, /Cray/])
-  await expect(page.getByRole('button', { name: 'Next with no speaker (1) ›' })).toBeVisible()
+  if (view === 'full') await expect(noSpeaker(1)).toBeEnabled()
+  else await expect(noSpeaker(1)).toBeVisible()
   expect(speakers()[5] || null).toBeNull()
 
   // N from the top finds it again.
