@@ -28,16 +28,6 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/app/android/apk` | library.read |
 | `GET /api/artifacts/dramas/{drama_id}/{kind}` | media.stream |
 | `GET /api/artifacts/dramas/{drama_id}/{kind}/info` | library.read |
-| `POST /api/assistant/ask` | local_only() |
-| `GET /api/assistant/backlog` | local_only() |
-| `POST /api/assistant/backlog` | local_only() |
-| `POST /api/assistant/backlog/clear` | local_only() |
-| `POST /api/assistant/backlog/{backlog_id}/delete` | local_only() |
-| `POST /api/assistant/changelog` | local_only() |
-| `POST /api/assistant/report` | local_only() |
-| `GET /api/assistant/settings` | local_only() |
-| `POST /api/assistant/settings` | local_only() |
-| `GET /api/assistant/tools` | local_only() |
 | `POST /api/auth/app/confirm` | public() |
 | `POST /api/auth/app/redeem` | public() |
 | `GET /api/auth/app/start` | public() |
@@ -163,6 +153,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/data-usage/trash/restore` | local_only() |
 | `GET /api/data-usage/unused-voice-clips` | local_only() |
 | `POST /api/data-usage/unused-voice-clips/to-trash` | local_only() |
+| `GET /api/developer-mode` | local_only() |
+| `POST /api/developer-mode` | local_only() |
 | `GET /api/diagnostics` | admin.diagnostics |
 | `GET /api/diagnostics/browser` | admin.diagnostics |
 | `POST /api/diagnostics/browser/install` | local_only() |

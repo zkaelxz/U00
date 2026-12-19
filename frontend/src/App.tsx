@@ -10,7 +10,7 @@ import { useAccountTheme } from './hooks/useAccountTheme'
 import { RouteErrorBoundary } from './components/ErrorBoundary'
 import { usePersistedState } from './hooks/usePersistedState'
 import { VIEW_MODE_PREF, ViewModeContext, asViewMode } from './nav/viewMode'
-import { useDeveloperMode } from './pages/assistant/developerMode'
+import { useDeveloperMode } from './hooks/developerMode'
 import { AdminSpendBanner } from './components/AdminSpendBanner'
 import { BackupHealthBanner } from './components/BackupHealthBanner'
 import { PaidLimitBanner } from './components/PaidLimitBanner'
@@ -41,7 +41,6 @@ import { routeHref, useRoute } from './router'
 const PcProfilePicker = lazy(() => import('./pages/PcProfilePicker'))
 const AdminPage = lazy(() => import('./pages/Admin'))
 const SharingPage = lazy(() => import('./pages/SharingPage'))
-const AssistantPage = lazy(() => import('./pages/Assistant'))
 const ComicPage = lazy(() => import('./pages/Comic'))
 const ComicEditor = lazy(() => import('./pages/comic/ComicEditor'))
 const BenchmarkPage = lazy(() => import('./pages/Benchmark'))
@@ -257,7 +256,6 @@ export default function App() {
       {route.name === 'following' && <FollowingPage />}
       {route.name === 'online-history' && <OnlineHistoryPage />}
       {route.name === 'diagnostics' && <DiagnosticsPage />}
-      {route.name === 'assistant' && <AssistantPage />}
       {route.name === 'benchmark' && <BenchmarkPage compare={route.compare} />}
     </>
   )

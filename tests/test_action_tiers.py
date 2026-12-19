@@ -49,11 +49,6 @@ def test_unrelated_path_is_not_treated_as_protected():
     assert tier is at.ActionTier.YELLOW
 
 
-def test_the_assistant_schemas_file_is_red():
-    tier = at.classify_action("modify_code", touches_paths=["api/schemas/assistant.py"])
-    assert tier is at.ActionTier.RED
-
-
 def test_every_protected_name_is_a_tracked_file_and_red():
     # Protection is by file name, so a move or rename that forgets this
     # list would silently leave the moved file editable. Only tracked files

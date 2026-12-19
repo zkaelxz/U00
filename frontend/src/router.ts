@@ -70,7 +70,6 @@ export type Route =
   | { name: 'online-history' }
   // Every title and series with who can see it and its owner, for admins (linked from Settings > Sharing).
   | { name: 'sharing' }
-  | { name: 'assistant' }
   // tab: "#/series/3?tab=glossary" opens that tab of a series' page.
   | { name: 'series'; id: number; tab?: SeriesTab }
   // "#/series": every series as a folder, each opening its Series page; once any series has a
@@ -195,7 +194,6 @@ export function parseRoute(hash: string): Route {
   if (head === 'following' && parts.length === 1) return { name: 'following' }
   if (head === 'online-history' && parts.length === 1) return { name: 'online-history' }
   if (head === 'sharing' && parts.length === 1) return { name: 'sharing' }
-  if (head === 'assistant' && parts.length === 1) return { name: 'assistant' }
   if (head === 'series' && parts.length === 1) {
     const streamer = new URLSearchParams(qs).get('streamer')
     return streamer === null || [...streamer].length > 1000 ? { name: 'series-list' } : { name: 'series-list', streamer }

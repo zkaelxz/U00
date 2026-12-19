@@ -17,7 +17,7 @@ import { humanize, humanizeValue } from '../../components/labels'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import type { SettingsOverview, SettingsPreferences, SettingsSchemaRow } from '../../types/settings'
-import { useDeveloperMode } from '../assistant/developerMode'
+import { useDeveloperMode } from '../../hooks/developerMode'
 import { changedPreferences, OCR_LABELS } from './preferences'
 import { groupRows, toDraftValue, toSavedValue } from './schemaValues'
 
