@@ -567,6 +567,12 @@ owner and the person who learned it.
 
 ### Review queue
 
+Review's counts each name what they hold, and the (i) after the chips (on a phone, first under **More**; tap it,
+or reach it with Tab) gives one line for each count on screen: **Flagged** (lines a check flagged, checked or not; the Review stage tab shows
+this number as "N flagged"), **Not checked** (Unchk. on a phone: translated lines nobody has marked checked), **Need a look** (the
+list below), and in All tools the **coverage notes** on Look for problems (Coverage's findings, which can be
+gaps between lines, so they are not a line count).
+
 **Need a look** in Full (the chip that used to read Riskiest first; Simple has no such chip because its Need a
 look tab is the same list with the same count; it sits beside Unsure and shows when some unchecked translated
 line has a flag or a low Whisper confidence) lists those lines most worrying first. The order adds up what the
@@ -679,7 +685,7 @@ check set the flag: under the line's number and time in the list, and at the top
 the selected line shows a few words instead, and tapping them opens the sentence.
 
 Each translated line can be marked **checked** (the row's "Mark checked" button, the phone sheet, or R): a
-Checked badge sits on the line, the **Unreviewed** chip lists the translated lines still waiting, and editing
+Checked badge sits on the line, the **Not checked** chip lists the translated lines still waiting, and editing
 the English clears the mark. A mark is refused (409) if the English changed since you read it, so a translate
 job finishing under your cursor never leaves a Checked badge on text you did not see. Importing a subtitle
 file that fills every line marks the title translated, as Translate does, and once every line is translated
@@ -1030,8 +1036,8 @@ they are; each fold remembers how you left it. "Extra names to expect" sits with
 - **Mis-heard count (Chinese titles).** Media > Transcribe shows "N words may be mis-heard" under Speech
   coverage when the free check finds any, with a link to Review, where they are listed. It only counts;
   nothing is changed.
-- **Coverage checks.** Review's Look for problems group (it carries a count when there is something to look
-  at) shows a "Coverage and pacing" section (long lines, large gaps, no source text, not translated) to look
+- **Coverage checks.** Review's Look for problems group (its **N notes** badge counts Coverage's findings, not
+  lines) shows a "Coverage and pacing" section (long lines, large gaps, no source text, not translated) to look
   at before translating. Media > Transcribe has a separate "Speech coverage" panel that runs by itself after
   every transcription (press "Check again" to rerun it; it only lists, and never adds lines): each stretch of
   speech with no line says whether Whisper wrote text there that was lost afterwards, wrote text that a filter

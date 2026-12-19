@@ -12,6 +12,10 @@ export const REVIEW_TOOLS_GROUPS: { id: ReviewToolsGroup; label: string }[] = [
   { id: 'finish', label: 'Finish' },
 ]
 
+// Look for problems' badge is Coverage's count, named apart from the lines' Need a look and Flagged counts.
+export const coverageNotesUnit = (n: number) =>
+  n === 1 ? { shown: 'note', spoken: 'coverage note' } : { shown: 'notes', spoken: 'coverage notes' }
+
 // The tools sit in a column beside the lines from this width; review.css's inspector rules use the same 1100px.
 export const TOOLS_BESIDE_LINES = '(min-width: 1100px)'
 
