@@ -421,7 +421,7 @@ test.describe(() => {
     await expect(page.getByRole('tablist', { name: 'Review tools' })).toBeHidden()
     await tools.tap()
     await expect(tools).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('tablist', { name: 'Review tools' }).getByRole('tab')).toHaveText(['Look for problems', 'Change many lines', 'Finish'])
+    await expect(page.getByRole('tablist', { name: 'Review tools' }).getByRole('tab')).toHaveText([/^Look for problems/, /^Change many lines/, 'Finish'])
     await expectNoSidewaysScroll(page)
 
     // Player is not under the card any more: it is with the title's other controls in the panel More opens, and
@@ -632,7 +632,7 @@ test.describe(() => {
     const main = page.getByRole('link', { name: 'Translate 1 line', exact: true })
     const tools = page.getByRole('region', { name: 'Checks and tools' })
     const tabs = tools.getByRole('tablist', { name: 'Review tools' })
-    await expect(tabs.getByRole('tab')).toHaveText(['Look for problems', 'Change many lines', 'Finish', 'Episodes'])
+    await expect(tabs.getByRole('tab')).toHaveText([/^Look for problems/, /^Change many lines/, 'Finish', 'Episodes'])
     // Line #1, not the first row: while the lines load, the list holds placeholder rows that are then replaced.
     const firstLine = page.locator('.review-line').filter({ has: page.locator('.review-idx', { hasText: /^#1$/ }) })
     await expect(firstLine).toBeVisible()

@@ -305,7 +305,7 @@ test('Simple Review keeps the checks, Fix flagged lines, flags and Mark episode 
   await page.getByRole('radio', { name: 'Guided', exact: true }).check()
   await page.goto('/#/drama/3/review')
   const tabs = page.getByRole('tablist', { name: 'Review tools' }).getByRole('tab')
-  await expect(tabs).toHaveText(['Look for problems', 'Change many lines', 'Finish'])
+  await expect(tabs).toHaveText([/^Look for problems/, /^Change many lines/, 'Finish'])
   // The same tools the Check and Fix tabs held, and none of the others.
   const titles = page.locator('.review-toolbox-panel:not([hidden]) details.section:not(details.section details.section) > summary .section-title')
   await expect(page.getByRole('list', { name: 'AI checks to run' })).toBeVisible()
@@ -330,7 +330,7 @@ test('Simple Review keeps the checks, Fix flagged lines, flags and Mark episode 
   await page.goto('/#/drama/3')
   await page.getByRole('radio', { name: 'All tools', exact: true }).check()
   await page.goto('/#/drama/3/review')
-  await expect(tabs).toHaveText(['Look for problems', 'Change many lines', 'Records', 'Finish'])
+  await expect(tabs).toHaveText([/^Look for problems/, /^Change many lines/, 'Records', 'Finish'])
   // Full has no check queue: it opens on All lines with the whole toolbar.
   await expect(page.getByRole('radio', { name: /^All lines/ })).toBeChecked()
   await expect(page.getByRole('group', { name: 'Lines to show' })).toHaveCount(0)
@@ -344,7 +344,7 @@ test('at 1440px All tools keeps Finish on the same row as the other three Review
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#/drama/3/review')
   const tabs = page.getByRole('tablist', { name: 'Review tools' }).getByRole('tab')
-  await expect(tabs).toHaveText(['Look for problems', 'Change many lines', 'Records', 'Finish'])
+  await expect(tabs).toHaveText([/^Look for problems/, /^Change many lines/, 'Records', 'Finish'])
   // Each one selected in turn, since the selected tab is bold and so wider.
   for (let n = 0; n < 4; n++) {
     await tabs.nth(n).click()
@@ -1317,7 +1317,7 @@ test.describe('the check queue', () => {
       await page.setViewportSize({ width: 1440, height: 900 })
       await simple(page)
       const tablist = page.getByRole('tablist', { name: 'Review tools' })
-      await expect(tablist.getByRole('tab')).toHaveText(['This line', 'Look for problems', 'Change many lines', 'Finish', 'Episodes'])
+      await expect(tablist.getByRole('tab')).toHaveText(['This line', /^Look for problems/, /^Change many lines/, 'Finish', 'Episodes'])
       // The row wraps rather than cutting a label, in both styles.
       for (const style of ['frost', 'soft']) {
         await page.evaluate((s) => (s === 'soft' ? document.documentElement.setAttribute('data-style', s) : document.documentElement.removeAttribute('data-style')), style)
@@ -1650,7 +1650,8 @@ test.describe('the check queue', () => {
       const s = getComputedStyle(el)
       return { padding: `${s.paddingTop} ${s.paddingRight}`, radius: s.borderTopLeftRadius, weight: s.fontWeight, underline: s.borderBottomWidth, bg: s.backgroundColor }
     })
-    expect(await pill('This line')).toMatchObject({ padding: '5px 4px', radius: '6px', weight: '600', underline: '0px' })
+    // 44px tall from min-height, so no padding above or below the label.
+    expect(await pill('This line')).toMatchObject({ padding: '0px 4px', radius: '6px', weight: '600', underline: '0px' })
     expect((await pill('This line')).bg, 'the selected tab is filled').not.toBe('rgba(0, 0, 0, 0)')
     // Retried: the tab that was selected before the open card's This line took over fades out for a moment.
     await expect(page.getByRole('tab', { name: 'Look for problems' }), 'the others are not').toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -1694,7 +1695,7 @@ test.describe('the check queue', () => {
     expect(await tab.evaluate((el) => {
       const s = getComputedStyle(el)
       return { padding: `${s.paddingTop} ${s.paddingRight}`, radius: s.borderTopLeftRadius, underline: s.borderBottomWidth }
-    })).toEqual({ padding: '5px 4px', radius: '6px', underline: '0px' })
+    })).toEqual({ padding: '0px 4px', radius: '6px', underline: '0px' })
     await expectNoSidewaysScroll(page)
   })
 })

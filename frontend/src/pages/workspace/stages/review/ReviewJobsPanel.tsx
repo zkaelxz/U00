@@ -243,7 +243,17 @@ export function ReviewJobsPanel({ dramaId, reloads, onChanged, onGoTo, flaggedCo
 
   const check = (
     <>
-      <div role="list" aria-label="AI checks to run" className="review-check-grid">
+      {/* Said once above the list: four disabled switches would each repeat it without saying why. */}
+      {bulkReason && <p className="muted">{bulkReason}{engineNow === 'gemini' && <> <a href="#/settings">Open Settings</a></>}</p>}
+      {/* Bulk and its help head the switch column once: the help is the same for every check, and the longest label only
+          fits on one line in the tools column without three more (i)s beside the switches. */}
+      {bulkOk && (
+        <div className="review-check-head">
+          <span aria-hidden="true">Bulk</span>
+          <HelpTip label="Bulk" id={bulkHelpId}>{BULK_HELP}</HelpTip>
+        </div>
+      )}
+      <div role="list" aria-label="AI checks to run" className="review-check-list">
         {KINDS.map(({ kind, label, what }) => (
           <div key={kind} role="listitem" className="review-job-row" data-testid={`review-job-${kind}`}>
             <button
@@ -254,21 +264,17 @@ export function ReviewJobsPanel({ dramaId, reloads, onChanged, onGoTo, flaggedCo
             >
               {label}
             </button>
-            <span className="review-bulk">
+            {bulkOk && (
               <Toggle
                 aria-label={bulkControlName(label)}
-                checked={bulkOk && !!bulkOn[kind]}
-                disabled={!bulkOk}
+                checked={!!bulkOn[kind]}
                 onChange={(on) => setBulkOn((c) => ({ ...c, [kind]: on }))}
               />
-              <span aria-hidden="true">Bulk</span>
-              <HelpTip label={bulkControlName(label)} id={`${bulkHelpId}-${kind}`}>{BULK_HELP}</HelpTip>
-            </span>
+            )}
           </div>
         ))}
       </div>
       <EngineGateNote gate={checkGate} />
-      {bulkReason && <p className="muted">{bulkReason}{engineNow === 'gemini' && <> <a href="#/settings">Open Settings</a></>}</p>}
       {anyBulk && (
         <p className="muted" data-testid="bulk-warning">
           Bulk is half price but slow: results can take up to 24 hours. Until they arrive, structural edits (add, delete, merge, split,

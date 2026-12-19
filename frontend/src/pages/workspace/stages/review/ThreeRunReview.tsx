@@ -6,6 +6,7 @@ import { beginThreeRun, captureThreeRun, endThreeRun, getThreeRun, keepRestThree
 import { getTranslateConfig, getTranslateEstimate, startTranslateRun } from '../../../../api/translateStage'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Section } from '../../../../components/Section'
+import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
 import { useCancelsAnyJob } from '../../../../hooks/useSession'
@@ -192,7 +193,7 @@ export function ThreeRunReview({ dramaId, jobRunning, onChanged }: { dramaId: nu
   const count = selectedIds.length || (review?.line_count ?? 0)
   const per = estimate?.estimated_usd != null ? estimate.estimated_usd + (estimate.alignment_check_usd ?? 0) : null
   return (
-    <Section storageKey="review.threeRun" title="Run 3 times, review differences" summary="Translate three times, then pick between the lines the runs disagree on">
+    <Section group={CHANGE_FOLDS} storageKey="review.threeRun" title="Run 3 times, review differences" summary="Translate three times, then pick between the lines the runs disagree on">
       <div className="compare-panel" data-testid="three-run">
         {!review && (
           <>

@@ -10,14 +10,15 @@
  *             `attentionUnit` names what it counts: `shown` follows the number, `spoken` replaces it in the name) and
  *             `unsaved` (a small dot for edits not saved yet; announced in the tab's name) and
  *             `danger` (a destructive section, drawn red and set apart; keep it last) and
- *             `short` (what a phone shows when the full label is too long for a row; the full label stays the
- *             accessible name)
+ *             `short` (what a phone, or a row with `shortLabels`, shows when the full label is too long; the full
+ *             label stays the accessible name)
  *   idPrefix  makes the DOM ids; the panels use tabButtonId / tabPanelId with the same prefix
  *   onSelect  called on click and on the arrow keys, Home and End (the arrows wrap)
  *
  * Phones (640px and narrower): four tabs or fewer stay one row. Five or more become one picker button that names
  * the current section and opens a list, so no label is cut or scrolled out of sight. `keepRow` opts out, for a tab
- * row inside a sticky panel whose height cannot change (Review tools).
+ * row inside a sticky panel whose height cannot change (Review tools). `shortLabels` shows the short labels at every
+ * width, for a row in a narrow column.
  *
  * `side` draws the tabs as a list down the left of a SidePane on wider screens. On a phone it stays one row that
  * scrolls sideways, never the picker, so switching section is one tap; a SidePane with `phoneList` instead shows the
@@ -36,10 +37,10 @@ export type TabInfo<T extends string = string> = { id: T; group?: string; label:
 export const PICKER_MIN_TABS = 5
 const PHONE_QUERY = '(max-width: 640px)'
 
-// On a phone a tab with a short label shows it and keeps the full label in the accessible name; elsewhere the page holds
-// the full label only, so its text is never doubled.
-export function TabLabel<T extends string>({ t, phone }: { t: TabInfo<T>; phone: boolean }) {
-  if (!phone || !t.short) return <>{t.label}</>
+// Where the row is short of room a tab with a short label shows it and keeps the full label in the accessible name;
+// elsewhere the page holds the full label only, so its text is never doubled.
+export function TabLabel<T extends string>({ t, short }: { t: TabInfo<T>; short: boolean }) {
+  if (!short || !t.short) return <>{t.label}</>
   return (
     <>
       <span className="ui-tab-full">{t.label}</span>
@@ -60,7 +61,7 @@ function TabExtras<T extends string>({ t }: { t: TabInfo<T> }) {
       {!!t.attention && (
         <span className={badgeClass('warn')} title={`${t.attention} ${t.attentionUnit?.spoken ?? 'to look at'}`}>
           {t.attention}
-          {t.attentionUnit && <span aria-hidden="true"> {t.attentionUnit.shown}</span>}
+          {t.attentionUnit && <span className="ui-tab-unit" aria-hidden="true"> {t.attentionUnit.shown}</span>}
           <span className="visually-hidden"> {t.attentionUnit?.spoken ?? 'to look at'}</span>
         </span>
       )}
@@ -127,13 +128,14 @@ export function TabPicker<T extends string>({ tabs, active, onSelect, label, idP
   )
 }
 
-export function Tabs<T extends string>({ tabs, active, onSelect, label, idPrefix, keepRow, side }: {
+export function Tabs<T extends string>({ tabs, active, onSelect, label, idPrefix, keepRow, shortLabels, side }: {
   tabs: TabInfo<T>[]
   active: T
   onSelect: (id: T) => void
   label: string
   idPrefix: string
   keepRow?: boolean
+  shortLabels?: boolean
   side?: boolean
 }) {
   const phone = useMediaQuery(PHONE_QUERY)
@@ -222,7 +224,7 @@ export function Tabs<T extends string>({ tabs, active, onSelect, label, idPrefix
             className={t.danger ? 'ui-tab ui-tab-danger' : 'ui-tab'}
             onClick={() => onSelect(t.id)}
           >
-            <TabLabel t={t} phone={phone} />
+            <TabLabel t={t} short={phone || !!shortLabels} />
             <TabExtras t={t} />
           </button>
         </Fragment>

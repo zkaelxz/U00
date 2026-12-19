@@ -586,12 +586,15 @@ clean-looking line can still be wrong: this is a reading order, not a verdict.
 next translated line after the one you are on that nobody has marked checked, on any page, and says "No more
 unchecked lines." at the end. It follows the line order; it does not rank lines by risk.
 
-Under the line list, Review's tools are four groups named by what they are for: **Look for problems** (the
-four AI checks, each with its own Bulk switch, and their results; Flag lines for review; changed source, gaps,
-untranslated lines and pacing, with the count of things to look at on the group; Compare transcription; Audio
-tags), **Change many lines** (Fix flagged lines, Re-translate selected lines, Run 3 times, Structure, Re-split
-long lines, Merge short lines, Shorten overlong, Fix common errors, Re-time, Re-transcribe selected lines, and
-Voices: a reference clip, voice bank entry and voice actor per speaker, for cloning), **Records** (notes,
+Under the line list, Review's tools are four groups named by what they are for, one row of tabs labelled
+**Problems**, **Change**, **Records** and **Finish**: **Look for problems** (the four AI checks as a list, each
+with its own Bulk switch under one Bulk heading, or one line saying why Bulk is off, and their results; Flag
+lines for review; changed source, gaps, untranslated lines and pacing, with the count of things to look at on
+the tab; Compare transcription; Audio tags), **Change many lines** (Fix flagged lines, always shown, then one
+tool open at a time, most used first: Re-translate selected lines, Shorten overlong, Fix common errors, Merge
+short lines, Re-split long lines, Re-time, Re-transcribe selected lines, Run 3 times, Structure, and Voices: a
+reference clip, voice bank entry and voice actor per speaker, for cloning, closed until you open it; a closed
+tool shows one line on what it does), **Records** (notes,
 versions and line history, Compare versions, Notes export, Edit tendencies, Learn my style; under Line
 history, **Compare saves side by side** puts any two saves, or a save and the lines now, in two columns with
 only the changed lines and the changed words marked, J and K or the Previous/Next change buttons step through
