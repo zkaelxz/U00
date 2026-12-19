@@ -185,7 +185,7 @@ def apply_defaults(body: SeriesDefaultsApplyRequest, request: Request, series_id
     return defaults_svc.apply_defaults(request.state.principal, series_id, body.mode)
 
 
-@router.get("/{series_id}/translation-memory.tmx", dependencies=[require_permission("library.read")],
+@router.get("/{series_id}/translation-memory.tmx", dependencies=[require_permission("lines.read")],
             responses={200: {"content": {"application/x-tmx+xml": {}}}, **_TMX_ERRS},
             summary="Download the series' translation memory as a TMX file")
 def export_tmx(request: Request, series_id: int = _id(),
