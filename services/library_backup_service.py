@@ -140,7 +140,7 @@ def start_export_zip(drama_ids=None, include_originals=False) -> dict:
 
 def _sanitized_snapshot(dest: str):
     """A consistent database snapshot with every session, device token and
-    member's own API key and the personal VTuber name list's prompt text removed (secure_delete, so
+    member's own API key and the personal VTuber name list's prompt text, and this PC's usage counts, removed (secure_delete, so
     neither is left in free pages) and
     folded out of WAL mode, so dest is one self-contained file."""
     import sqlite3
@@ -150,7 +150,7 @@ def _sanitized_snapshot(dest: str):
         try:
             conn.execute("PRAGMA secure_delete = ON")
             have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
-            for table in ("auth_sessions", "extension_device_tokens", "member_api_keys"):
+            for table in ("auth_sessions", "extension_device_tokens", "member_api_keys", "usage_counts"):
                 if table in have:
                     conn.execute(f"DELETE FROM {table}")
             vdb_names_service.strip_from_snapshot(conn)

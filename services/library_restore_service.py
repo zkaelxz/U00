@@ -49,6 +49,11 @@ def restore_kept_names():
 # Who may sign in and what they may do: never from the upload (auth_service).
 _RESTORE_KEPT_AUTH_TABLES = auth_service.RESTORE_KEPT_TABLES
 
+# Tables a restore keeps from the live library even though they hold no secrets: this PC's usage
+# counts describe this PC, so another PC's backup never brings its own in. Not auth_service's list,
+# which is about who may sign in.
+_RESTORE_LIVE_USAGE_TABLES = ("usage_counts",)
+
 # app_settings keys a restore takes from the current library, never from the
 # upload: the automatic-backup identity (auto_backup_service.IDENTITY_KEY),
 # settings and state. A backup from another library must not bring that
@@ -318,7 +323,7 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
                              skip_tables=[t for t in _RESTORE_KEPT_AUTH_TABLES if t not in taken],
                              live_path=live_lib,
                              live_tables=[t for t in auth_service.RESTORE_LIVE_TABLES
-                                          if t not in taken],
+                                          if t not in taken] + list(_RESTORE_LIVE_USAGE_TABLES),
                              message=BAD_LIBRARY_DB)
         try:
             conn = _open_carry_conn(staged)

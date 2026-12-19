@@ -98,6 +98,17 @@ only), lists the pages as rows under their group names, each with its icon and i
 are on highlighted; inside a title, the title's own row under Library is the highlighted one, and in this
 docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 until something runs.
 
+**Help** (in the **You** menu, in the phone menu, and the **?** at the top of Settings) is this guide inside
+the app. It is kept with the app, so it opens with no internet and no AI. It lists the guide's chapters and
+has a search box that takes a question ("how do I back up", "where is the job queue"); Ctrl+K searches the
+guide too, and lists what it finds as **Guide** rows under the pages, settings and titles. Where a part of the
+guide is about a screen you can open on this device, an **Open** button takes you there (a page you hid from
+your own menu still opens, and says so); where you can't, it says why instead: **Only at the PC**, **Ask the
+owner**, **Shown in the Advanced view**, **Needs Developer Mode**, or **Open a title first** for the parts
+about a title's Transcribe, Translate, Review and Export (ask from the title's page, with Ctrl+K, and the
+button opens that title). Away from the main PC the parts about installing and setting up the PC are left out,
+and so are the parts about an area that is switched off. The guide's pictures are not shown in the app.
+
 ## What the app is
 
 - **Folds.** A heading with a small triangle before it opens and closes when clicked; a closed one shows its

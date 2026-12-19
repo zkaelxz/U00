@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { ME } from './authMocks'
 import { installHitArea } from './hitArea'
+import { isUsagePing } from './usagePing'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -27,6 +28,7 @@ const CRITICAL = {
 test('Phone at the PC: the banner fits and its buttons are 44px', async ({ page }) => {
   const unmocked: string[] = []
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     const path = new URL(r.url()).pathname
     if (r.method() === 'GET' && path === '/api/meta') {

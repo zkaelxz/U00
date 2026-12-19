@@ -243,7 +243,8 @@ filter row; **Select all shown** and the step buttons share one row at any width
 title's main button (**Check the 3 lines**, or whatever the next step is) sits first in the switch's row, left
 of the switch, in Need a look and under All. On a phone there is no Need a look | All row: the queue shows one
 card at a time, straight under the **Step 4 of 5 · Review** button, which also says "1 of 3 to look at" at its
-right end with a thin progress bar under it. The card's first line is **Line 24** · 1:02.5 (and the speaker),
+right end with a thin progress bar under it. That button's panel has an **All lines (120)** row that shows every line,
+and **Back to the check** there returns to the card you were on. The card's first line is **Line 24** · 1:02.5 (and the speaker),
 with **In context** at the right (it drops to the next line, still at the right, when both do not fit); then a
 **Why:** box with the reason, the source, the English box (tap it to edit), the buttons (**Play line** with
 media, the fitting action, **Re-write**, **✗ Wrong**, **〰 Partly** and a **⋯** for the card's menu) and, at
@@ -251,14 +252,14 @@ the card's bottom edge, "Next: line 12, too fast to read · line 7, Whisper was 
 has two buttons, **Skip** (skip for now) and a green **Looks right ›** (looks right, next) twice as wide.
 Under it the phone's menu stays, as words only: **Library**, **Add**, **Jobs** and **More**. Under the card,
 the footer says how many other lines have no warnings, with the (i) that says why lines are listed, **Read
-them all** and **Mark the rest as checked…**; **Read them all** (or **In context**) shows All, whose first row
-is the main button (**Check the 3 lines**, only while lines need a look), which goes back to the queue; once a
+them all** and **Mark the rest as checked…**; **Read them all** (or **In context**) shows All, and **Back to
+the check** in the steps panel (only while lines need a look) goes back to the queue; once a
 line is marked, **Marked** is among All's filters there. The player is folded away there too, with its
 **Player** button in the header's **More** panel, and the Review tools are behind one **Checks and tools**
 button (a running job still shows above it; a link to a tools group or a button that needs a tool opens it).
 The header's **More** button, at the right of the title, opens **Add media**, **Redo transcription**,
 **Glossary**, **Search**, Open folder, the source link and **Player**; the steps, the main button (on the
-Review step while something may need a look) and the Guided / All tools switch are behind the **Step 4 of 5 ·
+Review step while something may need a look; under All **Back to the check** takes its place) and the Guided / All tools switch are behind the **Step 4 of 5 ·
 Review** button on its own row under the title (a long title wraps beside the back arrow). Opening one of the
 two panels closes the other. A link that names lines (Ctrl+K, a flagged-lines link) opens on those lines
 instead. Each of the two views, Need a look and All, reopens on the line you were last on in it, when you open
@@ -570,6 +571,12 @@ owner and the person who learned it.
 
 ### Review queue
 
+Review's counts each name what they hold, and the (i) after the chips (on a phone, first under **More**; tap it,
+or reach it with Tab) gives one line for each count on screen: **Flagged** (lines a check flagged, checked or not; the Review stage tab shows
+this number as "N flagged"), **Not checked** (Unchk. on a phone: translated lines nobody has marked checked), **Need a look** (the
+list below), and in All tools the **coverage notes** on Look for problems (Coverage's findings, which can be
+gaps between lines, so they are not a line count).
+
 **Need a look** in Full (the chip that used to read Riskiest first; Simple has no such chip because its Need a
 look tab is the same list with the same count; it sits beside Unsure and shows when some unchecked translated
 line has a flag or a low Whisper confidence) lists those lines most worrying first. The order adds up what the
@@ -618,7 +625,10 @@ video shows an error instead. A line transcribed with word timings shows its wor
 bottom of its waveform region, with the word under the playhead lit; a dragged edge also lands on a word's
 start or end within 8 pixels (hold Alt to drag past every word and tick), and **Split at word** opens Split
 with the cut before the word nearest the playhead, at that word's start. Editing a line's source text drops
-its words until it is transcribed again. On a title with a video, **Frame timing** opens the picture at the line's first
+its words until it is transcribed again, or until you tick it and choose **Re-align words** in the selection
+bar: a background job (up to 200 lines, shown under Jobs) hears each ticked line's own audio again and stores
+only its words. A line you edit or retime while it runs is left as you made it, and Jobs says how many; a line
+it can't place, or one over a minute long, keeps its old words. It needs torch, torchaudio and uroman (Diagnostics). On a title with a video, **Frame timing** opens the picture at the line's first
 and last frame side by side: ◀ frame and frame ▶ (or ← and →, Shift for ten frames) step the edge you are on,
 and `,` and `.` jump it to the previous or next shot change. On a wide screen, a title with a video keeps the
 video and the waveform pinned in a card beside the line list, so you can adjust a line's edges on the
@@ -670,7 +680,10 @@ any English ends as Failed with the first problem, not Done, and pressing Transl
 says the previous AI request is still finishing until the engine's own answer comes back or times out. The
 stage's Next link drops to its own line on tablet-width windows instead of covering the Export tab. With the
 keyboard, the second Tab stop on Review is **Skip to lines**, which jumps past the menu, header and toolbar to
-the current line.
+the current line. Opening a line's editor (Save & next, Enter or E, or a click) scrolls the whole line, its Save
+buttons included, into view between the sticky toolbar and the bottom of the window (above the line bar on a
+phone); a line taller than that keeps its top in view. With reduced motion turned on in your system it jumps
+there instead of gliding.
 
 Review > Look for problems > "Flag lines for a second look" asks the translation engine to flag only the
 already-translated lines worth a second look (possible mistranslation, unresolved pronoun, uncertain name,
@@ -682,7 +695,7 @@ check set the flag: under the line's number and time in the list, and at the top
 the selected line shows a few words instead, and tapping them opens the sentence.
 
 Each translated line can be marked **checked** (the row's "Mark checked" button, the phone sheet, or R): a
-Checked badge sits on the line, the **Unreviewed** chip lists the translated lines still waiting, and editing
+Checked badge sits on the line, the **Not checked** chip lists the translated lines still waiting, and editing
 the English clears the mark. A mark is refused (409) if the English changed since you read it, so a translate
 job finishing under your cursor never leaves a Checked badge on text you did not see. Importing a subtitle
 file that fills every line marks the title translated, as Translate does, and once every line is translated
@@ -1033,8 +1046,8 @@ they are; each fold remembers how you left it. "Extra names to expect" sits with
 - **Mis-heard count (Chinese titles).** Media > Transcribe shows "N words may be mis-heard" under Speech
   coverage when the free check finds any, with a link to Review, where they are listed. It only counts;
   nothing is changed.
-- **Coverage checks.** Review's Look for problems group (it carries a count when there is something to look
-  at) shows a "Coverage and pacing" section (long lines, large gaps, no source text, not translated) to look
+- **Coverage checks.** Review's Look for problems group (its **N notes** badge counts Coverage's findings, not
+  lines) shows a "Coverage and pacing" section (long lines, large gaps, no source text, not translated) to look
   at before translating. Media > Transcribe has a separate "Speech coverage" panel that runs by itself after
   every transcription (press "Check again" to rerun it; it only lists, and never adds lines): each stretch of
   speech with no line says whether Whisper wrote text there that was lost afterwards, wrote text that a filter

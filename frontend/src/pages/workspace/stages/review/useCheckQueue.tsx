@@ -5,12 +5,10 @@ import { createPortal } from 'react-dom'
 import { setReviewed } from '../../../../api/review'
 import type { LineFilter, ReviewLine, ReviewLinesPage } from '../../../../types/review'
 import { useRoute } from '../../../../router'
-import { useCheckLead, useCheckSignal, useLinesOnAll, usePlayerDock, usePositionReport, useSearchRequest } from '../../StageContext'
+import { useCheckLead, useCheckSignal, useLinesOnAll, usePlayerDock, usePositionReport, useQueueView, useSearchRequest } from '../../StageContext'
 import { useMediaQuery } from '../../../../hooks/useMediaQuery'
 import { usePersistedState } from '../../../../hooks/usePersistedState'
-import { buttonClass } from '../../../../components/uiClasses'
 import { CheckedUndo, CheckLeadAction, CheckQueueFooter, CheckQueueSwitch, QueueFine, QueueMediaToggle } from './CheckQueue'
-import { checkActionLabel } from '../../stepModel'
 import { initialLinesFilter, nextText, QUEUE_FILTER, queueCounts, queuePlace } from './checkQueueModel'
 import type { LinesController, LinesState, Pending } from './linesController'
 import { PAGE_SIZE } from './reviewLogic'
@@ -66,9 +64,6 @@ export function useCheckQueue(d: Deps) {
   const markedOn = d.simple && d.filter === 'marked' && !d.searching
   const [checked, setChecked] = useUndoOffer<ReviewLine>('checked', dramaId)
   const [undoing, setUndoing] = useState(false)
-  // The title page opens on All while Translate is the current step, and the header's Translate button is the next action
-  // then: a second primary under it would read as a second "next".
-  const translateLeads = useLinesOnAll()
 
   // Simple's Check button, pressed on this page: open the queue on its first card.
   const signal = useCheckSignal()
@@ -178,14 +173,26 @@ export function useCheckQueue(d: Deps) {
 
   // The row waits for the main button and for the counts that name the pills, so nothing in it moves once it is drawn.
   const drawn = !checkLead || (checkLead.ready && !d.loading)
-  // A phone has no switch row: the queue goes straight to its card, and All has one button back to it while lines need a look.
-  const backToQueue = d.isPhone && !on ? checkActionLabel(counts?.risk ?? null) : null
-  const phoneLead: ReactNode = backToQueue || checked ? (
-    <>
-      {backToQueue && <button type="button" className={buttonClass(translateLeads ? 'secondary' : 'primary')} onClick={() => void toView(QUEUE_FILTER)}>{backToQueue}</button>}
-      {checked && <CheckedUndo line={checked} busy={undoing} onUndo={() => void undo()} onDismiss={() => setChecked(null)} />}
-    </>
-  ) : undefined
+  // A phone has no switch row: the header's steps panel has the switch as one row instead, All from the queue and back
+  // to it while lines need a look (an unknown count still offers the way back).
+  const { onQueueView, queueViewAsk } = useQueueView()
+  const viewRow = d.simple && d.isPhone && (on || counts?.risk !== 0)
+  const allCount = counts?.all ?? null
+  useEffect(() => {
+    onQueueView?.(viewRow ? { on, all: allCount } : null)
+  }, [onQueueView, viewRow, on, allCount])
+  useEffect(() => () => onQueueView?.(null), [onQueueView])
+  const seenViewAsk = useRef(queueViewAsk)
+  const toViewRef = useRef(toView)
+  useEffect(() => {
+    toViewRef.current = toView
+  })
+  useEffect(() => {
+    if (queueViewAsk === seenViewAsk.current) return
+    seenViewAsk.current = queueViewAsk
+    if (queueViewAsk) void toViewRef.current(queueViewAsk.to === 'queue' ? QUEUE_FILTER : 'all')
+  }, [queueViewAsk])
+  const phoneLead: ReactNode = checked ? <CheckedUndo line={checked} busy={undoing} onUndo={() => void undo()} onDismiss={() => setChecked(null)} /> : undefined
   const wideLead: ReactNode = (
     <>
       {checkLead && <CheckLeadAction lead={{ ...checkLead, ready: drawn }} />}

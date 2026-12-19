@@ -13,7 +13,9 @@ import type { ReviewLine } from '../types/review'
 import { trapTabWithin, useModalDialog } from '../hooks/useModalDialog'
 import type { Route } from '../router'
 import type { NavContext } from './navItems'
-import { filterEntries, isPaletteShortcut, lineEntries, lineSearchTitle, MIN_LINE_QUERY, pageHasOwnSearch, paletteEntries, titleEntries } from './palette'
+import { helpHidden } from '../help/helpTargets'
+import { searchGuide, type GuideHit, type GuideIndex } from '../help/guideParse'
+import { filterEntries, guideEntries, isPaletteShortcut, lineEntries, lineSearchTitle, MIN_LINE_QUERY, pageHasOwnSearch, paletteEntries, titleEntries } from './palette'
 import './palette.css'
 
 const FOCUSABLE = 'input, button:not([disabled])'
@@ -123,7 +125,8 @@ function PaletteBody({ route, context, onClose }: { route: Route; context: NavCo
     ],
     [context, route, titles, query, dramaId, lineHits],
   )
-  const results = useMemo(() => filterEntries(entries, query), [entries, query])
+  const guideHits = useGuideHits(query, context)
+  const results = useMemo(() => [...filterEntries(entries, query), ...guideEntries(guideHits, route)], [entries, query, guideHits, route])
   const at = Math.min(active, Math.max(results.length - 1, 0))
 
   function go(i: number, newTab: boolean) {
@@ -210,6 +213,23 @@ function PaletteBody({ route, context, onClose }: { route: Route; context: NavCo
         {results.length === 0 ? `No matches for “${query.trim()}”` : `${results.length} ${results.length === 1 ? 'result' : 'results'}`}
       </p>
     </div>
+  )
+}
+
+// The guide is a chunk of its own, fetched the first time the palette opens; until it arrives (or if it
+// cannot be fetched) the pages and settings still answer.
+function useGuideHits(query: string, context: NavContext): GuideHit[] {
+  const [index, setIndex] = useState<GuideIndex | null>(null)
+  useEffect(() => {
+    let stale = false
+    import('../help/guide').then((m) => !stale && setIndex(m.guideIndex()), () => undefined)
+    return () => {
+      stale = true
+    }
+  }, [])
+  return useMemo(
+    () => (index ? searchGuide(index, query, (id) => !helpHidden(index, id, context)) : []),
+    [index, query, context],
   )
 }
 

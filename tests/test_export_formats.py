@@ -505,6 +505,14 @@ class TestLinesForClip:
         assert [(w["start"], w["end"]) for w in line_words(out[0])] == [(1.2, 1.6), (1.6, 2.0)]
         assert line_words(lines[0])[0]["start"] == 10.2
 
+    def test_a_word_past_the_clip_end_is_held_inside_it(self):
+        from segment_splitting import encode_line_words, line_words
+        words = [{"word": "你好", "start": 10.2, "end": 10.6}, {"word": "世界", "start": 10.6, "end": 12.0}]
+        lines = [Line(idx=0, start=10.0, end=12.0, zh="你好世界", en="",
+                      word_timings=encode_line_words("你好世界", words))]
+        out = sf.lines_for_clip(lines, 10.0, 11.0)
+        assert all(0.0 <= w["start"] <= w["end"] <= 1.0 for w in line_words(out[0]))
+
 
 class TestCjkWordAwareWrap:
     """wrap_text breaks CJK between words when a segmenter offers offsets."""

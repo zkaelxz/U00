@@ -1103,6 +1103,42 @@ test.describe('the check queue', () => {
     }
   })
 
+  test('beside This line, with the rail and Larger text, the reason chips wrap only between words and no pill overlaps another', async ({ page }) => {
+    seedCheckLines({ real: true, uncertain: true })
+    await page.addInitScript(() => {
+      localStorage.setItem('baihe.navDock', 'docked')
+      localStorage.setItem('baihe.style', 'soft')
+      localStorage.setItem('baihe.textSize', 'larger')
+    })
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await simple(page)
+    await page.goto('/#/drama/3/review')
+    await card(page, 7).locator('.review-zh').click()
+    const open = card(page, 7)
+    await expect(open).toHaveAttribute('aria-current', 'true')
+    await expect(open.getByTestId('queue-reason')).toHaveText('Uncertain')
+    const chips = page.locator('span[data-testid="queue-reason"]')
+    await expect(chips).toHaveCount(3)
+    for (const chip of await chips.all()) {
+      // Where the line breaks: a character whose top is below the one before it starts a new line.
+      const midWord = await chip.evaluate((el) => {
+        const text = el.firstChild as Text
+        const top = (i: number) => { const r = document.createRange(); r.setStart(text, i); r.setEnd(text, i + 1); return r.getClientRects()[0]?.top ?? 0 }
+        const breaks: string[] = []
+        for (let i = 1; i < text.length; i++) if (top(i) > top(i - 1) + 2 && text.data[i - 1] !== ' ' && text.data[i] !== ' ') breaks.push(text.data.slice(0, i))
+        return breaks
+      })
+      expect(midWord, `${await chip.textContent()} breaks inside a word`).toEqual([])
+    }
+    const pills = await open.locator('.review-line-meta').locator('.pill, .review-speaker, [data-testid="queue-reason"], button.review-more').all()
+    const boxes = await Promise.all(pills.map(async (p) => (await p.boundingBox())!))
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const [a, b] = [boxes[i], boxes[j]]
+      const apart = a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5 || a.y + a.height <= b.y + 0.5 || b.y + b.height <= a.y + 0.5
+      expect(apart, `pills ${i} and ${j} overlap`).toBe(true)
+    }
+  })
+
   test('picking another tools tab gives the open card its whole sentence and the lines around it; This line takes them back', async ({ page }) => {
     seedCheckLines({ audio: true, real: true })
     await mockPeaks(page)
