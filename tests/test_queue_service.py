@@ -85,6 +85,8 @@ def jobs(isolated_db, monkeypatch):
     for gate in list(fake.gates.values()):
         gate.set()
     job_runner.wait_for_job_threads(WAIT)
+    q._runs.clear()
+    q._unrecorded.clear()
 
 
 def _items():
@@ -1780,3 +1782,80 @@ def test_runner_loop_survives_a_scan_database_error(monkeypatch):
     finally:
         q._stop.clear()
     assert len(ticks) == 2
+
+
+# A started job is never lost: when recording its id fails, the next tick must
+# not read the claim as "never started" and start the next item beside it.
+def test_failed_save_of_the_started_job_id_does_not_start_a_second_item(jobs, monkeypatch):
+    import sqlite3
+    a, b = _drama("A"), _drama("B")
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.add_item(None, b, "transcribe", True, at_pc=True)
+    q.start(None)
+    real_save = q._save
+    failures = []
+
+    def flaky_save(doc):
+        # The claim's save has no job id yet; only the save that records the started job's id fails.
+        if not failures and any(i["status"] == "running" and i["job_id"] for i in doc["items"]):
+            failures.append(1)
+            raise sqlite3.OperationalError("database is locked")
+        real_save(doc)
+
+    monkeypatch.setattr(q, "_save", flaky_save)
+    with pytest.raises(sqlite3.OperationalError):
+        q.tick()
+    assert jobs.started == [f"transcribe_{a}"]
+    q.tick()
+    assert jobs.started == [f"transcribe_{a}"], "the next item started while the first job still runs"
+    assert _items()[0]["status"] == "running"
+
+
+# An item follows the run it started, not any later run that reuses the job id.
+@pytest.mark.parametrize("queued_run_fails", [True, False])
+def test_item_keeps_its_own_runs_outcome_when_the_title_page_reruns_the_job(jobs, queued_run_fails):
+    a = _drama("A")
+    job_id = f"transcribe_{a}"
+    if queued_run_fails:
+        jobs.fail.add(job_id)     # FakeJobs reads it when the run starts
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.start(None)
+    q.tick()
+    jobs.finish(job_id)
+    # The title page's Transcribe starts the same job id before the queue's next poll.
+    jobs.gates.pop(job_id)
+    if queued_run_fails:
+        jobs.fail.discard(job_id)
+    else:
+        jobs.fail.add(job_id)
+    transcribe_service.start_transcribe_run(a)
+    q.tick()
+    jobs.finish(job_id)
+    q.tick()
+    expected = "failed" if queued_run_fails else "done"
+    assert _items()[0]["status"] == expected, "the item took the title page run's outcome"
+
+
+# The GPU guard ends a run and starts it again under the same id: the new run is still the item's.
+def test_an_item_follows_its_job_through_a_gpu_guard_restart(jobs, monkeypatch):
+    from jobs import gpu_guard
+    a = _drama("A")
+    job_id = f"transcribe_{a}"
+    jobs.fail.add(job_id)
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.start(None)
+    q.tick()
+    pending = {job_id}
+    monkeypatch.setattr(gpu_guard, "restart_pending", lambda jid: jid in pending)
+    jobs.finish(job_id)
+    q.tick()
+    assert _items()[0]["status"] == "running"
+    jobs.gates.pop(job_id)
+    jobs.fail.discard(job_id)
+    transcribe_service.start_transcribe_run(a)
+    pending.clear()
+    q.tick()
+    assert _items()[0]["status"] == "running"
+    jobs.finish(job_id)
+    q.tick()
+    assert _items()[0]["status"] == "done"
