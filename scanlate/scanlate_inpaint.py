@@ -1168,7 +1168,14 @@ def _erase_mask(gray_roi, keep, spare_art: bool, on_art: bool, roi=None):
         inset_px = max(2, int(_ERASE_INSET_SHARE * min(keep.shape[:2])))
         inset = cv2.erode(keep.astype(np.uint8), np.ones((3, 3), np.uint8),
                           iterations=inset_px).astype(bool)
-        mask = _lettering_mask(_without_hatching(gray_roi, inset), wide=True)
+        unhatched = _without_hatching(gray_roi, inset)
+        # Only the balloon decides its paper level and whether its lettering is light: the white page
+        # in an oval's corners read as light lettering on a grey balloon, and its dark lettering stayed.
+        # The hatching test keeps the whole crop: it needs the outline as the darkest stroke, or faint
+        # coloured lettering is the darkest mark left and half of it is cleared as hatching.
+        balloon_only = (np.where(keep, unhatched, np.uint8(np.median(unhatched[keep])))
+                        if keep.any() else unhatched)
+        mask = _lettering_mask(balloon_only, wide=True)
         mask[~inset] = 0
         _drop_rim_rings(mask, inset)
         # The lettering mask keys on the balloon's own paper level; a thin white halo on tone

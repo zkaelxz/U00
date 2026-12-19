@@ -756,6 +756,23 @@ def test_white_lettering_on_a_mid_tone_balloon_is_still_erased():
     assert out[78:123, 40:260].max() < 160
 
 
+def test_dark_lettering_on_a_grey_oval_balloon_on_white_paper_is_erased():
+    # The white page in the oval's corners was read as light lettering on a mid-tone balloon,
+    # so only light pixels were masked, all of them outside the balloon, and the lettering stayed.
+    page = np.full((200, 300, 3), 255, np.uint8)
+    cv2.ellipse(page, (150, 100), (140, 90), 0, 0, 360, (125, 125, 125), -1)
+    cv2.ellipse(page, (150, 100), (140, 90), 0, 0, 360, (20, 20, 20), 3)
+    for x0 in range(60, 240, 14):
+        cv2.rectangle(page, (x0, 85), (x0 + 6, 115), (15, 15, 15), -1)
+    inside = np.zeros((200, 300), bool)
+    cv2.ellipse(inside.view(np.uint8), (150, 100), (134, 84), 0, 0, 360, 1, -1)
+    box = {"x": 10, "y": 10, "w": 281, "h": 181}
+    out = page.copy()
+    inpaint_region("unused.png", box, image=out, inside=inside[10:191, 10:291], backend="cv")
+    assert out[85:116, 60:240].min() > 90
+    assert (out[0:12, 0:12] == 255).all()
+
+
 def _oval_balloon(ground, balloon, ink, page_tone=(200, 200, 200), see_through=1.0, outline=None):
     """A page with an oval balloon of `balloon` colour (mixed over `ground` by `see_through`)
     lettered in `ink`, and a light page tone beyond the balloon's edge in the box's corners."""
