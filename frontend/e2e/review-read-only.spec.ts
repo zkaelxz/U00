@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { ME } from './authMocks'
 import { clearDrama3Lines, python } from './reviewResultsSeed'
+import { isUsagePing } from './usagePing'
 
 // Review for a household member an admin took "Edit lines" away from (library.read, lines.read and
 // review.use only). Reads go to the seeded API (auth off); /api/auth/me and /api/meta are mocked and every
@@ -24,6 +25,7 @@ const REFUSAL = 'Not allowed from this device or account.'
 async function signInWithoutLinesEdit(page: Page) {
   const refused: string[] = []
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const req = route.request()
     const p = new URL(req.url()).pathname
     if (p === '/api/auth/me') return route.fulfill({ json: { ...ME.signedIn, permissions: ['library.read', 'lines.read', 'review.use'] } })

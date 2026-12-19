@@ -151,3 +151,18 @@ def active() -> Bundle | None:
     with _lock:
         _decision.update(at=now, bundle=bundle)
     return bundle
+
+
+def read_served_file(name: str) -> bytes | None:
+    """One file of the web app as it is served right now: from the active bundle when it has the file,
+    else from the shipped screens. `name` is a fixed name chosen by the caller, never client input."""
+    bundle = active()
+    data = bundle.read(name) if bundle is not None else None
+    if data is not None or not _shipped_dist:
+        return data
+    try:
+        with open(os.path.join(_shipped_dist, name), "rb") as fh:
+            data = fh.read(MAX_MEMBER_BYTES + 1)
+    except OSError:
+        return None
+    return data if len(data) <= MAX_MEMBER_BYTES else None

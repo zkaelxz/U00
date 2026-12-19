@@ -360,6 +360,9 @@ def set_settings(updates: dict, env_path: str | None = None) -> dict:
         else:
             import db
             db.set_app_setting(settings_schema.BY_KEY[key].store_key, value)
+    from services import usage_counts_service
+    for key in cleaned:
+        usage_counts_service.record_setting(key)
     return get_settings_overview(env_path)
 
 

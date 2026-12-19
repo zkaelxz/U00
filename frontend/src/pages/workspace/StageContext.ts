@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { DramaDetail } from '../../api/types'
 import { titleTextLang } from '../../hanScript'
 import { useRoute, type DramaFocus } from '../../router'
-import type { QueuePlace } from './stages/review/checkQueueModel'
+import type { QueuePlace, QueueView } from './stages/review/checkQueueModel'
 
 export interface StageContextValue {
   dramaId: number
@@ -29,6 +29,11 @@ export interface StageContextValue {
   // A phone's check queue shows one card at a time, and the header's steps button says which: the lines report the open
   // card's place here, and null once there is none.
   onPosition?: (place: QueuePlace | null) => void
+  // A phone's Simple lines report whether the queue or another view shows, for the steps panel's All lines | Back to the
+  // check row, and null while that row has nothing to switch to.
+  onQueueView?: (view: QueueView | null) => void
+  // That row pressed: each new object switches the lines to the view it names.
+  queueViewAsk?: QueueViewAsk
   // Simple's title page of a title with lines still without English: Review's lines open on All, where those lines are.
   linesOnAll?: boolean
   // Simple's list of the series' episodes, shown as the last tab of Review's tools; unset outside a series.
@@ -41,6 +46,10 @@ export interface CheckLead {
   // False until the button is known: the row stays empty, so nothing in it moves when the button arrives.
   ready: boolean
   onShown: (shown: boolean) => void
+}
+
+export interface QueueViewAsk {
+  to: 'queue' | 'all'
 }
 
 export const StageContext = createContext<StageContextValue | null>(null)
@@ -66,6 +75,11 @@ export const usePlayerDock = (): HTMLElement | null => useContext(StageContext)?
 export const useCheckLead = (): CheckLead | undefined => useContext(StageContext)?.checkLead
 
 export const usePositionReport = (): ((place: QueuePlace | null) => void) | undefined => useContext(StageContext)?.onPosition
+
+export const useQueueView = (): Pick<StageContextValue, 'onQueueView' | 'queueViewAsk'> => {
+  const ctx = useContext(StageContext)
+  return { onQueueView: ctx?.onQueueView, queueViewAsk: ctx?.queueViewAsk }
+}
 
 export const useLinesOnAll = (): boolean => useContext(StageContext)?.linesOnAll ?? false
 

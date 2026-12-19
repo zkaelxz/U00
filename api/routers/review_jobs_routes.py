@@ -1,16 +1,16 @@
 """
 api/routers/review_jobs_routes.py -- Review-stage AI jobs for one drama:
 consistency check, emotion tagging, translation notes,
-flag pass and fix-flagged. Each starts a background job that does everything
+flag pass, fix-flagged and re-aligning the words of chosen lines. Each starts a background job that does everything
 itself (field-scoped DB writes); progress is read via /api/jobs. Logic lives
-in services/review_jobs_service.py.
+in services/review_jobs_service.py (re-align words: services/realign_words_service.py).
 """
 
 from fastapi import APIRouter, Path, Request
 from api.auth import is_at_pc, require_engines_allowed, require_permission
-from api.schemas import (EmotionJobStart, FixFlaggedJobStart,
-                         ReviewJobStart, ReviewJobStarted, error_responses)
-from services import model_readiness_service, review_jobs_service
+from api.schemas import (EmotionJobStart, FixFlaggedJobStart, RealignWordsRequest,
+                         RealignWordsStarted, ReviewJobStart, ReviewJobStarted, error_responses)
+from services import model_readiness_service, realign_words_service, review_jobs_service
 
 router = APIRouter(prefix="/api/review-jobs", tags=["review-jobs"])
 
@@ -60,3 +60,14 @@ def start_fix_flagged(body: FixFlaggedJobStart, request: Request, drama_id: int 
         drama_id, body.engine, body.model, body.gemini_free_tier, body.job_cost_cap_usd,
         include_genre_notes=body.include_genre_notes,
         default_female_pronouns=body.default_female_pronouns)
+
+
+# A local model and the title's own stored audio, so no paid-engine check. The job writes
+# the lines' word timings itself, with no apply step, so it also needs lines.edit.
+@router.post("/dramas/{drama_id}/realign-words",
+             dependencies=[require_permission("jobs.start", "lines.edit")],
+             response_model=RealignWordsStarted,
+             summary="Re-align the words of the chosen lines against their audio", responses=_ERRORS)
+def start_realign_words(body: RealignWordsRequest, request: Request, drama_id: int = Path(ge=1)):
+    model_readiness_service.require_ready(is_at_pc(request), model_readiness_service.for_word_aligner)
+    return realign_words_service.start_realign_words(drama_id, body.line_ids)

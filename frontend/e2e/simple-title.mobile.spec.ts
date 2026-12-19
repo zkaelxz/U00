@@ -16,14 +16,19 @@ const main = 'Translate 10 lines'
 // On a phone these three sit in the panel the header's More button opens.
 const more = ['Add media', 'Redo transcription', 'Glossary']
 const headerMore = (page: Page) => page.locator('.workspace-header').getByRole('button', { name: 'More', exact: true })
-// Under All a phone has no switch row: the queue is reached by the first row's main button, and All by the card's link or the footer's.
-const backToQueue = (page: Page) => page.locator('.review-queue-row').getByRole('button', { name: 'Check the 3 lines', exact: true })
-async function openAll(page: Page) {
-  await page.getByRole('button', { name: 'In context' }).tap()
-  await expect(backToQueue(page)).toBeVisible()
-}
 // Its name starts with the ▸ marker its CSS draws, so the pattern is not anchored.
 const stepsButton = (page: Page) => page.getByRole('button', { name: /Step \d of 5 · / })
+// Under All a phone has no switch row: All is reached by the card's link or the footer's, and the queue by the steps
+// panel's Back to the check. All's rows are numbered "#12", where the queue's card says "Line 12".
+const allShown = (page: Page) => expect(page.locator('.review-line .review-idx').filter({ hasText: /^#\d+$/ }).first()).toBeVisible()
+async function openAll(page: Page) {
+  await page.getByRole('button', { name: 'In context' }).tap()
+  await allShown(page)
+}
+async function backToCheck(page: Page) {
+  await stepsButton(page).tap()
+  await page.getByRole('button', { name: 'Back to the check', exact: true }).tap()
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/workflow/dramas/1/progress', (route) => route.fulfill({ json: progress }))
@@ -271,7 +276,7 @@ test.describe(() => {
     await page.getByRole('radio', { name: 'Marked 1' }).check({ force: true })
     await expect(page.locator('.review-line')).toHaveCount(1)
     await expect(page.locator('.review-line').getByTestId('line-mark')).toContainText('Wrong')
-    await page.getByRole('button', { name: 'Check the 3 lines' }).tap()
+    await backToCheck(page)
     await expect(card.locator('.review-idx')).toHaveText('Line 24')
     await card.getByRole('button', { name: /Wrong/ }).tap()
     await expect(card.getByTestId('line-mark')).toHaveCount(0)
@@ -415,7 +420,7 @@ test.describe(() => {
     await expect(page.getByRole('tablist', { name: 'Review tools' })).toBeHidden()
     await tools.tap()
     await expect(tools).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('tablist', { name: 'Review tools' }).getByRole('tab')).toHaveText(['Look for problems', 'Change many lines', 'Finish'])
+    await expect(page.getByRole('tablist', { name: 'Review tools' }).getByRole('tab')).toHaveText([/^Look for problems/, /^Change many lines/, 'Finish'])
     await expectNoSidewaysScroll(page)
 
     // Player is not under the card any more: it is with the title's other controls in the panel More opens, and
@@ -515,7 +520,7 @@ test.describe(() => {
     await expect(box).toHaveCount(0)
     await headerMore(page).tap()
     await page.locator('.steps-fold-controls').getByRole('button', { name: 'Search', exact: true }).tap()
-    await expect(backToQueue(page)).toBeVisible()
+    await allShown(page)
     await expect(box).toBeFocused()
     // The panel closed with the press, so the box is not under it.
     await expect(headerMore(page)).toHaveAttribute('aria-expanded', 'false')
@@ -619,13 +624,14 @@ test.describe(() => {
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
     await page.goto('/#/drama/3')
     await expect(stepsButton(page)).toHaveText('Step 3 of 5 · Translate')
-    // Under All a phone has no switch: the lines show with no queue position, and the first row's button goes back to the queue.
+    // Under All a phone has no switch: the lines show with no queue position, and no button above them goes back to the queue.
     await expect(page.getByTestId('queue-position')).toHaveCount(0)
     await expect(page.getByRole('group', { name: 'Lines to show' })).toHaveCount(0)
+    await expect(page.locator('.review-queue-row')).toHaveCount(0)
     const main = page.getByRole('link', { name: 'Translate 1 line', exact: true })
     const tools = page.getByRole('region', { name: 'Checks and tools' })
     const tabs = tools.getByRole('tablist', { name: 'Review tools' })
-    await expect(tabs.getByRole('tab')).toHaveText(['Look for problems', 'Change many lines', 'Finish', 'Episodes'])
+    await expect(tabs.getByRole('tab')).toHaveText([/^Look for problems/, /^Change many lines/, 'Finish', 'Episodes'])
     // Line #1, not the first row: while the lines load, the list holds placeholder rows that are then replaced.
     const firstLine = page.locator('.review-line').filter({ has: page.locator('.review-idx', { hasText: /^#1$/ }) })
     await expect(firstLine).toBeVisible()
@@ -636,7 +642,7 @@ test.describe(() => {
       await expect(page.locator('.review-toolbar.is-collapsed')).toHaveCount(0)
       await expectTall(main, `${width}px: the main button`)
       await expectOrder([
-        ['the header', page.locator('.workspace-header')], ['the main button', main], ['the first row', backToQueue(page)],
+        ['the header', page.locator('.workspace-header')], ['the main button', main],
         ['the first line', firstLine], ['the tools', tabs],
       ], width)
       // The tools' row keeps its tabs (no picker), each whole.

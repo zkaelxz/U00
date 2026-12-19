@@ -32,8 +32,6 @@ html[data-style='soft'][data-theme='sepia'] {
   --glass: #fbf3df; --btn: #fbf3df; --active: #fbf3df; --soft-lift: 0 10px 30px rgba(90, 65, 20, 0.16);
 }
 
-/* The Library search box starts wide enough for its whole placeholder in Nunito, so the toolbar wraps before the text is cut. */
-@media (min-width: 641px) { html[data-style='soft'] .toolbar-row > .toolbar-search { flex-basis: 21rem; } }
 html[data-style='soft'] body { background: var(--bg); }
 html[data-style='soft'] h1 { font-weight: 800; }
 html[data-style='soft'] .btn,

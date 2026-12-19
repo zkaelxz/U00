@@ -7,7 +7,7 @@ import { useRoute } from '../../../../router'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useSimple } from '../../StageContext'
 import {
-  activeToolsTab, EPISODES_TAB, EPISODES_TAB_LABEL, groupOfTool, LINE_TAB, LINE_TAB_LABEL, lineTabOpen, readAddedTools, readLastTab,
+  activeToolsTab, coverageNotesUnit, EPISODES_TAB, EPISODES_TAB_LABEL, groupOfTool, LINE_TAB, LINE_TAB_LABEL, lineTabOpen, readAddedTools, readLastTab,
   remembersTab, seedFirstCard, shownGroups, shownTools, writeAddedTools, writeLastTab, type ReviewTool, type ReviewToolsGroup, type ToolsTab,
 } from './reviewToolsTabs'
 
@@ -47,8 +47,8 @@ interface Props {
   // The job status, shown above the groups so a running job is visible on every group.
   status: ReactNode
   tools: Record<ReviewTool, ReactNode>
-  // Warning counts on a tool (Coverage shows how many things to look at), shown on the group that holds it.
-  attention?: Partial<Record<ReviewTool, number>>
+  // Coverage's findings, shown as a badge on the group that holds Coverage while that tool is shown.
+  coverageNotes?: number
   // A button elsewhere asked for a tool (Compare transcription… opens its group); seq makes a repeat count.
   request?: { tool: ReviewTool; seq: number } | null
   // While set, a This line tab leads the row and its panel is this empty element, which another part of the stage fills.
@@ -63,7 +63,7 @@ interface Props {
 
 // The tools under the line list as one tab level of groups. A group's panel mounts
 // the first time it is shown and then stays, so open folds and drafts survive a switch.
-export function ReviewTools({ dramaId, status, tools, attention = {}, request = null, lineDock = null, folded = false, episodes = null, onLineShown }: Props) {
+export function ReviewTools({ dramaId, status, tools, coverageNotes = 0, request = null, lineDock = null, folded = false, episodes = null, onLineShown }: Props) {
   // A link or remembered choice for a group Simple leaves out opens Look for problems.
   // A button that needs a tool Simple leaves out adds it for this title: Transcribe this gap
   // starts its run in Re-transcribe, which must be mounted to start it and to apply what it heard.
@@ -156,10 +156,9 @@ export function ReviewTools({ dramaId, status, tools, attention = {}, request = 
 
   const tabs: TabInfo<ToolsTab>[] = [
     ...(lineOffered ? [{ id: LINE_TAB, label: LINE_TAB_LABEL } as const] : []),
-    ...shown.map((g) => ({
-      ...g,
-      attention: visibleTools.filter((t) => t.group === g.id).reduce((n, t) => n + (attention[t.id] ?? 0), 0),
-    })),
+    ...shown.map((g) => (visibleTools.some((t) => t.id === 'coverage' && t.group === g.id) && coverageNotes > 0
+      ? { ...g, attention: coverageNotes, attentionUnit: coverageNotesUnit(coverageNotes) }
+      : g)),
     ...(episodesOffered ? [{ id: EPISODES_TAB, label: EPISODES_TAB_LABEL } as const] : []),
   ]
   const bodyId = `${ID_PREFIX}-body`
@@ -174,7 +173,7 @@ export function ReviewTools({ dramaId, status, tools, attention = {}, request = 
       )}
       {/* One wrapper whether folded or not, so folding hides the panels without unmounting their open folds and drafts. */}
       <div id={bodyId} className="review-toolbox-body" hidden={folded && !unfolded}>
-      <Tabs label="Review tools" idPrefix={ID_PREFIX} tabs={tabs} active={active} onSelect={pick} keepRow />
+      <Tabs label="Review tools" idPrefix={ID_PREFIX} tabs={tabs} active={active} onSelect={pick} keepRow shortLabels />
       {lineOffered && (
         <div
           ref={lineDock}

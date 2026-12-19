@@ -530,6 +530,16 @@ export function queuePlace(shown: ReviewLine[], activeId: number | null, page: n
 /** "2 of 5 to look at". */
 export const placeText = (p: QueuePlace): string => `${p.at} of ${p.total} to look at`
 
+/** A phone's Simple lines, for the steps panel's row that switches them: whether the check queue shows, and how many lines All has. */
+export interface QueueView {
+  on: boolean
+  all: number | null
+}
+
+/** "All lines (120)" from the queue, "Back to the check" from any other view. */
+export const queueViewText = (v: QueueView): string =>
+  v.on ? (v.all !== null ? `All lines (${v.all})` : 'All lines') : 'Back to the check'
+
 export interface QueueCounts {
   all: number | null
   risk: number

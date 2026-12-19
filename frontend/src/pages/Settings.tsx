@@ -24,7 +24,7 @@ import { usePersistedState } from '../hooks/usePersistedState'
 import { useHolds } from '../hooks/useHolds'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { useFeatures } from '../hooks/useFeatures'
-import { featureOn, type FeatureName } from '../api/features'
+import { featureOn } from '../api/features'
 import { refreshReadiness, useReadiness } from '../hooks/useReadiness'
 import { canReadSettings, useSession } from '../hooks/useSession'
 import { routeHref, useRoute } from '../router'
@@ -65,7 +65,7 @@ import { useDeveloperMode } from '../hooks/developerMode'
 import { TranscriptionExperimentsCard } from './settings/TranscriptionExperimentsCard'
 import { WebSearchSection } from './settings/WebSearchSection'
 import type { SettingsOverview, SettingsSchemaRow, SettingsToggleKey } from '../types/settings'
-import { filterElsewhere, filterSettings, PC_ONLY_CARDS, SETTINGS_INDEX, SETTINGS_TABS, tabFoldKeys, tabOfCard, type SettingsTab } from './settings/settingsIndex'
+import { FEATURE_CARDS, filterElsewhere, filterSettings, PC_ONLY_CARDS, SETTINGS_INDEX, SETTINGS_TABS, tabFoldKeys, tabOfCard, type SettingsTab } from './settings/settingsIndex'
 import { CardChangesProvider, FoldControls, FoldSignalsProvider, SettingsCard, SettingsSearch, VisibleCardsProvider, type FoldSignals } from './settings/SettingsSearch'
 import { useSettingsChanges } from './settings/settingsChanges'
 import { Tabs } from '../components/Tabs'
@@ -73,9 +73,6 @@ import { SidePane } from '../components/SidePane'
 import { seedPageTabFolds } from '../components/sectionStorage'
 import { tabButtonId, tabPanelId } from '../components/tabIds'
 import './settings/settings.css'
-
-// The guide lives in the repository, so it is always the version the docs pass last updated.
-const USER_GUIDE_URL = 'https://github.com/zkaelxz/U00/blob/baihe-subtitler/docs/user-guide.md'
 
 // Members who get 403 on the settings call see only these cards: their own account tab, plus Update Baihe
 // for an admin on the household address, whose update works from a phone.
@@ -91,10 +88,6 @@ const TOGGLE_HELP: Partial<Record<SettingsToggleKey, string>> = {
   bulk_auto_resume:
     'On: after a restart, unfinished translation batches wait until you press Resume on the title, and one notification says so, so nothing is spent until then. Off: they still wait for Resume, with no notification.',
 }
-
-// Cards that disappear with a feature switch (lib/features.py). The extension's
-// device-token card stays so a token can still be revoked with the area off.
-const FEATURE_CARDS: Record<string, FeatureName> = { jellyfin: 'jellyfin', extension: 'extension' }
 
 export default function SettingsPage() {
   useState(() => seedPageTabFolds('settings', Object.fromEntries(SETTINGS_TABS.map((t) => [t.id, tabFoldKeys(t.id)]))))
@@ -325,7 +318,7 @@ export default function SettingsPage() {
       actions={(
         <>
           {canDiagnostics && <SendLogsButton onError={setError} />}
-          <a className={buttonClass('ghost', 'sm')} href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer" aria-label="Help: user guide" title="Help: user guide">?</a>
+          <a className={buttonClass('ghost', 'sm')} href={routeHref({ name: 'help' })} aria-label="Help: user guide" title="Help: user guide">?</a>
         </>
       )}
       tabs={(

@@ -593,6 +593,9 @@ details.section > summary::-webkit-details-marker { display: none; }
 details.section > summary::before { content: '\25B8'; flex: none; width: 0.9em; color: var(--muted); font-size: 0.85em; line-height: 1; }
 details.section[open] > summary::before { content: '\25BE'; }
 .section-title { font-weight: 600; font-size: inherit; margin: 0; }
+/* Never wider than the line beside the marker: a title longer than that wraps inside itself, where it would otherwise
+   wrap whole onto the next line and leave the marker alone above it. */
+details.section > summary > .section-title { max-width: calc(100% - 1em - var(--space-2)); }
 /* A pane's sections drawn flat: a heading and its body, one after another; a nested one is a smaller sub-heading. */
 div.section-flat { margin: 0 0 var(--space-5); min-width: 0; }
 .section-flat-head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); }
@@ -732,8 +735,8 @@ html[data-style='soft'] .header-end.has-room details.you-menu > summary { border
 .you-menu-dot { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid var(--surface); border-radius: 999px; background: var(--ok); }
 .you-menu-panel { min-width: 16rem; gap: var(--space-2); }
 .you-menu-panel fieldset.segmented.view-mode-switch { justify-self: start; }
-.you-menu-panel button.you-menu-row { justify-content: flex-start; padding-inline: 8px; border-color: transparent; background: transparent; text-align: left; }
-.you-menu-panel button.you-menu-row:hover:not(:disabled) { background: var(--accent-soft); border-color: transparent; }
+.you-menu-panel .you-menu-row { justify-content: flex-start; padding-inline: 8px; border-color: transparent; background: transparent; text-align: left; }
+.you-menu-panel .you-menu-row:hover:not(:disabled) { background: var(--accent-soft); border-color: transparent; }
 .you-menu-account { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); }
 @media (max-width: 640px) {
   .app-header .badge.ok { display: none; }
@@ -1153,7 +1156,8 @@ html:not([data-style='soft']) .setting-list > .field-item:not(:first-child), htm
 .toolbar-search { display: flex; gap: var(--space-2); flex: 1 1 18rem; min-width: 0; }
 /* Three selects are wider than a narrow window beside the docked menu, so they wrap rather than push the page sideways. */
 .toolbar-row { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
-.toolbar-row > .toolbar-search { flex: 1 1 16rem; max-width: 28rem; }
+/* The search box starts wide enough for its whole placeholder, so the row wraps before the text is cut. */
+.toolbar-row > .toolbar-search { flex: 1 1 21rem; max-width: 28rem; }
 .filters-menu { position: relative; }
 .filters-menu > summary { list-style: none; cursor: pointer; }
 .filters-menu > summary::-webkit-details-marker { display: none; }

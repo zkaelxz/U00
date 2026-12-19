@@ -24,6 +24,8 @@ __all__ = [
     "ReviewLinesOriginalText",
     "ReviewLineWord",
     "ReviewLineWords",
+    "RealignWordsRequest",
+    "RealignWordsStarted",
     "ReviewRecordsHistoryItem",
     "ReviewRecordsSnapshotLine",
     "ReviewRecordsSnapshot",
@@ -293,6 +295,18 @@ class ReviewLineWords(BaseModel):
     # The text the words were heard for, so a client holding other text ignores them.
     zh: str
     words: List[ReviewLineWord]
+
+
+class RealignWordsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # services/realign_words_service.MAX_LINES
+    line_ids: List[StrictInt] = Field(..., min_length=1, max_length=200)
+
+
+class RealignWordsStarted(BaseModel):
+    job_id: str
+    drama_id: int
+    line_count: int
 
 
 # ---------------------------------------------------------------------------

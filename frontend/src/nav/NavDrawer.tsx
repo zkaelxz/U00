@@ -81,6 +81,7 @@ export function NavDrawer({ route, context, open, onOpenChange, viewMode, onView
             <div className="nav-drawer-foot">
               <ViewModeSwitch mode={viewMode} onChange={onViewMode} />
               <div className="nav-drawer-theme">
+                <a className="nav-drawer-help" href={routeHref({ name: 'help' })} onClick={() => setOpen(false)}>Help</a>
                 <button type="button" className="nav-drawer-report" aria-label="Report a problem" title="Report a problem" aria-haspopup="dialog" onClick={() => { setOpen(false); openReportDialog() }}>
                   <Icon d="M5 21V4M5 4h11l-2 4 2 4H5" />
                 </button>

@@ -5,6 +5,7 @@ import { useCancelsAnyJob } from '../../../../hooks/useSession'
 import { applyRetime, getCompareOptions, getRetimeResult, startRetime } from '../../../../api/workspace'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Section } from '../../../../components/Section'
+import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
 import { useStoredRun } from '../../../../hooks/useStoredRun'
 import { isTerminalStatus, offersCancel } from '../../../../types/jobs'
@@ -127,7 +128,7 @@ export function RetimeLines({
 
   return (
     <div ref={panelRef}>
-      <Section storageKey="review.retimeLines" title="Re-time with Qwen3 aligner" summary="Keeps the words, changes only start and end" openSignal={openSignal}>
+      <Section group={CHANGE_FOLDS} storageKey="review.retimeLines" title="Re-time with Qwen3 aligner" summary="Keeps the words, changes only start and end" openSignal={openSignal}>
         <div className="compare-panel" data-testid="retime-lines">
           <p className="muted">
             Fits the ticked lines’ existing text to the audio with the Qwen3 forced aligner, without hearing it again.
