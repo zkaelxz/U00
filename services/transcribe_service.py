@@ -696,6 +696,9 @@ def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_
     # Full sync on purpose: these brand-new lines replace the drama's lines.
     # Line jobs were cancelled and the old lines snapshotted just above.
     db.save_lines(drama_id, lines)
+    # Before the raw write: if that fails the new lines are still saved, and the old
+    # Translated/Exported status must not describe them.
+    db.update_drama(drama_id, status="aligned")
     raw_transcript.write_raw_transcript(
         db.drama_dir(drama_id), segments, lines, backend=outcome["raw_backend"],
         model=outcome["raw_model"], language=source_language, mode=outcome["raw_mode"],
@@ -706,7 +709,6 @@ def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_
             gpu_fallback_msgs=gpu_fallback_msg, stage_seconds=outcome["stage_seconds"],
             **(gpu_app_settings or raw_transcript.current_gpu_app_settings()))
         if outcome.get("run_config") else None)
-    db.update_drama(drama_id, status="aligned")
     # The lines are saved: the units that could have resumed this run are moot.
     transcribe_checkpoint_service.clear(drama_id)
     _run_after_save_hooks(drama_id, outcome)

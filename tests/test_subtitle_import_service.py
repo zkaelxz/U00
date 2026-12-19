@@ -573,3 +573,50 @@ class TestHostileStoredAssData:
         did = self._title('{"style": "Sign"}', styles)
         out = _ass_out(did, "zh")
         _assert_only_known_records(out, 2)
+
+
+# A source import that already carries the English for every line fills the last
+# blank, so the title must move on to "translated" like the translation-mode import.
+def test_bilingual_source_import_of_a_complete_file_marks_the_title_translated(isolated_db):
+    did = _drama(status="not started")
+    srt = ("1\n00:00:01,000 --> 00:00:02,000\n你好\nHello\n\n"
+           "2\n00:00:03,000 --> 00:00:04,000\n再见\nGoodbye\n").encode()
+    svc.import_subtitle(did, srt, "a.srt", mode="source", split_bilingual=True)
+    rows = db.load_lines(did)
+    assert [r["en"] for r in rows] == ["Hello", "Goodbye"]
+    assert db.get_drama(did)["status"] == "translated"
+
+
+# The Review autosave and notes routes take no drama lock, so a full sync that deletes
+# lines must re-check them inside its transaction (expect_unchanged, known_note_ids).
+@pytest.mark.xfail(strict=True, reason="source import full sync passes no expect_unchanged/known_note_ids, so an "
+                   "edit or note saved after the lines were loaded is deleted: services/subtitle_import_service.py:308")
+def test_source_import_does_not_lose_an_edit_or_note_saved_mid_import(isolated_db, monkeypatch):
+    from lib.errors import ConflictError
+    did = _drama([Line(idx=0, start=0.9, end=2.1, zh="一", en=""),
+                  Line(idx=1, start=2.9, end=4.2, zh="二", en="old")])
+    ids = [r["id"] for r in db.load_lines(did)]
+    real_snapshot = db.save_line_history_snapshot
+
+    def snapshot_then_user_edits(*a, **k):
+        hid = real_snapshot(*a, **k)
+        # What Review autosave and the notes route do: no drama lock is taken.
+        ln = db.load_line_objects(did)[0]
+        ln.en = "typed meanwhile"
+        db.save_lines(did, [ln], fields=("en",))
+        db.save_translation_notes(did, [{"line_id": ids[1], "line_idx": 1, "term": "二", "note": "added meanwhile"}])
+        return hid
+
+    monkeypatch.setattr(db, "save_line_history_snapshot", snapshot_then_user_edits)
+    try:
+        svc.import_subtitle(did, SRT, "a.srt", mode="source", confirm_replace_lines=True)
+    except ConflictError:
+        # Refusing is a correct outcome, but only if nothing was written.
+        assert [r["id"] for r in db.load_lines(did)] == ids
+        return
+    kept_edit = any(r["en"] == "typed meanwhile" for r in db.load_lines(did))
+    in_history = any(r["en"] == "typed meanwhile"
+                     for h in db.list_line_history(did)
+                     for r in db.get_line_history_snapshot(h["id"]))
+    assert kept_edit or in_history, "the English typed during the import is gone from lines and history"
+    assert db.list_translation_notes(did), "the note added during the import was deleted with its line"
