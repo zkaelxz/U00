@@ -449,6 +449,9 @@ def _append_lines(job_id, drama_id, lines, notice=None):
         # is recognised by the next retry instead of appending them a second time.
         novel_text.write_pending_lines(drama_dir, waiting.chars, waiting.length, len(existing), len(lines))
     db.save_lines(drama_id, existing + lines, expect_unchanged=existing)
+    if lines:
+        # The new lines have no English yet; a title still marked Translated would be skipped by bulk translate.
+        db.set_status_if(drama_id, "translated", "aligned")
     finish_tagging_checkpoint(drama_id)
     novel_text.clear_pending_lines(os.path.join(db.DRAMAS_DIR, str(drama_id)))
     result = {"line_count": len(existing) + len(lines), "added_lines": len(lines)}
