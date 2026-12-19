@@ -21603,6 +21603,31 @@ export interface components {
             job_id: string;
             upload: components["schemas"]["MediaUploadResult"];
         };
+        /** UsageOverview */
+        UsageOverview: {
+            /** Ai */
+            ai: components["schemas"]["UsageRow"][];
+            /** Jobs Automatic */
+            jobs_automatic: components["schemas"]["UsageRow"][];
+            /** Jobs Manual */
+            jobs_manual: components["schemas"]["UsageRow"][];
+            /** Known Pages */
+            known_pages: string[];
+            /** Pages */
+            pages: components["schemas"]["UsageRow"][];
+            /** Settings */
+            settings: components["schemas"]["UsageRow"][];
+            /** Since */
+            since: string | null;
+        };
+        /** UsagePageRequest */
+        UsagePageRequest: {
+            /**
+             * Page
+             * @default
+             */
+            page?: string;
+        };
         /** UsageRecostApplyRequest */
         UsageRecostApplyRequest: {
             /**
@@ -21666,6 +21691,15 @@ export interface components {
             recosted_rows: number;
             /** Rows */
             rows: number;
+        };
+        /** UsageRow */
+        UsageRow: {
+            /** Last30 */
+            last30: number;
+            /** Name */
+            name: string;
+            /** Total */
+            total: number;
         };
         /** ValidationError */
         ValidationError: {

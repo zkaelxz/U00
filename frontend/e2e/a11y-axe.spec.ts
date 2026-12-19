@@ -15,7 +15,7 @@ import { enableDeveloperMode } from './sourceHelpers'
 // button on #/translate failed one run in three on the same build), which made this gate flaky.
 
 const PAGES = [
-  '#/', '#/settings', '#/jobs', '#/translate', '#/make-subtitles', '#/diagnostics',
+  '#/', '#/settings', '#/jobs', '#/translate', '#/make-subtitles', '#/diagnostics', '#/diagnostics?tab=usage',
   '#/benchmark', '#/sources', '#/sources?tab=manage', '#/manga', '#/library-tools', '#/drama/2', '#/drama/3', '#/read/2',
   '#/help', '#/help?s=subtitles/translation-engines',
 ]

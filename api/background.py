@@ -423,3 +423,41 @@ def log_warning(fmt, *args):
         get_logger().warning(fmt, *(redact_secrets(str(a)) for a in args))
     except Exception:
         pass
+
+
+# Feature-use counts are buffered in memory (services/usage_counts_service.py) and written here about once a
+# minute, so a page open never waits on the database the two listeners share.
+USAGE_FLUSH_SECONDS = 60.0
+_usage_flusher = None       # (thread, stop_event) while running
+_usage_lock = threading.Lock()
+
+
+def start_usage_flusher(interval: float | None = None) -> bool:
+    global _usage_flusher
+    interval = USAGE_FLUSH_SECONDS if interval is None else float(interval)
+    with _usage_lock:
+        if _usage_flusher is not None and _usage_flusher[0].is_alive():
+            return False
+        stop = threading.Event()
+
+        def loop():
+            from services import usage_counts_service
+            while not stop.wait(interval):
+                usage_counts_service.flush()
+
+        thread = threading.Thread(target=loop, daemon=True, name="api-usage-flusher")
+        _usage_flusher = (thread, stop)
+        thread.start()
+        return True
+
+
+def stop_usage_flusher(timeout: float = 5.0) -> None:
+    """Stops the timer, then writes what is left."""
+    global _usage_flusher
+    with _usage_lock:
+        flusher, _usage_flusher = _usage_flusher, None
+    if flusher is not None:
+        flusher[1].set()
+        flusher[0].join(timeout)
+    from services import usage_counts_service
+    usage_counts_service.flush()

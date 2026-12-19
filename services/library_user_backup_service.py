@@ -95,6 +95,7 @@ USER_BACKUP_TABLES = {
     "job_checkpoints": ("empty", "this PC's job state"),
     "job_stage_timings": ("empty", "this PC's job history"),
     "activity_log": ("empty", "this PC's job history"),
+    "usage_counts": ("empty", "this PC's usage counts; a copy would carry them to another PC"),
     "gpu_lock": ("empty", "this PC's job state"),
     "result_cache": ("empty", "cached model output from every user's runs"),
     "metadata_research_cache": ("empty", "lookups from every user"),

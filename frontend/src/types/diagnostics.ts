@@ -14,6 +14,9 @@ export type DiagnosticsModelDownload = Schemas['DiagnosticsModelDownload']
 
 export type DiagnosticsOverview = Schemas['DiagnosticsOverview']
 
+export type UsageOverview = Schemas['UsageOverview']
+export type UsageRow = Schemas['UsageRow']
+
 // Mirrors api/schemas/diagnostics_setup.py Diagnostics* (/api/diagnostics/...).
 // Found/version/name only; never a path, a token or a key.
 
