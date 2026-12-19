@@ -4,7 +4,17 @@ import sys
 import textwrap
 import time
 
+import pytest
+
 from lib import crash_dump
+
+
+@pytest.fixture(autouse=True)
+def _fresh_crash_dump(monkeypatch):
+    # enable() keeps one file per process, so an earlier test (or app start) in this pytest
+    # process would otherwise decide what enable() returns here.
+    monkeypatch.setattr(crash_dump, "_open_file", None)
+
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
