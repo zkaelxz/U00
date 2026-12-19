@@ -639,7 +639,8 @@ def _stop_app_with_caddy(run, sleep, layout=None) -> bool:
             _set_pause_flag(layout, run, True)
             stop_service(CADDY_SERVICE, run, sleep=sleep)
         stop_service(APP_SERVICE, run, sleep=sleep)
-    except ServiceError:
+    except BaseException:
+        # An interrupt must not leave the flag up either.
         _leave_caddy_to_watchdog(caddy_was_running, run, layout)
         raise
     return caddy_was_running
