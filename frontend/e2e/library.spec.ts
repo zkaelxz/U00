@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { placeholderSpare } from './placeholderFits'
+
 // Data comes from e2e/serve_seeded_api.py -- three dramas.
 
 // The Library's drama list, so the Continue shelf and Library tools never match.
@@ -99,4 +101,17 @@ test('the card title opens the workspace in one click', async ({ page }) => {
   await expect(page).toHaveURL(/#\/drama\/\d+$/)
   // The seeded drama has no lines, so its current stage is Source.
   await expect(page.getByRole('link', { name: 'Transcribe', exact: true })).toHaveAttribute('aria-current', 'page')
+})
+
+test('beside the docked menu the search box shows its whole placeholder, wrapping the toolbar instead', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('baihe.navDock', 'docked'))
+  await page.goto('/')
+  const search = page.getByRole('searchbox', { name: /Search titles/ })
+  await expect(search).toBeVisible()
+  // These widths each cut the placeholder when the box started at 16rem.
+  for (const width of [700, 850, 1280]) {
+    await page.setViewportSize({ width, height: 720 })
+    const spare = await placeholderSpare(search)
+    expect(spare, `${width}px`).toBeGreaterThanOrEqual(0)
+  }
 })
