@@ -79,7 +79,7 @@ export function configLabel(stage: string | null | undefined, engine: string | n
 }
 
 /** Short names for the options a transcription arm changed, as shown beside its model. */
-const CHANGE_LABELS: Record<string, (v: unknown) => string> = {
+const CHANGE_LABELS: Record<(typeof TRANSCRIBE_OPTION_KEYS)[number], (v: unknown) => string> = {
   beam_size: (v) => `beam ${v}`,
   min_silence_ms: (v) => `min silence ${v} ms`,
   vad_threshold: (v) => `VAD ${v}`,
@@ -90,6 +90,10 @@ const CHANGE_LABELS: Record<string, (v: unknown) => string> = {
   separate_vocals_first: (v) => (v ? 'vocals separated' : 'vocals not separated'),
   decode_randomness: (v) => (v === 'temperature_0' ? 'temperature 0' : 'default randomness'),
   initial_prompt: () => 'initial prompt',
+  speech_pad_ms: (v) => `speech pad ${v} ms`,
+  refine_timing: (v) => (v ? 'timing refined' : 'timing not refined'),
+  split_max_seconds: (v) => `longest line ${v} s`,
+  split_max_chars: (v) => `longest line ${v} characters`,
   channel_mode: (v) => (v === 'split' ? 'each ear apart' : v === 'louder' ? 'louder ear only' : 'one mix'),
 }
 
