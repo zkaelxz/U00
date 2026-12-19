@@ -618,7 +618,7 @@ with the cut before the word nearest the playhead, at that word's start. Editing
 its words until it is transcribed again, or until you tick it and choose **Re-align words** in the selection
 bar: a background job (up to 200 lines, shown under Jobs) hears each ticked line's own audio again and stores
 only its words. A line you edit or retime while it runs is left as you made it, and Jobs says how many; a line
-it can't place keeps its old words. It needs torch, torchaudio and uroman (Diagnostics). On a title with a video, **Frame timing** opens the picture at the line's first
+it can't place, or one over a minute long, keeps its old words. It needs torch, torchaudio and uroman (Diagnostics). On a title with a video, **Frame timing** opens the picture at the line's first
 and last frame side by side: ◀ frame and frame ▶ (or ← and →, Shift for ten frames) step the edge you are on,
 and `,` and `.` jump it to the previous or next shot change. On a wide screen, a title with a video keeps the
 video and the waveform pinned in a card beside the line list, so you can adjust a line's edges on the

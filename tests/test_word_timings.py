@@ -372,6 +372,15 @@ class TestWordsOnlySave:
         # A text edit cleared the old words itself; a retime keeps them as they were.
         assert row["word_timings"] == (None if "zh" in edit else old)
 
+    @pytest.mark.parametrize("edit", [{"zh": TEXT[:-1]}, {"start": START + 0.5}])
+    def test_a_line_with_no_words_edited_since_it_was_read_is_skipped(self, edit):
+        # No stored words to change, so only the zh, start and end guards can refuse it.
+        did, lines = self._loaded(words=False)
+        assert db.update_line_fields_if(did, lines[0].id, edit, {})
+        lines[0].word_timings = segment_splitting.encode_line_words(TEXT, WORDS)
+        assert self._save(did, lines) == {lines[0].id}
+        assert _stored(did) == [None]
+
     def test_words_another_writer_changed_since_are_kept(self):
         did, lines = self._loaded(words=True)
         theirs = segment_splitting.encode_line_words(TEXT, [{**w, "end": w["end"] + 0.01} for w in WORDS])

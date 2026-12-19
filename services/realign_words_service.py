@@ -27,6 +27,9 @@ _BATCH = 20
 # The words were heard in [start, end] of the line, so a retime as well as a text edit
 # means they no longer describe what the line covers.
 _GUARD = ("zh", "start", "end")
+# MMS reads the whole slice and attends over all of it, so memory grows with the square of
+# its length; the same cap as the Qwen3 re-time (forced_align.MAX_CHUNK_SECONDS).
+MAX_LINE_SECONDS = 60.0
 MISSING_DEPENDENCY = ("Re-align words needs torch, torchaudio and uroman. "
                       "Open Diagnostics to install them.")
 
@@ -130,6 +133,8 @@ def words_payload(ln, language: str, aligned) -> str | None:
 
 
 def _align_line(ln, language: str, audio_path: str, aligner, device: str, tmp_dir: str):
+    if float(ln.end) - float(ln.start) > MAX_LINE_SECONDS:
+        raise ValueError(f"longer than {MAX_LINE_SECONDS:.0f} s, too long to align in one go")
     units = word_units(ln.zh or "", language)
     if not units:
         return None
@@ -147,10 +152,14 @@ def _align_line(ln, language: str, audio_path: str, aligner, device: str, tmp_di
 
 
 def _save(drama_id: int, batch: list) -> set:
+    """Saves a batch; returns the ids left unwritten because the line changed or is gone."""
     if not batch:
         return set()
-    return set(db.save_lines(drama_id, batch, fields=("word_timings",),
+    kept = set(db.save_lines(drama_id, batch, fields=("word_timings",),
                              only_if_unchanged=True, guard_fields=_GUARD))
+    # A field-scoped save skips a deleted row without reporting it.
+    now = db.load_line_ids(drama_id)
+    return kept | {ln.id for ln in batch if ln.id not in now}
 
 
 def run_realign_words_job(job_id, drama_id, line_ids, audio_path, language, use_gpu):
@@ -161,14 +170,15 @@ def run_realign_words_job(job_id, drama_id, line_ids, audio_path, language, use_
     skipped, errors, batch = set(), [], []
     cancelled = False
     device = "cuda" if use_gpu else "cpu"
+    aligner = None
     try:
-        word_align._check_dependencies()
-        aligner, device = word_align._load_aligner_with_fallback(device)
-    except word_align.WordAlignError:
-        background_jobs.set_result(job_id, {"failed_reason": "dependency_missing",
-                                            "detail": MISSING_DEPENDENCY})
-        return
-    try:
+        try:
+            word_align._check_dependencies()
+            aligner, device = word_align._load_aligner_with_fallback(device)
+        except word_align.WordAlignError:
+            background_jobs.set_result(job_id, {"failed_reason": "dependency_missing",
+                                                "detail": MISSING_DEPENDENCY})
+            return
         with tempfile.TemporaryDirectory(prefix="baihe_realign_words_") as tmp_dir:
             for n, ln in enumerate(lines):
                 if background_jobs.is_cancel_requested(job_id):
@@ -195,6 +205,8 @@ def run_realign_words_job(job_id, drama_id, line_ids, audio_path, language, use_
             skipped |= _save(drama_id, batch)
             aligned += len(batch)
     finally:
+        # The model must be unreferenced before the cache is emptied, or its memory stays held.
+        aligner = None
         if device != "cpu":
             word_align._release_gpu()
     # Lines deleted since the job read them are never in `lines`; ids asked for but gone

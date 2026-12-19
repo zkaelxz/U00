@@ -119,6 +119,19 @@ def test_an_edit_made_while_aligning_is_kept_and_counted(monkeypatch):
     assert _words(did)[0]
 
 
+def test_a_line_deleted_while_aligning_counts_as_changed(monkeypatch):
+    did, ids = _seed()
+
+    def delete(n):
+        if n == 1:
+            with db.adopt_job_scope(None):
+                db.save_lines(did, [ln for ln in db.load_line_objects(did) if ln.id != ids[1]])
+    FakeAligner(monkeypatch, before=delete)
+    result = _run(did, ids)
+    assert (result["aligned"], result["skipped_changed"], result["failed_count"]) == (2, 1, 0)
+    assert [r["id"] for r in db.load_lines(did)] == [ids[0], ids[2]]
+
+
 def test_lines_the_aligner_cannot_place_keep_their_words(monkeypatch):
     did, ids = _seed()
     old = segment_splitting.encode_line_words(TEXTS[0], [{"word": TEXTS[0], "start": 0.5, "end": 3}])
@@ -134,6 +147,15 @@ def test_lines_the_aligner_cannot_place_keep_their_words(monkeypatch):
     from jobs import job_results
     outcome, message = job_results.derive_outcome("done", None, job_results.project_result(job["result"]))
     assert outcome == "partial" and "1 line couldn't be aligned" in message
+
+
+def test_a_line_too_long_to_align_is_failed_without_cutting_its_audio(monkeypatch):
+    did = db.create_drama(title_zh="D", source_language="zh", audio_filename="a.wav")
+    db.save_lines(did, [Line(idx=0, start=0.0, end=svc.MAX_LINE_SECONDS + 1, zh=TEXTS[0])])
+    aligner = FakeAligner(monkeypatch)
+    result = _run(did, [r["id"] for r in db.load_lines(did)])
+    assert result["failed_count"] == 1 and aligner.calls == []
+    assert "too long" in result["errors"][0]
 
 
 def test_a_line_with_nothing_to_say_is_failed_not_guessed(monkeypatch):
@@ -152,7 +174,8 @@ def test_cancel_stops_and_keeps_what_was_saved(monkeypatch):
     aligner = FakeAligner(monkeypatch, before=cancel)
     result = _run(did, ids)
     assert len(aligner.calls) == 2 and result["partial"] is True
-    assert result["aligned"] == 2
+    # The line never reached is in none of the counts.
+    assert (result["aligned"], result["skipped_changed"], result["failed_count"]) == (2, 0, 0)
     assert _words(did)[2] is None
 
 
