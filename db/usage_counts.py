@@ -47,5 +47,5 @@ def ai_operation_days() -> list:
     cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - KEEP_DAYS * 86400))
     with contextlib.closing(db.get_conn()) as conn:
         return [dict(r) for r in conn.execute(
-            "SELECT operation, substr(created_at, 1, 10) AS day FROM usage_log "
+            "SELECT operation, date(created_at, 'localtime') AS day FROM usage_log "
             "WHERE imported_at IS NULL AND created_at >= ?", (cutoff,)).fetchall()]
