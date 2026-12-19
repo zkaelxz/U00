@@ -481,9 +481,17 @@ class Services:
     def _pause_caddy_alerts(self) -> None:
         """The external watchdog treats a stopped Caddy as an outage and alerts on it, so a Setup
         that stops Caddy on purpose says so first."""
-        from installer.service_update import _set_pause_flag
-        _set_pause_flag(self.layout, self.run, True)
         self._pause_flag_up = True
+        self._set_pause_flag(True)
+
+    def _set_pause_flag(self, on: bool) -> None:
+        """The flag only quiets alerts, so a failure to write or clear it must never fail Setup or
+        hide why an install failed."""
+        from installer.service_update import _set_pause_flag
+        try:
+            _set_pause_flag(self.layout, self.run, on)
+        except Exception as e:
+            self.run.log(f"watchdog pause flag {'not written' if on else 'not removed'}: {e}")
 
     def _resume_caddy_alerts(self, installed: bool) -> None:
         """Takes the pause flag down. After a good install it first waits for Caddy to answer:
@@ -493,12 +501,11 @@ class Services:
         if not self._pause_flag_up:
             return
         self._pause_flag_up = False
-        from installer.service_update import _set_pause_flag
         try:
             if installed and query_state(CADDY_SERVICE, self.run) == "RUNNING":
                 wait_until(lambda: self.port_check(HTTPS_PORT), CADDY_WAIT_SECONDS, sleep=self.sleep)
         finally:
-            _set_pause_flag(self.layout, self.run, False)
+            self._set_pause_flag(False)
 
     def _remote_off(self, caddy_running: bool) -> None:
         self._write_state(0)

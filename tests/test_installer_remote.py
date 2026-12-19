@@ -387,6 +387,44 @@ class TestSetupPausesTheWatchdogWhileItStopsCaddy:
         assert not any(f.exists() for f in flags)
         assert win.services["BaiheCaddy"]["state"] == "RUNNING"
 
+    def test_the_flag_stays_up_until_caddy_answers_on_443(self, running, layout, source):
+        win, flags = running
+        (source / "caddy" / "caddy.exe").write_text("a newer caddy", encoding="utf-8")
+        probes = []
+
+        def port_check(port):
+            if port == 443:
+                probes.append(all(f.exists() for f in flags))
+            return port == 443 and len(probes) >= 3
+        svc = self._setup(layout, source, win, flags, port_check=port_check)
+        svc.install()
+        assert len(probes) >= 3 and all(probes)
+        assert not any(f.exists() for f in flags)
+
+    def test_a_failed_setup_does_not_wait_for_caddy(self, running, layout, source):
+        win, flags = running
+        (source / "caddy" / "caddy.exe").write_text("a newer caddy", encoding="utf-8")
+        probes = []
+        svc = self._setup(layout, source, win, flags, health=False,
+                          port_check=lambda p: probes.append(p) or p == 443)
+        with pytest.raises(service_layout.ServiceError):
+            svc.install()
+        assert 443 not in probes
+
+    def test_a_flag_that_cannot_be_cleared_does_not_hide_why_the_install_failed(
+            self, running, layout, source, monkeypatch):
+        win, flags = running
+        (source / "caddy" / "caddy.exe").write_text("a newer caddy", encoding="utf-8")
+
+        def broken(layout_, run, on):
+            if not on:
+                raise PermissionError("denied")
+        monkeypatch.setattr(service_update, "_set_pause_flag", broken)
+        svc = self._setup(layout, source, win, flags, health=False)
+        with pytest.raises(service_layout.ServiceError, match="doesn't answer"):
+            svc.install()
+        assert any("watchdog pause flag not removed" in line for line in win.logs)
+
     def test_the_flag_comes_down_even_when_the_old_files_cannot_be_put_back(self, running, layout, source):
         win, flags = running
         (source / "caddy" / "caddy.exe").write_text("a newer caddy", encoding="utf-8")
