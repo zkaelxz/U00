@@ -80,10 +80,17 @@ test('a tab remembered or linked from before the grouping opens the group that h
   }
 })
 
-test('Look for problems carries the Coverage count when there is something to look at', async ({ page }) => {
+test('Look for problems carries the Coverage count as coverage notes, explained by the counts help', async ({ page }) => {
   await page.goto('/#/drama/3/review')
-  await expect(tablist(page).getByRole('tab', { name: /^Look for problems/ }).getByText(/to look at/)).toBeAttached()
-  await expect(tablist(page).getByText(/to look at/)).toHaveCount(1)
+  await expect(tablist(page).getByRole('tab', { name: /^Look for problems \d+ coverage notes?$/ })).toBeVisible()
+  await expect(tablist(page).getByText(/coverage note/)).toHaveCount(1)
+  // The help opens from the keyboard (no hover needed) and names every count on the screen.
+  await page.getByRole('button', { name: 'Help: What the counts mean' }).focus()
+  const help = page.getByRole('tooltip').filter({ hasText: 'Coverage notes:' })
+  await expect(help).toBeVisible()
+  for (const name of ['Flagged:', 'Not checked (', 'Coverage notes:']) await expect(help).toContainText(name)
+  await page.keyboard.press('Escape')
+  await expect(help).toBeHidden()
 })
 
 test('a group with nothing in it says so once', async ({ page }) => {
