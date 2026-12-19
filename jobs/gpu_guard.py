@@ -311,6 +311,20 @@ def wait_for_room_locked(job_id: str, run: dict, need_mb, error: str) -> bool:
     return True
 
 
+def cancel_restart(job_id: str) -> bool:
+    """Ends job_id's pending restart because the user cancelled it. The stopped run
+    reads "cancelled" already, so Cancel has nothing else to act on. False if none
+    is pending or the start is already under way."""
+    with _guard_lock:
+        entry = _pending.get(job_id)
+        if entry is None or entry.get("restarting"):
+            return False
+        del _pending[job_id]
+    run = entry["run"]
+    _set_message(run, f"Stopped: {entry['why']}. Cancelled, so it was not started again.")
+    return True
+
+
 def starting_again(job_id: str) -> bool:
     """True while the guard is starting job_id again: its old run already
     reads "cancelled" (a start refuses an id still queued) and the new run
@@ -512,6 +526,10 @@ def _restart_pending(state: dict, now: float) -> None:
         run = entry["run"]
         if entry.get("room_mb"):
             _room_step(job_id, entry, state, now)
+            continue
+        if not entry.get("restarting") and _jobs.get(job_id) is not run:
+            # Cleared, or run again by hand: the stopped run is no longer the job's run.
+            _drop_pending(job_id, entry)
             continue
         if run.get("status") in ("queued", "running") or entry["stopped_at"] == now:
             continue   # still stopping; a run stopped this tick starts again on the next
