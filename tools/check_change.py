@@ -41,6 +41,9 @@ IMPORT_CHECK = "pip install import-linter==2.15 && lint-imports"
 # The same commands as the `guards` job's "Generated API types are current" step, which fails a whole run when skipped.
 API_TYPES_CHECK = ("(cd frontend/openapi-gen && npm ci) && (cd frontend && npm run gen:api) "
                    "&& git diff --exit-code -- frontend/src/api/generated")
+CACHE_MODULE = "services/quick_read_cache.py"
+PIPELINE_HINT = ("Quick read cache: bump PIPELINE_VERSION if cached pages or translations would now be wrong "
+                 f"({CACHE_MODULE})")
 LEAN_PYTEST = ("python -m pytest -q -o addopts= -W ignore::DeprecationWarning -W ignore::SyntaxWarning "
                "--no-header -x --tb=short")
 
@@ -175,6 +178,30 @@ def import_steps(changed):
     return [IMPORT_CHECK] if checked else []
 
 
+def pipeline_paths():
+    """PIPELINE_PATHS from the cache module, read by AST so the checker imports no app code."""
+    tree = ast.parse((ROOT / "services" / "quick_read_cache.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "PIPELINE_PATHS" for t in node.targets):
+            return tuple(ast.literal_eval(node.value))
+    return ()
+
+
+def pipeline_version_steps(changed, version_diff):
+    """The one-line bump hint; `version_diff` is the diff of services/quick_read_cache.py."""
+    bumped = any(re.match(r"[+-]PIPELINE_VERSION =", line) for line in version_diff)
+    return [] if bumped or not pipeline_touched(changed) else [PIPELINE_HINT]
+
+
+def pipeline_touched(changed):
+    return any(c.startswith(pipeline_paths()) for c in changed)
+
+
+def _version_diff(base):
+    anchor = _git("merge-base", base, "HEAD", base_ok=True)
+    return _git("diff", anchor[0] if anchor and anchor[0] else "HEAD", "--", CACHE_MODULE) or []
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--base", default=DEFAULT_BASE)
@@ -198,6 +225,10 @@ def main(argv=None):
     elif not kept:
         print("no test file maps to the change; the guards below still apply")
     print("\n" + "\n\n".join(steps))
+    # The diff is only read when a path matches, so an unrelated change costs no extra git call.
+    if pipeline_touched(changed):
+        for hint in pipeline_version_steps(changed, _version_diff(args.base)):
+            print("\n" + hint)
     web = [c[len("frontend/"):] for c in changed if re.search(r"^frontend/src/.*\.(ts|tsx)$", c)]
     if web:
         print("\nlint one file at a time (bare `npx oxlint` prints ~32 KB): cd frontend && npx oxlint " + web[0])
