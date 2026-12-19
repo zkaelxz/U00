@@ -720,3 +720,46 @@ def test_a_member_starts_a_job_above_a_lowered_alert_limit(isolated_db, monkeypa
         user_caps.refuse_if_disk_low(7)
     rms.set_rules({"disk_free": {"limit": 5}})
     user_caps.refuse_if_disk_low(7)
+
+
+# A start refused by a member cap must not keep the GPU slot row its admission
+# check took, or every other GPU job waits for the row to go stale.
+@pytest.mark.xfail(strict=True, reason=(
+    "refused start leaves its GPU slot: jobs/job_launch.py:_admit_locked claims the ui:<id> row in "
+    "_gpu_slot_available_locked (:216) before refuse_if_disk_low / count_daily_start raise (:219, :222), "
+    "and nothing releases it"))
+@pytest.mark.parametrize("refusal", ["daily_limit", "disk_low"])
+def test_refused_start_releases_its_gpu_slot(isolated_db, monkeypatch, refusal):
+    from collections import namedtuple
+    from lib.errors import ConflictError, RateLimitedError
+    job_settings.set_gpu_limit_enabled(True)
+    monkeypatch.setattr(diagnostics_torch, "external_gpu_is_busy", lambda *_a: False)
+    monkeypatch.setattr(diagnostics_torch, "external_gpu_load", lambda: None)
+    acting = {"uid": 7}
+    monkeypatch.setattr(job_launch, "_acting_user_id", lambda: acting["uid"])
+    if refusal == "daily_limit":
+        user_caps.set_jobs_per_day(7, 1)
+        user_caps.count_daily_start(7)
+        expected = RateLimitedError
+    else:
+        usage = namedtuple("usage", "total used free")
+        monkeypatch.setattr(user_caps.shutil, "disk_usage", lambda _p: usage(100 << 30, 95 << 30, 5 << 30))
+        expected = ConflictError
+    gate = threading.Event()
+    try:
+        assert gpu_slots.holder_count() == 0
+        with pytest.raises(expected):
+            job_launch.start_job("transcribe_5", lambda: None, gpu_touching=True)
+        assert bg.get_status("transcribe_5") is None
+        held = gpu_slots.holder_count()
+        acting["uid"] = None
+        assert job_launch.start_job("owner_gpu", gate.wait, 5.0, gpu_touching=True) is True
+        status = bg.get_status("owner_gpu")["status"]
+        assert (held, status) == (0, "running"), (
+            f"a refused start left {held} GPU slot row(s) taken; the owner's GPU job is '{status}'")
+    finally:
+        gate.set()
+        for job_id in list(bg.list_all_jobs()):
+            bg.request_cancel(job_id)
+        job_runner.wait_for_job_threads(5.0)
+        bg.clear_all_jobs()

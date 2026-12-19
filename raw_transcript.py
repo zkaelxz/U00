@@ -218,20 +218,31 @@ def write_raw_transcript(drama_dir: str, segments, lines, backend: str, model: s
 
 def _write_new(drama_dir: str, payload: dict) -> str:
     path = os.path.join(drama_dir, RAW_NAME)
-    n = 0
-    while True:
-        # A .gz of the same name counts as taken: retention may have
-        # compressed the run that held it.
-        if not os.path.exists(path + GZ_SUFFIX):
-            try:
-                with open(path, "x", encoding="utf-8") as f:
-                    json.dump(payload, f, ensure_ascii=False, indent=2, default=str)
-                return path
-            except FileExistsError:
-                pass
-        stamp = clock.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
-        n += 1
-        path = os.path.join(drama_dir, f"raw_transcript.{stamp}{'' if n == 1 else f'-{n}'}.json")
+    # Written complete under a hidden temp name and linked in: a write cut short
+    # (disk full, power loss) must never leave a truncated file that readers take
+    # as the newest run. The link fails if the name is taken, like "x" mode did.
+    tmp = os.path.join(drama_dir, f"{_TMP_PREFIX}{uuid.uuid4().hex}.json.tmp")
+    try:
+        with open(tmp, "x", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2, default=str)
+            f.flush()
+            os.fsync(f.fileno())
+        n = 0
+        while True:
+            # A .gz of the same name counts as taken: retention may have
+            # compressed the run that held it.
+            if not os.path.exists(path + GZ_SUFFIX):
+                try:
+                    os.link(tmp, path)
+                    return path
+                except FileExistsError:
+                    pass
+            stamp = clock.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+            n += 1
+            path = os.path.join(drama_dir, f"raw_transcript.{stamp}{'' if n == 1 else f'-{n}'}.json")
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
 
 
 def _run_key(path: str) -> str:

@@ -192,8 +192,10 @@ def _refuse_if_restructuring_locked(job_id):
             if int(rest) in _held_titles:
                 raise ConflictError(_HELD_MESSAGE)
             hold = _jobs.get(f"{RESTRUCTURE_JOB_PREFIX}{rest}")
-            if (prefix != RESTRUCTURE_JOB_PREFIX and hold
-                    and hold["status"] in ("running", "queued")):
+            # A force-stopped hold's record is closed but the move may still be running.
+            if prefix != RESTRUCTURE_JOB_PREFIX and (
+                    (hold and hold["status"] in ("running", "queued"))
+                    or job_force_stop.abandoned_alive_locked(f"{RESTRUCTURE_JOB_PREFIX}{rest}")):
                 raise ConflictError(_RESTRUCTURING_MESSAGE)
 
 

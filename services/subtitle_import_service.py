@@ -307,6 +307,8 @@ def import_subtitle(drama_id: int, data: bytes, filename: str = "", *, encoding:
                 db.update_drama(drama_id, ass_styles=_kept_headers(stored, parsed.ass_header))
             db.save_lines(drama_id, written)
             db.update_drama(drama_id, status="aligned")
+            # A bilingual file can fill every English line at once.
+            translation_finish.mark_translated_if_complete(drama_id)
         else:
             if plan["overwrites"] and not confirm_overwrite:
                 raise InvalidInputError(
