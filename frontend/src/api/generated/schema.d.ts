@@ -553,324 +553,6 @@ export interface components {
             /** Size */
             size?: number | null;
         };
-        /** AssistantAnswer */
-        AssistantAnswer: {
-            /** Answer */
-            answer: string;
-            /** Engine */
-            engine: string;
-            /**
-             * Evidence
-             * @default
-             */
-            evidence: string;
-            /**
-             * Local
-             * @default false
-             */
-            local: boolean;
-            /** Model */
-            model: string | null;
-            /** Next Engine */
-            next_engine: string | null;
-            /** Proposed Patches */
-            proposed_patches: components["schemas"]["AssistantPatch"][];
-            review: components["schemas"]["AssistantReview"] | null;
-            /**
-             * Review Skipped
-             * @default
-             */
-            review_skipped: string;
-            /** Suggested Backlog */
-            suggested_backlog: components["schemas"]["AssistantBacklogSuggestion"][];
-            /** Tier */
-            tier: number | null;
-            /** Tool Calls */
-            tool_calls: components["schemas"]["AssistantToolCall"][];
-        };
-        /** AssistantAskRequest */
-        AssistantAskRequest: {
-            /** Chat History */
-            chat_history?: components["schemas"]["AssistantChatTurn"][];
-            /**
-             * Consent
-             * @default false
-             */
-            consent?: boolean;
-            /** Engine */
-            engine?: string | null;
-            /**
-             * Escalate
-             * @default false
-             */
-            escalate?: boolean;
-            /**
-             * Evidence
-             * @default
-             */
-            evidence?: string;
-            /** Model */
-            model?: string | null;
-            /** Question */
-            question: string;
-        };
-        /** AssistantBacklog */
-        AssistantBacklog: {
-            /** Items */
-            items: components["schemas"]["AssistantBacklogItem"][];
-        };
-        /** AssistantBacklogAdd */
-        AssistantBacklogAdd: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "bug" | "feature" | "note";
-            /** Text */
-            text: string;
-        };
-        /** AssistantBacklogCleared */
-        AssistantBacklogCleared: {
-            /** Deleted */
-            deleted: number;
-        };
-        /** AssistantBacklogDeleted */
-        AssistantBacklogDeleted: {
-            /** Deleted */
-            deleted: boolean;
-        };
-        /** AssistantBacklogItem */
-        AssistantBacklogItem: {
-            /** Created At */
-            created_at: string;
-            /** Id */
-            id: number;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "bug" | "feature" | "note";
-            /** Text */
-            text: string;
-        };
-        /** AssistantBacklogSuggestion */
-        AssistantBacklogSuggestion: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "bug" | "feature" | "note";
-            /** Text */
-            text: string;
-        };
-        /** AssistantChangelog */
-        AssistantChangelog: {
-            /** Changelog */
-            changelog: string;
-            /** Commit Count */
-            commit_count: number;
-            /** From Ref */
-            from_ref: string;
-            /** To Ref */
-            to_ref: string;
-            /**
-             * Truncated
-             * @default false
-             */
-            truncated: boolean;
-        };
-        /** AssistantChangelogRequest */
-        AssistantChangelogRequest: {
-            /** Engine */
-            engine?: string | null;
-            /** From Ref */
-            from_ref: string;
-            /** Model */
-            model?: string | null;
-            /**
-             * To Ref
-             * @default HEAD
-             */
-            to_ref?: string;
-        };
-        /** AssistantChatTurn */
-        AssistantChatTurn: {
-            /** Content */
-            content: string;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "user" | "assistant";
-        };
-        /** AssistantConfirm */
-        AssistantConfirm: {
-            /**
-             * Confirm
-             * @default false
-             */
-            confirm?: boolean;
-        };
-        /** AssistantPatch */
-        AssistantPatch: {
-            /** Files */
-            files: string[];
-            /** Id */
-            id: string;
-            /** Patch */
-            patch: string;
-        };
-        /** AssistantReport */
-        AssistantReport: {
-            /** Report */
-            report: string;
-        };
-        /** AssistantReportRequest */
-        AssistantReportRequest: {
-            /** Chat History */
-            chat_history?: components["schemas"]["AssistantChatTurn"][];
-            /**
-             * Evidence
-             * @default
-             */
-            evidence?: string;
-            /**
-             * Question
-             * @default
-             */
-            question?: string;
-        };
-        /**
-         * AssistantReview
-         * @description The independent review role's view of a proposed fix.
-         */
-        AssistantReview: {
-            /** Engine */
-            engine: string | null;
-            /** Model */
-            model: string | null;
-            /** Notes */
-            notes: string;
-            /** Tool Calls */
-            tool_calls: components["schemas"]["AssistantToolCall"][];
-            /**
-             * Verdict
-             * @enum {string}
-             */
-            verdict: "agrees" | "concerns" | "unclear" | "unavailable";
-        };
-        /** AssistantSettings */
-        AssistantSettings: {
-            /** Cloud Consent */
-            cloud_consent: {
-                [key: string]: boolean;
-            };
-            /**
-             * Default Engine
-             * @default ollama
-             */
-            default_engine: string;
-            /** Developer Mode */
-            developer_mode: boolean;
-            /** Engine */
-            engine: string | null;
-            /** Engine Choices */
-            engine_choices: string[];
-            /** Engine Keys */
-            engine_keys: {
-                [key: string]: boolean;
-            };
-            /** Local Engines */
-            local_engines: string[];
-            /** Model */
-            model: string | null;
-            /**
-             * Quick Read Keep Pages
-             * @default false
-             */
-            quick_read_keep_pages: boolean;
-            /** Review Engine */
-            review_engine: string | null;
-            /** Review Model */
-            review_model: string | null;
-            /**
-             * Roles Enabled
-             * @default false
-             */
-            roles_enabled: boolean;
-            /** Tier Order */
-            tier_order: string[] | null;
-            /** Tiers */
-            tiers: components["schemas"]["AssistantTier"][];
-        };
-        /** AssistantSettingsUpdate */
-        AssistantSettingsUpdate: {
-            /** Cloud Consent */
-            cloud_consent?: {
-                [key: string]: boolean;
-            } | null;
-            /** Developer Mode */
-            developer_mode?: boolean | null;
-            /** Engine */
-            engine?: string | null;
-            /** Model */
-            model?: string | null;
-            /** Quick Read Keep Pages */
-            quick_read_keep_pages?: boolean | null;
-            /** Review Engine */
-            review_engine?: string | null;
-            /** Review Model */
-            review_model?: string | null;
-            /** Roles Enabled */
-            roles_enabled?: boolean | null;
-            /** Tiers */
-            tiers?: string[] | null;
-        };
-        /** AssistantTier */
-        AssistantTier: {
-            /** Consent */
-            consent: boolean;
-            /** Engine */
-            engine: string;
-            /** Local */
-            local: boolean;
-            /** Tier */
-            tier: number;
-        };
-        /** AssistantTool */
-        AssistantTool: {
-            /** Description */
-            description: string;
-            /** Name */
-            name: string;
-            /**
-             * Tier
-             * @constant
-             */
-            tier: "green";
-        };
-        /** AssistantToolCall */
-        AssistantToolCall: {
-            /** Args */
-            args: {
-                [key: string]: string | number | boolean | null;
-            };
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Ok */
-            ok: boolean;
-            /** Summary */
-            summary: string;
-        };
-        /** AssistantTools */
-        AssistantTools: {
-            /** Tools */
-            tools: components["schemas"]["AssistantTool"][];
-            /** Write Tools */
-            write_tools: string[];
-        };
         /** AuditEvent */
         AuditEvent: {
             /** Action */
@@ -4785,6 +4467,23 @@ export interface components {
             /** Tier */
             tier: string;
         };
+        /** DeveloperModeSettings */
+        DeveloperModeSettings: {
+            /** Developer Mode */
+            developer_mode: boolean;
+            /**
+             * Quick Read Keep Pages
+             * @default false
+             */
+            quick_read_keep_pages: boolean;
+        };
+        /** DeveloperModeSettingsUpdate */
+        DeveloperModeSettingsUpdate: {
+            /** Developer Mode */
+            developer_mode?: boolean | null;
+            /** Quick Read Keep Pages */
+            quick_read_keep_pages?: boolean | null;
+        };
         /** DeviceSession */
         DeviceSession: {
             /** Created At */
@@ -7234,6 +6933,12 @@ export interface components {
             lang: string;
             /** Name */
             name: string;
+            /**
+             * Rotating
+             * @description The address carries a number that changes, so the PC owner can edit it.
+             * @default false
+             */
+            rotating: boolean;
             /**
              * Screenshot Only
              * @default false
@@ -15535,6 +15240,28 @@ export interface components {
              */
             speakers: components["schemas"]["ReviewSpeakerGuess"][];
         };
+        /** ReviewLineWord */
+        ReviewLineWord: {
+            /** Char End */
+            char_end: number;
+            /** Char Start */
+            char_start: number;
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
+            /** Text */
+            text: string;
+        };
+        /** ReviewLineWords */
+        ReviewLineWords: {
+            /** Line Id */
+            line_id: number;
+            /** Words */
+            words: components["schemas"]["ReviewLineWord"][];
+            /** Zh */
+            zh: string;
+        };
         /** ReviewLinesCoverage */
         ReviewLinesCoverage: {
             /** Blank En */
@@ -19411,6 +19138,12 @@ export interface components {
         SourcesSettings: {
             /** Auto Queue New Chapters */
             auto_queue_new_chapters: boolean;
+            /**
+             * Blacktoon Host
+             * @description The address of the rotating extension-only site as the owner last set it; empty means the built-in one.
+             * @default
+             */
+            blacktoon_host: string;
             cache: components["schemas"]["SourceCacheStats"];
             /**
              * Cache Max Mb
@@ -19469,6 +19202,8 @@ export interface components {
         SourcesSettingsUpdate: {
             /** Auto Queue New Chapters */
             auto_queue_new_chapters?: boolean | null;
+            /** Blacktoon Host */
+            blacktoon_host?: string | null;
             /** Cache Max Mb */
             cache_max_mb?: number | null;
             /** Cache Mode */
@@ -21808,7 +21543,7 @@ export interface components {
             release_lookup: "unchecked" | "found" | "no_installer_release" | "not_found";
             /**
              * Signature Check
-             * @description This copy has a release public key, so an update is accepted only with a valid release signature.
+             * @description Always true: an update is accepted only with a valid release signature, and a copy with no usable release key refuses updates.
              */
             signature_check: boolean;
             /**

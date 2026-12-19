@@ -534,10 +534,20 @@ def _inline_engines() -> dict:
 
 
 def _child_main(conn, threads: int) -> None:
+    try:
+        _child_loop(conn, threads)
+    finally:
+        import applog
+        applog.drop_empty_crash_dump()
+
+
+def _child_loop(conn, threads: int) -> None:
     # Before numpy, cv2 or torch load, since they read these once.
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ[name] = str(threads)
     _lower_priority()
+    import applog
+    applog.enable_crash_dump("ocr-reader")
     parent = multiprocessing.parent_process()
     engines: dict = {}
     idle_exit = IDLE_EXIT_SECONDS

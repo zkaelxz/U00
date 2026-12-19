@@ -11,9 +11,9 @@ export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
           return (
             <li key={i} className={last ? 'crumb crumb-current' : 'crumb'}>
               {last || !c.href ? (
-                <span aria-current={last ? 'page' : undefined} title={c.label}>{c.label}</span>
+                <span aria-current={last ? 'page' : undefined} title={c.label}><span className="crumb-text">{c.label}</span></span>
               ) : (
-                <a href={c.href} title={c.label}>{c.label}</a>
+                <a href={c.href} title={c.label}><span className="crumb-text">{c.label}</span></a>
               )}
             </li>
           )

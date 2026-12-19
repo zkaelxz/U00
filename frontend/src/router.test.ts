@@ -114,9 +114,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/live?follow=0')).toEqual({ name: 'live' })
     expect(parseRoute('#/live?follow=x')).toEqual({ name: 'live' })
     expect(parseRoute('#/live/extra')).toEqual({ name: 'library' })
-    expect(parseRoute('#/assistant')).toEqual({ name: 'assistant' })
-    expect(parseRoute('#/assistant/extra')).toEqual({ name: 'library' })
-    expect(routeHref({ name: 'assistant' })).toBe('#/assistant')
+    // The removed Assistant page: an old bookmark opens the Library.
+    expect(parseRoute('#/assistant')).toEqual({ name: 'library' })
   })
 
   it('parses title id and stage; no stage means null (the title\'s current stage)', () => {
@@ -222,7 +221,7 @@ describe('parseRoute', () => {
   })
 
   it('round-trips through routeHref', () => {
-    for (const r of [{ name: 'library' }, { name: 'jobs' }, { name: 'settings' }, { name: 'diagnostics' }, { name: 'benchmark' }, { name: 'sources' }, { name: 'sources', tab: 'manage' }, { name: 'sources-manage' }, { name: 'sources-manage', tab: 'activity' }, { name: 'discover' }, { name: 'assistant' }, { name: 'drama', id: 4, stage: 'export' }, { name: 'drama', id: 4, stage: null }] as const) {
+    for (const r of [{ name: 'library' }, { name: 'jobs' }, { name: 'settings' }, { name: 'diagnostics' }, { name: 'benchmark' }, { name: 'sources' }, { name: 'sources', tab: 'manage' }, { name: 'sources-manage' }, { name: 'sources-manage', tab: 'activity' }, { name: 'discover' }, { name: 'drama', id: 4, stage: 'export' }, { name: 'drama', id: 4, stage: null }] as const) {
       expect(parseRoute(routeHref(r))).toEqual(r)
     }
   })

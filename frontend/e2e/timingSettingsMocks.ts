@@ -50,7 +50,7 @@ export async function mockTimingSettings(page: Page, opts: { developerMode?: boo
     return route.fulfill({ json: { settings: rows } })
   })
   if (opts.developerMode) {
-    await page.route('**/api/assistant/settings', (route) =>
+    await page.route('**/api/developer-mode', (route) =>
       route.request().method() === 'GET' ? route.fulfill({ json: { developer_mode: true } }) : route.abort())
   }
   return { posts, unmocked }
