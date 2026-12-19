@@ -36,6 +36,7 @@ const inGroup = (group: string, simple = false) => shownTools(simple).filter((t)
 describe('Review tools groups', () => {
   it('has the four groups in order, one level', () => {
     expect(REVIEW_TOOLS_GROUPS.map((g) => g.label)).toEqual(['Look for problems', 'Change many lines', 'Records', 'Finish'])
+    expect(REVIEW_TOOLS_GROUPS.map((g) => g.short ?? g.label)).toEqual(['Problems', 'Change', 'Records', 'Finish'])
     expect(isReviewToolsGroup('problems')).toBe(true)
     expect(isReviewToolsGroup('coverage')).toBe(false)
     expect(isReviewToolsGroup('nope')).toBe(false)
@@ -44,7 +45,7 @@ describe('Review tools groups', () => {
   it('holds each group’s tools in order', () => {
     expect(inGroup('problems')).toEqual(['checks', 'flags', 'coverage', 'compareTranscription', 'audioTags'])
     expect(inGroup('change')).toEqual([
-      'fixFlagged', 'retranslate', 'threeRun', 'structure', 'resplit', 'merge', 'shorten', 'cleanup', 'retime', 'retranscribe', 'voices',
+      'fixFlagged', 'retranslate', 'shorten', 'cleanup', 'merge', 'resplit', 'retime', 'retranscribe', 'threeRun', 'structure', 'voices',
     ])
     expect(inGroup('records')).toEqual(['records', 'versionsAndNotes', 'style'])
     expect(inGroup('finish')).toEqual(['burnPreview', 'markReviewed'])

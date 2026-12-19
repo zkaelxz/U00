@@ -317,8 +317,6 @@ def test_the_cancellable_m4b_encode_has_a_deadline(tmp_path, monkeypatch):
 
 # The move's hold is a job that ignores Cancel; once Force stop closes its record
 # the chapters are still moving, so the title must keep refusing job starts.
-@pytest.mark.xfail(strict=True, reason="_refuse_if_restructuring_locked (jobs/job_launch.py:194-197) reads only the "
-                                       "hold's status, so a force-stopped restructure_ hold that is still alive stops refusing starts")
 def test_a_force_stopped_restructure_hold_still_refuses_job_starts(isolated_db):
     from services import title_restructure_service
     did = db.create_drama(title_en="Alex Example", source_language="zh")

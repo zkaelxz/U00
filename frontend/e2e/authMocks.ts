@@ -169,6 +169,8 @@ export async function mockAuth(page: Page, me: MeBody): Promise<AuthMockState> {
     }
     // The New title field's debounced same-title check; inline because node loads this file for a schema test and it may only import types.
     if (req.method() === 'POST' && path === '/api/dramas/same') return route.fulfill({ json: { items: [] } })
+    // The feature-use counter's page ping.
+    if (req.method() === 'POST' && path === '/api/usage/page') return route.fulfill({ status: 204 })
     s.unmocked.push(`${req.method()} ${path}`)
     return route.abort()
   })

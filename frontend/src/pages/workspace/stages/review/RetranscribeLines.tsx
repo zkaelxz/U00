@@ -9,6 +9,7 @@ import { whisperExclusionReason } from '../../sourceForm'
 import type { CompareOptions } from '../../../../types/workspace'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Section } from '../../../../components/Section'
+import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
 import { useStoredRun } from '../../../../hooks/useStoredRun'
 import { isTerminalStatus, cancelHint, offersCancel } from '../../../../types/jobs'
@@ -225,7 +226,7 @@ export function RetranscribeLines({
 
   return (
     <div ref={panelRef}>
-      <Section storageKey="review.retranscribeLines" title="Re-transcribe selected lines" summary="Hears the ticked lines again; you choose which text to use" openSignal={sectionSignal}>
+      <Section group={CHANGE_FOLDS} storageKey="review.retranscribeLines" title="Re-transcribe selected lines" summary="Hears the ticked lines again; you choose which text to use" openSignal={sectionSignal}>
         <div className="compare-panel" data-testid="retranscribe-lines">
           <p className="muted">
             Runs speech recognition again on just the ticked lines’ audio, with this title’s transcribe settings, and

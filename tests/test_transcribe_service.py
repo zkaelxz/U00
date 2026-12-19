@@ -2069,7 +2069,6 @@ def test_worker_args_for_settings_refuses_a_supplied_transcript_or_groq(isolated
 
 # A run that fails after replacing the lines must not leave the new lines under the old status:
 # either the old lines survive, or the status says the lines are new and untranslated.
-@pytest.mark.xfail(strict=True, reason="a failing raw-transcript write after the full-sync save skips update_drama(status='aligned'): services/transcribe_service.py:695-709")
 def test_a_failed_raw_transcript_write_does_not_leave_new_lines_under_the_old_status(
         isolated_db, monkeypatch):
     import raw_transcript

@@ -577,8 +577,6 @@ class TestHostileStoredAssData:
 
 # A source import that already carries the English for every line fills the last
 # blank, so the title must move on to "translated" like the translation-mode import.
-@pytest.mark.xfail(strict=True, reason="source import sets status 'aligned' unconditionally and never calls "
-                   "mark_translated_if_complete: services/subtitle_import_service.py:309")
 def test_bilingual_source_import_of_a_complete_file_marks_the_title_translated(isolated_db):
     did = _drama(status="not started")
     srt = ("1\n00:00:01,000 --> 00:00:02,000\n你好\nHello\n\n"

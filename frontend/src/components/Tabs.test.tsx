@@ -34,6 +34,17 @@ describe('Tabs', () => {
   })
 })
 
+describe('attention unit', () => {
+  it('shows what the number counts and speaks that in place of "to look at"', () => {
+    const html = renderToStaticMarkup(
+      <Tabs label="T" idPrefix="t" tabs={[{ id: 'a', label: 'Alpha', attention: 3, attentionUnit: { shown: 'notes', spoken: 'coverage notes' } }]} active="a" onSelect={() => {}} />,
+    )
+    expect(html).toContain('3<span class="ui-tab-unit" aria-hidden="true"> notes</span><span class="visually-hidden"> coverage notes</span>')
+    expect(html).toContain('title="3 coverage notes"')
+    expect(html).not.toContain('to look at')
+  })
+})
+
 describe('unsaved dot', () => {
   it('marks a tab with unsaved edits and names it for screen readers', () => {
     const html = renderToStaticMarkup(
@@ -49,20 +60,27 @@ describe('short labels', () => {
   const tab = { id: 'a', label: 'Packages and installs', short: 'Packages' }
 
   it('on a phone keeps the full label in the accessible name and hides the short one from it', () => {
-    const html = renderToStaticMarkup(<TabLabel t={tab} phone />)
+    const html = renderToStaticMarkup(<TabLabel t={tab} short />)
     expect(html).toContain('<span class="ui-tab-full">Packages and installs</span>')
     expect(html).toContain('<span class="ui-tab-short" aria-hidden="true">Packages</span>')
   })
 
   it('elsewhere is the full label only, so the tab text is never doubled', () => {
-    expect(renderToStaticMarkup(<TabLabel t={tab} phone={false} />)).toBe('Packages and installs')
+    expect(renderToStaticMarkup(<TabLabel t={tab} short={false} />)).toBe('Packages and installs')
     const row = renderToStaticMarkup(<Tabs label="T" idPrefix="t" tabs={[tab, { id: 'b', label: 'Models' }]} active="a" onSelect={() => {}} />)
     expect(row).not.toContain('Packages<')
     expect(row).toContain('>Models</button>')
   })
 
+  it('shows the short labels at every width when the row asks for them', () => {
+    const row = renderToStaticMarkup(<Tabs label="T" idPrefix="t" tabs={[tab, { id: 'b', label: 'Models' }]} active="a" onSelect={() => {}} shortLabels />)
+    expect(row).toContain('<span class="ui-tab-full">Packages and installs</span>')
+    expect(row).toContain('<span class="ui-tab-short" aria-hidden="true">Packages</span>')
+    expect(row).toContain('>Models</button>')
+  })
+
   it('leaves a tab without a short label as plain text on a phone too', () => {
-    expect(renderToStaticMarkup(<TabLabel t={{ id: 'b', label: 'Models' }} phone />)).toBe('Models')
+    expect(renderToStaticMarkup(<TabLabel t={{ id: 'b', label: 'Models' }} short />)).toBe('Models')
   })
 })
 

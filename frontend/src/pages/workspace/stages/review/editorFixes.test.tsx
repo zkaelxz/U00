@@ -36,7 +36,7 @@ function controller(edit: EditState | null) {
   }
   const setStatus = vi.fn()
   const ctl = createLinesController({
-    dramaId: 7, st, pending: { current: null }, focusActive: { current: null }, player: { current: null },
+    dramaId: 7, st, pending: { current: null }, focusActive: { current: null }, revealEdit: { current: false }, player: { current: null },
     selectRef: { current: vi.fn() }, showOnPageRef: { current: vi.fn() },
     setData: vi.fn(), setFound: vi.fn(), setIssue: vi.fn(), setEdit: vi.fn(), setStatus,
     setActiveId: vi.fn(), setPage: vi.fn(), setFilter: vi.fn(), setError: vi.fn(), setSheet: vi.fn(),

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { ME, REMOTE_HEALTH_OFF } from './authMocks'
+import { isUsagePing } from './usagePing'
 
 // The remote-access health banner in the app shell and the line on
 // Diagnostics (GET /api/diagnostics/remote-health). Every /api request is
@@ -39,6 +40,7 @@ interface Mock {
 async function mockPage(page: Page, body: unknown, local = true): Promise<Mock> {
   const m: Mock = { body, reads: 0, unmocked: [] }
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     const path = new URL(r.url()).pathname
     if (r.method() === 'GET' && path === '/api/meta') {

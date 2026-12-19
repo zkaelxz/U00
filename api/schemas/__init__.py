@@ -38,6 +38,7 @@ from api.schemas.library_admin import *  # noqa: F401,F403
 from api.schemas.link_details import *  # noqa: F401,F403
 from api.schemas.sources import *  # noqa: F401,F403
 from api.schemas.reader import *  # noqa: F401,F403
+from api.schemas.help import *  # noqa: F401,F403
 from api.schemas.watch_party import *  # noqa: F401,F403
 from api.schemas.novel_chapters import *  # noqa: F401,F403
 from api.schemas.title_restructure import *  # noqa: F401,F403
@@ -74,6 +75,7 @@ from api.schemas.comic import *  # noqa: F401,F403
 from api.schemas.engine_routing import *  # noqa: F401,F403
 from api.schemas.job_stage import *  # noqa: F401,F403
 from api.schemas.activity import *  # noqa: F401,F403
+from api.schemas.usage import *  # noqa: F401,F403
 from api.schemas.model_registry import *  # noqa: F401,F403
 from api.schemas.saved_comics import *  # noqa: F401,F403
 from api.schemas.sharing import *  # noqa: F401,F403

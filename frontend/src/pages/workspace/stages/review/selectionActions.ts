@@ -20,10 +20,14 @@ export interface SelectionActionContext {
   openSetSpeaker: () => void
   // Opens Review's Re-transcribe section and starts it on exactly these lines.
   openRetranscribe: (lineIds: number[]) => void
+  // Why Re-align words can't run on this many lines (no audio, a missing package), or null.
+  realignWordsProblem: (count: number) => string | null
+  // Starts the job that re-hears these lines and stores only their word timings; true once it started.
+  realignWords: (lineIds: number[]) => Promise<boolean>
 }
 
 type SelectionState = Pick<SelectionActionContext, 'selectedIds' | 'clear'> & { lineNumbers: (ids: number[]) => number[] }
-type SelectionOpeners = Pick<SelectionActionContext, 'openCompare' | 'openRetime' | 'openSetSpeaker' | 'openRetranscribe'>
+type SelectionOpeners = Pick<SelectionActionContext, 'openCompare' | 'openRetime' | 'openSetSpeaker' | 'openRetranscribe' | 'realignWordsProblem' | 'realignWords'>
 
 // Builds the context the selection bar's actions run with, so the panel that owns the selection doesn't spell out every field.
 export function selectionContext(dramaId: number, selection: SelectionState, notify: (message: string) => void, open: SelectionOpeners): SelectionActionContext {
@@ -75,5 +79,13 @@ export const SELECTION_ACTIONS: SelectionAction[] = [
     label: 'Re-transcribe selected',
     unavailable: ({ selectedIds }) => retranscribeLinesProblem(selectedIds.length),
     run: ({ selectedIds, openRetranscribe }) => openRetranscribe(selectedIds),
+  },
+  {
+    id: 're-align-words',
+    label: 'Re-align words',
+    unavailable: ({ selectedIds, realignWordsProblem }) => realignWordsProblem(selectedIds.length),
+    run: async ({ selectedIds, realignWords, clear }) => {
+      if (await realignWords(selectedIds)) clear()
+    },
   },
 ]

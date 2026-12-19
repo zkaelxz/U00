@@ -344,7 +344,6 @@ class TestRetentionRespectsKeepOriginal:
 
 # A write that dies part-way must not leave a file readers take as the newest run: it
 # would make load_latest (and Re-segment, which calls it unguarded) raise for the title.
-@pytest.mark.xfail(strict=True, reason="_write_new streams json.dump straight into the final name, so a write cut short leaves a truncated newest run: raw_transcript.py:227-228")
 def test_a_write_cut_short_does_not_break_the_latest_run_for_readers(isolated_db, monkeypatch):
     did = isolated_db.create_drama(title_en="D", source_language="zh")
     lines = [Line(idx=0, start=0.0, end=1.0, zh="你好")]

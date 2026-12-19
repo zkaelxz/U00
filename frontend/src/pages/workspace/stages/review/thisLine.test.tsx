@@ -28,7 +28,8 @@ function browser(hash: string, store: Record<string, string> = {}) {
 const tools = Object.fromEntries(REVIEW_TOOLS.map((t) => [t.id, <p key={t.id}>{t.id}</p>])) as Record<ReviewTool, ReactElement>
 const render = (props: Partial<Parameters<typeof ReviewTools>[0]> = {}) =>
   renderToStaticMarkup(<ReviewTools dramaId={3} status={<p>status</p>} tools={tools} {...props} />)
-const tabs = (html: string) => [...html.matchAll(/role="tab" aria-selected="(true|false)"[^>]*>([^<]+)</g)].map((m) => `${m[2]}${m[1] === 'true' ? '*' : ''}`)
+// Each tab's accessible name: a tab with a short label holds its full label in a hidden span first.
+const tabs = (html: string) => [...html.matchAll(/role="tab" aria-selected="(true|false)"[^>]*>(?:<span class="ui-tab-full">)?([^<]+)</g)].map((m) => `${m[2]}${m[1] === 'true' ? '*' : ''}`)
 
 describe('the This line tab', () => {
   it('leads the tab row and is the open tab when a dock is offered, with an empty panel for the dock', () => {

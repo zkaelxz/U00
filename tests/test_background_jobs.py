@@ -1893,8 +1893,6 @@ def test_a_sources_search_result_with_per_source_errors_reads_as_partial_not_a_c
 
 # A per-drama job id must be in DRAMA_JOB_PREFIXES or the delete check, title holds and
 # restructure refusal never see it (docs/background-jobs.md, "Job ids").
-@pytest.mark.xfail(strict=True, reason="voicetest_ is missing from DRAMA_JOB_PREFIXES (background_jobs.py:257-266), "
-                                       "so delete_drama (drama_service.py:816-824) does not see a running voice test")
 def test_a_running_voice_test_blocks_deleting_its_title(isolated_db):
     from services import drama_service, listen_service
     did = db.create_drama(title_en="Alex Example", source_language="zh")
@@ -1910,8 +1908,6 @@ def test_a_running_voice_test_blocks_deleting_its_title(isolated_db):
         bg.clear_job(job_id)
 
 
-@pytest.mark.xfail(strict=True, reason="voicetest_ is missing from DRAMA_JOB_PREFIXES (background_jobs.py:257-266), "
-                                       "so _refuse_if_restructuring_locked (jobs/job_launch.py:183-197) lets it start on a held title")
 def test_a_voice_test_cannot_start_on_a_held_title(isolated_db):
     from lib.errors import ConflictError
     from services import listen_service

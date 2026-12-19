@@ -21,6 +21,7 @@ import { ErrorBanner } from '../../../components/ErrorBanner'
 import { isForbidden, LINES_READ_FORBIDDEN, safeDetail } from '../../../components/errorMessages'
 import { Field } from '../../../components/Field'
 import { Section } from '../../../components/Section'
+import { CHANGE_FOLDS } from './review/reviewToolsTabs'
 import { buttonClass } from '../../../components/uiClasses'
 import { useJob, useJobRun } from '../../../hooks/useJob'
 import { useReattachJob } from '../../../hooks/useReattachJob'
@@ -368,8 +369,8 @@ export function VoiceClonePanel() {
   return (
     <Section
       storageKey="dub.voices"
+      group={CHANGE_FOLDS}
       title="Voices and cloning"
-      defaultOpen
       openSignal={focusSignal}
       count={entries?.length}
       summary={

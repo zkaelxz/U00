@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { isUsagePing } from './usagePing'
 
 // Settings overview with only what the Uploads block reads; other reads go to the seeded API.
 export async function mockUploadSettings(page: Page, opts: { fromEnv?: boolean } = {}) {
@@ -6,6 +7,7 @@ export async function mockUploadSettings(page: Page, opts: { fromEnv?: boolean }
   const unmocked: string[] = []
   let overview: Record<string, unknown> | null = null
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     if (r.method() === 'GET') return route.fallback()
     unmocked.push(`${r.method()} ${r.url()}`)
