@@ -10,6 +10,7 @@ import pytest
 
 import background_jobs
 import db
+import stereo_channels
 import whisper_models
 import whisper_transcribe
 from jobs import job_launch
@@ -31,6 +32,8 @@ def _env(monkeypatch):
     sweep._store.active["id"] = None
     monkeypatch.setattr(whisper_models, "is_whisper_model_cached", lambda size: True)
     monkeypatch.setattr(model_readiness_service, "separation_ready", lambda *a, **k: True)
+    # The clips are never written; read as mono, a channel pass is heard as the usual mix.
+    monkeypatch.setattr(stereo_channels, "check", lambda path: stereo_channels.ChannelCheck(1))
     yield
     background_jobs.clear_all_jobs()
 

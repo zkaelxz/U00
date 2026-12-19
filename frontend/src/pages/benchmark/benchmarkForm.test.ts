@@ -7,7 +7,7 @@ import {
   arenaGroups, arenaRunNames, casesInSelection, compareParam, comparePrefill, compareProblem, configLabel, defaultConfig, deltaTone, enginesMissingKey, engineBlockReason, estimateKey,
   formatCost, formatDelta, formatLatency, formatScore, formatWhen, metricName, metricNote, mixedMetricNote, mixedScorerNote, parseCompareParam, plainError, restoreConfigs,
   formatJudgeScore, leftOutLine, judgeOverlap, judgeRunLine, runRequestBody, runningStatus, selectionProblems, setOptions, startState, benchmarkTierLabel,
-  caseTimingLine, optionValue, runConfigLabel, runExtraLabel, scriptCountsLine, timingLine, toggleCompare, whisperChoiceGroups, withOption, type RunSelection,
+  caseTimingLine, optionValue, runChangesLabel, runConfigLabel, runExtraLabel, scriptCountsLine, timingLine, toggleCompare, whisperChoiceGroups, withOption, type RunSelection,
 } from './benchmarkForm'
 import { BENCH_INTRO, BENCH_PAGE_HELP, BENCH_SECTIONS } from './benchmarkHelp'
 
@@ -26,7 +26,7 @@ const options: BenchmarkOptions = {
   transcribe_defaults: {
     beam_size: 5, min_silence_ms: 300, vad_threshold: 0.5, sensitivity_preset: 'normal', hallucination_silence_sec: 0,
     whisper_repeat_guard: false, difficult_audio: false, separate_vocals_first: false, decode_randomness: 'default', initial_prompt: '',
-    speech_pad_ms: 400, refine_timing: false, split_max_seconds: 8, split_max_chars: 40,
+    speech_pad_ms: 400, refine_timing: false, split_max_seconds: 8, split_max_chars: 40, channel_mode: 'mix',
   },
   transcribe_options_ignored: { whisper: [], qwen3_asr_vad: ['beam_size'], anime_whisper: ['beam_size'] },
   translate_choices: {
@@ -539,5 +539,19 @@ describe('timing options', () => {
     const changed = withOption(base, options.transcribe_defaults, 'speech_pad_ms', 150)
     expect(changed.options).toEqual({ speech_pad_ms: 150 })
     expect(withOption(changed, options.transcribe_defaults, 'speech_pad_ms', 400).options).toBeUndefined()
+  })
+})
+
+describe('the channel option', () => {
+  it('is sent when an arm hears the ears apart and dropped back at one mix', () => {
+    const base = { engine: 'whisper', model: 'large-v3' }
+    const split = withOption(base, options.transcribe_defaults, 'channel_mode', 'split')
+    expect(split.options).toEqual({ channel_mode: 'split' })
+    expect(withOption(split, options.transcribe_defaults, 'channel_mode', 'mix').options).toBeUndefined()
+  })
+
+  it('names the channel setting beside the model', () => {
+    expect(runChangesLabel({ context_settings: { transcribe_changes: { beam_size: 3, channel_mode: 'split' } } })).toBe('beam 3, each ear apart')
+    expect(runChangesLabel({ context_settings: { transcribe_changes: { channel_mode: 'louder' } } })).toBe('louder ear only')
   })
 })
