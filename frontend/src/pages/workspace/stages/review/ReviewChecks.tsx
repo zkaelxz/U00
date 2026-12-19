@@ -17,6 +17,7 @@ import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { isForbidden, LINES_READ_FORBIDDEN } from '../../../../components/errorMessages'
 import { Field } from '../../../../components/Field'
 import { Section } from '../../../../components/Section'
+import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
 import { lineNumber } from '../../../../lineNumber'
@@ -125,7 +126,7 @@ export function ReviewChecks({ dramaId, reloads, onGoTo, onChanged, jobRunning, 
         ),
         shorten:
           tooLong > 0 || shortened !== null ? (
-            <Section storageKey="review.shorten" title="Shorten overlong" count={tooLong} summary="Rewrite lines too long for their time slot">
+            <Section group={CHANGE_FOLDS} storageKey="review.shorten" title="Shorten overlong" count={tooLong} summary="Rewrite lines too long for their time slot">
               <ShortenOverlong
                 dramaId={dramaId}
                 count={tooLong}

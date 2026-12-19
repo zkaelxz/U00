@@ -8,6 +8,7 @@ import { withSignal } from '../../../../api/client'
 import { getTranslateConfig, getTranslateEstimate, startTranslateRun } from '../../../../api/translateStage'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Section } from '../../../../components/Section'
+import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
 import { useCancelsAnyJob } from '../../../../hooks/useSession'
@@ -131,7 +132,7 @@ export function RetranslateSelected({ dramaId, jobRunning, onChanged }: { dramaI
   }
 
   return (
-    <Section storageKey="review.retranslateSelected" title="Re-translate selected lines" summary="Redoes the ticked lines with the engine and model you pick">
+    <Section group={CHANGE_FOLDS} storageKey="review.retranslateSelected" title="Re-translate selected lines" summary="Redoes the ticked lines with the engine and model you pick">
       <div className="compare-panel" data-testid="retranslate-selected">
         <p className="muted">
           Runs a normal translation on just the ticked lines, with this title’s glossary, style, characters and context

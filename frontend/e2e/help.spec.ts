@@ -78,3 +78,37 @@ test('someone away from the PC gets no PC-only section and no button to a PC-onl
   await expect(page.locator('.help-topic.is-target').getByText('Only at the PC')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open Backups' })).toHaveCount(0)
 })
+
+test('Ask shows the answer as plain text with buttons for the parts it cites, and says when the guide has nothing', async ({ page }) => {
+  const asked: unknown[] = []
+  let reply: { status: number; json: unknown } = {
+    status: 200,
+    json: { answer: 'Open <b>Jobs</b>, then press Cancel.\nSee https://example.com/x', section_ids: ['operations/the-job-queue', 'setup/no-such-part'], covered: true },
+  }
+  await page.route('**/api/help/ask', async (route) => {
+    asked.push(route.request().postDataJSON())
+    await route.fulfill(reply)
+  })
+  await page.goto('/#/help')
+  await page.getByRole('searchbox', { name: 'Search the guide' }).fill('how do I cancel a job')
+  const results = page.getByRole('region', { name: 'Search results' })
+  await results.getByRole('button', { name: 'Ask AI' }).click()
+  // The engine's words are text: markup and addresses in them are shown, not followed.
+  await expect(results.locator('.help-answer')).toHaveText('Open <b>Jobs</b>, then press Cancel.\nSee https://example.com/x')
+  await expect(results.locator('.help-answer b, .help-answer a')).toHaveCount(0)
+  // Only the question leaves the page; an id the guide does not have gets no link.
+  expect(asked).toEqual([{ question: 'how do I cancel a job', chat_history: [] }])
+  await expect(results.locator('.help-ask').getByRole('link', { name: 'The job queue' })).toBeVisible()
+  await expect(results.locator('.help-ask li')).toHaveCount(1)
+  await expect(results.locator('.help-ask').getByRole('link', { name: 'Open Jobs' })).toHaveAttribute('href', '#/jobs')
+
+  reply = { status: 200, json: { answer: 'No.', section_ids: [], covered: false } }
+  await results.getByRole('button', { name: 'Ask AI' }).click()
+  await expect(results.getByText('Not in the guide.')).toBeVisible()
+  await expect(results.locator('.help-answer')).toHaveCount(0)
+
+  reply = { status: 403, json: { error: { code: 'forbidden', message: 'Not allowed.' } } }
+  await results.getByRole('button', { name: 'Ask AI' }).click()
+  await expect(results.getByText(/AI help is not available right now/)).toBeVisible()
+  await expect(results.getByRole('link', { name: 'The job queue', exact: true }).first()).toBeVisible()
+})

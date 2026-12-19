@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { applyEnCleanup, previewEnCleanup } from '../../../../api/reviewExtras'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Section } from '../../../../components/Section'
+import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { buttonClass } from '../../../../components/uiClasses'
 import { lineNumber } from '../../../../lineNumber'
 import type { EnCleanupPreview } from '../../../../types/reviewExtras'
@@ -50,7 +51,7 @@ export function AiExtrasCleanup({ dramaId, jobRunning, onChanged }: Props) {
   }
 
   return (
-    <Section storageKey="review.aiExtras.cleanup" title="Fix common errors" summary="Spacing, punctuation, quotes · no AI">
+    <Section group={CHANGE_FOLDS} storageKey="review.aiExtras.cleanup" title="Fix common errors" summary="Spacing, punctuation, quotes · no AI">
       <p className="muted">
         Tidies the English with fixed rules: double spaces, spacing around punctuation, ellipses and quotes (following what the title mostly uses), a
         lowercase "i", doubled words and stray full-width punctuation. Speaker labels, glossary terms, tags and non-English lines are left alone.

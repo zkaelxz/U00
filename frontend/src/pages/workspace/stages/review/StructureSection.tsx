@@ -12,6 +12,7 @@ import { getTranslateConfig } from '../../../../api/translateStage'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Field } from '../../../../components/Field'
 import { Section } from '../../../../components/Section'
+import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { TypedConfirm } from '../../../../components/TypedConfirm'
 import { humanize } from '../../../../components/labels'
 import { Toggle } from '../../../../components/Toggle'
@@ -203,7 +204,7 @@ export function StructureSection({ dramaId, jobRunning, onChanged }: Props) {
 
   return (
     <div role="group" aria-label="Structure">
-      <Section storageKey="review.structure" title="Structure" summary={useAi ? 'Re-segment with AI · restore' : 'Re-segment · restore'}>
+      <Section group={CHANGE_FOLDS} storageKey="review.structure" title="Structure" summary={useAi ? 'Re-segment with AI · restore' : 'Re-segment · restore'}>
         <div className="setting-list review-toggles">
           <Field
             label="Use AI"

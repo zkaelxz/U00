@@ -12,7 +12,7 @@ from services import jobs_service
 # when the router gains one that is missing here, so a new page is never silently uncounted.
 PAGE_NAMES = (
     "admin", "benchmark", "comic", "comic-edit", "diagnostics", "discover", "drama", "follow", "following",
-    "history", "jobs", "library", "library-tools", "live", "make-subtitles", "manga", "manga-read",
+    "help", "history", "jobs", "library", "library-tools", "live", "make-subtitles", "manga", "manga-read",
     "manga-series", "online-history", "read", "series", "series-list", "settings", "share", "sharing",
     "source-read", "sources", "sources-manage", "translate", "updates", "watch",
 )

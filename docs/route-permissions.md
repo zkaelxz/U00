@@ -366,6 +366,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/glossary/name-report/export.md` | lines.read |
 | `POST /api/glossary/name-report/marks` | lines.read + lines.edit |
 | `GET /api/health` | public() |
+| `POST /api/help/ask` | jobs.start |
 | `GET /api/inbox` | local_only() |
 | `POST /api/inbox` | local_only() |
 | `GET /api/jellyfin/config` | local_only() |
