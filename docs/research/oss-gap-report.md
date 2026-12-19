@@ -4,6 +4,25 @@ Read-only research, 2026-10-08, against `baihe-subtitler` at bdc796c. Question f
 
 Method: stage 1 read READMEs, licence files and last-commit dates of every kept repo (shallow clones, never run). Stage 2 read the actual pipeline code of about 60 repos, including the five must-review ones. Every Baihe claim below was re-checked against the code at the paths cited. Third-party code was never executed or copied; only ideas are described. "Unverified" means seen in a README or not checked in code.
 
+## Status against current code (2026-12-19)
+
+The rest of this report is the 2026-10-08 snapshot and is not kept current; the code wins. Rows below were checked against `baihe-subtitler` at b874850 by file and test search. "Not confirmed" means a search found nothing, not that a full audit proved it missing.
+
+| Gap | Status | Proof |
+|---|---|---|
+| 1 Subtitle/transcript import | Built. SRT, VTT, ASS and LRC are parsed with validation; LRC is also exported | `subtitle_parse.py`, `subtitle_sidecar.py` (language from content), `subtitle_formats.lines_to_lrc`; `tests/test_subtitle_parse.py`, `tests/test_subtitle_import_service.py` |
+| 2 Benchmark Lab for ASMR | Not confirmed. No missed-speech or hallucination metric found in `benchmark.py` or `services/benchmark_lab_service.py` | |
+| 3 VAD knobs / ASMR preset | Partly built. `speech_pad_ms` and `no_speech_threshold` are now parameters; an optional ASMR voice detector exists. A named preset was not checked | `whisper_transcribe.py`, `asmr_vad.py`, `tests/test_asmr_vad.py` |
+| 4 Stereo thrown away before ASR | Not confirmed as changed. Stereo is read only to mark which ear a line is in | `services/ear_marks_service.py` |
+| 5 Stereo/spatial output | Not confirmed as built | |
+| 6 Batch-local translation context | Not confirmed as changed. An episode summary service exists | `services/episode_summary_service.py` |
+| 7 Post-ASR name correction | Built. Sound-alike finder anchored on glossary and trusted names, shown in Review, never auto-applied | `misheard_finder.py`, `glossary_phonetic.py`, `services/misheard_service.py`, `db/misheard.py`, `frontend/src/pages/workspace/stages/review/MisheardGroup.tsx`; `tests/test_misheard_finder.py`, `tests/test_glossary_phonetic.py` |
+| 8 Speaker assignment | Partly built. Overlap is now summed per speaker; it still returns `None` when no turn overlaps (no nearest-turn fill) | `diarize.assign_speaker_to_line` |
+| 9 Word-level timing | Partly built. Word timings are stored on lines and a waveform exists in Review; the word-chip editor was not checked | `core.py` (`word_timings`), `tests/test_word_timings.py`, `frontend/src/**/ReviewWaveform.tsx`, `Waveform.tsx` |
+| 10 Dub quality loop | Not confirmed as built | |
+
+Two matrix rows are out of date: "Subtitle import: Missing" and "Post-ASR hotword fix: Missing" (see gaps 1 and 7). "No loudnorm anywhere" is also stale for pre-ASR levelling: `audio_preprocess.LEVEL_FILTER` and `audio_levelling.py` exist.
+
 ## 1. Top 10 gaps, ranked for the owner (CJK + ASMR subtitling first)
 
 | # | Gap in Baihe | Seen in | What to build | Effort | Risk |
