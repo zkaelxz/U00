@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { mediaStreamUrl, type PlayerMediaKind } from '../../../../api/media'
 import { Toggle } from '../../../../components/Toggle'
 import { buttonClass } from '../../../../components/uiClasses'
+import { KeyHint } from '../../../../components/KeyHint'
 import { usePopOut } from '../../../../hooks/usePopOut'
 import { useMediaQuery } from '../../../../hooks/useMediaQuery'
 import { usePersistedState } from '../../../../hooks/usePersistedState'
@@ -657,9 +658,9 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
         </span>
         {here && <span className="muted" data-testid="player-line">Line #{lineNumber(here.idx)}</span>}
         <span className="review-loop">
-          <Toggle id={loopId} checked={loop} onChange={setLoop} aria-label="Loop line" title="Key: L" />
+          <Toggle id={loopId} checked={loop} onChange={setLoop} aria-label="Loop line" title="Key: L" aria-keyshortcuts="L" />
           <label htmlFor={loopId} aria-hidden="true">
-            Loop<span className="review-loop-word"> line</span>
+            Loop<span className="review-loop-word"> line</span><KeyHint keys="L" />
           </label>
         </span>
         {!alwaysOpen && (

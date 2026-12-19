@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, type Page } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
+import { lineAction } from './lineActions'
 
 // Shared by review-undo.spec.ts and review-undo.mobile.spec.ts: three real lines
 // (plus an optional over-long one) written straight into the throwaway library
@@ -60,7 +61,7 @@ export async function openReview(page: Page, count: number) {
 /** Splits line 2 ("再见朋友") after two characters from its actions sheet; `after` is the row count then. */
 export async function splitSecondLine(page: Page, after = 4) {
   await rows(page).nth(1).getByRole('button', { name: 'More actions for line 2' }).click()
-  await page.getByRole('dialog', { name: 'Line #2' }).getByRole('button', { name: 'Split line…' }).click()
+  await lineAction(page, 'Line #2', 'Split line…').click()
   const split = page.getByRole('dialog', { name: 'Split line #2' })
   await split.getByLabel('Break after (chars)').fill('2')
   await split.getByRole('button', { name: 'Split line' }).click()

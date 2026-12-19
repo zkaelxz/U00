@@ -1367,3 +1367,10 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
 .update-row-line { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .update-row-line .update-row-title { margin: 0; }
 .update-row-control { margin-inline-start: auto; }
+
+/* KeyHint (components/KeyHint.tsx): a touch screen has no keyboard to press it with, and a title never shows there. */
+.key-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .key-hint { display: inline-block; margin-left: var(--space-1); padding: 0 4px; font: inherit; font-size: var(--text-xs); line-height: 1.4; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+  .key-hint::after { content: attr(data-key); }
+}

@@ -55,6 +55,12 @@ async function activate(page: Page, n: number) {
   return row
 }
 
+// Opens a row's More, a menu under the button at this 1280px width, and finds one of its rows.
+async function menuItem(page: Page, row: Locator, name: string | RegExp) {
+  await row.getByRole('button', { name: /More actions for line/ }).click()
+  return page.getByRole('menu', { name: /^Line #/ }).getByRole('menuitem', { name })
+}
+
 test('Esc cancels, details are lazy, Alt+Down jumps to flagged lines', async ({ page }) => {
   await open(page)
   const row = rows(page).nth(0)
@@ -165,9 +171,9 @@ test('lists, filters, searches and edits a line against the real API', async ({ 
   await edited.getByLabel('Translation').press('Escape')
   await expect(page.getByTestId('line-en').filter({ hasText: 'Hello there' })).toBeVisible()
 
-  // Dismiss the flag from the active line's toolbar.
+  // Dismiss the flag from the active line's More menu.
   const flagged = await activate(page, 1)
-  await flagged.getByRole('button', { name: 'Dismiss flag' }).click()
+  await (await menuItem(page, flagged, 'Dismiss flag')).click()
   await expect(page.getByTestId('line-flag')).toHaveCount(0)
 })
 
@@ -197,7 +203,7 @@ test('moving to another line saves a dirty draft first', async ({ page }) => {
   expect(saves).toEqual([{ en: 'Hi', expected: { en: 'Hello there' } }])
 })
 
-test('dismissing the flag under the Flagged filter saves the open draft', async ({ page }) => {
+test('leaving the draft for More under the Flagged filter saves it; the line it unflags takes its menu along', async ({ page }) => {
   const saves: unknown[] = []
   page.on('request', (r) => {
     if (r.method() === 'POST' && /\/api\/lines\/dramas\/3\/lines\/\d+$/.test(r.url())) saves.push(r.postDataJSON())
@@ -208,8 +214,11 @@ test('dismissing the flag under the Flagged filter saves the open draft', async 
   const row = rows(page).nth(0)
   await row.getByTestId('line-en').click()
   await row.getByLabel('Translation').fill('Goodbye, friend')
-  await row.getByRole('button', { name: 'Dismiss flag' }).click()
+  // Saving English clears an uncertain flag, so the line leaves this view before its menu can open.
+  await row.getByRole('button', { name: 'More actions for line 2' }).click()
   await expect(page.getByText('No flagged lines. Nice.')).toBeVisible()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('radio', { name: /^All lines/ }).check()
   await expect(page.getByTestId('line-en').filter({ hasText: 'Goodbye, friend' })).toBeVisible()
   expect(saves).toEqual([{ en: 'Goodbye, friend', expected: { en: '' } }])
@@ -274,8 +283,7 @@ test('opening a structure form from the sheet saves the open draft first', async
   const row = rows(page).nth(0)
   await row.getByTestId('line-en').click()
   await row.getByLabel('Translation').fill('Typed before adding')
-  await row.getByRole('button', { name: 'More actions for line 1' }).click()
-  await page.getByRole('dialog', { name: 'Line #1' }).getByRole('button', { name: 'Add line after…' }).click()
+  await (await menuItem(page, row, 'Add line after…')).click()
   const add = page.getByRole('dialog', { name: 'Add a line after #1' })
   await add.getByLabel('Translation').fill('Added')
   await add.getByRole('button', { name: 'Add after #1' }).click()
@@ -288,9 +296,9 @@ test('merge and add wait for the All lines view', async ({ page }) => {
   await page.getByLabel('Search lines').fill('谢谢')
   await expect(rows(page)).toHaveCount(1)
   const row = await activate(page, 0)
-  await expect(row.getByRole('button', { name: 'Merge ↓' })).toBeDisabled()
-  await row.getByRole('button', { name: /More actions/ }).click()
-  await expect(page.getByRole('button', { name: /Add line after/ })).toBeDisabled()
+  await expect(await menuItem(page, row, /Merge with next/)).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.getByRole('menuitem', { name: /Add line after/ })).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.getByRole('menuitem', { name: /Add line after/ })).toContainText('Only in the All lines view.')
 })
 
 test('a stale edit shows the changed-elsewhere message and keeps the draft', async ({ page }) => {
@@ -416,7 +424,9 @@ const improveOut = (en: string) => ({
 
 async function openAi(page: Page, n: number, item: 'Re-write' | 'Why this?') {
   const row = await activate(page, n)
-  await row.getByRole('button', { name: item, exact: true }).click()
+  // Re-write is on the row's toolbar; Why this? is under More.
+  if (item === 'Re-write') await row.getByRole('button', { name: item, exact: true }).click()
+  else await (await menuItem(page, row, item)).click()
   return row
 }
 
@@ -519,8 +529,7 @@ async function cutPieces(split: Locator, n = 0) {
 
 test('split cut marker follows the number', async ({ page }) => {
   await open(page)
-  await rows(page).nth(1).getByRole('button', { name: 'More actions for line 2' }).click()
-  await page.getByRole('dialog', { name: 'Line #2' }).getByRole('button', { name: 'Split line…' }).click()
+  await (await menuItem(page, rows(page).nth(1), 'Split line…')).click()
   const split = page.getByRole('dialog', { name: 'Split line #2' })
 
   await split.getByLabel('Break after (chars)').fill('1')
@@ -534,8 +543,7 @@ test('split cut marker follows the number', async ({ page }) => {
 test('split with translation: suggests the English cut and sends the same payload', async ({ page }) => {
   const bodies = captureBodies(page, /\/api\/restructure\//)
   await open(page)
-  await rows(page).nth(2).getByRole('button', { name: 'More actions for line 3' }).click()
-  await page.getByRole('dialog', { name: 'Line #3' }).getByRole('button', { name: 'Split line…' }).click()
+  await (await menuItem(page, rows(page).nth(2), 'Split line…')).click()
   const split = page.getByRole('dialog', { name: 'Split line #3' })
 
   await expect(split.getByTestId('split-no-en-note')).toHaveText('Translation stays on the first line; the new line will have none.')
@@ -557,9 +565,7 @@ test('split a line from the sheet, then merge it back', async ({ page }) => {
   await open(page)
   const ids = await rows(page).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-line-id'))))
 
-  await rows(page).nth(1).getByRole('button', { name: 'More actions for line 2' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Line #2' })
-  await sheet.getByRole('button', { name: 'Split line…' }).click()
+  await (await menuItem(page, rows(page).nth(1), 'Split line…')).click()
   const split = page.getByRole('dialog', { name: 'Split line #2' })
   await split.getByLabel('Break after (chars)').fill('2')
   await expect(split.getByTestId('split-preview')).toContainText('再见')
@@ -599,10 +605,8 @@ test('delete is two-step and add fills the gap', async ({ page }) => {
   expect(bodies[0]).toMatchObject({ after_line_id: expect.any(Number), start: 1.5, en: 'A new line' })
 
   const target = rows(page).filter({ hasText: 'A new line' })
-  await target.getByRole('button', { name: /More actions for line/ }).click()
-  const sheet = page.getByRole('dialog', { name: /^Line #/ })
-  await sheet.getByRole('button', { name: 'Delete line…' }).click()
-  const confirm = sheet.getByRole('button', { name: /^Confirm delete #/ })
+  await (await menuItem(page, target, 'Delete line…')).click()
+  const confirm = page.getByRole('menu', { name: /^Line #/ }).getByRole('menuitem', { name: /^Confirm delete #/ })
   await expect(confirm).toBeFocused()
   await confirm.click()
   await expect(rows(page)).toHaveCount(3)
@@ -647,8 +651,10 @@ test('structure edits wait while a job runs on the title', async ({ page }) => {
     route.fulfill({ json: { items: [{ ...job('running'), job_id: 'translate_3' }], count: 1 } }))
   await open(page)
   const row = await activate(page, 0)
-  await expect(row.getByRole('button', { name: 'Split…' })).toBeDisabled()
-  await expect(row).toContainText('A job is running on this title.')
+  const split = await menuItem(page, row, /Split line…/)
+  await expect(split).toHaveAttribute('aria-disabled', 'true')
+  await expect(split).toContainText('A job is running on this title.')
+  await page.keyboard.press('Escape')
   // Text edits stay allowed.
   await row.getByTestId('line-en').click()
   await expect(row.getByLabel('Translation')).toBeVisible()
@@ -1071,10 +1077,8 @@ async function expectCounts(page: Page, lines: number, flagged: number) {
 
 async function deleteFirstRowNamed(page: Page, text: string) {
   const target = rows(page).filter({ hasText: text })
-  await target.getByRole('button', { name: /More actions for line/ }).click()
-  const sheet = page.getByRole('dialog', { name: /^Line #/ })
-  await sheet.getByRole('button', { name: 'Delete line…' }).click()
-  await sheet.getByRole('button', { name: /^Confirm delete #/ }).click()
+  await (await menuItem(page, target, 'Delete line…')).click()
+  await page.getByRole('menu', { name: /^Line #/ }).getByRole('menuitem', { name: /^Confirm delete #/ }).click()
 }
 
 test('delete and restore keep header, Review tab and chips in step', async ({ page }) => {
@@ -1098,7 +1102,7 @@ test('dismissing a flag updates the Review tab and the chips', async ({ page }) 
   await open(page)
   await expectCounts(page, 3, 1)
   const flagged = await activate(page, 1)
-  await flagged.getByRole('button', { name: 'Dismiss flag' }).click()
+  await (await menuItem(page, flagged, 'Dismiss flag')).click()
   await expect(page.getByTestId('line-flag')).toHaveCount(0)
   await expectCounts(page, 3, 0)
 })
