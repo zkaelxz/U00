@@ -15,16 +15,17 @@ const files = cssFiles(fileURLToPath(new URL('.', import.meta.url)))
 const index = readFileSync(new URL('./index.css', import.meta.url), 'utf8')
 
 describe('type foundation', () => {
-  it('self-hosts Figtree, Fraunces and the Atkinson fallback, each with its licence', () => {
+  it('self-hosts Figtree, Fraunces, the Atkinson fallback and Soft\'s Nunito, each with its licence', () => {
     for (const f of [
       'figtree-latin-wght-normal.woff2', 'figtree-latin-ext-wght-normal.woff2', 'OFL-Figtree.txt',
       'fraunces-latin-600-normal.woff2', 'fraunces-latin-ext-600-normal.woff2', 'OFL-Fraunces.txt',
       'atkinson-hyperlegible-latin-400-normal.woff2', 'atkinson-hyperlegible-latin-700-normal.woff2', 'OFL-Atkinson-Hyperlegible.txt',
+      'nunito-latin-wght-normal.woff2', 'nunito-latin-ext-wght-normal.woff2', 'OFL-Nunito.txt',
     ]) {
       expect(existsSync(new URL(`../public/fonts/${f}`, import.meta.url)), f).toBe(true)
     }
     const faces = index.match(/@font-face \{[^}]*\}/g) ?? []
-    expect(faces).toHaveLength(8)
+    expect(faces).toHaveLength(10)
     for (const face of faces) {
       expect(face).toContain('font-display: swap')
       expect(face).toContain('unicode-range')
