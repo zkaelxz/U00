@@ -1889,3 +1889,38 @@ def test_a_sources_search_result_with_per_source_errors_reads_as_partial_not_a_c
     result = {"kind": "search", "results": [], "errors": {"site_a": {"status": 500, "message": "No answer within 30 s"}}}
     outcome, message = job_results.derive_outcome("done", None, result)
     assert outcome == "partial" and "1 problem(s), first: No answer within 30 s" in message
+
+
+# A per-drama job id must be in DRAMA_JOB_PREFIXES or the delete check, title holds and
+# restructure refusal never see it (docs/background-jobs.md, "Job ids").
+@pytest.mark.xfail(strict=True, reason="voicetest_ is missing from DRAMA_JOB_PREFIXES (background_jobs.py:257-266), "
+                                       "so delete_drama (drama_service.py:816-824) does not see a running voice test")
+def test_a_running_voice_test_blocks_deleting_its_title(isolated_db):
+    from services import drama_service, listen_service
+    did = db.create_drama(title_en="Alex Example", source_language="zh")
+    job_id = f"{listen_service.TEST_VOICE_JOB_PREFIX}{did}"
+    release = threading.Event()
+    assert job_launch.start_job(job_id, release.wait, line_fields=(), description="Voice test")
+    try:
+        with pytest.raises(drama_service.ConflictError):
+            drama_service.delete_drama(did, confirm=True, confirm_text="DELETE")
+    finally:
+        release.set()
+        _wait(job_id)
+        bg.clear_job(job_id)
+
+
+@pytest.mark.xfail(strict=True, reason="voicetest_ is missing from DRAMA_JOB_PREFIXES (background_jobs.py:257-266), "
+                                       "so _refuse_if_restructuring_locked (jobs/job_launch.py:183-197) lets it start on a held title")
+def test_a_voice_test_cannot_start_on_a_held_title(isolated_db):
+    from lib.errors import ConflictError
+    from services import listen_service
+    did = db.create_drama(title_en="Alex Example", source_language="zh")
+    job_id = f"{listen_service.TEST_VOICE_JOB_PREFIX}{did}"
+    with job_launch.hold_title(did, "busy"):
+        try:
+            with pytest.raises(ConflictError):
+                job_launch.start_job(job_id, lambda: None, line_fields=(), description="Voice test")
+        finally:
+            _wait(job_id)
+            bg.clear_job(job_id)

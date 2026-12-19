@@ -7,6 +7,8 @@ import contextlib
 import json
 import os
 
+import pytest
+
 import raw_transcript as rt
 from core import Line
 from line_alignment import merge_adjacent_short_lines
@@ -338,3 +340,27 @@ class TestRetentionRespectsKeepOriginal:
         monkeypatch.setattr(isolated_db, "get_drama", broken)
         paths = _runs(ddir, 9)
         assert all(p.endswith(".json") for p in paths)
+
+
+# A write that dies part-way must not leave a file readers take as the newest run: it
+# would make load_latest (and Re-segment, which calls it unguarded) raise for the title.
+@pytest.mark.xfail(strict=True, reason="_write_new streams json.dump straight into the final name, so a write cut short leaves a truncated newest run: raw_transcript.py:227-228")
+def test_a_write_cut_short_does_not_break_the_latest_run_for_readers(isolated_db, monkeypatch):
+    did = isolated_db.create_drama(title_en="D", source_language="zh")
+    lines = [Line(idx=0, start=0.0, end=1.0, zh="你好")]
+    isolated_db.save_lines(did, lines)
+    ddir = isolated_db.drama_dir(did)
+
+    def dump_half_then_disk_full(obj, f, **k):
+        f.write('{"created_at": "x", "segm')
+        f.flush()
+        raise OSError(28, "No space left on device")
+    with monkeypatch.context() as m:
+        m.setattr(rt.json, "dump", dump_half_then_disk_full)
+        with pytest.raises(OSError):
+            rt.write_raw_transcript(ddir, [{"start": 0, "end": 1, "text": "你好"}], lines,
+                                    backend="whisper")
+    try:
+        rt.load_latest(ddir)
+    except json.JSONDecodeError as exc:
+        pytest.fail(f"load_latest raised {exc!r} after a write cut short: {os.listdir(ddir)}")

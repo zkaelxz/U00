@@ -2065,3 +2065,35 @@ def test_worker_args_for_settings_refuses_a_supplied_transcript_or_groq(isolated
     with pytest.raises((InvalidInputError, DependencyUnavailableError)):
         transcribe_service.worker_args_for_settings(
             {"source_language": "zh", "transcript_mode": "whisper", "use_groq": 1}, "a.wav", "s", False)
+
+
+# A run that fails after replacing the lines must not leave the new lines under the old status:
+# either the old lines survive, or the status says the lines are new and untranslated.
+@pytest.mark.xfail(strict=True, reason="a failing raw-transcript write after the full-sync save skips update_drama(status='aligned'): services/transcribe_service.py:695-709")
+def test_a_failed_raw_transcript_write_does_not_leave_new_lines_under_the_old_status(
+        isolated_db, monkeypatch):
+    import raw_transcript
+    did, ddir = _drama_with_audio(isolated_db, transcript_mode="whisper", status="exported")
+    isolated_db.save_lines(did, [core_module.Line(idx=0, start=0.0, end=1.0, zh="旧", en="Old")])
+    job_id = f"transcribe_{did}"
+    _seed_running_job(job_id)
+    monkeypatch.setattr(transcribe_pipeline, "transcribe_for_timing",
+                        lambda *a, **k: [{"start": 0.0, "end": 1.0, "text": "hi"},
+                                         {"start": 1.0, "end": 2.0, "text": "there"}])
+
+    def disk_full(*a, **k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(raw_transcript, "write_raw_transcript", disk_full)
+    try:
+        with pytest.raises(OSError):
+            transcribe_service._run_transcribe_and_apply_job(
+                job_id, did, os.path.join(ddir, "audio.wav"), "whisper", None, "zh", "simplified",
+                "medium", 5, 300, 0.5, False, "auto", False, False, False, None, None, None)
+        texts = [(r["zh"], r["en"]) for r in isolated_db.load_lines(did)]
+        status = isolated_db.get_drama(did)["status"]
+        # Invariant: "exported" only ever describes lines that were exported, so new
+        # untranslated lines must not carry it (the old lines kept, or status moved on).
+        assert texts == [("旧", "Old")] or status != "exported", (
+            f"new untranslated lines {texts} are saved but the title still says {status!r}")
+    finally:
+        _clear(job_id)

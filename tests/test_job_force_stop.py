@@ -313,3 +313,56 @@ def test_the_cancellable_m4b_encode_has_a_deadline(tmp_path, monkeypatch):
     monkeypatch.setattr(dub_narration, "narration_paragraph_ends", lambda *a, **k: [])
     dub_narration.export_narration_m4b([], str(tmp_path), cancel_job_id="narr_1")
     assert seen == {"timeout": M4B_ENCODE_TIMEOUT_SECONDS}
+
+
+# The move's hold is a job that ignores Cancel; once Force stop closes its record
+# the chapters are still moving, so the title must keep refusing job starts.
+@pytest.mark.xfail(strict=True, reason="_refuse_if_restructuring_locked (jobs/job_launch.py:194-197) reads only the "
+                                       "hold's status, so a force-stopped restructure_ hold that is still alive stops refusing starts")
+def test_a_force_stopped_restructure_hold_still_refuses_job_starts(isolated_db):
+    from services import title_restructure_service
+    did = db.create_drama(title_en="Alex Example", source_language="zh")
+    other = db.create_drama(title_en="Second Example", source_language="ja")
+    hold_id = f"restructure_{did}"
+    started = threading.Event()
+    try:
+        with title_restructure_service._job_holds(did, other):
+            bg.request_cancel(hold_id)
+            with job_table._lock:
+                job_table._jobs[hold_id]["cancel_requested_at"] = time.time() - 120
+            assert job_force_stop.force_stop(hold_id)["worker_still_running"]
+            # The move itself (this block) is still running: a title job must be refused.
+            with pytest.raises(ConflictError):
+                job_launch.start_job(f"translate_{did}", started.set, line_fields=("en",))
+    finally:
+        job_runner.wait_for_job_threads(5)
+        bg.clear_job(f"translate_{did}")
+
+
+# A side job (ear marks) that was force stopped but is still reading the title's media
+# must keep the title's hold off, as any other abandoned worker does.
+@pytest.mark.xfail(strict=True, reason="any_job_running_for_drama skips SIDE_JOB_PREFIXES before its abandoned-worker "
+                                       "check (background_jobs.py:309-313) and stop_side_jobs uses status only (:321-334)")
+def test_a_title_hold_waits_for_a_force_stopped_side_job_that_is_still_alive(isolated_db):
+    did = db.create_drama(title_en="Alex Example", source_language="zh")
+    job_id = f"earmarks_{did}"
+    entered, release = threading.Event(), threading.Event()
+
+    def reads_media():
+        entered.set()
+        release.wait(10)   # deaf to Cancel, still holding the title's media open
+
+    assert job_launch.start_job(job_id, reads_media, line_fields=(), description="Ear marks")
+    try:
+        assert entered.wait(5)
+        bg.request_cancel(job_id)
+        with job_table._lock:
+            job_table._jobs[job_id]["cancel_requested_at"] = time.time() - 120
+        assert job_force_stop.force_stop(job_id)["worker_still_running"]
+        with pytest.raises(job_launch.TitleBusy):
+            with job_launch.hold_title(did, "busy"):
+                pass
+    finally:
+        release.set()
+        job_runner.wait_for_job_threads(5)
+        bg.clear_job(job_id)
