@@ -16,7 +16,7 @@ import { BenchSection } from './BenchSection'
 import { JobProgress } from './RunCard'
 import { formatCost, formatScore, formatWhen, plainError } from './benchmarkForm'
 import {
-  SWEEP_LANGUAGES, canDecide, cerPoints, formatSweepTime, passesLine, recommendationLabel, recommendationTone, startLabel,
+  SWEEP_LANGUAGES, approveLabel, canDecide, cerPoints, decisionText, formatSweepTime, passesLine, recommendationLabel, recommendationTone, startLabel,
   startProblem, stepLabel, sweepKey, sweepSets, sweepStatusLabel, sweepStatusTone,
 } from './sweepForm'
 
@@ -262,10 +262,7 @@ export function LatestSweep({ sweep, remote, onCompare, onDecided, wording = CLI
       {rec && <Recommendation rec={rec} onCompare={onCompare} wording={wording} />}
       {sweep.decision ? (
         <p role="status" data-testid="sweep-decision">
-          {sweep.decision.decision === 'promoted'
-            ? `Approved ${formatWhen(sweep.decision.decided_at)}. Saved as the profile “${sweep.decision.profile?.name ?? ''}”: pick it at New title, or make it your default profile.`
-            : `Rejected ${formatWhen(sweep.decision.decided_at)}. The default stays.`}
-          {sweep.decision.reason ? ` Reason: ${sweep.decision.reason}` : ''}
+          {decisionText(sweep.decision, formatWhen(sweep.decision.decided_at))}
         </p>
       ) : (
         <DecideBlock sweep={sweep} remote={remote} onDecided={onDecided} wording={wording} />
@@ -396,6 +393,9 @@ function DecideBlock({ sweep, remote, onDecided, wording }: {
   }
   return (
     <div className="sweep-decide">
+      {can.approve && sweep.profile_refusal && (
+        <p data-testid="sweep-profile-refusal">{sweep.profile_refusal}</p>
+      )}
       {can.approve && sweep.applies && sweep.applies.length > 0 && (
         <div data-testid="sweep-applies">
           <p>
@@ -422,7 +422,7 @@ function DecideBlock({ sweep, remote, onDecided, wording }: {
             label="Approve…"
             verb="approve"
             tone="primary"
-            confirmLabel="Save as a setting profile"
+            confirmLabel={approveLabel(sweep)}
             busy={busy}
             onConfirm={() => void decide('approve')}
           />

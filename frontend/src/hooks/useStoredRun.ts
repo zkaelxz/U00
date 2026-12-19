@@ -12,7 +12,7 @@ import { browserStorage } from './usePersistedState'
  *   - reattaches to the job still running server-side (fixed per-drama job id),
  *   - fetches the result the server kept for the title and hands it to onResult,
  *   - remembers the form in the stage draft store (useStageDraft).
- * useStoredState covers what has no job or title behind it (assistant answers, a
+ * useStoredState covers what has no job or title behind it (a
  * Reader tool's last result, the quick-translate text): a value kept in the browser.
  *
  * The browser copy is localStorage "baihe.run.<key>", JSON envelope { v, value }; a

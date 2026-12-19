@@ -105,6 +105,7 @@ EXPECTED_TOP_LEVEL_FILES = [
     "sentence_groups.py",
     "source_change.py",
     "source_suspect.py",
+    "stereo_channels.py",
     "storage.py",
     "stored_settings.py",
     "story_context.py",

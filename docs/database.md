@@ -177,7 +177,7 @@ or `series` go when the parent goes.
 | `gpu_lock` | Cross-process GPU slots with owner pid/instance, heartbeat and stale cutoff | `jobs/gpu_slots.py` only | `acquire`, `heartbeat`, `release`, `reap` |
 | `job_checkpoints`, `result_cache`, `job_stage_timings`, `line_provenance` | Resume points, cached model output, timings, per-line origin (engine, model, hashes). No foreign key to `dramas` | `job_checkpoint_service`, `job_timing`, `line_provenance_service` | `delete_drama` removes `line_provenance` and checkpoints explicitly |
 | `app_settings` | JSON key/value store for runtime toggles; also backup settings and identity | `settings_service`, `auto_backup_service`, others | `get_app_setting`, `set_app_setting` |
-| `assistant_backlog` | Maintenance assistant notes | `maintenance_assistant_service` | service-level |
+| `assistant_backlog` | Notes of the removed maintenance assistant: no longer read or written, kept so a library keeps its rows | none | none |
 | `metadata_research_cache`, `metadata_research_results`, `metadata_field_provenance` | Metadata lookups (results age out after `RESEARCH_RESULT_TTL_DAYS`) and where each applied value came from | `metadata_research_service` | `put_research_cache`, `put_research_result`, `add_field_provenance` |
 | `benchmark_cases`, `benchmark_runs`, `benchmark_sessions`, `benchmark_results`, `model_candidates`, `model_decisions` | Benchmark lab and model re-evaluation | `benchmark_lab_service`, `model_reeval_service` | `create_benchmark_*`, `save_benchmark_result`, `record_model_decision` |
 | `users`, `user_permissions`, `auth_sessions`, `audit_log` | Accounts, per-user permissions, server-side sessions, audit trail | `services/auth_service.py` | `auth_*` functions; see section 4 |

@@ -328,9 +328,9 @@ def _check_ordered_pairs(cleaned: dict) -> None:
 
 
 def _developer_mode_on() -> bool:
-    # Imported here: the maintenance assistant imports this module.
-    from services import assistant_settings_service
-    return assistant_settings_service.developer_mode_enabled()
+    # Imported here: the developer mode service reads settings too.
+    from services import developer_mode_service
+    return developer_mode_service.developer_mode_enabled()
 
 
 def set_settings(updates: dict, env_path: str | None = None) -> dict:

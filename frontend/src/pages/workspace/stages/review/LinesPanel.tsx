@@ -380,6 +380,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
         editingActive={!!active && edit !== null && edit.lineId === active.id}
         gaps={gaps}
         focusGap={gapFocus} lineCount={allTotal}
+        onSplitAtWord={(id, at, time) => void ctl.openSheet(id, 'split', { splitAt: at, splitTime: time })}
         jobRunning={jobRunning}
         canTranscribe={canRetranscribeLine}
         need={retranscribeNeed}

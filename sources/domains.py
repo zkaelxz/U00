@@ -33,9 +33,7 @@ survive a restart and apply to every caller of the adapter.
     is probed for the next ten numbers, once a day; one that serves the site
     becomes a proposal like any other ("found by trying the next numbers").
   * When every domain failed, the source's health records
-    ALL_DOMAINS_UNREACHABLE; if no proposal is pending, the unreachable hook
-    (set by the service layer) gets redacted probe lines -- host names and
-    failure types only.
+    ALL_DOMAINS_UNREACHABLE.
 
 A `base_url` passed to the adapter explicitly (tests, a one-off override)
 is the whole list: nothing is read from or saved to settings and nothing
@@ -64,16 +62,6 @@ NEXT_NUMBERS = 10
 NUMBERS_BUDGET_SECONDS = 30.0
 _NUMBERED_WAIT_SECONDS = 24 * 3600
 _NUMBERED_HOST = re.compile(r"^([a-z][a-z-]*?)(\d{1,4})(\..+)$")
-
-_unreachable_hook = None
-
-
-def set_unreachable_hook(fn):
-    """fn(source, display_name, probe_lines) is called when every listed
-    domain failed and no proposal is pending. None clears it."""
-    global _unreachable_hook
-    _unreachable_hook = fn
-
 
 def normalize_host(value, default_port: int = 443) -> str:
     """"host" or "host:port", lowercased, trailing dot dropped, the default
@@ -147,17 +135,6 @@ def _probe_line(host: str, exc) -> str:
     return redact_for_storage(line)
 
 
-def _notify_unreachable(source: str, display_name: str, lines: list):
-    hook = _unreachable_hook
-    if hook is None:
-        return
-    try:
-        hook(source, display_name, [redact_for_storage(x) for x in lines])
-    except Exception:
-        import applog
-        applog.get_logger().warning("The unreachable-domains hook failed", exc_info=True)
-
-
 class SiteDomains:
     def __init__(self, adapter, base_url: str | None = None):
         self.adapter = adapter
@@ -216,7 +193,7 @@ class SiteDomains:
     def _discover(self, redirected: list) -> bool:
         """Lets an adapter look for a new address (a landing page, or a redirect
         target whose answer was not a page `verify_site` can read, like a JSON
-        API) before the unreachable hook decides nobody knows one."""
+        API) before the source is recorded as unreachable."""
         finder = getattr(self.adapter, "discover_addresses", None)
         if finder is None:
             return False
@@ -342,7 +319,5 @@ class SiteDomains:
             msg += ("\nA possible new address was found" + (" by trying the next numbers" if by_numbers else "")
                     + ". Confirm it on this PC under "
                     "Sources to add it to the list.")
-        elif not self.fixed and not self._proposals_pending():
-            _notify_unreachable(self.source, self.adapter.display_name or self.source, errors)
         health.record_failure(self.source, FailureReason.ALL_DOMAINS_UNREACHABLE.value, msg)
         raise SourceUnavailable(msg, FailureReason.ALL_DOMAINS_UNREACHABLE)

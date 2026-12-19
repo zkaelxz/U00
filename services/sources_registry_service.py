@@ -27,7 +27,8 @@ from services import ownership_service
 from lib.errors import (InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
 from services import private_sites_service
-from services.sources_extension_service import EXTENSION_ONLY_SITES, require_not_extension_only
+from services.sources_extension_service import (
+    _ROTATING_EXTENSION_ONLY_HOST, EXTENSION_ONLY_SITES, ROTATING_SITE_NAME, require_not_extension_only)
 from sources import auth_browser, cache as src_cache, extension_marker, health, ladder, pacing, registry, store
 from sources import http as src_http
 from sources import profiles as src_profiles
@@ -44,6 +45,7 @@ SETTING_KEYS = (
     "session_break_min_delay", "session_break_max_delay",
     "cache_mode", "cache_max_mb", "check_interval_hours", "auto_queue_new_chapters",
     "demo_source_enabled", "extraction_diagnostics", "import_allowed_hosts",
+    "blacktoon_host",
 )
 MAX_IMPORT_HOSTS = 100
 _HOST_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
@@ -245,7 +247,9 @@ def get_settings() -> dict:
         [{"name": e["name"], "host": private_sites_service.host_of(e["url"]), "lang": e["lang"],
           "content_type": e["content_type"], "screenshot_only": e["screenshot_only"],
           "extension_only": e["extension_only"]} for e in private]
-        + [{"name": n, "host": h} for n, h in EXTENSION_ONLY_SITES if h not in listed])
+        + [{"name": n, "host": (s.get("blacktoon_host") or h) if n == ROTATING_SITE_NAME else h,
+            "rotating": n == ROTATING_SITE_NAME}
+           for n, h in EXTENSION_ONLY_SITES if (s.get("blacktoon_host") or h) not in listed])
     return out
 
 
@@ -426,6 +430,19 @@ def set_extension_only(name: str, extension_only: bool, note=None, principal=Non
     return extension_marker.view(name, ladder.load_capabilities(name).to_dict().get("tiers"))
 
 
+def _rotating_host(value) -> str:
+    """The rotating site's address in use now; empty goes back to the built-in one. It must still match
+    the pattern the import stop uses, or a pasted link to the new address would no longer be stopped."""
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str):
+        raise InvalidInputError("Give a web address such as example.com.")
+    host = _import_hosts([value])[0]
+    if not _ROTATING_EXTENSION_ONLY_HOST.search(host):
+        raise InvalidInputError("That address does not look like this site's: its name keeps a changing number.")
+    return host
+
+
 def _import_hosts(value) -> list:
     """Hosts, lower-cased and de-duplicated; a pasted link is cut to its host."""
     if not isinstance(value, list) or len(value) > MAX_IMPORT_HOSTS:
@@ -477,6 +494,8 @@ def update_settings(changes: dict) -> dict:
             clean[k] = v
         elif k == "import_allowed_hosts":
             clean[k] = _import_hosts(v)
+        elif k == "blacktoon_host":
+            clean[k] = _rotating_host(v)
         elif k == "cache_mode":
             if v not in src_cache.MODES:
                 raise InvalidInputError("cache_mode must be one of: " + ", ".join(src_cache.MODES))
