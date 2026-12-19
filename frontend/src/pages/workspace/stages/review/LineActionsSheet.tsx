@@ -4,6 +4,7 @@ import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { KeyHint } from '../../../../components/KeyHint'
 import { MenuGroup, MenuItem, MenuSeparator, PopoverMenu } from '../../../../components/PopoverMenu'
 import { Sheet } from '../../../../components/Sheet'
+import { useMediaQuery } from '../../../../hooks/useMediaQuery'
 import { usePcOnly } from '../../../../hooks/usePcOnly'
 import type { LineMark, ReviewLine } from '../../../../types/review'
 import { AddLineForm, type NewLine } from './AddLineForm'
@@ -82,11 +83,12 @@ interface Props {
   sourceLanguage: string | null
   // Shows "Add as regression test" (PC only) when given.
   dramaId?: number
-  // Wide screens: the menu opens under the line's ⋯ instead of as a sheet over the row.
-  anchored?: boolean
   actions: SheetActions
 }
 
+// Room beside the row for the line menu to drop under its ⋯ without covering the row's own text;
+// narrower, the actions open as a sheet over the row.
+export const MENU_WIDE = '(min-width: 1280px)'
 const DELETE_TIMEOUT_MS = 5000
 
 // Two-step delete: "Delete line…" turns into "Confirm delete #n" for five
@@ -299,7 +301,8 @@ export function LineActionsSheet(p: Props) {
   useEffect(() => {
     if (gone) close()
   }, [gone, close])
-  const wantMenu = !!(p.anchored && state && line && view === 'menu')
+  const anchored = useMediaQuery(MENU_WIDE)
+  const wantMenu = !!(anchored && state && line && view === 'menu')
   const anchor = useMoreButton(wantMenu && line ? line.id : null)
   // Neither is drawn for the moment the button is being looked up; a row with no ⋯ gets the sheet.
   const asMenu = wantMenu && anchor !== null

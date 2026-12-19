@@ -126,7 +126,7 @@ interface Props {
   isPhone: boolean
   hasMedia: boolean
   jobRunning: boolean
-  // Wide screens: ⋯ opens a menu under itself rather than a sheet (LineActionsSheet's `anchored`).
+  // Wide screens: ⋯ opens a menu under itself rather than a sheet (LineActionsSheet's MENU_WIDE).
   anchoredMenu?: boolean
   edit: EditState | null
   ai: PanelMode | null

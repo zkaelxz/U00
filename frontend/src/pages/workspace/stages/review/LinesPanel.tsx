@@ -15,7 +15,7 @@ import { usePersistedState } from '../../../../hooks/usePersistedState'
 import type { ReviewLine } from '../../../../types/review'
 import { FindReplacePanel } from './FindReplacePanel'
 import { HiddenEditBanner } from './HiddenEditBanner'
-import { LineActionsSheet, type SheetState } from './LineActionsSheet'
+import { LineActionsSheet, MENU_WIDE, type SheetState } from './LineActionsSheet'
 import { useLineSelectionContext } from './useLineSelectionContext'
 import { SelectionBar } from './SelectionBar'
 import { selectionContext } from './selectionActions'
@@ -104,8 +104,6 @@ interface Props {
 
 const PHONE = '(max-width: 640px)'
 const WIDE = '(min-width: 641px)'
-// Room beside the row for the line menu to drop under its ⋯ without covering the row's own text.
-const MENU_WIDE = '(min-width: 1280px)'
 const SHORT = '(max-height: 899px)'
 // How long a line opened from a search result stays highlighted.
 const JUMP_HIGHLIGHT_MS = 4000
@@ -197,9 +195,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
 
   // A deep link opens on a filter before All loads: any matching line proves the title is not empty.
   useEffect(() => { if (allTotal !== null || data?.total) onLineCount?.(allTotal ?? data?.total ?? 0) }, [allTotal, data, onLineCount])
-  useEffect(() => {
-    if (data) onFlaggedCount?.(data.flagged_count)
-  }, [data, onFlaggedCount])
+  useEffect(() => { if (data) onFlaggedCount?.(data.flagged_count) }, [data, onFlaggedCount])
 
   // Search as you type.
   useEffect(() => {
@@ -574,7 +570,6 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           error={structError}
           errorText={sheetNote ?? structureErrorText(structError)}
           limited={limited}
-          anchored={menuWide}
           canRetranscribe={canRetranscribeLine}
           retranscribeNeed={retranscribeNeed}
           timingSnap={sheetLine ? timingByLine.get(sheetLine.id) ?? null : null}
