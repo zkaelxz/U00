@@ -35,9 +35,12 @@ GUARDS = tuple((ROOT / "tests" / "ci_guards.txt").read_text(encoding="utf-8").sp
 # -W ignore::<Category> only: a blanket -W ignore or -p no:warnings would also turn off
 # pytest.ini's error::PytestUnhandledThreadExceptionWarning, and a crashing thread would pass.
 # The checker reads pyrightconfig.json and its baseline; CI's guards job pins the same version.
-TYPE_CHECK = "pip install basedpyright==1.40.2 && basedpyright"
+# The cloud session hook (.claude/hooks/session-start.sh) reads these pins; it installs them up front.
+TYPE_CHECK = ("(pip show basedpyright 2>/dev/null | grep -qx 'Version: 1.40.2' || pip install basedpyright==1.40.2) "
+              "&& basedpyright")
 # The layer contract in .importlinter; CI's guards job pins the same version.
-IMPORT_CHECK = "pip install import-linter==2.15 && lint-imports"
+IMPORT_CHECK = ("(pip show import-linter 2>/dev/null | grep -qx 'Version: 2.15' || pip install import-linter==2.15) "
+                "&& lint-imports")
 # The same commands as the `guards` job's "Generated API types are current" step, which fails a whole run when skipped.
 API_TYPES_CHECK = ("(cd frontend/openapi-gen && npm ci) && (cd frontend && npm run gen:api) "
                    "&& git diff --exit-code -- frontend/src/api/generated")
