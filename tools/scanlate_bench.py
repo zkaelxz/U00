@@ -1,5 +1,6 @@
 """Scanlate quality bench: `python -m tools.scanlate_bench [--pages N] [--langs ja,zh,ko]
-[--ocr BACKEND] [--detect cv|ml|auto] [--set NAME=VALUE ...] [--out DIR]`.
+[--kinds all|none|KIND,...] [--kind-pages N] [--ocr BACKEND] [--detect cv|ml|auto]
+[--set NAME=VALUE ...] [--save-baseline FILE] [--baseline FILE] [--out DIR]`.
 
 Draws a fixed, seeded set of synthetic comic pages whose answers are known
 (panels, screentone and line art, speech balloons with vertical and horizontal
@@ -10,12 +11,19 @@ to one markdown report and one JSON file. Nothing in the library is read or
 changed. `--set` overrides a value in scanlate_tuning for this run only, so two
 runs compare a change before it is made.
 
+Besides the plain pages, one page kind per bug class seen on real pages (see
+KINDS). `--save-baseline` keeps every page's and balloon's numbers;
+`--baseline` compares this run with them and exits 1 when any got worse by more
+than its margin, naming the page, balloon and measure. The CI baseline is
+tools/scanlate_bench_baseline.json.
+
 Synthetic pages measure the pipeline's mechanics, not how it does on a given
 real series.
 """
 import argparse
 import dataclasses
 import json
+import math
 import os
 import random
 import statistics
@@ -48,6 +56,9 @@ OVERFLOW_PIXELS = 12
 # Tallest-letter height (the 90th percentile of the English ink's glyph heights)
 # below which a phone screen makes a balloon hard to read.
 TINY_LETTER_PX = 13
+# Change in any channel that marks a pixel as coloured, light or haloed lettering:
+# above a degraded scan's tone and noise, below the faintest ink a kind draws.
+STYLED_INK_STEP = 60
 
 # Phrases avoid punctuation that vertical lettering rotates or moves; the
 # scorer ignores punctuation anyway.
@@ -91,26 +102,21 @@ def english_for(source: str, lang: str, rng) -> str:
     return min(ENGLISH, key=lambda e: (abs(len(e) - target), e))
 
 
-# Fonts with CJK coverage, per language, tried in order. Windows names first:
-# the bench is mostly run on the owner's PC.
-_WINDOWS_FONTS = os.path.join(os.environ.get("WINDIR") or "C:\\Windows", "Fonts")
-FONT_CANDIDATES = {
-    "ja": [os.path.join(_WINDOWS_FONTS, "msgothic.ttc"), os.path.join(_WINDOWS_FONTS, "YuGothM.ttc"),
-           "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
-           "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
-           "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-           "/System/Library/Fonts/Hiragino Sans GB.ttc"],
-    "zh": [os.path.join(_WINDOWS_FONTS, "msyh.ttc"), os.path.join(_WINDOWS_FONTS, "simhei.ttf"),
-           "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-           "/System/Library/Fonts/Hiragino Sans GB.ttc"],
-    "ko": [os.path.join(_WINDOWS_FONTS, "malgun.ttf"),
-           "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-           "/System/Library/Fonts/AppleSDGothicNeo.ttc"],
-}
+# Noto Sans CJK JP (OFL, licence beside it), cut to the characters the bench draws, so every
+# machine draws the same glyphs and one committed baseline holds on all of them. A phrase with
+# a new character needs the font cut again (pip install fonttools, then from the repo root):
+#   pyftsubset NotoSansCJKjp-Regular.otf --name-IDs=0,1,2,3,4,5,6,13,14 \
+#     --text="$(python -c 'from tools.scanlate_bench import drawn_characters as d; print(d())')" \
+#     --output-file=tools/scanlate_bench_font/NotoSansCJKjp-bench.otf
+BUNDLED_FONT = REPO_ROOT / "tools" / "scanlate_bench_font" / "NotoSansCJKjp-bench.otf"
 
 
 class BenchError(RuntimeError):
     """A problem the person running the bench can fix (no font, no OCR)."""
+
+
+def drawn_characters() -> str:
+    return "".join(sorted({ch for texts in PHRASES.values() for t in texts for ch in t} | set(RUBY_CANDIDATES)))
 
 
 def find_font(lang: str, override: str = None) -> str:
@@ -118,10 +124,7 @@ def find_font(lang: str, override: str = None) -> str:
         if not os.path.exists(override):
             raise BenchError(f"Font not found: {override}")
         return override
-    for path in FONT_CANDIDATES.get(lang, []):
-        if os.path.exists(path):
-            return path
-    raise BenchError(f"No font with {lang} characters was found; pass --font FILE.")
+    return str(BUNDLED_FONT)
 
 
 # ---------------------------------------------------------------------------
@@ -138,9 +141,18 @@ class Balloon:
     vertical: bool
     glyph: int
     text_box: tuple          # (x, y, w, h) of the lettering
-    shape: str               # "ellipse" or "round"
+    shape: str               # "ellipse", "round", "burst", "rect" (a narration box) or "free" (no balloon)
     order: int = 0
     ruby: str = ""           # furigana drawn beside the first column, not part of the answer
+    fill: int = 255          # grey level inside the balloon, or of the art under free lettering
+    ink: tuple = (0, 0, 0)   # RGB of the lettering
+    halo: bool = False       # lettering with a white halo round it
+    angle: float = 0.0       # degrees the lettering is turned, anticlockwise
+    spikes: int = 0          # points on a burst
+
+    @property
+    def dark_on_white(self) -> bool:
+        return self.fill == 255 and self.ink == (0, 0, 0) and not self.halo
 
 
 @dataclasses.dataclass
@@ -151,6 +163,23 @@ class Page:
     balloons: list
     clean: Image.Image       # the same page with every balloon left empty
     degraded: bool
+    kind: str = "plain"
+
+
+# Page kinds after the plain pages, one per bug class fixed on real pages, and the
+# languages each is drawn for. Every kind draws from its own random streams, so a
+# new kind, appended here, never moves a page that already exists.
+KINDS = {
+    "dark": LANGS,                 # near-black balloons with white lettering, grey ones with black
+    "halo": LANGS,                 # lettering with a white halo straight on dark, toned art
+    "colour": LANGS,               # faint coloured lettering, the leftovers mop-up has to catch
+    "tilt": ("zh", "ko"),          # horizontal lettering set at an angle
+    "burst": LANGS,                # spiky shout balloons, every one breaking the panel border
+    "narration": ("zh", "ko"),     # square narration boxes along the panel's edge
+}
+# Light enough to leave faint leftovers, dark enough in one channel to be lettering.
+FAINT_INKS = [(240, 150, 185), (140, 185, 240), (150, 215, 150), (235, 175, 110)]
+BURST_NOTCH = 0.84
 
 
 def _lettering_size(text: str, glyph: int, vertical: bool, per_col: int) -> tuple:
@@ -174,17 +203,57 @@ def _lettering_size(text: str, glyph: int, vertical: bool, per_col: int) -> tupl
     return lines, max(len(t) for t in lines) * glyph, len(lines) * step
 
 
-def _draw_lettering(draw, font, lines, x, y, glyph, vertical):
+def _draw_lettering(draw, font, lines, x, y, glyph, vertical, fill=0):
     step = int(glyph * 1.15)
     if vertical:
         # Columns run right to left.
         for ci, col in enumerate(lines):
             cx = x + (len(lines) - 1 - ci) * step
             for ri, ch in enumerate(col):
-                draw.text((cx, y + ri * glyph), ch, font=font, fill=0)
+                draw.text((cx, y + ri * glyph), ch, font=font, fill=fill)
     else:
         for li, line in enumerate(lines):
-            draw.text((x, y + li * step), line, font=font, fill=0)
+            draw.text((x, y + li * step), line, font=font, fill=fill)
+
+
+def _letter_styled(img, font, b: Balloon, lines):
+    """Lettering of a page kind: drawn as a mask so it can be coloured, haloed and
+    turned, then pasted centred in the balloon. Sets the balloon's text_box to
+    where the ink (and its halo) landed."""
+    tw, th = b.text_box[2], b.text_box[3]
+    pad = b.glyph
+    mask = Image.new("L", (tw + 2 * pad, th + 2 * pad), 0)
+    _draw_lettering(ImageDraw.Draw(mask), font, lines, pad, pad, b.glyph, b.vertical, fill=255)
+    halo = mask.filter(ImageFilter.MaxFilter(7)) if b.halo else None
+    if b.angle:
+        mask = mask.rotate(b.angle, resample=Image.BICUBIC, expand=True)
+        halo = halo.rotate(b.angle, resample=Image.BICUBIC, expand=True) if halo else None
+    ox, oy = b.x + (b.w - mask.width) // 2, b.y + (b.h - mask.height) // 2
+    if halo:
+        img.paste((255, 255, 255), (ox, oy), halo)
+    img.paste(b.ink, (ox, oy), mask)
+    x0, y0, x1, y1 = (halo or mask).getbbox()
+    b.text_box = (ox + x0, oy + y0, x1 - x0, y1 - y0)
+
+
+def _burst_points(b: Balloon, inset: int) -> list:
+    cx, cy = b.x + (b.w - 1) / 2, b.y + (b.h - 1) / 2
+    rx, ry = (b.w - 1) / 2 - inset, (b.h - 1) / 2 - inset
+    return [(cx + rx * r * math.cos(a), cy + ry * r * math.sin(a))
+            for k in range(2 * b.spikes)
+            for a, r in [(math.pi * k / b.spikes, 1.0 if k % 2 == 0 else BURST_NOTCH)]]
+
+
+def _draw_shape(draw, b: Balloon, inset: int, **style):
+    box = (b.x + inset, b.y + inset, b.x + b.w - 1 - inset, b.y + b.h - 1 - inset)
+    if b.shape == "ellipse":
+        draw.ellipse(box, **style)
+    elif b.shape == "round":
+        draw.rounded_rectangle(box, radius=max(1, min(b.w, b.h) // 3 - inset), **style)
+    elif b.shape == "burst":
+        draw.polygon(_burst_points(b, inset), **style)
+    else:
+        draw.rectangle(box, **style)
 
 
 def _draw_art(draw, rng, x0, y0, x1, y1):
@@ -211,6 +280,20 @@ def _draw_art(draw, rng, x0, y0, x1, y1):
 
 
 def _draw_balloon(draw, rng, b: Balloon, panel):
+    if b.shape == "free":
+        # No balloon: a patch of dark art with a toned glow, as haloed lettering sits on.
+        draw.rectangle((b.x, b.y, b.x + b.w - 1, b.y + b.h - 1), fill=b.fill)
+        for yy in range(b.y + 3, b.y + b.h - 3, 6):
+            for xx in range(b.x + 3 + (yy // 6 % 2) * 3, b.x + b.w - 3, 6):
+                draw.ellipse((xx, yy, xx + 1, yy + 1), fill=min(255, b.fill + 70))
+        return
+    # Near-black balloons keep a light rim inside their outline, as printed ones do.
+    rimmed = b.fill < 80
+    if b.shape in ("burst", "rect"):
+        _draw_shape(draw, b, 0, fill=255 if rimmed else b.fill, outline=0, width=3)
+        if rimmed:
+            _draw_shape(draw, b, 6, fill=b.fill)
+        return
     x0, y0, x1, y1 = b.x, b.y, b.x + b.w - 1, b.y + b.h - 1
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     # Tail toward the panel's middle, drawn under the balloon so only its tip shows.
@@ -220,24 +303,53 @@ def _draw_balloon(draw, rng, b: Balloon, panel):
     tip = (int(cx + dx / norm * (b.w / 2 + 30)), int(cy + dy / norm * (b.h / 2 + 30)))
     base = [(int(cx - dy / norm * 14), int(cy + dx / norm * 14)),
             (int(cx + dy / norm * 14), int(cy - dx / norm * 14))]
-    draw.polygon(base + [tip], fill=255, outline=0, width=3)
-    if b.shape == "ellipse":
-        draw.ellipse((x0, y0, x1, y1), fill=255, outline=0, width=3)
-    else:
-        draw.rounded_rectangle((x0, y0, x1, y1), radius=min(b.w, b.h) // 3, fill=255, outline=0, width=3)
+    draw.polygon(base + [tip], fill=b.fill, outline=0, width=3)
+    _draw_shape(draw, b, 0, fill=255 if rimmed else b.fill, outline=0, width=3)
+    if rimmed:
+        _draw_shape(draw, b, 6, fill=b.fill)
     # Open the outline where the tail joins.
     draw.polygon([base[0], base[1], (int(cx + dx / norm * (b.w / 2)), int(cy + dy / norm * (b.h / 2)))],
-                 fill=255)
+                 fill=b.fill)
 
 
 def _plan_balloon(rng, lang, panel, slot, font_size, vertical):
     text = rng.choice(PHRASES[lang])
     per = rng.randint(4, 6) if vertical else rng.randint(5, 8)
     lines, tw, th = _lettering_size(text, font_size, vertical, per)
-    pad_x, pad_y = (0.32, 0.22) if vertical else (0.28, 0.40)
-    w = int(tw * (1 + 2 * pad_x)) + 16
-    h = int(th * (1 + 2 * pad_y)) + 16
+    w, h = _balloon_size(tw, th, vertical)
     return text, lines, tw, th, w, h
+
+
+def _balloon_size(tw: int, th: int, vertical: bool) -> tuple:
+    pad_x, pad_y = (0.32, 0.22) if vertical else (0.28, 0.40)
+    return int(tw * (1 + 2 * pad_x)) + 16, int(th * (1 + 2 * pad_y)) + 16
+
+
+def _kind_style(kind: str, srng, tw: int, th: int, vertical: bool) -> tuple:
+    """(Balloon fields, w, h) of a page kind's balloon round tw x th of lettering."""
+    style, scale = {}, 1.0
+    if kind == "dark":
+        if srng.random() < 0.5:
+            style.update(fill=srng.randint(15, 40), ink=(255, 255, 255))
+        else:
+            style.update(fill=srng.randint(120, 175))
+    elif kind == "halo":
+        style.update(shape="free", fill=srng.randint(25, 70), halo=True)
+    elif kind == "colour":
+        style.update(ink=srng.choice(FAINT_INKS))
+    elif kind == "tilt":
+        angle = srng.choice([-14, -10, -7, 7, 10, 14])
+        r = math.radians(abs(angle))
+        tw, th = int(tw * math.cos(r) + th * math.sin(r)), int(tw * math.sin(r) + th * math.cos(r))
+        style.update(angle=float(angle))
+    elif kind == "burst":
+        # Larger than an oval would be, so the lettering clears the notches between the spikes.
+        style.update(shape="burst", spikes=srng.randint(14, 22))
+        scale = 1.2
+    elif kind == "narration":
+        style.update(shape="rect")
+    w, h = _balloon_size(tw, th, vertical)
+    return style, int(w * scale), int(h * scale)
 
 
 # Hiragana picked so that a drawn ruby character is never also in the balloon's
@@ -256,14 +368,90 @@ def _draw_ruby(draw, font, b: Balloon, lines, rng):
         draw.text((x, b.text_box[1] + i * b.glyph // 2), ch, font=font, fill=0)
 
 
-def make_page(index: int, lang: str, fonts: dict, seed: int = 0, ruby: bool = False) -> Page:
-    """One synthetic page. Same (index, lang, seed) -> same pixels and answers.
-    `ruby` adds furigana beside vertical Japanese lettering; it draws from its
-    own random stream so the layout is the same with or without it."""
-    rng = random.Random(f"{seed}-{lang}-{index}")
+def make_page(index: int, lang: str, fonts: dict, seed: int = 0, ruby: bool = False,
+              kind: str = "plain") -> Page:
+    """One synthetic page. Same (index, lang, seed, kind) -> same pixels and answers.
+    `ruby` adds furigana beside vertical Japanese lettering on a plain page; it
+    draws from its own random stream so the layout is the same with or without it.
+    `kind`: "plain" or one of KINDS."""
+    if kind != "plain" and kind not in KINDS:
+        raise ValueError(f"Unknown page kind: {kind}")
+    stem = f"{seed}-{lang}-{index}" if kind == "plain" else f"{seed}-{lang}-{kind}-{index}"
+    rng = random.Random(stem)
+    srng = random.Random(f"{stem}-style")
+    rtl = READS_RIGHT_TO_LEFT[lang]
+    img, panels = _draw_panels(rng, rtl)
+    draw = ImageDraw.Draw(img)
+
+    balloons, letterings = [], []
+    for p in panels:
+        pw, ph = p[2] - p[0], p[3] - p[1]
+        n = rng.choice([1, 1, 2, 2]) if pw > 300 else 1
+        side_by_side = n == 2 and rng.random() < 0.4
+        placed = []
+        for k in range(n):
+            vertical = lang == "ja" or (lang == "zh" and rng.random() < 0.3)
+            if kind in ("tilt", "narration"):
+                vertical = False
+            glyph = rng.choice([20, 22, 24, 26, 28, 32])
+            style = {}
+            for _attempt in range(12):
+                text, lines, tw, th, w, h = _plan_balloon(rng, lang, p, k, glyph, vertical)
+                if kind != "plain":
+                    style, w, h = _kind_style(kind, srng, tw, th, vertical)
+                if w < pw - 30 and h < ph - 30:
+                    break
+                glyph = max(16, glyph - 3)
+            else:
+                continue
+            # Reading order inside a panel: the first balloon sits on the starting side
+            # (right for right-to-left), and higher unless the two share a row.
+            start_side = (k == 0) == rtl
+            x = (p[2] - w - rng.randint(10, 40)) if start_side else (p[0] + rng.randint(10, 40))
+            # Breaks the panel border, as balloons often do and bursts nearly always do.
+            if rng.random() < 0.2 or kind == "burst":
+                x += 25 if start_side else -25
+            if kind == "narration":
+                x = (p[2] - w - 6) if start_side else (p[0] + 6)
+            if k == 0:
+                y = p[1] + (6 if kind == "narration" else rng.randint(10, max(11, ph // 4)))
+            elif side_by_side:
+                y = placed[0].y + rng.randint(-12, 12)
+            else:
+                y = max(placed[0].y + placed[0].h // 2 + 20, p[1] + ph // 3)
+                y = min(y, p[3] - h - 10)
+            if k == 1 and (y < placed[0].y - 12 or abs((x + w / 2) - (placed[0].x + placed[0].w / 2)) < w / 2):
+                continue
+            box = (x, y, w, h)
+            if any(_overlaps(box, (q.x, q.y, q.w, q.h)) for q in placed):
+                continue
+            tx = x + (w - tw) // 2
+            ty = y + (h - th) // 2
+            b = Balloon(x, y, w, h, text.replace(" ", ""), vertical, glyph, (tx, ty, tw, th),
+                        rng.choice(["ellipse", "ellipse", "round"]))
+            b = dataclasses.replace(b, **style)
+            _draw_balloon(draw, rng, b, p)
+            placed.append(b)
+            letterings.append((b, lines))
+        balloons.extend(placed)
+    clean = img.copy()
+    if kind != "plain":     # coloured lettering
+        img, clean = img.convert("RGB"), clean.convert("RGB")
+    _letter_page(img, letterings, fonts[lang], ruby=ruby and lang == "ja" and kind == "plain",
+                 styled=kind != "plain", stem=stem)
+    for i, b in enumerate(balloons):
+        b.order = i
+    degraded = index % 2 == 1
+    if degraded:
+        img, clean = _degrade(img, rng), _degrade(clean, random.Random(f"{stem}-c"))
+    name = f"{lang}-{index:02d}" if kind == "plain" else f"{lang}-{kind}-{index:02d}"
+    return Page(name, lang, img.convert("RGB"), balloons, clean.convert("RGB"), degraded, kind)
+
+
+def _draw_panels(rng, rtl: bool) -> tuple:
+    """(page with its panels' art and borders, panel boxes in reading order)."""
     img = Image.new("L", (PAGE_W, PAGE_H), 255)
     draw = ImageDraw.Draw(img)
-    rtl = READS_RIGHT_TO_LEFT[lang]
     margin, gutter = 50, rng.choice([18, 24, 30])
     rows = rng.choice([3, 3, 4])
     row_h = (PAGE_H - 2 * margin - (rows - 1) * gutter) // rows
@@ -288,67 +476,21 @@ def make_page(index: int, lang: str, fonts: dict, seed: int = 0, ruby: bool = Fa
     draw = ImageDraw.Draw(img)
     for p in panels:
         draw.rectangle(p, outline=0, width=4)
+    return img, panels
 
-    balloons, letterings = [], []
-    font_cache = {}
-    for p in panels:
-        pw, ph = p[2] - p[0], p[3] - p[1]
-        n = rng.choice([1, 1, 2, 2]) if pw > 300 else 1
-        side_by_side = n == 2 and rng.random() < 0.4
-        placed = []
-        for k in range(n):
-            vertical = lang == "ja" or (lang == "zh" and rng.random() < 0.3)
-            glyph = rng.choice([20, 22, 24, 26, 28, 32])
-            for _attempt in range(12):
-                text, lines, tw, th, w, h = _plan_balloon(rng, lang, p, k, glyph, vertical)
-                if w < pw - 30 and h < ph - 30:
-                    break
-                glyph = max(16, glyph - 3)
-            else:
-                continue
-            # Reading order inside a panel: the first balloon sits on the starting side
-            # (right for right-to-left), and higher unless the two share a row.
-            start_side = (k == 0) == rtl
-            x = (p[2] - w - rng.randint(10, 40)) if start_side else (p[0] + rng.randint(10, 40))
-            if rng.random() < 0.2:      # breaks the panel border, as balloons often do
-                x += 25 if start_side else -25
-            if k == 0:
-                y = p[1] + rng.randint(10, max(11, ph // 4))
-            elif side_by_side:
-                y = placed[0].y + rng.randint(-12, 12)
-            else:
-                y = max(placed[0].y + placed[0].h // 2 + 20, p[1] + ph // 3)
-                y = min(y, p[3] - h - 10)
-            if k == 1 and (y < placed[0].y - 12 or abs((x + w / 2) - (placed[0].x + placed[0].w / 2)) < w / 2):
-                continue
-            box = (x, y, w, h)
-            if any(_overlaps(box, (q.x, q.y, q.w, q.h)) for q in placed):
-                continue
-            tx = x + (w - tw) // 2
-            ty = y + (h - th) // 2
-            b = Balloon(x, y, w, h, text.replace(" ", ""), vertical, glyph, (tx, ty, tw, th),
-                        rng.choice(["ellipse", "ellipse", "round"]))
-            _draw_balloon(draw, rng, b, p)
-            placed.append(b)
-            letterings.append((b, lines))
-        balloons.extend(placed)
-    clean = img.copy()
-    cdraw = ImageDraw.Draw(img)
+
+def _letter_page(img, letterings: list, font_path: str, ruby: bool, styled: bool, stem: str):
+    fonts, draw = {}, ImageDraw.Draw(img)
     for b, lines in letterings:
-        key = (lang, b.glyph)
-        if key not in font_cache:
-            font_cache[key] = ImageFont.truetype(fonts[lang], b.glyph)
-        _draw_lettering(cdraw, font_cache[key], lines, b.text_box[0], b.text_box[1], b.glyph, b.vertical)
-        if ruby and lang == "ja" and b.vertical:
-            ruby_font = font_cache.setdefault((lang, "ruby", b.glyph),
-                                              ImageFont.truetype(fonts[lang], max(8, b.glyph // 2)))
-            _draw_ruby(cdraw, ruby_font, b, lines, random.Random(f"{seed}-{lang}-{index}-ruby-{b.x}-{b.y}"))
-    for i, b in enumerate(balloons):
-        b.order = i
-    degraded = index % 2 == 1
-    if degraded:
-        img, clean = _degrade(img, rng), _degrade(clean, random.Random(f"{seed}-{lang}-{index}-c"))
-    return Page(f"{lang}-{index:02d}", lang, img.convert("RGB"), balloons, clean.convert("RGB"), degraded)
+        if b.glyph not in fonts:
+            fonts[b.glyph] = ImageFont.truetype(font_path, b.glyph)
+        if styled:
+            _letter_styled(img, fonts[b.glyph], b, lines)
+            continue
+        _draw_lettering(draw, fonts[b.glyph], lines, b.text_box[0], b.text_box[1], b.glyph, b.vertical)
+        if ruby and b.vertical:
+            ruby_font = fonts.setdefault(("ruby", b.glyph), ImageFont.truetype(font_path, max(8, b.glyph // 2)))
+            _draw_ruby(draw, ruby_font, b, lines, random.Random(f"{stem}-ruby-{b.x}-{b.y}"))
 
 
 def _overlaps(a, b, pad=12):
@@ -363,11 +505,13 @@ def _degrade(img, rng):
     arr = arr * (rng.uniform(0.88, 0.95)) + rng.uniform(4, 10)
     out = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.7))
     noise = np.random.default_rng(rng.randint(0, 2**31)).normal(0, 6, (img.height, img.width))
+    if img.mode == "RGB":
+        noise = noise[..., None]
     out = Image.fromarray(np.clip(np.asarray(out, dtype=np.float32) + noise, 0, 255).astype(np.uint8))
     buf = io.BytesIO()
     out.save(buf, "JPEG", quality=70)
     buf.seek(0)
-    return Image.open(buf).convert("L")
+    return Image.open(buf).convert(img.mode)
 
 
 # ---------------------------------------------------------------------------
@@ -451,14 +595,9 @@ def pair_order_accuracy(order: list) -> float:
 
 
 def balloon_interior(page_size, b: Balloon, erode: int = 3) -> np.ndarray:
-    """Boolean mask of the balloon's inside, from its known shape."""
+    """Boolean mask of the balloon's inside, from its known shape (the box, for free lettering)."""
     m = Image.new("L", page_size, 0)
-    d = ImageDraw.Draw(m)
-    box = (b.x + erode, b.y + erode, b.x + b.w - 1 - erode, b.y + b.h - 1 - erode)
-    if b.shape == "ellipse":
-        d.ellipse(box, fill=255)
-    else:
-        d.rounded_rectangle(box, radius=max(1, min(b.w, b.h) // 3 - erode), fill=255)
+    _draw_shape(ImageDraw.Draw(m), b, erode, fill=255)
     return np.asarray(m) > 0
 
 
@@ -525,6 +664,7 @@ def run_typeset(page: Page, path: str, detected: list) -> dict:
     for b, det in zip(page.balloons, detected):
         det = det or {}
         bubbles.append({"x": b.x, "y": b.y, "w": b.w, "h": b.h, "kind": det.get("kind") or "bubble",
+                        "language": det.get("language") or page.lang,
                         "skip": False, "include_sfx": False, "font_category": "regular",
                         "translated_text": english_for(b.text, page.lang, rng),
                         "font_size": det.get("font_size") or 18})
@@ -547,6 +687,11 @@ def run_typeset(page: Page, path: str, detected: list) -> dict:
         around &= ~balloon_interior(page.image.size, b, erode=4)
         art = around & (clean < 110)
         art_lost.append(float((art & (out >= 160)).sum()) / max(int(art.sum()), 1))
+        if not b.dark_on_white:
+            # English is read as dark ink on a light ground; elsewhere that would measure leftovers.
+            heights.append(None)
+            fills.append(None)
+            continue
         ink = (new_ink & interior).astype(np.uint8)
         n, _labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
         hs = sorted(int(stats[i, cv2.CC_STAT_HEIGHT]) for i in range(1, n)
@@ -561,14 +706,34 @@ def run_typeset(page: Page, path: str, detected: list) -> dict:
     for bub in bubbles:
         scanlate_render.erase_lettering(path, bub, cleaned, gray)
     cleaned_gray = cv2.cvtColor(cleaned, cv2.COLOR_BGR2GRAY)
+    cleaned_rgb = cv2.cvtColor(cleaned, cv2.COLOR_BGR2RGB)
     residue = []
     for b in page.balloons:
         tx, ty, tw, th = b.text_box
-        src = (orig[ty:ty + th, tx:tx + tw] < 110) & (clean[ty:ty + th, tx:tx + tw] >= 160)
-        left = src & (cleaned_gray[ty:ty + th, tx:tx + tw] < 110)
+        if b.dark_on_white:
+            src = (orig[ty:ty + th, tx:tx + tw] < 110) & (clean[ty:ty + th, tx:tx + tw] >= 160)
+            left = src & (cleaned_gray[ty:ty + th, tx:tx + tw] < 110)
+        else:
+            src, left = _styled_residue(page, cleaned_rgb, b.text_box)
         residue.append(float(left.sum()) / max(int(src.sum()), 1))
     return {"overflow": overflow, "heights": heights, "glyphs": [b.glyph for b in page.balloons],
             "fills": fills, "residue": residue, "art_lost": art_lost}
+
+
+def _styled_residue(page: Page, cleaned_rgb, text_box) -> tuple:
+    """(lettering pixels, those the erase left) for lettering that is not dark on
+    white. Lettering is whatever differs from the empty page in any channel, halo
+    included; a pixel is left when it still stands out from the ground the erase
+    made round it, so a balloon erased flat to another tone is not counted."""
+    tx, ty, tw, th = text_box
+    box = (slice(ty, ty + th), slice(tx, tx + tw))
+    clean = np.asarray(page.clean, dtype=np.int16)[box]
+    orig = np.asarray(page.image, dtype=np.int16)[box]
+    after = cleaned_rgb[box].astype(np.int16)
+    src = np.abs(orig - clean).max(axis=2) > STYLED_INK_STEP
+    ground = np.median(after[~src], axis=0) if (~src).any() else np.median(after.reshape(-1, 3), axis=0)
+    left = src & (np.abs(after - ground).max(axis=2) > STYLED_INK_STEP)
+    return src, left
 
 
 # ---------------------------------------------------------------------------
@@ -590,6 +755,9 @@ def summarize(results: list) -> dict:
     by = {}
     for r in results:
         by.setdefault(r["lang"], []).append(r)
+    if any(r["kind"] != "plain" for r in results):
+        for r in results:
+            by.setdefault(r["kind"], []).append(r)
     by["all"] = results
     out = {}
     for key, rs in by.items():
@@ -646,11 +814,16 @@ ROWS = [
 ]
 
 
+
+
 def report_markdown(summary: dict, meta: dict) -> str:
-    keys = [k for k in ("all",) + LANGS if k in summary]
+    keys = [k for k in ("all",) + LANGS + ("plain",) + tuple(KINDS) if k in summary]
+    kinds = ", ".join(meta["kinds"]) or "none"
     lines = ["# Baihe Scanlate bench report", "",
              f"- Pages: {summary['all']['pages']} synthetic ({', '.join(meta['langs'])}), seed {meta['seed']}, "
-             f"half degraded like a scan",
+             f"odd-numbered ones degraded like a scan",
+             f"- Plain pages per language: {meta['pages_per_lang']} · kinds: {kinds}, "
+             f"{meta['kind_pages']} pages each per language",
              f"- Detector: {meta['detect']} · OCR: {meta['ocr'] or 'auto for each language'}",
              f"- Overrides: {', '.join(f'{k}={v}' for k, v in meta['overrides'].items()) or 'none'}",
              "", "| Measure | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
@@ -671,32 +844,215 @@ def parse_overrides(pairs: list) -> dict:
     return out
 
 
-def _run_pages(langs, fonts, args) -> list:
+def parse_kinds(value: str) -> list:
+    if value.strip() == "all":
+        return list(KINDS)
+    kinds = [k.strip() for k in value.split(",") if k.strip() and k.strip() != "none"]
+    bad = [k for k in kinds if k not in KINDS]
+    if bad:
+        raise BenchError(f"Unknown page kind: {', '.join(bad)}; known: {', '.join(KINDS)}.")
+    return kinds
+
+
+# ---------------------------------------------------------------------------
+# Baseline and compare
+# ---------------------------------------------------------------------------
+
+BASELINE_FORMAT = 1
+CI_BASELINE = REPO_ROOT / "tools" / "scanlate_bench_baseline.json"
+# Settings that change what a page scores: a baseline is compared only with a run
+# that has the same ones. Overrides are not among them, since comparing one with
+# the baseline is what --set is for.
+BASELINE_SETTINGS = ("seed", "detect", "ocr", "skip_ocr", "ruby", "fonts")
+
+# For each measure, which way is better and how far it may move the other way
+# before it counts as worse. Two runs of one setup on one machine score the same
+# to the last digit (the pages are seeded); the margins absorb what other OpenCV,
+# Pillow and NumPy versions move (measured in the PR that added them).
+PAGE_MEASURES = {
+    "recall": ("higher", 0.0),
+    "precision": ("higher", 0.0),
+    "order_pairs": ("higher", 0.0),
+    "cer_detected": ("lower", 0.02),
+}
+BALLOON_MEASURES = {
+    "residue": ("lower", 0.01),
+    "art_lost": ("lower", 0.01),
+    "overflow_px": ("lower", OVERFLOW_PIXELS),
+    "letter_px": ("higher", 1),
+    "fill": ("higher", 0.03),
+    "orientation_right": ("higher", 0.0),
+    "cer_oracle": ("lower", 0.05),
+}
+# A value this good is never a regression, however far it moved.
+GOOD_ENOUGH = {"overflow_px": OVERFLOW_PIXELS}
+PIXEL_MEASURES = {"overflow_px", "letter_px"}
+
+
+def _rounded(values: dict) -> dict:
+    return {k: round(v, 4) if isinstance(v, float) else v for k, v in values.items() if v is not None}
+
+
+def baseline_record(results: list, settings: dict) -> dict:
+    """Every page's and balloon's numbers, keyed by page name: no art, no paths."""
+    ocr = not settings["skip_ocr"]
+    pages = {}
+    for r in results:
+        d, t = r["detect"], r["typeset"]
+        page = {"recall": d["matched"] / d["truth"] if d["truth"] else None,
+                "precision": d["matched"] / d["predicted"] if d["predicted"] else None,
+                "order_pairs": d["order_pairs"],
+                "cer_detected": _mean(d["cer_matched"]) if ocr else None}
+        balloons = [{"residue": t["residue"][k], "art_lost": t["art_lost"][k], "overflow_px": t["overflow"][k],
+                     "letter_px": t["heights"][k], "fill": t["fills"][k],
+                     "orientation_right": 1.0 if right else 0.0, "cer_oracle": cer if ocr else None}
+                    for k, (cer, _vertical, right) in enumerate(r["oracle"])]
+        pages[r["page"]] = {"balloons_drawn": d["truth"], "page": _rounded(page),
+                            "balloons": [_rounded(b) for b in balloons]}
+    return {"format": BASELINE_FORMAT, "settings": settings, "pages": pages}
+
+
+def write_baseline(path, record: dict) -> None:
+    """One line per balloon, so a baseline update reads as a short diff in a PR."""
+    def dumps(value):
+        return json.dumps(value, sort_keys=True, ensure_ascii=False)
+    pages = []
+    for name in sorted(record["pages"]):
+        p = record["pages"][name]
+        balloons = ",\n".join(f"    {dumps(b)}" for b in p["balloons"])
+        pages.append(f'  {dumps(name)}: {{"balloons_drawn": {p["balloons_drawn"]}, "page": {dumps(p["page"])},'
+                     f'\n   "balloons": [\n{balloons}\n   ]}}')
+    text = (f'{{"format": {record["format"]},\n "settings": {dumps(record["settings"])},\n "pages": {{\n'
+            + ",\n".join(pages) + "\n }\n}\n")
+    Path(path).write_text(text, encoding="utf-8")
+
+
+def read_baseline(path) -> dict:
+    try:
+        record = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BenchError(f"Cannot read the baseline {path}: {exc}") from exc
+    if not isinstance(record, dict) or record.get("format") != BASELINE_FORMAT:
+        raise BenchError(f"{path} is not a scanlate bench baseline (format {BASELINE_FORMAT}).")
+    return record
+
+
+def settings_mismatch(old: dict, new: dict) -> list:
+    """The settings in which a run differs from a baseline, as 'name: baseline -> run'."""
+    out = []
+    for key in BASELINE_SETTINGS:
+        a, b = old.get(key), new.get(key)
+        if key == "fonts":
+            a, b = ({lang: font for lang, font in fonts.items() if lang in old.get(key, {}) and lang in new.get(key, {})}
+                    for fonts in (a or {}, b or {}))
+        if a != b:
+            out.append(f"{key}: {a} -> {b}")
+    return out
+
+
+def _show(key: str, value) -> str:
+    if value is None:
+        return "n/a"
+    return f"{value:g} px" if key in PIXEL_MEASURES else f"{value * 100:.1f}%"
+
+
+def _compare_measures(where: str, old: dict, new: dict, measures: dict, worse: list, better: list):
+    for key, (way, margin) in measures.items():
+        a, b = old.get(key), new.get(key)
+        if a is None:
+            continue
+        line = f"{where}: {key} {_show(key, a)} -> {_show(key, b)}"
+        if b is None:
+            worse.append(line)
+            continue
+        gain = (b - a) if way == "higher" else (a - b)
+        if gain < -margin - 1e-9 and not (key in GOOD_ENOUGH and b <= GOOD_ENOUGH[key]):
+            worse.append(line)
+        elif gain > margin + 1e-9:
+            better.append(line)
+
+
+def compare(baseline: dict, current: dict) -> dict:
+    """Pages, balloons and measures that got worse or better than the baseline by
+    more than their margin, and which pages could not be compared."""
+    old_pages, new_pages = baseline["pages"], current["pages"]
+    common = sorted(set(old_pages) & set(new_pages))
+    worse, better = [], []
+    for name in common:
+        old, new = old_pages[name], new_pages[name]
+        if old["balloons_drawn"] != new["balloons_drawn"]:
+            worse.append(f"{name}: drawn with {new['balloons_drawn']} balloons, the baseline has "
+                         f"{old['balloons_drawn']}: the page itself changed, so save the baseline again")
+            continue
+        _compare_measures(name, old["page"], new["page"], PAGE_MEASURES, worse, better)
+        for k, (ob, nb) in enumerate(zip(old["balloons"], new["balloons"]), 1):
+            _compare_measures(f"{name} balloon {k}", ob, nb, BALLOON_MEASURES, worse, better)
+    return {"compared": common, "worse": worse, "better": better,
+            "not_run": sorted(set(old_pages) - set(new_pages)),
+            "not_in_baseline": sorted(set(new_pages) - set(old_pages))}
+
+
+def compare_markdown(result: dict, baseline_name: str) -> str:
+    lines = ["## Compared with the baseline", "",
+             f"- Baseline {baseline_name}: {len(result['compared'])} pages compared"
+             + (f", {len(result['not_run'])} of its pages not run" if result["not_run"] else "")
+             + (f", {len(result['not_in_baseline'])} pages it does not have" if result["not_in_baseline"] else ""),
+             ""]
+    if result["worse"]:
+        lines.append(f"**{len(result['worse'])} worse than the baseline** by more than their margin:")
+        lines += [f"- {line}" for line in result["worse"]]
+    else:
+        lines.append("Nothing is worse than the baseline.")
+    if result["better"]:
+        lines += ["", f"{len(result['better'])} better; a PR that means to improve them saves the baseline again:"]
+        lines += [f"- {line}" for line in result["better"][:30]]
+        if len(result["better"]) > 30:
+            lines.append(f"- and {len(result['better']) - 30} more")
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
+
+def _page_plan(langs: list, kinds: list, args):
+    for lang in langs:
+        for i in range(args.pages):
+            yield i, lang, "plain"
+        for kind in kinds:
+            if lang in KINDS[kind]:
+                for i in range(args.kind_pages):
+                    yield i, lang, kind
+
+
+def _run_pages(langs, kinds, fonts, args) -> list:
     os.makedirs(args.out, exist_ok=True)
     results = []
     with tempfile.TemporaryDirectory() as tmp:
-        for lang in langs:
-            for i in range(args.pages):
-                page = make_page(i, lang, fonts, args.seed, ruby=args.ruby)
-                path = os.path.join(tmp, f"{page.name}.png")
-                page.image.save(path)
-                if args.save_pages:
-                    page.image.save(os.path.join(args.out, f"{page.name}.png"))
-                detect = run_detect_ocr(page, path, args)
-                r = {"page": page.name, "lang": lang, "degraded": page.degraded,
-                     "detect": detect,
-                     "oracle": run_oracle_ocr(page, path, args),
-                     "typeset": run_typeset(page, path, detect.pop("per_balloon"))}
-                results.append(r)
-                print(f"{page.name}: found {r['detect']['matched']}/{r['detect']['truth']}, "
-                      f"{r['detect']['predicted']} boxes", file=sys.stderr)
+        for i, lang, kind in _page_plan(langs, kinds, args):
+            page = make_page(i, lang, fonts, args.seed, ruby=args.ruby, kind=kind)
+            path = os.path.join(tmp, f"{page.name}.png")
+            page.image.save(path)
+            if args.save_pages:
+                page.image.save(os.path.join(args.out, f"{page.name}.png"))
+            detect = run_detect_ocr(page, path, args)
+            r = {"page": page.name, "lang": lang, "kind": kind, "degraded": page.degraded,
+                 "detect": detect,
+                 "oracle": run_oracle_ocr(page, path, args),
+                 "typeset": run_typeset(page, path, detect.pop("per_balloon"))}
+            results.append(r)
+            print(f"{page.name}: found {r['detect']['matched']}/{r['detect']['truth']}, "
+                  f"{r['detect']['predicted']} boxes", file=sys.stderr)
     return results
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--pages", type=int, default=8, help="pages per language (default 8)")
+    ap.add_argument("--pages", type=int, default=8, help="plain pages per language (default 8)")
     ap.add_argument("--langs", default="ja,zh,ko")
+    ap.add_argument("--kinds", default="all",
+                    help=f"page kinds besides the plain pages: all, none or a list of {', '.join(KINDS)}")
+    ap.add_argument("--kind-pages", type=int, default=2, help="pages of each kind per language (default 2)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--detect", default="cv", choices=["cv", "ml", "auto"])
     ap.add_argument("--ocr", default=None, help="OCR backend for every language (default: the app's pick)")
@@ -709,6 +1065,9 @@ def main(argv=None) -> int:
     ap.add_argument("--ruby", action="store_true",
                     help="draw furigana beside vertical Japanese lettering and score how often OCR reads it")
     ap.add_argument("--save-pages", action="store_true", help="also write the generated pages")
+    ap.add_argument("--save-baseline", metavar="FILE", help="keep every page's and balloon's numbers in FILE")
+    ap.add_argument("--baseline", metavar="FILE",
+                    help="compare with a saved baseline; exit 1 when anything got worse than its margin")
     args = ap.parse_args(argv)
     from scanlate import scanlate
     from scanlate import scanlate_tuning
@@ -720,16 +1079,25 @@ def main(argv=None) -> int:
             bad = [x for x in langs if x not in LANGS]
             if bad:
                 raise BenchError(f"Unknown language: {', '.join(bad)}.")
+            kinds = parse_kinds(args.kinds)
             overrides = parse_overrides(args.overrides)
             if overrides:
                 scanlate_tuning.apply_overrides(overrides)
             fonts = {lang: find_font(lang, args.font) for lang in langs}
+            settings = {"seed": args.seed, "detect": args.detect, "ocr": args.ocr, "skip_ocr": args.skip_ocr,
+                        "ruby": args.ruby, "fonts": {lang: os.path.basename(f) for lang, f in fonts.items()}}
+            baseline = read_baseline(args.baseline) if args.baseline else None
+            if baseline:
+                mismatch = settings_mismatch(baseline["settings"], settings)
+                if mismatch:
+                    raise BenchError("This run's settings differ from the baseline's, so they cannot be "
+                                     "compared: " + "; ".join(mismatch))
         except (BenchError, ValueError) as exc:
             print(f"scanlate_bench: {exc}", file=sys.stderr)
             return 2
         if args.skip_ocr:
             scanlate.ocr_box_region = lambda *a, **k: ""
-        results = _run_pages(langs, fonts, args)
+        results = _run_pages(langs, kinds, fonts, args)
     finally:
         # The tests call main() in-process: overrides and the OCR stub must not outlive the run.
         vars(scanlate_tuning).update(saved_tuning)
@@ -740,12 +1108,24 @@ def main(argv=None) -> int:
             for key in [k for k in row if k.startswith("cer_")]:
                 row[key] = None
     meta = {"langs": langs, "seed": args.seed, "detect": args.detect, "ocr": args.ocr,
-            "overrides": overrides, "pages_per_lang": args.pages}
-    Path(args.out, REPORT_NAME).write_text(report_markdown(summary, meta), encoding="utf-8")
+            "overrides": overrides, "pages_per_lang": args.pages, "kinds": kinds, "kind_pages": args.kind_pages}
+    record = baseline_record(results, settings)
+    report = report_markdown(summary, meta)
+    status = 0
+    if baseline:
+        result = compare(baseline, record)
+        if not result["compared"]:
+            print("scanlate_bench: no page of this run is in the baseline.", file=sys.stderr)
+            return 2
+        report += "\n" + compare_markdown(result, os.path.basename(args.baseline))
+        status = 1 if result["worse"] else 0
+    Path(args.out, REPORT_NAME).write_text(report, encoding="utf-8")
     Path(args.out, JSON_NAME).write_text(json.dumps({"meta": meta, "summary": summary}, indent=2),
                                          encoding="utf-8")
-    print(report_markdown(summary, meta))
-    return 0
+    if args.save_baseline:
+        write_baseline(args.save_baseline, record)
+    print(report)
+    return status
 
 
 if __name__ == "__main__":
