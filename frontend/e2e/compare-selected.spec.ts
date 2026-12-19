@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { mockCompare } from './compareMocks'
 import { compareAction, seedLines, tickBox } from './compareSelectedHelpers'
+import { openReviewMore } from './reviewToolbar'
 
 // Review: tick lines, press "Compare transcription…" in the selection bar; the
 // section opens with "Selected lines (N)" and Estimate/Run send exactly those ids.
@@ -48,7 +49,7 @@ test('more than 200 ticked: the action is off and says why', async ({ page }) =>
   await page.goto('/#/drama/3/review')
   await expect(page.locator('.review-line:not(.review-skeleton)')).toHaveCount(40)
   for (let p = 0; p < 6; p++) {
-    await page.getByRole('button', { name: 'Select all shown' }).click()
+    await (await openReviewMore(page)).getByRole('button', { name: 'Select all shown' }).click()
     if (p < 5) await page.getByRole('button', { name: 'Next page' }).first().click()
   }
   const bar = page.getByTestId('selection-bar')

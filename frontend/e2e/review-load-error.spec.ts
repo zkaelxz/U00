@@ -36,10 +36,10 @@ test('a failed lines load shows its retry banner on the first screen, and Retry 
   await page.goto('/#/drama/3/review')
   const banner = page.getByRole('alert').filter({ has: page.getByRole('button', { name: 'Retry' }) })
   await expect(banner).toBeVisible()
-  const dock = page.locator('.review-player-dock')
+  const dock = page.locator('.review-transport')
   await expect(dock).toBeVisible()
   await expect(banner).toBeInViewport({ ratio: 1 })
-  // Above the player and waveform, so a taller header can't push it off the screen either.
+  // Above the player strip and waveform, so a taller header can't push it off the screen either.
   const [bannerBox, dockBox] = [(await banner.boundingBox())!, (await dock.boundingBox())!]
   expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(dockBox.y)
   expect(await page.evaluate(() => window.scrollY)).toBe(0)

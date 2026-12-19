@@ -2,7 +2,7 @@ import { ApiError } from '../../../../api/client'
 import type { SpeakerTimeSummary } from '../../../../types/workspace'
 import type { JobLike } from '../../../../types/jobs'
 import { JOB_RUNNING_MESSAGE } from './reviewResegment'
-import type { LineFilter, LinePatch, ReviewLine, ReviewMatch } from '../../../../types/review'
+import type { LineFilter, LinePatch, ReviewLine, ReviewMatch, StepKind } from '../../../../types/review'
 import { lineNumber } from '../../../../lineNumber'
 import { formatClock } from '../../../../labels'
 
@@ -395,15 +395,42 @@ export function lineRange(lines: Pick<ReviewLine, 'idx'>[]): string {
   return a === b ? `#${a}` : `#${a}–#${b}`
 }
 
-export function chipLabel(filter: LineFilter, count: number | null, short: boolean): string {
+// Review's Jump to: what its ‹ › step through. A gap is a stretch of the audio with no line.
+export type JumpKind = StepKind | 'gap'
+export const JUMP_KINDS: JumpKind[] = ['flagged', 'unreviewed', 'no_speaker', 'gap']
+const JUMP_NAME: Record<JumpKind, string> = { flagged: 'Flagged', unreviewed: 'To check', no_speaker: 'No speaker', gap: 'Gap' }
+const JUMP_NONE: Record<JumpKind, string> = {
+  flagged: 'no flagged lines', unreviewed: 'every line is checked', no_speaker: 'every line has a speaker', gap: 'no gaps found',
+}
+export const JUMP_ONE: Record<JumpKind, string> = { flagged: 'flagged line', unreviewed: 'line to check', no_speaker: 'line with no speaker', gap: 'gap' }
+// The keys for previous / next, which the Shortcuts sheet also lists.
+export const JUMP_KEYS: Record<JumpKind, [string, string]> = {
+  flagged: ['Alt+↑', 'Alt+↓'], unreviewed: ['Shift+U', 'U'], no_speaker: ['Shift+N', 'N'], gap: ['Shift+G', 'G'],
+}
+
+/** A kind's visible text and its spoken label; with nothing to step to, the label says why. */
+export function jumpKindLabel(kind: JumpKind, count: number, noMedia = false): { text: string; label: string } {
+  const text = `${JUMP_NAME[kind]} ${count}`
+  if (count > 0) return { text, label: `${JUMP_NAME[kind]}, ${count}` }
+  return { text, label: `${JUMP_NAME[kind]}: none, ${kind === 'gap' && noMedia ? 'gaps need audio or video' : JUMP_NONE[kind]}` }
+}
+
+/** The remembered kind while it has somewhere to go, else the first that has; the remembered one when none has. */
+export function pickJumpKind(remembered: string, counts: Record<JumpKind, number>): JumpKind {
+  const kind = (JUMP_KINDS as string[]).includes(remembered) ? (remembered as JumpKind) : 'flagged'
+  if (counts[kind] > 0) return kind
+  return JUMP_KINDS.find((k) => counts[k] > 0) ?? kind
+}
+
+export function chipLabel(filter: LineFilter, count: number | null): string {
   const n = count === null ? '' : ` ${count}`
   if (filter === 'all') return `All${n}`
-  if (filter === 'flagged') return short ? `⚑${n}` : `Flagged${n}`
-  if (filter === 'unreviewed') return short ? `Unchk.${n}` : `Not checked${n}`
+  if (filter === 'flagged') return `Flagged${n}`
+  if (filter === 'unreviewed') return `Not checked${n}`
   if (filter === 'shaky') return `Unsure${n}`
-  if (filter === 'risk') return short ? `Look${n}` : `Need a look${n}`
+  if (filter === 'risk') return `Need a look${n}`
   if (filter === 'marked') return `Marked${n}`
-  return short ? `Untr.${n}` : `Untranslated${n}`
+  return `Untranslated${n}`
 }
 
 // One line per count, so a reviewer can tell which number to work down: several sound alike.
@@ -411,7 +438,7 @@ const COUNT_HELP: Record<LineFilter, string> = {
   all: 'All: every line of the title.',
   flagged: 'Flagged: lines a check flagged, checked or not. The Review tab shows this number.',
   untranslated: 'Untranslated: lines with source text and no English yet.',
-  unreviewed: 'Not checked (Unchk. on a phone): translated lines nobody has marked checked yet.',
+  unreviewed: 'Not checked: translated lines nobody has marked checked yet.',
   shaky: 'Unsure: unchecked lines Whisper was unsure of, least sure first.',
   risk: 'Need a look: unchecked lines with a flag, a mark, an unsure Whisper score or no speaker, riskiest first.',
   marked: 'Marked: lines marked wrong or mixed.',

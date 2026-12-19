@@ -25,8 +25,12 @@ test('the toolbar stays at the top of a long page and its buttons stay clickable
 })
 
 test('the workspace strip and Review toolbar sit under the header, not behind it', async ({ page }) => {
+  // From 1100px the Review stage fits the window and its lines scroll inside it, so only a narrower window scrolls the page.
+  await page.setViewportSize({ width: 1000, height: 720 })
   await page.goto('/#/drama/2/review')
   await expect(page.getByTestId('drama-title')).toBeVisible()
+  // Title 2 may have no lines (no toolbar) depending on what ran before; let the lines request settle either way.
+  await page.waitForLoadState('networkidle')
   await scrollFar(page, 'section.workspace')
   const header = (await page.locator('.app-header').boundingBox())!
   const strip = (await page.locator('.ws-strip').boundingBox())!

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import { hitHeight, installHitArea } from './hitArea'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openReviewMore } from './reviewToolbar'
 
 // On a phone the speed control is on screen (no keyboard needed),
 // a 44px target, and the strip still fits without sideways scrolling.
@@ -29,7 +30,8 @@ db.save_lines(3, [Line(idx=0, start=0.0, end=1.5, zh='你好', en='Hello')])
 
 test('phone: the speed select is a 44px control and changes the speed', async ({ page }) => {
   await page.goto('/#/drama/3/review')
-  const speed = page.getByLabel(/^Speed/)
+  // The phone's strip keeps the seek bar; Speed is in More's Player section.
+  const speed = (await openReviewMore(page)).getByLabel(/^Speed/)
   await expect(speed).toBeVisible()
   expect(await hitHeight(speed)).toBeGreaterThanOrEqual(44)
   await speed.selectOption('0.75')

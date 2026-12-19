@@ -35,6 +35,9 @@ interface ReviewShortcutsDeps {
   // The active line's suggested speakers, when it has none yet.
   activeGuesses: SpeakerGuess[]
   noSpeakerCount: number
+  unreviewedCount: number
+  // Steps to the next (1) or previous (-1) stretch of the audio with no line.
+  onGap: (delta: 1 | -1) => void
   // Simple's check queue: R on an unchecked card moves on to the next one, like its "Looks right, next".
   queue?: boolean
 }
@@ -43,7 +46,7 @@ interface ReviewShortcutsDeps {
 export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
   const {
     ctl, actions, selection, player, listRef, searchRef, mediaKind, isPhone, sheetOpen, keysOpen,
-    page, pages, searching, limited, active, edit, ai, setAi, setKeysOpen, setStatus, activeGuesses, noSpeakerCount, queue = false,
+    page, pages, searching, limited, active, edit, ai, setAi, setKeysOpen, setStatus, activeGuesses, noSpeakerCount, unreviewedCount, onGap, queue = false,
   } = deps
   const toggleFocusedRow = (target: HTMLElement) => {
     const id = target.matches?.('.review-line') ? Number(target.getAttribute('data-line-id')) : NaN
@@ -86,6 +89,14 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
       case 'n':
         if (!noSpeakerCount) return false
         void ctl.moveFlagged(event.shiftKey ? -1 : 1, 'no_speaker')
+        return true
+      case 'u':
+        if (!unreviewedCount) return false
+        void ctl.moveFlagged(event.shiftKey ? -1 : 1, 'unreviewed')
+        return true
+      case 'g':
+        if (!mediaKind) return false
+        onGap(event.shiftKey ? -1 : 1)
         return true
       case ']':
       case '[': {

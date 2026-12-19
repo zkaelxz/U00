@@ -57,7 +57,7 @@ test('an unsaved edit in the search results is saved before the jump', async ({ 
   await page.goto('/#/drama/3/review')
   const rows = page.locator('.review-line:not(.review-skeleton)')
   await expect(rows).toHaveCount(40)
-  await page.getByPlaceholder('Search source or translation').fill('独一无二')
+  await page.getByPlaceholder('Search lines').fill('独一无二')
   await expect(rows).toHaveCount(1)
   await rows.first().getByTestId('line-en').click()
   await rows.first().getByLabel('Translation').fill('One of a kind')

@@ -59,7 +59,7 @@ import { useReviewShortcuts } from './useReviewShortcuts'
 import { useTimingSnap } from './useTimingSnap'
 import { useTmByLine } from './useTmByLine'
 import { useSpeakerFill } from './useSpeakerFill'
-import { LineStepButtons } from './LineStepButtons'
+import { JumpTo, LineStepButtons } from './LineStepButtons'
 import { lineNumber } from '../../../../lineNumber'
 import { browserStorage } from '../../../../hooks/usePersistedState'
 
@@ -158,10 +158,11 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const [replaceOpen, setReplaceOpen] = useState(() => readSectionOpen(browserStorage(), 'review.findreplace', false))
 
   const player = useRef<PlayerHandle>(null)
-  // Phones start with the waveform folded away; elsewhere it is open.
-  const [waveOpen, setWaveOpen] = usePersistedState('review.waveform', !isPhone)
-  // Phones: the player's video and tools sit here, under the sticky toolbar.
-  const [playerDock, setPlayerDock] = useState<HTMLDivElement | null>(null)
+  // Phones and windows under 900px tall start with the waveform folded away (open, it pushed the first line off a
+  // laptop's screen); elsewhere it is open.
+  const [waveOpen, setWaveOpen] = usePersistedState('review.waveform', !isPhone && !isShort)
+  // Where the player puts its less-used controls: the toolbar's More menu (a phone's More sheet, only while open).
+  const [playerMenuHost, setPlayerMenuHost] = useState<HTMLElement | null>(null)
   // Tablets and wider, with a video: the video, seek bar and subtitles sit in the side card.
   const [sideDock, setSideDock] = useState<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -319,11 +320,6 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
 
   // ---- shortcuts ----
   const linePanel = useLineTab(queue, active !== null, lineDock, onQueue, onLineTab)
-  useReviewShortcuts({
-    ctl, actions, selection, player, listRef, searchRef, mediaKind, isPhone,
-    sheetOpen: sheet !== null, keysOpen, page, pages, searching, limited, active, edit, ai,
-    setAi, setKeysOpen, setStatus, queue: queue.on, noSpeakerCount: queue.on ? 0 : fill.stepCount, activeGuesses: fill.activeGuesses,
-  })
 
   const counts = data ? { all: allTotal, flagged: data.flagged_count, untranslated: data.untranslated_count, unreviewed: data.unreviewed_count ?? 0, shaky: data.shaky_count ?? 0, risk: data.risk_count ?? 0, marked: data.marked_count } : null
   const setSpeaker = useSetSpeakerPanel(dramaId, selection.selectedIds, onChanged)
@@ -336,13 +332,9 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   })
   const showPager = !searching && !!data && pages > 1
   const editingActive = edit !== null && edit.lineId === activeId
-  // Phones: the pager shares the player's row so the sticky toolbar stays short.
-  const pagerInPlayer = isPhone && mediaKind !== null && showPager && !collapsed && !mediaFolded
   const sideVideo = useHoldWhileFullscreen(isWide && !isPhone && mediaKind === 'video' && !emptyDrama)
   const videoInSlot = sideVideo && watchDock !== null // its waveform then stays over the lines, where it has their width
-  const looseMedia = useHoldWhileFullscreen(isPhone || (isShort && !sideVideo)) // pinned, they left one list line visible on a short screen
 
-  // Tall wide screens pin it in the toolbar; phones and short screens put it under the player dock.
   const gaps = useWaveformGaps({
     dramaId,
     enabled: canRetranscribeLine && mediaKind !== null && !emptyDrama,
@@ -355,6 +347,13 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
     if (open) media.show()
   }
   const { gapFocus, gapIndex, sortedGaps, focusGap, jumpToGap } = useGapFocus({ gaps: gaps.gaps, player, setWaveOpen: openWave, setStatus })
+  const gapStep = (d: 1 | -1) => (gaps.gaps.length ? jumpToGap(d > 0 ? nextGap : prevGap) : setStatus('No gaps found: every stretch of the audio has a line.'))
+  useReviewShortcuts({
+    ctl, actions, selection, player, listRef, searchRef, mediaKind, isPhone,
+    sheetOpen: sheet !== null, keysOpen, page, pages, searching, limited, active, edit, ai,
+    setAi, setKeysOpen, setStatus, queue: queue.on, noSpeakerCount: queue.on ? 0 : fill.stepCount, activeGuesses: fill.activeGuesses,
+    unreviewedCount: queue.on ? 0 : data?.unreviewed_count ?? 0, onGap: gapStep,
+  })
   // The read goes in as an unsaved edit of the source text, so the usual Save,
   // Undo and conflict check still apply.
   const readIntoLine = async (patch: { zh: string; en?: string }) => {
@@ -374,7 +373,6 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
         player={player}
         hasVideo={mediaKind === 'video'}
         open={waveOpen}
-        onToggle={() => setWaveOpen(!waveOpen)}
         onRetime={ctl.retime}
         editingActive={!!active && edit !== null && edit.lineId === active.id}
         gaps={gaps}
@@ -386,13 +384,36 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
       />
     ) : null
 
-  const stepButtons = !searching && !queue.on
-    ? <LineStepButtons flaggedCount={data?.flagged_count ?? 0} unreviewedCount={data?.unreviewed_count ?? 0} noSpeakerCount={fill.stepCount} onMove={(d, k) => void ctl.moveFlagged(d, k)} />
+  const stepButtons = simple && !searching && !queue.on
+    ? <LineStepButtons flaggedCount={data?.flagged_count ?? 0} unreviewedCount={data?.unreviewed_count ?? 0} noSpeakerCount={fill.stepCount} onMove={(d, k) => void ctl.moveFlagged(d, k)}
+                       gapCount={gaps.gaps.length} onGap={() => jumpToGap(nextGap)} />
     : null
-  const selectAll = shown.length > 0 && !queue.on ? <SelectAllShown shown={shown} /> : null
+  const selectAll = shown.length > 0 && !queue.on ? (close?: () => void) => <SelectAllShown shown={shown} onDone={close} /> : null
+  // Simple keeps its own step buttons over the list; every other view steps with Jump to, in the transport row.
+  const jumpTo = (stacked: boolean, onDone?: () => void) => (
+    <JumpTo counts={{ flagged: data?.flagged_count ?? 0, unreviewed: data?.unreviewed_count ?? 0, no_speaker: fill.stepCount, gap: gaps.gaps.length }}
+            noMedia={mediaKind === null} onMove={(d, k) => void ctl.moveFlagged(d, k)} onGap={gapStep}
+            gapIndex={gapIndex} onGoGap={(n) => focusGap(sortedGaps[n - 1])} stacked={stacked} onDone={onDone} />
+  )
+  const showJumpTo = !simple && !queue.on && !emptyDrama && !!data
+  const hasWave = !!mediaKind && !emptyDrama
+  const waveToggle = (after?: () => void) => hasWave && <WaveToggle open={waveOpen} onToggle={() => { openWave(!waveOpen); after?.() }} />
+  // A bare toolbar (Simple's check queue) has no More, so the player keeps all of its controls in its strip there.
+  const bareBar = !!queue.toolbar.bare
+  const transport = !emptyDrama && (mediaKind || (showJumpTo && !isPhone)) ? (
+    <div className="review-transport">
+      {mediaKind ? (
+        <Player ref={player} id={playerId} onFailed={media.show} dramaId={dramaId} kind={mediaKind} hasAudio={hasAudio}
+                lines={shown} selected={active} captionVersion={reloads}
+                englishAbsent={!!counts && counts.all !== null && counts.all > 0 && counts.untranslated === counts.all}
+                panelHost={sideVideo ? sideDock : undefined} menuHost={bareBar ? undefined : playerMenuHost}
+                trailing={!isPhone && <>{showJumpTo && jumpTo(false)}{waveToggle()}</>} />
+      ) : jumpTo(false)}
+    </div>
+  ) : null
 
   return (
-    <section className={['review-editor', sideVideo && 'has-side', replaceOpen && 'is-replacing', mediaFolded && 'is-media-folded'].filter(Boolean).join(' ')} aria-label="Lines" ref={sectionRef}>
+    <section className={['review-editor', sideVideo && 'has-side', mediaFolded && 'is-media-folded'].filter(Boolean).join(' ')} aria-label="Lines" ref={sectionRef}>
       <div className="review-main">
         {!emptyDrama && (
         <ReviewToolbar
@@ -400,11 +421,6 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           collapsed={collapsed}
           filter={filter}
           counts={counts}
-          gapCount={gaps.gaps.length}
-          onNextGap={() => jumpToGap(nextGap)}
-          onPrevGap={() => jumpToGap(prevGap)}
-          gapIndex={gapIndex}
-          onGoGap={(n) => focusGap(sortedGaps[n - 1])}
           suspectCount={suspects.count}
           suspectOpen={suspectOpen}
           onToggleSuspect={() => setSuspectOpen((o) => !o)}
@@ -417,7 +433,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           onLoadMore={() => void loadMoreFound().catch(setError)}
           page={page}
           pages={pages}
-          showPager={showPager && !pagerInPlayer}
+          showPager={showPager}
           onPage={(p) => void ctl.goPage(p, 'first')}
           onGoTo={(n) => void goToNumber(n)}
           replaceOpen={replaceOpen}
@@ -425,27 +441,11 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           onKeys={() => setKeysOpen(true)}
           compact={compact}
           onCompact={setCompact}
+          selectAll={simple ? null : selectAll}
+          playerMenuRef={mediaKind && !bareBar && !mediaFolded ? setPlayerMenuHost : null}
+          phoneJumpTo={showJumpTo ? (close) => jumpTo(true, close) : null}
+          phoneWave={hasWave && !mediaFolded ? waveToggle : null}
           {...queue.toolbar}
-          player={
-            mediaKind ? (
-              <>
-                <Player
-                  ref={player}
-                  id={playerId}
-                  onFailed={media.show}
-                  dramaId={dramaId}
-                  kind={mediaKind} hasAudio={hasAudio}
-                  lines={shown}
-                  selected={active}
-                  captionVersion={reloads}
-                  englishAbsent={!!counts && counts.all !== null && counts.all > 0 && counts.untranslated === counts.all}
-                  panelHost={looseMedia ? playerDock : sideVideo ? sideDock : undefined}
-                  trailing={pagerInPlayer ? <Pager page={page} pages={pages} onPage={(p) => void ctl.goPage(p, 'first')} labelled /> : null}
-                />
-                {!looseMedia && (!sideVideo || videoInSlot) && waveform}
-              </>
-            ) : null
-          }
         />
         )}
         {/* Above the player and waveform, which push anything under them off a short screen. */}
@@ -464,15 +464,14 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           />
         )}
         <ReviewStatus text={status} onOpenHistory={onOpenHistory} />
-        {looseMedia && mediaKind && !emptyDrama && <div className="review-player-dock" ref={setPlayerDock} />}
-        {looseMedia && waveform}
+        {transport}
+        {(!sideVideo || videoInSlot) && waveform}
         {data && <LineCounts data={data} matching={searching && found ? `${found.length}${foundMore ? '+' : ''}` : null} />}
         {suspectOpen && suspects.count > 0 && (
           <SourceSuspectPanel dramaId={dramaId} items={suspects.items} misheard={suspects.misheard} onGoTo={(n) => void goToNumber(n)} onListen={mediaKind ? (l) => player.current?.playLine(l) : undefined} onChanged={onChanged} onClose={() => setSuspectOpen(false)} />
         )}
         {setSpeaker.node}
         {replaceOpen && <FindReplacePanel dramaId={dramaId} onChanged={onChanged} onClose={toggleReplace} />}
-        {!simple && stepButtons}
         {undo && <UndoNotice message={undo.message} busy={busy} onUndo={() => void edits.doUndo()} onDismiss={() => setUndo(null)} onOpenHistory={onOpenHistory} />}
         {sameFix.node}
 
@@ -495,7 +494,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           />
         )}
         {/* Simple puts the step buttons and Select all shown on one row, so the first line is on the first screen. */}
-        {simple ? (stepButtons || selectAll) && <div className="review-list-head">{selectAll}{stepButtons}</div> : selectAll}
+        {simple && (stepButtons || selectAll) && <div className="review-list-head">{selectAll?.()}{stepButtons}</div>}
         {/* Simple's wide screens draw the rows, the pager and the queue's footer as one white card. */}
         <div className={simple ? 'review-list-card' : 'review-list-plain'}>
         <ul className={['review-lines', compact && 'is-compact', selection.count > 0 && 'has-selection'].filter(Boolean).join(' ')} ref={listRef}>
@@ -606,12 +605,23 @@ function WatchCard({ slot, children }: { slot: HTMLElement | null; children: Rea
   return slot ? createPortal(card, slot) : card
 }
 
-function SelectAllShown({ shown }: { shown: ReviewLine[] }) {
+function WaveToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" className={buttonClass('ghost', 'sm', 'review-wave-toggle')} aria-expanded={open} onClick={onToggle}>
+      Waveform
+    </button>
+  )
+}
+
+function SelectAllShown({ shown, onDone }: { shown: ReviewLine[]; onDone?: () => void }) {
   const selection = useLineSelectionContext()
   const allShownSelected = shown.every((l) => selection.selectedSet.has(l.id))
   return (
     <div className="review-selectall" role="group" aria-label="Select lines">
-      <button type="button" className={buttonClass('ghost', 'sm')} disabled={allShownSelected} onClick={() => selection.selectMany(shown.map((l) => l.id))}>
+      <button type="button" className={buttonClass('ghost', 'sm')} disabled={allShownSelected} onClick={() => {
+        selection.selectMany(shown.map((l) => l.id))
+        onDone?.()
+      }}>
         Select all shown
       </button>
       {selection.count > 0 && (

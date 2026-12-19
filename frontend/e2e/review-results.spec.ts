@@ -108,7 +108,7 @@ test('a finding link says why its line cannot be opened', async ({ page }) => {
 test('opening a finding from a filtered view shows all lines and says so', async ({ page }) => {
   await page.goto('/#/drama/3/review')
   await expect(rows(page)).toHaveCount(4)
-  await page.getByRole('radio', { name: /^Flagged/ }).check()
+  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ }).check()
   await expect(rows(page)).toHaveCount(1)
   const cov = await open(page, 'Coverage and pacing')
   await cov.getByTestId('pacing-list').getByRole('button', { name: '#1' }).click()

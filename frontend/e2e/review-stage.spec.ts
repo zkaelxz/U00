@@ -6,6 +6,7 @@ import { ctrlS, openFoldFor } from './reviewFolds'
 import { installHitArea } from './hitArea'
 import { shot } from './shots'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openReviewMore } from './reviewToolbar'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -69,12 +70,12 @@ test('Esc cancels, details are lazy, Alt+Down jumps to flagged lines', async ({ 
   for (let i = 0; i < 2; i++) await row.getByLabel('Translation').press('Escape') // warns, then discards
   await expect(row.getByTestId('line-en')).toContainText('Hello there')
 
-  await expect(page.getByLabel('Speaker')).toHaveCount(0)
+  await expect(page.getByLabel('Speaker', { exact: true })).toHaveCount(0)
   await row.getByRole('button', { name: 'Edit details' }).click()
   await expect(row.getByLabel('Speaker')).toBeVisible()
-  await expect(page.getByLabel('Speaker')).toHaveCount(1)
+  await expect(page.getByLabel('Speaker', { exact: true })).toHaveCount(1)
   await row.getByRole('button', { name: 'Edit details' }).click()
-  await expect(page.getByLabel('Speaker')).toHaveCount(0)
+  await expect(page.getByLabel('Speaker', { exact: true })).toHaveCount(0)
 
   await page.locator('body').click({ position: { x: 1, y: 1 } })
   await page.keyboard.press('Alt+ArrowDown')
@@ -121,7 +122,7 @@ test('starts on the flagged line; J/K and arrows move the active line; ? lists t
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Shortcuts', exact: true }).click()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Shortcuts', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toContainText('Save and edit the next line')
 })
 
@@ -209,7 +210,7 @@ test('leaving the draft for More under the Flagged filter saves it; the line it 
     if (r.method() === 'POST' && /\/api\/lines\/dramas\/3\/lines\/\d+$/.test(r.url())) saves.push(r.postDataJSON())
   })
   await open(page)
-  await page.getByRole('radio', { name: /^Flagged/ }).check()
+  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ }).check()
   await expect(rows(page)).toHaveCount(1)
   const row = rows(page).nth(0)
   await row.getByTestId('line-en').click()
@@ -239,7 +240,7 @@ test('a draft pushed out of view by a reload gets a banner; Discard lets you mov
   }))
   await page.route('**/api/jobs/rj', (route) => route.fulfill({ json: job(done ? 'done' : 'running') }))
   await open(page)
-  await page.getByRole('radio', { name: /^Flagged/ }).check()
+  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ }).check()
   await expect(rows(page)).toHaveCount(1)
   await rows(page).nth(0).getByTestId('line-en').click()
   await rows(page).nth(0).getByLabel('Translation').fill('Kept safe')
@@ -255,7 +256,7 @@ test('a draft pushed out of view by a reload gets a banner; Discard lets you mov
   await page.getByRole('radio', { name: /^All lines/ }).click()
   await expect(banner).toContainText('It changed elsewhere')
   await expect(page.getByRole('status').filter({ hasText: 'Save or discard your edit to #2 first' })).toBeVisible()
-  await expect(page.getByRole('radio', { name: /^Flagged/ })).toBeChecked()
+  await expect(page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ })).toBeChecked()
 
   await banner.getByRole('button', { name: 'Discard' }).click()
   await expect(banner).toHaveCount(0)
@@ -326,7 +327,7 @@ test('find and replace previews then applies and shows stale ids', async ({ page
     await route.fulfill({ json: { applied: 0, stale: 1, applied_ids: [], stale_ids: [id] } })
   })
   await open(page)
-  await page.getByRole('button', { name: 'Replace…' }).click()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Replace…' }).click()
   await page.getByLabel('Find', { exact: true }).fill('friend')
   await page.getByLabel('Replace with').fill('pal')
   await page.getByRole('button', { name: 'Preview' }).click()
@@ -357,7 +358,7 @@ db.save_lines(3, [Line(idx=i, start=i * 2.0, end=i * 2.0 + 1.5, zh=f'第{i}句',
   await expect(page.getByTestId('search-count')).toHaveText('First 400 matches shown; there may be more.')
   await page.getByRole('button', { name: 'Clear search' }).click()
 
-  await page.getByRole('button', { name: 'Replace…' }).click()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Replace…' }).click()
   const panel = page.getByRole('region', { name: 'Find and replace' })
   await panel.getByLabel('Find', { exact: true }).fill('Mira')
   await panel.getByLabel('Replace with').fill('Mira Vale')
@@ -759,54 +760,58 @@ test('with audio, Play line plays exactly the line', async ({ page }) => {
   expect(t).toBeLessThan(3.3)
 })
 
-test('the player is open by default: seek bar, jump to time, go to the selected line', async ({ page }) => {
+test('the player is open by default: seek bar in the strip, jump to time and the selected line in More', async ({ page }) => {
   withAudio()
   await open(page)
-  const player = page.getByRole('group', { name: 'Player' })
-  // On a short screen the seek bar and its controls sit in the dock under the sticky bar, outside the Player group.
-  const panel = page.locator('.review-player-dock')
+  // A sound-only title has one strip (play, time, seek bar, speed); the rest of the player is in More ▾.
+  const strip = page.locator('.review-transport')
   const audio = page.locator('.review-player audio')
-  const seek = panel.getByRole('slider', { name: 'Seek' })
+  const seek = strip.getByRole('slider', { name: 'Seek' })
   await expect(seek).toBeVisible()
+  await expect(page.locator('.review-player')).toHaveCount(1)
   await expect(page.getByTestId('player-time')).toContainText('/ 0:06')
   await expect(seek).toBeEnabled()
 
-  await panel.getByLabel('Jump to time').fill('0:04.5')
-  await panel.getByRole('button', { name: 'Jump' }).click()
+  let more = await openReviewMore(page)
+  await more.getByLabel('Jump to time').fill('0:04.5')
+  await more.getByRole('button', { name: 'Jump' }).click()
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeCloseTo(4.5, 1)
   await expect(page.getByTestId('player-time')).toContainText('0:04.50')
 
-  await panel.getByLabel('Jump to time').fill('1:99')
-  await panel.getByRole('button', { name: 'Jump' }).click()
-  await expect(panel.getByRole('alert')).toContainText('Type a time like')
+  await more.getByLabel('Jump to time').fill('1:99')
+  await more.getByRole('button', { name: 'Jump' }).click()
+  await expect(more.getByRole('alert')).toContainText('Type a time like')
 
   await activate(page, 1)
-  await panel.getByRole('button', { name: 'Go to line #2' }).click()
+  more = await openReviewMore(page)
+  await more.getByRole('button', { name: 'Seek to line #2' }).click()
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeCloseTo(1.5, 1)
   await expect(page.getByTestId('player-line')).toHaveText('Line #2')
 
   await seek.fill('3.2')
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeCloseTo(3.2, 1)
 
-  // Folding it away keeps the strip (and the sound); the choice is remembered.
-  await player.getByRole('button', { name: 'Hide player' }).click()
-  await expect(seek).toBeHidden()
-  await expect(player.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  // Folding it away hides the caption panel and keeps the strip (and the sound); the choice is remembered.
+  await (await openReviewMore(page)).getByRole('button', { name: 'Hide player' }).click()
+  await expect(page.locator('.review-player-panel')).toBeHidden()
+  await expect(seek).toBeVisible()
+  await expect(strip.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   await page.reload()
-  await expect(player.getByRole('button', { name: 'Show player' })).toBeVisible()
-  await expect(seek).toBeHidden()
+  await expect((await openReviewMore(page)).getByRole('button', { name: 'Show player' })).toBeVisible()
+  await expect(page.locator('.review-player-panel')).toBeHidden()
 })
 
 test('subtitles follow the playhead, switch language, and pick up an edit', async ({ page }) => {
   withAudio()
   await open(page)
-  const panel = page.locator('.review-player-dock')
   const caption = page.getByTestId('player-caption')
   const audio = page.locator('.review-player audio')
   const seekTo = async (t: number) => {
-    await panel.getByLabel('Jump to time').fill(String(t))
-    await panel.getByRole('button', { name: 'Jump' }).click()
+    const more = await openReviewMore(page)
+    await more.getByLabel('Jump to time').fill(String(t))
+    await more.getByRole('button', { name: 'Jump' }).click()
   }
+  const subtitles = async () => (await openReviewMore(page)).getByLabel('Subtitles')
   // Wait for the English track's cues before seeking into them.
   // The seeded middle line has no English yet, so it has no English cue.
   await expect
@@ -817,15 +822,15 @@ test('subtitles follow the playhead, switch language, and pick up an edit', asyn
   await seekTo(3.5)
   await expect(caption).toHaveText('Thanks, friend')
 
-  await panel.getByLabel('Subtitles').selectOption({ label: 'Original' })
+  await (await subtitles()).selectOption({ label: 'Original' })
   await expect(caption).toHaveText('谢谢')
   // Both: the translation over the original, one cue per line.
-  await panel.getByLabel('Subtitles').selectOption({ label: 'Both' })
+  await (await subtitles()).selectOption({ label: 'Both' })
   await expect.poll(() => caption.evaluate((p) => p.textContent)).toBe('Thanks, friend\n谢谢')
   await seekTo(0.5)
   await expect.poll(() => caption.evaluate((p) => p.textContent)).toBe('Hello there\n你好')
   await seekTo(3.5)
-  await panel.getByLabel('Subtitles').selectOption({ label: 'English' })
+  await (await subtitles()).selectOption({ label: 'English' })
   await expect(caption).toHaveText('Thanks, friend')
 
   const row = rows(page).nth(2)
@@ -836,7 +841,7 @@ test('subtitles follow the playhead, switch language, and pick up an edit', asyn
   await seekTo(3.6)
   await expect(caption).toHaveText('Much obliged')
 
-  await panel.getByLabel('Subtitles').selectOption({ label: 'Off' })
+  await (await subtitles()).selectOption({ label: 'Off' })
   await expect(caption).toHaveCount(0)
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.textTracks.length)).toBe(0)
 })
@@ -867,11 +872,11 @@ test('with a source video, it shows by default with English subtitles drawn on i
   await loop.click()
   await expect(loop).toHaveAttribute('aria-checked', 'true')
   await loop.click()
-  // Hiding the video folds the card away; the strip (and the sound) stay.
-  await player.getByRole('button', { name: 'Hide player' }).click()
+  // Hiding the video (in More ▾) folds the card away; the strip (and the sound) stay.
+  await (await openReviewMore(page)).getByRole('button', { name: 'Hide player' }).click()
   await expect(video).toBeHidden()
   await expect(card).toBeHidden()
-  await player.getByRole('button', { name: 'Show player' }).click()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Show player' }).click()
   await expect(video).toBeVisible()
 })
 
@@ -910,7 +915,7 @@ test('crossing the phone width keeps the same video, its position and its play s
       tag: v.e2eTag,
       paused: v.paused,
       time: v.currentTime,
-      docked: !!v.closest('.review-player-dock'),
+      beside: !!v.closest('.review-watch'),
     }))
 
   // Playing: turn to a phone; it keeps playing from where it was.
@@ -918,7 +923,7 @@ test('crossing the phone width keeps the same video, its position and its play s
   await playButton.click()
   await expect.poll(async () => (await state()).time).toBeGreaterThan(1.2)
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect.poll(async () => (await state()).docked).toBe(true)
+  await expect.poll(async () => (await state()).beside).toBe(false)
   const turned = await state()
   expect(turned.tag).toBe('first')
   expect(turned.paused).toBe(false)
@@ -931,7 +936,7 @@ test('crossing the phone width keeps the same video, its position and its play s
   await jumpTo(4)
   await expect.poll(async () => (await state()).time).toBeCloseTo(4, 1)
   await page.setViewportSize({ width: 1024, height: 800 })
-  await expect.poll(async () => (await state()).docked).toBe(false)
+  await expect.poll(async () => (await state()).beside).toBe(true)
   const back = await state()
   expect(back.tag).toBe('first')
   expect(back.paused).toBe(true)
@@ -950,7 +955,12 @@ test.describe('phone', () => {
     withAudio()
     withVideo()
     await open(page)
-    await page.getByRole('button', { name: 'Show player' }).click()
+    const sheet = await openReviewMore(page)
+    const show = sheet.getByRole('button', { name: 'Show player' })
+    // Show player closes the sheet, so the player it opens is in view.
+    if (await show.count()) await show.click()
+    else await sheet.getByRole('button', { name: 'Close' }).click()
+    await expect(sheet).toBeHidden()
     await expect(page.getByRole('slider', { name: 'Seek' })).toBeVisible()
     await activate(page, 0)
     await page.evaluate(() => scrollTo(0, 0)) // a scrolled bar hides the strip
@@ -968,6 +978,9 @@ test.describe('phone', () => {
           .filter(({ h }) => h < 44),
       )
     expect(small).toEqual([])
+    // The probes above scrolled the page and folded the header; until it opens again, the pinned row sits over the strip.
+    await page.evaluate(() => scrollTo(0, 0))
+    await expect(page.locator('.review-toolbar.is-collapsed')).toHaveCount(0)
     // The Loop switch draws a 24px track; its ::after hit area (index.css) makes the target 44px+.
     const loopHit = await page.getByRole('switch', { name: 'Loop line' }).evaluate((e) => {
       const after = getComputedStyle(e, '::after')
@@ -1034,9 +1047,7 @@ test('a review check left running is shown again, with the checks off', async ({
 
 test('Compact rows is remembered for the next visit', async ({ page }) => {
   await open(page)
-  const more = page.getByRole('button', { name: 'More', exact: true })
-  if (await more.isVisible()) await more.click()
-  await page.getByRole('button', { name: 'Compact rows' }).click()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Compact rows' }).click()
   await expect(page.locator('.review-lines.is-compact')).toHaveCount(1)
   await page.reload()
   await expect(rows(page)).toHaveCount(3)

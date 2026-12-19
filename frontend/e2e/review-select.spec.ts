@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
+import { openReviewMore } from './reviewToolbar'
 import { e2eLibraryDir } from './e2eLibrary'
 
 // Tick boxes on Review rows: tick, Shift-range, select all shown, the count,
@@ -43,10 +44,10 @@ test('tick, shift-range, select all shown, count and bar', async ({ page, contex
   await box(page, 3).uncheck()
   await expect(bar).toContainText('3 selected')
 
-  await page.getByRole('button', { name: 'Select all shown' }).click()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Select all shown' }).click()
   await expect(bar).toContainText('40 selected')
 
-  await page.getByRole('group', { name: 'Select lines' }).getByRole('button', { name: 'Clear' }).click()
+  await (await openReviewMore(page)).getByRole('group', { name: 'Select lines' }).getByRole('button', { name: 'Clear' }).click()
   await expect(bar).toHaveCount(0)
 })
 

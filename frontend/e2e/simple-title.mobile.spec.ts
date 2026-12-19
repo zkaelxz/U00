@@ -4,6 +4,7 @@ import { clearCheckLines, GLOSSARY_SENTENCE, joinSeries, leaveSeries, mockPeaks,
 import { expectNoSidewaysScroll } from './mockHelpers'
 import { clearLines } from './resegmentLlmMocks'
 import { serveJobs } from './workspaceJobPillMocks'
+import { openReviewMore, pickReviewFilter } from './reviewToolbar'
 
 // The Simple title view at phone width. Title 1 is the seeded audio drama.
 
@@ -273,7 +274,7 @@ test.describe(() => {
     await expect(card.getByRole('button', { name: /Wrong/ })).toHaveAttribute('aria-pressed', 'true')
     // A phone has no Need a look | All row: the Marked view is one of All's filters.
     await page.getByRole('button', { name: 'Read them all' }).tap()
-    await page.getByRole('radio', { name: 'Marked 1' }).check({ force: true })
+    await pickReviewFilter(page, 'Marked 1')
     await expect(page.locator('.review-line')).toHaveCount(1)
     await expect(page.locator('.review-line').getByTestId('line-mark')).toContainText('Wrong')
     await backToCheck(page)
@@ -680,19 +681,21 @@ test.describe(() => {
     await expectNoSidewaysScroll(page)
   })
 
-  test('under All the filter row\'s More holds Replace… only; the one Player button is in More\'s panel, as tall as the buttons beside it', async ({ page }) => {
+  test('under All the lines\' More holds Replace… and no player items; the one Player button is in More\'s panel, as tall as the buttons beside it', async ({ page }) => {
     seedCheckLines({ untranslated: true, audio: true })
     await mockPeaks(page)
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/#/drama/3')
     await expect(page.getByRole('group', { name: 'Lines to show' })).toHaveCount(0)
-    await page.locator('.review-more-toggle').tap()
-    const row = page.locator('.review-extras')
-    const replace = row.getByRole('button', { name: 'Replace…', exact: true })
+    const sheet = await openReviewMore(page)
+    const replace = sheet.getByRole('button', { name: 'Replace…', exact: true })
     await expect(replace).toBeVisible()
     expect((await replace.boundingBox())!.height, 'Replace… is tall enough to tap').toBeGreaterThanOrEqual(44)
-    await expect(row.getByRole('button', { name: 'Player', exact: true })).toHaveCount(0)
+    // The player is folded away until the header's Player button brings it back, so More has no Player section.
+    await expect(sheet.getByRole('button', { name: 'Player', exact: true })).toHaveCount(0)
+    await expect(sheet.getByRole('region', { name: 'Player' })).toHaveCount(0)
+    await sheet.getByRole('button', { name: 'Close' }).tap()
     await headerMore(page).tap()
     const panel = page.locator('.steps-fold-controls')
     const [player, folder] = [(await panel.getByRole('button', { name: 'Player', exact: true }).boundingBox())!, (await panel.getByRole('button', { name: 'Open folder' }).boundingBox())!]

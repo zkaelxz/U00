@@ -4,6 +4,7 @@ import { hasStatus } from '../../../../api/client'
 import { getPeaks } from '../../../../api/media'
 import { getLineWords } from '../../../../api/review'
 import { useShortcut } from '../../../../hooks/useShortcut'
+import { RowMenu } from '../../../../components/RowMenu'
 import { buttonClass } from '../../../../components/uiClasses'
 import { lineNumber } from '../../../../lineNumber'
 import type { LineWord, ReviewLine } from '../../../../types/review'
@@ -50,6 +51,8 @@ interface Props {
 }
 
 const HEIGHT = 96
+// The word marks' own lane over the loudness, so their labels never cover a quiet stretch or a gap's button.
+const WORD_LANE = 24
 const PEAK_CACHE = 24
 // A gap narrower than this on screen shows a compact button.
 const GAP_WIDE_PX = 150
@@ -346,29 +349,10 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
   return (
     <div className="review-wave" role="group" aria-label="Waveform">
       <div className="review-wave-tools">
-        <button type="button" className={buttonClass('ghost', 'sm')} aria-label="Earlier" onClick={() => pan(-1)}>‹</button>
-        <button type="button" className={buttonClass('ghost', 'sm')} aria-label="Later" onClick={() => pan(1)}>›</button>
-        <button type="button" className={buttonClass('ghost', 'sm')} aria-label="Zoom out" disabled={view.span >= clampSpan(Infinity)} onClick={() => zoom(2)}>−</button>
-        <button type="button" className={buttonClass('ghost', 'sm')} aria-label="Zoom in" disabled={view.span <= clampSpan(0)} onClick={() => zoom(0.5)}>+</button>
-        {/* These stay in the row, disabled between lines, so the wrapped row keeps its height while playing and the waveform below doesn't jump. */}
-        <button type="button" className={buttonClass('ghost', 'sm', 'review-wave-centre')} disabled={!active} onClick={() => active && setView(viewForLine(active, view.span, dur))}>
-          Centre on line{active ? ` #${lineNumber(active.idx)}` : ''}
-        </button>
-        {onSplitAtWord && (
-          <button
-            type="button"
-            className={buttonClass('ghost', 'sm')}
-            disabled={words.length < 2}
-            title={words.length < 2 ? 'This line has no word timings for its current text.' : 'Split the line before the word nearest the playhead'}
-            onClick={splitAtWord}
-            data-testid="wave-split-word"
-          >
-            Split at word
-          </button>
-        )}
-        <button type="button" className={buttonClass('ghost', 'sm')} disabled={shots.busy} onClick={() => void shots.find(view)} data-testid="wave-find-shots">
-          Find shot changes
-        </button>
+        <button type="button" className={buttonClass('ghost', 'sm', 'review-wave-icon')} aria-label="Earlier" title="Earlier" onClick={() => pan(-1)}>‹</button>
+        <button type="button" className={buttonClass('ghost', 'sm', 'review-wave-icon')} aria-label="Later" title="Later" onClick={() => pan(1)}>›</button>
+        <button type="button" className={buttonClass('ghost', 'sm', 'review-wave-icon')} aria-label="Zoom out" title="Zoom out" disabled={view.span >= clampSpan(Infinity)} onClick={() => zoom(2)}>−</button>
+        <button type="button" className={buttonClass('ghost', 'sm', 'review-wave-icon')} aria-label="Zoom in" title="Zoom in" disabled={view.span <= clampSpan(0)} onClick={() => zoom(0.5)}>+</button>
         {hasVideo && (active && bounds ? (
           <FrameTimingButton dramaId={dramaId} active={active} bounds={bounds} cuts={shots.cuts} onCommit={(edge, v) => void commit(edge, v)} error={message} />
         ) : (
@@ -377,7 +361,43 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
         <span className="muted review-wave-range" data-testid="wave-range">
           {formatTime(view.start)} – {formatTime(view.start + view.span)}
         </span>
+        <RowMenu label="Waveform tools" className="review-wave-more">
+          {(close) => (
+            <>
+              <button type="button" className={buttonClass('ghost', 'sm')} disabled={!active}
+                      onClick={() => {
+                        if (active) setView(viewForLine(active, view.span, dur))
+                        close()
+                      }}>
+                Centre on line{active ? ` #${lineNumber(active.idx)}` : ''}
+              </button>
+              <button type="button" className={buttonClass('ghost', 'sm')} disabled={shots.busy}
+                      onClick={() => {
+                        void shots.find(view)
+                        close()
+                      }} data-testid="wave-find-shots">
+                Find shot changes
+              </button>
+              {onSplitAtWord && (
+                <button
+                  type="button"
+                  className={buttonClass('ghost', 'sm')}
+                  disabled={words.length < 2}
+                  title={words.length < 2 ? 'This line has no word timings for its current text.' : 'Split the line before the word nearest the playhead'}
+                  onClick={() => {
+                    splitAtWord()
+                    close()
+                  }}
+                  data-testid="wave-split-word"
+                >
+                  Split at word
+                </button>
+              )}
+            </>
+          )}
+        </RowMenu>
       </div>
+      <WordLane words={words} view={view} width={width} lang={textLang} els={wordEls} onPointerDown={seek} />
       <div className="review-wave-box" ref={box} style={{ height: HEIGHT }} onPointerDown={seek} data-testid="wave-box">
         <canvas ref={canvas} className="review-wave-canvas" style={{ width: '100%', height: HEIGHT }} aria-hidden="true" />
         {shown.map((l) => {
@@ -395,25 +415,6 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
               style={{ left: timeToX(s, view, width), width: cueWidth }}
             >
               {labelFits(name, cueWidth) && <span className="review-wave-cue-label">{name}</span>}
-            </div>
-          )
-        })}
-        {words.map((w, i) => {
-          const left = timeToX(w.start, view, width)
-          const wordWidth = Math.max(1, timeToX(w.end, view, width) - left)
-          return (
-            <div
-              key={`${w.char_start}-${w.start}`}
-              ref={(el) => {
-                wordEls.current[i] = el
-              }}
-              className="review-wave-word"
-              lang={textLang}
-              data-testid="wave-word"
-              title={`${w.text}: ${formatTime(w.start)} – ${formatTime(w.end)}`}
-              style={{ left, width: wordWidth }}
-            >
-              {labelFits(w.text, wordWidth) && <span className="review-wave-word-label">{w.text}</span>}
             </div>
           )
         })}
@@ -479,6 +480,40 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
           {message ?? shots.error}
         </p>
       )}
+    </div>
+  )
+}
+
+// The active line's words over the loudness, lit as they are spoken (the playhead loop in Waveform sets is-current).
+function WordLane({ words, view, width, lang, els, onPointerDown }: {
+  words: LineWord[]
+  view: View
+  width: number
+  lang: string | undefined
+  els: RefObject<(HTMLDivElement | null)[]>
+  onPointerDown: (e: PointerEvent<HTMLDivElement>) => void
+}) {
+  return (
+    <div className="review-wave-words" style={{ height: WORD_LANE }} onPointerDown={onPointerDown} data-testid="wave-words">
+      {words.map((w, i) => {
+        const left = timeToX(w.start, view, width)
+        const wordWidth = Math.max(1, timeToX(w.end, view, width) - left)
+        return (
+          <div
+            key={`${w.char_start}-${w.start}`}
+            ref={(el) => {
+              els.current[i] = el
+            }}
+            className="review-wave-word"
+            lang={lang}
+            data-testid="wave-word"
+            title={`${w.text}: ${formatTime(w.start)} – ${formatTime(w.end)}`}
+            style={{ left, width: wordWidth }}
+          >
+            {labelFits(w.text, wordWidth) && <span className="review-wave-word-label">{w.text}</span>}
+          </div>
+        )
+      })}
     </div>
   )
 }

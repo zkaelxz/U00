@@ -136,7 +136,7 @@ test('Look for problems carries the Coverage count as coverage notes, explained 
   await page.getByRole('button', { name: 'Help: What the counts mean' }).focus()
   const help = page.getByRole('tooltip').filter({ hasText: 'Coverage notes:' })
   await expect(help).toBeVisible()
-  for (const name of ['Flagged:', 'Not checked (', 'Coverage notes:']) await expect(help).toContainText(name)
+  for (const name of ['Flagged:', 'Not checked:', 'Coverage notes:']) await expect(help).toContainText(name)
   await page.keyboard.press('Escape')
   await expect(help).toBeHidden()
 })

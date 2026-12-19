@@ -4,10 +4,11 @@ import path from 'node:path'
 import { expect, test } from './fixtures'
 import { clearDrama3Lines } from './reviewResultsSeed'
 import { e2eLibraryDir } from './e2eLibrary'
+import { jumpToKind, openWaveform } from './reviewToolbar'
 
 // Waveform labels never wrap or clip; a stretch with no line is drawn dashed and
-// says speech was detected, with a one-click "Transcribe this gap" and a Gaps
-// chip that jumps to it; a timing-uncertain line offers its two actions.
+// says speech was detected, with a one-click "Transcribe this gap" and Jump to's
+// Gap kind that steps to it; a timing-uncertain line offers its two actions.
 
 const repoRoot = path.resolve(process.cwd(), '..')
 const libraryDir = e2eLibraryDir(repoRoot)
@@ -36,6 +37,7 @@ async function open(page: import('@playwright/test').Page) {
   })
   await page.route('**/api/transcribe/dramas/3/gaps', (route) => route.fulfill({ json: { gaps: [GAP], speech_checked: true } }))
   await page.goto('/#/drama/3/review')
+  await openWaveform(page)
   await expect(page.getByTestId('wave-box')).toBeVisible()
 }
 
@@ -76,7 +78,7 @@ test('the gap is dashed, says speech was detected, and Transcribe this gap adds 
   // Too narrow at this zoom for the sentence: hidden, with the full text in the tooltip.
   await expect(page.getByTestId('wave-gap-text')).toHaveCount(0)
   await expect(gap).toHaveAttribute('title', /^No line here: speech detected/)
-  await page.getByRole('button', { name: 'Next gap' }).click()
+  await (await jumpToKind(page, 'Gap, 1')).getByRole('button', { name: 'Next gap' }).click()
   await page.getByRole('button', { name: 'Zoom in' }).click()
   await page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(page.getByTestId('wave-gap-text')).toHaveText('No line here: speech detected')
@@ -85,12 +87,12 @@ test('the gap is dashed, says speech was detected, and Transcribe this gap adds 
   expect(bodies[0]).toMatchObject({ start: 9, end: 11.5, after_line_id: null })
 })
 
-test('the Gaps chip sits next to Flagged, shows the count and jumps to the gap typed in it', async ({ page }) => {
+test('Jump to’s Gap shows the count and jumps to the gap typed in it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await open(page)
-  const chip = page.locator('.review-gaps-chip')
-  await expect(chip).toHaveText('Gaps/1')
-  const box = chip.getByLabel('Go to gap number')
+  const jump = await jumpToKind(page, 'Gap, 1')
+  await expect(jump.locator('.review-gap-place')).toHaveText('/1')
+  const box = jump.getByLabel('Go to gap number')
   await box.fill('1')
   await box.press('Enter')
   await expect(page.getByTestId('wave-range')).toContainText('0:0')
@@ -99,19 +101,20 @@ test('the Gaps chip sits next to Flagged, shows the count and jumps to the gap t
   await expect(page.getByRole('status').filter({ hasText: /^Gap:/ })).toBeVisible()
 })
 
-test('the Gaps chip has Previous and Next gap buttons that step to a gap', async ({ page }) => {
+test('Jump to’s Gap has Previous and Next gap buttons that step to a gap', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await open(page)
-  await page.getByRole('button', { name: 'Next gap' }).click()
+  const jump = await jumpToKind(page, 'Gap, 1')
+  await jump.getByRole('button', { name: 'Next gap' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Gap:/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Previous gap' }).click()
+  await jump.getByRole('button', { name: 'Previous gap' }).click()
   await expect(page.getByTestId('wave-range')).toContainText('0:0')
 })
 
 test('typing a gap number jumps to that gap, clamped to the last one', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await open(page)
-  const box = page.getByLabel('Go to gap number')
+  const box = (await jumpToKind(page, 'Gap, 1')).getByLabel('Go to gap number')
   await expect(box).toHaveValue('')
   await box.fill('7')
   await box.press('Enter')
@@ -139,7 +142,8 @@ test('a timing-uncertain line offers Snap to speech, Check timing and the Whispe
 })
 
 test('the opened nav dock draws above the sticky Review panel', async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 1110 })
+  // The rail is centred in the window and the pinned row is one line tall: at this height the two overlap.
+  await page.setViewportSize({ width: 1000, height: 800 })
   await page.goto('/#/drama/3/review')
   await expect(page.locator('.review-toolbar').first()).toBeVisible()
   await page.locator('.app-rail').hover()

@@ -6,6 +6,7 @@ import { openFoldFor } from './reviewFolds'
 
 import { clearReviewResults } from './reviewResultsSeed'
 import { e2eLibraryDir } from './e2eLibrary'
+import { jumpToKind } from './reviewToolbar'
 
 // Review per-line tools and navigation: flagged lines across pages (R08),
 // alternatives (R17), grammar (R18), translation-memory
@@ -76,16 +77,17 @@ async function openSection(page: Page, title: string) {
 test('next/previous flagged cross pages; Alt+Down too', async ({ page }) => {
   await open(page)
   await expect(row(page, 1)).toHaveAttribute('aria-current', 'true')
-  await page.getByRole('button', { name: 'Next flagged ›' }).click()
+  const jump = await jumpToKind(page, /^Flagged/)
+  await jump.getByRole('button', { name: 'Next flagged line' }).click()
   await expect(row(page, 43)).toBeFocused()
   await expect(row(page, 43)).toHaveAttribute('aria-current', 'true')
   await expect(rows(page)).toHaveCount(5)
   await page.screenshot({ path: `${shotDir}/desktop-flagged-page2.png` })
 
-  await page.getByRole('button', { name: 'Next flagged ›' }).click()
+  await jump.getByRole('button', { name: 'Next flagged line' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'No more flagged lines.' })).toBeVisible()
 
-  await page.getByRole('button', { name: '‹ Previous flagged' }).click()
+  await jump.getByRole('button', { name: 'Previous flagged line' }).click()
   await expect(row(page, 1)).toBeFocused()
   await page.keyboard.press('Alt+ArrowDown')
   await expect(row(page, 43)).toBeFocused()

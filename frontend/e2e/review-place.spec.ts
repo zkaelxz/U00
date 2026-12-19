@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test'
 import { clearCheckLines, seedCheckLines } from './compareSelectedHelpers'
 import { expect, test } from './fixtures'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openReviewMore } from './reviewToolbar'
 
 // Each of Review's two views, Need a look and All, reopens on the line the person was last on in it, per title, kept in
 // this browser. Title 3 gets 100 lines (three pages); three of them need a look (#24, #7 and #12, in that order).
@@ -149,7 +150,7 @@ test('a link that names lines wins over the kept place and leaves it as it is', 
   const before = await kept(page)
   await leave(page)
   await page.goto('/#/drama/3/review?focus=flagged')
-  await expect(page.getByRole('radio', { name: /^Flagged/ })).toBeChecked()
+  await expect(page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ })).toBeChecked()
   await expect(row(page, 12)).toHaveAttribute('aria-current', 'true')
   await expect(page.locator('.review-line')).toHaveCount(2)
   await expect(status(page)).toHaveText('')
@@ -247,7 +248,7 @@ test('a glance at a filter or a search does not move the place in All', async ({
   const before = await kept(page)
   // Each step waits for the line the list makes active by itself, which is when a wrong write would be made, and then
   // reads the store until it holds the same value.
-  await page.getByRole('radio', { name: /^Flagged/ }).check({ force: true })
+  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ }).check({ force: true })
   await expect(page.locator('.review-line')).toHaveCount(2)
   await expect(row(page, 12)).toHaveAttribute('aria-current', 'true')
   await expect.poll(() => kept(page)).toBe(before)
@@ -273,7 +274,7 @@ test('the sentence goes when the view it was said in is left', async ({ page }) 
   await leave(page)
   await page.goto('/#/drama/3/review')
   await expect(status(page)).toHaveText('Back where you stopped, on line 55.')
-  await page.getByRole('radio', { name: /^Flagged/ }).check({ force: true })
+  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ }).check({ force: true })
   await expect(page.locator('.review-line:not(.review-skeleton)')).toHaveCount(2)
   // Well inside the eight seconds a status line stays by itself.
   await expect(status(page)).toHaveText('', { timeout: 2000 })
@@ -282,7 +283,7 @@ test('the sentence goes when the view it was said in is left', async ({ page }) 
 test('picking All with a search still in the box of another view reopens on the kept line', async ({ page }) => {
   seedPlaceLines()
   await keepLine55(page)
-  await page.getByRole('radio', { name: /^Flagged/ }).check({ force: true })
+  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ }).check({ force: true })
   await expect(row(page, 12)).toHaveAttribute('aria-current', 'true')
   const box = page.getByRole('searchbox', { name: 'Search lines' })
   await box.fill('Line 12')
@@ -423,11 +424,11 @@ test.describe('a restore still on its way gives way to the person', () => {
     await leave(page)
     const release = await holdFirst(page, listPage)
     await page.goto('/#/drama/3/review')
-    await page.getByRole('radio', { name: /^Flagged/ }).check({ force: true })
+    await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ }).check({ force: true })
     await expect(page.locator('.review-line:not(.review-skeleton)')).toHaveCount(2)
     release()
     await settle(page)
-    await expect(page.getByRole('radio', { name: /^Flagged/ })).toBeChecked()
+    await expect(page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Flagged/ })).toBeChecked()
     await expect(page.locator('.review-line:not(.review-skeleton)')).toHaveCount(2)
     await expect(row(page, 12)).toHaveAttribute('aria-current', 'true')
     await expect(status(page)).toHaveText('')
@@ -460,7 +461,7 @@ test.describe('a restore still on its way gives way to the person', () => {
     const release = await holdFirst(page, listPage)
     await page.goto('/#/drama/3/review')
     const wholeRead = page.waitForResponse((r) => new URL(r.url()).searchParams.get('only') === 'all' && Number(new URL(r.url()).searchParams.get('page_size')) > 40)
-    const goTo = page.getByLabel('Go to line number')
+    const goTo = (await openReviewMore(page)).getByLabel('Go to line number')
     await goTo.fill('30')
     await goTo.press('Enter')
     await wholeRead
@@ -506,7 +507,7 @@ test('an audio title reopens with the kept row clear of the toolbar once the pla
   await leave(page)
   await page.goto('/#/drama/3/review')
   await expect(row(page, 55)).toHaveAttribute('aria-current', 'true')
-  await expect(page.locator('.review-toolbar').getByRole('button', { name: 'Play', exact: true }).first()).toBeVisible()
+  await expect(page.locator('.review-transport').getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   await expect.poll(() => rowClear(page, 55, 'window'), { timeout: 5000 }).toBe(true)
 })
 

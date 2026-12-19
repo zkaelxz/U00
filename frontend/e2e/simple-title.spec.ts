@@ -6,6 +6,7 @@ import { serveJobs } from './workspaceJobPillMocks'
 import type { Page } from '@playwright/test'
 
 import { expect, test } from './fixtures'
+import { openReviewMore } from './reviewToolbar'
 
 // Audio and video titles have a Simple view (#/drama/1, no stage) beside today's workspace; the choice is
 // remembered in the browser. Title 1 is the seeded audio drama, 3 the seeded video, 2 the novel.
@@ -315,9 +316,9 @@ test('Simple Review keeps the checks, Fix flagged lines, flags and Mark episode 
   await expect(titles).toHaveText(['Options'])
   await tabs.filter({ hasText: 'Finish' }).click()
   await expect(titles).toHaveText(['Mark episode reviewed'])
-  // Simple opens on the check queue, whose bar holds only its switch; Replace… is with the filters under All.
+  // Simple opens on the check queue, whose bar holds only its switch; Replace… is in More ▾ under All.
   await page.getByRole('group', { name: 'Lines to show' }).getByRole('radio', { name: /^All/ }).check({ force: true })
-  await expect(page.getByRole('button', { name: 'Replace…' })).toBeVisible()
+  await expect((await openReviewMore(page)).getByRole('button', { name: 'Replace…' })).toBeVisible()
   for (const name of ['Compact rows', 'Shortcuts']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Go to line number')).toHaveCount(0)
   // A link naming a group, or an old tab, that Simple leaves out opens Look for problems instead of an empty page.
@@ -334,8 +335,9 @@ test('Simple Review keeps the checks, Fix flagged lines, flags and Mark episode 
   // Full has no check queue: it opens on All lines with the whole toolbar.
   await expect(page.getByRole('radio', { name: /^All lines/ })).toBeChecked()
   await expect(page.getByRole('group', { name: 'Lines to show' })).toHaveCount(0)
-  for (const name of ['Compact rows', 'Shortcuts']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
-  await expect(page.getByLabel('Go to line number')).toBeVisible()
+  const more = await openReviewMore(page)
+  for (const name of ['Compact rows', 'Shortcuts']) await expect(more.getByRole('button', { name, exact: true })).toBeVisible()
+  await expect(more.getByLabel('Go to line number')).toBeVisible()
 })
 
 test('at 1440px All tools keeps Finish on the same row as the other three Review tool tabs', async ({ page }) => {
@@ -536,7 +538,7 @@ test.describe('the check queue', () => {
     await expect(allRadio(page)).toBeChecked()
     await expect(page.getByRole('radio', { name: /^All lines/ })).toBeChecked()
     await expect(page.locator('.review-line')).toHaveCount(24)
-    await expect(page.getByRole('button', { name: 'Replace…' })).toBeVisible()
+    await expect((await openReviewMore(page)).getByRole('button', { name: 'Replace…' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Next flagged ›' })).toBeVisible()
   })
 
@@ -768,7 +770,7 @@ test.describe('the check queue', () => {
     // No player between the switch row and the first card.
     const player = page.getByRole('group', { name: 'Player' })
     await expect(player).toBeHidden()
-    await expect(page.getByRole('button', { name: /Show waveform|Hide waveform/ })).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Waveform', exact: true })).toBeHidden()
     const firstRow = (await page.locator('.review-queue-row').boundingBox())!
     const list = (await page.locator('.review-list-card').boundingBox())!
     const first = (await page.locator('.review-line').first().boundingBox())!
@@ -820,7 +822,7 @@ test.describe('the check queue', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await toggle.click()
     await expect(player).toBeVisible()
-    await expect(page.getByRole('button', { name: /Show waveform|Hide waveform/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Waveform', exact: true })).toBeVisible()
     await page.reload()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect(player).toBeVisible()

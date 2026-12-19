@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, test } from './fixtures'
 import { openTab } from './reviewFolds'
+import { openReviewFilters } from './reviewToolbar'
 import { clearDrama3Lines, clearReviewResults, seedReviewResults } from './reviewResultsSeed'
 import { seedVideo } from './playerMocks'
 import { e2eLibraryDir } from './e2eLibrary'
@@ -82,13 +83,13 @@ db.save_lines(3, [Line(idx=i, start=i*2.0, end=i*2.0+1.5, zh=f'第{i}句', en=f'
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test('phone: a tap on the (i) under More explains each count, and a second tap closes it', async ({ page }) => {
+test('phone: a tap on the (i) above the filters explains each count, and a second tap closes it', async ({ page }) => {
   seedReviewResults()
   await page.goto('/#/drama/3/review')
-  await page.getByRole('button', { name: 'More', exact: true }).tap()
-  const button = page.getByRole('button', { name: 'Help: What the counts mean' })
+  const sheet = await openReviewFilters(page)
+  const button = sheet.getByRole('button', { name: 'Help: What the counts mean' })
   await button.tap()
-  const help = page.getByRole('tooltip').filter({ hasText: 'Not checked (' })
+  const help = page.getByRole('tooltip').filter({ hasText: 'Not checked:' })
   await expect(help).toBeVisible()
   await button.tap()
   await expect(help).toBeHidden()

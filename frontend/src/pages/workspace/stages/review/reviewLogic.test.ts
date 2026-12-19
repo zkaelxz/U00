@@ -5,7 +5,7 @@ import type { ReviewLine } from '../../../../types/review'
 import type { ResplitResult } from '../../../../types/restructure'
 import { TRANSLATION_ONLY } from '../../translateForm'
 import { buildPatch, timingPatch, draftFromLine, isDirty, languageSetText, LINE_LANGUAGES, lineLangChip, titleDefaultLabel, sourceTextLang } from './reviewDraft'
-import { adjacentRun, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, countsHelp, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
+import { adjacentRun, jumpKindLabel, pickJumpKind, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, countsHelp, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
 import { resplitNeedsConfirm, resplitPreviewSummary, resplitSummary, canResegmentWith, droppedText, llmApplyProblem, llmApplyProblemText, llmPreviewSummary, resegmentCostNote, resegmentEngines, JOB_RUNNING_MESSAGE, resegmentSummary, wordSplitterPackages } from './reviewResegment'
 
 const mk = (id: number, over: Partial<ReviewLine> = {}): ReviewLine => ({
@@ -166,6 +166,21 @@ describe('structure guards', () => {
   })
 })
 
+describe('Jump to', () => {
+  const counts = { flagged: 0, unreviewed: 4, no_speaker: 2, gap: 0 }
+  it('keeps the remembered kind while it has lines, else takes the first that has', () => {
+    expect(pickJumpKind('no_speaker', counts)).toBe('no_speaker')
+    expect(pickJumpKind('flagged', counts)).toBe('unreviewed')
+    expect(pickJumpKind('nonsense', counts)).toBe('unreviewed')
+    expect(pickJumpKind('gap', { flagged: 0, unreviewed: 0, no_speaker: 0, gap: 0 })).toBe('gap')
+  })
+  it('says why a kind has nowhere to go', () => {
+    expect(jumpKindLabel('unreviewed', 4)).toEqual({ text: 'To check 4', label: 'To check, 4' })
+    expect(jumpKindLabel('flagged', 0).label).toBe('Flagged: none, no flagged lines')
+    expect(jumpKindLabel('gap', 0, true).label).toBe('Gap: none, gaps need audio or video')
+  })
+})
+
 describe('countsHelp', () => {
   it('gives one line per chip shown, in chip order, and Coverage only when asked', () => {
     const lines = countsHelp(['flagged', 'unreviewed', 'risk'], true).split('\n')
@@ -182,14 +197,11 @@ describe('countsHelp', () => {
 
 describe('labels', () => {
   it('writes chips, empty states and durations', () => {
-    expect(chipLabel('flagged', 4, true)).toBe('⚑ 4')
-    expect(chipLabel('untranslated', 14, false)).toBe('Untranslated 14')
-    expect(chipLabel('all', null, false)).toBe('All')
-    expect(chipLabel('unreviewed', 3, true)).toBe('Unchk. 3')
-    expect(chipLabel('unreviewed', 3, false)).toBe('Not checked 3')
-    expect(chipLabel('shaky', 2, false)).toBe('Unsure 2')
-    expect(chipLabel('shaky', 2, true)).toBe('Unsure 2')
-    expect(chipLabel('risk', 3, false)).toBe('Need a look 3')
+    expect(chipLabel('untranslated', 14)).toBe('Untranslated 14')
+    expect(chipLabel('all', null)).toBe('All')
+    expect(chipLabel('unreviewed', 3)).toBe('Not checked 3')
+    expect(chipLabel('shaky', 2)).toBe('Unsure 2')
+    expect(chipLabel('risk', 3)).toBe('Need a look 3')
     expect(emptyMessage('shaky', '', 'Transcribe')).toBe('No unchecked lines Whisper was unsure of.')
     expect(emptyMessage('unreviewed', '', 'Transcribe')).toBe('Every translated line is checked.')
     expect(emptyMessage('flagged', '', 'Transcribe')).toBe('No flagged lines. Nice.')
