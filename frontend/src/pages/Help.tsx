@@ -99,7 +99,7 @@ function SectionPage({ index, id, context, title }: { index: GuideIndex; id: str
     if (hidden) return
     const el = topicId ? document.getElementById(topicAnchor(topicId)) : null
     if (el) el.scrollIntoView({ block: 'start' })
-    else document.getElementById('main-content')?.scrollTo?.(0, 0)
+    else window.scrollTo(0, 0)
   }, [topicId, id, hidden])
   const back = <Breadcrumbs crumbs={[{ label: 'Help', href: routeHref({ name: 'help', title }) }, { label: found?.section.title ?? 'Not found' }]} />
   if (!found || hidden) {
