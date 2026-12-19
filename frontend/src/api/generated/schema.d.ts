@@ -7235,6 +7235,12 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Rotating
+             * @description The address carries a number that changes, so the PC owner can edit it.
+             * @default false
+             */
+            rotating: boolean;
+            /**
              * Screenshot Only
              * @default false
              */
@@ -19411,6 +19417,12 @@ export interface components {
         SourcesSettings: {
             /** Auto Queue New Chapters */
             auto_queue_new_chapters: boolean;
+            /**
+             * Blacktoon Host
+             * @description The address of the rotating extension-only site as the owner last set it; empty means the built-in one.
+             * @default
+             */
+            blacktoon_host: string;
             cache: components["schemas"]["SourceCacheStats"];
             /**
              * Cache Max Mb
@@ -19469,6 +19481,8 @@ export interface components {
         SourcesSettingsUpdate: {
             /** Auto Queue New Chapters */
             auto_queue_new_chapters?: boolean | null;
+            /** Blacktoon Host */
+            blacktoon_host?: string | null;
             /** Cache Max Mb */
             cache_max_mb?: number | null;
             /** Cache Mode */
