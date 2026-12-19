@@ -237,6 +237,11 @@ def _write_new(drama_dir: str, payload: dict) -> str:
                     return path
                 except FileExistsError:
                     pass
+                except OSError:
+                    # No hard links here (FAT, some network shares): rename instead.
+                    if not os.path.exists(path):
+                        os.replace(tmp, path)
+                        return path
             stamp = clock.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
             n += 1
             path = os.path.join(drama_dir, f"raw_transcript.{stamp}{'' if n == 1 else f'-{n}'}.json")
