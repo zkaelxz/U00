@@ -32,12 +32,25 @@ const editorFits = (page: Page) => page.evaluate(() => {
   return { below: row.top >= chrome - 1, aboveBar: row.bottom <= lineBar.top + 1, barShown: lineBar.bottom <= window.innerHeight + 1 }
 })
 
+// Every place the page scrolls through, so an animation shows as many steps.
+async function recordScrolls(page: Page) {
+  await page.evaluate(() => {
+    const seen: number[] = []
+    ;(window as unknown as { scrollSteps: number[] }).scrollSteps = seen
+    document.addEventListener('scroll', (e) => {
+      const t = e.target
+      seen.push(t instanceof HTMLElement ? t.scrollTop : window.scrollY)
+    }, true)
+  })
+}
+
 async function saveAndNext(page: Page, from: number) {
   const bar = page.getByRole('toolbar', { name: 'Line actions' })
   await bar.getByRole('button', { name: `Edit #${from}` }).click()
   const box = page.getByLabel('Translation')
   await expect(box).toHaveValue(`Line ${from - 1}`)
   await box.fill(`Edited line ${from - 1}`)
+  await recordScrolls(page)
   await bar.getByRole('button', { name: 'Save & next' }).click()
   await expect(page.getByLabel('Translation')).toHaveValue(`Line ${from}`)
   await expect(page.getByLabel('Translation')).toBeFocused()
@@ -57,4 +70,17 @@ test(`phone: Save & next from a page's last line opens the next page's first lin
   await page.goto('/#/drama/3/review')
   await page.locator('.review-line').nth(39).click()
   await saveAndNext(page, 40)
+})
+
+test('phone, reduced motion: the next editor is brought into view without a scroll animation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#/drama/3/review')
+  await page.locator('.review-line').first().click()
+  const bar = page.getByRole('toolbar', { name: 'Line actions' })
+  for (let i = 0; i < 10; i++) await bar.getByRole('button', { name: 'Next line' }).click()
+  await saveAndNext(page, 11)
+  await page.waitForTimeout(400)
+  const steps = await page.evaluate(() => new Set((window as unknown as { scrollSteps: number[] }).scrollSteps).size)
+  // Focusing the Translation box may scroll once, the reveal once more; an animation passes through many places.
+  expect(steps).toBeLessThanOrEqual(2)
 })
