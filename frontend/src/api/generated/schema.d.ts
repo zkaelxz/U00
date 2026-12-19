@@ -2023,6 +2023,8 @@ export interface components {
              * @default 0
              */
             passes_run: number;
+            /** Profile Refusal */
+            profile_refusal: string | null;
             recommendation: components["schemas"]["BenchmarkSweepRecommendation"] | null;
             /** Set Name */
             set_name: string;
@@ -2061,6 +2063,8 @@ export interface components {
              * @enum {string}
              */
             decision: "promoted" | "rejected";
+            /** No Profile */
+            no_profile: string | null;
             profile: components["schemas"]["BenchmarkSweepProfile"] | null;
             /**
              * Reason
@@ -2178,7 +2182,7 @@ export interface components {
             /** Reason */
             reason: string | null;
             /** Values */
-            values: (boolean | number)[];
+            values: (boolean | number | string)[];
         };
         /** BenchmarkSweepModel */
         BenchmarkSweepModel: {
@@ -2260,7 +2264,7 @@ export interface components {
              * @default {}
              */
             changes: {
-                [key: string]: boolean | number;
+                [key: string]: boolean | number | string;
             };
             /** Engine */
             engine: string;
@@ -2394,6 +2398,8 @@ export interface components {
         BenchmarkTranscribeDefaults: {
             /** Beam Size */
             beam_size: number;
+            /** Channel Mode */
+            channel_mode: string;
             /** Decode Randomness */
             decode_randomness: string;
             /** Difficult Audio */
@@ -2429,6 +2435,8 @@ export interface components {
         BenchmarkTranscribeOptions: {
             /** Beam Size */
             beam_size?: number | null;
+            /** Channel Mode */
+            channel_mode?: string | null;
             /** Decode Randomness */
             decode_randomness?: string | null;
             /** Difficult Audio */
@@ -2549,6 +2557,8 @@ export interface components {
              * @default 0
              */
             passes_run: number;
+            /** Profile Refusal */
+            profile_refusal: string | null;
             recommendation: components["schemas"]["_TranslateSweepRecommendation"] | null;
             /** Series Id */
             series_id: number | null;

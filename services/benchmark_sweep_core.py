@@ -468,11 +468,13 @@ def recommend(plan, outcome: dict, min_margin: float, margin_rule, unit: str, sa
 
 
 def decide(store: SweepRecord, decision: str, reason, *, applies, save_profile, capability: str,
-           source: str) -> dict:
+           source: str, profile_refusal=None) -> dict:
     """The owner's call on the finished sweep's recommendation. "approve" (only for a
     recommendation that held up on the hold-out) saves the winner as a setting profile through
-    save_profile(name, winner), which a title gets only when it is picked; "reject" keeps the
-    default. Both are recorded in model_decisions with the scores they were made on."""
+    save_profile(name, winner), which a title gets only when it is picked, unless
+    profile_refusal(winner) gives a reason not to: then it is recorded with that reason and no
+    profile. "reject" keeps the default. Both are recorded in model_decisions with the scores they
+    were made on."""
     if decision not in ("approve", "reject"):
         raise InvalidInputError("decision must be approve or reject.")
     if reason is not None and not isinstance(reason, str):
@@ -490,7 +492,8 @@ def decide(store: SweepRecord, decision: str, reason, *, applies, save_profile, 
         winner = rec["winner"]
         profile = None
         listed = applies(record, winner) if decision == "approve" else None
-        if decision == "approve":
+        refusal = profile_refusal(winner) if profile_refusal and decision == "approve" else None
+        if decision == "approve" and not refusal:
             name = f"Sweep {record['set_name']} ({record['language']}) {now()[:16].replace('T', ' ')}"[:100]
             try:
                 saved = save_profile(name, winner)
@@ -504,10 +507,12 @@ def decide(store: SweepRecord, decision: str, reason, *, applies, save_profile, 
         decided_by = "owner at this PC"
         db.record_model_decision(candidate_id, verdict, reason, json.dumps({
             **scores, "sweep_id": record.get("id"), "set_name": record["set_name"],
-            "language": record["language"], "decided_by": decided_by, "profile": profile, "applies": listed}))
+            "language": record["language"], "decided_by": decided_by, "profile": profile, "applies": listed,
+            **({"no_profile": refusal} if refusal else {})}))
         db.set_model_candidate_status(candidate_id, verdict)
         record["decision"] = {"decision": verdict, "reason": reason, "decided_at": now(),
-                              "decided_by": decided_by, "profile": profile, "applies": listed}
+                              "decided_by": decided_by, "profile": profile, "applies": listed,
+                              **({"no_profile": refusal} if refusal else {})}
         store.save(record)
     return {"sweep": record}
 

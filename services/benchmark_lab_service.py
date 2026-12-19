@@ -47,6 +47,7 @@ import whisper_models
 from lib import clock
 import json
 import ocr
+import stereo_channels
 import os
 import uuid
 
@@ -360,6 +361,16 @@ def _offline_model_folder():
     return folder if isinstance(folder, str) and folder and os.path.isdir(folder) else None
 
 
+def _count_case(counts: dict, r: dict) -> None:
+    """What a run's note counts: cases unreadable to a vision arm, and clips a channel arm heard as one mix."""
+    counts["unreadable"] += bool(r.get("unreadable"))
+    counts["one_mix"] += bool(r.pop("channel_fallback", False))
+
+
+def _counts_note(counts: dict):
+    return vision.unreadable_note(counts["unreadable"]) or stereo_channels.fallback_note(counts["one_mix"])
+
+
 def _run_file_case(stage, cfg, case, use_gpu, folder=None):
     if stage != "transcription":
         return _run_ocr(cfg, case)
@@ -658,7 +669,7 @@ def _run_plan(job_id, stage, plan, case_ids, use_gpu, job_cap=None, progress=Non
         if engine is not None and cfg.get("options") is not None:
             scenes = scene_service.SceneRunner(engine, cfg, ordered, lambda: background_jobs.is_cancel_requested(job_id), api_key)
         _reset_vram()
-        spent, scores, passed, errors, durations, unreadable = 0.0, [], 0, 0, [], 0
+        spent, scores, passed, errors, durations, counts = 0.0, [], 0, 0, [], {"unreadable": 0, "one_mix": 0}
         status = "done"
         streak, stop_note = FailureStreak(), None
         # Per engine: one engine's waits must not use up the next one's budget.
@@ -733,7 +744,7 @@ def _run_plan(job_id, stage, plan, case_ids, use_gpu, job_cap=None, progress=Non
             r["score"], r["metric"], r["scorer"] = score, metric, scorer
             r["passed"] = None if score is None else score >= pass_threshold(metric)
             db.save_benchmark_result(session_id, case, r)
-            unreadable += bool(r.get("unreadable"))
+            _count_case(counts, r)
             errors += bool(r.get("error")) and not r.get("unreadable")
             if score is not None:
                 scores.append(score)
@@ -753,7 +764,7 @@ def _run_plan(job_id, stage, plan, case_ids, use_gpu, job_cap=None, progress=Non
             aggregate_score=(sum(scores) / len(scores)) if scores else None,
             avg_latency_seconds=(sum(durations) / len(durations)) if durations else None,
             total_cost_usd=round(spent, 6), peak_vram_mb=_peak_vram_mb(),
-            note="Stopped at the spending cap." if capped else stop_note or vision.unreadable_note(unreadable),
+            note="Stopped at the spending cap." if capped else stop_note or _counts_note(counts),
             finished_at=_now())
         if status == "cancelled":
             for sid, _cfg, _k in plan[plan.index((session_id, cfg, api_key)) + 1:]:
