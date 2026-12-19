@@ -655,8 +655,7 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 .review-mark-pair { display: inline-flex; gap: var(--space-2); }
 .check-queue-undo { font-size: var(--text-sm); overflow-wrap: anywhere; }
 @media (max-width: 640px) {
-  /* Under All the one button back to the queue spans the row, as the main button does under the header; the Undo strip has a line of its own. */
-  .review-queue-row > .btn-primary { flex: 1 1 100%; min-height: var(--touch); }
+  /* The Undo strip has a line of its own. */
   .review-queue-row .check-queue-undo { flex: 1 1 100%; }
   .review-editbar.is-queue button { white-space: normal; line-height: 1.2; }
   .review-queue-actions .btn, .check-queue-footer .btn, .check-queue-undo .btn { min-height: var(--touch); }

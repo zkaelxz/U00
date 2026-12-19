@@ -252,8 +252,8 @@ the card's bottom edge, "Next: line 12, too fast to read · line 7, Whisper was 
 has two buttons, **Skip** (skip for now) and a green **Looks right ›** (looks right, next) twice as wide.
 Under it the phone's menu stays, as words only: **Library**, **Add**, **Jobs** and **More**. Under the card,
 the footer says how many other lines have no warnings, with the (i) that says why lines are listed, **Read
-them all** and **Mark the rest as checked…**; **Read them all** (or **In context**) shows All, whose first row
-is the main button (**Check the 3 lines**, only while lines need a look), which goes back to the queue; once a
+them all** and **Mark the rest as checked…**; **Read them all** (or **In context**) shows All, and **Back to
+the check** in the steps panel (only while lines need a look) goes back to the queue; once a
 line is marked, **Marked** is among All's filters there. The player is folded away there too, with its
 **Player** button in the header's **More** panel, and the Review tools are behind one **Checks and tools**
 button (a running job still shows above it; a link to a tools group or a button that needs a tool opens it).

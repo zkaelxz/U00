@@ -30,6 +30,8 @@ test('the steps panel opens All lines in two taps and Back to the check returns 
   await expect.poll(() => cards.count()).toBeGreaterThan(1)
   await expect(steps).toBeFocused()
   await expect(page.getByRole('searchbox')).toHaveCount(0)
+  // The panel's row is the one way back: no Check the 3 lines button sits above the list.
+  await expect(page.getByRole('button', { name: 'Check the 3 lines', exact: true })).toHaveCount(0)
   await expect(bar).toBeVisible()
   await expectNoSidewaysScroll(page)
 
