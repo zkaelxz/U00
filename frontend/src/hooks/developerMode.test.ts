@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError } from '../../api/client'
-import type { PcMode } from '../../api/pcOnly'
+import { ApiError } from '../api/client'
+import type { PcMode } from '../api/pcOnly'
 import { announceDeveloperMode, loadDeveloperMode, loadDeveloperModeShared, type DeveloperModeDeps } from './developerMode'
 
 function deps(mode: PcMode, settings: () => Promise<{ developer_mode: boolean }>): DeveloperModeDeps & { getSettings: ReturnType<typeof vi.fn> } {
   return { waitForPcMode: () => Promise.resolve(), pcMode: () => mode, getSettings: vi.fn(settings) }
 }
 
-describe('loadDeveloperMode (Assistant nav link)', () => {
+describe('loadDeveloperMode ', () => {
   it('is hidden when Developer Mode is off', async () => {
     expect(await loadDeveloperMode(deps('local', async () => ({ developer_mode: false })))).toBe(false)
   })

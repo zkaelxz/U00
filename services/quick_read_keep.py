@@ -31,9 +31,9 @@ def enabled() -> bool:
     now = time.monotonic()
     if now - _enabled_at < _ENABLED_CACHE_SECONDS:
         return _enabled_value
-    from services import assistant_settings_service
+    from services import developer_mode_service
     try:
-        _enabled_value = bool(assistant_settings_service.developer_mode_enabled()
+        _enabled_value = bool(developer_mode_service.developer_mode_enabled()
                               and stored_settings.read("quick_read_keep_pages"))
     except Exception:
         _enabled_value = False
