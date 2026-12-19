@@ -4,6 +4,8 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 
+import { askHelp, type HelpAnswer } from '../api/help'
+import { describeError } from '../components/errorMessages'
 import { PageShell } from '../components/PageShell'
 import { buttonClass } from '../components/uiClasses'
 import { GuideText } from '../help/GuideText'
@@ -12,6 +14,7 @@ import { ancestors, fileKey, searchGuide, slug, type GuideIndex, type GuideSecti
 import { helpAction, helpHidden, type HelpAction } from '../help/helpTargets'
 import { Breadcrumbs } from '../nav/BreadcrumbNav'
 import type { NavContext } from '../nav/navItems'
+import { holds } from './diagnostics/adminUsers'
 import { routeHref } from '../router'
 import './help.css'
 
@@ -40,6 +43,60 @@ function guideLink(index: GuideIndex, from: GuideSection, title: number | undefi
   }
 }
 
+type Asked = { question: string; answer?: HelpAnswer; error?: unknown }
+
+/**
+ * Ask: the typed question answered by an engine from the guide. The answer is the engine's words, so
+ * it is drawn as plain text; the parts it cites become links and buttons through the same map and
+ * rules as the rest of Help.
+ */
+function Ask({ index, question, context, title }: { index: GuideIndex; question: string; context: NavContext; title: number | undefined }) {
+  const [asked, setAsked] = useState<Asked | null>(null)
+  const [busy, setBusy] = useState(false)
+  // Strict, like the buttons: nothing is offered until the session is known to hold the right.
+  if (!holds(context.session, 'jobs.start')) {
+    return <p className="muted">AI answers need the right to start jobs. Search still works.</p>
+  }
+  const ask = () => {
+    setBusy(true)
+    askHelp(question).then(
+      (answer) => setAsked({ question, answer }),
+      (error: unknown) => setAsked({ question, error }),
+    ).finally(() => setBusy(false))
+  }
+  const shown = asked?.question === question ? asked : null
+  const cited = (shown?.answer?.section_ids ?? []).filter((id) => !helpHidden(index, id, context))
+  return (
+    <div className="help-ask">
+      <p className="help-action">
+        <button type="button" className={buttonClass('secondary', 'sm')} onClick={ask} disabled={busy}>{busy ? 'Asking…' : 'Ask AI'}</button>
+        <span className="muted">Sends your question and parts of this guide to the AI engine, which may cost money.</span>
+      </p>
+      <div role="status">
+        {shown?.error !== undefined && <p className="muted">AI help is not available right now ({describeError(shown.error).title}). Search still works.</p>}
+        {shown?.answer && (
+          <>
+            {shown.answer.covered ? <p className="help-answer">{shown.answer.answer}</p> : <p><strong>Not in the guide.</strong> The closest matches are below.</p>}
+            {cited.length > 0 && (
+              <ul className="help-list">
+                {cited.map((id) => {
+                  const found = index.byId.get(id)!
+                  return (
+                    <li key={id}>
+                      <a href={routeHref({ name: 'help', s: id, title })}>{found.topic?.label ?? found.section.title}</a>
+                      <Action action={helpAction(id, context, title ?? null)} />
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Contents({ index, context, title }: { index: GuideIndex; context: NavContext; title: number | undefined }) {
   const [query, setQuery] = useState('')
   const visible = useMemo(() => (id: string) => !helpHidden(index, id, context), [index, context])
@@ -58,6 +115,7 @@ function Contents({ index, context, title }: { index: GuideIndex; context: NavCo
     >
       {searching ? (
         <section className="panel" aria-label="Search results">
+          <Ask index={index} question={query.trim()} context={context} title={title} />
           <p role="status" className="muted">{hits.length === 0 ? `Nothing in the guide matches “${query.trim()}”` : `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}`}</p>
           <ul className="help-list">
             {hits.map((h) => (
