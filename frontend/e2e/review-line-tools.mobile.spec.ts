@@ -7,6 +7,7 @@ import { clearReviewResults } from './reviewResultsSeed'
 import { installHitArea } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
 import { e2eLibraryDir } from './e2eLibrary'
+import { jumpToKind } from './reviewToolbar'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -14,7 +15,7 @@ test.beforeEach(async ({ page }) => {
 
 // Phone project (390x844, touch): the per-line tools (sheet entries, the
 // alternatives and grammar panels, the TM bar) and the flagged-line buttons
-// fit the width with 44px targets, and "Next flagged" crosses to page 2.
+// fit the width with 44px targets, and Jump to's next flagged line crosses to page 2.
 
 const repoRoot = path.resolve(process.cwd(), '..')
 const libraryDir = e2eLibraryDir(repoRoot)
@@ -75,7 +76,7 @@ test('per-line tools fit a phone; next flagged crosses pages', async ({ page }) 
   await expect(rows(page)).toHaveCount(40)
   await expect(row(page, 0)).toHaveAttribute('aria-current', 'true')
   await expect(row(page, 0).getByTestId('line-tm')).toBeVisible()
-  await expectTouchTargets(page, '.review-flagnav button, .review-tm button', 4)
+  await expectTouchTargets(page, '.review-tm button', 2)
   await expectNoSidewaysScroll(page)
 
   await row(page, 0).getByRole('button', { name: 'More actions for line 1' }).tap()
@@ -96,7 +97,9 @@ test('per-line tools fit a phone; next flagged crosses pages', async ({ page }) 
   await expectNoSidewaysScroll(page)
   await page.screenshot({ path: `${shotDir}/phone-grammar.png`, fullPage: false })
 
-  await page.getByRole('button', { name: 'Next flagged ›' }).tap()
+  const sheet = await jumpToKind(page, /^Flagged/)
+  await expectTouchTargets(page, '.review-more-sheet .review-jumpto button', 2)
+  await sheet.getByRole('button', { name: 'Next flagged line' }).tap()
   await expect(row(page, 43)).toHaveAttribute('aria-current', 'true')
   await expect(rows(page)).toHaveCount(5)
 })

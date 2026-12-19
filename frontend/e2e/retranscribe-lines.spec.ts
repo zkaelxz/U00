@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test'
 import { seedLines, tickBox } from './compareSelectedHelpers'
 import { mockRetranscribeLines, type Proposal } from './retranscribeLinesMocks'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openWaveform } from './reviewToolbar'
 
 // Review: tick lines and press "Re-transcribe selected"; one job runs on exactly
 // those ids, the proposals list old text next to new with a checkbox each, and
@@ -111,6 +112,7 @@ db.save_lines(3, [Line(idx=0, start=1.0, end=2.0, zh='一', en='One'), Line(idx=
   // In Simple a link to Look for problems too: adding the tool must not send the open group back to the link's.
   const review = view === 'simple' ? '/#/drama/3/review?tools=problems' : '/#/drama/3/review'
   await page.goto(review)
+  await openWaveform(page)
   const button = page.getByTestId('wave-gap-button')
   await expect(button).toBeVisible()
   await expect(button).toHaveAccessibleName(/0:04\.00 – 0:13\.00 \(9 s, speech heard\)/)
@@ -158,6 +160,7 @@ db.save_lines(3, [Line(idx=0, start=1.0, end=2.0, zh='一', en='One'), Line(idx=
     if (r.url().endsWith('/retranscribe-lines/apply')) order.push('apply')
   })
   await page.goto('/#/drama/3/review')
+  await openWaveform(page)
   await page.getByTestId('wave-gap-button').click()
   await expect.poll(() => seen.starts.length).toBe(1)
   const newId = (seen.starts[0] as { line_ids: number[] }).line_ids[0]

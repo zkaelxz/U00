@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { seedLines } from './compareSelectedHelpers'
 import { ctrlS } from './reviewFolds'
 import { installHitArea } from './hitArea'
+import { pickReviewFilter } from './reviewToolbar'
 
 // Three translated lines on drama 3, written straight into the test server's throwaway library.
 test.beforeEach(async ({ page }) => {
@@ -43,7 +44,7 @@ test('Mark checked badges the line, the Unreviewed filter drops it, and an edit 
 })
 
 
-test('Wrong marks the line and unchecks it, the Marked chip lists it, and pressing it again clears it', async ({ page }) => {
+test('Wrong marks the line and unchecks it, the Marked filter lists it, and pressing it again clears it', async ({ page }) => {
   await page.goto('/#/drama/3/review')
   await expect(rows(page)).toHaveCount(3)
   const row = await activate(page, 0)
@@ -56,7 +57,7 @@ test('Wrong marks the line and unchecks it, the Marked chip lists it, and pressi
   // A marked line is not checked: the mark and the check displace each other.
   await expect(row.getByTestId('line-checked')).toHaveCount(0)
 
-  await page.getByRole('radio', { name: 'Marked 1' }).check()
+  await pickReviewFilter(page, 'Marked 1')
   await expect(rows(page)).toHaveCount(1)
 
   await rows(page).first().locator('.review-idx').click()

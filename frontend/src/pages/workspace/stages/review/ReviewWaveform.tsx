@@ -3,7 +3,6 @@ import { lazy, Suspense, type RefObject } from 'react'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { NeedsInstall } from '../../../readiness/NeedsInstall'
 import type { Need } from '../../../readiness/needs'
-import { buttonClass } from '../../../../components/uiClasses'
 import type { ReviewLine } from '../../../../types/review'
 import type { PlayerHandle } from './Player'
 import { gapBlockedReason } from './retranscribeLinesLogic'
@@ -20,8 +19,8 @@ interface Props {
   active: ReviewLine | null
   player: RefObject<PlayerHandle | null>
   hasVideo: boolean
+  // Shown or folded away by the Waveform button in the player strip.
   open: boolean
-  onToggle: () => void
   onRetime: (id: number, edge: Edge, value: number) => Promise<boolean>
   editingActive: boolean
   // The title's gaps and "Transcribe this gap" (shared with the Gaps chip), and when the button is off.
@@ -35,24 +34,20 @@ interface Props {
   onSplitAtWord?: (lineId: number, atChar: number, atTime: number | null) => void
 }
 
-export function ReviewWaveform({ dramaId, lines, active, player, hasVideo, open, onToggle, onRetime, editingActive, gaps, jobRunning, canTranscribe, need = null, focusGap, lineCount = null, onSplitAtWord }: Props) {
+export function ReviewWaveform({ dramaId, lines, active, player, hasVideo, open, onRetime, editingActive, gaps, jobRunning, canTranscribe, need = null, focusGap, lineCount = null, onSplitAtWord }: Props) {
   const blocked = gapBlockedReason({ jobRunning, editing: editingActive, canTranscribe, needReason: need?.reason })
+  if (!open) return null
   return (
     <div className="review-wave-section">
-      <button type="button" className={buttonClass('ghost', 'sm')} aria-expanded={open} onClick={onToggle}>
-        {open ? 'Hide waveform' : 'Show waveform'}
-      </button>
-      {open && (
-        <Suspense fallback={null}>
-          <Waveform
-            dramaId={dramaId} lines={lines} active={active} player={player} hasVideo={hasVideo} onRetime={onRetime} editingActive={editingActive}
-            gaps={gaps.gaps} gapBlocked={gaps.busy ? 'Adding lines for the gap…' : blocked} onTranscribeGap={(g) => void gaps.transcribe(g)} focusGap={focusGap} lineCount={lineCount}
-            onSplitAtWord={onSplitAtWord}
-          />
-        </Suspense>
-      )}
-      {open && need && canTranscribe && gaps.gaps.length > 0 && <NeedsInstall need={need} />}
-      {open && <ErrorBanner error={gaps.error} onDismiss={gaps.dismissError} />}
+      <Suspense fallback={null}>
+        <Waveform
+          dramaId={dramaId} lines={lines} active={active} player={player} hasVideo={hasVideo} onRetime={onRetime} editingActive={editingActive}
+          gaps={gaps.gaps} gapBlocked={gaps.busy ? 'Adding lines for the gap…' : blocked} onTranscribeGap={(g) => void gaps.transcribe(g)} focusGap={focusGap} lineCount={lineCount}
+          onSplitAtWord={onSplitAtWord}
+        />
+      </Suspense>
+      {need && canTranscribe && gaps.gaps.length > 0 && <NeedsInstall need={need} />}
+      <ErrorBanner error={gaps.error} onDismiss={gaps.dismissError} />
     </div>
   )
 }

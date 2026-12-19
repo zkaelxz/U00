@@ -4,7 +4,9 @@
 export const REVIEW_KEYS: [string, string][] = [
   ['↓ or J / ↑ or K', 'Next / previous line (crosses pages)'],
   ['Alt+↓ / Alt+↑', 'Next / previous flagged line'],
+  ['U / Shift+U', 'Next / previous line to check'],
   ['N / Shift+N', 'Next / previous line with no speaker'],
+  ['G / Shift+G', 'Next / previous gap (a stretch of the audio with no line)'],
   ['1 / 2 / 3', 'Give a line with no speaker its 1st / 2nd / 3rd suggested speaker, then go to the next one'],
   ['] / [', 'Next / previous page'],
   ['Enter or E', 'Edit the translation'],

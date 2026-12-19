@@ -3,8 +3,9 @@ import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openReviewMore, openWaveform } from './reviewToolbar'
 
-// Phones: the waveform starts folded away and opens from a button without
+// Phones: the waveform starts folded away and opens from the More sheet without
 // widening the page.
 
 const repoRoot = path.resolve(process.cwd(), '..')
@@ -29,9 +30,12 @@ test('folded by default, opens on demand, no sideways scroll', async ({ page }) 
     return route.fulfill({ json: { start: 0, end: 20, buckets: n, peaks: Array(n).fill(100) } })
   })
   await page.goto('/#/drama/3/review')
-  await expect(page.getByRole('button', { name: 'Show waveform' })).toBeVisible()
+  await expect(page.locator('.review-line:not(.review-skeleton)')).toHaveCount(1)
   await expect(page.getByRole('group', { name: 'Waveform' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Show waveform' }).click()
+  const toggle = (await openReviewMore(page)).getByRole('button', { name: 'Waveform' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden()
   await expect(page.getByRole('group', { name: 'Waveform' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
@@ -42,7 +46,7 @@ test('the waveform buttons are 44px targets that their neighbours do not cut', a
     return route.fulfill({ json: { start: 0, end: 20, buckets: n, peaks: Array(n).fill(100) } })
   })
   await page.goto('/#/drama/3/review')
-  await page.getByRole('button', { name: 'Show waveform' }).click()
+  await openWaveform(page)
   const tools = page.getByRole('group', { name: 'Waveform' }).locator('.review-wave-tools')
   await expect(tools.getByRole('button', { name: 'Zoom in' })).toBeVisible()
   const hits = await tools.getByRole('button').evaluateAll((els) =>

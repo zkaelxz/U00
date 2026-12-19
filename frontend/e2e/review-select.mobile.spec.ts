@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test'
 
 import { phoneBarAction } from './compareSelectedHelpers'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openReviewMore } from './reviewToolbar'
 
 // Phone: the tick box is a 44px target, sits in the row's own gutter and does
 // not take over taps on the row.
@@ -39,7 +40,7 @@ test('phone: 44px tick box, range, select all, bar, and taps still reach the row
   await expect(page.getByTestId('selection-bar')).toContainText('1 selected')
   expect((await rows.nth(1).boundingBox())!.height).toBe(heightBefore)
 
-  await page.getByRole('button', { name: 'Select all shown' }).tap()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Select all shown' }).tap()
   await expect(page.getByTestId('selection-bar')).toContainText('40 selected')
   await page.getByTestId('selection-bar').getByRole('button', { name: 'Clear' }).tap()
   await expect(page.getByTestId('selection-bar')).toHaveCount(0)

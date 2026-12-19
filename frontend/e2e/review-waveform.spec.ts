@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openWaveform, waveformTool } from './reviewToolbar'
 
 // The Review waveform: peaks come from a mocked route (no ffmpeg, no audio
 // decoding), lines and the edge edits go to the real seeded API.
@@ -48,7 +49,7 @@ async function open(page: Page, busyFirst = 0) {
     })
   })
   await page.goto('/#/drama/3/review')
-  await expect(page.getByRole('group', { name: 'Waveform' })).toBeVisible()
+  await openWaveform(page)
   const ids: number[] = (await (await page.request.get('/api/review/dramas/3/lines?page=1&page_size=50&only=all')).json()).lines.map((l: { id: number }) => l.id)
   return { peakCalls, ids }
 }
@@ -115,7 +116,7 @@ test('found shot changes show as ticks and an edge dragged near one lands on it'
     return route.fulfill({ json: { start: Number(u.searchParams.get('start')), end: Number(u.searchParams.get('end')), cuts: [4.4] } })
   })
   await page.getByTestId(`line-${ids[1]}`).click()
-  await page.getByTestId('wave-find-shots').click()
+  await (await waveformTool(page, 'Find shot changes')).click()
   await expect(page.getByTestId('wave-cut')).toHaveCount(1)
   const from = await xOf(page, 4)
   const to = await xOf(page, 4.43)
@@ -190,8 +191,11 @@ test('a busy server is retried without an error note', async ({ page }) => {
 
 test('can be hidden', async ({ page }) => {
   await open(page)
-  await page.getByRole('button', { name: 'Hide waveform' }).click()
+  const toggle = page.getByRole('button', { name: 'Waveform', exact: true })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await toggle.click()
   await expect(page.getByRole('group', { name: 'Waveform' })).toHaveCount(0)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('Frame timing steps an edge one frame at a time and saves it', async ({ page }) => {
@@ -266,7 +270,7 @@ db.save_lines(3, [Line(idx=0, start=1.0, end=2.0, zh='一', en='One'),
   const at = await xOf(page, 3.55)
   await page.mouse.click(at.x, at.y)
   await expect(page.locator('.review-wave-word.is-current')).toHaveAttribute('title', /^三:/)
-  await page.getByTestId('wave-split-word').click()
+  await (await waveformTool(page, 'Split at word')).click()
   await expect(page.getByLabel('Split at (s)')).toHaveValue('3.6')
   await expect(page.getByLabel('Break after (chars)')).toHaveValue('2')
   await page.getByRole('button', { name: 'Split line' }).click()

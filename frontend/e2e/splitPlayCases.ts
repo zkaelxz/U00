@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openReviewMore } from './reviewToolbar'
 
 // "Play around the cut" in the split dialog, shared by the desktop and phone
 // projects. The line runs 2s-6s of a real 8s tone; the cut time is typed in
@@ -28,8 +29,17 @@ db.save_lines(3, [Line(idx=0, start=2.0, end=6.0, zh='谢谢朋友们', en='Than
 
 async function openSplit(page: Page, loop = false) {
   await page.goto('/#/drama/3/review')
-  // The sheet covers the toggle, so Loop is set before the dialog opens.
-  if (loop) await page.getByRole('switch', { name: 'Loop line' }).click()
+  // The sheet covers the toggle, so Loop is set before the dialog opens; a phone has it in More's Player section.
+  if (loop) {
+    await page.locator('.review-player-row button.review-play').waitFor()
+    const strip = page.locator('.review-player-row').getByRole('switch', { name: 'Loop line' })
+    if (await strip.isVisible()) await strip.click()
+    else {
+      const more = await openReviewMore(page)
+      await more.getByRole('switch', { name: 'Loop line' }).click()
+      await more.getByRole('button', { name: 'Close' }).click()
+    }
+  }
   await page.getByRole('button', { name: 'More actions for line 1' }).click()
   await page.getByRole('dialog', { name: 'Line #1' }).getByRole('button', { name: 'Split line…' }).click()
   const split = page.getByRole('dialog', { name: 'Split line #1' })

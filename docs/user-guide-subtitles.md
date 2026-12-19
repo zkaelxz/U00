@@ -192,8 +192,8 @@ turns on Auto QC but no longer adds the three-pass check.
 Configured per drama in the Workspace's Translate stage.
 
 In Guided, Review's tools under the line list show only **Look for problems**, **Change many lines** and
-**Finish** (a link to the group Guided leaves out opens Look for problems), and the bar above the lines leaves
-out **Compact rows**, **Go to #** and **Shortcuts**; All tools has them all.
+**Finish** (a link to the group Guided leaves out opens Look for problems), and the **More ▾** menu above the
+lines leaves out **Compact rows**, **Go to line #** and **Shortcuts**; All tools has them all.
 In Guided, Review opens on **Need a look**: the unchecked lines a check flagged or Whisper was unsure of,
 riskiest first (a line with no speaker, on a title where other lines have one, comes last, with its
 **Speaker?** buttons on the card), with a **Need a look N** | **All M** pair of round tabs, "F of M look fine"
@@ -602,8 +602,8 @@ the speech check heard speech); the last line's end can be dragged out into that
 gap" (just ＋ on a narrow gap) adds lines for it and, when the run ends while Review is still open, fills them
 with what it heard (otherwise the text waits under Re-transcribe selected lines), leaving any of them you
 typed in or retimed meanwhile as you made them ("Add and transcribe" in the Add line form does the same for
-its line), and the "Gaps" chip next to Flagged jumps to the next one (the arrows beside it step to the
-previous or next). **Add talk-over lines** (Change many lines > Re-split long lines, beside Reassign speakers)
+its line), and **Jump to** under the player, set to **Gap**, steps to the previous or next one (G and Shift+G;
+the number box beside it goes to a gap by its number). **Add talk-over lines** (Change many lines > Re-split long lines, beside Reassign speakers)
 looks, in the saved speaker detection, for a stretch where a second speaker talks over another's line. If that
 speaker's own next line starts within 1.5 seconds after the stretch (or part way into it), the line is started
 where their voice begins, so it overlaps the other line; if they have no line near, a blank flagged line is
@@ -635,7 +635,8 @@ lines are unchanged. A line with no speaker, on a title where other lines have o
 to three speakers to tap: the speaker of the nearest named line above (↑) and below (↓), and the voice speaker
 detection heard most in that line, named after the speaker now on that voice's other lines (voice), the
 best-supported first. Nothing is set until you tap one; the **Undo** bar at the bottom puts the line back to
-no speaker. **Next with no speaker** (N, or Shift+N to go back) jumps to the next such line, and with the
+no speaker. **Jump to** › set to **No speaker** (N, or Shift+N to go back; Guided's **Next with no speaker**)
+jumps to the next such line, and U / Shift+U do the same for lines to check, and with the
 keyboard 1, 2 or 3 takes that suggestion and moves on to the next one (on a Need a look card, to the next
 card). In Guided the same lines are listed in Need a look, last, so tapping a speaker there takes the card out
 of the list and opens the next one, and checking a line with no speaker takes it out too. A card that is also
@@ -652,17 +653,25 @@ lines), the same clips Review's Voices offers as a reference clip, saying why wh
 Detect speakers finishes on a title with audio, these clips are cut for every speaker that has none yet, so
 the column is already filled; clips you made yourself are not replaced. A clip stays with the line it was cut
 from, so after a swap, rename or merge (or its undo) it plays under whoever now has that line, here and in
-Voices. A title with no audio has no Sample column. **Pop out** in the player row keeps the player floating:
+Voices. A title with no audio has no Sample column. **Pop out** (in Review's **More ▾**) keeps the player floating:
 in Chrome or Edge on this PC it becomes a small always-on-top window you resize like any window; in other
 browsers, on a phone, or on a page that isn't HTTPS or localhost, it floats over the page instead, where you
 drag its top bar to move it, resize it from the corner handle (drag it, or focus it and press the arrow keys)
 or with the − and + buttons, and **Return player** puts it back. The floating size is remembered. On a phone
 the video player starts closed ("Show player" opens it; audio-only titles keep it open) so the lines are on
-the first screen, and the Gaps chip reads "Gap 1 of 2" with the arrows beside it. Scrolling there shrinks the
-sticky bar to the filter chips so more lines show, and it stays shrunk until you scroll back to the very top
-(it no longer flickers while you scroll). On a laptop-sized screen (under 900 px tall) the player's seek bar
-and the waveform sit under the sticky bar and scroll away with the page, so the bar keeps only the filters and
-the play row and several lines stay visible. A translation that stops on its engine's errors before writing
+the first screen. Review's bar above the lines is one row that stays pinned at any window size: the filter
+chips **All**, **Flagged**, **Untranslated** and **Unreviewed** (those that don't fit, and **Unsure first**,
+**Need a look**, **Marked** and **Check source**, are under **More filters ▾**; the filter you picked always
+shows as a chip), search (/ goes to it), the pager and **More ▾**, which holds **Compact rows**, **Replace…**,
+**Go to line #**, **Shortcuts**, **Select all shown** and the player's **Pop out**, **Hide player**, **Jump to
+time**, **Seek to line #N** and **Subtitles**. Under it, and scrolling away with the lines, is one player row
+(▶, time, seek bar, Loop line, Speed), **Jump to** (pick Flagged, To check, No speaker or Gap and step with
+‹ ›; the choice is remembered, and a kind with nothing to step to is greyed out and says why) and the
+**Waveform** button. The waveform starts closed on a phone and in a window under 900 px tall, and remembers
+your choice; its row has ‹ › − + and a ⋯ with **Centre on line**, **Find shot changes** and **Split at
+word**, with a strip above the loudness for the line's word marks. On a phone the pinned row is a filter
+button ("All 120 ▾", which opens the filters as a list), a search button that opens the box in its place, the
+pager when there is more than one page, and **More**, a sheet with Player, Jump to and Tools sections. A translation that stops on its engine's errors before writing
 any English ends as Failed with the first problem, not Done, and pressing Translate again right after Cancel
 says the previous AI request is still finishing until the engine's own answer comes back or times out. The
 stage's Next link drops to its own line on tablet-width windows instead of covering the Export tab. With the

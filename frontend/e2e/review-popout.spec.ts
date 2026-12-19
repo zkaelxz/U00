@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
+import { openReviewMore } from './reviewToolbar'
 
 // Pop out: the Review player moves (the same element, not a copy) into a
 // floating window and comes back when that window closes. Headless Chromium
@@ -53,7 +54,7 @@ test('without the API, Pop out floats the player inside the page, resizable, and
   })
   await page.goto('/#/drama/3/review')
   await page.locator('.review-player-panel').evaluate((el) => ((el as HTMLElement).dataset.mark = 'same'))
-  await page.getByRole('button', { name: 'Pop out' }).click()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Pop out' }).click()
   const floatBox = page.getByRole('group', { name: 'Floating player' })
   await expect(floatBox.locator('.review-player-panel[data-mark="same"]')).toBeVisible()
   const width = async () => (await floatBox.boundingBox())!.width
@@ -67,7 +68,7 @@ test('without the API, Pop out floats the player inside the page, resizable, and
   await expect.poll(width).toBeLessThan(larger)
 
   await page.reload()
-  await page.getByRole('button', { name: 'Pop out' }).click()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Pop out' }).click()
   await expect.poll(async () => Math.round(await width())).toBe(Math.round(larger - 40))
 
   // At its narrowest the title stays one word on one line.
@@ -81,13 +82,16 @@ test('without the API, Pop out floats the player inside the page, resizable, and
 
   await floatBox.getByRole('button', { name: 'Return player' }).click()
   await expect(floatBox).toHaveCount(0)
-  await expect(page.locator('.review-player-panel')).toBeVisible()
+  // Back in the page, a sound-only title's panel holds just the caption, empty between lines: it is in its slot, not folded.
+  const back = page.locator('.review-player-slot .review-player-panel')
+  await expect(back).toHaveCount(1)
+  await expect(back).not.toHaveAttribute('hidden')
 })
 
 test('pop out moves the player into the floating window and Return puts it back', async ({ page }) => {
   await page.addInitScript(STUB)
   await page.goto('/#/drama/3/review')
-  const popOut = page.getByRole('button', { name: 'Pop out' })
+  const popOut = (await openReviewMore(page)).getByRole('button', { name: 'Pop out' })
   await expect(popOut).toBeVisible()
   await expect(page.locator('.review-player-panel')).toHaveCount(1)
   await page.locator('.review-player-panel').evaluate((el) => ((el as HTMLElement).dataset.mark = 'same'))
@@ -103,16 +107,18 @@ test('pop out moves the player into the floating window and Return puts it back'
 
   // Closing the floating window puts the same panel back.
   await page.evaluate(() => (document.getElementById('pip-stub') as HTMLIFrameElement).contentWindow?.close())
-  await expect(page.locator('.review-player-panel[data-mark="same"]')).toBeVisible()
+  const back = page.locator('.review-player-slot .review-player-panel[data-mark="same"]')
+  await expect(back).toHaveCount(1)
+  await expect(back).not.toHaveAttribute('hidden')
   await expect(page.locator('#pip-stub')).toHaveCount(0)
-  await expect(popOut).toBeVisible()
+  await expect((await openReviewMore(page)).getByRole('button', { name: 'Pop out' })).toBeVisible()
 })
 
 test('the pop-out caption grows with the window and follows the Subtitle size control', async ({ page }) => {
   await page.setViewportSize({ width: 2000, height: 1050 })
   await page.addInitScript(STUB)
   await page.goto('/#/drama/3/review')
-  await page.getByRole('button', { name: 'Pop out' }).click()
+  await (await openReviewMore(page)).getByRole('button', { name: 'Pop out' }).click()
   const frame = page.frameLocator('#pip-stub')
   const caption = frame.getByTestId('player-caption')
   const size = () => caption.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))

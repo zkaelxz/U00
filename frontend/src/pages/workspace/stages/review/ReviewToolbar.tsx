@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
+import { RowMenu } from '../../../../components/RowMenu'
+import { Sheet } from '../../../../components/Sheet'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useSimple } from '../../StageContext'
 import type { LineFilter } from '../../../../types/review'
-import { gapChipLabel, gapStepText } from './gapModel'
 import { chipLabel, parseJump } from './reviewLogic'
 
 interface FilterCounts {
@@ -18,18 +19,11 @@ interface FilterCounts {
 
 interface Props {
   isPhone: boolean
-  // Scrolled phone: only the chip row stays (the player strip and the extra rows are hidden, not unmounted).
+  // Scrolled phone: the title and stage tabs above go (review.css); the row itself stays.
   collapsed?: boolean
   filter: LineFilter
   counts: FilterCounts | null
-  // Stretches with no line (from the waveform's gap check); the chip jumps to the next one.
-  gapCount: number
-  onNextGap: () => void
-  onPrevGap: () => void
-  // 1-based position of the gap last jumped to (null before the first jump) and the typed jump.
-  gapIndex: number | null
-  onGoGap: (n: number) => void
-  // Lines flagged "Source text looks off"; the chip opens their list.
+  // Lines flagged "Source text looks off"; the item opens their list.
   suspectCount: number
   suspectOpen: boolean
   onToggleSuspect: () => void
@@ -50,25 +44,38 @@ interface Props {
   onKeys: () => void
   compact: boolean
   onCompact: (v: boolean) => void
-  player: ReactNode
+  // More's own items from the panel: Select all shown, and where the player puts its group (null: no player).
+  selectAll?: ((close: () => void) => ReactNode) | null
+  playerMenuRef?: ((el: HTMLElement | null) => void) | null
+  // A phone has no room for the transport row's Jump to and Waveform, so its More sheet carries them.
+  phoneJumpTo?: ((close: () => void) => ReactNode) | null
+  phoneWave?: ((close: () => void) => ReactNode) | null
   // Simple's switch between the check queue and every line, on a row of its own above the chips.
   lead?: ReactNode
-  // The check queue: only that switch and the player; the chips, search and extras are under All.
+  // The check queue: only that switch; the filters, search and More are under All.
   bare?: boolean
   // Each new value is a press of the header's Search: show the search box, open behind its toggle on a phone, and focus it.
   searchAsk?: number
 }
 
-// Simple's Need a look switch already is the risk list, so its chip is left out there.
-// The shaky and risk chips only appear for a title that has lines they would list, so other titles keep the four chips a phone's row fits.
-const FILTERS: LineFilter[] = ['all', 'flagged', 'untranslated', 'unreviewed', 'shaky', 'risk', 'marked']
-const CONDITIONAL: LineFilter[] = ['shaky', 'risk', 'marked']
+// Simple's Need a look switch already is the risk list, so its filter is left out there.
+// The first four are chips while they fit; the rest are listed under More filters, and only for a title that has lines
+// they would list.
+const PRIMARY: LineFilter[] = ['all', 'flagged', 'untranslated', 'unreviewed']
+const SECONDARY: LineFilter[] = ['shaky', 'risk', 'marked']
 const FULL: Record<LineFilter, string> = {
   all: 'All lines', flagged: 'Flagged', untranslated: 'Untranslated', unreviewed: 'Unreviewed', shaky: 'Unsure first', risk: 'Need a look (riskiest first)', marked: 'Marked',
 }
+// Lists (More filters, a phone's sheet) have the room to name a filter in full, but not the explanation in brackets.
+const MENU_LABEL: Record<LineFilter, string> = { ...FULL, risk: 'Need a look' }
+
+const countOf = (counts: FilterCounts | null, f: LineFilter): number | null => (!counts ? null : f === 'all' ? counts.all : counts[f])
+// The search box's width before a chip gives way (review.css).
+const SEARCH_MIN_REM = 8
+const listLabel = (f: LineFilter, count: number | null) => (count === null ? MENU_LABEL[f] : `${MENU_LABEL[f]} ${count}`)
 
 // A number you can type into: Enter or leaving the box jumps (clamped to 1..max), Escape puts the old value back.
-function JumpInput({ value, max, label, describedBy, placeholder, className, onJump }: {
+export function JumpInput({ value, max, label, describedBy, placeholder, className, onJump }: {
   value: string
   max: number
   label: string
@@ -141,7 +148,7 @@ export function Pager({ page, pages, onPage, labelled }: { page: number; pages: 
       </button>
       <span data-testid={labelled ? 'page-label' : undefined} className="review-page-label">
         <JumpInput className="review-page-input" label="Page number" describedBy={totalId} value={String(page)} max={pages} onJump={onPage} />
-        <span aria-hidden="true">/{pages}</span>
+        <span className="review-page-total" aria-hidden="true">/{pages}</span>
         <span id={totalId} className="sr-only">of {pages}. Type a number and press Enter to jump.</span>
       </span>
       <button type="button" aria-label="Next page" title="Next page (])" disabled={page >= pages} onClick={() => onPage(page + 1)}>
@@ -151,15 +158,104 @@ export function Pager({ page, pages, onPage, labelled }: { page: number; pages: 
   )
 }
 
-// Sticky Review toolbar: filter chips with whole-drama counts, search as you
-// type, pager, Go to #, Replace… and the shortcut list; the player strip sits
-// under it when the drama has media.
+// Which filters a toolbar offers: the four, then a further one while it has lines or is the one showing.
+function offered(filter: LineFilter, counts: FilterCounts | null, simple: boolean): LineFilter[] {
+  return [...PRIMARY, ...SECONDARY.filter((f) => f === filter || (!(simple && f === 'risk') && (countOf(counts, f) ?? 0) > 0))]
+}
+
+/**
+ * How many chips fit the row: what the row's other controls leave (the search box at its smallest) against each chip's
+ * width, drawn once off screen. The active filter is always a chip, in place of the last one that fits if need be.
+ * Measured again whenever the row or a chip changes size, so Larger text and a new count are followed.
+ */
+function useChipFit(candidates: LineFilter[], active: LineFilter, reserveMenu: boolean) {
+  const area = useRef<HTMLDivElement>(null)
+  const measure = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState<number>(candidates.length)
+  // After every render: the row's other controls come and go (the pager while searching, the match count), and a
+  // render that changes nothing for the chips sets the same count, which React drops.
+  useLayoutEffect(() => {
+    const a = area.current
+    const m = measure.current
+    const row = a?.parentElement
+    if (!a || !m || !row) return
+    const run = () => {
+      const chips = [...m.querySelectorAll<HTMLElement>('[data-chip]')]
+      const more = m.querySelector<HTMLElement>('[data-more]')
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0
+      const chipGap = parseFloat(getComputedStyle(a).columnGap) || 0
+      const width = (f: LineFilter) => chips.find((c) => c.dataset.chip === f)?.offsetWidth ?? 0
+      // Everything else in the row at its present width, but the search box at its smallest and More filters left out
+      // (it comes and goes with the answer); the chips get the rest.
+      let others = 0
+      let items = 0
+      for (const el of row.children as HTMLCollectionOf<HTMLElement>) {
+        if (el === a || el.classList.contains('review-filter-menu')) continue
+        items += 1
+        others += el.classList.contains('review-search') ? SEARCH_MIN_REM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) : el.offsetWidth
+      }
+      const style = getComputedStyle(row)
+      const avail = row.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0) - others - items * gap
+      const fits = (n: number, menu: boolean) => {
+        let used = menu ? (more?.offsetWidth ?? 0) + gap : 0
+        for (let i = 0; i < n; i += 1) used += width(candidates[i]) + (i ? chipGap : 0)
+        return used <= avail
+      }
+      const count = (menu: boolean) => {
+        let n = 0
+        while (n < candidates.length && fits(n + 1, menu)) n += 1
+        return n
+      }
+      const all = count(reserveMenu)
+      setFit(all === candidates.length ? all : count(true))
+    }
+    run()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(run)
+    ro.observe(row)
+    ro.observe(m)
+    for (const el of row.children) if (el !== a) ro.observe(el)
+    return () => ro.disconnect()
+  })
+  const shown = candidates.slice(0, Math.max(fit, 1))
+  if (!shown.includes(active)) shown[shown.length - 1] = active
+  return { area, measure, shown }
+}
+
+function GoToLine({ onGoTo }: { onGoTo: (n: number) => void }) {
+  const [goTo, setGoTo] = useState('')
+  return (
+    <form
+      className="review-goto"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const n = Number(goTo)
+        if (goTo.trim() !== '' && Number.isInteger(n)) onGoTo(n)
+      }}
+    >
+      <label>
+        <span>Go to line #</span>
+        <input inputMode="numeric" aria-label="Go to line number" enterKeyHint="go" value={goTo} onChange={(e) => setGoTo(e.target.value)} />
+      </label>
+    </form>
+  )
+}
+
+const SearchIcon = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+    <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" />
+    <line x1="15.5" y1="15.5" x2="21" y2="21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+)
+
+// The sticky Review toolbar, one row that never wraps: the filters (chips while they fit, the rest under More filters),
+// search as you type, the pager and More (the tools used less often, and the player's own). A phone has the filters
+// behind one button and More as sheets. The player strip and Jump to are the row under it, which scrolls away.
 export function ReviewToolbar({ searchRef, ...p }: Props) {
-  // Simple keeps Replace; row density, Go to # and the shortcut list are for people who live in this screen.
   const simple = useSimple()
   const [searchOpen, setSearchOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
-  const [goTo, setGoTo] = useState('')
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const showSearch = !p.isPhone || searchOpen || p.search !== ''
   // The box is not drawn until the list shows All, which a press of Search asks for first; so the focus waits for it.
   const ask = p.searchAsk ?? 0
@@ -175,27 +271,78 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
     searchRef.current.focus()
   })
 
-  const chips = (
-    <div className="review-chips" role="radiogroup" aria-label="Show">
-      {FILTERS.filter((f) => !(simple && f === 'risk' && p.filter !== 'risk')).filter((f) => !CONDITIONAL.includes(f) || p.filter === f || (p.counts?.[f as 'shaky' | 'risk' | 'marked'] ?? 0) > 0).map((f) => {
-        const count = !p.counts ? null : f === 'all' ? p.counts.all : p.counts[f]
-        return (
-          <label key={f} className="review-chip">
-            <input
-              type="radio"
-              aria-label={count === null ? FULL[f] : `${FULL[f]} ${count}`}
-              name="review-filter"
-              value={f}
-              checked={p.filter === f}
-              onChange={() => p.onFilter(f)}
-            />
-            <span aria-hidden="true">{chipLabel(f, count, p.isPhone)}</span>
-          </label>
-        )
-      })}
-    </div>
+  const filters = offered(p.filter, p.counts, simple)
+  const chipCandidates = [...PRIMARY, ...(PRIMARY.includes(p.filter) ? [] : [p.filter])]
+  const needsMenu = filters.length > PRIMARY.length || p.suspectCount > 0
+  const fit = useChipFit(chipCandidates, p.filter, needsMenu)
+  const inMenu = filters.filter((f) => !fit.shown.includes(f))
+
+  const radio = (f: LineFilter, name: string, onPick?: () => void) => {
+    const count = countOf(p.counts, f)
+    return (
+      <input
+        type="radio"
+        aria-label={count === null ? FULL[f] : `${FULL[f]} ${count}`}
+        name={name}
+        value={f}
+        checked={p.filter === f}
+        onChange={() => {
+          p.onFilter(f)
+          onPick?.()
+        }}
+      />
+    )
+  }
+  const suspectItem = (after?: () => void) => p.suspectCount > 0 && (
+    <button type="button" className={buttonClass('ghost', 'sm', 'review-suspect-item')} aria-expanded={p.suspectOpen} title="Transcription may be wrong"
+            onClick={() => {
+              p.onToggleSuspect()
+              after?.()
+            }}>
+      Check source {p.suspectCount}
+    </button>
   )
 
+  const chips = (
+    <div className="review-chips" role="radiogroup" aria-label="Show" ref={fit.area}>
+      {fit.shown.map((f) => (
+        <label key={f} className="review-chip">
+          {radio(f, 'review-filter')}
+          <span aria-hidden="true">{chipLabel(f, countOf(p.counts, f))}</span>
+        </label>
+      ))}
+      <div className="review-chips-measure" ref={fit.measure} aria-hidden="true">
+        {chipCandidates.map((f) => (
+          <span key={f} className="review-chip" data-chip={f}><span>{chipLabel(f, countOf(p.counts, f))}</span></span>
+        ))}
+        <span className="row-menu review-filter-menu" data-more=""><span className="review-menu-summary">More filters ▾</span></span>
+      </div>
+    </div>
+  )
+  const moreFilters = (inMenu.length > 0 || p.suspectCount > 0) && (
+    <RowMenu label="More filters" className="review-filter-menu" summary={<span className="review-menu-summary">More filters <span aria-hidden="true">▾</span></span>}>
+      {(close) => (
+        <>
+          {inMenu.length > 0 && (
+            <div className="review-menu-group" role="radiogroup" aria-label="More filters">
+              {inMenu.map((f) => (
+                <label key={f} className="review-menu-radio">
+                  {radio(f, 'review-filter-more', close)}
+                  <span aria-hidden="true">{listLabel(f, countOf(p.counts, f))}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          {suspectItem(close)}
+        </>
+      )}
+    </RowMenu>
+  )
+
+  const closeSearch = () => {
+    setSearchOpen(false)
+    p.onSearch('')
+  }
   const searchBox = (
     <div className="review-search" role="search">
       <input
@@ -203,118 +350,164 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
         type="search"
         autoFocus={p.isPhone && searchOpen}
         aria-label="Search lines"
-        placeholder="Search source or translation"
+        // Short, so it still fits the box when the chips take most of the row; the title says what it searches.
+        placeholder="Search lines"
+        title="Search the source or the translation"
         value={p.search}
         onChange={(e) => p.onSearch(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && p.search) {
+          if (e.key !== 'Escape') return
+          if (p.search) {
             e.preventDefault()
             p.onSearch('')
+          } else if (p.isPhone) {
+            e.preventDefault()
+            setSearchOpen(false)
           }
         }}
       />
-      {p.search && (
+      {p.search ? (
         <button type="button" className="review-clear" aria-label="Clear search" onClick={() => p.onSearch('')}>
+          ×
+        </button>
+      ) : p.isPhone && (
+        <button type="button" className="review-clear" aria-label="Close search" onClick={closeSearch}>
           ×
         </button>
       )}
     </div>
   )
-
-  const replace = (
-    <button type="button" className={buttonClass('ghost', 'sm', simple ? 'review-replace-simple' : undefined)} aria-expanded={p.replaceOpen} onClick={p.onToggleReplace}>
-      Replace…
-    </button>
-  )
-  // Simple's wide toolbar has nothing else for the extras row, so Replace… ends the filter row and the lines start higher.
-  const replaceInRow = simple && !p.isPhone
-  const extras = (
-    <div className="review-toolbar-row review-extras">
-      {replace}
-      {!simple && <button type="button" className={buttonClass('ghost', 'sm')} aria-pressed={p.compact} onClick={() => p.onCompact(!p.compact)}>
-        Compact rows
-      </button>}
-      {!simple && <form
-        className="review-goto"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const n = Number(goTo)
-          if (goTo.trim() !== '' && Number.isInteger(n)) p.onGoTo(n)
-        }}
-      >
-        <label>
-          <span>Go to #</span>
-          <input inputMode="numeric" aria-label="Go to line number" value={goTo} onChange={(e) => setGoTo(e.target.value)} />
-        </label>
-      </form>}
-      {!simple && <button type="button" className={buttonClass('ghost', 'sm')} aria-haspopup="dialog" onClick={p.onKeys}>
-        Shortcuts
-      </button>}
-    </div>
-  )
   const count =
     p.resultCount !== null ? <SearchCount count={p.resultCount} more={p.resultMore} onLoadMore={p.onLoadMore} /> : null
 
-  // Phones: Search and More are buttons on the chip row; each opens its own
-  // row inside the toolbar box. A wider screen draws Simple's first row above the box, with no box of its own; the box
-  // stays mounted, empty and unshown, in the check queue, because the place-keeping code measures it.
+  const tools = (close: () => void) => (
+    <div className="review-menu-group" role="group" aria-label="Tools">
+      {!simple && (
+        <button type="button" className={buttonClass('ghost', 'sm')} aria-pressed={p.compact} onClick={() => p.onCompact(!p.compact)}>
+          Compact rows
+        </button>
+      )}
+      <button type="button" className={buttonClass('ghost', 'sm')} aria-expanded={p.replaceOpen}
+              onClick={() => {
+                p.onToggleReplace()
+                close()
+              }}>
+        Replace…
+      </button>
+      {!simple && <GoToLine onGoTo={(n) => {
+        p.onGoTo(n)
+        close()
+      }} />}
+      {!simple && (
+        <button type="button" className={buttonClass('ghost', 'sm')} aria-haspopup="dialog"
+                onClick={() => {
+                  close()
+                  p.onKeys()
+                }}>
+          Shortcuts
+        </button>
+      )}
+      {p.selectAll?.(close)}
+    </div>
+  )
+  const playerHost = p.playerMenuRef && <div className="review-menu-player" ref={p.playerMenuRef} />
+
   const leadRow = p.lead && <div className={p.isPhone ? 'review-toolbar-row review-queue-row' : 'review-queue-row is-wide'}>{p.lead}</div>
-  return (
-    <>
-    {!p.isPhone && leadRow}
-    <div className={['review-toolbar', p.collapsed && 'is-collapsed', p.bare && 'is-bare', replaceInRow && 'has-replace-in-row'].filter(Boolean).join(' ')}>
-      {p.isPhone && leadRow}
-      {!p.bare && <div className="review-toolbar-row">
-        {chips}
-        {p.gapCount > 0 && (
-          <span className="review-gap-step" role="group" aria-label="Gaps: stretches with no line">
-            <button type="button" className="review-gap-arrow" aria-label="Previous gap" title="Previous stretch with no line" onClick={p.onPrevGap}>‹</button>
-            <span className="review-gaps-chip" role="group" aria-label={gapChipLabel(p.gapIndex, p.gapCount)}>
-              {p.isPhone ? (
-                <span>{gapStepText(p.gapIndex, p.gapCount)}</span>
-              ) : (
-                <>
-                  <span>Gaps</span>
-                  <JumpInput className="review-gap-input" label="Go to gap number" placeholder="#" value={p.gapIndex === null ? '' : String(p.gapIndex)} max={p.gapCount} onJump={p.onGoGap} />
-                  <span aria-hidden="true">/{p.gapCount}</span>
-                </>
-              )}
-            </span>
-            <button type="button" className="review-gap-arrow" aria-label="Next gap" title="Next stretch with no line" onClick={p.onNextGap}>›</button>
-          </span>
-        )}
-        {p.suspectCount > 0 && (
-          <button type="button" className="review-chip review-suspect-chip" aria-expanded={p.suspectOpen}
-                  title="Transcription may be wrong" onClick={p.onToggleSuspect}>
-            {p.isPhone ? `Source ${p.suspectCount}` : `Check source ${p.suspectCount}`}
-          </button>
-        )}
-        {p.isPhone && !showSearch && (
-          <button type="button" className="review-search-toggle" aria-label="Search lines" onClick={() => setSearchOpen(true)}>
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-              <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" />
-              <line x1="15.5" y1="15.5" x2="21" y2="21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </button>
-        )}
-        {p.isPhone && (
-          <button type="button" className={buttonClass('ghost', 'sm', 'review-more-toggle')} aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+  const pager = p.showPager && <Pager page={p.page} pages={p.pages} onPage={p.onPage} labelled />
+
+  // The box stays mounted, empty and unshown, in the check queue, because the place-keeping code measures it.
+  if (p.isPhone) {
+    const closeMore = () => setMoreOpen(false)
+    const current = countOf(p.counts, p.filter)
+    return (
+      <>
+      <div className={['review-toolbar', p.collapsed && 'is-collapsed', p.bare && 'is-bare'].filter(Boolean).join(' ')}>
+        {leadRow}
+        {!p.bare && <div className="review-toolbar-row review-row-a">
+          {showSearch ? searchBox : (
+            <>
+              <button type="button" className={buttonClass('secondary', 'sm', 'review-filter-button')} aria-haspopup="dialog"
+                      aria-label={`Show: ${current === null ? FULL[p.filter] : `${FULL[p.filter]} ${current}`}`} onClick={() => setFiltersOpen(true)}>
+                {chipLabel(p.filter, current)} <span className="review-filter-caret" aria-hidden="true">▾</span>
+              </button>
+              <button type="button" className="review-search-toggle" aria-label="Search lines" onClick={() => setSearchOpen(true)}>
+                <SearchIcon />
+              </button>
+            </>
+          )}
+          {pager}
+          <button type="button" className={buttonClass('ghost', 'sm', 'review-more-toggle')} aria-haspopup="dialog" onClick={() => setMoreOpen(true)}>
             More
           </button>
-        )}
-        {!p.isPhone && searchBox}
-        {!p.isPhone && count}
-        {replaceInRow && replace}
-        {p.showPager && <Pager page={p.page} pages={p.pages} onPage={p.onPage} labelled />}
-      </div>}
-      {!p.bare && p.isPhone && showSearch && (
-        <div className="review-toolbar-row">
-          {searchBox}
-          {count}
+        </div>}
+      </div>
+      {!p.bare && count && <div className="review-search-count">{count}</div>}
+      <Sheet open={filtersOpen} title="Show" onClose={() => setFiltersOpen(false)}>
+        <div className="review-sheet-list" role="radiogroup" aria-label="Show">
+          {filters.map((f) => (
+            <label key={f} className="review-sheet-radio">
+              {radio(f, 'review-filter-sheet', () => setFiltersOpen(false))}
+              <span aria-hidden="true">{listLabel(f, countOf(p.counts, f))}</span>
+            </label>
+          ))}
         </div>
-      )}
-      {!p.bare && (p.isPhone ? moreOpen : !replaceInRow) && extras}
-      {p.player}
+        {suspectItem(() => setFiltersOpen(false))}
+      </Sheet>
+      <Sheet open={moreOpen} title="More" onClose={closeMore}>
+        <div className="review-more-sheet">
+          {(playerHost || p.phoneWave) && (
+            <section aria-label="Player" ref={(el) => {
+              // The sheet is modal: Pop out's floating player, or the line a Seek goes to, would sit under it. A switch
+              // or a typed time keeps it open, for the next change. A DOM listener, because the player portals its items
+              // in here and React sends their clicks up the player's own tree instead; it closes after the press is
+              // handled, since this listener runs first and a sheet closed now takes the pressed button with it.
+              if (!el) return
+              const onClick = (e: MouseEvent) => {
+                if ((e.target as HTMLElement).closest('button[type="button"]:not([role="switch"])')) setTimeout(closeMore)
+              }
+              el.addEventListener('click', onClick)
+              return () => el.removeEventListener('click', onClick)
+            }}>
+              <h3 aria-hidden="true">Player</h3>
+              {playerHost}
+              {p.phoneWave?.(closeMore)}
+            </section>
+          )}
+          {p.phoneJumpTo && (
+            <section aria-label="Jump to">
+              <h3 aria-hidden="true">Jump to</h3>
+              {p.phoneJumpTo(closeMore)}
+            </section>
+          )}
+          <section aria-label="Tools">
+            <h3 aria-hidden="true">Tools</h3>
+            {tools(closeMore)}
+          </section>
+        </div>
+      </Sheet>
+      </>
+    )
+  }
+
+  return (
+    <>
+    {leadRow}
+    <div className={['review-toolbar', p.bare && 'is-bare'].filter(Boolean).join(' ')}>
+      {!p.bare && <div className="review-toolbar-row review-row-a">
+        {chips}
+        {moreFilters}
+        {searchBox}
+        {count}
+        {pager}
+        <RowMenu label="More" className="review-more-menu" summary={<span className="review-menu-summary">More <span aria-hidden="true">▾</span></span>}>
+          {(close) => (
+            <>
+              {tools(close)}
+              {playerHost}
+            </>
+          )}
+        </RowMenu>
+      </div>}
     </div>
     </>
   )
