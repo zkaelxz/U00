@@ -57,7 +57,9 @@ def test_an_empty_file_of_a_running_process_is_kept(tmp_path):
     assert mine.exists()
 
 
-def test_an_unwritable_folder_returns_none(tmp_path):
+def test_an_unwritable_folder_returns_none(tmp_path, monkeypatch):
+    # An earlier test in the same worker may have started the app, which enables the dump for the process.
+    monkeypatch.setattr(crash_dump, "_open_file", None)
     blocker = tmp_path / "file"
     blocker.write_text("")
     assert crash_dump.enable(str(blocker / "sub"), "x") is None
