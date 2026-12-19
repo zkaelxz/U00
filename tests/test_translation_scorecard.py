@@ -1,9 +1,5 @@
 import json
 
-import pytest
-
-pytest.importorskip("sacrebleu")
-
 from tools import translation_scorecard as sc
 
 

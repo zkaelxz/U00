@@ -14,12 +14,32 @@ import argparse
 import json
 import math
 import sys
+from collections import Counter
 from pathlib import Path
 
 
-def _chrf(hyp: str, ref: str) -> float:
-    from tools.style_bench import chrf
-    return 100 * chrf(hyp, ref) if hyp.strip() else 0.0
+def _grams(s: str, n: int) -> Counter:
+    s = " ".join(s.lower().split())
+    return Counter(s[i:i + n] for i in range(len(s) - n + 1))
+
+
+def _chrf(hyp: str, ref: str, beta: float = 2.0) -> float:
+    """Character n-grams 1-6, 0-100. Self-contained so the scorecard runs on any PC and in the core CI shards;
+    its numbers are comparable only with other scorecard runs, not with sacrebleu-based rows."""
+    if not hyp.strip():
+        return 0.0
+    ps, rs = [], []
+    for n in range(1, 7):
+        h, r = _grams(hyp, n), _grams(ref, n)
+        if not h or not r:
+            continue
+        ov = sum((h & r).values())
+        ps.append(ov / sum(h.values()))
+        rs.append(ov / sum(r.values()))
+    if not ps:
+        return 0.0
+    p, r = sum(ps) / len(ps), sum(rs) / len(rs)
+    return 0.0 if p + r == 0 else 100 * (1 + beta ** 2) * p * r / (beta ** 2 * p + r)
 
 
 def _mean(xs: list) -> float:
