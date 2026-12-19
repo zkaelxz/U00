@@ -47,7 +47,12 @@ async function openAi(page: Page, item: string) {
   const row = rows(page).nth(0)
   await row.locator('.review-idx').click()
   await expect(row).toHaveAttribute('aria-current', 'true')
-  await row.getByRole('button', { name: item, exact: true }).click()
+  // Re-write is on the row's toolbar; Why this? is under More.
+  if (item === 'Re-write') await row.getByRole('button', { name: item, exact: true }).click()
+  else {
+    await row.getByRole('button', { name: 'More actions for line 1' }).click()
+    await page.getByRole('menu', { name: 'Line #1' }).getByRole('menuitem', { name: item }).click()
+  }
   return row
 }
 
@@ -119,7 +124,7 @@ test('Alternatives sends the pick too', async ({ page }) => {
   const row = rows(page).nth(0)
   await row.locator('.review-idx').click()
   await row.getByRole('button', { name: 'More actions for line 1' }).click()
-  await page.getByRole('button', { name: 'Alternatives (AI)' }).click()
+  await page.getByRole('menu', { name: 'Line #1' }).getByRole('menuitem', { name: 'Alternatives (AI)' }).click()
   await expect(row.getByTestId('line-alternatives')).toBeVisible()
   expect(body).toEqual({ engine: 'claude' })
 })

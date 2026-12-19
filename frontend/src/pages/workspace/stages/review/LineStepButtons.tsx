@@ -1,6 +1,7 @@
 import { useId } from 'react'
 
 import { buttonClass } from '../../../../components/uiClasses'
+import { KeyHint } from '../../../../components/KeyHint'
 import { usePersistedState } from '../../../../hooks/usePersistedState'
 import type { StepKind } from '../../../../types/review'
 import { gapChipLabel, gapStepText } from './gapModel'
@@ -23,11 +24,11 @@ export function LineStepButtons({ flaggedCount, unreviewedCount, noSpeakerCount 
     <div className="review-flagnav" role="group" aria-label="Move between lines">
       {!!flaggedCount && (
         <>
-          <button type="button" className={buttonClass('secondary', 'sm')} title="Key: Alt+↑" onClick={() => onMove(-1)}>
-            ‹ Previous flagged
+          <button type="button" className={buttonClass('secondary', 'sm')} title="Key: Alt+↑" aria-keyshortcuts="Alt+ArrowUp" onClick={() => onMove(-1)}>
+            ‹ Previous flagged<KeyHint keys="Alt+↑" />
           </button>
-          <button type="button" className={buttonClass('secondary', 'sm')} title="Key: Alt+↓" onClick={() => onMove(1)}>
-            Next flagged ›
+          <button type="button" className={buttonClass('secondary', 'sm')} title="Key: Alt+↓" aria-keyshortcuts="Alt+ArrowDown" onClick={() => onMove(1)}>
+            Next flagged ›<KeyHint keys="Alt+↓" />
           </button>
         </>
       )}
@@ -37,13 +38,13 @@ export function LineStepButtons({ flaggedCount, unreviewedCount, noSpeakerCount 
         </button>
       )}
       {!!noSpeakerCount && (
-        <button type="button" className={buttonClass('secondary', 'sm')} title="Key: N (Shift+N goes back)" onClick={() => onMove(1, 'no_speaker')}>
-          Next with no speaker ({noSpeakerCount}) ›
+        <button type="button" className={buttonClass('secondary', 'sm')} title="Key: N (Shift+N goes back)" aria-keyshortcuts="N" onClick={() => onMove(1, 'no_speaker')}>
+          Next with no speaker ({noSpeakerCount}) ›<KeyHint keys="N" />
         </button>
       )}
       {!!gapCount && onGap && (
-        <button type="button" className={buttonClass('secondary', 'sm')} title="Key: G (Shift+G goes back)" onClick={onGap}>
-          Next gap ({gapCount}) ›
+        <button type="button" className={buttonClass('secondary', 'sm')} title="Key: G (Shift+G goes back)" aria-keyshortcuts="G" onClick={onGap}>
+          Next gap ({gapCount}) ›<KeyHint keys="G" />
         </button>
       )}
     </div>

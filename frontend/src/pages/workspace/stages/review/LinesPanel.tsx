@@ -15,7 +15,7 @@ import { usePersistedState } from '../../../../hooks/usePersistedState'
 import type { ReviewLine } from '../../../../types/review'
 import { FindReplacePanel } from './FindReplacePanel'
 import { HiddenEditBanner } from './HiddenEditBanner'
-import { LineActionsSheet, type SheetState } from './LineActionsSheet'
+import { LineActionsSheet, MENU_WIDE, type SheetState } from './LineActionsSheet'
 import { useLineSelectionContext } from './useLineSelectionContext'
 import { SelectionBar } from './SelectionBar'
 import { selectionContext } from './selectionActions'
@@ -127,7 +127,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const isPhone = useMediaQuery(PHONE)
   const simple = useSimple(), titleLang = useTitleTextLang()
   const isWide = useMediaQuery(WIDE) // tablets and wider: a source video gets its own sticky card beside the lines
-  const isShort = useMediaQuery(SHORT)
+  const isShort = useMediaQuery(SHORT), menuWide = useMediaQuery(MENU_WIDE)
   const collapsed = useScrollCollapse(isPhone)
   const [suspectOpen, setSuspectOpen] = useState(useOpensSourcePanel(dramaId))
   const suspects = useSourceSuspects(dramaId, reloads, suspectOpen)
@@ -196,9 +196,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
 
   // A deep link opens on a filter before All loads: any matching line proves the title is not empty.
   useEffect(() => { if (allTotal !== null || data?.total) onLineCount?.(allTotal ?? data?.total ?? 0) }, [allTotal, data, onLineCount])
-  useEffect(() => {
-    if (data) onFlaggedCount?.(data.flagged_count)
-  }, [data, onFlaggedCount])
+  useEffect(() => { if (data) onFlaggedCount?.(data.flagged_count) }, [data, onFlaggedCount])
 
   // Search as you type.
   useEffect(() => {
@@ -511,7 +509,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
               isPhone={isPhone}
               hasMedia={mediaKind !== null}
               jobRunning={jobRunning}
-              limited={limited}
+              anchoredMenu={menuWide}
               edit={edit?.lineId === l.id ? edit : null}
               ai={ai?.lineId === l.id ? ai.mode : null}
               tm={tmByLine.get(l.id) ?? null}

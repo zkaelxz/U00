@@ -1,6 +1,7 @@
 import { usePublishedHeight } from '../../../../hooks/usePublishedHeight'
 
 import { buttonClass } from '../../../../components/uiClasses'
+import { KeyHint } from '../../../../components/KeyHint'
 import { lineNumber } from '../../../../lineNumber'
 import { DISCARD_WARNING } from './LineRow'
 import type { ReviewLine } from '../../../../types/review'
@@ -54,7 +55,7 @@ export function PhoneEditBar({ active, editing, discardWarning, hasMedia, onCanc
             </button>
           )}
           {queue && !active.reviewed && (
-            <button type="button" className={buttonClass('ok', 'md', 'review-queue-done')} disabled={!active.en} aria-label="Looks right, next" title="Looks right, next (R)" onClick={queue.onLooksRight}>Looks right ›</button>
+            <button type="button" className={buttonClass('ok', 'md', 'review-queue-done')} disabled={!active.en} aria-label="Looks right, next" title="Looks right, next (R)" aria-keyshortcuts="R" onClick={queue.onLooksRight}>Looks right ›<KeyHint keys="R" /></button>
           )}
         </>
       )}

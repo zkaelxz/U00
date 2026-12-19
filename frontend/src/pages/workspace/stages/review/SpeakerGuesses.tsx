@@ -6,7 +6,8 @@ import type { RowActions } from './LineRow'
 import { needsSpeaker } from './reviewLogic'
 import { guessReason, type Reason } from './speakerGuessReason'
 
-// Short enough for a phone's chip; the full reason is in the button's name.
+// Short enough for a phone's chip; the reason in words is in the button's name, which starts with the visible speaker
+// so voice control finds the button by what it shows.
 const MARK: Record<Reason, string> = { above: '↑', below: '↓', voice: 'voice' }
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
   onAccept: (speaker: string) => void
 }
 
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+
 export function SpeakerGuesses({ guesses, lineNumber, showKeys, tabbable, onAccept }: Props) {
   return (
     <div className="review-speaker-guess" role="group" aria-label={`Suggested speaker for line ${lineNumber}`} data-testid="speaker-guess">
@@ -29,13 +32,13 @@ export function SpeakerGuesses({ guesses, lineNumber, showKeys, tabbable, onAcce
           type="button"
           className={buttonClass('secondary', 'sm')}
           tabIndex={tabbable ? undefined : -1}
-          aria-label={`${g.speaker}: ${guessReason(g.reasons)}`}
-          title={`${guessReason(g.reasons)}.${showKeys ? ` Key ${i + 1}.` : ''}`}
           onClick={() => onAccept(g.speaker)}
         >
           {showKeys && <kbd aria-hidden="true">{i + 1}</kbd>}
-          <span>{g.speaker}</span>
+          {/* The whole name in one hidden span: split across the flex row's spans it read as "Cray , same as". */}
+          <span aria-hidden="true">{g.speaker}</span>
           <span className="review-speaker-guess-why" aria-hidden="true">{g.reasons.map((r) => MARK[r]).join(' ')}</span>
+          <span className="sr-only">{g.speaker}, {lowerFirst(guessReason(g.reasons))}</span>
         </button>
       ))}
     </div>

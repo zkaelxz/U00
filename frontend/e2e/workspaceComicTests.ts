@@ -25,9 +25,10 @@ async function openAs(page: Page, mediaType: string, stage: string) {
   await page.goto(`/#/drama/1/${stage}`)
 }
 
-// On a phone the header actions sit behind the Title actions button.
+// The header actions sit behind More, and on a phone behind the Title actions button.
 async function showActions(page: Page) {
   if ((page.viewportSize()?.width ?? 1000) <= 640) await page.getByRole('button', { name: 'Title actions' }).tap()
+  else await page.locator('.ws-more-menu > summary').click()
 }
 
 export function defineComicWorkspaceTests() {

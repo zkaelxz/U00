@@ -17,6 +17,7 @@ export const REVIEW_KEYS: [string, string][] = [
   ['I / W', 'Re-write / Why this? (AI)'],
   ['M', 'Merge with next line'],
   ['A', 'Add a line after'],
+  ['O', 'More: every action for the line (also the ⋯ button)'],
   ['Shift+Delete', 'Delete line (asks to confirm)'],
   ['Space', 'Play or stop the line (with audio)'],
   ['Alt+Space', 'Play or pause'],

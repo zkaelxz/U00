@@ -94,7 +94,7 @@ Raw and translated text side by side, for proofing and language learning.
   until it runs out, you press **End shared links**, or Baihe restarts. Ten at a time per person; losing the
   right or making the title private ends them too. A copy someone already downloaded can't be taken back, and
   while they watch it counts toward your own three open streams.
-- **Follow along** (the button in a title's workspace header, not for comics): a phone-friendly screen that
+- **Follow along** (in the **More** menu of a title's All tools header, not for comics): a phone-friendly screen that
   shows the title's lines on their own clock, for reading the translation while you listen to the audio in
   another app. Start and Pause run the clock, the −5 / −0.5 / +0.5 / +5 s buttons line it up with the audio,
   tapping a line jumps to it, and a switch shows English or the original. It plays no audio itself and keeps
@@ -337,8 +337,9 @@ Raw and translated text side by side, for proofing and language learning.
   text ignoring case and width, is skipped and keeps its own translation and notes; the source's word
   replacements come along too (one whose word the series already replaces, ignoring case, is left as it is, up
   to 500 in all); nothing is removed from the other series, another person's private series is never offered,
-  and a series with more than 2,000 terms can't be copied in one go; **Export TMX** downloads the series'
-  translation memory as a TMX file, and **Import TMX** (for people who can edit lines) adds the pairs of a TMX
+  and a series with more than 2,000 terms can't be copied in one go; **Export TMX** (for people who can read
+  lines) downloads the series' translation memory as a TMX file,
+  and **Import TMX** (for people who can edit lines) adds the pairs of a TMX
   file, keeping the stored translation of any source the series already has, then saying "Added 3, kept 1"
   with the real counts; **Name consistency across episodes** (for people who can edit the series) is a
   read-only check: **Check consistency** lists, for each glossary term and its aliases, every English

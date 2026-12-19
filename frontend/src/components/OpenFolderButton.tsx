@@ -3,18 +3,20 @@
  * The routes behind it are PC only (the folder opens on the PC's own screen),
  * so from another device the button is not shown.
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { usePcOnly } from '../hooks/usePcOnly'
 import { ErrorBanner } from './ErrorBanner'
 import { buttonClass } from './uiClasses'
 
-export function OpenFolderButton({ open, size = 'md', className, title }: {
+export function OpenFolderButton({ open, size = 'md', className, title, describedBy, children = 'Open folder' }: {
   // A background service has no desktop to open a window on: it answers { opened: false, folder } instead.
   open: () => Promise<unknown>
   size?: 'md' | 'sm'
   className?: string
   title?: string
+  describedBy?: string
+  children?: ReactNode
 }) {
   const pc = usePcOnly()
   const [busy, setBusy] = useState(false)
@@ -38,8 +40,8 @@ export function OpenFolderButton({ open, size = 'md', className, title }: {
   }
   return (
     <>
-      <button type="button" className={buttonClass('secondary', size, className)} disabled={busy} onClick={run} title={title}>
-        Open folder
+      <button type="button" className={buttonClass('secondary', size, className)} disabled={busy} onClick={run} title={title} aria-describedby={describedBy}>
+        {children}
       </button>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {byHand && (

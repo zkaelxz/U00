@@ -84,7 +84,8 @@ describe('PhoneBar', () => {
     const html = bar(0)
     const labels = [...html.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1].replace('&amp;', '&'))
     expect(labels).toEqual(['Library', 'Online', 'Find & Add', 'Live', 'More'])
-    expect(html).toContain('aria-label="More"')
+    // Named by its visible word, so voice control's "More" finds it.
+    expect(html).not.toContain('aria-label="More"')
     expect(html).toContain('aria-controls="nav-drawer"')
     expect(bar(0, library, true)).toContain('aria-expanded="true"')
   })
@@ -97,7 +98,8 @@ describe('PhoneBar', () => {
   it('marks only the current page and shows the running-jobs count on More', () => {
     const html = bar(2, { name: 'live' })
     expect(html.match(/aria-current="page"/g)).toHaveLength(1)
-    expect(html).toMatch(/<span>More<\/span><span class="phone-bar-badge" data-testid="phone-bar-jobs-count">/)
+    // The count stays out of the button's name, which is the word it shows.
+    expect(html).toMatch(/<span>More<\/span><span class="phone-bar-badge" aria-hidden="true" data-testid="phone-bar-jobs-count">/)
     expect(bar(0, { name: 'live' })).not.toContain('phone-bar-jobs-count')
   })
 })

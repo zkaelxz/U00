@@ -23,7 +23,7 @@ for (const view of ['full', 'simple'] as const) test(`fill blank speakers from t
 
   // The best-supported speaker comes first; named lines get no buttons.
   await expect(guesses(page, 2).getByRole('button')).toHaveText([/Cray/, /Anvil/])
-  await expect(guesses(page, 2).getByRole('button', { name: 'Cray: Same as the line below and what speaker detection heard' })).toBeVisible()
+  await expect(guesses(page, 2).getByRole('button', { name: 'Cray, same as the line below and what speaker detection heard', exact: true })).toBeVisible()
   await expect(guesses(page, 1)).toHaveCount(0)
   await expect(guesses(page, 6).getByRole('button')).toHaveText([/Anvil/, /Cray/])
 

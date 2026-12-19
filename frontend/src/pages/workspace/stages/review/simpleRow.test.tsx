@@ -16,7 +16,7 @@ function row(simple: boolean, line: ReviewLine = LINE, { queue = false, isPhone 
   return renderToStaticMarkup(
     <LineRow
       dramaId={1} line={line} sourceLanguage="zh" active={active} selected={false} isPhone={isPhone} hasMedia jobRunning={false}
-      limited={false} edit={null} ai={null} tm={null} issue={null} actions={actions} simple={simple} queue={queue}
+      edit={null} ai={null} tm={null} issue={null} actions={actions} simple={simple} queue={queue}
       retranscribe={retranscribe} timingSnap={timingSnap} linePanel={linePanel} queueNext={queueNext}
     />,
   )
@@ -47,12 +47,13 @@ describe('Simple view line row', () => {
     expect(html).toContain('Mark checked')
   })
 
-  it('shows all of it in Full view', () => {
+  it('shows the dub name in Full view, whose toolbar is the same five controls with Why, Split and Merge under More', () => {
     const html = row(false)
     expect(html).toContain('Dub: take3.wav')
-    expect(html).toContain('Why this?')
-    expect(html).toContain('Split…')
-    expect(html).toContain('Merge ↓')
+    expect(html).not.toContain('Why this?')
+    expect(html).not.toContain('Split…')
+    expect(html).not.toContain('Merge ↓')
+    expect(html).toContain('>More<')
   })
 })
 
@@ -148,7 +149,7 @@ describe('check queue card', () => {
   })
 
   it('gives the open card a quiet ⋯ for its menu and a wide closed row none, since the row opens on a click', () => {
-    const more = '<button type="button" class="btn btn-ghost btn-sm review-more" aria-label="More actions for line 7" aria-haspopup="dialog">⋯</button>'
+    const more = '<button type="button" class="btn btn-ghost btn-sm review-more" aria-label="More actions for line 7" aria-haspopup="dialog" aria-keyshortcuts="O" data-line-more="">⋯</button>'
     expect(row(true, glossary, { queue: true })).toContain(more)
     expect(row(true, glossary, { queue: true })).not.toContain('>More<')
     const closed = row(true, glossary, { queue: true, active: false })
@@ -204,7 +205,7 @@ describe('check queue card', () => {
     expect(noAudio).toContain('id="queue-retranscribe-7">Needs this title’s audio or video.</span>')
 
     const changed = row(true, { ...LINE, flag: 'source_changed' }, { queue: true })
-    expect(changed).toContain('title="Key: F">Keep English</button>')
+    expect(changed).toContain('title="Key: F" aria-keyshortcuts="F">Keep English<kbd class="key-hint" data-key="F" aria-hidden="true"></kbd></button>')
     expect(changed.match(/Keep English/g)).toHaveLength(1)
 
     const snap: TimingSuggestion = { line_id: 7, start: 1, end: 3, new_start: 1.2, new_end: 2.8 }

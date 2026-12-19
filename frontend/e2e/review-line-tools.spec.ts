@@ -60,7 +60,7 @@ async function sheetItem(page: Page, idx: number, item: string) {
   await r.locator('.review-idx').click()
   await expect(r).toHaveAttribute('aria-current', 'true')
   await r.getByRole('button', { name: `More actions for line ${idx + 1}` }).click()
-  await page.getByRole('button', { name: item }).click()
+  await page.getByRole('menu', { name: `Line #${idx + 1}` }).getByRole('menuitem', { name: item }).click()
   return r
 }
 

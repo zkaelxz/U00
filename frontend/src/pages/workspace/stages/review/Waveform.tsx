@@ -99,7 +99,9 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
   const [view, setView] = useState<View>(() => viewAround(player.current?.getTime() ?? 0, DEFAULT_SPAN, NaN))
   const [peaks, setPeaks] = useState<number[] | null>(null)
   const [unavailable, setUnavailable] = useState(false)
-  const [drag, setDrag] = useState<{ edge: Edge; t: number } | null>(null)
+  // grab: how far from the edge the pointer went down, in seconds. A phone's handle reaches well past the edge, and
+  // without it the edge would jump to the finger on the first move.
+  const [drag, setDrag] = useState<{ edge: Edge; t: number; grab: number } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const cache = useRef(new Map<string, number[]>())
   const busy = useRef(false)
@@ -282,19 +284,19 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
     e.stopPropagation()
     e.currentTarget.setPointerCapture?.(e.pointerId)
     setMessage(null)
-    setDrag({ edge, t: active[edge] })
+    setDrag({ edge, t: active[edge], grab: timeAt(e.clientX) - active[edge] })
   }
   const onMove = (edge: Edge) => (e: PointerEvent<HTMLDivElement>) => {
     if (!drag || drag.edge !== edge || !bounds) return
-    setDrag({ edge, t: clampEdge(snapEdge(timeAt(e.clientX), shots.cuts, words, view, width, e.altKey), bounds[edge]) })
+    setDrag({ ...drag, t: clampEdge(snapEdge(timeAt(e.clientX) - drag.grab, shots.cuts, words, view, width, e.altKey), bounds[edge]) })
   }
   const onUp = (edge: Edge) => (e: PointerEvent<HTMLDivElement>) => {
     if (!drag || drag.edge !== edge || !active || !bounds) return
     e.currentTarget.releasePointerCapture?.(e.pointerId)
-    const t = clampEdge(snapEdge(timeAt(e.clientX), shots.cuts, words, view, width, e.altKey), bounds[edge])
+    const t = clampEdge(snapEdge(timeAt(e.clientX) - drag.grab, shots.cuts, words, view, width, e.altKey), bounds[edge])
     if (Math.abs(t - active[edge]) < 0.005) setDrag(null)
     else {
-      setDrag({ edge, t })
+      setDrag({ ...drag, t })
       void commit(edge, t)
     }
   }
@@ -451,6 +453,7 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
               tabIndex={0}
               className={drag?.edge === edge ? 'review-wave-handle is-dragging' : 'review-wave-handle'}
               data-testid={`wave-handle-${edge}`}
+              data-edge={edge}
               aria-label={`Line #${lineNumber(active.idx)} ${edge}`}
               aria-orientation="horizontal"
               aria-valuemin={round3(bounds[edge].min)}

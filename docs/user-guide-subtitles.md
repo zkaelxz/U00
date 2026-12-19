@@ -339,7 +339,11 @@ why it stopped and **Continue** picks up from where the title is.
 An audio drama or video title has a **Guided** / **All tools** switch in its header, which is the title's own
 view and not the menu's Simple / Advanced (on a phone, in All tools it is in the Title actions menu and in
 Guided behind the **Step N of 5** button). All tools is the workspace with the Transcribe, Translate, Review
-and Export tabs (the first one is called Media on a comic). Guided, opened from a link with no stage, shows
+and Export tabs (the first one is called Media on a comic). Its header is one row: a long name ends in "…"
+(point at it for the whole name), and as the window narrows the line count, then the kind of title, are left
+out. Its **More** menu holds **Read** (**Start reading** on a comic), **Follow along**, Open folder, the source
+link (or **Add a source link**) and **Open in new window**, each with a line saying what it does; on a phone
+they are behind **⋯** (Title actions), on every stage, Review included. Guided, opened from a link with no stage, shows
 one row of five step links under the header (Add, Transcribe, Translate, Review, Export), each one line that
 says where the title stands and opens the matching stage: for example **Done · Transcribe, 24 lines**, **Now ·
 Translate, 18 of 30 left**, **Next · Review, 3 lines need a look**, then **Export** alone (Review says
@@ -370,9 +374,12 @@ header); a title's episodes are in the Episodes tab described above, or in the t
 lines. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
 link that names a stage always opens that stage. Guided also trims the stages: in Review, a line shows its
 start time only (no end time, characters-per-second number or dub file name; the number still appears on a
-line flagged for reading speed), and under All the active line's buttons are Play, Edit details, Re-write,
-Wrong, Mixed, Mark checked and any flag button (on a phone, Mark wrong, Mark mixed and the clearing of a mark
-are in the line's **⋯** menu), with Why this?, Split and Merge left to the line's **⋯** menu and their keys
+line flagged for reading speed), and under All (in All tools too) the active line's buttons are Play, Edit
+details, Re-write, Mark checked and **More**; More holds Why this?, Split, Merge, Mark wrong, Mark mixed,
+Dismiss flag, Snap to speech and the rest, and every one keeps its key (O opens More). On a window 1280 px or
+wider More opens a menu under the button, grouped Listen, Fix, Structure, Mark and Advanced with Delete line
+last (arrow keys move, a letter jumps to the item it starts, Esc closes it); narrower windows keep the sheet,
+which starts with Mark checked, Mark wrong and Play line. With a mouse, each button shows its key
 (Need a look's cards have their own buttons, described above); Add media leaves out Only this part, Import
 subtitle file and Keep original files (a subtitle file dropped on the file box still opens Import subtitle
 file with it); Translate says its engine, style and English variant in one line with a **Change** button that
@@ -618,9 +625,10 @@ looks, in the saved speaker detection, for a stretch where a second speaker talk
 speaker's own next line starts within 1.5 seconds after the stretch (or part way into it), the line is started
 where their voice begins, so it overlaps the other line; if they have no line near, a blank flagged line is
 added for you to type into (Whisper cannot hear the quieter voice, so it is not transcribed for you). It is
-saved to line history and needs Detect speakers to have run. "Find shot changes" on the waveform looks for
-cuts in the video in the window on screen and marks them with orange ticks; a line edge dragged to within 8
-pixels of a tick lands on it, `,` and `.` move the playhead to the previous and next tick, and a title with no
+saved to line history and needs Detect speakers to have run. A line edge moves by as far as you drag it,
+wherever on its handle you took hold; on a phone each handle is a thumb wide and reaches out from the line.
+"Find shot changes" on the waveform looks for cuts in the video in the window on screen and marks them with
+orange ticks; a line edge dragged to within 8 pixels of a tick lands on it, `,` and `.` move the playhead to the previous and next tick, and a title with no
 video shows an error instead. A line transcribed with word timings shows its words in a strip along the
 bottom of its waveform region, with the word under the playhead lit; a dragged edge also lands on a word's
 start or end within 8 pixels (hold Alt to drag past every word and tick), and **Split at word** opens Split

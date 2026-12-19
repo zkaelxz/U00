@@ -51,9 +51,15 @@ test('Wrong marks the line and unchecks it, the Marked filter lists it, and pres
   await row.getByRole('button', { name: 'Mark checked' }).click()
   await expect(row.getByTestId('line-checked')).toHaveText('Checked')
 
-  await row.getByRole('button', { name: /Wrong/ }).click()
+  // The marks are under the row's More.
+  const menuItem = async (name: string) => {
+    await rows(page).first().getByRole('button', { name: /More actions for line/ }).click()
+    return page.getByRole('menu', { name: /^Line #/ }).getByRole('menuitem', { name })
+  }
+  await (await menuItem('Mark wrong')).click()
   await expect(row.getByTestId('line-mark')).toContainText('Wrong')
-  await expect(row.getByRole('button', { name: /Wrong/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(await menuItem('Clear the wrong mark')).toBeVisible()
+  await page.keyboard.press('Escape')
   // A marked line is not checked: the mark and the check displace each other.
   await expect(row.getByTestId('line-checked')).toHaveCount(0)
 
@@ -61,7 +67,7 @@ test('Wrong marks the line and unchecks it, the Marked filter lists it, and pres
   await expect(rows(page)).toHaveCount(1)
 
   await rows(page).first().locator('.review-idx').click()
-  await rows(page).first().getByRole('button', { name: /Wrong/ }).click()
+  await (await menuItem('Clear the wrong mark')).click()
   await expect(rows(page)).toHaveCount(0)
   await expect(page.getByText('No lines marked wrong or mixed.')).toBeVisible()
 })

@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
+import { lineAction } from './lineActions'
 import { openReviewMore } from './reviewToolbar'
 
 // "Play around the cut" in the split dialog, shared by the desktop and phone
@@ -41,7 +42,7 @@ async function openSplit(page: Page, loop = false) {
     }
   }
   await page.getByRole('button', { name: 'More actions for line 1' }).click()
-  await page.getByRole('dialog', { name: 'Line #1' }).getByRole('button', { name: 'Split line…' }).click()
+  await lineAction(page, 'Line #1', 'Split line…').click()
   const split = page.getByRole('dialog', { name: 'Split line #1' })
   await split.getByLabel('Split at (s)').fill('4')
   return split
