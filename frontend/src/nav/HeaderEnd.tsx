@@ -15,7 +15,7 @@ import { usePcProfile } from '../hooks/usePcProfile'
 import { canSignOut, menuUser, signOut, type SessionState } from '../hooks/useSession'
 import { ReportProblemHost } from '../report/ReportProblem'
 import { openReportDialog } from '../report/reportDialogStore'
-import type { Route } from '../router'
+import { routeHref, type Route } from '../router'
 import { CommandPalette } from './CommandPalette'
 import { openShortcutHelp } from './shortcutHelp'
 import type { NavContext } from './navItems'
@@ -153,6 +153,9 @@ function YouMenu({ session, apiUp, viewMode, onViewMode }: { session: SessionSta
       <div className="user-menu-panel you-menu-panel">
         <ViewModeSwitch mode={viewMode} onChange={onViewMode} />
         <ThemeChoices />
+        <a className={buttonClass('secondary', 'md', 'you-menu-row')} href={routeHref({ name: 'help' })} onClick={() => run(() => undefined)}>
+          Help
+        </a>
         <button type="button" className="you-menu-row" aria-haspopup="dialog" onClick={() => run(openShortcutHelp)}>
           Keyboard shortcuts
         </button>
