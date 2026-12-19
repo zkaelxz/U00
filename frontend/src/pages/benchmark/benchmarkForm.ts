@@ -90,6 +90,7 @@ const CHANGE_LABELS: Record<string, (v: unknown) => string> = {
   separate_vocals_first: (v) => (v ? 'vocals separated' : 'vocals not separated'),
   decode_randomness: (v) => (v === 'temperature_0' ? 'temperature 0' : 'default randomness'),
   initial_prompt: () => 'initial prompt',
+  channel_mode: (v) => (v === 'split' ? 'each ear apart' : v === 'louder' ? 'louder ear only' : 'one mix'),
 }
 
 /** "beam 1, min silence 600 ms" for the options a run changed from the app's defaults; '' for a default run. */
@@ -290,7 +291,7 @@ function cleanOptions(options: unknown): BenchmarkTranscribeOptions | undefined 
 const TRANSCRIBE_OPTION_KEYS = [
   'beam_size', 'min_silence_ms', 'vad_threshold', 'sensitivity_preset', 'hallucination_silence_sec',
   'whisper_repeat_guard', 'difficult_audio', 'separate_vocals_first', 'decode_randomness', 'initial_prompt',
-  'speech_pad_ms', 'refine_timing', 'split_max_seconds', 'split_max_chars',
+  'speech_pad_ms', 'refine_timing', 'split_max_seconds', 'split_max_chars', 'channel_mode',
 ] as const
 
 /** An option as the form shows it: its changed value, else the app's default. */

@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { clearReviewResults, seedReviewResults } from './reviewResultsSeed'
 
-// Soft's rounder font is wider than the other looks, so a label sized for them was cut with an ellipsis here.
+// Soft's font, padding and pill shapes differ from Frost's, so a label or placeholder sized for Frost was cut with an ellipsis here.
 
 const soft = (page: Page) => page.addInitScript(() => {
   localStorage.setItem('baihe.style', 'soft')

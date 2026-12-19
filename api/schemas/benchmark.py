@@ -480,6 +480,8 @@ class BenchmarkTranscribeOptions(BaseModel):
     refine_timing: Optional[StrictBool] = None
     split_max_seconds: Optional[Union[StrictInt, StrictFloat]] = None
     split_max_chars: Optional[StrictInt] = None
+    # Lab-only: hear the stereo channels as one mix, apart, or only the louder one.
+    channel_mode: Optional[str] = Field(default=None, max_length=10)
 
 
 class BenchmarkTranslateOptions(BaseModel):
@@ -517,6 +519,7 @@ class BenchmarkTranscribeDefaults(BaseModel):
     refine_timing: bool
     split_max_seconds: float
     split_max_chars: int
+    channel_mode: str
 
 
 class BenchmarkStylePreset(BaseModel):
@@ -588,7 +591,7 @@ class BenchmarkBackendOption(BaseModel):
 
 # --- The settings sweep (services/benchmark_sweep_service.py) ---
 
-_SweepValue = Union[StrictBool, StrictInt, StrictFloat]
+_SweepValue = Union[StrictBool, StrictInt, StrictFloat, str]
 
 
 class BenchmarkSweepRequest(BaseModel):
@@ -718,6 +721,8 @@ class BenchmarkSweepDecision(BaseModel):
     decided_by: Optional[str] = None
     profile: Optional[BenchmarkSweepProfile] = None
     applies: Optional[List[BenchmarkSweepApplies]] = None
+    # Why an approved winner was recorded without a profile.
+    no_profile: Optional[str] = None
 
 
 class BenchmarkSweep(BaseModel):
@@ -734,6 +739,8 @@ class BenchmarkSweep(BaseModel):
     recommendation: Optional[BenchmarkSweepRecommendation] = None
     decision: Optional[BenchmarkSweepDecision] = None
     applies: Optional[List[BenchmarkSweepApplies]] = None
+    # While the winner waits for a decision: why approving it would save no profile.
+    profile_refusal: Optional[str] = None
     estimate: Optional[Dict[str, int]] = None
 
 

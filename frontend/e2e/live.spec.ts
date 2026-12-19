@@ -496,7 +496,7 @@ test('no engine has a key: a link to Settings, and the Echo line only in Develop
   await expect(live.getByTestId('live-echo-note')).toHaveCount(0)
   expect(m.unmocked).toEqual([])
 
-  await page.route('**/api/assistant/settings', (route) => route.fulfill({
+  await page.route('**/api/developer-mode', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({ developer_mode: true, engine: null, model: null, engine_choices: [] }),
   }))

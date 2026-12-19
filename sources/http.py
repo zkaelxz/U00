@@ -378,6 +378,7 @@ class SourceClient:
                 self._status(f"Waiting {wait:.1f}s before next request...", wait)
                 self._sleep_cancellable(wait)
             hs["last"] = self.clock()
+        st["last_active"] = self.clock()
 
     def _pick_break_at(self) -> int:
         lo = self.policy.session_break_min_requests
@@ -394,6 +395,12 @@ class SourceClient:
         if "break_at" not in st:
             st["break_at"] = self._pick_break_at()
             st["since_break"] = 0
+        # A source left alone for as long as a break lasts has had its break: a search that follows
+        # would otherwise sit out a 30-90 s pause here, past the search deadline, and show "No answer".
+        quiet_since = st.get("last_active")
+        if quiet_since is not None and self.clock() - quiet_since >= self.policy.session_break_min_delay:
+            st["since_break"] = 0
+            st["break_at"] = self._pick_break_at()
         if st["since_break"] >= st["break_at"]:
             pause = self.rng.uniform(self.policy.session_break_min_delay,
                                      self.policy.session_break_max_delay) \

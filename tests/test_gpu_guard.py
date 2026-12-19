@@ -751,10 +751,6 @@ def _guard_stopped_job(job_id, again, started):
 
 # A job the user cancels or clears while the guard's restart is pending must stay ended:
 # the stopped run reads "cancelled", so Cancel is refused and nothing drops the pending restart.
-@pytest.mark.xfail(strict=True, reason=(
-    "guard-stopped job cannot be cancelled or cleared: services/jobs_service.py:280-281 refuses Cancel "
-    "on its 'cancelled' run and nothing drops its gpu_guard._pending entry (jobs/gpu_guard.py:411-418), "
-    "so _restart_pending (:505-541) starts it again"))
 @pytest.mark.parametrize("user_action", ["cancel", "clear"])
 def test_a_job_the_user_cancels_or_clears_while_its_guard_restart_is_pending_is_not_restarted(user_action):
     from services import jobs_service
@@ -785,9 +781,6 @@ def test_a_job_the_user_cancels_or_clears_while_its_guard_restart_is_pending_is_
 
 # A pending restart must notice the user already ran the job again by hand,
 # or the work is done twice (a transcription full-syncs the lines again).
-@pytest.mark.xfail(strict=True, reason=(
-    "pending guard restart ignores a newer run of the same id: _restart_pending (jobs/gpu_guard.py:505-541) "
-    "checks only the old run dict, so _start_again succeeds once the user's own run has finished"))
 def test_a_pending_guard_restart_is_dropped_when_the_user_reran_the_job_by_hand():
     calls, started = [], []
 

@@ -64,6 +64,8 @@ from lib.errors import (ConflictError, DependencyUnavailableError, ServiceError,
 MAX_APP_ZIP_BYTES = 400 * 1024 * 1024
 MAX_MANIFEST_BYTES = app_swap.MAX_MANIFEST_BYTES
 BACKUP_MAX_AGE_SECONDS = 24 * 3600
+# Windows stamps a just-written file a clock tick ahead of time.time().
+CLOCK_SKEW_SECONDS = 5
 ZIP_TEMP_PREFIX = "baihe_appzip_"
 # Only the Start-menu launcher gives the server this (installer/launcher.py
 # start_server); the boot service never does. The server removes it from its
@@ -585,7 +587,7 @@ def _recent_library_tools_backup(now=None) -> bool:
     for kind in ("database", "backup"):
         try:
             info = library_admin_service.find_admin_artifact(kind)
-            if info and 0 <= now - os.path.getmtime(info["path"]) <= BACKUP_MAX_AGE_SECONDS:
+            if info and -CLOCK_SKEW_SECONDS <= now - os.path.getmtime(info["path"]) <= BACKUP_MAX_AGE_SECONDS:
                 return True
         except (OSError, ServiceError):
             continue

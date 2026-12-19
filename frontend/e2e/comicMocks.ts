@@ -235,8 +235,8 @@ export async function mockComic(page: Page, over: Partial<ComicMockOptions> = {}
   await page.route(/\/api\/diagnostics\/remote-health$/, (route) => json(route, REMOTE_HEALTH_OFF))
   await page.route(/\/api\/backups\/settings$/, (route) => json(route, BACKUP_SETTINGS_QUIET))
   await page.route(/\/api\/settings$/, (route) => json(route, SETTINGS_QUIET))
-  // The header asks whether to show the Assistant link (Developer Mode off).
-  await page.route(/\/api\/assistant\/settings$/, (route) => json(route, { developer_mode: false, engine: null, model: null, engine_choices: [] }))
+  // The header asks whether to show the developer pages (Developer Mode off).
+  await page.route(/\/api\/developer-mode$/, (route) => json(route, { developer_mode: false }))
 
   // No push stream (GET /api/events): the page polls, as these specs expect.
   await page.route('**/api/events?*', (route) =>

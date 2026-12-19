@@ -34,6 +34,7 @@ import os
 
 import db
 import media_inspect
+import stereo_channels
 import whisper_models
 from jobs import job_launch
 from services import benchmark_lab_service as lab
@@ -63,6 +64,8 @@ KNOBS = (
     ("difficult_audio", "Difficult audio", (False, True)),
     ("whisper_repeat_guard", "Repeat guard", (False, True)),
     ("separate_vocals_first", "Separate vocals first", (False, True)),
+    # Not in the plan's table: hearing a binaural clip's ears apart (stereo_channels), Lab-only for now.
+    ("channel_mode", "Channels", stereo_channels.CHANNEL_MODES),
 )
 _KNOB_LABELS = {k: label for k, label, _ in KNOBS}
 NOT_SWEPT = (
@@ -85,12 +88,30 @@ _store = sweep_core.SweepRecord("benchmark_sweep")
 
 
 def get_sweep() -> dict:
-    """The latest sweep, with "interrupted" for one the app stopped during."""
-    return sweep_core.get_sweep(_store, _record_applies)
+    """The latest sweep, with "interrupted" for one the app stopped during, and for a winner waiting
+    on a decision, why approving it would save no profile (profile_refusal), if it wouldn't."""
+    out = sweep_core.get_sweep(_store, _record_applies)
+    record = out["sweep"]
+    if record and "applies" in record:
+        record["profile_refusal"] = _profile_refusal(record["recommendation"]["winner"])
+    return out
 
 
-def _record_applies(record: dict, winner: dict) -> list:
-    return _applies(record["language"], winner)
+def _record_applies(record: dict, winner: dict):
+    return None if _profile_refusal(winner) else _applies(record["language"], winner)
+
+
+def _profile_refusal(winner: dict):
+    """Why this winner can't be saved as a setting profile, or None. A profile holds what a title can
+    store, and no title column holds the channel setting (titles always hear the mono mix), so such a
+    winner is recorded without a profile rather than saved as a profile that would not reproduce it."""
+    value = winner["changes"].get("channel_mode", stereo_channels.MIX)
+    if value == stereo_channels.MIX:
+        return None
+    return (f"This winner hears the left and right channels apart (Channels {value}), which only the Lab "
+            "does: titles always transcribe the mono mix, and a setting profile holds only what a title can "
+            "store. Approving records the decision without saving a profile; a per-title channel setting "
+            "would be a change of its own.")
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +247,9 @@ def _pass_seconds(setup: dict, audio_seconds: float, plan: _Plan) -> float:
             factor = 1.0 / speed
     if setup["changes"].get("separate_vocals_first"):
         factor += _SEPARATION_GUESS[gpu]
+    if setup["changes"].get("channel_mode") == stereo_channels.SPLIT:
+        # Each channel is prepared and heard in full, separation included.
+        factor *= 2
     return audio_seconds * factor
 
 
@@ -327,7 +351,7 @@ def _profile_options(winner: dict) -> dict:
     options = {"asr_backend_choice": winner["engine"]}
     if winner["engine"] == "whisper":
         options["whisper_size"] = winner["model"]
-    options.update(winner["changes"])
+    options.update({k: v for k, v in winner["changes"].items() if k != "channel_mode"})
     return options
 
 
@@ -361,7 +385,7 @@ def _applies(language: str, winner: dict) -> list:
 def decide(decision: str, reason: str | None = "") -> dict:
     """The owner's call on the finished sweep's recommendation (benchmark_sweep_core.decide)."""
     return sweep_core.decide(_store, decision, reason, applies=_record_applies, save_profile=_save_profile,
-                       capability=DECISION_CAPABILITY, source="settings sweep")
+                       capability=DECISION_CAPABILITY, source="settings sweep", profile_refusal=_profile_refusal)
 
 
 def _save_profile(name: str, winner: dict) -> dict:

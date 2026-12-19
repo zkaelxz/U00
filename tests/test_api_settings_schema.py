@@ -37,4 +37,4 @@ def test_schema_choices_are_resolved_and_values_absent(client):
 def test_dev_only_rows_follow_developer_mode(client):
     assert not [r for r in _rows(client) if r["dev_only"]]
     db.set_app_setting("assistant.developer_mode", True)
-    assert any(r["key"] == "assistant.model" for r in _rows(client))
+    assert any(r["dev_only"] for r in _rows(client))
