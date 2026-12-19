@@ -11,16 +11,14 @@ const MARK_HELP: Record<LineMark, string> = {
 }
 
 // Pressing the mark a line already has clears it. A line with no English has nothing to judge.
-export function LineMarkButtons({ line, onMark, variant = 'secondary' }: {
+export function LineMarkButtons({ line, onMark }: {
   line: ReviewLine
   onMark: (id: number, mark: LineMark | null) => void
-  // Follows the toolbar the buttons sit in.
-  variant?: 'secondary' | 'ghost'
 }) {
   return (
     <>
       {(['wrong', 'mixed'] as const).map((m) => (
-        <button key={m} type="button" className={buttonClass(variant, 'sm', `review-mark review-mark-${m}`)} disabled={!line.en} aria-pressed={line.mark === m} aria-label={MARK_LABEL[m]}
+        <button key={m} type="button" className={buttonClass('secondary', 'sm', `review-mark review-mark-${m}`)} disabled={!line.en} aria-pressed={line.mark === m} aria-label={MARK_LABEL[m]}
                 title={line.mark === m ? `Clear the ${m} mark` : MARK_HELP[m]} onClick={() => onMark(line.id, line.mark === m ? null : m)}>
           <span aria-hidden="true">{MARK_GLYPH[m]}</span> {MARK_LABEL[m]}
         </button>

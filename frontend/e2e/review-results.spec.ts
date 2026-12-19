@@ -59,9 +59,9 @@ test('emotion tags follow their line after a line before them is deleted', async
 
   // Delete line #1 (the calm one) with the real structure edit.
   await rows(page).nth(0).getByRole('button', { name: /More actions for line/ }).click()
-  const sheet = page.getByRole('dialog', { name: /^Line #/ })
-  await sheet.getByRole('button', { name: 'Delete line…' }).click()
-  await sheet.getByRole('button', { name: /^Confirm delete #/ }).click()
+  const sheet = page.getByRole('menu', { name: /^Line #/ })
+  await sheet.getByRole('menuitem', { name: 'Delete line…' }).click()
+  await sheet.getByRole('menuitem', { name: /^Confirm delete #/ }).click()
   await expect(rows(page)).toHaveCount(3)
 
   // The anger tag was on "Wei Ying is here", now line #1.

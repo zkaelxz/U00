@@ -8,6 +8,7 @@ import { ButtonLink } from '../../../../components/Button'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Field } from '../../../../components/Field'
 import { HelpTip } from '../../../../components/HelpTip'
+import { KeyHint } from '../../../../components/KeyHint'
 import { humanize } from '../../../../components/labels'
 import { chineseLang } from '../../../../hanScript'
 import { languageLabel } from '../../../../labels'
@@ -125,8 +126,8 @@ interface Props {
   isPhone: boolean
   hasMedia: boolean
   jobRunning: boolean
-  // Filtered or search view: merge needs the true next line.
-  limited: boolean
+  // Wide screens: ⋯ opens a menu under itself rather than a sheet (LineActionsSheet's MENU_WIDE).
+  anchoredMenu?: boolean
   edit: EditState | null
   ai: PanelMode | null
   // A translation-memory suggestion for this line (R11), if any.
@@ -311,43 +312,6 @@ function LineCps({ line, lineAbove = false }: { line: ReviewLine; lineAbove?: bo
   )
 }
 
-// Why, Split and Merge stay in the ⋯ menu and on their shortcuts in Simple view; the row keeps what most lines need.
-function WhySplitMerge({ line, ai, jobRunning, limited, reasonId, actions }: {
-  line: ReviewLine
-  ai: PanelMode | null
-  jobRunning: boolean
-  limited: boolean
-  reasonId: string
-  actions: RowActions
-}) {
-  return (
-    <>
-          <button
-            type="button"
-            className={buttonClass('ghost', 'sm')}
-            aria-pressed={ai === 'explain'}
-            onClick={() => actions.setAi(line.id, ai === 'explain' ? null : 'explain')}
-            title="Key: W"
-          >
-            Why this?
-          </button>
-          <button type="button" className={buttonClass('ghost', 'sm')} disabled={jobRunning} aria-describedby={jobRunning ? reasonId : undefined} onClick={() => actions.openStructure(line.id, 'split')} title="Key: Alt+Enter while editing">
-            Split…
-          </button>
-          <button
-            type="button"
-            className={buttonClass('ghost', 'sm')}
-            disabled={jobRunning || limited}
-            aria-describedby={jobRunning || limited ? reasonId : undefined}
-            onClick={() => actions.openStructure(line.id, 'merge')}
-            title="Merge with next (M)"
-          >
-            Merge ↓
-          </button>
-    </>
-  )
-}
-
 interface FitProps {
   dramaId: number
   line: ReviewLine
@@ -366,8 +330,8 @@ function FitAction({ dramaId, line, fit, isPhone, timingSnap, retranscribe, acti
   }
   if (fit === 'keep') {
     return (
-      <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => actions.dismissFlag(line.id)} title="Key: F">
-        Keep English
+      <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => actions.dismissFlag(line.id)} title="Key: F" aria-keyshortcuts="F">
+        Keep English<KeyHint keys="F" />
       </button>
     )
   }
@@ -402,8 +366,8 @@ function FitAction({ dramaId, line, fit, isPhone, timingSnap, retranscribe, acti
 function ImproveButton({ line, ai, actions }: { line: ReviewLine; ai: PanelMode | null; actions: RowActions }) {
   return (
     <button type="button" className={buttonClass('secondary', 'sm')} disabled={!line.en} aria-pressed={ai === 'improve'}
-            onClick={() => actions.setAi(line.id, ai === 'improve' ? null : 'improve')} title="Ask the AI to re-write this line (I)">
-      {line.en ? 'Re-write' : 'Re-write (needs a translation first)'}
+            onClick={() => actions.setAi(line.id, ai === 'improve' ? null : 'improve')} title="Ask the AI to re-write this line (I)" aria-keyshortcuts="I">
+      {line.en ? 'Re-write' : 'Re-write (needs a translation first)'}<KeyHint keys="I" />
     </button>
   )
 }
@@ -418,8 +382,8 @@ function QueueTools({ line, hasMedia, ai, linePanel, fit, actions, ...fitProps }
   return (
     <div className="review-tools review-queue-tools" role="toolbar" aria-label={`Line ${lineNumber(line.idx)} actions`}>
       {hasMedia && (
-        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => actions.playLine(line)} title="Key: Space">
-          Play line
+        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => actions.playLine(line)} title="Key: Space" aria-keyshortcuts="Space">
+          Play line<KeyHint keys="Space" />
         </button>
       )}
       <FitAction line={line} fit={fit} actions={actions} {...fitProps} />
@@ -427,14 +391,14 @@ function QueueTools({ line, hasMedia, ai, linePanel, fit, actions, ...fitProps }
       {!linePanel && <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => actions.showOnPage(line.id)}>In context</button>}
       <LineMarkButtons line={line} onMark={actions.setMark} />
       {line.reviewed && (
-        <button type="button" className={buttonClass('secondary', 'sm')} disabled={!line.en} aria-pressed onClick={() => actions.setReviewed(line.id, false)} title="Uncheck (R)">
-          Checked
+        <button type="button" className={buttonClass('secondary', 'sm')} disabled={!line.en} aria-pressed onClick={() => actions.setReviewed(line.id, false)} title="Uncheck (R)" aria-keyshortcuts="R">
+          Checked<KeyHint keys="R" />
         </button>
       )}
       {!line.reviewed && (
         <button type="button" className={buttonClass('ok', 'sm', 'review-queue-done')} disabled={!line.en} onClick={() => actions.reviewAndNext(line.id)}
-                aria-label="Looks right, next" title="Key: R">
-          <span aria-hidden="true">✓</span> Next
+                aria-label="Looks right, next" title="Key: R" aria-keyshortcuts="R">
+          <span aria-hidden="true">✓</span> Next<KeyHint keys="R" />
         </button>
       )}
     </div>
@@ -447,29 +411,42 @@ function QueuePhoneActions({ line, hasMedia, ai, actions, ...fitProps }: FitProp
   return (
     <div className="review-queue-actions">
       {hasMedia && (
-        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => actions.playLine(line)} title="Key: Space">
-          Play line
+        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => actions.playLine(line)} title="Key: Space" aria-keyshortcuts="Space">
+          Play line<KeyHint keys="Space" />
         </button>
       )}
       <FitAction line={line} actions={actions} {...fitProps} />
       <ImproveButton line={line} ai={ai} actions={actions} />
       <span className="review-mark-pair"><LineMarkButtons line={line} onMark={actions.setMark} /></span>
-      <MoreButton line={line} active actions={actions} extra="review-card-more" />
+      <MoreButton line={line} active actions={actions} extra="review-card-more" menu={false} />
     </div>
   )
 }
 
-function MoreButton({ line, active, actions, extra, label = '⋯' }: { line: ReviewLine; active: boolean; actions: RowActions; extra: string; label?: string }) {
+// LineActionsSheet finds the open line's button by data-line-more, to hang its menu under it.
+function MoreButton({ line, active, actions, extra, menu, label = '⋯', hint = false }: {
+  line: ReviewLine
+  active: boolean
+  actions: RowActions
+  extra: string
+  menu: boolean
+  label?: string
+  hint?: boolean
+}) {
   return (
     <button
       type="button"
       className={buttonClass('ghost', 'sm', extra)}
       aria-label={`More actions for line ${lineNumber(line.idx)}`}
-      aria-haspopup="dialog"
+      aria-haspopup={menu ? 'menu' : 'dialog'}
+      aria-expanded={menu ? false : undefined}
+      aria-keyshortcuts={active ? 'O' : undefined}
+      data-line-more=""
       tabIndex={active ? undefined : -1}
       onClick={() => actions.openSheet(line.id)}
     >
       {label}
+      {hint && <KeyHint keys="O" />}
     </button>
   )
 }
@@ -505,7 +482,7 @@ function LineEnglish({ line, draft, discardWarning, isPhone, active, actions, on
           {discardWarning ? (
             <span className="review-keys" role="status">{DISCARD_WARNING}</span>
           ) : (
-            <span className="muted review-keys">Enter save &amp; next · Shift+Enter new line · Esc cancel</span>
+            <span className="muted review-keys">Enter next · Esc cancel · ? all keys</span>
           )}
         </div>
       )}
@@ -523,11 +500,10 @@ function LineEnglish({ line, draft, discardWarning, isPhone, active, actions, on
   )
 }
 
-function LineRowImpl({ dramaId, line, prose = false, sourceLanguage, titleLang = 'zh', active, selected, isPhone, hasMedia, jobRunning, limited, edit, ai, tm, stronger, guesses, speakerNote, timingSnap, issue, actions, simple = false, queue = false, queueNext = null, retranscribe = null, linePanel = false, searchHit, jumped, focusRetranscribe }: Props) {
+function LineRowImpl({ dramaId, line, prose = false, sourceLanguage, titleLang = 'zh', active, selected, isPhone, hasMedia, jobRunning, anchoredMenu = false, edit, ai, tm, stronger, guesses, speakerNote, timingSnap, issue, actions, simple = false, queue = false, queueNext = null, retranscribe = null, linePanel = false, searchHit, jumped, focusRetranscribe }: Props) {
   const draft = edit?.draft ?? null
   const [flagOpen, setFlagOpen] = useState(false)
   const flagNoteId = `flag-note-${line.id}`
-  const reasonId = `review-reason-${line.id}`
   const langChip = lineLangChip(line.lang, sourceLanguage)
   // A title never shows on a touch screen. The phone's meta line doesn't wrap and has no room for a
   // help button, so the active row spells the reasons out under it; elsewhere the active row gets a tip
@@ -542,6 +518,7 @@ function LineRowImpl({ dramaId, line, prose = false, sourceLanguage, titleLang =
   const card = queue && active
   const phoneCard = card && isPhone
   const fitProps: FitProps = { dramaId, line, fit, isPhone, timingSnap: timingSnap ?? null, retranscribe, actions }
+  const toolbar = active && !isPhone && !queue
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (isComposingKey(e)) return
@@ -647,9 +624,10 @@ function LineRowImpl({ dramaId, line, prose = false, sourceLanguage, titleLang =
         )}
         {/* A phone's open card puts its link to the lines around it here and its menu after the buttons. */}
         {phoneCard && <button type="button" className="check-queue-link review-card-around" onClick={() => actions.showOnPage(line.id)}>In context</button>}
-        {/* A wide closed queue row opens with a click or Enter and has no menu of its own; its open card has ⋯. */}
-        {(!queue || isPhone || active) && !phoneCard && (
-          <MoreButton line={line} active={active} extra="review-more" label={active && !isPhone && !queue ? 'More' : '⋯'} actions={actions} />
+        {/* A wide closed queue row opens with a click or Enter and has no menu of its own; its open card has ⋯.
+            The wide active row's More ends its toolbar instead. */}
+        {(!queue || isPhone || active) && !phoneCard && !toolbar && (
+          <MoreButton line={line} active={active} extra="review-more" menu={anchoredMenu} actions={actions} />
         )}
       </div>
       {flagReason && !isPhone && <FlagNote text={flagReason.text} />}
@@ -726,11 +704,13 @@ function LineRowImpl({ dramaId, line, prose = false, sourceLanguage, titleLang =
       )}
 
       {card && !isPhone && <QueueTools hasMedia={hasMedia} ai={ai} linePanel={linePanel} {...fitProps} />}
-      {active && !isPhone && !queue && (
+      {/* What most lines need; Why this?, Split, Merge, the marks, Snap to speech and Dismiss flag are under More
+          and on their keys. */}
+      {toolbar && (
         <div className="review-tools" role="toolbar" aria-label={`Line ${lineNumber(line.idx)} actions`}>
           {hasMedia && (
-            <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => actions.playLine(line)} title="Key: Space">
-              ▶ Play
+            <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => actions.playLine(line)} title="Key: Space" aria-keyshortcuts="Space">
+              ▶ Play<KeyHint keys="Space" />
             </button>
           )}
           <button
@@ -739,8 +719,9 @@ function LineRowImpl({ dramaId, line, prose = false, sourceLanguage, titleLang =
             aria-expanded={!!edit?.details}
             onClick={() => actions.toggleDetails(line.id)}
             title="Timing, speaker, source (D)"
+            aria-keyshortcuts="D"
           >
-            Edit details
+            Edit details<KeyHint keys="D" />
           </button>
           <button
             type="button"
@@ -749,17 +730,10 @@ function LineRowImpl({ dramaId, line, prose = false, sourceLanguage, titleLang =
             aria-pressed={ai === 'improve'}
             onClick={() => actions.setAi(line.id, ai === 'improve' ? null : 'improve')}
             title="Ask the AI to re-write this line (I)"
+            aria-keyshortcuts="I"
           >
-            {line.en ? 'Re-write' : 'Re-write (needs a translation first)'}
+            {line.en ? 'Re-write' : 'Re-write (needs a translation first)'}<KeyHint keys="I" />
           </button>
-          {!simple && <WhySplitMerge line={line} ai={ai} jobRunning={jobRunning} limited={limited} reasonId={reasonId} actions={actions} />}
-          {timingSnap && actions.snapToSpeech && (
-            <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => actions.snapToSpeech?.(line.id)}
-                    title={`Set to ${formatTime(timingSnap.new_start)} – ${formatTime(timingSnap.new_end)} (undo in Records)`}>
-              Snap to speech
-            </button>
-          )}
-          <LineMarkButtons line={line} onMark={actions.setMark} variant="ghost" />
           <button
             type="button"
             className={buttonClass('ghost', 'sm')}
@@ -767,20 +741,11 @@ function LineRowImpl({ dramaId, line, prose = false, sourceLanguage, titleLang =
             aria-pressed={!!line.reviewed}
             onClick={() => actions.setReviewed(line.id, !line.reviewed)}
             title={line.reviewed ? 'Uncheck (R)' : 'Check (R)'}
+            aria-keyshortcuts="R"
           >
-            {line.reviewed ? 'Checked' : 'Mark checked'}
+            {line.reviewed ? 'Checked' : 'Mark checked'}<KeyHint keys="R" />
           </button>
-          {line.flag && (
-            <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => actions.dismissFlag(line.id)}
-                    title={isSourceChanged(line) ? 'Keep this English (F)' : 'Dismiss flag (F)'}>
-              {isSourceChanged(line) ? 'Keep English' : 'Dismiss flag'}
-            </button>
-          )}
-          {simple ? null : jobRunning ? (
-            <span className="muted review-reason" id={reasonId}>{JOB_RUNNING_MESSAGE}</span>
-          ) : (
-            limited && <span className="muted review-reason" id={reasonId}>Merge works in the All lines view.</span>
-          )}
+          <MoreButton line={line} active extra="review-tools-more" menu={anchoredMenu} label="More" hint actions={actions} />
         </div>
       )}
 

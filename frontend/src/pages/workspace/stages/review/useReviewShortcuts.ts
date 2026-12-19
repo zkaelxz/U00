@@ -154,6 +154,10 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
       case 'shift+delete':
         void ctl.openSheet(active.id, 'menu', { armDelete: true })
         return true
+      // O, not ".": "," and "." step through shot changes on the waveform.
+      case 'o':
+        void ctl.openSheet(active.id, 'menu')
+        return true
       case 'f':
         if (!active.flag) return false
         actions.dismissFlag(active.id)

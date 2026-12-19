@@ -84,7 +84,7 @@ test('row clicks and row actions still work with boxes on', async ({ page }) => 
   await expect(row.getByLabel('Translation')).toBeVisible()
   await expect(page.getByTestId('selection-bar')).toHaveCount(0)
   await row.getByRole('button', { name: /More actions for line/ }).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('menu')).toBeVisible()
 })
 
 test('desktop: the tick target is 32px', async ({ page }) => {
