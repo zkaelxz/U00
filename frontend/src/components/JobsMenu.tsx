@@ -109,7 +109,6 @@ export function JobsMenu() {
         ref={button}
         type="button"
         className="jobs-menu-btn hb-box"
-        aria-label={jobsButtonLabel(running)}
         title="Jobs"
         aria-expanded={open}
         aria-controls={panelId}
@@ -123,6 +122,8 @@ export function JobsMenu() {
             <Badge tone="accent">{badgeText(running)}</Badge>
           </span>
         )}
+        {/* Named by its content, not aria-label: with the count on show, a name that doesn't hold what is seen fails voice control. */}
+        <span className="visually-hidden">{jobsButtonLabel(running)}</span>
       </button>
       {open && (
         <div className={alignStart ? 'jobs-panel align-start' : 'jobs-panel'} id={panelId} role="region" aria-labelledby={`${panelId}-title`}>

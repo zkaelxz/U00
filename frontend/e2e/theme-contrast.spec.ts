@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { guardWrites } from './mockHelpers'
 
 // Text contrast on real screens in every theme. themeContrast.test.ts checks the token pairs; this catches what only
 // the rendered page shows: a see-through tint over the page's colour wash, a token used on the wrong surface.
@@ -10,11 +11,20 @@ const THEMES = ['light', 'dark', 'sepia', 'oled', 'system'] as const
 const SCREENS = [
   '#/', '#/drama/1', '#/drama/1/source?tab=transcribe', '#/drama/1/translate', '#/drama/1/export',
   '#/drama/2', '#/settings', '#/diagnostics', '#/jobs', '#/sources', '#/admin', '#/library-tools', '#/translate',
+  '#/drama/3/review',
 ]
+
+// Review's lines are mocked, so the shared library keeps drama 3 as other specs expect. The first line is flagged and
+// active, so its note is measured over the selected row's tint as well as over a plain one.
+const REVIEW_LINES = [1, 2, 3, 4].map((id) => ({
+  id, idx: id - 1, start: id * 2, end: id * 2 + 1.5, zh: `第${id}句`, en: `Line ${id}`, speaker: null,
+  speaker_manual: false, sfx: false, flag: id === 1 || id === 3 ? 'reading_speed' : null,
+  flag_note: id === 1 || id === 3 ? '25.2 characters/second' : null, dub_filename: null, lang: null, confidence: null,
+}))
 
 // What this check exists for must be on the screens it walks, or a green run proves nothing.
 // The header's view-mode switch is a segmented control on every screen with its own colours, so it does not count.
-const MUST_SEE = ['.pill', '.segmented:not(.view-mode-switch) label:has(input:checked)', '.stage-blocker', '.transcribe-needed']
+const MUST_SEE = ['.pill', '.segmented:not(.view-mode-switch) label:has(input:checked)', '.stage-blocker', '.transcribe-needed', '.review-flag-note']
 
 type Scan = { problems: string[]; checked: number; seen: string[]; drawn: string }
 
@@ -117,6 +127,10 @@ for (const theme of THEMES) {
     if (theme !== 'system') await page.addInitScript((t) => { if (location.protocol !== 'about:') localStorage.setItem('baihe.theme', t) }, theme)
     // Screens fade in, and mid-fade text would be measured at a fraction of its colour; reduced motion turns the fades off.
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+    await guardWrites(page)
+    await page.route('**/api/review/dramas/3/lines?*', (route) => route.fulfill({
+      json: { lines: REVIEW_LINES, page: 1, page_size: 40, total: REVIEW_LINES.length, flagged_count: 2, untranslated_count: 0 },
+    }))
     const seen = new Set<string>()
     for (const hash of SCREENS) {
       // A fresh document per screen: a hash change alone keeps the last screen's heading, which would satisfy the wait below.

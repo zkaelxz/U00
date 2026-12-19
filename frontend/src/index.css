@@ -93,6 +93,8 @@
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
   --warn-soft: color-mix(in srgb, var(--warn) 16%, transparent);
+  /* Warn text sits on this box: opaque, because the see-through --warn-soft over a selected row or the frosted wash fell under 4.5:1. */
+  --warn-note-bg: color-mix(in srgb, var(--warn) 16%, var(--surface));
   /* The warning bar's own opaque yellow: --warn-soft is a translucent tint that turns grey-tan over the blue page. */
   --warn-bar-bg: #fdecc8;
   --bad-soft: color-mix(in srgb, var(--bad) 14%, transparent);

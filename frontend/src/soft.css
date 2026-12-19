@@ -102,5 +102,3 @@ html[data-style='soft'] .series-titles-block,
 html[data-style='soft'] .add-box-page { background: var(--surface); border-radius: var(--radius-panel); box-shadow: var(--soft-lift); padding: var(--space-4) var(--space-5); }
 html[data-style='soft'] div.section-flat > details.section,
 html[data-style='soft'] div.section-flat details.section { background: none; box-shadow: none; border-radius: 0; padding-inline: 0; }
-/* The note's tint over the active line's highlight fell under 4.5:1 for the warn text; over the card colour it passes. */
-html[data-style='soft'] .review-flag-note { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); }

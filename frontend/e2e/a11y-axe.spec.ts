@@ -22,7 +22,10 @@ const PAGES = [
 
 async function axeSummary(page: Page, testInfo: TestInfo) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .disableRules(['color-contrast']).analyze()
+    .disableRules(['color-contrast'])
+    // Experimental in axe, so off unless named: a button whose name does not hold its visible words fails voice control.
+    .options({ rules: { 'label-content-name-mismatch': { enabled: true } } })
+    .analyze()
   const summary = violations.map((v) => ({
     id: v.id,
     impact: v.impact,
