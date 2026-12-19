@@ -1059,8 +1059,8 @@ def _watch_run(job_id: str) -> None:
 
 
 def _note_run_change(job_id) -> None:
-    """Job table listener, called under the job table's lock: so it takes
-    only _runs_lock, never _lock."""
+    """Job table listener, called under the job table's lock: it may take the
+    GPU guard's lock and _runs_lock after it, never _lock."""
     if job_id not in _runs:
         return
     import background_jobs
@@ -1071,7 +1071,7 @@ def _note_run_change(job_id) -> None:
         return
     with _runs_lock:
         ended = _runs.get(job_id, job)
-        # Later changes to the same run are kept; a later run's are not.
+        # Refreshed only while it is still the same run (same started_at).
         if job_id in _runs and (ended is None or ended.get("started_at") == job.get("started_at")):
             _runs[job_id] = job
 
