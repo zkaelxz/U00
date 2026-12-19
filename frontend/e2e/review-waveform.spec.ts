@@ -237,3 +237,38 @@ db.update_drama(3, source_video_filename='e2e.mp4')
   }
   expect(await tools.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
+
+test('a line’s words show on the waveform, catch a dragged edge, and pick where Split cuts', async ({ page }) => {
+  python(`
+from core import Line
+from segment_splitting import encode_line_words
+w = [{'word': '二', 'start': 3.0, 'end': 3.3}, {'word': '三', 'start': 3.3, 'end': 3.6}, {'word': '四', 'start': 3.6, 'end': 3.9}]
+db.save_lines(3, [Line(idx=0, start=1.0, end=2.0, zh='一', en='One'),
+                  Line(idx=1, start=3.0, end=4.0, zh='二三四', en='Two', word_timings=encode_line_words('二三四', w)),
+                  Line(idx=2, start=5.0, end=6.0, zh='五', en='Three')])
+`)
+  const { ids } = await open(page)
+  await page.getByTestId(`line-${ids[0]}`).click()
+  await expect(page.getByTestId('wave-split-word')).toBeDisabled()
+  await page.getByTestId(`line-${ids[1]}`).click()
+  await expect(page.getByTestId('wave-word')).toHaveCount(3)
+
+  // The end, dragged near the last word's end (3.9), lands on it.
+  const from = await xOf(page, 4)
+  const to = await xOf(page, 3.86)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => (await lineTimes(page))[1][1]).toBe(3.9)
+
+  // The playhead in the second word lights it; Split at word cuts before the nearest word start (3.6).
+  const at = await xOf(page, 3.55)
+  await page.mouse.click(at.x, at.y)
+  await expect(page.locator('.review-wave-word.is-current')).toHaveAttribute('title', /^三:/)
+  await page.getByTestId('wave-split-word').click()
+  await expect(page.getByLabel('Split at (s)')).toHaveValue('3.6')
+  await expect(page.getByLabel('Break after (chars)')).toHaveValue('2')
+  await page.getByRole('button', { name: 'Split line' }).click()
+  await expect.poll(() => lineTimes(page)).toEqual([[1, 2], [3, 3.6], [3.6, 3.9], [5, 6]])
+})

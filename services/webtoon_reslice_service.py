@@ -267,7 +267,8 @@ def _swap(drama_id: int, item: dict) -> list:
         pipeline._discard_pages(drama_id, new_ids)
         raise
     fresh = [p["filename"] for p in (db.get_page(pid, drama_id) for pid in new_ids) if p]
-    old_names = [p["filename"] for p in run]
+    # The old rendered pictures belong to the old cuts and are unreachable once the rows go.
+    old_names = [n for p in run for n in (p["filename"], p.get("rendered_filename")) if n]
     try:
         comic_chapters.replace_pages(drama_id, old_names, fresh)
     except Exception:

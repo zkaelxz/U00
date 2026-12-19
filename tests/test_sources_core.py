@@ -1559,3 +1559,45 @@ def test_text_only_adapters_still_refuse_to_download_page_images(isolated_db):
     assert not a.supports("download_page")
     with pytest.raises(NotSupportedError):
         a.download_page(None)
+
+
+class TestIdleCountsAsTheBreak:
+    """A source left alone for as long as a break lasts has taken its break, so a lone request after
+    that never waits one out (a Find & Add search would pass its deadline and lose the source)."""
+
+    def _client(self, name, clock):
+        urls = {f"https://{name}.invalid/{k}{i}": html("x") for i in range(40) for k in "pi"}
+        t = ScriptedTransport(urls, clock)
+        c = make_client(name, t, clock, rng=FixedRng(0.0),
+                        session_break_min_requests=3, session_break_max_requests=3,
+                        session_break_min_delay=45.0, session_break_max_delay=45.0)
+        return c, t
+
+    def test_requests_spaced_a_break_apart_never_wait_for_one(self, isolated_db):
+        clock = FakeClock()
+        c, t = self._client("idle_break", clock)
+        for i in range(12):
+            c.get(f"https://idle_break.invalid/p{i}")
+            clock.t += 50.0
+        assert all(s < 45.0 for s in clock.sleeps)
+
+    def test_a_steady_run_still_takes_its_break(self, isolated_db):
+        clock = FakeClock()
+        c, t = self._client("steady_break", clock)
+        for i in range(7):
+            c.get(f"https://steady_break.invalid/p{i}")
+            clock.t += 10.0   # shorter than a break: the source was never left alone
+        assert clock.slept == pytest.approx(90.0)   # two 45 s breaks
+
+    def test_image_downloads_count_as_activity(self, isolated_db):
+        clock = FakeClock()
+        c, t = self._client("busy_images", clock)
+        c.get("https://busy_images.invalid/p0")
+        c.get("https://busy_images.invalid/p1")
+        for i in range(7):
+            c.get(f"https://busy_images.invalid/i{i}", image_pace=(0.0, 0.0))
+            clock.t += 10.0
+        before = clock.slept
+        c.get("https://busy_images.invalid/p2")
+        c.get("https://busy_images.invalid/p3")
+        assert clock.slept - before == pytest.approx(45.0)

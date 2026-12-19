@@ -36,7 +36,7 @@ from services import (compare_transcription_service as compare, difficult_audio_
 from services.retranscribe_worker import (apply_retranscribe_many_outcome, cpu_retry_args, MANY_USE_GPU_ARG,
                                           retranscribe_many_worker, retranscribe_timeout_s)
 from services.transcribe_options_service import ensure_no_active_jobs, require_audio_pipeline
-from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
+from lib.errors import (NoAudioError, ConflictError, InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
 
 MAX_LINES = compare.MAX_LINES
@@ -65,7 +65,7 @@ def start_retranscribe_many(drama_id: int, line_ids: list, initial_prompt: str =
     require_audio_pipeline(drama_id, drama)
     audio_path = transcribe_service._drama_audio_path(drama_id, drama)
     if audio_path is None:
-        raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+        raise NoAudioError()
     if (not isinstance(line_ids, list) or not line_ids or len(line_ids) > MAX_LINES
             or any(isinstance(i, bool) or not isinstance(i, int) for i in line_ids)):
         raise InvalidInputError(f"Choose between 1 and {MAX_LINES} lines.")

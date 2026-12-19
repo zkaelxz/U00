@@ -394,6 +394,22 @@ class TestConcurrentDownloads:
         assert wm._anime_whisper_ready(str(model_home))
 
 
+    def test_a_broken_install_is_replaced_where_replace_refuses_existing_dirs(self, monkeypatch, model_home):
+        """Windows refuses os.replace onto an existing directory; mimic that on any OS."""
+        FakeHub(monkeypatch)
+        model_home.mkdir(parents=True)
+        (model_home / "model.bin").write_bytes(b"old and not ready")
+        real = os.replace
+
+        def strict(src, dst):
+            if os.path.isdir(dst):
+                raise PermissionError(13, "Access is denied", dst)
+            real(src, dst)
+        monkeypatch.setattr(wm.os, "replace", strict)
+        assert wm._fetch_anime_whisper(None) == str(model_home)
+        assert wm._anime_whisper_ready(str(model_home))
+
+
 class TestWordTiming:
     def test_a_fine_span_reaching_past_its_window_is_clamped(self, monkeypatch):
         window = vad_segments.Span(0.5, 3.0)

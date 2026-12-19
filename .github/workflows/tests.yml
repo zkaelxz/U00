@@ -413,12 +413,20 @@ jobs:
             tests/test_scanlate_text_colour.py tests/test_scanlate_tilt.py tests/test_reader_panels.py \
             tests/test_api_foundation.py tests/test_benchmark_lab.py tests/test_comic_panels.py tests/test_extension_typeset.py \
             tests/test_glossary_enforce.py tests/test_ocr.py tests/test_scanlate_inpaint_gpu.py tests/test_scanlate_typeset_style.py tests/test_scanlate_sfx_size.py tests/test_scanlate_balloon_shapes.py tests/test_scanlate_haloed_lettering.py \
-            tests/test_scanlate_stamp.py tests/test_transcribe_service.py tests/test_vtuber_name_packs.py --junitxml=optional-tests.xml
+            tests/test_scanlate_stamp.py tests/test_scanlate_regress.py tests/test_transcribe_service.py tests/test_vtuber_name_packs.py --junitxml=optional-tests.xml
 
       # A skip counts as a pass, so a library this job stopped installing would turn its tests
       # into green skips; the checker fails on any skip reason it doesn't expect.
       - name: No unexpected skips
         run: python tools/check_pytest_skips.py optional-tests.xml
+
+      # The comic pipeline on the bench's seeded synthetic pages (detection, reading order, cleanup,
+      # typesetting) against the committed baseline: a page, balloon or measure that got worse fails
+      # here by name. A change that moves the numbers on purpose saves the baseline again in its PR.
+      - name: Scanlate bench against its baseline
+        run: >-
+          python tools/scanlate_bench.py --pages 2 --kind-pages 1 --skip-ocr --detect cv
+          --baseline tools/scanlate_bench_baseline.json --out "$RUNNER_TEMP/scanlate-bench"
 
   # A red guard (stale API types, a broken rule, a type error) already blocks the merge, and the
   # author pushes a fix, which cancels the run anyway; until then the other jobs would burn runner
@@ -584,8 +592,8 @@ jobs:
     timeout-minutes: 15
     env:
       # go.dev's published hash for this archive.
-      GO_URL: "https://go.dev/dl/go1.26.11.linux-amd64.tar.gz"
-      GO_SHA256: "9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec"
+      GO_URL: "https://go.dev/dl/go1.26.12.linux-amd64.tar.gz"
+      GO_SHA256: "625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

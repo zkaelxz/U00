@@ -246,12 +246,7 @@ def test_a_job_with_other_settings_gets_a_new_worker_and_the_old_one_ends():
 def test_a_cancel_ends_the_worker_and_the_next_job_still_runs(tmp_path):
     release = str(tmp_path / "never")
     _start("warm_cancel", waits_for_file, (release, "c"))
-    pid_file = release + ".c.pid"
-    deadline = time.monotonic() + 30
-    while not os.path.exists(pid_file) and time.monotonic() < deadline:
-        time.sleep(0.05)
-    with open(pid_file) as f:
-        pid = int(f.read())
+    pid = _pid_from(release + ".c.pid")
     bg.request_cancel("warm_cancel")
     assert _wait_end("warm_cancel")["status"] == "cancelled"
     assert _gone(pid)
@@ -532,11 +527,16 @@ def test_a_jobs_reader_skips_other_jobs_items_and_stops_at_its_idle_report():
 
 
 def _pid_from(pid_file):
+    # The worker creates the file before it writes the pid, so an empty file is a read too early.
     deadline = time.monotonic() + 30
-    while not os.path.exists(pid_file) and time.monotonic() < deadline:
+    while time.monotonic() < deadline:
+        if os.path.exists(pid_file):
+            with open(pid_file) as f:
+                text = f.read().strip()
+            if text:
+                return int(text)
         time.sleep(0.05)
-    with open(pid_file) as f:
-        return int(f.read())
+    raise AssertionError(f"no pid written to {pid_file}")
 
 
 def test_each_job_starts_with_the_temp_folder_and_context_a_fresh_worker_has(tmp_path):
@@ -997,3 +997,25 @@ def test_another_programs_memory_is_not_counted_as_the_idle_workers(monkeypatch)
     _fake_card(monkeypatch, reading)
     _run("warm_other_program", tagged_worker, ("a", False), gpu_touching=True)
     assert _one().held_mb == 3000.0 + warm_worker.GROWTH_LIMIT_MB   # the separator's estimate and its growth
+
+
+def test_a_worker_that_crashed_between_jobs_is_logged_with_its_exit_code():
+    import applog
+    first = _run("warm_crash", tagged_worker, ("crash", True))
+    assert first["status"] == "done", first
+    worker = _one()
+    os.kill(worker.proc.pid, signal.SIGSEGV)
+    worker.proc.join(timeout=10)
+    worker.retire("test")
+    logged = "\n".join(applog.tail(200))
+    assert f"warm worker pid {worker.proc.pid} had already exited with code {worker.proc.exitcode}" in logged
+
+
+def test_a_worker_stopped_by_the_app_is_not_reported_as_a_crash():
+    import applog
+    assert _run("warm_stop", tagged_worker, ("stop", True))["status"] == "done"
+    worker = _one()
+    worker.kill()
+    worker.proc.join(timeout=10)
+    worker.retire("test")
+    assert f"warm worker pid {worker.proc.pid} had already exited" not in "\n".join(applog.tail(200))

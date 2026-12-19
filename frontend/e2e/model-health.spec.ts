@@ -167,7 +167,7 @@ test('a stale switch (409) shows the server sentence and reloads the list', asyn
 
 test('with Developer Mode off a row offers no Compare in Benchmark Lab link', async ({ page }) => {
   const unmocked = await guardWrites(page)
-  await page.route('**/api/assistant/settings', (route) =>
+  await page.route('**/api/developer-mode', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({ json: { developer_mode: false, engine: null, model: null, engine_choices: [] } })
       : route.fallback())

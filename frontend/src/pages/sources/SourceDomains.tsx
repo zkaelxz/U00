@@ -15,7 +15,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import { isComposingKey } from '../../hooks/useShortcut'
 import type { SourceDomainEntry, SourceDomainProposal } from '../../types/sourceDomains'
-import type { ExtensionSite } from '../../types/sources'
+import type { ExtensionSite, SourcesSettings } from '../../types/sources'
 import {
   addDomain,
   domainMarker,
@@ -26,13 +26,20 @@ import {
   removeDomain,
   sameList,
 } from './sourceDomainsModel'
+import { ExtensionOnlySites } from './ExtensionOnlySites'
 import { ManageCard } from './ManageCard'
 
 const CONFIRM_WARNING = 'Confirming makes requests for this source go to that host. Only confirm an address you recognise.'
 const DESCRIBE = { pcOnly: true, serverText: true }
 
 /** Per-source address lists (PC only). Renders nothing when the server has no such routes. */
-export function SourceDomains({ extensionSites = [] }: { extensionSites?: ExtensionSite[] }) {
+export function SourceDomains({
+  extensionSites = [],
+  onSettings,
+}: {
+  extensionSites?: ExtensionSite[]
+  onSettings?: (s: SourcesSettings) => void
+}) {
   const [entries, setEntries] = useState<SourceDomainEntry[] | null>(null)
   const [proposals, setProposals] = useState<SourceDomainProposal[]>([])
   const [error, setError] = useState<unknown>(null)
@@ -80,22 +87,7 @@ export function SourceDomains({ extensionSites = [] }: { extensionSites?: Extens
           onRefresh={load}
         />
       ))}
-      {extensionSites.length > 0 && (
-        <div className="sources-subsection" role="group" aria-label="Browser extension only sites" data-testid="extension-only-addresses">
-          <h2 className="subhead">Browser extension only</h2>
-          <p className="muted">Baihe does not fetch these itself, so there is no address to edit. The extension reads them in your own browser, at whatever address the site uses now.</p>
-          <ul className="sources-rows">
-            {extensionSites.map((x) => (
-              <li key={x.host}>
-                <span>
-                  {x.name} · <code>{x.host}</code>
-                </span>
-                <Badge tone="neutral">Extension only</Badge>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <ExtensionOnlySites sites={extensionSites} onSettings={onSettings} />
     </ManageCard>
   )
 }

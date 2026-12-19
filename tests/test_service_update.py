@@ -1002,6 +1002,22 @@ def test_the_pause_flag_is_removed_when_the_app_will_not_stop_after_caddy_did(fl
     assert not any(f.exists() for f in flags) and svc.caddy is False
 
 
+def test_the_pause_flag_comes_down_when_the_stop_is_interrupted(flag_dirs, monkeypatch):
+    layout, svc, flags = flag_dirs
+    svc.caddy = True
+    svc.linked = True
+    real_stop = svc.stop
+
+    def stop(name, run, sleep=None):
+        if name == service_layout.CADDY_SERVICE:
+            raise KeyboardInterrupt
+        real_stop(name, run, sleep)
+    monkeypatch.setattr(su, "stop_service", stop)
+    with pytest.raises(KeyboardInterrupt):
+        su._stop_app_with_caddy(Log(), lambda s: None, layout)
+    assert not any(f.exists() for f in flags)
+
+
 def test_no_pause_flag_when_caddy_keeps_serving(flag_dirs):
     layout, svc, flags = flag_dirs
     svc.caddy = True

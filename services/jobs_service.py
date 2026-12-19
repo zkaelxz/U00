@@ -277,6 +277,8 @@ def cancel_job(job_id: str, principal=None) -> dict:
         raise NotFoundError(f"No job with id {job_id!r}.")
     owner = record.get("owner_user_id")
     ownership_service.require_job_changeable(principal, record.get("job_id"), owner)
+    if gpu_guard.cancel_restart(job_id):
+        return {"job_id": job_id, "cancel_requested": True, "status": "cancelled"}
     if record.get("status") not in ("queued", "running"):
         raise ConflictError(f"Job {job_id!r} already finished ({record.get('status')}).")
     # Only the run just checked: a shared id (sources_search,

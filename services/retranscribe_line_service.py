@@ -31,7 +31,7 @@ from services.retranscribe_worker import (
     apply_retranscribe_outcome as _apply_retranscribe_outcome, cpu_retry_args, LINE_USE_GPU_ARG,
     retranscribe_timeout_s as _retranscribe_timeout_s,
     retranscribe_worker as _retranscribe_worker)
-from lib.errors import ConflictError, InvalidInputError, NotFoundError, UnsupportedOperationError
+from lib.errors import NoAudioError, ConflictError, InvalidInputError, NotFoundError, UnsupportedOperationError
 
 # --- Re-transcribe one line ----------------
 # Review's "Re-transcribe" re-runs Whisper on one line's own timing window,
@@ -83,7 +83,7 @@ def start_retranscribe_line(drama_id: int, line_id: int, initial_prompt: str = "
     require_audio_pipeline(drama_id, drama)
     audio_path = _drama_audio_path(drama_id, drama)
     if audio_path is None:
-        raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+        raise NoAudioError()
     if not float(line.end) > float(line.start):
         raise UnsupportedOperationError("This line has no timing window to re-transcribe.")
     prompt = _resolve_initial_prompt(drama_id, initial_prompt, extra_names)

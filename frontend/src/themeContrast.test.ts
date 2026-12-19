@@ -31,6 +31,12 @@ const SOFT_LIGHT = Object.fromEntries(
   [...softCss.slice(softCss.indexOf("html[data-style='soft'] {"), softCss.indexOf('}', softCss.indexOf("html[data-style='soft'] {"))).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
 )
 
+const softBlock = (selector: string) => {
+  const open = softCss.indexOf('{', softCss.indexOf(`\n${selector} {`))
+  expect(open, selector).toBeGreaterThan(0)
+  return Object.fromEntries([...softCss.slice(open + 1, softCss.indexOf('}', open)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+}
+
 function resolve(theme: Record<string, string>, name: string): string {
   let v = theme[name]
   const ref = /^var\((--[\w-]+)\)$/
@@ -477,4 +483,32 @@ describe('disabled buttons (3:1)', () => {
   it('no disabled button variant fades with opacity', () => {
     expect(css).not.toMatch(/\.btn:disabled \{[^}]*opacity/)
   })
+})
+
+// Soft draws cards and buttons in near-identical colours, so a button's edge is all that marks it (WCAG 1.4.11, 3:1), and the
+// Review flag note sits on its own opaque tint over the card colour rather than over the active line's highlight.
+describe('soft style: button edge and the flag note', () => {
+  const SOFT: Record<string, Record<string, string>> = {
+    light: { ...LIGHT, ...SOFT_LIGHT },
+    sepia: { ...THEMES.sepia, ...SOFT_LIGHT, ...softBlock("html[data-style='soft'][data-theme='sepia']") },
+    dark: { ...THEMES.dark, ...SOFT_LIGHT, ...softBlock("html[data-style='soft']:is([data-theme='dark'], [data-theme='oled'])") },
+  }
+  for (const name of ['light', 'sepia']) {
+    for (const base of ['--bg', '--surface', '--btn']) {
+      it(`${name}: --btn-edge on ${base}`, () => {
+        expect(contrast(resolve(SOFT[name], '--btn-edge'), resolve(SOFT[name], base))).toBeGreaterThanOrEqual(3)
+      })
+    }
+  }
+  it('buttons draw the edge token', () => {
+    expect(softCss).toMatch(/\.theme-menu-btn \{ border-color: var\(--btn-edge\);/)
+  })
+  const note = softCss.match(/\.review-flag-note \{ background: color-mix\(in srgb, var\(--warn\) (\d+)%, var\((--[\w-]+)\)\)/)
+  for (const [name, theme] of Object.entries(SOFT)) {
+    it(`${name}: --warn on the flag note`, () => {
+      expect(note).toBeTruthy()
+      const fill = over(resolve(theme, '--warn'), +note![1], resolve(theme, note![2]))
+      expect(contrast(resolve(theme, '--warn'), fill)).toBeGreaterThanOrEqual(4.5)
+    })
+  }
 })

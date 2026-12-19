@@ -66,6 +66,14 @@ class UnsupportedOperationError(ServiceError):
     code = "unsupported_operation"
 
 
+class NoAudioError(UnsupportedOperationError):
+    """A title has no audio file yet, so a tool that works on audio cannot
+    run. Same HTTP 400 `unsupported_operation`; the text names the next step."""
+
+    def __init__(self):
+        super().__init__("This title has no audio yet. Upload an audio or video file, or link a video, on its page.")
+
+
 class ExtensionOnlyError(UnsupportedOperationError):
     """The person marked this source as working only through the browser
     extension, so the app does not try to read it itself. HTTP 400

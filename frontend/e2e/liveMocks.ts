@@ -155,8 +155,8 @@ export async function mockLive(page: Page, opts: { remote?: boolean; ollama?: bo
       ? { ok: false, model, message: `Ollama doesn't have the model ${model}. Run "ollama pull ${model}" first, or pick another model in Settings.` }
       : { ok: true, model, message: null })
   })
-  // The header asks whether to show the Assistant link (Developer Mode off).
-  await page.route('**/api/assistant/settings', (route) => json(route, { developer_mode: false, engine: null, model: null, engine_choices: [] }))
+  // The header asks whether to show the developer pages (Developer Mode off).
+  await page.route('**/api/developer-mode', (route) => json(route, { developer_mode: false, engine: null, model: null, engine_choices: [] }))
   await page.route('**/api/live/follows', (route) => {
     const r = route.request()
     const f = m.follows

@@ -23,8 +23,8 @@ import diarize
 import whisper_models
 from services import (characters_service, drama_service, ownership_service, run_settings_service, settings_service,
                       transcribe_pipeline)
-from lib.errors import (ConflictError, DependencyUnavailableError, InvalidInputError,
-                        MissingKeyError, UnsupportedOperationError)
+from lib.errors import (NoAudioError, ConflictError, DependencyUnavailableError, InvalidInputError,
+                        MissingKeyError)
 
 
 def speaker_time_summary(drama_id: int) -> Optional[dict]:
@@ -404,7 +404,7 @@ def start_diarization_run(drama_id: int, expected_speakers: Optional[int] = None
         # The drama itself exists (checked above) -- it just has no audio
         # yet, which is a well-formed request this record can't currently
         # satisfy (HTTP 400), not "the drama doesn't exist" (404).
-        raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+        raise NoAudioError()
 
     job_id = f"diarize_{drama_id}"
     # start_process_job returns False without starting anything if this job

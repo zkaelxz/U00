@@ -44,7 +44,6 @@ describe('customize menu registry', () => {
     const listed = customizableNavItems(ctx([])).map(navId)
     expect(listed).not.toContain('admin')
     expect(listed).not.toContain('diagnostics')
-    expect(listed).not.toContain('assistant')
     expect(customizableNavItems(ctx([], [...MEMBER, 'admin.users.read'])).map(navId)).toContain('admin')
   })
 

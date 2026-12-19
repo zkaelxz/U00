@@ -50,7 +50,7 @@ export function NetworkTab({ settings, onSaved }: { settings: SourcesSettings; o
       <ProxyForm settings={settings} onSaved={onSaved} />
       <AwaySitesForm settings={settings} onSaved={onSaved} />
       <PhoneSitesCard />
-      <SourceDomains extensionSites={settings.extension_sites} />
+      <SourceDomains extensionSites={settings.extension_sites} onSettings={onSaved} />
       {domains.length > 0 && (
         <ManageCard tab="network" card="layouts" title="Saved page layouts" count={domains.length}>
           <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true, serverText: true }} />
