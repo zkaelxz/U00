@@ -18,7 +18,7 @@ _QUEUE = "job_queue"
 _REEVAL_PRODUCTION = "model_reeval_production"
 _ASSISTANT_ENGINE, _ASSISTANT_MODEL = "assistant.engine", "assistant.model"
 _ASSISTANT_REVIEW_ENGINE, _ASSISTANT_REVIEW_MODEL = "assistant.review_engine", "assistant.review_model"
-# The assistant runs on Ollama when no engine is saved (assistant_settings_service.DEFAULT_ENGINE).
+# The assistant runs on Ollama when no engine is saved (its default engine before the assistant was removed).
 _ASSISTANT_DEFAULT_ENGINE = "ollama"
 
 
