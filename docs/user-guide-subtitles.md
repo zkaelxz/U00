@@ -863,8 +863,8 @@ Whisper often mishears proper nouns in Chinese without it showing. In order of v
      more GPU memory) but can give fewer, longer lines and more errors (our test: 44 lines against 150); try
      Compare transcription first.
 4. **Wider beam search** (8-10): costs time only.
-5. **Breeze-ASR-25** (Chinese titles only, about 3 GB, downloaded on first use; once it is downloaded it is
-   what a Chinese title with no saved model starts on, and a title that saved another model keeps it; the
+5. **Breeze-ASR-25** (Chinese titles only, about 3 GB, downloaded on first use; a Chinese title with no saved
+   model starts on large-v3, and a title that saved Breeze keeps it, with vocal separation on by default; the
    picker shows it disabled, with the reason, for Japanese and Korean): a Taiwanese Mandarin Whisper model. In
    two tests on whispered speech it gave steadier results than large-v3, but it still misses short fillers and
    can write a credit line over a quiet stretch, so compare it with large-v3 on your title before relying on
