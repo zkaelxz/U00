@@ -319,7 +319,7 @@ export function LibraryList({
   const quickChips = scope === 'titles' && !emptyLibrary && (
     <QuickChips filter={quickFilter} onFilter={setQuickFilter} withNew={!!newTitleIds && newTitleIds.size > 0} group={shownGroup} onGroup={setGroupBy} />
   )
-  const searchBox = <SearchBox lines={scope === 'lines'} value={search} onChange={setSearch} />
+  const searchBox = <SearchBox lines={scope === 'lines'} phone={phone} value={search} onChange={setSearch} />
   const viewControl = (
     <Segmented<View>
       label="View" name="library-view" value={phone && view === 'list' ? 'grid' : view} onChange={setView}
@@ -574,13 +574,15 @@ function SortIcon({ sort, onSort }: { sort: TitleSort; onSort: (next: string) =>
   )
 }
 
-function SearchBox({ lines, value, onChange }: { lines: boolean; value: string; onChange: (next: string) => void }) {
+function SearchBox({ lines, phone, value, onChange }: { lines: boolean; phone: boolean; value: string; onChange: (next: string) => void }) {
   const label = lines ? 'Search all lines' : 'Search titles, people, tags and series'
+  // A phone-width box cuts the longer text, so it shows a shorter one; the accessible name stays full.
+  const placeholder = lines ? (phone ? 'Search every line' : 'Search every line, then press Enter') : phone ? 'Search titles, people, tags' : label
   return (
     <div className="toolbar-search">
       <input
         type="search"
-        placeholder={lines ? 'Search every line, then press Enter' : label}
+        placeholder={placeholder}
         aria-label={label}
         maxLength={200}
         value={value}

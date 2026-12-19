@@ -655,8 +655,7 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 .review-mark-pair { display: inline-flex; gap: var(--space-2); }
 .check-queue-undo { font-size: var(--text-sm); overflow-wrap: anywhere; }
 @media (max-width: 640px) {
-  /* Under All the one button back to the queue spans the row, as the main button does under the header; the Undo strip has a line of its own. */
-  .review-queue-row > .btn-primary { flex: 1 1 100%; min-height: var(--touch); }
+  /* The Undo strip has a line of its own. */
   .review-queue-row .check-queue-undo { flex: 1 1 100%; }
   .review-editbar.is-queue button { white-space: normal; line-height: 1.2; }
   .review-queue-actions .btn, .check-queue-footer .btn, .check-queue-undo .btn { min-height: var(--touch); }
@@ -669,8 +668,10 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 /* A queue card (LineRow with queue): the reason as a chip in the meta line, the English as a box to type in, and one
    green finishing button. Every text wraps rather than being cut off. */
 .review-queue-reason {
-  flex: 0 1 auto; min-width: 0; padding: 2px var(--space-2); border-radius: var(--radius-sm);
-  font-size: var(--text-sm); line-height: 1.4; color: var(--warn); white-space: normal; overflow-wrap: anywhere;
+  /* No smaller than its longest word, so a narrow card wraps it between words, never letter by letter; only a word wider
+     than the card breaks. */
+  flex: 0 1 auto; max-width: 100%; padding: 2px var(--space-2); border-radius: var(--radius-sm);
+  font-size: var(--text-sm); line-height: 1.4; color: var(--warn); white-space: normal; overflow-wrap: break-word;
   /* Opaque over the surface: the soft tint alone turned grey on the open card's blue. */
   background: color-mix(in srgb, var(--warn) 16%, var(--surface));
 }
@@ -765,7 +766,9 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
   }
   /* The grid's gap spaces the card's lines. */
   .review-line.is-queue.is-active > * { margin: 0; }
-  .review-line.is-queue.is-active .review-line-meta { gap: var(--space-1) 12px; }
+  /* Wraps, unlike the wide line list's one-line meta row: beside the This line panel the open card is narrow, and its
+     reason chip may not shrink below a word. */
+  .review-line.is-queue.is-active .review-line-meta { flex-wrap: wrap; gap: var(--space-1) 12px; }
   .review-line.is-queue.is-active button.review-more { border-color: transparent; color: var(--muted); }
   .review-line.is-queue.is-active .review-zh { font-size: var(--text-edit); }
   .review-queue-tools .btn.btn-sm { min-height: var(--control-h); padding: 8px 14px; font-size: var(--text-md); }

@@ -243,7 +243,8 @@ filter row; **Select all shown** and the step buttons share one row at any width
 title's main button (**Check the 3 lines**, or whatever the next step is) sits first in the switch's row, left
 of the switch, in Need a look and under All. On a phone there is no Need a look | All row: the queue shows one
 card at a time, straight under the **Step 4 of 5 · Review** button, which also says "1 of 3 to look at" at its
-right end with a thin progress bar under it. The card's first line is **Line 24** · 1:02.5 (and the speaker),
+right end with a thin progress bar under it. That button's panel has an **All lines (120)** row that shows every line,
+and **Back to the check** there returns to the card you were on. The card's first line is **Line 24** · 1:02.5 (and the speaker),
 with **In context** at the right (it drops to the next line, still at the right, when both do not fit); then a
 **Why:** box with the reason, the source, the English box (tap it to edit), the buttons (**Play line** with
 media, the fitting action, **Re-write**, **✗ Wrong**, **〰 Partly** and a **⋯** for the card's menu) and, at
@@ -251,14 +252,14 @@ the card's bottom edge, "Next: line 12, too fast to read · line 7, Whisper was 
 has two buttons, **Skip** (skip for now) and a green **Looks right ›** (looks right, next) twice as wide.
 Under it the phone's menu stays, as words only: **Library**, **Add**, **Jobs** and **More**. Under the card,
 the footer says how many other lines have no warnings, with the (i) that says why lines are listed, **Read
-them all** and **Mark the rest as checked…**; **Read them all** (or **In context**) shows All, whose first row
-is the main button (**Check the 3 lines**, only while lines need a look), which goes back to the queue; once a
+them all** and **Mark the rest as checked…**; **Read them all** (or **In context**) shows All, and **Back to
+the check** in the steps panel (only while lines need a look) goes back to the queue; once a
 line is marked, **Marked** is among All's filters there. The player is folded away there too, with its
 **Player** button in the header's **More** panel, and the Review tools are behind one **Checks and tools**
 button (a running job still shows above it; a link to a tools group or a button that needs a tool opens it).
 The header's **More** button, at the right of the title, opens **Add media**, **Redo transcription**,
 **Glossary**, **Search**, Open folder, the source link and **Player**; the steps, the main button (on the
-Review step while something may need a look) and the Guided / All tools switch are behind the **Step 4 of 5 ·
+Review step while something may need a look; under All **Back to the check** takes its place) and the Guided / All tools switch are behind the **Step 4 of 5 ·
 Review** button on its own row under the title (a long title wraps beside the back arrow). Opening one of the
 two panels closes the other. A link that names lines (Ctrl+K, a flagged-lines link) opens on those lines
 instead. Each of the two views, Need a look and All, reopens on the line you were last on in it, when you open

@@ -65,6 +65,7 @@
 .steps-fold-body .title-main-row { margin: 0; }
 .steps-fold-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .steps-fold-controls .title-view-switch { flex: 1 1 10rem; }
+.steps-fold-view { justify-content: flex-start; min-height: 44px; padding-inline: var(--space-3); white-space: normal; text-align: left; }
 @media (max-width: 640px) {
   .title-main-row { margin-top: var(--space-2); }
   .title-main-row > .btn { flex: 1 1 100%; min-height: 44px; }

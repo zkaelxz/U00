@@ -9,8 +9,10 @@ override reaches the next page.
 """
 
 # --- Bubble detection, OpenCV heuristic (scanlate_detect.detect_bubbles_cv) ---
-# A bubble's inside is at least this light, whatever Otsu picks on a dark page.
-CV_LIGHT_FLOOR = 180
+# A bubble's inside is at least this light, whatever Otsu picks on a dark page. Faint coloured
+# lettering greys to about 178-188, so a lower floor counts it as paper and the balloon as empty;
+# above about 185 scanned paper starts dropping out and plain balloons shrink (bench, kind "colour").
+CV_LIGHT_FLOOR = 183
 # Dark lines are thickened by this many pixels before the light regions are
 # labelled, so a scan's broken, anti-aliased outline still closes a bubble off.
 CV_SEAL_PX = 1
