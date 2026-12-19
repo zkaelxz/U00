@@ -100,3 +100,23 @@ test('the card title opens the workspace in one click', async ({ page }) => {
   // The seeded drama has no lines, so its current stage is Source.
   await expect(page.getByRole('link', { name: 'Transcribe', exact: true })).toHaveAttribute('aria-current', 'page')
 })
+
+test('beside the docked menu the search box shows its whole placeholder, wrapping the toolbar instead', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('baihe.navDock', 'docked'))
+  await page.goto('/')
+  const search = page.getByRole('searchbox', { name: /Search titles/ })
+  await expect(search).toBeVisible()
+  // An input scrolls its placeholder silently, so compare the text's width with the room inside the box.
+  // These widths each cut the placeholder when the box started at 16rem.
+  for (const width of [700, 850, 1280]) {
+    await page.setViewportSize({ width, height: 720 })
+    const spare = await search.evaluate(async (el: HTMLInputElement) => {
+      await document.fonts.ready
+      const cs = getComputedStyle(el)
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+      return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - ctx.measureText(el.placeholder).width
+    })
+    expect(spare, `${width}px`).toBeGreaterThanOrEqual(0)
+  }
+})
