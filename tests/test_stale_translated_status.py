@@ -158,3 +158,93 @@ def test_bulk_apply_leaves_a_dubbed_title_dubbed(isolated_db):
     bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine))
     assert isolated_db.get_bulk_job(bulk_id)["result_summary"]["applied"] > 0
     assert _status(isolated_db, did) == "dubbed"
+
+
+# A later stage ("dubbed", "exported") must never go back, but the translate finish
+# reads the status (may_become_translated) and then writes "translated" unconditionally
+# (translation_finish.py:329-331), so a dub or export landing in between is undone.
+@pytest.mark.xfail(strict=True, reason="translate finish checks the status then writes 'translated' unconditionally, "
+                   "so a dub or export landing between undoes it (translation_finish.py:329-331)")
+@pytest.mark.parametrize("landing", ["dubbed", "exported"])
+def test_translate_finish_does_not_undo_a_later_stage_landing_between_check_and_write(isolated_db, monkeypatch, landing):
+    from types import SimpleNamespace as NS
+    from services import export_service
+    did = _two_line_drama(isolated_db, status="aligned", en=("a", ""))
+    lines = isolated_db.load_line_objects(did)
+    lines[1].en = "b"
+    isolated_db.save_lines(did, lines, fields=("en",))
+    real_check = translation_finish.may_become_translated
+
+    def check_then_stage_lands(drama_id):
+        allowed = real_check(drama_id)
+        if landing == "dubbed":
+            isolated_db.update_drama(drama_id, status="dubbed")   # as listen_service.apply_narration_result
+        else:
+            assert export_service.mark_exported_if_complete(drama_id, "en")
+        return allowed
+
+    monkeypatch.setattr(translation_finish, "may_become_translated", check_then_stage_lands)
+    translation_finish.finish_translation_run(did, lines, NS(model="fake"), "claude", "audio_drama",
+                                              glossary_terms=[], errors=[], enforce_ids={ln.id for ln in lines})
+    assert _status(isolated_db, did) == landing
+
+
+# "exported" is later than "dubbed" and must not go back, but the dub apply reads the status
+# and then writes "dubbed" unconditionally (listen_service.py:233-234).
+@pytest.mark.xfail(strict=True, reason="dub apply checks the status is not 'exported' then writes 'dubbed' "
+                   "unconditionally, so an export landing between is undone (listen_service.py:233-234)")
+def test_dub_apply_does_not_undo_an_export_landing_between_check_and_write(isolated_db, monkeypatch):
+    from services import export_service, listen_service
+    did = _two_line_drama(isolated_db, status="translated", en=("a", "b"))
+    lines = isolated_db.load_line_objects(did)
+    for ln in lines:
+        ln.dub_filename = f"clip{ln.id}.wav"
+    saved = []
+    real_save = listen_service._save_narration_times
+    real_get = isolated_db.get_drama
+    fired = []
+
+    def save_and_note(*args, **kwargs):
+        saved.append(real_save(*args, **kwargs))
+        return saved[-1]
+
+    def get_then_export_lands(drama_id):
+        drama = real_get(drama_id)
+        if saved and not fired:      # the status read that follows the line save
+            fired.append(1)
+            assert export_service.mark_exported_if_complete(drama_id, "en")
+        return drama
+
+    monkeypatch.setattr(listen_service, "_save_narration_times", save_and_note)
+    monkeypatch.setattr(isolated_db, "get_drama", get_then_export_lands)
+    try:
+        listen_service.apply_narration_result(did, {"lines": lines, "errors": []})
+    finally:
+        monkeypatch.setattr(isolated_db, "get_drama", real_get)
+    assert fired
+    assert _status(isolated_db, did) == "exported"
+
+
+# The count and the promotion are two statements (translation_finish.py:45 and :47): a blanking
+# edit whose own status sync runs in between sees "aligned" and does nothing, so the title is
+# then promoted to "translated" with a blank line.
+@pytest.mark.xfail(strict=True, reason="mark_translated_if_complete counts untranslated lines then promotes in a "
+                   "separate statement, so a blanking edit in between leaves 'translated' with a blank (translation_finish.py:45-47)")
+def test_blanking_edit_between_count_and_promotion_does_not_leave_translated_with_a_blank(isolated_db, monkeypatch):
+    did = _two_line_drama(isolated_db, status="aligned", en=("a", "b"))
+    last = isolated_db.load_lines(did)[1]["id"]
+    real_count = translation_finish.untranslated_line_count
+    fired = []
+
+    def count_then_blank_lands(drama_id):
+        found = real_count(drama_id)
+        if not fired:
+            fired.append(1)
+            lines_service.patch_line(drama_id, last, en="")   # runs its own status sync
+        return found
+
+    monkeypatch.setattr(translation_finish, "untranslated_line_count", count_then_blank_lands)
+    translation_finish.mark_translated_if_complete(did)
+    monkeypatch.setattr(translation_finish, "untranslated_line_count", real_count)
+    assert real_count(did) == 1
+    assert _status(isolated_db, did) == "aligned"
