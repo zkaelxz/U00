@@ -39,7 +39,7 @@ describe('attention unit', () => {
     const html = renderToStaticMarkup(
       <Tabs label="T" idPrefix="t" tabs={[{ id: 'a', label: 'Alpha', attention: 3, attentionUnit: { shown: 'notes', spoken: 'coverage notes' } }]} active="a" onSelect={() => {}} />,
     )
-    expect(html).toContain('3<span aria-hidden="true"> notes</span><span class="visually-hidden"> coverage notes</span>')
+    expect(html).toContain('3<span class="ui-tab-unit" aria-hidden="true"> notes</span><span class="visually-hidden"> coverage notes</span>')
     expect(html).toContain('title="3 coverage notes"')
     expect(html).not.toContain('to look at')
   })

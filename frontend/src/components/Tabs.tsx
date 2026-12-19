@@ -61,7 +61,7 @@ function TabExtras<T extends string>({ t }: { t: TabInfo<T> }) {
       {!!t.attention && (
         <span className={badgeClass('warn')} title={`${t.attention} ${t.attentionUnit?.spoken ?? 'to look at'}`}>
           {t.attention}
-          {t.attentionUnit && <span aria-hidden="true"> {t.attentionUnit.shown}</span>}
+          {t.attentionUnit && <span className="ui-tab-unit" aria-hidden="true"> {t.attentionUnit.shown}</span>}
           <span className="visually-hidden"> {t.attentionUnit?.spoken ?? 'to look at'}</span>
         </span>
       )}

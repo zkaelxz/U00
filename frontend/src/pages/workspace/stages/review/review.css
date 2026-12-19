@@ -473,7 +473,12 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
   .review-toolbox-panel:not(.review-line-dock) { padding: 0.6667rem 1.0667rem; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
   .stage-review .review-toolbox-panel > .review-tab-body { gap: 0.3333rem; }
 }
-.review-toolbox { display: grid; gap: var(--space-2); min-width: 0; }
+.review-toolbox { display: grid; gap: var(--space-2); min-width: 0; container: review-tools / inline-size; }
+/* The badge's unit word ("49 notes") does not fit beside the four tabs in the narrowest tools column; the number stays, and the
+   tab's name and tooltip still say what it counts. */
+@container review-tools (max-width: 23rem) {
+  .review-toolbox .ui-tabs .ui-tab .ui-tab-unit { display: none; }
+}
 .review-toolbox-panel[hidden] { display: none; }
 .review-toolbox-panel > .review-tab-body { gap: var(--space-2); }
 .review-tab-empty { margin: var(--space-3) 0; }
