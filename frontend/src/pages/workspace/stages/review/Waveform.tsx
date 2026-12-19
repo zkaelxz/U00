@@ -56,27 +56,29 @@ const BUSY_RETRIES = 5
 const UNAVAILABLE = 'The waveform isn’t available for this audio.'
 const EDITING = 'Save or cancel the open edit to drag this line’s edges.'
 const RETIME_FAILED = 'Couldn’t move that edge. The line may have changed: reload and try again.'
+const NO_WORDS: LineWord[] = []
 
 // The active line's words. The server sends none unless they were heard for the
 // line's current text and time, so they are fetched again when either changes.
 function useLineWords(dramaId: number, active: ReviewLine | null): LineWord[] {
-  const [words, setWords] = useState<LineWord[]>([])
+  const [got, setGot] = useState<{ id: number; zh: string; words: LineWord[] } | null>(null)
   const key = active ? `${active.id}\n${active.start}\n${active.end}\n${active.zh}` : ''
   useEffect(() => {
-    setWords([])
     if (!active) return
     const { id, zh } = active
     let live = true
     // Words only add marks to the waveform; without them it works as before, so a failed fetch shows none.
     getLineWords(dramaId, id).then((r) => {
-      if (live && r.line_id === id && r.zh === zh) setWords(r.words)
+      if (live && r.line_id === id && r.zh === zh) setGot({ id, zh, words: r.words })
     }, () => undefined)
     return () => {
       live = false
     }
+    // Keyed on the fields the server checks the words against, not on the line object, which changes on every save.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dramaId, key])
-  return words
+  // A retime keeps the old words on screen until the new answer comes; other text never shows them.
+  return got && active && got.id === active.id && got.zh === active.zh ? got.words : NO_WORDS
 }
 
 // The loudness of a window around the active line, with its neighbours as
@@ -203,6 +205,8 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
     const els = wordEls.current
     let raf = 0
     let lit = -1
+    // The element, not its index: a refetch can move a kept word to another index.
+    let litEl: HTMLElement | null = null
     const tick = () => {
       const el = head.current
       const t = player.current?.getTime()
@@ -213,8 +217,9 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
       }
       const now = t === undefined ? -1 : wordAt(words, t)
       if (now !== lit) {
-        els[lit]?.classList.remove('is-current')
-        els[now]?.classList.add('is-current')
+        litEl?.classList.remove('is-current')
+        litEl = els[now] ?? null
+        litEl?.classList.add('is-current')
         lit = now
       }
       raf = requestAnimationFrame(tick)
@@ -222,7 +227,7 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
     raf = requestAnimationFrame(tick)
     return () => {
       cancelAnimationFrame(raf)
-      els[lit]?.classList.remove('is-current')
+      litEl?.classList.remove('is-current')
     }
   }, [player, view, width, words])
 
