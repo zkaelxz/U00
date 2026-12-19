@@ -843,3 +843,17 @@ class TestExpiryWarning:
         svc._warned_this_run.clear()
         assert svc.warn_expiring(now + 120) == 1
         assert len(self._bell(_principal(u["id"]))) == 1
+
+
+def test_an_http_error_detail_is_redacted():
+    """No route puts a key in an HTTPException today; the handler must not be what leaks one."""
+    import asyncio
+    import json
+
+    from starlette.exceptions import HTTPException
+
+    from api import error_handlers
+
+    exc = HTTPException(status_code=400, detail="bad key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789")
+    resp = asyncio.run(error_handlers._http_error(None, exc))
+    assert "abcdefghij" not in json.loads(resp.body)["error"]["message"]

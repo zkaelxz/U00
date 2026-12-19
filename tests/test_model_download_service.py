@@ -51,7 +51,7 @@ def test_lists_each_model_with_whether_it_is_on_disk(client, models):
     state["sensevoice"] = True
     body = client.get("/api/diagnostics/model-downloads").json()
     assert {m["id"]: m["downloaded"] for m in body["models"]} == {
-        "qwen3_asr": False, "sensevoice": True, "manga_ocr": False, "bge_m3": False, "lama_manga": False, "hisam_text_mask": False, "koharu_highres": False, "vocal_separation_fv4": False, "nemotron_diarization": False, "pyannote_diarization": False,
+        "qwen3_asr": False, "sensevoice": True, "manga_ocr": False, "bge_m3": False, "lama_manga": False, "comic_bubble_detector": False, "hisam_text_mask": False, "koharu_highres": False, "vocal_separation_fv4": False, "nemotron_diarization": False, "pyannote_diarization": False,
         "whisper_large_v3": False, "whisper_large_v3_turbo": False, "whisper_ja_1_5b": False,
         "whisper_kotoba_v2": False, "whisper_medium": False, "whisper_anime": False,
         "whisper_breeze_asr_25": False, "whisper_thonburian": False}
@@ -536,3 +536,13 @@ class TestPreferredModelsTick:
         self.monkeypatch.setattr(self.aus, "_verified", {"version": "9"})
         self.monkeypatch.setattr(self.aus, "apply_busy", lambda: False)
         assert self.aus.update_pending() is True
+
+
+def test_the_comic_detector_downloads_its_pinned_repo_and_is_ready_by_the_cache_check(monkeypatch):
+    from scanlate import scanlate_detect
+    fetched = []
+    monkeypatch.setattr(svc, "_fetch_hub", lambda repos, report, cancelled, **kw: fetched.append(repos))
+    svc.CATALOG["comic_bubble_detector"]["fetch"](lambda *a: None, lambda: False)
+    assert fetched == [[scanlate_detect._BUBBLE_ML_REPO]]
+    monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: True)
+    assert svc.CATALOG["comic_bubble_detector"]["ready"]() is True

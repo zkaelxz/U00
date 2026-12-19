@@ -34,6 +34,17 @@ describe('Tabs', () => {
   })
 })
 
+describe('attention unit', () => {
+  it('shows what the number counts and speaks that in place of "to look at"', () => {
+    const html = renderToStaticMarkup(
+      <Tabs label="T" idPrefix="t" tabs={[{ id: 'a', label: 'Alpha', attention: 3, attentionUnit: { shown: 'notes', spoken: 'coverage notes' } }]} active="a" onSelect={() => {}} />,
+    )
+    expect(html).toContain('3<span aria-hidden="true"> notes</span><span class="visually-hidden"> coverage notes</span>')
+    expect(html).toContain('title="3 coverage notes"')
+    expect(html).not.toContain('to look at')
+  })
+})
+
 describe('unsaved dot', () => {
   it('marks a tab with unsaved edits and names it for screen readers', () => {
     const html = renderToStaticMarkup(

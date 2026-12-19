@@ -44,6 +44,13 @@ describe('NeedsInstall', () => {
     expect(out).not.toContain('class="warn"')
   })
 
+  it('downloads a model in place with the Models card button', () => {
+    const out = html(need({ id: 'ml_detector', label: 'ML text detector', action: 'download_model', modelId: 'comic_bubble_detector' }))
+    expect(out).toContain('data-testid="model-download-comic_bubble_detector"')
+    expect(out).toContain('Download')
+    expect(out).not.toContain('Open Diagnostics')
+  })
+
   it('sends a missing key to Settings', () => {
     const out = html(need({ id: 'groq_key', action: 'settings', reason: 'Use Groq needs a Groq API key. Add it in Settings.' }))
     expect(out).toContain('href="#/settings"')

@@ -1,7 +1,7 @@
 // The Diagnostics panes (the list down the left) and which pane holds each card. Deep links name a card
 // ("#/diagnostics?card=ports") and the page finds the pane from this table.
 export type DiagnosticsTab =
-  | 'setup' | 'packages' | 'speaker' | 'model-status' | 'models' | 'loaded' | 'test-models' | 'system' | 'log' | 'reset'
+  | 'setup' | 'packages' | 'speaker' | 'model-status' | 'models' | 'loaded' | 'test-models' | 'system' | 'usage' | 'log' | 'reset'
 
 // `pcOnly`: the pane's cards show nothing away from the main PC, so the item is left out there.
 export const DIAGNOSTICS_TABS: { id: DiagnosticsTab; label: string; short?: string; pcOnly?: boolean; danger?: boolean; group?: string }[] = [
@@ -13,6 +13,7 @@ export const DIAGNOSTICS_TABS: { id: DiagnosticsTab; label: string; short?: stri
   { id: 'test-models', label: 'Test models', pcOnly: true, group: 'Models' },
   { id: 'speaker', label: 'Speaker detection', group: 'Models' },
   { id: 'system', label: 'Resources and ports', group: 'This PC' },
+  { id: 'usage', label: 'Feature use', pcOnly: true, group: 'This PC' },
   { id: 'log', label: 'Log', group: 'This PC' },
   { id: 'reset', label: 'Reset library', pcOnly: true, danger: true },
 ]
@@ -36,6 +37,7 @@ export const CARD_TAB = {
   'test-models': 'test-models',
   resources: 'system',
   ports: 'system',
+  usage: 'usage',
   log: 'log',
   reset: 'reset',
 } as const satisfies Record<string, DiagnosticsTab>

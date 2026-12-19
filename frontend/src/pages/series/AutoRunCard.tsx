@@ -14,7 +14,7 @@ import { DEFAULT_CEILING, ceilingProblem, money } from './seriesModel'
 
 const REFRESH_MS = 15000
 
-function Body({ data, run, onChange }: { data: SeriesPageData; run: SeriesAutoRun; onChange: (r: SeriesAutoRun) => void }) {
+export function AutoRunBody({ data, run, onChange }: { data: SeriesPageData; run: SeriesAutoRun; onChange: (r: SeriesAutoRun) => void }) {
   const [ceiling, setCeiling] = useState(String(run.on ? run.ceiling_usd : DEFAULT_CEILING))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -34,6 +34,8 @@ function Body({ data, run, onChange }: { data: SeriesPageData; run: SeriesAutoRu
     if (!bad) act(() => call(Number(ceiling)))
   }
   const editable = data.can_edit
+  // Episodes run as whoever switched it on, so only they (or an admin at the PC) may let it spend more.
+  const steer = editable && (!run.on || run.can_steer)
 
   return (
     <>
@@ -53,14 +55,14 @@ function Body({ data, run, onChange }: { data: SeriesPageData; run: SeriesAutoRu
       {run.on && run.hold && (
         <div className="status-line" role="status" data-testid="series-auto-hold">
           <p>{run.hold}</p>
-          {editable && run.hold_kind !== 'ceiling' && (
+          {steer && run.hold_kind !== 'ceiling' && (
             <button type="button" className={buttonClass('primary')} disabled={busy}
               onClick={() => act(() => continueSeriesAutoRun(data.id))}>Continue</button>
           )}
         </div>
       )}
       <Field label="Spending ceiling (USD)" help={problem ?? undefined}>
-        <input type="number" inputMode="decimal" min="0.01" step="0.01" value={ceiling} disabled={busy || !editable}
+        <input type="number" inputMode="decimal" min="0.01" step="0.01" value={ceiling} disabled={busy || !steer}
           aria-invalid={problem ? true : undefined} data-testid="series-auto-ceiling"
           onChange={(e) => setCeiling(e.target.value)} />
       </Field>
@@ -72,8 +74,10 @@ function Body({ data, run, onChange }: { data: SeriesPageData; run: SeriesAutoRu
           )}
           {run.on && (
             <>
-              <button type="button" className={buttonClass('secondary')} disabled={busy}
-                onClick={() => withCeiling((usd) => setSeriesAutoRunCeiling(data.id, usd))}>Save ceiling</button>
+              {steer && (
+                <button type="button" className={buttonClass('secondary')} disabled={busy}
+                  onClick={() => withCeiling((usd) => setSeriesAutoRunCeiling(data.id, usd))}>Save ceiling</button>
+              )}
               <button type="button" className={buttonClass('ghost')} disabled={busy}
                 onClick={() => act(() => turnOffSeriesAutoRun(data.id))}>Turn off</button>
             </>
@@ -81,6 +85,11 @@ function Body({ data, run, onChange }: { data: SeriesPageData; run: SeriesAutoRu
         </div>
       )}
       {!editable && <p className="muted">You can view this but not change it.</p>}
+      {editable && !steer && (
+        <p className="muted" data-testid="series-auto-not-starter">
+          Only the person who turned this on, or an admin at the PC, can change the ceiling or press Continue. You can turn it off.
+        </p>
+      )}
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
     </>
   )
@@ -102,7 +111,7 @@ export function AutoRunCard({ data }: { data: SeriesPageData }) {
       <ErrorBanner error={state.error} />
       {!run && !state.error && <p className="muted">Loading…</p>}
       {/* Keyed so the ceiling box restarts from the stored value after a switch on or off. */}
-      {run && <Body key={`${run.on}-${run.ceiling_usd}`} data={data} run={run} onChange={setLatest} />}
+      {run && <AutoRunBody key={`${run.on}-${run.ceiling_usd}`} data={data} run={run} onChange={setLatest} />}
     </Card>
   )
 }

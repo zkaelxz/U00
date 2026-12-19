@@ -38,7 +38,9 @@ export async function expectHiddenItemNotListed(page: Page, open: () => Promise<
   await expect(palette(page).getByRole('option', { name: /^Settings Page/ })).toBeVisible()
   await expect(palette(page).getByRole('option', { name: /^Find/ })).toHaveCount(0)
   await paletteInput(page).fill('discover')
-  await expect(palette(page).getByRole('status')).toContainText('No matches')
+  // The guide still answers a question about it; the hidden page itself is not offered.
+  await expect(palette(page).getByRole('option', { name: /Guide$/ }).first()).toBeVisible()
+  await expect(palette(page).getByRole('option', { name: /(Page|Settings)$/ })).toHaveCount(0)
   // Hiding is tidiness only: the address still opens.
   await page.keyboard.press('Escape')
   await page.goto('/#/discover')

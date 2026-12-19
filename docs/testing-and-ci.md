@@ -28,6 +28,8 @@ auto-merge stands in for it: when a PR is finished and its independent review pa
 the browser tests ("Browser tests wait for the merge order" below), so a PR's last run before it merges is always a full one.
 The owner can also turn it on themselves with the PR's "Enable auto-merge" button.
 
+A red run: `python tools/ci_failures.py [run-id|PR#]` lists the failed tests, how often each failed before on the base and on other branches (and passed only on retry, once `flaky.json` artifacts exist), and the repro commands.
+
 No PR waits for a word from the owner (owner, 2026-11-27). A **risky PR** also needs an independent security review
 (`security-reviewer`) that passes before auto-merge, and is held only if it finds problems: a database schema or data change
 (as under "Always the overlap lane" below), sign-in or auth (`api/auth.py`, the auth, OIDC and session services, remote

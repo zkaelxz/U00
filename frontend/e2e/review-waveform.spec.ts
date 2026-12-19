@@ -272,3 +272,50 @@ db.save_lines(3, [Line(idx=0, start=1.0, end=2.0, zh='一', en='One'),
   await page.getByRole('button', { name: 'Split line' }).click()
   await expect.poll(() => lineTimes(page)).toEqual([[1, 2], [3, 3.6], [3.6, 3.9], [5, 6]])
 })
+
+test('Re-align words runs on the ticked lines, and the active line’s new words show when it ends', async ({ page }) => {
+  // The aligner's packages, as this PC has them for the test; the server is not asked to check.
+  await page.route('**/api/setup/readiness', async (route) => {
+    const real = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...real, torch: true, torchaudio: true, uroman: true } })
+  })
+  // The job is mocked: starting it stores the words its save would, and the job list says when it ends.
+  let state: 'none' | 'running' | 'done' = 'none'
+  let asked: unknown = null
+  await page.route('**/api/review-jobs/dramas/3/realign-words', async (route) => {
+    asked = route.request().postDataJSON()
+    python(`
+from segment_splitting import encode_line_words
+lines = db.load_line_objects(3, with_words=True)
+lines[1].word_timings = encode_line_words('二', [{'word': '二', 'start': 3.2, 'end': 3.7}])
+db.save_lines(3, lines, fields=('word_timings',), only_if_unchanged=True, guard_fields=('zh', 'start', 'end'))
+`)
+    state = 'running'
+    await route.fulfill({ json: { job_id: 'realignwords_3', drama_id: 3, line_count: 2 } })
+  })
+  await page.route((u) => u.pathname === '/api/jobs', (route) =>
+    route.fulfill({
+      json: state === 'none' ? { items: [], count: 0 } : {
+        count: 1,
+        items: [{ job_id: 'realignwords_3', drama_id: 3, status: state, progress: state === 'done' ? 1 : 0.5, message: '', error: null,
+          description: null, gpu_touching: true, started_at: 1, finished_at: state === 'done' ? 2 : null, updated_at: 2 }],
+      },
+    }),
+  )
+  const { ids } = await open(page)
+  await page.getByTestId(`line-${ids[1]}`).click()
+  await expect(page.getByTestId('wave-word')).toHaveCount(0)
+
+  await page.getByRole('checkbox', { name: 'Select line #2', exact: true }).check()
+  await page.getByRole('checkbox', { name: 'Select line #3', exact: true }).check()
+  await page.getByTestId('selection-bar').getByRole('button', { name: 'Re-align words' }).click()
+  await expect(page.getByText('Re-aligning the words of 2 lines. Jobs shows the progress.')).toBeVisible()
+  expect(asked).toEqual({ line_ids: [ids[1], ids[2]] })
+  // Nothing refetched the words yet: they are fetched again when the job ends.
+  await expect(page.getByTestId('wave-word')).toHaveCount(0)
+
+  state = 'done'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByTestId('wave-word')).toHaveCount(1)
+  await expect(page.getByTestId('wave-word')).toHaveAttribute('title', /^二:/)
+})

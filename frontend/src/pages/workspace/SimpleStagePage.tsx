@@ -16,7 +16,7 @@ import { JobPill } from './JobPill'
 import { STAGE_COMPONENTS } from './stageRegistry'
 import { STAGE_IDS, type StageId } from './stages'
 import { titleKind } from './titleKind'
-import { StageContext, type StageContextValue } from './StageContext'
+import { StageContext, type QueueViewAsk, type StageContextValue } from './StageContext'
 import { SimpleStepNav } from './SimpleStepNav'
 import { EpisodesList } from './EpisodesList'
 import { linesOpenOnAll, type StepKey } from './stepModel'
@@ -25,7 +25,7 @@ import { AddSourceLink } from './AddSourceLink'
 import { TITLE_TOP_PHONE, TitleMainAction, TitleTop } from './TitleTop'
 import { useTitleProgress } from './useTitleProgress'
 import { TitleViewSwitch } from './TitleViewSwitch'
-import type { QueuePlace } from './stages/review/checkQueueModel'
+import type { QueuePlace, QueueView } from './stages/review/checkQueueModel'
 import type { TitleView } from './titleView'
 
 const OPEN_STEP: Partial<Record<StageId, StepKey>> = { translate: 'translate', review: 'check', export: 'export' }
@@ -85,6 +85,10 @@ export function SimpleStagePage({ id, title, error, refetch, drama, simple, stag
   useWantsPhoneBar(simple && review && phone)
   // The open card's place in the check queue, for the steps button's "1 of 3 to look at" and its progress bar.
   const [position, setPosition] = useState<QueuePlace | null>(null)
+  // A phone's steps panel switches the lines between the queue and All, as a wider screen's switch row does.
+  const [queueView, setQueueView] = useState<QueueView | null>(null)
+  const [queueViewAsk, setQueueViewAsk] = useState<QueueViewAsk | undefined>(undefined)
+  const askQueueView = useCallback((to: QueueViewAsk['to']) => setQueueViewAsk({ to }), [])
   // Where the lines are, a desktop shows the main button first in the Need a look row, which says when it has drawn it, so the button
   // is never missing and never drawn twice. Without lines it stays here: the one-button flow it may be would restart if moved mid-run.
   const [mainInLead, setMainInLead] = useState(false)
@@ -111,8 +115,8 @@ export function SimpleStagePage({ id, title, error, refetch, drama, simple, stag
     [simple, review, seriesId, id, drama, lineCount, translatedCount],
   )
   const ctx = useMemo<StageContextValue>(
-    () => ({ dramaId: id, drama, refetchDrama, onJobDone, simple, checkSignal, searchSignal, takeSearch, playerDock, checkLead, onPosition: setPosition, linesOnAll, episodes }),
-    [id, drama, refetchDrama, onJobDone, simple, checkSignal, searchSignal, takeSearch, playerDock, checkLead, linesOnAll, episodes],
+    () => ({ dramaId: id, drama, refetchDrama, onJobDone, simple, checkSignal, searchSignal, takeSearch, playerDock, checkLead, onPosition: setPosition, onQueueView: setQueueView, queueViewAsk, linesOnAll, episodes }),
+    [id, drama, refetchDrama, onJobDone, simple, checkSignal, searchSignal, takeSearch, playerDock, checkLead, queueViewAsk, linesOnAll, episodes],
   )
   // `simple` is true only for audio and video, the only kinds whose Simple pages link to Review.
   const Stage = shown ? STAGE_COMPONENTS[shown] : null
@@ -138,6 +142,8 @@ export function SimpleStagePage({ id, title, error, refetch, drama, simple, stag
           onSearch={onSearch}
           playerSlot={setPlayerDock}
           position={position}
+          queueView={queueView}
+          onQueueView={askQueueView}
           mainElsewhere={leadsMain && mainInLead}
         />
       ) : (

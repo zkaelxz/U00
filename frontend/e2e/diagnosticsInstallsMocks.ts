@@ -2,6 +2,7 @@ import type { Page, Request } from '@playwright/test'
 
 import { ME } from './authMocks'
 import { openTabFor } from './diagnosticsTabsNav'
+import { isUsagePing } from './usagePing'
 
 // Mocks for Diagnostics > Packages and installs "Install Deno" and Packages "Test first"
 // (both server jobs, polled) plus the voice-bank Play. Every POST is
@@ -51,6 +52,7 @@ type Mocks = { sent: Request[]; unmocked: string[] }
 export async function guard(page: Page): Promise<Mocks> {
   const m: Mocks = { sent: [], unmocked: [] }
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     if (r.method() === 'GET') return route.continue()
     m.unmocked.push(`${r.method()} ${r.url()}`)

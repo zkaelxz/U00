@@ -353,7 +353,9 @@ describe('install notes for the OCR, comic detector and Sources surfaces', () =>
     const ready = { ...READY }
     expect(mlDetectorNeed(ready, 'cv', false)).toBeNull()
     expect(mlDetectorNeed(ready, 'ml', false)!.reason).toContain('downloads on the first run')
-    expect(mlDetectorNeed(ready, 'auto', false)!.reason).toContain('Choose "ML model"')
+    expect(mlDetectorNeed(ready, 'auto', false)!.reason).toContain('choose "ML model"')
+    // The model is offered as an in-place download, by the id the server's Models list uses.
+    expect(mlDetectorNeed(ready, 'auto', false)).toMatchObject({ action: 'download_model', modelId: 'comic_bubble_detector' })
     expect(mlDetectorNeed(ready, 'auto', true)).toBeNull()
     expect(mlDetectorNeed(ready, 'auto', undefined)).toBeNull()
   })

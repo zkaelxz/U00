@@ -35,3 +35,39 @@ def test_allowlist_entries_name_real_specs():
         file, title = entry.split(" :: ", 1)
         with open(os.path.join(e2e, file), encoding="utf-8") as spec:
             assert title in spec.read(), entry
+
+
+def mixed_report():
+    def spec(title, line, status):
+        return {"title": title, "file": "a.spec.ts", "line": line, "tests": [{"projectName": "chromium", "status": status}]}
+    return {"suites": [{"file": "a.spec.ts", "suites": [{"title": "group", "specs": [
+        spec("passes", 1, "expected"), spec("retry-pass", 20, "flaky"), spec("skips", 30, "skipped"), spec("fails", 40, "unexpected")]}]}]}
+
+
+def test_only_flaky_tests_are_recorded():
+    assert check_e2e_skips.flaky_tests(mixed_report(), "2") == [
+        {"project": "chromium", "location": "a.spec.ts:20", "title": "retry-pass", "run_attempt": "2"}]
+
+
+def test_flaky_is_written_even_when_a_skip_fails_the_job(tmp_path, monkeypatch):
+    path = tmp_path / "results.json"
+    path.write_text(json.dumps(mixed_report()))
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    assert check_e2e_skips.main(["x", str(path)]) == 1
+    assert json.loads((tmp_path / "flaky.json").read_text())[0]["title"] == "retry-pass"
+    assert "[chromium] a.spec.ts:20" in summary.read_text()
+
+
+def test_flaky_alone_does_not_fail_and_no_file_without_flaky(tmp_path, monkeypatch):
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    path = tmp_path / "results.json"
+    r = mixed_report()
+    r["suites"][0]["suites"][0]["specs"] = [s for s in r["suites"][0]["suites"][0]["specs"] if s["title"] == "retry-pass"]
+    path.write_text(json.dumps(r))
+    assert check_e2e_skips.main(["x", str(path)]) == 0
+    assert (tmp_path / "flaky.json").exists()
+    (tmp_path / "flaky.json").unlink()
+    path.write_text(json.dumps(report(("a.spec.ts", "ok", "expected"))))
+    assert check_e2e_skips.main(["x", str(path)]) == 0
+    assert not (tmp_path / "flaky.json").exists()

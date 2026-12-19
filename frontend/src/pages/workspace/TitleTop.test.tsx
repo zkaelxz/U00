@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { DramaDetail } from '../../api/types'
 import { JobsContext } from '../../hooks/useJobs'
+import type { QueueView } from './stages/review/checkQueueModel'
 import type { StepKey } from './stepModel'
 import { kindBadgeText } from './titleKind'
 import { TitleTop, type TitleProgressInput } from './TitleTop'
@@ -27,10 +28,10 @@ const AT: Record<Exclude<StepKey, 'export'>, TitleProgressInput> = {
 
 const withJobs = (el: ReactElement) =>
   renderToStaticMarkup(<JobsContext.Provider value={{ jobs: [], error: null, polling: false, reload: () => {} }}>{el}</JobsContext.Provider>)
-const render = (progress: TitleProgressInput, page: { home?: boolean; openStep?: StepKey | null; badge?: boolean; drama?: DramaDetail; onCheck?: () => void; onSearch?: () => void; position?: { at: number; total: number } | null } = {}) =>
+const render = (progress: TitleProgressInput, page: { home?: boolean; openStep?: StepKey | null; badge?: boolean; drama?: DramaDetail; onCheck?: () => void; onSearch?: () => void; position?: { at: number; total: number } | null; queueView?: QueueView | null } = {}) =>
   withJobs(
     <TitleTop id={3} drama={page.drama ?? drama} title="Signal" back={{ href: '#/library', label: 'Back to Library', text: 'Library' }}
-      badge={page.badge} home={page.home} openStep={page.openStep ?? null} onCheck={page.onCheck} onSearch={page.onSearch} position={page.position} onJobFinished={() => {}} onView={() => {}} progress={progress} />,
+      badge={page.badge} home={page.home} openStep={page.openStep ?? null} onCheck={page.onCheck} onSearch={page.onSearch} position={page.position} queueView={page.queueView} onQueueView={() => {}} onJobFinished={() => {}} onView={() => {}} progress={progress} />,
   )
 
 // Where the phone draws the main button: in the panel the steps button opens, or on the page under the header.
@@ -192,6 +193,40 @@ describe('the phone\'s header', () => {
     expect(steps).toContain('class="title-steps"')
     expect(steps).toContain('Title view')
     expect(steps).not.toContain('>Search<')
+  })
+  it('has a row in the steps panel that goes to All from the queue and back to the check from All, and none on a desktop', () => {
+    browser(true)
+    expect(names(panels(render(AT.check, { openStep: 'check', queueView: { on: true, all: 120 } })).steps)).toContain('All lines (120)')
+    expect(names(panels(render(AT.check, { openStep: 'check', queueView: { on: false, all: 120 } })).steps)).toContain('Back to the check')
+    const without = render(AT.check, { openStep: 'check' })
+    expect(without).not.toContain('steps-fold-view')
+    browser(false)
+    expect(render(AT.check, { openStep: 'check', queueView: { on: true, all: 120 } })).not.toContain('All lines')
+  })
+
+  it('leaves the Check button out of the steps panel beside Back to the check, and keeps it beside All lines', () => {
+    browser(true)
+    const check = 'Check the 3 lines'
+    expect(names(panels(render(AT.check, { openStep: 'check', onCheck: () => {}, queueView: { on: false, all: 120 } })).steps)).not.toContain(check)
+    expect(names(panels(render(AT.check, { openStep: 'check', onCheck: () => {}, queueView: { on: true, all: 120 } })).steps)).toContain(check)
+    expect(names(panels(render(AT.check, { openStep: 'check', onCheck: () => {} })).steps)).toContain(check)
+    // Another step's button is not a way to the queue, so it stays.
+    expect(names(panels(render(AT.translate, { openStep: 'check', onCheck: () => {}, queueView: { on: false, all: 120 } })).steps)).toContain('Translate 1 line')
+  })
+
+  it('keeps one way to the queue in the steps panel when the title\'s count and the lines\' count disagree', () => {
+    browser(true)
+    const queueWays = (html: string) => names(panels(html).steps).filter((n) => n === 'Back to the check' || /^Check the/.test(n))
+    const page = { openStep: 'check' as const, onCheck: () => {} }
+    // The lines still list some, the title counts none: Back to the check, and Export under the header.
+    const noneByTitle = render({ ...AT.check, riskCount: 0 }, { ...page, queueView: { on: false, all: 120 } })
+    expect(queueWays(noneByTitle)).toEqual(['Back to the check'])
+    expect(phoneMain(noneByTitle)).toBe('page')
+    // The lines list none (no row reported), the title still counts some: the Check button.
+    expect(queueWays(render(AT.check, { ...page, queueView: null }))).toEqual(['Check the 3 lines'])
+    // Either count unknown yet.
+    expect(queueWays(render({ ...AT.check, riskCount: null }, { ...page, queueView: { on: false, all: null } }))).toEqual(['Back to the check'])
+    expect(queueWays(render({ ...AT.check, riskCount: null }, { ...page, queueView: null }))).toEqual(['Check the lines'])
   })
 })
 

@@ -316,6 +316,7 @@ export interface LineProvenance {
 
 export type LineWord = Schemas['ReviewLineWord']
 export type LineWords = Schemas['ReviewLineWords']
+export type RealignWordsStarted = Schemas['RealignWordsStarted']
 
 export interface LineOriginalText {
   line_id: number

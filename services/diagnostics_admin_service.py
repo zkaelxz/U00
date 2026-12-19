@@ -20,6 +20,7 @@ from jobs import job_launch, job_runner
 import db
 import diagnostics
 from lib.errors import ConflictError, InvalidInputError, NotFoundError, ServiceError
+from services import usage_counts_service
 
 logger = logging.getLogger(__name__)
 
@@ -186,6 +187,7 @@ def reset_library(confirm: bool = False, confirm_text: str | None = None) -> dic
             try:
                 prev.move_media_before_reset(kept)
                 db.reset_library()
+                usage_counts_service.discard_pending()
             except BaseException:
                 _undo_copy_quietly(prev, kept)
                 raise

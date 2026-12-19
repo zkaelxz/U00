@@ -74,6 +74,14 @@ def _aligner(caches):
     _transformers_repo("Qwen/Qwen3-ForcedAligner-0.6B-hf")(caches)
 
 
+def _mms(caches):
+    import zipfile
+    folder = caches["torch"] / "hub" / "checkpoints"
+    folder.mkdir(parents=True)
+    with zipfile.ZipFile(folder / "model.pt", "w") as z:
+        z.writestr("model/data.pkl", b"x")
+
+
 def _pyannote(caches):
     _hf_repo(caches, "pyannote/speaker-diarization-community-1",
              {"config.yaml": "x", "embedding/pytorch_model.bin": "x"})
@@ -139,6 +147,8 @@ ROUTES = [
      "compare_transcription_service", "start_compare", _whisper),
     ("/api/transcribe/dramas/{did}/retime/run", {"line_ids": [1]}, "retime_service",
      "start_retime", _aligner),
+    ("/api/review-jobs/dramas/{did}/realign-words", {"line_ids": [1]}, "realign_words_service",
+     "start_realign_words", _mms),
     ("/api/restructure/dramas/{did}/resplit", {"expected_line_ids": [], "align_to_audio": True},
      "resplit_service", "resplit_long_lines", _aligner),
     # The default speaker model is Nemotron; pyannote's own case is below.
