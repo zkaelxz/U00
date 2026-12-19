@@ -399,12 +399,28 @@ export function chipLabel(filter: LineFilter, count: number | null, short: boole
   const n = count === null ? '' : ` ${count}`
   if (filter === 'all') return `All${n}`
   if (filter === 'flagged') return short ? `⚑${n}` : `Flagged${n}`
-  if (filter === 'unreviewed') return short ? `Unrev.${n}` : `Unreviewed${n}`
+  if (filter === 'unreviewed') return short ? `Unchk.${n}` : `Not checked${n}`
   if (filter === 'shaky') return `Unsure${n}`
   if (filter === 'risk') return short ? `Look${n}` : `Need a look${n}`
   if (filter === 'marked') return `Marked${n}`
   return short ? `Untr.${n}` : `Untranslated${n}`
 }
+
+// One line per count, so a reviewer can tell which number to work down: several sound alike.
+const COUNT_HELP: Record<LineFilter, string> = {
+  all: 'All: every line of the title.',
+  flagged: 'Flagged: lines a check flagged, checked or not. The Review tab shows this number.',
+  untranslated: 'Untranslated: lines with source text and no English yet.',
+  unreviewed: 'Not checked (Unchk. on a phone): translated lines nobody has marked checked yet.',
+  shaky: 'Unsure: unchecked lines Whisper was unsure of, least sure first.',
+  risk: 'Need a look: unchecked lines with a flag, a mark, an unsure Whisper score or no speaker, riskiest first.',
+  marked: 'Marked: lines marked wrong or mixed.',
+}
+const COVERAGE_HELP = 'Coverage notes: the number on Look for problems, what Coverage found (long lines, gaps, pacing, changed source). It counts findings, not lines.'
+
+/** The counts' help, in chip order, for the chips shown; `coverage` adds the Look for problems tab's number. */
+export const countsHelp = (shown: LineFilter[], coverage: boolean): string =>
+  [...shown.map((f) => COUNT_HELP[f]), ...(coverage ? [COVERAGE_HELP] : [])].join('\n')
 
 /** Has words but no speaker, and nobody cleared it on purpose or marked it a sound cue (review_lines_service.needs_speaker). */
 export const needsSpeaker = (line: Pick<ReviewLine, 'speaker' | 'speaker_manual' | 'sfx' | 'zh' | 'en'>) =>

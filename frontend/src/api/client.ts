@@ -232,6 +232,22 @@ const JSON_ACCEPT = { Accept: 'application/json' }
 // A fetch that the browser finishes even if the page is left meanwhile (a progress save sent as the reader closes).
 export const keepaliveFetch: Fetch = (input, init) => fetch(input, { ...init, keepalive: true })
 
+// A POST that nobody waits for and nothing reports on: no failure record for "Report a problem", no
+// sign-in prompt on a 401, errors swallowed. For the feature-use counter, which must never be noticed.
+export function postQuiet(path: string, body: unknown): void {
+  try {
+    const init = withCsrf({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      keepalive: true,
+    })
+    fetch(path, init).catch(() => undefined)
+  } catch {
+    // never throws into the page
+  }
+}
+
 // A fetch that aborts with `signal`, for api functions that take a Fetch.
 export function withSignal(signal: AbortSignal, fetchImpl: Fetch = fetch): Fetch {
   return (input, init) => fetchImpl(input, { ...init, signal })

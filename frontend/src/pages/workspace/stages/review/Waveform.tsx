@@ -45,6 +45,8 @@ interface Props {
   lineCount?: number | null
   // Opens Split for a line at a word: its first character and start time (null when not inside the line).
   onSplitAtWord?: (lineId: number, atChar: number, atTime: number | null) => void
+  // Changes when the lines may have been rewritten (a re-align job ended), so the words are fetched again.
+  wordsVersion?: number
 }
 
 const HEIGHT = 96
@@ -59,10 +61,11 @@ const RETIME_FAILED = 'Couldn’t move that edge. The line may have changed: rel
 const NO_WORDS: LineWord[] = []
 
 // The active line's words. The server sends none unless they were heard for the
-// line's current text and time, so they are fetched again when either changes.
-function useLineWords(dramaId: number, active: ReviewLine | null): LineWord[] {
+// line's current text and time, so they are fetched again when either changes, and
+// when a job (Re-align words) may have stored new ones.
+function useLineWords(dramaId: number, active: ReviewLine | null, version: number): LineWord[] {
   const [got, setGot] = useState<{ id: number; zh: string; words: LineWord[] } | null>(null)
-  const key = active ? `${active.id}\n${active.start}\n${active.end}\n${active.zh}` : ''
+  const key = active ? `${active.id}\n${active.start}\n${active.end}\n${active.zh}\n${version}` : ''
   useEffect(() => {
     if (!active) return
     const { id, zh } = active
@@ -85,7 +88,7 @@ function useLineWords(dramaId: number, active: ReviewLine | null): LineWord[] {
 // cues. Dragging the active line's edges (or arrow keys on a focused edge)
 // saves start/end through the same line-edit route as the row editor, and an
 // edge stops at its neighbour instead of overlapping it.
-export default function Waveform({ dramaId, lines, active, player, hasVideo = false, onRetime, editingActive, gaps = [], gapBlocked = null, onTranscribeGap, focusGap = null, lineCount = null, onSplitAtWord }: Props) {
+export default function Waveform({ dramaId, lines, active, player, hasVideo = false, onRetime, editingActive, gaps = [], gapBlocked = null, onTranscribeGap, focusGap = null, lineCount = null, onSplitAtWord, wordsVersion = 0 }: Props) {
   const box = useRef<HTMLDivElement | null>(null)
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const head = useRef<HTMLDivElement | null>(null)
@@ -99,7 +102,7 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
   const busy = useRef(false)
   const shots = useShotChanges(dramaId)
   const duration = () => player.current?.getDuration() ?? NaN
-  const words = useLineWords(dramaId, active)
+  const words = useLineWords(dramaId, active, wordsVersion)
   const textLang = useTitleTextLang()
   const wordEls = useRef<(HTMLDivElement | null)[]>([])
 

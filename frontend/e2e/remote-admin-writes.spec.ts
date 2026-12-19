@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { isUsagePing } from './usagePing'
 
 // A remote (household) admin holds no admin.library: Cancel on every job (owner
 // decision 2026-10-12), and the Sharing list with a note that other people's
@@ -23,6 +24,7 @@ const ITEM = {
 async function mock(page: Page, permissions: string[]) {
   const unmocked: string[] = []
   await page.route('**/api/**', (r) => {
+    if (isUsagePing(r.request())) return r.fulfill({ status: 204 })
     unmocked.push(r.request().url())
     return r.abort()
   })

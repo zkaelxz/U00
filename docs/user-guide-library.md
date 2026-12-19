@@ -258,8 +258,9 @@ Raw and translated text side by side, for proofing and language learning.
   opens the title for a comic, for a title with no lines yet, when the title list has not loaded since you
   opened the page, and when the page reloaded its data while a search or filter was hiding the title;
   otherwise a title keeps its label while a search or filter hides it. The search box finds a title by either
-  title, its summary, author, studio, voice actors (also their romanized names), tags or series name. With
-  **Lines** picked beside the search box, Enter searches every title's lines: the newest titles come first, at
+  title, its summary, author, studio, voice actors (also their romanized names), tags or series name; on a
+  phone its hint is shortened to fit, but it searches the same. With **Lines** picked beside the search box,
+  Enter searches every title's lines: the newest titles come first, at
   most 50 are listed ("First 50 matches" when there are more), and a hit opens Review searched for the same
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
@@ -370,7 +371,9 @@ Raw and translated text side by side, for proofing and language learning.
   stops, with the reason, when an episode fails (fix it and Retry on the Jobs page, or Continue to skip it)
   and when the ceiling is spent (raise it to go on). Each translation run is capped to what is left of the
   ceiling and is refused up front when its estimate is above it. Turning it off withdraws episodes that have
-  not started. The same tab has a **Speakers** setting: **Solo creator (one speaker)** is for a series where
+  not started. Anyone who may edit the series can turn it off, but only the person who turned it on, or an
+  admin at the PC, can change the ceiling or press **Continue**, because the episodes run as that person.
+  The same tab has a **Speakers** setting: **Solo creator (one speaker)** is for a series where
   one person talks alone, so speaker detection no longer splits them into several speakers. If you enrolled
   that creator's voice in the series characters, lines in that voice get that name and lines in any other
   voice stay blank; with no enrolled voice every line gets the one speaker. It applies the next time speakers

@@ -251,6 +251,10 @@ def for_aligner() -> list:
     return [aligner_ready]
 
 
+def for_word_aligner() -> list:
+    return [word_aligner_ready]
+
+
 def for_diarization() -> list:
     return [_speaker_model_ready()]
 

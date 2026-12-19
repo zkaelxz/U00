@@ -1,0 +1,14 @@
+.help-search { width: 100%; max-width: 32rem; }
+.help-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.help-list .help-list { margin-block-start: var(--space-2); padding-inline-start: var(--space-4); }
+.help-list > li > .muted { margin-inline-start: var(--space-2); }
+.help-text { overflow-wrap: anywhere; }
+.help-text ul, .help-text ol { padding-inline-start: var(--space-5); }
+.help-text li + li { margin-block-start: var(--space-2); }
+.help-text .help-list { padding-inline-start: 0; }
+.help-code { overflow-x: auto; }
+.help-topic { scroll-margin-top: calc(var(--app-header-h, 0px) + var(--space-3)); }
+.help-topic.is-target { border-inline-start: 3px solid var(--accent); padding-inline-start: var(--space-3); }
+.help-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.help-ask { display: grid; gap: var(--space-2); margin-block-end: var(--space-3); }
+.help-answer { white-space: pre-wrap; }

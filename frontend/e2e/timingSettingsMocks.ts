@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { isUsagePing } from './usagePing'
 
 // Developer Mode rows the seeded API does not list while its own Developer Mode is off.
 const DEV_ROWS = [
@@ -15,6 +16,7 @@ export async function mockTimingSettings(page: Page, opts: { developerMode?: boo
   const unmocked: string[] = []
   let overview: Record<string, unknown> | null = null
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     if (r.method() === 'GET') return route.fallback()
     unmocked.push(`${r.method()} ${r.url()}`)

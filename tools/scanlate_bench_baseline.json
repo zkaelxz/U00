@@ -37,7 +37,7 @@
     {"art_lost": 0.0, "fill": 0.2956, "letter_px": 11, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "fill": 0.3483, "letter_px": 21, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0}
    ]},
-  "ja-colour-00": {"balloons_drawn": 13, "page": {"order_pairs": 1.0, "precision": 0.8, "recall": 0.3077},
+  "ja-colour-00": {"balloons_drawn": 13, "page": {"order_pairs": 1.0, "precision": 0.8333, "recall": 0.3846},
    "balloons": [
     {"art_lost": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
@@ -105,7 +105,7 @@
     {"art_lost": 0.1194, "fill": 0.1023, "letter_px": 10, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0112, "fill": 0.0877, "letter_px": 10, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0}
    ]},
-  "ko-colour-00": {"balloons_drawn": 5, "page": {"order_pairs": 1.0, "precision": 1.0, "recall": 0.6},
+  "ko-colour-00": {"balloons_drawn": 5, "page": {"order_pairs": 1.0, "precision": 1.0, "recall": 0.8},
    "balloons": [
     {"art_lost": 0.0166, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
@@ -184,7 +184,7 @@
     {"art_lost": 0.0, "fill": 0.4167, "letter_px": 13, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.1332, "fill": 0.3909, "letter_px": 17, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0}
    ]},
-  "zh-colour-00": {"balloons_drawn": 10, "page": {"order_pairs": 1.0, "precision": 1.0, "recall": 0.1},
+  "zh-colour-00": {"balloons_drawn": 10, "page": {"order_pairs": 1.0, "precision": 1.0, "recall": 0.6},
    "balloons": [
     {"art_lost": 0.0558, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},

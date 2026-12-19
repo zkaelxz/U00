@@ -1,6 +1,7 @@
 import type { Page, Request } from '@playwright/test'
 
 import { ME, type MeBody } from './authMocks'
+import { isUsagePing } from './usagePing'
 
 // Settings > Signed-in devices. /api/auth/me, /api/auth/sessions* and the
 // Settings reads a household member makes are mocked with a small stateful
@@ -34,6 +35,7 @@ interface DevicesMock {
 export async function mockDevices(page: Page, me: MeBody = ME.signedIn): Promise<DevicesMock> {
   const s: DevicesMock = { list: devices(), sent: [], unmocked: [], refuse: null }
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     if (r.method() === 'GET') return route.fallback()
     s.unmocked.push(`${r.method()} ${r.url()}`)

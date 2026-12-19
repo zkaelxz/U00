@@ -2,6 +2,7 @@ import { expect, test, type Page, type Request } from '@playwright/test'
 import { shot } from './shots'
 
 import { ME } from './authMocks'
+import { isUsagePing } from './usagePing'
 
 // Report a problem sits in the header's You menu on a wide window.
 async function openReport(page: Page) {
@@ -26,6 +27,7 @@ const NOT_MOCKED = { error: { code: 'not_found', message: 'Not mocked in this te
 async function guard(page: Page, local = true): Promise<string[]> {
   const unmocked: string[] = []
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     const path = new URL(r.url()).pathname
     if (r.method() === 'GET' && path === '/api/meta') {

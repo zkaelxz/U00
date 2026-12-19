@@ -14,6 +14,11 @@ from engine_backends.openai_compat import OpenAIEngine
 EMPTY_ANSWER = "The engine sent back an empty answer."
 
 
+# dispatch_chat returns this as if it were the answer; a caller that must not show it as one compares against it.
+UNSUPPORTED_ENGINE_REPLY = "This engine doesn't support free-form Q&A -- use Claude, DeepSeek, or Ollama."
+UNSUPPORTED_CHAT_REPLY = "This engine doesn't support chat-style Q&A."
+
+
 def ask_about_drama(question: str, lines, drama_meta: dict, engine, max_lines: int = 300,
                      chat_history=None, usage_cb=None):
     """
@@ -59,7 +64,7 @@ def dispatch_chat(system_prompt: str, messages: list, engine, max_tokens: int = 
     reported tokens, before an empty or refused reply is raised: it was billed."""
     report = usage_cb or (lambda _usage: None)
     if not getattr(engine, "supports_reference", False):
-        return "This engine doesn't support free-form Q&A -- use Claude, DeepSeek, or Ollama."
+        return UNSUPPORTED_ENGINE_REPLY
 
     client = getattr(engine, "client", None)
     if client is not None and hasattr(client, "messages"):
@@ -126,4 +131,4 @@ def dispatch_chat(system_prompt: str, messages: list, engine, max_tokens: int = 
         if not content:
             raise RuntimeError(EMPTY_ANSWER)
         return content.strip()
-    return "This engine doesn't support chat-style Q&A."
+    return UNSUPPORTED_CHAT_REPLY

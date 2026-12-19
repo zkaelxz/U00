@@ -6,7 +6,8 @@
  *
  * Props
  *   tabs      id + label; optional `count` (a neutral number, e.g. search hits) and
- *             `attention` (a warning number, e.g. problems; announced in the tab's name) and
+ *             `attention` (a warning number, e.g. problems; announced in the tab's name, as "N to look at" unless
+ *             `attentionUnit` names what it counts: `shown` follows the number, `spoken` replaces it in the name) and
  *             `unsaved` (a small dot for edits not saved yet; announced in the tab's name) and
  *             `danger` (a destructive section, drawn red and set apart; keep it last) and
  *             `short` (what a phone shows when the full label is too long for a row; the full label stays the
@@ -29,7 +30,7 @@ import './tabs.css'
 import { tabButtonId, tabPanelId } from './tabIds'
 import { badgeClass } from './uiClasses'
 
-export type TabInfo<T extends string = string> = { id: T; group?: string; label: string; short?: string; count?: number; attention?: number; unsaved?: boolean; danger?: boolean }
+export type TabInfo<T extends string = string> = { id: T; group?: string; label: string; short?: string; count?: number; attention?: number; attentionUnit?: { shown: string; spoken: string }; unsaved?: boolean; danger?: boolean }
 
 // Four tabs still fit a 390px row with short labels; five do not.
 export const PICKER_MIN_TABS = 5
@@ -57,8 +58,10 @@ function TabExtras<T extends string>({ t }: { t: TabInfo<T> }) {
         </span>
       )}
       {!!t.attention && (
-        <span className={badgeClass('warn')} title={`${t.attention} to look at`}>
-          {t.attention}<span className="visually-hidden"> to look at</span>
+        <span className={badgeClass('warn')} title={`${t.attention} ${t.attentionUnit?.spoken ?? 'to look at'}`}>
+          {t.attention}
+          {t.attentionUnit && <span aria-hidden="true"> {t.attentionUnit.shown}</span>}
+          <span className="visually-hidden"> {t.attentionUnit?.spoken ?? 'to look at'}</span>
         </span>
       )}
     </>

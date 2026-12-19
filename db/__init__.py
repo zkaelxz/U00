@@ -454,6 +454,7 @@ def init_db():
         _create_library_tool_tables(conn)
         _create_job_tables(conn)
         _create_activity_table(conn)
+        _create_usage_counts_table(conn)
         _create_metadata_research_tables(conn)
         index_built = _create_core_indexes(conn)
         _migrate_job_records_columns(conn)
@@ -510,7 +511,8 @@ from db.schema import (  # noqa: E402,F401
     _create_word_replacement_table)
 
 from db.schema_system import (  # noqa: E402,F401
-    _create_activity_table, _create_auth_tables, _create_job_tables, _init_benchmark_lab_schema)
+    _create_activity_table, _create_auth_tables, _create_job_tables, _create_usage_counts_table,
+    _init_benchmark_lab_schema)
 
 
 from db.migrations import (  # noqa: E402,F401
@@ -831,6 +833,8 @@ from db.vocab import (  # noqa: E402,F401
 
 
 from db.activity import add_activity, gpu_rows_since, list_activity  # noqa: E402,F401
+from db.usage_counts import (  # noqa: E402,F401
+    add_usage_counts, ai_operation_days, job_id_days, prune_usage_counts, read_usage_counts)
 from db.usage import (  # noqa: F401
     log_usage,
     on_spend,
