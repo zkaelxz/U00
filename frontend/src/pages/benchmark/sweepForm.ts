@@ -84,6 +84,19 @@ export function canDecide(sweep: Sweep | null): { approve: boolean; reject: bool
   return { approve: open && rec?.state === 'adopt', reject: open }
 }
 
+/** What Approve's confirm button says: a winner no title can store is recorded without a profile. */
+export function approveLabel(sweep: Sweep): string {
+  return sweep.profile_refusal ? 'Record the approval' : 'Save as a setting profile'
+}
+
+/** The line under a decided sweep. */
+export function decisionText(decision: NonNullable<Sweep['decision']>, when: string): string {
+  const reason = decision.reason ? ` Reason: ${decision.reason}` : ''
+  if (decision.decision !== 'promoted') return `Rejected ${when}. The default stays.${reason}`
+  if (!decision.profile) return `Approved ${when}. No profile was saved: ${decision.no_profile ?? 'this winner can’t be stored on a title.'}${reason}`
+  return `Approved ${when}. Saved as the profile “${decision.profile.name}”: pick it at New title, or make it your default profile.${reason}`
+}
+
 function valueText(value: SweepValue | string | null): string {
   if (value == null) return ''
   if (typeof value === 'boolean') return value ? 'on' : 'off'
@@ -101,6 +114,7 @@ const STEP_LABELS: Record<string, string> = {
   difficult_audio: 'Difficult audio',
   whisper_repeat_guard: 'Repeat guard',
   separate_vocals_first: 'Separate vocals first',
+  channel_mode: 'Channels',
 }
 
 /** "Beam size 3", "Model large-v3-turbo", "Hold-out: winner", "Default (noise)". */

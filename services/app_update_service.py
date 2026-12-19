@@ -64,6 +64,8 @@ from lib.errors import (ConflictError, DependencyUnavailableError, ServiceError,
 MAX_APP_ZIP_BYTES = 400 * 1024 * 1024
 MAX_MANIFEST_BYTES = app_swap.MAX_MANIFEST_BYTES
 BACKUP_MAX_AGE_SECONDS = 24 * 3600
+# Windows stamps a just-written file a clock tick ahead of time.time().
+CLOCK_SKEW_SECONDS = 5
 ZIP_TEMP_PREFIX = "baihe_appzip_"
 # Only the Start-menu launcher gives the server this (installer/launcher.py
 # start_server); the boot service never does. The server removes it from its
@@ -438,8 +440,7 @@ def download() -> dict:
     public_key = us._release_public_key()
     hash_release = {"hash_url": release["hash_url"], "exe_name": release["name"]}
     expected = us._expected_hash(hash_release)
-    signature = (us._release_signature({"sig_url": release["sig_url"]})
-                 if public_key is not None else None)
+    signature = us._release_signature({"sig_url": release["sig_url"]})
     folder = us.updates_dir()
     os.makedirs(folder, exist_ok=True)
     _clear_old_zips(folder)
@@ -586,7 +587,7 @@ def _recent_library_tools_backup(now=None) -> bool:
     for kind in ("database", "backup"):
         try:
             info = library_admin_service.find_admin_artifact(kind)
-            if info and 0 <= now - os.path.getmtime(info["path"]) <= BACKUP_MAX_AGE_SECONDS:
+            if info and -CLOCK_SKEW_SECONDS <= now - os.path.getmtime(info["path"]) <= BACKUP_MAX_AGE_SECONDS:
                 return True
         except (OSError, ServiceError):
             continue
@@ -628,13 +629,10 @@ def _check_database(manifest) -> None:
 
 
 def _manifest_signed(app, data: bytes, version) -> bool:
-    """Whether the manifest copy can be believed: always on a copy with no
-    release key (it believes the unsigned installer too), else only with a
-    valid release signature over its bytes."""
+    """Whether the manifest copy can be believed: only with a valid release
+    signature over its bytes."""
     try:
         public_key = us._release_public_key()
-        if public_key is None:
-            return True
         if not app.get("manifest_sig_url"):
             return False
         sig = release_signature.parse_signature(us._read_capped(

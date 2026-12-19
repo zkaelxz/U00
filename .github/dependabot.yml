@@ -22,6 +22,8 @@ updates:
       # 12.9.3.13 and later have no Windows wheel (constraints.txt), so a higher floor breaks the GPU runtime install.
       - dependency-name: nvidia-cublas-cu12
         versions: [">=12.9.3.13"]
+      # The Korean text reader's GPU build is pinned per Python for V100 support (install_registry.ORT_GPU_BY_PYTHON).
+      - dependency-name: onnxruntime-gpu
       # The floor is the version the Qwen3 code checks for (tests/test_qwen3_requirements.py); it moves with that check.
       - dependency-name: transformers
 

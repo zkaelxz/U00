@@ -688,7 +688,7 @@ that unpacks to more than 20 GB is refused.
    5 seconds per caption). A caption cut by the page break is translated as one line and the English split
    between the two pages when one run (**Translate the rest** or **Start fresh…**) translates both. The
    English starts at the size of the original lettering and is set smaller when it, or a word, doesn't fit its
-   bubble. Cleanup erases only inside a bubble's outline, so the outline and the art around it stay. If a
+   bubble; before shrinking, a speech balloon's lettering is first set in a slightly narrower line (on by default). Cleanup erases only inside a bubble's outline, so the outline and the art around it stay. If a
    redone page can't be typeset, the reader and the export show the original page, not the old translation. In
    a narrow balloon a long English word is split with a hyphen rather than shrunk to tiny letters. A speech
    balloon too cramped for its English gets a shorter English from the engine (it is trimmed, never cut, and an
@@ -942,10 +942,7 @@ images and page-sized images inside ad, sidebar or related-series boxes.
 
 **Saved manga** (in Library tools) lists the chapters saved as CBZ files and opens them in a built-in reader
 that has the same **Double page** and **First page alone** settings as the comic reader, saved per series in
-this browser; the files also work in any comic reader. The **Assistant** page answers questions about the
-app's code and logs and is read-only: it suggests fixes but never applies them. Its three tabs (Ask, Work
-list, Tools) show their sections in full, the question box stays at the foot of the screen while a long chat
-scrolls, and the copy icon beside a proposed fix, a report or a changelog copies it.
+this browser; the files also work in any comic reader.
 
 ### When a source or a lookup fails
 

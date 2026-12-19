@@ -266,7 +266,7 @@ ul.source-cards > li {
 .source-pace small { max-width: 18rem; }
 /* Fixed-width columns for the controls: the select sits inside its own cell and the Details button never lands under it. */
 .sources-search-in-pick { display: flex; gap: var(--space-2); margin: 0 0 var(--space-2); }
-.source-site-link { text-decoration: none; }
+.source-site-link { display: inline-block; min-width: 1.5rem; text-align: center; }
 
 .sources-browse { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
 .sources-browse h2 { margin: 0; font-size: var(--text-lg); }

@@ -2,7 +2,7 @@
 # Install:  pip install -r requirements-optional.txt
 
 # --- alternative translation engines ---
-openai>=3.57.0            # DeepSeek (OpenAI-compatible API)
+openai>=3.66.0            # DeepSeek (OpenAI-compatible API)
 transformers>=5.18        # Nemotron speaker detection (5.18 is the first with its model type), Qwen3-ASR
                          # and Qwen3-ForcedAligner (the Qwen/*-hf checkpoints run on
                          # transformers' own classes; 5.13/5.14 lack `prompt=` and the
@@ -15,7 +15,7 @@ sentencepiece>=0.2.3      # tokenizer PaddleOCR-VL-For-Manga declares (LlamaToke
                          # tokenizer.model)
 
 # --- download audio/video directly from a URL (video_download.py) ---
-yt-dlp>=2026.11.23          # YouTube and many other sites. Update often
+yt-dlp>=2026.12.6          # YouTube and many other sites. Update often
                           # (pip install -U yt-dlp) -- sites change and
                           # break older versions regularly.
 
@@ -25,7 +25,7 @@ yt-dlp>=2026.11.23          # YouTube and many other sites. Update often
 onnxruntime>=1.32.0
 
 # --- speaker diarization ---
-pyannote.audio>=4.1.1
+pyannote.audio>=4.2.0
 librosa>=1.0.1            # Nemotron speaker detection (diarize_nemotron.py) loads the audio with it;
                          # Nemotron also needs transformers 5.18 or newer (the floor at the top).
 soundfile>=0.14.0         # diarize.py reads the normalized audio.wav through
@@ -49,7 +49,7 @@ soynlp>=0.0.493
 # Strips background music from a music-bed source (audio dramas,
 # livestreams) before Whisper sees it. audio-separator runs a Mel-Band
 # RoFormer vocal model, which it downloads on first use.
-audio-separator>=0.48.0
+audio-separator>=0.49.1
 audioread>=3.1.0          # audio-separator imports it but doesn't declare it; librosa
                          # used to pull it in and stopped in 1.0.
 
@@ -97,8 +97,8 @@ opencc-python-reimplemented>=0.1.7  # Traditional<->Simplified conversion for
 sudachipy>=0.7.0          # Japanese
 sudachidict_core>=20261015
 pykakasi>=2.3           # Japanese furigana
-kiwipiepy>=0.24.1         # Korean
-budoux>=0.10.4           # Japanese/Chinese phrase-aware subtitle line breaking
+kiwipiepy>=0.25.1         # Korean
+budoux>=0.10.5           # Japanese/Chinese phrase-aware subtitle line breaking
 
 # --- scanlate: ML bubble detection + inpainting ---
 # transformers (above) loads the bubble detector; torch+safetensors load
@@ -106,12 +106,12 @@ budoux>=0.10.4           # Japanese/Chinese phrase-aware subtitle line breaking
 # against real weights in the environment this was built in -- see
 # scanlate.py's own docstrings; sanity-check on one page before relying
 # on either for a whole batch.
-huggingface_hub>=2.4.0
+huggingface_hub>=2.6.0
 torch>=2.0
 safetensors>=0.8.0
 
 # --- scanlate: PDF import (splits a PDF into per-page images) ---
-pypdf>=7.1.1       # 6.x caps how far a stream may inflate (PDF bombs)
+pypdf>=7.3.1       # 6.x caps how far a stream may inflate (PDF bombs)
 
 # --- exports ---
 genanki>=0.13.1           # Anki decks
@@ -121,12 +121,12 @@ ebooklib>=0.21          # EPUB
 plyer>=2.1
 
 # --- JavaScript-rendered sites (baihehub, Fanjiao) ---
-playwright>=1.65.2        # uses an installed Chrome or Edge; no browser download needed then
+playwright>=1.65.3        # uses an installed Chrome or Edge; no browser download needed then
 
 # --- Sources tab: main-text extraction from a pasted novel-chapter URL ---
 # Apache-2.0. Optional -- without it a simpler built-in extractor is used.
 # CJK extraction quality hasn't been benchmarked; spot-check on real pages.
-trafilatura>=2.3.1
+trafilatura>=2.4.0
 
 # --- Benchmark Lab: standard CER/WER scoring (services/benchmark_lab_service.py) ---
 # Apache-2.0. Optional -- without it a built-in scorer is used; each result
@@ -140,14 +140,14 @@ jiwer>=4.0
 sacrebleu>=2.6.0
 
 # --- Google sign-in token checks (household access) ---
-cryptography>=50.0.2
+cryptography>=51.0.1
 
 # --- development ---
 pytest>=9.2.0
-httpx>=0.27             # FastAPI's TestClient (tests/test_api_foundation.py)
+httpx>=0.29.0             # FastAPI's TestClient (tests/test_api_foundation.py)
 
 # --- audio emotion / sound-event tags (sensevoice_tags.py) ---
 # SenseVoiceSmall: a second, audio-derived emotion read shown next to the
 # text-based one. Code MIT; model weights under the FunASR Model Open
 # Source License. Downloads the model on first use.
-funasr>=1.4.27
+funasr>=1.4.29

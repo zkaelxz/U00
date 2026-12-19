@@ -15,6 +15,7 @@ OTHER = {"user_id": 8}
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     monkeypatch.setattr(quick_read_runs, "_runs", {})
+    monkeypatch.setattr(quick_read_runs, "_dropped", {})
     monkeypatch.setattr(extension_bridge_service, "_cancelled_runs", {})
     monkeypatch.setattr(extension_bridge_service, "_streams", {})
 
@@ -215,6 +216,17 @@ def test_a_finished_run_logs_its_counts_and_timings(monkeypatch):
     [line] = [line for line in lines if "finished" in line]
     assert "2 pages (1 from cache)" in line and "first page after" in line
     assert "site.example" not in line and "token" not in line
+
+
+def test_a_finished_run_logs_the_sum_of_its_pages_stage_seconds(monkeypatch):
+    lines = []
+    monkeypatch.setattr(quick_read_runs, "get_logger", lambda: type(
+        "L", (), {"info": staticmethod(lambda msg, *args: lines.append(msg % args))})())
+    _start("run-bbbbbbbb", pages=2)
+    quick_read_runs.page_finished("run-bbbbbbbb", seconds={"read": 10.5, "translate": 2, "extras": 9})
+    quick_read_runs.page_finished("run-bbbbbbbb", seconds={"read": 4, "typeset": 1.25})
+    [line] = [line for line in lines if "finished" in line]
+    assert "read 14.5s, translate 2.0s, typeset 1.2s" in line
 
 
 def test_recent_runs_say_done_or_stopped_with_the_reason_and_hide_what_is_working():

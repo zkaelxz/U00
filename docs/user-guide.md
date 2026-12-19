@@ -41,6 +41,52 @@ subtitles, and keeps every title in one library on your PC.
 4. **Translate.** Run Translate, then fix lines in Review.
 5. **Export.** Download SRT, VTT, ASS or LRC from Export.
 
+### A look at the screens
+
+The pictures below come from a sample library of made-up titles, so your own screens will show your titles and
+may differ in detail; if a label here is off, the UI wins. They are made with `npm run docs:shots` (see
+[`testing-and-ci.md`](testing-and-ci.md)).
+
+**Library** holds every title; **+ Add** at the top right opens Find & Add, and the tabs above the heading switch
+between Library, Updates and History.
+
+![The Library with three sample titles, the Continue row and the + Add button](images/library.png)
+
+**Find & Add** takes a link or a file and says what it found.
+
+![Find & Add with the box for a link or a file](images/find-and-add.png)
+
+Each title has four stages along its top: **Transcribe**, **Translate**, **Review** and **Export**.
+
+The Transcribe stage (the Media tab) has three sections: **Add media** to upload a file, paste a link or import a subtitle file, **Run** to start the transcription, and **Details** for the title's own information.
+
+![Add media on a title's Transcribe stage](images/title-add-media.png)
+
+![The Run section of a title's Transcribe stage](images/title-transcribe.png)
+
+![The Details section of a title's Transcribe stage](images/title-details.png)
+
+![A title's Translate stage](images/title-translate.png)
+
+**Review** lists the lines with the source on the left and the English on the right; flagged lines are marked, and
+the panel at the right looks for problems, changes many lines at once, shows Records and finishes the title.
+
+![Review with three lines, one of them flagged for a check](images/title-review.png)
+
+![A title's Export stage](images/title-export.png)
+
+**Jobs** shows what the PC is working on, **Settings** holds keys and engines, and **Browse** lists sources.
+
+A comic opens in the reader, with page controls, **Typeset** / **Text** / **Show Original**, zoom and **Translate** along the top (the page here is a plain sample drawing, not a real comic).
+
+![The comic reader on a sample page](images/comic-reader.png)
+
+![The Jobs page](images/jobs.png)
+
+![The Settings page](images/settings.png)
+
+![The Browse page](images/browse.png)
+
 Search pages and titles is the box at the top of the page (or Ctrl+K, ⌘+K), and inside a title it also finds
 that title's lines and opens Review on them; "/" searches the page you are on and "?" lists every key (so does
 **Keyboard shortcuts** in the **You** menu at the top right; the comic reader's keys are in the list). The
@@ -59,8 +105,8 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
 - **Pages.** Library, Updates (new chapters and live channels), History (the titles you opened), Library tools (with
   Saved manga), Browse (one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Find & Add (a
   link, a file or a title made by hand, with Discover as a tab beside Add (Developer Mode only); a name typed in its box opens Browse with
-  the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab and Assistant
-  (both Developer Mode) in the nav, plus each drama's Workspace stages, the Reader and Comic
+  the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab
+  (Developer Mode) in the nav, plus each drama's Workspace stages, the Reader and Comic
   (`frontend/src/pages/`). In a title's stage tabs the underlined, bold
   tab is the open one; a ✓ marks a finished stage and the blue dot the title's next step.
 - **Sources that need the browser** (Fanjiao, Bilibili Manga) can only be read by a real browser render. Until

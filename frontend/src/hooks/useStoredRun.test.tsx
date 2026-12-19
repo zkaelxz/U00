@@ -2,9 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '../api/client'
-import { ChatCard } from '../pages/assistant/ChatCard'
 import TranslatePage from '../pages/Translate'
-import { ChangelogCard } from '../pages/assistant/ChangelogCard'
 import {
   RUN_KEY_PREFIX,
   RUN_VERSION,
@@ -149,39 +147,6 @@ describe('useStoredState (unmount, then mount again)', () => {
 })
 
 describe('panels that keep their last result in the browser', () => {
-  it('the changelog comes back with its form after leaving the Assistant page', () => {
-    const s = memory()
-    vi.stubGlobal('window', { localStorage: s })
-    const props = { engine: '', model: '', onModeOff: () => undefined }
-    expect(renderToStaticMarkup(<ChangelogCard {...props} />)).not.toContain('changelog-result')
-    writeStored(s, 'assistant.changelog', {
-      from: 'v0.9',
-      to: 'HEAD',
-      result: { from_ref: 'v0.9', to_ref: 'HEAD', commit_count: 3, truncated: false, changelog: 'Fixed the Dub stage.' },
-    })
-    const html = renderToStaticMarkup(<ChangelogCard {...props} />)
-    expect(html).toContain('changelog-result')
-    expect(html).toContain('Fixed the Dub stage.')
-    expect(html).toContain('value="v0.9"')
-  })
-
-  it('the chat comes back with its answers, and a question left waiting reads as cancelled', () => {
-    const s = memory()
-    vi.stubGlobal('window', { localStorage: s })
-    writeStored(s, 'assistant.chat', [
-      { id: 1, question: 'Why is Dub slow?', response: { answer: 'Because of the GPU queue.', tier: 1, engine: 'ollama', local: true, model: '', tool_calls: [], proposed_patches: [], suggested_backlog: [] }, error: null },
-      { id: 2, question: 'Still waiting?', response: null, error: null },
-    ])
-    const props = {
-      settings: { engine_choices: [] } as never, engine: '', model: '', onEngine: () => undefined,
-      onModel: () => undefined, onSettings: () => undefined, onModeOff: () => undefined, onAddToBacklog: async () => ({}) as never,
-    }
-    const html = renderToStaticMarkup(<ChatCard {...props} />)
-    expect(html).toContain('Why is Dub slow?')
-    expect(html).toContain('Because of the GPU queue.')
-    expect(html).toContain('Cancelled. The assistant may still finish')
-  })
-
   it('Text keeps the text typed before leaving', () => {
     const s = memory()
     vi.stubGlobal('window', { localStorage: s })

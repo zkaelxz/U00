@@ -9,7 +9,7 @@ import { Toggle } from '../../components/Toggle'
 import { useSession } from '../../hooks/useSession'
 import { useHiddenNav } from '../../nav/hiddenNav'
 import { customizableNavItems, isNavLocked, navId } from '../../nav/navItems'
-import { useDeveloperMode } from '../assistant/developerMode'
+import { useDeveloperMode } from '../../hooks/developerMode'
 import { useViewMode } from '../../nav/viewMode'
 
 export function CustomizeMenuCard() {

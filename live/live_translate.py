@@ -183,8 +183,9 @@ def start_segment_capture(source_url: str, out_dir: str, segment_seconds: int = 
 
 
 def stop_capture(capture, timeout: float = 5.0, kill: bool = False):
-    """Stops the fetcher (no new bytes), then ffmpeg -- SIGTERM lets it
-    flush the segment it's writing, a kill follows after `timeout` -- and
+    """Stops the fetcher (no new bytes), then ffmpeg -- SIGTERM (closing its
+    input on Windows, where terminate() is a hard kill) lets it flush the
+    segment it's writing, a kill follows after `timeout` -- and
     then waits for the fetcher's threads, which by then have nothing left
     to block on. Also takes a bare Popen. kill=True skips the graceful
     flush and kills ffmpeg's whole process tree at once: for a cancel, where
@@ -199,7 +200,15 @@ def stop_capture(capture, timeout: float = 5.0, kill: bool = False):
                 background_jobs.kill_tree(proc)
                 proc.wait()
         elif proc.poll() is None:
-            proc.terminate()
+            if os.name == "nt":
+                # terminate() is TerminateProcess here: nothing is flushed. End of input makes
+                # ffmpeg finish the segment and exit by itself.
+                try:
+                    proc.stdin.close()
+                except (OSError, ValueError, AttributeError):
+                    proc.terminate()
+            else:
+                proc.terminate()
             try:
                 proc.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
@@ -1012,7 +1021,9 @@ class _LiveRun(ChunkCaptioner):
         self.stats = live_pipeline.LagStats(self.report_stats)
         self.log = live_pipeline.SessionLog(
             self.note, self.stats, getattr(self.spend_guard, "session_spend", None),
-            self._ffmpeg_procs, resolved_at=self.resolved_at)
+            self._ffmpeg_procs, resolved_at=self.resolved_at,
+            setup=f"language {self.source_language}, whisper {self.whisper_size}, engine "
+                  f"{getattr(self.engine, 'model', None) or getattr(self.engine, 'name', '') or 'unknown'}")
         # Backoff waits notice a cancel; a blocked Ollama request is abandoned.
         cancel_token = _cancel_check_var.set(self.should_stop)
         abort_token = abort_check_var.set(self.should_stop)

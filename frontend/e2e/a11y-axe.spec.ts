@@ -8,7 +8,7 @@ import { cue, mockLive, openLive, SID } from './liveMocks'
 import { guardWrites } from './mockHelpers'
 import { enableDeveloperMode } from './sourceHelpers'
 
-// Fails on any axe violation (WCAG 2.1 A and AA) on these pages. Every page had none when this became a
+// Fails on any axe violation (WCAG 2.2 A and AA) on these pages. Every page had none when this became a
 // gate, so a new one is a regression; the annotations and the "axe-violations" attachment say what and where.
 // Colour contrast is left to theme-contrast.spec.ts: over the frosted background axe marks almost every
 // contrast check "incomplete", and the few it does measure flip with the moment it reads them (a primary
@@ -16,11 +16,11 @@ import { enableDeveloperMode } from './sourceHelpers'
 
 const PAGES = [
   '#/', '#/settings', '#/jobs', '#/translate', '#/make-subtitles', '#/diagnostics',
-  '#/benchmark', '#/sources', '#/manga', '#/library-tools', '#/drama/3', '#/read/2',
+  '#/benchmark', '#/sources', '#/sources?tab=manage', '#/manga', '#/library-tools', '#/drama/2', '#/drama/3', '#/read/2',
 ]
 
 async function axeSummary(page: Page, testInfo: TestInfo) {
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .disableRules(['color-contrast']).analyze()
   const summary = violations.map((v) => ({
     id: v.id,

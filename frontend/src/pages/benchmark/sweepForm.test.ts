@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { BenchmarkSet, Sweep, SweepEstimate, SweepRecommendation } from '../../types/benchmark'
-import { canDecide, cerPoints, formatSweepTime, passesLine, startLabel, startProblem, stepLabel, sweepSets } from './sweepForm'
+import { approveLabel, canDecide, cerPoints, decisionText, formatSweepTime, passesLine, startLabel, startProblem, stepLabel, sweepSets } from './sweepForm'
 
 const set = (over: Partial<BenchmarkSet>): BenchmarkSet => ({ stage: 'transcription', tier: 'application', set_name: 's', case_count: 3, with_reference: 3, excluded: 0, ...over })
 
@@ -67,5 +67,25 @@ describe('reading a sweep', () => {
     expect(canDecide(sweep({ recommendation: rec('keep_default') }))).toEqual({ approve: false, reject: false })
     expect(canDecide(sweep({ status: 'cancelled' }))).toEqual({ approve: false, reject: false })
     expect(canDecide(sweep({ decision: { decision: 'rejected', reason: '', decided_at: null, profile: null } }))).toEqual({ approve: false, reject: false })
+  })
+})
+
+describe('a winner that hears the channels apart', () => {
+  it('names the channel step', () => {
+    expect(stepLabel({ step: 'channel_mode', value: 'split', half: 'tuning', setup: 'large-v3, Channels split', run_id: null, score: null, errors: null, kept: null })).toBe('Channels split')
+  })
+
+  it('approves without a profile when the server refuses one, and says why', () => {
+    expect(approveLabel(sweep())).toBe('Save as a setting profile')
+    expect(approveLabel(sweep({ profile_refusal: 'Titles always transcribe the mono mix.' }))).toBe('Record the approval')
+    const recorded = decisionText({ decision: 'promoted', reason: '', decided_at: null, profile: null,
+      no_profile: 'Titles always transcribe the mono mix.' }, 'today')
+    expect(recorded).toBe('Approved today. No profile was saved: Titles always transcribe the mono mix.')
+  })
+
+  it('keeps the profile and reject wording for other decisions', () => {
+    expect(decisionText({ decision: 'promoted', reason: 'clear win', decided_at: null, profile: { id: 1, name: 'Sweep s' } }, 'today'))
+      .toBe('Approved today. Saved as the profile “Sweep s”: pick it at New title, or make it your default profile. Reason: clear win')
+    expect(decisionText({ decision: 'rejected', reason: '', decided_at: null, profile: null }, 'today')).toBe('Rejected today. The default stays.')
   })
 })

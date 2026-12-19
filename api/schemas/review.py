@@ -22,6 +22,8 @@ __all__ = [
     "ReviewLinesPacing",
     "ReviewLinesProvenance",
     "ReviewLinesOriginalText",
+    "ReviewLineWord",
+    "ReviewLineWords",
     "ReviewRecordsHistoryItem",
     "ReviewRecordsSnapshotLine",
     "ReviewRecordsSnapshot",
@@ -276,6 +278,21 @@ class ReviewLinesOriginalText(BaseModel):
     has_raw_transcript: bool
     original_text: Optional[str] = None
     differs: bool
+
+
+class ReviewLineWord(BaseModel):
+    start: float
+    end: float
+    text: str
+    char_start: int
+    char_end: int
+
+
+class ReviewLineWords(BaseModel):
+    line_id: int
+    # The text the words were heard for, so a client holding other text ignores them.
+    zh: str
+    words: List[ReviewLineWord]
 
 
 # ---------------------------------------------------------------------------

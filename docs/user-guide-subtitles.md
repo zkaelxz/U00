@@ -611,7 +611,11 @@ added for you to type into (Whisper cannot hear the quieter voice, so it is not 
 saved to line history and needs Detect speakers to have run. "Find shot changes" on the waveform looks for
 cuts in the video in the window on screen and marks them with orange ticks; a line edge dragged to within 8
 pixels of a tick lands on it, `,` and `.` move the playhead to the previous and next tick, and a title with no
-video shows an error instead. On a title with a video, **Frame timing** opens the picture at the line's first
+video shows an error instead. A line transcribed with word timings shows its words in a strip along the
+bottom of its waveform region, with the word under the playhead lit; a dragged edge also lands on a word's
+start or end within 8 pixels (hold Alt to drag past every word and tick), and **Split at word** opens Split
+with the cut before the word nearest the playhead, at that word's start. Editing a line's source text drops
+its words until it is transcribed again. On a title with a video, **Frame timing** opens the picture at the line's first
 and last frame side by side: ◀ frame and frame ▶ (or ← and →, Shift for ten frames) step the edge you are on,
 and `,` and `.` jump it to the previous or next shot change. On a wide screen, a title with a video keeps the
 video and the waveform pinned in a card beside the line list, so you can adjust a line's edges on the

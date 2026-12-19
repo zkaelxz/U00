@@ -16,6 +16,7 @@ import type {
   Coverage,
   EmotionSummary,
   LineOriginalText,
+  LineWords,
   LineProvenance,
   Pacing,
   ReviewJobBody,
@@ -224,6 +225,9 @@ export const getLineProvenance = (id: number, lineId: number, f?: Fetch) =>
 
 export const getLineOriginalText = (id: number, lineId: number, f?: Fetch) =>
   getJson<LineOriginalText>(`${review(id)}/lines/${lineId}/original-text`, f)
+
+export const getLineWords = (id: number, lineId: number, f?: Fetch) =>
+  getJson<LineWords>(`${review(id)}/lines/${lineId}/words`, f)
 
 // Per-line AI helpers. None of them writes. The engine and model are the
 // caller's pick, or the server's default (the title's engine; Gemini free tier:

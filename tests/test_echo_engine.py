@@ -11,7 +11,7 @@ from api.server import create_app
 from fastapi.testclient import TestClient
 from core import Line, lines_to_srt
 from engine_backends import echo
-from services import assistant_settings_service as settings_svc
+from services import developer_mode_service as settings_svc
 from services import translate_run_service as run_svc
 from services import translate_service
 from lib.errors import InvalidInputError

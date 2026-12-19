@@ -8,22 +8,14 @@ Only host names (with a port when it isn't 443) leave this module, never a
 scheme-full URL, a path or a query. Host names are a deliberate exception
 to "no fetched URLs": the owner has to see which host they are confirming,
 which is why every route is local_only().
-
-Importing this module also sets the sources/domains.py unreachable hook:
-when every listed domain of a source failed and no proposal is pending,
-one maintenance-assistant backlog item is filed for that source (only while
-the assistant's Developer Mode is on), and none again while that item is
-still in the backlog.
 """
 
-from lib.errors import InvalidInputError, NotFoundError, ServiceError
+from lib.errors import InvalidInputError, NotFoundError
 from sources import domains, health, registry, store
-from engine_backends.shared import redact_for_storage
 
 MAX_DOMAINS = 10
 BAD_HOST = ("Each domain must be a host name like example.com, optionally with a port "
             "(example.com:8443); no https://, path or IP address.")
-BACKLOG_MARKER = "[source-domains:{source}]"
 
 
 def _domain_classes() -> dict:
@@ -126,26 +118,3 @@ def dismiss_proposal(name: str, host) -> dict:
     _host, stored = _require_pending(name, host)
     store.dismiss_domain_proposal(name, stored)
     return {"dismissed": True}
-
-
-def file_unreachable_backlog_item(source: str, display_name: str, probe_lines: list):
-    """The sources/domains.py unreachable hook. Returns the backlog item, or
-    None when the assistant is off, an item for this source is still in the
-    backlog, or the backlog can't take one."""
-    from services import assistant_backlog_service, assistant_settings_service
-    if not assistant_settings_service.developer_mode_enabled():
-        return None
-    marker = BACKLOG_MARKER.format(source=source)
-    if any(str(item["text"]).startswith(marker) for item in assistant_backlog_service.list_backlog()["items"]):
-        return None
-    text = (f"{marker} {display_name}: every domain on its list is unreachable and no new "
-            "address was found.\nProbe results:\n" + "\n".join(probe_lines or ["(none)"])
-            + "\nUpdate the source's domain list under Sources on the PC, or the adapter.")
-    text = redact_for_storage(text)[:assistant_backlog_service.MAX_BACKLOG_TEXT]
-    try:
-        return assistant_backlog_service.add_backlog_item("bug", text)
-    except ServiceError:
-        return None
-
-
-domains.set_unreachable_hook(file_unreachable_backlog_item)

@@ -1877,3 +1877,21 @@ def test_a_koharu_page_that_fell_back_warns_like_a_live_page(monkeypatch):
     stats = [("info", scanlate_koharu.STATS_PREFIX + " 0.90s")]
     assert page_server._detect_notes(stats, False, "koharu") == [["info", stats[0][1]]]
     assert page_server._detect_notes(stats, True, "koharu") == []
+
+
+def test_a_page_read_names_its_detector_and_reader_even_when_nothing_fell_back():
+    from scanlate import scanlate_koharu
+    assert page_server._read_with([], "koharu", "hayai") == "Read with detector koharu, reader hayai."
+    assert page_server._read_with(None, "auto", None) == "Read with detector auto, reader default."
+    fell_back = [("warning", scanlate_koharu.FALLBACK_SENTENCE)]
+    assert page_server._read_with(fell_back, "koharu", "hayai") == "Read with detector ml, reader hayai."
+
+
+def test_a_stored_page_keeps_the_read_with_line_in_its_run_notes(monkeypatch):
+    import db
+    from services import extension_bridge_service as bridge
+    saved = {}
+    monkeypatch.setattr(db, "update_page", lambda pid, **kw: saved.update(kw))
+    bridge._record_run_notes({"stored": True, "page_id": 7, "notes": [], "regions": [{"x": 1}],
+                              "read_with": "Read with detector koharu, reader hayai.", "seconds": {}})
+    assert "Read with detector koharu, reader hayai." in saved["run_notes"]

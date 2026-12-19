@@ -85,6 +85,8 @@ def jobs(isolated_db, monkeypatch):
     for gate in list(fake.gates.values()):
         gate.set()
     job_runner.wait_for_job_threads(WAIT)
+    q._runs.clear()
+    q._unrecorded.clear()
 
 
 def _items():
@@ -354,6 +356,37 @@ def test_export_writes_the_subtitle_download_inline(jobs):
     with open(art["path"], encoding="utf-8") as f:
         assert "Hello" in f.read()
     assert "path" not in _items()[0]
+
+
+def test_a_running_inline_export_can_be_cancelled_and_stops_before_writing(jobs, monkeypatch):
+    from services import artifact_service
+    did = _drama(lines=[("你好", "Hello")])
+    q.add_item(None, did, "export", True, at_pc=True)
+    q.start(None)
+    real = q._run_principal
+
+    def cancel_while_it_starts(item):
+        # The item is RUNNING with no job here, as for the whole of an inline step.
+        assert q.get_queue(None)["items"][0]["status"] == "running"
+        q.cancel_item(None, item["id"])
+        return real(item)
+    monkeypatch.setattr(q, "_run_principal", cancel_while_it_starts)
+    q.tick()
+    assert _status() == [("export", "cancelled")]
+    with pytest.raises(NotFoundError):
+        artifact_service.get_artifact(did, "subtitle")
+    assert q._cancel_requested == set()
+
+
+def test_cancelling_a_running_item_with_no_job_is_refused_for_other_steps(jobs):
+    did = _drama()
+    q.add_item(None, did, "transcribe", True, at_pc=True)
+    item_id = q.get_queue(None)["items"][0]["id"]
+    doc = q._load()
+    doc["items"][0].update(status="running", job_id=None)
+    q._save(doc)
+    with pytest.raises(ConflictError):
+        q.cancel_item(None, item_id)
 
 
 def test_export_is_skipped_with_nothing_to_export(jobs):
@@ -1723,3 +1756,106 @@ def test_run_them_again_touches_only_the_callers_items(jobs):
     principal = {"user_id": member["id"], "is_admin": False, "permissions": ("jobs.start",)}
     assert q.retry_interrupted(principal, holds_paid=True, at_pc=False)["retried"] == 0
     assert q.get_queue(None)["items"][0]["status"] == "interrupted"
+
+
+def test_runner_loop_survives_a_scan_database_error(monkeypatch):
+    """One failing scan must not end the runner thread; nothing would restart it."""
+    import sqlite3
+    ticks = []
+
+    def tick():
+        ticks.append(1)
+        if len(ticks) >= 2:
+            q._stop.set()
+
+    def boom():
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(q, "tick", tick)
+    monkeypatch.setattr(q, "night_tick", lambda: None)
+    monkeypatch.setattr(q.series_auto_service, "scan", boom)
+    monkeypatch.setattr(q.inbox_service, "scan", boom)
+    monkeypatch.setattr(q, "POLL_SECONDS", 0)
+    q._stop.clear()
+    try:
+        q._loop()
+    finally:
+        q._stop.clear()
+    assert len(ticks) == 2
+
+
+# A started job is never lost: when recording its id fails, the next tick must
+# not read the claim as "never started" and start the next item beside it.
+def test_failed_save_of_the_started_job_id_does_not_start_a_second_item(jobs, monkeypatch):
+    import sqlite3
+    a, b = _drama("A"), _drama("B")
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.add_item(None, b, "transcribe", True, at_pc=True)
+    q.start(None)
+    real_save = q._save
+    failures = []
+
+    def flaky_save(doc):
+        # The claim's save has no job id yet; only the save that records the started job's id fails.
+        if not failures and any(i["status"] == "running" and i["job_id"] for i in doc["items"]):
+            failures.append(1)
+            raise sqlite3.OperationalError("database is locked")
+        real_save(doc)
+
+    monkeypatch.setattr(q, "_save", flaky_save)
+    with pytest.raises(sqlite3.OperationalError):
+        q.tick()
+    assert jobs.started == [f"transcribe_{a}"]
+    q.tick()
+    assert jobs.started == [f"transcribe_{a}"], "the next item started while the first job still runs"
+    assert _items()[0]["status"] == "running"
+
+
+# An item follows the run it started, not any later run that reuses the job id.
+@pytest.mark.parametrize("queued_run_fails", [True, False])
+def test_item_keeps_its_own_runs_outcome_when_the_title_page_reruns_the_job(jobs, queued_run_fails):
+    a = _drama("A")
+    job_id = f"transcribe_{a}"
+    if queued_run_fails:
+        jobs.fail.add(job_id)     # FakeJobs reads it when the run starts
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.start(None)
+    q.tick()
+    jobs.finish(job_id)
+    # The title page's Transcribe starts the same job id before the queue's next poll.
+    jobs.gates.pop(job_id)
+    if queued_run_fails:
+        jobs.fail.discard(job_id)
+    else:
+        jobs.fail.add(job_id)
+    transcribe_service.start_transcribe_run(a)
+    q.tick()
+    jobs.finish(job_id)
+    q.tick()
+    expected = "failed" if queued_run_fails else "done"
+    assert _items()[0]["status"] == expected, "the item took the title page run's outcome"
+
+
+# The GPU guard ends a run and starts it again under the same id: the new run is still the item's.
+def test_an_item_follows_its_job_through_a_gpu_guard_restart(jobs, monkeypatch):
+    from jobs import gpu_guard
+    a = _drama("A")
+    job_id = f"transcribe_{a}"
+    jobs.fail.add(job_id)
+    q.add_item(None, a, "transcribe", True, at_pc=True)
+    q.start(None)
+    q.tick()
+    pending = {job_id}
+    monkeypatch.setattr(gpu_guard, "restart_pending", lambda jid: jid in pending)
+    jobs.finish(job_id)
+    q.tick()
+    assert _items()[0]["status"] == "running"
+    jobs.gates.pop(job_id)
+    jobs.fail.discard(job_id)
+    transcribe_service.start_transcribe_run(a)
+    pending.clear()
+    q.tick()
+    assert _items()[0]["status"] == "running"
+    jobs.finish(job_id)
+    q.tick()
+    assert _items()[0]["status"] == "done"

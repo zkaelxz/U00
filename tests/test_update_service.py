@@ -84,7 +84,7 @@ class FakeHttp:
 
 def _release_obj(tag="v0.2.0", prerelease=False, draft=False, size=len(PAYLOAD), with_hash=True,
                  exe_url=EXE_URL, body="## What's new\n* Faster export in https://github.com/x/y/pull/1",
-                 with_exe=True, with_sig=False):
+                 with_exe=True, with_sig=True):
     name = f"BaiheStudio-Setup-{tag.lstrip('v')}.exe"
     assets = [{"name": name, "size": size, "browser_download_url": exe_url}] if with_exe else []
     if with_hash:
@@ -131,6 +131,11 @@ def http(isolated_db, monkeypatch, tmp_path):
     monkeypatch.setattr(us, "current_version", lambda: "0.1.0")
     # Not the committed key file: these tests must not change when the owner adds a key.
     monkeypatch.setattr(us, "PUBLIC_KEY_PATH", str(tmp_path / "release_public_key.txt"))
+    # Updates are refused without a key, so every test gets one and a signature to match.
+    seed, public = _keypair()
+    (tmp_path / "release_public_key.txt").write_text(public + "\n", encoding="utf-8")
+    fake.add(SIG_URL, body=_sig_file(seed))
+    fake.seed = seed
     monkeypatch.delenv(us.REPO_ENV, raising=False)
     monkeypatch.setattr(env_reader, "resolve_env_names", lambda names, env_path=None: None)
     # A backup from today, so the install tests reach what they test; the
@@ -314,6 +319,7 @@ def test_install_refuses_a_verified_beta_once_the_option_is_off(verified, http, 
     name = "BaiheStudio-Setup-0.1.0-beta.2.exe"
     http.add(API_URL, body=_release(tag="v0.1.0-beta.2", prerelease=True))
     http.add(HASH_URL, body=_hash_file(name=name))
+    http.add(SIG_URL, body=_sig_file(http.seed, name=name))
     us.check()
     us.download()
     db.set_app_setting("update.include_prereleases", False)
@@ -1167,23 +1173,23 @@ def test_a_damaged_key_file_refuses_updates_instead_of_skipping_the_check(signed
     assert "ed25519" not in message
 
 
-def test_no_key_file_keeps_sha256_only_and_says_so(http):
-    assert not os.path.exists(us.PUBLIC_KEY_PATH)
-    _serve_release(http)    # no .sig asset at all
+def test_no_key_file_refuses_the_update(http):
+    os.remove(us.PUBLIC_KEY_PATH)
+    _serve_release(http)
     us.check()
-    us.download()
-    st = us.status()
-    assert st["verified"] and st["signature_check"] is False and st["signature_verified"] is False
-    assert not any(url == SIG_URL for url, _ in http.calls)
+    with pytest.raises(ConflictError, match="no release key"):
+        us.download()
+    assert not us.status()["verified"] and _updates_files() == []
 
 
-def test_a_key_file_with_only_comments_counts_as_no_key(http):
+def test_a_key_file_with_only_comments_refuses_the_update(http):
     with open(us.PUBLIC_KEY_PATH, "w", encoding="utf-8") as fh:
         fh.write("# no key yet\n\n")
     _serve_release(http)
     us.check()
-    us.download()
-    assert us.status()["signature_check"] is False and us.status()["verified"]
+    with pytest.raises(ConflictError, match="no release key"):
+        us.download()
+    assert us.signature_check_on() is True
 
 
 def test_missing_cryptography_fails_closed_once_a_key_is_present(signed, monkeypatch):
@@ -1463,9 +1469,9 @@ def test_no_silent_setup_with_the_setting_off(signed, auto_setup):
 
 
 def test_an_unsigned_installer_is_never_run_on_its_own(http, auto_setup):
-    _serve_release(http)
+    _serve_release(http, with_sig=False)
     _check_and_settle()
-    assert us.status()["verified"] is True
+    assert us.status()["verified"] is False
     us.auto_install_tick()
     assert FakePopen.calls == []
 
@@ -1641,3 +1647,18 @@ def test_a_restore_keeps_this_pcs_first_verified_times():
     assert us.FIRST_VERIFIED_INSTALLER_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
     assert aus.FIRST_VERIFIED_APP_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
     assert us.CHECK_FAILED_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
+
+
+def test_fetch_verified_refuses_a_signed_download_when_there_is_no_key(http):
+    _serve_release(http)
+    final = os.path.join(us.updates_dir(), NAME)
+    os.makedirs(us.updates_dir(), exist_ok=True)
+    with pytest.raises(ConflictError, match="signature"):
+        us.fetch_verified(EXE_URL, final, len(PAYLOAD), 10 ** 6, hashlib.sha256(PAYLOAD).hexdigest(),
+                          None, None, NAME, lambda _n: None)
+    assert _updates_files() == []
+
+
+def test_a_missing_key_never_passes_the_signature_check():
+    assert us._signature_ok(None, b"x" * 64, NAME, "0" * 64) is False
+    assert us._signature_ok(None, None, NAME, "0" * 64) is False

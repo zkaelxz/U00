@@ -303,6 +303,23 @@ select:not(:focus), textarea:not(:focus) { border-color: var(--field-edge); }
   src: url('/fonts/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+/* Nunito is the Soft style's font (soft.css); the browser downloads it only when a page renders in it. */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('/fonts/nunito-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('/fonts/nunito-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -622,7 +639,7 @@ div.section-flat div.section-flat > .section-flat-head .section-title { font-siz
 .toggle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--space-1) var(--space-3); }
 .field-unit { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .field-help { position: relative; display: inline-flex; }
-.field-help-btn { width: 1.4rem; height: 1.4rem; padding: 0; border-radius: 999px; font-size: var(--text-xs); line-height: 1; font-style: italic; color: var(--muted); }
+.field-help-btn { width: max(1.5rem, 24px); height: max(1.5rem, 24px); padding: 0; border-radius: 999px; font-size: var(--text-xs); line-height: 1; font-style: italic; color: var(--muted); }
 .field-help-text { position: absolute; z-index: 5; top: calc(100% + var(--space-1)); left: 0; width: max-content; max-width: min(18rem, calc(100vw - 16px)); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: var(--text-sm); font-weight: 400; box-shadow: var(--shadow-pop); white-space: pre-line; }
 .panel:has(.field-help-text:not([hidden])) { overflow: visible; }
 .field-help-text[hidden] { display: none; }
@@ -1305,7 +1322,7 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
   details.section:last-child { margin-bottom: 0; }
   .section-body { gap: var(--space-4); margin-top: var(--space-4); }
   .section-body > * + :is(.setting-list, details.section, .actions) { margin-top: var(--space-2); }
-  :is(.card-body, .section-body) > :is(.btn, button, .actions, .assistant-actions, .settings-actions) + * { margin-top: var(--space-2); }
+  :is(.card-body, .section-body) > :is(.btn, button, .actions, .settings-actions) + * { margin-top: var(--space-2); }
   .field-row { gap: var(--space-4); margin-bottom: var(--space-4); }
   .actions, .row-actions, .bar-actions, .settings-actions, .check-row { gap: var(--space-3); }
   .panel > h2:first-child:where(:not(.subhead)), .card > h2:first-child:where(:not(.subhead)), .section-body > h2:first-child:where(:not(.subhead)) { margin: 0 0 var(--space-3); }

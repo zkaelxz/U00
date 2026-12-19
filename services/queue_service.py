@@ -110,6 +110,14 @@ _INSTANCE = uuid.uuid4().hex
 
 _lock = threading.Lock()
 _log = logging.getLogger(__name__)
+# Start results whose save failed, by item id. Only this process ran those
+# starts, so they are written back by the next tick, not read as never started.
+_unrecorded: dict = {}
+# Job id of each item started here -> the first end of its run (a job snapshot),
+# None while it runs. A job id is reused by the title page's own start, which
+# replaces the run's record before the next poll can read it.
+_runs: dict = {}
+_runs_lock = threading.Lock()
 
 
 def _clock() -> float:
@@ -656,7 +664,7 @@ def move_item(principal, item_id: int, direction: str) -> dict:
 def remove_item(principal, item_id: int) -> dict:
     def change(doc, item):
         if item["status"] == RUNNING:
-            raise ConflictError("This item is running. Cancel its job in the list below first.")
+            raise ConflictError("This item is running. Cancel it first.")
         doc["items"].remove(item)
     return _mutate_item(principal, item_id, change)
 
@@ -704,6 +712,10 @@ def cancel_item(principal, item_id: int) -> dict:
             job_id = None
         elif item["status"] == RUNNING and item["job_id"]:
             job_id = item["job_id"]
+        elif item["status"] == RUNNING and item["step"] == "export":
+            # The export runs inside the runner thread with no job: it stops at its next stage.
+            _cancel_requested.add(item["id"])
+            job_id = None
         else:
             raise ConflictError("Only a waiting or running item can be cancelled.")
     if job_id:
@@ -1025,8 +1037,10 @@ def _start_item(item: dict) -> Optional[str]:
         if item["step"] in _PAGE_STEPS:
             from services import page_run_service
             return page_run_service.start_step(principal, drama, item["step"], item.get("settings") or {})
+        _check_not_cancelled(item["id"])
         if item.get("auto_series") is not None:
             export_service.run_auto_qc_flagging(drama["id"])
+        _check_not_cancelled(item["id"])
         run_export(drama, item.get("settings") or {})
         return None
     finally:
@@ -1035,6 +1049,47 @@ def _start_item(item: dict) -> Optional[str]:
 
 
 # --- the runner --------------------------------------------------------------
+
+def _watch_run(job_id: str) -> None:
+    from jobs import job_table
+    job_table.add_change_listener(_note_run_change)
+    with _runs_lock:
+        _runs[job_id] = None
+    _note_run_change(job_id)     # it may have ended already
+
+
+def _note_run_change(job_id) -> None:
+    """Job table listener, called under the job table's lock: it may take the
+    GPU guard's lock and _runs_lock after it, never _lock."""
+    if job_id not in _runs:
+        return
+    import background_jobs
+    from jobs import gpu_guard
+    job = background_jobs.get_status(job_id)
+    # A run the GPU guard stopped reads cancelled, but the guard starts it again for the same item.
+    if not job or job.get("status") not in ("done", "error", "cancelled") or gpu_guard.restart_pending(job_id):
+        return
+    with _runs_lock:
+        ended = _runs.get(job_id, job)
+        # Refreshed only while it is still the same run (same started_at).
+        if job_id in _runs and (ended is None or ended.get("started_at") == job.get("started_at")):
+            _runs[job_id] = job
+
+
+def _forget_runs(keep) -> None:
+    with _runs_lock:
+        for job_id in [j for j in _runs if j not in keep]:
+            del _runs[job_id]
+
+
+def _ended_run_outcome(job_id: str, ended: dict):
+    error = job_results.scrub_text(ended.get("error") or "") or None
+    outcome, message = job_results.derive_outcome(
+        ended.get("status"), error, job_results.project_result(ended.get("result")),
+        ended.get("detail_state"), job_id=job_id)
+    return _settled({"outcome": outcome, "error": error,
+                     "outcome_message": job_results.scrub_text(message)[:job_results.MAX_STR] if message else None})
+
 
 def _job_outcome(job_id: str):
     """(finished, status, reason) for an item's job, read like the Jobs page.
@@ -1046,6 +1101,11 @@ def _job_outcome(job_id: str):
         # Stopped by the GPU guard, which starts it again under the same id once the GPU is clear.
         return False, RUNNING, ""
     live = background_jobs.get_status(job_id)
+    with _runs_lock:
+        ended = _runs.get(job_id)
+    if ended is not None and live is not None and (
+            live.get("status") in ("queued", "running") or live.get("started_at") != ended.get("started_at")):
+        return _ended_run_outcome(job_id, ended)
     if live and live.get("status") in ("queued", "running"):
         return False, RUNNING, ""
     try:
@@ -1060,6 +1120,10 @@ def _job_outcome(job_id: str):
                "error": job_results.scrub_text(live.get("error") or ""),
                "outcome": {"done": "ok", "error": "failed",
                            "cancelled": "cancelled"}.get(live["status"])}
+    return _settled(job)
+
+
+def _settled(job: dict):
     outcome = job.get("outcome")
     if outcome == "failed":
         return True, FAILED, job.get("outcome_message") or job.get("error") or "The job failed."
@@ -1092,15 +1156,22 @@ def tick(now: float | None = None) -> None:
             doc["state"] = ACTIVE
             doc["notice"] = None
             changed = True
+        unrecorded = dict(_unrecorded)
+        for result in unrecorded.values():
+            _apply_start(doc, *result)
+            changed = True
         for claimed in [i for i in doc["items"] if i["status"] == RUNNING and i["job_id"] is None]:
             # Only this thread starts items, and a start finishes before the
-            # next tick, so this claim's outcome was never written.
+            # next tick, so this claim never got as far as a start result.
             _finish(claimed, INTERRUPTED, "Interrupted: its start could not be recorded. "
                     "Check the jobs list, then press Retry if needed.", now)
             changed = True
         running = [(i["id"], i["job_id"]) for i in doc["items"] if i["status"] == RUNNING]
         if changed:
             _save(doc)
+        for item_id in unrecorded:
+            _unrecorded.pop(item_id, None)
+    _forget_runs({job_id for _, job_id in running})
     for item_id, job_id in running:
         finished, status, reason = _job_outcome(job_id)
         if not finished:
@@ -1111,6 +1182,8 @@ def tick(now: float | None = None) -> None:
             item = next((i for i in doc["items"] if i["id"] == item_id), None)
             if item is not None and item["status"] == RUNNING:
                 _finish(item, status, reason, now)
+                with _runs_lock:
+                    _runs.pop(job_id, None)
                 # A button's start failing is that title's business, not a reason to stop everyone's queue.
                 if status == FAILED and doc["stop_on_failure"] and not item["now"]:
                     doc["state"] = IDLE
@@ -1242,6 +1315,8 @@ def _start_next(now: float, deferred=frozenset()) -> None:
             job_id = _start_item(claimed)
         if job_id is None:
             status = DONE
+    except _ItemCancelled:
+        status = CANCELLED
     except user_caps.DailyLimitError:
         status, wait_reason = WAITING, _WAITING_FOR_TOMORROW
         rest = (lambda other: other["user_id"] == claimed["user_id"], DAILY_LIMIT_RETRY_SECONDS)
@@ -1258,31 +1333,46 @@ def _start_next(now: float, deferred=frozenset()) -> None:
         _log.warning("Queue item %s did not start: %s", claimed["id"],
                      engine_shared.redact_secrets(str(exc)))
         status, reason = SKIPPED, "It could not start because of an unexpected error."
+    if status == RUNNING and job_id is not None:
+        _watch_run(job_id)
+    result = (claimed["id"], status, reason, job_id, wait_reason, rest, now)
     with _lock:
-        doc = _load()
-        item = next((i for i in doc["items"] if i["id"] == claimed["id"]), None)
-        if item is not None:
-            if status == RUNNING:
-                item["job_id"] = job_id
-            elif status == WAITING:
-                item.update(status=WAITING, reason=wait_reason, started_at=None)
-                if rest is not None:
-                    shares, seconds = rest
-                    for other in doc["items"]:
-                        # A shorter disk rest must not cut short (or relabel) a daily-limit rest.
-                        if (other["status"] == WAITING and shares(other)
-                                and (other.get("not_before") or 0) < now + seconds):
-                            other.update(reason=wait_reason, not_before=now + seconds)
-            elif status == INTERRUPTED:
-                _finish(item, status, _INTERRUPTED, _clock())
-            else:
-                _finish(item, status, reason and f"Skipped: {reason}", _clock())
-                item["job_id"] = job_id
-        _save(doc)
+        _cancel_requested.discard(claimed["id"])    # first, so a failing load or save can't leave it
+        try:
+            doc = _load()
+            _apply_start(doc, *result)
+            _save(doc)
+        except Exception:
+            _unrecorded[claimed["id"]] = result
+            raise
     if status == WAITING:
         _start_next(now, deferred | {claimed["id"]})
     elif status != RUNNING:
         _wake.set()     # straight on to the next item
+
+
+def _apply_start(doc: dict, item_id: int, status: str, reason: str, job_id, wait_reason: str, rest,
+                 now: float) -> None:
+    """Writes a start's result to the claimed item, which is still RUNNING with no job id."""
+    item = next((i for i in doc["items"] if i["id"] == item_id), None)
+    if item is None or item["status"] != RUNNING or item["job_id"] is not None:
+        return
+    if status == RUNNING:
+        item["job_id"] = job_id
+    elif status == WAITING:
+        item.update(status=WAITING, reason=wait_reason, started_at=None)
+        if rest is not None:
+            shares, seconds = rest
+            for other in doc["items"]:
+                # A shorter disk rest must not cut short (or relabel) a daily-limit rest.
+                if (other["status"] == WAITING and shares(other)
+                        and (other.get("not_before") or 0) < now + seconds):
+                    other.update(reason=wait_reason, not_before=now + seconds)
+    elif status in (INTERRUPTED, CANCELLED):
+        _finish(item, status, _INTERRUPTED if status == INTERRUPTED else "Cancelled.", _clock())
+    else:
+        _finish(item, status, reason and f"Skipped: {reason}", _clock())
+        item["job_id"] = job_id
 
 
 def night_tick(now: float | None = None) -> None:
@@ -1330,6 +1420,21 @@ def restore_at_startup(now: float | None = None) -> None:
         _save(_load(now, settle=True))
 
 
+# Items whose inline step (export) is running in the runner thread, with Cancel pressed: it has
+# no job to cancel, so the step checks this before its next stage.
+_cancel_requested: set = set()
+
+
+class _ItemCancelled(Exception):
+    pass
+
+
+def _check_not_cancelled(item_id: int) -> None:
+    with _lock:
+        if item_id in _cancel_requested:
+            raise _ItemCancelled()
+
+
 _wake = threading.Event()
 _stop = threading.Event()
 _runner: Optional[threading.Thread] = None
@@ -1345,8 +1450,12 @@ def _loop() -> None:
             night_tick()
         except Exception as exc:
             _log.warning("Job queue night check failed: %s", engine_shared.redact_secrets(str(exc)))
-        series_auto_service.scan()
-        inbox_service.scan()
+        # A database error in a scan must not end this thread: nothing restarts it.
+        for scan in (series_auto_service.scan, inbox_service.scan):
+            try:
+                scan()
+            except Exception as exc:
+                _log.warning("Job queue scan failed: %s", engine_shared.redact_secrets(str(exc)))
         _wake.wait(POLL_SECONDS)
         _wake.clear()
 

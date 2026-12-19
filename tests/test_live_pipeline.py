@@ -1170,6 +1170,15 @@ def test_start_timeline_logs_each_milestone_once_with_seconds_since_start(monkey
     assert timeline.has("first English") and not timeline.has("first chunk closed")
 
 
+def test_session_stats_line_ends_with_the_language_whisper_size_and_engine_when_given(monkeypatch):
+    lines = []
+    monkeypatch.setattr(live_whisper, "_log", lambda level, text: lines.append(text))
+    log = live_pipeline.SessionLog(lambda *a, **k: None, live_pipeline.LagStats(None),
+                                   setup="language ja, whisper small, engine some-model")
+    log.session_stats("end")
+    assert lines[0].endswith("errors: none; language ja, whisper small, engine some-model")
+
+
 def test_session_stats_line_has_counts_and_error_kinds_only(monkeypatch):
     lines = []
     monkeypatch.setattr(live_whisper, "_log", lambda level, text: lines.append(text))

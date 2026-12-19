@@ -18,6 +18,7 @@ import { Section } from '../components/Section'
 import { Paged } from '../components/ShowMore'
 import { buttonClass } from '../components/uiClasses'
 import { useFeatures } from '../hooks/useFeatures'
+import { latestOnly } from '../hooks/latestOnly'
 import { useHolds } from '../hooks/useHolds'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { canImportSources, useSession } from '../hooks/useSession'
@@ -92,7 +93,9 @@ export default function UpdatesPage() {
   const [untrackError, setUntrackError] = useState<unknown>(null)
   const check = useSourcesJob<CheckResult>(canAct ? CHECK_JOB_ID : null)
 
+  const loads = useRef(latestOnly())
   const load = useCallback(() => {
+    const isLatest = loads.current.start()
     // One failing list must not hide the other: chapters and channels come from different stores.
     let failure: unknown = null
     const keep = <T,>(fallback: T) => (e: unknown) => {
@@ -105,6 +108,7 @@ export default function UpdatesPage() {
       sourcesOn ? listSources().catch(keep([] as SourceSummary[])) : [],
       listFollows().then((r) => r.items, keep([] as LiveFollow[])),
     ]).then(([notifications, tracked, sources, follows]) => {
+      if (!isLatest()) return
       setData({ notifications, tracked, sources, follows })
       setError(failure)
     })

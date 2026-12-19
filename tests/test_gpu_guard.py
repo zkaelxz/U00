@@ -734,3 +734,68 @@ def _stub_for(name):
     if name == "_prepare_run":
         return lambda *a, **k: ({"job_id": "translate_3"}, {}, None, [], [])
     return lambda *a, **k: None
+
+
+def _guard_stopped_job(job_id, again, started):
+    """Runs job_id until the guard stops it for low memory; returns the time of the stop's tick."""
+    assert _stoppable(job_id, started)
+    gpu_guard.allow_restart(job_id, again)
+    assert _wait_for(lambda: started)
+    t = time.time()
+    gpu_guard.tick(now=t, reading=(SHORT, COOL))
+    gpu_guard.tick(now=t + 120, reading=(SHORT, COOL))
+    assert _wait_for(lambda: _status(job_id) == "cancelled")
+    assert gpu_guard.restart_pending(job_id)
+    return t + 120
+
+
+# A job the user cancels or clears while the guard's restart is pending must stay ended:
+# the stopped run reads "cancelled", so Cancel is refused and nothing drops the pending restart.
+@pytest.mark.parametrize("user_action", ["cancel", "clear"])
+def test_a_job_the_user_cancels_or_clears_while_its_guard_restart_is_pending_is_not_restarted(user_action):
+    from services import jobs_service
+    calls, started = [], []
+
+    def again():
+        calls.append(1)
+        if not _stoppable("stop_u", started):
+            raise ConflictError("A run is already going.")
+    t = _guard_stopped_job("stop_u", again, started)
+    # With the limit off the restart waits for the card to clear, which can take long.
+    job_settings.set_gpu_limit_enabled(False)
+    gpu_guard.tick(now=t + 20, reading=(SHORT, COOL))
+    assert gpu_guard.restart_pending("stop_u") and calls == []
+    refused = None
+    if user_action == "cancel":
+        try:
+            jobs_service.cancel_job("stop_u")
+        except ConflictError as exc:
+            refused = str(exc)
+    else:
+        assert bg.clear_finished_job("stop_u")
+    _clear(t + 40)
+    job_runner.wait_for_job_threads(2)
+    assert (refused, calls) == (None, []), (
+        f"the user's {user_action} did not end the job: refused={refused!r}, restarted {len(calls)} time(s)")
+
+
+# A pending restart must notice the user already ran the job again by hand,
+# or the work is done twice (a transcription full-syncs the lines again).
+def test_a_pending_guard_restart_is_dropped_when_the_user_reran_the_job_by_hand():
+    calls, started = [], []
+
+    def again():
+        calls.append(1)
+        if not job_launch.start_job("stop_h", lambda: None, gpu_touching=True):
+            raise ConflictError("A run is already going.")
+    t = _guard_stopped_job("stop_h", again, started)
+    job_settings.set_gpu_limit_enabled(False)
+    gpu_guard.tick(now=t + 20, reading=(SHORT, COOL))
+    assert gpu_guard.restart_pending("stop_h") and calls == []
+    # Limit off: the user's own start runs at once, and it finishes.
+    assert job_launch.start_job("stop_h", lambda: None, gpu_touching=True)
+    assert _wait_for(lambda: _status("stop_h") == "done")
+    job_runner.wait_for_job_threads(2)
+    _clear(t + 40)
+    job_runner.wait_for_job_threads(2)
+    assert calls == [], f"the guard ran the job again after the user's own run finished ({len(calls)} restart(s))"

@@ -10,7 +10,7 @@ import { enableDeveloperMode } from './sourceHelpers'
 
 const rail = (page: Page) => page.getByRole('navigation', { name: 'Main' })
 
-// Every page the rail lists for the owner at the PC with Developer Mode on (Assistant is covered in assistant.spec.ts).
+// Every page the rail lists for the owner at the PC with Developer Mode on.
 const ITEMS: [string, RegExp][] = [
   ['Library', /#\/library$/],
   ['Library tools', /#\/library-tools$/],
@@ -89,7 +89,6 @@ test('household member: no People and access, Diagnostics or Benchmark Lab; Jobs
   await page.goto('/#/library')
   await expect(rail(page).getByRole('link', { name: 'Library', exact: true })).toBeVisible()
   await expect(rail(page).getByRole('link', { name: 'People and access', exact: true })).toHaveCount(0)
-  await expect(rail(page).getByRole('link', { name: 'Assistant', exact: true })).toHaveCount(0)
   await expect(rail(page).getByRole('link', { name: 'Diagnostics', exact: true })).toHaveCount(0)
   await expect(rail(page).getByRole('link', { name: 'Benchmark Lab', exact: true })).toHaveCount(0)
   await expect(rail(page).getByRole('link', { name: 'Jobs', exact: true })).toBeVisible()

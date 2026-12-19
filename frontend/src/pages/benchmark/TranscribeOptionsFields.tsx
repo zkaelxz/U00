@@ -116,6 +116,16 @@ export function TranscribeOptionsFields({ options, config, onChange }: Props) {
         {toggle('separate_vocals_first', 'Separate vocals first', 'Runs vocal separation before transcribing; can drop quiet speech.')}
       </div>
       <Field
+        label="Channels"
+        help="For binaural (ASMR) audio, where a mix can bury the quieter ear. Each ear apart hears left and right on their own and merges the lines, about twice the time; Louder ear hears only the louder side. A mono clip, or one whose channels match, is heard as one mix. Lab only: titles always hear the mix."
+      >
+        <select value={optionValue(config, defaults, 'channel_mode')} onChange={(e) => set('channel_mode', e.target.value)}>
+          <option value="mix">One mix</option>
+          <option value="split">Each ear apart</option>
+          <option value="louder">Louder ear only</option>
+        </select>
+      </Field>
+      <Field
         label="Randomness"
         help={[unused('decode_randomness'), 'Default can differ run to run. Temperature 0 never samples, so a run repeats exactly.'].filter(Boolean).join(' ')}
       >
