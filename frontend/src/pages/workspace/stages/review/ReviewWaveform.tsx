@@ -32,9 +32,11 @@ interface Props {
   focusGap: { gap: TranscribeGap; seq: number } | null
   lineCount?: number | null
   onSplitAtWord?: (lineId: number, atChar: number, atTime: number | null) => void
+  // Changes when the lines may have been rewritten (a job ended): the active line's words are fetched again.
+  wordsVersion?: number
 }
 
-export function ReviewWaveform({ dramaId, lines, active, player, hasVideo, open, onRetime, editingActive, gaps, jobRunning, canTranscribe, need = null, focusGap, lineCount = null, onSplitAtWord }: Props) {
+export function ReviewWaveform({ dramaId, lines, active, player, hasVideo, open, onRetime, editingActive, gaps, jobRunning, canTranscribe, need = null, focusGap, lineCount = null, onSplitAtWord, wordsVersion = 0 }: Props) {
   const blocked = gapBlockedReason({ jobRunning, editing: editingActive, canTranscribe, needReason: need?.reason })
   if (!open) return null
   return (
@@ -43,7 +45,7 @@ export function ReviewWaveform({ dramaId, lines, active, player, hasVideo, open,
         <Waveform
           dramaId={dramaId} lines={lines} active={active} player={player} hasVideo={hasVideo} onRetime={onRetime} editingActive={editingActive}
           gaps={gaps.gaps} gapBlocked={gaps.busy ? 'Adding lines for the gap…' : blocked} onTranscribeGap={(g) => void gaps.transcribe(g)} focusGap={focusGap} lineCount={lineCount}
-          onSplitAtWord={onSplitAtWord}
+          onSplitAtWord={onSplitAtWord} wordsVersion={wordsVersion}
         />
       </Suspense>
       {need && canTranscribe && gaps.gaps.length > 0 && <NeedsInstall need={need} />}

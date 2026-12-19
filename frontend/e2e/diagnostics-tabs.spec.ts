@@ -11,7 +11,7 @@ const heading = (page: import('@playwright/test').Page, title: RegExp) =>
   page.locator('.diag-panel .section-flat-head .section-title, .diag-panel summary .section-title', { hasText: title }).first()
 
 const PANES: DiagnosticsTabName[] = ['Setup', 'Packages and installs', 'Cloud models', 'On disk', 'In memory', 'Test models', 'Speaker detection',
-  'Resources and ports', 'Log', 'Reset library']
+  'Resources and ports', 'Feature use', 'Log', 'Reset library']
 
 test('the panes are a list down the left; arrows, Home and End move between them; the choice survives a reload', async ({ page }) => {
   const unmocked = await guardWrites(page)

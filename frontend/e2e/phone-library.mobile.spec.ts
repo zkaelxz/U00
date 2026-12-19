@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures'
 import { hitHeight, installHitArea } from './hitArea'
 import { DRAMAS, mockLibraryOrder } from './libraryOrderMocks'
+import { placeholderSpare } from './placeholderFits'
 
 // Phone (390x844): the Library's first title is on screen, the filters sit in a sheet, the new title
 // sheet keeps Create and Clear and close in reach, and small controls keep a 44px hit area.
@@ -27,6 +28,21 @@ test('the first title card starts above the fold and the filters open in a sheet
   await sheet.getByLabel('Status').selectOption('translated')
   await sheet.getByRole('button', { name: 'Close' }).tap()
   await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible()
+})
+
+test('the search boxes show a shorter placeholder that fits, with Larger text too, and keep their full names', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('baihe.textSize', 'larger'))
+  await page.reload()
+  const titles = page.getByRole('searchbox', { name: 'Search titles, people, tags and series' })
+  await expect(titles).toHaveAttribute('placeholder', 'Search titles, people, tags')
+  expect(await placeholderSpare(titles)).toBeGreaterThanOrEqual(0)
+  await page.getByRole('button', { name: 'Filters' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Filters' })
+  await sheet.getByRole('radio', { name: 'Lines' }).check({ force: true })
+  await sheet.getByRole('button', { name: 'Close' }).tap()
+  const lines = page.getByRole('searchbox', { name: 'Search all lines' })
+  await expect(lines).toHaveAttribute('placeholder', 'Search every line')
+  expect(await placeholderSpare(lines)).toBeGreaterThanOrEqual(0)
 })
 
 test('New title, opened from the Add page, keeps Create title and Clear and close on screen', async ({ page }) => {

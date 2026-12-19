@@ -11,6 +11,8 @@ type NeedAction =
   | 'recheck'
   | 'diagnostics'
   | 'settings'
+  // A model the server can fetch from its Models list: the button downloads it in place.
+  | 'download_model'
   // Nothing to install from here (a separate program): the link beside it is the way.
   | 'external'
 
@@ -28,6 +30,8 @@ export interface Need {
   recommended?: boolean
   /** An extra link beside the action (the Hugging Face terms page). */
   link?: { href: string; label: string }
+  /** For 'download_model': the server's id for the model. */
+  modelId?: string
 }
 
 export const GPU_TORCH_SIZE = 'about 2.5 GB'
@@ -564,10 +568,10 @@ export function mlDetectorNeed(r: SetupReadiness | null, detector: string, weigh
   }
   if (weightsCached === false) {
     return {
-      id: 'ml_detector', label: 'ML text detector', action: 'external', packages: [], recommended: true,
+      id: 'ml_detector', label: 'ML text detector', action: 'download_model', modelId: 'comic_bubble_detector', packages: [], recommended: true,
       reason: detector === 'ml'
-        ? "The ML model isn't downloaded yet. It downloads on the first run; if that fails, pages use the OpenCV heuristic instead."
-        : "The ML model isn't downloaded, so pages use the OpenCV heuristic. Choose \"ML model\" to download it on the next run.",
+        ? "The ML model isn't downloaded yet. It downloads on the first run, or you can download it now; if that fails, pages use the OpenCV heuristic instead."
+        : "The ML model isn't downloaded, so pages use the OpenCV heuristic until it is. Download it now, or choose \"ML model\" to download it on the next run.",
     }
   }
   return null

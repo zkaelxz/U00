@@ -17,6 +17,7 @@ import type {
   EmotionSummary,
   LineOriginalText,
   LineWords,
+  RealignWordsStarted,
   LineProvenance,
   Pacing,
   ReviewJobBody,
@@ -228,6 +229,10 @@ export const getLineOriginalText = (id: number, lineId: number, f?: Fetch) =>
 
 export const getLineWords = (id: number, lineId: number, f?: Fetch) =>
   getJson<LineWords>(`${review(id)}/lines/${lineId}/words`, f)
+
+// A job that hears these lines again and stores only their word timings; progress is on /api/jobs.
+export const startRealignWords = (id: number, lineIds: number[], f?: Fetch) =>
+  postJson<RealignWordsStarted>(`/api/review-jobs/dramas/${id}/realign-words`, { line_ids: lineIds }, f)
 
 // Per-line AI helpers. None of them writes. The engine and model are the
 // caller's pick, or the server's default (the title's engine; Gemini free tier:

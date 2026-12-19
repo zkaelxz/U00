@@ -24,7 +24,7 @@ A map of `docs/`. Repo rules are in the root `CLAUDE.md`; the module map is `pyt
 
 - **`frontend-design-system.md`**: layout, routing, tokens and themes, shared components, phone rules, testing, an add-a-screen checklist.
 - **`react-ui-guidelines.md`**: concise-UI rules for the React app.
-- **`design/`**: `ui-refresh-spec.md` (the original 2026-09 UI refresh spec, history), `navigation-proposal.md` (left menu, Ctrl+K, Jobs page, with its build status), `screens/after/` (screenshots taken after the refresh).
+- **`design/`**: `ui-refresh-spec.md` (the original 2026-09 UI refresh spec, history), `navigation-proposal.md` (left menu, Ctrl+K, Jobs page, with its build status), `review-ux-spec.md` (Review screen audit, 2026-12-19: ten ranked build items and the Ctrl+K / "How do I…" fit), `screens/after/` (screenshots taken after the refresh).
 
 ## Remote access
 

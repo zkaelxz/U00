@@ -109,7 +109,7 @@ async def _validation_error(request: Request, exc: RequestValidationError):
 
 async def _http_error(request: Request, exc: StarletteHTTPException):
     code = _CODE_BY_HTTP_STATUS.get(exc.status_code, "application_error")
-    message = exc.detail if isinstance(exc.detail, str) else "Request failed."
+    message = _redact(exc.detail) if isinstance(exc.detail, str) else "Request failed."
     return JSONResponse(status_code=exc.status_code, content=error_body(code, message),
                         headers=getattr(exc, "headers", None))
 

@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test'
 import { json } from './mockHelpers'
+import { isUsagePing } from './usagePing'
 
 type ManageTabName = 'timing' | 'network' | 'activity'
 
@@ -160,6 +161,7 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
 
   // Guards first: later routes take precedence, so these only catch what nothing else mocks.
   const guard = (route: Route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     record(route)
     s.unmocked.push(`${route.request().method()} ${route.request().url()}`)
     return route.abort()

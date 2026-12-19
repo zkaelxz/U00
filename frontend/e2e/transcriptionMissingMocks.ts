@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { ME } from './authMocks'
+import { isUsagePing } from './usagePing'
 
 // Fresh install without faster-whisper vs. with it: the Transcribe card's
 // config and the Diagnostics Packages data. Non-GET /api calls are refused.
@@ -20,6 +21,7 @@ export async function mockTranscription(page: Page, installedNow: boolean | (() 
   const state = () => (typeof installedNow === 'function' ? installedNow() : installedNow)
   const sent: string[] = []
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     if (r.method() === 'GET') return route.continue()
     sent.push(`${r.method()} ${new URL(r.url()).pathname}`)

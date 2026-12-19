@@ -40,6 +40,8 @@ export interface LinesControllerDeps {
   st: MutableRefObject<LinesState>
   pending: MutableRefObject<Pending | null>
   focusActive: MutableRefObject<number | null>
+  // Asks the panel to bring the next editor that opens fully into view.
+  revealEdit: MutableRefObject<boolean>
   player: RefObject<PlayerHandle | null>
   selectRef: MutableRefObject<(id: number, range: boolean) => void>
   showOnPageRef: MutableRefObject<(id: number) => Promise<void>>
@@ -95,7 +97,7 @@ export interface LinesCore {
 // mutable state it reads lives behind `st` and the refs.
 export function createLinesController(deps: LinesControllerDeps) {
   const {
-    dramaId, st, pending, focusActive,
+    dramaId, st, pending, focusActive, revealEdit,
     setData, setFound, setIssue, setEdit, setStatus, setActiveId, setPage,
     setSheet, setStructError, onEnglishSaved,
   } = deps
@@ -274,6 +276,7 @@ export function createLinesController(deps: LinesControllerDeps) {
     if (!(await leaveEdit())) return false
     const line = find(id)
     if (!line) return false
+    revealEdit.current = true
     setActiveId(id)
     setIssue(null)
     setEditNow({ lineId: id, base: line, draft: draftFromLine(line), details, note: null })
@@ -304,6 +307,7 @@ export function createLinesController(deps: LinesControllerDeps) {
     const i = lines.findIndex((l) => l.id === cur.lineId)
     const next = lines[i + 1]
     const saved = st.current.edit?.base
+    revealEdit.current = !!next || (!s && pg < n)
     if (next) {
       setActiveId(next.id)
       setIssue(null)

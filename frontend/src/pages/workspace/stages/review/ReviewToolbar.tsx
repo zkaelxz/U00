@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
+import { HelpTip } from '../../../../components/HelpTip'
 import { RowMenu } from '../../../../components/RowMenu'
 import { Sheet } from '../../../../components/Sheet'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useSimple } from '../../StageContext'
 import type { LineFilter } from '../../../../types/review'
-import { chipLabel, parseJump } from './reviewLogic'
+import { chipLabel, countsHelp, parseJump } from './reviewLogic'
 
 interface FilterCounts {
   all: number | null
@@ -64,7 +65,7 @@ interface Props {
 const PRIMARY: LineFilter[] = ['all', 'flagged', 'untranslated', 'unreviewed']
 const SECONDARY: LineFilter[] = ['shaky', 'risk', 'marked']
 const FULL: Record<LineFilter, string> = {
-  all: 'All lines', flagged: 'Flagged', untranslated: 'Untranslated', unreviewed: 'Unreviewed', shaky: 'Unsure first', risk: 'Need a look (riskiest first)', marked: 'Marked',
+  all: 'All lines', flagged: 'Flagged', untranslated: 'Untranslated', unreviewed: 'Not checked', shaky: 'Unsure first', risk: 'Need a look (riskiest first)', marked: 'Marked',
 }
 // Lists (More filters, a phone's sheet) have the room to name a filter in full, but not the explanation in brackets.
 const MENU_LABEL: Record<LineFilter, string> = { ...FULL, risk: 'Need a look' }
@@ -255,6 +256,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
   const simple = useSimple()
   const [searchOpen, setSearchOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const countsHelpId = useId()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const showSearch = !p.isPhone || searchOpen || p.search !== ''
   // The box is not drawn until the list shows All, which a press of Search asks for first; so the focus waits for it.
@@ -272,6 +274,12 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
   })
 
   const filters = offered(p.filter, p.counts, simple)
+  // Simple's tools leave Coverage out, so its number is not on screen to explain.
+  const countsHelpTip = (
+    <HelpTip label="What the counts mean" id={countsHelpId} className="review-counts-help">
+      {countsHelp(filters, !simple)}
+    </HelpTip>
+  )
   const chipCandidates = [...PRIMARY, ...(PRIMARY.includes(p.filter) ? [] : [p.filter])]
   const needsMenu = filters.length > PRIMARY.length || p.suspectCount > 0
   const fit = useChipFit(chipCandidates, p.filter, needsMenu)
@@ -427,7 +435,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
           {showSearch ? searchBox : (
             <>
               <button type="button" className={buttonClass('secondary', 'sm', 'review-filter-button')} aria-haspopup="dialog"
-                      aria-label={`Show: ${current === null ? FULL[p.filter] : `${FULL[p.filter]} ${current}`}`} onClick={() => setFiltersOpen(true)}>
+                      aria-label={`Show: ${chipLabel(p.filter, current)}`} onClick={() => setFiltersOpen(true)}>
                 {chipLabel(p.filter, current)} <span className="review-filter-caret" aria-hidden="true">▾</span>
               </button>
               <button type="button" className="review-search-toggle" aria-label="Search lines" onClick={() => setSearchOpen(true)}>
@@ -443,6 +451,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
       </div>
       {!p.bare && count && <div className="review-search-count">{count}</div>}
       <Sheet open={filtersOpen} title="Show" onClose={() => setFiltersOpen(false)}>
+        {countsHelpTip}
         <div className="review-sheet-list" role="radiogroup" aria-label="Show">
           {filters.map((f) => (
             <label key={f} className="review-sheet-radio">
@@ -496,6 +505,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
       {!p.bare && <div className="review-toolbar-row review-row-a">
         {chips}
         {moreFilters}
+        {countsHelpTip}
         {searchBox}
         {count}
         {pager}

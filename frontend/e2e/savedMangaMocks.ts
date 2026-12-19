@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test'
 import { BACKUP_SETTINGS_QUIET, SETTINGS_QUIET, ME, REMOTE_HEALTH_OFF } from './authMocks'
 import { pagePng } from './comicMocks'
 import { json } from './mockHelpers'
+import { isUsagePing } from './usagePing'
 
 // Saved manga mocks (/api/saved-comics/*) plus the app shell's calls. A
 // catch-all aborts (and records) every /api call nothing here mocks.
@@ -25,6 +26,7 @@ export async function mockManga(page: Page, opts: { local?: boolean; empty?: boo
   const local = opts.local ?? true
   const s: State = { calls: [], images: [], folderPosts: [], opened: 0, unmocked: [] }
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     s.unmocked.push(`${route.request().method()} ${route.request().url()}`)
     return route.abort()
   })

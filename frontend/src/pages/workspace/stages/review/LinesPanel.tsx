@@ -37,10 +37,11 @@ import { buildSheetActions } from './lineSheetActions'
 import { useLinesLoad } from './useLinesLoad'
 import { useKeepPlace, useReviewPlace } from './useReviewPlace'
 import { useLinkedFind } from './useLinkedFind'
-import { useClearAfter, useScrollCollapse, useToolbarHeight } from './useLinesChrome'
+import { useClearAfter, useRevealEdit, useScrollCollapse, useToolbarHeight } from './useLinesChrome'
 import { useWaveformGaps } from './useWaveformGaps'
 import { pageCount, pageForPosition, structureErrorText, type PanelMode } from './reviewLogic'
 import { useSetSpeakerPanel } from './useSetSpeakerPanel'
+import { useRealignWords } from './useRealignWords'
 import { ReviewStatus, UndoNotice } from './UndoNotice'
 import { useSameFix } from './useSameFix'
 import { useUndoOffer } from './undoOffer'
@@ -220,6 +221,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
     el.scrollIntoView?.({ block: 'nearest' })
   })
   useToolbarHeight(sectionRef)
+  const revealEdit = useRevealEdit(listRef, edit?.lineId ?? null)
   const showActive = () => {
     const el = activeId !== null ? listRef.current?.querySelector<HTMLElement>(`[data-line-id="${activeId}"]`) : null
     el?.scrollIntoView?.({ block: 'nearest' })
@@ -235,11 +237,11 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const fill = useSpeakerFill(dramaId, data?.no_speaker_count ?? 0, shown, reloads, active, prose, onChanged, setStatus, setError)
   const sameFix = useSameFix(dramaId, onChanged, setStatus)
   const ctl = useMemo(() => createLinesController({
-    dramaId, st, pending, focusActive, player, selectRef, showOnPageRef,
+    dramaId, st, pending, focusActive, revealEdit, player, selectRef, showOnPageRef,
     setData, setFound, setIssue, setEdit, setStatus, setActiveId, setPage, setFilter,
     setError, setSheet, setStructError, setAi, setRetranscribeFocusId, setSpeakerUndo: fill.setUndo,
     onEnglishSaved: sameFix.englishSaved,
-  }), [dramaId, setData, setFound, setPage, setFilter, setError, fill.setUndo, sameFix.englishSaved])
+  }), [dramaId, revealEdit, setData, setFound, setPage, setFilter, setError, fill.setUndo, sameFix.englishSaved])
 
   const { actions } = ctl
 
@@ -321,15 +323,14 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   // ---- shortcuts ----
   const linePanel = useLineTab(queue, active !== null, lineDock, onQueue, onLineTab)
 
-  const counts = data
-    ? { all: allTotal, flagged: data.flagged_count, untranslated: data.untranslated_count, unreviewed: data.unreviewed_count ?? 0, shaky: data.shaky_count ?? 0, risk: data.risk_count ?? 0, marked: data.marked_count }
-    : null
+  const counts = data ? { all: allTotal, flagged: data.flagged_count, untranslated: data.untranslated_count, unreviewed: data.unreviewed_count ?? 0, shaky: data.shaky_count ?? 0, risk: data.risk_count ?? 0, marked: data.marked_count } : null
   const setSpeaker = useSetSpeakerPanel(dramaId, selection.selectedIds, onChanged)
   const selectionCtx = selectionContext(dramaId, selection, setStatus, {
     openCompare: onCompareSelected ?? (() => {}),
     openRetime: onRetimeSelected ?? (() => {}),
     openSetSpeaker: setSpeaker.open,
     openRetranscribe: (lineIds: number[]) => onRetranscribeLines?.(lineIds),
+    ...useRealignWords(dramaId, hasAudio, setStatus),
   })
   const showPager = !searching && !!data && pages > 1
   const editingActive = edit !== null && edit.lineId === activeId
@@ -381,7 +382,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
         onSplitAtWord={(id, at, time) => void ctl.openSheet(id, 'split', { splitAt: at, splitTime: time })}
         jobRunning={jobRunning}
         canTranscribe={canRetranscribeLine}
-        need={retranscribeNeed}
+        need={retranscribeNeed} wordsVersion={reloads}
       />
     ) : null
 
@@ -449,17 +450,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           {...queue.toolbar}
         />
         )}
-        {transport}
-        {(!sideVideo || videoInSlot) && waveform}
-        {data && <LineCounts data={data} matching={searching && found ? `${found.length}${foundMore ? '+' : ''}` : null} />}
-        {suspectOpen && suspects.count > 0 && (
-          <SourceSuspectPanel dramaId={dramaId} items={suspects.items} misheard={suspects.misheard} onGoTo={(n) => void goToNumber(n)} onListen={mediaKind ? (l) => player.current?.playLine(l) : undefined} onChanged={onChanged} onClose={() => setSuspectOpen(false)} />
-        )}
-        {setSpeaker.node}
-        {replaceOpen && <FindReplacePanel dramaId={dramaId} onChanged={onChanged} onClose={toggleReplace} />}
-        <ReviewStatus text={status} onOpenHistory={onOpenHistory} />
-        {undo && <UndoNotice message={undo.message} busy={busy} onUndo={() => void edits.doUndo()} onDismiss={() => setUndo(null)} onOpenHistory={onOpenHistory} />}
-        {sameFix.node}
+        {/* Above the player and waveform, which push anything under them off a short screen. */}
         {data === null && found === null ? (
           <RetryBanner error={error} what="the lines" onRetry={retry} />
         ) : (
@@ -474,6 +465,17 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
             onDiscard={discardHidden}
           />
         )}
+        <ReviewStatus text={status} onOpenHistory={onOpenHistory} />
+        {transport}
+        {(!sideVideo || videoInSlot) && waveform}
+        {data && <LineCounts data={data} matching={searching && found ? `${found.length}${foundMore ? '+' : ''}` : null} />}
+        {suspectOpen && suspects.count > 0 && (
+          <SourceSuspectPanel dramaId={dramaId} items={suspects.items} misheard={suspects.misheard} onGoTo={(n) => void goToNumber(n)} onListen={mediaKind ? (l) => player.current?.playLine(l) : undefined} onChanged={onChanged} onClose={() => setSuspectOpen(false)} />
+        )}
+        {setSpeaker.node}
+        {replaceOpen && <FindReplacePanel dramaId={dramaId} onChanged={onChanged} onClose={toggleReplace} />}
+        {undo && <UndoNotice message={undo.message} busy={busy} onUndo={() => void edits.doUndo()} onDismiss={() => setUndo(null)} onOpenHistory={onOpenHistory} />}
+        {sameFix.node}
 
         {loading && (
           <ul className="review-lines" aria-hidden="true">

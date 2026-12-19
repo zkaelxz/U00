@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { hitHeight, installHitArea, expectTargetsAtLeast44 } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
+import { isUsagePing } from './usagePing'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -28,6 +29,7 @@ async function smallTargets(page: Page) {
 async function guard(page: Page): Promise<string[]> {
   const unmocked: string[] = []
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     const path = new URL(r.url()).pathname
     if (r.method() === 'GET' && path === '/api/meta') {

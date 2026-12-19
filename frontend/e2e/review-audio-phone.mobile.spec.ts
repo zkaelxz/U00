@@ -26,7 +26,7 @@ db.save_lines(3, [Line(idx=i, start=i + 1, end=i + 2, zh='一', en='Line %d' % i
 
 test('phone: no blank caption card and the sticky row is not clipped', async ({ page }) => {
   await page.goto('/#/drama/3/review')
-  await expect(page.getByRole('button', { name: 'Show: All lines 6' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show: All 6' })).toBeVisible()
   await expect(page.locator('.review-player-row button.review-play')).toBeVisible()
   await expect(page.getByTestId('player-caption')).toBeHidden()
   const row = page.locator('.review-row-a')
@@ -114,7 +114,7 @@ db.save_lines(3, [Line(idx=i, start=i + 1, end=i + 1.5, zh='一', en='Line %d' %
 `], { cwd: repoRoot })
   await page.setViewportSize({ width: 360, height: 780 })
   await page.goto('/#/drama/3/review')
-  const filter = page.getByRole('button', { name: 'Show: All lines 120' })
+  const filter = page.getByRole('button', { name: 'Show: All 120' })
   await expect(filter).toHaveText('All 120 ▾')
   expect(await filter.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   const row = page.locator('.review-row-a')

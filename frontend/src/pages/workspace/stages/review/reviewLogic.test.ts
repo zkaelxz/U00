@@ -5,7 +5,7 @@ import type { ReviewLine } from '../../../../types/review'
 import type { ResplitResult } from '../../../../types/restructure'
 import { TRANSLATION_ONLY } from '../../translateForm'
 import { buildPatch, timingPatch, draftFromLine, isDirty, languageSetText, LINE_LANGUAGES, lineLangChip, titleDefaultLabel, sourceTextLang } from './reviewDraft'
-import { adjacentRun, jumpKindLabel, pickJumpKind, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
+import { adjacentRun, jumpKindLabel, pickJumpKind, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, countsHelp, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
 import { resplitNeedsConfirm, resplitPreviewSummary, resplitSummary, canResegmentWith, droppedText, llmApplyProblem, llmApplyProblemText, llmPreviewSummary, resegmentCostNote, resegmentEngines, JOB_RUNNING_MESSAGE, resegmentSummary, wordSplitterPackages } from './reviewResegment'
 
 const mk = (id: number, over: Partial<ReviewLine> = {}): ReviewLine => ({
@@ -181,11 +181,25 @@ describe('Jump to', () => {
   })
 })
 
+describe('countsHelp', () => {
+  it('gives one line per chip shown, in chip order, and Coverage only when asked', () => {
+    const lines = countsHelp(['flagged', 'unreviewed', 'risk'], true).split('\n')
+    expect(lines.map((l) => l.split(/[:(]/)[0].trim())).toEqual(['Flagged', 'Not checked', 'Need a look', 'Coverage notes'])
+    expect(countsHelp(['flagged'], false)).not.toContain('Coverage')
+  })
+
+  it('names each count with words no other count uses', () => {
+    const all = countsHelp(['all', 'flagged', 'untranslated', 'unreviewed', 'shaky', 'risk', 'marked'], true).split('\n')
+    const names = all.map((l) => l.split(/[:(]/)[0].trim().toLowerCase())
+    expect(new Set(names).size).toBe(names.length)
+  })
+})
+
 describe('labels', () => {
   it('writes chips, empty states and durations', () => {
     expect(chipLabel('untranslated', 14)).toBe('Untranslated 14')
     expect(chipLabel('all', null)).toBe('All')
-    expect(chipLabel('unreviewed', 3)).toBe('Unreviewed 3')
+    expect(chipLabel('unreviewed', 3)).toBe('Not checked 3')
     expect(chipLabel('shaky', 2)).toBe('Unsure 2')
     expect(chipLabel('risk', 3)).toBe('Need a look 3')
     expect(emptyMessage('shaky', '', 'Transcribe')).toBe('No unchecked lines Whisper was unsure of.')
