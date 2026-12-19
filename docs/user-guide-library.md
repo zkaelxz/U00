@@ -371,7 +371,9 @@ Raw and translated text side by side, for proofing and language learning.
   stops, with the reason, when an episode fails (fix it and Retry on the Jobs page, or Continue to skip it)
   and when the ceiling is spent (raise it to go on). Each translation run is capped to what is left of the
   ceiling and is refused up front when its estimate is above it. Turning it off withdraws episodes that have
-  not started. The same tab has a **Speakers** setting: **Solo creator (one speaker)** is for a series where
+  not started. Anyone who may edit the series can turn it off, but only the person who turned it on, or an
+  admin at the PC, can change the ceiling or press **Continue**, because the episodes run as that person.
+  The same tab has a **Speakers** setting: **Solo creator (one speaker)** is for a series where
   one person talks alone, so speaker detection no longer splits them into several speakers. If you enrolled
   that creator's voice in the series characters, lines in that voice get that name and lines in any other
   voice stay blank; with no enrolled voice every line gets the one speaker. It applies the next time speakers
