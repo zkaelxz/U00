@@ -21,6 +21,7 @@ import './pages/login.css'
 import { GlobalShortcuts } from './nav/GlobalShortcuts'
 import { HeaderEnd } from './nav/HeaderEnd'
 import { useDocumentTitle } from './nav/documentTitle'
+import { useCountPageOpen } from './usage/pageUse'
 import { useHiddenNav } from './nav/hiddenNav'
 import { BackButton } from './nav/BackButton'
 import { MenuButton, NavDrawer } from './nav/NavDrawer'
@@ -60,6 +61,7 @@ const SeriesListPage = lazy(() => import('./pages/series/SeriesList'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const SourcesPage = lazy(() => import('./pages/Sources'))
 const UpdatesPage = lazy(() => import('./pages/Updates'))
+const HelpPage = lazy(() => import('./pages/Help'))
 const HistoryPage = lazy(() => import('./pages/History'))
 const FollowingPage = lazy(() => import('./pages/Following'))
 const OnlineHistoryPage = lazy(() => import('./pages/OnlineHistory'))
@@ -167,6 +169,7 @@ export default function App() {
   const picking = view === 'app' && !!profile.status?.pin_set && !pickedHere
   // The key changes when the page behind these screens appears, so the title is set once <main> exists.
   useDocumentTitle(mainRef, `${view}:${route.name}:${picking ? 'gate' : 'page'}`)
+  useCountPageOpen(route, view === 'app' && !picking)
 
   if (view === 'connecting') {
     return (
@@ -256,6 +259,7 @@ export default function App() {
       {route.name === 'following' && <FollowingPage />}
       {route.name === 'online-history' && <OnlineHistoryPage />}
       {route.name === 'diagnostics' && <DiagnosticsPage />}
+      {route.name === 'help' && <HelpPage section={route.s} title={route.title} context={navContext} />}
       {route.name === 'benchmark' && <BenchmarkPage compare={route.compare} />}
     </>
   )

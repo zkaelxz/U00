@@ -215,6 +215,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/diagnostics/support-bundle` | admin.diagnostics |
 | `GET /api/diagnostics/support-report` | admin.diagnostics |
 | `GET /api/diagnostics/upgrade-check` | admin.diagnostics |
+| `GET /api/diagnostics/usage` | local_only() |
 | `GET /api/diagnostics/voice-engines` | admin.diagnostics |
 | `POST /api/diagnostics/voice-engines/{engine}/install` | local_only() |
 | `POST /api/diagnostics/voice-engines/{engine}/remove` | local_only() |
@@ -365,6 +366,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/glossary/name-report/export.md` | lines.read |
 | `POST /api/glossary/name-report/marks` | lines.read + lines.edit |
 | `GET /api/health` | public() |
+| `POST /api/help/ask` | jobs.start |
 | `GET /api/inbox` | local_only() |
 | `POST /api/inbox` | local_only() |
 | `GET /api/jellyfin/config` | local_only() |
@@ -634,6 +636,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/review-jobs/dramas/{drama_id}/fix-flagged` | jobs.start |
 | `POST /api/review-jobs/dramas/{drama_id}/flag` | jobs.start |
 | `POST /api/review-jobs/dramas/{drama_id}/notes` | jobs.start |
+| `POST /api/review-jobs/dramas/{drama_id}/realign-words` | jobs.start + lines.edit |
 | `GET /api/review/dramas/{drama_id}/consistency` | review.use |
 | `GET /api/review/dramas/{drama_id}/coverage` | lines.read |
 | `GET /api/review/dramas/{drama_id}/emotions` | review.use |
@@ -926,6 +929,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/update/source` | system.update |
 | `POST /api/update/source/apply` | system.update |
 | `POST /api/update/source/check` | system.update |
+| `POST /api/usage/page` | library.read |
 | `DELETE /api/vdb-names` | local_only() |
 | `GET /api/vdb-names` | library.read |
 | `GET /api/vdb-names/dramas/{drama_id}` | library.read |

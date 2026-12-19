@@ -184,3 +184,18 @@ def test_switch_and_status_through_the_settings_route(env):
     on = client.post("/api/system/content-pack/settings", json={"web_bundle": True}).json()
     assert on["web_bundle_enabled"] is True and on["enabled"] is True
     assert client.post("/api/system/content-pack/settings", json={}).status_code == 422
+
+
+def test_read_served_file_follows_what_is_being_served(env):
+    (env["dist"] / "guide-index.json").write_text("shipped guide")
+    assert wb.read_served_file("guide-index.json") == b"shipped guide"
+    assert wb.read_served_file("missing.json") is None
+    _publish(env, _bundle_bytes({"guide-index.json": "bundled guide"}))
+    wb.set_switch(True)
+    assert wb.read_served_file("guide-index.json") == b"bundled guide"
+    # A bundle built before the file existed leaves the shipped copy in use.
+    _publish(env, _bundle_bytes({}), version=2)
+    assert wb.read_served_file("guide-index.json") == b"shipped guide"
+    wb.set_switch(False)
+    (env["dist"] / "guide-index.json").write_bytes(b"x" * (wb.MAX_MEMBER_BYTES + 1))
+    assert wb.read_served_file("guide-index.json") is None

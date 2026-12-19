@@ -4,6 +4,7 @@
 import type { DiagnosticsCard } from '../diagnostics/diagnosticsTabs'
 import type { LibraryToolsTab } from '../libraryTools/libraryToolsTabs'
 import type { AdminCard, Route } from '../../router'
+import type { FeatureName } from '../../api/features'
 
 export type SettingsTab = 'translation' | 'costs' | 'transcription' | 'connections' | 'updates' | 'account' | 'advanced'
 
@@ -98,6 +99,10 @@ export const PC_ONLY_CARDS: ReadonlySet<string> = new Set([
   'jellyfin', 'web-search', 'inbox', 'log-copy', 'quick-read-cache', 'extension',
   'performance', 'advanced', 'keys-file', 'timing-splitting', 'blocked-phrases', 'speaker-detection', 'transcription-experiments', 'developer-mode',
 ])
+
+// Cards that disappear with a feature switch (lib/features.py). The extension's
+// device-token card stays so a token can still be revoked with the area off.
+export const FEATURE_CARDS: Record<string, FeatureName> = { jellyfin: 'jellyfin', extension: 'extension' }
 
 const TAB_OF_CARD = new Map(SETTINGS_TABS.flatMap((t) => t.cards.map((c) => [c.id, t.id] as const)))
 const OPEN_BY_DEFAULT = new Set(SETTINGS_TABS.map((t) => t.cards[0].id))

@@ -19,15 +19,15 @@ async function activate(page: Page, n: number) {
   return row
 }
 
-test('Mark checked badges the line, the Unreviewed filter drops it, and an edit clears the mark', async ({ page }) => {
+test('Mark checked badges the line, the Not checked filter drops it, and an edit clears the mark', async ({ page }) => {
   await page.goto('/#/drama/3/review')
   await expect(rows(page)).toHaveCount(3)
-  await page.getByRole('radio', { name: /^Unreviewed/ }).check()
+  await page.getByRole('radio', { name: /^Not checked/ }).check()
   await expect(rows(page)).toHaveCount(3)
   const row = await activate(page, 0)
   await row.getByRole('button', { name: 'Mark checked' }).click()
   await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByRole('radio', { name: 'Unreviewed 2' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Not checked 2' })).toBeChecked()
   await page.getByRole('radio', { name: /^All lines/ }).check()
   await expect(rows(page)).toHaveCount(3)
   const first = await activate(page, 0)
@@ -39,7 +39,7 @@ test('Mark checked badges the line, the Unreviewed filter drops it, and an edit 
   // Ctrl+S keeps the editor open; the saved line comes back unchecked.
   await expect(first.getByRole('button', { name: 'Mark checked' })).toHaveAttribute('aria-pressed', 'false')
   await expect(first.getByTestId('line-checked')).toHaveCount(0)
-  await expect(page.getByRole('radio', { name: 'Unreviewed 3' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Not checked 3' })).toBeVisible()
 })
 
 

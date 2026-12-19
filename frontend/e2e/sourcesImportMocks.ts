@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test'
 
 import type { MockState } from './sourcesMocks'
 import { json } from './mockHelpers'
+import { isUsagePing } from './usagePing'
 
 // Import mocks (S-4/S-5), on top of sourcesMocks.ts: the paste-a-link
 // preview (R1), novel URL import (R2), chapter import (R3), Track (R4), the
@@ -126,6 +127,7 @@ export async function mockImports(page: Page, s: MockState, over: Partial<Import
     return url
   }
   const guard = (route: Route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     record(route)
     s.unmocked.push(`${route.request().method()} ${route.request().url()}`)
     return route.abort()

@@ -163,6 +163,13 @@ describe('review api', () => {
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ bulk: true })
     expect(r.bulk).toBe(true)
   })
+  it('starts re-aligning the words of chosen lines', async () => {
+    const calls: { url: string; init?: RequestInit }[] = []
+    await review.startRealignWords(3, [7, 8], fakeFetch(200, { job_id: 'realignwords_3', drama_id: 3, line_count: 2 }, calls))
+    expect(calls[0].url).toBe('/api/review-jobs/dramas/3/realign-words')
+    expect(calls[0].init?.method).toBe('POST')
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ line_ids: [7, 8] })
+  })
   it('reads stored results and checks from the review routes', async () => {
     const calls: { url: string; init?: RequestInit }[] = []
     const f = fakeFetch(200, {}, calls)

@@ -81,9 +81,9 @@ test('Bulk sends bulk only when switched on, then shows the pending batch and th
   expect(bodies[0]).toEqual({})
 
   // The help says what Bulk costs and what it pauses (focus opens it, as a tap does).
-  await row.getByRole('button', { name: 'Help: Bulk' }).focus()
-  await expect(row.getByRole('tooltip')).toContainText('up to 24 hours')
-  await expect(row.getByRole('tooltip')).toContainText('restoring a version and deleting the title are refused')
+  await ai.getByRole('button', { name: 'Help: Bulk', exact: true }).focus()
+  await expect(ai.getByRole('tooltip')).toContainText('up to 24 hours')
+  await expect(ai.getByRole('tooltip')).toContainText('restoring a version and deleting the title are refused')
 
   // On: only this check sends bulk, and the warning shows before starting.
   await bulk.click()
@@ -119,7 +119,8 @@ test('Bulk is off and explained for an engine without a batch API', async ({ pag
   await page.goto('/#/drama/3/review')
   const ai = await openAi(page)
   await expect(ai.getByText('Still needed for Bulk: Claude or Gemini as the engine (Check options).')).toBeVisible()
-  for (const sw of await ai.getByRole('list', { name: 'AI checks to run' }).getByRole('switch').all()) await expect(sw).toBeDisabled()
+  // Said once above the list instead of four disabled switches.
+  await expect(ai.getByRole('list', { name: 'AI checks to run' }).getByRole('switch')).toHaveCount(0)
   await ai.getByRole('button', { name: 'Flag lines for a second look', exact: true }).click()
   await expect.poll(() => bodies.length).toBe(1)
   expect(bodies[0]).toEqual({})
@@ -135,7 +136,7 @@ test('Gemini on its free tier: Bulk points to Settings', async ({ page }) => {
   await mockConfig(page, 'gemini', ['claude', 'deepseek'])
   await page.goto('/#/drama/3/review')
   const ai = await openAi(page)
-  await expect(ai.getByRole('switch', { name: 'Bulk: Tag emotion' })).toBeDisabled()
+  await expect(ai.getByRole('switch', { name: 'Bulk: Tag emotion' })).toHaveCount(0)
   await expect(ai.getByText(/Still needed for Bulk: Gemini's free tier turned off in Settings/)).toBeVisible()
   await expect(ai.getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '#/settings')
 })
@@ -145,6 +146,6 @@ test('Bulk says why it is off when the engine settings could not be loaded', asy
     route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'boom' } } }))
   await page.goto('/#/drama/3/review')
   const ai = await openAi(page)
-  await expect(ai.getByRole('switch', { name: 'Bulk: Check consistency' })).toBeDisabled()
+  await expect(ai.getByRole('switch', { name: 'Bulk: Check consistency' })).toHaveCount(0)
   await expect(ai).toContainText("Bulk is off: couldn't load the engine settings. Reload to try again.")
 })

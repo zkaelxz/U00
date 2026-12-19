@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
 
-import { useMediaQuery } from '../../../../hooks/useMediaQuery'
+import { scrollBehavior, useMediaQuery } from '../../../../hooks/useMediaQuery'
 import { TOOLS_BESIDE_LINES } from './reviewToolsTabs'
 
 const COLLAPSE_PX = 160
@@ -49,6 +49,55 @@ export function useToolbarHeight(sectionRef: RefObject<HTMLElement | null>) {
     measure()
     return () => ro.disconnect()
   })
+}
+
+const scrollsY = (el: HTMLElement) => el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)
+
+// An opened editor's buttons sit at its row's foot, and focusing its Translation box only scrolls that box into view, so
+// after Save & next they were left under the window's edge. The row's scroll-margin-top is the sticky chrome above it in
+// each layout (review.css, from the measured --review-toolbar-h and --bar-h), so it stays right when the toolbar changes.
+// The whole row goes between that chrome and the window's foot (above the phone's line bar, --editbar-h); a row taller
+// than that keeps its top in view, where the text being edited starts.
+function revealRow(row: HTMLElement, behavior = scrollBehavior()) {
+  let scroller = row.parentElement
+  while (scroller && scroller !== document.body && !scrollsY(scroller)) scroller = scroller.parentElement
+  const inner = scroller && scroller !== document.body ? scroller : null
+  const box = inner?.getBoundingClientRect()
+  const top = (box?.top ?? 0) + (parseFloat(getComputedStyle(row).scrollMarginTop) || 0)
+  const editBar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--editbar-h')) || 0
+  const bottom = Math.min(box?.bottom ?? Infinity, window.innerHeight - editBar)
+  const r = row.getBoundingClientRect()
+  const by = r.top < top || r.height > bottom - top ? r.top - top : Math.max(0, r.bottom - bottom)
+  if (Math.abs(by) < 1) return
+  const target = inner ?? window
+  target.scrollBy({ top: by, behavior })
+  if (behavior !== 'smooth') return
+  // A smooth scroll heads for a place fixed when it starts, and other scrolls land during it (the Translation box's
+  // focus, the list redrawn after the save): on a phone it stopped with the row's foot under the line bar. So the row
+  // is checked once more where it stops; scrollend is missing from older Safari, hence the timer.
+  let done = false
+  const settle = () => {
+    if (done) return
+    done = true
+    clearTimeout(timer)
+    // Not once a quick second Save & next has moved on: that row's own reveal is under way.
+    if (row.isConnected && row.classList.contains('is-active')) revealRow(row, 'auto')
+  }
+  const timer = setTimeout(settle, 1000)
+  target.addEventListener('scrollend', settle, { once: true })
+}
+
+// The returned flag is set where an editor is opened on the person's ask (linesController); a restored draft opens one
+// too, but on load, where Review stays at its top.
+export function useRevealEdit(listRef: RefObject<HTMLElement | null>, editId: number | null): MutableRefObject<boolean> {
+  const asked = useRef(false)
+  useEffect(() => {
+    if (editId === null || !asked.current) return
+    asked.current = false
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-line-id="${editId}"]`)
+    if (row) revealRow(row)
+  }, [editId, listRef])
+  return asked
 }
 
 // Wide screens fit Review to the window, so the page itself never scrolls and only the lines and the side column do

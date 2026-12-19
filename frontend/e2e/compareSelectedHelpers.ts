@@ -25,7 +25,8 @@ print(','.join(str(l.id) for l in db.load_line_objects(3)))
 // 24 translated lines (or `count`) on drama 3 (or `drama`), none checked; returns their ids in order. With `warnings`, three of them need a look: #24 misses a glossary
 // name, #12 is too fast to read (both flagged) and Whisper was unsure of #7 (unflagged); with `untranslated`, #3 has no English;
 // with `audio`, drama 3 gets a 52-second WAV (the lines run to 49.5 s) so it plays like an audio drama. With `real`, every
-// line has a speaker, #12 and #24 have a real line's length, and Whisper was also unsure of #12 (its Shaky badge).
+// line has a speaker, #12 and #24 have a real line's length, and Whisper was also unsure of #12 (its Shaky badge). With
+// `uncertain`, #7 carries a flag with no words of its own (its chip is the one word "Uncertain") and the Wrong mark.
 export const GLOSSARY_NOTE = 'Glossary: 夷陵老祖 -> Yiling Patriarch missing'
 // What the check queue's open card says for that note.
 export const GLOSSARY_SENTENCE = 'The glossary writes 夷陵老祖 as “Yiling Patriarch”, but the English doesn’t use that name. ' +
@@ -37,7 +38,7 @@ with wave.open(p, 'wb') as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
     w.writeframes(b''.join(struct.pack('<h', int(2000 * math.sin(i / 6))) for i in range(8000 * 52)))
 db.update_drama(3, audio_filename='e2e.wav')`
-export function seedCheckLines({ warnings = true, untranslated = false, audio = false, real = false, drama = 3, count = 24 } = {}): number[] {
+export function seedCheckLines({ warnings = true, untranslated = false, audio = false, real = false, uncertain = false, drama = 3, count = 24 } = {}): number[] {
   const code = `import db
 db.configure_library_dir(${JSON.stringify(libraryDir)})
 from core import Line
@@ -56,6 +57,8 @@ if ${real ? 'True' : 'False'}:
     ls[11].zh, ls[11].en = '哈哈哈哈，蓝二公子，你可真会起名字！', 'Hahahaha, Second Young Master Lan, you really do have a way with names!'
     ls[23].zh, ls[23].en = '三百人？正好，让他们见识见识什么叫夷陵老祖。', 'Three hundred? Perfect. Let them see what the Old Ancestor of Yiling really is.'
     ls[11].confidence = 0.58
+if ${uncertain ? 'True' : 'False'}:
+    ls[6].flag, ls[6].flag_note, ls[6].confidence, ls[6].mark = 'uncertain', 'Check', 0.3, 'wrong'
 db.save_lines(${drama}, ls)
 # A place the Watch page saved for the account in an earlier test would otherwise be offered as where you stopped.
 db.save_progress(${drama}, audio_position_seconds=0, record_history=False)

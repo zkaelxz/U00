@@ -5,6 +5,7 @@ import { applyMergeShort, previewMergeShort } from '../../../../api/reviewExtras
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Field } from '../../../../components/Field'
 import { Section } from '../../../../components/Section'
+import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { buttonClass } from '../../../../components/uiClasses'
 import { TypedConfirm } from '../../../../components/TypedConfirm'
 import { useStageDraft } from '../../../../hooks/useStageDraft'
@@ -119,7 +120,7 @@ export function AiExtrasMerge({ dramaId, jobRunning, onChanged }: Props) {
   }
 
   return (
-    <Section storageKey="review.aiExtras.merge" title="Merge short lines" summary="Join short same-speaker lines">
+    <Section group={CHANGE_FOLDS} storageKey="review.aiExtras.merge" title="Merge short lines" summary="Join short same-speaker lines">
       <p className="muted">
         Joins consecutive short lines from the same speaker when the gap between them is small. Changes the line count.
       </p>

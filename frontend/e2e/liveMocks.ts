@@ -3,6 +3,7 @@ import { BACKUP_SETTINGS_QUIET, SETTINGS_QUIET, REMOTE_HEALTH_OFF } from './auth
 import { json } from './mockHelpers'
 import { LIVE_FORM_FALLBACK } from '../src/api/live'
 import type { LiveChatPage, LiveCue, LiveFormOptions } from '../src/types/live'
+import { isUsagePing } from './usagePing'
 
 // Shared page.route mocks for the Live specs. A real session would run
 // yt-dlp, ffmpeg and Whisper, so every /api call the page makes is mocked
@@ -104,6 +105,7 @@ export async function mockLive(page: Page, opts: { remote?: boolean; ollama?: bo
   }
   // Registered first, so it only answers what nothing below handles.
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     m.unmocked.push(`${r.method()} ${new URL(r.url()).pathname}`)
     return route.abort()

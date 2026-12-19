@@ -254,6 +254,16 @@ def _fetch_lama(report, cancelled) -> None:
     report(0.99, "Downloaded LaMa-manga")
 
 
+def _bubble_detector_ready() -> bool:
+    from scanlate import scanlate_detect
+    return scanlate_detect.bubble_ml_weights_cached()
+
+
+def _fetch_bubble_detector(report, cancelled) -> None:
+    from scanlate import scanlate_detect
+    _fetch_hub([scanlate_detect._BUBBLE_ML_REPO], report, cancelled)
+
+
 def _hisam_ready() -> bool:
     from scanlate import scanlate_text_mask
     return scanlate_text_mask.weights_cached()
@@ -358,6 +368,11 @@ CATALOG = {
         "label": "bge-m3 (Source match check, through Ollama)",
         "ready": _bge_m3_ready,
         "fetch": _fetch_bge_m3,
+    },
+    "comic_bubble_detector": {
+        "label": "Comic text and bubble detector (Scanlate ML detector)",
+        "ready": _bubble_detector_ready,
+        "fetch": _fetch_bubble_detector,
     },
     "lama_manga": {
         "label": "LaMa-manga (Scanlate text cleanup)",

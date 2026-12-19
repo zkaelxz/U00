@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page } from '@playwright/test'
 
 import { json } from './mockHelpers'
+import { isUsagePing } from './usagePing'
 
 // Workspace Source stage, "From a URL" (R5; a remote viewer queues it on the PC). Drama reads come from
 // the seeded API; the download, its job and the media status are mocked,
@@ -11,6 +12,7 @@ async function mockUrlDownload(page: Page, opts: { local?: boolean; hasAudio?: b
   const s = { bodies: [] as unknown[], unmocked: [] as string[], job: 'none' as 'none' | 'running' | 'done' }
   // Guard: every non-GET API call nothing below mocks is aborted; GETs go to the seeded API.
   await page.route(/\/api\//, (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     if (route.request().method() === 'GET') return route.continue()
     s.unmocked.push(`${route.request().method()} ${route.request().url()}`)
     return route.abort()
