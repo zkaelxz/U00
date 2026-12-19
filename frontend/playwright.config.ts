@@ -110,6 +110,7 @@ export default defineConfig({
       },
     },
   ]),
+  // --bypass-lock: Vite 8.4 refuses a second preview for the same project, and each worker and the catalogue build run their own.
   webServer: Array.from({ length: WORKERS }, (_, w): NonNullable<PlaywrightTestConfig['webServer']> => {
     const api = API_PORT + w * PORT_STEP
     const web = WEB_PORT + w * PORT_STEP
@@ -122,14 +123,14 @@ export default defineConfig({
         timeout: 60_000,
       },
       {
-        command: `${prebuilt || w ? '' : 'npm run build && '}npx vite preview --port ${web}`,
+        command: `${prebuilt || w ? '' : 'npm run build && '}npx vite preview --bypass-lock --port ${web}`,
         url: `http://127.0.0.1:${web}`,
         env: { BAIHE_API_URL: `http://127.0.0.1:${api}` },
         reuseExistingServer: false,
         timeout: 120_000,
       },
       {
-        command: `${prebuilt || w ? '' : 'npx vite build --outDir dist-catalogue --emptyOutDir && '}npx vite preview --outDir dist-catalogue --port ${catalogue}`,
+        command: `${prebuilt || w ? '' : 'npx vite build --outDir dist-catalogue --emptyOutDir && '}npx vite preview --bypass-lock --outDir dist-catalogue --port ${catalogue}`,
         url: `http://127.0.0.1:${catalogue}`,
         env: { BAIHE_API_URL: `http://127.0.0.1:${api}`, BAIHE_E2E_CATALOGUE: '1' },
         reuseExistingServer: false,
