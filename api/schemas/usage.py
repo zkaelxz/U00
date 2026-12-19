@@ -2,13 +2,13 @@
 
 from typing import List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 __all__ = ["UsagePageRequest", "UsageRow", "UsageOverview"]
 
 
 class UsagePageRequest(BaseModel):
-    page: str = ""
+    page: str = Field("", max_length=64)
 
 
 class UsageRow(BaseModel):

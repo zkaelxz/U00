@@ -55,7 +55,7 @@ export function UsageSection({ openSignal }: { openSignal?: number }) {
         <>
           <p className="muted" data-testid="usage-since">
             {data.since ? `Counting since ${data.since}.` : 'Nothing counted yet.'} These counts stay on this PC: they are not in
-            backups, logs, reports or the Assistant, and nothing is kept per person. Settings counts are for changes made on the Settings page.
+            backups, logs, reports or the Assistant, and nothing is kept per person. Settings counts include changes made by imports and model re-checks, not only on the Settings page.
           </p>
           <Rows title="Pages and stages opened" rows={data.pages} testId="usage-pages" empty="No page opens counted yet." />
           <h3>Never opened since {data.since ?? 'counting began'}</h3>

@@ -612,7 +612,7 @@ and Reset library are left out away from the main PC.
 - **Feature use** (this PC only) -- how often each page and title stage was opened (last 30 days and in total),
   which pages were never opened and why one may have been out of reach (Developer Mode, a switched-off area, the
   Simple view), the jobs finished (yours and the ones Baihe starts itself), paid AI features used and settings changed
-  on the Settings page. The counts stay on this PC: no person, device or title is recorded, and they are left out of
+  (on the Settings page, by an import or by a model re-check). The counts stay on this PC: no person, device or title is recorded, and they are left out of
   backups, logs, Send logs, reports and the Assistant; a restore keeps this PC's own counts, and Reset library clears them.
 - **Resources and ports**, **Log** and **Reset library** -- **Resources** (this PC's latest GPU temperature,
   GPU throttling, GPU memory, RAM, CPU and free disk readings, each alert rule's limit and time, and whether a
