@@ -23,6 +23,9 @@ MAX_ANSWER_CHARS = 6_000
 # How many of the person's earlier questions help choose the parts: a follow-up ("and on a phone?")
 # often names its subject only in the question before it.
 EARLIER_QUESTIONS = 2
+# Scoring reads every part of the guide once per word, before any cap or engine check, so the words
+# are bounded: a question is a sentence, and a body packed with thousands of words is not one.
+MAX_SCORED_WORDS = 24
 
 NOT_COVERED = "The guide doesn't cover that."
 NO_GUIDE = "Help's copy of the guide is missing from this install, so Ask is unavailable."
@@ -54,11 +57,16 @@ Guide parts:
 
 """
 
-_cache: dict = {"key": None, "entries": None}
+# One (key, entries) pair, replaced whole, so a reader never sees one guide's key with another's entries.
+_cache: dict = {"guide": (None, None)}
 
 
 def _words(text: str) -> list:
-    return [w for w in re.split(r"[\s?!.,;:]+", text.lower()) if w and w not in _STOP_WORDS]
+    """The distinct subject words of a question, in order, at most MAX_SCORED_WORDS of them. A single
+    letter is dropped: it is in every part, so it finds nothing and costs a full scan."""
+    found = (w for w in re.split(r"[\s?!.,;:]+", text[:reader_service.MAX_QUESTION_CHARS].lower())
+             if len(w) > 1 and w not in _STOP_WORDS)
+    return list(dict.fromkeys(found))[:MAX_SCORED_WORDS]
 
 
 def _load_entries() -> list:
@@ -67,8 +75,9 @@ def _load_entries() -> list:
     if data is None:
         raise DependencyUnavailableError(NO_GUIDE)
     key = hash(data)
-    if _cache["key"] == key:
-        return _cache["entries"]
+    cached_key, cached = _cache["guide"]
+    if cached_key == key:
+        return cached
     try:
         doc = json.loads(data.decode("utf-8"))
         raw = doc["entries"] if doc.get("version") == INDEX_VERSION else None
@@ -92,7 +101,7 @@ def _load_entries() -> list:
             "features": frozenset(f for f in features if isinstance(f, str)) if isinstance(features, list) else frozenset(),
             "title_folded": title.lower(), "text_folded": text.lower(),
         })
-    _cache.update(key=key, entries=entries)
+    _cache["guide"] = (key, entries)
     return entries
 
 
@@ -112,7 +121,9 @@ def pick_parts(question: str, history: list, *, at_pc: bool, features_off=frozen
     """The guide parts to ground an answer in, best first, within the prompt's size limits. Parts about
     the main PC are left out for a caller who is away, and parts about a switched-off feature for everyone."""
     words = _words(question)
-    earlier = [w for turn in [t for t in history if t["role"] == "user"][-EARLIER_QUESTIONS:] for w in _words(turn["content"])]
+    earlier = list(dict.fromkeys(
+        w for turn in [t for t in history if t["role"] == "user"][-EARLIER_QUESTIONS:]
+        for w in _words(turn["content"])))[:MAX_SCORED_WORDS]
     scored = []
     for at, entry in enumerate(_load_entries()):
         if (entry["pc_only"] and not at_pc) or (entry["features"] & set(features_off)):
@@ -209,6 +220,6 @@ def ask(question, chat_history=None, *, engine_name=None, model=None, at_pc: boo
     finally:
         # Written for a failed request too: a paid provider may have billed it.
         paid_calls.record_chat_calls(engine, name, "help_ask", logged)
-    if reply == qa.UNSUPPORTED_ENGINE_REPLY:
+    if reply in (qa.UNSUPPORTED_ENGINE_REPLY, qa.UNSUPPORTED_CHAT_REPLY):
         raise UnsupportedOperationError(AI_UNAVAILABLE)
     return read_reply(reply, [p["id"] for p in parts])

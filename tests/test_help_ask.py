@@ -42,7 +42,7 @@ def guide(monkeypatch):
     held = {"data": json.dumps({"version": 1, "entries": ENTRIES}).encode()}
     monkeypatch.setattr(web_bundle_service, "read_served_file",
                         lambda name: held["data"] if name == help_service.INDEX_NAME else None)
-    monkeypatch.setitem(help_service._cache, "key", None)
+    monkeypatch.setitem(help_service._cache, "guide", (None, None))
     return held
 
 
@@ -289,10 +289,28 @@ def test_an_engine_error_is_redacted(client, chat):
 
 def test_an_engine_that_cannot_chat_is_unavailable_not_an_answer(client, chat):
     import qa
-    chat["reply"] = qa.UNSUPPORTED_ENGINE_REPLY
-    r = _ask(client)
-    assert r.status_code == 400 and r.json()["error"]["code"] == "unsupported_operation"
-    assert help_service.AI_UNAVAILABLE in r.text and "free-form" not in r.text
+    for reply in (qa.UNSUPPORTED_ENGINE_REPLY, qa.UNSUPPORTED_CHAT_REPLY):
+        chat["reply"] = reply
+        r = _ask(client)
+        assert r.status_code == 400 and r.json()["error"]["code"] == "unsupported_operation"
+        assert help_service.AI_UNAVAILABLE in r.text and "Q&A" not in r.text
+
+
+def test_a_body_packed_with_words_is_scored_over_a_bounded_few(client, chat, monkeypatch):
+    seen = []
+    real = help_service._score
+
+    def spy(entry, words, earlier):
+        seen.append((len(words), len(earlier)))
+        return real(entry, words, earlier)
+    monkeypatch.setattr(help_service, "_score", spy)
+    packed = " ".join(f"w{i}" for i in range(400))
+    history = [{"role": "user", "content": " ".join(f"h{i}" for i in range(3000))}] * 2
+    assert _ask(client, f"job e e e {packed}"[:2000], chat_history=history).status_code == 200
+    assert seen and max(w for w, _ in seen) <= help_service.MAX_SCORED_WORDS
+    assert max(e for _, e in seen) <= help_service.MAX_SCORED_WORDS
+    # Single letters and repeats are not scored at all.
+    assert help_service._words("e e job job a jobs") == ["job", "jobs"]
 
 
 def test_a_missing_or_unreadable_guide_index_is_503_and_calls_no_engine(client, chat, guide):
