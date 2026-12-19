@@ -65,10 +65,11 @@ test('Change many lines opens one tool at a time, in order of use, and a link st
   const panel = page.locator('.review-toolbox-panel:not([hidden])')
   await expect(page.getByRole('group', { name: 'Fix flagged lines' })).toBeVisible()
   const tools = panel.locator('details.section:not(fieldset details.section):not(details.section details.section)')
-  const titles = await tools.locator(':scope > summary .section-title').allTextContents()
-  expect(titles.slice(0, 2)).toEqual(['Re-translate selected lines', 'Shorten overlong'])
-  expect(titles.slice(-2)).toEqual(['Run 3 times, review differences', 'Structure'])
-  for (const title of titles) {
+  // Polled: the tools render as their data loads, Shorten overlong once the lines show the seeded line too long for its slot.
+  const ORDER = ['Re-translate selected lines', 'Shorten overlong', 'Fix common errors', 'Merge short lines', 'Re-split long lines',
+    'Re-time with Qwen3 aligner', 'Re-transcribe selected lines', 'Run 3 times, review differences', 'Structure']
+  await expect.poll(() => tools.locator(':scope > summary .section-title').allTextContents()).toEqual(ORDER)
+  for (const title of ORDER) {
     await tools.locator(':scope > summary', { hasText: title }).click()
     await expect(tools.and(page.locator('[open]'))).toHaveCount(1)
     await expect(tools.and(page.locator('[open]')).locator(':scope > summary .section-title')).toHaveText(title)

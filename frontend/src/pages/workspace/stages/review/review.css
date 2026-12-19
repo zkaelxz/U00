@@ -479,13 +479,19 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 .review-tab-empty { margin: var(--space-3) 0; }
 /* The four AI checks as a list: each row is its Start button with its Bulk switch after it, under one Bulk heading. */
 .review-check-head { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-bottom: calc(-1 * var(--space-1)); font-size: var(--text-sm); color: var(--muted); }
-.review-check-list { display: grid; gap: var(--space-2); min-width: 0; }
+/* One column in the tools column beside the lines; two side by side where the tools span the page under them, which keeps
+   Look for problems about one screen tall there. */
+.review-check-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: var(--space-2) var(--space-6); min-width: 0; }
 .review-job-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .review-job-row > .btn { flex: 1 1 auto; min-width: 0; min-height: 44px; justify-content: flex-start; text-align: left; white-space: nowrap; font-size: var(--text-sm); }
 .review-job-row > .toggle { flex: none; }
-/* A closed tool says what it does in one line under its title; the column is too narrow for it beside the title. */
+/* A closed tool says what it does in one line. In the column beside the lines and on a phone that line goes under the title,
+   where it would squeeze in beside it; where the tools span the page under the lines it stays beside the title. */
 .review-toolbox details.section > summary { row-gap: 0; }
-.review-toolbox details.section > summary > .section-summary { flex-basis: 100%; padding-inline-start: calc(0.9em + var(--space-2)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.review-toolbox details.section > summary > .section-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px), (min-width: 1100px) {
+  .review-toolbox details.section > summary > .section-summary { flex-basis: 100%; padding-inline-start: calc(0.9em + var(--space-2)); }
+}
 
 /* Sections nested in a Section share its one border instead of stacking boxes. */
 .stage-review details.section details.section { border: 0; padding-inline: 0; margin: 0; }
