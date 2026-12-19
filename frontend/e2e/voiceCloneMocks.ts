@@ -140,7 +140,7 @@ export async function mockVoiceClone(page: Page, opts: { remote?: boolean; noAud
 export async function openVoices(page: Page) {
   await page.goto('/#/drama/1/review?tools=change')
   const summary = page.locator('summary', { hasText: 'Voices and cloning' }).first()
-  // The section starts open; click only a closed one.
+  // Closed on Review unless it was left open; click only a closed one.
   if ((await summary.locator('xpath=..').getAttribute('open')) === null) await summary.click()
   return page.getByRole('region', { name: 'Voices and cloning' })
 }

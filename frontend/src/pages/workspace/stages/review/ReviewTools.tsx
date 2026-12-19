@@ -173,7 +173,7 @@ export function ReviewTools({ dramaId, status, tools, coverageNotes = 0, request
       )}
       {/* One wrapper whether folded or not, so folding hides the panels without unmounting their open folds and drafts. */}
       <div id={bodyId} className="review-toolbox-body" hidden={folded && !unfolded}>
-      <Tabs label="Review tools" idPrefix={ID_PREFIX} tabs={tabs} active={active} onSelect={pick} keepRow />
+      <Tabs label="Review tools" idPrefix={ID_PREFIX} tabs={tabs} active={active} onSelect={pick} keepRow shortLabels />
       {lineOffered && (
         <div
           ref={lineDock}
