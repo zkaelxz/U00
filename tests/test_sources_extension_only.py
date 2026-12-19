@@ -299,8 +299,24 @@ def test_extension_sites_row_lists_blacktoon_and_only_hosts_the_import_stop_cove
     from services import sources_registry_service as reg
 
     shown = reg.get_settings()["extension_sites"]
-    assert {"name": "Blacktoon", "host": "blacktoon511.com"} in shown
+    assert {"name": "Blacktoon", "host": "blacktoon511.com", "rotating": True} in shown
     assert all(ext._is_built_in_extension_only_host(x["host"]) for x in shown)
     from urllib.parse import urlsplit
     adapter_hosts = {urlsplit(s["homepage"]).hostname for s in reg.list_sources()}
     assert not {x["host"] for x in shown} & adapter_hosts
+
+
+def test_rotating_site_address_can_be_changed_and_still_stops_imports(isolated_db):
+    from lib.errors import InvalidInputError
+    from services import sources_registry_service as reg
+
+    reg.update_settings({"blacktoon_host": "https://www.blacktoon999.com/webtoon/1.html"})
+    shown = reg.get_settings()["extension_sites"]
+    assert {"name": "Blacktoon", "host": "blacktoon999.com", "rotating": True} in shown
+    assert not any(x["host"] == "blacktoon511.com" for x in shown)
+    with pytest.raises(ext.ExtensionOnlyError):
+        ext.require_url_not_extension_only("https://blacktoon999.com/webtoon/2.html")
+    with pytest.raises(InvalidInputError):
+        reg.update_settings({"blacktoon_host": "example.com"})
+    reg.update_settings({"blacktoon_host": ""})
+    assert {"name": "Blacktoon", "host": "blacktoon511.com", "rotating": True} in reg.get_settings()["extension_sites"]

@@ -68,6 +68,7 @@ export type SourcesSettingsUpdate = Partial<
     | 'demo_source_enabled'
     | 'extraction_diagnostics'
     | 'import_allowed_hosts'
+    | 'blacktoon_host'
   >
 >
 

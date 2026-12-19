@@ -248,12 +248,26 @@ class TestPerLine:
         assert body["has_raw_transcript"] is False
         assert body["original_text"] is None and body["differs"] is False
 
+    def test_line_words(self, client):
+        from segment_splitting import encode_line_words
+        did = db.create_drama(title_en="D")
+        words = [{"word": "你好，", "start": 0.2, "end": 0.6, "probability": 0.9},
+                 {"word": "世界", "start": 0.6, "end": 1.0}]
+        db.save_lines(did, [Line(idx=0, start=0.0, end=2.0, zh="你好，世界", en="Hi",
+                                 word_timings=encode_line_words("你好，世界", words))])
+        lid = _line_ids(did)[0]
+        r = client.get(f"{BASE}/{did}/lines/{lid}/words")
+        assert r.status_code == 200
+        assert r.json() == {"line_id": lid, "zh": "你好，世界", "words": [
+            {"start": 0.2, "end": 0.6, "text": "你好，", "char_start": 0, "char_end": 3},
+            {"start": 0.6, "end": 1.0, "text": "世界", "char_start": 3, "char_end": 5}]}
+
     def test_unknown_and_foreign_line_404(self, client):
         did = _seed_big()
         other = db.create_drama(title_en="Other")
         db.save_lines(other, [Line(idx=0, start=0, end=1, zh="x", en="y")])
         foreign = _line_ids(other)[0]
-        for path in ("provenance", "original-text"):
+        for path in ("provenance", "original-text", "words"):
             for lid in (987654, foreign):
                 r = client.get(f"{BASE}/{did}/lines/{lid}/{path}")
                 assert r.status_code == 404, (path, lid)
@@ -274,7 +288,8 @@ class TestReadOnlyAndHygiene:
         gets = [f"{BASE}/{did}/lines", f"{BASE}/{did}/search?term=hello",
                 f"{BASE}/{did}/coverage", f"{BASE}/{did}/pacing-flags",
                 f"{BASE}/{did}/lines/{lid}/provenance",
-                f"{BASE}/{did}/lines/{lid}/original-text"]
+                f"{BASE}/{did}/lines/{lid}/original-text",
+                f"{BASE}/{did}/lines/{lid}/words"]
         for url in gets:
             assert client.get(url).status_code == 200, url
         r = client.post(f"{BASE}/{did}/find-replace/preview", json={"find": "Hello", "replace": "Hi"})
@@ -289,7 +304,8 @@ class TestReadOnlyAndHygiene:
         lib = str(db.LIBRARY_DIR)
         for url in (f"{BASE}/{did}/lines", f"{BASE}/{did}/coverage",
                     f"{BASE}/{did}/pacing-flags", f"{BASE}/{did}/lines/{lid}/provenance",
-                    f"{BASE}/{did}/lines/{lid}/original-text", f"{BASE}/9999/lines"):
+                    f"{BASE}/{did}/lines/{lid}/original-text", f"{BASE}/{did}/lines/{lid}/words",
+                    f"{BASE}/9999/lines"):
             text = client.get(url).text
             assert lib not in text, url
             assert "Traceback" not in text

@@ -160,7 +160,7 @@ except jobs sent from the browser extension, which are held like a member's.
   everything" for a full redo.
 - A **Simple / Advanced** switch (in the **You** menu at the top right on a wide screen, the Menu on a phone)
   decides what the menu lists. Simple, the default, leaves out Library tools, People and access, Diagnostics,
-  Benchmark Lab and Assistant; Advanced lists them. In Advanced they sit together under System, between Jobs
+  and Benchmark Lab; Advanced lists them. In Advanced they sit together under System, between Jobs
   and Settings, which is last. The choice is remembered in this browser and only changes the menu and the
   Ctrl+K search: those pages still open from a link, and what a person may do is unchanged.
 - **GPU line** (admin accounts only): at the top of the header's Jobs panel (the list icon), a small line such
@@ -734,8 +734,8 @@ runs hold nothing, as they stop at the cap themselves). Normal runs, DeepSeek of
 check against the cap count those pending batches too, so the "X of $cap" figures include them; a batch a
 member sends also counts against their own monthly limit while it is pending, and its cost is recorded against
 them when it is billed; a member's DeepSeek off-peak run doesn't start once their limit is used up. The
-monthly cap also covers Ollama's hosted "-cloud" models, and the maintenance assistant's questions and the
-Reader's Ask are logged and stop at the cap. Line actions, Reader, Discover, metadata lookup, the Sources AI
+monthly cap also covers Ollama's hosted "-cloud" models, and the
+Reader's Ask is logged and stop at the cap. Line actions, Reader, Discover, metadata lookup, the Sources AI
 fallback and Groq transcription now write every paid call to the usage log, failed requests too (Groq at no
 cost when it failed, and under its own name when the audio length could not be read); the review passes, Fix
 flagged, glossary, narration, re-segmentation and Scanlate keep logging each successful request through their
@@ -758,7 +758,7 @@ upload limit; the Uploads fold also says whether uploads from away are on, with 
 shows the time left while it sends. Link downloads, using Sources chapters as narration text,
 lightnovel-crawler, chapter OCR and every delete stay at the PC.
 
-The Benchmark Lab page is behind Developer Mode (Settings > Developer Mode), like the Assistant: with the mode
+The Benchmark Lab page is behind Developer Mode (Settings > Developer Mode): with the mode
 off it is left out of the menu, the command palette and Diagnostics > Models on disk, and the Cloud models list's
 "Compare in Benchmark Lab" links open a notice with a link to Settings. It checks whether a model, engine or
 setting change actually helps on your own content. No test data ships with the app: you supply it.

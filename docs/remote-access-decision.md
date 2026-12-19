@@ -83,7 +83,7 @@ Tailscale and other VPNs; Cloudflare Tunnel + Access (revisit if large media isn
 The sections that describe the built system moved out unchanged, so this page stays the short decision. Each file below keeps its section text as it was.
 
 - [`remote-access-permissions-core.md`](remote-access-permissions-core.md): the permission model's rules and judgement calls for system, updates, paid and Ollama engines, uploads, settings and source config, library and metadata writes, glossary import and media bytes.
-- [`remote-access-permissions-sources-ops.md`](remote-access-permissions-sources-ops.md): Sources tools and extraction, bug reports, the maintenance assistant, Benchmark Lab, model status and downloads, the job queue, remote health and the Ports panel.
+- [`remote-access-permissions-sources-ops.md`](remote-access-permissions-sources-ops.md): Sources tools and extraction, bug reports, Developer Mode, Benchmark Lab, model status and downloads, the job queue, remote health and the Ports panel.
 - [`remote-access-permissions-accounts.md`](remote-access-permissions-accounts.md): Diagnostics, user administration and the audit log, signed-in devices, extension bridge and device tokens, library admin, Reader, comic and Scanlate routes, public routes, sign-in and the Caddy note.
 - [`remote-access-listeners.md`](remote-access-listeners.md): D5, the two listeners.
 - [`remote-access-ownership.md`](remote-access-ownership.md): ownership and sharing (auth slices B1 and B2).

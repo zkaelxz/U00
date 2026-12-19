@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react'
 
 import { getEngineRouting, setCapabilityEngine, testEngine } from '../../api/engineRouting'
 import { HelpTip } from '../../components/HelpTip'
-import { useDeveloperMode } from '../assistant/developerMode'
+import { useDeveloperMode } from '../../hooks/developerMode'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { ErrorBanner } from '../../components/ErrorBanner'

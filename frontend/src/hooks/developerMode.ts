@@ -1,6 +1,6 @@
 /*
- * Developer Mode: whether the "Assistant" nav link shows. The setting lives
- * on the server (GET /api/assistant/settings, PC only). The link is hidden
+ * Developer Mode: whether the developer pages and options show. The setting lives
+ * on the server (GET /api/developer-mode, PC only). It reads as off
  * when the mode is off, on another device (the /api/meta check says remote,
  * or the route answers 403) and on any error.
  *
@@ -9,9 +9,8 @@
  */
 import { useEffect, useState } from 'react'
 
-import { getAssistantSettings } from '../../api/assistant'
-import { getPcMode, loadPcMode, type PcMode } from '../../api/pcOnly'
-import type { AssistantSettings } from '../../types/assistant'
+import { getDeveloperModeSettings, type DeveloperModeSettings } from '../api/developerMode'
+import { getPcMode, loadPcMode, type PcMode } from '../api/pcOnly'
 
 const DEVELOPER_MODE_EVENT = 'baihe:developer-mode'
 
@@ -28,13 +27,13 @@ export function announceDeveloperMode(on: boolean): void {
 export interface DeveloperModeDeps {
   waitForPcMode: () => Promise<void>
   pcMode: () => PcMode
-  getSettings: () => Promise<Pick<AssistantSettings, 'developer_mode'>>
+  getSettings: () => Promise<Pick<DeveloperModeSettings, 'developer_mode'>>
 }
 
 const DEFAULT_DEPS: DeveloperModeDeps = {
   waitForPcMode: () => loadPcMode(),
   pcMode: getPcMode,
-  getSettings: () => getAssistantSettings(),
+  getSettings: () => getDeveloperModeSettings(),
 }
 
 /** true only when the server says developer_mode is on; false when remote or on any error. */

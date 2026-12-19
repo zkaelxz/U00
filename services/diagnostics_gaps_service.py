@@ -13,10 +13,9 @@ engine_backends.shared.redact_secrets first); nothing here returns a path.
 The confirm-gated admin actions live in diagnostics_admin_service (guard,
 library reset, model-cache delete), diagnostics_packages_service
 (dependency install/upgrade, update check, install presets) and
-diagnostics_gpu_torch_service (GPU PyTorch status and setup). The benchmark,
-the maintenance assistant and the source-access tests have their own
-services (benchmark_lab_service, maintenance_assistant_service,
-sources_signin_service).
+diagnostics_gpu_torch_service (GPU PyTorch status and setup). The benchmark
+and the source-access tests have their own
+services (benchmark_lab_service, sources_signin_service).
 """
 
 import io

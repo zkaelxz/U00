@@ -1322,7 +1322,7 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
   details.section:last-child { margin-bottom: 0; }
   .section-body { gap: var(--space-4); margin-top: var(--space-4); }
   .section-body > * + :is(.setting-list, details.section, .actions) { margin-top: var(--space-2); }
-  :is(.card-body, .section-body) > :is(.btn, button, .actions, .assistant-actions, .settings-actions) + * { margin-top: var(--space-2); }
+  :is(.card-body, .section-body) > :is(.btn, button, .actions, .settings-actions) + * { margin-top: var(--space-2); }
   .field-row { gap: var(--space-4); margin-bottom: var(--space-4); }
   .actions, .row-actions, .bar-actions, .settings-actions, .check-row { gap: var(--space-3); }
   .panel > h2:first-child:where(:not(.subhead)), .card > h2:first-child:where(:not(.subhead)), .section-body > h2:first-child:where(:not(.subhead)) { margin: 0 0 var(--space-3); }
