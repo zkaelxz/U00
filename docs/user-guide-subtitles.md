@@ -259,7 +259,7 @@ line is marked, **Marked** is among All's filters there. The player is folded aw
 button (a running job still shows above it; a link to a tools group or a button that needs a tool opens it).
 The header's **More** button, at the right of the title, opens **Add media**, **Redo transcription**,
 **Glossary**, **Search**, Open folder, the source link and **Player**; the steps, the main button (on the
-Review step while something may need a look) and the Guided / All tools switch are behind the **Step 4 of 5 ·
+Review step while something may need a look; under All **Back to the check** takes its place) and the Guided / All tools switch are behind the **Step 4 of 5 ·
 Review** button on its own row under the title (a long title wraps beside the back arrow). Opening one of the
 two panels closes the other. A link that names lines (Ctrl+K, a flagged-lines link) opens on those lines
 instead. Each of the two views, Need a look and All, reopens on the line you were last on in it, when you open

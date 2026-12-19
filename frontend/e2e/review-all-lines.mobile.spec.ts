@@ -38,6 +38,8 @@ test('the steps panel opens All lines in two taps and Back to the check returns 
   await steps.tap()
   const back = page.getByRole('button', { name: 'Back to the check' })
   await expect(back).toBeVisible()
+  // Back to the check is the panel's only way to the queue: the Check button is left out beside it.
+  await expect(page.getByRole('button', { name: 'Check the 3 lines', exact: true })).toHaveCount(0)
   expect((await back.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .disableRules(['color-contrast']).analyze()

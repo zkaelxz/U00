@@ -203,6 +203,16 @@ describe('the phone\'s header', () => {
     browser(false)
     expect(render(AT.check, { openStep: 'check', queueView: { on: true, all: 120 } })).not.toContain('All lines')
   })
+
+  it('leaves the Check button out of the steps panel beside Back to the check, and keeps it beside All lines', () => {
+    browser(true)
+    const check = 'Check the 3 lines'
+    expect(names(panels(render(AT.check, { openStep: 'check', onCheck: () => {}, queueView: { on: false, all: 120 } })).steps)).not.toContain(check)
+    expect(names(panels(render(AT.check, { openStep: 'check', onCheck: () => {}, queueView: { on: true, all: 120 } })).steps)).toContain(check)
+    expect(names(panels(render(AT.check, { openStep: 'check', onCheck: () => {} })).steps)).toContain(check)
+    // Another step's button is not a way to the queue, so it stays.
+    expect(names(panels(render(AT.translate, { openStep: 'check', onCheck: () => {}, queueView: { on: false, all: 120 } })).steps)).toContain('Translate 1 line')
+  })
 })
 
 describe('while the line count loads', () => {

@@ -167,6 +167,8 @@ export function TitleTop({ id, drama, title, back, badge = false, home = false, 
   const mainInPanel = mainInStepsPanel(openStep, current?.key ?? null, home, progress.riskCount ?? null)
   const mainIsRun = progress.flowOn || (current?.key === 'transcribe' && !!progress.audioReady && progress.lineCount !== null)
   const showMain = !!current && !mainLinksHere(openStep, current.key, mainIsRun)
+  // Off the queue the panel's Back to the check already goes there, to the card left open, so the Check button that would open it at its first card is left out.
+  const checkBesideBack = !!queueView && !queueView.on && current?.key === 'check' && !!onCheck && checkActionLabel(progress.riskCount ?? null) !== null
   // Until the line count arrives no step is current, so the main button is missing and would push the page down when it appears. A step's own page shows that button itself, so only a page with no open step holds a place.
   const mainPending = !current && openStep === null && progress.lineCount === null && !progress.countFailed && !progress.flowOn
 
@@ -229,7 +231,7 @@ export function TitleTop({ id, drama, title, back, badge = false, home = false, 
                 onQueueView(queueView.on ? 'all' : 'queue')
               }}>{queueViewText(queueView)}</button>
             )}
-            {showMain && mainInPanel && <TitleMainRow>{main}</TitleMainRow>}
+            {showMain && mainInPanel && !checkBesideBack && <TitleMainRow>{main}</TitleMainRow>}
             <div className="steps-fold-controls">{switchView}</div>
           </div>
           {showMain && !mainInPanel && <TitleMainRow>{main}</TitleMainRow>}
