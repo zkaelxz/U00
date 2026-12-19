@@ -27,6 +27,20 @@ def _create_activity_table(conn):
     """)
 
 
+def _create_usage_counts_table(conn):
+    conn.executescript("""
+        -- (db/usage_counts.py): how often each screen or setting was used per local day. No user, session,
+        -- device or title column on purpose; kept out of backups and kept across a restore.
+        CREATE TABLE IF NOT EXISTS usage_counts (
+            day TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            n INTEGER NOT NULL,
+            PRIMARY KEY (day, kind, name)
+        );
+    """)
+
+
 def _create_job_tables(conn):
     conn.executescript("""
 

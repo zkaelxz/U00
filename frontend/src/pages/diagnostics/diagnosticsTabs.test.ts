@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { CARD_TAB, DIAGNOSTICS_TABS, isDiagnosticsCard, isDiagnosticsTab } from './diagnosticsTabs'
 
 describe('diagnostics tabs', () => {
+  it('lists Feature use among the PC-only panes', () => {
+    expect(DIAGNOSTICS_TABS.find((t) => t.id === 'usage')).toMatchObject({ label: 'Feature use', pcOnly: true, group: 'This PC' })
+    expect(CARD_TAB.usage).toBe('usage')
+  })
+
   it('puts every card on a real tab and every tab holds a card', () => {
     const ids = DIAGNOSTICS_TABS.map((t) => t.id)
     for (const tab of Object.values(CARD_TAB)) expect(ids).toContain(tab)

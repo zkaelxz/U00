@@ -532,7 +532,7 @@ that note for good. The GPU note on Diagnostics and Transcribe and a member's pa
 thin line.
 
 The Diagnostics page (nav item "Diagnostics") lists its parts down the left (Setup, Packages and installs,
-Speaker detection, Cloud models (the model status list), On disk (models on disk), In memory (loaded now), Test models, Resources and ports, Log, and last,
+Speaker detection, Cloud models (the model status list), On disk (models on disk), In memory (loaded now), Test models, Resources and ports, Feature use, Log, and last,
 in red, Reset library) and shows the one you pick on the right, in full, with nothing to open; on a phone they
 are one row of tabs you can swipe. The part you last used is remembered, and links from other pages (for
 example "Open Diagnostics" on a job, or on Before you run) open the right part and card. A part with a number
@@ -609,6 +609,11 @@ and Reset library are left out away from the main PC.
   table says how long a GPU job has been running, but not which model it uses. The times reset when the app
   restarts. The Setup card does not wait for the GPU check (it shows "unknown" until it is read) and offers
   **Retry** after 30 seconds.
+- **Feature use** (this PC only) -- how often each page and title stage was opened (last 30 days and in total),
+  which pages were never opened and why one may have been out of reach (Developer Mode, a switched-off area, the
+  Simple view), the jobs finished (yours and the ones Baihe starts itself), paid AI features used and settings changed
+  on the Settings page. The counts stay on this PC: no person, device or title is recorded, and they are left out of
+  backups, logs, Send logs, reports and the Assistant; a restore keeps this PC's own counts, and Reset library clears them.
 - **Resources and ports**, **Log** and **Reset library** -- **Resources** (this PC's latest GPU temperature,
   GPU throttling, GPU memory, RAM, CPU and free disk readings, each alert rule's limit and time, and whether a
   reading is OK, past its limit or alerting; it refreshes every 30 seconds), **Ports**, **Log** (recent

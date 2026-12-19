@@ -2,6 +2,7 @@ import { expect, type Page, type Route } from '@playwright/test'
 
 import { ME } from './authMocks'
 import { answeredSameTitle } from './sameTitle'
+import { isUsagePing } from './usagePing'
 
 // Resolves once no finite CSS transition or animation is still running (an endless spinner or a scroll-driven effect never ends), so a
 // layout read after a hover or focus sees the end state rather than a frame in between.
@@ -28,6 +29,7 @@ export const json = (route: Route, body: unknown, status = 200) => route.fulfill
 export async function guardWrites(page: Page): Promise<string[]> {
   const unmocked: string[] = []
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     if (r.method() === 'GET') return route.fallback()
     if (answeredSameTitle(route)) return

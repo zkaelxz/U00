@@ -215,6 +215,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/diagnostics/support-bundle` | admin.diagnostics |
 | `GET /api/diagnostics/support-report` | admin.diagnostics |
 | `GET /api/diagnostics/upgrade-check` | admin.diagnostics |
+| `GET /api/diagnostics/usage` | local_only() |
 | `GET /api/diagnostics/voice-engines` | admin.diagnostics |
 | `POST /api/diagnostics/voice-engines/{engine}/install` | local_only() |
 | `POST /api/diagnostics/voice-engines/{engine}/remove` | local_only() |
@@ -926,6 +927,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/update/source` | system.update |
 | `POST /api/update/source/apply` | system.update |
 | `POST /api/update/source/check` | system.update |
+| `POST /api/usage/page` | library.read |
 | `DELETE /api/vdb-names` | local_only() |
 | `GET /api/vdb-names` | library.read |
 | `GET /api/vdb-names/dramas/{drama_id}` | library.read |

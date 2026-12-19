@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 
 export type DiagnosticsTabName =
   | 'Setup' | 'Packages and installs' | 'Speaker detection' | 'Cloud models' | 'On disk' | 'In memory' | 'Test models'
-  | 'Resources and ports' | 'Log' | 'Reset library'
+  | 'Resources and ports' | 'Feature use' | 'Log' | 'Reset library'
 
 export const diagTab = (page: Page, name: DiagnosticsTabName) =>
   page.getByRole('tab', { name: new RegExp(`^${name}`) })
@@ -32,6 +32,7 @@ const CARD_TABS: [string, DiagnosticsTabName][] = [
   ['Test my models', 'Test models'],
   ['Resources', 'Resources and ports'],
   ['Ports', 'Resources and ports'],
+  ['Feature use', 'Feature use'],
   ['Log', 'Log'],
   ['Reset library', 'Reset library'],
 ]
