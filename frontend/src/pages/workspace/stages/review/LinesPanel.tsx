@@ -103,6 +103,8 @@ interface Props {
 
 const PHONE = '(max-width: 640px)'
 const WIDE = '(min-width: 641px)'
+// Room beside the row for the line menu to drop under its ⋯ without covering the row's own text.
+const MENU_WIDE = '(min-width: 1280px)'
 const SHORT = '(max-height: 899px)'
 // How long a line opened from a search result stays highlighted.
 const JUMP_HIGHLIGHT_MS = 4000
@@ -126,7 +128,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const isPhone = useMediaQuery(PHONE)
   const simple = useSimple(), titleLang = useTitleTextLang()
   const isWide = useMediaQuery(WIDE) // tablets and wider: a source video gets its own sticky card beside the lines
-  const isShort = useMediaQuery(SHORT)
+  const isShort = useMediaQuery(SHORT), menuWide = useMediaQuery(MENU_WIDE)
   const collapsed = useScrollCollapse(isPhone)
   const [suspectOpen, setSuspectOpen] = useState(useOpensSourcePanel(dramaId))
   const suspects = useSourceSuspects(dramaId, reloads, suspectOpen)
@@ -510,7 +512,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
               isPhone={isPhone}
               hasMedia={mediaKind !== null}
               jobRunning={jobRunning}
-              limited={limited}
+              anchoredMenu={menuWide}
               edit={edit?.lineId === l.id ? edit : null}
               ai={ai?.lineId === l.id ? ai.mode : null}
               tm={tmByLine.get(l.id) ?? null}
@@ -568,6 +570,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           error={structError}
           errorText={sheetNote ?? structureErrorText(structError)}
           limited={limited}
+          anchored={menuWide}
           canRetranscribe={canRetranscribeLine}
           retranscribeNeed={retranscribeNeed}
           timingSnap={sheetLine ? timingByLine.get(sheetLine.id) ?? null : null}

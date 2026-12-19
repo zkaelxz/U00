@@ -369,9 +369,12 @@ header); a title's episodes are in the Episodes tab described above, or in the t
 lines. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
 link that names a stage always opens that stage. Guided also trims the stages: in Review, a line shows its
 start time only (no end time, characters-per-second number or dub file name; the number still appears on a
-line flagged for reading speed), and under All the active line's buttons are Play, Edit details, Re-write,
-Wrong, Mixed, Mark checked and any flag button (on a phone, Mark wrong, Mark mixed and the clearing of a mark
-are in the line's **⋯** menu), with Why this?, Split and Merge left to the line's **⋯** menu and their keys
+line flagged for reading speed), and under All (in All tools too) the active line's buttons are Play, Edit
+details, Re-write, Mark checked and **More**; More holds Why this?, Split, Merge, Mark wrong, Mark mixed,
+Dismiss flag, Snap to speech and the rest, and every one keeps its key (O opens More). On a window 1280 px or
+wider More opens a menu under the button, grouped Listen, Fix, Structure, Mark and Advanced with Delete line
+last (arrow keys move, a letter jumps to the item it starts, Esc closes it); narrower windows keep the sheet,
+which starts with Mark checked, Mark wrong and Play line. With a mouse, each button shows its key
 (Need a look's cards have their own buttons, described above); Add media leaves out Only this part, Import
 subtitle file and Keep original files (a subtitle file dropped on the file box still opens Import subtitle
 file with it); Translate says its engine, style and English variant in one line with a **Change** button that
