@@ -15535,6 +15535,28 @@ export interface components {
              */
             speakers: components["schemas"]["ReviewSpeakerGuess"][];
         };
+        /** ReviewLineWord */
+        ReviewLineWord: {
+            /** Char End */
+            char_end: number;
+            /** Char Start */
+            char_start: number;
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
+            /** Text */
+            text: string;
+        };
+        /** ReviewLineWords */
+        ReviewLineWords: {
+            /** Line Id */
+            line_id: number;
+            /** Words */
+            words: components["schemas"]["ReviewLineWord"][];
+            /** Zh */
+            zh: string;
+        };
         /** ReviewLinesCoverage */
         ReviewLinesCoverage: {
             /** Blank En */

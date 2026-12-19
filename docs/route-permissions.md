@@ -652,6 +652,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/review/dramas/{drama_id}/lines` | lines.read |
 | `GET /api/review/dramas/{drama_id}/lines/{line_id}/original-text` | lines.read |
 | `GET /api/review/dramas/{drama_id}/lines/{line_id}/provenance` | lines.read |
+| `GET /api/review/dramas/{drama_id}/lines/{line_id}/words` | lines.read |
 | `GET /api/review/dramas/{drama_id}/notes` | review.use |
 | `GET /api/review/dramas/{drama_id}/notes/markdown` | review.use |
 | `GET /api/review/dramas/{drama_id}/pacing-flags` | lines.read |

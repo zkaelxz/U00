@@ -2,8 +2,8 @@
 api/routers/review_lines_routes.py -- the Review stage's READ-ONLY line
 views for one drama: paginated/filtered line list,
 transcript search, find-and-replace PREVIEW, coverage check, pacing check,
-lines whose source changed after translation, per-line provenance and
-original-transcript text, and speaker guesses for lines with none.
+lines whose source changed after translation, per-line provenance,
+original-transcript text and word timings, and speaker guesses for lines with none.
 
 Every route here only reads. The find-and-replace preview is a POST solely
 because it takes a request body; it writes nothing. Lines are addressed by
@@ -18,7 +18,7 @@ from api.auth import require_permission
 from api.schemas import (ReviewLinesCoverage, ReviewLinesFindReplaceRequest,
                          ReviewLinesLine, ReviewLinesMatch, ReviewLinesOriginalText,
                          ReviewLinesPacing, ReviewLinesPage, ReviewLinesProvenance,
-                         ReviewLinePosition, ReviewSourceChanged, ReviewSpeakerSuggestions,
+                         ReviewLinePosition, ReviewLineWords, ReviewSourceChanged, ReviewSpeakerSuggestions,
                          error_responses)
 from services import review_lines_service, source_change_service, speaker_suggest_service
 
@@ -93,6 +93,14 @@ def get_review_line_provenance(drama_id: int = Path(ge=1), line_id: int = Path(g
             responses=_404)
 def get_review_line_original_text(drama_id: int = Path(ge=1), line_id: int = Path(ge=1)):
     return review_lines_service.get_original_text(drama_id, line_id)
+
+
+@router.get("/dramas/{drama_id}/lines/{line_id}/words", dependencies=[require_permission("lines.read")],
+            response_model=ReviewLineWords,
+            summary="One line's word timings for the waveform (empty when they don't fit its text)",
+            responses=_404)
+def get_review_line_words(drama_id: int = Path(ge=1), line_id: int = Path(ge=1)):
+    return review_lines_service.get_line_words(drama_id, line_id)
 
 
 @router.get("/dramas/{drama_id}/flagged-adjacent", dependencies=[require_permission("lines.read")],

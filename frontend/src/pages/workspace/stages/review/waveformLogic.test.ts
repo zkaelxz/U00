@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   bucketsFor, clampEdge, clampSpan, edgeBounds, MAX_SPAN, MIN_LINE_SECONDS, MIN_SPAN, panView, peakColumns,
-  mergeCuts, neighbourCut, snapToCut, timeToX, viewAround, viewForLine, visibleLines, xToTime, zoomView,
+  mergeCuts, nearestWordCut, neighbourCut, snapEdge, snapToCut, timeToX, viewAround, viewForLine, visibleLines, wordAt, xToTime, zoomView,
 } from './waveformLogic'
 
 const L = (id: number, idx: number, start: number, end: number) => ({ id, idx, start, end })
@@ -133,5 +133,35 @@ describe('shot changes', () => {
     expect(neighbourCut(cuts, 4.4, -1)).toBe(2)
     expect(neighbourCut(cuts, 9, 1)).toBeNull()
     expect(neighbourCut(cuts, 1, -1)).toBeNull()
+  })
+})
+
+describe('words', () => {
+  const words = [{ start: 1, end: 1.4 }, { start: 1.6, end: 2 }, { start: 2, end: 2.5 }]
+  const view = { start: 0, span: 10 }
+
+  it('finds the word being spoken, none in a pause or past the end', () => {
+    expect(wordAt(words, 1.2)).toBe(0)
+    expect(wordAt(words, 1.5)).toBe(-1)
+    // A shared edge belongs to the word that starts there.
+    expect(wordAt(words, 2)).toBe(2)
+    expect(wordAt(words, 2.5)).toBe(-1)
+    expect(wordAt([], 1)).toBe(-1)
+  })
+  it('snaps an edge to a word edge or a shot change within reach', () => {
+    // 1000 px for 10 s: SNAP_PX (8) reaches 0.08 s.
+    expect(snapEdge(1.65, [], words, view, 1000, false)).toBe(1.6)
+    expect(snapEdge(1.42, [], words, view, 1000, false)).toBe(1.4)
+    expect(snapEdge(1.5, [], words, view, 1000, false)).toBe(1.5)
+    expect(snapEdge(1.62, [1.63], words, view, 1000, false)).toBe(1.63)
+  })
+  it('lets Alt drag past every snap', () => {
+    expect(snapEdge(1.65, [1.64], words, view, 1000, true)).toBe(1.65)
+  })
+  it('cuts before the word whose start is nearest, never before the first', () => {
+    expect(nearestWordCut(words, 0)).toBe(1)
+    expect(nearestWordCut(words, 1.9)).toBe(2)
+    expect(nearestWordCut(words, 9)).toBe(2)
+    expect(nearestWordCut(words.slice(0, 1), 1)).toBeNull()
   })
 })
