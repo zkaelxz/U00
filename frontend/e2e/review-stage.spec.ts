@@ -978,6 +978,9 @@ test.describe('phone', () => {
           .filter(({ h }) => h < 44),
       )
     expect(small).toEqual([])
+    // The probes above scrolled the page and folded the header; until it opens again, the pinned row sits over the strip.
+    await page.evaluate(() => scrollTo(0, 0))
+    await expect(page.locator('.review-toolbar.is-collapsed')).toHaveCount(0)
     // The Loop switch draws a 24px track; its ::after hit area (index.css) makes the target 44px+.
     const loopHit = await page.getByRole('switch', { name: 'Loop line' }).evaluate((e) => {
       const after = getComputedStyle(e, '::after')
