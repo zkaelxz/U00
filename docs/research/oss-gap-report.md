@@ -4,26 +4,56 @@ Read-only research, 2026-10-08, against `baihe-subtitler` at bdc796c. Question f
 
 Method: stage 1 read READMEs, licence files and last-commit dates of every kept repo (shallow clones, never run). Stage 2 read the actual pipeline code of about 60 repos, including the five must-review ones. Every Baihe claim below was re-checked against the code at the paths cited. Third-party code was never executed or copied; only ideas are described. "Unverified" means seen in a README or not checked in code.
 
-## Status against current code (2026-12-19)
+## Status on `baihe-subtitler` at eeaa660, 2026-12-19
 
-The rest of this report is the 2026-10-08 snapshot and is not kept current; the code wins. Rows below were checked against `baihe-subtitler` at b874850 by file and test search. "Not confirmed" means a search found nothing, not that a full audit proved it missing.
+Sections 1 to 8 are the 2026-10-08 snapshot. They stay as written, are not kept current, and the code wins over them. This section records what has happened to each gap since. Every row was checked against Baihe's own code at eeaa660 by searching for the files and functions named and reading them. No third-party repo was consulted for it. Statuses: **Built** (the gap's main ask exists), **Partly built**, **In progress** (another piece of work is building it now), **Open** (nothing found in the code) and **Decided against** (left out or removed on purpose). The paths below are the evidence. Line numbers are left out because they drift.
 
-| Gap | Status | Proof |
-|---|---|---|
-| 1 Subtitle/transcript import | Built. SRT, VTT, ASS and LRC are parsed with validation; LRC is also exported | `subtitle_parse.py`, `subtitle_sidecar.py` (language from content), `subtitle_formats.lines_to_lrc`; `tests/test_subtitle_parse.py`, `tests/test_subtitle_import_service.py` |
-| 2 Benchmark Lab for ASMR | Not confirmed. No missed-speech or hallucination metric found in `benchmark.py` or `services/benchmark_lab_service.py` | |
-| 3 VAD knobs / ASMR preset | Partly built. `speech_pad_ms` and `no_speech_threshold` are now parameters; an optional ASMR voice detector exists. A named preset was not checked | `whisper_transcribe.py`, `asmr_vad.py`, `tests/test_asmr_vad.py` |
-| 4 Stereo thrown away before ASR | Not confirmed as changed. Stereo is read only to mark which ear a line is in | `services/ear_marks_service.py` |
-| 5 Stereo/spatial output | Not confirmed as built | |
-| 6 Batch-local translation context | Not confirmed as changed. An episode summary service exists | `services/episode_summary_service.py` |
-| 7 Post-ASR name correction | Built. Sound-alike finder anchored on glossary and trusted names, shown in Review, never auto-applied | `misheard_finder.py`, `glossary_phonetic.py`, `services/misheard_service.py`, `db/misheard.py`, `frontend/src/pages/workspace/stages/review/MisheardGroup.tsx`; `tests/test_misheard_finder.py`, `tests/test_glossary_phonetic.py` |
-| 8 Speaker assignment | Partly built. Overlap is now summed per speaker; it still returns `None` when no turn overlaps (no nearest-turn fill) | `diarize.assign_speaker_to_line` |
-| 9 Word-level timing | Partly built. Word timings are stored on lines and a waveform exists in Review; the word-chip editor was not checked | `core.py` (`word_timings`), `tests/test_word_timings.py`, `frontend/src/**/ReviewWaveform.tsx`, `Waveform.tsx` |
-| 10 Dub quality loop | Not confirmed as built | |
+### The ten gaps (section 1)
 
-Two matrix rows are out of date: "Subtitle import: Missing" and "Post-ASR hotword fix: Missing" (see gaps 1 and 7). "No loudnorm anywhere" is also stale for pre-ASR levelling: `audio_preprocess.LEVEL_FILTER` and `audio_levelling.py` exist.
+| # | Gap | Status | Shown by | What's left |
+|---|---|---|---|---|
+| 1 | Subtitle/transcript import | Built | `subtitle_parse.py` (SRT, VTT, ASS/SSA, LRC; encoding detection; `validate_cues` reports overlaps, order, zero length and empty text without repairing them; `split_bilingual`); `services/subtitle_import_service.py` (into a title as source lines or as the translation, previewed first); `subtitle_sidecar.detect_language` (language read from the text, not the file name); LRC export in `services/export_service.py` | Sidecar discovery next to the media (`track.mp3.vtt`, `track.ja.vtt`) and export under the media's own file name: not found. Re-aligning imported lines is the existing Re-time job. |
+| 2 | Benchmark Lab cannot test ASMR | Partly built | Own-clip import (`services/benchmark_clip_service.py`); Lab runs at a title's real settings (`services/benchmark_case_service.py`, `transcribe_options_service.resolve_lab_options`); timing per case (`services/asr_timing_service.case_timing` and `summarise`: missed reference line, split, merged, median start and end error, share within 0.3 s, lines in silence); settings sweep (`services/benchmark_sweep_service.py`); one CER normaliser (`services/benchmark_scoring_service.normalise_text`) | Timing is scored only for cases cut from a title's lines (they carry `ref_start`/`ref_end`). "Missed" counts reference lines, not seconds. "In silence" is measured against detected speech, not marked no-speech spans in a reference. No p95 offsets or S/D/I counts in results. An empty reference is still stored as none (`benchmark_lab_service.create_case`), so a silent clip scores nothing. |
+| 3 | No ASMR/whisper preset; VAD knobs not exposed | Partly built | Per-title "sensitive" preset (`sensitivity_preset.py`: detector threshold 0.35, no repeat penalties); per-title Difficult audio (`services/difficult_audio_service.py`: levelled copy, relaxed `no_speech_threshold` from Settings, sensitive detector); optional ASMR-trained detector for the Qwen3 speech-detection backend (`asmr_vad.py`, picked in `services/asr_options_service.py`, "auto" uses it for ASMR titles); `speech_pad_ms` as a Lab-only option (`transcribe_options_service.LAB_TIMING_FIELDS`) | `speech_pad_ms` has no per-title setting, and the sweep does not vary it (the Arena compares it). Whisper's `min_speech_duration_ms` is not exposed; only the Qwen3 path has min-speech settings. No preset has been picked for ASMR by measurement yet. |
+| 4 | Stereo thrown away before ASR | Open | `audio_extract.py` still extracts mono 16 kHz. `services/ear_marks_service.py` reads both channels only to mark which ear a line is in. | Transcribing left and right separately and merging, or picking the cleaner channel. |
+| 5 | No stereo/spatial output | Open | Ear marks place a stereo title's subtitles at the bottom left or right on export (`services/export_service.py`). No panning or spatial audio code found. | All of it. With the Dub stage gone (gap 10), it would be a standalone stereo track builder. |
+| 6 | Translation context is local to a batch | Partly built | `engine_backends/translate_pipeline.plan_batches` ends a batch at the largest pause of 3 s or more in its last quarter (Settings "Start batches at scene breaks", on by default); novels batch by characters (`engine_backends/engine_registry.novel_batch_chars`); the previous episode's summary goes into the prompt (`engine_backends/prompts.build_previous_episode_summary_block`); forms-of-address scan (`services/address_terms_service.py`) | Video batches are still capped by line count, not a token budget. No guideline pre-pass over the episode being translated: its own summary is written after the run (`services/episode_summary_service.py`). |
+| 7 | No post-ASR name correction | Built | `misheard_finder.py` and `services/misheard_service.py` (Chinese sound-alike words anchored on glossary terms, character names and the title; suggest only, written only by `apply` on a person's click); `glossary_phonetic.py` and `services/glossary_variants_service.py` (sound-alike spellings of glossary names in zh, ja and ko lines; read-only); `services/name_fix_service.py` (after transcription, rewrites only the spellings a person saved as a term's alias) | The per-line finder is Chinese only. Japanese and Korean get the glossary-variant scan, not per-line suggestions. |
+| 8 | Speaker assignment is coarse | Partly built; nearest-turn fill Decided against | `diarize.assign_speaker_to_line` sums overlap per speaker; `diarize.confident_speaker` leaves a line blank below `SPEAKER_CONFIDENCE_CUTOFF`; `services/speaker_suggest_service.py` offers the line above, the line below and the voice match as one-tap guesses and never writes them | A nearest-turn fill was not built and goes against `confident_speaker`: a blank label is quick to fill and a wrong one is easy to miss, and Review's suggestions already cover blank lines. Smoothing of short wrong-speaker islands and a drift self-check: not found. |
+| 9 | No reviewable word-level timing | In progress | `lines.word_timings` is stored (`segment_splitting.encode_line_words`) and used for re-split (`services/resplit_service.py`), unsure-word underlines in Review (`services/review_lines_service.py`) and karaoke ASS export (`subtitle_ass.py`) | Showing, editing and re-aligning words in Review is being built now ("Word timings in Review: show, edit and re-align"). |
+| 10 | Dubbing quality loop is reactive | Decided against | The timed Dub stage (fitting to the original timing, background mix) was removed: `voice/` now holds narration only (`voice/dub_narration.py`), and the user guide records the removal (`docs/user-guide-subtitles.md`, Voices). Narration clips are levelled one by one (`audio_levelling.level_clip`, with a boost cap so a whisper stays quiet). Export > Video can still use an old dub track, replacing the audio or over the original kept at a fixed -20 dB (`services/media_export_service.py`). | Nothing planned. Fit prediction, shortening, take QC, ducking and loudness matching would come back only with a dubbing feature, which the owner ranks below subtitling. |
+
+### Feature-matrix rows marked Missing or Partial (section 2)
+
+| Row (2026-10-08) | Now | Shown by | What's left |
+|---|---|---|---|
+| Word-level alignment (Partial) | In progress | Gap 9 | Gap 9 |
+| Translation context (Partial) | Partly built | Gap 6 | Gap 6 |
+| Subtitle import (Missing) | Built | Gap 1 | Sidecar items below |
+| Sidecar discovery/naming (Missing) | Partly built | `subtitle_sidecar.detect_language` reads a file's language from its text | Finding subtitle files next to the media, and media-named export |
+| Stereo-aware ASR (Missing) | Open | Gap 4 | Gap 4 |
+| Pre-ASR loudness lift (Missing) | Built, opt-in | `audio_preprocess.LEVEL_FILTER` (dynaudnorm, gain capped), used by Difficult audio's levelled copy | Not a default. Whether it helps ASMR is for the Lab to measure. |
+| Denoise before ASR (Missing by design) | Decided against for denoising; vocal separation built as an option | Per-title "Separate vocals first" (`transcribe_options_service.effective_separate_vocals`; on by default only for the Breeze model, where it measured better) | Nothing planned |
+| Post-ASR hotword fix (Missing) | Built | Gap 7 | Gap 7 |
+| Text normalisation for CER (Partial) | Partly built | `services/benchmark_scoring_service.normalise_text` (NFKC width folding, lower case, punctuation and symbols dropped, spacing ignored) plus Traditional to Simplified for Chinese; each run records a `text_normaliser` marker | No numeral or filler normalisation, and nothing ja- or ko-specific beyond NFKC |
+| Missed-speech / timing metrics (Missing) | Partly built | Gap 2 | Gap 2 |
+| Real-media acceptance (Partial) | Partly built | `scripts/smoke_pack.py`; the Diagnostics real-model check (`services/real_model_check_service.py`: pass, fail, skipped, could not check); Lab runs on the owner's own clips | No status table by language and content type |
+| Dub fit (Partial) | Decided against | Gap 10 | Gap 10 |
+| Dub QC / take scoring (Missing) | Decided against | Gap 10 | Gap 10 |
+| Ducking / loudness match (Missing) | Decided against for dubbing; per-clip levelling built for narration | Gap 10 | Gap 10 |
+| Stereo / spatial dub (Missing) | Decided against as a dubbing feature; spatial output Open | Gaps 5 and 10 | Gap 5 |
+| Lip-sync (Missing, off-scope) | Decided against | Off-scope for audio dramas in the original, and no dubbing now | Nothing |
+| Hard-sub erase (Partial) | Open | `hardsub_ocr.py` still only reads. Inpainting exists for comic pages (`scanlate/scanlate_inpaint.py`), not for video. | Erasing or covering burned-in captions on video |
+| Clip by selection (Missing) | Open | Nothing found | All of it |
+| Live / streaming (Partial) | Partly built | `live/` still cuts the audio into segments (`services/live_service.py`: 3 to 60 s, 10 s default); a cue shows its transcript first and its translation when ready (`live/live_cue_feed.py`) | No streaming recogniser |
+| Engine/setting comparison on one clip (Partial) | Built | Lab arms carry engine, model and options at a title's settings (`services/benchmark_case_service.py`); Model Arena (`services/benchmark_lab_service.py`); settings sweeps (`services/benchmark_sweep_service.py`, `services/benchmark_translate_sweep_service.py`) | Nothing for this row |
+| AI cleanup of transcript text (Partial) | Partly built | Flag pass and Fix flagged lines (`services/fixflag_transcribe.py`); Chinese homophone suggestions (gap 7) | No blanket correction pass over the source text |
+
+Rows marked Has or Better in section 2 were not re-checked, except that "Subtitle formats out" now includes LRC (gap 1).
 
 ## 1. Top 10 gaps, ranked for the owner (CJK + ASMR subtitling first)
+
+As of 2026-10-08. What has been built since: [Status on `baihe-subtitler` at eeaa660](#status-on-baihe-subtitler-at-eeaa660-2026-12-19).
 
 | # | Gap in Baihe | Seen in | What to build | Effort | Risk |
 |---|---|---|---|---|---|
@@ -41,6 +71,8 @@ Two matrix rows are out of date: "Subtitle import: Missing" and "Post-ASR hotwor
 Smaller items, not ranked: content-keyed ASR result cache (VideoLingo, ~M); stage-signature resume (Voxa, M); render manifest with frame hashes (mikey1384/translator, S-M); target-text "source-script leakage" QC rule (translator, S); LRC export for audio-only titles (openlrc, S); merge cues shorter than ~1.2 s and collapse runaway repeats such as あああああ (openlrc `opt.py`, S); a "VAD removed X% of the audio" warning (openlrc, S; Baihe already has `diagnose_line_coverage` large-gap detection in `core.py:1217`); clip-by-selection (FunClip, M, needs an id-keyed LLM output instead of regexed text); script-share language sanity check (Han/Kana/Hangul, S); the SenseVoice no-speech tag as a cheap hallucination signal for Whisper lines (S, unproven); ten-vad or FireRedVAD as VAD options (M, FireRedVAD's F1 claim is README-only).
 
 ## 2. Feature matrix (Baihe vs the field)
+
+As of 2026-10-08. Current status of the Missing and Partial rows: [Status on `baihe-subtitler` at eeaa660](#status-on-baihe-subtitler-at-eeaa660-2026-12-19).
 
 Status: **Has** = in Baihe and checked; **Partial**; **Missing**; **Better** = Baihe ahead.
 
