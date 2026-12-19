@@ -197,3 +197,20 @@ def test_forced_checks_are_spaced_and_a_github_failure_still_answers(http, folde
     assert client.get(VERSION, params={"refresh": "true"}).json() == {"version_code": 7}
     _serve(http, code=b"1167")
     assert client.get(VERSION, params={"refresh": "true"}).json() == {"version_code": 7}
+
+
+def test_the_apk_fetch_needs_no_release_key_or_signature(http, folder):
+    import os
+    from services import update_service as us
+    os.remove(us.PUBLIC_KEY_PATH)
+    apk = _serve(http)
+    assert svc.fetch_latest() == {"version_code": 1042, "changed": True}
+    assert (folder / svc.APK_NAME).read_bytes() == apk
+    assert not any(url.endswith(".sig") for url, _ in http.calls)
+
+
+def test_the_apk_is_still_refused_when_its_sha256_does_not_match(http, folder):
+    _serve(http, digest="0" * 64)
+    with pytest.raises(ConflictError):
+        svc.fetch_latest()
+    assert not (folder / svc.APK_NAME).exists()

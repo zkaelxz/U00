@@ -42,7 +42,6 @@ const PAGE_KEYWORDS: Record<string, string> = {
   discover: 'find titles online discover sources download novel chapters comics sites',
   live: 'stream youtube captions',
   benchmark: 'compare models arena golden',
-  assistant: 'help maintain fix',
 }
 
 const TITLE_RESULT_LIMIT = 8

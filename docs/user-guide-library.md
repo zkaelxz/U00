@@ -942,10 +942,7 @@ images and page-sized images inside ad, sidebar or related-series boxes.
 
 **Saved manga** (in Library tools) lists the chapters saved as CBZ files and opens them in a built-in reader
 that has the same **Double page** and **First page alone** settings as the comic reader, saved per series in
-this browser; the files also work in any comic reader. The **Assistant** page answers questions about the
-app's code and logs and is read-only: it suggests fixes but never applies them. Its three tabs (Ask, Work
-list, Tools) show their sections in full, the question box stays at the foot of the screen while a long chat
-scrolls, and the copy icon beside a proposed fix, a report or a changelog copies it.
+this browser; the files also work in any comic reader.
 
 ### When a source or a lookup fails
 

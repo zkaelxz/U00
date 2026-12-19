@@ -56,7 +56,7 @@ describe('nav registry per persona', () => {
     expect(labels(personas['member with admin.diagnostics'])).toEqual([...BEFORE_ADMIN, 'Diagnostics', 'Settings'])
   })
 
-  it('remote admin: People and access, no Diagnostics (the household listener never reports admin.diagnostics), no Assistant', () => {
+  it('remote admin: People and access, no Diagnostics (the household listener never reports admin.diagnostics)', () => {
     expect(labels(personas['remote admin'])).toEqual([...BEFORE_ADMIN, 'People and access', 'Settings'])
   })
 
@@ -76,28 +76,13 @@ describe('nav registry per persona', () => {
     expect(labels({ ...owner, simple: false })).toEqual(labels(owner))
     const dev: NavContext = { ...owner, developerMode: true }
     expect(labels({ ...dev, simple: true })).not.toEqual(expect.arrayContaining(['Benchmark Lab']))
-    expect(labels({ ...dev, simple: true })).not.toContain('Assistant')
-    expect(labels({ ...dev, simple: false })).toEqual(expect.arrayContaining(['Benchmark Lab', 'Assistant']))
+    expect(labels({ ...dev, simple: false })).toEqual(expect.arrayContaining(['Benchmark Lab']))
   })
 
   it('a hidden item drops out, but Library and Settings are locked in', () => {
     const owner = personas['owner at the PC']
     expect(labels({ ...owner, hidden: ['live', 'library', 'settings'] })).not.toContain('Live')
     expect(labels({ ...owner, hidden: ['library', 'settings'] })).toEqual(expect.arrayContaining(['Library', 'Settings']))
-  })
-})
-
-describe('Assistant', () => {
-  const base = personas['owner at the PC']
-
-  it('needs Developer Mode on the PC', () => {
-    expect(labels({ ...base, developerMode: true })).toContain('Assistant')
-    expect(labels(base)).not.toContain('Assistant')
-  })
-
-  it('waits for /api/meta: hidden while the PC check is unknown or remote', () => {
-    expect(labels({ ...base, pcMode: 'unknown', developerMode: true })).not.toContain('Assistant')
-    expect(labels({ ...base, pcMode: 'remote', developerMode: true })).not.toContain('Assistant')
   })
 })
 
@@ -139,7 +124,7 @@ describe('left rail', () => {
       [null, ['Library', 'Library tools']],
       ['Find and add', ['Online', 'Find & Add']],
       ['Tools', ['Text', 'Live']],
-      ['System', ['Jobs', 'People and access', 'Diagnostics', 'Benchmark Lab', 'Assistant', 'Settings']],
+      ['System', ['Jobs', 'People and access', 'Diagnostics', 'Benchmark Lab', 'Settings']],
     ])
   })
 
@@ -166,17 +151,11 @@ describe('left rail', () => {
     expect(labelsOf).not.toContain('Diagnostics')
   })
 
-  it('Assistant appears only on the PC in Developer Mode', () => {
-    expect(railLabels({ ...owner, developerMode: true })).toContain('Assistant')
-    expect(railLabels({ ...owner, pcMode: 'remote', developerMode: true })).not.toContain('Assistant')
-    expect(railLabels({ ...owner, pcMode: 'unknown', developerMode: true })).not.toContain('Assistant')
-  })
-
   it('lists every registered page with a rail slot, so none is reachable only by deep link', () => {
     const ctx: NavContext = { ...owner, developerMode: true }
     const targets = visibleRailGroups(ctx).flatMap((g) => g.items.map((r) => r.item.target.name))
     expect(targets).toEqual(
-      expect.arrayContaining(['library', 'library-tools', 'translate', 'make-subtitles', 'live', 'settings', 'admin', 'diagnostics', 'benchmark', 'assistant']),
+      expect.arrayContaining(['library', 'library-tools', 'translate', 'make-subtitles', 'live', 'settings', 'admin', 'diagnostics', 'benchmark']),
     )
   })
 

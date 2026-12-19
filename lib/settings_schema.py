@@ -545,21 +545,12 @@ SETTINGS = (
             "Longest joined sentence, counted in seconds from its first line to its last.",
             unit="s", dev=True, digits=1),
 
-    # --- Developer Mode (maintenance assistant)
+    # --- Developer Mode
     Setting("developer_mode", "assistant.developer_mode", "bool", False,
             label="Developer Mode", **_ASSISTANT),
     _own("quick_read_keep_pages", "bool", False, label="Keep Quick read pages for debugging",
          help="Keeps the original picture and what the reader found (before and after translation) for each Quick read page, the last 300 pages for 3 days, so a page that came out wrong can be reproduced exactly. Off by default; copies are only on this PC and are not part of any backup.",
          **_ASSISTANT),
-    _own("assistant.roles_enabled", "bool", False, label="Separate reviewer", **_ASSISTANT),
-    _own("assistant.engine", "text", None, max_len=100, label="Assistant engine", **_ASSISTANT),
-    _own("assistant.model", "text", None, max_len=100, label="Assistant model", **_ASSISTANT),
-    _own("assistant.review_engine", "text", None, max_len=100, label="Reviewer engine",
-         **_ASSISTANT),
-    _own("assistant.review_model", "text", None, max_len=100, label="Reviewer model",
-         **_ASSISTANT),
-    _own("assistant.cloud_consent", "json", {}, label="Cloud consent per engine", **_ASSISTANT),
-    _own("assistant.tiers", "json", None, label="Escalation ladder", **_ASSISTANT),
     # Access, not a developer knob: its card is on People and access.
     _own("remote_uploads", "bool", False, label="Allow uploads from away", custom=True,
          tab="system", section="Uploads from away"),

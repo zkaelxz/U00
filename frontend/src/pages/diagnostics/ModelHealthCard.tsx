@@ -10,7 +10,7 @@ import { Toggle } from '../../components/Toggle'
 import { routeHref } from '../../router'
 import { buttonClass } from '../../components/uiClasses'
 import type { PcMode } from '../../hooks/usePcOnly'
-import { useDeveloperMode } from '../assistant/developerMode'
+import { useDeveloperMode } from '../../hooks/developerMode'
 import {
   canChooseModel, CHECK_FIRST_HINT, compareHref, engineCheckLines, healthBadge, kindHelp, lastCheckedLine, modelHealthError, modelStatusLoadError, modelStatusLabel,
   modelStatusTone, noCandidatesLine, offerModelsNote, OFFER_MODELS_HELP, OFFER_MODELS_LABEL, overrideLine, splitModelItems, whereLabel,

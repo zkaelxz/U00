@@ -374,6 +374,21 @@ def get_original_text(drama_id: int, line_id: int) -> dict:
     }
 
 
+def get_line_words(drama_id: int, line_id: int) -> dict:
+    """One line's stored words for Review's waveform: an empty list unless they were
+    heard for exactly its current text and time (segment_splitting.line_word_spans).
+    char_start/char_end are code-point offsets into `zh`, as split_line's at_char."""
+    ownership_service.require_drama(drama_id)
+    lines = db.load_line_objects(drama_id, with_words=True, ids=[line_id])
+    ln = _find_line(lines, line_id)
+    spans = segment_splitting.line_word_spans(ln) or []
+    return {
+        "line_id": ln.id, "zh": ln.zh,
+        "words": [{"start": w["start"], "end": w["end"], "text": w["word"],
+                   "char_start": a, "char_end": b} for a, b, w in spans],
+    }
+
+
 def _visible(lines, only: str) -> list:
     if only == "flagged":
         return [ln for ln in lines if _is_flagged(ln)]

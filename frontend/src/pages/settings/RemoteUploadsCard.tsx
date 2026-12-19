@@ -11,7 +11,7 @@ import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { usePcOnly } from '../../hooks/usePcOnly'
-import { assistantErrorText } from '../assistant/assistantFormat'
+import { pcOnlyErrorLine } from '../../components/errorMessages'
 
 export const REMOTE_UPLOADS_TITLE = 'Uploads from away'
 
@@ -46,7 +46,7 @@ function RemoteUploadsControls() {
       if (!live || getPcMode() !== 'local') return setHidden(true)
       getSettings().then(
         (s) => live && apply(s),
-        (e: unknown) => live && setError(assistantErrorText(e)),
+        (e: unknown) => live && setError(pcOnlyErrorLine(e)),
       )
     })
     return () => {
@@ -65,7 +65,7 @@ function RemoteUploadsControls() {
         setBusy(false)
       },
       (e: unknown) => {
-        setError(assistantErrorText(e))
+        setError(pcOnlyErrorLine(e))
         setBusy(false)
       },
     )

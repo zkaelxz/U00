@@ -31,7 +31,7 @@ from lib.atomic_write import atomic_write
 from services.source_service import drama_audio_path as _audio_path
 import timing_drift
 from services import ownership_service, speech_coverage_service
-from lib.errors import (ConflictError, InvalidInputError, UnsupportedOperationError)
+from lib.errors import (NoAudioError, ConflictError, InvalidInputError, UnsupportedOperationError)
 from engine_backends.shared import redact_secrets
 
 # Backends whose line times are Silero's spans or the forced aligner's, with no Whisper pass behind them.
@@ -243,7 +243,7 @@ def start_timing_check(drama_id: int, after_transcription: bool = False) -> dict
     drama = ownership_service.require_drama(drama_id)
     audio_path = _audio_path(drama_id, drama)
     if audio_path is None:
-        raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+        raise NoAudioError()
     if not db.load_line_ids(drama_id):
         raise UnsupportedOperationError("This title has no lines yet.")
     if not after_transcription:

@@ -16,7 +16,7 @@ import { Field } from '../../components/Field'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
 import { useReadiness } from '../../hooks/useReadiness'
-import { useDeveloperMode } from '../assistant/developerMode'
+import { useDeveloperMode } from '../../hooks/developerMode'
 import { NeedsInstall } from '../readiness/NeedsInstall'
 import { qwen3Need, whisperNeed } from '../readiness/needs'
 
