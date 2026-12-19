@@ -5,10 +5,12 @@ test('Open in new window gives a slim second window that browses on its own', as
   await expect(page.getByTestId('drama-title')).toBeVisible()
   await expect(page.locator('.app-rail')).toBeVisible()
 
+  await page.locator('.ws-more-menu > summary').click()
   const [popup] = await Promise.all([context.waitForEvent('page'), page.getByTestId('open-in-window').click()])
   await popup.waitForLoadState()
   await expect(popup).toHaveURL(/#\/drama\/1\/review$/)
   await expect(popup.getByTestId('drama-title')).toBeVisible()
+  await popup.locator('.ws-more-menu > summary').click()
   // No side nav and no second copy of the button; the header's page menu stands in for the nav.
   await expect(popup.locator('.app-rail')).toHaveCount(0)
   await expect(popup.getByTestId('open-in-window')).toHaveCount(0)

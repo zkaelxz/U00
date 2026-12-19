@@ -71,7 +71,8 @@ test('one line keeps its English from the row', async ({ page }) => {
   await page.goto('/#/drama/3/review')
   const row = page.locator('.review-line[data-line-id="1"]')
   await row.locator('.review-zh').click()
-  await row.getByRole('button', { name: 'Keep English' }).click()
+  await row.getByRole('button', { name: 'More actions for line 1' }).click()
+  await page.getByRole('menu', { name: 'Line #1' }).getByRole('menuitem', { name: 'Keep English' }).click()
   await expect.poll(() => dismissed.length).toBe(1)
 })
 

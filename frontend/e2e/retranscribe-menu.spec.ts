@@ -20,7 +20,7 @@ async function openMenu(page: Page) {
   await page.goto('/#/drama/3/review')
   await expect(rows(page)).toHaveCount(4)
   await rows(page).nth(1).getByRole('button', { name: 'More actions for line 2' }).click()
-  return page.getByRole('dialog', { name: 'Line #2' })
+  return page.getByRole('menu', { name: 'Line #2' })
 }
 
 test('lands on the re-transcribe button and does not start a job', async ({ page }) => {
@@ -33,7 +33,7 @@ test('lands on the re-transcribe button and does not start a job', async ({ page
     return route.abort()
   })
   const sheet = await openMenu(page)
-  await sheet.getByRole('button', { name: 'Re-transcribe…' }).click()
+  await sheet.getByRole('menuitem', { name: 'Re-transcribe…' }).click()
   await expect(sheet).toHaveCount(0)
   await expect(rows(page).nth(1).getByRole('button', { name: 'Re-transcribe this line' })).toBeFocused()
   expect(started).toBe(false)
@@ -42,7 +42,7 @@ test('lands on the re-transcribe button and does not start a job', async ({ page
 test('disabled with a reason when the title has no audio', async ({ page }) => {
   await mockAudio(page, false)
   const sheet = await openMenu(page)
-  const item = sheet.getByRole('button', { name: /Re-transcribe…/ })
-  await expect(item).toBeDisabled()
+  const item = sheet.getByRole('menuitem', { name: /Re-transcribe…/ })
+  await expect(item).toHaveAttribute('aria-disabled', 'true')
   await expect(item).toContainText('Needs this title’s audio or video.')
 })

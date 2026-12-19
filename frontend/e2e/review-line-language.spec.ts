@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { hitHeight, installHitArea } from './hitArea'
+import { lineAction } from './lineActions'
 import { guardWrites, json } from './mockHelpers'
 
 // Review: a line's own spoken language. The chip shows only for a line in
@@ -57,7 +58,7 @@ async function open(page: Page) {
 
 async function openLanguageSheet(page: Page, id: number) {
   await row(page, id).getByRole('button', { name: `More actions for line ${id}` }).click()
-  await page.getByRole('button', { name: 'Set language…' }).click()
+  await lineAction(page, `Line #${id}`, 'Set language…').click()
   await expect(page.getByRole('heading', { name: `Spoken language of #${id}` })).toBeVisible()
 }
 

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { getPeaks } from '../../../../api/media'
 import { listAllLines, listLines } from '../../../../api/review'
 import { buttonClass } from '../../../../components/uiClasses'
+import { KeyHint } from '../../../../components/KeyHint'
 import { chineseLang } from '../../../../hanScript'
 import { lineNumber } from '../../../../lineNumber'
 import { routeHref } from '../../../../router'
@@ -80,8 +81,8 @@ export function LineSound({ dramaId, line, player }: { dramaId: number; line: Re
     <section className="card this-line-card" aria-labelledby={headId}>
       <div className="this-line-head">
         <h3 id={headId} className="this-line-title">Line {lineNumber(line.idx)} sound</h3>
-        <button type="button" className={buttonClass('secondary', 'sm')} title="Key: Space" onClick={() => player.current?.toggleLine(line)}>
-          Play
+        <button type="button" className={buttonClass('secondary', 'sm')} title="Key: Space" aria-keyshortcuts="Space" onClick={() => player.current?.toggleLine(line)}>
+          Play<KeyHint keys="Space" />
         </button>
       </div>
       {picture && <SoundPicture picture={picture} line={line} player={player} />}

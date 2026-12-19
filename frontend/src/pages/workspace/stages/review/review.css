@@ -231,7 +231,7 @@ html.review-popout .review-caption { flex: 0 0 auto; font-size: var(--popout-cap
 .review-flag { color: var(--warn); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .review-flag-toggle { display: block; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .review-flag-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.review-flag-note { margin: var(--space-1) 0 0; padding: 2px var(--space-2); border-radius: var(--radius-sm); font-size: var(--text-sm); line-height: 1.4; color: var(--warn); background: var(--warn-soft); overflow-wrap: anywhere; white-space: normal; }
+.review-flag-note { margin: var(--space-1) 0 0; padding: 2px var(--space-2); border-radius: var(--radius-sm); font-size: var(--text-sm); line-height: 1.4; color: var(--warn); background: var(--warn-note-bg); overflow-wrap: anywhere; white-space: normal; }
 .review-badge-reasons { margin: var(--space-1) 0 0; font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }
 .review-flag-open { margin: 2px 0 0; color: var(--warn); font-size: var(--text-sm); overflow-wrap: anywhere; white-space: normal; }
 .review-flag .pill { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -557,9 +557,12 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
   .review-selbar .btn, .review-speaker-guess .btn { min-height: var(--touch); }
   /* The waveform's one-symbol buttons and the Set speaker buttons sit in tight rows, where a .btn-sm's reach past its box is cut by its neighbours. */
   .review-wave-tools .btn, .review-set-speaker .btn { min-height: var(--touch); }
-  .review-wave-tools .btn { min-width: var(--touch); }
+  .review-wave-tools .btn, .review-wave-section > .btn { min-width: var(--touch); }
+  .review-wave-section > .btn { min-height: var(--touch); }
   /* Already 44px, so the .btn-sm reach would only spill onto the button in the next row. */
-  .review-wave-tools .btn::after, .review-set-speaker .btn::after { content: none; }
+  .review-wave-tools .btn::after, .review-set-speaker .btn::after, .review-wave-section > .btn::after, .review-speaker-guess .btn::after { content: none; }
+  /* A one-letter name or a one-digit page would otherwise leave a target narrower than a thumb. */
+  button.review-speaker, .review-pager input.review-page-input { min-width: var(--touch); }
 }
 @media (max-width: 640px) {
   /* Clear of the fixed phone action bar. */
@@ -590,6 +593,17 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 .review-wave-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 8px; width: 2px; background: var(--accent); }
 .review-wave-handle:focus-visible { outline: none; }
 .review-wave-handle:focus-visible::after, .review-wave-handle.is-dragging::after { width: 4px; left: 7px; box-shadow: 0 0 0 3px var(--focus); }
+@media (pointer: coarse), (max-width: 640px) {
+  /* A thumb-wide grab area that reaches mostly outward, 8px into the line: centred, a short line's two handles covered
+     each other. The 2px edge line stays where the time is. */
+  .review-wave-handle { width: var(--touch); }
+  .review-wave-handle[data-edge='start'] { margin-left: calc(8px - var(--touch)); }
+  .review-wave-handle[data-edge='start']::after { left: calc(var(--touch) - 9px); }
+  .review-wave-handle[data-edge='start']:is(:focus-visible, .is-dragging)::after { left: calc(var(--touch) - 10px); }
+  .review-wave-handle[data-edge='end'] { margin-left: -8px; }
+  .review-wave-handle[data-edge='end']::after { left: 7px; }
+  .review-wave-handle[data-edge='end']:is(:focus-visible, .is-dragging)::after { left: 6px; }
+}
 .review-wave-head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--bad); pointer-events: none; display: none; z-index: 3; }
 .review-wave-note { position: absolute; inset: auto var(--space-2) var(--space-1) var(--space-2); margin: 0; font-size: var(--text-xs); }
 
@@ -670,8 +684,7 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
      than the card breaks. */
   flex: 0 1 auto; max-width: 100%; padding: 2px var(--space-2); border-radius: var(--radius-sm);
   font-size: var(--text-sm); line-height: 1.4; color: var(--warn); white-space: normal; overflow-wrap: break-word;
-  /* Opaque over the surface: the soft tint alone turned grey on the open card's blue. */
-  background: color-mix(in srgb, var(--warn) 16%, var(--surface));
+  background: var(--warn-note-bg);
 }
 .review-queue-sentence { display: block; margin: var(--space-2) 0; padding: var(--space-1) var(--space-2); }
 /* Under a queue card whose speaker was just set while another reason keeps it listed. */
@@ -691,7 +704,7 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 .stage-review .review-queue-en button.review-en:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; background: var(--field-bg); }
 .review-queue-tools { gap: var(--space-2); margin-top: var(--space-3); }
 .review-queue-tools .review-queue-done { margin-left: auto; }
-.review-queue-why { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); line-height: 1.4; color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, var(--surface)); overflow-wrap: anywhere; }
+.review-queue-why { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); line-height: 1.4; color: var(--warn); background: var(--warn-note-bg); overflow-wrap: anywhere; }
 @media (pointer: coarse) {
   .review-queue-tools .btn { min-height: var(--touch); }
 }

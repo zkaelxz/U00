@@ -51,8 +51,8 @@ test('the flagged line shows its note and snaps to speech', async ({ page }) => 
   const row = page.locator('.review-line[data-line-id="2"]')
   await expect(row.getByTestId('line-flag')).toContainText(
     'Timing doesn’t match the audio: it starts 2.0 s before the speech. Play it and move the start or end.')
-  await expect(page.locator('.review-line[data-line-id="1"]').getByRole('button', { name: 'Snap to speech' })).toHaveCount(0)
-  await row.getByRole('button', { name: 'Snap to speech' }).click()
+  await row.getByRole('button', { name: 'More actions for line 2' }).click()
+  await page.getByRole('menu', { name: 'Line #2' }).getByRole('menuitem', { name: /Snap to speech/ }).click()
   await expect.poll(() => seen.snaps).toEqual([{ line_ids: [2] }])
 })
 

@@ -1,5 +1,6 @@
 import { clearCheckLines, GLOSSARY_SENTENCE, joinSeries, leaveSeries, mockPeaks, seedCheckLines, seedLines, seedOneFlaggedLine } from './compareSelectedHelpers'
 import { expectNoSidewaysScroll } from './mockHelpers'
+import { lineAction } from './lineActions'
 import { clearLines } from './resegmentLlmMocks'
 import { serveJobs } from './workspaceJobPillMocks'
 import type { Page } from '@playwright/test'
@@ -1584,7 +1585,9 @@ test.describe('the check queue', () => {
     await expect(allRadio(page)).not.toBeChecked()
 
     await page.locator('.review-line .review-idx').click()
-    await page.locator('.review-line').getByRole('button', { name: /Wrong/ }).click()
+    // Outside the queue the marks are under the row's More.
+    await page.locator('.review-line').getByRole('button', { name: /More actions for line/ }).click()
+    await lineAction(page, /^Line #/, 'Clear the wrong mark').click()
     await expect(page.getByText('No lines marked wrong or mixed.')).toBeVisible()
     await queueRadio(page).check({ force: true })
     await expect(card(page, 24)).toHaveAttribute('aria-current', 'true')

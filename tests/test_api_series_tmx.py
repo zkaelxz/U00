@@ -150,3 +150,26 @@ def test_import_holds_the_write_lock_so_a_concurrent_record_cannot_collide(serie
     pairs.thread.join(10)
     assert errors == [] and result == {"added": 1, "skipped": 0}
     assert {m["translation"] for m in db.list_translation_memory(series) if m["source_text"] == "并发"} == {"Other"}
+
+
+def test_export_needs_lines_read(series):
+    """The export is every pair in the series' memory, which is line text."""
+    from fastapi.testclient import TestClient
+    from api import auth as api_auth
+    from services import auth_service
+
+    def session(*permissions, email):
+        user = auth_service.add_user(email)
+        for gone in ("library.read", "lines.read", "lines.edit"):
+            auth_service.revoke_permission(user["id"], gone)
+        for p in permissions:
+            auth_service.grant_permission(user["id"], p)
+        s = auth_service.create_session(user["id"], "pytest", "203.0.113.9")
+        return {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}"}
+
+    remote = TestClient(create_app(ApiSettings(auth_mode="on", serve_frontend=False)),
+                        base_url="https://baihe.example.com", raise_server_exceptions=False)
+    url = f"/api/series/{series}/translation-memory.tmx"
+    assert remote.get(url, headers=session("library.read", email="viewer@example.com")).status_code == 403
+    r = remote.get(url, headers=session("library.read", "lines.read", email="reader@example.com"))
+    assert r.status_code == 200 and "Hello &amp; goodbye" in r.text

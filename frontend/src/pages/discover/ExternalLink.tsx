@@ -10,8 +10,8 @@ import { safeHref } from './discoverFormat'
  * as imported instead (its query can hold what the page needs, such as a video id), fetched only then
  * from the PC-only source-link route so it never sits in page state.
  */
-export function SourceLink({ href, dramaId, children = 'Open original page', className, 'aria-label': ariaLabel }: {
-  href: string | null | undefined; dramaId?: number; children?: ReactNode; className?: string; 'aria-label'?: string
+export function SourceLink({ href, dramaId, children = 'Open original page', className, 'aria-label': ariaLabel, 'aria-describedby': describedBy }: {
+  href: string | null | undefined; dramaId?: number; children?: ReactNode; className?: string; 'aria-label'?: string; 'aria-describedby'?: string
 }) {
   const pc = usePcOnly()
   const safe = safeHref(href)
@@ -24,7 +24,7 @@ export function SourceLink({ href, dramaId, children = 'Open original page', cla
         }
       : undefined
   return (
-    <a href={safe} className={className ?? 'source-link'} target="_blank" rel="noopener noreferrer" aria-label={ariaLabel} onClick={onClick}>
+    <a href={safe} className={className ?? 'source-link'} target="_blank" rel="noopener noreferrer" aria-label={ariaLabel} aria-describedby={describedBy} onClick={onClick}>
       {children}
     </a>
   )

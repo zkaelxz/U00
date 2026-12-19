@@ -34,9 +34,9 @@ test('split, then Undo brings the lines back and removes the button', async ({ p
 test('delete, then Undo; the next structural edit replaces the offer', async ({ page }) => {
   await openReview(page, 3)
   await rows(page).nth(2).getByRole('button', { name: 'More actions for line 3' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Line #3' })
-  await sheet.getByRole('button', { name: 'Delete line…' }).click()
-  await sheet.getByRole('button', { name: /^Confirm delete #/ }).click()
+  const sheet = page.getByRole('menu', { name: 'Line #3' })
+  await sheet.getByRole('menuitem', { name: 'Delete line…' }).click()
+  await sheet.getByRole('menuitem', { name: /^Confirm delete #/ }).click()
   await expect(rows(page)).toHaveCount(2)
   await expect(page.getByTestId('undo-notice')).toContainText('Deleted #3.')
   await page.getByTestId('undo-notice').getByRole('button', { name: 'Undo' }).click()
@@ -47,8 +47,8 @@ test('delete, then Undo; the next structural edit replaces the offer', async ({ 
 
   // Delete again, then split: the split's offer replaces the delete's, and Undo undoes the split.
   await rows(page).nth(2).getByRole('button', { name: 'More actions for line 3' }).click()
-  await sheet.getByRole('button', { name: 'Delete line…' }).click()
-  await sheet.getByRole('button', { name: /^Confirm delete #/ }).click()
+  await sheet.getByRole('menuitem', { name: 'Delete line…' }).click()
+  await sheet.getByRole('menuitem', { name: /^Confirm delete #/ }).click()
   await expect(rows(page)).toHaveCount(2)
   await expect(page.getByTestId('undo-notice')).toContainText('Deleted #3.')
   await splitSecondLine(page, 3)
@@ -112,7 +112,7 @@ test('saving an edit to a line retires the Undo; a reload has none', async ({ pa
   await expect(page.getByTestId('undo-notice')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'More actions for line 1' }).click()
-  await page.getByRole('dialog', { name: 'Line #1' }).getByRole('button', { name: 'Split line…' }).click()
+  await page.getByRole('menu', { name: 'Line #1' }).getByRole('menuitem', { name: 'Split line…' }).click()
   await page.getByRole('dialog', { name: 'Split line #1' }).getByRole('button', { name: 'Split line' }).click()
   await expect(page.getByTestId('undo-notice')).toBeVisible()
   await page.reload()
