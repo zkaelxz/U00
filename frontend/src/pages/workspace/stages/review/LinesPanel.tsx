@@ -37,10 +37,11 @@ import { buildSheetActions } from './lineSheetActions'
 import { useLinesLoad } from './useLinesLoad'
 import { useKeepPlace, useReviewPlace } from './useReviewPlace'
 import { useLinkedFind } from './useLinkedFind'
-import { useClearAfter, useScrollCollapse, useToolbarHeight } from './useLinesChrome'
+import { useClearAfter, useRevealEdit, useScrollCollapse, useToolbarHeight } from './useLinesChrome'
 import { useWaveformGaps } from './useWaveformGaps'
 import { pageCount, pageForPosition, structureErrorText, type PanelMode } from './reviewLogic'
 import { useSetSpeakerPanel } from './useSetSpeakerPanel'
+import { useRealignWords } from './useRealignWords'
 import { ReviewStatus, UndoNotice } from './UndoNotice'
 import { useSameFix } from './useSameFix'
 import { useUndoOffer } from './undoOffer'
@@ -219,6 +220,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
     el.scrollIntoView?.({ block: 'nearest' })
   })
   useToolbarHeight(sectionRef)
+  const revealEdit = useRevealEdit(listRef, edit?.lineId ?? null)
   const showActive = () => {
     const el = activeId !== null ? listRef.current?.querySelector<HTMLElement>(`[data-line-id="${activeId}"]`) : null
     el?.scrollIntoView?.({ block: 'nearest' })
@@ -234,11 +236,11 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const fill = useSpeakerFill(dramaId, data?.no_speaker_count ?? 0, shown, reloads, active, prose, onChanged, setStatus, setError)
   const sameFix = useSameFix(dramaId, onChanged, setStatus)
   const ctl = useMemo(() => createLinesController({
-    dramaId, st, pending, focusActive, player, selectRef, showOnPageRef,
+    dramaId, st, pending, focusActive, revealEdit, player, selectRef, showOnPageRef,
     setData, setFound, setIssue, setEdit, setStatus, setActiveId, setPage, setFilter,
     setError, setSheet, setStructError, setAi, setRetranscribeFocusId, setSpeakerUndo: fill.setUndo,
     onEnglishSaved: sameFix.englishSaved,
-  }), [dramaId, setData, setFound, setPage, setFilter, setError, fill.setUndo, sameFix.englishSaved])
+  }), [dramaId, revealEdit, setData, setFound, setPage, setFilter, setError, fill.setUndo, sameFix.englishSaved])
 
   const { actions } = ctl
 
@@ -334,6 +336,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
     openRetime: onRetimeSelected ?? (() => {}),
     openSetSpeaker: setSpeaker.open,
     openRetranscribe: (lineIds: number[]) => onRetranscribeLines?.(lineIds),
+    ...useRealignWords(dramaId, hasAudio, setStatus),
   })
   const showPager = !searching && !!data && pages > 1
   const editingActive = edit !== null && edit.lineId === activeId
@@ -383,7 +386,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
         onSplitAtWord={(id, at, time) => void ctl.openSheet(id, 'split', { splitAt: at, splitTime: time })}
         jobRunning={jobRunning}
         canTranscribe={canRetranscribeLine}
-        need={retranscribeNeed}
+        need={retranscribeNeed} wordsVersion={reloads}
       />
     ) : null
 

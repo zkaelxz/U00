@@ -635,6 +635,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/review-jobs/dramas/{drama_id}/fix-flagged` | jobs.start |
 | `POST /api/review-jobs/dramas/{drama_id}/flag` | jobs.start |
 | `POST /api/review-jobs/dramas/{drama_id}/notes` | jobs.start |
+| `POST /api/review-jobs/dramas/{drama_id}/realign-words` | jobs.start + lines.edit |
 | `GET /api/review/dramas/{drama_id}/consistency` | review.use |
 | `GET /api/review/dramas/{drama_id}/coverage` | lines.read |
 | `GET /api/review/dramas/{drama_id}/emotions` | review.use |

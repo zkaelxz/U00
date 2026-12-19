@@ -320,6 +320,136 @@ class TestStorage:
                              ).fetchone()[0] == 0
 
 
+class TestWordsOnlySave:
+    """save_lines(fields=("word_timings",)): a re-align job's guarded write."""
+
+    GUARD = ("zh", "start", "end")
+
+    def _loaded(self, words=False, extra=()):
+        did, ids = _seed(words=words, extra=extra)
+        return did, db.load_line_objects(did, with_words=True)
+
+    def _save(self, did, lines):
+        return db.save_lines(did, lines, fields=("word_timings",), only_if_unchanged=True,
+                             guard_fields=self.GUARD)
+
+    def _row(self, did):
+        return db.load_lines(did, with_words=True)[0]
+
+    def test_writes_the_words_and_nothing_else(self, monkeypatch):
+        did, lines = self._loaded()
+        before = self._row(did)
+        lines[0].word_timings = segment_splitting.encode_line_words(TEXT, WORDS)
+        lines[0].en, lines[0].speaker = "not saved", "Z"
+        statements = []
+        real = db.get_conn
+
+        def traced():
+            conn = real()
+            conn.set_trace_callback(statements.append)
+            return conn
+        monkeypatch.setattr(db, "get_conn", traced)
+        assert self._save(did, lines) == set()
+        after = self._row(did)
+        assert after.pop("word_timings") == lines[0].word_timings
+        before.pop("word_timings")
+        assert after == before
+        writes = [s for s in statements if s.startswith(("UPDATE", "INSERT", "DELETE"))]
+        assert len(writes) == 1 and writes[0].startswith("UPDATE lines SET word_timings = ")
+        assert lines[0].orig["word_timings"] == lines[0].word_timings
+
+    @pytest.mark.parametrize("edit", [{"zh": TEXT[:-1]}, {"start": START + 0.5},
+                                      {"end": END - 0.5}])
+    def test_a_line_edited_since_it_was_read_is_skipped(self, edit):
+        did, lines = self._loaded(words=True)
+        old = _stored(did)[0]
+        assert db.update_line_fields_if(did, lines[0].id, edit, {})
+        lines[0].word_timings = segment_splitting.encode_line_words(
+            TEXT, [{**w, "start": w["start"] + 0.01} for w in WORDS])
+        assert self._save(did, lines) == {lines[0].id}
+        row = self._row(did)
+        assert all(row[k] == v for k, v in edit.items())
+        # A text edit cleared the old words itself; a retime keeps them as they were.
+        assert row["word_timings"] == (None if "zh" in edit else old)
+
+    @pytest.mark.parametrize("edit", [{"zh": TEXT[:-1]}, {"start": START + 0.5}])
+    def test_a_line_with_no_words_edited_since_it_was_read_is_skipped(self, edit):
+        # No stored words to change, so only the zh, start and end guards can refuse it.
+        did, lines = self._loaded(words=False)
+        assert db.update_line_fields_if(did, lines[0].id, edit, {})
+        lines[0].word_timings = segment_splitting.encode_line_words(TEXT, WORDS)
+        assert self._save(did, lines) == {lines[0].id}
+        assert _stored(did) == [None]
+
+    def test_words_another_writer_changed_since_are_kept(self):
+        did, lines = self._loaded(words=True)
+        theirs = segment_splitting.encode_line_words(TEXT, [{**w, "end": w["end"] + 0.01} for w in WORDS])
+        other = db.load_line_objects(did, with_words=True)
+        other[0].word_timings = theirs
+        assert self._save(did, other) == set()
+        lines[0].word_timings = segment_splitting.encode_line_words(
+            TEXT, [{**w, "start": w["start"] + 0.02} for w in WORDS])
+        assert self._save(did, lines) == {lines[0].id}
+        assert _stored(did) == [theirs]
+
+    def test_a_deleted_line_is_not_recreated(self):
+        did, lines = self._loaded(extra=[Line(idx=1, start=END, end=END + 1, zh="好")])
+        keep = db.load_line_objects(did)
+        db.save_lines(did, keep[1:])
+        lines[0].word_timings = segment_splitting.encode_line_words(TEXT, WORDS)
+        assert self._save(did, lines[:1]) == set()
+        assert [r["id"] for r in db.load_lines(did)] == [lines[1].id]
+
+    def test_words_for_other_text_are_refused_and_nothing_is_written(self):
+        did, lines = self._loaded(extra=[Line(idx=1, start=END, end=END + 1, zh="好")])
+        lines[1].word_timings = segment_splitting.encode_line_words(
+            "好", [{"word": "好", "start": END, "end": END + 0.5}])
+        lines[0].word_timings = segment_splitting.encode_line_words(
+            "好", [{"word": "好", "start": START, "end": START + 0.5}])
+        with pytest.raises(ValueError):
+            self._save(did, lines)
+        assert _stored(did) == [None, None]
+
+    def test_needs_the_words_as_read_and_a_zh_guard(self):
+        did, ids = _seed(words=False)
+        lines = db.load_line_objects(did)            # loaded without words: no baseline
+        lines[0].word_timings = segment_splitting.encode_line_words(TEXT, WORDS)
+        assert self._save(did, lines) == {lines[0].id}
+        assert _stored(did) == [None]
+        for kwargs in ({"only_if_unchanged": True, "guard_fields": ("start", "end")},
+                       {"only_if_unchanged": False},
+                       {"only_if_unchanged": True, "guard_fields": ("zh",), "fields": ("word_timings", "en")}):
+            with pytest.raises(ValueError):
+                db.save_lines(did, lines, **{"fields": ("word_timings",), **kwargs})
+
+    def test_a_job_writes_them_only_when_it_declared_them(self):
+        did, lines = self._loaded()
+        lines[0].word_timings = segment_splitting.encode_line_words(TEXT, WORDS)
+        with db.job_line_fields("job1", ("en",)):
+            with pytest.raises(db.UndeclaredLineWrite):
+                self._save(did, lines)
+        assert _stored(did) == [None]
+        with db.job_line_fields("job2", ("word_timings",)):
+            with pytest.raises(db.UndeclaredLineWrite):
+                db.save_lines(did, lines, fields=("en",))
+            assert self._save(did, lines) == set()
+        assert _stored(did) == [lines[0].word_timings]
+        with pytest.raises(ValueError):
+            db.check_line_fields(("word_timing",))
+
+    def test_a_full_sync_still_writes_and_clears_them(self):
+        did, lines = self._loaded()
+        lines[0].word_timings = segment_splitting.encode_line_words(TEXT, WORDS)
+        db.save_lines(did, lines)
+        assert _stored(did) == [lines[0].word_timings]
+        lines[0].word_timings = None                 # None leaves them alone
+        db.save_lines(did, lines)
+        assert _valid_words(did)[0]
+        lines[0].zh = TEXT[:-1]
+        db.save_lines(did, lines)
+        assert _stored(did) == [None]
+
+
 # ---- re-split (sensitivity presets) ---------------------------------------------
 
 def _flat(pairs):

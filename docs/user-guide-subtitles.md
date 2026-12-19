@@ -568,6 +568,12 @@ owner and the person who learned it.
 
 ### Review queue
 
+Review's counts each name what they hold, and the (i) after the chips (on a phone, first under **More**; tap it,
+or reach it with Tab) gives one line for each count on screen: **Flagged** (lines a check flagged, checked or not; the Review stage tab shows
+this number as "N flagged"), **Not checked** (Unchk. on a phone: translated lines nobody has marked checked), **Need a look** (the
+list below), and in All tools the **coverage notes** on Look for problems (Coverage's findings, which can be
+gaps between lines, so they are not a line count).
+
 **Need a look** in Full (the chip that used to read Riskiest first; Simple has no such chip because its Need a
 look tab is the same list with the same count; it sits beside Unsure and shows when some unchecked translated
 line has a flag or a low Whisper confidence) lists those lines most worrying first. The order adds up what the
@@ -616,7 +622,10 @@ video shows an error instead. A line transcribed with word timings shows its wor
 bottom of its waveform region, with the word under the playhead lit; a dragged edge also lands on a word's
 start or end within 8 pixels (hold Alt to drag past every word and tick), and **Split at word** opens Split
 with the cut before the word nearest the playhead, at that word's start. Editing a line's source text drops
-its words until it is transcribed again. On a title with a video, **Frame timing** opens the picture at the line's first
+its words until it is transcribed again, or until you tick it and choose **Re-align words** in the selection
+bar: a background job (up to 200 lines, shown under Jobs) hears each ticked line's own audio again and stores
+only its words. A line you edit or retime while it runs is left as you made it, and Jobs says how many; a line
+it can't place, or one over a minute long, keeps its old words. It needs torch, torchaudio and uroman (Diagnostics). On a title with a video, **Frame timing** opens the picture at the line's first
 and last frame side by side: ◀ frame and frame ▶ (or ← and →, Shift for ten frames) step the edge you are on,
 and `,` and `.` jump it to the previous or next shot change. On a wide screen, a title with a video keeps the
 video and the waveform pinned in a card beside the line list, so you can adjust a line's edges on the
@@ -668,7 +677,10 @@ any English ends as Failed with the first problem, not Done, and pressing Transl
 says the previous AI request is still finishing until the engine's own answer comes back or times out. The
 stage's Next link drops to its own line on tablet-width windows instead of covering the Export tab. With the
 keyboard, the second Tab stop on Review is **Skip to lines**, which jumps past the menu, header and toolbar to
-the current line.
+the current line. Opening a line's editor (Save & next, Enter or E, or a click) scrolls the whole line, its Save
+buttons included, into view between the sticky toolbar and the bottom of the window (above the line bar on a
+phone); a line taller than that keeps its top in view. With reduced motion turned on in your system it jumps
+there instead of gliding.
 
 Review > Look for problems > "Flag lines for a second look" asks the translation engine to flag only the
 already-translated lines worth a second look (possible mistranslation, unresolved pronoun, uncertain name,
@@ -680,7 +692,7 @@ check set the flag: under the line's number and time in the list, and at the top
 the selected line shows a few words instead, and tapping them opens the sentence.
 
 Each translated line can be marked **checked** (the row's "Mark checked" button, the phone sheet, or R): a
-Checked badge sits on the line, the **Unreviewed** chip lists the translated lines still waiting, and editing
+Checked badge sits on the line, the **Not checked** chip lists the translated lines still waiting, and editing
 the English clears the mark. A mark is refused (409) if the English changed since you read it, so a translate
 job finishing under your cursor never leaves a Checked badge on text you did not see. Importing a subtitle
 file that fills every line marks the title translated, as Translate does, and once every line is translated
@@ -1031,8 +1043,8 @@ they are; each fold remembers how you left it. "Extra names to expect" sits with
 - **Mis-heard count (Chinese titles).** Media > Transcribe shows "N words may be mis-heard" under Speech
   coverage when the free check finds any, with a link to Review, where they are listed. It only counts;
   nothing is changed.
-- **Coverage checks.** Review's Look for problems group (it carries a count when there is something to look
-  at) shows a "Coverage and pacing" section (long lines, large gaps, no source text, not translated) to look
+- **Coverage checks.** Review's Look for problems group (its **N notes** badge counts Coverage's findings, not
+  lines) shows a "Coverage and pacing" section (long lines, large gaps, no source text, not translated) to look
   at before translating. Media > Transcribe has a separate "Speech coverage" panel that runs by itself after
   every transcription (press "Check again" to rerun it; it only lists, and never adds lines): each stretch of
   speech with no line says whether Whisper wrote text there that was lost afterwards, wrote text that a filter

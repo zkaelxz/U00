@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 import { buttonClass } from '../../../../components/uiClasses'
+import { HelpTip } from '../../../../components/HelpTip'
 import { useSimple } from '../../StageContext'
 import type { LineFilter } from '../../../../types/review'
 import { gapChipLabel, gapStepText } from './gapModel'
-import { chipLabel, parseJump } from './reviewLogic'
+import { chipLabel, countsHelp, parseJump } from './reviewLogic'
 
 interface FilterCounts {
   all: number | null
@@ -64,7 +65,7 @@ interface Props {
 const FILTERS: LineFilter[] = ['all', 'flagged', 'untranslated', 'unreviewed', 'shaky', 'risk', 'marked']
 const CONDITIONAL: LineFilter[] = ['shaky', 'risk', 'marked']
 const FULL: Record<LineFilter, string> = {
-  all: 'All lines', flagged: 'Flagged', untranslated: 'Untranslated', unreviewed: 'Unreviewed', shaky: 'Unsure first', risk: 'Need a look (riskiest first)', marked: 'Marked',
+  all: 'All lines', flagged: 'Flagged', untranslated: 'Untranslated', unreviewed: 'Not checked', shaky: 'Unsure first', risk: 'Need a look (riskiest first)', marked: 'Marked',
 }
 
 // A number you can type into: Enter or leaving the box jumps (clamped to 1..max), Escape puts the old value back.
@@ -160,6 +161,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [goTo, setGoTo] = useState('')
+  const countsHelpId = useId()
   const showSearch = !p.isPhone || searchOpen || p.search !== ''
   // The box is not drawn until the list shows All, which a press of Search asks for first; so the focus waits for it.
   const ask = p.searchAsk ?? 0
@@ -175,9 +177,18 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
     searchRef.current.focus()
   })
 
+  const shownFilters = FILTERS.filter((f) => !(simple && f === 'risk' && p.filter !== 'risk')).filter((f) => !CONDITIONAL.includes(f) || p.filter === f || (p.counts?.[f as 'shaky' | 'risk' | 'marked'] ?? 0) > 0)
+  // Simple's tools leave Coverage out, so its number is not on screen to explain. A phone's chip row has no room for
+  // the (i), so it leads the More row there.
+  const countsHelpTip = (
+    <HelpTip label="What the counts mean" id={countsHelpId} className="review-counts-help">
+      {countsHelp(shownFilters, !simple)}
+    </HelpTip>
+  )
   const chips = (
+    <>
     <div className="review-chips" role="radiogroup" aria-label="Show">
-      {FILTERS.filter((f) => !(simple && f === 'risk' && p.filter !== 'risk')).filter((f) => !CONDITIONAL.includes(f) || p.filter === f || (p.counts?.[f as 'shaky' | 'risk' | 'marked'] ?? 0) > 0).map((f) => {
+      {shownFilters.map((f) => {
         const count = !p.counts ? null : f === 'all' ? p.counts.all : p.counts[f]
         return (
           <label key={f} className="review-chip">
@@ -194,6 +205,8 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
         )
       })}
     </div>
+    {!p.isPhone && countsHelpTip}
+    </>
   )
 
   const searchBox = (
@@ -230,6 +243,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
   const replaceInRow = simple && !p.isPhone
   const extras = (
     <div className="review-toolbar-row review-extras">
+      {p.isPhone && countsHelpTip}
       {replace}
       {!simple && <button type="button" className={buttonClass('ghost', 'sm')} aria-pressed={p.compact} onClick={() => p.onCompact(!p.compact)}>
         Compact rows

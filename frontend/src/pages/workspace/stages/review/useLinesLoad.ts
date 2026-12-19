@@ -65,9 +65,10 @@ export function useLinesLoad({ dramaId, page, filter, term, reloads, pending, fo
       linesLoaded(dramaId, lines)
       if (target) {
         setActiveId(target.id)
-        focusActive.current = target.id
         // An edit opened while this page loaded is the user's latest choice: keep it.
+        // Focusing the row here took the caret out of the new editor's Translation box, which focuses itself.
         if (p?.edit) setEdit(openPendingEdit(target))
+        else focusActive.current = target.id
       } else {
         const first = !loadedOnce.current
         setActiveId((cur) => {

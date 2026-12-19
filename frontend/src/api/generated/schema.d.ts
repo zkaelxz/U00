@@ -13975,6 +13975,20 @@ export interface components {
             /** Job Id */
             job_id: string;
         };
+        /** RealignWordsRequest */
+        RealignWordsRequest: {
+            /** Line Ids */
+            line_ids: number[];
+        };
+        /** RealignWordsStarted */
+        RealignWordsStarted: {
+            /** Drama Id */
+            drama_id: number;
+            /** Job Id */
+            job_id: string;
+            /** Line Count */
+            line_count: number;
+        };
         /** ReevalDecisionList */
         ReevalDecisionList: {
             /** Decisions */

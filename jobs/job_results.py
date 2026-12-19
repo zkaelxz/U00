@@ -26,6 +26,8 @@ RESULT_ALLOWED_KEYS = (
     "checked", "flagged", "cleared", "skipped_flagged", "notice",
     # Sources chapter import (S-4): int counts only, never text.
     "imported_count", "skipped_count", "failed_count",
+    # Re-align words: counts only (failed lines are failed_count).
+    "aligned", "skipped_changed",
     # lightnovel-crawler import: the EPUB's reading-order count.
     "epub_chapters",
     # Own-lines re-translate: line ids whose review flag wasn't saved because
@@ -494,6 +496,17 @@ def _summary_outcome(result: dict) -> tuple:
         n = result['timing_skipped_count']
         parts.append(f"{n} timing {'flag' if n == 1 else 'flags'} skipped "
                      "(fix them in the timing tools).")
+    if "aligned" in result:
+        parts.append(f"Re-aligned the words of {result.get('aligned') or 0} line(s).")
+        changed = result.get("skipped_changed") or 0
+        if changed:
+            parts.append(f"{changed} line changed while aligning and was left as it was."
+                         if changed == 1 else
+                         f"{changed} lines changed while aligning and were left as they were.")
+        if result.get("failed_count"):
+            n = result["failed_count"]
+            parts.append(f"{n} {'line' if n == 1 else 'lines'} couldn't be aligned and kept "
+                         "their old words.")
     kept = result.get("kept_your_edit")
     if kept:
         # A count from the re-segment and off-peak batch jobs, a list of line ids from the others.
@@ -536,7 +549,8 @@ def _summary_outcome(result: dict) -> tuple:
                 handed_back=any(later.get("from") == f.get("to") and later.get("to") == f.get("from")
                                 for later in fallbacks[n + 1:]))
             for n, f in enumerate(fallbacks) if f.get("reason") == engine_fallback.OUT_OF_CREDIT))
-    if cap is not None or errors or stopped or result.get("partial") or warnings:
+    unaligned = "aligned" in result and bool(result.get("failed_count"))
+    if cap is not None or errors or stopped or result.get("partial") or warnings or unaligned:
         return "partial", " ".join(parts)
     return "ok", (" ".join(parts) or "Finished.")
 
@@ -580,6 +594,7 @@ JOB_KIND_BY_PREFIX = {
     "speechcov_": "transcribe",
     "diarize_": "transcribe", "ocrchapter_": "transcribe",
     "resegment_": "align", "resplit_": "align", "retime_": "align", "resegpreview_": "align",
+    "realignwords_": "align",
     "dub_": "dub", "voicetest_": "dub", "narration_": "dub", "audiobook_": "dub", "voiceref_": "dub",
     "burned_video_": "export", "softsub_video_": "export",
     "dubbed_video_": "export", "burnpreview_": "export",

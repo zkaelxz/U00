@@ -188,7 +188,7 @@ export default function ReviewStage() {
                 onLineShown={setLineShown}
                 folded={queueOn && phone}
                 episodes={episodes}
-                attention={{ coverage: parts.coverageCount }}
+                coverageNotes={parts.coverageCount}
                 tools={{
                   checks: jobs.check,
                   flags: !!lineCount && <ReviewFlags onDone={changed} onOpenHistory={openHistory} />,
