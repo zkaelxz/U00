@@ -693,6 +693,17 @@ def test_a_broken_tagging_checkpoint_is_logged_and_never_fails_the_run(monkeypat
     assert done == {} and caplog.text.count("checkpoint store down") == 3
 
 
+# Status must follow the lines: a line added without English reopens a translated title.
+def test_adding_chapters_to_a_translated_title_makes_it_aligned(isolated_db):
+    from core import Line
+    did = _drama(isolated_db, status="translated")
+    isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="一", en="a"),
+                                 Line(idx=1, start=1, end=2, zh="二", en="b")])
+    narration_service._append_lines(f"narration_{did}", did, [Line(idx=0, start=0, end=1, zh="三", en="")])
+    assert [r["en"] for r in isolated_db.load_lines(did)] == ["a", "b", ""]
+    assert isolated_db.get_drama(did)["status"] == "aligned"
+
+
 def _fake_tagger(monkeypatch):
     from engine_backends import llm_tasks, engine_registry
     monkeypatch.setattr(engine_registry, "get_engine", lambda *a, **k: _Engine())
