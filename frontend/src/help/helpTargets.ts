@@ -15,6 +15,7 @@ import type { TranslateTab } from '../pages/workspace/translateTabs'
 import { inPhoneShell } from '../phoneShell'
 import { routeHref, type Route } from '../router'
 import { ancestors, type GuideIndex } from './guideParse'
+import { GUIDE_TAGS, type GuideTag } from './guideTags'
 
 export type HelpTarget =
   /** A page of the menu, by its `navId`. */
@@ -26,75 +27,71 @@ export type HelpTarget =
   /** A stage of a title, which needs a title to be open. */
   | { stage: StageId; tab?: TranslateTab }
 
-export interface HelpMapEntry {
+export interface HelpMapEntry extends GuideTag {
   open?: HelpTarget
-  /** About the main PC only (installing, keys, the Windows service): left out for someone who is away. */
-  pcOnly?: boolean
-  /** Left out while this feature switch is off. */
-  feature?: FeatureName
 }
 
-const diag = (card: Extract<Route, { name: 'diagnostics' }>['card'], label: string): HelpMapEntry =>
-  ({ open: { page: { name: 'diagnostics', card }, label, requires: 'admin.diagnostics', pcOnly: true } })
+// The tags name features by the server's words; this fails to compile if the app's names drift from them.
+const TAGGED: Record<string, { pcOnly?: boolean; feature?: FeatureName }> = GUIDE_TAGS
 
-// A tag on a section covers the sections and topics under it.
-export const HELP_MAP: Record<string, HelpMapEntry> = {
-  'guide/start-here/add-a-key-or-choose-a-hosted-engine': { open: { settings: 'engine-routing' } },
-  'guide/start-here/add-a-title': { open: { nav: 'make-subtitles' } },
-  'guide/start-here/transcribe': { open: { stage: 'source' } },
-  'guide/start-here/translate': { open: { stage: 'translate' } },
-  'guide/start-here/export': { open: { stage: 'export' } },
-  'guide/a-look-at-the-screens/library': { open: { nav: 'library' } },
-  'guide/a-look-at-the-screens/find-add': { open: { nav: 'make-subtitles' } },
-  'guide/a-look-at-the-screens/review': { open: { stage: 'review' } },
-  'guide/a-look-at-the-screens/jobs': { open: { nav: 'jobs' } },
-  'guide/what-the-app-is/access': { open: { nav: 'admin' } },
-  'guide/what-the-app-is/phone-alerts-android-app': { open: { settings: 'phone-app' } },
+const diag = (card: Extract<Route, { name: 'diagnostics' }>['card'], label: string): HelpTarget =>
+  ({ page: { name: 'diagnostics', card }, label, requires: 'admin.diagnostics', pcOnly: true })
 
-  'library/library': { open: { nav: 'library' } },
-  'library/library/series': { open: { page: { name: 'series-list' }, label: 'Series' } },
-  'library/library/library-tools': { open: { nav: 'library-tools' } },
-  'library/library/backup-and-restore': { open: { page: { name: 'library-tools', tab: 'backup' }, label: 'Backups', pcOnly: true } },
-  'library/discover-and-titles': { open: { page: { name: 'discover' }, label: 'Discover' } },
-  'library/browser-extension': { feature: 'extension', open: { settings: 'extension' } },
-  'library/the-sources-page': { feature: 'sources', open: { nav: 'sources' } },
-  'library/the-sources-page/following': { open: { page: { name: 'following' }, label: 'Following' } },
-  'library/the-sources-page/updates': { open: { page: { name: 'updates' }, label: 'Updates' } },
-  'library/the-sources-page/saved-manga': { open: { page: { name: 'manga' }, label: 'Saved manga' } },
-  'library/when-a-source-or-a-lookup-fails': { feature: 'sources' },
-  'library/fetching-from-js-heavy-sites': { feature: 'sources' },
+const SCREENS: Record<string, HelpTarget> = {
+  'guide/start-here/add-a-key-or-choose-a-hosted-engine': { settings: 'engine-routing' },
+  'guide/start-here/add-a-title': { nav: 'make-subtitles' },
+  'guide/start-here/transcribe': { stage: 'source' },
+  'guide/start-here/translate': { stage: 'translate' },
+  'guide/start-here/export': { stage: 'export' },
+  'guide/a-look-at-the-screens/library': { nav: 'library' },
+  'guide/a-look-at-the-screens/find-add': { nav: 'make-subtitles' },
+  'guide/a-look-at-the-screens/review': { stage: 'review' },
+  'guide/a-look-at-the-screens/jobs': { nav: 'jobs' },
+  'guide/what-the-app-is/access': { nav: 'admin' },
+  'guide/what-the-app-is/phone-alerts-android-app': { settings: 'phone-app' },
 
-  'operations/one-click-translate': { open: { nav: 'make-subtitles' } },
-  'operations/the-job-queue': { open: { nav: 'jobs' } },
-  'operations/reliability/alerts': { open: { settings: 'notifications' } },
-  'operations/if-hugging-face-is-unreachable': { pcOnly: true },
-  'operations/gpu-transcription-failures-cublas64-12-dll-is-not-found': { pcOnly: true },
-  'operations/sharing-the-pc-with-other-programs-keep-free-memory': { pcOnly: true, open: { settings: 'performance' } },
-  'operations/gpu-pytorch-nvidia': { pcOnly: true },
-  'operations/the-export-stage': { open: { stage: 'export' } },
-  'operations/tidy-cue-timing-and-the-reading-speed-check': { open: { stage: 'export' } },
-  'operations/testing': { pcOnly: true },
-  'operations/diagnostics-check-my-setup': { open: { nav: 'diagnostics' } },
+  'library/library': { nav: 'library' },
+  'library/library/series': { page: { name: 'series-list' }, label: 'Series' },
+  'library/library/library-tools': { nav: 'library-tools' },
+  'library/library/backup-and-restore': { page: { name: 'library-tools', tab: 'backup' }, label: 'Backups', pcOnly: true },
+  'library/discover-and-titles': { page: { name: 'discover' }, label: 'Discover' },
+  'library/browser-extension': { settings: 'extension' },
+  'library/the-sources-page': { nav: 'sources' },
+  'library/the-sources-page/following': { page: { name: 'following' }, label: 'Following' },
+  'library/the-sources-page/updates': { page: { name: 'updates' }, label: 'Updates' },
+  'library/the-sources-page/saved-manga': { page: { name: 'manga' }, label: 'Saved manga' },
+
+  'operations/one-click-translate': { nav: 'make-subtitles' },
+  'operations/the-job-queue': { nav: 'jobs' },
+  'operations/reliability/alerts': { settings: 'notifications' },
+  'operations/sharing-the-pc-with-other-programs-keep-free-memory': { settings: 'performance' },
+  'operations/the-export-stage': { stage: 'export' },
+  'operations/tidy-cue-timing-and-the-reading-speed-check': { stage: 'export' },
+  'operations/diagnostics-check-my-setup': { nav: 'diagnostics' },
   'operations/diagnostics-check-my-setup/packages-and-installs': diag('packages', 'Packages'),
   'operations/diagnostics-check-my-setup/cloud-models': diag('model-status', 'Cloud models'),
   'operations/diagnostics-check-my-setup/resources-and-ports': diag('ports', 'Ports'),
-  'operations/costs': { open: { settings: 'spending' } },
-  'operations/benchmark-lab': { open: { nav: 'benchmark' } },
+  'operations/costs': { settings: 'spending' },
+  'operations/benchmark-lab': { nav: 'benchmark' },
 
-  'setup/user-guide-setup': { pcOnly: true },
 
-  'subtitles/translation-engines': { open: { settings: 'engine-routing' } },
-  'subtitles/translation-guide-style-terms-and-notes': { open: { stage: 'translate' } },
-  'subtitles/translation-guide-style-terms-and-notes/the-glossary-panel-has-seven-tabs': { open: { stage: 'translate', tab: 'glossary' } },
-  'subtitles/translation-guide-style-terms-and-notes/language-packs': { open: { settings: 'language-packs' } },
-  'subtitles/review-queue': { open: { stage: 'review' } },
-  'subtitles/transcription-accuracy': { open: { stage: 'source' } },
-  'subtitles/transcription-accuracy/timing-and-splitting': { open: { settings: 'timing-splitting' } },
-  'subtitles/transcription-accuracy/blocked-phrases': { open: { settings: 'blocked-phrases' } },
-  'subtitles/speaker-diarization/speaker-detection-model': { open: { settings: 'speaker-detection' } },
-  'subtitles/live-experimental': { open: { nav: 'live' } },
-  'subtitles/narration-voices-voice-cloning': { open: { page: { name: 'library-tools', tab: 'voices' }, label: 'Voices' } },
+  'subtitles/translation-engines': { settings: 'engine-routing' },
+  'subtitles/translation-guide-style-terms-and-notes': { stage: 'translate' },
+  'subtitles/translation-guide-style-terms-and-notes/the-glossary-panel-has-seven-tabs': { stage: 'translate', tab: 'glossary' },
+  'subtitles/translation-guide-style-terms-and-notes/language-packs': { settings: 'language-packs' },
+  'subtitles/review-queue': { stage: 'review' },
+  'subtitles/transcription-accuracy': { stage: 'source' },
+  'subtitles/transcription-accuracy/timing-and-splitting': { settings: 'timing-splitting' },
+  'subtitles/transcription-accuracy/blocked-phrases': { settings: 'blocked-phrases' },
+  'subtitles/speaker-diarization/speaker-detection-model': { settings: 'speaker-detection' },
+  'subtitles/live-experimental': { nav: 'live' },
+  'subtitles/narration-voices-voice-cloning': { page: { name: 'library-tools', tab: 'voices' }, label: 'Voices' },
 }
+
+/** Every guide id that has a screen, a tag or both. */
+export const HELP_MAP: Record<string, HelpMapEntry> = Object.fromEntries(
+  [...new Set([...Object.keys(TAGGED), ...Object.keys(SCREENS)])].map((id) => [id, { ...TAGGED[id], ...(SCREENS[id] ? { open: SCREENS[id] } : {}) }]),
+)
 
 /** The route a target leads to; a stage is given a placeholder title, for checks that need no real one. */
 export function targetRoute(target: HelpTarget, titleId = 1): Route {
