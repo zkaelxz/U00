@@ -372,11 +372,11 @@ def test_a_signature_by_another_key_is_not_believed(env, monkeypatch):
     assert aus._offer_schema == ("0.2.0", None)
 
 
-def test_a_copy_without_a_release_key_believes_the_manifest(env, monkeypatch):
+def test_a_copy_without_a_release_key_never_believes_the_manifest(env, monkeypatch):
     monkeypatch.setattr(us, "PUBLIC_KEY_PATH", str(env["tmp"] / "no-key.txt"))
     _serve(env, manifest=_app_manifest(db_schema_sha256="1" * 64), manifest_sig=False)
     us.check()
-    assert aus._offer_schema == ("0.2.0", "1" * 64)
+    assert aus._offer_schema == ("0.2.0", None)
 
 
 def test_setup_asks_for_a_backup_when_the_schema_is_not_believed(env, monkeypatch):
@@ -1036,7 +1036,7 @@ def test_an_unsigned_update_is_never_applied_on_its_own(env, quiet, monkeypatch)
     _serve(env, signed=False)
     us.check()
     _settle_download()
-    assert us.status()["app_verified"] is True
+    assert us.status()["app_verified"] is False
     aus.auto_apply_tick()
     assert env["started"] == [] and app_swap.read_journal(env["root"]) is None
 
@@ -1191,3 +1191,21 @@ def test_the_update_after_a_backup_never_starts_a_second_backup(env, needs_backu
     aus.continue_after_backup()
     assert len(needs_backup["started"]) == 1
     assert "did not start" in aus.status_fields()["app_backup_error"]
+
+
+def test_the_app_zip_download_refuses_when_this_copy_has_no_key(env, monkeypatch):
+    _serve(env)
+    us.check()
+    monkeypatch.setattr(us, "PUBLIC_KEY_PATH", str(env["tmp"] / "no-key.txt"))
+    with pytest.raises(ConflictError, match="no release key"):
+        aus.download()
+    assert aus._verified is None
+
+
+def test_the_private_copy_refuses_without_a_key(env, tmp_path):
+    zip_path = tmp_path / ZIP_NAME
+    zip_path.write_bytes(b"zip")
+    verified = {"path": str(zip_path), "name": ZIP_NAME, "sha256": us._file_sha256(str(zip_path)),
+                "signature": b"s" * 64}
+    with pytest.raises(ConflictError):
+        aus._private_copy(verified, None)

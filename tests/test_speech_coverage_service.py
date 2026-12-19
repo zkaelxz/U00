@@ -234,7 +234,7 @@ class TestStartRefusals:
 
     def test_no_stored_audio(self, isolated_db):
         did = isolated_db.create_drama(title_en="D")
-        with pytest.raises(UnsupportedOperationError):
+        with pytest.raises(UnsupportedOperationError, match="Upload an audio or video file"):
             svc.start_speech_coverage(did)
 
     def test_gap_length_bounds(self, drama):

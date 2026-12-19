@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 
 import { hasStatus } from '../../../../api/client'
 import { getPeaks } from '../../../../api/media'
+import { getLineWords } from '../../../../api/review'
 import { useShortcut } from '../../../../hooks/useShortcut'
 import { buttonClass } from '../../../../components/uiClasses'
 import { lineNumber } from '../../../../lineNumber'
-import type { ReviewLine } from '../../../../types/review'
+import type { LineWord, ReviewLine } from '../../../../types/review'
 import type { TranscribeGap } from '../../../../types/workspace'
 import type { PlayerHandle } from './Player'
 import { gapText } from './gapModel'
@@ -13,9 +14,10 @@ import { gapLabel, gapsInView } from './retranscribeLinesLogic'
 import { formatTime } from './reviewLogic'
 import { labelFits } from './waveLabel'
 import {
-  bucketsFor, clampEdge, clampSpan, DEFAULT_SPAN, edgeBounds, neighbourCut, NUDGE_SECONDS, panView, peakColumns, round3, snapToCut, timeToX, viewAround,
-  viewForLine, visibleLines, xToTime, zoomView, type View,
+  bucketsFor, clampEdge, clampSpan, DEFAULT_SPAN, edgeBounds, nearestWordCut, neighbourCut, NUDGE_SECONDS, panView, peakColumns, round3, snapEdge, timeToX,
+  viewAround, viewForLine, visibleLines, wordAt, xToTime, zoomView, type View,
 } from './waveformLogic'
+import { useTitleTextLang } from '../../StageContext'
 import { FrameTimingButton } from './FrameTiming'
 import { useShotChanges } from './useShotChanges'
 
@@ -41,6 +43,8 @@ interface Props {
   focusGap?: { gap: TranscribeGap; seq: number } | null
   // Every line in the title, so the last one can be stretched into the audio after it.
   lineCount?: number | null
+  // Opens Split for a line at a word: its first character and start time (null when not inside the line).
+  onSplitAtWord?: (lineId: number, atChar: number, atTime: number | null) => void
 }
 
 const HEIGHT = 96
@@ -52,12 +56,36 @@ const BUSY_RETRIES = 5
 const UNAVAILABLE = 'The waveform isn’t available for this audio.'
 const EDITING = 'Save or cancel the open edit to drag this line’s edges.'
 const RETIME_FAILED = 'Couldn’t move that edge. The line may have changed: reload and try again.'
+const NO_WORDS: LineWord[] = []
+
+// The active line's words. The server sends none unless they were heard for the
+// line's current text and time, so they are fetched again when either changes.
+function useLineWords(dramaId: number, active: ReviewLine | null): LineWord[] {
+  const [got, setGot] = useState<{ id: number; zh: string; words: LineWord[] } | null>(null)
+  const key = active ? `${active.id}\n${active.start}\n${active.end}\n${active.zh}` : ''
+  useEffect(() => {
+    if (!active) return
+    const { id, zh } = active
+    let live = true
+    // Words only add marks to the waveform; without them it works as before, so a failed fetch shows none.
+    getLineWords(dramaId, id).then((r) => {
+      if (live && r.line_id === id && r.zh === zh) setGot({ id, zh, words: r.words })
+    }, () => undefined)
+    return () => {
+      live = false
+    }
+    // Keyed on the fields the server checks the words against, not on the line object, which changes on every save.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dramaId, key])
+  // A retime keeps the old words on screen until the new answer comes; other text never shows them.
+  return got && active && got.id === active.id && got.zh === active.zh ? got.words : NO_WORDS
+}
 
 // The loudness of a window around the active line, with its neighbours as
 // cues. Dragging the active line's edges (or arrow keys on a focused edge)
 // saves start/end through the same line-edit route as the row editor, and an
 // edge stops at its neighbour instead of overlapping it.
-export default function Waveform({ dramaId, lines, active, player, hasVideo = false, onRetime, editingActive, gaps = [], gapBlocked = null, onTranscribeGap, focusGap = null, lineCount = null }: Props) {
+export default function Waveform({ dramaId, lines, active, player, hasVideo = false, onRetime, editingActive, gaps = [], gapBlocked = null, onTranscribeGap, focusGap = null, lineCount = null, onSplitAtWord }: Props) {
   const box = useRef<HTMLDivElement | null>(null)
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const head = useRef<HTMLDivElement | null>(null)
@@ -71,6 +99,9 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
   const busy = useRef(false)
   const shots = useShotChanges(dramaId)
   const duration = () => player.current?.getDuration() ?? NaN
+  const words = useLineWords(dramaId, active)
+  const textLang = useTitleTextLang()
+  const wordEls = useRef<(HTMLDivElement | null)[]>([])
 
   // Re-centre when another line becomes active, not when its times change.
   const activeId = active?.id ?? null
@@ -169,8 +200,13 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
 
   // The playhead is moved straight on its element every frame: re-rendering
   // the lines panel four times a second just to slide a line would be heavy.
+  // The spoken word is lit the same way.
   useEffect(() => {
+    const els = wordEls.current
     let raf = 0
+    let lit = -1
+    // The element, not its index: a refetch can move a kept word to another index.
+    let litEl: HTMLElement | null = null
     const tick = () => {
       const el = head.current
       const t = player.current?.getTime()
@@ -179,11 +215,21 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
         el.style.display = x >= 0 && x <= width ? 'block' : 'none'
         el.style.transform = `translateX(${x}px)`
       }
+      const now = t === undefined ? -1 : wordAt(words, t)
+      if (now !== lit) {
+        litEl?.classList.remove('is-current')
+        litEl = els[now] ?? null
+        litEl?.classList.add('is-current')
+        lit = now
+      }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [player, view, width])
+    return () => {
+      cancelAnimationFrame(raf)
+      litEl?.classList.remove('is-current')
+    }
+  }, [player, view, width, words])
 
   const dur = duration()
   const bounds = useMemo(() => (active ? edgeBounds(lines, active, lineCount, dur) : null), [lines, active, lineCount, dur])
@@ -234,12 +280,12 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
   }
   const onMove = (edge: Edge) => (e: PointerEvent<HTMLDivElement>) => {
     if (!drag || drag.edge !== edge || !bounds) return
-    setDrag({ edge, t: clampEdge(snapToCut(timeAt(e.clientX), shots.cuts, view, width), bounds[edge]) })
+    setDrag({ edge, t: clampEdge(snapEdge(timeAt(e.clientX), shots.cuts, words, view, width, e.altKey), bounds[edge]) })
   }
   const onUp = (edge: Edge) => (e: PointerEvent<HTMLDivElement>) => {
     if (!drag || drag.edge !== edge || !active || !bounds) return
     e.currentTarget.releasePointerCapture?.(e.pointerId)
-    const t = clampEdge(snapToCut(timeAt(e.clientX), shots.cuts, view, width), bounds[edge])
+    const t = clampEdge(snapEdge(timeAt(e.clientX), shots.cuts, words, view, width, e.altKey), bounds[edge])
     if (Math.abs(t - active[edge]) < 0.005) setDrag(null)
     else {
       setDrag({ edge, t })
@@ -278,6 +324,13 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
   })
 
   const seek = (e: PointerEvent<HTMLDivElement>) => player.current?.seek(timeAt(e.clientX))
+  const splitAtWord = () => {
+    if (!active || !onSplitAtWord) return
+    const k = nearestWordCut(words, player.current?.getTime() ?? active.start)
+    if (k === null) return
+    const at = words[k].start
+    onSplitAtWord(active.id, words[k].char_start, at > active.start && at < active.end ? at : null)
+  }
   const zoom = (f: number) => setView((v) => zoomView(v, f, duration()))
   const pan = (dir: number) => setView((v) => panView(v, (dir * v.span) / 2, duration()))
 
@@ -296,6 +349,18 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
         <button type="button" className={buttonClass('ghost', 'sm', 'review-wave-centre')} disabled={!active} onClick={() => active && setView(viewForLine(active, view.span, dur))}>
           Centre on line{active ? ` #${lineNumber(active.idx)}` : ''}
         </button>
+        {onSplitAtWord && (
+          <button
+            type="button"
+            className={buttonClass('ghost', 'sm')}
+            disabled={words.length < 2}
+            title={words.length < 2 ? 'This line has no word timings for its current text.' : 'Split the line before the word nearest the playhead'}
+            onClick={splitAtWord}
+            data-testid="wave-split-word"
+          >
+            Split at word
+          </button>
+        )}
         <button type="button" className={buttonClass('ghost', 'sm')} disabled={shots.busy} onClick={() => void shots.find(view)} data-testid="wave-find-shots">
           Find shot changes
         </button>
@@ -325,6 +390,25 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
               style={{ left: timeToX(s, view, width), width: cueWidth }}
             >
               {labelFits(name, cueWidth) && <span className="review-wave-cue-label">{name}</span>}
+            </div>
+          )
+        })}
+        {words.map((w, i) => {
+          const left = timeToX(w.start, view, width)
+          const wordWidth = Math.max(1, timeToX(w.end, view, width) - left)
+          return (
+            <div
+              key={`${w.char_start}-${w.start}`}
+              ref={(el) => {
+                wordEls.current[i] = el
+              }}
+              className="review-wave-word"
+              lang={textLang}
+              data-testid="wave-word"
+              title={`${w.text}: ${formatTime(w.start)} – ${formatTime(w.end)}`}
+              style={{ left, width: wordWidth }}
+            >
+              {labelFits(w.text, wordWidth) && <span className="review-wave-word-label">{w.text}</span>}
             </div>
           )
         })}

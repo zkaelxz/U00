@@ -268,6 +268,7 @@ class ExtensionSite(BaseModel):
     content_type: str = ""
     screenshot_only: bool = False
     extension_only: bool = True
+    rotating: bool = Field(False, description="The address carries a number that changes, so the PC owner can edit it.")
 
 
 class PrivateSite(BaseModel):
@@ -296,6 +297,7 @@ class SourcesSettings(BaseModel):
     demo_source_enabled: bool
     extraction_diagnostics: bool
     import_allowed_hosts: List[str] = Field(default_factory=list, description="Sites without a reader that links may be imported from away from the PC.")
+    blacktoon_host: str = Field("", description="The address of the rotating extension-only site as the owner last set it; empty means the built-in one.")
     proxy_configured: bool = Field(description="Whether a proxy is set. The URL is never returned.")
     cache_modes: List[str]
     cache: SourceCacheStats
@@ -387,6 +389,7 @@ class SourcesSettingsUpdate(BaseModel):
     demo_source_enabled: Optional[StrictBool] = None
     extraction_diagnostics: Optional[StrictBool] = None
     import_allowed_hosts: Optional[List[Annotated[str, Field(max_length=300)]]] = Field(None, max_length=100)
+    blacktoon_host: Optional[str] = Field(None, max_length=300)
 
 
 class SourceCacheClearRequest(ConfirmRequest):

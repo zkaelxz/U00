@@ -29,6 +29,8 @@ export interface SheetState {
   armDelete?: boolean
   splitAt?: number
   splitEnAt?: number | null
+  // A cut time to start from (the waveform's Split at word).
+  splitTime?: number | null
 }
 
 /** What the sheet can ask the panel to do; the panel builds it once per render. */
@@ -205,10 +207,11 @@ export function LineActionsSheet(p: Props) {
           )}
           {line && view === 'split' && (
             <SplitDialog
-              key={`${line.id}-${state.splitAt ?? ''}`}
+              key={`${line.id}-${state.splitAt ?? ''}-${state.splitTime ?? ''}`}
               line={line}
               initialAt={state.splitAt}
               initialEnAt={state.splitEnAt}
+              initialTime={state.splitTime}
               busy={p.busy}
               blocked={blocked}
               onSplit={p.actions.onSplit}

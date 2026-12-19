@@ -24,10 +24,9 @@ KEYS = tuple(s.key for s in settings_schema.SETTINGS if s.section in settings_sc
 
 def values() -> dict:
     """{key: value} for every Timing and splitting row, as a run should use it."""
-    # Imported here: the maintenance assistant imports settings_service, and a
-    # transcription worker process imports this module without needing it.
-    from services import assistant_settings_service
-    developer = assistant_settings_service.developer_mode_enabled()
+    # Imported here: a transcription worker process imports this module without needing it.
+    from services import developer_mode_service
+    developer = developer_mode_service.developer_mode_enabled()
     out = {}
     for key in KEYS:
         row = settings_schema.BY_KEY[key]

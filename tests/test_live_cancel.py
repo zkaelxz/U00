@@ -303,3 +303,46 @@ def _gone(pid):
         return False
     except OSError:
         return False
+
+
+class TestStopCaptureOnWindows:
+    """terminate() is a hard kill on Windows, so a graceful stop ends ffmpeg's input instead."""
+
+    class _Proc:
+        def __init__(self):
+            self.calls, self.closed = [], False
+            self.stdin = self
+
+        def close(self):
+            self.calls.append("close_stdin")
+            self.closed = True
+
+        def poll(self):
+            return 0 if self.closed else None
+
+        def terminate(self):
+            self.calls.append("terminate")
+
+        def wait(self, timeout=None):
+            self.calls.append("wait")
+
+        def kill(self):
+            self.calls.append("kill")
+
+    def test_closes_input_instead_of_terminating(self, monkeypatch):
+        monkeypatch.setattr(lt.os, "name", "nt")
+        proc = self._Proc()
+        lt.stop_capture(proc)
+        assert proc.calls == ["close_stdin", "wait"]
+
+    def test_kills_when_it_does_not_exit_in_time(self, monkeypatch):
+        monkeypatch.setattr(lt.os, "name", "nt")
+        proc = self._Proc()
+
+        def slow_wait(timeout=None):
+            proc.calls.append("wait")
+            if "kill" not in proc.calls:
+                raise subprocess.TimeoutExpired("ffmpeg", timeout)
+        proc.wait = slow_wait
+        lt.stop_capture(proc, timeout=0.01)
+        assert proc.calls == ["close_stdin", "wait", "kill", "wait"]

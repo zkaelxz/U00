@@ -63,6 +63,9 @@ export default defineConfig({
   // The specs share one seeded throwaway library per worker (library-page.spec.ts creates and
   // deletes a drama while library.spec.ts asserts a count of 3), so every worker gets its own.
   workers: WORKERS,
+  // Without it a file is one unit: live-video.spec.ts (221 s) sat in one worker while its shard-mates waited, and
+  // shards of equal test count differed by 3 minutes. Tests of one file no longer share an order, so each must stand alone.
+  fullyParallel: true,
   // One retry in CI: a timing-sensitive spec on a loaded runner can miss once. A spec that passes only on its retry is
   // printed as "flaky" in the job log, and one that fails twice still fails the shard.
   retries: process.env.CI ? 1 : 0,

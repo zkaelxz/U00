@@ -460,9 +460,11 @@ class Services:
         other sites, so it keeps running unless Setup brings a new caddy.exe
         or wrapper. Returns (kept running, its Caddyfile as it was)."""
         lay = self.layout
-        keep = (query_state(CADDY_SERVICE, self.run) == "RUNNING"
-                and self._caddy_files_unchanged())
+        caddy_running = query_state(CADDY_SERVICE, self.run) == "RUNNING"
+        keep = caddy_running and self._caddy_files_unchanged()
         if not keep:
+            if caddy_running:
+                self._pause_caddy_alerts()
             stop_service(CADDY_SERVICE, self.run, sleep=self.sleep)
             stop_service(APP_SERVICE, self.run, sleep=self.sleep)
             return False, None
@@ -470,7 +472,40 @@ class Services:
         from installer.service_update import _stop_app_with_caddy
         # An install that still has Caddy depending on the app has to stop
         # Caddy for this one update.
-        return not _stop_app_with_caddy(self.run, self.sleep), old
+        stopped = _stop_app_with_caddy(self.run, self.sleep, lay)
+        self._pause_flag_up = self._pause_flag_up or stopped
+        return not stopped, old
+
+    _pause_flag_up = False
+
+    def _pause_caddy_alerts(self) -> None:
+        """The external watchdog treats a stopped Caddy as an outage and alerts on it, so a Setup
+        that stops Caddy on purpose says so first."""
+        self._pause_flag_up = True
+        self._set_pause_flag(True)
+
+    def _set_pause_flag(self, on: bool) -> None:
+        """The flag only quiets alerts, so a failure to write or clear it must never fail Setup or
+        hide why an install failed."""
+        from installer.service_update import _set_pause_flag
+        try:
+            _set_pause_flag(self.layout, self.run, on)
+        except Exception as e:
+            self.run.log(f"watchdog pause flag {'not written' if on else 'not removed'}: {e}")
+
+    def _resume_caddy_alerts(self, installed: bool) -> None:
+        """Takes the pause flag down. After a good install it first waits for Caddy to answer:
+        the watchdog's first failed look at a public site is already an alert, and Caddy needs a
+        moment after its service reports running. A failed install clears it at once, even with
+        Caddy left down, so the watchdog reports that instead of staying silent."""
+        if not self._pause_flag_up:
+            return
+        self._pause_flag_up = False
+        try:
+            if installed and query_state(CADDY_SERVICE, self.run) == "RUNNING":
+                wait_until(lambda: self.port_check(HTTPS_PORT), CADDY_WAIT_SECONDS, sleep=self.sleep)
+        finally:
+            self._set_pause_flag(False)
 
     def _remote_off(self, caddy_running: bool) -> None:
         self._write_state(0)
@@ -513,6 +548,16 @@ class Services:
             return True
 
     def install(self, api_port=None) -> str:
+        """See _install. The pause flag _stop_for_install may raise comes down however it ends."""
+        installed = False
+        try:
+            message = self._install(api_port)
+            installed = True
+            return message
+        finally:
+            self._resume_caddy_alerts(installed)
+
+    def _install(self, api_port=None) -> str:
         """Seeds the admin folder, creates both services or refreshes them
         after an update, and starts Baihe Studio's on the port config.json
         stores. `api_port` (Setup's --port) is used only when none is stored

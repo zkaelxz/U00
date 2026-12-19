@@ -19,6 +19,8 @@ interface Props {
   // Code-point offsets to start from (Alt+Enter passes the editor's cursor).
   initialAt?: number
   initialEnAt?: number | null
+  // Seconds to fill the cut time with (a word's start picked on the waveform).
+  initialTime?: number | null
   busy: boolean
   blocked: string | null
   onSplit: (choice: SplitChoice) => void
@@ -91,7 +93,7 @@ function CutText({ label, text, lang, at, onChange }: CutTextProps) {
 // Split one line in two. The cursor in the source text (or the number field)
 // sets where it breaks; the translation stays on the first piece unless it is
 // split too. Nothing changes until "Split line".
-export function SplitDialog({ line, initialAt, initialEnAt, busy, blocked, onSplit, onCancel, onPlayRange }: Props) {
+export function SplitDialog({ line, initialAt, initialEnAt, initialTime, busy, blocked, onSplit, onCancel, onPlayRange }: Props) {
   const textLang = useTitleTextLang()
   const zhLen = charCount(line.zh)
   const enLen = charCount(line.en)
@@ -99,7 +101,7 @@ export function SplitDialog({ line, initialAt, initialEnAt, busy, blocked, onSpl
   const [splitEn, setSplitEn] = useState(initialEnAt !== undefined && initialEnAt !== null && enLen > 1)
   // Null until the user picks a translation cut: it then follows the source cut.
   const [enManual, setEnManual] = useState<number | null>(initialEnAt ?? null)
-  const [time, setTime] = useState('')
+  const [time, setTime] = useState(initialTime === undefined || initialTime === null ? '' : String(initialTime))
   const enAt = clampInside(enManual ?? proportionalCut(zhLen, at, line.en), enLen)
 
   const [zh1, zh2] = splitPieces(line.zh, at)

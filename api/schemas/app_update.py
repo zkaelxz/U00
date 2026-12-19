@@ -50,8 +50,9 @@ class UpdateStatus(BaseModel):
     verified_version: Optional[str] = Field(None, description="The version Install would start.")
     verified_name: Optional[str] = None
     can_install: bool
-    signature_check: bool = Field(description="This copy has a release public key, so an update is "
-                                              "accepted only with a valid release signature.")
+    signature_check: bool = Field(description="Always true: an update is accepted only with a valid "
+                                              "release signature, and a copy with no usable release key "
+                                              "refuses updates.")
     signature_verified: bool = Field(description="The verified download's release signature was checked.")
     auto_check: bool
     include_prereleases: bool = Field(False, description="Betas are offered as updates (only a newer one).")
