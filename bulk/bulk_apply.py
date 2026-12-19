@@ -19,7 +19,7 @@ import glossary_substitution
 import translation_notes
 import word_replacements
 from lib.errors import NotFoundError
-from translation_finish import mark_translated_if_complete, untranslated_line_count
+from translation_finish import may_become_translated, mark_translated_if_complete, untranslated_line_count
 
 
 def require_bulk_job(bulk_job_id: int) -> dict:
@@ -119,7 +119,8 @@ def _save_applied_english(job: dict, current: list, counts: dict, label: str):
                                     engine=job["engine"], model=job["model"] or "", make_active=True)
         # Applying SOME lines must not claim the whole drama is translated.
         _status = dict(translation_engine=job["engine"])
-        if untranslated_line_count(job["drama_id"]) == 0:
+        if (untranslated_line_count(job["drama_id"]) == 0
+                and may_become_translated(job["drama_id"])):
             _status["status"] = "translated"
         db.update_drama(job["drama_id"], **_status)
     return kept

@@ -127,3 +127,34 @@ def test_finish_run_logs_how_long_each_step_took(isolated_db):
         log = f.read()
     assert f"finish step translation version for title {did}" in log
     assert f"finish step review flags for title {did}" in log
+
+
+@pytest.mark.parametrize("status", ["dubbed", "exported"])
+def test_a_finished_translation_run_never_moves_a_later_stage_back(isolated_db, status):
+    from types import SimpleNamespace as NS
+    did = _two_line_drama(isolated_db, status=status, en=("a", "b"))
+    lines = isolated_db.load_line_objects(did)
+    translation_finish.finish_translation_run(did, lines, NS(model="fake"), "claude", "audio_drama",
+                              glossary_terms=[], errors=[], enforce_ids={ln.id for ln in lines})
+    assert _status(isolated_db, did) == status
+
+
+@pytest.mark.parametrize("status,expected", [("dubbed", False), ("exported", False),
+                                             ("aligned", True), ("translated", True)])
+def test_only_earlier_stages_may_become_translated(isolated_db, status, expected):
+    did = _two_line_drama(isolated_db, status=status, en=("a", "b"))
+    assert translation_finish.may_become_translated(did) is expected
+
+
+def test_bulk_apply_leaves_a_dubbed_title_dubbed(isolated_db):
+    from tests.test_bulk_translate import _answer_every_request, _claude_engine, _drama, _submit
+    engine = _claude_engine()
+    did = _drama(isolated_db, n=3)
+    bulk_id = _submit(isolated_db, did, engine)
+    isolated_db.update_drama(did, status="dubbed")
+    batches = engine.client.messages.batches
+    _answer_every_request(batches)
+    batches.status = "ended"
+    bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine))
+    assert isolated_db.get_bulk_job(bulk_id)["result_summary"]["applied"] > 0
+    assert _status(isolated_db, did) == "dubbed"

@@ -441,12 +441,15 @@ def lines_to_vtt(lines, field: str = "en", notes_by_idx: dict | None = None,
     speaker_names: see core.cue_speaker_name; a named cue is wrapped in a
     <v Name> voice tag."""
     cues = ["WEBVTT\n"]
-    for i, ln in enumerate(lines, start=1):
+    for ln in lines:
         text = _cue_text(ln, field, notes_by_idx, wrap_chars, escape=True,
                          language=language, chinese_script=chinese_script)
         # A blank line ends a cue, so the rest of the text would be lost:
         # keep only the lines that have something on them.
         text = "\n".join(part for part in re.split(r"\r\n|\r|\n", text) if part.strip())
+        if not text:
+            continue  # an untranslated line would show as an empty cue
+        i = len(cues)
         name = cue_speaker_name(ln, speaker_names)
         if name and text:
             text = f"<v {_vtt_escape(name)}>{text}</v>"

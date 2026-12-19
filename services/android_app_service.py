@@ -103,7 +103,8 @@ def fetch_latest() -> dict:
         os.makedirs(folder, exist_ok=True)
         staged = os.path.join(folder, APK_NAME + ".new")
         gh.fetch_verified(urls[APK_NAME], staged, assets[APK_NAME].get("size"), MAX_APK_BYTES,
-                          digest, None, None, APK_NAME, lambda _n: None, what="phone app")
+                          digest, None, None, APK_NAME, lambda _n: None, what="phone app",
+                          signed=False)
         try:
             if not zipfile.is_zipfile(staged):
                 raise ConflictError("The fetched phone-app file isn't an APK, so it was deleted.")
