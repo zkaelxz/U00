@@ -29,6 +29,9 @@ export async function mockScanlate(page: Page, over: Partial<ComicMockOptions> =
   // Everything installed; a spec overrides this route to make something missing.
   await page.route('**/api/setup/readiness', (route) => json(route, { cv2: true, pytesseract: true, tesseract_program: true, paddle_ocr: true, torch: true }))
 
+  // The ML detector's Download button looks for a running download; none is.
+  await page.route('**/api/jobs/model_download_*', (route) => route.fulfill({ status: 404, json: { detail: 'Not found' } }))
+
   await page.route(new RegExp(`${root}/config$`), (route) =>
     json(route, {
       drama_id: id, source_language: 'zh',
