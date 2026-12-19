@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { placeholderSpare } from './placeholderFits'
+
 // Data comes from e2e/serve_seeded_api.py -- three dramas.
 
 // The Library's drama list, so the Continue shelf and Library tools never match.
@@ -106,17 +108,10 @@ test('beside the docked menu the search box shows its whole placeholder, wrappin
   await page.goto('/')
   const search = page.getByRole('searchbox', { name: /Search titles/ })
   await expect(search).toBeVisible()
-  // An input scrolls its placeholder silently, so compare the text's width with the room inside the box.
   // These widths each cut the placeholder when the box started at 16rem.
   for (const width of [700, 850, 1280]) {
     await page.setViewportSize({ width, height: 720 })
-    const spare = await search.evaluate(async (el: HTMLInputElement) => {
-      await document.fonts.ready
-      const cs = getComputedStyle(el)
-      const ctx = document.createElement('canvas').getContext('2d')!
-      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-      return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - ctx.measureText(el.placeholder).width
-    })
+    const spare = await placeholderSpare(search)
     expect(spare, `${width}px`).toBeGreaterThanOrEqual(0)
   }
 })
