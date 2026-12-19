@@ -60,6 +60,7 @@ const SeriesListPage = lazy(() => import('./pages/series/SeriesList'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const SourcesPage = lazy(() => import('./pages/Sources'))
 const UpdatesPage = lazy(() => import('./pages/Updates'))
+const HelpPage = lazy(() => import('./pages/Help'))
 const HistoryPage = lazy(() => import('./pages/History'))
 const FollowingPage = lazy(() => import('./pages/Following'))
 const OnlineHistoryPage = lazy(() => import('./pages/OnlineHistory'))
@@ -256,6 +257,7 @@ export default function App() {
       {route.name === 'following' && <FollowingPage />}
       {route.name === 'online-history' && <OnlineHistoryPage />}
       {route.name === 'diagnostics' && <DiagnosticsPage />}
+      {route.name === 'help' && <HelpPage section={route.s} title={route.title} context={navContext} />}
       {route.name === 'benchmark' && <BenchmarkPage compare={route.compare} />}
     </>
   )

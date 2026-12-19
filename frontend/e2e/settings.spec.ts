@@ -198,13 +198,6 @@ test('a failed settings load shows Retry, and Retry brings the other tabs back',
   await expect(page.getByRole('tab', { name: /Engines/ })).toBeVisible()
 })
 
-test('Settings links to the user guide in a new tab', async ({ page }) => {
-  await page.goto('/#/settings')
-  const help = page.getByRole('link', { name: 'Help: user guide' })
-  await expect(help).toHaveAttribute('href', /\/docs\/user-guide\.md$/)
-  await expect(help).toHaveAttribute('target', '_blank')
-})
-
 test('PC alerts save on leaving a field, skip an unchanged one, and keep a bad value as typed', async ({ page }) => {
   const rule = (id: string, label: string, limit: number) => ({
     id, label, unit: '%', below: false, has_limit: true, enabled: true, limit, minutes: 15,

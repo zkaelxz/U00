@@ -14,6 +14,7 @@ import { showOllamaKey } from '../pages/settings/ollamaKeyModel'
 import { myLimits } from '../pages/settings/limitsModel'
 import { routeHref, type Route } from '../router'
 import { STAGE_IDS, STAGE_LABELS } from '../pages/workspace/stages'
+import type { GuideHit } from '../help/guideParse'
 import { navId, visibleNavItemsFor, type NavContext } from './navItems'
 
 export interface PaletteEntry {
@@ -47,6 +48,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
 const TITLE_RESULT_LIMIT = 8
 const LINE_RESULT_LIMIT = 5
 const LINE_LABEL_LENGTH = 80
+const GUIDE_RESULT_LIMIT = 6
 // Two characters is the shortest word worth a search over every line of a title.
 export const MIN_LINE_QUERY = 2
 
@@ -125,6 +127,22 @@ export function lineEntries(lines: readonly ReviewLine[], dramaId: number, query
   })
 }
 
+/**
+ * Guide hits for the typed words (the guide search already chose and ranked them, and dropped what this
+ * person is not shown). They are listed after every page, setting, title and line, so a question still
+ * finds the screen itself first. On a title's page the link remembers the title, for sections about its stages.
+ */
+export function guideEntries(hits: readonly GuideHit[], route: Route): PaletteEntry[] {
+  const title = route.name === 'drama' ? route.id : undefined
+  return hits.slice(0, GUIDE_RESULT_LIMIT).map((h) => ({
+    id: `guide-${h.id}`,
+    label: h.label,
+    hint: 'Guide',
+    href: routeHref({ name: 'help', s: h.id, title }),
+    keywords: h.within ?? '',
+  }))
+}
+
 export function paletteEntries(ctx: NavContext, route: Route): PaletteEntry[] {
   const stages: PaletteEntry[] =
     route.name === 'drama'
@@ -192,10 +210,10 @@ export function isPaletteShortcut(e: KeyLike): boolean {
 
 const SEARCH_ROUTES: ReadonlySet<Route['name']> = new Set(['library', 'settings', 'sources', 'discover'])
 
-// Library, Find & Add and its tabs, Browse, History, Jobs and Settings have a search box of their own: the header's
+// Library, Find & Add and its tabs, Browse, History, Jobs, Settings and Help have a search box of their own: the header's
 // search button would be a second one (Ctrl+K still works).
 const OWN_SEARCH_ROUTES: ReadonlySet<Route['name']> = new Set([
-  'library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings',
+  'library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings', 'help',
 ])
 
 export function pageHasOwnSearch(route: Route): boolean {

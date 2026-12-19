@@ -4,7 +4,7 @@ import type { AuthMe } from '../api/auth'
 import type { SessionState } from '../hooks/useSession'
 import type { DramaSummary } from '../api/types'
 import type { ReviewLine } from '../types/review'
-import { filterEntries, isPaletteShortcut, lineEntries, lineSearchTitle, pageHasOwnSearch, paletteEntries, settingsEntries, titleEntries, type PaletteEntry } from './palette'
+import { filterEntries, guideEntries, isPaletteShortcut, lineEntries, lineSearchTitle, pageHasOwnSearch, paletteEntries, settingsEntries, titleEntries, type PaletteEntry } from './palette'
 import type { NavContext } from './navItems'
 
 const owner = { id: 1, email: 'o@example.com', display_name: 'Owner', is_admin: true, is_local_owner: true }
@@ -213,10 +213,25 @@ describe('line search', () => {
 
 describe('pageHasOwnSearch', () => {
   it('drops the header search on Library, Find & Add, Jobs and Settings only', () => {
-    for (const name of ['library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings'] as const) {
+    for (const name of ['library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings', 'help'] as const) {
       expect(pageHasOwnSearch({ name } as never)).toBe(true)
     }
     expect(pageHasOwnSearch({ name: 'translate' } as never)).toBe(false)
     expect(pageHasOwnSearch({ name: 'drama', id: 1, stage: 'review' } as never)).toBe(false)
+  })
+})
+
+describe('guideEntries', () => {
+  const hits = Array.from({ length: 9 }, (_, i) => ({ id: `guide/part-${i}`, label: `Part ${i}`, within: i ? 'Start here' : null }))
+
+  it('lists a few guide hits as Guide rows that open Help at that part', () => {
+    const entries = guideEntries(hits, { name: 'library' })
+    expect(entries).toHaveLength(6)
+    expect(entries[0]).toEqual({ id: 'guide-guide/part-0', label: 'Part 0', hint: 'Guide', href: '#/help?s=guide/part-0', keywords: '' })
+  })
+
+  it('carries the open title along, so a part about a stage can lead back to it', () => {
+    expect(guideEntries(hits, { name: 'drama', id: 5, stage: 'review' })[1].href).toBe('#/help?s=guide/part-1&title=5')
+    expect(guideEntries(hits, { name: 'read', id: 5, page: null })[1].href).toBe('#/help?s=guide/part-1')
   })
 })

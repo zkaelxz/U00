@@ -17,6 +17,7 @@ import { enableDeveloperMode } from './sourceHelpers'
 const PAGES = [
   '#/', '#/settings', '#/jobs', '#/translate', '#/make-subtitles', '#/diagnostics',
   '#/benchmark', '#/sources', '#/sources?tab=manage', '#/manga', '#/library-tools', '#/drama/2', '#/drama/3', '#/read/2',
+  '#/help', '#/help?s=subtitles/translation-engines',
 ]
 
 async function axeSummary(page: Page, testInfo: TestInfo) {
