@@ -108,6 +108,12 @@ owner**, **Shown in the Advanced view**, **Needs Developer Mode**, or **Open a t
 about a title's Transcribe, Translate, Review and Export (ask from the title's page, with Ctrl+K, and the
 button opens that title). Away from the main PC the parts about installing and setting up the PC are left out,
 and so are the parts about an area that is switched off. The guide's pictures are not shown in the app.
+Once you have typed a question in Help's search box, **Ask AI** answers it from this guide only: it sends your
+question and the matching parts of the guide to the engine chosen for your account (the same rules as the
+Reader's Ask: you need the right to start jobs, a paid engine needs the paid-engines right, and it counts
+toward the monthly cap), shows the answer as plain text, and lists the parts of the guide it used with their
+**Open** buttons. When the guide doesn't cover the question it says **Not in the guide** and the search
+matches stay below; if no engine is available it says so and search still works.
 
 ## What the app is
 

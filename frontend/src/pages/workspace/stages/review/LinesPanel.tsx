@@ -327,9 +327,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
     setAi, setKeysOpen, setStatus, queue: queue.on, noSpeakerCount: queue.on ? 0 : fill.stepCount, activeGuesses: fill.activeGuesses,
   })
 
-  const counts = data
-    ? { all: allTotal, flagged: data.flagged_count, untranslated: data.untranslated_count, unreviewed: data.unreviewed_count ?? 0, shaky: data.shaky_count ?? 0, risk: data.risk_count ?? 0, marked: data.marked_count }
-    : null
+  const counts = data ? { all: allTotal, flagged: data.flagged_count, untranslated: data.untranslated_count, unreviewed: data.unreviewed_count ?? 0, shaky: data.shaky_count ?? 0, risk: data.risk_count ?? 0, marked: data.marked_count } : null
   const setSpeaker = useSetSpeakerPanel(dramaId, selection.selectedIds, onChanged)
   const selectionCtx = selectionContext(dramaId, selection, setStatus, {
     openCompare: onCompareSelected ?? (() => {}),

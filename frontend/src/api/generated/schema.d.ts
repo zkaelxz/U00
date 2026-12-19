@@ -8057,6 +8057,34 @@ export interface components {
              */
             status: string;
         };
+        /** HelpAnswer */
+        HelpAnswer: {
+            /** Answer */
+            answer: string;
+            /** Covered */
+            covered: boolean;
+            /** Section Ids */
+            section_ids: string[];
+        };
+        /**
+         * HelpAskRequest
+         * @description The question and the turns before it. Nothing else is taken: the guide text the answer is
+         *     grounded in and the engine are chosen by the server, so an account's paid engine can only be
+         *     asked about the guide.
+         */
+        HelpAskRequest: {
+            /** Chat History */
+            chat_history?: components["schemas"]["HelpChatTurn"][];
+            /** Question */
+            question: string;
+        };
+        /** HelpChatTurn */
+        HelpChatTurn: {
+            /** Content */
+            content: string;
+            /** Role */
+            role: string;
+        };
         /** ImportDramasDone */
         ImportDramasDone: {
             /** Counts */
