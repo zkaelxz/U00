@@ -278,3 +278,18 @@ def test_a_skipped_region_is_still_kept_off_by_the_cut(title):
     db.save_bubbles(old[1]["id"], [{"x": 1, "y": 290, "w": 5, "h": 80, "source_text": "sign", "skip": True}])
     mask = svc._known_regions(old[:2], [700, 700])
     assert mask[990:1070].all()
+
+
+def test_a_recut_removes_the_old_rendered_pictures(title):
+    import db
+    import services.webtoon_reslice_service as svc
+    folder = db.drama_dir(title)
+    rendered = []
+    for page in db.list_pages(title):
+        name = f"rendered_{page['id']}.png"
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(b"x")
+        db.update_page(page["id"], rendered_filename=name)
+        rendered.append(name)
+    assert svc.reslice(title, confirm=True)["applied"] is True
+    assert not any(os.path.exists(os.path.join(folder, n)) for n in rendered)

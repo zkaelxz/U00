@@ -14,6 +14,7 @@ from scanlate import scanlate_inpaint  # noqa: E402
 from scanlate import scanlate_fonts  # noqa: E402
 from scanlate import scanlate_text_layout  # noqa: E402
 from services import keep_original_service, scanlate_render_service  # noqa: E402
+from tools import scanlate_bench  # noqa: E402
 
 
 def test_a_strip_tail_that_is_only_the_overlap_band_joins_the_last_slice(tmp_path):
@@ -102,15 +103,16 @@ def _ink(img):
 
 
 def test_kanji_in_english_text_use_a_cjk_font_when_one_exists(monkeypatch):
-    font = scanlate_fonts.find_cjk_font()
-    if font is None:
-        pytest.skip("no CJK font on this machine")
+    # The bench's bundled CJK subset stands in where the machine has none, as on the CI runner;
+    # it holds only the bench's characters, so the kanji are two of those.
+    font = scanlate_fonts.find_cjk_font() or str(scanlate_bench.BUNDLED_FONT)
+    monkeypatch.setattr(scanlate_text_layout, "find_cjk_font", lambda: font)
     box = {"x": 0, "y": 0, "w": 120, "h": 60}
     img = Image.new("RGB", (120, 60), "white")
-    scanlate_text_layout.render_text_in_box(img, box, "漢字", font_size=30)
+    scanlate_text_layout.render_text_in_box(img, box, "名字", font_size=30)
     tofu = Image.new("RGB", (120, 60), "white")
     monkeypatch.setattr(scanlate_text_layout, "find_cjk_font", lambda: None)
-    scanlate_text_layout.render_text_in_box(tofu, box, "漢字", font_size=30)
+    scanlate_text_layout.render_text_in_box(tofu, box, "名字", font_size=30)
     assert _ink(img) > 0 and _ink(tofu) == 0
 
 

@@ -33,7 +33,7 @@ class FfmpegTimeout(subprocess.TimeoutExpired):
 
 def _run_ffmpeg(cmd, timeout):
     try:
-        subprocess.run(cmd, check=True, capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
+        return subprocess.run(cmd, check=True, capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
     except subprocess.CalledProcessError as exc:
         raise FfmpegError(exc.returncode, ["ffmpeg"]) from None
     except subprocess.TimeoutExpired as exc:
@@ -89,3 +89,27 @@ def extract_audio_slice(audio_path: str, start: float, end: float, out_path: str
            "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", out_path]
     _run_ffmpeg(cmd, timeout)
     return out_path
+
+
+# One channel or the channel check of a Lab clip; Lab clips are minutes long, this only stops a hung ffmpeg.
+CHANNEL_TIMEOUT_SECONDS = 600.0
+
+
+def extract_channel(audio_path: str, channel: int, out_path: str,
+                    timeout: float = CHANNEL_TIMEOUT_SECONDS):
+    """One channel (0 left, 1 right) of a stereo file as the 16 kHz mono wav the transcribers read,
+    for hearing each ear on its own where the usual mix could bury a quiet side."""
+    cmd = ["ffmpeg", "-y", *video_export.local_input(), "-i", audio_path, "-vn",
+           "-af", f"pan=mono|c0=c{int(channel)}", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", out_path]
+    _run_ffmpeg(cmd, timeout)
+    return out_path
+
+
+def read_two_channels_pcm(audio_path: str, rate: int, max_seconds: float,
+                          timeout: float = CHANNEL_TIMEOUT_SECONDS) -> bytes:
+    """The first two channels of the file's first max_seconds as interleaved 16-bit little-endian
+    samples at `rate`, high-passed so low rumble doesn't count as speech energy."""
+    cmd = ["ffmpeg", *video_export.local_input(), "-i", audio_path, "-vn", "-t", str(max_seconds),
+           "-af", "pan=stereo|c0=c0|c1=c1,highpass=f=150", "-ar", str(int(rate)),
+           "-f", "s16le", "-acodec", "pcm_s16le", "-"]
+    return _run_ffmpeg(cmd, timeout).stdout

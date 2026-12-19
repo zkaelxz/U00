@@ -174,6 +174,7 @@ describe('review api', () => {
     await review.getPacingFlags(2, f)
     await review.getLineProvenance(2, 9, f)
     await review.getLineOriginalText(2, 9, f)
+    await review.getLineWords(2, 9, f)
     expect(calls.map((c) => c.url)).toEqual([
       '/api/review/dramas/2/consistency',
       '/api/review/dramas/2/emotions',
@@ -183,6 +184,7 @@ describe('review api', () => {
       '/api/review/dramas/2/pacing-flags',
       '/api/review/dramas/2/lines/9/provenance',
       '/api/review/dramas/2/lines/9/original-text',
+      '/api/review/dramas/2/lines/9/words',
     ])
     expect(calls.every((c) => (c.init?.method ?? 'GET') === 'GET')).toBe(true)
     expect(review.notesMarkdownUrl(2)).toMatch(/\/api\/review\/dramas\/2\/notes\/markdown$/)

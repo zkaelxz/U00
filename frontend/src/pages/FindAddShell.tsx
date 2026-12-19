@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 
 import { PageShell } from '../components/PageShell'
 import { routeHref } from '../router'
-import { useDeveloperMode } from './assistant/developerMode'
+import { useDeveloperMode } from '../hooks/developerMode'
 import '../components/tabs.css'
 
 type FindAddTab = 'add' | 'discover'

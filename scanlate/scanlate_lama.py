@@ -155,6 +155,10 @@ def _build_lama_generator():
     return nn.Sequential(*layers)
 
 
+class _CheckpointMismatch(RuntimeError):
+    """The checkpoint can never fit this architecture, so retrying is pointless."""
+
+
 def _load_lama_generator(hf_token: str | None = None, allow_download: bool = True):
     """Loads the LaMa-manga checkpoint into _build_lama_generator()'s
     architecture, downloading it first when `allow_download` and it isn't
@@ -200,14 +204,15 @@ def _load_lama_generator(hf_token: str | None = None, allow_download: bool = Tru
         own_keys = list(generator.state_dict().keys())
         missing, unexpected = generator.load_state_dict(state_dict, strict=False)
         if len(missing) > len(own_keys) * 0.1:
-            raise RuntimeError(
+            raise _CheckpointMismatch(
                 f"LaMa-manga checkpoint doesn't match the expected generator shape "
                 f"({len(missing)}/{len(own_keys)} weights unmatched, "
                 f"{len(unexpected)} unexpected keys in the checkpoint) -- "
                 f"_build_lama_generator() likely needs updating against this "
                 f"checkpoint's real state_dict key names."
             )
-    except Exception as exc:
+    except _CheckpointMismatch as exc:
+        # Only this is permanent; a locked file or MemoryError may clear on the next call.
         _lama_load_error = f"{type(exc).__name__}: {exc}"
         raise
     generator.eval()

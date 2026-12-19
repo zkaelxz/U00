@@ -63,6 +63,9 @@ export default defineConfig({
   // The specs share one seeded throwaway library per worker (library-page.spec.ts creates and
   // deletes a drama while library.spec.ts asserts a count of 3), so every worker gets its own.
   workers: WORKERS,
+  // Without it a file is one unit: live-video.spec.ts (221 s) sat in one worker while its shard-mates waited, and
+  // shards of equal test count differed by 3 minutes. Tests of one file no longer share an order, so each must stand alone.
+  fullyParallel: true,
   // One retry in CI: a timing-sensitive spec on a loaded runner can miss once. A spec that passes only on its retry is
   // printed as "flaky" in the job log, and one that fails twice still fails the shard.
   retries: process.env.CI ? 1 : 0,
@@ -107,6 +110,7 @@ export default defineConfig({
       },
     },
   ]),
+  // --bypass-lock: Vite 8.4 refuses a second preview for the same project, and each worker and the catalogue build run their own.
   webServer: Array.from({ length: WORKERS }, (_, w): NonNullable<PlaywrightTestConfig['webServer']> => {
     const api = API_PORT + w * PORT_STEP
     const web = WEB_PORT + w * PORT_STEP
@@ -119,14 +123,14 @@ export default defineConfig({
         timeout: 60_000,
       },
       {
-        command: `${prebuilt || w ? '' : 'npm run build && '}npx vite preview --port ${web}`,
+        command: `${prebuilt || w ? '' : 'npm run build && '}npx vite preview --bypass-lock --port ${web}`,
         url: `http://127.0.0.1:${web}`,
         env: { BAIHE_API_URL: `http://127.0.0.1:${api}` },
         reuseExistingServer: false,
         timeout: 120_000,
       },
       {
-        command: `${prebuilt || w ? '' : 'npx vite build --outDir dist-catalogue --emptyOutDir && '}npx vite preview --outDir dist-catalogue --port ${catalogue}`,
+        command: `${prebuilt || w ? '' : 'npx vite build --outDir dist-catalogue --emptyOutDir && '}npx vite preview --bypass-lock --outDir dist-catalogue --port ${catalogue}`,
         url: `http://127.0.0.1:${catalogue}`,
         env: { BAIHE_API_URL: `http://127.0.0.1:${api}`, BAIHE_E2E_CATALOGUE: '1' },
         reuseExistingServer: false,

@@ -691,3 +691,57 @@ def test_a_broken_tagging_checkpoint_is_logged_and_never_fails_the_run(monkeypat
         on_batch({0: "A"})
         narration_service.finish_tagging_checkpoint(1)
     assert done == {} and caplog.text.count("checkpoint store down") == 3
+
+
+# Status must follow the lines: a line added without English reopens a translated title.
+def test_adding_chapters_to_a_translated_title_makes_it_aligned(isolated_db):
+    from core import Line
+    did = _drama(isolated_db, status="translated")
+    isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="一", en="a"),
+                                 Line(idx=1, start=1, end=2, zh="二", en="b")])
+    narration_service._append_lines(f"narration_{did}", did, [Line(idx=0, start=0, end=1, zh="三", en="")])
+    assert [r["en"] for r in isolated_db.load_lines(did)] == ["a", "b", ""]
+    assert isolated_db.get_drama(did)["status"] == "aligned"
+
+
+def _fake_tagger(monkeypatch):
+    from engine_backends import llm_tasks, engine_registry
+    monkeypatch.setattr(engine_registry, "get_engine", lambda *a, **k: _Engine())
+    monkeypatch.setattr(llm_tasks, "tag_speakers_by_id", lambda chunks, engine, known, **k: {})
+
+
+def _split(did, text, chapters=None):
+    narration_service._run_narration_job(f"narration_{did}", did, text, "claude", "k", None, chapters=chapters)
+
+
+# A re-run must not wipe fields it does not own: sfx and lang are set by hand on a line
+# and the carry-over in _carry_over_existing does not copy them.
+@pytest.mark.parametrize("text, chapters", [(NOVEL, None), (BOOK, (2, 2))], ids=["whole_text", "chosen_chapters"])
+def test_rerunning_split_keeps_a_lines_sfx_and_lang(isolated_db, monkeypatch, text, chapters):
+    did = _drama(isolated_db, novel=text)
+    _fake_tagger(monkeypatch)
+    _split(did, text, chapters)
+    first = isolated_db.load_line_objects(did)
+    first[0].sfx, first[0].lang = True, "ja"
+    isolated_db.save_lines(did, first)
+    assert (isolated_db.load_line_objects(did)[0].sfx, isolated_db.load_line_objects(did)[0].lang) == (True, "ja")
+    _split(did, text, chapters)
+    after = isolated_db.load_line_objects(did)
+    assert after[0].id == first[0].id
+    assert (after[0].sfx, after[0].lang) == (True, "ja")
+
+
+# English is carried over by text, so a re-split that keeps every line keeps a complete translation.
+@pytest.mark.parametrize("text, chapters", [(NOVEL, None), (BOOK, (2, 2))], ids=["whole_text", "chosen_chapters"])
+def test_rerunning_split_keeps_a_fully_translated_title_translated(isolated_db, monkeypatch, text, chapters):
+    did = _drama(isolated_db, novel=text)
+    _fake_tagger(monkeypatch)
+    _split(did, text, chapters)
+    lines = isolated_db.load_line_objects(did)
+    for ln in lines:
+        ln.en = "E:" + ln.zh
+    isolated_db.save_lines(did, lines)
+    isolated_db.update_drama(did, status="translated")
+    _split(did, text, chapters)
+    assert all(r["en"] for r in isolated_db.load_lines(did))
+    assert isolated_db.get_drama(did)["status"] == "translated"

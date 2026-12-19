@@ -27,7 +27,7 @@ from services import (
     transcribe_pipeline,
     transcribe_service,
 )
-from lib.errors import (ConflictError, InvalidInputError, UnsupportedOperationError)
+from lib.errors import (NoAudioError, ConflictError, InvalidInputError)
 
 MIN_GAP_SECONDS = 2.0
 # One transcription window per added line: Whisper does best on short windows,
@@ -224,7 +224,7 @@ def add_gap_lines(drama_id: int, expected_line_ids, *, start, end,
     drama = restructure._require_drama(drama_id)
     audio_path = transcribe_service._drama_audio_path(drama_id, drama)
     if audio_path is None:
-        raise UnsupportedOperationError(f"No audio available for title {drama_id}.")
+        raise NoAudioError()
     # The cheap refusals come before any audio work so a stale or blocked
     # request can't tie up a worker thread decoding; structural_write checks
     # them again under the lock.

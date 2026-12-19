@@ -294,3 +294,9 @@ export function summarizeEngineFailure(
   }
   return { kind: 'other', summary: `The ${engineLabel} test failed.` }
 }
+
+/** One line for a PC-only settings call that failed: the heading, then its detail when there is one. */
+export function pcOnlyErrorLine(e: unknown): string {
+  const { title, detail } = describeError(e, { pcOnly: true, serverText: true })
+  return detail ? `${title} ${detail}` : title
+}

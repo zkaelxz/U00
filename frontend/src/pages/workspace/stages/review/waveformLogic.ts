@@ -1,7 +1,7 @@
 // Pure helpers for the Review waveform timeline: the visible window, time <->
 // pixel mapping, peak columns, and where a line's edges may be dragged to.
 
-import type { ReviewLine } from '../../../../types/review'
+import type { LineWord, ReviewLine } from '../../../../types/review'
 
 type Timed = Pick<ReviewLine, 'id' | 'idx' | 'start' | 'end'>
 
@@ -132,4 +132,34 @@ export function neighbourCut(cuts: number[], t: number, dir: 1 | -1): number | n
 // `cuts` plus `found`, ascending and without repeats, so a pan keeps the cuts already found.
 export function mergeCuts(cuts: number[], found: number[]): number[] {
   return [...new Set([...cuts, ...found])].sort((a, b) => a - b)
+}
+
+type WordTime = Pick<LineWord, 'start' | 'end'>
+
+// The word being spoken at `t`, or -1 between and outside the words.
+export function wordAt(words: WordTime[], t: number): number {
+  return words.findIndex((w) => t >= w.start && t < w.end)
+}
+
+// Where an edge dragged to `t` lands: a shot change or a word edge within
+// SNAP_PX, unless the drag holds Alt (free) for a point between them.
+export function snapEdge(t: number, cuts: number[], words: WordTime[], view: View, width: number, free: boolean): number {
+  if (free) return t
+  return snapToCut(t, [...cuts, ...words.flatMap((w) => [w.start, w.end])], view, width)
+}
+
+// The word "Split at word" cuts before: the one whose start is nearest `t`.
+// Never the first word, which would leave the first piece empty; null with
+// fewer than two words.
+export function nearestWordCut(words: WordTime[], t: number): number | null {
+  let best: number | null = null
+  let bestGap = Infinity
+  for (let k = 1; k < words.length; k += 1) {
+    const gap = Math.abs(words[k].start - t)
+    if (gap < bestGap) {
+      best = k
+      bestGap = gap
+    }
+  }
+  return best
 }

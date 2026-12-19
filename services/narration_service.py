@@ -36,6 +36,7 @@ from engine_backends import paid_calls, pricing
 from core import Line
 from engine_backends.run_limits import TranslateRunStopped
 import job_timing
+import translation_finish
 from engine_backends.redaction import redact_secrets
 from services import (
     job_checkpoint_service,
@@ -423,8 +424,21 @@ def _carry_over_existing(lines, existing):
         old = queue.pop(0)
         ln.id, ln.en, ln.reviewed, ln.mark = old.id, old.en, old.reviewed, old.mark
         ln.flag, ln.flag_note = old.flag, old.flag_note
+        ln.sfx, ln.lang = old.sfx, old.lang
         if old.speaker_manual:
             ln.speaker, ln.speaker_manual = old.speaker, True
+
+
+def _is_translated(drama_id) -> bool:
+    return (db.get_drama(drama_id) or {}).get("status") == "translated"
+
+
+def _realign_status(drama_id, was_translated) -> None:
+    """Back to "aligned" after a re-split, except that a title that was Translated stays so when
+    every line still has its English (it is carried over by text)."""
+    db.update_drama(drama_id, status="aligned")
+    if was_translated:
+        translation_finish.mark_translated_if_complete(drama_id)
 
 
 def _append_lines(job_id, drama_id, lines, notice=None):
@@ -449,6 +463,9 @@ def _append_lines(job_id, drama_id, lines, notice=None):
         # is recognised by the next retry instead of appending them a second time.
         novel_text.write_pending_lines(drama_dir, waiting.chars, waiting.length, len(existing), len(lines))
     db.save_lines(drama_id, existing + lines, expect_unchanged=existing)
+    if lines:
+        # The new lines have no English yet; a title still marked Translated would be skipped by bulk translate.
+        db.set_status_if(drama_id, "translated", "aligned")
     finish_tagging_checkpoint(drama_id)
     novel_text.clear_pending_lines(os.path.join(db.DRAMAS_DIR, str(drama_id)))
     result = {"line_count": len(existing) + len(lines), "added_lines": len(lines)}
@@ -484,8 +501,9 @@ def _save_chapters(job_id, drama_id, lines, chapters, whole_text, notice=None):
         db.upsert_character(drama_id, label, character_name=label)
     if existing:
         db.save_line_history_snapshot(drama_id, existing, "before split and name speakers (chapters)")
+    was_translated = _is_translated(drama_id)
     db.save_lines(drama_id, result_lines, expect_unchanged=existing)
-    db.update_drama(drama_id, status="aligned")
+    _realign_status(drama_id, was_translated)
     finish_tagging_checkpoint(drama_id)
     result = {"line_count": len(result_lines), "chapters": [chapters[0], chapters[1]]}
     if notice:
@@ -508,8 +526,9 @@ def _save_lines(job_id, drama_id, lines, notice=None):
     # gone loses its row, unchanged text keeps its row through the carry-over.
     # expect_unchanged: cancel_line_jobs doesn't wait, and a Review edit saved
     # after the read above would otherwise be overwritten by the carried-over copy.
+    was_translated = _is_translated(drama_id)
     db.save_lines(drama_id, lines, expect_unchanged=existing)
-    db.update_drama(drama_id, status="aligned")
+    _realign_status(drama_id, was_translated)
     finish_tagging_checkpoint(drama_id)
     novel_text.clear_pending_lines(os.path.join(db.DRAMAS_DIR, str(drama_id)))   # the whole text was cut
     result = {"line_count": len(lines)}

@@ -105,8 +105,8 @@ docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 un
 - **Pages.** Library, Updates (new chapters and live channels), History (the titles you opened), Library tools (with
   Saved manga), Browse (one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Find & Add (a
   link, a file or a title made by hand, with Discover as a tab beside Add (Developer Mode only); a name typed in its box opens Browse with
-  the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab and Assistant
-  (both Developer Mode) in the nav, plus each drama's Workspace stages, the Reader and Comic
+  the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab
+  (Developer Mode) in the nav, plus each drama's Workspace stages, the Reader and Comic
   (`frontend/src/pages/`). In a title's stage tabs the underlined, bold
   tab is the open one; a ✓ marks a finished stage and the blue dot the title's next step.
 - **Sources that need the browser** (Fanjiao, Bilibili Manga) can only be read by a real browser render. Until

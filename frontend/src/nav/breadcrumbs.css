@@ -2,15 +2,16 @@
 .crumbs ol { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; min-width: 0; }
 .crumb { display: flex; align-items: center; min-width: 0; }
 .crumb + .crumb::before { content: '/'; padding-inline: var(--space-2); color: var(--muted, inherit); flex: 0 0 auto; }
-/* min-height keeps a 44px target on touch; the ellipsis lives here so long titles never widen the page. */
-.crumb a, .crumb span {
-  display: inline-flex; align-items: center; min-height: 44px; min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-/* Only the title (the middle or last crumb) may shrink; "Library" keeps its width. */
-.crumb:first-child { flex: 0 0 auto; }
+/* min-height keeps a 44px target on touch. */
+.crumb a, .crumb > span { display: inline-flex; align-items: center; min-height: 44px; min-width: 0; }
+/* The ellipsis sits on the inner text box: on the flex container above, text-overflow clips the text but draws no "…".
+   It lives here so long titles never widen the page. */
+.crumb-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Only the title may shrink: "Library" and a fixed page name after the title ("Comic", "Reader") keep their width.
+   In a two-crumb trail the last crumb may still shrink. */
+.crumb:first-child, .crumb:nth-child(n+3):last-child { flex: 0 0 auto; }
 .crumb:not(:first-child) { flex: 0 1 auto; }
 .crumb-current span { font-weight: 600; }
 @media (pointer: fine) and (min-width: 641px) {
-  .crumb a, .crumb span { min-height: 32px; }
+  .crumb a, .crumb > span { min-height: 32px; }
 }

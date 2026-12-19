@@ -75,12 +75,6 @@ ACTION_TIERS: dict[str, ActionTier] = {
 # to modify than the rest of the app" guarantee.
 _PROTECTED_MODULE_NAMES = frozenset({
     "action_tiers.py",
-    # The maintenance assistant: its own tool table and routes.
-    "maintenance_assistant_service.py", "assistant_pytest_guard.py",
-    "assistant_repo_access.py", "assistant_settings_service.py", "assistant_tools_service.py",
-    "assistant_diagnosis_service.py", "assistant_backlog_service.py",
-    "assistant_roles_service.py",
-    "assistant_routes.py", "assistant.py",
 })
 _PROTECTED_PACKAGE_NAMES = frozenset({"maintenance", "permissions", "security"})
 
