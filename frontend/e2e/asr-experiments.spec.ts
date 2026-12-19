@@ -8,7 +8,7 @@ import { openTranscribeOptions, openAdvanced } from './sourceHelpers'
 
 // The card is a Developer Mode one; the seeded library has the mode off, so the read says it is on.
 async function developerModeOn(page: Page) {
-  await page.route('**/api/assistant/settings', async (route) => {
+  await page.route('**/api/developer-mode', async (route) => {
     const resp = await route.fetch()
     return route.fulfill({ response: resp, json: { ...(await resp.json()), developer_mode: true } })
   })

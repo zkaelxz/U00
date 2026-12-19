@@ -148,7 +148,7 @@ class TestSelectableSizes:
             assert not set(sizes) & set(self.HIDDEN)
 
     def test_developer_mode_does_not_bring_the_hidden_sizes_back(self, isolated_db, monkeypatch):
-        monkeypatch.setattr("services.maintenance_assistant_service.developer_mode_enabled", lambda: True)
+        monkeypatch.setattr("services.developer_mode_service.developer_mode_enabled", lambda: True)
         did = isolated_db.create_drama(title_en="D")
         for context in ("transcribe", "compare"):
             assert not set(transcribe_options_service.selectable_whisper_sizes(context)) & set(self.HIDDEN)
@@ -160,14 +160,14 @@ class TestSelectableSizes:
 
     def test_the_config_route_ignores_the_developer_flag(self, isolated_db, monkeypatch):
         did = isolated_db.create_drama(title_en="D")
-        monkeypatch.setattr("services.maintenance_assistant_service.developer_mode_enabled", lambda: False)
+        monkeypatch.setattr("services.developer_mode_service.developer_mode_enabled", lambda: False)
         off = transcribe_service.get_transcribe_config(did)["selectable_whisper_sizes"]
         assert "medium" not in off
-        monkeypatch.setattr("services.maintenance_assistant_service.developer_mode_enabled", lambda: True)
+        monkeypatch.setattr("services.developer_mode_service.developer_mode_enabled", lambda: True)
         assert transcribe_service.get_transcribe_config(did)["selectable_whisper_sizes"] == off
 
     def test_a_saved_hidden_size_is_kept_and_still_accepted(self, isolated_db, monkeypatch):
-        monkeypatch.setattr("services.maintenance_assistant_service.developer_mode_enabled", lambda: False)
+        monkeypatch.setattr("services.developer_mode_service.developer_mode_enabled", lambda: False)
         did = isolated_db.create_drama(title_en="D", source_language="zh")
         transcribe_service.update_transcribe_config(did, whisper_size="medium")
         config = transcribe_service.get_transcribe_config(did)
@@ -175,7 +175,7 @@ class TestSelectableSizes:
         assert "medium" not in config["selectable_whisper_sizes"]
 
     def test_compare_lists_a_hidden_saved_size_so_the_select_can_show_it(self, isolated_db, monkeypatch):
-        monkeypatch.setattr("services.maintenance_assistant_service.developer_mode_enabled", lambda: False)
+        monkeypatch.setattr("services.developer_mode_service.developer_mode_enabled", lambda: False)
         monkeypatch.setattr(compare_transcription_service, "_backend_problem", lambda *a: None)
         did = isolated_db.create_drama(title_en="D", source_language="zh")
         transcribe_service.update_transcribe_config(did, whisper_size="small")

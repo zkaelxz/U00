@@ -9,11 +9,13 @@ import os
 import re
 import time
 
+import audio_extract
 import audio_preprocess
 import background_jobs
 import benchmark
 import db
 import long_line_split
+import stereo_channels
 import storage
 import whisper_transcribe
 import sensitivity_preset as presets
@@ -254,47 +256,90 @@ def run_transcription(cfg: dict, case: dict, use_gpu: bool, folder: str | None =
     "timing" measure of where the recognised lines sit against them. Realigning and
     mixed-language splitting are not part of a Lab run.
 
+    A channel_mode other than mix hears the clip's channels one at a time (split merges both,
+    louder keeps the louder one); a mono clip or one whose channels match is heard as the usual
+    mix, and the result carries "channel_fallback" so the run can say so.
+
     Anything that goes wrong for this case, preparing its audio included, is its own
     error: one unreadable clip must not end the run for every arm. `cancelled()` is
     polled where the work can stop; the caller sees the cancel and drops the result."""
     started = time.monotonic()
     if not case.get("input_filename"):
         return {"output_text": "", "error": "This case has no input file.", "duration_seconds": 0.0}
-    options, backend = cfg["options"], cfg["engine"]
-    language = case.get("source_language") or "zh"
     cancelled = cancelled or (lambda: False)
-
-    def cancel_check():
-        if cancelled():
-            raise background_jobs.JobCancelled()
-
     try:
         with storage.job_workdir("benchmark") as scratch:
-            timing = difficult.mark(timing_settings_service.values(), options)
-            prepared = difficult.prepare(
-                _Reporter(cancelled), os.path.join(db.BENCHMARK_DIR, case["input_filename"]), scratch, "whisper",
-                backend, False, asr_options_service.get_mixed_languages(), timing, own_group=True)
-            audio = prepared.audio_path
-            if options["separate_vocals_first"]:
-                audio = audio_preprocess.separate_vocals(
-                    audio, os.path.join(scratch, "vocals.wav"), use_gpu=use_gpu, cancel_check_cb=cancelled)
-            tuning = timing_settings_service.asr_tuning(prepared.timing)
-            if backend == "whisper":
-                kwargs = _whisper_kwargs(options, prepared.timing, tuning, lambda frac: cancel_check())
+            source = os.path.join(db.BENCHMARK_DIR, case["input_filename"])
+            mode = cfg["options"]["channel_mode"]
+            found = stereo_channels.check(source) if mode != stereo_channels.MIX else None
+            channels = stereo_channels.plan(mode, found)[0] if found else []
+            if found and channels:
+                result = _hear_channels(cfg, case, source, channels, found.levels, scratch, use_gpu, folder,
+                                        cancelled)
+                # Judged against the speech of the clip as a whole, as a mix arm's lines are.
+                audio = source
             else:
-                kwargs = _backend_kwargs(backend, options, tuning, language, cancel_check)
-                if (prepared.timing or {}).get(difficult.FIXED_WINDOWS):
-                    kwargs["fixed_window_s"] = difficult.FIXED_WINDOW_S
-            result = benchmark.run_transcription_case(
-                dict(case, input_path=audio), whisper_size=cfg["model"], use_gpu=use_gpu,
-                local_model_path=folder if cfg["model"] == benchmark.LOCAL_FOLDER_MODEL else None,
-                options=kwargs, backend=backend)
-            result["timing"] = _timing_of(result.pop("segments", None), case, options, audio)
+                result, audio = _hear(cfg, case, source, scratch, use_gpu, folder, cancelled)
+                result["channel_fallback"] = found is not None
+            result["timing"] = _timing_of(result.pop("segments", None), case, cfg["options"], audio)
     except Exception as exc:
         result: dict = {"output_text": "", "error": str(exc) or type(exc).__name__}
     result["duration_seconds"] = time.monotonic() - started
     result["error"] = redact(result.get("error"))
     return result
+
+
+def _hear(cfg: dict, case: dict, source: str, scratch: str, use_gpu: bool, folder, cancelled) -> tuple:
+    """(the recogniser's result, the audio it heard) for one file, after the same preparation
+    (levelling, vocal separation) a title's run gives it. `scratch` holds what is made here."""
+    options, backend = cfg["options"], cfg["engine"]
+    language = case.get("source_language") or "zh"
+
+    def cancel_check():
+        if cancelled():
+            raise background_jobs.JobCancelled()
+
+    timing = difficult.mark(timing_settings_service.values(), options)
+    prepared = difficult.prepare(
+        _Reporter(cancelled), source, scratch, "whisper",
+        backend, False, asr_options_service.get_mixed_languages(), timing, own_group=True)
+    audio = prepared.audio_path
+    if options["separate_vocals_first"]:
+        audio = audio_preprocess.separate_vocals(
+            audio, os.path.join(scratch, "vocals.wav"), use_gpu=use_gpu, cancel_check_cb=cancelled)
+    tuning = timing_settings_service.asr_tuning(prepared.timing)
+    if backend == "whisper":
+        kwargs = _whisper_kwargs(options, prepared.timing, tuning, lambda frac: cancel_check())
+    else:
+        kwargs = _backend_kwargs(backend, options, tuning, language, cancel_check)
+        if (prepared.timing or {}).get(difficult.FIXED_WINDOWS):
+            kwargs["fixed_window_s"] = difficult.FIXED_WINDOW_S
+    result = benchmark.run_transcription_case(
+        dict(case, input_path=audio), whisper_size=cfg["model"], use_gpu=use_gpu,
+        local_model_path=folder if cfg["model"] == benchmark.LOCAL_FOLDER_MODEL else None,
+        options=kwargs, backend=backend)
+    return result, audio
+
+
+def _hear_channels(cfg: dict, case: dict, source: str, channels: list, levels: tuple, scratch: str,
+                   use_gpu: bool, folder, cancelled) -> dict:
+    """Each channel cut out and heard on its own, through the whole of _hear: vocal separation, when on,
+    runs per channel too, so a sweep that kept separation measures split with it rather than without.
+    The lines are merged by time (stereo_channels.merge); the first channel that fails fails the case."""
+    heard = {}
+    for ch in channels:
+        part = os.path.join(scratch, stereo_channels.CHANNEL_NAMES[ch])
+        os.makedirs(part, exist_ok=True)
+        one = audio_extract.extract_channel(source, ch, os.path.join(part, "channel.wav"))
+        result, _audio = _hear(cfg, case, one, part, use_gpu, folder, cancelled)
+        if result.get("error"):
+            return result
+        heard[ch] = result.get("segments") or []
+    segments = stereo_channels.merge(heard, levels)
+    text = "".join(s["text"] for s in segments)
+    reference = case.get("reference_text")
+    return {"output_text": text, "error": None, "segments": segments,
+            "score": benchmark.score_text_similarity(text, reference) if reference else None}
 
 
 def _timing_of(segments, case: dict, options: dict, audio: str):

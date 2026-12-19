@@ -724,10 +724,6 @@ def test_a_member_starts_a_job_above_a_lowered_alert_limit(isolated_db, monkeypa
 
 # A start refused by a member cap must not keep the GPU slot row its admission
 # check took, or every other GPU job waits for the row to go stale.
-@pytest.mark.xfail(strict=True, reason=(
-    "refused start leaves its GPU slot: jobs/job_launch.py:_admit_locked claims the ui:<id> row in "
-    "_gpu_slot_available_locked (:216) before refuse_if_disk_low / count_daily_start raise (:219, :222), "
-    "and nothing releases it"))
 @pytest.mark.parametrize("refusal", ["daily_limit", "disk_low"])
 def test_refused_start_releases_its_gpu_slot(isolated_db, monkeypatch, refusal):
     from collections import namedtuple

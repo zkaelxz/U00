@@ -13,13 +13,15 @@ async function open(page: Page, over: Partial<DomainsState> = {}) {
   return { s, d }
 }
 
-test('extension-only sites are listed read-only under the addresses', async ({ page }) => {
+test('extension-only sites link to the site, copy the link, and only the rotating one has an address edit', async ({ page }) => {
   await open(page)
   await page.getByText('Site web addresses').first().click()
   const box = page.getByRole('group', { name: 'Browser extension only sites' })
   await expect(box).toContainText('Blacktoon')
   await expect(box).toContainText('blacktoon511.com')
-  await expect(box.getByRole('button')).toHaveCount(0)
+  await expect(box.getByRole('link', { name: 'blacktoon511.com' })).toHaveAttribute('href', 'https://blacktoon511.com/')
+  await expect(box.getByRole('button', { name: /^Copy link to/ })).toHaveCount(2)
+  await expect(box.getByRole('button', { name: 'Change address' })).toHaveCount(1)
 })
 
 test('edit order and add a host; save sends only the list', async ({ page }) => {

@@ -1,4 +1,5 @@
-"""Scanlate regression sheet: `python tools/scanlate_regress.py SAMPLES_DIR [--out DIR]`.
+"""Scanlate regression sheet: `python tools/scanlate_regress.py SAMPLES_DIR [--out DIR]
+[--detector-judge] [--save-baseline FILE] [--baseline FILE]`.
 
 SAMPLES_DIR holds pageNN.jpg (or .png) beside pageNN.json, a Quick read cache entry or stored
 regions with `translated_text`. Each page is typeset by the app's own render code twice, once
@@ -6,6 +7,10 @@ with its text and once with the text blanked, and every balloon is checked for f
 outline, off-centre text, tiny text, English that runs into a
 neighbour's and source lettering left behind. Writes a report and a
 before|after sheet per page. The samples are private art: keep them out of the repository.
+
+`--save-baseline` keeps each balloon's problems (no text, no paths); `--baseline` then lists every
+balloon with a problem it did not have, or more lettering left for the detector, and exits 1 if
+there is one. Keep the baseline beside the samples, never in the repository.
 """
 import argparse
 import json
@@ -78,13 +83,13 @@ def check_page(image: Path, regions: list, out_dir: Path, stem: str, judge: bool
     cleaned = cv2.imread(str(erased), cv2.IMREAD_GRAYSCALE)
     rows, extents = [], []
     seen = _detector_boxes(erased, cv2.imread(str(erased))) if judge else []
-    for region in regions:
+    for index, region in enumerate(regions):
         if not (region.get("translated_text") or "").strip() or region.get("kind", "bubble") != "bubble":
             continue
         interior = scanlate_balloons.bubble_erase_mask(str(image), region, image=original)
         if interior is None:
             continue
-        row = {"text": region["translated_text"][:40],
+        row = {"balloon": _balloon_key(region, index), "text": region["translated_text"][:40],
                "problems": scanlate_checks.region_problems(original, after, cleaned, region, interior)}
         if judge:
             row["detector_left"] = scanlate_checks.detector_text_in(seen, region, interior)
@@ -96,13 +101,75 @@ def check_page(image: Path, regions: list, out_dir: Path, stem: str, judge: bool
     return rows, typeset
 
 
+def _balloon_key(region: dict, index: int) -> str:
+    """A balloon's name across runs: its stored id, else its place in the page's regions."""
+    return f"id {region['id']}" if region.get("id") is not None else f"region {index + 1}"
+
+
+BASELINE_FORMAT = 1
+
+
+def baseline_record(report: dict, judged: bool) -> dict:
+    """Each balloon's problems by page and balloon, without its text."""
+    return {"format": BASELINE_FORMAT, "detector_judge": judged,
+            "pages": {stem: {r["balloon"]: {"problems": sorted(r["problems"]),
+                                            **({"detector_left": r["detector_left"]} if judged else {})}
+                             for r in rows}
+                      for stem, rows in report.items()}}
+
+
+def compare(baseline: dict, current: dict) -> dict:
+    """Balloons that gained a problem or kept more lettering for the detector than in the
+    baseline, those that lost one, and pages or balloons only one side has."""
+    worse, better, unmatched = [], [], []
+    for stem in sorted(set(baseline["pages"]) | set(current["pages"])):
+        old, new = baseline["pages"].get(stem), current["pages"].get(stem)
+        if old is None or new is None:
+            unmatched.append(f"{stem}: only in the {'run' if old is None else 'baseline'}")
+            continue
+        for key in sorted(set(old) | set(new)):
+            if key not in old or key not in new:
+                unmatched.append(f"{stem} {key}: only in the {'run' if key not in old else 'baseline'}")
+                continue
+            gained = sorted(set(new[key]["problems"]) - set(old[key]["problems"]))
+            lost = sorted(set(old[key]["problems"]) - set(new[key]["problems"]))
+            if gained:
+                worse.append(f"{stem} {key}: new {', '.join(gained)}")
+            if lost:
+                better.append(f"{stem} {key}: no longer {', '.join(lost)}")
+            before, after = old[key].get("detector_left"), new[key].get("detector_left")
+            if before is not None and after is not None and after != before:
+                (worse if after > before else better).append(
+                    f"{stem} {key}: detector finds {after} lettering boxes after the erase, was {before}")
+    return {"worse": worse, "better": better, "unmatched": unmatched}
+
+
+def _read_baseline(path: str) -> dict:
+    try:
+        record = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"scanlate_regress: cannot read the baseline {path}: {exc}") from exc
+    if not isinstance(record, dict) or record.get("format") != BASELINE_FORMAT:
+        raise SystemExit(f"scanlate_regress: {path} is not a regression baseline (format {BASELINE_FORMAT}).")
+    return record
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("samples")
     parser.add_argument("--out", default="scanlate-regress")
     parser.add_argument("--detector-judge", action="store_true",
                         help="also count lettering the reader's detector still finds in each balloon after the erase")
+    parser.add_argument("--save-baseline", metavar="FILE", help="keep each balloon's problems in FILE")
+    parser.add_argument("--baseline", metavar="FILE",
+                        help="list balloons worse than in FILE and exit 1 if there is one")
     args = parser.parse_args(argv)
+    baseline = _read_baseline(args.baseline) if args.baseline else None
+    if baseline and baseline["detector_judge"] != args.detector_judge:
+        print("scanlate_regress: the baseline was saved "
+              f"{'with' if baseline['detector_judge'] else 'without'} --detector-judge; run the same way.",
+              file=sys.stderr)
+        return 2
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     report, failing = {}, 0
@@ -119,7 +186,20 @@ def main(argv=None) -> int:
     if args.detector_judge:
         left = sum(1 for rows in report.values() for r in rows if r.get("detector_left"))
         print(f"{left} of {total} balloons still hold lettering the detector sees after the erase")
-    return 1 if failing else 0
+    record = baseline_record(report, args.detector_judge)
+    if args.save_baseline:
+        Path(args.save_baseline).write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+    if baseline is None:
+        return 1 if failing else 0
+    result = compare(baseline, record)
+    for line in result["unmatched"]:
+        print(f"not compared: {line}")
+    for line in result["better"]:
+        print(f"better: {line}")
+    for line in result["worse"]:
+        print(f"WORSE: {line}")
+    print(f"{len(result['worse'])} balloons worse than the baseline, {len(result['better'])} better")
+    return 1 if result["worse"] else 0
 
 
 if __name__ == "__main__":

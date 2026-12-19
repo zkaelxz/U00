@@ -27,6 +27,8 @@ export interface BenchmarkTranscribeOptions {
   refine_timing?: boolean
   split_max_seconds?: number
   split_max_chars?: number
+  /** Lab-only: hear a stereo clip as one mix, each ear apart, or only the louder ear. */
+  channel_mode?: string
 }
 
 /** A translation arm's options: the cases of a title run together, in order, the way a title is translated. A
@@ -193,7 +195,7 @@ export interface CaseEdit {
 
 export type BenchmarkExportFormat = 'csv' | 'json'
 
-export type SweepValue = boolean | number
+export type SweepValue = boolean | number | string
 export type SweepLanguage = SourceLanguage
 
 export interface SweepRequest {
@@ -310,6 +312,8 @@ interface SweepDecision {
   decided_by?: string | null
   profile: { id: number; name: string } | null
   applies?: SweepApplies[] | null
+  /** Why an approved winner was recorded without a profile. */
+  no_profile?: string | null
 }
 
 export type SweepStatus = 'queued' | 'running' | 'done' | 'cancelled' | 'failed' | 'interrupted'
@@ -329,6 +333,8 @@ export interface Sweep {
   decision: SweepDecision | null
   /** While the winner waits for a decision: what approving it would let a title get. */
   applies?: SweepApplies[] | null
+  /** While the winner waits for a decision: why approving it would save no profile. */
+  profile_refusal?: string | null
   estimate: Record<string, number> | null
 }
 

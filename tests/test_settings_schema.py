@@ -97,8 +97,6 @@ DYNAMIC_KEYS = {
         "title-scoped: the auto-shorten pass for one drama",
     ("services/glossary_name_report_service.py", "_marks_setting(principal)"):
         "glossary.name_marks.<person>: one person's right/wrong/skip marks on the name check",
-    ("services/assistant_settings_service.py", "_SETTINGS_PREFIX + key"):
-        "assistant.<name>: names are checked against the schema below",
     ("services/model_registry_service.py", "setting_key"):
         "argument; callers pass the model_overrides.* constants, declared in the schema",
     ("engine_backends/engine_registry.py", "setting_key"):
@@ -259,14 +257,6 @@ class TestEveryKeyIsDeclared:
                 continue
             literals |= set(re.findall(r'\b(?:settings_service\.get|stored_settings\.read)\("([a-z_.]+)"\)', _read(rel)))
         assert literals and literals <= names, literals - names
-
-    @pytest.mark.parametrize("rel,prefix", [
-        ("services/assistant_settings_service.py", "assistant."),
-    ])
-    def test_assistant_keys_are_rows(self, rel, prefix):
-        names = set(re.findall(r'\b_get\("([a-z_]+)"', _read(rel)))
-        assert names, "the pattern should find the assistant reads"
-        assert {prefix + n for n in names} <= _store_keys()
 
     def test_env_rows_name_the_first_env_variable(self):
         env_rows = [s for s in schema.SETTINGS if s.store == "env"]

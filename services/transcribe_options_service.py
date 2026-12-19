@@ -19,6 +19,7 @@ import whisper_transcribe
 import segment_splitting
 import diagnostics
 import sensitivity_preset as presets
+import stereo_channels
 from lib import settings_schema
 from core import SOURCE_LANGUAGES
 from ocr import HARDSUB_OCR_BACKEND_OPTIONS
@@ -355,6 +356,9 @@ LAB_TIMING_RANGES = {
     "speech_pad_ms": (0, 2000),
     **{key: (settings_schema.BY_KEY[row].min, settings_schema.BY_KEY[row].max) for key, row in _SPLIT_ROWS.items()}}
 LAB_TIMING_FIELDS = (*LAB_TIMING_RANGES, "refine_timing")
+# Lab-only too, until a sweep shows hearing each ear apart is worth a per-title column: titles
+# always transcribe the mono mix.
+LAB_CHANNEL_FIELD = "channel_mode"
 _LAB_NUMBER_FIELDS = ("beam_size", "min_silence_ms", "vad_threshold", "hallucination_silence_sec")
 _LAB_FLAG_FIELDS = ("whisper_repeat_guard", "difficult_audio", "separate_vocals_first")
 
@@ -375,6 +379,7 @@ def lab_option_defaults() -> dict:
         "initial_prompt": "",
         "speech_pad_ms": WHISPER_DEFAULT_SPEECH_PAD_MS,
         "refine_timing": asr_options_service.get_vad_refine_timing(),
+        LAB_CHANNEL_FIELD: stereo_channels.MIX,
         # What a title's run splits at today, Settings included.
         **{key: timing[row] for key, row in _SPLIT_ROWS.items()},
     }
@@ -408,7 +413,8 @@ def resolve_lab_options(options) -> dict:
         options = {}
     if not isinstance(options, dict):
         raise InvalidInputError("Transcription options must be an object.")
-    unknown = sorted(set(options) - set(LAB_OPTION_FIELDS) - set(LAB_TIMING_FIELDS) - {"initial_prompt"})
+    unknown = sorted(set(options) - set(LAB_OPTION_FIELDS) - set(LAB_TIMING_FIELDS)
+                     - {"initial_prompt", LAB_CHANNEL_FIELD})
     if unknown:
         raise InvalidInputError(f"Unknown transcription option {unknown[0]!r}.")
     given = {k: v for k, v in options.items() if v is not None}
@@ -422,6 +428,9 @@ def resolve_lab_options(options) -> dict:
     if "decode_randomness" in given and given["decode_randomness"] not in whisper_transcribe.DECODE_RANDOMNESS_CHOICES:
         raise InvalidInputError(f"decode_randomness must be one of {', '.join(whisper_transcribe.DECODE_RANDOMNESS_CHOICES)}.")
     randomness = given.pop("decode_randomness", None)
+    channel_mode = given.pop(LAB_CHANNEL_FIELD, stereo_channels.MIX)
+    if channel_mode not in stereo_channels.CHANNEL_MODES:
+        raise InvalidInputError(f"channel_mode must be one of {', '.join(stereo_channels.CHANNEL_MODES)}.")
     prompt = given.pop("initial_prompt", "")
     if not isinstance(prompt, str) or len(prompt) > LAB_MAX_INITIAL_PROMPT_CHARS:
         raise InvalidInputError(
@@ -433,6 +442,7 @@ def resolve_lab_options(options) -> dict:
     if randomness is not None:
         resolved["decode_randomness"] = randomness
     resolved.update(timing)
+    resolved[LAB_CHANNEL_FIELD] = channel_mode
     return resolved
 
 

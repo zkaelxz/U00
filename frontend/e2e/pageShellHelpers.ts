@@ -8,7 +8,6 @@ export const SHELL_PAGES: { hash: string; width: 'narrow' | 'standard' | 'wide' 
   { hash: '#/settings', width: 'narrow' },
   { hash: '#/make-subtitles', width: 'wide' },
   { hash: '#/admin', width: 'standard' },
-  { hash: '#/assistant', width: 'narrow' },
   { hash: '#/translate', width: 'standard' },
   { hash: '#/live', width: 'standard' },
   { hash: '#/benchmark', width: 'standard' },

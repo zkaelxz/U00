@@ -22,7 +22,7 @@ test('Settings tabs keep every word whole', async ({ page }) => {
 
 test('closed Settings cards are one row tall, not 60px taller', async ({ page }) => {
   // Advanced transcription is a Developer Mode card; with it shown the tab has two closed cards to measure.
-  await page.route('**/api/assistant/settings', async (route) => {
+  await page.route('**/api/developer-mode', async (route) => {
     const resp = await route.fetch()
     // Read the body before fulfilling: fulfilling with `response` disposes it, so a later .json() throws.
     const body = await resp.json()

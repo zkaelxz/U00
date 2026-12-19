@@ -33,7 +33,7 @@ export async function mockManga(page: Page, opts: { local?: boolean; empty?: boo
   await page.route(/\/api\/diagnostics\/remote-health$/, (route) => json(route, REMOTE_HEALTH_OFF))
   await page.route(/\/api\/backups\/settings$/, (route) => json(route, BACKUP_SETTINGS_QUIET))
   await page.route(/\/api\/settings$/, (route) => json(route, SETTINGS_QUIET))
-  await page.route(/\/api\/assistant\/settings$/, (route) => json(route, { developer_mode: false, engine: null, model: null, engine_choices: [] }))
+  await page.route(/\/api\/developer-mode$/, (route) => json(route, { developer_mode: false }))
   await page.route('**/api/events?*', (route) =>
     route.fulfill({ status: 429, json: { error: { code: 'rate_limited', message: 'No stream in this test.' } } }))
   await page.route(/\/api\/notifications$/, (route) => json(route, { items: [] }))

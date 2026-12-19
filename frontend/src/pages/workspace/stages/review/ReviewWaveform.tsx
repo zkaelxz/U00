@@ -32,9 +32,10 @@ interface Props {
   need?: Need | null
   focusGap: { gap: TranscribeGap; seq: number } | null
   lineCount?: number | null
+  onSplitAtWord?: (lineId: number, atChar: number, atTime: number | null) => void
 }
 
-export function ReviewWaveform({ dramaId, lines, active, player, hasVideo, open, onToggle, onRetime, editingActive, gaps, jobRunning, canTranscribe, need = null, focusGap, lineCount = null }: Props) {
+export function ReviewWaveform({ dramaId, lines, active, player, hasVideo, open, onToggle, onRetime, editingActive, gaps, jobRunning, canTranscribe, need = null, focusGap, lineCount = null, onSplitAtWord }: Props) {
   const blocked = gapBlockedReason({ jobRunning, editing: editingActive, canTranscribe, needReason: need?.reason })
   return (
     <div className="review-wave-section">
@@ -46,6 +47,7 @@ export function ReviewWaveform({ dramaId, lines, active, player, hasVideo, open,
           <Waveform
             dramaId={dramaId} lines={lines} active={active} player={player} hasVideo={hasVideo} onRetime={onRetime} editingActive={editingActive}
             gaps={gaps.gaps} gapBlocked={gaps.busy ? 'Adding lines for the gap…' : blocked} onTranscribeGap={(g) => void gaps.transcribe(g)} focusGap={focusGap} lineCount={lineCount}
+            onSplitAtWord={onSplitAtWord}
           />
         </Suspense>
       )}
