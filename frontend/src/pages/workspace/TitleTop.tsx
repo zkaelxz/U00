@@ -17,7 +17,7 @@ import { JobPill } from './JobPill'
 import { kindBadgeText } from './titleKind'
 import { TitleFlowStart } from './TitleFlowStart'
 import { TitleViewSwitch } from './TitleViewSwitch'
-import { placeText, type QueuePlace } from './stages/review/checkQueueModel'
+import { placeText, queueViewText, type QueuePlace, type QueueView } from './stages/review/checkQueueModel'
 import { checkActionLabel, focusStep, mainInStepsPanel, mainLinksHere, stepLinks, stepPlace, titleSteps, type StepInput, type StepKey } from './stepModel'
 import type { TitleView } from './titleView'
 import './titleTop.css'
@@ -115,14 +115,18 @@ interface Props {
   position?: QueuePlace | null
   /** The lines' Need a look row shows the main button instead, so it is never drawn twice. */
   mainElsewhere?: boolean
+  /** A phone's lines: the queue or another view, for the steps panel's All lines | Back to the check row; null without the row. */
+  queueView?: QueueView | null
+  onQueueView?: (to: 'queue' | 'all') => void
 }
 
-export function TitleTop({ id, drama, title, back, badge = false, home = false, onJobFinished, onView, progress, openStep = null, onCheck, onSearch, playerSlot, position = null, mainElsewhere = false }: Props) {
+export function TitleTop({ id, drama, title, back, badge = false, home = false, onJobFinished, onView, progress, openStep = null, onCheck, onSearch, playerSlot, position = null, mainElsewhere = false, queueView = null, onQueueView }: Props) {
   const phone = useMediaQuery(TITLE_TOP_PHONE)
   const [moreOpen, setMoreOpen] = useState(false)
   const [foldOpen, setFoldOpen] = useState(false)
   const moreId = useId()
   const moreButton = useRef<HTMLButtonElement>(null)
+  const foldButton = useRef<HTMLButtonElement>(null)
   const foldId = useId()
   const steps = titleSteps(progress)
   const current = steps.find((s) => s.state === 'current')
@@ -185,7 +189,7 @@ export function TitleTop({ id, drama, title, back, badge = false, home = false, 
             <button type="button" ref={moreButton} className={buttonClass('secondary', undefined, 'title-top-more')} aria-expanded={moreOpen} aria-controls={moreId} onClick={() => { setFoldOpen(false); setMoreOpen((o) => !o) }}>
               More
             </button>
-            <button type="button" className={buttonClass('secondary', undefined, 'steps-fold-toggle')} aria-expanded={foldOpen} aria-controls={foldId} onClick={() => { setMoreOpen(false); setFoldOpen((o) => !o) }}>
+            <button type="button" ref={foldButton} className={buttonClass('secondary', undefined, 'steps-fold-toggle')} aria-expanded={foldOpen} aria-controls={foldId} onClick={() => { setMoreOpen(false); setFoldOpen((o) => !o) }}>
               <span>{(focus && stepPlace(steps, focus)) ?? 'Steps'}</span>
               {/* A space between them, so the button's name reads "Step 4 of 5 · Check 1 of 3 to look at" and not "Check1". */}
               {position && ' '}
@@ -217,6 +221,14 @@ export function TitleTop({ id, drama, title, back, badge = false, home = false, 
           </div>
           <div id={foldId} className="steps-fold-body" hidden={!foldOpen}>
             <StepRow id={id} input={progress} openStep={openStep} />
+            {queueView && onQueueView && (
+              <button type="button" className={buttonClass('secondary', undefined, 'steps-fold-view')} onClick={() => {
+                setFoldOpen(false)
+                // The panel this press closes held the focus; it goes back to the button that opened it, not to the lines' search box.
+                foldButton.current?.focus()
+                onQueueView(queueView.on ? 'all' : 'queue')
+              }}>{queueViewText(queueView)}</button>
+            )}
             {showMain && mainInPanel && <TitleMainRow>{main}</TitleMainRow>}
             <div className="steps-fold-controls">{switchView}</div>
           </div>

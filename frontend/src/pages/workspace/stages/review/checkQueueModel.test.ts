@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReviewLine, ReviewLinesPage } from '../../../../types/review'
 import {
   alsoUnsureText, askedReason, confidenceReason, fineText, initialLinesFilter, JOB_RUNNING_TEXT, markRestBlocker, markRestView, nextAfterCheck, nextText, NO_SPEAKER_FIRST,
-  NO_SPEAKER_REASON, onlyNeedsSpeaker, otherFineText, placeText, queueAction, queueCounts, queuePlace, queueReason, QUEUE_FLAG_KINDS, restUnchecked, stillListedNote, UNSURE_FIRST,
+  NO_SPEAKER_REASON, onlyNeedsSpeaker, otherFineText, placeText, queueAction, queueViewText, queueCounts, queuePlace, queueReason, QUEUE_FLAG_KINDS, restUnchecked, stillListedNote, UNSURE_FIRST,
   untranslatedText, WHOLE_LIST_FIRST,
 } from './checkQueueModel'
 
@@ -353,6 +353,12 @@ describe('the phone card', () => {
     expect(queuePlace(shown, 99, 1, 40, 4)).toBeNull()
     expect(placeText({ at: 1, total: 4 })).toBe('1 of 4 to look at')
     expect(placeText({ at: 42, total: 44 })).toBe('42 of 44 to look at')
+  })
+
+  it('names the steps panel\'s switch row after the view it goes to', () => {
+    expect(queueViewText({ on: true, all: 120 })).toBe('All lines (120)')
+    expect(queueViewText({ on: true, all: null })).toBe('All lines')
+    expect(queueViewText({ on: false, all: 120 })).toBe('Back to the check')
   })
 
   it('names the next two cards with their reason, and nothing after the last', () => {

@@ -243,7 +243,8 @@ filter row; **Select all shown** and the step buttons share one row at any width
 title's main button (**Check the 3 lines**, or whatever the next step is) sits first in the switch's row, left
 of the switch, in Need a look and under All. On a phone there is no Need a look | All row: the queue shows one
 card at a time, straight under the **Step 4 of 5 · Review** button, which also says "1 of 3 to look at" at its
-right end with a thin progress bar under it. The card's first line is **Line 24** · 1:02.5 (and the speaker),
+right end with a thin progress bar under it. That button's panel has an **All lines (120)** row that shows every line,
+and **Back to the check** there returns to the card you were on. The card's first line is **Line 24** · 1:02.5 (and the speaker),
 with **In context** at the right (it drops to the next line, still at the right, when both do not fit); then a
 **Why:** box with the reason, the source, the English box (tap it to edit), the buttons (**Play line** with
 media, the fitting action, **Re-write**, **✗ Wrong**, **〰 Partly** and a **⋯** for the card's menu) and, at
