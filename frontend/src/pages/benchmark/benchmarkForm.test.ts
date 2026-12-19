@@ -542,6 +542,15 @@ describe('timing options', () => {
   })
 })
 
+describe('a run that changed a timing option', () => {
+  it('is labelled rather than breaking the runs list', () => {
+    const r = { stage: 'transcription' as const, engine: 'whisper', model: 'large-v3', context_settings: { transcribe_changes: {
+      beam_size: 3, speech_pad_ms: 150, refine_timing: true, split_max_seconds: 10, split_max_chars: 50 } } }
+    expect(runChangesLabel(r)).toBe('beam 3, speech pad 150 ms, timing refined, longest line 10 s, longest line 50 characters')
+    expect(runConfigLabel(r)).toBe('Whisper large-v3 (beam 3, speech pad 150 ms, timing refined, longest line 10 s, longest line 50 characters)')
+  })
+})
+
 describe('the channel option', () => {
   it('is sent when an arm hears the ears apart and dropped back at one mix', () => {
     const base = { engine: 'whisper', model: 'large-v3' }
