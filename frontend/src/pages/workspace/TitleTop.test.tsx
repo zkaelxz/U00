@@ -213,6 +213,21 @@ describe('the phone\'s header', () => {
     // Another step's button is not a way to the queue, so it stays.
     expect(names(panels(render(AT.translate, { openStep: 'check', onCheck: () => {}, queueView: { on: false, all: 120 } })).steps)).toContain('Translate 1 line')
   })
+
+  it('keeps one way to the queue in the steps panel when the title\'s count and the lines\' count disagree', () => {
+    browser(true)
+    const queueWays = (html: string) => names(panels(html).steps).filter((n) => n === 'Back to the check' || /^Check the/.test(n))
+    const page = { openStep: 'check' as const, onCheck: () => {} }
+    // The lines still list some, the title counts none: Back to the check, and Export under the header.
+    const noneByTitle = render({ ...AT.check, riskCount: 0 }, { ...page, queueView: { on: false, all: 120 } })
+    expect(queueWays(noneByTitle)).toEqual(['Back to the check'])
+    expect(phoneMain(noneByTitle)).toBe('page')
+    // The lines list none (no row reported), the title still counts some: the Check button.
+    expect(queueWays(render(AT.check, { ...page, queueView: null }))).toEqual(['Check the 3 lines'])
+    // Either count unknown yet.
+    expect(queueWays(render({ ...AT.check, riskCount: null }, { ...page, queueView: { on: false, all: null } }))).toEqual(['Back to the check'])
+    expect(queueWays(render({ ...AT.check, riskCount: null }, { ...page, queueView: null }))).toEqual(['Check the lines'])
+  })
 })
 
 describe('while the line count loads', () => {
