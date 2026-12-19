@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
 
-// Phone, 120 lines with audio: after Save & next on the line bar, the next line's editor sits whole between the
-// sticky toolbar and the fixed line bar, which carries its Save buttons, with the caret in its Translation box.
+// Phone, 120 lines with audio: after Save & next on the line bar, the next line's editor (on this page or the next)
+// sits whole between the sticky toolbar and the fixed line bar, which carries its Save buttons, with the caret in its
+// Translation box.
 
 const repoRoot = path.resolve(process.cwd(), '..')
 const libraryDir = e2eLibraryDir(repoRoot)
@@ -23,23 +24,37 @@ db.save_lines(3, [Line(idx=i, start=i, end=i + 1, zh='一', en='Line %d' % i) fo
   execFileSync(process.env.PYTHON ?? 'python', ['-c', code], { cwd: repoRoot })
 })
 
+// The editor sits whole between the sticky toolbar and the line bar, and the bar itself is on screen.
+const editorFits = (page: Page) => page.evaluate(() => {
+  const row = document.querySelector('.review-line.is-active')!.getBoundingClientRect()
+  const chrome = Math.max(0, document.querySelector('.review-toolbar')!.getBoundingClientRect().bottom)
+  const lineBar = document.querySelector('.review-editbar')!.getBoundingClientRect()
+  return { below: row.top >= chrome - 1, aboveBar: row.bottom <= lineBar.top + 1, barShown: lineBar.bottom <= window.innerHeight + 1 }
+})
+
+async function saveAndNext(page: Page, from: number) {
+  const bar = page.getByRole('toolbar', { name: 'Line actions' })
+  await bar.getByRole('button', { name: `Edit #${from}` }).click()
+  const box = page.getByLabel('Translation')
+  await expect(box).toHaveValue(`Line ${from - 1}`)
+  await box.fill(`Edited line ${from - 1}`)
+  await bar.getByRole('button', { name: 'Save & next' }).click()
+  await expect(page.getByLabel('Translation')).toHaveValue(`Line ${from}`)
+  await expect(page.getByLabel('Translation')).toBeFocused()
+  await expect.poll(() => editorFits(page)).toEqual({ below: true, aboveBar: true, barShown: true })
+}
+
 test('phone: Save & next brings the whole next editor into view above the line bar', async ({ page }) => {
   await page.goto('/#/drama/3/review')
   await page.locator('.review-line').first().click()
   const bar = page.getByRole('toolbar', { name: 'Line actions' })
   for (let i = 0; i < 10; i++) await bar.getByRole('button', { name: 'Next line' }).click()
-  await bar.getByRole('button', { name: 'Edit #11' }).click()
-  const box = page.getByLabel('Translation')
-  await expect(box).toHaveValue('Line 10')
-  await box.fill('Edited line 10')
-  await bar.getByRole('button', { name: 'Save & next' }).click()
-  await expect(page.getByLabel('Translation')).toHaveValue('Line 11')
-  await expect(page.getByLabel('Translation')).toBeFocused()
+  await saveAndNext(page, 11)
+})
 
-  await expect.poll(() => page.evaluate(() => {
-    const row = document.querySelector('.review-line.is-active')!.getBoundingClientRect()
-    const chrome = Math.max(0, document.querySelector('.review-toolbar')!.getBoundingClientRect().bottom)
-    const lineBar = document.querySelector('.review-editbar')!.getBoundingClientRect()
-    return { below: row.top >= chrome - 1, aboveBar: row.bottom <= lineBar.top + 1, barShown: lineBar.bottom <= window.innerHeight + 1 }
-  })).toEqual({ below: true, aboveBar: true, barShown: true })
+// #40 ends the first page of 40, so the next editor opens once page 2 has loaded.
+test(`phone: Save & next from a page's last line opens the next page's first line in view`, async ({ page }) => {
+  await page.goto('/#/drama/3/review')
+  await page.locator('.review-line').nth(39).click()
+  await saveAndNext(page, 40)
 })
