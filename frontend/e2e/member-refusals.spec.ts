@@ -6,6 +6,7 @@ import { mockExportReady, openExportBlock } from './exportBlocks'
 import { clearDrama3Lines, clearReviewResults, seedReviewResults } from './reviewResultsSeed'
 import { withExportLines, withTranslateLines } from './stageLineMocks'
 import { gotoTranslate } from './translateTabs'
+import { isUsagePing } from './usagePing'
 
 // A limited household member (library.read and lines.edit, nothing else) on the workspace pages and Settings.
 // Only /api/auth/me and /api/meta are mocked; reads go to the seeded API (auth off), and every write is
@@ -33,6 +34,7 @@ async function signInAsMember(page: Page) {
     if (path === '/api/meta') return route.fulfill({ json: { app: 'Baihe Studio', api_version: '0.1', environment: 'production', local: false } })
     // Admin-only reads: the real server refuses these to a member.
     if (path === '/api/settings' || path === '/api/settings/engine-routing') return forbidden()
+    if (isUsagePing(req)) return route.fulfill({ status: 204 })
     if (req.method() !== 'GET' && req.method() !== 'HEAD') {
       refused.push(`${req.method()} ${path}`)
       return forbidden()

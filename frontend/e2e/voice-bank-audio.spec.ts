@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openFold } from './foldHelpers'
+import { isUsagePing } from './usagePing'
 
 // Library > Voice bank: a small Play on each entry whose clip exists (L19).
 // The list and the clip bytes are mocked; nothing is written.
@@ -25,6 +26,7 @@ const voice = (id: number, name: string, clip = true) => ({
 test('voice bank: Play only where a clip exists; plays the entry clip; a refused clip says why', async ({ page }) => {
   const writes: string[] = []
   await page.route('**/api/**', (route) => {
+    if (isUsagePing(route.request())) return route.fulfill({ status: 204 })
     const r = route.request()
     if (r.method() === 'GET' || r.method() === 'HEAD') return route.continue()
     writes.push(`${r.method()} ${r.url()}`)
