@@ -72,6 +72,9 @@ export async function mockScanlate(page: Page, over: Partial<ComicMockOptions> =
     jobDone = false
     return json(route, { job_id: jobId })
   })
+  // The ML detector hint's Download button looks for a download already running.
+  await page.route(/\/api\/jobs\/model_download_comic_bubble_detector$/, (route) =>
+    json(route, { error: { code: 'not_found', message: 'Not found.' } }, 404))
   await page.route(new RegExp(`/api/jobs/${jobId}$`), (route) => {
     s.jobPolls += 1
     const finishing = !jobDone && s.jobPolls >= 2
