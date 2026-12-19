@@ -580,7 +580,7 @@ JOB_KIND_BY_PREFIX = {
     "speechcov_": "transcribe",
     "diarize_": "transcribe", "ocrchapter_": "transcribe",
     "resegment_": "align", "resplit_": "align", "retime_": "align", "resegpreview_": "align",
-    "dub_": "dub", "narration_": "dub", "audiobook_": "dub", "voiceref_": "dub",
+    "dub_": "dub", "voicetest_": "dub", "narration_": "dub", "audiobook_": "dub", "voiceref_": "dub",
     "burned_video_": "export", "softsub_video_": "export",
     "dubbed_video_": "export", "burnpreview_": "export",
     "sourceimport_": "import", "urlmedia_": "import", "lncrawl_": "import",
