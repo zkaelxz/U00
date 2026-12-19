@@ -34,6 +34,7 @@ python -m pytest -q -p no:cacheprovider <the branch's changed test files>
 ```
 - Get the changed test files from `git diff --name-only origin/baihe-subtitler -- tests/`.
 - If `frontend/` changed, run `cd frontend && npx tsc -b && npx vitest run`.
+- A red run: `python tools/ci_failures.py [run-id|PR#]` names the failed tests, their failure history and the repro commands (REST only, cached).
 - Before pushing, run the guard set: `python tools/check_change.py` prints the command for your diff (mapped tests plus every guard, including the permission and static-analysis tests); run that command. CI runs the full suite on every PR, so don't run it locally as well.
 - Run anything that takes more than about 100 s in the background. Poll it with `kill -0 <pid>` (never `pgrep -f`).
 - A new route must declare exactly one of `require_permission(...)`, `public_route()`, `local_only()` or `authenticated()`, and must have a row in the route table in `docs/route-permissions.md`. `tests/test_api_permissions.py` enforces both.
