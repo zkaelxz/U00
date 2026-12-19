@@ -338,7 +338,11 @@ why it stopped and **Continue** picks up from where the title is.
 An audio drama or video title has a **Guided** / **All tools** switch in its header, which is the title's own
 view and not the menu's Simple / Advanced (on a phone, in All tools it is in the Title actions menu and in
 Guided behind the **Step N of 5** button). All tools is the workspace with the Transcribe, Translate, Review
-and Export tabs (the first one is called Media on a comic). Guided, opened from a link with no stage, shows
+and Export tabs (the first one is called Media on a comic). Its header is one row: a long name ends in "…"
+(point at it for the whole name), and as the window narrows the line count, then the kind of title, are left
+out. Its **More** menu holds **Read** (**Start reading** on a comic), **Follow along**, Open folder, the source
+link (or **Add a source link**) and **Open in new window**, each with a line saying what it does; on a phone
+they are behind **⋯** (Title actions), on every stage, Review included. Guided, opened from a link with no stage, shows
 one row of five step links under the header (Add, Transcribe, Translate, Review, Export), each one line that
 says where the title stands and opens the matching stage: for example **Done · Transcribe, 24 lines**, **Now ·
 Translate, 18 of 30 left**, **Next · Review, 3 lines need a look**, then **Export** alone (Review says

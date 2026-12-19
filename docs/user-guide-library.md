@@ -94,7 +94,7 @@ Raw and translated text side by side, for proofing and language learning.
   until it runs out, you press **End shared links**, or Baihe restarts. Ten at a time per person; losing the
   right or making the title private ends them too. A copy someone already downloaded can't be taken back, and
   while they watch it counts toward your own three open streams.
-- **Follow along** (the button in a title's workspace header, not for comics): a phone-friendly screen that
+- **Follow along** (in the **More** menu of a title's All tools header, not for comics): a phone-friendly screen that
   shows the title's lines on their own clock, for reading the translation while you listen to the audio in
   another app. Start and Pause run the clock, the −5 / −0.5 / +0.5 / +5 s buttons line it up with the audio,
   tapping a line jumps to it, and a switch shows English or the original. It plays no audio itself and keeps

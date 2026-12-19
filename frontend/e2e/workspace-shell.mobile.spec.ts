@@ -74,3 +74,18 @@ test('at 360px the Title actions sheet fits the width and no action row sits abo
   }))
   expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(client)
 })
+
+test('on Review the Title actions button is there too, and its sheet holds the Guided / All tools switch', async ({ page }) => {
+  await page.goto('/#/drama/1/review')
+  const more = page.locator('.workspace-header').getByRole('button', { name: 'Title actions' })
+  await expect(more).toBeVisible()
+  const box = (await more.boundingBox())!
+  expect(box.width).toBeGreaterThanOrEqual(44)
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  await more.tap()
+  const sheet = page.getByRole('dialog', { name: 'Title actions' })
+  await expect(sheet.getByRole('radio', { name: 'All tools' })).toBeChecked()
+  await expect(sheet.getByRole('link', { name: 'Read', exact: true })).toBeVisible()
+  const { scroll, client } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
+  expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(client)
+})

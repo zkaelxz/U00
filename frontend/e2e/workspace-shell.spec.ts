@@ -41,6 +41,7 @@ test('header: Back to Library, status, media type, line count and Read are all s
   await expect(header.getByRole('link', { name: 'Back to Library' })).toContainText('Library')
   await expect(header.locator('.ws-media')).toBeVisible()
   await expect(header.getByTestId('stage-counts')).toHaveText('12 lines')
+  await header.locator('.ws-more-menu > summary').click()
   await expect(page.locator('.ws-actions').getByRole('link', { name: 'Read', exact: true })).toBeVisible()
   await expect(page.locator('.ws-actions').getByRole('link', { name: 'Read', exact: true })).toHaveClass(/btn-secondary/)
   await header.getByRole('link', { name: 'Back to Library' }).click()
@@ -74,4 +75,54 @@ test('Review with no lines hides the Check, Fix and Coverage tools until a link 
   await expect(page.getByRole('region', { name: 'Checks and tools' })).toHaveCount(0)
   await page.goto('/#/drama/1/review?tools=problems')
   await expect(page.getByRole('region', { name: 'Checks and tools' })).toBeVisible()
+})
+
+const LONG = 'A title long enough to fill the header many times over, about the heaven official and every one of his blessings'
+
+test('the header stays one row: a long title ends in "…" and More holds the title actions, each with its hint', async ({ page }) => {
+  await page.route('**/api/workflow/dramas/1/progress', (route) =>
+    route.fulfill({ json: progress({ source: 'done', translate: 'current', review: 'pending', export: 'pending' }) }))
+  await page.route('**/api/library/dramas/1', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { ...(await res.json()), title_en: LONG } })
+  })
+  await page.goto('/#/drama/1/translate')
+  const header = page.locator('.workspace-header')
+  const title = header.getByTestId('drama-title')
+  // Cut short on screen, whole in its name and its tooltip.
+  await expect(title).toHaveText(LONG)
+  await expect(title).toHaveAttribute('title', LONG)
+  expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  const more = header.locator('.ws-more-menu > summary')
+  await expect(more).toHaveText('More')
+  const [headBox, moreBox] = [(await header.boundingBox())!, (await more.boundingBox())!]
+  expect(headBox.height, 'header height').toBeLessThan(2 * moreBox.height)
+  await expect(page.getByRole('radio', { name: 'All tools' })).toBeChecked()
+
+  await more.click()
+  const panel = page.locator('.ws-more-panel')
+  const rows = [
+    page.getByRole('link', { name: 'Read', exact: true }),
+    page.getByRole('link', { name: 'Follow along', exact: true }),
+    page.getByRole('button', { name: 'Open folder' }),
+    page.getByRole('link', { name: 'Add a source link' }).or(page.getByRole('link', { name: 'Open original page' })),
+    page.getByTestId('open-in-window'),
+  ]
+  for (const row of rows) {
+    await expect(panel.locator(row)).toBeVisible()
+    expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+  // The hint is written out, not left to a hover tooltip, and is the row's description rather than part of its name.
+  await expect(rows[2]).toHaveAccessibleDescription("Show this title's files on the PC")
+  await expect(panel.getByText("Show this title's files on the PC")).toBeVisible()
+  const panelBox = (await panel.boundingBox())!
+  expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(more).toBeFocused()
+
+  await more.click()
+  await rows[1].click()
+  await expect(page).toHaveURL(/#\/follow\/1$/)
 })
