@@ -274,7 +274,7 @@ def test_cannot_switch_on_twice_or_continue_when_not_waiting(jobs):
         auto.resume(None, sid)
 
 
-def test_only_its_starter_or_an_admin_may_raise_the_ceiling_or_continue(jobs):
+def test_only_its_starter_or_the_pc_may_raise_the_ceiling_or_continue(jobs):
     """Episodes run as whoever switched it on, so another editor of the shared series must not
     spend more on their behalf; any editor may still turn it off."""
     sid, (e1, *_rest) = _series()
@@ -282,20 +282,22 @@ def test_only_its_starter_or_an_admin_may_raise_the_ceiling_or_continue(jobs):
     other = auth_service.add_user("other@example.com")
     member = lambda u: {"user_id": u["id"], "is_admin": False, "is_local_owner": False,
                         "permissions": ("library.read", "jobs.start")}
-    remote_admin = {"user_id": 999, "is_admin": True, "is_local_owner": False}
+    remote_admin = {"user_id": 999, "is_admin": True, "is_local_owner": False, "admin_override": False}
+    pc_admin = {**remote_admin, "admin_override": True}
     _on(sid)
     auto.scan()
     _run_episode(jobs, e1)
     auto.scan()
     assert auto.get_state(None, sid)["hold_kind"] == "review"
 
-    for who in (None, remote_admin):
+    for who in (None, pc_admin):
         assert auto.get_state(who, sid)["can_steer"] is True
-    assert auto.get_state(member(other), sid)["can_steer"] is False
-    with pytest.raises(ForbiddenError):
-        auto.set_ceiling(member(other), sid, 500)
-    with pytest.raises(ForbiddenError):
-        auto.resume(member(other), sid)
+    for who in (member(other), remote_admin):
+        assert auto.get_state(who, sid)["can_steer"] is False
+        with pytest.raises(ForbiddenError):
+            auto.set_ceiling(who, sid, 500)
+        with pytest.raises(ForbiddenError):
+            auto.resume(who, sid)
     state = auto.get_state(None, sid)
     assert (state["ceiling_usd"], state["hold_kind"]) == (1.0, "review")
 
@@ -303,7 +305,7 @@ def test_only_its_starter_or_an_admin_may_raise_the_ceiling_or_continue(jobs):
     assert auto.get_state(member(starter), sid)["can_steer"] is True
     assert auto.get_state(member(other), sid)["can_steer"] is False
     assert auto.set_ceiling(member(starter), sid, 2)["ceiling_usd"] == 2.0
-    assert auto.set_ceiling(remote_admin, sid, 3)["ceiling_usd"] == 3.0
+    assert auto.set_ceiling(pc_admin, sid, 3)["ceiling_usd"] == 3.0
     assert auto.resume(member(starter), sid)["hold_kind"] == ""
 
     assert auto.switch_off(member(other), sid)["on"] is False

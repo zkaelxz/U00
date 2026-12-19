@@ -21,8 +21,8 @@ services/series_service.py.
     GET  /api/series/{series_id}/auto-run               library.read  auto-pipeline state and spend
     POST /api/series/{series_id}/auto-run/on            jobs.start    editable series; ceiling required
     POST /api/series/{series_id}/auto-run/off           jobs.start    editable series
-    POST /api/series/{series_id}/auto-run/ceiling       jobs.start    editable series; its starter or an admin
-    POST /api/series/{series_id}/auto-run/continue      jobs.start    editable series; its starter or an admin
+    POST /api/series/{series_id}/auto-run/ceiling       jobs.start    editable series; its starter or the PC
+    POST /api/series/{series_id}/auto-run/continue      jobs.start    editable series; its starter or the PC
 
 `require_permission`'s path guard answers 404 for a `{series_id}` the
 caller can't see (and, for a POST, 403 for one they may not change); the

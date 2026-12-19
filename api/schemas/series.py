@@ -238,7 +238,7 @@ class SeriesAutoRunState(BaseModel):
     current_drama_id: Optional[int] = None
     episodes_run: int
     can_steer: bool = Field(description="The caller may change the ceiling and press Continue: "
-                                        "whoever switched auto-run on, or an admin.")
+                                        "whoever switched auto-run on, or an admin at the PC.")
 
 
 class SeriesAutoRunOn(BaseModel):

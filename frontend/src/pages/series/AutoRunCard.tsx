@@ -34,7 +34,7 @@ export function AutoRunBody({ data, run, onChange }: { data: SeriesPageData; run
     if (!bad) act(() => call(Number(ceiling)))
   }
   const editable = data.can_edit
-  // Episodes run as whoever switched it on, so only they (or an admin) may let it spend more.
+  // Episodes run as whoever switched it on, so only they (or an admin at the PC) may let it spend more.
   const steer = editable && (!run.on || run.can_steer)
 
   return (
@@ -87,7 +87,7 @@ export function AutoRunBody({ data, run, onChange }: { data: SeriesPageData; run
       {!editable && <p className="muted">You can view this but not change it.</p>}
       {editable && !steer && (
         <p className="muted" data-testid="series-auto-not-starter">
-          Only the person who turned this on, or an admin, can change the ceiling or press Continue. You can turn it off.
+          Only the person who turned this on, or an admin at the PC, can change the ceiling or press Continue. You can turn it off.
         </p>
       )}
       <ErrorBanner error={error} onDismiss={() => setError(null)} />

@@ -79,15 +79,16 @@ def _view(principal, series_id: int, state: dict) -> dict:
             "can_steer": _may_steer(principal, state)}
 
 
-_NOT_STARTER = ("Only the person who turned on auto-run for this series, or an admin, can change its "
-                "spending ceiling or press Continue.")
+_NOT_STARTER = ("Only the person who turned on auto-run for this series, or an admin at the PC, can "
+                "change its spending ceiling or press Continue.")
 
 
 def _may_steer(principal, state: dict) -> bool:
     """Episodes run as whoever switched auto-run on (their rights, keys and paid engines), so raising
-    the ceiling or pressing Continue spends on their behalf: only they or an admin may. An item
-    started at the PC records no account, and only an admin sits at the PC."""
-    if ownership_service.sees_every_job(principal):
+    the ceiling or pressing Continue spends on their behalf: only they may, or the PC's owner, the
+    same people who may Retry those episodes on the Jobs page. An admin away from the PC changes only
+    what a member could."""
+    if ownership_service.may_override(principal):
         return True
     uid = ownership_service.user_id(principal)
     return uid is not None and uid == state["by"]["user_id"]

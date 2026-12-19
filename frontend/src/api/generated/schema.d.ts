@@ -16310,7 +16310,7 @@ export interface components {
         SeriesAutoRunState: {
             /**
              * Can Steer
-             * @description The caller may change the ceiling and press Continue: whoever switched auto-run on, or an admin.
+             * @description The caller may change the ceiling and press Continue: whoever switched auto-run on, or an admin at the PC.
              */
             can_steer: boolean;
             /**
