@@ -27,6 +27,7 @@ import translation_memory
 from services import ownership_service
 from lib.errors import NotFoundError
 
+_MAX_IDS_PER_QUERY = 500  # well under SQLite's bound-parameter limit
 MAX_TM_LINES_SCANNED = 2000  # cap on lines fed to the TM scan (roughly lines x entries)
 MAX_TM_ENTRIES_SCANNED = 5000  # the most used entries; the other factor of lines x entries
 
@@ -228,10 +229,13 @@ def list_tm_suggestions(drama_id: int, line_ids: Optional[list] = None) -> list:
     series_id = drama.get("series_id")
     if not series_id:
         return []
-    lines = db.load_line_objects(drama_id)
-    if line_ids is not None:
-        wanted = set(line_ids)
-        lines = [ln for ln in lines if ln.id in wanted]
+    if line_ids is not None and len(set(line_ids)) <= _MAX_IDS_PER_QUERY:
+        lines = db.load_line_objects(drama_id, ids=list(set(line_ids)))
+    else:
+        lines = db.load_line_objects(drama_id)
+        if line_ids is not None:
+            wanted = set(line_ids)
+            lines = [ln for ln in lines if ln.id in wanted]
     lines = lines[:MAX_TM_LINES_SCANNED]
     # Near matches come from the most used entries only; an exact match is
     # looked up directly, so a rarely used one is never lost to the cap.
