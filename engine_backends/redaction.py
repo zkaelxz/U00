@@ -23,7 +23,7 @@ _SECRET_PATTERNS = [
     # pattern below would stop at the word MediaBrowser and leave the token.
     re.compile(r'((?<![\w-])[\w-]*?(?:token|secret)\s*=\s*["\']?)[^\s"\',;&)]{8,}', re.IGNORECASE),
     re.compile(r'(["\'][\w-]*?(?:token|secret)["\']\s*:\s*["\'])[^"\'\s]+', re.IGNORECASE),
-    re.compile(r'(authorization["\']?\s*[:=]\s*["\']?(?:Bearer\s+)?)[A-Za-z0-9_\-\.]{10,}',
+    re.compile(r'(authorization["\']?\s*[:=]\s*["\']?(?:Bearer\s+)?)[A-Za-z0-9_\-\.~+/]{10,}={0,2}',
                re.IGNORECASE),
     # Basic credentials are base64 (+, /, =), which the pattern above stops at.
     # Only after the header name: "Basic information" is ordinary prose.
@@ -34,14 +34,14 @@ _SECRET_PATTERNS = [
     re.compile(r'(\bBearer\s+)[A-Za-z0-9_\-\.~+/]{16,}={0,2}', re.IGNORECASE),
     # Cookie values hold the session, and contain ";" and spaces, so the value
     # runs to the end of the line. It must contain "=" to be a cookie pair.
-    re.compile(r'(\b(?:set-)?cookie["\']?\s*:\s*["\']?)[^\s=;"\']+=[^\r\n"\']*', re.IGNORECASE),
+    re.compile(r'(\b(?:set-)?cookie["\']?\s*:\s*["\']?)[^\s=;"\']{1,256}=[^\r\n"\']*', re.IGNORECASE),
     # Custom credential headers: X-Auth-Token, X-Service-Key, Api-Key, ...
-    re.compile(r'((?<![\w-])(?:x-[\w-]*(?:token|key|secret)|api-key)["\']?\s*[:=]\s*["\']?)'
+    re.compile(r'((?<![\w-])x-[\w-]*(?:token|key|secret)["\']?\s*[:=]\s*["\']?)'
                r'[^\s"\',;&)]{8,}', re.IGNORECASE),
     # Passwords of any length, as name=value or as a quoted JSON/dict key. A
     # bare "password: x" is not matched: that is prose ("password: required").
     re.compile(r'((?<![\w-])[\w-]*?(?:password|passwd|pwd)\s*=\s*["\']?)[^\s"\',;&)]+', re.IGNORECASE),
-    re.compile(r'(["\'][\w-]*?(?:password|passwd|pwd|api[_-]?key)["\']\s*:\s*["\'])[^"\']+',
+    re.compile(r'(["\'][\w-]*?(?:password|passwd|pwd|api[_-]?key)["\']\s*:\s*["\'])[^"\'\r\n]+',
                re.IGNORECASE),
     re.compile(r'\bsk-[A-Za-z0-9_-]{10,}\b'),
     re.compile(r'\bAIza[A-Za-z0-9_-]{10,}\b'),

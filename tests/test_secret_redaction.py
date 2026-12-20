@@ -99,10 +99,11 @@ def test_short_or_unrelated_token_params_are_left_readable(text):
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
-@pytest.mark.parametrize("filler", ["a-", "a_", 'x"a-', "a-" * 3 + "token=", 'a-"', "a_token_"])
+@pytest.mark.parametrize("filler", ["a-", "a_", 'x"a-', "a-" * 3 + "token=", 'a-"', "a_token_",
+                                    "cookie:", "set-cookie:", "x-a-key:", "a_password=", '"a_pwd":'])
 def test_a_long_run_of_prefix_like_text_is_redacted_in_linear_time(redactor, filler):
     import time
-    text = filler * (40_000 // len(filler))
+    text = filler * (100_000 // len(filler))
     started = time.perf_counter()
     redactor(text)
     # Unbounded prefix repeats backtracked quadratically (20 KB took ~5 s); a linear pass takes milliseconds.
@@ -158,3 +159,15 @@ def test_url_credentials_keep_scheme_and_host():
 ])
 def test_ordinary_prose_untouched_more(redactor, text):
     assert redactor(text) == text
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_base64_bearer_after_authorization_header_is_fully_redacted(redactor):
+    out = redactor("Authorization: Bearer abcdefghijkl+mnop/qrst== rejected")
+    assert "mnop" not in out and "qrst" not in out
+
+
+def test_unclosed_quoted_password_value_stops_at_the_line_end():
+    out = shared.redact_secrets('{"password": "hunter2\nnext line stays')
+    assert "hunter2" not in out
+    assert "next line stays" in out
