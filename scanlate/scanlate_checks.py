@@ -44,9 +44,15 @@ def _dark_in(rendered, erased_only, box: dict, inner):
     put text that sat in the middle at a fifth of the balloon off it."""
     b = _crop(rendered, box)
     ink = (b < _DARK) & (inner > 0)
-    if erased_only is not None:
-        ink &= ~(_crop(erased_only, box)[:b.shape[0], :b.shape[1]] < _DARK)
-    return ink
+    if erased_only is None:
+        return ink
+    # English drawn over lettering the erase left is not "added" where they overlap, so its
+    # measured extent shrinks to the part on clean paper and looks off-centre. A balloon with
+    # leftovers is already reported as source-left; it keeps the all-dark measure.
+    left = _crop(erased_only, box)[:b.shape[0], :b.shape[1]] < _DARK
+    if inner.any() and (left & (inner > 0)).sum() / float((inner > 0).sum()) > MAX_LEFTOVER_SHARE:
+        return ink
+    return ink & ~left
 
 
 def text_offset(rendered, box: dict, interior, erased_only=None):
