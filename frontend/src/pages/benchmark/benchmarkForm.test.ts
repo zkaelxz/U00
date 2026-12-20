@@ -63,7 +63,7 @@ const run = (id: number, over: Partial<BenchmarkRun> = {}): BenchmarkRun => ({
   status: 'done', case_count: 2, scored_count: 2, passed_count: 1, error_count: 0, aggregate_score: 0.5,
   avg_latency_seconds: 0.1, total_cost_usd: 0, peak_vram_mb: null, note: null, created_at: null, finished_at: null,
   context_settings: {}, case_filter: {}, delta_vs_first: null, judge: null, picks: null, script_counts: null, gender_flips: null, names_missed_count: null, stored_aggregate_score: null,
-  timing: { cases: 0, start_median_ms: null, end_median_ms: null, within: null, merged: null, split: null, missed: null, silence: null }, timing_verdict: null, ...over,
+  timing: { cases: 0, start_median_ms: null, end_median_ms: null, start_signed_median_ms: null, end_signed_median_ms: null, start_p90_ms: null, end_p90_ms: null, within: null, merged: null, split: null, missed: null, silence: null }, timing_verdict: null, ...over,
 })
 
 describe('formatting', () => {
@@ -519,27 +519,41 @@ describe('transcription arms at real settings', () => {
 describe('timingLine', () => {
   it('is empty without timed cases', () => {
     expect(timingLine(undefined)).toBe('')
-    expect(timingLine({ cases: 0, start_median_ms: null, end_median_ms: null, within: null, merged: null, split: null, missed: null, silence: null })).toBe('')
+    expect(timingLine({ cases: 0, start_median_ms: null, end_median_ms: null, start_signed_median_ms: null, end_signed_median_ms: null, start_p90_ms: null, end_p90_ms: null, within: null, merged: null, split: null, missed: null, silence: null })).toBe('')
   })
 
   it('names the medians, the share within 0.3 s and the counts', () => {
-    expect(timingLine({ cases: 4, start_median_ms: 120, end_median_ms: 180, within: 0.75, merged: 1, split: 0, missed: 2, silence: 3 })).toBe(
+    expect(timingLine({ cases: 4, start_median_ms: 120, end_median_ms: 180, start_signed_median_ms: null, end_signed_median_ms: null, start_p90_ms: null, end_p90_ms: null, within: 0.75, merged: 1, split: 0, missed: 2, silence: 3 })).toBe(
       'Timing on 4 lines: start 120 ms, end 180 ms off (median) · 75% within 0.3 s · 1 merged · 0 split · 2 missed · 3 in silence',
     )
   })
 
   it('leaves out the silence count when the detector was not available', () => {
-    expect(timingLine({ cases: 1, start_median_ms: 10, end_median_ms: 20, within: 1, merged: 0, split: 0, missed: 0, silence: null })).not.toContain('silence')
+    expect(timingLine({ cases: 1, start_median_ms: 10, end_median_ms: 20, start_signed_median_ms: null, end_signed_median_ms: null, start_p90_ms: null, end_p90_ms: null, within: 1, merged: 0, split: 0, missed: 0, silence: null })).not.toContain('silence')
+  })
+})
+
+describe('timing shift', () => {
+  it('says early or late and the worst 10% when the run has them', () => {
+    expect(timingLine({ cases: 4, start_median_ms: 120, end_median_ms: 180, start_signed_median_ms: 120, end_signed_median_ms: -60, start_p90_ms: 400, end_p90_ms: 500, within: 0.75, merged: 0, split: 0, missed: 0, silence: null })).toBe(
+      'Timing on 4 lines: start 120 ms, end 180 ms off (median) · 75% within 0.3 s · 0 merged · 0 split · 0 missed · typical shift: start +120 ms, end -60 ms · worst 10%: start 400 ms+, end 500 ms+',
+    )
+  })
+
+  it('shows one case early or late', () => {
+    expect(caseTimingLine({ lines: 1, missed: false, split: false, merged: false, start_error_s: 0.12, end_error_s: 0.4, start_offset_s: -0.12, end_offset_s: 0.4, silence: null })).toBe(
+      'Timing: start 120 ms, end 400 ms off (-120 ms / +400 ms)',
+    )
   })
 })
 
 describe('caseTimingLine', () => {
   it('says a missed line was missed', () => {
-    expect(caseTimingLine({ lines: 0, missed: true, split: false, merged: false, start_error_s: null, end_error_s: null, silence: null })).toBe('Timing: line missed')
+    expect(caseTimingLine({ lines: 0, missed: true, split: false, merged: false, start_error_s: null, end_error_s: null, start_offset_s: null, end_offset_s: null, silence: null })).toBe('Timing: line missed')
   })
 
   it('shows the edge errors in ms with merged and split flags', () => {
-    expect(caseTimingLine({ lines: 2, missed: false, split: true, merged: false, start_error_s: 0.12, end_error_s: 0.4, silence: 0 })).toBe(
+    expect(caseTimingLine({ lines: 2, missed: false, split: true, merged: false, start_error_s: 0.12, end_error_s: 0.4, start_offset_s: null, end_offset_s: null, silence: 0 })).toBe(
       'Timing: start 120 ms, end 400 ms off · split',
     )
   })
