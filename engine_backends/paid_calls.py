@@ -114,7 +114,7 @@ def usage_logger(drama_id, engine_name: str, engine, operation: str):
         import db
         cost = estimate_cost_for_engine(engine, inp, out, cache_read, cache_write)
         db.log_usage(drama_id, engine_name, getattr(engine, "model", None) or engine_name,
-                     operation, inp, out, cost, cache_read_tokens=cache_read)
+                     operation, inp, out, cost, **({"cache_read_tokens": cache_read} if cache_read else {}))
         if meter is not None and is_paid(engine_name, engine):
             meter.add(cost)
     return log
