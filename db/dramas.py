@@ -7,6 +7,7 @@ from lib import clock
 import os
 import re
 import shutil
+from collections.abc import Iterable
 
 import db
 
@@ -141,13 +142,39 @@ def assign_series_if_none(drama_id: int, series_id: int) -> bool:
         return cur.rowcount > 0
 
 
-def set_status_if(drama_id: int, expected: str, new: str) -> bool:
-    """Changes the status only while it is still `expected`, in one statement,
-    so a concurrent dub or export that set a later status is never undone."""
+def _is_blank(text) -> bool:
+    return not (text or "").strip()
+
+
+def set_status_if(drama_id: int, expected: str | Iterable[str] | None, new: str, *,
+                  unless: Iterable[str] = (), all_translated: bool = False) -> bool:
+    """Changes the status only while the guard holds, checked in the same UPDATE
+    that writes it: a dub, export or line edit that lands between a separate
+    read and the write would otherwise be undone or contradicted.
+
+    `expected` is the status (or a collection of them) it must have now, or
+    None for any; `unless` lists statuses it must not have. `all_translated`
+    also requires that no line with source text has blank English, blank
+    meaning what translation_finish.untranslated_line_count means (Python's
+    strip(), which SQLite's TRIM does not match for full-width spaces)."""
+    expected = (expected,) if isinstance(expected, str) else expected
+    unless = tuple(unless)
+    where: list[str] = ["id = ?"]
+    params: list[object] = [drama_id]
+    if expected is not None:
+        expected = tuple(expected)
+        where.append(f"status IN ({', '.join('?' * len(expected))})")
+        params += expected
+    if unless:
+        where.append(f"COALESCE(status, '') NOT IN ({', '.join('?' * len(unless))})")
+        params += unless
     with contextlib.closing(db.get_conn()) as conn:
-        cur = conn.execute(
-            "UPDATE dramas SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
-            (new, clock.utcnow().isoformat(), drama_id, expected))
+        if all_translated:
+            conn.create_function("baihe_blank", 1, _is_blank, deterministic=True)
+            where.append("NOT EXISTS (SELECT 1 FROM lines WHERE lines.drama_id = dramas.id "
+                         "AND NOT baihe_blank(lines.zh) AND baihe_blank(lines.en))")
+        cur = conn.execute(f"UPDATE dramas SET status = ?, updated_at = ? WHERE {' AND '.join(where)}",
+                           (new, clock.utcnow().isoformat(), *params))
         conn.commit()
         return cur.rowcount > 0
 

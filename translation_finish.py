@@ -23,10 +23,16 @@ def untranslated_line_count(drama_id: int) -> int:
                if (r.zh or "").strip() and not (r.en or "").strip())
 
 
-def may_become_translated(drama_id: int) -> bool:
-    """Whether a finished translation may set the status to "translated": a dubbed or exported
-    title was built from the lines as they were, and a re-translation must not move it back."""
-    return (db.get_drama(drama_id) or {}).get("status") not in ("dubbed", "exported")
+# A dubbed or exported title was built from the lines as they were, so a
+# finished re-translation must not move it back to "translated".
+_LATER_STAGES = ("dubbed", "exported")
+
+
+def set_translated_if_complete(drama_id: int) -> bool:
+    """Sets "translated" after a run unless the title is at a later stage or a
+    line with source text is still blank, judged in the same statement as the
+    write. Returns whether this call set it."""
+    return db.set_status_if(drama_id, None, "translated", unless=_LATER_STAGES, all_translated=True)
 
 
 def mark_translated_if_complete(drama_id: int) -> bool:
@@ -42,9 +48,7 @@ def mark_translated_if_complete(drama_id: int) -> bool:
     rows = db.load_line_texts(drama_id)
     if not any((r.zh or "").strip() for r in rows):
         return False
-    if untranslated_line_count(drama_id) != 0:
-        return False
-    return db.set_status_if(drama_id, "aligned", "translated")
+    return db.set_status_if(drama_id, "aligned", "translated", all_translated=True)
 
 
 def repair_stale_aligned_statuses() -> int:
@@ -326,9 +330,8 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
         fields["last_translate_errors"] = (json.dumps(errors, ensure_ascii=False)
                                            if errors else None)
         fields["translation_engine"] = engine_choice
-    if untranslated_line_count(drama_id) == 0 and may_become_translated(drama_id):
-        fields["status"] = "translated"
     db.update_drama(drama_id, **fields)
+    became_translated = set_translated_if_complete(drama_id)
 
     if (summary_engine is not None and summary_monthly_cap_usd
             and _summary_engine_is_paid(summary_engine, summary_engine_choice)):
@@ -336,6 +339,6 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
             None, summary_monthly_cap_usd, db.get_month_spend())
         if refusal:
             summary_engine = None
-    if fields.get("status") == "translated" and not cancelled and summary_engine is not None:
+    if became_translated and not cancelled and summary_engine is not None:
         _store_episode_summary(drama_id, summary_engine, summary_engine_choice, stage_cb, character_names)
     return True
