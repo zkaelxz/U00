@@ -15,7 +15,7 @@ import source_change
 from engine_backends import pricing, shared, flag_reasons
 from engine_backends import line_text
 from engine_backends.translation_guard import allowed_source_runs, unusable_reply
-import glossary_substitution
+from glossary import glossary_substitution
 import translation_notes
 import word_replacements
 from lib.errors import NotFoundError

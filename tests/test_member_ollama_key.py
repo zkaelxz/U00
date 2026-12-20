@@ -409,7 +409,7 @@ def test_an_unfollowed_redirect_is_not_a_reply(monkeypatch):
 
 
 def test_qa_uses_the_member_key_for_a_cloud_tag(monkeypatch):
-    import qa
+    from story import qa
     seen = {}
 
     def post_json(url, payload, timeout=None, headers=None, label=None):
@@ -439,14 +439,14 @@ def test_a_job_of_a_member_whose_key_became_unreadable_carries_that(env):
     member_key_service.save(u["id"], KEY)
     settings_service.write_env_var(member_key_service.SECRET_ENV, "not-a-fernet-key")
     assert _key_seen_by_a_job(u["id"]) == local.UNREADABLE_MEMBER_KEY
-    import qa
+    from story import qa
     with pytest.raises(engine_local.OllamaUnavailableError):
         local.carry_member_cloud_key(qa.ask_about_drama, local.UNREADABLE_MEMBER_KEY)(
             "who?", [], {}, engine_local.OllamaEngine(model=CLOUD))
 
 
 def test_qa_errors_on_the_own_key_path_name_the_members_account(monkeypatch):
-    import qa
+    from story import qa
     seen = {}
 
     def post_json(url, payload, timeout=None, headers=None, label=None):

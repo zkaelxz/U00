@@ -19,7 +19,7 @@ import pytest
 
 import background_jobs
 from jobs import job_launch, job_table
-import story_context as sc
+from story import story_context as sc
 import storage as stg
 from engine_backends import engine_registry
 from core import Line

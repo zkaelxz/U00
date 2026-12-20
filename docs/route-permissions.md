@@ -686,7 +686,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions` | lines.edit + lines.read |
 | `DELETE /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}` | lines.edit + lines.read |
 | `PATCH /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}` | lines.edit + lines.read |
-| `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}/redo` | jobs.start + lines.read |
+| `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}/redo` | jobs.start + lines.edit + lines.read |
 | `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/undo` | lines.edit + lines.read |
 | `GET /api/scanlate/dramas/{drama_id}/progress` | library.read |
 | `POST /api/scanlate/dramas/{drama_id}/progress` | lines.edit |
@@ -843,7 +843,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/stronger-engine/dramas/{drama_id}` | lines.read |
 | `POST /api/stronger-engine/dramas/{drama_id}/lines/{line_id}/try` | review.use + lines.read |
 | `POST /api/subtitle-import/dramas/{drama_id}/apply` | media.upload |
-| `POST /api/subtitle-import/dramas/{drama_id}/picture-track/read` | lines.edit |
+| `POST /api/subtitle-import/dramas/{drama_id}/picture-track/read` | lines.edit + jobs.start |
 | `POST /api/subtitle-import/dramas/{drama_id}/preview` | media.upload |
 | `POST /api/subtitle-import/dramas/{drama_id}/track/apply` | lines.edit |
 | `POST /api/subtitle-import/dramas/{drama_id}/track/preview` | lines.edit + lines.read |

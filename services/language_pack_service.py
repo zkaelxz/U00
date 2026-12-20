@@ -16,7 +16,7 @@ import sqlite3
 
 import applog
 import db
-import language_packs
+from glossary import language_packs
 from services import content_pack_service, ownership_service
 from lib.errors import InvalidInputError, NotFoundError
 

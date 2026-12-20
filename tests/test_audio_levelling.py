@@ -2,7 +2,7 @@
 
 import numpy as np
 
-import audio_levelling as levelling
+from voice import audio_levelling as levelling
 from voice import dub
 RATE = 16000
 FULL = 32768.0

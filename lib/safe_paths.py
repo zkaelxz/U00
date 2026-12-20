@@ -8,6 +8,11 @@ device name) whose real path is directly inside `folder`; anything else
 gives None. A restored or imported row can hold any string, so a stored
 name is never trusted to stay inside the folder on its own.
 
+`plain_name(name)` and `stored_file_ref(value, subdir)` decide from the
+string alone, so they can run before anything touches the filesystem: on
+Windows even a realpath or exists test on a UNC name reaches out to that
+host.
+
 `contained(root, path)` is the plain "does this real path stay inside that
 root" test for paths a service builds itself.
 
@@ -33,12 +38,31 @@ def is_device_name(name: str) -> bool:
     return name.split(".")[0].rstrip(" ").upper() in WINDOWS_DEVICE_NAMES
 
 
-def plain_file_in(folder: str, name) -> Optional[str]:
-    if not isinstance(name, str) or not name or name in (".", ".."):
-        return None
+def plain_name(name) -> bool:
+    """True when `name` is a bare file name: no separator, no `..`, no drive or
+    UNC form, no Windows device name, and no trailing dot or space (Windows
+    drops them, so ".. " would name the parent folder)."""
+    if not isinstance(name, str) or not name or name.endswith((".", " ")):
+        return False
     if any(c in name for c in ("/", "\\", ":", "\x00")) or name != os.path.basename(name):
+        return False
+    return not is_device_name(name)
+
+
+def stored_file_ref(value, subdir: Optional[str] = None) -> Optional[str]:
+    """`value` with "/" separators when it is a plain file name, or
+    "<subdir>/<plain name>" for the one subfolder the app writes that file in;
+    None for anything else."""
+    if not isinstance(value, str):
         return None
-    if is_device_name(name):
+    parts = value.replace("\\", "/").split("/")
+    if len(parts) == 2 and subdir is not None and parts[0] == subdir and plain_name(parts[1]):
+        return f"{subdir}/{parts[1]}"
+    return parts[0] if len(parts) == 1 and plain_name(parts[0]) else None
+
+
+def plain_file_in(folder: str, name) -> Optional[str]:
+    if not plain_name(name):
         return None
     path = os.path.join(folder, name)
     # Catches a symlink or junction in the name that points out of the folder.

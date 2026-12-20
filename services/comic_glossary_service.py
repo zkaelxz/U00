@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-import language_packs
+from glossary import language_packs
 from services import settings_service
 
 # Comics get these packs without a per-title choice: a title's pack choice is made for

@@ -190,9 +190,7 @@ public class MainActivity extends Activity {
                 if ("baihegrab".equals(scheme)) {
                     String quickRead = ShareLink.quickReadLink(url);
                     if (quickRead != null) {
-                        startActivity(new Intent(MainActivity.this, GrabActivity.class)
-                                .putExtra(GrabActivity.EXTRA_COMMAND, "read")
-                                .putExtra(GrabActivity.EXTRA_URL, quickRead));
+                        startActivity(GrabActivity.command(MainActivity.this, "read", quickRead));
                     } else {
                         ShellTabs.show(MainActivity.this, GrabActivity.class);
                     }
@@ -695,9 +693,7 @@ public class MainActivity extends Activity {
                     if (video) {
                         web.loadUrl(ShareLink.pageFor(address, link));
                     } else {
-                        startActivity(new Intent(this, GrabActivity.class)
-                                .putExtra(GrabActivity.EXTRA_COMMAND, "read")
-                                .putExtra(GrabActivity.EXTRA_URL, link));
+                        startActivity(GrabActivity.command(this, "read", link));
                     }
                 })
                 .setNegativeButton("Not now", null)

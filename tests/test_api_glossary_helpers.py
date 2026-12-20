@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 import background_jobs
 from jobs import job_launch, job_table
 import core
-import glossary_extract
+from glossary import glossary_extract
 from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app

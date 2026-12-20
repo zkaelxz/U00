@@ -13,7 +13,8 @@ list and the original/typeset images.
 - DELETE /dramas/{id}/pages/{pid}/regions/{rid}?expected_rev=  lines.edit + lines.read (same check)
 - POST /dramas/{id}/pages/{pid}/undo        lines.edit + lines.read (the page's latest box
                                               edit, add or delete)
-- POST /dramas/{id}/pages/{pid}/regions/{rid}/redo  jobs.start + lines.read + the engine check
+- POST /dramas/{id}/pages/{pid}/regions/{rid}/redo  jobs.start + lines.edit + lines.read + the engine check
+                                              (it rewrites the box's text)
 
 Every write above answers with the page's text boxes, hence lines.read.
 - GET  /dramas/{id}/run-notes               library.read
@@ -122,7 +123,7 @@ def _require_scanlate_engine(request: Request, named) -> tuple[str, bool]:
 
 
 @router.post("/dramas/{drama_id}/pages/{page_id}/regions/{region_id}/redo",
-             dependencies=[require_permission("jobs.start", "lines.read")],
+             dependencies=[require_permission("jobs.start", "lines.edit", "lines.read")],
              response_model=ScanlatePageDetail, responses=_REDO_ERRS,
              summary="Read one text box again and translate it again (mode both), or translate "
                      "its current source text again (mode translate), then re-render the page")

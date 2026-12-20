@@ -10,10 +10,10 @@ import os
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import glossary_io
+from glossary import glossary_io
 import translation_guide as tg
-import glossary_extract
-import glossary_substitution
+from glossary import glossary_extract
+from glossary import glossary_substitution
 import translation_notes
 
 

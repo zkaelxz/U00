@@ -214,3 +214,13 @@ def test_the_apk_is_still_refused_when_its_sha256_does_not_match(http, folder):
     with pytest.raises(ConflictError):
         svc.fetch_latest()
     assert not (folder / svc.APK_NAME).exists()
+
+
+def test_presses_of_check_reach_github_at_most_once_every_two_minutes(monkeypatch):
+    calls = []
+    monkeypatch.setattr(svc, "_last_refresh", 0.0)
+    monkeypatch.setattr(svc, "fetch_latest", lambda: calls.append(1))
+    for now in (1000.0, 1060.0, 1119.0, 1121.0):
+        monkeypatch.setattr(svc.time, "monotonic", lambda now=now: now)
+        svc.refresh_from_github(force=True)
+    assert len(calls) == 2

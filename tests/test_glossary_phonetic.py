@@ -7,7 +7,7 @@ import importlib.util
 
 import pytest
 
-import glossary_phonetic as ph
+from glossary import glossary_phonetic as ph
 
 needs_kakasi = pytest.mark.skipif(importlib.util.find_spec("pykakasi") is None,
                                   reason="pykakasi not installed")
