@@ -76,7 +76,7 @@ OPTIONAL_DEPENDENCIES = {
                          "Bilibili source adapter", "feature"),
     "opencc-python-reimplemented": ("opencc", "Traditional Chinese segmentation (Reader; "
                                               "converts to Simplified for jieba) and glossary "
-                                              "terms matching lines in either script", "feature"),
+                                              "terms matching lines in either script", "required"),
     "sudachidict_core": ("sudachidict_core", "Japanese word segmentation dictionary (sudachipy)",
                          "feature"),
     "safetensors": ("safetensors", "ML inpainting (Scanlate, LaMa-manga checkpoint)", "feature"),

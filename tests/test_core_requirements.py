@@ -88,8 +88,12 @@ def test_api_server_imports_are_declared_in_core_requirements():
 def test_opencc_ships_in_core_requirements_and_the_installer_lock():
     """Whisper's Simplified conversion and Reader segmentation need it; as an optional extra
     they silently skipped the conversion on a fresh install."""
-    assert "opencc-python-reimplemented" in _core_requirement_names()
-    assert "opencc-python-reimplemented" not in Path(f"{PROJECT_ROOT}/requirements-optional.txt").read_text()
+    from diagnostics import OPTIONAL_DEPENDENCIES
+
+    name = "opencc-python-reimplemented"
+    assert name in _core_requirement_names()
+    optional_file = Path(f"{PROJECT_ROOT}/requirements-optional.txt").read_text()
+    assert not re.search(rf"^\s*{name}\b", optional_file, re.M)
     lock = Path(f"{PROJECT_ROOT}/installer/wheels.lock.txt").read_text()
-    assert re.search(r"^opencc-python-reimplemented==", lock, re.M)
-    assert "opencc" in Path(f"{PROJECT_ROOT}/start.bat").read_text()
+    assert re.search(rf"^{name}==\S+ \\\n\s+--hash=sha256:[0-9a-f]{{64}}", lock, re.M)
+    assert OPTIONAL_DEPENDENCIES[name][2] == "required"
