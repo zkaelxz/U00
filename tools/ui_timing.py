@@ -3,7 +3,7 @@
 Usage:
   python tools/ui_timing.py library --synthetic 2000        # throw-away database, in this process
   python tools/ui_timing.py library --port 8640             # a running test instance
-  python tools/ui_timing.py review --synthetic 20000        # one title of N lines: old read path against the new one
+  python tools/ui_timing.py review --synthetic 20000        # one title of N lines: old read paths against the new ones
   python tools/ui_timing.py find --port 8640
   python tools/ui_timing.py online --port 8640 [--sites site-a,site-b]
   python tools/ui_timing.py trace --port 8640 --sites site-a      # where one site's time goes
@@ -142,7 +142,7 @@ def library_synthetic(titles: int, lines_per_title: int) -> str:
 def review_synthetic(line_count: int) -> str:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import db
-    from services import lines_service
+    from services import lines_service, review_lines_service
 
     parent = tempfile.mkdtemp(prefix="baihe_timing_")
     db.configure_library_dir(os.path.join(parent, "library"))
@@ -160,7 +160,22 @@ def review_synthetic(line_count: int) -> str:
         # What every single-line write did before it read by id.
         return next(ln for ln in db.load_line_objects(did) if ln.id == middle)
 
+    def read_every_line_in_pages():
+        # What the screens did before the line index: pages of 200, each recomputing the whole-title counts.
+        seen = 0
+        page = 1
+        while seen < line_count:
+            got = review_lines_service.list_review_lines(did, page, 200, "all")["lines"]
+            if not got:
+                break
+            seen += len(got)
+            page += 1
+
     rows = [
+        ["Every line, old (pages of 200)", f"{median_ms(read_every_line_in_pages):.0f}"],
+        ["Every line, new (all-lines)", f"{median_ms(lambda: review_lines_service.list_all_lines(did)):.0f}"],
+        ["Ids and positions only, new (line-index)",
+         f"{median_ms(lambda: review_lines_service.list_line_index(did)):.0f}"],
         ["Read one line, old (load all, pick one)", f"{median_ms(read_every_line_for_one):.1f}"],
         ["Read one line, new (by id)", f"{median_ms(lambda: lines_service.load(did, middle)):.1f}"],
         ["Mark one line reviewed (whole call)",
