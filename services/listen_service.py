@@ -231,7 +231,7 @@ def apply_narration_result(drama_id: int, result: dict, clips_at_start=None) -> 
         return  # nothing was narrated; "dubbed" would claim a track that is only silence
     # "exported" is a later stage than "dubbed" and must not go back; judged in the
     # write itself, so an export landing after a separate read is not undone.
-    db.set_status_if(drama_id, None, "dubbed", unless=("exported",))
+    db.set_status_if(drama_id, db.ANY_STATUS, "dubbed", unless=("exported",))
     _remove_unused_clips(drama_id)
 
 

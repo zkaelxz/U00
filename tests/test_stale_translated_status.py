@@ -147,6 +147,12 @@ def test_only_earlier_stages_may_become_translated(isolated_db, status, expected
     assert _status(isolated_db, did) == ("translated" if expected else status)
 
 
+def test_a_status_read_as_null_matches_nothing(isolated_db):
+    did = _two_line_drama(isolated_db, status="aligned", en=("a", "b"))
+    assert isolated_db.set_status_if(did, None, "exported") is False
+    assert _status(isolated_db, did) == "aligned"
+
+
 def test_a_full_width_space_counts_as_a_blank_translation(isolated_db):
     did = _two_line_drama(isolated_db, status="aligned", en=("a", "\u3000"))
     assert translation_finish.untranslated_line_count(did) == 1

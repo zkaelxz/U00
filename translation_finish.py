@@ -32,7 +32,7 @@ def set_translated_if_complete(drama_id: int) -> bool:
     """Sets "translated" after a run unless the title is at a later stage or a
     line with source text is still blank, judged in the same statement as the
     write. Returns whether this call set it."""
-    return db.set_status_if(drama_id, None, "translated", unless=_LATER_STAGES, all_translated=True)
+    return db.set_status_if(drama_id, db.ANY_STATUS, "translated", unless=_LATER_STAGES, all_translated=True)
 
 
 def mark_translated_if_complete(drama_id: int) -> bool:

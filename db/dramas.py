@@ -146,23 +146,27 @@ def _is_blank(text) -> bool:
     return not (text or "").strip()
 
 
-def set_status_if(drama_id: int, expected: str | Iterable[str] | None, new: str, *,
+# Not None: a caller passing a status it read must still match nothing when that
+# status is NULL, as "status = NULL" never did.
+ANY_STATUS = object()
+
+
+def set_status_if(drama_id: int, expected, new: str, *,
                   unless: Iterable[str] = (), all_translated: bool = False) -> bool:
     """Changes the status only while the guard holds, checked in the same UPDATE
     that writes it: a dub, export or line edit that lands between a separate
     read and the write would otherwise be undone or contradicted.
 
     `expected` is the status (or a collection of them) it must have now, or
-    None for any; `unless` lists statuses it must not have. `all_translated`
+    ANY_STATUS; `unless` lists statuses it must not have. `all_translated`
     also requires that no line with source text has blank English, blank
     meaning what translation_finish.untranslated_line_count means (Python's
     strip(), which SQLite's TRIM does not match for full-width spaces)."""
-    expected = (expected,) if isinstance(expected, str) else expected
     unless = tuple(unless)
     where: list[str] = ["id = ?"]
     params: list[object] = [drama_id]
-    if expected is not None:
-        expected = tuple(expected)
+    if expected is not ANY_STATUS:
+        expected = (expected,) if expected is None or isinstance(expected, str) else tuple(expected)
         where.append(f"status IN ({', '.join('?' * len(expected))})")
         params += expected
     if unless:
