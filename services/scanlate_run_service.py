@@ -1051,8 +1051,9 @@ def _translate_stage(drama_id: int, drama: dict, page_id: int, mode: str, engine
         # hand, is the person's text and is not rewritten.
         _condense_signs(drama_id, page_id, _translated_since(bubbles, english_before), engine,
                         engine_name, drama, notes)
-        # After the condense, so a shortened sign gets the swap too.
-        _swap_words(drama, _translated_since(bubbles, english_before))
+    # Also for a page only partly answered: the regions that were answered are saved with their
+    # English, and after the condense, so a shortened sign gets the swap too.
+    _swap_words(drama, _translated_since(bubbles, english_before))
     return {"existing": existing, "expected_ids": expected_ids, "expected_rev": expected_rev,
             "bubbles": bubbles, "notes": notes, "translated_ok": translated_ok,
             "new_context": new_context, "detect_wait": detect_wait,

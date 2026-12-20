@@ -916,3 +916,16 @@ def test_a_caption_joined_across_the_page_break_gets_the_series_word_replacement
     monkeypatch.setattr(scanlate, "join_caption_across_pages", joined)
     run_svc._run_job("j", did, "all", [p1, p2], "mt", _MiraMT(), "auto", art_captions=True)
     assert _texts(p1) == {"世界": "Myra stands"} and _texts(p2) == {"破裂": "Myra falls"}
+
+
+def test_a_page_only_partly_answered_still_gets_the_series_word_replacement(harness, monkeypatch):
+    did = _series_drama()
+    p1 = _page(did, 0)
+    _detect_by_page(monkeypatch, {p1: [_region("你好")]})
+
+    def partly(bubbles, *a, **k):
+        bubbles[0]["translated_text"] = "Mira is here."
+        return False, None
+    monkeypatch.setattr(run_svc, "_translate", partly)
+    run_svc._run_job("j", did, "all", [p1], "mt", _MiraMT(), "auto")
+    assert _texts(p1) == {"你好": "Myra is here."}
