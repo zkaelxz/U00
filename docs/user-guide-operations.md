@@ -417,7 +417,7 @@ counts a subtitle tagged "zh-CN" as Chinese. ASS, burned-in and ASS soft-sub exp
 text in the chosen field, as SRT does. A backslash in a line is shown once in ASS and burned-in video. Burned-in video is always 8-bit H.264 (VP9 for .webm) at a high quality, so a 10-bit source plays on phones, TVs and in Chrome; files are larger than before. A long
 Chinese, Japanese or Korean line is broken onto several rows in ASS and burned-in video (at most 15 characters
 a row at the Clean size on a landscape video, fewer at bigger sizes, with a thicker outline or on a portrait
-phone video), because players break rows only at spaces and it ran off both sides of the picture; a narrower
+phone video), because players break rows only at spaces and it ran off both sides of the picture; the rows are made about equal, not a full row and a short stub; a narrower
 wrap width set in Advanced still wins. A downloaded ASS file and the ASS sent to Jellyfin are sized for the
 title's own video (or the Jellyfin video it goes next to); with no video they assume a landscape one. A
 portrait phone video gets 6 characters a row at the Clean size, which fits even in the widest Chinese and

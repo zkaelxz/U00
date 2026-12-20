@@ -60,14 +60,26 @@ def _break_tiers(text: str, language, chinese_script: str):
         return None
 
 
-def _cjk_cut(text: str, limit: int, floor: int, language, chinese_script: str) -> int:
+def _closest_to_target(offsets, target: float, lo: int, hi: int, floor: int) -> int:
+    """The offset nearest `target`, shorter top row on a tie (bottom-heavy rows
+    read better). Offsets under `lo` would force an extra row, so they count
+    only when nothing at or above it is allowed. 0 when none fits."""
+    for low in (lo, floor):
+        fit = [o for o in offsets if low <= o <= hi]
+        if fit:
+            return min(fit, key=lambda o: (abs(o - target), o))
+    return 0
+
+
+def _cjk_cut(text: str, limit: int, floor: int, target: float, lo: int, language, chinese_script: str) -> int:
     for offsets in _break_tiers(text, language, chinese_script) or ():
-        cut = max((o for o in offsets if floor <= o <= limit and text[o] not in NO_LINE_START), default=0)
+        cut = _closest_to_target([o for o in offsets if text[o] not in NO_LINE_START], target, lo, limit, floor)
         if cut:
             return cut
-    # No segmenter, or no word end in the window: cut at the limit, but not
-    # right before a character that cannot start a line (a lone 。 or small kana).
-    cut = limit
+    # No segmenter, or no word end in the window: cut at the balanced point
+    # (not at the limit, which leaves a stub row), but not right before a
+    # character that cannot start a line (a lone 。 or small kana).
+    cut = max(floor, min(limit, math.floor(target)))
     while cut > floor and text[cut] in NO_LINE_START:
         cut -= 1
     return cut
@@ -75,20 +87,24 @@ def _cjk_cut(text: str, limit: int, floor: int, language, chinese_script: str) -
 
 def _break_point(text: str, limit: int, language=None, chinese_script: str = "simplified") -> int:
     """Where to break `text` (index of the first char of the next line),
-    or 0 if it can't be broken without splitting a word."""
+    or 0 if it can't be broken without splitting a word. Among the allowed
+    offsets of the best tier it takes the one that makes the rows even."""
     window = text[:limit]
     floor = max(1, limit // 3)  # don't leave a stub of 1-2 characters on the first line
+    rows = math.ceil(len(text) / limit)
+    target = len(text) / rows
+    lo = max(floor, len(text) - (rows - 1) * limit)
     for marks in (_SENTENCE_END, _CLAUSE_END):
-        cut = max((i + 1 for i, ch in enumerate(window)
-                   if ch in marks and i + 1 >= floor and text[i + 1:i + 2] not in NO_LINE_START),
-                  default=0)
+        cut = _closest_to_target([i + 1 for i, ch in enumerate(window)
+                                  if ch in marks and text[i + 1:i + 2] not in NO_LINE_START],
+                                 target, lo, limit, floor)
         if cut:
             return cut
-    space = window.rfind(" ")
-    if space >= floor:
-        return space + 1
+    cut = _closest_to_target([i + 1 for i, ch in enumerate(window) if ch == " "], target, lo, limit, floor)
+    if cut:
+        return cut
     if _is_cjk(text):
-        return _cjk_cut(text, limit, floor, language, chinese_script)
+        return _cjk_cut(text, limit, floor, target, lo, language, chinese_script)
     nxt = text.find(" ", limit)
     return nxt + 1 if nxt != -1 else 0  # one long word: keep it whole
 
