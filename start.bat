@@ -626,7 +626,7 @@ exit /b %errorlevel%
 
 REM --- Helper: sets errorlevel 0 if the core packages import -----------------
 :core_imports_ok
-%PY% -c "import requests, urllib3, bs4, anthropic, fastapi, multipart, uvicorn, numpy, PIL; assert tuple(int(x) for x in urllib3.__version__.split('.')[:2]) >= (2, 6)" >nul 2>nul
+%PY% -c "import requests, urllib3, bs4, anthropic, fastapi, multipart, uvicorn, numpy, PIL, opencc; assert tuple(int(x) for x in urllib3.__version__.split('.')[:2]) >= (2, 6)" >nul 2>nul
 exit /b %errorlevel%
 
 REM --- Helper: sets errorlevel 0 if GET /api/health answers 200 -------------

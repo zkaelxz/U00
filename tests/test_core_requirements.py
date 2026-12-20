@@ -83,3 +83,13 @@ def test_api_server_imports_are_declared_in_core_requirements():
         if not owners & (declared | optional):
             missing[mod] = sorted(owners)
     assert not missing, f"imported by api.server but not in requirements-core.txt: {missing}"
+
+
+def test_opencc_ships_in_core_requirements_and_the_installer_lock():
+    """Whisper's Simplified conversion and Reader segmentation need it; as an optional extra
+    they silently skipped the conversion on a fresh install."""
+    assert "opencc-python-reimplemented" in _core_requirement_names()
+    assert "opencc-python-reimplemented" not in Path(f"{PROJECT_ROOT}/requirements-optional.txt").read_text()
+    lock = Path(f"{PROJECT_ROOT}/installer/wheels.lock.txt").read_text()
+    assert re.search(r"^opencc-python-reimplemented==", lock, re.M)
+    assert "opencc" in Path(f"{PROJECT_ROOT}/start.bat").read_text()

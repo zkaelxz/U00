@@ -133,8 +133,8 @@ def test_every_feature_package_is_reachable_from_some_task():
     in_tasks = {p for t in diagnostics.INSTALL_TASKS for p in t["packages"]}
     keys = {k for k, (_i, _f, tier) in diagnostics.OPTIONAL_DEPENDENCIES.items()
             if tier in diagnostics.INSTALLABLE_TIERS}
-    # requests ships with the core install; nothing to pick it for.
-    assert keys - in_tasks <= {"requests"}
+    # requests and OpenCC ship with the core install; nothing to pick them for.
+    assert keys - in_tasks <= {"requests", "opencc-python-reimplemented"}
 
 
 def test_presets_report_installed_state_sizes_and_what_to_install(monkeypatch):
@@ -144,7 +144,7 @@ def test_presets_report_installed_state_sizes_and_what_to_install(monkeypatch):
     out = packages_svc.get_install_presets()
     t = next(t for t in out["tasks"] if t["id"] == "transcribe")
     assert t["installed_count"] == 2 and t["to_install"] == [
-        "faster_whisper", "ctranslate2", "opencc-python-reimplemented"]
+        "faster_whisper", "ctranslate2"]
     assert t["approx_mb"] == sum(diagnostics.approx_download_mb(n) for n in t["to_install"])
     scan = next(t for t in out["tasks"] if t["id"] == "scanlate")
     assert "pypdf" in scan["packages"]
