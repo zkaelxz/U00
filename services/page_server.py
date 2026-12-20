@@ -668,6 +668,39 @@ def _overlay_typeset(image_path: str, bubbles: list, notes: list, member: bool,
         _remove_quietly(out_path)
 
 
+def _overlay_keeping_read(image_path, bubbles, notes, member, style, max_width, seconds) -> tuple[str, list]:
+    """(typeset page, the regions as the read left them). process_page changes the regions it is given,
+    so the read is kept before it runs; a later redraw at another Look or width starts from it, because
+    the response drops most of their fields."""
+    from services import quick_read_keep
+    read_regions = quick_read_keep.plain(bubbles)
+    started = time.monotonic()
+    picture = _overlay_typeset(image_path, bubbles, notes, member, style, max_width, seconds)
+    seconds["typeset"] = round(time.monotonic() - started, 2)
+    return picture, read_regions
+
+
+def reletter(data: bytes, content_type: str, bubbles: list, style=None, max_width: int | None = None) -> tuple[str, list]:
+    """(typeset page as a data: URL or "", notes) for a page already read: the kept regions are
+    erased and lettered again with this Look and width, with no detector, OCR or translation.
+    The bytes are made upright the way translate_image does, so the regions still fit them."""
+    import copy
+    sniffed = page_capture_checks.sniff_image(data)
+    if sniffed[1] is not None:
+        raise EndpointError(*sniffed[1])
+    data, ext = page_capture_checks.upright(data, sniffed[0])
+    fd, temp_path = tempfile.mkstemp(suffix=ext, prefix="baihe_page_")
+    notes: list = []
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        # A copy: the regions came from a cache entry that later redraws start from too.
+        picture = _overlay_typeset(temp_path, copy.deepcopy(bubbles), notes, True, style, max_width)
+    finally:
+        _remove_quietly(temp_path)
+    return picture, notes
+
+
 @contextlib.contextmanager
 def _timed_entry(seconds: dict, key: str, *contexts):
     """Enters `contexts` in order and records under `key` how long that took. Pages read side by
@@ -724,7 +757,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     page: dict | None = None
     newly_stored, reused_rev = False, 0
     temp_path = None
-    typeset_image = ""
+    typeset_image, read_regions = "", None
 
     reuse_saved = busy = claim = None
     read_seconds = 0.0
@@ -814,9 +847,8 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
             translate_seconds = _translate_read_page(bubbles, config, drama, drama_id, source_url,
                                                      notes, member, data, store, source_language, turn, cover, seconds, cover_confirmed=cover_confirmed)
         if typeset and temp_path and page is None:
-            typeset_started = time.monotonic()
-            typeset_image = _overlay_typeset(temp_path, bubbles, notes, member, typeset_style, typeset_max_width, seconds)
-            seconds["typeset"] = round(time.monotonic() - typeset_started, 2)
+            typeset_image, read_regions = _overlay_keeping_read(
+                temp_path, bubbles, notes, member, typeset_style, typeset_max_width, seconds)
         if page is not None:
             notes.extend(read_notes)
             notes.extend(page_capture_checks.save_translations_of_read(
@@ -829,6 +861,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     width, height = page_capture_checks.image_size(data)
     return {
         **({"typeset": True, "typeset_image": typeset_image} if typeset_image else {}),
+        **({"_read_regions": read_regions} if read_regions is not None else {}),
         "width": width, "height": height,
         "regions": page_capture_checks.regions_for_response(bubbles),
         "notes": notes,

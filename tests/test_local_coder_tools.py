@@ -73,10 +73,12 @@ def test_check_change_adds_the_type_check_only_for_checked_python_files():
 
 
 def test_check_change_hints_at_a_pipeline_version_bump_only_when_needed():
-    bump = ["-PIPELINE_VERSION = \"4\"", "+PIPELINE_VERSION = \"5\""]
+    bump = ["-DRAW_VERSION = \"4\"", "+DRAW_VERSION = \"5\""]
+    read_bump = ["-READ_VERSION = \"4\"", "+READ_VERSION = \"5\""]
     assert cc.pipeline_version_steps(["scanlate/erase.py"], []) == [cc.PIPELINE_HINT]
     assert cc.pipeline_version_steps(["ocr_layout.py"], ["+# a comment"]) == [cc.PIPELINE_HINT]
     assert cc.pipeline_version_steps(["scanlate/erase.py"], bump) == []
+    assert cc.pipeline_version_steps(["scanlate/erase.py"], read_bump) == []
     assert cc.pipeline_version_steps(["services/drama_service.py", "docs/user-guide.md"], []) == []
 
 

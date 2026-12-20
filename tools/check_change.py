@@ -45,8 +45,8 @@ IMPORT_CHECK = ("(pip show import-linter 2>/dev/null | grep -qx 'Version: 2.15' 
 API_TYPES_CHECK = ("(cd frontend/openapi-gen && npm ci) && (cd frontend && npm run gen:api) "
                    "&& git diff --exit-code -- frontend/src/api/generated")
 CACHE_MODULE = "services/quick_read_cache.py"
-PIPELINE_HINT = ("Quick read cache: bump PIPELINE_VERSION if cached pages or translations would now be wrong "
-                 f"({CACHE_MODULE})")
+PIPELINE_HINT = ("Quick read cache: bump DRAW_VERSION if cached pages would now be drawn wrong (erase, lettering), "
+                 f"READ_VERSION if their reading or translation would be wrong ({CACHE_MODULE})")
 LEAN_PYTEST = ("python -m pytest -q -o addopts= -W ignore::DeprecationWarning -W ignore::SyntaxWarning "
                "--no-header -x --tb=short")
 
@@ -192,7 +192,7 @@ def pipeline_paths():
 
 def pipeline_version_steps(changed, version_diff):
     """The one-line bump hint; `version_diff` is the diff of services/quick_read_cache.py."""
-    bumped = any(re.match(r"[+-]PIPELINE_VERSION =", line) for line in version_diff)
+    bumped = any(re.match(r"[+-](READ|DRAW)_VERSION =", line) for line in version_diff)
     return [] if bumped or not pipeline_touched(changed) else [PIPELINE_HINT]
 
 
