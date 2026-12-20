@@ -6,7 +6,7 @@ import pytest
 
 import background_jobs
 import db
-import glossary_extract
+from glossary import glossary_extract
 from services import glossary_extract_service, glossary_service as gs
 from lib.errors import InvalidInputError, NotFoundError
 

@@ -13,7 +13,7 @@ import db
 import sentence_groups
 import source_change
 from engine_backends import engine_registry, pricing, llm_tasks, paid_calls
-import glossary_substitution
+from glossary import glossary_substitution
 import word_replacements
 
 

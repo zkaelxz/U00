@@ -65,7 +65,7 @@ import csv
 import db
 import translation_guide as tguide
 from db.shared_glossary import term_key
-from glossary_io import TERM_CATEGORIES, TERM_POLICIES, glossary_to_csv, glossary_to_json, parse_glossary_file
+from glossary.glossary_io import TERM_CATEGORIES, TERM_POLICIES, glossary_to_csv, glossary_to_json, parse_glossary_file
 from engine_backends.engine_registry import WORKFLOW_TIERS, effective_tier
 from services.glossary_common import (
     MAX_ITEM_LEN,

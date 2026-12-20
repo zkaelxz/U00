@@ -4,7 +4,7 @@ import importlib.util
 import pytest
 
 import db
-import glossary_phonetic as ph
+from glossary import glossary_phonetic as ph
 from core import Line
 from services import glossary_variants_service as gv
 from lib.errors import InvalidInputError, NotFoundError

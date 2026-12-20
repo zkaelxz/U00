@@ -22,7 +22,7 @@ from collections import Counter
 from typing import Dict, List, Tuple
 
 import db
-import glossary_phonetic as ph
+from glossary import glossary_phonetic as ph
 from services import glossary_service, vdb_names_service
 from services.glossary_common import MAX_TERM_LEN, _drama, _text
 from lib.errors import InvalidInputError, NotFoundError
