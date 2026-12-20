@@ -101,7 +101,8 @@ except jobs sent from the browser extension, which are held like a member's.
   are still working on the PC, each with its site, chapter and pages left, and **Drop** (or **Drop all**),
   which stops the pages that have not started. The header Jobs button counts them too and lists each with
   **Drop**, so they show from any page, and below the list the tab shows the runs that ended in the last hour:
-  Done, or Stopped with the reason (a Cancel from the phone says so). Starting a new Quick read on a phone also drops that phone's
+  Done (with the pages that came from the cache, the paid calls and an approximate cost, when there were any),
+  or Stopped with the reason (a Cancel from the phone says so). Starting a new Quick read on a phone also drops that phone's
   older ones (another phone of the same person is left alone), and a stopped read says on the phone that it
   was stopped on the PC. A Quick read the phone stops listening to (the app swiped away, Wi-Fi lost) and does
   not come back to within 90 seconds is dropped the same way; the page being worked on still finishes and is

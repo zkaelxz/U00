@@ -39,7 +39,8 @@ def _dir() -> str:
 # "3": a sign on a dark band is erased inside the band and lettered along it.
 # "4": lettering ringed by a thin white halo on a tone glow over black is erased.
 # "5" (DRAW_VERSION only): near-black balloons the outline check missed are erased to their own tone, not painted white.
-READ_VERSION = "4"
+# "6" (READ_VERSION only): Korean balloons with word spaces are read as lines, not columns.
+READ_VERSION = "6"
 DRAW_VERSION = "5"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.

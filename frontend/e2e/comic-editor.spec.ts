@@ -57,6 +57,8 @@ test('Translate again saves the corrected original, then redoes the box from it'
   const s = await open(page)
   await box(page, 12).click()
   await page.getByLabel('Original').fill('那你身后站着谁？')
+  // Typed English is dropped: the save carries the original only, so no kept fix is filed.
+  await page.getByLabel('English').fill('Typed by hand')
   await page.getByRole('button', { name: 'Translate again' }).click()
   await expect(page.getByLabel('English')).toHaveValue('Who?')
   expect(s.patches).toHaveLength(1)
