@@ -165,7 +165,7 @@ def set_status_if(drama_id: int, expected, new: str, *,
     unless = tuple(unless)
     where: list[str] = ["id = ?"]
     params: list[object] = [drama_id]
-    if expected is not ANY_STATUS:
+    if expected is not db.ANY_STATUS:
         expected = (expected,) if expected is None or isinstance(expected, str) else tuple(expected)
         where.append(f"status IN ({', '.join('?' * len(expected))})")
         params += expected
