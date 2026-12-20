@@ -4,8 +4,8 @@ import types
 
 import pytest
 
-import ocr
-import ocr_layout
+from image_ocr import ocr
+from image_ocr import ocr_layout
 from scanlate import scanlate_tuning
 def quad(x0, y0, x1, y1):
     return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]

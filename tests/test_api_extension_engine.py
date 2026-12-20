@@ -343,7 +343,7 @@ def test_download_says_so_when_the_extension_files_are_missing(env, monkeypatch,
     ("zh", "rapidocr", True), ("ko", "paddle", True), ("ja", "manga_ocr", False)])
 def test_quick_read_looks_for_lettering_on_the_art_only_when_the_ocr_can(
         language, backend, expected, monkeypatch, tmp_path):
-    import ocr
+    from image_ocr import ocr
     monkeypatch.setattr(ocr, "rapidocr_model_path", lambda spec: str(tmp_path / spec["file"]))
     assert page_server._reads_art_captions(language, backend) is expected
 
@@ -352,7 +352,7 @@ def test_a_japanese_page_reads_its_titles_with_rapidocr_when_its_models_are_on_d
         monkeypatch, tmp_path):
     # Balloons are read with manga-ocr, one box at a time, so a title drawn on the art
     # was never read as a whole and each glyph the detector boxed was translated alone.
-    import ocr
+    from image_ocr import ocr
     from scanlate import scanlate
     monkeypatch.setattr(ocr, "rapidocr_model_path", lambda spec: str(tmp_path / spec["file"]))
     for spec in (ocr.RAPIDOCR_MEDIUM_DET_MODEL, ocr.RAPIDOCR_MEDIUM_REC_MODEL):

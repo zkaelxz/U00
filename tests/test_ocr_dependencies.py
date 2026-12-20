@@ -2,7 +2,7 @@
 can't. Fakes only: no real OCR, GPU or Tesseract."""
 import pytest
 
-import ocr
+from image_ocr import ocr
 from lib.proc import CapturedRun
 
 

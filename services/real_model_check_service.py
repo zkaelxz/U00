@@ -214,7 +214,7 @@ def _paddle_models_state() -> str:
     # Exact names: a korean_/japan_/latin_ rec folder or another PP-OCR
     # version would pass a suffix match, and PaddleOCR would then download
     # the Chinese model the call really loads.
-    import ocr
+    from image_ocr import ocr
     needed = {n.lower() for n in ocr._PADDLE_CH_MODELS.values()}
     if not needed <= set(names):
         return "missing"
@@ -232,7 +232,7 @@ def _paddle_weights_present(folder: str) -> bool:
 
 
 def _ocr_requirement(backend: str) -> None:
-    import ocr
+    from image_ocr import ocr
     if backend == "tesseract":
         if not _installed("pytesseract"):
             raise _Skip("pytesseract is not installed.")
@@ -275,7 +275,7 @@ def _check_ocr() -> str:
     _ocr_requirement(backend)
     if not os.path.isfile(_IMAGE):
         raise _Failed("The bundled image sample is missing; reinstall the app.")
-    import ocr
+    from image_ocr import ocr
     # Offline for the same reason as the ASR check: from_pretrained and
     # MangaOcr() would otherwise refetch a cached main revision.
     with _offline_models():

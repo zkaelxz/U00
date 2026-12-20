@@ -10,7 +10,7 @@ pytest.importorskip("PIL")
 
 import background_jobs
 import db
-import ocr
+from image_ocr import ocr
 from scanlate import scanlate
 from services import scanlate_pages_service as pages_svc
 from services import scanlate_run_service as run_svc

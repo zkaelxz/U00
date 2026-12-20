@@ -561,7 +561,7 @@ def _repo_modules():
 # imports each other with jobs/ and engine_backends/; bulk/ still imports
 # services/ upward; scanlate/ and voice/ have no layer of their own yet), so
 # their files get the root modules' checks.
-ROOT_MODULE_FOLDERS = ("live", "bulk", "scanlate", "voice", "story", "glossary", "novel", "translate")
+ROOT_MODULE_FOLDERS = ("live", "bulk", "scanlate", "voice", "story", "glossary", "novel", "translate", "image_ocr")
 
 
 def _root_module_files():
@@ -957,7 +957,7 @@ _CAPTURE_ALLOWED = {
     # pending: ffmpeg runs bounded by timeout= only.
     "audio_extract.py::_run_ffmpeg": "pending: ffmpeg",
     "voice/dub_narration.py::export_narration_m4b": "pending: ffmpeg",
-    "hardsub_ocr.py::extract_frames": "pending: ffmpeg",
+    "image_ocr/hardsub_ocr.py::extract_frames": "pending: ffmpeg",
     "services/media_peaks_service.py::_decode": "pending: ffmpeg",
     "services/speech_coverage_service.py::_decode_chunk": "pending: ffmpeg",
     "video_export.py::render_preview_clip": "pending: ffmpeg",

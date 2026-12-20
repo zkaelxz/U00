@@ -115,7 +115,7 @@ def _build_engine(engine_name: str):
 def _require_ocr_backend(drama_id: int) -> None:
     """detect_and_ocr_page reports an OCR failure per page, so a backend that
     can't run is refused here, naming what is missing."""
-    import ocr
+    from image_ocr import ocr
     lang = pages_svc.require_drama(drama_id).get("source_language") or "zh"
     ocr.require_backend(settings_service.resolve_ocr_backend(lang),
                         str(settings_service.get("tesseract_cmd")) or None)
@@ -124,7 +124,7 @@ def _require_ocr_backend(drama_id: int) -> None:
 def _require_paddle() -> None:
     """Captions on the art are read by the page's own line reader (RapidOCR); PaddleOCR is
     the fallback, needed only when that reader cannot read lines (Korean, a manga-ocr page)."""
-    import ocr
+    from image_ocr import ocr
     ocr.require_backend("paddle", None)
 
 
@@ -1397,14 +1397,14 @@ def _run_job(*args, **kwargs):
     finally:
         # The run's OCR models would otherwise sit on the GPU until the app exits. The text
         # reader's helpers go idle on their own, and keeping them saves the next run a cold start.
-        import ocr
+        from image_ocr import ocr
         ocr.release_models(keep_text_reader=True)
 
 
 def _start_text_reader_gpu(ocr_backend: str, lang: str) -> None:
     """The GPU engine takes seconds to load; started now it is ready by the first page read."""
     if ocr_backend == "rapidocr":
-        import ocr_worker
+        from image_ocr import ocr_worker
         ocr_worker.start_gpu_load("ko" if lang == "ko" else "medium")
 
 

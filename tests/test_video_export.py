@@ -398,7 +398,7 @@ class TestStoredMediaIsReadOnlyAsLocalMedia:
 
     def test_hardsub_frames(self, monkeypatch, tmp_path):
         pytest.importorskip("cv2")
-        import hardsub_ocr
+        from image_ocr import hardsub_ocr
         cmds = self._cmds(monkeypatch)
         hardsub_ocr.extract_frames("in.mp4", str(tmp_path / "frames"))
         self._assert_local(cmds, 1)

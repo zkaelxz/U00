@@ -241,7 +241,7 @@ def test_a_page_cached_before_the_caption_and_lettering_fixes_is_not_served_agai
 
 def test_editing_pipeline_code_keeps_the_version_until_it_is_bumped(monkeypatch):
     first = quick_read_cache.pipeline_version()
-    monkeypatch.setattr(quick_read_cache, "_PIPELINE_FILES", ("ocr.py",), raising=False)
+    monkeypatch.setattr(quick_read_cache, "_PIPELINE_FILES", ("image_ocr/ocr.py",), raising=False)
     assert quick_read_cache.pipeline_version() == first
     monkeypatch.setattr(quick_read_cache, "DRAW_VERSION", first + "-bumped")
     assert quick_read_cache.pipeline_version() != first

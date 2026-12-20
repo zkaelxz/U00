@@ -156,7 +156,7 @@ def require_page(drama_id: int, page_id: int) -> dict:
 
 
 def ocr_backend_installed(backend: str, tesseract_cmd: str | None = None) -> bool:
-    import ocr
+    from image_ocr import ocr
     return ocr.backend_problem(backend, tesseract_cmd) is None
 
 

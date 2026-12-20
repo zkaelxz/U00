@@ -155,7 +155,7 @@ def test_asr_failure_reason_is_redacted(asr):
 
 @pytest.fixture
 def ocr_env(monkeypatch):
-    import ocr
+    from image_ocr import ocr
     state = {"text": "你好", "requirement": None}
     monkeypatch.setattr(settings_service, "resolve_ocr_backend", lambda lang, **kw: "paddle")
 
@@ -218,7 +218,7 @@ def _paddle_model(folder, weights=True):
 
 def test_paddle_folders_without_weights_are_missing(monkeypatch, tmp_path):
     """A cut-off download leaves the folder and the graph but not the weights."""
-    import ocr
+    from image_ocr import ocr
     _paddle_home(monkeypatch, tmp_path, [])
     models = tmp_path / ".paddlex" / "official_models"
     names = list(ocr._PADDLE_CH_MODELS.values())
@@ -265,7 +265,7 @@ def test_paddle_no_folder_or_empty_folder_is_unknown(monkeypatch, tmp_path):
 def test_paddle_cache_override_is_honoured(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "empty-home"))
-    import ocr
+    from image_ocr import ocr
     for n in ocr._PADDLE_CH_MODELS.values():
         _paddle_model(tmp_path / "elsewhere" / "official_models" / n)
     monkeypatch.setenv("PADDLE_PDX_CACHE_HOME", str(tmp_path / "elsewhere"))
@@ -494,7 +494,7 @@ def test_api_result_carries_no_url(env, monkeypatch, ollama):
 # --- offline OCR, VL repos, refusals, import errors, clip limits -----------
 
 def test_ocr_load_runs_with_hugging_face_offline(ocr_env, monkeypatch):
-    import ocr
+    from image_ocr import ocr
     seen = {}
 
     def read(paths, **kw):
@@ -512,7 +512,7 @@ def test_ocr_load_runs_with_hugging_face_offline(ocr_env, monkeypatch):
     ["PaddlePaddle/PaddleOCR-VL"],
     []])
 def test_vl_manga_needs_both_repos_cached(monkeypatch, cached):
-    import ocr
+    from image_ocr import ocr
     monkeypatch.setattr(svc, "_installed", lambda m: True)
     monkeypatch.setattr(ocr, "paddle_vl_manga_problem", lambda: None)
     monkeypatch.setattr(svc.diagnostics, "scan_hf_cache", lambda: [{"repo_id": r} for r in cached])
@@ -521,7 +521,7 @@ def test_vl_manga_needs_both_repos_cached(monkeypatch, cached):
 
 
 def test_vl_manga_with_both_repos_cached_passes_the_requirement(monkeypatch):
-    import ocr
+    from image_ocr import ocr
     monkeypatch.setattr(svc, "_installed", lambda m: True)
     monkeypatch.setattr(ocr, "paddle_vl_manga_problem", lambda: None)
     monkeypatch.setattr(svc.diagnostics, "scan_hf_cache", lambda: [
@@ -585,7 +585,7 @@ def test_speech_clip_over_the_duration_limit_is_refused(asr, tmp_path):
 
 
 def test_ocr_requirement_skips_rapidocr_without_package_or_models(monkeypatch):
-    import ocr
+    from image_ocr import ocr
     from services import model_readiness_service
     monkeypatch.setattr(ocr, "backend_problem", lambda *a, **k: object())
     with pytest.raises(svc._Skip):

@@ -32,7 +32,7 @@ from PIL import Image
 import background_jobs
 from jobs import job_table
 import db
-import ocr
+from image_ocr import ocr
 from scanlate import scanlate
 from scanlate import scanlate_render
 from scanlate import scanlate_translate

@@ -161,7 +161,7 @@ def _app_rows() -> dict:
         if lama:
             models.append(_app_model("LaMa-manga", "Comic text eraser", "GPU", lama.get("cuda")))
             held.append(lama.get("cuda"))
-        ocr_module = sys.modules.get("ocr")
+        ocr_module = sys.modules.get("image_ocr.ocr")
         for name, device, model in (ocr_module.loaded_gpu_models(with_objects=True) if ocr_module else []):
             models.append(_app_model(name, "Text reading (OCR)", _device_label(device), model))
             held.append(model)

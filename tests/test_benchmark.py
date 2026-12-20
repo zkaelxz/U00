@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import benchmark
 import whisper_transcribe
-import ocr as ocr_module
+from image_ocr import ocr as ocr_module
 
 
 class TestScoreTextSimilarity:

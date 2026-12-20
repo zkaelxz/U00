@@ -42,7 +42,7 @@ import tempfile
 import cv2
 import numpy as np
 
-import ocr as ocr_module
+from image_ocr import ocr as ocr_module
 from lib import proc
 from engine_backends.redaction import redact_secrets
 import segment

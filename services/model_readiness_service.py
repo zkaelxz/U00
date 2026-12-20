@@ -183,7 +183,7 @@ def _paddle_ready(lang: str) -> bool:
 
 
 def ocr_ready(backend: str, paddle_lang: str) -> bool:
-    import ocr
+    from image_ocr import ocr
     if backend == "manga_ocr":
         return hf_model_ready(ocr.MANGA_OCR_REPO)
     if backend == "paddle_vl_manga":
@@ -202,7 +202,7 @@ def rapidocr_ready(language: str, medium: bool) -> bool:
     """The small Chinese/Japanese pair ships in RapidOCR's wheel; Korean and the medium
     pair (page OCR) are downloaded on first use (ocr.ensure_rapidocr_model)."""
     import os
-    import ocr
+    from image_ocr import ocr
     if language == "ko":
         specs = [ocr.RAPIDOCR_KOREAN_MODEL]
     else:
@@ -298,8 +298,8 @@ def for_transcribe(drama_id: int, run_diarize: bool = False, source_language=Non
     diarization run it chains to."""
     import db
     import qwen3_native
-    import ocr
-    from ocr import default_hardsub_backend
+    from image_ocr import ocr
+    from image_ocr.ocr import default_hardsub_backend
     from services import asr_options_service, settings_service, transcribe_pipeline, transcribe_options_service
     drama = db.get_drama(drama_id)
     if drama is None:
@@ -310,7 +310,7 @@ def for_transcribe(drama_id: int, run_diarize: bool = False, source_language=Non
     needs = []
     if mode == "hardsub_ocr":
         try:
-            import hardsub_ocr
+            from image_ocr import hardsub_ocr
         except ImportError:
             return needs   # without OpenCV the run fails before any OCR model loads
         requested = drama.get("hardsub_ocr_backend") or default_hardsub_backend(language)
@@ -377,7 +377,7 @@ def for_scanlate_render() -> list:
 
 def for_scanlate(drama_id: int, detect_backend: str = "auto", art_captions: bool = False) -> list:
     import db
-    import ocr
+    from image_ocr import ocr
     from services import settings_service
     drama = db.get_drama(drama_id)
     if drama is None:

@@ -11,7 +11,7 @@ pytest.importorskip("PIL")
 import cv2
 from PIL import Image
 
-import ocr
+from image_ocr import ocr
 from scanlate import scanlate
 from scanlate import scanlate_art_text as art
 from scanlate import scanlate_inpaint

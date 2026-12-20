@@ -16,7 +16,7 @@ pytest.importorskip("httpx")
 
 import background_jobs
 import db
-import hardsub_ocr
+from image_ocr import hardsub_ocr
 import media_inspect
 from fastapi.testclient import TestClient
 from api.api_config import ApiSettings

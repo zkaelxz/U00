@@ -655,11 +655,11 @@ class TestAutoOcrBackend:
         assert scanlate.auto_ocr_backend("ja") == "manga_ocr"
 
     def test_chinese_defaults_to_rapidocr(self, monkeypatch):
-        monkeypatch.setattr(__import__("ocr"), "backend_problem", lambda *a, **k: None)
+        monkeypatch.setattr(__import__("image_ocr.ocr", fromlist=["ocr"]), "backend_problem", lambda *a, **k: None)
         assert scanlate.auto_ocr_backend("zh") == "rapidocr"
 
     def test_korean_defaults_to_rapidocr(self, monkeypatch):
-        monkeypatch.setattr(__import__("ocr"), "backend_problem", lambda *a, **k: None)
+        monkeypatch.setattr(__import__("image_ocr.ocr", fromlist=["ocr"]), "backend_problem", lambda *a, **k: None)
         assert scanlate.auto_ocr_backend("ko") == "rapidocr"
 
     def test_unknown_language_falls_back_to_tesseract(self):
@@ -668,7 +668,7 @@ class TestAutoOcrBackend:
 
 class TestOcrBoxRegion:
     def test_crops_and_routes_to_the_auto_backend(self, monkeypatch, synthetic_page):
-        import ocr
+        from image_ocr import ocr
         captured = {}
 
         def fake_extract(paths, backend, source_language, chinese_script="simplified",
@@ -685,7 +685,7 @@ class TestOcrBoxRegion:
         assert captured["path_exists"] is True
 
     def test_explicit_backend_overrides_auto_routing(self, monkeypatch, synthetic_page):
-        import ocr
+        from image_ocr import ocr
         captured = {}
         monkeypatch.setattr(ocr, "extract_text_from_images",
                              lambda paths, backend, source_language, chinese_script="simplified",
@@ -695,7 +695,7 @@ class TestOcrBoxRegion:
         assert captured["backend"] == "tesseract"
 
     def test_temp_crop_file_is_cleaned_up_afterward(self, monkeypatch, synthetic_page):
-        import ocr
+        from image_ocr import ocr
         seen_paths = []
 
         def fake_extract(paths, backend, source_language, chinese_script="simplified",
@@ -820,7 +820,7 @@ def _count_page_decodes(monkeypatch, page_path):
 
 class TestPageIsDecodedOnce:
     def test_detect_decodes_the_page_once(self, ten_bubble_page, monkeypatch):
-        import ocr
+        from image_ocr import ocr
         page, _ = ten_bubble_page
         monkeypatch.setattr(ocr, "extract_text_from_images", lambda paths, **kw: "テキスト")
         decodes = _count_page_decodes(monkeypatch, page)
@@ -1421,7 +1421,7 @@ class TestKoreanPageReadAgainWithoutHangul:
     and a faint stamp's address as nothing, so neither was translated nor painted out."""
 
     def _read(self, tmp_path, monkeypatch, korean, other, language="ko"):
-        import ocr
+        from image_ocr import ocr
         from PIL import Image
         path = tmp_path / "p.png"
         Image.new("RGB", (400, 400), (255, 255, 255)).save(path)
@@ -1455,7 +1455,7 @@ class TestKoreanPageReadAgainWithoutHangul:
         assert bubbles[0]["source_text"] == "..."
 
     def test_a_vertical_title_is_read_in_columns_from_the_right(self, tmp_path, monkeypatch):
-        import ocr
+        from image_ocr import ocr
         from PIL import Image
         path = tmp_path / "p.png"
         Image.new("RGB", (400, 400), (255, 255, 255)).save(path)
@@ -1468,7 +1468,7 @@ class TestKoreanPageReadAgainWithoutHangul:
         assert bubbles[0]["source_text"] == "右列\n左列"
 
     def test_no_room_for_the_second_reader_keeps_the_korean_read(self, tmp_path, monkeypatch):
-        import ocr
+        from image_ocr import ocr
         from memory_headroom import HeadroomError
 
         def refuse(*_a):
@@ -1480,8 +1480,8 @@ class TestKoreanPageReadAgainWithoutHangul:
 
     def test_the_second_recognizer_reads_on_the_cpu_so_the_gpu_korean_engine_stays_loaded(
             self, tmp_path, monkeypatch):
-        import ocr
-        import ocr_worker
+        from image_ocr import ocr
+        from image_ocr import ocr_worker
         from PIL import Image
         path = tmp_path / "p.png"
         Image.new("RGB", (400, 400), (255, 255, 255)).save(path)

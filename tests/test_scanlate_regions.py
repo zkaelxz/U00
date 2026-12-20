@@ -1444,7 +1444,7 @@ class TestUnsureBalloonsOfEveryShape:
 
 class TestOcrCropPadding:
     def _crop_size(self, monkeypatch, backend, box=None):
-        import ocr as ocr_module
+        from image_ocr import ocr as ocr_module
         seen = []
 
         def fake(paths, **kwargs):
@@ -1475,7 +1475,7 @@ class TestWatermarkReadingSurvivesThePad:
 
     def _read(self, monkeypatch, padded, inset, conf=0.75, box_extra=None, backend="rapidocr"):
         pytest.importorskip("cv2")
-        import ocr as ocr_module
+        from image_ocr import ocr as ocr_module
         reads = {"padded": (padded, conf), "inset": (inset, 0.95)}
         calls = []
         state = {}
@@ -1515,7 +1515,7 @@ class TestWatermarkReadingSurvivesThePad:
         assert text == "저는언니"
 
     def test_a_memory_refusal_in_the_inset_re_read_is_not_swallowed(self, monkeypatch):
-        import ocr as ocr_module
+        from image_ocr import ocr as ocr_module
         from memory_headroom import HeadroomError
         state = {}
 
@@ -1533,7 +1533,7 @@ class TestWatermarkReadingSurvivesThePad:
                                  image=np.full((300, 400, 3), 255, np.uint8))
 
     def test_a_reader_with_no_confidence_is_not_read_twice(self, monkeypatch):
-        import ocr as ocr_module
+        from image_ocr import ocr as ocr_module
         calls = []
         monkeypatch.setattr(ocr_module, "extract_text_from_images", lambda p, **k: calls.append(1) or "ねえ")
         monkeypatch.setattr(scanlate, "take_read_confidence", lambda: None)
@@ -1545,7 +1545,7 @@ class TestWatermarkReadingSurvivesThePad:
 def test_an_empty_inset_re_read_gets_the_other_recognizer_so_a_garbled_address_is_still_a_site_mark(monkeypatch):
     """ko-01 on the gate: the padded read garbled the address, the inset read was empty, and the
     other recognizer read the address cleanly, as it did before the pad."""
-    import ocr as ocr_module
+    from image_ocr import ocr as ocr_module
     state = {}
 
     def fake(paths, **kwargs):
@@ -1579,7 +1579,7 @@ def test_the_erase_stops_short_of_the_balloon_outline():
 
 def test_the_watermark_re_read_is_korean_only_and_survives_a_failing_second_read(monkeypatch):
     pytest.importorskip("cv2")
-    import ocr as ocr_module
+    from image_ocr import ocr as ocr_module
     calls = []
     state = {}
 

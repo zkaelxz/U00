@@ -164,7 +164,7 @@ def _lines_with_stamps(read_lines, page, lang: str, scale: float, backend: str |
     lines = list(read_lines(page, lang, scale))
     if backend != "rapidocr" or not find_stamps:
         return lines
-    import ocr
+    from image_ocr import ocr
     from memory_headroom import HeadroomError
     try:
         extra = ocr.paddle_lines(page, lang, scale)
@@ -226,7 +226,7 @@ def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=No
     """Caption boxes on the artwork that no existing region covers, as
     {"x","y","w","h","source_text"} in full-page pixels. Lines are read with
     RapidOCR when that is the page OCR backend, else with PaddleOCR."""
-    import ocr
+    from image_ocr import ocr
     from scanlate.scanlate_page_decode import decode_page
     page = image if image is not None else decode_page(image_path)
     lines = []

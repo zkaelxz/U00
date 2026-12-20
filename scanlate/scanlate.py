@@ -31,7 +31,7 @@ import re
 
 import numpy as np
 from memory_headroom import HeadroomError
-from ocr import auto_ocr_backend, take_read_confidence
+from image_ocr.ocr import auto_ocr_backend, take_read_confidence
 
 from scanlate.scanlate_box_merge import merge_fragment_boxes
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
@@ -73,14 +73,14 @@ def warm_models(detect_backend: str = "auto") -> list:
         scanlate_lama._run_ml_inpaint(blank, mask, allow_download=False)
         warmed.append("text eraser")
     if _chinese_reader_on_disk():
-        import ocr
+        from image_ocr import ocr
         ocr._run_rapidocr("medium", blank, allow_download=False)
         # The read above ran on the CPU while the GPU engine started; wait here, off the first
         # page's path, so that page reads on the GPU.
-        import ocr_worker
+        from image_ocr import ocr_worker
         ocr_worker.start_gpu_load("medium", wait=_GPU_WARM_WAIT_SECONDS)
         warmed.append("Chinese text reader")
-    import ocr
+    from image_ocr import ocr
     if ocr.hayai_ocr_on_disk():
         ocr.load_hayai_ocr()
         warmed.append("Japanese text reader (Hayai)")
@@ -93,7 +93,7 @@ def warm_models(detect_backend: str = "auto") -> list:
 def _chinese_reader_on_disk() -> bool:
     """Whether the RapidOCR pair Chinese pages use is installed and already downloaded: building
     is otherwise paid by the first Chinese page, and warming must never download."""
-    import ocr
+    from image_ocr import ocr
     return (ocr.backend_problem("rapidocr") is None
             and all(os.path.isfile(ocr.rapidocr_model_path(spec))
                     for spec in (ocr.RAPIDOCR_MEDIUM_DET_MODEL, ocr.RAPIDOCR_MEDIUM_REC_MODEL)))
@@ -182,7 +182,7 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     image: the page already decoded as BGR (see decode_page()), so a page's
     bubbles share one decode; image_path is then not read.
     """
-    import ocr as ocr_module
+    from image_ocr import ocr as ocr_module
     from PIL import Image as _PILImage
 
     resolved_backend = backend or auto_ocr_backend(source_language)
@@ -297,8 +297,8 @@ def _read_without_hangul(page, box: dict):
     which also reads Latin addresses, when that is lettering or a site's stamp; else None. A
     second engine the PC has no room for leaves the Korean read as it is."""
     import cv2
-    import ocr as ocr_module
-    import ocr_worker
+    from image_ocr import ocr as ocr_module
+    from image_ocr import ocr_worker
     # The whole box, not the inset one the Korean read used: a stamp the detector boxed only in
     # part loses its address to the inset.
     crop = page[max(0, box["y"]):box["y"] + box["h"], max(0, box["x"]):box["x"] + box["w"]]
@@ -778,7 +778,7 @@ def caption_line_backend(source_language: str, ocr_backend: str):
     were never read), else None."""
     if ocr_backend in ("rapidocr", "paddle"):
         return ocr_backend
-    import ocr
+    from image_ocr import ocr
     on_disk = all(os.path.isfile(ocr.rapidocr_model_path(spec))
                   for spec in (ocr.RAPIDOCR_MEDIUM_DET_MODEL, ocr.RAPIDOCR_MEDIUM_REC_MODEL))
     return "rapidocr" if source_language != "ko" and on_disk else None

@@ -126,7 +126,7 @@ def test_monthly_cap_saved_value_wins_over_env(isolated_db, env_file):
 @pytest.mark.parametrize("lang,expected", [
     ("ja", "hayai_ocr"), ("zh", "rapidocr"), ("ko", "rapidocr"), ("en", "tesseract")])
 def test_resolve_ocr_backend_auto(isolated_db, lang, expected, monkeypatch):
-    import ocr
+    from image_ocr import ocr
     from scanlate import scanlate
     monkeypatch.setattr(ocr, "backend_problem", lambda *a, **k: None)
     assert settings_service.resolve_ocr_backend(lang) == expected
@@ -140,7 +140,7 @@ def test_saved_row_of_the_removed_paddle_vl_toggle_is_ignored(isolated_db, env_f
 
 
 def test_resolve_ocr_backend_explicit_and_narrowed(isolated_db, monkeypatch):
-    import ocr
+    from image_ocr import ocr
     monkeypatch.setattr(ocr, "backend_problem", lambda *a, **k: None)
     settings_service.set_settings({"ocr_backend": "tesseract"})
     assert settings_service.resolve_ocr_backend("ja") == "tesseract"
