@@ -124,9 +124,10 @@ def sites_payload() -> dict:
     return {"sites": sites}
 
 
-def health_payload(principal=None, app_port=None) -> dict:
+def health_payload(principal=None, app_port=None, list_titles: bool = True) -> dict:
+    """list_titles=False leaves the title list empty: the names are library content."""
     import db
-    dramas = db.list_dramas()
+    dramas = db.list_dramas() if list_titles else []
     if principal is not None:
         visible = set(ownership_service.filter_visible_drama_ids(
             principal, [d["id"] for d in dramas]))

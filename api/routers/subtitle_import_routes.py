@@ -135,7 +135,7 @@ class PictureTrackRequest(BaseModel):
     confirm_replace_lines: bool = False
 
 
-@router.post("/dramas/{drama_id}/picture-track/read", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/picture-track/read", dependencies=[require_permission("lines.edit", "jobs.start")],
              response_model=PictureSubtitleStarted, responses=error_responses(404, 409, 422),
              summary="Start reading a picture subtitle track (PGS, DVD) inside the title's media file as lines",
              description="Runs the picsub_<id> job (poll GET /api/jobs/{job_id}). Replacing existing lines "

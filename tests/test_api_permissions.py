@@ -572,6 +572,21 @@ class TestLineTextNeedsLinesRead:
             r = c.request(method, path.format(d=did), json={}, headers=_h(s))
             assert r.status_code == 403, (method, path, r.status_code)
 
+    def test_a_box_redo_needs_lines_edit_and_a_picture_track_read_needs_jobs_start(self, isolated_db):
+        """A redo rewrites a text box, and a picture-track read runs a job that makes lines."""
+        did = db.create_drama(title_en="Show")
+        c = _remote(_app())
+        redo = f"/api/scanlate/dramas/{did}/pages/1/regions/1/redo"
+        read = f"/api/subtitle-import/dramas/{did}/picture-track/read"
+        u, s = _user()
+        for url in (redo, read):
+            assert c.post(url, json={}, headers=_h(s)).status_code != 403, url
+        auth_service.revoke_permission(u["id"], "lines.edit")
+        assert c.post(redo, json={}, headers=_h(s)).status_code == 403
+        auth_service.grant_permission(u["id"], "lines.edit")
+        auth_service.revoke_permission(u["id"], "jobs.start")
+        assert c.post(read, json={}, headers=_h(s)).status_code == 403
+
     def test_household_default_role_reads_line_text(self, isolated_db):
         """A new household member keeps every permission these routes need."""
         u = auth_service.add_user("new@example.com")

@@ -1,8 +1,9 @@
 """A job that would replace existing text or speakers needs `lines.edit` on
 top of the route's `jobs.start`; the same job on nothing to overwrite
-needs `jobs.start` only. The four jobs: a transcribe run on a title with
+needs `jobs.start` only. The jobs: a transcribe run on a title with
 lines, diarization with overwrite_manual, a translate run with
-force_retranslate, and fix-flagged. Fully mocked: no job thread starts."""
+force_retranslate, fix-flagged, and a split-and-name (narration) run on a
+title with lines. Fully mocked: no job thread starts."""
 import contextlib
 import os
 
@@ -21,8 +22,9 @@ from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
 from core import Line
-from services import (auth_service, diarization_service, review_jobs_service, settings_service, transcribe_service,
-                      translate_run_service, translate_service)
+import novel_text
+from services import (auth_service, diarization_service, narration_service, review_jobs_service, settings_service,
+                      transcribe_service, translate_run_service, translate_service)
 from lib.errors import ForbiddenError
 from lib import acting
 
@@ -96,6 +98,13 @@ def _review(fix_flagged, monkeypatch):
     return lambda: start(did, engine_name="claude")
 
 
+def _narrate(rows):
+    did = _drama(rows)
+    with open(os.path.join(db.drama_dir(did), novel_text.NOVEL_SOURCE_FILENAME), "w", encoding="utf-8") as f:
+        f.write("他走了。")
+    return lambda: narration_service.start_narration_run(did, one_narrator=True)
+
+
 def _cases(monkeypatch):
     """(name, overwriting start, non-destructive start) per job."""
     return [
@@ -103,6 +112,7 @@ def _cases(monkeypatch):
         ("diarize", _diarize(True), _diarize(False)),
         ("translate", _translate(True), _translate(False)),
         ("review", _review(True, monkeypatch), _review(False, monkeypatch)),
+        ("narration", _narrate([("旧", "old", None)]), _narrate(())),
     ]
 
 

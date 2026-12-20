@@ -314,6 +314,27 @@ class TestWritePermissions:
         assert _client().get(f"{BASE}/health", headers=_auth(token)).status_code == 200
         assert _client().post(f"{BASE}/cancel", headers=_auth(token), json={}).status_code != 403
 
+    def test_making_a_new_title_needs_library_create_but_finding_one_does_not(self, isolated_db):
+        u, token = _member("a@example.com")
+        auth_service.revoke_permission(u["id"], "library.create")
+        before = len(db.list_dramas())
+        r = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])
+        assert r.status_code == 403 and len(db.list_dramas()) == before
+        auth_service.grant_permission(u["id"], "library.create")
+        made = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])
+        assert made.status_code == 200, made.text
+        auth_service.revoke_permission(u["id"], "library.create")
+        again = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])
+        assert again.status_code == 200 and again.json()["drama_id"] == made.json()["drama_id"]
+
+    def test_health_lists_titles_only_for_a_library_reader(self, isolated_db):
+        u, token = _member("a@example.com")
+        _drama(u["id"])
+        assert _client().get(f"{BASE}/health", headers=_auth(token)).json()["dramas"]
+        auth_service.revoke_permission(u["id"], "library.read")
+        r = _client().get(f"{BASE}/health", headers=_auth(token))
+        assert r.status_code == 200 and r.json()["dramas"] == []
+
     def test_a_member_with_the_default_rights_still_works(self, isolated_db):
         _, token = _member("a@example.com")
         r = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])

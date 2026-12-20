@@ -150,6 +150,9 @@ def start_narration_run(drama_id: int, engine_name: Optional[str] = None,
     if selection:
         _check_selection_can_run(drama_id, text, selection)
     _refuse_while_lines_are_used(drama_id)
+    if not append and db.load_line_ids(drama_id):
+        # A full or chapter run replaces saved lines; adding chapters leaves them alone.
+        ownership_service.require_acting_lines_edit()
     api_key = None if one_narrator else _api_key(engine_name)
 
     job_id = f"narration_{drama_id}"
