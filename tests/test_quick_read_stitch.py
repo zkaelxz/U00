@@ -269,3 +269,93 @@ def test_the_same_chunk_cut_otherwise_is_remembered_apart(isolated_db):
     keys = {bridge._quick_read_key(dict(chunk, **extra), job)
             for extra in ({}, {"cut_edges": ("top",)}, {"cut_edges": ("bottom",)})}
     assert len(keys) == 3
+
+
+def _dark_page(key, caption_rows, width=800, height=1130):
+    """A page-shaped picture of flat black with white caption lines over `caption_rows` (row ranges)."""
+    out = io.BytesIO()
+    image = Image.new("RGB", (width, height), (0, 0, 0))
+    for top, bottom in caption_rows:
+        image.paste((255, 255, 255), (100, top, 700, bottom))
+    image.save(out, "PNG")
+    return {"key": key, "url": f"u/{key}", "content_type": "image/png", "content": out.getvalue()}
+
+
+def _caption_pair():
+    # A caption a site cut between two of its lines: each half's lettering ends within 80 px of the seam.
+    return [_dark_page("p0", [(1050, 1090)]), _dark_page("p1", [(40, 80)])]
+
+
+def test_two_black_pages_cut_between_caption_lines_join_when_asked():
+    out = quick_read_stitch.stitch(_caption_pair(), 12 * 1024 * 1024, dark_seams=True)
+    assert [c["key"] for c in out] == ["p0"] and out[0]["merged_keys"] == ["p1"]
+    pages = _caption_pair()
+    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024, dark_seams=False)[0]["content"] == pages[0]["content"]
+    assert [c["key"] for c in quick_read_stitch.stitch(_caption_pair(), 12 * 1024 * 1024)] == ["p0", "p1"]
+
+
+def test_black_pages_with_lettering_far_from_the_seam_stay_apart():
+    pages = [_dark_page("p0", [(300, 340)]), _dark_page("p1", [(700, 740)])]
+    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024, dark_seams=True) == pages
+
+
+def test_an_unreadable_second_picture_leaves_both_as_they_were_and_raises_nothing():
+    pages = [_caption_pair()[0], {"key": "p1", "url": "u/p1", "content_type": "image/png", "content": b"not an image"}]
+    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024, dark_seams=True) == pages
+    assert quick_read_stitch.dark_seam_runs_on(pages[0]["content"], b"not an image") is False
+
+
+def test_the_plain_page_rules_hold_with_dark_seams_on():
+    pages = [_page(f"p{i}", stripes_from=i * 13, colour=(i * 60, 0, 0)) for i in range(3)]
+    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024, dark_seams=True) == pages
+    pages = [_page("p0", stripes_from=900), _page("p1", stripes_from=900)]
+    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024, dark_seams=True) == pages
+    marked = []
+    for key in ("p0", "p1"):
+        out = io.BytesIO()
+        image = Image.new("RGB", (800, 1130), (255, 255, 255))
+        image.paste((0, 0, 0), (390, 1122, 410, 1127))
+        image.paste((0, 0, 0), (390, 3, 410, 8))
+        image.save(out, "PNG")
+        marked.append({"key": key, "url": f"u/{key}", "content_type": "image/png", "content": out.getvalue()})
+    assert quick_read_stitch.stitch(marked, 12 * 1024 * 1024, dark_seams=True) == marked
+
+
+def test_a_dark_flat_seam_with_drawing_on_both_sides_is_joined():
+    import numpy as np
+
+    def png(pixels):
+        buf = io.BytesIO()
+        Image.fromarray(pixels).save(buf, "PNG")
+        return buf.getvalue()
+    width = 100
+    black = np.zeros((1400, width, 3), dtype=np.uint8)
+    black[650:690, 20:80] = 255       # caption lines either side of the seam
+    black[710:750, 20:80] = 255
+    assert quick_read_stitch.dark_seam_runs_on(png(black[:700]), png(black[700:])) is True
+    glow = black.copy()
+    glow[698:700, 20:40] = 200        # glow running right up to the seam on both sides
+    glow[700:702, 20:40] = 200
+    assert quick_read_stitch.dark_seam_runs_on(png(glow[:700]), png(glow[700:])) is True
+    far = black.copy()
+    far[650:690] = 0
+    far[710:750] = 0
+    far[300:340, 20:80] = 255         # drawing nowhere near the seam: a real gap
+    far[1100:1140, 20:80] = 255
+    assert quick_read_stitch.dark_seam_runs_on(png(far[:700]), png(far[700:])) is False
+    white = png(np.full((700, width, 3), 255, np.uint8))
+    assert quick_read_stitch.dark_seam_runs_on(white, white) is False
+
+
+def test_a_japanese_run_never_joins_dark_seams_and_others_do(isolated_db, monkeypatch):
+    calls = []
+    real = quick_read_stitch.stitch
+
+    def spy(decoded, max_bytes, *args, **kwargs):
+        calls.append(kwargs.get("dark_seams"))
+        return real(decoded, max_bytes, *args, **kwargs)
+    monkeypatch.setattr(quick_read_stitch, "stitch", spy)
+    for language, run_id in (("ja", "r-ja"), ("ko", "r-ko")):
+        _run(monkeypatch, {"stitch": True, "filter_pages": False, "source_language": language, "run_id": run_id},
+             _wire(_caption_pair()))
+    assert calls == [False, True]
