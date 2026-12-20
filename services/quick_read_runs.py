@@ -5,6 +5,7 @@ import time
 from urllib.parse import urlsplit
 
 from applog import get_logger
+from engine_backends.paid_calls import RunMeter
 from engine_backends.shared import display_url
 from lib.errors import NotFoundError
 from services import ownership_service
@@ -63,7 +64,7 @@ def begin(run_id: str, owner, source_url: str, pages: int, cancel, device=None) 
             run = _runs[run_id] = {"owner": owner, "device": device, "source": source_url, "site": site,
                                    "chapter": chapter, "received": 0, "done": 0, "started": now,
                                    "finished_at": 0.0, "first_done_at": 0.0, "cached": 0,
-                                   "stopped_pages": 0, "stage_seconds": {}}
+                                   "stopped_pages": 0, "stage_seconds": {}, "meter": RunMeter()}
         run["received"] += pages
         run["finished_at"] = 0.0
         run["stopped_pages"] = 0
@@ -76,6 +77,13 @@ def begin(run_id: str, owner, source_url: str, pages: int, cancel, device=None) 
 
 
 _STAGES = ("read", "translate", "typeset")
+
+
+def meter(run_id: str) -> RunMeter:
+    """The run's paid-call meter; a throwaway one for a run no longer known, so a late page never fails."""
+    with _lock:
+        run = _runs.get(run_id)
+        return run["meter"] if run is not None else RunMeter()
 
 
 def page_finished(run_id: str, cached: bool = False, seconds=None) -> None:
@@ -97,10 +105,11 @@ def page_finished(run_id: str, cached: bool = False, seconds=None) -> None:
         if run["done"] >= run["received"]:
             run["finished_at"] = now
             summary = (run["received"], run["cached"], run["first_done_at"] - run["started"], now - run["started"],
-                       ", ".join(f"{k} {v:.1f}s" for k, v in run["stage_seconds"].items()))
+                       ", ".join(f"{k} {v:.1f}s" for k, v in run["stage_seconds"].items()),
+                       run["meter"].calls, run["meter"].cost_usd)
     if summary:
         get_logger().info("Quick read run %s finished: %d pages (%d from cache), first page after %.1fs, "
-                          "all pages after %.1fs; summed per page: %s", run_id[:8], *summary)
+                          "all pages after %.1fs; summed per page: %s; %d paid calls, about $%.4f", run_id[:8], *summary)
 
 
 def finish(run_id: str) -> None:
@@ -137,6 +146,8 @@ def recent_runs(principal=None) -> list[dict]:
         rows = [(k, dict(r)) for k, r in _runs.items() if r["finished_at"] and r["received"] <= r["done"]
                 and _visible(principal, r)]
     return [{"run_id": k, "site": r["site"], "chapter": r["chapter"], "pages_received": r["received"],
+             "pages_cached": r["cached"], "paid_calls": r["meter"].calls,
+             "cost_usd": round(r["meter"].cost_usd, 4),
              "pages_stopped": r["stopped_pages"], "status": "stopped" if r["stopped_pages"] else "done",
              "reason": (_dropped.get(k) or "Cancelled from the phone.") if r["stopped_pages"] else "",
              "ended_seconds_ago": int(now - r["finished_at"])}

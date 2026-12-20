@@ -10,6 +10,12 @@ export function runLabel(run: Pick<QuickReadRun, 'site' | 'chapter'>): string {
 export function endedText(run: QuickReadRecent): string {
   const mins = Math.floor(run.ended_seconds_ago / 60)
   const ago = mins < 1 ? 'just now' : `${mins} min ago`
-  if (run.status === 'done') return `Done, ${run.pages_received} pages, ${ago}`
+  if (run.status === 'done') {
+    const cached = run.pages_cached ? ` (${run.pages_cached} from cache)` : ''
+    const usd = run.cost_usd ?? 0
+    const cost = usd < 0.01 ? 'under $0.01' : `about $${usd.toFixed(2)}`
+    const calls = run.paid_calls ? `, ${run.paid_calls} paid ${run.paid_calls === 1 ? 'call' : 'calls'}, ${cost}` : ''
+    return `Done, ${run.pages_received} pages${cached}${calls}, ${ago}`
+  }
   return `Stopped, ${run.pages_stopped} of ${run.pages_received} pages not read (${run.reason.replace(/\.$/, '')}), ${ago}`
 }
