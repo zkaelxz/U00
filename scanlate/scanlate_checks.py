@@ -38,7 +38,18 @@ def leak_share(original, rendered, box: dict, interior) -> float:
     return float((changed & (grown == 0)).sum()) / max(a.size, 1)
 
 
-def text_offset(rendered, box: dict, interior):
+def _dark_in(rendered, erased_only, box: dict, inner):
+    """Dark pixels of `rendered` inside `inner`. With `erased_only`, only those the render added:
+    art, a tail or screentone that is dark on the erased page too is not lettering, and counting it
+    put text that sat in the middle at a fifth of the balloon off it."""
+    b = _crop(rendered, box)
+    ink = (b < _DARK) & (inner > 0)
+    if erased_only is not None:
+        ink &= ~(_crop(erased_only, box)[:b.shape[0], :b.shape[1]] < _DARK)
+    return ink
+
+
+def text_offset(rendered, box: dict, interior, erased_only=None):
     """(dx, dy) of the dark text's bounding box centre from the interior's, as shares of the
     interior's width and height, or None when the interior holds no text."""
     import cv2
@@ -46,7 +57,7 @@ def text_offset(rendered, box: dict, interior):
     b = _crop(rendered, box)
     mask = (np.asarray(interior)[:b.shape[0], :b.shape[1]] > 0).astype(np.uint8)
     inner = cv2.erode(mask, np.ones((2 * EDGE_SLACK_PX + 5,) * 2, np.uint8))
-    ink = (b < _DARK) & (inner > 0)
+    ink = _dark_in(rendered, erased_only, box, inner)
     if not ink.any() or not mask.any():
         return None
     ys, xs = np.nonzero(ink)
@@ -57,14 +68,14 @@ def text_offset(rendered, box: dict, interior):
     return float(dx), float(dy)
 
 
-def median_letter_height(rendered, box: dict, interior):
+def median_letter_height(rendered, box: dict, interior, erased_only=None):
     """Median height in pixels of the dark marks inside the interior, or None without text."""
     import cv2
 
     b = _crop(rendered, box)
     mask = (np.asarray(interior)[:b.shape[0], :b.shape[1]] > 0).astype(np.uint8)
     inner = cv2.erode(mask, np.ones((2 * EDGE_SLACK_PX + 5,) * 2, np.uint8))
-    ink = ((b < _DARK) & (inner > 0)).astype(np.uint8)
+    ink = _dark_in(rendered, erased_only, box, inner).astype(np.uint8)
     # A thin font's strokes break into pieces at a pixel's gap where antialiasing leaves them pale;
     # unjoined, a 10 px capital E was measured as three short bars. Joined only up and down, so
     # neighbouring letters stay apart and a word is not measured as one tall letter.
@@ -114,10 +125,10 @@ def region_problems(original, rendered, erased_only, box: dict, interior) -> lis
     problems = []
     if leak_share(original, rendered, box, interior) > MAX_LEAK_SHARE:
         problems.append("fill-outside-balloon")
-    offset = text_offset(rendered, box, interior)
+    offset = text_offset(rendered, box, interior, erased_only)
     if offset is not None and (abs(offset[0]) > MAX_OFF_CENTRE or abs(offset[1]) > MAX_OFF_CENTRE):
         problems.append("off-centre")
-    height = median_letter_height(rendered, box, interior)
+    height = median_letter_height(rendered, box, interior, erased_only)
     if height is not None and height < MIN_LETTER_PX:
         problems.append("tiny-text")
     if erased_only is not None and leftover_share(erased_only, box, interior) > MAX_LEFTOVER_SHARE:
