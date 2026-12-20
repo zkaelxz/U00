@@ -668,16 +668,17 @@ def _overlay_typeset(image_path: str, bubbles: list, notes: list, member: bool,
         _remove_quietly(out_path)
 
 
-def _overlay_keeping_read(image_path, bubbles, notes, member, style, max_width, seconds) -> tuple[str, list]:
-    """(typeset page, the regions as the read left them). process_page changes the regions it is given,
-    so the read is kept before it runs; a later redraw at another Look or width starts from it, because
-    the response drops most of their fields."""
+def _overlay_keeping_read(image_path, bubbles, notes, member, style, max_width, seconds) -> tuple[str, dict]:
+    """(typeset page, the read: its regions and notes as they stood before drawing). process_page changes
+    the regions it is given, so the read is kept before it runs; a later redraw at another Look or width
+    starts from it, because the response drops most of their fields. The notes are taken before the
+    drawing adds its own, so whether a read is worth keeping never depends on how the drawing went."""
     from services import quick_read_keep
-    read_regions = quick_read_keep.plain(bubbles)
+    kept = {"regions": quick_read_keep.plain(bubbles), "notes": quick_read_keep.plain(notes)}
     started = time.monotonic()
     picture = _overlay_typeset(image_path, bubbles, notes, member, style, max_width, seconds)
     seconds["typeset"] = round(time.monotonic() - started, 2)
-    return picture, read_regions
+    return picture, kept
 
 
 def reletter(data: bytes, content_type: str, bubbles: list, style=None, max_width: int | None = None) -> tuple[str, list]:
@@ -757,7 +758,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     page: dict | None = None
     newly_stored, reused_rev = False, 0
     temp_path = None
-    typeset_image, read_regions = "", None
+    typeset_image, kept_read = "", None
 
     reuse_saved = busy = claim = None
     read_seconds = 0.0
@@ -847,7 +848,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
             translate_seconds = _translate_read_page(bubbles, config, drama, drama_id, source_url,
                                                      notes, member, data, store, source_language, turn, cover, seconds, cover_confirmed=cover_confirmed)
         if typeset and temp_path and page is None:
-            typeset_image, read_regions = _overlay_keeping_read(
+            typeset_image, kept_read = _overlay_keeping_read(
                 temp_path, bubbles, notes, member, typeset_style, typeset_max_width, seconds)
         if page is not None:
             notes.extend(read_notes)
@@ -861,7 +862,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     width, height = page_capture_checks.image_size(data)
     return {
         **({"typeset": True, "typeset_image": typeset_image} if typeset_image else {}),
-        **({"_read_regions": read_regions} if read_regions is not None else {}),
+        **({"_kept_read": kept_read} if kept_read is not None else {}),
         "width": width, "height": height,
         "regions": page_capture_checks.regions_for_response(bubbles),
         "notes": notes,

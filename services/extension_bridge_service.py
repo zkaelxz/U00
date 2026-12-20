@@ -822,15 +822,16 @@ def _remember_on_disk(key: str | None, url_key: str | None, result: dict, source
         quick_read_cache.put(url_key, {"alias": key}, labels=labels)
 
 
-def _remember_read(read_key: str | None, regions, result: dict, source_url: str = "") -> None:
-    """The read step's answer on its own, for a redraw at another Look or width. Complete answers only,
-    by the same rule as the finished page."""
-    if read_key is None or regions is None or result.get("untranslated_lines") or any(
-            n and n[0] == "warning" for n in result.get("notes") or []):
+def _remember_read(read_key: str | None, kept_read: dict | None, result: dict, source_url: str = "") -> None:
+    """The read step's answer on its own, for a redraw at another Look or width. Judged by the read and
+    translate notes and the untranslated lines only: a warning from the drawing (a font, a fit) says
+    nothing about the read, and a page whose lettering warned would otherwise be paid for on every visit."""
+    if read_key is None or kept_read is None or result.get("untranslated_lines") or any(
+            n and n[0] == "warning" for n in kept_read["notes"]):
         return
-    kept = {key: copy.deepcopy(result[key]) for key in ("width", "height", "regions", "read_with", "notes",
+    kept = {key: copy.deepcopy(result[key]) for key in ("width", "height", "regions", "read_with",
                                                          "untranslated_lines", "drama_id") if key in result}
-    quick_read_cache.put(read_key, {**kept, "read_regions": regions},
+    quick_read_cache.put(read_key, {**kept, "notes": kept_read["notes"], "read_regions": kept_read["regions"]},
                          labels=quick_read_cache.labels_for(source_url))
 
 
@@ -1034,7 +1035,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or (),
             cover_confirmed=_called_a_cover(image, job))
         # Never part of an answer: the phone, the memory cache and the full-key entry get the trimmed regions.
-        read_regions = result.pop("_read_regions", None)
+        kept_read = result.pop("_kept_read", None)
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:
@@ -1062,7 +1063,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
                              quick_read_keep.take(), result)
     _remember_quick_read(cache_key, result)
     _remember_on_disk(cache_key, _quick_read_url_key(image, job), result, job["source_url"])
-    _remember_read(_read_key(image, job) if cache_key is not None else None, read_regions, result, job["source_url"])
+    _remember_read(_read_key(image, job) if cache_key is not None else None, kept_read, result, job["source_url"])
     _log_page_time(result, job, started)
     result["key"] = image["key"]
     result["url"] = image["url"]

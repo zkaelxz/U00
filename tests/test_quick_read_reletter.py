@@ -112,16 +112,9 @@ def test_redo_reads_again_and_rewrites_the_kept_read(reads):
     assert reads["detect"] == 2   # the redo's read is the one kept
 
 
-def test_a_page_with_a_warning_keeps_no_read(reads, monkeypatch):
-    real = page_server._overlay_typeset
-
-    def failing(path, bubbles, notes, *a, **kw):
-        notes.append(["warning", "typeset failed: the page was kept"])
-        return ""
-
-    monkeypatch.setattr(page_server, "_overlay_typeset", failing)
+def test_a_page_whose_read_warned_keeps_no_read(reads, monkeypatch):
+    monkeypatch.setattr(page_server, "_detect_notes", lambda *a, **k: [["warning", "the rougher detector was used"]])
     _run()
-    monkeypatch.setattr(page_server, "_overlay_typeset", real)
     _run(typeset_max_width=300)
     assert reads["detect"] == 2
 
@@ -139,12 +132,12 @@ def test_a_page_with_untranslated_lines_keeps_no_read(reads, monkeypatch):
 
 def test_the_kept_regions_never_reach_the_phone_or_a_finished_entry(reads):
     page = _run()
-    assert "_read_regions" not in page
+    assert "_kept_read" not in page
     for name in os.listdir(quick_read_cache._dir()):
         text = open(os.path.join(quick_read_cache._dir(), name), encoding="utf-8").read()
-        assert ("_read_regions" in text) is False
+        assert ("_kept_read" in text) is False
         assert ("mask_points" in text) is name.startswith(quick_read_cache.READ_PREFIX)
-    assert "_read_regions" not in _run(typeset_max_width=300)
+    assert "_kept_read" not in _run(typeset_max_width=300)
 
 
 def test_a_redrawn_page_equals_a_fresh_read_at_that_look_and_width(reads, monkeypatch):
@@ -173,3 +166,20 @@ def test_the_next_visit_at_the_same_width_is_a_plain_hit(reads):
     assert _run(typeset_max_width=300)["cached"] is True
     assert reads["draw"] == draws
 
+
+
+def test_a_warning_from_the_drawing_does_not_stop_the_read_being_kept(reads, monkeypatch):
+    from scanlate import scanlate_render
+    stand_in = scanlate_render.process_page
+
+    def failing(*a, **kw):
+        raise OSError("no font")
+
+    monkeypatch.setattr(scanlate_render, "process_page", failing)
+    first = _run()
+    assert any(n[0] == "warning" for n in first["notes"])   # the real _overlay_typeset reports the failed draw
+    monkeypatch.setattr(scanlate_render, "process_page", stand_in)
+    page = _run(typeset_max_width=300)
+    assert reads["detect"] == 1 and reads["translate"] == 1
+    assert page["cached"] is True and page["typeset_image"]
+    assert not any(n[0] == "warning" for n in page["notes"])
