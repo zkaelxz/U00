@@ -283,7 +283,11 @@ class TestGroundShift:
 
         monkeypatch.setattr(scanlate_render, "erase_lettering", white)
         ruined = bench.run_typeset(page, path, detected)["ground_shift"]
-        assert any(v is not None and v > 0.5 for v in ruined)
+        near_black = [k for k, v in enumerate(ruined) if v is not None and v > 0.5]
+        assert near_black
+        monkeypatch.undo()
+        honest = bench.run_typeset(page, path, detected)["ground_shift"]
+        assert all(honest[k] < 0.1 for k in near_black)
 
 
 class TestBaselineRuns:
