@@ -548,6 +548,8 @@ profiles in groups; tap one to choose it.
   register, recurring terms, ambiguous lines) that every batch of the run carries; it applies to subtitle and
   novel-narration titles. The brief is kept in this box so you can edit it: an edited brief is used as
   written, and clearing it makes the next run write a new one. A wrong brief colours every line, so check it.
+  The request is told the series glossary's names that occur in the episode and the summaries of earlier
+  episodes, and a very long episode is sampled from start to end rather than cut after its opening.
   Settings > Translation style > Read the whole episode before translating turns the extra request off (on by
   default; it costs one request per episode and delays the first batch). A title in a series with episode
   numbers also gives each batch the summaries of the episodes before the previous one (never a later episode),

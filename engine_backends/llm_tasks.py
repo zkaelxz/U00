@@ -773,10 +773,30 @@ def generate_topic_chapters(lines, engine, duration: float, usage_cb=None) -> li
 # rather than refused, and the brief is cut to what a prompt can carry in every batch.
 EPISODE_BRIEF_SOURCE_CHARS = 24000
 EPISODE_BRIEF_MAX_CHARS = 1500
+# At most this many glossary names, and this much of the series note (its newest end), go into the pre-read.
+EPISODE_BRIEF_MAX_NAMES = 40
+EPISODE_BRIEF_NOTE_CHARS = 1200
+
+
+def _episode_brief_source(rows: list) -> str:
+    """The episode's text for the pre-read: all of it, or windows spread across it when it is
+    over the cap, so a name first said in the last third still reaches the brief."""
+    from glossary_extract import _sample_across_text
+    text = "\n".join(rows)
+    return "\n[...]\n".join(_sample_across_text(text, EPISODE_BRIEF_SOURCE_CHARS))
+
+
+def _episode_brief_names(source: str, glossary_terms) -> list:
+    """(source, English) for the series' name terms the episode holds."""
+    from .glossary_check import NAME_CATEGORIES
+    named = [t for t in glossary_terms or []
+             if t.get("category") in NAME_CATEGORIES and (t.get("term_translation") or "").strip()]
+    return [(t["term_original"], t["term_translation"].strip())
+            for t in matching_glossary_terms(source, named)][:EPISODE_BRIEF_MAX_NAMES]
 
 
 def generate_episode_brief(lines, engine, drama_meta=None, character_names=None,
-                           usage_cb=None, plain_stream_prompt: bool = False) -> str:
+                           usage_cb=None, plain_stream_prompt: bool = False, glossary_terms=None) -> str:
     """One LLM call over a whole untranslated episode that returns a short brief
     for the batch translation calls to carry. Returns "" for an engine that
     cannot follow a prompt, an episode with no text, or an answer that is not the
@@ -791,17 +811,20 @@ def generate_episode_brief(lines, engine, drama_meta=None, character_names=None,
         if text and not getattr(ln, "sfx", False):
             speaker = names.get(ln.speaker) if ln.speaker else None
             rows.append(f"[{speaker}] {text}" if speaker else text)
-    source = "\n".join(rows)[:EPISODE_BRIEF_SOURCE_CHARS]
+    source = _episode_brief_source(rows)
     if not source:
         return ""
+    fixed_names = _episode_brief_names("\n".join(rows), glossary_terms)
     reference = ((drama_meta or {}).get("site_captions") or "").strip()
     if reference:
         source += ("\n\n[Reference only, not part of the episode: the video site's own captions, which "
                    "may be machine-made and wrong. Use them only to settle how names and terms are "
                    "spelled.]\n" + reference.replace("[", "(").replace("]", ")"))
     language = (drama_meta or {}).get("source_language") or "zh"
-    prompt = (stream_recipe.build_brief_prompt(source, language)
-              if plain_stream_prompt else build_episode_brief_prompt(source, language))
+    # The stream brief leaves names out on purpose (measured that way), so it gets neither list.
+    earlier = ((drama_meta or {}).get("series_note") or "")[-EPISODE_BRIEF_NOTE_CHARS:]
+    prompt = (stream_recipe.build_brief_prompt(source, language) if plain_stream_prompt
+              else build_episode_brief_prompt(source, language, fixed_names, earlier))
     text = call_llm_json(engine, prompt, max_tokens=700, fallback=None, usage_cb=usage_cb)
     if not text:
         return ""

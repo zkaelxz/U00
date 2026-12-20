@@ -116,8 +116,17 @@ def build_episode_summary_prompt(lines, character_names=None) -> str:
     )
 
 
-def build_episode_brief_prompt(source_text: str, source_language=None) -> str:
-    """The pre-read prompt: the whole untranslated episode in, one short brief out."""
+def build_episode_brief_prompt(source_text: str, source_language=None, fixed_names=None,
+                               earlier_episodes: str = "") -> str:
+    """The pre-read prompt: the whole untranslated episode in, one short brief out.
+    fixed_names is [(source, English)] from the series glossary: the model is told to keep
+    them, so the brief can't contradict the glossary every batch is also held to.
+    earlier_episodes is the series note, background for who is who."""
+    names = "".join(f"- {src} = {en}\n" for src, en in fixed_names or [])
+    fixed = ("Fixed names (use exactly these English spellings in the brief, never another):\n"
+             + names + "\n") if names else ""
+    earlier = ("Earlier episodes of this series (background only, do not repeat it):\n"
+               + earlier_episodes.strip() + "\n\n") if earlier_episodes.strip() else ""
     return (
         f"Below is the complete text of one {language_name(source_language, 'source-language')} "
         "episode (a speaker's name in [brackets] starts a line when it is known). Write a "
@@ -125,7 +134,7 @@ def build_episode_brief_prompt(source_text: str, source_language=None) -> str:
         "rest: who is who and how they address each other, the register of the speech, "
         "recurring names and terms with the English to use for each, and any lines "
         "whose meaning or speaker is ambiguous. Use only what the text says. Keep it "
-        "under 200 words.\n\n" + source_text + "\n\n"
+        "under 200 words.\n\n" + fixed + earlier + source_text + "\n\n"
         'Return ONLY a JSON object: {"brief": "<the brief in English>"}. No preamble, '
         "no markdown fences.")
 
