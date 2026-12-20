@@ -523,40 +523,47 @@ class TestCjkWordAwareWrap:
     def _tiers(*tiers):
         return lambda text, language, script="simplified": [set(t) for t in tiers]
 
-    def test_cut_is_the_last_allowed_offset_in_the_window(self, monkeypatch):
+    def test_cut_is_the_allowed_offset_nearest_an_even_split(self, monkeypatch):
         import segment
-        monkeypatch.setattr(segment, "line_break_tiers", self._tiers({4, 12, 15}))
-        assert sf.wrap_text(self.TEXT, 16, "ja").split("\n")[0] == self.TEXT[:15]
+        monkeypatch.setattr(segment, "line_break_tiers", self._tiers({4, 8, 15}))
+        assert sf.wrap_text(self.TEXT, 16, "ja").split("\n") == [self.TEXT[:8], self.TEXT[8:]]
+
+    def test_equally_near_offsets_put_the_shorter_row_on_top(self, monkeypatch):
+        import segment
+        monkeypatch.setattr(segment, "line_break_tiers", self._tiers({8, 12}))
+        assert sf.wrap_text(self.TEXT, 16, "ja").split("\n")[0] == self.TEXT[:8]
 
     def test_first_tier_wins_over_a_later_offset_in_a_lower_tier(self, monkeypatch):
         import segment
         monkeypatch.setattr(segment, "line_break_tiers", self._tiers({10}, {14}))
         assert sf.wrap_text(self.TEXT, 16, "ja").split("\n")[0] == self.TEXT[:10]
 
-    def test_no_allowed_offset_in_the_window_cuts_at_the_limit(self, monkeypatch):
+    def test_no_allowed_offset_in_the_window_cuts_at_the_even_split(self, monkeypatch):
         import segment
         monkeypatch.setattr(segment, "line_break_tiers", self._tiers({2}))  # below the floor
-        assert sf.wrap_text(self.TEXT, 16, "ja").split("\n")[0] == self.TEXT[:16]
+        assert sf.wrap_text(self.TEXT, 16, "ja").split("\n")[0] == self.TEXT[:10]
 
-    def test_language_not_given_keeps_todays_behaviour(self, monkeypatch):
+    def test_language_not_given_uses_no_segmenter(self, monkeypatch):
         import segment
-        monkeypatch.setattr(segment, "line_break_tiers", self._tiers({10}))
-        assert sf.wrap_text(self.TEXT, 16).split("\n")[0] == self.TEXT[:16]
+        monkeypatch.setattr(segment, "line_break_tiers", self._tiers({8}))
+        assert sf.wrap_text(self.TEXT, 16).split("\n")[0] == self.TEXT[:10]
 
-    def test_segmenter_not_installed_keeps_todays_behaviour(self, monkeypatch):
+    def test_segmenter_not_installed_cuts_at_the_even_split(self, monkeypatch):
         import segment
 
         def missing(*_a, **_k):
             raise ImportError
         monkeypatch.setattr(segment, "line_break_tiers", missing)
-        assert sf.wrap_text(self.TEXT, 16, "ja").split("\n")[0] == self.TEXT[:16]
+        assert sf.wrap_text(self.TEXT, 16, "ja").split("\n")[0] == self.TEXT[:10]
         monkeypatch.setattr(segment, "line_break_tiers", lambda *a, **k: None)
-        assert sf.wrap_text(self.TEXT, 16, "ja").split("\n")[0] == self.TEXT[:16]
+        assert sf.wrap_text(self.TEXT, 16, "ja").split("\n")[0] == self.TEXT[:10]
 
     def test_fallback_cut_never_leaves_a_lone_full_stop_or_small_kana(self):
-        # 17 characters: a cut at 16 would leave "。" alone on line two.
-        assert sf.wrap_text("あいうえおかきくけこさしすせそた。", 16) == "あいうえおかきくけこさしすせそ\nた。"
-        assert sf.wrap_text("あいうえおかきくけこさしすせそしゃ", 16) == "あいうえおかきくけこさしすせそ\nしゃ"
+        text = "あいうえおかきくけこゃさしすせそたちつてと"  # the even split would start row two with ゃ
+        first, second = sf.wrap_text(text, 16).split("\n")
+        assert first == text[:9] and second[0] not in sf.NO_LINE_START
+        # 17 characters, the last a full stop: it stays on the second row with its word.
+        assert sf.wrap_text("あいうえおかきくけこさしすせそた。", 16).split("\n")[1].endswith("た。")
 
     @pytest.mark.parametrize("text", [
         "彼は何も食べないでそのまま寝てしまったので、朝になってもまだ眠かったのです。そうですね",
@@ -590,10 +597,31 @@ class TestCjkWordAwareWrap:
 
     def test_translation_text_is_not_broken_with_the_source_language(self, monkeypatch):
         import segment
-        monkeypatch.setattr(segment, "line_break_tiers", self._tiers({10}))
+        monkeypatch.setattr(segment, "line_break_tiers", self._tiers({8}))
         lines = [Line(idx=0, start=0, end=5, zh="x", en=self.TEXT)]
         out = sf.lines_to_vtt(lines, "en", wrap_chars={"en": 16, "zh": 16}, language="ja")
-        assert self.TEXT[:16] + "\n" in out
+        assert self.TEXT[:10] + "\n" in out and self.TEXT[:8] + "\n" not in out
+
+
+class TestBalancedRows:
+    """Rows come out even instead of a full row plus a stub; made-up text."""
+
+    @pytest.mark.parametrize("text,limit,language", [
+        ("我们明天早上一起去学校门口等他回来吧", 15, "zh"),
+        ("昨日の夜はとても遅くまで友達と話していたので今朝は眠いです", 16, "ja"),
+        ("She said that tomorrow morning we should all meet at the school gate and wait for him", 42, "en"),
+        ("She said that tomorrow morning we should all meet at the school gate and wait for him to come back home", 42, "en"),
+    ])
+    def test_no_stub_row_and_rows_stay_within_one_and_a_half_of_each_other(self, monkeypatch, text, limit, language):
+        import segment
+        monkeypatch.setattr(segment, "line_break_tiers", lambda *a, **k: None)
+        rows = sf.wrap_text(text, limit, language).split("\n")
+        assert len(rows) > 1 and all(len(r) > 3 for r in rows)
+        assert max(map(len, rows)) <= limit
+        assert max(map(len, rows)) / min(map(len, rows)) <= 1.5
+
+    def test_a_long_word_still_stays_whole(self):
+        assert sf.wrap_text("a " + "x" * 50 + " b", 16) == "a " + "x" * 50 + "\nb"
 
 
 class TestSrtFileText:
