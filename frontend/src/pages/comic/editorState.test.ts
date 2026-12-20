@@ -12,6 +12,7 @@ import {
   draftOf,
   draftValid,
   parseSize,
+  saveThenRedo,
   undoEdit,
   type EditorApi,
   type EditorState,
@@ -106,7 +107,7 @@ describe('brushBox', () => {
     const api = fakeApi()
     const next = await brushBox(start, api, drawn)
     expect(api.createRegion).toHaveBeenCalledWith(drawn, 3)
-    expect(api.redoRegion).toHaveBeenCalledWith(6, 4)
+    expect(api.redoRegion).toHaveBeenCalledWith(6, 4, 'both')
     expect(next.page?.regions.at(-1)?.translated_text).toBe('Who?')
     expect(next.error).toBeNull()
   })
@@ -207,7 +208,38 @@ describe('undoEdit', () => {
   })
 })
 
+describe('saveThenRedo', () => {
+  const fixed = { source_text: '新原文', translated_text: 'Hello' }
+  it('saves the corrected original, then redoes with the rev the save returned', async () => {
+    const api = fakeApi()
+    const next = await saveThenRedo(start, api, 5, fixed, 'translate')
+    expect(api.editRegion).toHaveBeenCalledWith(5, { expected_rev: 3, expected: { source_text: '原文' }, changes: { source_text: '新原文' } })
+    expect(api.redoRegion).toHaveBeenCalledWith(5, 4, 'translate')
+    expect(next.error).toBeNull()
+  })
+  it('does not redo when the save failed', async () => {
+    const err = new ApiError(500, { code: 'internal', message: 'No.' }, 'PATCH')
+    const api = fakeApi({ editRegion: vi.fn(async () => { throw err }) })
+    const next = await saveThenRedo(start, api, 5, fixed, 'translate')
+    expect(api.redoRegion).not.toHaveBeenCalled()
+    expect(next.error).toBe(err)
+  })
+  it('reloads the page when the redo is refused as stale', async () => {
+    const api = fakeApi({ redoRegion: vi.fn(async () => { throw conflict('stale') }) })
+    const next = await saveThenRedo(start, api, 5, fixed, 'both')
+    expect(api.page).toHaveBeenCalledTimes(1)
+    expect(next.page?.rev).toBe(9)
+    expect(next.error).toBeInstanceOf(ApiError)
+  })
+})
+
 describe('draft', () => {
+  it('carries the original through the draft', () => {
+    const r = region()
+    expect(draftOf(r).source).toBe('原文')
+    expect(changedFields(r, draftFields({ ...draftOf(r), source: '新原文' }))).toEqual({ source_text: '新原文' })
+    expect(draftValid({ ...draftOf(r), source: 'a'.repeat(2001) })).toBe(false)
+  })
   it('turns the form back into only the changed fields', () => {
     const r = region()
     const d = { ...draftOf(r), text: 'Hi', color: '#b3261e' }

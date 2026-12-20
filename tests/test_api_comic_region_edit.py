@@ -143,8 +143,32 @@ def test_expected_value_mismatch_is_409(client):
     assert _row(pid, rid)["translated_text"] == "Hello" and db.get_page(pid)["rev"] == 0
 
 
+def test_a_misread_original_is_corrected_and_undone(client):
+    did, pid, (rid, _o) = _page()
+    r = client.patch(_url(did, pid, rid), json={
+        "expected_rev": 0, "expected": {"source_text": "你好"}, "changes": {"source_text": "您好"}})
+    assert r.status_code == 200 and r.json()["rev"] == 1
+    assert _row(pid, rid)["source_text"] == "您好"
+    assert _undo(client, did, pid, 1).status_code == 200
+    assert _row(pid, rid)["source_text"] == "你好"
+
+
+def test_a_stale_expected_original_is_409(client):
+    did, pid, (rid, _o) = _page()
+    r = client.patch(_url(did, pid, rid), json={
+        "expected_rev": 0, "expected": {"source_text": "other"}, "changes": {"source_text": "您好"}})
+    assert r.status_code == 409 and _row(pid, rid)["source_text"] == "你好"
+
+
+@pytest.mark.parametrize("value, status", [(None, 422), ("x" * 2001, 422), ("", 200)])
+def test_original_edge_values(client, value, status):
+    did, pid, (rid, _o) = _page()
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"source_text": value}})
+    assert r.status_code == status, r.text
+
+
 @pytest.mark.parametrize("changes", [
-    {"source_text": "x"}, {"skip": True}, {"kind": "speech"}, {"kind": None}, {"kind": ""},
+    {"skip": True}, {"kind": "speech"}, {"kind": None}, {"kind": ""},
     {"idx": 3}, {"page_id": 2},
     {"translated_text": None}, {"x": None}, {"x": -1}, {"w": 0}, {"font_size": 2},
     {"font_size": 500}, {"font_category": "comic-sans"}, {"text_color": "red"},

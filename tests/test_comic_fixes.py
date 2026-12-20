@@ -33,6 +33,20 @@ def test_an_english_fix_is_kept_for_the_series(isolated_db):
     assert _memory(sid) == {("你好", "Hi there, Senpai")}
 
 
+def test_a_fix_made_with_a_corrected_original_is_filed_under_the_new_original(isolated_db):
+    sid, did, pid, rid = _comic()
+    pages_svc.edit_region(did, pid, rid, {"source_text": "您好", "translated_text": "Hi there"}, 0)
+    assert _memory(sid) == {("您好", "Hi there")}
+    pages_svc.undo_region_edit(did, pid, 1)
+    assert _memory(sid) == set()
+
+
+def test_correcting_only_the_original_keeps_nothing(isolated_db):
+    sid, did, pid, rid = _comic()
+    pages_svc.edit_region(did, pid, rid, {"source_text": "您好"}, 0)
+    assert _memory(sid) == set()
+
+
 def test_a_title_without_a_series_keeps_nothing(isolated_db):
     _sid, did, pid, rid = _comic(series=False)
     pages_svc.edit_region(did, pid, rid, {"translated_text": "Hi"}, 0)

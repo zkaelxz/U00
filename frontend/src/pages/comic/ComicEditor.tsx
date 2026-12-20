@@ -3,15 +3,17 @@
  * to move it, resize it by a corner, or change its English, font, kind, size
  * and colour in the side panel; a drawn box starts as a bubble; Brush draws one the same way, then reads and translates it. A drop or
  * Apply is one PATCH carrying the page rev from the last response
- * (editorState.ts), so each is one undo step. Save page
+ * (editorState.ts), so each is one undo step. Translate again and Read again
+ * save the draft, then redo the box (the server re-renders the page by itself). Save page
  * re-renders the typeset image with the existing render job.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { comicApi, comicImageUrl } from '../../api/comic'
-import { scanlateApi } from '../../api/scanlate'
+import { scanlateApi, scanlateJobId } from '../../api/scanlate'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
+import { useHolds } from '../../hooks/useHolds'
 import { useJob } from '../../hooks/useJob'
 import { routeHref } from '../../router'
 import type { ComicPagesResponse } from '../../types/comic'
@@ -19,7 +21,7 @@ import { isActiveStatus } from '../../types/jobs'
 import type { ScanlateRegion } from '../../types/scanlate'
 import { chapterLabel } from './chapterLogic'
 import { drawnBox, moveBox, resizeBox, sameBox, screenToPage, type Box, type Corner } from './editorGeometry'
-import { applyEdit, brushBox, createBox, deleteBox, draftFields, draftOf, undoEdit, type Draft, type EditorApi, type EditorState } from './editorState'
+import { applyEdit, brushBox, createBox, deleteBox, draftFields, draftOf, saveThenRedo, undoEdit, type Draft, type EditorApi, type EditorState } from './editorState'
 import { EditorPanel } from './EditorPanel'
 import './comicEditor.css'
 
@@ -53,6 +55,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const stageRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const inFlight = useRef(false)
+  const canRedo = useHolds('jobs.start')
 
   const loadPages = useCallback(() => {
     comicApi.pages(id).then(
@@ -80,7 +83,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
             createRegion: (box, rev) => scanlateApi.createRegion(id, pageId, { expected_rev: rev, region: box }),
             deleteRegion: (rid, rev) => scanlateApi.deleteRegion(id, pageId, rid, rev),
             undo: (rev) => scanlateApi.undo(id, pageId, rev),
-            redoRegion: (rid, rev) => scanlateApi.redoRegion(id, pageId, rid, rev),
+            redoRegion: (rid, rev, mode) => scanlateApi.redoRegion(id, pageId, rid, rev, mode),
           },
     [id, pageId],
   )
@@ -163,6 +166,15 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
       setJobId((await scanlateApi.render(id, pageId)).job_id)
     } catch (e) {
       setJobError(e)
+    }
+  }
+
+  const redo = async (regionId: number, fields: ReturnType<typeof draftFields>, mode: 'both' | 'translate') => {
+    const next = await run((state, a) => saveThenRedo(state, a, regionId, fields, mode))
+    // The redo re-renders the page under the title's Scanlate job; watching it reloads the picture.
+    if (next && !next.error) {
+      setJobError(null)
+      setJobId(scanlateJobId(id))
     }
   }
 
@@ -382,12 +394,14 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
         {selected && draft && (
           <EditorPanel
             number={regions.indexOf(selected) + 1}
-            source={selected.source_text}
             draft={draft}
             busy={busy}
+            canRedo={canRedo}
             setDraft={setDraft}
             onDelete={() => remove(selected.id)}
             onApply={() => run((state, a) => applyEdit(state, a, selected.id, draftFields(draft)))}
+            onTranslate={() => redo(selected.id, draftFields(draft), 'translate')}
+            onRead={() => redo(selected.id, draftFields(draft), 'both')}
           />
         )}
       </div>

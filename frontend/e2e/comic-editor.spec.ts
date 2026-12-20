@@ -31,7 +31,7 @@ test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ pag
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page 1 of 4')
   await box(page, 12).click()
   await expect(page.getByLabel('Original')).toHaveValue('那你身后站着的是谁？')
-  await expect(page.getByLabel('Original')).toHaveJSProperty('readOnly', true)
+  await expect(page.getByLabel('Original')).toBeEditable()
   await page.getByLabel('English').fill('Then who is behind you?')
   await page.getByLabel('Size').fill('24')
   await page.getByRole('button', { name: '#b3261e' }).click()
@@ -50,6 +50,22 @@ test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ pag
   await expect(page.getByLabel('English')).toHaveValue('Then who is standing behind you?')
   expect(s.undos).toEqual([{ expected_rev: 2 }])
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()
+  expect(s.comic.unmocked).toEqual([])
+})
+
+test('Translate again saves the corrected original, then redoes the box from it', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 12).click()
+  await page.getByLabel('Original').fill('那你身后站着谁？')
+  await page.getByRole('button', { name: 'Translate again' }).click()
+  await expect(page.getByLabel('English')).toHaveValue('Who?')
+  expect(s.patches).toHaveLength(1)
+  expect(s.patches[0].body).toEqual({
+    expected_rev: 1,
+    expected: { source_text: '那你身后站着的是谁？' },
+    changes: { source_text: '那你身后站着谁？' },
+  })
+  expect(s.redos).toEqual([{ expected_rev: 2, mode: 'translate' }])
   expect(s.comic.unmocked).toEqual([])
 })
 
