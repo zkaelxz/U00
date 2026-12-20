@@ -40,9 +40,10 @@ export const scanlateApi = {
     deleteJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/regions/${regionId}?expected_rev=${expectedRev}`, f),
   undo: (id: number, pageId: number, expectedRev: number, f?: Fetch) =>
     postJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/undo`, { expected_rev: expectedRev }, f),
-  // Reads the box's pixels again and translates the result (lines.edit plus jobs.start), compare-and-set on expectedRev.
-  redoRegion: (id: number, pageId: number, regionId: number, expectedRev: number, f?: Fetch) =>
-    postJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/regions/${regionId}/redo`, { expected_rev: expectedRev, mode: 'both' }, f),
+  // Reads the box's pixels again and translates the result ('both'), or translates its stored original
+  // without reading ('translate') (jobs.start plus lines.read), compare-and-set on expectedRev.
+  redoRegion: (id: number, pageId: number, regionId: number, expectedRev: number, mode: 'both' | 'translate' = 'both', f?: Fetch) =>
+    postJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/regions/${regionId}/redo`, { expected_rev: expectedRev, mode }, f),
   run: (id: number, body: ScanlateRunRequest, f?: Fetch) =>
     postJson<ScanlateJobStarted>(`${root(id)}/run`, body, f),
   // pageIds: only those pages (the ones with text boxes); without it, pageId's page or every page.
@@ -52,6 +53,9 @@ export const scanlateApi = {
   export: (id: number, formats: ScanlateExportFormat[], f?: Fetch, typeset = true) =>
     postJson<ScanlateJobStarted>(`${root(id)}/export`, typeset ? { formats } : { formats, typeset }, f),
 }
+
+// Mirrors services/scanlate_pages_service.job_id: the redo route re-renders under this id and does not return it.
+export const scanlateJobId = (id: number) => `scanlate_${id}`
 
 // Download links for the export job's files (media.stream).
 export const scanlateExportUrl = (id: number, format: ScanlateExportFormat) =>

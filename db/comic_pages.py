@@ -329,9 +329,10 @@ def _check_columns(name: str, keys):
 def _keep_fix(conn, series_id, row: dict, changes: dict) -> dict | None:
     """A hand edit of a region's English becomes the series' approved wording for its source text
     (translation_memory, the store the subtitle Review fills), in the edit's own transaction.
+    When the same edit corrects the original, the fix is filed under the corrected text: the misread one never recurs.
     Returns what undo needs to put the series' entry back as it was, or None when nothing was kept."""
     after = (changes.get("translated_text") or "").strip() if "translated_text" in changes else ""
-    source = (row.get("source_text") or "").strip()
+    source = ((changes["source_text"] if "source_text" in changes else row.get("source_text")) or "").strip()
     if not series_id or not after or not source or after == (row.get("translated_text") or "").strip():
         return None
     prior = conn.execute("SELECT translation, use_count, updated_at FROM translation_memory "

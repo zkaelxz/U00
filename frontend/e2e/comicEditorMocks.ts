@@ -73,6 +73,8 @@ export async function mockEditor(page: Page): Promise<EditorStub> {
     return json(route, detail())
   })
   await page.route(new RegExp(`/api/scanlate/dramas/7/pages/${pid}/regions$`), (route) => {
+    // The reader's text-box list (a GET) is answered by mockComic.
+    if (route.request().method() === 'GET') return route.fallback()
     const body = route.request().postDataJSON()
     stub.posts.push({ method: 'POST', rev: body.expected_rev, region: body.region })
     if (stub.conflictNext) {

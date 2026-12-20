@@ -1,4 +1,4 @@
-/* The side panel for the selected text box: its fields and the Delete box and Apply actions. */
+/* The side panel for the selected text box: its fields (the original is fixable) and the Delete box, Apply, Translate again and Read again actions. */
 import { buttonClass } from '../../components/uiClasses'
 import { MAX_REGION_TEXT_CHARS } from '../../types/scanlate'
 import { draftValid, type Draft } from './editorState'
@@ -11,15 +11,18 @@ const SWATCHES = ['#111111', '#ffffff', '#b3261e']
 
 interface Props {
   number: number
-  source: string
   draft: Draft
   busy: boolean
+  // Translate again needs jobs.start (the redo starts a render); Read again too.
+  canRedo: boolean
   setDraft: (patch: Partial<Draft>) => void
   onDelete: () => void
   onApply: () => void
+  onTranslate: () => void
+  onRead: () => void
 }
 
-export function EditorPanel({ number, source, draft, busy, setDraft, onDelete, onApply }: Props) {
+export function EditorPanel({ number, draft, busy, canRedo, setDraft, onDelete, onApply, onTranslate, onRead }: Props) {
   return (
     <aside className="ce-panel" aria-label={`Text box ${number}`}>
       <h2 className="ce-panel-title">{`Text box ${number}`}</h2>
@@ -34,8 +37,23 @@ export function EditorPanel({ number, source, draft, busy, setDraft, onDelete, o
       </label>
       <label className="ce-field">
         <span>Original</span>
-        <textarea rows={2} readOnly value={source} />
+        <textarea
+          rows={2}
+          maxLength={MAX_REGION_TEXT_CHARS}
+          value={draft.source}
+          onChange={(e) => setDraft({ source: e.target.value })}
+        />
       </label>
+      {canRedo && (
+        <div className="ce-row">
+          <button type="button" className={buttonClass()} disabled={busy || !draftValid(draft)} onClick={onTranslate}>
+            Translate again
+          </button>
+          <button type="button" className={buttonClass()} disabled={busy || !draftValid(draft)} onClick={onRead}>
+            Read again
+          </button>
+        </div>
+      )}
       <div className="ce-row">
         <label className="ce-field">
           <span>Font</span>

@@ -8,10 +8,13 @@ import {
   changedFields,
   createBox,
   deleteBox,
+  draftDirty,
   draftFields,
   draftOf,
   draftValid,
   parseSize,
+  renderWhenFree,
+  saveThenRedo,
   undoEdit,
   type EditorApi,
   type EditorState,
@@ -106,7 +109,7 @@ describe('brushBox', () => {
     const api = fakeApi()
     const next = await brushBox(start, api, drawn)
     expect(api.createRegion).toHaveBeenCalledWith(drawn, 3)
-    expect(api.redoRegion).toHaveBeenCalledWith(6, 4)
+    expect(api.redoRegion).toHaveBeenCalledWith(6, 4, 'both')
     expect(next.page?.regions.at(-1)?.translated_text).toBe('Who?')
     expect(next.error).toBeNull()
   })
@@ -207,7 +210,84 @@ describe('undoEdit', () => {
   })
 })
 
+describe('saveThenRedo', () => {
+  const fixed = { source_text: '新原文', translated_text: 'Hello' }
+  it('saves the corrected original, then redoes with the rev the save returned', async () => {
+    const api = fakeApi()
+    const next = await saveThenRedo(start, api, 5, fixed, 'translate')
+    expect(api.editRegion).toHaveBeenCalledWith(5, { expected_rev: 3, expected: { source_text: '原文' }, changes: { source_text: '新原文' } })
+    expect(api.redoRegion).toHaveBeenCalledWith(5, 4, 'translate')
+    expect(next.error).toBeNull()
+  })
+  it('does not redo when the save failed', async () => {
+    const err = new ApiError(500, { code: 'internal', message: 'No.' }, 'PATCH')
+    const api = fakeApi({ editRegion: vi.fn(async () => { throw err }) })
+    const next = await saveThenRedo(start, api, 5, fixed, 'translate')
+    expect(api.redoRegion).not.toHaveBeenCalled()
+    expect(next.error).toBe(err)
+  })
+  it('reloads the page when the redo is refused as stale', async () => {
+    const api = fakeApi({ redoRegion: vi.fn(async () => { throw conflict('stale') }) })
+    const next = await saveThenRedo(start, api, 5, fixed, 'both')
+    expect(api.page).toHaveBeenCalledTimes(1)
+    expect(next.page?.rev).toBe(9)
+    expect(next.error).toBeInstanceOf(ApiError)
+  })
+})
+
+describe('draftDirty', () => {
+  const r = region()
+  it('is false for an untouched draft', () => expect(draftDirty(r, draftOf(r))).toBe(false))
+  it('is true once the English, the original or the font differs', () => {
+    expect(draftDirty(r, { ...draftOf(r), text: 'Hi' })).toBe(true)
+    expect(draftDirty(r, { ...draftOf(r), source: '新原文' })).toBe(true)
+    expect(draftDirty(r, { ...draftOf(r), fontCategory: 'bold' })).toBe(true)
+  })
+})
+
+describe('renderWhenFree', () => {
+  const started = { job_id: 'scanlate_7' } as never
+  const busy = () => new ApiError(409, { code: 'conflict', message: 'Busy.' }, 'POST')
+  const opts = { tries: 3, waitMs: 1000 }
+  it('returns the job on the first success', async () => {
+    const render = vi.fn(async () => started)
+    expect(await renderWhenFree(render, opts)).toBe(started)
+    expect(render).toHaveBeenCalledTimes(1)
+  })
+  it('tries again after a 409 and then succeeds', async () => {
+    vi.useFakeTimers()
+    const render = vi.fn().mockRejectedValueOnce(busy()).mockResolvedValueOnce(started)
+    const result = renderWhenFree(render, opts)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await result).toBe(started)
+    expect(render).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+  it('gives up with the last 409 after its tries', async () => {
+    vi.useFakeTimers()
+    const err = busy()
+    const render = vi.fn().mockRejectedValue(err)
+    const result = renderWhenFree(render, opts)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await result).toEqual({ error: err })
+    expect(render).toHaveBeenCalledTimes(3)
+    vi.useRealTimers()
+  })
+  it('returns any other error at once', async () => {
+    const err = new ApiError(500, { code: 'internal', message: 'No.' }, 'POST')
+    const render = vi.fn().mockRejectedValue(err)
+    expect(await renderWhenFree(render, opts)).toEqual({ error: err })
+    expect(render).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('draft', () => {
+  it('carries the original through the draft', () => {
+    const r = region()
+    expect(draftOf(r).source).toBe('原文')
+    expect(changedFields(r, draftFields({ ...draftOf(r), source: '新原文' }))).toEqual({ source_text: '新原文' })
+    expect(draftValid({ ...draftOf(r), source: 'a'.repeat(2001) })).toBe(false)
+  })
   it('turns the form back into only the changed fields', () => {
     const r = region()
     const d = { ...draftOf(r), text: 'Hi', color: '#b3261e' }

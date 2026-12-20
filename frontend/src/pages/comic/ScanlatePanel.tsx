@@ -97,8 +97,9 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
   )
   const [files, setFiles] = useState<File[]>([])
   const [slice, setSlice] = useState(draft.slice ?? true)
-  // Not remembered. null = untouched: on when PaddleOCR and the LaMa model are here
-  // (otherwise the art lettering and the source site's watermark stay on the page).
+  // Not remembered. null = untouched: on when a caption reader (RapidOCR or PaddleOCR) and the
+  // LaMa model are here (otherwise the art lettering stays on the page; a faint site watermark
+  // is only found with PaddleOCR).
   const [artCaptionsChoice, setArtCaptions] = useState<boolean | null>(null)
   const artCaptions = artCaptionsChoice ?? config?.art_captions_available ?? false
   const [uploading, setUploading] = useState(false)
@@ -440,7 +441,7 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
           <div className="toggle-list">
             <Field
               label="Translate captions on the art"
-              help="Also finds large lettering drawn on the artwork, paints it out and sets the English in the same colour and glow. Needs PaddleOCR and the LaMa-manga model; takes about 5 seconds per caption."
+              help="Also finds large lettering drawn on the artwork, paints it out and sets the English in the same colour and glow. Needs RapidOCR or PaddleOCR and the LaMa-manga model; takes about 5 seconds per caption."
             >
               <Toggle checked={artCaptions} onChange={setArtCaptions} />
             </Field>

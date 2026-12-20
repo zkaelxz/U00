@@ -118,7 +118,8 @@ def _require_ocr_backend(drama_id: int) -> None:
 
 
 def _require_paddle() -> None:
-    """Captions on the art are found by PaddleOCR whatever the page OCR is."""
+    """Captions on the art are read by the page's own line reader (RapidOCR); PaddleOCR is
+    the fallback, needed only when that reader cannot read lines (Korean, a manga-ocr page)."""
     import ocr
     ocr.require_backend("paddle", None)
 
@@ -144,7 +145,7 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
     """Starts the drama's Scanlate run. 409: a job or import is running,
     or mode "all" without confirm. 503: no key for the engine. 400: no
     pages. `chapter_id` limits "missing"/"all" to one chapter. `art_captions` also
-    translates the large text drawn on the art (needs PaddleOCR). `read_ahead_from` is the page
+    translates the large text drawn on the art (needs RapidOCR or PaddleOCR). `read_ahead_from` is the page
     a reader is on: the run covers it and the READ_AHEAD_PAGES visible pages after it ("missing" skips the translated ones), and (nobody
     having asked for this spend) is refused for a capped engine while no monthly cap is set.
     Mode "pages" redoes the pages in `page_ids` (confirm required, like "all"). `keep_text` (modes
@@ -208,7 +209,9 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
     _require_opencv()
     _require_ocr_backend(drama_id)
     if art_captions:
-        _require_paddle()
+        lang = pages_svc.require_drama(drama_id).get("source_language") or "zh"
+        if pages_svc.art_caption_reader(lang, settings_service.resolve_ocr_backend(lang)) is None:
+            _require_paddle()
     engine_name = engine or str(settings_service.get("default_engine"))
     if read_ahead_from is not None:
         paid_job_service.require_cap_for_unattended(

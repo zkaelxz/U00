@@ -17,8 +17,10 @@ _PIXELS = 100_000
 
 class ComicRegionFields(BaseModel):
     """The fields the editor may change, all optional: only the ones sent
-    count. text_color null puts the automatic colour back."""
+    count. text_color null puts the automatic colour back. source_text is the
+    original the OCR read, fixable here when it misread; "" is allowed, null is not."""
     model_config = ConfigDict(extra="forbid")
+    source_text: Optional[str] = Field(None, max_length=MAX_REGION_TEXT_CHARS)
     translated_text: Optional[str] = Field(None, max_length=MAX_REGION_TEXT_CHARS)
     x: Optional[int] = Field(None, ge=0, le=_PIXELS)
     y: Optional[int] = Field(None, ge=0, le=_PIXELS)

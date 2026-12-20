@@ -710,14 +710,54 @@ def _inset_mask(b: dict):
     return mask
 
 
+def _traced_dark_balloon(gray, b: dict):
+    """`dark_balloon_inside` for the box `b`, retried for a near-black balloon it rejects: a box drawn round the
+    whole balloon takes in the light rim, and thick light lettering cuts the inside into pieces, so the strict
+    check fails on both although the ground is plainly black. The retry paints the light marks wholly inside the
+    box (the lettering; the rim and outline touch its edge) to the box's own tone on a copy, and traces that.
+    Classification and layout keep the strict check, since it also tells a balloon from dark art."""
+    import cv2
+
+    x, y, w, h = max(0, b["x"]), max(0, b["y"]), b["w"], b["h"]
+    found = dark_balloon_inside(gray, x, y, w, h)
+    if found is not None:
+        return found
+    t = scanlate_tuning
+    box = gray[y:y + h, x:x + w]
+    if box.size == 0:
+        return None
+    dark = box[box <= t.CLASSIFY_LIGHT_LEVEL]
+    if dark.size < 0.5 * box.size or float(np.median(dark)) > t.CLASSIFY_OUTLINE_MAX_TONE:
+        return None
+    ix, iy = int(w * t.DARK_BALLOON_RETRY_INSET), int(h * t.DARK_BALLOON_RETRY_INSET)
+    inner = gray[y + iy:y + h - iy, x + ix:x + w - ix]
+    if inner.size == 0:
+        return None
+    n, labels, stats, _ = cv2.connectedComponentsWithStats((inner > t.CLASSIFY_LIGHT_LEVEL).astype(np.uint8),
+                                                            connectivity=8)
+    painted = gray.copy()
+    view = painted[y + iy:y + h - iy, x + ix:x + w - ix]
+    for i in range(1, n):
+        lx, ly, lw, lh = stats[i, :4]
+        if lx > 0 and ly > 0 and lx + lw < inner.shape[1] and ly + lh < inner.shape[0]:
+            view[labels == i] = np.uint8(np.median(dark))
+    for bx, by, bw, bh in ((x, y, w, h), (x + ix, y + iy, w - 2 * ix, h - 2 * iy)):
+        found = dark_balloon_inside(painted, bx, by, bw, bh)
+        if found is not None:
+            return found
+    return None
+
+
 def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     """Erases a near-black outlined balloon's lettering with the balloon's own tone (one per row, so a fade stays), only inside
     the balloon's inside shrunk by scanlate_tuning.DARK_BALLOON_ERASE_INSET, so the outline, rim and
     tail are never touched. Inpainting here smeared the paper-less dark ground into a grey patch.
+    Also finds a balloon whose box includes its rim or whose lettering cuts it into pieces (_traced_dark_balloon); the
+    tone and the lettering are still read from the untouched `gray`.
     True when it erased; False when the box is in no such balloon."""
     import cv2
 
-    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    found = _traced_dark_balloon(gray, b)
     if found is None:
         return False
     inside, x0, y0 = found

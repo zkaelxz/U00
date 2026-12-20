@@ -160,6 +160,17 @@ def ocr_backend_installed(backend: str, tesseract_cmd: str | None = None) -> boo
     return ocr.backend_problem(backend, tesseract_cmd) is None
 
 
+def art_caption_reader(lang: str, ocr_backend: str) -> str | None:
+    """The installed line reader that would find the captions on the art, or None.
+    `caption_line_backend` only looks for RapidOCR's model files, so the package is
+    checked too; PaddleOCR is the fallback for a page reader that cannot read lines."""
+    from scanlate import scanlate
+    reader = scanlate.caption_line_backend(lang, ocr_backend)
+    if reader is not None and ocr_backend_installed(reader):
+        return reader
+    return "paddle" if ocr_backend_installed("paddle") else None
+
+
 def _weights_cached():
     try:
         from scanlate import scanlate_detect
@@ -229,9 +240,9 @@ def get_config(drama_id: int) -> dict:
         "ocr_backend": ocr_backend,
         "ocr_backend_installed": ocr_backend_installed(
             ocr_backend, str(settings_service.get("tesseract_cmd")) or None),
-        # Captions on the art need PaddleOCR and the LaMa model; the panel turns
-        # them on by default only when both are here.
-        "art_captions_available": ocr_backend_installed("paddle") and lama_cached,
+        # Captions on the art need a line reader (the page's own RapidOCR or PaddleOCR) and
+        # the LaMa model; the panel turns them on by default only when both are here.
+        "art_captions_available": art_caption_reader(lang, ocr_backend) is not None and lama_cached,
         "page_count": len(pages),
         "pages_with_regions": sum(1 for p in pages if p["id"] in with_regions),
         "pages_rendered": sum(1 for p in pages if p.get("rendered_filename")),
@@ -300,7 +311,7 @@ def list_run_notes(drama_id: int) -> dict:
 
 # --- Comic editor: one text box at a time ------------------------------------
 
-REGION_EDIT_FIELDS = ("translated_text", "x", "y", "w", "h", "font_size", "font_category",
+REGION_EDIT_FIELDS = ("translated_text", "source_text", "x", "y", "w", "h", "font_size", "font_category",
                       "kind", "text_color", "locked", "align", "outline", "line_spacing")
 # None = the render picks the colour, alignment, outline or line spacing
 _NULLABLE_EDIT_FIELDS = ("text_color", "align", "outline", "line_spacing")
@@ -368,8 +379,8 @@ def _raise_for_write(status: str, rev):
 
 def edit_region(drama_id: int, page_id: int, region_id: int, changes: dict,
                 expected_rev: int, expected: dict | None = None) -> dict:
-    """Changes one text box (its English, box, font size and style, kind,
-    colour) only if the page is still at `expected_rev` and, for each field in
+    """Changes one text box (its English, the original it was read as, box,
+    font size and style, kind, colour) only if the page is still at `expected_rev` and, for each field in
     `expected`, the box still holds that value; 409 (details: reason
     "stale" and the current rev) otherwise, so a job that rewrote the page
     is never overwritten blind. The box must stay inside the page. The edit
