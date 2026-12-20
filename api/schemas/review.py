@@ -11,6 +11,7 @@ from api.schemas.common import ConfirmRequest
 __all__ = [
     "ReviewLinesLine",
     "ReviewLinesPage",
+    "ReviewLineIndexEntry",
     "ReviewSpeakerGuess",
     "ReviewLineSpeakerGuesses",
     "ReviewSpeakerSuggestions",
@@ -149,6 +150,13 @@ class ReviewLinesLine(BaseModel):
         "[start, end) character offsets into `zh` of the words Whisper was unsure of; "
         "[] when it was sure of every word, null when the line keeps no word scores "
         "(another engine, an older row, or edited source text)."))
+
+
+class ReviewLineIndexEntry(BaseModel):
+    id: int
+    idx: int
+    start: float
+    end: float
 
 
 class ReviewLinesPage(BaseModel):

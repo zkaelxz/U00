@@ -1,7 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 
 import { ApiError } from '../../../../api/client'
-import { addLine, deleteLine, listAllLines, mergeLines, restoreSnapshot, splitLine } from '../../../../api/restructure'
+import { addLine, deleteLine, listLineIndex, mergeLines, restoreSnapshot, splitLine } from '../../../../api/restructure'
 import { setLinesLanguage } from '../../../../api/review'
 import { lineNumber } from '../../../../lineNumber'
 import type { RestructureResult } from '../../../../types/restructure'
@@ -82,7 +82,7 @@ export function buildStructureEdits(deps: StructureEditsDeps) {
       return
     }
     try {
-      const ids = (await listAllLines(dramaId)).map((l) => l.id)
+      const ids = (await listLineIndex(dramaId)).map((l) => l.id)
       if (!pageStillMatches(ids, shown.map((l) => l.id), searching ? 'search' : filter, page)) throw mismatch()
       const r = await call(ids)
       const { id, message, undo: undoable } = after(r, ids)
@@ -120,7 +120,7 @@ export function buildStructureEdits(deps: StructureEditsDeps) {
       // Saves an open draft first; a saved edit changes the lines, so the server then
       // refuses the undo rather than overwrite it.
       if (!(await ctl.leaveEdit())) return
-      const ids = (await listAllLines(dramaId)).map((l) => l.id)
+      const ids = (await listLineIndex(dramaId)).map((l) => l.id)
       const r = await restoreSnapshot(dramaId, undo.handle.historyId, ids, undo.handle.fingerprint)
       setUndo(null)
       setSheet(null)

@@ -524,6 +524,9 @@ class QuickReadRecent(BaseModel):
     chapter: str
     pages_received: int
     pages_stopped: int
+    pages_cached: int = 0
+    paid_calls: int = 0
+    cost_usd: float = 0.0
     status: Literal["done", "stopped"]
     reason: str
     ended_seconds_ago: int

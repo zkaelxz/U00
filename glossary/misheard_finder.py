@@ -13,7 +13,7 @@ glossary_phonetic (pypinyin); a missing library surfaces as PhoneticUnavailable.
 from collections import Counter, defaultdict
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
-import glossary_phonetic as ph
+from glossary import glossary_phonetic as ph
 
 # --- Tunables (the one place for the numbers) -------------------------------
 MIN_WORD_LEN = 2          # a single character is too common to call mis-heard

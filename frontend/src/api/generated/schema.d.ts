@@ -1013,6 +1013,8 @@ export interface components {
         BenchmarkCaseTiming: {
             /** End Error S */
             end_error_s: number | null;
+            /** End Offset S */
+            end_offset_s: number | null;
             /** Lines */
             lines: number;
             /** Merged */
@@ -1025,6 +1027,8 @@ export interface components {
             split: boolean;
             /** Start Error S */
             start_error_s: number | null;
+            /** Start Offset S */
+            start_offset_s: number | null;
         };
         /** BenchmarkClipCheck */
         BenchmarkClipCheck: {
@@ -2344,6 +2348,10 @@ export interface components {
             cases: number;
             /** End Median Ms */
             end_median_ms: number | null;
+            /** End P90 Ms */
+            end_p90_ms: number | null;
+            /** End Signed Median Ms */
+            end_signed_median_ms: number | null;
             /** Merged */
             merged: number | null;
             /** Missed */
@@ -2354,6 +2362,10 @@ export interface components {
             split: number | null;
             /** Start Median Ms */
             start_median_ms: number | null;
+            /** Start P90 Ms */
+            start_p90_ms: number | null;
+            /** Start Signed Median Ms */
+            start_signed_median_ms: number | null;
             /** Within */
             within: number | null;
         };
@@ -2507,6 +2519,12 @@ export interface components {
             context_window: number;
             /** Context Window Ahead */
             context_window_ahead: number;
+            /** Episode Brief */
+            episode_brief: boolean;
+            /** Female Pronouns */
+            female_pronouns: boolean;
+            /** Genre Notes */
+            genre_notes: boolean;
             /** Memory Examples */
             memory_examples: boolean;
             /** Reflect */
@@ -2527,6 +2545,12 @@ export interface components {
             context_window?: number | null;
             /** Context Window Ahead */
             context_window_ahead?: number | null;
+            /** Episode Brief */
+            episode_brief?: boolean | null;
+            /** Female Pronouns */
+            female_pronouns?: boolean | null;
+            /** Genre Notes */
+            genre_notes?: boolean | null;
             /** Memory Examples */
             memory_examples?: boolean | null;
             /** Reflect */
@@ -3058,12 +3082,22 @@ export interface components {
             /** Field */
             field?: ("en" | "zh" | "bilingual") | null;
             /**
+             * Include Notes
+             * @default false
+             */
+            include_notes?: boolean;
+            /**
              * Karaoke
              * @default false
              */
             karaoke?: boolean;
             /** Line Id */
             line_id: number;
+            /**
+             * Notes As Separate Line
+             * @default false
+             */
+            notes_as_separate_line?: boolean;
             /** Pad Seconds */
             pad_seconds?: number | null;
             /**
@@ -3078,6 +3112,11 @@ export interface components {
              * @default false
              */
             reading_line?: boolean;
+            /**
+             * Sound Captions
+             * @default false
+             */
+            sound_captions?: boolean;
             /** Speaker Colors */
             speaker_colors?: {
                 [key: string]: string;
@@ -3810,7 +3849,8 @@ export interface components {
         /**
          * ComicRegionFields
          * @description The fields the editor may change, all optional: only the ones sent
-         *     count. text_color null puts the automatic colour back.
+         *     count. text_color null puts the automatic colour back. source_text is the
+         *     original the OCR read, fixable here when it misread; "" is allowed, null is not.
          */
         ComicRegionFields: {
             /** Align */
@@ -3829,6 +3869,8 @@ export interface components {
             locked?: boolean | null;
             /** Outline */
             outline?: ("on" | "off") | null;
+            /** Source Text */
+            source_text?: string | null;
             /** Text Color */
             text_color?: string | null;
             /** Translated Text */
@@ -13259,12 +13301,27 @@ export interface components {
         QuickReadRecent: {
             /** Chapter */
             chapter: string;
+            /**
+             * Cost Usd
+             * @default 0
+             */
+            cost_usd: number;
             /** Ended Seconds Ago */
             ended_seconds_ago: number;
+            /**
+             * Pages Cached
+             * @default 0
+             */
+            pages_cached: number;
             /** Pages Received */
             pages_received: number;
             /** Pages Stopped */
             pages_stopped: number;
+            /**
+             * Paid Calls
+             * @default 0
+             */
+            paid_calls: number;
             /** Reason */
             reason: string;
             /** Run Id */
@@ -15278,6 +15335,17 @@ export interface components {
             line_count: number;
             /** Model */
             model: string | null;
+        };
+        /** ReviewLineIndexEntry */
+        ReviewLineIndexEntry: {
+            /** End */
+            end: number;
+            /** Id */
+            id: number;
+            /** Idx */
+            idx: number;
+            /** Start */
+            start: number;
         };
         /**
          * ReviewLinePosition

@@ -29,7 +29,7 @@ def begin(body: ThreeRunBegin, drama_id: int = Path(ge=1)):
     return three_run_service.begin(drama_id, body.line_ids)
 
 
-@router.post("/dramas/{drama_id}/capture", dependencies=[require_permission("lines.edit")], response_model=ThreeRunState,
+@router.post("/dramas/{drama_id}/capture", dependencies=[require_permission("lines.edit", "lines.read")], response_model=ThreeRunState,
              summary="Record the English a finished translation run left on the lines", responses=_ERRORS)
 def capture(body: ThreeRunCapture, drama_id: int = Path(ge=1)):
     return three_run_service.capture_run(drama_id, body.run)

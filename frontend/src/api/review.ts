@@ -53,16 +53,8 @@ export const listLines = (id: number, page: number, pageSize: number, only: Line
 
 const LINES_PAGE_SIZE = 200 // the server's page-size cap
 
-// Every line of the title, in order, paged because the server caps a page.
-export async function listAllLines(id: number): Promise<ReviewLine[]> {
-  const rows: ReviewLine[] = []
-  for (let page = 1; ; page++) {
-    const r = await listLines(id, page, LINES_PAGE_SIZE, 'all')
-    rows.push(...r.lines)
-    if (rows.length >= r.total || r.lines.length === 0) break
-  }
-  return rows
-}
+// Every line of the title, in order, in one request.
+export const listAllLines = (id: number, f?: Fetch) => getJson<ReviewLine[]>(`${review(id)}/all-lines`, f)
 
 // The ids of the lines Review's risk view lists (the Library's "Check N lines"), so Watch can count the same ones.
 export async function listRiskLineIds(id: number): Promise<Set<number>> {

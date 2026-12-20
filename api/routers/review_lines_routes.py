@@ -16,7 +16,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import Field
 from api.auth import require_permission
 from api.schemas import (ReviewLinesCoverage, ReviewLinesFindReplaceRequest,
-                         ReviewLinesLine, ReviewLinesMatch, ReviewLinesOriginalText,
+                         ReviewLineIndexEntry, ReviewLinesLine, ReviewLinesMatch, ReviewLinesOriginalText,
                          ReviewLinesPacing, ReviewLinesPage, ReviewLinesProvenance,
                          ReviewLinePosition, ReviewLineWords, ReviewSourceChanged, ReviewSpeakerSuggestions,
                          error_responses)
@@ -34,6 +34,21 @@ _404_422 = error_responses(404, 422)
 def get_review_lines(drama_id: int = Path(ge=1), page: int = Query(1, ge=1),
                      page_size: int = Query(40, ge=1, le=200), only: str = "all"):
     return review_lines_service.list_review_lines(drama_id, page, page_size, only)
+
+
+@router.get("/dramas/{drama_id}/line-index", dependencies=[require_permission("lines.read")],
+            response_model=List[ReviewLineIndexEntry],
+            summary="Every line in order: id, position and times only", responses=_404)
+def get_review_line_index(drama_id: int = Path(ge=1)):
+    return review_lines_service.list_line_index(drama_id)
+
+
+@router.get("/dramas/{drama_id}/all-lines", dependencies=[require_permission("lines.read")],
+            response_model=List[ReviewLinesLine],
+            summary="Every line in order, as the paged list returns them but without the counts",
+            responses=_404)
+def get_review_all_lines(drama_id: int = Path(ge=1)):
+    return review_lines_service.list_all_lines(drama_id)
 
 
 @router.get("/dramas/{drama_id}/search", dependencies=[require_permission("lines.read")], response_model=List[ReviewLinesLine],

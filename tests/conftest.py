@@ -28,6 +28,19 @@ os.environ["BAIHE_NOTIFY_DISABLED"] = "1"
 # Make the project root importable when running `pytest` from anywhere
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import portable
+
+# Where the real library is, read before BAIHE_DATA_DIR is pointed at the
+# temp folder below. Set once per process: a second run of this file would
+# see the redirected value.
+REAL_LIBRARY_DIR = os.environ.setdefault(
+    "BAIHE_TEST_REAL_LIBRARY_DIR", os.path.join(portable.data_dir(), "library"))
+_SESSION_ROOT = tempfile.mkdtemp(prefix="baihe_test_session_")
+# The env var, not just db.configure_library_dir, so a spawned child (a warm
+# worker, a job process) derives a throwaway library too instead of writing
+# its crash logs into the real one.
+os.environ[portable.DATA_DIR_ENV] = _SESSION_ROOT
+
 import db
 
 # --- never touching the real library ---------------------------------
@@ -40,10 +53,6 @@ import db
 # wrote source_health rows into its sources.db. So the whole run is
 # pointed at a temp library here, before any test module is imported, and
 # isolated_db still gives each test that asks a fresh one on top.
-# Set once per process: a test that imports `tests.conftest` runs this file a
-# second time after db is already redirected, and the guard would then treat the
-# session's temp library as the real one.
-REAL_LIBRARY_DIR = os.environ.setdefault("BAIHE_TEST_REAL_LIBRARY_DIR", os.path.abspath(db.LIBRARY_DIR))
 def rmtree_retrying(path, tries=5, pause=0.5):
     """Windows can't delete a sqlite file something still has open, and
     ignore_errors=True then leaves the folder in %TEMP% for good. The
@@ -97,7 +106,6 @@ def sweep_stale_test_dirs(root=None, max_age=_STALE_TEST_DIR_AGE):
 # worker never deletes a sibling's freshly made folder.
 if "PYTEST_XDIST_WORKER" not in os.environ:
     sweep_stale_test_dirs()
-_SESSION_ROOT = tempfile.mkdtemp(prefix="baihe_test_session_")
 # pytest_unconfigure covers normal, failed and Ctrl+C runs; atexit also
 # covers sys.exit and an unhandled error in pytest itself.
 atexit.register(rmtree_retrying, _SESSION_ROOT)
@@ -146,6 +154,40 @@ def _real_library_audit_hook(event, args):
 
 
 sys.addaudithook(_real_library_audit_hook)
+
+
+# The test PC also runs other services, and a full `-n auto` run once used
+# up its RAM (owner, 2026-12-20): `-n auto` starts only as many workers as
+# fit while KEEP_FREE_MB stays free. A worker peaked at about 1 GB on the
+# scanlate, transcribe and benchmark tests; PER_WORKER_MB adds a margin.
+KEEP_FREE_MB = 5 * 1024
+PER_WORKER_MB = 1536
+_worker_note = []
+
+
+def auto_worker_count(cpus, available_mb, on_ci):
+    """Workers for `-n auto`, or None to keep xdist's own count: on CI (a
+    runner serves nothing else) or when free RAM can't be read."""
+    if on_ci or available_mb is None:
+        return None
+    fits = int((available_mb - KEEP_FREE_MB) // PER_WORKER_MB)
+    return max(1, min(cpus or 1, fits))
+
+
+def pytest_xdist_auto_num_workers(config):
+    import memory_headroom
+
+    reading = memory_headroom.read_memory_mb("ram")
+    available = reading[1] if reading else None
+    count = auto_worker_count(os.cpu_count(), available, bool(os.environ.get("CI")))
+    if count is not None:
+        _worker_note.append(f"-n auto: {count} worker(s), keeping {KEEP_FREE_MB // 1024} GB of "
+                            f"the {available / 1024:.1f} GB free RAM untouched")
+    return count
+
+
+def pytest_report_header(config):
+    return _worker_note or None
 
 
 def pytest_configure(config):
@@ -687,6 +729,11 @@ def _is_ip_literal(host) -> bool:
     return True
 
 
+# Recorded like _REAL_LIBRARY_HITS: code under test often swallows the error
+# (best-effort fetches, availability probes), which used to hide the leak.
+_NETWORK_HITS = []
+
+
 @pytest.fixture(autouse=True)
 def _no_real_network():
     """No test may resolve a public name or connect to a non-loopback address:
@@ -713,6 +760,7 @@ def _no_real_network():
         if (isinstance(address, tuple) and address
                 and isinstance(address[0], str) and not _is_loopback_literal(address[0])
                 and address[0].lower() not in _LOOPBACK_HOSTS):
+            _NETWORK_HITS.append(f"{address[0]} (thread {threading.current_thread().name!r})")
             raise AssertionError("test tried a real network connection; use a fake")
 
     def connect(self, address):
@@ -723,6 +771,7 @@ def _no_real_network():
         refuse_remote(address)
         return real_connect_ex(self, address)
 
+    _NETWORK_HITS.clear()
     socket.getaddrinfo = getaddrinfo
     socket.socket.connect = connect
     socket.socket.connect_ex = connect_ex
@@ -732,6 +781,8 @@ def _no_real_network():
         socket.getaddrinfo = real_getaddrinfo
         socket.socket.connect = real_connect
         socket.socket.connect_ex = real_connect_ex
+    hits, _NETWORK_HITS[:] = list(_NETWORK_HITS), []
+    assert not hits, f"test tried a real network connection: {hits}"
 
 
 @pytest.fixture(autouse=True)
@@ -825,3 +876,15 @@ def _pydub_present():
         yield
     finally:
         listen_service._pydub_problem = saved
+
+
+@pytest.fixture(autouse=True)
+def _no_follow_avatar_fetch():
+    """Adding a live follow starts a best-effort channel-portrait fetch on a daemon thread that swallows
+    every error, so an unfaked one would reach the network unseen. Set by hand for the reason given on
+    _no_automatic_cover."""
+    from services import live_follow_service
+    real = live_follow_service._schedule_avatar_fetch
+    live_follow_service._schedule_avatar_fetch = lambda follow_id, channel_url: None
+    yield
+    live_follow_service._schedule_avatar_fetch = real

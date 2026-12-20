@@ -146,7 +146,7 @@ def test_config_names_the_auto_backend_and_whether_it_is_installed(client, monke
     present.update({"onnxruntime", "shapely", "pyclipper", "omegaconf", "colorlog", "six", "tqdm", "yaml"})
     body = client.get(f"/api/scanlate/dramas/{did}/config").json()
     assert body["ocr_backend"] == "rapidocr" and body["ocr_backend_installed"] is True
-    # Captions on the art need PaddleOCR and the LaMa model, which a bare test box lacks.
+    # Captions on the art need a line reader and the LaMa model, which a bare test box lacks.
     assert body["art_captions_available"] is False
 
 
@@ -459,6 +459,7 @@ def test_art_captions_run_is_refused_without_paddle(client, fake_detect, monkeyp
             from lib.errors import DependencyUnavailableError
             raise DependencyUnavailableError("PaddleOCR is not installed.")
     monkeypatch.setattr(ocr, "require_backend", require)
+    monkeypatch.setattr(ocr, "rapidocr_model_path", lambda spec: "/missing/rapidocr.onnx")
     monkeypatch.setattr(run_svc.settings_service, "resolve_ocr_backend", lambda lang: "tesseract")
     did = _drama()
     _page(did)
@@ -466,6 +467,49 @@ def test_art_captions_run_is_refused_without_paddle(client, fake_detect, monkeyp
     wait_for_job(f"scanlate_{did}", timeout=20)
     r = _run(client, did, engine="fake", mode="all", confirm=True, art_captions=True)
     assert r.status_code == 503 and "PaddleOCR" in r.text
+
+
+def _no_paddle(monkeypatch, backend):
+    def require(name, cmd=None):
+        if name == "paddle":
+            from lib.errors import DependencyUnavailableError
+            raise DependencyUnavailableError("PaddleOCR is not installed.")
+    monkeypatch.setattr(ocr, "require_backend", require)
+    monkeypatch.setattr(run_svc.settings_service, "resolve_ocr_backend", lambda lang: backend)
+    monkeypatch.setattr(pages_svc, "ocr_backend_installed",
+                        lambda name, cmd=None: name == "rapidocr")
+
+
+@needs_cv2
+def test_art_captions_run_reads_with_rapidocr_when_paddle_is_missing(client, fake_detect, monkeypatch):
+    _no_paddle(monkeypatch, "rapidocr")
+    did = _drama()
+    _page(did)
+    assert _run(client, did, engine="fake", art_captions=True).status_code == 200
+    assert wait_for_job(f"scanlate_{did}", timeout=20)["status"] == "done"
+    assert fake_detect[0]["art_captions"] is True
+
+
+@needs_cv2
+def test_art_captions_run_for_korean_without_paddle_is_still_refused(client, fake_detect, monkeypatch):
+    # caption_line_backend("ko", "tesseract") is None whatever model files are on disk.
+    _no_paddle(monkeypatch, "tesseract")
+    did = _drama()
+    db.update_drama(did, source_language="ko")
+    _page(did)
+    r = _run(client, did, engine="fake", art_captions=True)
+    assert r.status_code == 503 and "PaddleOCR" in r.text
+
+
+def test_art_captions_available_with_rapidocr_and_lama_but_no_paddle(client, monkeypatch):
+    _no_paddle(monkeypatch, "rapidocr")
+    did = _drama()
+    monkeypatch.setattr(pages_svc, "_weights_cached", lambda: (False, True))
+    body = client.get(f"/api/scanlate/dramas/{did}/config").json()
+    assert body["art_captions_available"] is True
+    monkeypatch.setattr(pages_svc, "_weights_cached", lambda: (False, False))
+    body = client.get(f"/api/scanlate/dramas/{did}/config").json()
+    assert body["art_captions_available"] is False
 
 
 @needs_cv2

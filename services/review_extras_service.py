@@ -51,7 +51,7 @@ import subtitle_ass
 from engine_backends import engine_registry
 from engine_backends import gemini as engine_gemini
 from engine_backends import paid_calls
-from services import (ear_marks_service, engine_failure_service, export_service, media_playback_service, ownership_service,
+from services import (engine_failure_service, export_service, media_playback_service, ownership_service,
                       restructure_service, settings_service, translate_run_service, translate_service,
                       workspace_audio_job_service)
 from lib.errors import (
@@ -537,7 +537,8 @@ def start_burn_preview(drama_id: int, line_id: int, pad_seconds: float | None = 
                        per_speaker_colors: bool = False, wrap_chars_en: int | None = None,
                        wrap_chars_source: int | None = None, ear_placement: bool = False,
                        field: str | None = None, reading_line: bool = False,
-                       karaoke: bool = False) -> dict:
+                       karaoke: bool = False, include_notes: bool = False,
+                       notes_as_separate_line: bool = False, sound_captions: bool = False) -> dict:
     """Renders a short clip of the source video around one line with its
     subtitles burned in (an ASS preset, default Clean). `style`,
     `speaker_colors`, `per_speaker_colors`, the wrap widths, `ear_placement`,
@@ -546,7 +547,7 @@ def start_burn_preview(drama_id: int, line_id: int, pad_seconds: float | None = 
     Export stage would burn. The clip is capped at
     MAX_CLIP_SECONDS and replaces any earlier preview of this drama. At
     most MAX_CONCURRENT_BURN_PREVIEWS render at once, server-wide (409)."""
-    drama = ownership_service.require_drama(drama_id)
+    ownership_service.require_drama(drama_id)
     if isinstance(line_id, bool) or not isinstance(line_id, int):
         raise InvalidInputError("line_id must be an integer.")
     pad = _bounded("pad_seconds", DEFAULT_PAD_SECONDS if pad_seconds is None else pad_seconds,
@@ -556,17 +557,6 @@ def start_burn_preview(drama_id: int, line_id: int, pad_seconds: float | None = 
         raise InvalidInputError("Unknown subtitle style preset.")
     if field not in (None, "en", "zh", "bilingual"):
         raise InvalidInputError("'field' must be en, zh or bilingual.")
-    merged_style = export_service.build_ass_style(preset, style)
-    if speaker_colors is not None:
-        if not isinstance(speaker_colors, dict) or \
-                len(speaker_colors) > export_service.MAX_SPEAKER_COLORS:
-            raise InvalidInputError("'speaker_colors' must be an object with few entries.")
-        for label, color in speaker_colors.items():
-            if not isinstance(label, str) or len(label) > export_service.MAX_SPEAKER_LABEL_LEN:
-                raise InvalidInputError("A speaker label is too long.")
-            export_service.check_color(color, "speaker_colors")
-    export_service.check_wrap(wrap_chars_en, "wrap_chars_en")
-    export_service.check_wrap(wrap_chars_source, "wrap_chars_source")
     video = _video_path(drama_id)
     if video is None:
         raise UnsupportedOperationError("This title has no source video to preview on.")
@@ -576,28 +566,18 @@ def start_burn_preview(drama_id: int, line_id: int, pad_seconds: float | None = 
     line = next((ln for ln in lines if ln.id == line_id), None)
     if line is None:
         raise NotFoundError(f"No line with id {line_id} in this title.")
-    if reading_line and field in ("zh", "bilingual"):
-        export_service.require_reading_packages(lines, drama)
-    wrap_chars = export_service.build_wrap_chars(wrap_chars_en, wrap_chars_source)
-    frame_aspect = export_service.video_frame_aspect(video)
-    names = {c["speaker_label"]: c["character_name"]
-             for c in db.list_characters_with_series_names(drama_id) if c.get("character_name")}
-    if speaker_colors is not None:
-        colors = subtitle_ass.colors_by_label(speaker_colors, names)
-    elif per_speaker_colors:
-        colors = subtitle_ass.default_speaker_colors(ln.speaker for ln in lines)
-    else:
-        colors = None
-    start, end, ass = media_playback_service.burn_preview_ass(
-        lines, line, {"style": merged_style, "speaker_colors": colors, "speaker_names": names,
-                      "wrap_chars": wrap_chars, "frame_aspect": frame_aspect, "field": field,
-                      "ear_placement": ear_marks_service.fresh_sides(drama_id, lines) if ear_placement else None,
-                      "source_text": subtitle_ass.source_rows(
-                          merged_style, field or "en", None, wrap_chars, frame_aspect,
-                          reading_line=reading_line, karaoke=karaoke, **export_service.break_language(drama)),
-                      **export_service.break_language(drama)},
-        pad=pad)
+    start, end = max(line.start - pad, 0.0), line.end + pad
     end = min(end, start + MAX_CLIP_SECONDS)
+    # A line with no English yet shows its original text.
+    field = field or "en"
+    if field == "en" and not line.en.strip():
+        field = "zh"
+    ass = export_service.generate_ass_text(
+        drama_id, field, style, preset, speaker_colors, per_speaker_colors, include_notes,
+        notes_as_separate_line, wrap_chars_en, wrap_chars_source,
+        frame_aspect=export_service.video_frame_aspect(video), sound_captions=sound_captions,
+        reading_line=reading_line, karaoke=karaoke, ear_placement=ear_placement,
+        lines_window=(start, end))
     meta = {"line_id": line.id, "idx": line.idx, "start": start, "end": end, "preset": preset,
             "created_at": clock.utcnow().isoformat()}
     job_id = f"{BURN_PREVIEW_JOB_PREFIX}{drama_id}"

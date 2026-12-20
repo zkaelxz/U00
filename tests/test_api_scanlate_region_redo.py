@@ -114,3 +114,44 @@ def test_a_render_that_loses_the_race_still_saves_the_text(client, spy, monkeypa
 def test_unknown_region_is_404(client, spy):
     did, pid, _ids = _page()
     assert _redo(client, did, pid, 99999, _rev(pid)).status_code == 404
+
+
+def test_a_box_redo_spells_names_the_way_the_titles_runs_learned(client, spy, monkeypatch):
+    import json
+    import os
+    did, pid, (r1, _r2) = _page()
+    with open(os.path.join(db.drama_dir(did), "title_memory.json"), "w", encoding="utf-8") as fh:
+        json.dump({"names": {"ミラ": "Mira"}, "cast": {"Mira": {"she": 2}}}, fh)
+    seen = []
+
+    def translate(texts, engine, meta, **kw):
+        seen.append(kw["character_notes"])
+        return {k: "EN" for k in texts}, ""
+    monkeypatch.setattr(scanlate_translate, "translate_regions_by_id", translate)
+    assert _redo(client, did, pid, r1, _rev(pid)).status_code == 200
+    assert "ミラ → Mira" in seen[0] and "Mira: she" in seen[0]
+    memory_after = json.load(open(os.path.join(db.drama_dir(did), "title_memory.json"), encoding="utf-8"))
+    assert memory_after["names"] == {"ミラ": "Mira"}      # a redo reads the memory, never writes it
+
+
+def test_translate_again_after_correcting_the_original_sends_the_corrected_text(client, spy):
+    sid = db.create_series("Fix series")
+    did, pid, (r1, _r2) = _page(series_id=sid)
+    patched = client.patch(f"/api/scanlate/dramas/{did}/pages/{pid}/regions/{r1}",
+                           json={"expected_rev": _rev(pid), "changes": {"source_text": "您好"}})
+    assert patched.status_code == 200, patched.text
+    r = _redo(client, did, pid, r1, _rev(pid), mode="translate")
+    assert r.status_code == 200 and spy.ocr == []
+    assert spy.translated == [{str(r1): "您好"}]
+    assert next(b for b in db.load_bubbles(pid) if b["id"] == r1)["translated_text"] == "EN:您好"
+    assert db.list_translation_memory(sid) == []
+
+
+def test_a_box_redo_applies_the_series_word_replacements(client, spy, monkeypatch):
+    sid = db.create_series("Swaps")
+    db.save_word_replacement(sid, "Mira", "Myra")
+    did, pid, (r1, _r2) = _page(series_id=sid)
+    monkeypatch.setattr(scanlate_translate, "translate_regions_by_id",
+                        lambda texts, engine, meta, **kw: ({k: "Mira is here." for k in texts}, ""))
+    assert _redo(client, did, pid, r1, _rev(pid)).status_code == 200
+    assert next(b for b in db.load_bubbles(pid) if b["id"] == r1)["translated_text"] == "Myra is here."

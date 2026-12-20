@@ -125,3 +125,74 @@ def test_detector_text_in_counts_only_letter_boxes_whose_centre_is_inside_the_ba
             {"label": "text_bubble", "x": 600, "y": 600, "w": 20, "h": 20}]
     assert checks.detector_text_in(seen, box, interior) == 1
     assert checks.detector_text_in([], box, interior) == 0
+
+
+def test_dark_art_that_the_erase_left_is_not_counted_as_the_text_s_position():
+    original, interior = _balloon()
+    erased = original.copy()
+    erased[30:33, 100:103] = 0  # a speck of art near the balloon's top
+    rendered = erased.copy()
+    _words(rendered, 100, 150)  # the English itself is centred
+    assert "off-centre" in checks.region_problems(original, rendered, None, BOX, interior)
+    assert "off-centre" not in checks.region_problems(original, rendered, erased, BOX, interior)
+
+
+def test_dark_art_the_erase_left_is_not_measured_as_letters():
+    original, interior = _balloon()
+    erased = original.copy()
+    for k in range(20):  # screentone dots, each a separate small mark
+        erased[70 + (k // 5) * 8:72 + (k // 5) * 8, 60 + (k % 5) * 20:62 + (k % 5) * 20] = 0
+    rendered = erased.copy()
+    _words(rendered, 100, 150)
+    assert checks.median_letter_height(rendered, BOX, interior, erased) == 14
+    assert checks.median_letter_height(rendered, BOX, interior) == 2
+
+
+def test_text_drawn_off_centre_is_still_flagged_when_the_erased_page_is_given():
+    original, interior = _balloon()
+    erased = original.copy()
+    rendered = erased.copy()
+    _words(rendered, 70, 150)
+    assert "off-centre" in checks.region_problems(original, rendered, erased, BOX, interior)
+
+
+def test_english_drawn_over_left_over_lettering_is_measured_with_the_lettering():
+    # Where the English covers lettering the erase left, none of it is "added", so counting only
+    # added ink would cut the English to the part on clean paper and call a centred line off-centre.
+    original, interior = _balloon()
+    erased = original.copy()
+    erased[120:180, 55:105] = 0
+    rendered = erased.copy()
+    _words(rendered, 100, 150)
+    problems = checks.region_problems(original, rendered, erased, BOX, interior)
+    assert "source-left" in problems
+    assert "off-centre" not in problems
+
+
+def _own_below_the_neighbour(interior):
+    own = np.zeros(interior.shape, np.uint8)
+    own[70:, :] = 1
+    return own
+
+
+def test_a_neighbours_lettering_inside_the_box_does_not_move_this_balloons_text():
+    # Two tucked balloons share part of their boxes and the traced interior bleeds into the neighbour,
+    # so its English counted as this balloon's and pulled the measured centre toward the shared side.
+    original, interior = _balloon()
+    rendered = original.copy()
+    _words(rendered, 100, 150, rows=1)   # this balloon's line, centred
+    rendered[30:60, 100:125] = 0         # the neighbour's lettering in the shared part of the box
+    own = _own_below_the_neighbour(interior)
+    assert "off-centre" in checks.region_problems(original, rendered, None, BOX, interior)
+    assert "off-centre" not in checks.region_problems(original, rendered, None, BOX, interior, own)
+    assert checks.text_extent(rendered, original, BOX, interior)[1] < 70
+    assert checks.text_extent(rendered, original, BOX, interior, own)[1] > 100
+
+
+def test_the_area_the_text_was_laid_out_in_does_not_hide_a_fill_that_leaks():
+    original, interior = _balloon()
+    rendered = original.copy()
+    rendered[:, :] = 255
+    _words(rendered, 100, 150, rows=1)
+    assert "fill-outside-balloon" in checks.region_problems(
+        original, rendered, None, BOX, interior, _own_below_the_neighbour(interior))

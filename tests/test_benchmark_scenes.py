@@ -67,7 +67,8 @@ class TestOptions:
         cfg = lab.check_config("translation", {"engine": "claude", "options": {"batch_size": 7}})
         assert cfg["options"] == {"batch_size": 7, "context_window": 10, "context_window_ahead": 6,
                                   "reflect": False, "style_preset": "audio_drama", "series_id": None,
-                                  "memory_examples": False, "temperature": None}
+                                  "memory_examples": False, "temperature": None, "episode_brief": False,
+                                  "female_pronouns": False, "genre_notes": True}
 
     def test_no_options_key_keeps_the_one_case_run(self, isolated_db):
         assert "options" not in lab.check_config("translation", {"engine": "claude"})
@@ -187,6 +188,51 @@ class TestSceneRun:
         _scene("T", 2)
         recorded = lab.get_run(_run({}))["run"]["context_settings"]["translate_options"]
         assert {"memory_examples", "temperature"}.isdisjoint(recorded)
+
+    def test_a_run_at_the_old_values_of_the_switches_keeps_its_setup_key(self, isolated_db, engine):
+        _scene("T", 2)
+        recorded = lab.get_run(_run({}))["run"]["context_settings"]["translate_options"]
+        assert {"episode_brief", "female_pronouns", "genre_notes"}.isdisjoint(recorded)
+        changed = lab.get_run(_run({"female_pronouns": True, "genre_notes": False}))["run"]
+        assert changed["context_settings"]["translate_options"]["genre_notes"] is False
+        assert changed["context_settings"]["translate_changes"] == {"female_pronouns": True, "genre_notes": False}
+
+    def test_the_pronoun_and_genre_switches_reach_the_guidelines(self, isolated_db, engine):
+        from translation_guide import BAIHE_SPECIFIC_GUIDANCE, FEMALE_PRONOUN_DEFAULT_GUIDANCE
+        _scene("T", 2)
+        _run({})
+        plain = engine.batches[0]["context"]["style_guidelines"]
+        assert BAIHE_SPECIFIC_GUIDANCE in plain and FEMALE_PRONOUN_DEFAULT_GUIDANCE not in plain
+        engine.batches.clear()
+        _run({"female_pronouns": True, "genre_notes": False})
+        changed = engine.batches[0]["context"]["style_guidelines"]
+        assert FEMALE_PRONOUN_DEFAULT_GUIDANCE in changed and BAIHE_SPECIFIC_GUIDANCE not in changed
+
+    def test_the_episode_brief_is_read_once_per_scene_and_reaches_every_batch(self, isolated_db, engine, monkeypatch):
+        reads = []
+        monkeypatch.setattr(scene.llm_tasks, "generate_episode_brief",
+                            lambda lines, eng, meta, **kw: reads.append([ln.zh for ln in lines]) or "Lin is the boss.")
+        _scene("T", 4)
+        _run({"batch_size": 2, "episode_brief": True})
+        assert reads == [["T1", "T2", "T3", "T4"]]
+        assert len(engine.batches) == 2
+        assert all("Lin is the boss." in b["context"]["style_guidelines"] + str(b["context"]) for b in engine.batches)
+
+    def test_a_failed_brief_leaves_the_arm_scored_without_one(self, isolated_db, engine, monkeypatch):
+        def fail(*a, **k):
+            raise RuntimeError("boom")
+        monkeypatch.setattr(scene.llm_tasks, "generate_episode_brief", fail)
+        _scene("T", 2)
+        sid = _run({"episode_brief": True})
+        assert lab.get_run(sid)["run"]["scored_count"] == 2
+
+    def test_the_brief_is_priced_into_the_estimate_and_counts_against_the_cap(self, isolated_db, engine, monkeypatch):
+        _scene("T", 6)
+        cost = lambda o: lab.estimate("translation", [{"engine": "claude", "options": o}])["estimated_cost_usd"]
+        assert cost({"episode_brief": True}) > cost({})
+        # Reflect repeats the batches, not the pre-read.
+        extra = cost({"episode_brief": True}) - cost({})
+        assert cost({"episode_brief": True, "reflect": True}) - cost({"reflect": True}) == pytest.approx(extra)
 
     def test_the_older_run_is_unchanged_without_options(self, isolated_db, engine):
         _scene("T", 3)
@@ -313,7 +359,7 @@ class TestSceneBugHunt:
 
 class TestCjkEstimate:
     OPTIONS = {"batch_size": 5, "context_window": 0, "context_window_ahead": 0, "memory_examples": False,
-               "reflect": False, "series_id": None}
+               "reflect": False, "series_id": None, "episode_brief": False}
 
     def _cost(self, monkeypatch, text, guidelines="", context=0):
         probe = type("P", (), {"name": "claude", "model": "claude-sonnet-5-5", "free_tier": False,

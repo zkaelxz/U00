@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { listAllLines, mergeLines } from '../../../../api/restructure'
+import { listLineIndex, mergeLines } from '../../../../api/restructure'
 import { checkSourceText } from '../../../../api/sourceSuspect'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { buttonClass } from '../../../../components/uiClasses'
@@ -37,7 +37,7 @@ export function SourceSuspectPanel({ dramaId, items, misheard, onGoTo, onListen,
       if (item.next_line_id == null) return
       setBusy(true)
       try {
-        const ids = (await listAllLines(dramaId)).map((l) => l.id)
+        const ids = (await listLineIndex(dramaId)).map((l) => l.id)
         await mergeLines(dramaId, [item.line_id, item.next_line_id], ids)
         await checkSourceText(dramaId)
         setError(null)

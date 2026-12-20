@@ -44,7 +44,7 @@ def get_merge_short_preview(drama_id: int = Path(ge=1),
     return svc.preview_merge_short(drama_id, min_duration, max_gap, max_chars)
 
 
-@router.post("/dramas/{drama_id}/merge-short/apply", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/merge-short/apply", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=MergeShortResult,
              summary="Merge short adjacent lines as previewed (snapshot first)", responses=_R)
 def post_merge_short_apply(body: MergeShortApply, drama_id: int = Path(ge=1)):
@@ -161,7 +161,8 @@ def post_burn_preview(body: BurnPreviewStart, drama_id: int = Path(ge=1)):
         speaker_colors=body.speaker_colors, per_speaker_colors=body.per_speaker_colors,
         wrap_chars_en=body.wrap_chars_en, wrap_chars_source=body.wrap_chars_source,
         ear_placement=body.ear_placement, field=body.field, reading_line=body.reading_line,
-        karaoke=body.karaoke)
+        karaoke=body.karaoke, include_notes=body.include_notes,
+        notes_as_separate_line=body.notes_as_separate_line, sound_captions=body.sound_captions)
 
 
 @router.get("/dramas/{drama_id}/burn-preview/info", dependencies=[require_permission("lines.read")],

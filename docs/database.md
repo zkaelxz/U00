@@ -331,11 +331,14 @@ What they skip or keep:
   `users` table is empty (a live database that can't be read counts as having
   accounts), the restore takes `users` and `user_permissions`
   from the backup (`auth_service.RESTORE_ACCOUNT_TABLES`), so titles' owners
-  resolve again; sessions and device tokens never come from a backup. When
+  resolve again, but as members: no account is an admin and none keeps a right
+  beyond the household defaults (`library_restore_sql.limit_restored_accounts`;
+  `python -m api grant-admin` makes the owner an admin again); sessions and
+  device tokens never come from a backup. When
   the live accounts are kept, the backup's `followed_channels` (sources.db)
   pass to the PC owner (`owner_user_id` NULL, `pc_owner` 0, automatic checks
   off, mode `notify`); every account id the restored rows name (titles,
-  series, job records, translate history, speaker-merge undos, and in a
+  series, job records, translate history, and in a
   restored `sources.db` tracked-series links, followers and extension-only marks) becomes
   the live account with the same email, or NULL (the PC owner) when there is
   none, its Google sign-in differs, or the backup's account row has no integer
@@ -390,7 +393,15 @@ What they skip or keep:
   would double-count spend, replay stale undos or batches, or collide on ids).
   Drama, series, user and file-column references are remapped or cleared; file
   names are kept only when they point inside the new drama's folder
-  (`IMPORT_FILE_COLUMNS`, `_import_file_ref`).
+  (`library_restore_sql.FILE_COLUMNS`, `_import_file_ref`). A whole-library
+  restore clears every stored file name in those columns, the voice bank's and
+  the benchmark cases' that is not a plain name (or `<its subfolder>/<plain
+  name>`) before the restored library goes live, deciding from the text alone
+  (`library_restore_sql.clear_unsafe_file_names`, `lib.safe_paths.stored_file_ref`),
+  and the same for each `dub_filename` inside `line_history` and
+  `translation_versions` snapshots; a deleted voice-bank row's
+  `series_characters.voice_bank_id` links are cleared. It also leaves
+  `speaker_merge_undos` empty (single-use records whose JSON names clip files).
 - **Auto-backup retention:** the newest copy from each of the 7 most recent days
   with a copy, plus the first copy of each of 4 more ISO weeks (at most 11); only copies this library
   manages are rotated (`KEEP_DAILY`, `KEEP_WEEKLY`).
@@ -456,7 +467,7 @@ Add a column:
    from `core.LINE_FIELDS`, a `*_FIELDS` tuple), add it there deliberately;
    a line column also belongs in `core.Line`, `core.line_from_row` and
    `line_value`.
-5. Check backup and import paths: `IMPORT_FILE_COLUMNS` if it names a file,
+5. Check backup and import paths: `library_restore_sql.FILE_COLUMNS` if it names a file,
    `FORCED_COLUMNS` / `IGNORED_COLUMNS` in `backup_import_service` if a foreign
    backup must not set it.
 6. Run `python -m pytest -q tests/test_db.py`.

@@ -499,6 +499,11 @@ class BenchmarkTranslateOptions(BaseModel):
     series_id: Optional[StrictInt] = None
     memory_examples: Optional[StrictBool] = None
     temperature: Optional[Union[StrictInt, StrictFloat]] = None
+    # The Translate form's switches: a brief from one read of the whole episode, she/her for unclear
+    # pronouns, and the genre notes of the style preset.
+    episode_brief: Optional[StrictBool] = None
+    female_pronouns: Optional[StrictBool] = None
+    genre_notes: Optional[StrictBool] = None
 
 
 class BenchmarkTranscribeDefaults(BaseModel):
@@ -539,6 +544,9 @@ class BenchmarkTranslateDefaults(BaseModel):
     reflect: bool
     style_preset: str
     memory_examples: bool
+    episode_brief: bool
+    female_pronouns: bool
+    genre_notes: bool
 
 
 class BenchmarkTranslateChoices(BaseModel):
@@ -554,6 +562,11 @@ class BenchmarkTimingSummary(BaseModel):
     cases: int = 0
     start_median_ms: Optional[int] = None
     end_median_ms: Optional[int] = None
+    # Signed (positive is late), only from runs saved with signed offsets; p90 of the absolute error.
+    start_signed_median_ms: Optional[int] = None
+    end_signed_median_ms: Optional[int] = None
+    start_p90_ms: Optional[int] = None
+    end_p90_ms: Optional[int] = None
     within: Optional[float] = None
     merged: Optional[int] = None
     split: Optional[int] = None
@@ -568,6 +581,8 @@ class BenchmarkCaseTiming(BaseModel):
     merged: bool
     start_error_s: Optional[float] = None
     end_error_s: Optional[float] = None
+    start_offset_s: Optional[float] = None
+    end_offset_s: Optional[float] = None
     silence: Optional[int] = None
 
 

@@ -153,6 +153,11 @@ export function formatLatency(seconds: number | null | undefined): string {
 
 /** "Traditional 3 / Simplified 0 / mixed 1 / neutral 2 lines · 41 Traditional, 0 Simplified chars"; '' when not a Chinese transcript. */
 /** A run's line timing in one line, or '' when no case had reference times. */
+/** "+120 ms" late, "-80 ms" early, "n/a" when unknown. */
+function signedMs(v: number | null | undefined): string {
+  return v == null ? 'n/a' : `${v > 0 ? '+' : ''}${v} ms`
+}
+
 export function timingLine(t: BenchmarkTimingSummary | undefined): string {
   if (!t || !t.cases) return ''
   const ms = (v: number | null | undefined) => (v == null ? 'n/a' : `${v} ms`)
@@ -162,6 +167,12 @@ export function timingLine(t: BenchmarkTimingSummary | undefined): string {
     `${t.merged ?? 0} merged`, `${t.split ?? 0} split`, `${t.missed ?? 0} missed`,
   ]
   if (t.silence != null) parts.push(`${t.silence} in silence`)
+  if (t.start_signed_median_ms != null || t.end_signed_median_ms != null) {
+    parts.push(`typical shift: start ${signedMs(t.start_signed_median_ms)}, end ${signedMs(t.end_signed_median_ms)}`)
+  }
+  if (t.start_p90_ms != null || t.end_p90_ms != null) {
+    parts.push(`worst 10%: start ${ms(t.start_p90_ms)}+, end ${ms(t.end_p90_ms)}+`)
+  }
   return parts.join(' · ')
 }
 
@@ -171,7 +182,9 @@ export function caseTimingLine(t: BenchmarkCaseTiming | null | undefined): strin
   if (t.missed) return 'Timing: line missed'
   const s = (v: number | null) => (v == null ? 'n/a' : `${Math.round(v * 1000)} ms`)
   const flags = [t.merged ? 'merged' : '', t.split ? 'split' : ''].filter(Boolean)
-  return `Timing: start ${s(t.start_error_s)}, end ${s(t.end_error_s)} off${flags.length ? ` · ${flags.join(', ')}` : ''}`
+  const shift = t.start_offset_s != null && t.end_offset_s != null
+    ? ` (${signedMs(Math.round(t.start_offset_s * 1000))} / ${signedMs(Math.round(t.end_offset_s * 1000))})` : ''
+  return `Timing: start ${s(t.start_error_s)}, end ${s(t.end_error_s)} off${shift}${flags.length ? ` · ${flags.join(', ')}` : ''}`
 }
 
 export function scriptCountsLine(c: ScriptCounts | null | undefined): string {

@@ -7,6 +7,7 @@ type Schemas = components['schemas']
 export type LineFilter = 'all' | 'flagged' | 'untranslated' | 'unreviewed' | 'shaky' | 'risk' | 'marked'
 
 export type ReviewLine = Schemas['ReviewLinesLine']
+export type ReviewLineIndexEntry = Schemas['ReviewLineIndexEntry']
 
 // The person's own verdict on a line; "good" is Checked.
 export type LineMark = 'wrong' | 'mixed'

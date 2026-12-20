@@ -12,6 +12,7 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
 import background_jobs
+from engine_backends import local as engine_local
 from jobs import job_launch
 import db
 from live import live_translate
@@ -43,6 +44,8 @@ def fake_live(monkeypatch, isolated_db):
     monkeypatch.setattr(job_launch, "get_gpu_limit_enabled", lambda: False)
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: PUBLIC)
     monkeypatch.setattr(translate_service, "resolve_api_key", lambda name: SECRET)
+    # A start with no engine named asks whether Ollama answers; the probe would connect to the faked address.
+    monkeypatch.setattr(engine_local, "check_ollama_reachable", lambda url: False)
     seen = {}
 
     def fake_run(job_id, url, out_dir, segment_seconds, source_language, whisper_size, engine,

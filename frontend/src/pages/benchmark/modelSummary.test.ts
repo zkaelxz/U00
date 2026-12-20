@@ -8,7 +8,7 @@ const run = (id: number, over: Partial<BenchmarkRun>): BenchmarkRun => ({
   status: 'done', case_count: 2, scored_count: 2, passed_count: 1, error_count: 0, aggregate_score: 0.5,
   avg_latency_seconds: 1, total_cost_usd: 0.01, peak_vram_mb: null, note: null, created_at: null, finished_at: null,
   context_settings: {}, case_filter: {}, delta_vs_first: null, judge: null, picks: null, script_counts: null, gender_flips: null, names_missed_count: null, stored_aggregate_score: null,
-  timing: { cases: 0, start_median_ms: null, end_median_ms: null, within: null, merged: null, split: null, missed: null, silence: null }, timing_verdict: null, ...over,
+  timing: { cases: 0, start_median_ms: null, end_median_ms: null, start_signed_median_ms: null, end_signed_median_ms: null, start_p90_ms: null, end_p90_ms: null, within: null, merged: null, split: null, missed: null, silence: null }, timing_verdict: null, ...over,
 })
 
 describe('summariseModels', () => {

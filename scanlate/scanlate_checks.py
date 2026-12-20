@@ -38,7 +38,38 @@ def leak_share(original, rendered, box: dict, interior) -> float:
     return float((changed & (grown == 0)).sum()) / max(a.size, 1)
 
 
-def text_offset(rendered, box: dict, interior):
+def _own_area(own, shape):
+    """`own` (the area this balloon's lettering was drawn in) grown by the edge slack, cut to `shape`, or None."""
+    import cv2
+
+    if own is None:
+        return None
+    grown = cv2.dilate((np.asarray(own)[:shape[0], :shape[1]] > 0).astype(np.uint8),
+                       np.ones((2 * EDGE_SLACK_PX + 1,) * 2, np.uint8))
+    return grown > 0
+
+
+def _dark_in(rendered, erased_only, box: dict, inner, own=None):
+    """Dark pixels of `rendered` inside `inner`. With `erased_only`, only those the render added:
+    art, a tail or screentone that is dark on the erased page too is not lettering, and counting it
+    put text that sat in the middle at a fifth of the balloon off it."""
+    b = _crop(rendered, box)
+    ink = (b < _DARK) & (inner > 0)
+    area = _own_area(own, ink.shape)
+    if area is not None:
+        ink &= area
+    if erased_only is None:
+        return ink
+    # English drawn over lettering the erase left is not "added" where they overlap, so its
+    # measured extent shrinks to the part on clean paper and looks off-centre. A balloon with
+    # leftovers is already reported as source-left; it keeps the all-dark measure.
+    left = _crop(erased_only, box)[:b.shape[0], :b.shape[1]] < _DARK
+    if inner.any() and (left & (inner > 0)).sum() / float((inner > 0).sum()) > MAX_LEFTOVER_SHARE:
+        return ink
+    return ink & ~left
+
+
+def text_offset(rendered, box: dict, interior, erased_only=None, own=None):
     """(dx, dy) of the dark text's bounding box centre from the interior's, as shares of the
     interior's width and height, or None when the interior holds no text."""
     import cv2
@@ -46,7 +77,7 @@ def text_offset(rendered, box: dict, interior):
     b = _crop(rendered, box)
     mask = (np.asarray(interior)[:b.shape[0], :b.shape[1]] > 0).astype(np.uint8)
     inner = cv2.erode(mask, np.ones((2 * EDGE_SLACK_PX + 5,) * 2, np.uint8))
-    ink = (b < _DARK) & (inner > 0)
+    ink = _dark_in(rendered, erased_only, box, inner, own)
     if not ink.any() or not mask.any():
         return None
     ys, xs = np.nonzero(ink)
@@ -57,14 +88,14 @@ def text_offset(rendered, box: dict, interior):
     return float(dx), float(dy)
 
 
-def median_letter_height(rendered, box: dict, interior):
+def median_letter_height(rendered, box: dict, interior, erased_only=None, own=None):
     """Median height in pixels of the dark marks inside the interior, or None without text."""
     import cv2
 
     b = _crop(rendered, box)
     mask = (np.asarray(interior)[:b.shape[0], :b.shape[1]] > 0).astype(np.uint8)
     inner = cv2.erode(mask, np.ones((2 * EDGE_SLACK_PX + 5,) * 2, np.uint8))
-    ink = ((b < _DARK) & (inner > 0)).astype(np.uint8)
+    ink = _dark_in(rendered, erased_only, box, inner, own).astype(np.uint8)
     # A thin font's strokes break into pieces at a pixel's gap where antialiasing leaves them pale;
     # unjoined, a 10 px capital E was measured as three short bars. Joined only up and down, so
     # neighbouring letters stay apart and a word is not measured as one tall letter.
@@ -109,15 +140,15 @@ def detector_text_in(boxes: list, box: dict, interior) -> int:
     return count
 
 
-def region_problems(original, rendered, erased_only, box: dict, interior) -> list:
+def region_problems(original, rendered, erased_only, box: dict, interior, own=None) -> list:
     """The names of the checks this region fails, for the report and the tests."""
     problems = []
     if leak_share(original, rendered, box, interior) > MAX_LEAK_SHARE:
         problems.append("fill-outside-balloon")
-    offset = text_offset(rendered, box, interior)
+    offset = text_offset(rendered, box, interior, erased_only, own)
     if offset is not None and (abs(offset[0]) > MAX_OFF_CENTRE or abs(offset[1]) > MAX_OFF_CENTRE):
         problems.append("off-centre")
-    height = median_letter_height(rendered, box, interior)
+    height = median_letter_height(rendered, box, interior, erased_only, own)
     if height is not None and height < MIN_LETTER_PX:
         problems.append("tiny-text")
     if erased_only is not None and leftover_share(erased_only, box, interior) > MAX_LEFTOVER_SHARE:
@@ -125,11 +156,12 @@ def region_problems(original, rendered, erased_only, box: dict, interior) -> lis
     return problems
 
 
-def text_extent(rendered, erased_only, box: dict, interior=None):
+def text_extent(rendered, erased_only, box: dict, interior=None, own=None):
     """(x0, y0, x1, y1) in page pixels of the English drawn in `box`: dark pixels that the render
     added to the erase-only page, or all dark ones when there is none. With `interior`, only those
     in or just round the balloon count, so a neighbour's text inside an overlapping box is not
-    taken for this balloon's. None when nothing was drawn."""
+    taken for this balloon's. `own`: the area the English was drawn in, which keeps a neighbour's text out
+    even where the interior bleeds into it. None when nothing was drawn."""
     import cv2
 
     b = _crop(rendered, box)
@@ -140,6 +172,9 @@ def text_extent(rendered, erased_only, box: dict, interior=None):
         mask = (np.asarray(interior)[:b.shape[0], :b.shape[1]] > 0).astype(np.uint8)
         grown = cv2.dilate(mask, np.ones((2 * EDGE_SLACK_PX + 1,) * 2, np.uint8))
         ink &= grown[:ink.shape[0], :ink.shape[1]] > 0
+    area = _own_area(own, ink.shape)
+    if area is not None:
+        ink &= area
     if not ink.any():
         return None
     ys, xs = np.nonzero(ink)

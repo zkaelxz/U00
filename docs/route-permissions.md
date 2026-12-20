@@ -110,28 +110,28 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/characters/dramas/{drama_id}` | library.read + lines.read |
 | `GET /api/characters/dramas/{drama_id}/cast-proposal` | library.read + lines.read |
 | `POST /api/characters/dramas/{drama_id}/cast-proposal/apply` | lines.edit |
-| `POST /api/characters/dramas/{drama_id}/character` | lines.edit |
+| `POST /api/characters/dramas/{drama_id}/character` | lines.edit + lines.read |
 | `GET /api/characters/dramas/{drama_id}/clone-engines` | library.read |
-| `POST /api/characters/dramas/{drama_id}/merge-speakers` | lines.edit |
-| `POST /api/characters/dramas/{drama_id}/merge-speakers/undo` | lines.edit |
+| `POST /api/characters/dramas/{drama_id}/merge-speakers` | lines.edit + lines.read |
+| `POST /api/characters/dramas/{drama_id}/merge-speakers/undo` | lines.edit + lines.read |
 | `POST /api/characters/dramas/{drama_id}/reference-clip` | local_only() |
 | `POST /api/characters/dramas/{drama_id}/reference-clip/remove` | local_only() |
 | `GET /api/characters/dramas/{drama_id}/reference-clips/candidates` | lines.read |
 | `GET /api/characters/dramas/{drama_id}/reference-clips/candidates/{candidate_id}/audio` | media.stream |
-| `POST /api/characters/dramas/{drama_id}/reference-clips/candidates/{candidate_id}/choose` | lines.edit |
+| `POST /api/characters/dramas/{drama_id}/reference-clips/candidates/{candidate_id}/choose` | lines.edit + lines.read |
 | `POST /api/characters/dramas/{drama_id}/reference-clips/extract` | jobs.start |
-| `POST /api/characters/dramas/{drama_id}/remember-series-character` | lines.edit |
-| `POST /api/characters/dramas/{drama_id}/rename-speaker` | lines.edit |
-| `POST /api/characters/dramas/{drama_id}/rename-speaker/undo` | lines.edit |
-| `POST /api/characters/dramas/{drama_id}/series-link` | lines.edit |
+| `POST /api/characters/dramas/{drama_id}/remember-series-character` | lines.edit + lines.read |
+| `POST /api/characters/dramas/{drama_id}/rename-speaker` | lines.edit + lines.read |
+| `POST /api/characters/dramas/{drama_id}/rename-speaker/undo` | lines.edit + lines.read |
+| `POST /api/characters/dramas/{drama_id}/series-link` | lines.edit + lines.read |
 | `POST /api/characters/dramas/{drama_id}/set-line-speaker` | lines.edit |
 | `POST /api/characters/dramas/{drama_id}/speaker-change/undo` | lines.edit |
 | `POST /api/characters/dramas/{drama_id}/swap-speakers` | lines.edit |
-| `POST /api/characters/dramas/{drama_id}/voice-bank/apply` | lines.edit |
+| `POST /api/characters/dramas/{drama_id}/voice-bank/apply` | lines.edit + lines.read |
 | `POST /api/characters/dramas/{drama_id}/voice-bank/save` | admin.library |
 | `GET /api/characters/dramas/{drama_id}/voice-suggestions` | library.read |
-| `POST /api/characters/dramas/{drama_id}/voice-suggestions/accept` | lines.edit |
-| `POST /api/characters/dramas/{drama_id}/voice-suggestions/reject` | lines.edit |
+| `POST /api/characters/dramas/{drama_id}/voice-suggestions/accept` | lines.edit + lines.read |
+| `POST /api/characters/dramas/{drama_id}/voice-suggestions/reject` | lines.edit + lines.read |
 | `GET /api/characters/series/{series_id}/characters` | library.read |
 | `POST /api/characters/series/{series_id}/characters` | lines.edit |
 | `POST /api/characters/series/{series_id}/characters/{character_id}` | lines.edit |
@@ -339,9 +339,9 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/glossary/dramas/{drama_id}/from-novel/cancel` | jobs.cancel |
 | `POST /api/glossary/dramas/{drama_id}/import` | lines.edit |
 | `GET /api/glossary/dramas/{drama_id}/inbox` | lines.read |
-| `POST /api/glossary/dramas/{drama_id}/inbox/accept` | lines.edit |
-| `POST /api/glossary/dramas/{drama_id}/inbox/reject` | lines.edit |
-| `POST /api/glossary/dramas/{drama_id}/inbox/restore` | lines.edit |
+| `POST /api/glossary/dramas/{drama_id}/inbox/accept` | lines.edit + lines.read |
+| `POST /api/glossary/dramas/{drama_id}/inbox/reject` | lines.edit + lines.read |
+| `POST /api/glossary/dramas/{drama_id}/inbox/restore` | lines.edit + lines.read |
 | `GET /api/glossary/dramas/{drama_id}/instructions` | library.read |
 | `POST /api/glossary/dramas/{drama_id}/instructions/draft` | jobs.start |
 | `POST /api/glossary/dramas/{drama_id}/instructions/project` | lines.edit |
@@ -439,18 +439,18 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/line-ai/dramas/{drama_id}/lines/{line_id}/grammar` | lines.read |
 | `POST /api/line-ai/dramas/{drama_id}/lines/{line_id}/improve` | lines.read |
 | `POST /api/lines/dramas/{drama_id}/find-replace/apply` | lines.edit |
-| `POST /api/lines/dramas/{drama_id}/lines/{line_id}` | lines.edit |
-| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/accept-tm` | lines.edit |
-| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/dismiss-flag` | lines.edit |
-| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/feedback` | lines.edit |
-| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/mark` | lines.edit |
+| `POST /api/lines/dramas/{drama_id}/lines/{line_id}` | lines.edit + lines.read |
+| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/accept-tm` | lines.edit + lines.read |
+| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/dismiss-flag` | lines.edit + lines.read |
+| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/feedback` | lines.edit + lines.read |
+| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/mark` | lines.edit + lines.read |
 | `POST /api/lines/dramas/{drama_id}/lines/{line_id}/retry-blocked` | jobs.start + lines.read + lines.edit |
-| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/reviewed` | lines.edit |
+| `POST /api/lines/dramas/{drama_id}/lines/{line_id}/reviewed` | lines.edit + lines.read |
 | `POST /api/lines/dramas/{drama_id}/mark-reviewed` | lines.edit |
 | `POST /api/lines/dramas/{drama_id}/notes` | lines.edit |
 | `DELETE /api/lines/dramas/{drama_id}/notes/{note_id}` | lines.edit |
 | `POST /api/lines/dramas/{drama_id}/set-language` | lines.edit |
-| `POST /api/lines/dramas/{drama_id}/shorten-overlong` | lines.edit |
+| `POST /api/lines/dramas/{drama_id}/shorten-overlong` | lines.edit + lines.read |
 | `POST /api/lines/dramas/{drama_id}/source-changed/keep-english` | lines.edit |
 | `GET /api/listen/dramas/{drama_id}/config` | library.read |
 | `POST /api/listen/dramas/{drama_id}/run` | jobs.start |
@@ -608,21 +608,21 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/reader/dramas/{drama_id}/wiki/export.md` | lines.read |
 | `POST /api/reader/dramas/{drama_id}/wiki/update` | jobs.start |
 | `POST /api/restructure/dramas/{drama_id}/history/{history_id}/restore` | lines.edit |
-| `POST /api/restructure/dramas/{drama_id}/lines/add` | lines.edit |
-| `POST /api/restructure/dramas/{drama_id}/lines/{line_id}/delete` | lines.edit |
-| `POST /api/restructure/dramas/{drama_id}/lines/{line_id}/split` | lines.edit |
-| `POST /api/restructure/dramas/{drama_id}/merge` | lines.edit |
+| `POST /api/restructure/dramas/{drama_id}/lines/add` | lines.edit + lines.read |
+| `POST /api/restructure/dramas/{drama_id}/lines/{line_id}/delete` | lines.edit + lines.read |
+| `POST /api/restructure/dramas/{drama_id}/lines/{line_id}/split` | lines.edit + lines.read |
+| `POST /api/restructure/dramas/{drama_id}/merge` | lines.edit + lines.read |
 | `POST /api/restructure/dramas/{drama_id}/resegment` | lines.edit |
 | `GET /api/restructure/dramas/{drama_id}/resegment/preview` | lines.read |
 | `GET /api/restructure/dramas/{drama_id}/resegment/preview-llm` | lines.read |
 | `POST /api/restructure/dramas/{drama_id}/resegment/preview-llm` | jobs.start |
-| `POST /api/restructure/dramas/{drama_id}/resplit` | lines.edit |
+| `POST /api/restructure/dramas/{drama_id}/resplit` | lines.edit + lines.read |
 | `POST /api/review-extras/dramas/{drama_id}/burn-preview` | jobs.start |
 | `GET /api/review-extras/dramas/{drama_id}/burn-preview/clip` | media.stream |
 | `GET /api/review-extras/dramas/{drama_id}/burn-preview/info` | lines.read |
 | `POST /api/review-extras/dramas/{drama_id}/en-cleanup/apply` | lines.edit |
 | `GET /api/review-extras/dramas/{drama_id}/en-cleanup/preview` | lines.read |
-| `POST /api/review-extras/dramas/{drama_id}/merge-short/apply` | lines.edit |
+| `POST /api/review-extras/dramas/{drama_id}/merge-short/apply` | lines.edit + lines.read |
 | `GET /api/review-extras/dramas/{drama_id}/merge-short/preview` | lines.read |
 | `GET /api/review-extras/dramas/{drama_id}/sensevoice` | lines.read |
 | `POST /api/review-extras/dramas/{drama_id}/sensevoice` | jobs.start |
@@ -637,6 +637,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/review-jobs/dramas/{drama_id}/flag` | jobs.start |
 | `POST /api/review-jobs/dramas/{drama_id}/notes` | jobs.start |
 | `POST /api/review-jobs/dramas/{drama_id}/realign-words` | jobs.start + lines.edit |
+| `GET /api/review/dramas/{drama_id}/all-lines` | lines.read |
 | `GET /api/review/dramas/{drama_id}/consistency` | review.use |
 | `GET /api/review/dramas/{drama_id}/coverage` | lines.read |
 | `GET /api/review/dramas/{drama_id}/emotions` | review.use |
@@ -644,6 +645,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/review/dramas/{drama_id}/flagged-adjacent` | lines.read |
 | `GET /api/review/dramas/{drama_id}/history` | review.use |
 | `GET /api/review/dramas/{drama_id}/history/{history_id}` | review.use + lines.read |
+| `GET /api/review/dramas/{drama_id}/line-index` | lines.read |
 | `GET /api/review/dramas/{drama_id}/lines` | lines.read |
 | `GET /api/review/dramas/{drama_id}/lines/{line_id}/original-text` | lines.read |
 | `GET /api/review/dramas/{drama_id}/lines/{line_id}/provenance` | lines.read |
@@ -681,11 +683,11 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `HEAD /api/scanlate/dramas/{drama_id}/pages/{page_id}/image` | media.stream |
 | `GET /api/scanlate/dramas/{drama_id}/pages/{page_id}/panels` | media.stream |
 | `GET /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions` | lines.read |
-| `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions` | lines.edit |
-| `DELETE /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}` | lines.edit |
-| `PATCH /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}` | lines.edit |
-| `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}/redo` | jobs.start |
-| `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/undo` | lines.edit |
+| `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions` | lines.edit + lines.read |
+| `DELETE /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}` | lines.edit + lines.read |
+| `PATCH /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}` | lines.edit + lines.read |
+| `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions/{region_id}/redo` | jobs.start + lines.edit + lines.read |
+| `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/undo` | lines.edit + lines.read |
 | `GET /api/scanlate/dramas/{drama_id}/progress` | library.read |
 | `POST /api/scanlate/dramas/{drama_id}/progress` | lines.edit |
 | `POST /api/scanlate/dramas/{drama_id}/render` | jobs.start |
@@ -841,10 +843,10 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/stronger-engine/dramas/{drama_id}` | lines.read |
 | `POST /api/stronger-engine/dramas/{drama_id}/lines/{line_id}/try` | review.use + lines.read |
 | `POST /api/subtitle-import/dramas/{drama_id}/apply` | media.upload |
-| `POST /api/subtitle-import/dramas/{drama_id}/picture-track/read` | lines.edit |
+| `POST /api/subtitle-import/dramas/{drama_id}/picture-track/read` | lines.edit + jobs.start |
 | `POST /api/subtitle-import/dramas/{drama_id}/preview` | media.upload |
 | `POST /api/subtitle-import/dramas/{drama_id}/track/apply` | lines.edit |
-| `POST /api/subtitle-import/dramas/{drama_id}/track/preview` | lines.edit |
+| `POST /api/subtitle-import/dramas/{drama_id}/track/preview` | lines.edit + lines.read |
 | `POST /api/system/android-app/fetch` | local_only() |
 | `GET /api/system/content-pack` | local_only() |
 | `POST /api/system/content-pack/check` | local_only() |
@@ -860,7 +862,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `DELETE /api/three-run/dramas/{drama_id}` | lines.edit |
 | `GET /api/three-run/dramas/{drama_id}` | lines.read |
 | `POST /api/three-run/dramas/{drama_id}/begin` | lines.edit |
-| `POST /api/three-run/dramas/{drama_id}/capture` | lines.edit |
+| `POST /api/three-run/dramas/{drama_id}/capture` | lines.edit + lines.read |
 | `POST /api/three-run/dramas/{drama_id}/keep-rest` | lines.edit |
 | `POST /api/three-run/dramas/{drama_id}/pick` | lines.edit |
 | `POST /api/three-run/dramas/{drama_id}/restore` | lines.edit |
@@ -883,7 +885,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/transcribe/dramas/{drama_id}/gaps/add-lines` | lines.edit |
 | `GET /api/transcribe/dramas/{drama_id}/lines/{line_id}/retranscribe` | lines.read |
 | `POST /api/transcribe/dramas/{drama_id}/lines/{line_id}/retranscribe` | jobs.start |
-| `POST /api/transcribe/dramas/{drama_id}/lines/{line_id}/retranscribe/apply` | lines.edit |
+| `POST /api/transcribe/dramas/{drama_id}/lines/{line_id}/retranscribe/apply` | lines.edit + lines.read |
 | `POST /api/transcribe/dramas/{drama_id}/retime/apply` | lines.edit |
 | `GET /api/transcribe/dramas/{drama_id}/retime/result` | lines.read |
 | `POST /api/transcribe/dramas/{drama_id}/retime/run` | jobs.start |

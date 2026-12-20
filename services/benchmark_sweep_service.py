@@ -42,11 +42,14 @@ from services import benchmark_sweep_core as sweep_core
 from services import (model_readiness_service, profile_service, series_defaults_service, settings_service,
                       transcribe_options_service, transcribe_speed_service, translate_preset_service)
 from services.benchmark_case_service import backend_problem, ignored_options, model_identity
+from services import benchmark_runs_service
 from services.benchmark_runs_service import setup_key
 from lib.errors import DependencyUnavailableError, UnsupportedOperationError
 
 STAGE = "transcription"
 JOB_ID = sweep_core.JOB_ID
+# Hold-out lines a winner may miss or merge beyond the default's before it is held back, as a share of the lines.
+TIMING_LOST_TOLERANCE = 0.05
 # The plan's adoption rule for transcription: 2 CER points and twice the measured noise.
 MIN_SCORE_MARGIN = 0.02
 DECISION_CAPABILITY = "transcription"
@@ -344,7 +347,39 @@ def _margin_rule(noise: float, margin: float) -> str:
 
 
 def _recommend(plan: _Plan, outcome: dict) -> dict:
-    return sweep_core.recommend(plan, outcome, MIN_SCORE_MARGIN, _margin_rule, "clips")
+    return sweep_core.recommend(plan, outcome, MIN_SCORE_MARGIN, _margin_rule, "clips",
+                                guard=_timing_guard(outcome))
+
+
+def _timing(run_id: int) -> dict:
+    return benchmark_runs_service.get_run(run_id)["run"]["timing"]
+
+
+def _timing_guard(outcome: dict):
+    """A winner can beat the default on CER and still put lines in the wrong place, which CER
+    can't see. On the hold-out it is not adopted when the share of lines within 0.3 s drops by more
+    than the gap between the two tuning runs of the default (the noise), or when lines missed or
+    merged rise by more than a small tolerance."""
+    noise_runs = [s["run_id"] for s in outcome["steps"] if s["step"] == "noise" and s["run_id"] is not None]
+
+    def guard(base: dict, win: dict):
+        before, after = _timing(base["id"]), _timing(win["id"])
+        if not before.get("cases") or not after.get("cases"):
+            return None, {}
+        noise_timing = [_timing(i) for i in noise_runs]
+        noise = abs(noise_timing[0]["within"] - noise_timing[1]["within"]) \
+            if len(noise_timing) == 2 and all(t.get("cases") for t in noise_timing) else 0.0
+        lost_before, lost_after = (t["missed"] + t["merged"] for t in (before, after))
+        numbers = {"default_within": before["within"], "winner_within": after["within"],
+                   "default_lost": lost_before, "winner_lost": lost_after}
+        tolerance = max(1, round(TIMING_LOST_TOLERANCE * before["cases"]))
+        if before["within"] - after["within"] > noise:
+            return (f"its lines land within 0.3 s less often ({after['within'] * 100:.0f}% against "
+                    f"{before['within'] * 100:.0f}%)"), numbers
+        if lost_after - lost_before > tolerance:
+            return f"it misses or merges more lines ({lost_after} against {lost_before})", numbers
+        return None, numbers
+    return guard
 
 
 def _profile_options(winner: dict) -> dict:

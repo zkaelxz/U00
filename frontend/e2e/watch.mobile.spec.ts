@@ -26,11 +26,10 @@ const withTitle = (page: Page, title: string) => page.route('**/api/library/dram
   const res = await route.fetch()
   await route.fulfill({ response: res, json: { ...(await res.json()), title_en: title } })
 })
-const withLongFirstLine = (page: Page) => page.route(/\/api\/review\/dramas\/3\/lines\?/, async (route) => {
+const withLongFirstLine = (page: Page) => page.route(/\/api\/review\/dramas\/3\/all-lines$/, async (route) => {
   const res = await route.fetch()
-  const body = await res.json()
-  body.lines = body.lines.map((l: { idx: number; en: string }) => (l.idx === 0 ? { ...l, en: LONG_LINE } : l))
-  await route.fulfill({ response: res, json: body })
+  const lines = await res.json()
+  await route.fulfill({ response: res, json: lines.map((l: { idx: number; en: string }) => (l.idx === 0 ? { ...l, en: LONG_LINE } : l)) })
 })
 
 test.afterAll(() => {

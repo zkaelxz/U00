@@ -62,6 +62,7 @@ async function mockLines(page: Page) {
   await guardWrites(page)
   await page.route('**/api/review/dramas/3/lines?*', (route) =>
     route.fulfill({ json: { lines, page: 1, page_size: 40, total: lines.length, flagged_count: 2, untranslated_count: 0 } }))
+  await page.route('**/api/review/dramas/3/all-lines', (route) => route.fulfill({ json: lines }))
 }
 
 const LINE_SCREENS: { name: string; open: (page: Page) => Promise<unknown> }[] = [

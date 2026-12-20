@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-import language_packs
+from glossary import language_packs
 from lib import release_signature as rs
 from services import content_pack_service as cps
 from services import language_pack_service as svc

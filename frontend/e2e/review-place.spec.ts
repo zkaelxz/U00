@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 
 import { clearCheckLines, seedCheckLines } from './compareSelectedHelpers'
 import { expect, test } from './fixtures'
@@ -73,14 +73,17 @@ async function holdFirst(page: Page, which: (pageSize: number) => boolean, skip 
   const gate = new Promise<void>((resolve) => (release = resolve))
   let seen = 0
   let held = false
-  await page.route('**/api/review/dramas/3/lines?*', async (route) => {
-    const url = new URL(route.request().url())
-    if (!held && which(Number(url.searchParams.get('page_size'))) && seen++ === skip) {
+  // The whole-title read is one request now; it counts as a page far bigger than any list page.
+  const hold = async (route: Route, pageSize: number) => {
+    if (!held && which(pageSize) && seen++ === skip) {
       held = true
       await gate
     }
     await route.continue()
-  })
+  }
+  await page.route('**/api/review/dramas/3/lines?*', (route) =>
+    hold(route, Number(new URL(route.request().url()).searchParams.get('page_size'))))
+  await page.route('**/api/review/dramas/3/all-lines', (route) => hold(route, 1000))
   return release
 }
 // The same lines with their places moved on by `by`, ids kept: the kept line keeps its id and is found on another page.
@@ -96,7 +99,7 @@ function countWholeTitle(page: Page): { n: number } {
   const seen = { n: 0 }
   page.on('request', (req) => {
     const url = new URL(req.url())
-    if (/\/api\/review\/dramas\/3\/lines$/.test(url.pathname) && Number(url.searchParams.get('page_size')) > 40) seen.n += 1
+    if (/\/api\/review\/dramas\/3\/all-lines$/.test(url.pathname)) seen.n += 1
   })
   return seen
 }
@@ -460,7 +463,7 @@ test.describe('a restore still on its way gives way to the person', () => {
     await leave(page)
     const release = await holdFirst(page, listPage)
     await page.goto('/#/drama/3/review')
-    const wholeRead = page.waitForResponse((r) => new URL(r.url()).searchParams.get('only') === 'all' && Number(new URL(r.url()).searchParams.get('page_size')) > 40)
+    const wholeRead = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/review/dramas/3/all-lines')
     const goTo = (await openReviewMore(page)).getByLabel('Go to line number')
     await goTo.fill('30')
     await goTo.press('Enter')

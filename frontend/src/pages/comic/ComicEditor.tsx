@@ -3,15 +3,19 @@
  * to move it, resize it by a corner, or change its English, font, kind, size
  * and colour in the side panel; a drawn box starts as a bubble; Brush draws one the same way, then reads and translates it. A drop or
  * Apply is one PATCH carrying the page rev from the last response
- * (editorState.ts), so each is one undo step. Save page
- * re-renders the typeset image with the existing render job.
+ * (editorState.ts), so each is one undo step. Translate again and Read again
+ * save the draft, then redo the box (the server re-renders the page by itself). Save page
+ * re-renders the typeset image now; leaving a page that changed since its last render (Previous,
+ * Next or closing the editor) renders it in the background, so the reader and the export never
+ * ship the old English. Text typed but not applied asks first.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { comicApi, comicImageUrl } from '../../api/comic'
-import { scanlateApi } from '../../api/scanlate'
+import { scanlateApi, scanlateJobId } from '../../api/scanlate'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
+import { useHolds } from '../../hooks/useHolds'
 import { useJob } from '../../hooks/useJob'
 import { routeHref } from '../../router'
 import type { ComicPagesResponse } from '../../types/comic'
@@ -19,8 +23,9 @@ import { isActiveStatus } from '../../types/jobs'
 import type { ScanlateRegion } from '../../types/scanlate'
 import { chapterLabel } from './chapterLogic'
 import { drawnBox, moveBox, resizeBox, sameBox, screenToPage, type Box, type Corner } from './editorGeometry'
-import { applyEdit, brushBox, createBox, deleteBox, draftFields, draftOf, undoEdit, type Draft, type EditorApi, type EditorState } from './editorState'
+import { applyEdit, brushBox, createBox, deleteBox, draftDirty, draftFields, draftOf, draftValid, saveThenRedo, undoEdit, type Draft, type EditorApi, type EditorState } from './editorState'
 import { EditorPanel } from './EditorPanel'
+import { useLeaveRender } from './useLeaveRender'
 import './comicEditor.css'
 
 const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se']
@@ -53,6 +58,8 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const stageRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const inFlight = useRef(false)
+  const canRedo = useHolds('jobs.start')
+  const [leaving, setLeaving] = useState<number | null>(null)
 
   const loadPages = useCallback(() => {
     comicApi.pages(id).then(
@@ -80,7 +87,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
             createRegion: (box, rev) => scanlateApi.createRegion(id, pageId, { expected_rev: rev, region: box }),
             deleteRegion: (rid, rev) => scanlateApi.deleteRegion(id, pageId, rid, rev),
             undo: (rev) => scanlateApi.undo(id, pageId, rev),
-            redoRegion: (rid, rev) => scanlateApi.redoRegion(id, pageId, rid, rev),
+            redoRegion: (rid, rev, mode) => scanlateApi.redoRegion(id, pageId, rid, rev, mode),
           },
     [id, pageId],
   )
@@ -119,7 +126,8 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const setDraft = (patch: Partial<Draft>) => {
     if (selected && draft) setDraftState({ key: draftKey, value: { ...draft, ...patch } })
   }
-
+  const dirty = selected !== null && draft !== null && draftDirty(selected, draft)
+  const leave = useLeaveRender({ id, pageId, rev: detail?.rev ?? null, dirty, jobId, onStarted: setJobId, onError: setJobError })
   // touch-action alone still lets the browser start a scroll gesture from a drag; its fling then
   // swallows the next tap. React's touch handlers are passive, so cancel the drag natively.
   const drawTool = tool !== 'select'
@@ -157,16 +165,35 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const rendering = isActiveStatus(job.status) || jobId !== null
 
   const save = async () => {
-    if (pageId === null) return
     setJobError(null)
     try {
-      setJobId((await scanlateApi.render(id, pageId)).job_id)
+      setJobId((await leave.renderNow()).job_id)
     } catch (e) {
       setJobError(e)
     }
   }
 
-  const go = (n: number) => window.location.replace(routeHref({ name: 'comic-edit', id, page: n }))
+  const redo = async (regionId: number, fields: ReturnType<typeof draftFields>, mode: 'both' | 'translate') => {
+    const next = await run((state, a) => saveThenRedo(state, a, regionId, fields, mode))
+    // The redo re-renders the page under the title's Scanlate job; watching it reloads the picture.
+    if (next && !next.error) {
+      setJobError(null)
+      setJobId(scanlateJobId(id))
+      if (pageId !== null && next.page) leave.markRendered(pageId, next.page.rev)
+    }
+  }
+
+  const leaveTo = (n: number, rev: number | null) => {
+    leave.queueLeave(rev)
+    window.location.replace(routeHref({ name: 'comic-edit', id, page: n }))
+  }
+  const go = (n: number) => (dirty ? setLeaving(n) : leaveTo(n, detail?.rev ?? null))
+  const applyAndLeave = async (n: number) => {
+    if (!selected || !draft) return
+    const next = await run((state, a) => applyEdit(state, a, selected.id, draftFields(draft)))
+    setLeaving(null)
+    if (next && !next.error && next.page) leaveTo(n, next.page.rev)
+  }
 
   const beginDrag = (e: React.PointerEvent, r: ScanlateRegion, mode: Drag['mode']) => {
     const rect = stageRef.current?.getBoundingClientRect()
@@ -235,6 +262,8 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     const before = detail.regions.length
     const next = await run((state, a) => (tool === 'brush' ? brushBox : createBox)(state, a, box))
     const added = next?.page
+    // Brush's read re-renders the page on the server; a plain drawn box does not.
+    if (tool === 'brush' && next && !next.error && added && pageId !== null) leave.markRendered(pageId, added.rev)
     if (next && !next.error && added && added.regions.length > before) setSelectedId(added.regions[added.regions.length - 1].id)
   }
   const remove = async (regionId: number) => {
@@ -274,6 +303,20 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
           </button>
         </div>
       </header>
+      {leaving !== null && selected && draft && (
+        <div className="ce-leave" role="group" aria-label="Unapplied text">
+          <span>This box has text you haven&apos;t applied.</span>
+          <button type="button" className={buttonClass('primary', 'sm')} disabled={busy || !draftValid(draft)} onClick={() => applyAndLeave(leaving)}>
+            Apply
+          </button>
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => leaveTo(leaving, detail?.rev ?? null)}>
+            Discard
+          </button>
+          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setLeaving(null)}>
+            Stay
+          </button>
+        </div>
+      )}
       <ErrorBanner
         error={error}
         onDismiss={() => {
@@ -382,12 +425,14 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
         {selected && draft && (
           <EditorPanel
             number={regions.indexOf(selected) + 1}
-            source={selected.source_text}
             draft={draft}
             busy={busy}
+            canRedo={canRedo}
             setDraft={setDraft}
             onDelete={() => remove(selected.id)}
             onApply={() => run((state, a) => applyEdit(state, a, selected.id, draftFields(draft)))}
+            onTranslate={() => redo(selected.id, draftFields(draft), 'translate')}
+            onRead={() => redo(selected.id, draftFields(draft), 'both')}
           />
         )}
       </div>

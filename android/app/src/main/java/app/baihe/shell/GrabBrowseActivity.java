@@ -166,10 +166,8 @@ public class GrabBrowseActivity extends Activity {
         row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         row.setMinimumHeight(GrabUi.dp(this, 48));
-        row.setOnClickListener(v -> startActivity(new Intent(this, GrabActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(GrabActivity.EXTRA_COMMAND, "open")
-                .putExtra(GrabActivity.EXTRA_URL, card.url)));
+        row.setOnClickListener(v -> startActivity(GrabActivity.command(this, "open", card.url)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)));
         return row;
     }
 

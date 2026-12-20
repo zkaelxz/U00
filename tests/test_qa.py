@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 
-import qa
+from story import qa
 from engine_backends import gemini, local
 from engine_backends import shared as engine_shared
 from tests.http_fakes import StreamedBody, patch_post

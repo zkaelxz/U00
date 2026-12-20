@@ -31,7 +31,7 @@ test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ pag
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page 1 of 4')
   await box(page, 12).click()
   await expect(page.getByLabel('Original')).toHaveValue('那你身后站着的是谁？')
-  await expect(page.getByLabel('Original')).toHaveJSProperty('readOnly', true)
+  await expect(page.getByLabel('Original')).toBeEditable()
   await page.getByLabel('English').fill('Then who is behind you?')
   await page.getByLabel('Size').fill('24')
   await page.getByRole('button', { name: '#b3261e' }).click()
@@ -50,6 +50,24 @@ test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ pag
   await expect(page.getByLabel('English')).toHaveValue('Then who is standing behind you?')
   expect(s.undos).toEqual([{ expected_rev: 2 }])
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()
+  expect(s.comic.unmocked).toEqual([])
+})
+
+test('Translate again saves the corrected original, then redoes the box from it', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 12).click()
+  await page.getByLabel('Original').fill('那你身后站着谁？')
+  // Typed English is dropped: the save carries the original only, so no kept fix is filed.
+  await page.getByLabel('English').fill('Typed by hand')
+  await page.getByRole('button', { name: 'Translate again' }).click()
+  await expect(page.getByLabel('English')).toHaveValue('Who?')
+  expect(s.patches).toHaveLength(1)
+  expect(s.patches[0].body).toEqual({
+    expected_rev: 1,
+    expected: { source_text: '那你身后站着的是谁？' },
+    changes: { source_text: '那你身后站着谁？' },
+  })
+  expect(s.redos).toEqual([{ expected_rev: 2, mode: 'translate' }])
   expect(s.comic.unmocked).toEqual([])
 })
 
@@ -119,11 +137,50 @@ test('Show Original swaps the picture; Save page starts the render', async ({ pa
 })
 
 test('Previous and Next move between pages', async ({ page }) => {
-  await open(page)
+  const s = await open(page)
   await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled()
+  // An unchanged page leaves without a render.
   await page.getByRole('button', { name: 'Next' }).click()
   await expect(page).toHaveURL(/#\/comic\/7\/edit\?page=2$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page 2 of 4')
+  expect(s.renders).toEqual([])
+})
+
+test('leaving a changed page renders it, and unapplied text asks first', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 12).click()
+  await page.getByLabel('English').fill('Then who is behind you?')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page 2 of 4')
+  await expect.poll(() => s.renders.length).toBe(1)
+  expect(s.renders[0]).toEqual({ page_ids: [701] })
+
+  // Back on the first page, English typed but not applied asks before leaving.
+  await page.getByRole('button', { name: 'Previous' }).click()
+  await expect(box(page, 11)).toBeVisible()
+  await box(page, 11).click()
+  await page.getByLabel('English').fill('Typed, not applied')
+  await page.getByRole('button', { name: 'Next' }).click()
+  const bar = page.getByRole('group', { name: 'Unapplied text' })
+  await expect(bar).toBeVisible()
+  await bar.getByRole('button', { name: 'Stay' }).click()
+  await expect(bar).toBeHidden()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page 1 of 4')
+  await page.getByRole('button', { name: 'Next' }).click()
+  const patches = s.patches.length
+  await bar.getByRole('button', { name: 'Discard' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page 2 of 4')
+  expect(s.patches).toHaveLength(patches)
+
+  await page.getByRole('button', { name: 'Previous' }).click()
+  await box(page, 11).click()
+  await page.getByLabel('English').fill('Applied on the way out')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await bar.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page 2 of 4')
+  expect(s.patches).toHaveLength(patches + 1)
 })
 
 test('disabled editor buttons stay readable in dark mode', async ({ page }) => {

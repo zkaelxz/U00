@@ -766,3 +766,166 @@ def test_a_run_reads_with_the_detector_picked_in_settings(harness, monkeypatch):
     run_svc._run_job("j", did, "page", [pid], "mt", _MT(), "auto")
     run_svc._run_job("j", did, "page", [pid], "mt", _MT(), "cv")
     assert seen == ["koharu", "cv"]
+
+
+def _named_llm(monkeypatch, names=None, cast=None, english="Mira is here."):
+    """An engine that answers every region with `english` and reports `names` and `cast`."""
+    from engine_backends import llm_tasks
+    prompts = []
+
+    def fake(engine, prompt, max_tokens=2000, fallback="[]", usage_cb=None, **kw):
+        prompts.append(prompt)
+        sent = json.loads(prompt[prompt.index("(JSON):\n") + 8:prompt.index("\n\nReturn ONLY")])
+        return json.dumps({"translations": {i["id"]: english for i in sent},
+                           "names": names or {}, "cast": cast or {}})
+    monkeypatch.setattr(llm_tasks, "call_llm_json", fake)
+    patch_setting(monkeypatch, "scanlate_page_image", False)
+    patch_setting(monkeypatch, "scanlate_chapter_brief", False)
+    return prompts
+
+
+def _chapter(monkeypatch, did, text="ミラ が いる"):
+    pid = _page(did, len(db.list_pages(did)))
+    _detect_by_page(monkeypatch, {pid: [_region(text)]})
+    return pid
+
+
+def _title_memory(did):
+    with open(os.path.join(db.drama_dir(did), "title_memory.json"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def test_names_and_pronouns_carry_into_the_titles_next_chapter(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    prompts = _named_llm(monkeypatch, names={"ミラ": "Mira"}, cast={"Mira": "she"})
+    run_svc._run_job("j", did, "all", [_chapter(monkeypatch, did)], "llm", _LLM(), "auto")
+    assert not any("ミラ → Mira" in p for p in prompts)
+    prompts.clear()
+    run_svc._run_job("j", did, "all", [_chapter(monkeypatch, did)], "llm", _LLM(), "auto")
+    assert "ミラ → Mira" in prompts[0] and "Mira: she" in prompts[0]
+
+
+def test_a_name_the_page_does_not_contain_is_not_kept(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    _named_llm(monkeypatch, names={"ケンジ": "Kenji"}, cast={"Mira": "she"})
+    run_svc._run_job("j", did, "all", [_chapter(monkeypatch, did)], "llm", _LLM(), "auto")
+    assert _title_memory(did)["names"] == {}
+
+
+def test_a_glossary_entry_beats_a_learned_spelling(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    prompts = _named_llm(monkeypatch, names={"ミラ": "Mira"}, cast={"Mira": "she"})
+    run_svc._run_job("j", did, "all", [_chapter(monkeypatch, did)], "llm", _LLM(), "auto")
+    monkeypatch.setattr(run_svc, "load_translation_guide", lambda drama: (
+        [{"term_original": "ミラ", "term_translation": "Myra"}], ""))
+    prompts.clear()
+    run_svc._run_job("j", did, "all", [_chapter(monkeypatch, did)], "llm", _LLM(), "auto")
+    # The earlier page's English may still carry the name as context; only the memory's lines go.
+    assert "ミラ → Mira" not in prompts[0] and "Mira: she" not in prompts[0]
+
+
+@pytest.mark.parametrize("content", ["not json {", '{"names": [1], "cast": "x"}', '["x"]'])
+def test_a_broken_title_memory_does_not_stop_the_run_and_is_rewritten(harness, monkeypatch, content):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    with open(os.path.join(db.drama_dir(did), "title_memory.json"), "w", encoding="utf-8") as fh:
+        fh.write(content)
+    _named_llm(monkeypatch, names={"ミラ": "Mira"})
+    pid = _chapter(monkeypatch, did)
+    run_svc._run_job("j", did, "all", [pid], "llm", _LLM(), "auto")
+    assert _texts(pid) == {"ミラ が いる": "Mira is here."}
+    assert _title_memory(did)["names"] == {"ミラ": "Mira"}
+
+
+def test_a_cancelled_run_keeps_what_its_earlier_pages_learned(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    _named_llm(monkeypatch, names={"ミラ": "Mira"}, cast={"Mira": "she"})
+    p1 = _chapter(monkeypatch, did)
+    p2 = _page(did, 1)
+    _detect_by_page(monkeypatch, {p1: [_region("ミラ が いる")], p2: [_region("世界")]})
+
+    def cancels_once_the_first_page_is_stored(jid):
+        if any(b["translated_text"] for b in db.load_bubbles(p1)):
+            raise background_jobs.JobCancelled(jid)
+    monkeypatch.setattr(run_svc.render_svc, "check_cancel", cancels_once_the_first_page_is_stored)
+    with pytest.raises(background_jobs.JobCancelled):
+        run_svc._run_job("j", did, "all", [p1, p2], "llm", _LLM(), "auto")
+    assert _title_memory(did) == {"names": {"ミラ": "Mira"}, "cast": {"Mira": {"she": 1}}}
+
+
+def test_a_replaced_spelling_does_not_come_back_through_the_pronouns(isolated_db):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    memory = run_svc._TitleMemory()
+    memory.names = {"ミラ": "Mira"}
+    memory.cast = {"Mira": {"she": 2}, "Kenji": {"he": 1}}
+    block = memory.prompt_block([{"term_original": "ミラ", "term_translation": "Myra"}])
+    assert "Mira" not in block and "Kenji: he" in block
+    memory.save(did)
+    assert run_svc._TitleMemory.load(did).cast["Mira"] == {"she": 2}
+
+
+class _MiraMT(_MT):
+    ENGLISH = {"你好": "Mira is here.", "世界": "The world", "破裂": "shatters"}
+
+
+def _series_drama(replacements=(("Mira", "Myra"),)):
+    sid = db.get_or_create_series("Swaps")
+    for find, replace in replacements:
+        db.save_word_replacement(sid, find, replace)
+    return db.create_drama(title_en="Comic", source_language="zh", series_id=sid)
+
+
+def test_a_series_word_replacement_swaps_the_english_a_run_writes(harness, monkeypatch):
+    did = _series_drama()
+    p1 = _page(did, 0)
+    db.save_bubbles(p1, [_region("世界", y=50, h=20, translated_text="Mira waves.", locked=True)])
+    _detect_by_page(monkeypatch, {p1: [_region("你好"), _region("世界", y=50, h=20)]})
+    run_svc._run_job("j", did, "all", [p1], "mt", _MiraMT(), "auto")
+    assert _texts(p1)["你好"] == "Myra is here."
+    # Typed by hand and not translated again, so it is the person's text and keeps its word.
+    assert _texts(p1)["世界"] == "Mira waves."
+
+
+def test_a_title_with_no_series_keeps_the_engines_english(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    p1 = _page(did, 0)
+    _detect_by_page(monkeypatch, {p1: [_region("你好")]})
+    run_svc._run_job("j", did, "all", [p1], "mt", _MiraMT(), "auto")
+    assert _texts(p1) == {"你好": "Mira is here."}
+
+
+def test_a_shortened_sign_still_gets_the_series_word_replacement(harness, monkeypatch):
+    did = _series_drama()
+    p1 = _page(did, 0)
+    _detect_by_page(monkeypatch, {p1: [_region("你好", kind="sign")]})
+    monkeypatch.setattr(run_svc, "_condense_signs", lambda drama_id, page_id, regions, *a: [
+        b.update(translated_text="Mira, here") for b in regions])
+    run_svc._run_job("j", did, "all", [p1], "mt", _MiraMT(), "auto")
+    assert _texts(p1) == {"你好": "Myra, here"}
+
+
+def test_a_caption_joined_across_the_page_break_gets_the_series_word_replacement(harness, monkeypatch):
+    did = _series_drama()
+    p1, p2 = _page(did, 0), _page(did, 1)
+    _detect_by_page(monkeypatch, {
+        p1: [_region("世界", kind="caption", y=PAGE_H - 20, h=20)],
+        p2: [_region("破裂", kind="caption", y=0, h=20)]})
+
+    def joined(upper, lower, *a, **k):
+        upper["bubbles"][0]["translated_text"] = "Mira stands"
+        lower[0]["translated_text"] = "Mira falls"
+    monkeypatch.setattr(scanlate, "join_caption_across_pages", joined)
+    run_svc._run_job("j", did, "all", [p1, p2], "mt", _MiraMT(), "auto", art_captions=True)
+    assert _texts(p1) == {"世界": "Myra stands"} and _texts(p2) == {"破裂": "Myra falls"}
+
+
+def test_a_page_only_partly_answered_still_gets_the_series_word_replacement(harness, monkeypatch):
+    did = _series_drama()
+    p1 = _page(did, 0)
+    _detect_by_page(monkeypatch, {p1: [_region("你好")]})
+
+    def partly(bubbles, *a, **k):
+        bubbles[0]["translated_text"] = "Mira is here."
+        return False, None
+    monkeypatch.setattr(run_svc, "_translate", partly)
+    run_svc._run_job("j", did, "all", [p1], "mt", _MiraMT(), "auto")
+    assert _texts(p1) == {"你好": "Myra is here."}

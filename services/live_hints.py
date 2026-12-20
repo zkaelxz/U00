@@ -4,7 +4,7 @@ import re
 import unicodedata
 
 import db
-import language_packs
+from glossary import language_packs
 from engine_backends import llm_tasks
 from lib.errors import NotFoundError
 from live import live_translate

@@ -12,7 +12,7 @@ import line_alignment
 import whisper_models
 import whisper_transcribe
 import translation_guide as tguide
-import glossary_extract
+from glossary import glossary_extract
 from services import glossary_service as gs
 from services import autotune_service as at, settings_service, translate_service
 from lib.errors import (ConflictError, DependencyUnavailableError,

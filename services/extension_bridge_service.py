@@ -28,6 +28,7 @@ from services import page_server
 import page_turns
 from services import (auth_service, ownership_service, quick_read_cache, quick_read_fetch, quick_read_keep,
                       quick_read_runs, quick_read_stitch)
+from engine_backends import paid_calls
 from engine_backends.shared import redact_secrets
 from lib import device_use
 from lib.errors import (ConflictError, DependencyUnavailableError, ForbiddenError, InvalidInputError, NotFoundError,
@@ -124,9 +125,10 @@ def sites_payload() -> dict:
     return {"sites": sites}
 
 
-def health_payload(principal=None, app_port=None) -> dict:
+def health_payload(principal=None, app_port=None, list_titles: bool = True) -> dict:
+    """list_titles=False leaves the title list empty: the names are library content."""
     import db
-    dramas = db.list_dramas()
+    dramas = db.list_dramas() if list_titles else []
     if principal is not None:
         visible = set(ownership_service.filter_visible_drama_ids(
             principal, [d["id"] for d in dramas]))
@@ -1157,7 +1159,9 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
     # One bad page must not discard the rest of a chapter: each failure
     # is named so the person sees a mismatch instead of a short count.
     results, failed, stopped = [], [], ""
-    outcomes = _translate_all(decoded, job, on_page) if decoded else []
+    # The page workers are made inside the meter, so they copy it and every paid call of the run lands on it.
+    with (paid_calls.metering(quick_read_runs.meter(job["run_id"])) if not store else contextlib.nullcontext()):
+        outcomes = _translate_all(decoded, job, on_page) if decoded else []
     _release_unread(decoded, outcomes, job["run_id"])
     for outcome, value in outcomes:
         if outcome == "page":

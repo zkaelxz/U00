@@ -9,6 +9,8 @@ import time
 
 import pytest
 
+from tests.test_split_guards import _SKIP_DIRS, _walk_files
+
 import background_jobs as bg
 from jobs import job_launch, job_runner, job_settings
 import db
@@ -518,15 +520,13 @@ class TestOnlyThisModuleTouchesTheTable:
 
     def test_no_other_module_names_the_table_or_its_old_helpers(self):
         root = pathlib.Path(__file__).resolve().parent.parent
-        skip = {"__pycache__", "tests", "node_modules", "frontend", "venv", ".venv"}
         allowed = {root / "jobs" / "gpu_slots.py", root / "db" / "migrations.py"}
         offenders = []
-        for path in root.rglob("*.py"):
-            rel = path.relative_to(root).parts
-            if any(p in skip or p.startswith(".") for p in rel[:-1]) or path in allowed:
+        for path in map(pathlib.Path, _walk_files(str(root), ".py", skip=_SKIP_DIRS | {"tests", "frontend"})):
+            if path in allowed:
                 continue
             if self.NAMES.search(path.read_text(encoding="utf-8", errors="replace")):
-                offenders.append("/".join(rel))
+                offenders.append("/".join(path.relative_to(root).parts))
         assert offenders == []
 
 
