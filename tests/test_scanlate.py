@@ -1159,7 +1159,7 @@ class TestCaptionCutIntoFragments:
         monkeypatch.setattr(scanlate, "merge_fragment_boxes", lambda boxes, gray: boxes)
         monkeypatch.setattr(scanlate, "_split_frames", lambda boxes, gray: (boxes, set()))
 
-        def regions(image_path, boxes, lang, page_id=None, image=None):
+        def regions(image_path, boxes, lang, page_id=None, image=None, right_to_left=None):
             from types import SimpleNamespace
             for b in boxes:
                 yield SimpleNamespace(to_bubble=lambda b=b: {**b, "language": lang, "reading_order": 0})

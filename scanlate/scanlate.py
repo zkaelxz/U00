@@ -410,7 +410,8 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
                         hf_token: str | None = None, ocr_backend: str | None = None,
                         tesseract_cmd: str | None = None,
                         page_id: int | None = None, art_captions: bool = False,
-                        art_captions_max_regions: int | None = None, art_caption_stamps: bool = True):
+                        art_captions_max_regions: int | None = None, art_caption_stamps: bool = True,
+                        right_to_left: bool | None = None):
     """Detect -> structure (analyze_page_regions) -> OCR -> font-style
     sample for one page. Shared by the single-page Detect button and the
     run service's per-page loop, so both do exactly the same thing per page.
@@ -455,7 +456,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
     bubbles = []
     ocr_failed = 0
     for region in analyze_page_regions(image_path, boxes, source_language, page_id=page_id,
-                                       image=page):
+                                       image=page, right_to_left=right_to_left):
         b = region.to_bubble()
         # ocr_box_region() pads or insets the box as the reader needs.
         try:

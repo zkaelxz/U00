@@ -475,9 +475,9 @@ def init_db():
         _grant_lines_read_for_reader_page(conn)
         _grant_library_create_to_members(conn)
         _grant_live_delayed_player_to_members(conn)
-        import device_tokens   # owns its table; imports db, so not at the top
+        from db import device_tokens   # owns its table; imports db, so not at the top
         device_tokens.create_tables(conn)
-        import member_keys     # owns its table; imports db, so not at the top
+        from db import member_keys     # owns its table; imports db, so not at the top
         member_keys.create_tables(conn)
         _migrate_off_removed_test_engine(conn)
         _migrate_min_silence_to_new_default(conn)

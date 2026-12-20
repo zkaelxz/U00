@@ -1,5 +1,5 @@
 """
-member_keys.py -- the `member_api_keys` table in library.db: a signed-in
+db/member_keys.py -- the `member_api_keys` table in library.db: a signed-in
 member's own API key for a provider (today only Ollama's hosted models), so
 their runs spend their own account rather than the PC's. Rules, encryption
 and who may touch a row are in services/member_key_service.py.

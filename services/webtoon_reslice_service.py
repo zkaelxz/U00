@@ -15,12 +15,7 @@ CALM_ROW_STD = 20
 # A vertical step this big between the rows either side of a row is an edge running along it.
 ALONG_EDGE_STEP = 40
 TARGET_PAGE_HEIGHT = 1600
-# Two pages that meet in the same dark flat colour with drawing (a caption's glow on black, at the
-# very edge or a few rows in) this close on both sides are one picture: the edge test calls a plain or
-# glowing black seam a clean cut, but a cut between a caption's lines is not.
-DARK_SEAM_MAX_GREY = 80
-DARK_SEAM_DRAWING_WITHIN_PX = 80
-SPECK_DEVIATION = 12
+SPECK_DEVIATION = quick_read_stitch.SEAM_SPECK_DEVIATION
 
 
 def _read(drama_id: int, page: dict):
@@ -49,32 +44,6 @@ def _row_stats(content: bytes):
     return spread < GUTTER_ROW_STD, off.mean(axis=1) + along, spread < CALM_ROW_STD
 
 
-def _dark_seam_runs_on(upper: bytes, lower: bytes) -> bool:
-    """Whether two pages meet in the same dark flat colour with drawing close on both sides."""
-    import numpy as np
-    from PIL import Image
-
-    def band(content, top):
-        with Image.open(io.BytesIO(content)) as image:
-            width, height = image.size
-            box = (0, 0, width, min(DARK_SEAM_DRAWING_WITHIN_PX, height)) if top else (
-                0, max(0, height - DARK_SEAM_DRAWING_WITHIN_PX), width, height)
-            return np.asarray(image.crop(box).convert("L"), dtype=np.int16)
-    above, below = band(upper, False), band(lower, True)
-    if abs(above.shape[1] - below.shape[1]) > quick_read_stitch.PAGE_PAIR_WIDTH_TOLERANCE:
-        return False
-
-    def specks(rows):
-        return (np.abs(rows - np.median(rows, axis=1, keepdims=True)) > SPECK_DEVIATION).sum(axis=1)
-    edge_up, edge_down = above[-1], below[0]
-    grey_up, grey_down = float(np.median(edge_up)), float(np.median(edge_down))
-    return bool(
-        max(grey_up, grey_down) < DARK_SEAM_MAX_GREY
-        and abs(grey_up - grey_down) <= SPECK_DEVIATION
-        and (specks(above) > quick_read_stitch.QUIET_EDGE_SPECK_PX).any()
-        and (specks(below) > quick_read_stitch.QUIET_EDGE_SPECK_PX).any())
-
-
 def _joined_runs(drama_id: int, pages: list, skipped: set) -> list:
     """Runs of two or more neighbouring pages where the drawing carries on across every seam (the
     test Quick read uses). A page between two real pages, a clean cut, a hidden page or a cover
@@ -83,7 +52,7 @@ def _joined_runs(drama_id: int, pages: list, skipped: set) -> list:
     for page in pages:
         content = None if page["filename"] in skipped else _read(drama_id, page)
         if content is not None and previous is not None and (
-                quick_read_stitch.drawing_runs_on(previous, content) or _dark_seam_runs_on(previous, content)):
+                quick_read_stitch.drawing_runs_on(previous, content) or quick_read_stitch.dark_seam_runs_on(previous, content)):
             run.append(page)
         else:
             if len(run) > 1:

@@ -7,7 +7,7 @@ owner's free cap. A member who saves their own key here has their cloud
 runs sent to ollama.com with it instead (engine_backends/local.py), and may
 pick cloud models without `engines.paid` (api.auth.require_cloud_model_allowed),
 because the quota is theirs. A member without a key keeps today's rule.
-UI-free; the table is `member_keys.py`.
+UI-free; the table is `db/member_keys.py`.
 
 Security rules kept here:
 - The key is stored encrypted (Fernet) with a server secret kept in the data
@@ -32,7 +32,7 @@ import time
 from typing import Optional
 
 import env_reader
-import member_keys
+from db import member_keys
 from services import auth_service, settings_service
 from lib.errors import InvalidInputError, NotFoundError
 

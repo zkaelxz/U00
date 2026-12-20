@@ -29,6 +29,12 @@ SEAM_MATCH_RATIO = 2.0
 # Only two pages at a time, so the pair stays under the reader's 3 MP per-region cap.
 PAGE_PAIR_MAX_PIXELS = 3_000_000
 PAGE_PAIR_WIDTH_TOLERANCE = 3
+# Two pictures that meet in the same dark flat colour (a caption's glow on black, at the very edge or a
+# few rows in) with drawing this close on both sides are one picture: the edge test calls a plain or
+# glowing black seam a clean cut, but a cut between a caption's lines is not. Re-cut uses the same test.
+DARK_SEAM_MAX_GREY = 80
+DARK_SEAM_DRAWING_WITHIN_PX = 80
+SEAM_SPECK_DEVIATION = 12
 
 
 def _size(content: bytes):
@@ -93,6 +99,36 @@ def drawing_runs_on(upper: bytes, lower: bytes) -> bool:
     return seam <= SEAM_MATCH_GREY and seam <= SEAM_MATCH_RATIO * max(inside, 1.0)
 
 
+def dark_seam_runs_on(upper: bytes, lower: bytes) -> bool:
+    """Whether two pages meet in the same dark flat colour with drawing close on both sides. False for
+    a picture that cannot be read: pictures come from sites, and a raise would fail the whole request."""
+    import numpy as np
+    from PIL import Image
+
+    def band(content, top):
+        with Image.open(io.BytesIO(content)) as image:
+            width, height = image.size
+            box = (0, 0, width, min(DARK_SEAM_DRAWING_WITHIN_PX, height)) if top else (
+                0, max(0, height - DARK_SEAM_DRAWING_WITHIN_PX), width, height)
+            return np.asarray(image.crop(box).convert("L"), dtype=np.int16)
+    try:
+        above, below = band(upper, False), band(lower, True)
+    except Exception:
+        return False
+    if abs(above.shape[1] - below.shape[1]) > PAGE_PAIR_WIDTH_TOLERANCE:
+        return False
+
+    def specks(rows):
+        return (np.abs(rows - np.median(rows, axis=1, keepdims=True)) > SEAM_SPECK_DEVIATION).sum(axis=1)
+    edge_up, edge_down = above[-1], below[0]
+    grey_up, grey_down = float(np.median(edge_up)), float(np.median(edge_down))
+    return bool(
+        max(grey_up, grey_down) < DARK_SEAM_MAX_GREY
+        and abs(grey_up - grey_down) <= SEAM_SPECK_DEVIATION
+        and (specks(above) > QUIET_EDGE_SPECK_PX).any()
+        and (specks(below) > QUIET_EDGE_SPECK_PX).any())
+
+
 def _join(parts: list) -> bytes:
     """One PNG: lossless, so joining never costs the reader any detail."""
     from PIL import Image
@@ -112,14 +148,15 @@ def _join(parts: list) -> bytes:
     return out.getvalue()
 
 
-def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIGHT) -> list:
+def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIGHT, dark_seams: bool = False) -> list:
     """`decoded` with each run of consecutive same-width slices replaced by one chunk. A chunk keeps
     the first slice's key and url and lists the other slices' keys in `merged_keys`, so the phone
     shows it where the first slice stood. Cuts fall only on slice edges, at the last quiet one when
     the chunk is full; a chunk cut at an edge with drawing across it says so in `cut_edges`
     ("top", "bottom"), so what the cut halves is left as drawn rather than half erased. A picture
     with no bytes, a tall one or one shaped like a whole page, a different width, or a run that
-    cannot be joined stays as it was."""
+    cannot be joined stays as it was. With `dark_seams`, two page-shaped pictures that meet in the same
+    flat black with drawing close on both sides are joined too (webtoon strips; not for manga pages)."""
     out, run = [], []
     cut_above = [False]
     plain = {}
@@ -171,7 +208,8 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
             return False
         if abs(size[0] - before[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE or size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
             return False
-        if not drawing_runs_on(before[0]["content"], image["content"]):
+        if not (drawing_runs_on(before[0]["content"], image["content"])
+                or (dark_seams and dark_seam_runs_on(before[0]["content"], image["content"]))):
             return False
         # flush() leaves both as they were when the pair can't be joined or is too large to send;
         # the second may then still pair with the next.
