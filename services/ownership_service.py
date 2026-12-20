@@ -453,9 +453,10 @@ def set_owner(principal, kind: str, item_id, owner_user_id) -> dict:
 def check_series_assignment(principal, series_id, drama_owner_user_id) -> int:
     """Guard for putting a drama into a series (create or move). A series
     the principal can't see is a 404. A private series only takes dramas
-    owned by its owner or by no one (the PC owner) -- otherwise a user
-    could hide someone else's drama by moving it into their own private
-    series: 409, except for admins. The write itself must still use
+    with the same owner as the series (a PC-made drama, owned by no one, only
+    a series the PC owns) -- otherwise a user could hide someone else's
+    drama, or a shared one made at the PC, by moving it into their own
+    private series: 409, except for admins. The write itself must still use
     db.assign_drama_series, which re-checks the second rule atomically
     (see assign_drama_series for when an admin skips it). Returns the series id."""
     series_id = _item_id(series_id)
@@ -464,8 +465,8 @@ def check_series_assignment(principal, series_id, drama_owner_user_id) -> int:
         raise NotFoundError("Series not found.")
     if not _visible(principal, "series", row, writing=True):
         raise ForbiddenError(_ADMIN_CHANGE_AT_PC)
-    if row["is_private"] and drama_owner_user_id is not None \
-            and drama_owner_user_id != row.get("owner_user_id") and not _admin_anywhere(principal):
+    if row["is_private"] and drama_owner_user_id != row.get("owner_user_id") \
+            and not _admin_anywhere(principal):
         raise ConflictError(_PRIVATE_SERIES_MESSAGE)
     return series_id
 
