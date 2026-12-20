@@ -40,31 +40,34 @@ class TestRegistry:
         assert transcribe_options_service.default_whisper_size() != KEY
 
     @pytest.mark.parametrize("language,cached,expected", [
-        ("zh", True, KEY), ("zh", False, "large-v3"), ("ja", True, "large-v3"), ("ko", True, "large-v3")])
-    def test_default_for_a_language_is_breeze_only_for_downloaded_chinese(
+        ("zh", True, "large-v3"), ("zh", False, "large-v3"), ("ja", True, "large-v3"), ("ko", True, "large-v3")])
+    def test_default_for_a_language_is_large_v3_even_with_breeze_downloaded(
             self, monkeypatch, language, cached, expected):
         monkeypatch.setattr(wm, "is_whisper_model_cached", lambda size: cached and size == KEY)
         assert wm.default_whisper_size_for(language) == expected
 
-    def test_a_title_with_no_saved_model_uses_it_but_a_saved_one_is_kept(self, monkeypatch):
+    def test_a_title_with_no_saved_model_uses_large_v3_but_a_saved_breeze_is_kept(self, monkeypatch):
         monkeypatch.setattr(wm, "is_whisper_model_cached", lambda size: True)
-        assert transcribe_options_service.stored_whisper_size({"source_language": "zh"}) == KEY
+        assert transcribe_options_service.stored_whisper_size({"source_language": "zh"}) == "large-v3"
+        assert transcribe_options_service.stored_whisper_size(
+            {"source_language": "zh", "whisper_size": KEY}) == KEY
         assert transcribe_options_service.stored_whisper_size(
             {"source_language": "zh", "whisper_size": "large-v3"}) == "large-v3"
         assert transcribe_options_service.stored_whisper_size({"source_language": "ko"}) == "large-v3"
 
     @pytest.mark.parametrize("drama,gpu,sep_ready,expected", [
-        ({"separate_vocals_first": None}, True, True, True),
+        ({"separate_vocals_first": None, "whisper_size": KEY}, True, True, True),
+        ({"separate_vocals_first": None}, True, True, False),
         # The model file is in the user's home, so it can be there without the pack.
-        ({"separate_vocals_first": None, "pack": False}, True, True, False),
+        ({"separate_vocals_first": None, "whisper_size": KEY, "pack": False}, True, True, False),
         ({"separate_vocals_first": 1, "pack": False}, True, True, True),
         ({"separate_vocals_first": 0}, True, True, False),
         ({"separate_vocals_first": 1, "whisper_size": "large-v3"}, True, True, True),
         ({"separate_vocals_first": None, "whisper_size": "large-v3"}, True, True, False),
-        ({"separate_vocals_first": None}, False, True, False),
-        ({"separate_vocals_first": None}, True, False, False),
-        ({"separate_vocals_first": None, "use_groq": 1}, True, True, False),
-        ({"separate_vocals_first": None, "asr_backend_choice": "qwen3_asr"}, True, True, False),
+        ({"separate_vocals_first": None, "whisper_size": KEY}, False, True, False),
+        ({"separate_vocals_first": None, "whisper_size": KEY}, True, False, False),
+        ({"separate_vocals_first": None, "whisper_size": KEY, "use_groq": 1}, True, True, False),
+        ({"separate_vocals_first": None, "whisper_size": KEY, "asr_backend_choice": "qwen3_asr"}, True, True, False),
     ])
     def test_vocal_separation_defaults_on_for_breeze_only(self, monkeypatch, drama, gpu, sep_ready, expected):
         from services import model_readiness_service, settings_service
@@ -123,7 +126,7 @@ class TestRegistry:
 
     def test_turning_it_off_on_breeze_is_a_choice(self, isolated_db, monkeypatch):
         self._separation_setup(monkeypatch)
-        did = isolated_db.create_drama(title_zh="t", source_language="zh")
+        did = isolated_db.create_drama(title_zh="t", source_language="zh", whisper_size=KEY)
         transcribe_service.update_transcribe_config(did, separate_vocals_first=False)
         assert isolated_db.get_drama(did)["separate_vocals_first"] == 0
 
