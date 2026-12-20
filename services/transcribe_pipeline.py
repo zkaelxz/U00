@@ -281,6 +281,7 @@ class _PipelineRun:
         self.coverage_msg = None
         self.stage_counts = {}
         self.detector_notices = []
+        self.script_notice = None
         self.coarse_whisper_timing = False
         self.groq_usage = None
         self.units_recorded = 0
@@ -765,7 +766,7 @@ class _PipelineRun:
         self.stage_counts["lines after splitting long segments"] = len(self.lines)
         self.coverage_msg = " ".join(self.detector_notices + [coverage_warning(
             self.segments, duration,
-            qwen3_asr=self.raw_backend == "qwen3_asr") or ""]).strip() or None
+            qwen3_asr=self.raw_backend == "qwen3_asr") or "", self.script_notice or ""]).strip() or None
         return None
 
     def _convert_to_simplified(self):
@@ -779,7 +780,7 @@ class _PipelineRun:
         try:
             convert = segment.opencc_t2s().convert
         except ImportError:
-            self.detector_notices.append(
+            self.script_notice = (
                 "Some lines may be in Traditional characters: install opencc-python-reimplemented "
                 "to convert them to the Simplified script this title is set to.")
             return
