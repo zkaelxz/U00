@@ -153,6 +153,8 @@ class TestGenerateSubtitleText:
         monkeypatch.setattr(segment, "missing_reader_packages", lambda language: [])
         monkeypatch.setattr(segment, "reading_text", lambda text, language, chinese_script="simplified":
                             "wǒ men jīn tiān yì qǐ qù" if "我们" in text else "")
+        # Without word ends the row splits evenly; with jieba installed it follows the words.
+        monkeypatch.setattr(segment, "line_break_tiers", lambda *a, **k: None)
         did = _drama(isolated_db)
         isolated_db.save_lines(did, [Line(idx=0, start=0.0, end=2.0, zh="我们今天一起去", en="We go")])
         for fmt in ("srt", "vtt"):
