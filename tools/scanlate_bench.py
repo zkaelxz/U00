@@ -53,6 +53,10 @@ MATCH_IOU = 0.5
 # and sits inside the balloon: a text-only box is a usable region too.
 MATCH_TEXT_COVER = 0.8
 OVERFLOW_PIXELS = 12
+# A balloon's ground counts as changed when cleanup moves its median tone this far (40 of 255 levels).
+GROUND_CHANGED = 40 / 255
+# A shift under this is never a regression: it is a fade or a little noise, not a different tone.
+GROUND_SHIFT_GOOD_ENOUGH = 0.08
 # Tallest-letter height (the 90th percentile of the English ink's glyph heights)
 # below which a phone screen makes a balloon hard to read.
 TINY_LETTER_PX = 13
@@ -707,9 +711,16 @@ def run_typeset(page: Page, path: str, detected: list) -> dict:
         scanlate_render.erase_lettering(path, bub, cleaned, gray)
     cleaned_gray = cv2.cvtColor(cleaned, cv2.COLOR_BGR2GRAY)
     cleaned_rgb = cv2.cvtColor(cleaned, cv2.COLOR_BGR2RGB)
-    residue = []
+    residue, ground_shift = [], []
     for b in page.balloons:
         tx, ty, tw, th = b.text_box
+        # Erode 8 so a near-black balloon's 6 px light rim is outside the sample.
+        sample = balloon_interior(page.image.size, b, erode=8)
+        box_only = np.zeros_like(sample)
+        box_only[ty:ty + th, tx:tx + tw] = True
+        sample &= box_only
+        ground_shift.append(abs(float(np.median(cleaned_gray[sample])) - float(np.median(clean[sample]))) / 255
+                            if sample.any() else None)
         if b.dark_on_white:
             src = (orig[ty:ty + th, tx:tx + tw] < 110) & (clean[ty:ty + th, tx:tx + tw] >= 160)
             left = src & (cleaned_gray[ty:ty + th, tx:tx + tw] < 110)
@@ -717,7 +728,8 @@ def run_typeset(page: Page, path: str, detected: list) -> dict:
             src, left = _styled_residue(page, cleaned_rgb, b.text_box)
         residue.append(float(left.sum()) / max(int(src.sum()), 1))
     return {"overflow": overflow, "heights": heights, "glyphs": [b.glyph for b in page.balloons],
-            "fills": fills, "residue": residue, "art_lost": art_lost}
+            "fills": fills, "residue": residue, "art_lost": art_lost,
+            "ground_shift": ground_shift}
 
 
 def _styled_residue(page: Page, cleaned_rgb, text_box) -> tuple:
@@ -786,6 +798,8 @@ def summarize(results: list) -> dict:
             "fill": _mean([f for t in ts for f in t["fills"]]),
             "residue": _mean([x for t in ts for x in t["residue"]]),
             "art_lost": _mean([x for t in ts for x in t["art_lost"]]),
+            "ground_changed": _mean([1.0 if x > GROUND_CHANGED else 0.0 for t in ts for x in t["ground_shift"]
+                                     if x is not None]),
             "seconds_per_page": _mean([x["seconds"] for x in d]),
         }
     return out
@@ -810,6 +824,7 @@ ROWS = [
     ("Text block / balloon area", "fill", True),
     ("Source ink left after cleanup", "residue", True),
     ("Outline and art lost around balloons", "art_lost", True),
+    ("Balloons whose ground changed tone after cleanup", "ground_changed", True),
     ("Detect + OCR seconds per page", "seconds_per_page", False),
 ]
 
@@ -829,7 +844,7 @@ def report_markdown(summary: dict, meta: dict) -> str:
              "", "| Measure | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
     for label, key, pct in ROWS:
         lines.append(f"| {label} | " + " | ".join(_fmt(summary[k][key], pct) for k in keys) + " |")
-    lines += ["", "Lower is better for character error, furigana read, overflow, tiny text, residue and art lost; higher for the rest.",
+    lines += ["", "Lower is better for character error, furigana read, overflow, tiny text, residue, art lost and ground changed; higher for the rest.",
               "Synthetic pages score the pipeline's mechanics, not a particular series.", ""]
     return "\n".join(lines)
 
@@ -878,6 +893,7 @@ PAGE_MEASURES = {
 BALLOON_MEASURES = {
     "residue": ("lower", 0.01),
     "art_lost": ("lower", 0.01),
+    "ground_shift": ("lower", 0.04),
     "overflow_px": ("lower", OVERFLOW_PIXELS),
     "letter_px": ("higher", 1),
     "fill": ("higher", 0.03),
@@ -885,7 +901,7 @@ BALLOON_MEASURES = {
     "cer_oracle": ("lower", 0.05),
 }
 # A value this good is never a regression, however far it moved.
-GOOD_ENOUGH = {"overflow_px": OVERFLOW_PIXELS}
+GOOD_ENOUGH = {"overflow_px": OVERFLOW_PIXELS, "ground_shift": GROUND_SHIFT_GOOD_ENOUGH}
 PIXEL_MEASURES = {"overflow_px", "letter_px"}
 
 
@@ -903,7 +919,8 @@ def baseline_record(results: list, settings: dict) -> dict:
                 "precision": d["matched"] / d["predicted"] if d["predicted"] else None,
                 "order_pairs": d["order_pairs"],
                 "cer_detected": _mean(d["cer_matched"]) if ocr else None}
-        balloons = [{"residue": t["residue"][k], "art_lost": t["art_lost"][k], "overflow_px": t["overflow"][k],
+        balloons = [{"residue": t["residue"][k], "art_lost": t["art_lost"][k],
+                     "ground_shift": t["ground_shift"][k], "overflow_px": t["overflow"][k],
                      "letter_px": t["heights"][k], "fill": t["fills"][k],
                      "orientation_right": 1.0 if right else 0.0, "cer_oracle": cer if ocr else None}
                     for k, (cer, _vertical, right) in enumerate(r["oracle"])]
