@@ -4,7 +4,6 @@
 # One name per line, sorted, so two changes adding different modules touch
 # different lines and merge without a conflict.
 EXPECTED_TOP_LEVEL_FILES = [
-    "action_tiers.py",
     "adaptive_style.py",
     "applog.py",
     "anime_whisper.py",
