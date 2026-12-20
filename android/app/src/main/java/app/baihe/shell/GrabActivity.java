@@ -3,6 +3,7 @@ package app.baihe.shell;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -390,12 +391,22 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     /** What the history and bookmark pages ask for: go back to a page, read it again, start the queue, or bookmark the open page. */
     static final String EXTRA_COMMAND = "grab_command";
     static final String EXTRA_URL = "grab_url";
+    static final String EXTRA_COMMAND_KEY = "grab_command_key";
+
+    /** A command for Grab from another Baihe screen; `url` may be null. */
+    static Intent command(Context context, String command, String url) {
+        return new Intent(context, GrabActivity.class)
+                .putExtra(EXTRA_COMMAND, command)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_COMMAND_KEY, GrabCommandKey.current());
+    }
 
     private void handleCommand(Intent intent) {
         String command = intent == null ? null : intent.getStringExtra(EXTRA_COMMAND);
         if (command == null) return;
-        String url = ServerAddress.browsable(intent.getStringExtra(EXTRA_URL));
         intent.removeExtra(EXTRA_COMMAND);
+        if (!GrabCommandKey.matches(intent.getStringExtra(EXTRA_COMMAND_KEY))) return;
+        String url = ServerAddress.browsable(intent.getStringExtra(EXTRA_URL));
         if ("start".equals(command)) {
             startQueue();
         } else if ("reader".equals(command)) {

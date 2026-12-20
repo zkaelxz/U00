@@ -189,8 +189,9 @@ def walk_screens(server):
         wait_for("the Grab screen", lambda: "GrabActivity" in resumed_activity())
 
     def grab_page():
-        shell("am", "start", "-n", f"{PACKAGE}/.GrabActivity",
-              "--es", "grab_command", "open", "--es", "grab_url", f"{ADDRESS}/chapter")
+        # Shared as another app would: Grab ignores a command that does not come from Baihe's own screens.
+        shell("am", "start", "-n", f"{PACKAGE}/.GrabActivity", "-a", "android.intent.action.SEND",
+              "-t", "text/plain", "--es", "android.intent.extra.TEXT", f"{ADDRESS}/chapter")
         wait_for("Grab to load the test page", lambda: server.seen("/chapter"), 30)
 
     def back_to_studio():
