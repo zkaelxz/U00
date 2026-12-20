@@ -327,6 +327,18 @@ class TestWritePermissions:
         again = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])
         assert again.status_code == 200 and again.json()["drama_id"] == made.json()["drama_id"]
 
+    def test_a_found_title_joins_a_series_only_for_a_library_creator(self, isolated_db):
+        u, token = _member("a@example.com")
+        made = _client().post(f"{BASE}/title", headers=_auth(token),
+                              json={**self.ROUTES["title"], "series": False})
+        assert made.status_code == 200 and made.json()["series_id"] is None
+        auth_service.revoke_permission(u["id"], "library.create")
+        r = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])
+        assert r.status_code == 200 and r.json()["series_id"] is None and not db.list_series()
+        auth_service.grant_permission(u["id"], "library.create")
+        r = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])
+        assert r.json()["series_id"] is not None
+
     def test_health_lists_titles_only_for_a_library_reader(self, isolated_db):
         u, token = _member("a@example.com")
         _drama(u["id"])

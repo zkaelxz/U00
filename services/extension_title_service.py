@@ -362,7 +362,8 @@ def resolve_title(payload: dict, principal=_BRIDGE_PRINCIPAL, translate_title: b
                 if clean_url and drama_service.set_source_url_once(drama_id, page["url"]):
                     filled.append("source_url")
                 filled += _fill_details(drama_id, page)
-            if page["series"] and series_name and drama_id not in _series_pending:
+            # Filing a title into a series is a library.create action, as on the Library screen.
+            if page["series"] and series_name and may_create and drama_id not in _series_pending:
                 _join_series(drama_id, _series_display_name(original, english, drama_id))
             _remember_links(drama_id, page, host)
             return _answer(drama_id, False, filled)

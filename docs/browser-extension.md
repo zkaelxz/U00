@@ -333,7 +333,7 @@ Edge) reach Baihe through the household address, in three parts:
    `jobs.start`, so taking either away from a member
    stops the extension writing for them too (403). `/title` makes a new title only for a
    member who also holds `library.create`, as on the Library screen; finding an existing
-   one needs only `lines.edit`. `/health` and `/cancel` need only `extension.send`, and
+   one needs only `lines.edit`, and files it into a series only with `library.create`. `/health` and `/cancel` need only `extension.send`, and
    `/health` lists the member's titles only when they hold `library.read`.
    `/title` may also fill a blank cover from the page's declared picture (`cover_url`, https,
    downloaded by the PC through `lib.http` with every hop checked as public, one download at a

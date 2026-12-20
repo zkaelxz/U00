@@ -2,8 +2,9 @@
 top of the route's `jobs.start`; the same job on nothing to overwrite
 needs `jobs.start` only. The jobs: a transcribe run on a title with
 lines, diarization with overwrite_manual, a translate run with
-force_retranslate, fix-flagged, and a split-and-name (narration) run on a
-title with lines. Fully mocked: no job thread starts."""
+force_retranslate, fix-flagged, a split-and-name (narration) run on a
+title with lines, and a Scanlate page redo on a page with text boxes.
+Fully mocked: no job thread starts."""
 import contextlib
 import os
 
@@ -25,6 +26,7 @@ from core import Line
 import novel_text
 from services import (auth_service, diarization_service, narration_service, review_jobs_service, settings_service,
                       transcribe_service, translate_run_service, translate_service)
+from services import scanlate_pages_service, scanlate_run_service
 from lib.errors import ForbiddenError
 from lib import acting
 
@@ -105,6 +107,19 @@ def _narrate(rows):
     return lambda: narration_service.start_narration_run(did, one_narrator=True)
 
 
+def _redo_page(boxes, monkeypatch):
+    monkeypatch.setattr(scanlate_run_service, "_require_opencv", lambda: None)
+    monkeypatch.setattr(scanlate_run_service, "_require_ocr_backend", lambda did: None)
+    monkeypatch.setattr(scanlate_run_service, "_build_engine", lambda name: FakeEngine())
+    monkeypatch.setattr(scanlate_pages_service, "start_drama_job", lambda *a, **k: {"job_id": "j"})
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    pid = db.create_page(did, 0, "pages/page_0000.png", 120, 80)
+    if boxes:
+        db.save_bubbles(pid, [{"x": 0, "y": 10, "w": 40, "h": 30, "source_text": "你好",
+                               "translated_text": "hi", "kind": "bubble"}])
+    return lambda: scanlate_run_service.start_run(did, mode="page", page_id=pid, engine="claude")
+
+
 def _cases(monkeypatch):
     """(name, overwriting start, non-destructive start) per job."""
     return [
@@ -113,6 +128,7 @@ def _cases(monkeypatch):
         ("translate", _translate(True), _translate(False)),
         ("review", _review(True, monkeypatch), _review(False, monkeypatch)),
         ("narration", _narrate([("旧", "old", None)]), _narrate(())),
+        ("scanlate", _redo_page(True, monkeypatch), _redo_page(False, monkeypatch)),
     ]
 
 
