@@ -2,7 +2,7 @@
 (bulk actions, backup and storage are in library_admin.py).
 """
 
-from typing import Annotated, Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, model_validator
 
@@ -19,8 +19,6 @@ __all__ = [
     "DuplicateItem",
     "DuplicateGroups",
     "SameTitleQuery",
-    "TitleLinkLookup",
-    "TitleLinkMatches",
     "DramaSeriesUpdate",
     "DramaListResponse",
     "ExportReadiness",
@@ -236,17 +234,6 @@ class DuplicateGroup(BaseModel):
 class DuplicateGroups(BaseModel):
     groups: List[DuplicateGroup]
     unhashed: int
-
-
-class TitleLinkLookup(BaseModel):
-    """Source page links to look for among the caller's titles (a page of search results)."""
-    model_config = ConfigDict(extra="forbid")
-    urls: List[Annotated[str, Field(max_length=2000)]] = Field(max_length=60)
-
-
-class TitleLinkMatches(BaseModel):
-    """One entry per link asked, in the same order: the title that carries it, or null. The links are not echoed."""
-    title_ids: List[Optional[int]]
 
 
 class DramaSeriesUpdate(BaseModel):

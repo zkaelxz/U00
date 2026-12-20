@@ -39,7 +39,7 @@ from api.conditional_get import or_not_modified
 from api.routers.library_routes import to_detail
 from api.schemas import (CoverArtResult, SiteCoverResult, SourceProgressResult, DramaCreateRequest, DramaCreateResult,
                          DramaDeleteResult, DramaDetail, DramaFolderOpened, DramaMetadataUpdate,
-                         DramaSeriesUpdate, NextEpisode, OwnTitleDelete, SameTitleList, SameTitleQuery, TitleLinkLookup, TitleLinkMatches, TitleSettingSources,
+                         DramaSeriesUpdate, NextEpisode, OwnTitleDelete, SameTitleList, SameTitleQuery, TitleSettingSources,
                          DramaSourceLink, DuplicateGroups, JobStarted, TitleRestructureApplyRequest, TitleRestructureInfo,
                          TitleRestructurePreview, TitleRestructureRequest, TitleRestructureResult,
                          error_responses)
@@ -125,14 +125,6 @@ def post_cover_backfill():
              summary="Fetch the site's own cover for comics still showing page one (30 titles per press, paced per source)")
 def post_cover_site_refresh():
     return cover_backfill_service.start_site_refresh()
-
-
-@router.post("/by-links", dependencies=[require_permission("library.read")], response_model=TitleLinkMatches,
-             summary="Which of these source page links already have a title the caller can see (Find & Add results)",
-             responses=error_responses(422))
-def post_titles_by_links(payload: TitleLinkLookup, request: Request):
-    return TitleLinkMatches(title_ids=drama_service.find_titles_by_links(
-        payload.urls, principal=request.state.principal))
 
 
 @router.post("/{drama_id}/metadata", dependencies=[require_permission("lines.edit")], response_model=DramaDetail,
