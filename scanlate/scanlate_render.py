@@ -779,6 +779,10 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     # One tone per row, so a balloon that fades keeps its fade where the lettering was.
     clean = kept & ~erase
     if not clean.any():
+        # Haloed lettering on a narrow patch is thick enough that its glow margin covers the whole
+        # inside; the ground between the strokes is still the tone to paint back.
+        clean = kept & ~lettering
+    if not clean.any():
         return False
     clean_rows = np.flatnonzero(clean.any(axis=1))
     row_tone = np.array([np.median(ground[r][clean[r]], axis=0) for r in clean_rows])
