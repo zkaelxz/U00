@@ -104,6 +104,66 @@ class TestGenerateEpisodeBrief:
         assert len(brief) == llm_tasks.EPISODE_BRIEF_MAX_CHARS
 
 
+def _capture_prompt(monkeypatch):
+    sent = []
+    monkeypatch.setattr(llm_tasks, "call_llm_json", lambda engine, prompt, **k: sent.append(prompt) or '{"brief": "ok"}')
+    return sent
+
+
+class TestBriefNamesAndWholeEpisode:
+    TERMS = [{"term_original": "朱雀", "term_translation": "Zhuque", "category": "person_name"},
+             {"term_original": "青龙", "term_translation": "Azure Dragon", "category": "person_name"},
+             {"term_original": "饺子", "term_translation": "dumplings", "category": "food"}]
+
+    def test_the_prompt_carries_matched_name_terms_and_the_earlier_episodes(self, monkeypatch):
+        sent = _capture_prompt(monkeypatch)
+        lines = [Line(idx=0, start=0, end=1, zh="朱雀吃饺子")]
+        llm_tasks.generate_episode_brief(lines, _Engine(), {"series_note": "Episode 1: Zhuque arrives."},
+                                         glossary_terms=self.TERMS)
+        prompt = sent[0]
+        assert "Fixed names" in prompt and "朱雀 = Zhuque" in prompt
+        # A name the episode lacks, and a term that is not a name, are left out.
+        assert "Azure Dragon" not in prompt and "dumplings" not in prompt
+        assert "Episode 1: Zhuque arrives." in prompt
+
+    def test_without_glossary_or_earlier_episodes_the_prompt_has_neither_block(self, monkeypatch):
+        sent = _capture_prompt(monkeypatch)
+        llm_tasks.generate_episode_brief([Line(idx=0, start=0, end=1, zh="你好")], _Engine())
+        assert "Fixed names" not in sent[0] and "Earlier episodes" not in sent[0]
+
+    def test_the_stream_prompt_still_leaves_names_out(self, monkeypatch):
+        sent = _capture_prompt(monkeypatch)
+        llm_tasks.generate_episode_brief([Line(idx=0, start=0, end=1, zh="朱雀")], _Engine(),
+                                         {"series_note": "Episode 1: x."}, plain_stream_prompt=True,
+                                         glossary_terms=self.TERMS)
+        assert "Fixed names" not in sent[0] and "Zhuque" not in sent[0]
+
+    def test_a_long_episode_is_sampled_across_not_cut_after_the_opening(self, monkeypatch):
+        sent = _capture_prompt(monkeypatch)
+        lines = [Line(idx=i, start=i, end=i + 1, zh=("甲" * 40 if i < 800 else "乙" * 40)) for i in range(1000)]
+        lines.append(Line(idx=1000, start=1000, end=1001, zh="结尾的朱雀"))
+        llm_tasks.generate_episode_brief(lines, _Engine(), glossary_terms=self.TERMS)
+        prompt = sent[0]
+        assert "乙乙乙" in prompt and "结尾的朱雀" in prompt
+        assert len(prompt) < llm_tasks.EPISODE_BRIEF_SOURCE_CHARS + 6000
+        # The glossary is matched on the whole episode, not only the part sent.
+        assert "朱雀 = Zhuque" in prompt
+
+    def test_the_pipeline_hands_the_run_glossary_to_the_brief(self, isolated_db, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(llm_tasks, "generate_episode_brief",
+                            lambda *a, **k: seen.update(k) or "")
+        from jobs import job_table
+        job_table._jobs["brief_glossary"] = {"status": "running", "progress": 0.0, "message": "",
+                                              "error": None, "cancel_requested": False, "result": None}
+        try:
+            did, lines = _drama_with_lines(isolated_db)
+            wjs._with_episode_context("brief_glossary", did, lines, _Engine(), "claude",
+                                      isolated_db.get_drama(did), {}, None, glossary_terms=self.TERMS)
+        finally:
+            job_table._jobs.pop("brief_glossary", None)
+        assert seen["glossary_terms"] == self.TERMS
+
 class TestBriefReplyLimit:
     def test_the_call_leaves_room_for_thinking_before_the_brief(self, monkeypatch):
         seen = {}

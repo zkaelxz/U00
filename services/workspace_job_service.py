@@ -254,7 +254,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
     # A run takes minutes, and the user may type English meanwhile.
     _save, _notes, kept_edits = translation_finish.own_lines_callbacks(drama_id, lines, provenance)
     job_timing.mark_stage(job_id, "Translate")
-    drama_meta, cost_cap_usd = _episode_context_and_cap(job_id, drama_id, lines, engine, engine_choice, drama_meta, character_names, target_ids, style_guidelines, cost_cap_usd)
+    drama_meta, cost_cap_usd = _episode_context_and_cap(job_id, drama_id, lines, engine, engine_choice, drama_meta, character_names, target_ids, style_guidelines, cost_cap_usd, glossary_terms)
     _, errors = translate_pipeline.translate_lines_with_engine(
         lines, engine, drama_meta=drama_meta, style_note=style_note, novel_reference=novel_reference, force_retranslate=force_retranslate,
         locale=locale, glossary_terms=glossary_terms, style_guidelines=style_guidelines,
@@ -332,12 +332,13 @@ def _end_if_cancelled(job_id, cancelled: bool, check: dict, inbox_drama_id=None)
 
 
 def _episode_context_and_cap(job_id, drama_id, lines, engine, engine_choice, drama_meta,
-                             character_names, target_ids, style_guidelines, cost_cap_usd):
+                             character_names, target_ids, style_guidelines, cost_cap_usd, glossary_terms=None):
     """(drama_meta with its episode context, the cost cap left for the batches). The
     estimate shown before the run counts the pre-read, so the cap does too."""
     spent = []
     meta = _with_episode_context(job_id, drama_id, lines, engine, engine_choice, drama_meta,
-                                 character_names, target_ids, style_guidelines, spent_cb=spent.append)
+                                 character_names, target_ids, style_guidelines, spent_cb=spent.append,
+                                 glossary_terms=glossary_terms)
     return meta, (None if cost_cap_usd is None else max(0.0, cost_cap_usd - sum(spent)))
 
 
@@ -352,7 +353,7 @@ def _logged_and_counted(log, engine, spent_cb):
 
 
 def _with_episode_context(job_id, drama_id, lines, engine, engine_choice, drama_meta,
-                          character_names, target_ids, style_guidelines="", spent_cb=None) -> dict:
+                          character_names, target_ids, style_guidelines="", spent_cb=None, glossary_terms=None) -> dict:
     """drama_meta plus what the batches carry beyond the previous episode's summary:
     the series note (earlier episodes only) and the episode's brief. The brief is
     read from the title when one is saved (so a person's edit is used as written)
@@ -378,7 +379,7 @@ def _with_episode_context(job_id, drama_id, lines, engine, engine_choice, drama_
                 usage_cb=_logged_and_counted(
                     paid_calls.usage_logger(drama_id, engine_choice, engine, "episode_brief"),
                     engine, spent_cb),
-                plain_stream_prompt=stream_recipe.is_active(style_guidelines))
+                plain_stream_prompt=stream_recipe.is_active(style_guidelines), glossary_terms=glossary_terms)
     except (HeadroomError, LLMTaskTimeout, background_jobs.JobCancelled):
         raise
     except Exception as exc:
