@@ -561,7 +561,7 @@ def _repo_modules():
 # imports each other with jobs/ and engine_backends/; bulk/ still imports
 # services/ upward; scanlate/ and voice/ have no layer of their own yet), so
 # their files get the root modules' checks.
-ROOT_MODULE_FOLDERS = ("live", "bulk", "scanlate", "voice", "story")
+ROOT_MODULE_FOLDERS = ("live", "bulk", "scanlate", "voice", "story", "glossary")
 
 
 def _root_module_files():

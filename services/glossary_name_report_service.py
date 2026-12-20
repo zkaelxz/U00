@@ -27,7 +27,7 @@ from typing import Callable, Dict, List, Optional
 import background_jobs
 from jobs import job_launch
 import db
-import glossary_phonetic as ph
+from glossary import glossary_phonetic as ph
 from services import glossary_service, ownership_service
 from services import glossary_variants_service as gv
 from lib.errors import ConflictError, InvalidInputError, RateLimitedError

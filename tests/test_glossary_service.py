@@ -1,7 +1,7 @@
 """Tests for services/glossary_service.py (fully mocked/isolated)."""
 import pytest
 
-import glossary_io
+from glossary import glossary_io
 import translation_guide as tguide
 from engine_backends.engine_registry import WORKFLOW_TIERS
 from services import glossary_service as gs

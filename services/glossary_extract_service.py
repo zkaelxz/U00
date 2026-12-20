@@ -18,9 +18,9 @@ from engine_backends import engine_registry
 from engine_backends import shared as engine_shared
 from engine_backends import paid_calls
 import translation_guide as tguide
-import glossary_extract
+from glossary import glossary_extract
 from engine_backends.shared import TranslationCancelled
-from glossary_io import MIN_ALIAS_LEN, TERM_CATEGORIES, TERM_POLICIES
+from glossary.glossary_io import MIN_ALIAS_LEN, TERM_CATEGORIES, TERM_POLICIES
 from services import job_checkpoint_service, novel_files_service, paid_job_service
 from services.glossary_common import MAX_ITEM_LEN, MAX_LIST_ITEMS, MAX_NOTES_LEN, MAX_TERM_LEN, _drama, _series_id, _text, split_term_conventions
 from lib.errors import (
