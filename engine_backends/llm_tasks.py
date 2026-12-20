@@ -781,7 +781,7 @@ EPISODE_BRIEF_NOTE_CHARS = 1200
 def _episode_brief_source(rows: list) -> str:
     """The episode's text for the pre-read: all of it, or windows spread across it when it is
     over the cap, so a name first said in the last third still reaches the brief."""
-    from glossary_extract import _sample_across_text
+    from glossary.glossary_extract import _sample_across_text
     text = "\n".join(rows)
     return "\n[...]\n".join(_sample_across_text(text, EPISODE_BRIEF_SOURCE_CHARS))
 
@@ -793,6 +793,11 @@ def _episode_brief_names(source: str, glossary_terms) -> list:
              if t.get("category") in NAME_CATEGORIES and (t.get("term_translation") or "").strip()]
     return [(t["term_original"], t["term_translation"].strip())
             for t in matching_glossary_terms(source, named)][:EPISODE_BRIEF_MAX_NAMES]
+
+
+# Far above what a 1,500-character brief needs: a model that thinks first spends part of this before
+# any visible text, and a cap sized for the brief alone left Sonnet 5.5 with an empty or cut-off reply.
+EPISODE_BRIEF_MAX_TOKENS = 2000
 
 
 def generate_episode_brief(lines, engine, drama_meta=None, character_names=None,
@@ -825,12 +830,18 @@ def generate_episode_brief(lines, engine, drama_meta=None, character_names=None,
     earlier = ((drama_meta or {}).get("series_note") or "")[-EPISODE_BRIEF_NOTE_CHARS:]
     prompt = (stream_recipe.build_brief_prompt(source, language) if plain_stream_prompt
               else build_episode_brief_prompt(source, language, fixed_names, earlier))
-    text = call_llm_json(engine, prompt, max_tokens=700, fallback=None, usage_cb=usage_cb)
+    text = call_llm_json(engine, prompt, max_tokens=EPISODE_BRIEF_MAX_TOKENS, fallback=None, usage_cb=usage_cb)
     if not text:
         return ""
     data = extract_first_json_value(text, expect=dict)
     brief = data.get("brief") if isinstance(data, dict) else None
-    return brief.strip()[:EPISODE_BRIEF_MAX_CHARS] if isinstance(brief, str) else ""
+    if not isinstance(brief, str):
+        # Without this a reply cut off mid-string left no brief and no trace of why.
+        import applog
+        applog.get_logger().warning("Episode brief reply had no usable JSON brief (%d characters, it may have "
+                                    "been cut off).", len(text))
+        return ""
+    return brief.strip()[:EPISODE_BRIEF_MAX_CHARS]
 
 
 def flag_uncertain_lines(lines, engine, batch_size: int = 30, progress_cb=None, usage_cb=None,
