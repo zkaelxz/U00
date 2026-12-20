@@ -10,15 +10,13 @@ from services import phone_sites_service as svc
 OK = {"name": "Example Reader", "popular_url": "https://reader.example.test/popular?sort=views", "lang": "en"}
 
 
-def test_add_list_change_remove(client):
+def test_add_list_remove(client):
     assert client.get("/api/sources/phone-sites").json() == []
     made = client.post("/api/sources/phone-sites", json=OK)
     assert made.status_code == 200
     body = made.json()
     assert body["url"] == body["popular_url"] == OK["popular_url"] and body["latest_url"] == ""
     assert client.get("/api/sources/phone-sites").json() == [body]
-    changed = client.put(f"/api/sources/phone-sites/{body['id']}", json={**OK, "name": "Renamed", "lang": "ko"})
-    assert changed.json()["name"] == "Renamed" and changed.json()["lang"] == "ko"
     assert client.delete(f"/api/sources/phone-sites/{body['id']}").status_code == 204
     assert client.get("/api/sources/phone-sites").json() == []
 
@@ -47,7 +45,6 @@ def test_limit_and_unknown_id(client):
     for i in range(svc.MAX_SITES):
         assert client.post("/api/sources/phone-sites", json={**OK, "name": f"S{i}", "popular_url": f"https://s{i}.example.test/list"}).status_code == 200
     assert client.post("/api/sources/phone-sites", json=OK).status_code == 422
-    assert client.put("/api/sources/phone-sites/99999", json=OK).status_code == 404
     assert client.delete("/api/sources/phone-sites/99999").status_code == 404
 
 
@@ -56,11 +53,8 @@ def test_the_fixed_path_is_not_read_as_a_source_name(client):
 
 
 def test_a_duplicate_address_is_refused(client):
-    first = client.post("/api/sources/phone-sites", json=OK).json()
+    client.post("/api/sources/phone-sites", json=OK)
     assert client.post("/api/sources/phone-sites", json={**OK, "name": "Other"}).status_code == 422
-    second = client.post("/api/sources/phone-sites", json={**OK, "popular_url": "https://b.example.test/x"}).json()
-    assert client.put(f"/api/sources/phone-sites/{second['id']}", json=OK).status_code == 422
-    assert client.put(f"/api/sources/phone-sites/{first['id']}", json={**OK, "name": "Same address, same site"}).status_code == 200
 
 
 def test_a_member_may_read_but_not_change_the_list(isolated_db):
@@ -73,7 +67,6 @@ def test_a_member_may_read_but_not_change_the_list(isolated_db):
     assert c.get("/api/sources/phone-sites", headers=_h(member)).status_code == 200
     site = made.json()["id"]
     assert c.post("/api/sources/phone-sites", json=OK, headers=_h(member)).status_code == 403
-    assert c.put(f"/api/sources/phone-sites/{site}", json=OK, headers=_h(member)).status_code == 403
     assert c.delete(f"/api/sources/phone-sites/{site}", headers=_h(member)).status_code == 403
 
 

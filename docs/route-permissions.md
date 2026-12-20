@@ -239,7 +239,6 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/discover/titles/{title_id}/import-to-library` | library.create |
 | `POST /api/discover/translate-query` | library.read |
 | `POST /api/dramas` | library.create |
-| `POST /api/dramas/by-links` | library.read |
 | `POST /api/dramas/covers/backfill` | admin.library |
 | `POST /api/dramas/covers/from-site` | admin.library |
 | `GET /api/dramas/duplicates` | library.read |
@@ -795,7 +794,6 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/phone-sites` | library.read |
 | `POST /api/sources/phone-sites` | admin.settings |
 | `DELETE /api/sources/phone-sites/{site_id}` | admin.settings |
-| `PUT /api/sources/phone-sites/{site_id}` | admin.settings |
 | `POST /api/sources/phone-sync` | library.read |
 | `GET /api/sources/profiles` | admin.settings |
 | `POST /api/sources/profiles/{domain}/{kind}/rollback` | admin.settings |

@@ -553,26 +553,6 @@ def titles_with_page_link(url, principal=None) -> list:
     return sorted(rows, key=lambda r: r["id"])
 
 
-def _page_link_key(url) -> str:
-    """A link's key only when it names a page. display_url collapses a token-like path to the bare host,
-    and a host alone would make every such link on that site match each other."""
-    key = _link_key(url)
-    return key if urlsplit(key).path else ""
-
-
-def find_titles_by_links(urls, principal=None) -> list:
-    """For each link, the id of a title the caller can see that carries it (the oldest when several do),
-    else None, in the order given. Links match on their display-safe form like find_same_titles. One pass
-    over the visible titles, so a page of search results costs one query, not one per result."""
-    by_link = {}
-    for row in sorted(db.list_dramas(visible_to=ownership_service.visible_to_filter(principal)),
-                      key=lambda r: r["id"], reverse=True):
-        key = _page_link_key(row.get("source_url"))
-        if key:
-            by_link[key] = row["id"]
-    return [by_link.get(key) if (key := _page_link_key(u)) else None for u in urls]
-
-
 def set_source_url_once(drama_id, url) -> bool:
     """Records where an import came from, only while the title has no link,
     so what the owner typed is never overwritten. Stores the display-safe
