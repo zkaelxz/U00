@@ -160,6 +160,51 @@ def test_bulk_apply_leaves_a_dubbed_title_dubbed(isolated_db):
     assert _status(isolated_db, did) == "dubbed"
 
 
+# A dub landing after the bulk apply's own status check, right before its "translated"
+# write (a plain update_drama or the guarded promotion), must stand.
+def test_bulk_apply_does_not_undo_a_dub_landing_between_check_and_write(isolated_db, monkeypatch):
+    from tests.test_bulk_translate import _answer_every_request, _claude_engine, _drama, _submit
+    engine = _claude_engine()
+    did = _drama(isolated_db, n=3)
+    bulk_id = _submit(isolated_db, did, engine)
+    real_update, real_promote = isolated_db.update_drama, isolated_db.promote_to_translated
+    fired = []
+
+    def dub_lands_once(drama_id):
+        if not fired:
+            fired.append(1)
+            real_update(drama_id, status="dubbed")
+
+    def update(drama_id, **fields):
+        if fields.get("status") == "translated":
+            dub_lands_once(drama_id)
+        return real_update(drama_id, **fields)
+
+    def promote(drama_id, *args, **kwargs):
+        dub_lands_once(drama_id)
+        return real_promote(drama_id, *args, **kwargs)
+
+    monkeypatch.setattr(isolated_db, "update_drama", update)
+    monkeypatch.setattr(isolated_db, "promote_to_translated", promote)
+    batches = engine.client.messages.batches
+    _answer_every_request(batches)
+    batches.status = "ended"
+    bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine))
+    assert isolated_db.get_bulk_job(bulk_id)["result_summary"]["applied"] > 0
+    assert fired
+    assert _status(isolated_db, did) == "dubbed"
+
+
+# The promotion's blank test runs in SQL but must agree with untranslated_line_count,
+# whose str.strip() treats a full-width (CJK) space as blank where SQLite's TRIM does not.
+def test_a_full_width_space_counts_as_a_blank_translation(isolated_db):
+    did = _two_line_drama(isolated_db, status="aligned", en=("a", "\u3000"))
+    assert translation_finish.untranslated_line_count(did) == 1
+    assert translation_finish.mark_translated_if_complete(did) is False
+    assert isolated_db.promote_to_translated(did) is False
+    assert _status(isolated_db, did) == "aligned"
+
+
 # A later stage ("dubbed", "exported") must never go back, also when it lands between the
 # translate finish's own status check and its write.
 @pytest.mark.parametrize("landing", ["dubbed", "exported"])
