@@ -580,14 +580,18 @@ def sees_learned_style(principal, profile) -> bool:
 _REPLACE_NEEDS_EDIT = "Replacing existing lines or speakers needs permission to edit lines."
 
 
+def acting_may_edit_lines() -> bool:
+    """No principal noted means the local owner, auth off or a job's own
+    thread, which hold every permission."""
+    principal = acting_principal()
+    return principal is None or "lines.edit" in principal.get("permissions", ())
+
+
 def require_acting_lines_edit() -> None:
     """For a job whose route needs only `jobs.start` but whose request would
     replace text or speakers already there: that is an edit, so the caller
-    must also hold `lines.edit` (owner decision 2026-10-10). No principal
-    noted means the local owner, auth off or a job's own thread,
-    which hold every permission."""
-    principal = acting_principal()
-    if principal is not None and "lines.edit" not in principal.get("permissions", ()):
+    must also hold `lines.edit` (owner decision 2026-10-10)."""
+    if not acting_may_edit_lines():
         raise ForbiddenError(_REPLACE_NEEDS_EDIT)
 
 

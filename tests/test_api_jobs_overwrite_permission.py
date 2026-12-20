@@ -153,6 +153,27 @@ def test_no_principal_is_the_local_owner_and_starts_both(monkeypatch):
         assert safe(), name
 
 
+def test_a_page_redo_without_lines_edit_leaves_boxes_added_while_it_runs(monkeypatch):
+    launched = []
+    _redo_page(False, monkeypatch)
+    monkeypatch.setattr(scanlate_pages_service, "start_drama_job",
+                        lambda *a, **k: launched.append(a) or {"job_id": "j"})
+    did = db.create_drama(title_en="Comic 2", source_language="zh")
+    pid = db.create_page(did, 0, "pages/page_0000.png", 120, 80)
+    with _acting(WITH_EDIT):
+        scanlate_run_service.start_run(did, mode="page", page_id=pid, engine="claude")
+    with _acting(NO_EDIT):
+        scanlate_run_service.start_run(did, mode="page", page_id=pid, engine="claude")
+    assert [a[4] for a in launched] == ["page", "missing"]
+    # An editor adds a box before the run reaches the page; the run's detect stage, in that mode, keeps it.
+    box = {"x": 0, "y": 10, "w": 40, "h": 30, "source_text": "你好", "translated_text": "hi", "kind": "bubble"}
+    db.save_bubbles(pid, [box])
+    db.update_page(pid, rendered_filename="pages/page_0000_typeset.png")
+    drama = db.get_drama(did) or {}
+    assert scanlate_run_service._detect_stage(did, drama, pid, launched[1][4], {}, "j") == "skipped"
+    assert [b["source_text"] for b in db.load_bubbles(pid)] == ["你好"]
+
+
 def test_translate_force_over_untranslated_lines_only_needs_jobs_start():
     did = _drama([("你好", "", None)])
     with _acting(NO_EDIT):
