@@ -247,7 +247,8 @@ async def _handle(request: Request, work, uses_engine: bool = False, needs=(), s
             summary="Device token: the titles this person can send into")
 async def get_health(request: Request):
     principal = request.state.principal
-    return _answer(200, await run_in_threadpool(extension_bridge_service.health_payload, principal))
+    return _answer(200, await run_in_threadpool(extension_bridge_service.health_payload, principal,
+                                                list_titles=holds(request, "library.read")))
 
 
 @router.get("/sites", dependencies=[require_device_token()],
@@ -301,8 +302,10 @@ async def post_title(request: Request):
             _require_engine_allowed(request)
         except ForbiddenError:
             may_spend = False
+    # Finding a title needs only lines.edit; making one is adding a title, as on the Library screen.
+    may_create = holds(request, "library.create")
     return await _handle(request, lambda payload: titles.resolve_from_bridge(
-        payload, principal=principal, translate_title=may_spend), needs=_WRITE)
+        payload, principal=principal, translate_title=may_spend, may_create=may_create), needs=_WRITE)
 
 
 @router.post("/capture-summary", dependencies=[require_device_token()],
