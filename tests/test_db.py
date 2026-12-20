@@ -485,6 +485,11 @@ class TestBenchmarkCasesAndRuns:
             assert conn.execute("SELECT COUNT(*) FROM benchmark_runs").fetchone()[0] == 0
 
 
+def _without_data_dir():
+    """The suite points BAIHE_DATA_DIR at a temp folder; these children must derive the library from their own folder."""
+    return {k: v for k, v in os.environ.items() if k != "BAIHE_DATA_DIR"}
+
+
 class TestImportTimeSafety:
     """Step 51: importing db.py alone must never touch a real library path
     -- init has to be lazy (first real get_conn() call), not at import
@@ -554,7 +559,7 @@ class TestImportTimeSafety:
             self._copy_db_and_deps(temp_dir)
             result = subprocess.run(
                 [sys.executable, "-c", "import db"],
-                cwd=temp_dir, capture_output=True, text=True, timeout=30,
+                cwd=temp_dir, capture_output=True, text=True, timeout=30, env=_without_data_dir(),
             )
             assert result.returncode == 0, result.stderr
             assert not os.path.exists(os.path.join(temp_dir, "library")), (
@@ -591,7 +596,7 @@ class TestImportTimeSafety:
             )
             result = subprocess.run(
                 [sys.executable, "-c", script],
-                cwd=temp_dir, capture_output=True, text=True, timeout=30,
+                cwd=temp_dir, capture_output=True, text=True, timeout=30, env=_without_data_dir(),
             )
             assert result.returncode == 0, result.stderr
             assert os.path.exists(os.path.join(temp_dir, "library", "library.db"))
