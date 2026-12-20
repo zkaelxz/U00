@@ -1148,7 +1148,9 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
     # Joined last, after the filters judged each slice on its own: a chunk is one picture to read,
     # and a seam bubble is whole in it. The phone opts in; an older one never sends the field.
     if not store and not job["redo"] and payload.get("stitch") is True and len(decoded) > 1:
-        decoded = quick_read_stitch.stitch(decoded, page_server.MAX_IMAGE_BYTES)
+        # Only the languages whose sites cut strips: a Japanese or unnamed-language run may be separate manga pages with black bleed, and joining two would read them as one.
+        decoded = quick_read_stitch.stitch(decoded, page_server.MAX_IMAGE_BYTES,
+                                           dark_seams=job["source_language"] in ("zh", "ko"))
     job["single"] = len(decoded) == 1
     # A saved page is kept for good, so a saved send refuses every flat page as before.
     job["flat_pages"] = page_capture_checks.FlatPages(decoded, keep_plain=not store)
