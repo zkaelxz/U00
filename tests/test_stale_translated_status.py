@@ -158,3 +158,130 @@ def test_bulk_apply_leaves_a_dubbed_title_dubbed(isolated_db):
     bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine))
     assert isolated_db.get_bulk_job(bulk_id)["result_summary"]["applied"] > 0
     assert _status(isolated_db, did) == "dubbed"
+
+
+# A dub landing after the bulk apply's own status check, right before its "translated"
+# write (a plain update_drama or the guarded promotion), must stand.
+def test_bulk_apply_does_not_undo_a_dub_landing_between_check_and_write(isolated_db, monkeypatch):
+    from tests.test_bulk_translate import _answer_every_request, _claude_engine, _drama, _submit
+    engine = _claude_engine()
+    did = _drama(isolated_db, n=3)
+    bulk_id = _submit(isolated_db, did, engine)
+    real_update, real_promote = isolated_db.update_drama, isolated_db.promote_to_translated
+    fired = []
+
+    def dub_lands_once(drama_id):
+        if not fired:
+            fired.append(1)
+            real_update(drama_id, status="dubbed")
+
+    def update(drama_id, **fields):
+        if fields.get("status") == "translated":
+            dub_lands_once(drama_id)
+        return real_update(drama_id, **fields)
+
+    def promote(drama_id, *args, **kwargs):
+        dub_lands_once(drama_id)
+        return real_promote(drama_id, *args, **kwargs)
+
+    monkeypatch.setattr(isolated_db, "update_drama", update)
+    monkeypatch.setattr(isolated_db, "promote_to_translated", promote)
+    batches = engine.client.messages.batches
+    _answer_every_request(batches)
+    batches.status = "ended"
+    bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine))
+    assert isolated_db.get_bulk_job(bulk_id)["result_summary"]["applied"] > 0
+    assert fired
+    assert _status(isolated_db, did) == "dubbed"
+
+
+# The promotion's blank test runs in SQL but must agree with untranslated_line_count,
+# whose str.strip() treats a full-width (CJK) space as blank where SQLite's TRIM does not.
+def test_a_full_width_space_counts_as_a_blank_translation(isolated_db):
+    did = _two_line_drama(isolated_db, status="aligned", en=("a", "\u3000"))
+    assert translation_finish.untranslated_line_count(did) == 1
+    assert translation_finish.mark_translated_if_complete(did) is False
+    assert isolated_db.promote_to_translated(did) is False
+    assert _status(isolated_db, did) == "aligned"
+
+
+# A later stage ("dubbed", "exported") must never go back, also when it lands between the
+# translate finish's own status check and its write.
+@pytest.mark.parametrize("landing", ["dubbed", "exported"])
+def test_translate_finish_does_not_undo_a_later_stage_landing_between_check_and_write(isolated_db, monkeypatch, landing):
+    from types import SimpleNamespace as NS
+    from services import export_service
+    did = _two_line_drama(isolated_db, status="aligned", en=("a", ""))
+    lines = isolated_db.load_line_objects(did)
+    lines[1].en = "b"
+    isolated_db.save_lines(did, lines, fields=("en",))
+    real_check = translation_finish.may_become_translated
+
+    def check_then_stage_lands(drama_id):
+        allowed = real_check(drama_id)
+        if landing == "dubbed":
+            isolated_db.update_drama(drama_id, status="dubbed")   # as listen_service.apply_narration_result
+        else:
+            assert export_service.mark_exported_if_complete(drama_id, "en")
+        return allowed
+
+    monkeypatch.setattr(translation_finish, "may_become_translated", check_then_stage_lands)
+    translation_finish.finish_translation_run(did, lines, NS(model="fake"), "claude", "audio_drama",
+                                              glossary_terms=[], errors=[], enforce_ids={ln.id for ln in lines})
+    assert _status(isolated_db, did) == landing
+
+
+# "exported" is later than "dubbed" and must not go back, also when it lands between the dub
+# apply's own status check and its write.
+def test_dub_apply_does_not_undo_an_export_landing_between_check_and_write(isolated_db, monkeypatch):
+    from services import export_service, listen_service
+    did = _two_line_drama(isolated_db, status="translated", en=("a", "b"))
+    lines = isolated_db.load_line_objects(did)
+    for ln in lines:
+        ln.dub_filename = f"clip{ln.id}.wav"
+    saved = []
+    real_save = listen_service._save_narration_times
+    real_get = isolated_db.get_drama
+    fired = []
+
+    def save_and_note(*args, **kwargs):
+        saved.append(real_save(*args, **kwargs))
+        return saved[-1]
+
+    def get_then_export_lands(drama_id):
+        drama = real_get(drama_id)
+        if saved and not fired:      # the status read that follows the line save
+            fired.append(1)
+            assert export_service.mark_exported_if_complete(drama_id, "en")
+        return drama
+
+    monkeypatch.setattr(listen_service, "_save_narration_times", save_and_note)
+    monkeypatch.setattr(isolated_db, "get_drama", get_then_export_lands)
+    try:
+        listen_service.apply_narration_result(did, {"lines": lines, "errors": []})
+    finally:
+        monkeypatch.setattr(isolated_db, "get_drama", real_get)
+    assert fired
+    assert _status(isolated_db, did) == "exported"
+
+
+# A blanking edit whose own status sync runs between the blank count and the promotion sees
+# "aligned" and does nothing, so the promotion itself must refuse a title with a blank line.
+def test_blanking_edit_between_count_and_promotion_does_not_leave_translated_with_a_blank(isolated_db, monkeypatch):
+    did = _two_line_drama(isolated_db, status="aligned", en=("a", "b"))
+    last = isolated_db.load_lines(did)[1]["id"]
+    real_count = translation_finish.untranslated_line_count
+    fired = []
+
+    def count_then_blank_lands(drama_id):
+        found = real_count(drama_id)
+        if not fired:
+            fired.append(1)
+            lines_service.patch_line(drama_id, last, en="")   # runs its own status sync
+        return found
+
+    monkeypatch.setattr(translation_finish, "untranslated_line_count", count_then_blank_lands)
+    translation_finish.mark_translated_if_complete(did)
+    monkeypatch.setattr(translation_finish, "untranslated_line_count", real_count)
+    assert real_count(did) == 1
+    assert _status(isolated_db, did) == "aligned"
