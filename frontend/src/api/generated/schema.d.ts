@@ -1013,6 +1013,8 @@ export interface components {
         BenchmarkCaseTiming: {
             /** End Error S */
             end_error_s: number | null;
+            /** End Offset S */
+            end_offset_s: number | null;
             /** Lines */
             lines: number;
             /** Merged */
@@ -1025,6 +1027,8 @@ export interface components {
             split: boolean;
             /** Start Error S */
             start_error_s: number | null;
+            /** Start Offset S */
+            start_offset_s: number | null;
         };
         /** BenchmarkClipCheck */
         BenchmarkClipCheck: {
@@ -1696,9 +1700,13 @@ export interface components {
             duration_seconds: number | null;
             /** Error */
             error: string | null;
+            /** Gender Flip */
+            gender_flip: boolean | null;
             judge: components["schemas"]["BenchmarkJudgeScore"] | null;
             /** Metric */
             metric: string | null;
+            /** Names Missed */
+            names_missed: string[];
             /** Output Text */
             output_text: string;
             /** Passed */
@@ -1754,6 +1762,8 @@ export interface components {
             error_count: number;
             /** Finished At */
             finished_at: string | null;
+            /** Gender Flips */
+            gender_flips: number | null;
             /** Id */
             id: number;
             judge: components["schemas"]["BenchmarkJudgeSummary"] | null;
@@ -1764,6 +1774,8 @@ export interface components {
             label: string | null;
             /** Model */
             model: string | null;
+            /** Names Missed Count */
+            names_missed_count: number | null;
             /** Note */
             note: string | null;
             /**
@@ -2158,6 +2170,8 @@ export interface components {
         BenchmarkSweepHoldout: {
             /** Default Errors */
             default_errors: number;
+            /** Default Flips */
+            default_flips: number | null;
             /** Default Run Id */
             default_run_id: number;
             /** Default Score */
@@ -2166,6 +2180,8 @@ export interface components {
             delta: number | null;
             /** Winner Errors */
             winner_errors: number;
+            /** Winner Flips */
+            winner_flips: number | null;
             /** Winner Run Id */
             winner_run_id: number;
             /** Winner Score */
@@ -2332,6 +2348,10 @@ export interface components {
             cases: number;
             /** End Median Ms */
             end_median_ms: number | null;
+            /** End P90 Ms */
+            end_p90_ms: number | null;
+            /** End Signed Median Ms */
+            end_signed_median_ms: number | null;
             /** Merged */
             merged: number | null;
             /** Missed */
@@ -2342,6 +2362,10 @@ export interface components {
             split: number | null;
             /** Start Median Ms */
             start_median_ms: number | null;
+            /** Start P90 Ms */
+            start_p90_ms: number | null;
+            /** Start Signed Median Ms */
+            start_signed_median_ms: number | null;
             /** Within */
             within: number | null;
         };
@@ -2495,6 +2519,12 @@ export interface components {
             context_window: number;
             /** Context Window Ahead */
             context_window_ahead: number;
+            /** Episode Brief */
+            episode_brief: boolean;
+            /** Female Pronouns */
+            female_pronouns: boolean;
+            /** Genre Notes */
+            genre_notes: boolean;
             /** Memory Examples */
             memory_examples: boolean;
             /** Reflect */
@@ -2515,6 +2545,12 @@ export interface components {
             context_window?: number | null;
             /** Context Window Ahead */
             context_window_ahead?: number | null;
+            /** Episode Brief */
+            episode_brief?: boolean | null;
+            /** Female Pronouns */
+            female_pronouns?: boolean | null;
+            /** Genre Notes */
+            genre_notes?: boolean | null;
             /** Memory Examples */
             memory_examples?: boolean | null;
             /** Reflect */

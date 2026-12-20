@@ -18995,7 +18995,6 @@
     "tests/test_sources_extension_only.py::test_challenge_protected_sites_stop_early_without_a_marker[https://soraraw.com/manga/example-1/ch-1]": 0.023369889999685256,
     "tests/test_sources_extension_only.py::test_challenge_protected_sites_stop_early_without_a_marker[https://syosetu.org/novel/12345/1.html]": 0.030338197999981276,
     "tests/test_sources_extension_only.py::test_challenge_protected_sites_stop_early_without_a_marker[https://www.blacktoon.com/webtoon/1.html]": 0.031135543000345933,
-    "tests/test_sources_extension_only.py::test_challenge_protected_sites_stop_early_without_a_marker[https://www.kagane.moe/series/example]": 0.030771143000038137,
     "tests/test_sources_extension_only.py::test_default_is_not_marked": 0.026167044999965583,
     "tests/test_sources_extension_only.py::test_explicit_search_stops_and_a_general_search_skips_quietly": 0.508940260999907,
     "tests/test_sources_extension_only.py::test_later_static_success_sets_the_hint_but_keeps_the_marker": 0.4984092409997629,

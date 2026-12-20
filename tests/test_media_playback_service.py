@@ -20,6 +20,7 @@ class TestBurnPreview:
         assert cmd[cmd.index("-ss") + 1] == "10.5"
         assert float(cmd[cmd.index("-t") + 1]) == pytest.approx(6.75)
         vf = cmd[cmd.index("-vf") + 1]
+        assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
         assert vf.startswith("subtitles='") and "force_style" not in vf and "crop" not in vf
 
     def test_ass_tempfile_is_cleaned_up_even_on_failure(self, monkeypatch):

@@ -174,6 +174,22 @@ def test_burned_video_runs_and_writes_artifact(local_client, drama, isolated_db,
     assert local_client.get(f"/api/artifacts/dramas/{drama}/video").status_code == 200
 
 
+@pytest.mark.parametrize("name,codec,faststart", [
+    ("source.mp4", "libx264", True), ("source.mov", "libx264", True),
+    ("source.mkv", "libx264", False), ("source.webm", "libvpx-vp9", False),
+])
+def test_burned_video_pins_an_8_bit_encoder_per_container(
+        local_client, drama, isolated_db, fake_ffmpeg, name, codec, faststart):
+    _add_video(isolated_db, drama, name)
+    assert local_client.post(f"/api/export/dramas/{drama}/burned-video").status_code == 200
+    assert wait_for_job(f"burned_video_{drama}", timeout=6.0)["status"] == "done"
+    cmd, _ = fake_ffmpeg.calls[0]
+    assert cmd[cmd.index("-c:v") + 1] == codec
+    assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
+    assert ("+faststart" in cmd) is faststart
+    assert cmd[-1] == f"out{os.path.splitext(name)[1]}"
+
+
 def test_burned_video_keeps_overlapping_cues(local_client, drama, isolated_db, monkeypatch):
     isolated_db.save_lines(drama, [
         Line(idx=0, start=0.0, end=3.0, zh="你好", en="Hello"),

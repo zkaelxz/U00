@@ -15,7 +15,7 @@ from jobs import run_settings as job_run_settings
 # of scalars only; strings go through redact_for_support (secrets stripped,
 # absolute paths collapsed to ".../name") and URLs are replaced.
 RESULT_ALLOWED_KEYS = (
-    "failed_reason", "detail", "errors", "lines_replaced", "cap_reached", "translated_count",
+    "failed_reason", "detail", "errors", "lines_replaced", "cap_reached", "glossary_reasks", "translated_count",
     "fixed_count", "total_flagged", "timing_skipped_count", "existing_line_count", "line_count",
     "gpu_fallback", "device_notice", "device", "word_align_error", "forced_align_error",
     "coverage_warning", "speaker_count_hint", "backend_fallback", "stage_summary", "diarize_skipped_reason",

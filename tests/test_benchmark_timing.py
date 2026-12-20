@@ -61,6 +61,19 @@ class TestSummary:
         assert s["start_median_ms"] == 100 and s["end_median_ms"] == 100
         assert s["within"] == 0.5
 
+    def test_signed_median_says_early_or_late_and_p90_is_of_the_absolute_error(self):
+        early = [timing.case_timing([_line(0.25 - d, 2.25 - d)], 0.25, 2.25) for d in (0.1, 0.1, 0.4)]
+        s = timing.summarise(early)
+        assert s["start_signed_median_ms"] == -100 and s["end_signed_median_ms"] == -100
+        assert s["start_p90_ms"] == 400 and s["start_median_ms"] == 100
+        assert timing.case_timing([_line(0.35, 2.55)], 0.25, 2.25)["end_offset_s"] == 0.3
+
+    def test_results_saved_before_signed_offsets_still_summarise(self):
+        old = {"lines": 1, "missed": False, "split": False, "merged": False,
+               "start_error_s": 0.2, "end_error_s": 0.1, "silence": None}
+        s = timing.summarise([old])
+        assert s["start_signed_median_ms"] is None and s["start_p90_ms"] == 200
+
     def test_no_timed_cases(self):
         assert timing.summarise([None, None]) == {"cases": 0}
 

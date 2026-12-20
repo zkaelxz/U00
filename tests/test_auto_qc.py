@@ -82,6 +82,17 @@ def test_number_not_in_source_is_flagged_as_likely_hallucination(src, tgt, text)
     ("万一他来了呢？", "What if he comes?"),
     ("四周都是人。", "There are people all around."),
     ("一个人也没有。", "No one at all."),
+    # Idiomatic ways of carrying a number over:
+    ("来了三四个人。", "Three or four people came."),
+    ("我看了七八遍。", "I watched it seven or eight times."),
+    ("十五点见。", "See you at 3 p.m."),
+    ("第二天他走了。", "The next day he left."),
+    ("等了三十分钟。", "I waited half an hour."),
+    ("来了几百个人。", "Hundreds of people came."),
+    # Korean: hangul numerals are read for the reverse check only.
+    ("삼백 원이에요.", "It's 300 won."),
+    ("십오 분 남았어요.", "15 minutes left."),
+    ("여덟 명이 왔다.", "8 people came."),
 ])
 def test_correctly_carried_over_details_are_not_flagged(src, tgt):
     assert auto_qc.check_line(src, tgt, NAMES) == []
@@ -270,3 +281,15 @@ def test_run_auto_qc_orders_names_once_and_matches_check_line():
     assert [bool(e) for e in expected] == [True, True, False]
     assert [i for _, i in auto_qc.find_issues(lines, names)] == [e for e in expected if e]
     assert auto_qc.run_auto_qc(lines, names)["flagged"] == 2
+
+
+@pytest.mark.parametrize("src, tgt, direction, text", [
+    ("我等了三年。", "I waited two years.", "missing", "三"),
+    ("来了三四个人。", "Nine people came.", "extra", "Nine"),
+    ("十五点见。", "See you at 3 a.m.", "missing", "十五"),
+    ("等了三十分钟。", "I waited ten minutes.", "missing", "三十"),
+    ("삼백 원이에요.", "It's 500 won.", "extra", "500"),
+])
+def test_real_number_changes_are_still_flagged_after_idiom_allowances(src, tgt, direction, text):
+    assert any(i["direction"] == direction and i["text"].lower() == text.lower()
+               for i in auto_qc.check_line(src, tgt))

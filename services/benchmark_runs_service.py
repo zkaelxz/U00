@@ -12,6 +12,8 @@ import db
 from services import asr_timing_service
 from services.benchmark_hardsub_read_service import is_unreadable
 from services.benchmark_case_service import redact
+from engine_backends.glossary_check import NAME_CATEGORIES
+from services.benchmark_scoring_service import gender_flip, names_missed
 from services.benchmark_script_service import add_counts, count_scripts, empty_counts
 from lib.errors import InvalidInputError, NotFoundError
 
@@ -79,10 +81,36 @@ def _version(value) -> int:
     return value or 1
 
 
+def _run_names(session: dict) -> list:
+    """The English names of the glossary the run translated with; none when it used no series."""
+    options = session_out(session)["context_settings"].get("translate_options") or {}
+    series_id = options.get("series_id")
+    if not series_id:
+        return []
+    return [t["term_translation"] for t in db.list_effective_glossary_terms(series_id)
+            if t.get("category") in NAME_CATEGORIES and (t.get("term_translation") or "").strip()]
+
+
+def _with_text_checks(cell: dict, stage: str, reference, names: list) -> dict:
+    """Adds the translation checks chrF can't see (a pronoun that changed gender, a glossary name
+    the reference has and the output lost). Read-time only, so older runs get them too. A result
+    with no output or no reference is not checked."""
+    if stage == "translation" and reference and cell["output_text"] and not cell["error"]:
+        cell["gender_flip"] = gender_flip(cell["output_text"], reference)
+        cell["names_missed"] = names_missed(cell["output_text"], reference, names)
+    return cell
+
+
 def _results_with_scripts(session: dict, rows: list) -> list:
-    languages = {c["id"]: c.get("source_language")
-                 for c in db.list_benchmark_cases(session["stage"])}
-    return [_result_out(r, session["stage"], languages.get(r.get("case_id"))) for r in rows]
+    cases = {c["id"]: c for c in db.list_benchmark_cases(session["stage"])}
+    names = _run_names(session) if session["stage"] == "translation" else []
+    out = []
+    for r in rows:
+        case = cases.get(r.get("case_id"))
+        cell = _result_out(r, session["stage"], case.get("source_language") if case else None)
+        reference = texts_at(case, _version(r.get("ref_version")))[1] if case else None
+        out.append(_with_text_checks(cell, session["stage"], reference, names))
+    return out
 
 
 def _run_with_scripts(run: dict, results: list) -> dict:
@@ -91,7 +119,10 @@ def _run_with_scripts(run: dict, results: list) -> dict:
     for r in results:
         if r and r["script_counts"]:
             total, any_counts = add_counts(total, r["script_counts"]), True
+    checked = [r for r in results if r and r.get("gender_flip") is not None]
     return dict(run, script_counts=total if any_counts else None,
+                gender_flips=sum(r["gender_flip"] for r in checked) if checked else None,
+                names_missed_count=sum(len(r["names_missed"]) for r in checked) if checked else None,
                 timing=asr_timing_service.summarise([r["timing"] for r in results if r]))
 
 
@@ -214,12 +245,14 @@ def arena(run_ids: list) -> dict:
     _check_same_scoring(runs)
     cases = {c["id"]: c for c in db.list_benchmark_cases(stage)}
     shared, by_run, why = _compared_cases(runs, cases)
+    run_names = [_run_names(s) if stage == "translation" else [] for s in runs]
     rows = []
     for cid in shared:
         c = cases[cid]
         version = _version(by_run[0][cid].get("ref_version"))
         source_text, reference_text = texts_at(c, version)
-        cells = [_result_out(res[cid], stage, c.get("source_language")) for res in by_run]
+        cells = [_with_text_checks(_result_out(res[cid], stage, c.get("source_language")), stage,
+                                   reference_text, names) for res, names in zip(by_run, run_names)]
         rows.append({"case_id": cid, "label": c.get("label") or cells[0]["case_label"],
                      "source_text": source_text, "reference_text": reference_text,
                      "tier": c.get("tier"), "ref_version": version,

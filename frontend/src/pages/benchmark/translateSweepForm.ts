@@ -64,6 +64,9 @@ const STEP_NAMES: Record<string, string> = {
   style_preset: 'Style preset',
   memory_examples: 'Translation-memory examples',
   temperature: 'Temperature',
+  episode_brief: 'Read the whole episode first',
+  female_pronouns: 'She/her for unclear pronouns',
+  genre_notes: 'Genre notes',
 }
 
 function valueText(value: SweepStep['value']): string {

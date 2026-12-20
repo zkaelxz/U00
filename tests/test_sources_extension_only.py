@@ -276,7 +276,6 @@ def test_scheduled_check_skips_quietly(isolated_db):
     "https://blacktoon511.com/webtoon/18608.html",
     "https://www.blacktoon.com/webtoon/1.html",
     "https://mangafire.to/title/70px7-example",
-    "https://www.kagane.moe/series/example",
     "https://syosetu.org/novel/12345/1.html",
     "https://novelpia.com/novel/1",
     "https://novel.naver.com/webnovel/list?novelId=1",
