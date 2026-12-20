@@ -160,6 +160,17 @@ def ocr_backend_installed(backend: str, tesseract_cmd: str | None = None) -> boo
     return ocr.backend_problem(backend, tesseract_cmd) is None
 
 
+def art_caption_reader(lang: str, ocr_backend: str) -> str | None:
+    """The installed line reader that would find the captions on the art, or None.
+    `caption_line_backend` only looks for RapidOCR's model files, so the package is
+    checked too; PaddleOCR is the fallback for a page reader that cannot read lines."""
+    from scanlate import scanlate
+    reader = scanlate.caption_line_backend(lang, ocr_backend)
+    if reader is not None and ocr_backend_installed(reader):
+        return reader
+    return "paddle" if ocr_backend_installed("paddle") else None
+
+
 def _weights_cached():
     try:
         from scanlate import scanlate_detect
@@ -229,9 +240,9 @@ def get_config(drama_id: int) -> dict:
         "ocr_backend": ocr_backend,
         "ocr_backend_installed": ocr_backend_installed(
             ocr_backend, str(settings_service.get("tesseract_cmd")) or None),
-        # Captions on the art need PaddleOCR and the LaMa model; the panel turns
-        # them on by default only when both are here.
-        "art_captions_available": ocr_backend_installed("paddle") and lama_cached,
+        # Captions on the art need a line reader (the page's own RapidOCR or PaddleOCR) and
+        # the LaMa model; the panel turns them on by default only when both are here.
+        "art_captions_available": art_caption_reader(lang, ocr_backend) is not None and lama_cached,
         "page_count": len(pages),
         "pages_with_regions": sum(1 for p in pages if p["id"] in with_regions),
         "pages_rendered": sum(1 for p in pages if p.get("rendered_filename")),
