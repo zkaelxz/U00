@@ -99,9 +99,9 @@ shallow clone must reach that commit: deepen it until `git merge-base` prints on
 
 Two PRs that share no file can still break each other, and the clear lane finds that out after the merge, not before it. When
 the base has moved since the PR's run, a clear-lane merge lands a tree no PR run tested, so it is tested whole only after the
-merge ("After a merge" below), and the nightly run is the second net. The clear lane is on trial (owner, 2026-11-14): until the owner
-calls it routine, a thread that merges by it says so in its merge report, quotes the output of `python tools/pr_lane.py` and gives
-the result of the push run that covers the merge, so that the first ones can be reviewed.
+merge ("After a merge" below), and the nightly run is the second net. The clear lane is routine (owner, 2026-12-20; it was on trial
+from 2026-11-14): a thread that merges by it quotes the output of `python tools/pr_lane.py` in its merge report and gives the result
+of the push run that covers the merge.
 
 ## CI layout
 
