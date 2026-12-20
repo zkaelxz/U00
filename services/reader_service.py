@@ -58,15 +58,15 @@ import core as core_module
 from lib import ids as lib_ids
 import db
 import media_inspect
-import novel_text
-import reader
+from novel import novel_text
+from novel import reader
 import storage
 from story import story_context
 import subtitle_formats
 from engine_backends import engine_registry, llm_tasks
 from engine_backends import line_text
 from story import universe_wiki
-import vocab_export
+from novel import vocab_export
 from engine_backends import paid_calls
 from engine_backends import medium_prompts
 from services import (engine_failure_service, glossary_service, novel_line_chapters_service,
@@ -377,7 +377,7 @@ def llm_engine(engine_name=None, model=None):
 def _run_engine(fn, meter=None, engine=None):
     """meter: (engine, operation, drama_id) for a paid call, so its usage is
     logged whether or not it worked. engine: names it in a failure when no meter is given."""
-    import dictionary
+    from novel import dictionary
     try:
         if meter is None:
             return fn()
@@ -648,7 +648,7 @@ def lookup_page_definitions(drama_id: int, page: int, chapter_size: int = DEFAUL
     saves each definition to the drama's vocab list (insert-if-absent,
     never overwriting an existing lookup). Returns {drama_id, page,
     definitions: {word: {reading, definitions}}, saved}."""
-    import dictionary
+    from novel import dictionary
     import segment
     drama = _require_drama(drama_id)
     lines = _require_lines(drama_id)

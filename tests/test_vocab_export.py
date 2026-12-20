@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 
-import vocab_export
+from novel import vocab_export
 
 genanki = pytest.importorskip("genanki")
 

@@ -10,7 +10,7 @@ import types
 
 import pytest
 
-import vocab_export
+from novel import vocab_export
 
 
 class _Line:

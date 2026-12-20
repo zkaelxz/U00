@@ -54,7 +54,7 @@ def chapter_start_idxs(lines) -> set:
     """idx of the lines that open a chapter. Headings in a row count as one start, chosen as
     novel_text.chapter_starts chooses it: the first of a pair (a title printed twice, or a volume
     heading over a chapter heading), the last of a longer run (a contents page)."""
-    from novel_text import _HEADING_RUN, is_chapter_heading
+    from novel.novel_text import _HEADING_RUN, is_chapter_heading
     starts, run = set(), []
 
     def close_run():
@@ -78,5 +78,5 @@ def novel_paragraph_ends(drama_meta, lines):
     if medium_prompts.kind_for(drama_meta) != "novel" or not drama_id:
         return None
     import db
-    from novel_text import narration_paragraph_ends
+    from novel.novel_text import narration_paragraph_ends
     return narration_paragraph_ends(lines, os.path.join(db.DRAMAS_DIR, str(drama_id)))

@@ -29,7 +29,7 @@ from typing import Optional
 
 import background_jobs
 from jobs import job_launch
-import novel_text
+from novel import novel_text
 import db
 from engine_backends import llm_tasks, engine_registry
 from engine_backends import paid_calls, pricing

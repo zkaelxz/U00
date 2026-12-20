@@ -14,7 +14,7 @@ import re
 
 from core import SOURCE_LANGUAGES
 from lib.safe_paths import plain_file_in
-from novel_text import RUBY_READING_TAGS, is_chapter_heading
+from novel.novel_text import RUBY_READING_TAGS, is_chapter_heading
 
 IMG_TOKEN_RE = re.compile(r"\[\[IMG:([^\]]+)\]\]")
 

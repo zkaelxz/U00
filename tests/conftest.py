@@ -112,7 +112,7 @@ atexit.register(rmtree_retrying, _SESSION_ROOT)
 db.configure_library_dir(os.path.join(_SESSION_ROOT, "library"))
 db.init_db()
 
-import dictionary  # noqa: E402  (the one path not derived from db.LIBRARY_DIR)
+from novel import dictionary  # noqa: E402  (the one path not derived from db.LIBRARY_DIR)
 dictionary.CEDICT_PATH = os.path.join(db.LIBRARY_DIR, "cedict.txt")
 
 # Belt and braces: anything that still reaches the real library -- a path

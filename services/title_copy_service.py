@@ -6,7 +6,7 @@ import os
 import shutil
 
 import db
-import novel_text
+from novel import novel_text
 from services import drama_service, ownership_service
 from lib.errors import ConflictError, ForbiddenError, ServiceError
 

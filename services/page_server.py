@@ -863,7 +863,7 @@ def translate_text_block(text: str, source_language: str, target_language: str,
     engine and holds no key of its own.
     """
     import db
-    import novel_text
+    from novel import novel_text
     from engine_backends import standalone
 
     # A captured page includes the site's own notices above and below the chapter.
