@@ -11,7 +11,7 @@ import uuid
 from typing import Optional
 
 import db
-import novel_text
+from novel import novel_text
 from engine_backends import engine_registry, local as engine_local
 from lib.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UnsupportedOperationError
 from services import glossary_extract_service, queue_service as q
@@ -452,7 +452,7 @@ def start_step(principal, drama: dict, step: str, settings: dict) -> Optional[st
 
 
 def _start_lines(principal, drama_id: int, settings: dict) -> Optional[str]:
-    import novel_text
+    from novel import novel_text
     from services import narration_service
     lines = lines_choice(drama_id, settings)
     first, last = lines.get("chapter_from"), lines.get("chapter_to")

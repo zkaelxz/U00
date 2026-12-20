@@ -214,7 +214,7 @@ def chapter_body(text: str, *, keep_repeated_heading: bool = False, keep_edge_no
     uploaded .txt goes through, without the site's navigation and address lines
     and without a title printed twice in a row. The keep_ flags give the text as it
     was saved before each of those steps (_SAVED_BEFORE)."""
-    import novel_text
+    from novel import novel_text
     loaded = novel_text.load_novel_text_for_context(text.encode("utf-8"), "imported.txt")
     loaded = novel_text.drop_site_chrome(loaded)
     if not (keep_edge_notices or keep_repeated_heading):
@@ -288,7 +288,7 @@ def append_novel_chapter_once(drama_id: int, text: str, heading: str, url: str =
                for old in ({}, *_SAVED_BEFORE)):
             return False
         save_novel_text(drama_id, text, append=True, heading=heading, url=url, source=source)
-        import novel_text
+        from novel import novel_text
         folder = db.drama_dir(drama_id)
         try:
             novel_text.write_phone_added(folder, novel_text.read_phone_added(folder) + 1)

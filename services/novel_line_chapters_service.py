@@ -16,7 +16,7 @@ import os
 import re
 
 import db
-import novel_text
+from novel import novel_text
 from services import novel_chapters_service, ownership_service
 from sources import chapter_manifest as manifest
 

@@ -16,7 +16,7 @@ import time
 import uuid
 import video_export
 from lib.atomic_write import remove_file, replace_file
-from novel_text import (  # noqa: F401 (re-exported)
+from novel.novel_text import (  # noqa: F401 (re-exported)
     NARRATION_TRACK_NAMES, NARRATION_WAITING_NAME, NOVEL_SOURCE_FILENAME, find_narration_track, heading_title,
     is_chapter_heading, narration_paragraph_ends)
 

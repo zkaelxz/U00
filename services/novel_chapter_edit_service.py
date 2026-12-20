@@ -20,7 +20,7 @@ import shutil
 import tempfile
 
 import db
-import novel_text
+from novel import novel_text
 from core import line_from_row
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from services import (drama_service, extension_novel_service, media_upload_service,

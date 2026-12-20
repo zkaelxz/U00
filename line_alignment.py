@@ -7,7 +7,7 @@ import difflib
 import re
 
 from core import Line
-from novel_text import split_sentences
+from novel.novel_text import split_sentences
 from segment_splitting import encode_line_words, line_words
 
 

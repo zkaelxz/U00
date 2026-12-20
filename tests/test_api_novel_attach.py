@@ -477,7 +477,7 @@ def test_ocr_text_is_saved_as_the_titles_chapters_too(client, monkeypatch):
 
 
 def test_chapter_count_includes_front_matter_and_handles_no_headings():
-    import novel_text
+    from novel import novel_text
     assert novel_text.chapter_count("") == 0
     assert novel_text.chapter_count("a\n\nb") == 1
     assert novel_text.chapter_count("第一章\n\n甲。\n\n第二章\n\n乙。") == 2
@@ -692,7 +692,7 @@ def test_adding_new_chapters_reads_the_saved_chapters_under_the_page_lock(client
 
 def test_adding_chapters_records_what_waits_for_lines_and_a_retry_still_reports_it(client):
     import db
-    import novel_text
+    from novel import novel_text
     from sources import pipeline
     did = _drama()
     pipeline.append_novel_chapter_once(did, "甲说了话。", "第一章 开始", source="x")
@@ -717,7 +717,7 @@ def test_adding_chapters_records_what_waits_for_lines_and_a_retry_still_reports_
 
 def test_a_text_edit_after_chapters_were_added_blocks_more_instead_of_losing_their_lines(client):
     import db
-    import novel_text
+    from novel import novel_text
     from sources import pipeline
     did = _drama()
     pipeline.append_novel_chapter_once(did, "甲说了话。", "第一章 开始", source="x")
@@ -737,7 +737,7 @@ def test_a_text_edit_after_chapters_were_added_blocks_more_instead_of_losing_the
 
 def test_a_failed_replace_keeps_the_marker_of_the_old_text(client, monkeypatch):
     import db
-    import novel_text
+    from novel import novel_text
     from sources import pipeline
     did = _drama()
     pipeline.append_novel_chapter_once(did, "甲说了话。", "第一章 开始", source="x")

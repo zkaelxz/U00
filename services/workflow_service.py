@@ -3,7 +3,7 @@ Never imports fastapi.
 """
 import os
 
-import novel_text
+from novel import novel_text
 
 
 def compute_workspace_stage_index(drama, lines, ddir):

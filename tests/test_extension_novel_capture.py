@@ -244,7 +244,7 @@ def test_a_title_printed_twice_in_a_row_is_saved_once(token, title):
 
 def test_a_chapter_saved_with_its_title_doubled_is_still_found_on_a_second_capture(
         token, title, monkeypatch):
-    import novel_text
+    from novel import novel_text
     with monkeypatch.context() as before:
         before.setattr(novel_text, "drop_repeated_heading", lambda text: text)
         assert _save(token, title, text=DOUBLED).payload["saved"] is True
@@ -257,7 +257,7 @@ def test_a_chapter_saved_with_its_title_doubled_is_still_found_on_a_second_captu
 def test_a_retry_of_a_block_written_with_its_title_doubled_does_not_append_again(
         title, monkeypatch):
     import types
-    import novel_text
+    from novel import novel_text
     ch = types.SimpleNamespace(title="第三章 夜雨", series_id="s1", chapter_id="c3", url="")
     with monkeypatch.context() as before:
         before.setattr(novel_text, "drop_repeated_heading", lambda text: text)
@@ -277,7 +277,7 @@ def test_a_new_capture_is_saved_without_the_sites_notices(token, title):
 
 
 def test_a_chapter_saved_with_its_notices_is_still_found_on_a_second_capture(token, title, monkeypatch):
-    import novel_text
+    from novel import novel_text
     with monkeypatch.context() as before:
         before.setattr(novel_text, "drop_edge_notices", lambda text: text)
         assert _save(token, title, text=WITH_NOTICES).payload["saved"] is True
@@ -289,7 +289,7 @@ def test_a_chapter_saved_with_its_notices_is_still_found_on_a_second_capture(tok
 
 def test_a_retry_of_a_block_written_with_its_notices_does_not_append_again(title, monkeypatch):
     import types
-    import novel_text
+    from novel import novel_text
     ch = types.SimpleNamespace(title="第三章 夜雨", series_id="s1", chapter_id="c3", url="")
     with monkeypatch.context() as before:
         before.setattr(novel_text, "drop_edge_notices", lambda text: text)
@@ -303,7 +303,7 @@ END_NOTICE_ONLY = "第三章 夜雨\n\n" + "雨下了一整夜。\n" * 60 + "内
 
 def test_a_retry_of_a_block_whose_only_notice_was_at_the_end_keeps_the_chapter_list(title, monkeypatch):
     import types
-    import novel_text
+    from novel import novel_text
     ch = types.SimpleNamespace(title="第三章 夜雨", series_id="s1", chapter_id="c3", url="")
     with monkeypatch.context() as before:
         before.setattr(novel_text, "drop_edge_notices", lambda text: text)
@@ -316,7 +316,7 @@ def test_a_retry_of_a_block_whose_only_notice_was_at_the_end_keeps_the_chapter_l
 
 def test_a_torn_block_written_with_its_notices_is_cut_off_and_written_again(title, monkeypatch):
     import types
-    import novel_text
+    from novel import novel_text
     ch = types.SimpleNamespace(title="第三章 夜雨", series_id="s1", chapter_id="c3", url="")
     with monkeypatch.context() as before:
         before.setattr(novel_text, "drop_edge_notices", lambda text: text)
@@ -329,7 +329,7 @@ def test_a_torn_block_written_with_its_notices_is_cut_off_and_written_again(titl
 
 def test_a_torn_old_block_cut_past_the_new_blocks_end_is_cut_off(title, monkeypatch):
     import types
-    import novel_text
+    from novel import novel_text
     ch = types.SimpleNamespace(title="第三章 夜雨", series_id="s1", chapter_id="c3", url="")
     with monkeypatch.context() as before:
         before.setattr(novel_text, "drop_edge_notices", lambda text: text)
@@ -351,7 +351,7 @@ def test_a_new_capture_is_saved_without_the_comment_tail(token, title):
 
 
 def test_a_chapter_saved_with_notices_dropped_but_its_tail_kept_is_still_found(token, title, monkeypatch):
-    import novel_text
+    from novel import novel_text
     with monkeypatch.context() as before:
         before.setattr(novel_text, "drop_page_tail", lambda text: text)
         assert _save(token, title, text=TAILED).payload["saved"] is True

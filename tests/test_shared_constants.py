@@ -3,7 +3,7 @@ import typing
 
 import asr_benchmark
 import core
-import epub_io
+from novel import epub_io
 import line_tools
 import forced_align
 import resegment

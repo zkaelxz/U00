@@ -348,7 +348,7 @@ class TestGenericNovelImport:
     def test_extracts_main_text_into_the_raw_novel_path(self, isolated_db, monkeypatch,
                                                         use_trafilatura):
         import builtins
-        import novel_text
+        from novel import novel_text
         if use_trafilatura:
             pytest.importorskip("trafilatura")
         else:

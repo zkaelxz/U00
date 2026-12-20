@@ -355,7 +355,7 @@ def test_a_chapter_run_translates_only_that_chapter_and_estimates_only_it(isolat
 
 
 def _save_source(did, text):
-    import novel_text
+    from novel import novel_text
     folder = os.path.join(db.DRAMAS_DIR, str(did))
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, novel_text.NOVEL_SOURCE_FILENAME), "w", encoding="utf-8") as f:
