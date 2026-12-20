@@ -78,7 +78,7 @@ def _norm(text: str) -> str:
 def _app_guidance_texts() -> tuple:
     # Imported here: translation_guide imports engine_backends.shared, which imports this module.
     import translation_guide as tguide
-    from glossary_io import TERM_POLICIES
+    from glossary.glossary_io import TERM_POLICIES
     texts = [p["guidance"] for p in tguide.STYLE_PRESETS.values()]
     texts += [tguide.BASE_TRANSLATION_PRINCIPLES, tguide.BAIHE_SPECIFIC_GUIDANCE,
               tguide.FEMALE_PRONOUN_DEFAULT_GUIDANCE]

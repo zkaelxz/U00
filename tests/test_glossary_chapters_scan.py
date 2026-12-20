@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("fastapi")
 
 import core
-import glossary_extract
+from glossary import glossary_extract
 from jobs import job_table
 from tests.api_helpers import error_of
 from tests.job_helpers import wait_for_job

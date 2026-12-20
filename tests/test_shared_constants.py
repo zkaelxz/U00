@@ -7,7 +7,7 @@ import epub_io
 import line_tools
 import forced_align
 import resegment
-import story_context
+from story import story_context
 from core import LANGUAGE_NAMES
 import translation_guide
 from api.schemas import benchmark as benchmark_schemas

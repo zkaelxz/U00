@@ -112,7 +112,7 @@ class TestTermConventions:
         assert "- sects: translate" in prompt and "- names: pinyin" in prompt
 
     def test_conventions_reach_the_glossary_extraction_prompt(self, monkeypatch):
-        import glossary_extract
+        from glossary import glossary_extract
         prompts = []
         monkeypatch.setattr(glossary_extract, "call_llm_json",
                             lambda engine, prompt, **kw: prompts.append(prompt) or "[]")
@@ -144,7 +144,7 @@ class TestNovelGlossaryReplyCleaning:
     WINDOW = "戚聞溪看了他一眼，她笑了。阿姨端來茶。"
 
     def _clean(self, entries):
-        import glossary_extract
+        from glossary import glossary_extract
         return glossary_extract._clean_window_entries(entries, self.WINDOW)
 
     def test_a_term_not_copied_from_the_excerpt_is_dropped(self):
@@ -162,7 +162,7 @@ class TestNovelGlossaryReplyCleaning:
         assert kept[2]["reason"] == "unclear"
 
     def test_a_quote_without_a_pronoun_or_title_does_not_support_a_gender(self):
-        import glossary_extract
+        from glossary import glossary_extract
         window = "戚聞溪看了他一眼，她笑了。眯着的小眼睛裏露出一抹邪笑。阿姨端來茶。"
         kept = glossary_extract._clean_window_entries([
             {"term": "戚聞溪", "reason": "she/her", "evidence": "眯着的小眼睛裏露出一抹邪笑"},
@@ -172,13 +172,13 @@ class TestNovelGlossaryReplyCleaning:
         assert [e["reason"] for e in kept] == ["unclear", "she/her", "he/him"]
 
     def test_more_titles_and_kinship_terms_count_as_a_marker(self):
-        import glossary_extract
+        from glossary import glossary_extract
         for quote in ("公子看了她一眼", "他兒子來了", "先生請坐", "爹爹笑了", "兄長說話"):
             assert glossary_extract._GENDER_MARKER.search(quote), quote
 
     def test_japanese_and_korean_quotes_are_not_held_to_the_chinese_markers(self, monkeypatch):
         import json
-        import glossary_extract
+        from glossary import glossary_extract
         class Engine:
             supports_reference = True
         def run(language, text, term, quote):
@@ -194,7 +194,7 @@ class TestNovelGlossaryReplyCleaning:
         assert run("zh", "林燕然笑了。眯着的小眼睛。", "林燕然", "眯着的小眼睛") == "unclear"
 
     def test_a_quote_retyped_with_a_variant_character_or_ascii_punctuation_still_counts(self):
-        import glossary_extract
+        from glossary import glossary_extract
         window = "陳詩這才回神，揚起笑臉。馮怡說：“随她去吧，只要她開心就好。”"
         assert glossary_extract._quote_is_in("陳詩這才回神,揚起笑臉", window)
         assert glossary_extract._quote_is_in("隨她去吧，只要她開心就好", window)
@@ -202,14 +202,14 @@ class TestNovelGlossaryReplyCleaning:
         assert not glossary_extract._quote_is_in("", window)
 
     def test_an_ambiguity_alternative_joins_the_renderings(self):
-        import glossary_extract
+        from glossary import glossary_extract
         merged = {}
         glossary_extract._merge_novel_entries(merged, self._clean([
             {"term": "阿姨", "suggested_translation": "Auntie", "alt": "nanny"}]))
         assert merged["阿姨"]["renderings"] == ["Auntie", "nanny"]
 
     def test_glossary_renderings_reach_the_extraction_prompt(self, monkeypatch):
-        import glossary_extract
+        from glossary import glossary_extract
         prompts = []
         monkeypatch.setattr(glossary_extract, "call_llm_json",
                             lambda engine, prompt, **kw: prompts.append(prompt) or "[]")

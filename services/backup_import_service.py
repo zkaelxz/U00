@@ -54,7 +54,7 @@ from services import auto_backup_service as abs_
 from services import drama_restore_service as drs
 from services import library_admin_service as las
 from services import library_backup_restore_service as lbr
-from services import media_upload_service
+from services import library_restore_sql, media_upload_service
 from services import ownership_service
 from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      ServiceError)
@@ -93,7 +93,7 @@ FORCED_COLUMNS = {"dramas": {"id", "series_id", "owner_user_id", "created_by_use
 # added_via: a backup file is not trusted to say which route made a title, and the icon only knows four values.
 IGNORED_COLUMNS = {"dramas": {"notion_page_id", "media_hash", "added_via"}, "lines": set(), "characters": set()}
 # File references: copied only after sanitising (see the module docstring).
-FILE_COLUMNS = {t: set(cols) for t, cols in drs.IMPORT_FILE_COLUMNS.items()}
+FILE_COLUMNS = {t: set(cols) for t, cols in library_restore_sql.FILE_COLUMNS.items()}
 
 
 MAX_VOICE_BANK_ENTRIES = 1000

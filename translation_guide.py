@@ -19,12 +19,12 @@ depend on context only a person reading the story can settle.
 
 import re
 from core import LANGUAGE_NAMES
-from glossary_io import TERM_CATEGORIES, TERM_POLICIES, alias_note, confirmed_aliases
+from glossary.glossary_io import TERM_CATEGORIES, TERM_POLICIES, alias_note, confirmed_aliases
 from engine_backends.shared import load_json_reply
 from engine_backends.prompts import PRONOUN_DEFAULT_MARKER
 from engine_backends.llm_tasks import call_llm_json
 from engine_backends.line_text import extract_first_json_value
-from glossary_extract import _sample_across_text
+from glossary.glossary_extract import _sample_across_text
 
 
 # ---------------------------------------------------------------------------

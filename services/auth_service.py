@@ -111,7 +111,10 @@ MAX_MEMBER_PAID_CAP_USD = 100000.0
 # revoked extension device token or plant one. A user backup leaves them all out.
 # The one exception is RESTORE_ACCOUNT_TABLES (no secrets in them): a library
 # with no accounts yet (a rebuilt PC) takes them from the backup, so its
-# titles' owners resolve again (owner decision, 2026-10).
+# titles' owners resolve again (owner decision, 2026-10), but only as members
+# with no more than the household defaults
+# (library_restore_sql.limit_restored_accounts): a backup file is not trusted
+# to make anyone an admin.
 RESTORE_LIVE_TABLES = ("users", "user_permissions", "audit_log", "extension_device_tokens",
                        "member_api_keys")
 RESTORE_KEPT_TABLES = RESTORE_LIVE_TABLES + ("auth_sessions",)

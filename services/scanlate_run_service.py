@@ -63,7 +63,7 @@ import page_import_limits
 from services import comic_chapters_service, comic_fixes_service, comic_glossary_service, image_text_service
 from services import scanlate_pages_service as pages_svc
 from services import scanlate_render_service as render_svc
-from services import paid_job_service, settings_service, translate_service
+from services import ownership_service, paid_job_service, settings_service, translate_service
 from lib.errors import (
     ConflictError,
     DependencyUnavailableError,
@@ -210,6 +210,9 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
                                             details={"reason": "NOTHING_TO_READ_AHEAD"})
     if not targets:
         raise UnsupportedOperationError("No pages to run: they are all hidden.")
+    if mode != "missing" and any(pid is not None and db.load_bubbles(pid) for pid in targets):
+        # Redoing a page rewrites its text boxes, hand edits included: an edit, as for a box redo.
+        ownership_service.require_acting_lines_edit()
     _require_opencv()
     _require_ocr_backend(drama_id)
     if art_captions:

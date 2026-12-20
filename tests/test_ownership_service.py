@@ -311,6 +311,15 @@ def test_new_series_refusal_says_what_to_do(people):
     assert db.get_drama(b_drama)["series_id"] is None
 
 
+def test_a_refused_move_of_a_pc_made_title_into_a_new_series_leaves_no_series(people):
+    from services import drama_service
+    own.set_share_by_default(people["a"], False)
+    pc_title = db.create_drama(title_zh="pc")
+    with pytest.raises(ConflictError):
+        drama_service.update_drama_metadata(pc_title, principal=people["a"], new_series_name="Fresh")
+    assert db.get_series_id_by_name("Fresh") is None and db.get_drama(pc_title)["series_id"] is None
+
+
 def test_series_name_collision_refused(people):
     a, b = people["a"], people["b"]
     own.set_share_by_default(a, False)
@@ -444,11 +453,14 @@ def test_series_assignment_guard(people):
         own.check_series_assignment(b, 10**6, None)
     with pytest.raises(NotFoundError):
         own.check_series_assignment(b, "x", None)
-    # Visible private series: only its owner's or PC-owned (NULL) dramas.
+    # Visible private series: only its owner's dramas. A PC-made (NULL) one is shared with
+    # everyone, so a member's private series would hide it.
     assert own.check_series_assignment(a, secret, people["a_id"]) == secret
-    assert own.check_series_assignment(a, secret, None) == secret
-    with pytest.raises(ConflictError, match="only its owner's titles"):
-        own.check_series_assignment(a, secret, people["b_id"])
+    for other in (people["b_id"], None):
+        with pytest.raises(ConflictError, match="only its owner's titles"):
+            own.check_series_assignment(a, secret, other)
+    pc_secret = db.get_or_create_series("PC secret", is_private=True)
+    assert own.check_series_assignment(LOCAL, pc_secret, None) == pc_secret
     # Admins put anyone's title in it (owner, 2026-11-16).
     for who in (admin, LOCAL, None):
         assert own.check_series_assignment(who, secret, people["b_id"]) == secret
@@ -465,11 +477,15 @@ def test_move_into_private_series_refused_service_and_sql_agree(people):
     assert not db.assign_drama_series(b_drama, secret)          # the SQL guard alone
     assert db.get_drama(b_drama)["series_id"] is None
     assert own.can_see_drama(b, b_drama) and b_drama in _visible_sql(people["b_id"])
-    # A's own and PC-owned dramas may go in.
+    # A's own drama may go in; a PC-made one only by an admin, service and SQL alike.
     a_drama = db.create_drama(title_zh="a", owner_user_id=people["a_id"])
     pc_drama = db.create_drama(title_zh="pc")
     own.assign_drama_series(a, a_drama, secret)
-    assert db.assign_drama_series(pc_drama, secret)
+    with pytest.raises(ConflictError):
+        own.assign_drama_series(a, pc_drama, secret)
+    assert not db.assign_drama_series(pc_drama, secret)
+    assert db.get_drama(pc_drama)["series_id"] is None and own.can_see_drama(b, pc_drama)
+    own.assign_drama_series(LOCAL, pc_drama, secret)
     with pytest.raises(NotFoundError):
         own.assign_drama_series(a, 10**6, secret)
 
@@ -568,7 +584,9 @@ def test_private_switch_is_one_conditional_write(people):
     assert not db.set_item_private("series", sid, True)
     assert not db.set_item_private("drama", b_ep, True)
     assert db.get_item_ownership("series", sid)["is_private"] == 0
-    db.update_drama(b_ep, owner_user_id=None)                # PC-owned: no longer blocks
+    db.update_drama(b_ep, owner_user_id=None)                # PC-owned: still blocks, as in the service
+    assert not db.set_item_private("series", sid, True)
+    db.update_drama(b_ep, owner_user_id=people["a_id"])      # the series owner's own: no longer blocks
     assert db.set_item_private("series", sid, True)
     assert db.set_item_private("series", sid, False)
     solo = db.create_drama(title_zh="solo", owner_user_id=people["b_id"])

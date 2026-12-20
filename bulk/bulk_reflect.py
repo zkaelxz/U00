@@ -22,7 +22,7 @@ from engine_backends import (
 )
 from engine_backends import line_text
 from engine_backends import prompts as engine_prompts
-import glossary_substitution
+from glossary import glossary_substitution
 import word_replacements
 from lib.errors import NotFoundError
 from translation_finish import mark_translated_if_complete

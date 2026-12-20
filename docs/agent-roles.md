@@ -8,8 +8,8 @@ A session that writes code never reviews its own change, but only risky PRs get 
 
 ## Working rules (every role, owner 2026-11-27)
 
-1. **Assumptions first.** Before building, list what you are assuming. Ask the owner only about assumptions that would change the result.
-2. **Confidence.** Every result states how sure you are and what would make it certain.
+1. **Assumptions first.** Before building, list what you are assuming. Before new work, ask the owner 3 clarification questions in one message and make no assumptions; skip this only when the owner already fully specified or approved the work.
+2. **Confidence.** Results and recommendations state how sure you are and what would make them certain; a claim about state names its proof (PR, file, row) or says "not verified".
 3. **One question at a time.** Short, plain messages; no walls of text.
 
 ## Coder
@@ -18,7 +18,7 @@ A session that writes code never reviews its own change, but only risky PRs get 
 2. More than a small fix: write a short plan first (scope, files, tests) and keep to it. A change that outgrows the plan goes back to the coordinator.
 3. Stay in scope: no new files, settings or abstractions the task didn't ask for. Pre-existing problems go in the summary, not the diff.
 4. Test while iterating with the area's test file; before pushing run the command `python tools/check_change.py` prints for your diff. CI runs the full suite; don't. Shards run without cv2 and the other optional libraries: skip a test that needs one with `pytest.importorskip`, and list a whole file that needs one in the `optional-tests` job.
-5. When a coordinator session is running the work, check in with it before opening or merging a PR, before moving, renaming or deleting files or folders, and before any change on a PC, and tell it about anything that could affect another session's work. `python tools/pr_lane.py` (quoted in the merge report) does not replace the check-in.
+5. When a coordinator session is running the work, check in with it before moving or renaming files or folders and before any change on a PC, and tell it about anything that could affect another session's work. Report a PR when you open it and when auto-merge is on; `python tools/pr_lane.py` (quoted in the merge report) shows overlap with other work.
 6. Independent review only for a risky PR: auth, database or migrations, installer or Windows service, Android, comic pipeline logic. One round, on Sonnet unless the change is risky enough for Opus; fix what it finds, then re-run the area's tests and the guard set. A small PR (text, CSS, layout, tests) gets a self-check plus CI only.
 7. Once the review passes (or, for a small PR, your self-check is done), turn auto-merge on without waiting for the owner; GitHub merges when the checks are green. A PR that changes auth, secrets, permissions or file or network access also needs a `security-reviewer` pass and is held only if that review finds problems. Merging follows `CLAUDE.md`, "Merging" and `docs/testing-and-ci.md`, "Merge flow". Keep code comments and PR text minimal and to the point.
 8. No comment, review or reply is posted on a GitHub PR or issue without the owner's OK; send the exact text to the coordinator first.
@@ -58,12 +58,12 @@ Owner-approved 2026-12-20.
 1. Each run gets its own folder, `runs\<date>-<topic>\` under the trial root, holding only that run's outputs.
 2. Each folder has a `RESULT.md`: the question, the exact command, the tree commit hash, the numbers, the verdict with confidence, and the ledger row. Add one line per run to `runs\INDEX.md`: date, topic, folder, verdict, delete-after date.
 3. Heavy inputs (pool, gate set, model caches, gold clips) are used by reference, never copied. Copy only what the run changes.
-4. Delete-after is about 30 days, once the result is in the ledger and project memory. Nothing is deleted before the owner types a delete line. Nothing that is the only copy of data (library, gold sets, backups, pool, models that can't be re-downloaded) is ever marked for deletion.
+4. Delete-after is about 30 days, once the result is in the ledger and project memory. A run folder past its date, with its result recorded, may be deleted without a typed line; list what went in `runs\INDEX.md`. Ask first for anything that touches the owner's live app or its library, and for the only copy of data (library, gold sets, backups, pool, models that can't be re-downloaded), which is never marked for deletion.
 5. A PR check uses one throwaway git worktree inside the run folder. Record the branch head hash in `RESULT.md` first, then remove it with `git worktree remove`, never by deleting the folder.
 6. Record the test port and data folder in `RESULT.md`. Stop the instance by pid and confirm the port is free.
 7. Cleanup has two phases: record the results first (`RESULT.md`, ledger row, memory note, shared-folder copy), then move the folder to a holding folder, then delete only on the owner's typed line.
 8. RAM: keep at least 5 GB free at all times, so other services stay up. Check before and during every test. If free RAM is or would drop under 5 GB, do not start or stop the step, and tell the coordinator. Do not run several heavy test instances at once.
-9. A line the owner types must arrive as the owner's own newest message in the tester thread; relayed or attached lines are refused. Give the owner fenced copy-paste lines, in order.
+9. A line the owner types should arrive as the owner's own newest message. Some sessions accept it relayed with the owner's message attached; others refuse it, and then the owner pastes it. Give the owner fenced copy-paste lines, in order.
 
 ## Usage (every role, owner 2026-11-29)
 
@@ -72,5 +72,5 @@ Owner-approved 2026-12-20.
 
 ## Keeping these guides current
 
-- Update the matching guide and `CLAUDE.md` in the same change whenever a rule changes (an owner decision, a merged rule change, a repeated mistake), and bump "Last reviewed".
+- Update the matching guide and `CLAUDE.md` in the same change whenever a rule changes (an owner decision, a merged rule change, a repeated mistake), and bump "Last reviewed". Delete or archive stale notes and superseded rules instead of letting them pile up.
 - Any project notes kept outside the repo follow the same rule: only what is current (rules, preferences, open work, key facts); finished history moves to a dated archive.

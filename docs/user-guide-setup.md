@@ -87,7 +87,7 @@ on the PC's own timer. While Android's installer waits for your confirmation, a 
 finish updating Baihe** (Android may not let the installer open over a hidden app), and one says when an
 update did not install. Tapping Cancel on **Update Available** stops that build being offered again until you
 restart the app; **Check for updates** (Settings > Phone app) still offers it, and asks the PC at once whenever
-you press it. To offer a new build without building on the PC: once,
+you press it (the PC asks GitHub for a new build at most once every two minutes). To offer a new build without building on the PC: once,
 add your `debug.keystore` as the secret `ANDROID_DEBUG_KEYSTORE_BASE64` of the GitHub environment
 `android-publish`, limited to `baihe-subtitler` (`docs/runbook.md`, section 1b); then merging a change to the phone app builds and publishes it by itself (to build
 without a change, open Actions > Android APK > Run workflow), and on the PC click **Get the newest phone app** in Settings > Updates. The

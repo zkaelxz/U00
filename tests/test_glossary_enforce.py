@@ -246,7 +246,7 @@ class TestEitherChineseScript:
         assert glossary_check.required_terms("天后來了", terms) == [("天后", "Diva")]
 
     def test_enforced_spelling_applies_when_the_source_has_the_term_in_the_other_script(self):
-        import glossary_substitution
+        from glossary import glossary_substitution
         terms = [{"term_original": "師姐", "term_translation": "Senior Sister", "notes": "Sister",
                   "enforce_exact": True}]
         substitute = glossary_substitution.build_hard_term_substituter(terms)

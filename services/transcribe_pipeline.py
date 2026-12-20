@@ -30,6 +30,7 @@ import whisper_models
 from whisper_hallucination import filter_hallucinated_segments
 import long_line_split
 import memory_headroom
+import segment
 import segment_splitting
 import sensitivity_preset as presets
 import storage
@@ -759,12 +760,32 @@ class _PipelineRun:
             self.raw_backend, self.raw_model = "qwen3_asr", "Qwen3-ASR"
         duration = _audio_duration_seconds(self.audio_path)
         self.segments = segment_splitting.sanitize_segment_times(self.segments or [], duration)
+        self._convert_to_simplified()
         self.lines = self._split_into_lines()
         self.stage_counts["lines after splitting long segments"] = len(self.lines)
         self.coverage_msg = " ".join(self.detector_notices + [coverage_warning(
             self.segments, duration,
             qwen3_asr=self.raw_backend == "qwen3_asr") or ""]).strip() or None
         return None
+
+    def _convert_to_simplified(self):
+        """Whisper only sees the script hint in its first window and drifts to Traditional
+        later, so a Simplified title is converted here whatever the recognizer wrote.
+        Traditional is left alone: s2t cannot choose between characters that share a
+        Simplified form. Without OpenCC (optional) the lines stay as written; a notice would
+        mark every such run partial."""
+        o = self.o
+        if o.source_language != "zh" or o.chinese_script != "simplified" or not self.segments:
+            return
+        try:
+            convert = segment.opencc_t2s().convert
+        except ImportError:
+            return
+        self.segments = [
+            {**seg, "text": convert(seg["text"]),
+             **({"words": [{**w, "word": convert(w["word"])} for w in seg["words"]]}
+                if seg.get("words") else {})}
+            for seg in self.segments]
 
     def _retranscribe_with_qwen(self):
         """Timing stays Whisper's VAD segments; only the text is replaced

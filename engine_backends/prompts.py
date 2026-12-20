@@ -2,7 +2,7 @@
 
 import re
 from core import LANGUAGE_NAMES
-from glossary_io import alias_note, confirmed_aliases
+from glossary.glossary_io import alias_note, confirmed_aliases
 from . import medium_prompts, stream_recipe
 
 

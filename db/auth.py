@@ -77,9 +77,9 @@ def get_item_ownership(kind: str, item_id: int):
     return dict(row) if row else None
 
 
-# A drama "owned by someone else" than series `s`: NULL-owned dramas belong
-# to the PC owner, who sees everything anyway, so they never count.
-_OTHERS_DRAMA_SQL = ("d.owner_user_id IS NOT NULL AND d.owner_user_id IS NOT s.owner_user_id")
+# A drama "owned by someone else" than series `s`. A PC-made drama (owner NULL) counts as someone
+# else's in a member's series: hidden there, it would vanish for everyone else.
+_OTHERS_DRAMA_SQL = "d.owner_user_id IS NOT s.owner_user_id"
 
 
 def assign_drama_series(drama_id: int, series_id: int, allow_others_dramas: bool = False) -> bool:

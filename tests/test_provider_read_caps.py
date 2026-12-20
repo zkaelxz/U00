@@ -8,7 +8,7 @@ import urllib3
 
 from bulk import bulk_providers
 import whisper_transcribe
-import qa
+from story import qa
 from engine_backends import gemini, llm_tasks, local, openai_compat, shared
 from engine_backends.shared import ProviderRedirected
 

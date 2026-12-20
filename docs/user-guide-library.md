@@ -510,8 +510,13 @@ Raw and translated text side by side, for proofing and language learning.
   query included, which can carry a site's sign-in or download token; treat backup files as private. A
   backup's `manifest.json`, the export zip and support reports never carry it. A backup holds the sign-in
   accounts (no passwords, sessions or device tokens). A rebuilt PC gets those accounts back only if the backup
-  holds them and the library you restore into had no accounts yet; a library that already has accounts keeps
-  its own: each restored title then goes to the account with the same email (or to the PC owner when there is
+  holds them and the library you restore into had no accounts yet, and then as members with the household rights
+  only: run `python -m api grant-admin <email>` at the PC to make yourself an admin again, and give the extra rights
+  back on the People screen. A followed live channel one of those accounts had set to "Captions start
+  automatically" turns to "Notify me" at its next check; set it back once you are an admin again. Every file,
+  folder or program path in Settings, the watch folder, the weekly log copy's folder, the automatic backup folder
+  and the comic save folder stay as this PC has them, and a file name in the backup that points outside its
+  title's folder is cleared. A library that already has accounts keeps its own: each restored title then goes to the account with the same email (or to the PC owner when there is
   none), private titles stay private, the restore summary says how many titles changed owner, and the backup's
   followed live channels pass to the PC owner with automatic checks off. Restoring one title from an automatic
   backup copy matches its owner the same way (by email, or the PC owner when there is no match or the copy

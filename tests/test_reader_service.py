@@ -725,7 +725,7 @@ class TestStoryWikiQa:
     def test_story_tools_are_spoiler_scoped(self, isolated_db, monkeypatch):
         did = self._drama_lines(isolated_db)
         _fake_engine(monkeypatch)
-        import story_context
+        from story import story_context
         seen = {}
         monkeypatch.setattr(story_context, "who_is_character",
                             lambda name, lines, meta, eng: seen.setdefault("n", len(lines)) and "A hero")
@@ -740,7 +740,7 @@ class TestStoryWikiQa:
     def test_recap_uses_lines_before_the_page(self, isolated_db, monkeypatch):
         did = self._drama_lines(isolated_db, 30)
         _fake_engine(monkeypatch)
-        import story_context
+        from story import story_context
         monkeypatch.setattr(story_context, "summarize_section",
                             lambda lines, eng, section_label="": f"{len(lines)} {section_label}")
         assert reader_service.recap(did, 2, chapter_size=10)["summary"] == "10 up to page 2"
@@ -749,7 +749,7 @@ class TestStoryWikiQa:
     def test_relationship_map(self, isolated_db, monkeypatch):
         did = self._drama_lines(isolated_db)
         _fake_engine(monkeypatch)
-        import story_context
+        from story import story_context
         monkeypatch.setattr(story_context, "build_relationship_map", lambda lines, eng: {
             "characters": [{"name": "A", "role": "lead", "description": "d"}],
             "relationships": []})
@@ -759,7 +759,7 @@ class TestStoryWikiQa:
     def test_update_wiki_upserts_by_name_and_hides_spoilers(self, isolated_db, monkeypatch):
         did = self._drama_lines(isolated_db)
         _fake_engine(monkeypatch)
-        import universe_wiki
+        from story import universe_wiki
         calls = {}
 
         def fake_extract(lines, eng, up_to, meta, existing_entries=None):
@@ -784,7 +784,7 @@ class TestStoryWikiQa:
     def test_update_wiki_records_the_first_seen_line_id(self, isolated_db, monkeypatch):
         did = self._drama_lines(isolated_db)
         _fake_engine(monkeypatch)
-        import universe_wiki
+        from story import universe_wiki
         monkeypatch.setattr(universe_wiki, "extract_wiki_entries", lambda *a, **k: [
             {"entry_type": "character", "name": "Early", "first_seen_line_idx": 4,
              "known_through_line_idx": 9}])
@@ -795,7 +795,7 @@ class TestStoryWikiQa:
     def test_qa_passes_history_and_validates(self, isolated_db, monkeypatch):
         did = self._drama_lines(isolated_db)
         _fake_engine(monkeypatch)
-        import qa
+        from story import qa
         got = {}
 
         def fake(q, lines, meta, eng, chat_history=None, usage_cb=None):

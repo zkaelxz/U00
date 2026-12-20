@@ -193,7 +193,7 @@ def ask(question, chat_history=None, *, engine_name=None, model=None, at_pc: boo
         features_off=frozenset()) -> dict:
     """One Help answer. Stateless: the client keeps the conversation and sends it back. `at_pc` is
     whether the caller is at the main PC; anyone else is never sent the PC-only parts of the guide."""
-    import qa
+    from story import qa
     if not isinstance(question, str) or not question.strip():
         raise InvalidInputError("question must be non-empty text.")
     if len(question) > reader_service.MAX_QUESTION_CHARS:

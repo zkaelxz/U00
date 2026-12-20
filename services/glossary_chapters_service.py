@@ -10,7 +10,7 @@ from typing import Optional
 
 import background_jobs
 import db
-import glossary_extract
+from glossary import glossary_extract
 from engine_backends import paid_calls
 from engine_backends import shared as engine_shared
 from engine_backends.shared import TranslationCancelled

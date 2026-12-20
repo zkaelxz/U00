@@ -318,7 +318,7 @@ def test_apkg_with_genanki(client, isolated_db):
 # --- story tools, wiki, Q&A --------------------------------------------------
 
 def test_story_tools(client, drama, fake_engine, monkeypatch):
-    import story_context
+    from story import story_context
     seen = {}
     monkeypatch.setattr(story_context, "who_is_character",
                         lambda name, lines, meta, eng: seen.setdefault("n", len(lines)) and "A hero")
@@ -346,7 +346,7 @@ def test_story_tools(client, drama, fake_engine, monkeypatch):
 
 
 def test_engine_error_is_redacted(client, drama, fake_engine, monkeypatch):
-    import story_context
+    from story import story_context
     secret = "sk-ant-api03-" + "A" * 40
 
     def boom(*a, **k):
@@ -365,7 +365,7 @@ def test_no_key_is_503(client, drama, monkeypatch):
 
 
 def test_wiki_update_list_export_clear(client, drama, fake_engine, monkeypatch):
-    import universe_wiki
+    from story import universe_wiki
 
     def fake_extract(lines, eng, up_to, meta, existing_entries=None):
         return [{"entry_type": "character", "name": "Early", "description": "e",
@@ -396,7 +396,7 @@ def test_wiki_update_list_export_clear(client, drama, fake_engine, monkeypatch):
 
 
 def test_ask_passes_history_and_validates(client, drama, fake_engine, monkeypatch):
-    import qa
+    from story import qa
     got = {}
 
     def fake(q, lines, meta, eng, chat_history=None, usage_cb=None):
@@ -427,9 +427,9 @@ def test_no_path_in_any_body_or_header(client, isolated_db, fake_engine, monkeyp
         f.write(b"x")
     db.update_drama(did, audio_filename="audio.wav")
     db.upsert_wiki_entry(did, "character", "A", description="d", first_seen_line_idx=0)
-    import qa
-    import story_context
-    import universe_wiki
+    from story import qa
+    from story import story_context
+    from story import universe_wiki
     monkeypatch.setattr(story_context, "who_is_character", lambda *a, **k: "x")
     monkeypatch.setattr(story_context, "explain_reference", lambda *a, **k: "x")
     monkeypatch.setattr(story_context, "summarize_section", lambda *a, **k: "x")
@@ -609,7 +609,7 @@ from api.routers import reader_routes  # noqa: E402
 
 @pytest.fixture
 def qa_fake(monkeypatch):
-    import qa
+    from story import qa
     monkeypatch.setattr(qa, "ask_about_drama", lambda *a, **k: "answer")
 
 
@@ -648,7 +648,7 @@ def test_per_caller_cap_gives_429(client, drama, fake_engine, qa_fake):
 
 def test_concurrent_request_from_same_caller_is_429(client, drama, fake_engine, monkeypatch):
     import threading
-    import qa
+    from story import qa
     started, release = threading.Event(), threading.Event()
 
     def slow(*a, **k):
@@ -671,7 +671,7 @@ def test_concurrent_request_from_same_caller_is_429(client, drama, fake_engine, 
 
 
 def test_slot_released_after_exception(client, drama, fake_engine, monkeypatch):
-    import qa
+    from story import qa
 
     def boom(*a, **k):
         raise RuntimeError("engine fell over")
@@ -716,7 +716,7 @@ def test_per_user_cap_keyed_on_user_id(on_client, drama):
 
 
 def test_recap_input_is_bounded_by_lines(client, isolated_db, fake_engine, monkeypatch):
-    import story_context
+    from story import story_context
     did = db.create_drama(title_en="Long", source_language="zh")
     db.save_lines(did, _lines(1000))
     seen = {}
@@ -731,7 +731,7 @@ def test_recap_input_is_bounded_by_lines(client, isolated_db, fake_engine, monke
 
 
 def test_recap_input_is_bounded_by_characters(client, isolated_db, fake_engine, monkeypatch):
-    import story_context
+    from story import story_context
     did = db.create_drama(title_en="Wordy", source_language="zh")
     db.save_lines(did, [Line(idx=i, start=float(i), end=float(i + 1), zh="z", en="e" * 1000)
                         for i in range(200)])
@@ -746,7 +746,7 @@ def test_recap_input_is_bounded_by_characters(client, isolated_db, fake_engine, 
 
 def test_wiki_update_is_bounded_per_call_and_resumable(client, isolated_db, fake_engine,
                                                         monkeypatch):
-    import universe_wiki
+    from story import universe_wiki
     did = db.create_drama(title_en="Novel", source_language="zh")
     db.save_lines(did, _lines(2000))
     calls = []
@@ -973,7 +973,7 @@ def _usage_rows():
 
 
 def test_ask_logs_the_calls_it_makes(client, drama, monkeypatch):
-    import qa
+    from story import qa
     from engine_backends import engine_registry
     from services import translate_service
     monkeypatch.setattr(translate_service, "resolve_api_key", lambda name, env_path=None: "k")
@@ -990,7 +990,7 @@ def test_ask_logs_the_calls_it_makes(client, drama, monkeypatch):
 
 
 def test_ask_is_refused_once_the_monthly_cap_is_spent(client, drama, monkeypatch):
-    import qa
+    from story import qa
     from engine_backends import engine_registry
     from services import translate_run_service, translate_service
     monkeypatch.setattr(translate_service, "resolve_api_key", lambda name, env_path=None: "k")
@@ -1003,7 +1003,7 @@ def test_ask_is_refused_once_the_monthly_cap_is_spent(client, drama, monkeypatch
 
 
 def test_ask_on_a_hosted_ollama_tag_is_held_to_the_cap(client, drama, monkeypatch):
-    import qa
+    from story import qa
     from engine_backends import engine_registry
     from services import translate_run_service, translate_service
 
@@ -1027,7 +1027,7 @@ def _paid(monkeypatch, engine=None):
 
 
 def test_a_failed_ask_still_writes_a_usage_row(client, drama, monkeypatch):
-    import qa
+    from story import qa
     _paid(monkeypatch)
 
     def boom(*a, **k):
@@ -1039,7 +1039,7 @@ def test_a_failed_ask_still_writes_a_usage_row(client, drama, monkeypatch):
 
 
 def test_a_failed_ask_names_the_engine_and_why(client, drama, monkeypatch):
-    import qa
+    from story import qa
     import requests
     _paid(monkeypatch)
 
@@ -1054,7 +1054,7 @@ def test_a_failed_ask_names_the_engine_and_why(client, drama, monkeypatch):
 
 
 def test_a_free_engine_ask_is_not_held_to_a_spent_cap(client, drama, monkeypatch, free_engine):
-    import qa
+    from story import qa
     from services import translate_run_service
 
     class Local(_PaidFake):
@@ -1069,7 +1069,7 @@ def test_a_free_engine_ask_is_not_held_to_a_spent_cap(client, drama, monkeypatch
 
 
 def test_the_requested_model_reaches_the_engine_and_the_cap_check(client, drama, monkeypatch):
-    import qa
+    from story import qa
     from engine_backends import engine_registry
     from services import translate_run_service, translate_service
     built = []
@@ -1093,7 +1093,7 @@ def test_the_requested_model_reaches_the_engine_and_the_cap_check(client, drama,
 
 
 def test_a_usage_log_failure_does_not_fail_an_answer(client, drama, monkeypatch):
-    import qa
+    from story import qa
     _paid(monkeypatch)
 
     def reply(q, lines, meta, eng, chat_history=None, usage_cb=None):
