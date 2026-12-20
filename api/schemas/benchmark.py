@@ -499,6 +499,11 @@ class BenchmarkTranslateOptions(BaseModel):
     series_id: Optional[StrictInt] = None
     memory_examples: Optional[StrictBool] = None
     temperature: Optional[Union[StrictInt, StrictFloat]] = None
+    # The Translate form's switches: a brief from one read of the whole episode, she/her for unclear
+    # pronouns, and the genre notes of the style preset.
+    episode_brief: Optional[StrictBool] = None
+    female_pronouns: Optional[StrictBool] = None
+    genre_notes: Optional[StrictBool] = None
 
 
 class BenchmarkTranscribeDefaults(BaseModel):
@@ -539,6 +544,9 @@ class BenchmarkTranslateDefaults(BaseModel):
     reflect: bool
     style_preset: str
     memory_examples: bool
+    episode_brief: bool
+    female_pronouns: bool
+    genre_notes: bool
 
 
 class BenchmarkTranslateChoices(BaseModel):

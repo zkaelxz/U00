@@ -22,6 +22,8 @@ from lib.errors import (ConflictError, InvalidInputError, MissingKeyError,
 from tests.job_helpers import wait_for_job
 
 ENGINE = "claude"
+# The sweep's own knobs, before the autouse fixture narrows them.
+_REAL_KNOBS = tsweep.KNOBS
 
 
 class FakeEngine:
@@ -175,6 +177,27 @@ class TestSweep:
         assert "smaller than the margin" not in text and "a profile can't save" in text
 
 
+
+    def test_the_prompt_switches_are_swept_after_the_style_and_saved_as_the_profiles_toggles(self, monkeypatch):
+        monkeypatch.setattr(tsweep, "KNOBS", _REAL_KNOBS)
+        _cases()
+        keys = [k["key"] for k in tsweep._Plan("s", "zh", ENGINE, None, None).knobs]
+        assert keys[keys.index("style_preset") + 1:][:3] == ["female_pronouns", "genre_notes", "episode_brief"]
+        winner = {"engine": ENGINE, "model": None, "changes": {"female_pronouns": True, "genre_notes": False,
+                                                                 "episode_brief": True}}
+        _, _, _, toggles = tsweep._profile_fields(winner)
+        assert toggles == {"include_genre_notes": False, "default_female_pronouns": True}
+        rows = {r["key"]: r["value"] for r in tsweep._applies(winner)}
+        assert rows["genre_notes"] == "off" and rows["female_pronouns"] == "on" and "episode_brief" not in rows
+
+    def test_a_winner_that_only_turns_the_brief_on_has_nothing_to_approve(self, monkeypatch):
+        _no_flips(monkeypatch)
+        _cases()
+        plan = tsweep._Plan("s", "zh", ENGINE, None, None)
+        outcome = {"noise": 0.0, "default_score": 0.5, "winner_score": 0.9, "steps": [],
+                   "winner": {"engine": ENGINE, "model": None, "changes": {"episode_brief": True}},
+                   "holdout": ({"id": 1, "aggregate_score": 0.5}, {"id": 2, "aggregate_score": 0.9})}
+        assert tsweep._recommend(plan, outcome)["state"] == "not_confirmed"
 
     def test_a_winner_that_flips_more_pronouns_is_not_adopted(self, monkeypatch):
         flips = {1: 1, 2: 3}

@@ -2519,6 +2519,12 @@ export interface components {
             context_window: number;
             /** Context Window Ahead */
             context_window_ahead: number;
+            /** Episode Brief */
+            episode_brief: boolean;
+            /** Female Pronouns */
+            female_pronouns: boolean;
+            /** Genre Notes */
+            genre_notes: boolean;
             /** Memory Examples */
             memory_examples: boolean;
             /** Reflect */
@@ -2539,6 +2545,12 @@ export interface components {
             context_window?: number | null;
             /** Context Window Ahead */
             context_window_ahead?: number | null;
+            /** Episode Brief */
+            episode_brief?: boolean | null;
+            /** Female Pronouns */
+            female_pronouns?: boolean | null;
+            /** Genre Notes */
+            genre_notes?: boolean | null;
             /** Memory Examples */
             memory_examples?: boolean | null;
             /** Reflect */
