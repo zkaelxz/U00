@@ -115,3 +115,46 @@ def test_a_long_run_of_token_words_is_redacted_in_linear_time_by_the_shared_reda
     started = time.perf_counter()
     shared.redact_secrets(text)
     assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+@pytest.mark.parametrize("text,leaked", [
+    ("Authorization: Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA"),
+    ("sent Bearer abcdefghij0123456789xyz and failed", "abcdefghij0123456789xyz"),
+    ("Cookie: sid=abc123def; theme=dark", "abc123def"),
+    ("Set-Cookie: session=abcdef123; Path=/; HttpOnly", "abcdef123"),
+    ("X-Auth-Token: abcdefghijkl", "abcdefghijkl"),
+    ("X-Service-Key: abcdefghijkl", "abcdefghijkl"),
+    ("Api-Key: abcdefghijkl", "abcdefghijkl"),
+    ("form: user=bob&password=hunter22&x=1", "hunter22"),
+    ("passwd=hunter2", "hunter2"),
+    ("pwd=hunter2", "hunter2"),
+    ('{"password": "hunter two"}', "hunter two"),
+    ("{'passwd': 'hunter2'}", "hunter2"),
+    ('{"api_key": "abc"}', "abc"),
+    ("GET https://alex:s3cret@host.example/path failed", "s3cret"),
+])
+def test_more_secret_shapes_redacted(redactor, text, leaked):
+    out = redactor(text)
+    assert leaked not in out
+
+
+def test_url_credentials_keep_scheme_and_host():
+    out = shared.redact_secrets("GET https://alex:s3cret@host.example/path failed")
+    assert out == "GET https://***@host.example/path failed"
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+@pytest.mark.parametrize("text", [
+    "password reset failed",
+    "password: required",
+    "Basic information missing",
+    "Bearer token missing",
+    "Authorization header was absent",
+    "cookie: jar",
+    "the cookie banner failed",
+    "X-Request-Id: abcdefghijkl",
+    "the token expired and the key was rotated",
+])
+def test_ordinary_prose_untouched_more(redactor, text):
+    assert redactor(text) == text
