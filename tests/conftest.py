@@ -156,6 +156,40 @@ def _real_library_audit_hook(event, args):
 sys.addaudithook(_real_library_audit_hook)
 
 
+# The test PC also runs other services, and a full `-n auto` run once used
+# up its RAM (owner, 2026-12-20): `-n auto` starts only as many workers as
+# fit while KEEP_FREE_MB stays free. A worker peaked at about 1 GB on the
+# scanlate, transcribe and benchmark tests; PER_WORKER_MB adds a margin.
+KEEP_FREE_MB = 5 * 1024
+PER_WORKER_MB = 1536
+_worker_note = []
+
+
+def auto_worker_count(cpus, available_mb, on_ci):
+    """Workers for `-n auto`, or None to keep xdist's own count: on CI (a
+    runner serves nothing else) or when free RAM can't be read."""
+    if on_ci or available_mb is None:
+        return None
+    fits = int((available_mb - KEEP_FREE_MB) // PER_WORKER_MB)
+    return max(1, min(cpus or 1, fits))
+
+
+def pytest_xdist_auto_num_workers(config):
+    import memory_headroom
+
+    reading = memory_headroom.read_memory_mb("ram")
+    available = reading[1] if reading else None
+    count = auto_worker_count(os.cpu_count(), available, bool(os.environ.get("CI")))
+    if count is not None:
+        _worker_note.append(f"-n auto: {count} worker(s), keeping {KEEP_FREE_MB // 1024} GB of "
+                            f"the {available / 1024:.1f} GB free RAM untouched")
+    return count
+
+
+def pytest_report_header(config):
+    return _worker_note or None
+
+
 def pytest_configure(config):
     config._baihe_real_library_hits = _REAL_LIBRARY_HITS
 
