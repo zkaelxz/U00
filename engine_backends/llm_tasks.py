@@ -773,6 +773,9 @@ def generate_topic_chapters(lines, engine, duration: float, usage_cb=None) -> li
 # rather than refused, and the brief is cut to what a prompt can carry in every batch.
 EPISODE_BRIEF_SOURCE_CHARS = 24000
 EPISODE_BRIEF_MAX_CHARS = 1500
+# Far above what a 1,500-character brief needs: a model that thinks first spends part of this before
+# any visible text, and a cap sized for the brief alone left Sonnet 5.5 with an empty or cut-off reply.
+EPISODE_BRIEF_MAX_TOKENS = 2000
 
 
 def generate_episode_brief(lines, engine, drama_meta=None, character_names=None,
@@ -802,12 +805,18 @@ def generate_episode_brief(lines, engine, drama_meta=None, character_names=None,
     language = (drama_meta or {}).get("source_language") or "zh"
     prompt = (stream_recipe.build_brief_prompt(source, language)
               if plain_stream_prompt else build_episode_brief_prompt(source, language))
-    text = call_llm_json(engine, prompt, max_tokens=700, fallback=None, usage_cb=usage_cb)
+    text = call_llm_json(engine, prompt, max_tokens=EPISODE_BRIEF_MAX_TOKENS, fallback=None, usage_cb=usage_cb)
     if not text:
         return ""
     data = extract_first_json_value(text, expect=dict)
     brief = data.get("brief") if isinstance(data, dict) else None
-    return brief.strip()[:EPISODE_BRIEF_MAX_CHARS] if isinstance(brief, str) else ""
+    if not isinstance(brief, str):
+        # Without this a reply cut off mid-string left no brief and no trace of why.
+        import applog
+        applog.get_logger().warning("Episode brief reply had no usable JSON brief (%d characters, it may have "
+                                    "been cut off).", len(text))
+        return ""
+    return brief.strip()[:EPISODE_BRIEF_MAX_CHARS]
 
 
 def flag_uncertain_lines(lines, engine, batch_size: int = 30, progress_cb=None, usage_cb=None,
