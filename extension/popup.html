@@ -6,13 +6,20 @@
   <title>Baihe Studio</title>
   <link rel="stylesheet" href="ui.css">
   <style>
-    body { width: 340px; padding: 14px;
+    body { width: 340px; padding: 10px 14px;
            background: radial-gradient(300px 260px at 90% 4%, color-mix(in srgb, var(--wash-2) 60%, transparent), transparent 70%),
                        radial-gradient(300px 280px at 6% 96%, color-mix(in srgb, var(--wash-1) 60%, transparent), transparent 70%),
                        var(--bg); }
-    main { display: flex; flex-direction: column; gap: 12px; }
-    header { display: flex; align-items: center; justify-content: space-between; }
-    .pane { display: flex; flex-direction: column; gap: 10px; }
+    main { display: flex; flex-direction: column; gap: 8px; }
+    .subhead { display: flex; align-items: center; gap: 10px; }
+    .subhead button { min-height: 34px; padding: 4px 10px; }
+    .nav-row { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+    #notice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+    #notice p { flex: 1; margin: 0; }
+    #notice button { width: auto; flex: none; }
+    /* Everything in the target box is disabled while the notice shows, and the room is needed for the notice and its status line. */
+    #notice:not([hidden]) ~ #targetPane { display: none; }
+    .pane { display: flex; flex-direction: column; gap: 6px; }
     .glass { padding: 12px; background: var(--glass); border: 1px solid var(--glass-edge); border-radius: var(--radius-panel); }
     .switches { display: flex; flex-direction: column; gap: 2px; }
     .switch { display: flex; align-items: center; gap: 10px; min-height: 34px; margin: 0; font-weight: 400; cursor: pointer; }
@@ -41,13 +48,13 @@
     .help-text { position: fixed; z-index: 10; width: max-content; max-width: 280px; padding: 8px 10px; border: 1px solid var(--border);
                  border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 400;
                  box-shadow: 0 4px 14px rgba(23,32,47,.18); }
+    /* A long message would push the popup past Chrome's 600 px cap, so the line shows two lines and the (i) carries all of it. */
+    .status { flex: 1; min-height: 1.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <main>
-    <header><h1>Baihe Studio</h1></header>
-
+  <main id="mainView">
     <div id="notice" class="notice" role="alert" hidden>
       <p id="noticeText"></p>
       <button id="noticeAction" class="primary" type="button"></button>
@@ -70,30 +77,7 @@
         <label class="switch"><input type="checkbox" role="switch" id="overlay" checked><span>Draw over page</span></label>
         <div class="row"><label class="switch"><input type="checkbox" role="switch" id="typeset"><span>Clean and typeset pages</span></label><span class="help"><button type="button" class="help-btn" aria-label="Help: Clean and typeset pages" aria-describedby="help-typeset" aria-expanded="false">i</button><span id="help-typeset" role="tooltip" class="help-text" hidden>Off: pages are saved with their text and the preview is drawn over the page. On: Baihe also erases the original lettering and puts the English in, in saved pages too, so Typeset is already on when you open the title. It adds a few seconds per page on the PC running Baihe.</span></span></div>
       </div>
-      <div id="typesetStyle">
-        <p class="hint">Used for quick translate with Clean and typeset on. Saved pages use the title's own lettering.</p>
-        <label for="typesetAlign">Text alignment</label>
-        <select id="typesetAlign">
-          <option value="auto">Auto</option>
-          <option value="left">Left</option>
-          <option value="center">Centre</option>
-          <option value="right">Right</option>
-        </select>
-        <label for="typesetFont">Font</label>
-        <select id="typesetFont">
-          <option value="default">Default (Anime Ace)</option>
-          <option value="bangers">Bangers</option>
-          <option value="anime_ace">Anime Ace</option>
-          <option value="wild_words">CC Wild Words</option>
-        </select>
-        <label for="typesetMinFont">Minimum font size (px, 0 = automatic)</label>
-        <input id="typesetMinFont" type="number" min="0" max="40" step="1" value="0">
-        <label for="typesetErase">Erase strength (1 = normal, up to 3)</label>
-        <input id="typesetErase" type="range" min="1" max="3" step="0.1" value="1">
-        <label for="typesetFill">Balloon fill (% toward flat paper)</label>
-        <input id="typesetFill" type="range" min="0" max="100" step="5" value="0">
-        <div class="row"><label class="switch"><input type="checkbox" role="switch" id="typesetStroke"><span>Outline the text</span></label><span class="help"><button type="button" class="help-btn" aria-label="Help: typeset style" aria-describedby="help-typeset-style" aria-expanded="false">i</button><span id="help-typeset-style" role="tooltip" class="help-text" hidden>These settings shape the cleaned page drawn over the reader when it is not saved.</span></span></div>
-      </div>
+      <button id="openLettering" type="button" class="nav-row"><span>Lettering</span><span aria-hidden="true">›</span></button>
     </div>
 
     <div class="tabs" role="tablist" aria-label="Actions">
@@ -153,15 +137,14 @@
         <div class="row"><label class="switch"><input type="checkbox" role="switch" id="siteSubs"><span>Show Baihe subs on this player</span></label><span class="help"><button type="button" class="help-btn" aria-label="Help: Baihe subs" aria-describedby="help-site-subs" aria-expanded="false">i</button><span id="help-site-subs" role="tooltip" class="help-text" hidden>Plays your title's English over this page's own video or audio, when the title was made from this whole video. Nudge the timing by half a second with the buttons on the player. On a player that puts only the video full screen, the lines can't be shown; use the page's theatre mode.</span></span></div>
       </div>
       <button id="sendVideo" class="primary" type="button">Subtitle this video</button>
-      <div>
-        <label for="liveLanguage">Spoken language</label>
-        <select id="liveLanguage">
+      <div class="segmented">
+        <select id="liveLanguage" aria-label="Spoken language">
           <option value="zh">Chinese</option>
           <option value="ja">Japanese</option>
           <option value="ko">Korean</option>
         </select>
+        <button id="startLive" type="button">Start Live captions</button>
       </div>
-      <button id="startLive" type="button">Start Live captions</button>
     </section>
 
     <section id="panel-auto" class="pane" role="tabpanel" aria-labelledby="tab-auto" hidden>
@@ -176,12 +159,44 @@
       </div>
     </section>
 
-    <p id="status" class="status" role="status" aria-live="polite">Checking the app…</p>
+    <div class="row" id="statusRow">
+      <p id="status" class="status" role="status" aria-live="polite">Checking the app…</p>
+      <span class="help" id="statusHelp" hidden><button type="button" class="help-btn" aria-label="Help: read the whole message" aria-describedby="help-status" aria-expanded="false">i</button><span id="help-status" role="tooltip" class="help-text" hidden></span></span>
+    </div>
     <progress id="progress" max="1" hidden></progress>
     <button id="cancelCapture" type="button" hidden>Cancel</button>
     <button id="retryMissed" type="button" hidden>Retry missed pages</button>
     <div id="allowSites" hidden></div>
     <a id="openInBaihe" href="#" hidden>Open in Baihe</a>
+  </main>
+  <main id="letteringView" hidden>
+    <header class="subhead"><button id="letteringBack" type="button" aria-label="Back">‹ Back</button><h1>Lettering</h1></header>
+    <div class="pane glass">
+      <div id="typesetStyle" class="pane">
+        <p class="hint">Used for quick translate with Clean and typeset on. Saved pages use the title's own lettering.</p>
+        <label for="typesetAlign">Text alignment</label>
+        <select id="typesetAlign">
+          <option value="auto">Auto</option>
+          <option value="left">Left</option>
+          <option value="center">Centre</option>
+          <option value="right">Right</option>
+        </select>
+        <label for="typesetFont">Font</label>
+        <select id="typesetFont">
+          <option value="default">Default (Anime Ace)</option>
+          <option value="bangers">Bangers</option>
+          <option value="anime_ace">Anime Ace</option>
+          <option value="wild_words">CC Wild Words</option>
+        </select>
+        <label for="typesetMinFont">Minimum font size (px, 0 = automatic)</label>
+        <input id="typesetMinFont" type="number" min="0" max="40" step="1" value="0">
+        <label for="typesetErase">Erase strength (1 = normal, up to 3)</label>
+        <input id="typesetErase" type="range" min="1" max="3" step="0.1" value="1">
+        <label for="typesetFill">Balloon fill (% toward flat paper)</label>
+        <input id="typesetFill" type="range" min="0" max="100" step="5" value="0">
+        <div class="row"><label class="switch"><input type="checkbox" role="switch" id="typesetStroke"><span>Outline the text</span></label><span class="help"><button type="button" class="help-btn" aria-label="Help: typeset style" aria-describedby="help-typeset-style" aria-expanded="false">i</button><span id="help-typeset-style" role="tooltip" class="help-text" hidden>These settings shape the cleaned page drawn over the reader when it is not saved.</span></span></div>
+      </div>
+    </div>
   </main>
   <script src="site_access.js"></script>
   <script src="shared.js"></script>

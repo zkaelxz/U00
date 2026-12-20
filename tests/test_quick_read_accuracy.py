@@ -464,3 +464,22 @@ class TestMarksOnlyRegions:
         assert scanlate_translate.translate_page_bubbles(
             bubbles, _LLM(), {"source_language": "ja"}, previous_context="ctx") == "ctx"
         assert prompts == [] and [b["translated_text"] for b in bubbles] == ["...", "!"]
+
+
+def test_clean_title_memory_keeps_only_the_shapes_the_prompt_reads():
+    names, cast = scanlate_translate.clean_title_memory({
+        "names": {"ミラ": "Mira", "bad": 5, 7: "x"},
+        "cast": {"Mira": {"she": 2, "he": "1", "it": 4}, "Kenji": "he"}})
+    assert names == {"ミラ": "Mira"}
+    assert cast == {"Mira": {"she": 2}}
+    for broken in (None, [], "text", {"names": [1], "cast": 3}):
+        assert scanlate_translate.clean_title_memory(broken) == ({}, {})
+
+
+def test_keep_learned_keeps_names_the_page_has_and_votes_for_names_it_uses():
+    names, cast = {}, {}
+    found = {"ミラ": "Mira", "ケンジ": "Kenji", scanlate_translate.CAST_KEY: {"Mira": "she", "the girl": "she"}}
+    scanlate_translate.keep_learned(found, names, cast, ["ミラ が いる"], ["Mira is here."])
+    assert names == {"ミラ": "Mira"}            # ケンジ is not on the page
+    assert cast == {"Mira": {"she": 1}}         # "the girl" is a description, not a name
+    assert scanlate_translate.CAST_KEY not in found

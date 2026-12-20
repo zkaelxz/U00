@@ -18,6 +18,15 @@ describe('endedText', () => {
   it('says done with the page count', () => {
     expect(endedText(ended)).toBe('Done, 12 pages, 5 min ago')
   })
+  it('adds pages from cache, paid calls and an approximate cost', () => {
+    expect(endedText({ ...ended, pages_received: 54, pages_cached: 12, paid_calls: 71, cost_usd: 0.2831 })).toBe(
+      'Done, 54 pages (12 from cache), 71 paid calls, about $0.28, 5 min ago',
+    )
+  })
+  it('shows no cost for a run with no paid calls and a floor under one cent', () => {
+    expect(endedText({ ...ended, pages_cached: 12, paid_calls: 0, cost_usd: 0 })).toBe('Done, 12 pages (12 from cache), 5 min ago')
+    expect(endedText({ ...ended, paid_calls: 1, cost_usd: 0.004 })).toBe('Done, 12 pages, 1 paid call, under $0.01, 5 min ago')
+  })
   it('says how many pages a stop left unread and why', () => {
     expect(endedText({ ...ended, status: 'stopped', pages_stopped: 3, reason: 'Cancelled from the phone.', ended_seconds_ago: 20 })).toBe(
       'Stopped, 3 of 12 pages not read (Cancelled from the phone), just now',
