@@ -7,14 +7,11 @@ chunks and handles Range/HEAD); the path never reaches a response body.
 Only a file that resolves (symlinks followed) inside that drama's own folder,
 is a regular file and has a whitelisted media extension is served. Every
 refusal is the same generic NotFoundError so nothing leaks about the layout.
-Also holds Review & edit's burned-subtitle preview ASS text. No FastAPI
-import.
+No FastAPI import.
 """
 import os
 
 import db
-import subtitle_ass
-import subtitle_formats
 from services import ownership_service
 from services.media_upload_service import AUDIO_EXTENSIONS, VIDEO_EXTENSIONS
 from lib.errors import NotFoundError
@@ -49,30 +46,3 @@ def resolve_media(drama_id: int, kind: str):
         raise missing
     ctype = _CONTENT_TYPES.get(os.path.splitext(path)[1].lower(), "application/octet-stream")
     return path, ctype
-
-
-def burn_preview_ass(lines, line, style_state, pad=2.0):
-    """(start, end, ass_text) for a short burned-subtitle preview
-    around `line` -- `pad` seconds either side -- timed to the clip the
-    same way the vertical export is. style_state: optional {style,
-    speaker_colors, speaker_names, wrap_chars, language,
-    chinese_script, frame_aspect, ear_placement, field, source_text}; None
-    or no style = the "Clean" preset. No field means "en"; "en" on a line
-    with no English yet shows the original text."""
-    style_state = style_state or {}
-    start, end = max(line.start - pad, 0.0), line.end + pad
-    field = style_state.get("field") or "en"
-    if field == "en" and not line.en.strip():
-        field = "zh"
-    clip_lines = subtitle_formats.lines_for_clip(lines, start, end)
-    ass = subtitle_ass.lines_to_ass(
-        clip_lines, style_state.get("style") or subtitle_ass.ASS_PRESETS["Clean"], field,
-        speaker_colors=style_state.get("speaker_colors"),
-        speaker_names=style_state.get("speaker_names"),
-        wrap_chars=style_state.get("wrap_chars"),
-        language=style_state.get("language"),
-        chinese_script=style_state.get("chinese_script") or "simplified",
-        frame_aspect=style_state.get("frame_aspect"),
-        ear_placement=style_state.get("ear_placement"),
-        source_text=style_state.get("source_text"))
-    return start, end, ass
