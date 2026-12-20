@@ -27,7 +27,7 @@ import math
 
 import db
 from engine_backends import engine_registry
-import translation_guide
+from translate import translation_guide
 from services import novel_genre_service, series_defaults_service, settings_service
 from lib.errors import InvalidInputError, NotFoundError
 

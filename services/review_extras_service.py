@@ -40,7 +40,7 @@ import subprocess
 import threading
 from typing import Optional
 
-import adaptive_style
+from translate import adaptive_style
 import background_jobs
 from jobs import job_launch
 import line_alignment

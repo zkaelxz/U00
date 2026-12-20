@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-import sentence_groups as sg
+from translate import sentence_groups as sg
 from engine_backends import translate_pipeline
 from core import Line
 from engine_backends.shared import request_translations_with_retry

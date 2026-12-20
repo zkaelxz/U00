@@ -42,7 +42,7 @@ from lib import ids as lib_ids
 from lib.acting import acting_principal
 import db
 from voice import dub
-import translation_guide as tguide
+from translate import translation_guide as tguide
 from db import (apply_voice_bank_entry as _db_apply_voice_bank_entry, drama_dir, get_drama,
                 get_voice_bank_entry, list_characters_with_series_names,
                 list_series_characters as _db_list_series_characters,

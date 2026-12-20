@@ -13,7 +13,7 @@ import asr_backend
 import whisper_hallucination
 import segment_splitting
 import sensitivity_preset
-import sentence_groups
+from translate import sentence_groups
 import vad_segments
 import word_align
 from core import Line

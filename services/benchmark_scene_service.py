@@ -10,12 +10,12 @@ persistence stay in benchmark_lab_service.
 import math
 import time
 
-import adaptive_style
+from translate import adaptive_style
 import db
 from engine_backends import engine_registry, llm_tasks, translate_pipeline
 from engine_backends import pricing as engine_pricing
-import translation_guide as tguide
-import translation_memory
+from translate import translation_guide as tguide
+from translate import translation_memory
 from core import SOURCE_LANGUAGES, Line
 from engine_backends import paid_calls, pricing
 from engine_backends.temperature import MAX_TEMPERATURE, MIN_TEMPERATURE, TEMPERATURE_ENGINES

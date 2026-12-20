@@ -15,7 +15,7 @@ from bulk import bulk_apply
 from bulk import bulk_poll
 from bulk import bulk_reflect
 from bulk import bulk_translate
-import translation_finish
+from translate import translation_finish
 from engine_backends import shared as engine_shared
 from core import Line
 from tests.test_bulk_translate import _claude_engine, _drama, _succeeded

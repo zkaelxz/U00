@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, Any
 
-import sentence_groups
+from translate import sentence_groups
 import source_change
 from . import medium_prompts
 from .shared import TranslationCancelled, redact_secrets, stops_translate_run

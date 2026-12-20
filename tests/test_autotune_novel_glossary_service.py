@@ -11,7 +11,7 @@ import core
 import line_alignment
 import whisper_models
 import whisper_transcribe
-import translation_guide as tguide
+from translate import translation_guide as tguide
 from glossary import glossary_extract
 from services import glossary_service as gs
 from services import autotune_service as at, settings_service, translate_service

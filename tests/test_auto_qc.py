@@ -3,7 +3,7 @@ Workspace wiring (tabs/workspace_tab._run_auto_qc)."""
 
 import pytest
 
-import auto_qc
+from translate import auto_qc
 from engine_backends import flag_reasons
 from core import Line, adopt_ids
 

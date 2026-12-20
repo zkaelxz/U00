@@ -7,7 +7,7 @@ from bulk import bulk_reflect
 from bulk import bulk_translate
 import db
 from engine_backends import translate_pipeline
-import translation_guide
+from translate import translation_guide
 from services import settings_service
 
 

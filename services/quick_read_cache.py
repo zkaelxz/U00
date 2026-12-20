@@ -40,7 +40,7 @@ def _dir() -> str:
 # "6": Korean balloons with word spaces are read as lines, not columns.
 PIPELINE_VERSION = "6"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
-PIPELINE_PATHS = ("ocr", "page_turns.py", "scanlate/", "engine_backends/", "translation_guide.py")
+PIPELINE_PATHS = ("ocr", "page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
 
 
 def pipeline_version() -> str:

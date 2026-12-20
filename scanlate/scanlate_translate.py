@@ -267,7 +267,7 @@ def _translate_region_chunk(items: list, engine, drama_meta: dict, previous_cont
     import json
     from core import LANGUAGE_NAMES
     from engine_backends.llm_tasks import call_llm_json
-    from translation_guide import build_glossary_block
+    from translate.translation_guide import build_glossary_block
 
     ids = [k for k, _ in items]
     source_name = LANGUAGE_NAMES.get((drama_meta or {}).get("source_language") or "zh",
@@ -409,7 +409,7 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
     import json
     from core import LANGUAGE_NAMES
     from engine_backends.vision import ask_about_image_logged
-    from translation_guide import build_glossary_block
+    from translate.translation_guide import build_glossary_block
 
     ids = [str(r["id"]) for r in regions]
     source_name = LANGUAGE_NAMES.get((drama_meta or {}).get("source_language") or "zh",

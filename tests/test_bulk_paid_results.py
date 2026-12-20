@@ -20,7 +20,7 @@ from bulk import bulk_apply
 from bulk import bulk_poll
 from bulk import bulk_reflect
 from bulk import bulk_translate
-import translation_finish
+from translate import translation_finish
 from engine_backends import translate_pipeline, prompts, reflect_prompts
 from engine_backends import gemini as engine_gemini
 from engine_backends import reflect_pass as engine_reflect_pass
@@ -750,7 +750,7 @@ class TestBulkReflectMatchesLiveReflect:
 
     def test_the_faithful_prompt_is_the_live_pass_one_prompt(self, isolated_db, monkeypatch):
         from engine_backends import reflect_pass
-        import translation_guide
+        from translate import translation_guide
         did, drama, args = self._setup(isolated_db)
         engine = _claude_engine()
         lines = isolated_db.load_line_objects(did)

@@ -23,7 +23,7 @@ from typing import Optional
 
 import background_jobs
 from jobs import job_launch
-import translation_finish
+from translate import translation_finish
 import whisper_models
 import db
 from core import SOURCE_LANGUAGES

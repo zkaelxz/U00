@@ -45,8 +45,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import background_jobs
 import db
-import translation_guide as tguide
-import word_replacements
+from translate import translation_guide as tguide
+from translate import word_replacements
 from engine_backends.redaction import redact_secrets
 from engine_backends import engine_registry
 from engine_backends import shared as engine_shared

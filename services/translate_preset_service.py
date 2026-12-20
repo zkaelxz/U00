@@ -10,7 +10,7 @@ from typing import Optional
 
 import db
 from engine_backends import engine_registry
-import translation_guide
+from translate import translation_guide
 from services import library_service, profile_service, settings_service, translate_service
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from services.ownership_service import require_drama

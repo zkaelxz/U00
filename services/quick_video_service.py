@@ -83,7 +83,7 @@ def cap_needed(preset: dict) -> bool:
 def describe_profile(preset: dict) -> list:
     """The settings a run with this profile uses, as {label, value, engine} rows. Values the profile leaves
     unset show what the run falls back to, resolved by the same functions the run calls."""
-    import translation_guide
+    from translate import translation_guide
     options = profile_service.stored_options(preset)
     engine = _run_engine(preset)
     model = preset.get("engine_model")

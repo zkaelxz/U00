@@ -10,11 +10,11 @@ import time
 
 import applog
 import db
-import sentence_groups
+from translate import sentence_groups
 import source_change
 from engine_backends import engine_registry, pricing, llm_tasks, paid_calls
 from glossary import glossary_substitution
-import word_replacements
+from translate import word_replacements
 
 
 def untranslated_line_count(drama_id: int) -> int:

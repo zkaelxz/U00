@@ -2,7 +2,7 @@
 import pytest
 
 from glossary import glossary_io
-import translation_guide as tguide
+from translate import translation_guide as tguide
 from engine_backends.engine_registry import WORKFLOW_TIERS
 from services import glossary_service as gs
 from lib.errors import (

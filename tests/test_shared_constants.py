@@ -9,7 +9,7 @@ import forced_align
 import resegment
 from story import story_context
 from core import LANGUAGE_NAMES
-import translation_guide
+from translate import translation_guide
 from api.schemas import benchmark as benchmark_schemas
 from services import (reader_service, source_service, benchmark_lab_service, discover_catalog_service, drama_service,
                       live_service, media_export_service, media_upload_service,

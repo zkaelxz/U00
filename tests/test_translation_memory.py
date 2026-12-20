@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core import Line
-import translation_memory as tm
+from translate import translation_memory as tm
 
 
 def _entry(source, translation, id_=1, use_count=1):

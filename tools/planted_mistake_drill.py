@@ -27,7 +27,7 @@ if str(REPO_ROOT) not in sys.path:
 import portable
 portable.activate_portable_mode()
 
-import auto_qc
+from translate import auto_qc
 import subtitle_parse
 from core import Line
 from engine_backends import alignment_check, glossary_check

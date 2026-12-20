@@ -9,7 +9,7 @@ Fully mocked: no network.
 
 import pytest
 
-import adaptive_style
+from translate import adaptive_style
 import background_jobs
 import core
 import db
