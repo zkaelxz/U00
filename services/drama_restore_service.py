@@ -215,8 +215,8 @@ def _resolve_series(src, dst, series_id, drama_owner, owners, counts, import_as=
     """(live series id or None, {old series_character id: live id},
     outcome "none" | "linked" | "recreated" | "dropped_private").
     A live series with the snapshot's id that is now someone else's
-    private series (the db.assign_drama_series predicate: a private series
-    takes only its owner's and the PC owner's dramas) means the drama comes
+    private series (a private series takes only its owner's dramas, and here,
+    a restore being the PC owner's own action, PC-made ones too) means the drama comes
     back with no series ("dropped_private") and nothing of it is copied --
     checked on the id alone, so a series its owner has since made private
     is never re-shared. Otherwise the drama is linked only when the live
@@ -284,7 +284,7 @@ _SERIES_CHILD_KEYS = {"glossary_terms": "term_original", "series_characters": "c
 
 def _may_join(dst, live_series_id, owner_user_id) -> bool:
     """Re-checked inside the import's transaction: the series may have gone
-    private since the caller's ownership check (db.assign_drama_series's rule)."""
+    private since the caller's ownership check (_resolve_series's rule)."""
     row = dst.execute("SELECT owner_user_id, COALESCE(is_private, 0) FROM series WHERE id = ?",
                       (live_series_id,)).fetchone()
     if row is None:
