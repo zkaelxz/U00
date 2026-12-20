@@ -149,3 +149,15 @@ def test_the_size_cap_evicts_pages_not_title_memory(isolated_db, monkeypatch):
     monkeypatch.setattr(qrc, "MAX_BYTES", os.path.getsize(memory))
     qrc._sweep()
     assert os.path.exists(memory) and not os.path.exists(page)
+
+
+def test_a_novel_part_served_from_the_cache_becomes_the_second_readers_to_clear(isolated_db, monkeypatch):
+    from services import extension_bridge_service as bridge, page_server
+    calls = []
+    monkeypatch.setattr(page_server, "translate_text_block",
+                        lambda text, *a, **kw: calls.append(text) or {"translated_text": "Hello"})
+    payload = {"text": "你好", "store": False}
+    bridge.run_text(payload, principal={"user_id": 1})
+    assert qrc.clear_pages(reader=qrc.reader_label(2)) == set()
+    assert bridge.run_text(payload, principal={"user_id": 2})["cached"] is True and len(calls) == 1
+    assert len(qrc.clear_pages(reader=qrc.reader_label(2))) == 1

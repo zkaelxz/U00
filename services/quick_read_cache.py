@@ -97,7 +97,8 @@ def labels_for(url: str) -> list:
 
 
 def reader_label(user_id) -> str:
-    """Who was given a page, hashed like the chapter labels: a member clears and counts only the pages they read."""
+    """Tags the pages an account was given, so a member clears and counts only those. Not a secret: account ids
+    are small numbers, so anyone who can open the cache folder can tell whose pages are whose."""
     return hashlib.sha256(f"reader:{user_id}".encode()).hexdigest()[:16]
 
 

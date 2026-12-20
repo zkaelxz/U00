@@ -26,7 +26,7 @@ import db
 import page_capture_checks
 from services import page_server
 import page_turns
-from services import (auth_service, ownership_service, quick_read_cache, quick_read_fetch, quick_read_keep,
+from services import (auth_service, comic_options_service, ownership_service, quick_read_cache, quick_read_fetch, quick_read_keep,
                       quick_read_runs, quick_read_stitch)
 from engine_backends import paid_calls
 from engine_backends.shared import redact_secrets
@@ -63,12 +63,10 @@ def _reader(principal) -> str | None:
 
 def _cache_scope(principal) -> str | None:
     """Whose cached pages a clear or count covers: everyone's (None) for the PC's own token and an admin
-    account, else only the pages this member was given (owner, 2026-12-20). A device token's principal never
-    carries the admin flag, so the account is looked up."""
-    if principal is None:
+    account's phone, else only the pages this member was given (owner, 2026-12-20)."""
+    if principal is None or comic_options_service.account_is_admin(principal["user_id"]):
         return None
-    user = db.auth_get_user(principal["user_id"])
-    return None if user and user.get("is_admin") else quick_read_cache.reader_label(principal["user_id"])
+    return quick_read_cache.reader_label(principal["user_id"])
 
 
 def require_drama_access(principal, drama_id) -> None:
@@ -973,7 +971,9 @@ def _translate_one(image: dict, job: dict, turn):
             # The request that had it may have remembered its answer between our cache look and the claim.
             cached = _cached_quick_read(cache_key)
         if cached is not None:
+            # The address entry too, so a member's clear does not leave it pointing at a removed page.
             quick_read_cache.add_labels(cache_key, [job.get("reader")])
+            quick_read_cache.add_labels(_quick_read_url_key(image, job), [job.get("reader")])
             _log_page_time(cached, job, started)
             return "page", {**cached, "key": image["key"], "url": image["url"],
                             **({"merged_keys": image["merged_keys"]} if image.get("merged_keys") else {})}
