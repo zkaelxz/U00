@@ -104,6 +104,23 @@ class TestGenerateEpisodeBrief:
         assert len(brief) == llm_tasks.EPISODE_BRIEF_MAX_CHARS
 
 
+class TestBriefReplyLimit:
+    def test_the_call_leaves_room_for_thinking_before_the_brief(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(llm_tasks, "call_llm_json",
+                            lambda engine, prompt, **k: seen.update(k) or '{"brief": "ok"}')
+        llm_tasks.generate_episode_brief([Line(idx=0, start=0, end=1, zh="你好")], _Engine())
+        assert seen["max_tokens"] == llm_tasks.EPISODE_BRIEF_MAX_TOKENS >= 2000
+
+    def test_a_reply_cut_off_mid_brief_gives_none_and_says_so(self, monkeypatch):
+        import applog
+        warned = []
+        monkeypatch.setattr(llm_tasks, "call_llm_json", lambda *a, **k: '{"brief": "Lin is the boss and she')
+        monkeypatch.setattr(applog.get_logger(), "warning", lambda msg, *a: warned.append(msg % a))
+        assert llm_tasks.generate_episode_brief([Line(idx=0, start=0, end=1, zh="你好")], _Engine()) == ""
+        assert len(warned) == 1 and "cut off" in warned[0]
+
+
 @pytest.fixture
 def job_id():
     from jobs import job_table

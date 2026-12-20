@@ -112,6 +112,17 @@ def fake_detect(monkeypatch):
     return calls
 
 
+@needs_cv2
+def test_a_chinese_title_typed_manga_is_read_right_to_left_and_a_manhua_is_not(client, fake_detect):
+    for media_type, expected in (("manga", True), ("manhua", False)):
+        fake_detect.clear()
+        did = _drama(media_type=media_type)
+        _page(did)
+        assert _run(client, did, engine="fake").status_code == 200
+        assert wait_for_job(f"scanlate_{did}", timeout=20)["status"] == "done"
+        assert [c["right_to_left"] for c in fake_detect] == [expected]
+
+
 # --- S1 ---------------------------------------------------------------------
 
 def test_config_has_key_booleans_only(client, monkeypatch):

@@ -29,8 +29,8 @@ def page(isolated_db):
     from services import comic_panels_service
     comic_panels_service._cache.clear()
 
-    def make(language):
-        d = db.create_drama(title_en="Comic", media_type="manga", source_language=language)
+    def make(language, media_type="manhua"):
+        d = db.create_drama(title_en="Comic", media_type=media_type, source_language=language)
         _page_png(os.path.join(db.drama_dir(d), "pages", "page_0000.png"))
         return d, db.create_page(d, 0, "pages/page_0000.png", W, H)
     return make
@@ -59,6 +59,12 @@ def test_chinese_and_korean_rows_read_from_the_left(client, page):
     for language in ("zh", "ko"):
         d, p = page(language)
         assert _near(_starts(client.get(_url(d, p)).json()), [(40, 40), (520, 40), (40, 720), (520, 720)])
+
+
+def test_a_title_typed_manga_reads_from_the_right_in_any_language(client, page):
+    for language in ("zh", "ko"):
+        d, p = page(language, media_type="manga")
+        assert _near(_starts(client.get(_url(d, p)).json()), [(520, 40), (40, 40), (520, 720), (40, 720)])
 
 
 def test_the_reader_direction_overrides_the_language(client, page):
