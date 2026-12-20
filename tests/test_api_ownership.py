@@ -65,7 +65,6 @@ OWNERSHIP_EXEMPT_PARAMS = {
     "channel": "notification channel (PC-only)",
     "revision": "a Hugging Face model-cache revision, not an item (PC-only delete)",
     "model_id": "a key in the fixed list of downloadable models, not an item (PC-only start)",
-    "backlog_id": "maintenance-assistant backlog item: app-wide, PC-only (Step 42)",
     "case_id": "benchmark case: household-wide admin tool (admin.diagnostics / PC-only)",
     "run_id": "benchmark run record: household-wide admin tool (admin.diagnostics)",
     "model_candidate_id": "re-evaluation candidate model: household-wide (PC-only writes)",
@@ -269,6 +268,13 @@ class TestEveryOwnedRouteIsGuarded:
         assert not unknown, ("A route names an item by a path parameter the ownership guard "
                              "doesn't know. Use {drama_id}/{series_id}, or add it to "
                              "OWNERSHIP_EXEMPT_PARAMS with a reason: %r" % unknown)
+
+    def test_every_exempt_param_names_a_real_route_parameter(self):
+        used = set()
+        for _route, path, _m, _d in api_auth.iter_route_declarations(_app()):
+            used |= set(re.findall(r"\{([^}:]+)", path))
+        stale = sorted(set(OWNERSHIP_EXEMPT_PARAMS) - used)
+        assert not stale, "No route has these path parameters any more; drop them: %r" % stale
 
     def test_job_routes_are_listed(self):
         app = _app()
