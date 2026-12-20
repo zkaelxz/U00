@@ -39,6 +39,7 @@ import time
 import unicodedata
 
 from lib import ids as lib_ids
+from lib.safe_paths import stored_file_ref
 from lib.acting import acting_principal
 import db
 from voice import dub
@@ -110,8 +111,9 @@ def _clone_warning(drama_id: int, row: dict) -> str:
     if removed:
         return removed
     rel = row.get("ref_audio_filename")
+    ref = stored_file_ref(rel, "voice_refs")
     # Not db.drama_dir: that creates the folder, and a read must not.
-    if rel and not os.path.isfile(os.path.join(db.DRAMAS_DIR, str(drama_id), rel)):
+    if rel and (ref is None or not os.path.isfile(os.path.join(db.DRAMAS_DIR, str(drama_id), ref))):
         return MISSING_CLIP_WARNING
     return ""
 
