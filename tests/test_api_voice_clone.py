@@ -535,6 +535,14 @@ class TestCloneWarning:
         assert by["B"]["clone_warning"] == "" and by["C"]["clone_warning"] == ""
         assert "missing" in by["D"]["clone_warning"] and "gone.wav" not in json.dumps(body)
 
+    def test_a_clip_name_outside_the_title_folder_reads_as_missing(self, client, isolated_db, tools, tmp_path):
+        did = _drama()
+        outside = tmp_path / "outside.wav"
+        outside.write_bytes(b"RIFF")
+        db.upsert_character(did, "A", clone_engine="omnivoice", ref_audio_filename=str(outside))
+        by = {c["speaker_label"]: c for c in client.get(f"{BASE}/{did}").json()}
+        assert "missing" in by["A"]["clone_warning"]
+
     def test_no_warning_after_upload(self, client, isolated_db, tools):
         did = _drama()
         db.upsert_character(did, "A", clone_engine="omnivoice")
