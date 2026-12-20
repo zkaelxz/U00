@@ -144,7 +144,7 @@ def test_presets_report_installed_state_sizes_and_what_to_install(monkeypatch):
     out = packages_svc.get_install_presets()
     t = next(t for t in out["tasks"] if t["id"] == "transcribe")
     assert t["installed_count"] == 2 and t["to_install"] == [
-        "faster_whisper", "ctranslate2", "opencc-python-reimplemented"]
+        "faster_whisper", "ctranslate2"]
     assert t["approx_mb"] == sum(diagnostics.approx_download_mb(n) for n in t["to_install"])
     scan = next(t for t in out["tasks"] if t["id"] == "scanlate")
     assert "pypdf" in scan["packages"]

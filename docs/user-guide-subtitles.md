@@ -515,7 +515,7 @@ profiles in groups; tap one to choose it.
   the line as it was, unflagged.
 - **Glossary check** runs after every translate batch. A line whose source holds a glossary term (or alias),
   written in either Chinese script (a term typed in Traditional also counts on Simplified lines and the other
-  way round, when OpenCC is installed; a one-character term must match exactly), must have the term's English
+  way round; a one-character term must match exactly), must have the term's English
   in its translation. A line that misses goes back once to the same engine, with the missed names listed
   first, and only a reply that now has the name replaces it. A line still wrong keeps its English and is
   not flagged in Review. An older "Glossary: <term> missing" flag clears when the line is translated again, and the Translate stage's **Redo these with <stronger engine>** only lists lines that still carry one. A local Ollama model also gets the batch's names next to
@@ -1141,8 +1141,7 @@ you install yourself). The Hardsub OCR picker also offers Qwen3-VL (4B or 8B), a
 CUDA GPU and a one-time Hugging Face download (about 9 GB for 4B, 17 GB for 8B); Auto never picks it, and if
 it can't load RapidOCR reads the rest of the run and the job says so. Cancel stops a Qwen3-VL run within the
 frame it is on (a slow frame is cut short), and captions read so far are not kept. Chinese captions read as
-Traditional are converted to Simplified when the title's script is Simplified (needs the optional OpenCC
-package).
+Traditional are converted to Simplified when the title's script is Simplified (OpenCC ships with Baihe).
 
 ### Simplified vs Traditional Chinese
 
@@ -1152,8 +1151,7 @@ language pack) and Reader word segmentation (Traditional is converted with OpenC
 then the original text is sliced), and Whisper: Simplified or Traditional starts Whisper's prompt with a short
 sentence in that script ("以下是普通话的句子。" or "以下是普通話的句子。"), which keeps it from switching script and leaving out
 punctuation; a line that is only that sentence is dropped. A Simplified title's transcript lines are also converted to Simplified
-after transcribing, since Whisper drifts to Traditional after the first stretch (needs the optional OpenCC package;
-the Transcribe install task in Diagnostics offers it). Translation is unaffected.
+after transcribing, since Whisper drifts to Traditional after the first stretch (OpenCC ships with Baihe, so there is nothing to install). Translation is unaffected.
 
 **VTuber names (optional, personal use).** In a title's Glossary > Packs tab, *VTuber names* can download a
 list of VTuber names from the public dd-center/vdb database to this PC (about 2.4 MB, only when you press

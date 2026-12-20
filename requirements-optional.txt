@@ -88,12 +88,6 @@ jieba>=0.42.1            # Chinese. Ships no prebuilt wheel -- pip must build
                          # then retry -- this is a real, reproducible
                          # incompatibility, not a network or typo issue.
 pypinyin>=0.55.0,<0.56  # Chinese pinyin; 0.56 reads 們 as mén (0.55: men), tests/test_segment.py
-opencc-python-reimplemented>=0.1.7  # Traditional<->Simplified conversion for
-                        # segmentation only -- jieba's dictionary is
-                        # Simplified-only, this keeps Reader segmentation
-                        # working on Traditional Chinese sources (Taiwan,
-                        # Hong Kong). Only used when a drama's Chinese
-                        # script is set to Traditional.
 sudachipy>=0.7.0          # Japanese
 sudachidict_core>=20261015
 pykakasi>=2.3           # Japanese furigana
