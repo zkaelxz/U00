@@ -374,6 +374,8 @@ def load_translation_guide(drama: dict) -> tuple:
 
 
 _TITLE_MEMORY_FILE = "title_memory.json"
+# Far above what the capped names and cast take; a bigger file was not written by a run.
+_TITLE_MEMORY_MAX_BYTES = 1_000_000
 
 
 class _TitleMemory:
@@ -397,9 +399,11 @@ class _TitleMemory:
         # A missing or damaged file starts the title afresh: the memory only saves wording
         # work and must never stop a run.
         try:
-            with open(cls._path(drama_id), encoding="utf-8") as fh:
-                memory.names, memory.cast = scanlate_translate.clean_title_memory(json.load(fh))
-        except (OSError, ValueError):
+            path = cls._path(drama_id)
+            if os.path.getsize(path) <= _TITLE_MEMORY_MAX_BYTES:
+                with open(path, encoding="utf-8") as fh:
+                    memory.names, memory.cast = scanlate_translate.clean_title_memory(json.load(fh))
+        except (OSError, ValueError, RecursionError):
             pass
         return memory
 
@@ -413,8 +417,13 @@ class _TitleMemory:
         with self._lock:
             names = {source: english for source, english in self.names.items()
                      if db.glossary_term_key(source) not in fixed}
+            # Pronouns are keyed by the English spelling, so a spelling the glossary replaced
+            # must not come back through them.
+            replaced = {english for source, english in self.names.items()
+                        if db.glossary_term_key(source) in fixed}
+            cast = {name: votes for name, votes in self.cast.items() if name not in replaced}
             parts = (scanlate_translate.chapter_names_block(names),
-                     scanlate_translate.cast_block(self.cast))
+                     scanlate_translate.cast_block(cast))
         return "\n\n".join(part for part in parts if part)
 
     def learn(self, found: dict, source_texts, english_texts) -> None:
@@ -702,7 +711,9 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
                                  "an echo of the original text or not words, and were left as drawn. "
                                  "Type the English in the Review screen or use Redo this page."))
     if memory is not None and found:
-        memory.learn(found, keyed.values(), result.values())
+        # An echoed or non-word answer is not kept as the page's English, so it must not vouch
+        # for a character's name either.
+        memory.learn(found, keyed.values(), [t for k, t in result.items() if k not in unusable])
     for key, text in result.items():
         by_key[key]["translated_text"] = "" if key in unusable else text
     # The picture request is told to answer "" for a watermark; a model can also do
