@@ -440,17 +440,40 @@ NAMES_ONLY = {"API routes (api/routers/*_routes.py)",
               "Entry points and tooling (not the app's runtime logic)"}
 NAMES_ONLY_DIRS = ("sources/adapters",)
 MAP_PURPOSE_CHARS = 60
+DOMAIN_LAYER = "Domain packages (root modules moved into a folder)"
+# Packages that have their own layer above or are not the app's runtime logic; any other
+# top-level folder with an `__init__.py` is a domain package, so a move never needs a map edit.
+NOT_DOMAIN_PACKAGES = {"api", "services", "engine_backends", "sources", "lib", "db", "tests",
+                       "installer", "tools", "scripts", "extension", "android", "frontend"}
+
+
+def domain_packages(files):
+    """Top-level folders with an `__init__.py` that are neither a layer of their own nor tooling."""
+    tops = {r.split("/", 1)[0] for r in files if r.count("/") == 1 and r.endswith("/__init__.py")}
+    return sorted(tops - NOT_DOMAIN_PACKAGES)
+
+
+def print_domain_packages(mine, packages):
+    for pkg in packages:
+        init = load_module(f"{pkg}/__init__.py")
+        direct = sorted(r.rsplit("/", 1)[1][:-3] for r in mine
+                        if r.startswith(pkg + "/") and r.count("/") == 1 and not r.endswith("__init__.py"))
+        print(f"{pkg}/ ({len(direct)} modules)" + (f" -- {_clip(init.purpose, MAP_PURPOSE_CHARS)}" if init.purpose else "")
+              + f" (python tools/repo_map.py {pkg})")
+        print("  " + ", ".join(direct))
 
 
 def print_map(files):
     print("# Repo map. Layers top to bottom; `python tools/repo_map.py <module|package>` lists "
           "signatures, `--find <text>` searches them.")
     remaining = list(files)
-    for title, belongs in LAYERS:
+    packages = domain_packages(files)
+    domain = (DOMAIN_LAYER, lambda r: r.split("/", 1)[0] in packages)
+    for title, belongs in LAYERS[:-1] + (domain,) + LAYERS[-1:]:
         mine = [r for r in remaining if belongs(r) and not r.endswith("__init__.py")]
         remaining = [r for r in remaining if not belongs(r)]
         if title.startswith("Database"):
-            # __init__.py is the whole package today, so `mine` is empty.
+            # db/ is too large to list here; its modules are one `repo_map.py db` away.
             print(f"\n## {title}\ndb/: python tools/repo_map.py db")
             continue
         if not mine:
@@ -460,6 +483,9 @@ def print_map(files):
             for folder in FRONTEND_DIRS:
                 count = sum(1 for r in mine if r.startswith(folder + "/"))
                 print(f"{folder}/ ({count} files): python tools/repo_map.py {folder}")
+            continue
+        if title == DOMAIN_LAYER:
+            print_domain_packages(mine, packages)
             continue
         names_only = [r for r in mine if title in NAMES_ONLY or r.rpartition("/")[0] in NAMES_ONLY_DIRS]
         if names_only:
