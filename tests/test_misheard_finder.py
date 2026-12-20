@@ -4,7 +4,7 @@ import importlib.util
 import pytest
 
 import db
-import misheard_finder as mf
+from glossary import misheard_finder as mf
 from core import Line
 from lib.errors import ConflictError, InvalidInputError
 from services import misheard_service

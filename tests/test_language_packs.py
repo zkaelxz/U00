@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-import language_packs as lp
+from glossary import language_packs as lp
 from core import Line, lines_from_rows
 from services import language_pack_service as svc
 from services import workspace_job_service
@@ -27,6 +27,12 @@ def _drama(db, lang, texts, series="S"):
 
 
 class TestBuiltInFiles:
+    def test_pack_folder_is_the_repo_root_data_folder(self):
+        import os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        assert os.path.samefile(lp.PACK_DIR, os.path.join(root, "language_pack_data"))
+        assert any(n.endswith(".json") for n in os.listdir(lp.PACK_DIR))
+
     def test_every_shipped_pack_is_valid_and_not_skipped(self):
         import os
         files = [n for n in os.listdir(lp.PACK_DIR) if n.endswith(".json")]

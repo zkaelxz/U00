@@ -52,6 +52,7 @@ _series_pending: set = set()
 
 _FAILED = "Could not set up a title for this page; pick one by hand."
 _NO_TITLE = ("No existing title matches this page. Pick a drama, or turn on creating new titles.")
+_NO_CREATE = "Making a new title needs permission to add titles. Pick an existing title, or ask an admin."
 _KINDS = ("comic", "novel")
 
 _NUMBER = r"[\d０-９一二三四五六七八九十百零]+"
@@ -333,7 +334,8 @@ def _answer(drama_id: int, created: bool, filled: list) -> dict:
             "media_type": drama.get("media_type") or ""}
 
 
-def resolve_title(payload: dict, principal=_BRIDGE_PRINCIPAL, translate_title: bool = True) -> dict:
+def resolve_title(payload: dict, principal=_BRIDGE_PRINCIPAL, translate_title: bool = True,
+                  may_create: bool = True) -> dict:
     """Finds or creates the title for a page. `create` off only finds (422 when
     nothing matches), `fill` off creates a placeholder named after the site with
     the page link but no names, `series` off leaves the title out of any series. `translate_title`
@@ -360,12 +362,15 @@ def resolve_title(payload: dict, principal=_BRIDGE_PRINCIPAL, translate_title: b
                 if clean_url and drama_service.set_source_url_once(drama_id, page["url"]):
                     filled.append("source_url")
                 filled += _fill_details(drama_id, page)
-            if page["series"] and series_name and drama_id not in _series_pending:
+            # Filing a title into a series is a library.create action, as on the Library screen.
+            if page["series"] and series_name and may_create and drama_id not in _series_pending:
                 _join_series(drama_id, _series_display_name(original, english, drama_id))
             _remember_links(drama_id, page, host)
             return _answer(drama_id, False, filled)
         if not page["create"]:
             raise InvalidInputError(_NO_TITLE)
+        if not may_create:
+            raise ForbiddenError(_NO_CREATE)
         language = _language(page["language"], original)
         fields = {"source_language": language, "title_zh": original or ("" if english else host or "Untitled page"),
                   "title_en": english, "principal": principal, "added_via": page["via"],
@@ -462,11 +467,12 @@ def _translate_title_once(drama_id: int, original: str, language: str) -> bool:
 _STATUS = ((InvalidInputError, 422), (NotFoundError, 404), (ForbiddenError, 403), (ConflictError, 409))
 
 
-def resolve_from_bridge(payload: dict, principal=_BRIDGE_PRINCIPAL, translate_title: bool = True) -> dict:
+def resolve_from_bridge(payload: dict, principal=_BRIDGE_PRINCIPAL, translate_title: bool = True,
+                        may_create: bool = True) -> dict:
     """page_server's POST /title: `resolve_title` with its errors turned into
     the bridge's own, since a raw exception could carry a path."""
     try:
-        return resolve_title(payload, principal, translate_title)
+        return resolve_title(payload, principal, translate_title, may_create)
     except ServiceError as e:
         status = next((code for cls, code in _STATUS if isinstance(e, cls)), 500)
         raise page_server.EndpointError(status, redact_secrets(e.message)) from None

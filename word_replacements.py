@@ -21,15 +21,20 @@ def build_replacer(pairs):
     return lambda text: pattern.sub(lambda m: table[m.group(0).casefold()], text) if text else text
 
 
+def replacer_for(drama: dict):
+    """The `text -> text` replacer for the drama's series, or None when it has no series or
+    the series has no replacements, so a caller can skip its work."""
+    series_id = (drama or {}).get("series_id")
+    pairs = ([(r["find_text"], r["replace_text"]) for r in db.list_word_replacements(series_id)]
+             if series_id else [])
+    return build_replacer(pairs) if pairs else None
+
+
 def with_replacements(substitute_terms, drama_id: int, has_enforced: bool):
     """((text, source) -> text, active): the exact-term substituter followed by the series'
     word replacements, and whether either has anything to do. A drama with no series has
     none. `source` is the line's source text, which decides the terms in play."""
-    drama = db.get_drama(drama_id) or {}
-    series_id = drama.get("series_id")
-    pairs = ([(r["find_text"], r["replace_text"]) for r in db.list_word_replacements(series_id)]
-             if series_id else [])
-    if not pairs:
+    replace = replacer_for(db.get_drama(drama_id) or {})
+    if replace is None:
         return substitute_terms, has_enforced
-    replace = build_replacer(pairs)
     return (lambda text, source: replace(substitute_terms(text, source))), True

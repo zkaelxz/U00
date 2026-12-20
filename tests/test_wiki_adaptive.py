@@ -10,7 +10,7 @@ import pytest
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import universe_wiki as uw
+from story import universe_wiki as uw
 import adaptive_style as ast_
 import line_tools as lt
 import reader as reader_module

@@ -125,7 +125,9 @@ def fetch_latest() -> dict:
 # A manual dispatch of the APK workflow publishes to GitHub only; the server holds nothing until
 # it fetches, so a phone asking in the meantime saw no newer build and never prompted.
 _REFRESH_EVERY_S = 600
-_FORCED_REFRESH_EVERY_S = 20
+# GitHub answers 60 unsigned API calls an hour per address, shared with the app's own update check,
+# and any member's phone can press Check: at most 30 an hour from presses leaves the rest free.
+_FORCED_REFRESH_EVERY_S = 120
 _last_refresh = 0.0
 
 

@@ -220,3 +220,41 @@ def test_support_report_and_bundle_carry_no_counts(isolated_db, monkeypatch):
         everything = "\n".join([report] + [zf.read(n).decode("utf-8", "replace") for n in zf.namelist()])
     assert marker_setting not in everything and marker_page not in everything
     assert "usage_counts" not in everything
+
+
+class TestUsageLoggerMeter:
+    """usage_logger prices cache tokens like record_call and counts a run's paid calls on its meter."""
+
+    @staticmethod
+    def _engine():
+        import types
+        return types.SimpleNamespace(model="claude-sonnet-4-5")
+
+    def test_four_numbers_are_priced_with_the_cache_tokens(self, isolated_db, monkeypatch):
+        from engine_backends import paid_calls
+        from engine_backends.pricing import estimate_cost_for_engine
+        rows = []
+        monkeypatch.setattr(db, "log_usage", lambda *a, **kw: rows.append((a, kw)))
+        engine = self._engine()
+        paid_calls.usage_logger(None, "claude", engine, "extension_translate")(1000, 500, 4000, 2000)
+        (args, kwargs), = rows
+        assert args[6] == pytest.approx(estimate_cost_for_engine(engine, 1000, 500, 4000, 2000))
+        assert args[6] > estimate_cost_for_engine(engine, 1000, 500)
+        assert kwargs["cache_read_tokens"] == 4000
+        paid_calls.usage_logger(None, "claude", engine, "extension_translate")(10, 5)
+        assert rows[1][1] == {}   # a two-number call is written as it always was
+
+    def test_a_meter_set_at_creation_counts_paid_calls_only(self, isolated_db, monkeypatch):
+        from engine_backends import paid_calls
+        monkeypatch.setattr(db, "log_usage", lambda *a, **kw: None)
+        monkeypatch.setattr(paid_calls, "FREE_ENGINES", {"free-local"})
+        meter = paid_calls.RunMeter()
+        with paid_calls.metering(meter):
+            paid = paid_calls.usage_logger(None, "claude", self._engine(), "extension_translate")
+            free = paid_calls.usage_logger(None, "free-local", self._engine(), "extension_translate")
+        outside = paid_calls.usage_logger(None, "claude", self._engine(), "extension_translate")
+        paid(1000, 500)
+        paid(1000, 500)
+        free(1000, 500)
+        outside(1000, 500)
+        assert meter.calls == 2 and meter.cost_usd > 0

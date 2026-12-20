@@ -11,11 +11,11 @@ import logging
 from typing import List, Tuple
 
 import db
-import glossary_phonetic as ph
+from glossary import glossary_phonetic as ph
 import segment
 import source_change
 from lib.errors import ConflictError, InvalidInputError
-from misheard_finder import find_misheard
+from glossary.misheard_finder import find_misheard
 from services.glossary_common import MAX_TERM_LEN
 from services import edit_log_service, glossary_service, name_fix_service, ownership_service, translate_service
 

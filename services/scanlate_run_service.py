@@ -33,16 +33,20 @@ Safety (spec §4):
 Model runs hold the pipeline lock shared with the extension bridge.
 No FastAPI import.
 """
+import contextlib
 import contextvars
 import importlib.util
+import json
 import logging
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import background_jobs
 import db
 import translation_guide as tguide
+import word_replacements
 from engine_backends.redaction import redact_secrets
 from engine_backends import engine_registry
 from engine_backends import shared as engine_shared
@@ -59,7 +63,7 @@ import page_import_limits
 from services import comic_chapters_service, comic_fixes_service, comic_glossary_service, image_text_service
 from services import scanlate_pages_service as pages_svc
 from services import scanlate_render_service as render_svc
-from services import paid_job_service, settings_service, translate_service
+from services import ownership_service, paid_job_service, settings_service, translate_service
 from lib.errors import (
     ConflictError,
     DependencyUnavailableError,
@@ -206,6 +210,9 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
                                             details={"reason": "NOTHING_TO_READ_AHEAD"})
     if not targets:
         raise UnsupportedOperationError("No pages to run: they are all hidden.")
+    if mode != "missing" and any(pid is not None and db.load_bubbles(pid) for pid in targets):
+        # Redoing a page rewrites its text boxes, hand edits included: an edit, as for a box redo.
+        ownership_service.require_acting_lines_edit()
     _require_opencv()
     _require_ocr_backend(drama_id)
     if art_captions:
@@ -370,6 +377,83 @@ def load_translation_guide(drama: dict) -> tuple:
     return (terms, tguide.build_character_guidance(db.list_series_characters(series_id)))
 
 
+_TITLE_MEMORY_FILE = "title_memory.json"
+# Far above what the capped names and cast take; a bigger file was not written by a run.
+_TITLE_MEMORY_MAX_BYTES = 1_000_000
+
+
+class _TitleMemory:
+    """The names and he/she a title's earlier runs settled, kept in the title's folder so the
+    next chapter spells them the same without anyone adding glossary entries. Pages translated
+    side by side learn into it from several threads, hence the lock."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.names: dict = {}
+        self.cast: dict = {}
+
+    @staticmethod
+    def _path(drama_id: int) -> str:
+        return os.path.join(db.drama_dir(drama_id), _TITLE_MEMORY_FILE)
+
+    @classmethod
+    def load(cls, drama_id: int) -> "_TitleMemory":
+        from scanlate import scanlate_translate
+        memory = cls()
+        # A missing or damaged file starts the title afresh: the memory only saves wording
+        # work and must never stop a run.
+        try:
+            path = cls._path(drama_id)
+            if os.path.getsize(path) <= _TITLE_MEMORY_MAX_BYTES:
+                with open(path, encoding="utf-8") as fh:
+                    memory.names, memory.cast = scanlate_translate.clean_title_memory(json.load(fh))
+        except (OSError, ValueError, RecursionError):
+            pass
+        return memory
+
+    def prompt_block(self, glossary) -> str:
+        """The names and pronouns section of the translation prompt. A name whose source text
+        is a glossary term is left out so the glossary's spelling wins; adding an entry is how
+        a wrong learned spelling is fixed."""
+        from scanlate import scanlate_translate
+        fixed = {db.glossary_term_key(t["term_original"]) for t in glossary or []
+                 if t.get("term_original")}
+        with self._lock:
+            names = {source: english for source, english in self.names.items()
+                     if db.glossary_term_key(source) not in fixed}
+            # Pronouns are keyed by the English spelling, so a spelling the glossary replaced
+            # must not come back through them.
+            replaced = {english for source, english in self.names.items()
+                        if db.glossary_term_key(source) in fixed}
+            cast = {name: votes for name, votes in self.cast.items() if name not in replaced}
+            parts = (scanlate_translate.chapter_names_block(names),
+                     scanlate_translate.cast_block(cast))
+        return "\n\n".join(part for part in parts if part)
+
+    def learn(self, found: dict, source_texts, english_texts) -> None:
+        from scanlate import scanlate_translate
+        with self._lock:
+            scanlate_translate.keep_learned(found, self.names, self.cast,
+                                            list(source_texts), list(english_texts))
+
+    def save(self, drama_id: int) -> None:
+        with self._lock:
+            data = json.dumps({"names": self.names, "cast": self.cast}, ensure_ascii=False)
+        try:
+            atomic_write(self._path(drama_id), data)
+        except OSError:
+            pass
+
+    @contextlib.contextmanager
+    def saving(self, drama_id: int):
+        """Saves on the way out however the run ends, so a cancelled run keeps what its
+        earlier pages learned."""
+        try:
+            yield self
+        finally:
+            self.save(drama_id)
+
+
 def _page_image(drama_id: int, page_id: int, engine_name: str, model=None):
     """(bytes, mime, scale) of the page as it is sent with its regions, or None
     when the setting is off, nothing can read the picture (picture_readers),
@@ -490,7 +574,8 @@ def picture_readers(engine, engine_name: str) -> list:
 
 def _translate_with_image(by_key: dict, page_image, engine, drama: dict, context: str, usage_cb,
                           glossary, character_notes: str, chapter_brief: str, notes: list,
-                          then: str = "it was translated from its text alone"):
+                          then: str = "it was translated from its text alone",
+                          names_out: dict | None = None):
     """(result, new_context) of the page-with-image request, or (None, context)
     after a note (ending with `then`, what the caller does next) when it failed
     or its answer could not be matched by id."""
@@ -507,7 +592,8 @@ def _translate_with_image(by_key: dict, page_image, engine, drama: dict, context
         for chunk, chunk_notes in scanlate_translate.picture_chunks(regions, character_notes):
             part, chunk_context = scanlate_translate.translate_regions_with_image(
                 chunk, data, mime, engine, drama, previous_context=new_context, usage_cb=usage_cb,
-                glossary_terms=glossary, character_notes=chunk_notes, chapter_brief=chapter_brief)
+                glossary_terms=glossary, character_notes=chunk_notes, chapter_brief=chapter_brief,
+                names_out=names_out)
             if part is not None:
                 result, new_context = {**(result or {}), **part}, chunk_context
         return result, new_context
@@ -531,16 +617,38 @@ def _translate_with_image(by_key: dict, page_image, engine, drama: dict, context
         return None, context
 
 
+def _translate_with_readers(by_key: dict, page_image, engine, engine_name: str, drama: dict,
+                            context: str, drama_id: int, glossary, character_notes: str,
+                            chapter_brief: str, notes: list, names_out: dict | None):
+    """_translate_with_image through each engine that can read the picture, in order, until
+    one gives an answer: (result, new_context), or (None, context) when none did."""
+    result, new_context = None, context
+    readers = picture_readers(engine, engine_name)
+    for i, (reader, reader_name) in enumerate(readers):
+        later = readers[i + 1][0] if i + 1 < len(readers) else None
+        result, new_context = _translate_with_image(
+            by_key, page_image, reader, drama, context,
+            paid_calls.usage_logger(drama_id, reader_name, reader, "scanlate_translate"),
+            glossary, character_notes, chapter_brief, notes, names_out=names_out,
+            then=(f"trying {getattr(later, 'model', None) or 'the chosen engine'} next"
+                  if later is not None else "it was translated from its text alone"))
+        if result is not None:
+            break
+    return result, new_context
+
+
 def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, context: str,
                drama_id: int, notes: list, character_notes: str = "", chapter_brief: str = "",
-               page_image=None):
+               page_image=None, memory: "_TitleMemory | None" = None):
     """Translates the eligible regions in place. Each region is sent under
     an explicit key and its answer is applied through a key -> region map
     built here, never by the position of the answer. Returns (ok, context):
     ok is False when a translation was wanted but not applied (the notes
     say why); context is the new rolling context, or None if none.
     `page_image` is _page_image's result: the page is then sent with its
-    regions, and the text-only request below is the fallback when that fails."""
+    regions, and the text-only request below is the fallback when that fails.
+    `memory` adds the title's learned names and pronouns to the prompt and learns what
+    the answer reports."""
     from scanlate import scanlate_translate
     # A sound effect is translated only to be glossed beside the art, so it is
     # asked for only when the person turned that on.
@@ -553,28 +661,23 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
         character_notes, (drama or {}).get("source_language") or "zh", list(by_key.values()),
         glossary)
     character_notes = comic_fixes_service.with_fixes(character_notes, drama, list(by_key.values()))
+    found = {}
+    if memory is not None:
+        character_notes = "\n\n".join(p for p in (character_notes, memory.prompt_block(glossary)) if p)
 
     usage_cb = paid_calls.usage_logger(drama_id, engine_name, engine, "scanlate_translate")
 
     result, new_context = None, context
     if page_image is not None:
-        readers = picture_readers(engine, engine_name)
-        for i, (reader, reader_name) in enumerate(readers):
-            later = readers[i + 1][0] if i + 1 < len(readers) else None
-            result, new_context = _translate_with_image(
-                by_key, page_image, reader, drama, context,
-                paid_calls.usage_logger(drama_id, reader_name, reader, "scanlate_translate"),
-                glossary, character_notes, chapter_brief, notes,
-                then=(f"trying {getattr(later, 'model', None) or 'the chosen engine'} next"
-                      if later is not None else "it was translated from its text alone"))
-            if result is not None:
-                break
+        result, new_context = _translate_with_readers(
+            by_key, page_image, engine, engine_name, drama, context, drama_id, glossary,
+            character_notes, chapter_brief, notes, found if memory is not None else None)
     try:
         if result is None:
             result, new_context = scanlate_translate.translate_regions_by_id(
                 keyed, engine, drama, previous_context=context, usage_cb=usage_cb,
                 glossary_terms=glossary, character_notes=character_notes,
-                chapter_brief=chapter_brief)
+                chapter_brief=chapter_brief, names_out=found if memory is not None else None)
     except (HeadroomError, LLMTaskTimeout, TranslateRunStopped):
         # The Ollama check refuses on every page, and a timed-out request is
         # still running and would refuse the next page's call: stop the job once.
@@ -611,6 +714,10 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
         notes.append(("warning", f"{len(unusable)} of {len(by_key)} regions {_BLANK_ANSWER}, "
                                  "an echo of the original text or not words, and were left as drawn. "
                                  "Type the English in the Review screen or use Redo this page."))
+    if memory is not None and found:
+        # An echoed or non-word answer is not kept as the page's English, so it must not vouch
+        # for a character's name either.
+        memory.learn(found, keyed.values(), [t for k, t in result.items() if k not in unusable])
     for key, text in result.items():
         by_key[key]["translated_text"] = "" if key in unusable else text
     # The picture request is told to answer "" for a watermark; a model can also do
@@ -630,6 +737,17 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
                                  "by id. Use Redo this page to try again."))
         return False, new_context
     return True, new_context
+
+
+def _swap_words(drama: dict, regions: list) -> None:
+    """Applies the series' word replacements to the English of `regions`, which the caller
+    limits to what this run just wrote. They are applied here, not inside the translation
+    call, because the series is known only to the service and that call is shared with
+    Quick read, whose titles have none."""
+    replace = word_replacements.replacer_for(drama)
+    if replace is not None:
+        for region in regions:
+            region["translated_text"] = replace(region.get("translated_text") or "")
 
 
 def _translated_since(bubbles: list, english_before: list) -> list:
@@ -871,6 +989,7 @@ def _join_page_break_caption(drama_id: int, drama: dict, previous_id: int, page_
         changed = [b for b in regions if (b.get("translated_text") or "") != before[b["id"]]]
         if not changed:
             continue
+        _swap_words(drama, changed)
         if not all(db.update_bubble_fields(b["id"], {"translated_text": b["translated_text"]},
                                            expected={"translated_text": before[b["id"]]},
                                            page_id=pid) for b in changed):
@@ -881,21 +1000,23 @@ def _join_page_break_caption(drama_id: int, drama: dict, previous_id: int, page_
 def _process_page(drama_id: int, drama: dict, page_id: int, mode: str, engine, engine_name: str,
                   detect_kwargs: dict, guide: tuple, jid: str, detected=None,
                   previous_id: int | None = None, chapter_brief: str = "",
-                  keep_text: bool = False, typeset=None) -> str:
+                  keep_text: bool = False, typeset=None, memory=None) -> str:
     """One page. Returns "skipped", "stale", "kept" (a redo that failed; the
     old regions stay), "done" or "translated". `detected` is the page's
     _detect_stage result when the run already started it (a Future), else it
     runs here. `previous_id` is the page just before it in the run, when this
     run translated that page: a caption cut between the two is then joined."""
     translated = _translate_stage(drama_id, drama, page_id, mode, engine, engine_name,
-                                  detect_kwargs, guide, jid, detected, chapter_brief, keep_text)
+                                  detect_kwargs, guide, jid, detected, chapter_brief, keep_text,
+                                  memory=memory)
     return _save_stage(drama_id, drama, page_id, engine, engine_name, guide, jid, translated,
                        previous_id, typeset)
 
 
 def _translate_stage(drama_id: int, drama: dict, page_id: int, mode: str, engine,
                      engine_name: str, detect_kwargs: dict, guide: tuple, jid: str, detected=None,
-                     chapter_brief: str = "", keep_text: bool = False, side_by_side=None):
+                     chapter_brief: str = "", keep_text: bool = False, side_by_side=None,
+                     memory=None):
     """Detection's result for one page, translated in memory: nothing is stored, so
     pages can do this side by side. Returns _detect_stage's final outcome string or
     the dict _save_stage stores. `side_by_side` is (summary, newest stored page id,
@@ -926,12 +1047,16 @@ def _translate_stage(drama_id: int, drama: dict, page_id: int, mode: str, engine
         translated_ok, new_context = _translate(
             bubbles, engine, engine_name, drama, guide[0], context, drama_id, notes, guide[1],
             chapter_brief,
-            page_image=_page_image(drama_id, page_id, engine_name, getattr(engine, "model", None)))
+            page_image=_page_image(drama_id, page_id, engine_name, getattr(engine, "model", None)),
+            memory=memory)
     if translated_ok:
         # Only the English this call just wrote: a region kept from an earlier run, or typed by
         # hand, is the person's text and is not rewritten.
         _condense_signs(drama_id, page_id, _translated_since(bubbles, english_before), engine,
                         engine_name, drama, notes)
+    # Also for a page only partly answered: the regions that were answered are saved with their
+    # English, and after the condense, so a shortened sign gets the swap too.
+    _swap_words(drama, _translated_since(bubbles, english_before))
     return {"existing": existing, "expected_ids": expected_ids, "expected_rev": expected_rev,
             "bubbles": bubbles, "notes": notes, "translated_ok": translated_ok,
             "new_context": new_context, "detect_wait": detect_wait,
@@ -997,12 +1122,12 @@ def _save_stage(drama_id: int, drama: dict, page_id: int, engine, engine_name: s
 
 
 def _side_by_side(width, page_ids, detected, drama_id, drama, mode, engine, engine_name,
-                  detect_kwargs, guide, jid, brief, keep_text) -> "_SideBySide":
+                  detect_kwargs, guide, jid, brief, keep_text, memory=None) -> "_SideBySide":
     return _SideBySide(
         width, page_ids, detected,
         lambda pid, read, side_by_side: _translate_stage(
             drama_id, drama, pid, mode, engine, engine_name, detect_kwargs, guide, jid, read,
-            brief, keep_text, side_by_side=side_by_side),
+            brief, keep_text, side_by_side=side_by_side, memory=memory),
         # A page the run stopped short of is stored without typesetting.
         keep=lambda pid, translated: _save_stage(
             drama_id, drama, pid, engine, engine_name, guide, jid, translated, None,
@@ -1284,6 +1409,7 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
     drama = db.get_drama(drama_id) or {}
     lang = drama.get("source_language") or "zh"
     guide = load_translation_guide(drama)
+    memory = _TitleMemory.load(drama_id)
     ocr_backend = settings_service.resolve_ocr_backend(lang)
     _start_text_reader_gpu(ocr_backend, lang)
     detect_kwargs = {"detect_backend": settings_service.resolve_detect_backend(detect_backend, lang),
@@ -1325,9 +1451,10 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
         width = _pages_side_by_side(engine, brief)
         # With every page read first, nothing else wants the pipeline lock, so a page is
         # typeset while the next one is translated instead of between the two.
-        with _Typesetter(background=bool(read_first)) as typeset, \
+        # First in the list so it exits last, after side-by-side pages have finished learning.
+        with memory.saving(drama_id), _Typesetter(background=bool(read_first)) as typeset, \
                 _side_by_side(width, page_ids, ahead, drama_id, drama, mode, engine, engine_name,
-                              detect_kwargs, guide, jid, brief, keep_text) as side:
+                              detect_kwargs, guide, jid, brief, keep_text, memory) as side:
             for n, pid in enumerate(page_ids, start=1):
                 render_svc.check_cancel(jid)
                 if side.width > 1:
@@ -1347,7 +1474,7 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
                                          detect_kwargs, guide, jid,
                                          detected=ahead.pop(pid, None), previous_id=previous_id,
                                          chapter_brief=brief, keep_text=keep_text,
-                                         typeset=typeset)
+                                         typeset=typeset, memory=memory)
                 outcome = _count_page(counts, jid, pid, run_page, first_errors)
                 if outcome is None:
                     break  # the pages still to do stay as they are

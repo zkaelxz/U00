@@ -1,5 +1,6 @@
 """Redo one text box of a Scanlate page: read it again, translate it again, typeset the page."""
 import db
+import word_replacements
 from engine_backends import llm_tasks, paid_calls
 from services import comic_fixes_service, comic_glossary_service
 from services import scanlate_pages_service as pages_svc
@@ -53,6 +54,9 @@ def redo_region(drama_id: int, page_id: int, region_id: int, expected_rev: int,
     character_notes = comic_fixes_service.with_fixes(
         character_notes, drama, [{"source_text": source, "translated_text": region.get("translated_text")}],
         fresh_attempt=True)
+    # Reads only: a single box is too little to settle a name or a pronoun.
+    learned = run_svc._TitleMemory.load(drama_id).prompt_block(glossary)
+    character_notes = "\n\n".join(part for part in (character_notes, learned) if part)
     result, _context = scanlate_translate.translate_regions_by_id(
         {str(region_id): source}, engine, drama,
         previous_context=run_svc._predecessor_context(drama_id, page_id),
@@ -62,8 +66,10 @@ def redo_region(drama_id: int, page_id: int, region_id: int, expected_rev: int,
     if not isinstance(translated, str) or not translated.strip():
         raise DependencyUnavailableError(_NO_ANSWER)
 
+    replace = word_replacements.replacer_for(drama)
+    translated = replace(translated.strip()) if replace is not None else translated.strip()
     status, rev = db.edit_region(page_id, region_id,
-                                 {"source_text": source, "translated_text": translated.strip()},
+                                 {"source_text": source, "translated_text": translated},
                                  expected_rev)
     pages_svc._raise_for_write(status, rev)
     try:
