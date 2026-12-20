@@ -361,7 +361,7 @@ class TestNoAdminPermissionsOnHousehold:
         can't sign out, deactivate or demote an admin, the caller included,
         nor remove a key an admin saved as a member before promotion."""
         pytest.importorskip("cryptography")
-        import member_keys
+        from db import member_keys
         from services import member_key_service
         monkeypatch.setattr(env_reader, "default_env_path", lambda: str(tmp_path / ".env"))
         monkeypatch.delenv(member_key_service.SECRET_ENV, raising=False)
@@ -397,7 +397,7 @@ class TestNoAdminPermissionsOnHousehold:
 
     def test_member_ollama_key_removed_from_away(self, isolated_db, tmp_path, monkeypatch):
         pytest.importorskip("cryptography")
-        import member_keys
+        from db import member_keys
         from services import member_key_service
         monkeypatch.setattr(env_reader, "default_env_path", lambda: str(tmp_path / ".env"))
         monkeypatch.delenv(member_key_service.SECRET_ENV, raising=False)

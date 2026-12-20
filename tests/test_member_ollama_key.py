@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 import env_reader
 import db
-import member_keys
+from db import member_keys
 from engine_backends import shared
 from engine_backends import local as engine_local
 from api import auth as api_auth
