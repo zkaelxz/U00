@@ -220,7 +220,8 @@ matches stay below; if no engine is available it says so and search still works.
 - **Video input**: upload `.mp4`/`.mov`/`.mkv`/`.webm` or download from a URL via yt-dlp (a download in
   another container, such as `.ogv`, is copied into `.mkv` without re-encoding; a stream yt-dlp's own
   downloader can't join, such as a Twitch highlight, is fetched again with ffmpeg, which can't use a saved
-  cookie login); the audio is extracted for alignment and the video kept for export.
+  cookie login); the audio is extracted for alignment and the video kept for export. A link that sends
+  something other than audio or video (a playlist file named like a video, say) stops with a message.
 - **Several downloads from links**: up to 3 run at once, each starting at least 20 seconds after the last.
   Press Download on more titles and they wait in line ("Queued: 2nd in line" on that title and in Jobs);
   Cancel works while waiting. You can leave the page. If Baihe restarts, waiting downloads are gone and the

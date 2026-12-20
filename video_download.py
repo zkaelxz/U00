@@ -54,6 +54,26 @@ def _find_aborted(exc):
     return None
 
 
+NOT_MEDIA = "The site sent a file that isn't audio or video, so it wasn't opened."
+NO_PROBE = "Checking a download needs ffprobe, which comes with ffmpeg. Check the Diagnostics tab."
+
+
+def require_local_media(d) -> None:
+    """Progress hook. yt-dlp's own ffmpeg and ffprobe steps (audio extraction, merging,
+    fixups) open each downloaded file with no input whitelist, and a site can send a
+    playlist or manifest instead of media, which those tools would follow to any
+    address. Each finished media file is read here first under the whitelist the rest
+    of the app uses (video_export.local_input), and the download stops if it fails."""
+    if d.get("status") != "finished" or "format_id" not in (d.get("info_dict") or {}):
+        # A caption file has no format_id, and no ffmpeg step opens it.
+        return
+    import media_inspect
+    try:
+        media_inspect.run_ffprobe(d["filename"])
+    except media_inspect.ProbeError as exc:
+        raise DownloadError(NO_PROBE if exc.reason == "missing" else NOT_MEDIA) from None
+
+
 # yt-dlp's own supported browser names for --cookies-from-browser.
 COOKIE_BROWSERS = ["chrome", "firefox", "edge", "brave", "opera", "vivaldi", "safari"]
 
@@ -232,7 +252,7 @@ def download(url: str, out_dir: str, audio_only: bool = True, progress_cb=None,
     extra = dict(extra_opts or {})
     extra_hooks = list(extra.pop("progress_hooks", None) or [])
     ydl_opts.update(extra)
-    ydl_opts["progress_hooks"] = [_hook] + extra_hooks
+    ydl_opts["progress_hooks"] = [_hook, require_local_media] + extra_hooks
 
     try:
         with yt_dlp.YoutubeDL(cast("_Params", ydl_opts)) as ydl:

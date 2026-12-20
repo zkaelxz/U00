@@ -7,6 +7,8 @@ import os
 import sys
 import types
 import importlib
+import shutil
+import subprocess
 
 import pytest
 
@@ -278,3 +280,60 @@ class TestDownloadCookiesReachYtDlp:
             assert "cookie-based login" not in str(exc_info.value)
         finally:
             _teardown()
+
+
+class TestDownloadedFileIsMedia:
+    """yt-dlp's own ffmpeg steps open each download with no input whitelist, so a
+    playlist sent in place of media is refused before they run."""
+
+    @staticmethod
+    def _finished(path, **info):
+        return {"status": "finished", "filename": str(path), "info_dict": {"format_id": "0", **info}}
+
+    def test_the_hook_runs_on_every_download(self, tmp_path):
+        calls = _install_fake_yt_dlp()
+        out_dir = str(tmp_path)
+        open(os.path.join(out_dir, "downloaded_audio.flac"), "wb").close()
+        try:
+            import video_download
+            importlib.reload(video_download)
+            video_download.download("https://youtu.be/xyz", out_dir, audio_only=True,
+                                    extra_opts={"progress_hooks": [lambda d: None]})
+            assert video_download.require_local_media in calls["opts"]["progress_hooks"]
+        finally:
+            _teardown()
+
+    def test_a_playlist_named_like_a_video_is_refused(self, tmp_path):
+        if not shutil.which("ffprobe") or not shutil.which("ffmpeg"):
+            pytest.skip("ffmpeg not installed")
+        import video_download
+        fake = tmp_path / "downloaded_video.mp4"
+        fake.write_text("#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nhttp://192.0.2.1/x.ts\n#EXT-X-ENDLIST\n")
+        with pytest.raises(video_download.DownloadError, match="isn't audio or video"):
+            video_download.require_local_media(self._finished(fake))
+        real = tmp_path / "downloaded_audio.m4a"
+        made = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1",
+                               "-c:a", "aac", str(real)], capture_output=True, timeout=60)
+        assert made.returncode == 0, made.stderr
+        video_download.require_local_media(self._finished(real))
+
+    def test_captions_and_unfinished_parts_are_not_probed(self, tmp_path, monkeypatch):
+        import media_inspect
+        import video_download
+        probed = []
+        monkeypatch.setattr(media_inspect, "run_ffprobe", lambda path, **k: probed.append(path))
+        video_download.require_local_media({"status": "finished", "filename": "a.vtt",
+                                            "info_dict": {"ext": "vtt"}})
+        video_download.require_local_media({"status": "downloading", "filename": "a.mp4",
+                                            "info_dict": {"format_id": "0"}})
+        assert probed == []
+
+    def test_a_missing_ffprobe_is_named(self, monkeypatch):
+        import media_inspect
+        import video_download
+
+        def missing(path, **k):
+            raise media_inspect.ProbeError("ffprobe isn't installed", "missing")
+        monkeypatch.setattr(media_inspect, "run_ffprobe", missing)
+        with pytest.raises(video_download.DownloadError, match="needs ffprobe"):
+            video_download.require_local_media(self._finished("a.mp4"))
