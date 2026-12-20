@@ -205,6 +205,18 @@ class TestList:
         assert ownership_service.list_sharing(api_auth.local_owner_principal())["total"] == 5
 
 
+    def test_the_pc_guest_profile_lists_only_shared_items(self, world, monkeypatch):
+        from services import pc_profile_service
+        ownership_service.set_private(None, "series", world["series"], True)
+        monkeypatch.setattr(pc_profile_service, "guest_active", lambda: True)
+        body = loopback_client(_app("off")).get("/api/sharing/items").json()
+        assert body["total"] == 2
+        assert {(i["kind"], i["id"]) for i in body["items"]} == {
+            ("drama", world["solo"]), ("drama", world["pc"])}
+        # A remote admin is not the PC window, so the profile doesn't narrow their list.
+        assert _client(_app()).get("/api/sharing/items", headers=world["admin"]).json()["total"] == 5
+
+
 class TestShareByDefault:
     def test_off_by_default_and_per_person(self, world):
         c = _client(_app())
