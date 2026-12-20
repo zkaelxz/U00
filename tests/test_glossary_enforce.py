@@ -289,3 +289,18 @@ def test_the_glossary_re_ask_saves_no_em_dashes():
                             {10: "Shirakami Fubuki—came.", 12: "Hello, Shirakami Fubuki."})
     lines = _run(engine, _lines())[0]
     assert lines[0].en == "Shirakami Fubuki, came."
+
+
+def test_reask_count_is_reported_once_per_batch_that_asked():
+    engine = ScriptedEngine({10: "Shirokami Buki came.", 11: "Nice weather.", 12: "Hi Fubuki."},
+                            {10: "Shirakami Fubuki came.", 12: "Hello, Shirakami Fubuki."})
+    counts = []
+    _run(engine, _lines(), glossary_reask_cb=counts.append)
+    assert counts == [2]
+
+
+def test_reask_count_is_not_reported_when_nothing_was_asked():
+    engine = ScriptedEngine({10: "Shirakami Fubuki came.", 11: "Nice weather.", 12: "Hi, Shirakami Fubuki."})
+    counts = []
+    _run(engine, _lines(), glossary_reask_cb=counts.append)
+    assert counts == []

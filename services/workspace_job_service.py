@@ -266,7 +266,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
         **_saved_translate_options(engine_choice, engine, job_id),
         replace_flags=replace_flags, cost_cap_usd=cost_cap_usd, month_cap_spent_cb=_month_cap_check(engine_choice, engine),
         cap_cb=lambda spent: cap_reached.update(spent=spent),
-        notes_cb=_notes, sentence_groups_cb=(sentence_parts := []).extend,
+        notes_cb=_notes, sentence_groups_cb=(sentence_parts := []).extend, glossary_reask_cb=(reasks := []).append,
         detail_cb=lambda frac, message: background_jobs.update_progress(
             job_id, frac, engine_gemini.progress_message_with_rate_status(
                 engine, frac, base=message)),
@@ -294,7 +294,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
             sentence_parts=sentence_parts, stage_cb=lambda stage: job_timing.mark_stage(job_id, stage),
             cancel_check=lambda: bool(check.get("cancelled"))):
         background_jobs.set_result(job_id, {"errors": errors, "lines_replaced": True,
-                                            "cap_reached": cap_reached.get("spent"),
+                                            "cap_reached": cap_reached.get("spent"), "glossary_reasks": sum(reasks),
                                             **_fallback_result(engine)})
     else:
         if target_ids is not None:
