@@ -30,7 +30,7 @@ import json
 from bulk.bulk_providers import make_provider, next_deepseek_offpeak_start
 import db
 import emotion
-import novel_text
+from novel import novel_text
 import source_change
 from engine_backends import shared, llm_tasks, pricing
 from engine_backends import line_text

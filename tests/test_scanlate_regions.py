@@ -16,6 +16,7 @@ import db
 from scanlate import scanlate
 from scanlate import scanlate_watermark
 from scanlate import scanlate_regions
+from scanlate import scanlate_tuning
 from scanlate import scanlate_fonts
 from scanlate import scanlate_render
 from scanlate import scanlate_text_layout
@@ -136,6 +137,30 @@ class TestStructuredRegions:
         assert by_x[460].panel_id is not None and by_x[60].panel_id is not None
         assert by_x[460].panel_id != by_x[60].panel_id
         assert by_x[460].reading_order < by_x[60].reading_order
+
+    def _two_panel_page(self, tmp_path, cv2):
+        img = np.full((600, 800, 3), 255, dtype=np.uint8)
+        cv2.rectangle(img, (20, 20), (380, 580), (0, 0, 0), 4)
+        cv2.rectangle(img, (420, 20), (780, 580), (0, 0, 0), 4)
+        return (_write(tmp_path / "panels.png", img), {"x": 60, "y": 60, "w": 100, "h": 80},
+                {"x": 460, "y": 300, "w": 100, "h": 80})
+
+    def test_an_explicit_right_to_left_reads_the_right_panel_first_in_any_language(self, tmp_path, cv2):
+        path, left_box, right_box = self._two_panel_page(tmp_path, cv2)
+        by_x = {r.x: r for r in scanlate_regions.analyze_page_regions(
+            path, [left_box, right_box], "zh", right_to_left=True)}
+        assert by_x[460].reading_order < by_x[60].reading_order
+
+    def test_chinese_with_no_flag_still_reads_the_left_panel_first(self, tmp_path, cv2):
+        path, left_box, right_box = self._two_panel_page(tmp_path, cv2)
+        by_x = {r.x: r for r in scanlate_regions.analyze_page_regions(path, [left_box, right_box], "zh")}
+        assert by_x[60].reading_order < by_x[460].reading_order
+
+    @pytest.mark.parametrize("language,media_type,expected", [
+        ("zh", "manga", True), ("zh", "manhua", False), ("ko", "manga", True),
+        ("ja", None, True), ("ja", "manhua", True), ("ko", None, False)])
+    def test_a_manga_title_reads_right_to_left_otherwise_the_language_decides(self, language, media_type, expected):
+        assert scanlate_tuning.reads_right_to_left(language, media_type) is expected
 
     @pytest.mark.parametrize("text,fallback,expected", [
         ("こんにちは", "zh", "ja"),

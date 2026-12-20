@@ -19,7 +19,7 @@ import background_jobs
 from jobs import job_launch
 from lib import ids as lib_ids
 import db
-import novel_text
+from novel import novel_text
 import storage
 from services import auth_service
 from services.library_admin_service import (USER_BACKUP_JOB_ID, _artifact_dir, _refuse_duplicate,

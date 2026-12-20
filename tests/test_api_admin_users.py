@@ -823,7 +823,7 @@ def test_remote_action_on_a_member_promoted_meanwhile_is_refused(isolated_db, mo
 def test_remote_key_removal_on_a_member_promoted_meanwhile_is_refused(isolated_db, tmp_path,
                                                                       monkeypatch):
     pytest.importorskip("cryptography")
-    import member_keys
+    from db import member_keys
     from services import member_key_service
     monkeypatch.setattr(env_reader, "default_env_path", lambda: str(tmp_path / ".env"))
     monkeypatch.delenv(member_key_service.SECRET_ENV, raising=False)
@@ -1123,8 +1123,8 @@ def test_adding_a_person_never_makes_an_admin(isolated_db):
 # --- delete a person ------------------------------------------------------------
 
 def test_admin_at_the_pc_deletes_a_deactivated_member_for_good(isolated_db):
-    import device_tokens
-    import member_keys
+    from db import device_tokens
+    from db import member_keys
     a, s = _admin()
     m, ms = _member()
     did = db.create_drama(title_zh="t", owner_user_id=m["id"])

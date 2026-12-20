@@ -23,7 +23,7 @@ from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
 from core import Line
-import novel_text
+from novel import novel_text
 from services import (auth_service, diarization_service, narration_service, review_jobs_service, settings_service,
                       transcribe_service, translate_run_service, translate_service)
 from services import scanlate_pages_service, scanlate_run_service

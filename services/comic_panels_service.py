@@ -103,7 +103,7 @@ def _cached_panels(path: str, st):
 
 def page_panels(drama_id: int, page_id: int, right_to_left=None) -> dict:
     """{page_id, panels}: fewer than two panels is an empty list, so the reader shows the
-    whole page. right_to_left None follows the title's language (manga reads from the right)."""
+    whole page. right_to_left None follows the title's type and language (manga reads from the right)."""
     drama = ownership_service.require_drama(drama_id)
     page = next((p for p in db.list_pages(drama_id) if p["id"] == page_id), None)
     if page is None:
@@ -116,7 +116,7 @@ def page_panels(drama_id: int, page_id: int, right_to_left=None) -> dict:
     from scanlate import scanlate_tuning
     from scanlate.scanlate_reader_panels import in_reading_order
     if right_to_left is None:
-        right_to_left = scanlate_tuning.reads_right_to_left(drama.get("source_language") or "")
+        right_to_left = scanlate_tuning.reads_right_to_left(drama.get("source_language") or "", drama.get("media_type"))
     return {"page_id": page_id,
             "panels": [{"x": b["x"] / w, "y": b["y"] / h, "w": b["w"] / w, "h": b["h"] / h}
                        for b in in_reading_order(boxes, right_to_left)]}

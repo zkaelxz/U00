@@ -11,7 +11,7 @@ import types
 
 import pytest
 
-import epub_io
+from novel import epub_io
 from core import Line
 
 

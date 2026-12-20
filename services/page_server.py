@@ -366,6 +366,13 @@ def _detect_notes(notes, member: bool, backend: str) -> list:
     return shown
 
 
+def _title_reads_right_to_left(language: str, drama) -> bool | None:
+    """Whether the title's pages read right to left; None with no drama (an overlay-only read), which
+    leaves it to the language as before."""
+    from scanlate import scanlate_tuning
+    return scanlate_tuning.reads_right_to_left(language, drama.get("media_type")) if drama else None
+
+
 def _page_source_language(drama, requested, source_url: str = ""):
     """The title's language, else the sender's, else the one Quick read's source adapter or
     memory of the title gives. The phone and the extension send none for Quick read, and a
@@ -811,7 +818,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     art_captions_max_regions=_ART_CAPTION_MAX_REGIONS,
                     art_caption_stamps=False,
                     tesseract_cmd=config.get("tesseract_cmd") or None,
-                    page_id=(page or {}).get("id"))
+                    page_id=(page or {}).get("id"), right_to_left=_title_reads_right_to_left(lang, drama))
                 read_seconds = time.monotonic() - read_started
                 page_capture_checks.leave_cut_lines(bubbles, cut_edges, data, detect_notes)
                 # Saved before release so a re-capture or Redo finds the read.
@@ -890,7 +897,7 @@ def translate_text_block(text: str, source_language: str, target_language: str,
     engine and holds no key of its own.
     """
     import db
-    import novel_text
+    from novel import novel_text
     from engine_backends import standalone
 
     # A captured page includes the site's own notices above and below the chapter.

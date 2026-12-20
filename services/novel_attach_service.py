@@ -38,7 +38,7 @@ except ImportError:  # Python built without lzma: zipfile raises RuntimeError in
 import background_jobs
 from jobs import job_launch
 import db
-import novel_text
+from novel import novel_text
 import ocr as ocr_module
 import subtitle_parse
 from services import (cover_art_service, drama_service, media_upload_service, narration_service, ownership_service,

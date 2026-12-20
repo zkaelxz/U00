@@ -314,7 +314,7 @@ def load_novel_text_for_context(file_bytes: bytes, filename: str) -> str:
         import tempfile
         import os as _os
         try:
-            import epub_io
+            from novel import epub_io
         except ImportError as exc:
             raise ImportError(
                 "Reading .epub needs an extra package:\n    pip install ebooklib"

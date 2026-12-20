@@ -184,7 +184,7 @@ def test_media_availability_no_paths(client, drama):
 
 @pytest.fixture
 def lookup_drama(isolated_db, monkeypatch):
-    import dictionary
+    from novel import dictionary
     import segment
     monkeypatch.setattr(segment, "segment_and_annotate",
                         lambda text, language, chinese_script="simplified":
@@ -286,7 +286,7 @@ def test_vocab_csv_empty_is_404(client, drama):
 
 def test_apkg_without_genanki_is_503(client, isolated_db, monkeypatch):
     did = _vocab_drama(title_zh="白鹤")
-    import vocab_export
+    from novel import vocab_export
 
     def missing(*a, **k):
         raise ImportError("No module named genanki at /home/secret/site-packages")
@@ -436,7 +436,7 @@ def test_no_path_in_any_body_or_header(client, isolated_db, fake_engine, monkeyp
     monkeypatch.setattr(story_context, "build_relationship_map", lambda *a, **k: {})
     monkeypatch.setattr(universe_wiki, "extract_wiki_entries", lambda *a, **k: [])
     monkeypatch.setattr(qa, "ask_about_drama", lambda *a, **k: "x")
-    import dictionary
+    from novel import dictionary
     import segment
     monkeypatch.setattr(segment, "segment_and_annotate", lambda text, language, chinese_script="": [])
     monkeypatch.setattr(dictionary, "lookup_cedict", lambda w: None)
@@ -777,7 +777,7 @@ def test_wiki_update_is_bounded_per_call_and_resumable(client, isolated_db, fake
 
 @pytest.fixture
 def fake_sentence_deck(monkeypatch):
-    import vocab_export
+    from novel import vocab_export
     seen = {}
 
     def fake(vocab, lines, deck, out_path, audio_path=None, clip_timeout=None,
@@ -865,7 +865,7 @@ def test_extract_audio_slice_passes_timeout(monkeypatch, tmp_path):
 
 def test_sentence_deck_passes_clip_timeout_and_respects_budget(tmp_path, monkeypatch):
     pytest.importorskip("genanki")
-    import vocab_export
+    from novel import vocab_export
     audio = tmp_path / "a.wav"
     audio.write_bytes(b"x")
     seen = []
@@ -888,7 +888,7 @@ def test_sentence_deck_passes_clip_timeout_and_respects_budget(tmp_path, monkeyp
 
 def test_sentence_deck_reports_cards_that_lost_their_clip(tmp_path, monkeypatch):
     pytest.importorskip("genanki")
-    import vocab_export
+    from novel import vocab_export
     audio = tmp_path / "a.wav"
     audio.write_bytes(b"x")
 
@@ -911,7 +911,7 @@ def test_sentence_deck_reports_cards_that_lost_their_clip(tmp_path, monkeypatch)
 
 
 def test_rich_apkg_header_flags_missing_clips_without_a_count(client, isolated_db, monkeypatch):
-    import vocab_export
+    from novel import vocab_export
     did = _rich_drama_with_audio()
 
     def fake(vocab, lines, deck, out_path, audio_path=None, clip_timeout=None,

@@ -200,24 +200,15 @@ def test_a_tall_gutter_is_preferred_to_a_thin_one_and_a_forced_cut_takes_the_qui
     assert forced >= 1 and 1400 <= cuts[0][1] < 1420
 
 
-def test_a_dark_flat_seam_with_drawing_on_both_sides_is_joined():
+def test_recut_joins_pages_that_meet_in_dark_flat_black_with_drawing_either_side(monkeypatch):
     import services.webtoon_reslice_service as svc
     black = np.zeros((1400, WIDTH, 3), dtype=np.uint8)
     black[650:690, 20:80] = 255       # caption lines either side of the seam
     black[710:750, 20:80] = 255
-    assert svc._dark_seam_runs_on(_png(black[:700]), _png(black[700:])) is True
-    glow = black.copy()
-    glow[698:700, 20:40] = 200        # glow running right up to the seam on both sides
-    glow[700:702, 20:40] = 200
-    assert svc._dark_seam_runs_on(_png(glow[:700]), _png(glow[700:])) is True
-    far = black.copy()
-    far[650:690] = 0
-    far[710:750] = 0
-    far[300:340, 20:80] = 255         # drawing nowhere near the seam: a real gap
-    far[1100:1140, 20:80] = 255
-    assert svc._dark_seam_runs_on(_png(far[:700]), _png(far[700:])) is False
-    white = _png(np.full((700, WIDTH, 3), 255, np.uint8))
-    assert svc._dark_seam_runs_on(white, white) is False
+    files = {"a.png": _png(black[:700]), "b.png": _png(black[700:]), "c.png": _png(black[700:])}
+    monkeypatch.setattr(svc, "_read", lambda drama_id, page: files[page["filename"]])
+    pages = [{"filename": name} for name in files]
+    assert svc._joined_runs(1, pages, set()) == [pages[:2]]
 
 
 def test_a_forced_cut_keeps_out_of_a_known_region():

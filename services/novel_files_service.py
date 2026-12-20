@@ -46,7 +46,7 @@ import os
 from typing import Optional
 
 import db
-import novel_text
+from novel import novel_text
 import subtitle_parse
 from lib.atomic_write import atomic_write
 from lib.safe_paths import plain_file_in

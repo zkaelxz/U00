@@ -843,7 +843,7 @@ def _detect_stage(drama_id: int, drama: dict, page_id: int, mode: str, detect_kw
     """Detection and OCR for one page: no AI call, so the run can do it for the
     next page while this one is being translated. Returns "skipped" (final
     outcome) or the detected page for _process_page to translate and save."""
-    from scanlate import scanlate
+    from scanlate import scanlate, scanlate_tuning
     page = db.get_page(page_id, drama_id=drama_id)
     if page is None:
         return "skipped"                        # deleted meanwhile
@@ -882,8 +882,9 @@ def _detect_stage(drama_id: int, drama: dict, page_id: int, mode: str, detect_kw
     queued = time.monotonic()
     with cancellable_lock.hold(pages_svc.pipeline_lock(), check_while_waiting):
         read_started = time.monotonic()
-        bubbles, detect_notes = scanlate.detect_and_ocr_page(src, lang, page_id=page_id,
-                                                             **detect_kwargs)
+        bubbles, detect_notes = scanlate.detect_and_ocr_page(
+            src, lang, page_id=page_id, right_to_left=scanlate_tuning.reads_right_to_left(lang, drama.get("media_type")),
+            **detect_kwargs)
     # A slow read is otherwise invisible: the page note's detect time is the wait for a read
     # that already ran ahead, and the lock wait cannot be told apart from the read itself.
     from applog import get_logger

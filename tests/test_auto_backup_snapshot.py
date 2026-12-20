@@ -95,7 +95,7 @@ class TestSnapshotWrite:
             assert c.execute("SELECT COUNT(*) FROM auth_sessions").fetchone()[0] == 0
 
     def test_snapshot_db_has_no_device_tokens(self, isolated_db, tmp_path):
-        import device_tokens
+        from db import device_tokens
         from services import auth_service
         u = auth_service.add_user("kid@example.com")
         assert device_tokens.insert_under_cap(u["id"], "laptop", "a" * 64, time.time(),

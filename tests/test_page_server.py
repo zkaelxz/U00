@@ -593,6 +593,19 @@ class TestTranslatingAPage:
                       "drama_id": drama_id, "store": False})
         assert fake_pipeline["detect"][-1]["language"] == "ja"
 
+    def test_a_title_typed_manga_is_read_right_to_left_and_no_title_leaves_it_to_the_language(
+            self, token, fake_pipeline, isolated_db):
+        import db
+        manga = db.create_drama(title_en="CN", media_type="manga", source_language="zh")
+        manhua = db.create_drama(title_en="CN2", media_type="manhua", source_language="zh")
+        for drama_id in (manga, manhua, None):
+            body = {"images": [{"data": _b64(_png_bytes()), "content_type": "image/png"}], "store": False,
+                    "source_language": "zh"}
+            if drama_id:
+                body["drama_id"] = drama_id
+            _post(token, body)
+        assert [c["kwargs"]["right_to_left"] for c in fake_pipeline["detect"][-3:]] == [True, False, None]
+
     def test_an_unknown_drama_is_refused(self, token, fake_pipeline, isolated_db):
         handler = _post(token, {"images": [{"data": _b64(_png_bytes()),
                                             "content_type": "image/png"}],

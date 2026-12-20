@@ -5,7 +5,7 @@ extension (docs/remote-access-decision.md, Extension; docs/browser-extension.md)
 A household member creates one token per computer in Settings; the
 extension will send it as `Authorization: Bearer <token>` to the bridge
 routes (`api.auth.require_device_token`). UI-free; the table is
-`device_tokens.py`.
+`db/device_tokens.py`.
 
 Security rules kept here:
 - A token is `baihe_dt_` + `secrets.token_urlsafe(32)` (256 bits). It is
@@ -41,7 +41,7 @@ import time
 import unicodedata
 
 import db
-import device_tokens
+from db import device_tokens
 from services import auth_service
 from lib.errors import (ConflictError, ForbiddenError, InvalidInputError,
                                      NotFoundError, RateLimitedError, UnauthenticatedError)

@@ -793,13 +793,13 @@ def _row_order(boxes: list, row: list, right_to_left: bool) -> list:
 
 
 def analyze_page_regions(image_path: str, boxes: list, source_language: str,
-                         page_id: int | None = None, image=None) -> list:
+                         page_id: int | None = None, image=None, right_to_left: bool | None = None) -> list:
     """Turns raw detector boxes into TextRegion objects: classifies each
     one (bubble/narration/sign/sfx/thought), assigns it to a panel, reads
     its text orientation, and puts the lot in reading order (reading_sequence())
-    -- panel by panel, then within each panel, right to left for a source
-    language read that way (scanlate_tuning.RIGHT_TO_LEFT_LANGUAGES) and left
-    to right otherwise. Regions outside every panel come after the panelled
+    -- panel by panel, then within each panel, right to left when `right_to_left`
+    says so, or, when it is None, for a source language read that way
+    (scanlate_tuning.RIGHT_TO_LEFT_LANGUAGES), and left to right otherwise. Regions outside every panel come after the panelled
     ones, in the same order among themselves. `image`: the page already
     decoded as BGR (see decode_page())."""
     classified = classify_text_regions(image_path, boxes, image=image)
@@ -811,7 +811,7 @@ def analyze_page_regions(image_path: str, boxes: list, source_language: str,
         panels = detect_panels(image_path, image=image)
     except ValueError:
         panels = []
-    rtl = scanlate_tuning.reads_right_to_left(source_language)
+    rtl = scanlate_tuning.reads_right_to_left(source_language) if right_to_left is None else right_to_left
     panels = [panels[i] for i in reading_sequence(panels, rtl)]
 
     by_panel = {}
