@@ -42,6 +42,10 @@ SOCKET_TIMEOUT = 30
 PROGRESS_SECONDS = 0.5
 _PREFIX = "@@ytdlp-"
 _DESKTOP_SESSION_ENV = ("DBUS_SESSION_BUS_ADDRESS", "DESKTOP_SESSION", "KDE_SESSION_VERSION", "XAUTHORITY")
+# When ffmpeg downloads (HLS handed to it, or a section), yt-dlp gives it the guard proxy as http_proxy and
+# the rest of this environment as is: ffmpeg would connect straight to any host the PC's no_proxy names,
+# around the guard that refuses private addresses. yt-dlp's own requests take the proxy from the spec.
+_PROXY_ENV = frozenset({"http_proxy", "https_proxy", "all_proxy", "no_proxy"})
 _SPEC_NAME = "ytdlp_spec.json"
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -498,8 +502,9 @@ def run_download(tmp_dir: str, spec: dict, timeout: float, cancel, max_output_ch
     # yt-dlp runs site-supplied extractor logic: no API keys from the environment.
     # The desktop-session names stay: on Linux, reading Chromium cookies goes
     # through the session D-Bus (Secret Service or KWallet).
+    env = proc.secretless_env(drop_prefixes=(), keep=_DESKTOP_SESSION_ENV)
     stream = proc.stream_tree(cmd, timeout, cwd=_ROOT,
-                              env=proc.secretless_env(drop_prefixes=(), keep=_DESKTOP_SESSION_ENV),
+                              env={k: v for k, v in env.items() if k.lower() not in _PROXY_ENV},
                               cancel=cancel, on_start=on_start)
     try:
         for item in stream:
