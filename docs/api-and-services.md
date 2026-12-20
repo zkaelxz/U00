@@ -39,10 +39,10 @@ safe at import time and in tests. Middleware, outermost first:
 | Layer | When | What it does |
 |---|---|---|
 | `HouseholdGate` | household listener only | 400 unless `Host` is `BAIHE_PUBLIC_URL`'s; adds security headers (HSTS only when the proxy says https) |
-| `CORSMiddleware` | `BAIHE_API_ENV=development` with origins set | GET only, no credentials; production sends no CORS headers |
+| `CORSMiddleware` | `BAIHE_API_ENV=development` with origins set | GET only, no credentials; production sends no CORS headers. With auth off, a dev page calling the API directly must be on `127.0.0.1` (a `localhost` page is another site, so `LoopbackOnlyGate` refuses it); the Vite proxy is unaffected |
 | `LocalOnlyCrossSiteGate` | always | refuses a simple (no-preflight) POST/PUT/PATCH before the body is read: on `local_only()` routes, and on every `/api` write when auth is off |
-| `EarlyAuthGate` | auth on | before the body is read, refuses non-public `/api` requests with no session (401), a missing CSRF token (403), or a `local_only()` route from a non-loopback caller (403) |
-| `LoopbackOnlyGate` | auth off | 403 for anything that is not a direct loopback request (non-loopback peer, Host or Origin, or any proxy header) |
+| `EarlyAuthGate` | auth on | before the body is read, refuses non-public `/api` requests with no session (401), a missing CSRF token (403), or a `local_only()` route from a non-loopback caller or one another website started (`Sec-Fetch-Site: cross-site`) (403) |
+| `LoopbackOnlyGate` | auth off | 403 for anything that is not a direct loopback request (non-loopback peer, Host or Origin, or any proxy header), and for an `/api` request another website started (`Sec-Fetch-Site: cross-site`) outside public and device-token routes |
 | `ActingPrincipalMiddleware` | auth on, innermost | binds a per-request holder so `background_jobs` can record which user started a job |
 
 The gates are pure ASGI middlewares so they run before Starlette parses or

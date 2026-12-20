@@ -351,9 +351,23 @@ def is_loopback_peer(host) -> bool:
         return False
 
 
-def _is_local_scope(client_host, headers) -> bool:
-    """`headers` is any case-insensitive mapping (Starlette Headers)."""
+def started_by_another_site(path: str, headers) -> bool:
+    """An /api request the browser marks as started by another website (a link,
+    <img>, form or script there). Such a GET needs no Origin header and no
+    preflight, so the loopback checks alone would hand it the owner's rights.
+    A client that sends no Sec-Fetch-Site (scripts, the phone app, older
+    browsers) is not affected; "same-site" is another port on this host."""
+    return ((path == "/api" or path.startswith("/api/"))
+            and headers.get("sec-fetch-site") == "cross-site")
+
+
+def _is_local_scope(client_host, headers, path: str = "") -> bool:
+    """`headers` is any case-insensitive mapping (Starlette Headers). `path`
+    is the request path, or "" where another website may start the request
+    without gaining anything (see LoopbackOnlyGate)."""
     if not is_loopback_peer(client_host):
+        return False
+    if started_by_another_site(path, headers):
         return False
     host_header = headers.get("host", "")
     if "@" in host_header or host_name(host_header) not in LOOPBACK_HOSTS:
@@ -379,7 +393,8 @@ def is_local_request(request: Request) -> bool:
     the household listener."""
     if _never_local(request.app):
         return False
-    return _is_local_scope(request.client.host if request.client else None, request.headers)
+    return _is_local_scope(request.client.host if request.client else None, request.headers,
+                           request.url.path)
 
 
 def is_at_pc(request: Request) -> bool:
@@ -498,7 +513,11 @@ def session_cookie_secure(request: Request) -> bool:
     settings = getattr(request.app.state, "settings", None)
     if getattr(settings, "cookie_secure", True):
         return True
-    return not (request.url.scheme == "http" and is_local_request(request))
+    # Without the request path: picking the cookie names grants nothing, and
+    # the return from the sign-in page is a cross-site navigation.
+    local = not _never_local(request.app) and _is_local_scope(
+        request.client.host if request.client else None, request.headers)
+    return not (request.url.scheme == "http" and local)
 
 
 def session_cookie_name(request: Request) -> str:
