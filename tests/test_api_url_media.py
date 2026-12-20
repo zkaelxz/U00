@@ -21,6 +21,7 @@ from jobs import job_launch
 import db
 from core import Line
 import storage
+import video_download
 import video_export
 from api import auth as api_auth
 from api.api_config import ApiSettings
@@ -299,7 +300,8 @@ def test_ydl_options_caps_filters_and_no_cookies(client, env):
     assert mf({"duration": 60}) is None
     assert mf({"is_live": True}) and mf({"live_status": "is_upcoming"})
     assert mf({"_type": "playlist"}) and mf({"duration": 6 * 3600 + 1})
-    assert len(o["progress_hooks"]) == 2
+    assert len(o["progress_hooks"]) == 3
+    assert video_download.require_local_media in o["progress_hooks"]
 
 
 @pytest.mark.parametrize("script, shown", [
