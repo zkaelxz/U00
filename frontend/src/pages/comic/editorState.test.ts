@@ -219,6 +219,12 @@ describe('saveThenRedo', () => {
     expect(api.redoRegion).toHaveBeenCalledWith(5, 4, 'translate')
     expect(next.error).toBeNull()
   })
+  it('leaves typed English out of the save, so no fix is filed', async () => {
+    const api = fakeApi()
+    await saveThenRedo(start, api, 5, { source_text: '新原文', translated_text: 'Typed' }, 'translate')
+    expect(api.editRegion).toHaveBeenCalledWith(5, { expected_rev: 3, expected: { source_text: '原文' }, changes: { source_text: '新原文' } })
+    expect(api.redoRegion).toHaveBeenCalledWith(5, 4, 'translate')
+  })
   it('does not redo when the save failed', async () => {
     const err = new ApiError(500, { code: 'internal', message: 'No.' }, 'PATCH')
     const api = fakeApi({ editRegion: vi.fn(async () => { throw err }) })

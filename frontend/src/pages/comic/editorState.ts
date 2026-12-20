@@ -110,7 +110,9 @@ export async function redoBox(state: EditorState, api: EditorApi, regionId: numb
 
 /**
  * Saves the draft, then redoes the box. Saving first means the engine is sent the corrected original;
- * a failed save stops here so the redo never runs on the old text.
+ * a failed save stops here so the redo never runs on the old text. English typed in the box is left
+ * out of the save: the redo overwrites it, and saving it would file machine-replaced text as a kept
+ * fix. Apply stays the only way to make one.
  */
 export async function saveThenRedo(
   state: EditorState,
@@ -119,7 +121,8 @@ export async function saveThenRedo(
   next: ScanlateRegionFields,
   mode: 'both' | 'translate',
 ): Promise<EditorState> {
-  const saved = await applyEdit(state, api, regionId, next)
+  const { translated_text: _typed, ...withoutEnglish } = next
+  const saved = await applyEdit(state, api, regionId, withoutEnglish)
   if (saved.error) return saved
   return redoBox(saved, api, regionId, mode)
 }
