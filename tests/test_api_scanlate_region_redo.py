@@ -114,3 +114,21 @@ def test_a_render_that_loses_the_race_still_saves_the_text(client, spy, monkeypa
 def test_unknown_region_is_404(client, spy):
     did, pid, _ids = _page()
     assert _redo(client, did, pid, 99999, _rev(pid)).status_code == 404
+
+
+def test_a_box_redo_spells_names_the_way_the_titles_runs_learned(client, spy, monkeypatch):
+    import json
+    import os
+    did, pid, (r1, _r2) = _page()
+    with open(os.path.join(db.drama_dir(did), "title_memory.json"), "w", encoding="utf-8") as fh:
+        json.dump({"names": {"ミラ": "Mira"}, "cast": {"Mira": {"she": 2}}}, fh)
+    seen = []
+
+    def translate(texts, engine, meta, **kw):
+        seen.append(kw["character_notes"])
+        return {k: "EN" for k in texts}, ""
+    monkeypatch.setattr(scanlate_translate, "translate_regions_by_id", translate)
+    assert _redo(client, did, pid, r1, _rev(pid)).status_code == 200
+    assert "ミラ → Mira" in seen[0] and "Mira: she" in seen[0]
+    memory_after = json.load(open(os.path.join(db.drama_dir(did), "title_memory.json"), encoding="utf-8"))
+    assert memory_after["names"] == {"ミラ": "Mira"}      # a redo reads the memory, never writes it

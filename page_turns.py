@@ -196,15 +196,13 @@ def seed_title_memory(drama_id, source_url, memory: dict) -> None:
     key = _chain_key(drama_id, source_url)
     if key is None:
         return
-    names, cast = memory.get("names"), memory.get("cast")
+    from scanlate import scanlate_translate
+    names, cast = scanlate_translate.clean_title_memory(memory)
     with _context_lock:
-        if isinstance(names, dict) and names and key not in _chapter_names:
-            _chapter_names[key] = {str(k): str(v) for k, v in names.items()
-                                   if isinstance(k, str) and isinstance(v, str)}
-        if isinstance(cast, dict) and cast and key not in _cast:
-            _cast[key] = {str(name): {p: int(n) for p, n in votes.items()
-                                      if p in ("she", "he") and isinstance(n, int)}
-                          for name, votes in cast.items() if isinstance(votes, dict)}
+        if names and key not in _chapter_names:
+            _chapter_names[key] = names
+        if cast and key not in _cast:
+            _cast[key] = cast
 
 
 def claim_page(page_id):
