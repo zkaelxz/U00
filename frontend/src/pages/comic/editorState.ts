@@ -20,7 +20,7 @@ export interface EditorApi {
   createRegion: (box: Box, expectedRev: number) => Promise<ScanlatePageDetail>
   deleteRegion: (regionId: number, expectedRev: number) => Promise<ScanlatePageDetail>
   undo: (expectedRev: number) => Promise<ScanlatePageDetail>
-  redoRegion: (regionId: number, expectedRev: number) => Promise<ScanlatePageDetail>
+  redoRegion: (regionId: number, expectedRev: number, mode: 'both' | 'translate') => Promise<ScanlatePageDetail>
 }
 
 export interface EditorState {
@@ -28,7 +28,7 @@ export interface EditorState {
   error: unknown
 }
 
-const FIELDS = ['translated_text', 'x', 'y', 'w', 'h', 'font_size', 'font_category', 'kind', 'text_color', 'locked', 'align', 'outline', 'line_spacing'] as const
+const FIELDS = ['translated_text', 'source_text', 'x', 'y', 'w', 'h', 'font_size', 'font_category', 'kind', 'text_color', 'locked', 'align', 'outline', 'line_spacing'] as const
 
 /** Only the fields that differ from the box as the editor last saw it. */
 export function changedFields(region: ScanlateRegion, next: ScanlateRegionFields): ScanlateRegionFields {
@@ -90,10 +90,37 @@ export async function brushBox(state: EditorState, api: EditorApi, box: Box): Pr
   if (created.error || !page || page.regions.length <= (state.page?.regions.length ?? 0)) return created
   const added = page.regions[page.regions.length - 1]
   try {
-    return { page: await api.redoRegion(added.id, page.rev), error: null }
+    return { page: await api.redoRegion(added.id, page.rev, 'both'), error: null }
   } catch (e) {
     return hasStatus(e, 409) ? reloaded(api, e, page) : { page, error: e }
   }
+}
+
+/** One redo of the box: 'both' reads its pixels again, 'translate' translates its stored original. */
+export async function redoBox(state: EditorState, api: EditorApi, regionId: number, mode: 'both' | 'translate'): Promise<EditorState> {
+  const page = state.page
+  if (!page) return state
+  try {
+    return { page: await api.redoRegion(regionId, page.rev, mode), error: null }
+  } catch (e) {
+    return hasStatus(e, 409) ? reloaded(api, e, page) : { page, error: e }
+  }
+}
+
+/**
+ * Saves the draft, then redoes the box. Saving first means the engine is sent the corrected original;
+ * a failed save stops here so the redo never runs on the old text.
+ */
+export async function saveThenRedo(
+  state: EditorState,
+  api: EditorApi,
+  regionId: number,
+  next: ScanlateRegionFields,
+  mode: 'both' | 'translate',
+): Promise<EditorState> {
+  const saved = await applyEdit(state, api, regionId, next)
+  if (saved.error) return saved
+  return redoBox(saved, api, regionId, mode)
 }
 
 /** One DELETE for the box, carrying the rev of the last response. */
@@ -119,6 +146,7 @@ export async function undoEdit(state: EditorState, api: EditorApi): Promise<Edit
 
 export interface Draft {
   text: string
+  source: string
   fontCategory: string
   kind: string
   size: string
@@ -130,7 +158,7 @@ export interface Draft {
 }
 
 export function draftOf(r: ScanlateRegion): Draft {
-  return { text: r.translated_text, fontCategory: r.font_category, kind: r.kind, size: String(r.font_size), color: r.text_color, locked: r.locked, align: r.align, outline: r.outline, spacing: r.line_spacing === null ? '' : String(r.line_spacing) }
+  return { text: r.translated_text, source: r.source_text, fontCategory: r.font_category, kind: r.kind, size: String(r.font_size), color: r.text_color, locked: r.locked, align: r.align, outline: r.outline, spacing: r.line_spacing === null ? '' : String(r.line_spacing) }
 }
 
 /** The size as a whole number the server accepts, or null. */
@@ -148,10 +176,10 @@ export function parseSpacing(spacing: string): number | null | undefined {
 }
 
 export function draftValid(d: Draft): boolean {
-  return d.text.length <= MAX_REGION_TEXT_CHARS && parseSize(d.size) !== null && parseSpacing(d.spacing) !== undefined
+  return d.text.length <= MAX_REGION_TEXT_CHARS && d.source.length <= MAX_REGION_TEXT_CHARS && parseSize(d.size) !== null && parseSpacing(d.spacing) !== undefined
 }
 
 /** What Apply sends for a valid draft (changedFields drops what did not change). */
 export function draftFields(d: Draft): ScanlateRegionFields {
-  return { translated_text: d.text, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null }
+  return { translated_text: d.text, source_text: d.source, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null }
 }

@@ -132,3 +132,16 @@ def test_a_box_redo_spells_names_the_way_the_titles_runs_learned(client, spy, mo
     assert "ミラ → Mira" in seen[0] and "Mira: she" in seen[0]
     memory_after = json.load(open(os.path.join(db.drama_dir(did), "title_memory.json"), encoding="utf-8"))
     assert memory_after["names"] == {"ミラ": "Mira"}      # a redo reads the memory, never writes it
+
+
+def test_translate_again_after_correcting_the_original_sends_the_corrected_text(client, spy):
+    sid = db.create_series("Fix series")
+    did, pid, (r1, _r2) = _page(series_id=sid)
+    patched = client.patch(f"/api/scanlate/dramas/{did}/pages/{pid}/regions/{r1}",
+                           json={"expected_rev": _rev(pid), "changes": {"source_text": "您好"}})
+    assert patched.status_code == 200, patched.text
+    r = _redo(client, did, pid, r1, _rev(pid), mode="translate")
+    assert r.status_code == 200 and spy.ocr == []
+    assert spy.translated == [{str(r1): "您好"}]
+    assert next(b for b in db.load_bubbles(pid) if b["id"] == r1)["translated_text"] == "EN:您好"
+    assert db.list_translation_memory(sid) == []
