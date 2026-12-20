@@ -40,3 +40,22 @@ def test_trace_lists_attempts_with_the_gap_between_them(monkeypatch):
     out = ui_timing.trace_http("8640", "site-a")
     assert "| 10.0 | http | ok | https://x.invalid/b |" in out
     assert out.index("https://x.invalid/a") < out.index("https://x.invalid/b")
+
+
+def test_find_scores_searches_where_a_site_never_answered_apart(monkeypatch):
+    answers = iter([
+        ({"results": [{"title": "進撃の巨人"}], "errors": {}}, 2.0, "done"),
+        ({"results": [], "errors": {"site-a": "No answer within 30 s", "site-b": "HTTP 500"}}, 30.0, "done")])
+
+    class Fake(ui_timing.Client):
+        def __init__(self):
+            self.base = ""
+
+        def job(self, path, body, limit=300):
+            return next(answers, ({"results": [], "errors": {}}, 1.0, "done"))
+
+    monkeypatch.setattr(ui_timing, "Client", lambda port: Fake())
+    monkeypatch.setattr(ui_timing, "FIND_QUERIES", ui_timing.FIND_QUERIES[:2])
+    out = ui_timing.find_http("8640")
+    assert "| 1 | 1 |" in out
+    assert "Where every asked site answered: 1 of 1 searches." in out
