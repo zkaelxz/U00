@@ -34,3 +34,19 @@ def test_cli_score_then_compare(tmp_path, capsys):
     assert sc.main(["score", str(tmp_path / "m.json"), str(runs), "--out", str(out)]) == 0
     assert sc.main(["compare", str(out), str(out)]) == 0
     assert "s: same" in capsys.readouterr().out
+
+
+def test_flips_and_missed_names_are_counted_and_blanks_are_not():
+    gold = [{"id": "a", "ref": "She left.", "names": []},
+            {"id": "b", "ref": "Alex Example left.", "names": ["Alex Example"]},
+            {"id": "c", "ref": "She sat.", "names": []}]
+    row = sc.score_set(gold, {"a": "He left.", "b": "The boy left."})
+    assert (row["gender_flips"], row["names_missed"], row["blank"]) == (1, 1, 1)
+    better = sc.score_set(gold, {"a": "She left.", "b": "Alex Example left.", "c": "She sat."})
+    assert (better["gender_flips"], better["names_missed"]) == (0, 0)
+    assert "pronoun flips 1 -> 0" in sc.compare({"s": row}, {"s": better})[0]
+
+
+def test_compare_reads_scores_saved_before_the_counts_existed():
+    old = {k: v for k, v in sc.score_set(_gold(), {"a": "x"}).items() if k not in ("gender_flips", "names_missed")}
+    assert "pronoun flips 0 -> 0" in sc.compare({"s": old}, {"s": old})[0]
