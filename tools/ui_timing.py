@@ -140,20 +140,29 @@ def library_synthetic(titles: int, lines_per_title: int) -> str:
 
 def find_http(port: str) -> str:
     client = Client(port)
-    rows, hits = [], 0
+    rows, hits, clean, clean_hits = [], 0, 0, 0
     for lang, query, expect in FIND_QUERIES:
         result, secs, state = client.job("/sources/search", {"query": query, "sources": None})
         entries = (result or {}).get("results") or []
         shown = [str(e.get("title", "")) for e in entries[:TOP_N]]
         ok = any(expect.lower() in t.lower() for t in shown)
         hits += ok
+        # A site that never answered says nothing about whether it lists the title, so those searches are
+        # also scored apart from the ones where every asked site answered.
+        errors = (result or {}).get("errors") or {}
+        silent = sum(1 for m in errors.values() if str(m).startswith("No answer"))
+        if not silent:
+            clean += 1
+            clean_hits += ok
         slow = sorted(((result or {}).get("per_source_seconds") or {}).items(), key=lambda kv: -kv[1])[:3]
-        rows.append([lang, query, state, str(len(entries)), f"{secs:.1f}", "yes" if ok else "no",
+        rows.append([lang, query, state, str(len(entries)), f"{secs:.1f}", str(silent), str(len(errors) - silent),
+                     "yes" if ok else "no",
                      ", ".join(f"{n} {t:.1f}" for n, t in slow) or "not recorded",
                      " / ".join(shown).replace("|", "/")])
-    out = table("Find & Add search", ["Lang", "Query", "State", "Results", "Seconds", f"Expected in top {TOP_N}",
+    out = table("Find & Add search", ["Lang", "Query", "State", "Results", "Seconds", "No answer", "Other errors", f"Expected in top {TOP_N}",
                                       "Slowest sources (s)", "Top titles"], rows)
-    return out + f"\n\nAccuracy: {hits} of {len(FIND_QUERIES)} queries found the expected title in the top {TOP_N}."
+    return (out + f"\n\nAccuracy: {hits} of {len(FIND_QUERIES)} queries found the expected title in the top {TOP_N}."
+            f"\nWhere every asked site answered: {clean_hits} of {clean} searches.")
 
 
 def online_http(port: str, sites: list[str] | None) -> str:

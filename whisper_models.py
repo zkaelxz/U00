@@ -177,14 +177,12 @@ LIVE_WHISPER_SIZES = ("tiny", "base", "small", "medium", "large-v3-turbo", "larg
 
 
 def default_whisper_size_for(source_language: str) -> str:
-    """The model a title or Live stream in this language starts on when none was chosen.
-    Chinese prefers Breeze-ASR-25 (lower and steadier CER than large-v3 on the hand-checked
-    Chinese titles, docs/asr-experiments.md) but only once it is already downloaded: a default
-    must never start a 3 GB download or fail on a missing model. Other languages keep
-    DEFAULT_WHISPER_SIZE. Thai prefers Thonburian the same way (the owner's Thai stream test,
-    CER 0.204 against large-v3's 0.263)."""
-    if source_language == "zh" and is_whisper_model_cached(BREEZE_KEY):
-        return BREEZE_KEY
+    """The model a title starts on when none was chosen. Chinese uses large-v3 like every other
+    language: on three hand-checked Chinese titles (79, 99, 100) it scored a whole-clip mean of
+    0.725 with vocal separation off against Breeze-ASR-25's 0.688 (a small sample). Thai
+    prefers Thonburian once it is already downloaded: a default must never start a download
+    or fail on a missing model (the owner's Thai stream test, CER 0.204 against large-v3's
+    0.263)."""
     if source_language == "th" and is_whisper_model_cached(THONBURIAN_KEY):
         return THONBURIAN_KEY
     return DEFAULT_WHISPER_SIZE
