@@ -222,7 +222,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 if (browsingIdle() && !quickAfterLoad) closePopupAds();
                 if (quickAfterLoad) {
                     quickAfterLoad = false;
+                    quickStarting = true;
                     web.postDelayed(() -> {
+                        quickStarting = false;
                         if (!grabbing) startGrab(true);
                     }, 2500);
                     return;
@@ -1040,7 +1042,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
 
     /** A link from another app can wait for its turn, whatever site it is on, instead of replacing the page being grabbed. */
     private void askOpenOrQueue(String url) {
-        if (!grabbing && !loadingNext && chaptersLeft == 0) {
+        // A read that has not started yet counts as busy: it reads whatever page is open when it starts,
+        // and a link another app shares must not become that page without the person choosing it.
+        if (!grabbing && !loadingNext && chaptersLeft == 0 && !quickAfterLoad && !quickStarting) {
             web.loadUrl(url);
             return;
         }
@@ -1581,6 +1585,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     // Chapters waiting to be grabbed one after another; queueRunning is true while the phone is working through them.
     private volatile String runUrl = "";
     private volatile boolean quickAfterLoad;
+    private volatile boolean quickStarting;
     private volatile boolean queueRunning;
     private volatile String runName = "";
     private static final long QUEUE_PAGE_LOAD_MS = 2 * 60 * 1000;
