@@ -563,7 +563,9 @@ class TestPermissions:
         url = _shorten(did)
         reader = _user("r@example.com", "lines.read", "engines.paid")
         assert remote.post(url, json={"confirm": True, "engine": "ollama"}, headers=session_headers(reader)).status_code == 403
-        editor = _user("e@example.com", "lines.edit")
+        blind = _user("b@example.com", "lines.edit")
+        assert remote.post(url, json={"confirm": True, "engine": "ollama"}, headers=session_headers(blind)).status_code == 403
+        editor = _user("e@example.com", "lines.edit", "lines.read")
         assert remote.post(url, json={"confirm": True, "engine": "claude"}, headers=session_headers(editor)).status_code == 403
         assert remote.post(url, json={"confirm": True, "engine": "ollama"}, headers=session_headers(editor)).status_code == 200
 

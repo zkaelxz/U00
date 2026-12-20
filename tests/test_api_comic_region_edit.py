@@ -392,7 +392,10 @@ def test_edit_and_undo_need_lines_edit(isolated_db):
     assert c.patch(_url(did, pid, rid), json=edit, headers=no).status_code == 403
     assert _undo(c, did, pid, 0, headers=no).status_code == 403
     assert _row(pid, rid)["translated_text"] == "Hello"
-    _id, yes = _user("yes@example.com", "lines.edit")
+    _id, blind = _user("blind@example.com", "lines.edit")
+    assert c.patch(_url(did, pid, rid), json=edit, headers=blind).status_code == 403
+    assert _undo(c, did, pid, 0, headers=blind).status_code == 403
+    _id, yes = _user("yes@example.com", "lines.edit", "lines.read")
     assert c.patch(_url(did, pid, rid), json=edit, headers=yes).status_code == 200
     assert _undo(c, did, pid, 1, headers=yes).status_code == 200
 
@@ -752,7 +755,11 @@ def test_add_and_delete_need_lines_edit(isolated_db):
                   headers=no).status_code == 403
     assert _delete(c, did, pid, rid, 0, headers=no).status_code == 403
     assert len(db.load_bubbles(pid)) == 2 and db.get_page(pid)["rev"] == 0
-    _id, yes = _user("yes@example.com", "lines.edit")
+    _id, blind = _user("blind@example.com", "lines.edit")
+    assert c.post(_regions_url(did, pid), json={"expected_rev": 0, "region": region},
+                  headers=blind).status_code == 403
+    assert _delete(c, did, pid, rid, 0, headers=blind).status_code == 403
+    _id, yes = _user("yes@example.com", "lines.edit", "lines.read")
     assert c.post(_regions_url(did, pid), json={"expected_rev": 0, "region": region},
                   headers=yes).status_code == 200
     assert _delete(c, did, pid, rid, 1, headers=yes).status_code == 200

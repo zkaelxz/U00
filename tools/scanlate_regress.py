@@ -74,7 +74,17 @@ def check_page(image: Path, regions: list, out_dir: Path, stem: str, judge: bool
     blank = [dict(r, translated_text=_BLANK_TEXT) for r in regions]
     typeset = out_dir / f"{stem}-after.png"
     erased = out_dir / f"{stem}-erased.png"
-    scanlate_render.process_page(str(image), shown, str(typeset), notes=[])
+    drawn_in = {}
+    real_draw = scanlate_render.render_text_in_box
+
+    def keep_mask(target, drawn_box, text, **kwargs):
+        # The last call for a box is the real drawing; earlier ones only find the size.
+        if kwargs.get("mask") is not None:
+            drawn_in[(drawn_box["x"], drawn_box["y"], drawn_box["w"], drawn_box["h"])] = kwargs["mask"]
+        return real_draw(target, drawn_box, text, **kwargs)
+
+    with mock.patch.object(scanlate_render, "render_text_in_box", keep_mask):
+        scanlate_render.process_page(str(image), shown, str(typeset), notes=[])
     # A zero-width character is not in every font; one that draws a missing-glyph box makes every
     # balloon look like it still has lettering, so the blank pass skips drawing text instead.
     with mock.patch.object(scanlate_render, "_letter_balloons", lambda *a, **k: None):
@@ -89,12 +99,13 @@ def check_page(image: Path, regions: list, out_dir: Path, stem: str, judge: bool
         interior = scanlate_balloons.bubble_erase_mask(str(image), region, image=original)
         if interior is None:
             continue
+        own = drawn_in.get((region["x"], region["y"], region["w"], region["h"]))
         row = {"balloon": _balloon_key(region, index), "text": region["translated_text"][:40],
-               "problems": scanlate_checks.region_problems(original, after, cleaned, region, interior)}
+               "problems": scanlate_checks.region_problems(original, after, cleaned, region, interior, own)}
         if judge:
             row["detector_left"] = scanlate_checks.detector_text_in(seen, region, interior)
         rows.append(row)
-        extents.append(scanlate_checks.text_extent(after, cleaned, region, interior))
+        extents.append(scanlate_checks.text_extent(after, cleaned, region, interior, own))
     for index in scanlate_checks.colliding_texts(extents):
         rows[index]["problems"].append("text-overlap")
     erased.unlink(missing_ok=True)

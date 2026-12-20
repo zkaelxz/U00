@@ -192,7 +192,7 @@ def post_retranscribe_line(request: Request, payload: Optional[RetranscribeLineR
 
 
 @router.post("/dramas/{drama_id}/lines/{line_id}/retranscribe/apply",
-             dependencies=[require_permission("lines.edit")], response_model=RetranscribeApplyResult,
+             dependencies=[require_permission("lines.edit", "lines.read")], response_model=RetranscribeApplyResult,
              summary="Use a finished re-transcription's text for this line (compare-and-set)",
              responses=error_responses(404, 409, 422))
 def post_apply_retranscribe_line(payload: RetranscribeApplyRequest, drama_id: int = Path(ge=1),

@@ -519,6 +519,59 @@ class TestLineTextNeedsLinesRead:
         assert c.get(coverage_url, headers=_h(s)).status_code == 403
         assert c.post(try_url, json={}, headers=_h(s)).status_code == 403
 
+    # Writes whose answer carries line text: the changed line, sample lines, region
+    # text, name examples, a retranscribed or previewed subtitle.
+    LINE_TEXT_WRITES = [
+        ("POST", "/api/lines/dramas/{d}/lines/1"),
+        ("POST", "/api/lines/dramas/{d}/lines/1/reviewed"),
+        ("POST", "/api/lines/dramas/{d}/lines/1/mark"),
+        ("POST", "/api/lines/dramas/{d}/lines/1/feedback"),
+        ("POST", "/api/lines/dramas/{d}/lines/1/dismiss-flag"),
+        ("POST", "/api/lines/dramas/{d}/lines/1/accept-tm"),
+        ("POST", "/api/lines/dramas/{d}/shorten-overlong"),
+        ("POST", "/api/glossary/dramas/{d}/inbox/accept"),
+        ("POST", "/api/glossary/dramas/{d}/inbox/reject"),
+        ("POST", "/api/glossary/dramas/{d}/inbox/restore"),
+        ("POST", "/api/characters/dramas/{d}/character"),
+        ("POST", "/api/characters/dramas/{d}/voice-bank/apply"),
+        ("POST", "/api/characters/dramas/{d}/voice-suggestions/accept"),
+        ("POST", "/api/characters/dramas/{d}/voice-suggestions/reject"),
+        ("POST", "/api/characters/dramas/{d}/remember-series-character"),
+        ("POST", "/api/characters/dramas/{d}/rename-speaker"),
+        ("POST", "/api/characters/dramas/{d}/rename-speaker/undo"),
+        ("POST", "/api/characters/dramas/{d}/merge-speakers"),
+        ("POST", "/api/characters/dramas/{d}/merge-speakers/undo"),
+        ("POST", "/api/characters/dramas/{d}/reference-clips/candidates/1/choose"),
+        ("POST", "/api/characters/dramas/{d}/series-link"),
+        ("PATCH", "/api/scanlate/dramas/{d}/pages/1/regions/1"),
+        ("POST", "/api/scanlate/dramas/{d}/pages/1/regions"),
+        ("DELETE", "/api/scanlate/dramas/{d}/pages/1/regions/1"),
+        ("POST", "/api/scanlate/dramas/{d}/pages/1/regions/1/redo"),
+        ("POST", "/api/scanlate/dramas/{d}/pages/1/undo"),
+        ("POST", "/api/restructure/dramas/{d}/lines/add"),
+        ("POST", "/api/restructure/dramas/{d}/lines/1/delete"),
+        ("POST", "/api/restructure/dramas/{d}/merge"),
+        ("POST", "/api/restructure/dramas/{d}/lines/1/split"),
+        ("POST", "/api/restructure/dramas/{d}/resplit"),
+        ("POST", "/api/review-extras/dramas/{d}/merge-short/apply"),
+        ("POST", "/api/three-run/dramas/{d}/capture"),
+        ("POST", "/api/subtitle-import/dramas/{d}/track/preview"),
+        ("POST", "/api/transcribe/dramas/{d}/lines/1/retranscribe/apply"),
+    ]
+
+    def test_line_edits_that_answer_with_line_text_need_lines_read(self, isolated_db):
+        did = db.create_drama(title_en="Show")
+        c = _remote(_app())
+        u, s = _user()
+        assert {"lines.edit", "jobs.start"} <= set(auth_service.effective_permissions(u["id"]))
+        for method, path in self.LINE_TEXT_WRITES:
+            r = c.request(method, path.format(d=did), json={}, headers=_h(s))
+            assert r.status_code != 403, (method, path, r.text)
+        auth_service.revoke_permission(u["id"], "lines.read")
+        for method, path in self.LINE_TEXT_WRITES:
+            r = c.request(method, path.format(d=did), json={}, headers=_h(s))
+            assert r.status_code == 403, (method, path, r.status_code)
+
     def test_household_default_role_reads_line_text(self, isolated_db):
         """A new household member keeps every permission these routes need."""
         u = auth_service.add_user("new@example.com")

@@ -54,7 +54,7 @@ def post_cast_proposal_apply(payload: CastApplyRequest, drama_id: int = Path(ge=
     return novel_cast_service.apply(drama_id, [p.model_dump() for p in payload.people])
 
 
-@router.post("/dramas/{drama_id}/character", dependencies=[require_permission("lines.edit")], response_model=CharactersEntry,
+@router.post("/dramas/{drama_id}/character", dependencies=[require_permission("lines.edit", "lines.read")], response_model=CharactersEntry,
              summary="Partially update one speaker's character/voice settings",
              responses=error_responses(404, 422))
 def post_character(payload: CharactersUpdateRequest, drama_id: int = Path(ge=1)):
@@ -82,7 +82,7 @@ def get_voice_bank(request: Request):
     return characters_service.list_voice_bank(principal=request.state.principal)
 
 
-@router.post("/dramas/{drama_id}/voice-bank/apply", dependencies=[require_permission("lines.edit")], response_model=CharactersEntry,
+@router.post("/dramas/{drama_id}/voice-bank/apply", dependencies=[require_permission("lines.edit", "lines.read")], response_model=CharactersEntry,
              summary="Apply a voice bank entry to one speaker of this drama",
              responses=error_responses(404, 422))
 def post_voice_bank_apply(payload: CharactersVoiceBankApply, request: Request, drama_id: int = Path(ge=1)):
@@ -98,7 +98,7 @@ def get_voice_suggestions(drama_id: int = Path(ge=1)):
     return characters_service.list_voice_suggestions(drama_id)
 
 
-@router.post("/dramas/{drama_id}/voice-suggestions/accept", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/voice-suggestions/accept", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=CharactersVoiceSuggestionResult,
              summary="Accept an offered voice suggestion: name and link the speaker",
              responses=error_responses(404, 422))
@@ -107,7 +107,7 @@ def post_voice_suggestion_accept(payload: CharactersVoiceSuggestionRequest, dram
         drama_id, payload.speaker_label, payload.series_character_id)
 
 
-@router.post("/dramas/{drama_id}/voice-suggestions/reject", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/voice-suggestions/reject", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=CharactersVoiceSuggestionResult,
              summary="Dismiss a voice suggestion for this drama",
              responses=error_responses(404, 422))
@@ -116,7 +116,7 @@ def post_voice_suggestion_reject(payload: CharactersVoiceSuggestionRequest, dram
         drama_id, payload.speaker_label, payload.series_character_id)
 
 
-@router.post("/dramas/{drama_id}/remember-series-character", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/remember-series-character", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=CharactersRememberResult,
              summary="Add a speaker's saved name to the drama's series cast and link it",
              responses=error_responses(404, 409, 422))
@@ -124,7 +124,7 @@ def post_remember_series_character(payload: CharactersRememberRequest, drama_id:
     return characters_service.remember_series_character(drama_id, payload.speaker_label)
 
 
-@router.post("/dramas/{drama_id}/rename-speaker", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/rename-speaker", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=CharactersRenameResult,
              summary="Name a speaker once: every one of its lines and its Characters row",
              responses=error_responses(404, 409, 422))
@@ -132,7 +132,7 @@ def post_rename_speaker(payload: CharactersRenameRequest, drama_id: int = Path(g
     return characters_service.rename_speaker(drama_id, payload.speaker_label, payload.new_name)
 
 
-@router.post("/dramas/{drama_id}/rename-speaker/undo", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/rename-speaker/undo", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=CharactersRenameResult,
              summary="Undo a speaker rename from the undo it returned",
              responses=error_responses(404, 409, 422))
@@ -165,7 +165,7 @@ def post_undo_speaker_change(payload: CharactersSpeakerChangeUndoRequest, drama_
         drama_id, [e.model_dump() for e in payload.undo])
 
 
-@router.post("/dramas/{drama_id}/merge-speakers", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/merge-speakers", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=CharactersMergeResult,
              summary="Merge one speaker into another: its lines and its Characters row",
              responses=error_responses(404, 409, 422))
@@ -175,7 +175,7 @@ def post_merge_speakers(payload: CharactersMergeRequest, request: Request,
                                              user_id=principal_user_id(request))
 
 
-@router.post("/dramas/{drama_id}/merge-speakers/undo", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/merge-speakers/undo", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=CharactersMergeResult,
              summary="Undo a speaker merge from the undo id it returned (once, before it expires)",
              responses=error_responses(404, 409, 422))
