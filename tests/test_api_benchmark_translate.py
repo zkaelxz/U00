@@ -44,7 +44,8 @@ class TestTranslationArms:
         assert "manhua" not in {p["key"] for p in choices["style_presets"]}
         assert choices["defaults"] == {"context_window": 10, "context_window_ahead": 6,
                                        "batch_size": 30, "reflect": False, "style_preset": "audio_drama",
-                                       "memory_examples": False}
+                                       "memory_examples": False, "episode_brief": False,
+                                       "female_pronouns": False, "genre_notes": True}
         assert choices["temperature_engines"] == ["deepseek", "gemini", "ollama"]
         assert choices["batch_size_defaults"]["claude"][""] > 0
 

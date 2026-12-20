@@ -40,12 +40,15 @@ KNOBS = (
     ("context_window", "Context lines before", (3, 6, 10, 20)),
     ("context_window_ahead", "Context lines after", (1, 3, 6, 10)),
     ("style_preset", "Style preset", None),
+    ("female_pronouns", "She/her for unclear pronouns", (False, True)),
+    ("genre_notes", "Genre notes", (True, False)),
+    ("episode_brief", "Read the whole episode first", (False, True)),
     ("memory_examples", "Translation-memory examples", (False, True)),
     ("temperature", "Temperature", (None, 0.3)),
 )
 _LABELS = {k: label for k, label, _ in KNOBS}
 # Options a title's Translate has no field for, so an approved profile cannot carry them.
-PROFILE_UNSAVED = ("memory_examples", "temperature")
+PROFILE_UNSAVED = ("memory_examples", "temperature", "episode_brief")
 NOT_SWEPT = (
     "The judge score: the sweep compares chrF only. Check a winner with the judge in the Arena before approving.",
 )
@@ -284,23 +287,26 @@ def _recommend(plan: _Plan, outcome: dict) -> dict:
 
 
 def _profile_fields(winner: dict) -> tuple:
-    """(engine model, style preset, run options) a profile saves for the winner. The model is
-    left empty for an engine without a model picker, as a profile requires."""
+    """(engine model, style preset, run options, the profile's two toggles) a profile saves for the
+    winner. The model is left empty for an engine without a model picker, as a profile requires."""
     # Unsaved options are left out before checking: memory examples alone would be refused for
     # having no series, which is the sweep's and never the profile's.
     saved = {k: v for k, v in winner["changes"].items() if k not in PROFILE_UNSAVED}
     options = scene.resolve_options(winner["engine"], winner["model"], saved)
     run = {k: options[k] for k in ("batch_size", "context_window", "context_window_ahead", "reflect")}
     entry = next((e for e in translate_service.list_engines() if e["name"] == winner["engine"]), {})
-    return (winner["model"] if entry.get("models") else None), options["style_preset"], run
+    toggles = {"include_genre_notes": options["genre_notes"], "default_female_pronouns": options["female_pronouns"]}
+    return (winner["model"] if entry.get("models") else None), options["style_preset"], run, toggles
 
 
 def _applies(winner: dict) -> list:
     """What the approved profile holds, in the words of the Translate form, shown before approving."""
-    model, style, run = _profile_fields(winner)
+    model, style, run, toggles = _profile_fields(winner)
     rows = [("engine", "Engine", winner["engine"]), ("model", "Model", model or "the engine's default"),
             ("style_preset", "Style preset", style)]
     rows += [(k, scene.OPTION_LABELS[k], _value_text(v)) for k, v in run.items()]
+    rows += [("genre_notes", scene.OPTION_LABELS["genre_notes"], _value_text(toggles["include_genre_notes"])),
+             ("female_pronouns", scene.OPTION_LABELS["female_pronouns"], _value_text(toggles["default_female_pronouns"]))]
     return [{"key": k, "label": label, "value": value} for k, label, value in rows]
 
 
@@ -311,9 +317,9 @@ def decide(decision: str, reason: str | None = "") -> dict:
 
 
 def _save_profile(name: str, winner: dict) -> dict:
-    model, style, run = _profile_fields(winner)
+    model, style, run, toggles = _profile_fields(winner)
     return translate_preset_service.save_translate_preset(
-        name, winner["engine"], engine_model=model, style_preset=style, options=run)
+        name, winner["engine"], engine_model=model, style_preset=style, options=run, **toggles)
 
 
 def list_decisions() -> dict:
