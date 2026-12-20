@@ -233,3 +233,70 @@ def test_text_in_a_dark_balloon_is_laid_out_inside_its_outline_not_across_the_bo
     cy, cx = 2000 - OVERHANGING_BOX["y"], 380 - OVERHANGING_BOX["x"]
     assert mask[cy, cx]
     assert not mask[cy, 380 - 172 - OVERHANGING_BOX["x"] + 4]
+
+
+def _rimmed_balloon():
+    """A black balloon with a white rim inside its outline, as a box drawn round the whole balloon sees it. Thick
+    lettering reaches the rim and cuts the near-black ground into pieces. Tone dots are the art round it."""
+    page = np.full((700, 760, 3), 200, np.uint8)
+    page[::6, ::6] = 120
+    cv2.ellipse(page, (380, 350), (170, 150), 0, 0, 360, (255, 255, 255), -1)
+    cv2.ellipse(page, (380, 350), (170, 150), 0, 0, 360, (0, 0, 0), 3)
+    cv2.ellipse(page, (380, 350), (140, 120), 0, 0, 360, (20, 20, 20), -1)
+    for text, y in (("WHAT IS", 335), ("COACHMAN", 415)):
+        width = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 2.0, 12)[0][0]
+        cv2.putText(page, text, (380 - width // 2, y), cv2.FONT_HERSHEY_SIMPLEX, 2.0, (255, 255, 255), 12)
+    return page
+
+
+RIMMED_BALLOON_BOX = {"x": 210, "y": 200, "w": 340, "h": 300}
+
+
+def _assert_stays_black(tmp_path, page, box, inside_box, letters, ring_axes):
+    from scanlate.scanlate_balloons import dark_balloon_inside
+
+    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+    assert dark_balloon_inside(gray, box["x"], box["y"], box["w"], box["h"]) is None
+    out = _erased(page, box, tmp_path)
+    x, y, w, h = inside_box
+    assert float(np.median(out[y:y + h, x:x + w])) < 60
+    lx, ly, lw, lh = letters
+    assert int(out[ly:ly + lh, lx:lx + lw].max()) < 60
+    ring = np.zeros(page.shape[:2], np.uint8)
+    cv2.ellipse(ring, (380, 350), ring_axes, 0, 0, 360, 1, 10)
+    assert np.array_equal(out[ring > 0], page[ring > 0])
+
+
+def test_a_black_balloon_boxed_with_its_light_rim_stays_black_after_the_erase(tmp_path):
+    _assert_stays_black(tmp_path, _rimmed_balloon(), RIMMED_BALLOON_BOX, (260, 290, 240, 130), (330, 300, 100, 100),
+                        (167, 147))
+
+
+def _narrow_balloon_with_thick_lettering():
+    """Four rows of lettering heavy enough that, grown by the outline seal, it cuts the near-black ground apart."""
+    page = np.full((700, 760, 3), 200, np.uint8)
+    page[::6, ::6] = 120
+    cv2.ellipse(page, (380, 350), (110, 150), 0, 0, 360, (255, 255, 255), -1)
+    cv2.ellipse(page, (380, 350), (110, 150), 0, 0, 360, (0, 0, 0), 3)
+    cv2.ellipse(page, (380, 350), (104, 144), 0, 0, 360, (20, 20, 20), -1)
+    for i, text in enumerate(("WHAT", "IS", "IT", "NOW")):
+        (width, height), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 1.8, 12)
+        cv2.putText(page, text, (380 - width // 2, 350 - 114 + i * 76 + height // 2), cv2.FONT_HERSHEY_SIMPLEX,
+                    1.8, (255, 255, 255), 12)
+    return page
+
+
+def test_white_lettering_that_cuts_a_black_balloon_in_pieces_is_still_erased_flat(tmp_path):
+    _assert_stays_black(tmp_path, _narrow_balloon_with_thick_lettering(), {"x": 306, "y": 211, "w": 148, "h": 277},
+                        (330, 280, 100, 130), (340, 290, 80, 110), (107, 147))
+
+
+def test_the_retry_leaves_dark_art_without_an_outline_to_the_usual_erase():
+    from scanlate.scanlate_render import _flat_erase_dark_balloon
+
+    plain = np.full((2200, 760, 3), 90, np.uint8)
+    cv2.ellipse(plain, (380, 2000), (168, 146), 0, 0, 360, (6, 6, 6), -1)
+    cv2.putText(plain, "WHAT IS IT", (300, 2000), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    for page, box in ((plain, OVERHANGING_BOX), (_gradient_balloon(uneven=True), GRADIENT_BOX)):
+        gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+        assert _flat_erase_dark_balloon(page.copy(), gray, dict(box)) is False

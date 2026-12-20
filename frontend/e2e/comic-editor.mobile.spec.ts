@@ -101,3 +101,21 @@ test('draw by touch drag and reach Delete box beside the fixed Apply bar', async
   await expectNoSidewaysScroll(page)
   expect(s.comic.unmocked).toEqual([])
 })
+
+test('the Apply, Discard and Stay bar stays in view with 44 px buttons', async ({ page }) => {
+  await mockEditor(page)
+  await page.goto('/#/comic/7/edit?page=1')
+  await page.getByTestId('ce-box-12').tap()
+  await page.getByLabel('English').fill('Typed, not applied')
+  await page.getByRole('button', { name: 'Next' }).click()
+  const bar = page.getByRole('group', { name: 'Unapplied text' })
+  await expect(bar).toBeVisible()
+  const viewport = page.viewportSize()!
+  for (const name of ['Apply', 'Discard', 'Stay']) {
+    const b = (await bar.getByRole('button', { name }).boundingBox())!
+    expect(b.height).toBeGreaterThanOrEqual(44)
+    expect(b.x).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.width).toBeLessThanOrEqual(viewport.width)
+  }
+  await expectNoSidewaysScroll(page)
+})
