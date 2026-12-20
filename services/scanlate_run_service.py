@@ -209,7 +209,7 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
                                             details={"reason": "NOTHING_TO_READ_AHEAD"})
     if not targets:
         raise UnsupportedOperationError("No pages to run: they are all hidden.")
-    if mode != "missing" and any(db.load_bubbles(pid) for pid in targets):
+    if mode != "missing" and any(pid is not None and db.load_bubbles(pid) for pid in targets):
         # Redoing a page rewrites its text boxes, hand edits included: an edit, as for a box redo.
         ownership_service.require_acting_lines_edit()
     _require_opencv()
