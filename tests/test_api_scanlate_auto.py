@@ -112,6 +112,7 @@ def fake_detect(monkeypatch):
     return calls
 
 
+@needs_cv2
 def test_a_chinese_title_typed_manga_is_read_right_to_left_and_a_manhua_is_not(client, fake_detect):
     for media_type, expected in (("manga", True), ("manhua", False)):
         fake_detect.clear()
