@@ -709,7 +709,7 @@ def _key_settings(job: dict, config: dict) -> list:
             job["drama_id"], job["source_language"], job["typeset"],
             _style_key(job["typeset_style"]), job["typeset_max_width"],
             job["glossary_version"], quick_read_cache.pipeline_version(),
-            config.get("engine"), config.get("model")] + _detector_key(job["source_language"])
+            config.get("engine"), config.get("model")] + _detector_key(job["source_language"]) + _reading_order_key(job)
 
 
 def _detector_key(language: str) -> list:
@@ -717,6 +717,15 @@ def _detector_key(language: str) -> list:
     cached with the live detector are still found."""
     from services import settings_service
     return ["koharu"] if settings_service.resolve_detect_backend("auto", language) == "koharu" else []
+
+
+def _reading_order_key(job: dict) -> list:
+    """Marks a page read right to left because its title is typed manga, in a language that would read it
+    left to right, so re-typing a title never serves the old order. Every other key stays as it was."""
+    from scanlate import scanlate_tuning
+    language = job["source_language"]
+    return (["rtl"] if scanlate_tuning.reads_right_to_left(language, job.get("media_type"))
+            and not scanlate_tuning.reads_right_to_left(language) else [])
 
 
 def _quick_read_url_key(image: dict, job: dict) -> str | None:
@@ -1113,6 +1122,7 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
            "typeset_max_width": _typeset_max_width(payload.get("typeset_max_width")),
            "cover_pages": cover_page_numbers(settings_service.get("quick_read_cover_pages")),
            "glossary_version": _glossary_version(drama_id),
+           "media_type": (db.get_drama(int(drama_id)) or {}).get("media_type") if drama_id else None,
            "member": principal is not None, "single": False, "run_id": _run_id(payload),
            "redo": payload.get("redo") is True and not store,
            # Keyed by the first image sent: the extension names pages by hash, the phone p0, p1...

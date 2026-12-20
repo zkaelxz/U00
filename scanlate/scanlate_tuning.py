@@ -386,8 +386,10 @@ INPAINT_FLAT_PAPER_SHADE_DEPTH = 6
 FURIGANA_MAX_THICKNESS_RATIO = 0.6
 
 
-def reads_right_to_left(language: str) -> bool:
-    return language in RIGHT_TO_LEFT_LANGUAGES
+def reads_right_to_left(language: str, media_type: str | None = None) -> bool:
+    """A title typed manga reads right to left in any language (a Chinese or Korean translation of a
+    Japanese manga keeps its layout, as the reader's pages already do); otherwise the language decides."""
+    return media_type == "manga" or language in RIGHT_TO_LEFT_LANGUAGES
 
 
 def apply_overrides(values: dict) -> None:
