@@ -3849,7 +3849,8 @@ export interface components {
         /**
          * ComicRegionFields
          * @description The fields the editor may change, all optional: only the ones sent
-         *     count. text_color null puts the automatic colour back.
+         *     count. text_color null puts the automatic colour back. source_text is the
+         *     original the OCR read, fixable here when it misread; "" is allowed, null is not.
          */
         ComicRegionFields: {
             /** Align */
@@ -3868,6 +3869,8 @@ export interface components {
             locked?: boolean | null;
             /** Outline */
             outline?: ("on" | "off") | null;
+            /** Source Text */
+            source_text?: string | null;
             /** Text Color */
             text_color?: string | null;
             /** Translated Text */
