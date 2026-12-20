@@ -12,6 +12,7 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
 from api import auth as api_auth
+from engine_backends import local as engine_local
 from api.api_config import ApiSettings
 from api.server import create_app
 from services import auth_service, live_follow_poller, live_service, notification_service
@@ -28,6 +29,8 @@ class _Thread:
 @pytest.fixture
 def env(isolated_db, monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: PUBLIC)
+    # A start with no engine named asks whether Ollama answers; the probe would connect to the faked address.
+    monkeypatch.setattr(engine_local, "check_ollama_reachable", lambda url: False)
     live_follow_poller.reset_for_tests()
     monkeypatch.setattr(live_follow_poller, "_spawn", lambda target, name: _Thread())
     monkeypatch.setattr(live_follow_poller, "_thread", None)
