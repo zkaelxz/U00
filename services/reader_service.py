@@ -61,11 +61,11 @@ import media_inspect
 import novel_text
 import reader
 import storage
-import story_context
+from story import story_context
 import subtitle_formats
 from engine_backends import engine_registry, llm_tasks
 from engine_backends import line_text
-import universe_wiki
+from story import universe_wiki
 import vocab_export
 from engine_backends import paid_calls
 from engine_backends import medium_prompts
@@ -942,7 +942,7 @@ def ask_about_drama(drama_id: int, question: str, chat_history: list | None = No
     """One grounded Q&A turn. Stateless: the client keeps the history and
     sends it back ([{role: user|assistant, content}]). Grounded in the
     whole drama's lines (not spoiler-scoped)."""
-    import qa
+    from story import qa
     drama = _require_drama(drama_id)
     question = _text_arg(question, "question", MAX_QUESTION_CHARS)
     history = chat_history if chat_history is not None else []
