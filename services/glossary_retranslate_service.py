@@ -28,7 +28,7 @@ import hashlib
 import json
 import re
 
-import auto_qc
+from translate import auto_qc
 import db
 from engine_backends import llm_tasks
 from services import line_provenance_service, translate_run_service

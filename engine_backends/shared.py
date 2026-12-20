@@ -12,7 +12,7 @@ from typing import Optional
 
 from lib import capped_body, http
 from memory_headroom import HeadroomError
-from sentence_groups import render_grouped
+from translate.sentence_groups import render_grouped
 
 from .line_text import build_numbered_lines
 from .redaction import redact_secrets

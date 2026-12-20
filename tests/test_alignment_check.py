@@ -121,7 +121,7 @@ def test_setting_is_on_by_default_and_gates_the_embedder(isolated_db):
 
 def _finish(db, embed_texts):
     from types import SimpleNamespace as NS
-    import translation_finish
+    from translate import translation_finish
     did = db.create_drama(title_en="T", status="aligned")
     db.save_lines(did, [Line(idx=0, start=0, end=2, zh="我不会原谅你", en=""),
                         Line(idx=1, start=2, end=4, zh="明天见面", en="")])

@@ -449,7 +449,7 @@ def run_app_translation(clip: dict, opts, spend: Spend) -> dict:
     """The clip through translate_pipeline as a Workspace run sends it, on lines held in memory. Not carried:
     speaker names (a subtitle file has no speakers), the series' learned style and character hints, and
     the title's memory examples, which live in a library this check never opens."""
-    import translation_guide
+    from translate import translation_guide
     from core import Line
     from engine_backends import translate_pipeline
     from services import timing_settings_service

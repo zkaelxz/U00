@@ -9,7 +9,7 @@ import pytest
 import db
 from engine_backends import engine_registry
 from engine_backends import prompts as engine_prompts
-import translation_guide as tguide
+from translate import translation_guide as tguide
 from core import Line
 from services import (bulk_submit_service, line_ai_service, review_jobs_service,
                       translate_run_service, workspace_job_service)

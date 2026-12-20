@@ -45,7 +45,7 @@ READ_VERSION = "6"
 DRAW_VERSION = "6"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
-PIPELINE_PATHS = ("ocr", "page_turns.py", "scanlate/", "engine_backends/", "translation_guide.py")
+PIPELINE_PATHS = ("ocr", "page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
 # Entries of the read step alone, kept apart from the finished pages so a new Look or width can redraw them.
 READ_PREFIX = "read-"
 

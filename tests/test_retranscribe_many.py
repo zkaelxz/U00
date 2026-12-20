@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 import background_jobs
 from jobs import job_launch, job_table, process_worker
-import translation_finish
+from translate import translation_finish
 import audio_extract
 import whisper_transcribe
 import whisper_models

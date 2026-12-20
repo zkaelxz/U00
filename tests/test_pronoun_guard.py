@@ -4,7 +4,7 @@ he/him character exists), and a one-shot recheck of any "he" it still lets
 through. Mocked engine, no network."""
 
 from engine_backends import translate_pipeline, prompts, flag_reasons
-import translation_guide as tguide
+from translate import translation_guide as tguide
 from core import Line
 from engine_backends.claude import ClaudeEngine
 

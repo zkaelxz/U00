@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from bulk import bulk_providers as bp
 from bulk import bulk_poll
-import translation_finish
+from translate import translation_finish
 from core import Line
 from services import lines_service
 

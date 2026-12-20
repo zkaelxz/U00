@@ -6,8 +6,8 @@ pytest.importorskip("httpx")
 
 from types import SimpleNamespace as NS
 
-import translation_finish
-import word_replacements
+from translate import translation_finish
+from translate import word_replacements
 from core import Line
 
 

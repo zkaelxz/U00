@@ -18,7 +18,7 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient
 
-import adaptive_style
+from translate import adaptive_style
 import background_jobs
 import db
 from api.api_config import ApiSettings

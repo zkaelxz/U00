@@ -9,7 +9,7 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 
 import background_jobs
-import translation_finish
+from translate import translation_finish
 import db
 from engine_backends import prompts, engine_registry, local
 from tests import fake_engine
@@ -151,7 +151,7 @@ class TestStart:
     def test_reuses_the_titles_saved_pronoun_and_genre_choice(self, isolated_db, monkeypatch):
         """The client sends neither toggle here, so the run must use what the
         owner saved for the title, not the API defaults."""
-        import translation_guide as tg
+        from translate import translation_guide as tg
         did, _sid, _rows = _seed([("林晚一", "old one")], terms=[LIN])
         db.update_drama(did, default_female_pronouns=1, include_genre_notes=0)
         seen = []

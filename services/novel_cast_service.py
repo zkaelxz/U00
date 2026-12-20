@@ -4,7 +4,7 @@ import sqlite3
 import re
 
 import db
-import translation_guide as tguide
+from translate import translation_guide as tguide
 from lib.errors import InvalidInputError
 from services import characters_service, glossary_extract_service, ownership_service
 

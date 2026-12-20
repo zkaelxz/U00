@@ -13,7 +13,7 @@ from typing import Any
 
 import asr_backend
 import sensitivity_preset
-import sentence_groups
+from translate import sentence_groups
 from lib import settings_schema
 from segment_splitting import PieceFloors
 from whisper_hallucination import parse_blocked_phrases

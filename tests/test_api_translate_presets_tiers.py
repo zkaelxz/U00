@@ -289,7 +289,7 @@ def test_apply_preset_unknown_404(client, isolated_db):
 # --- Parity X04: style guidance text in the config -----------------------------
 
 def test_config_style_presets_carry_guidance(client, isolated_db):
-    import translation_guide
+    from translate import translation_guide
     did = db.create_drama(title_zh="D")
     presets = client.get(f"/api/translate-run/dramas/{did}/config").json()["style_presets"]
     assert {p["key"]: p["guidance"] for p in presets} == {

@@ -29,7 +29,7 @@ import source_change
 import subtitle_ass
 import subtitle_parse
 import subtitle_sidecar
-import translation_finish
+from translate import translation_finish
 from services import ownership_service, restructure_service
 from services.lines_service import MAX_LINE_TEXT_CHARS
 from lib.errors import InvalidInputError

@@ -370,7 +370,7 @@ class TestOtherRetryPathsDoNotRebill:
         return [u for u in usage if u[0] != 100]
 
     def test_strict_pronoun_re_ask(self, monkeypatch):
-        import translation_guide as tguide
+        from translate import translation_guide as tguide
         monkeypatch.setattr(shared.time, "sleep", lambda s: None)
         engine = _ReAskEngine("He came.", "pronoun_strict")
         usage = self._run(engine, style_guidelines=tguide.build_style_guidelines(

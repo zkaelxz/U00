@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 import numpy as np
 cv2 = pytest.importorskip("cv2")  # requirements-media.txt, not core -- skip cleanly without it
-import emotion as em
+from translate import emotion as em
 from scanlate import scanlate_fonts
 from scanlate import scanlate_detect
 from scanlate import scanlate_balloons

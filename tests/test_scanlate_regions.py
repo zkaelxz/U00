@@ -515,7 +515,7 @@ class TestGlossaryInScanlateTranslation:
         assert engine.calls, "the text-only request was not made"
 
     def test_glossary_block_matches_workspace_style_guidelines(self):
-        import translation_guide
+        from translate import translation_guide
         block = translation_guide.build_glossary_block(HONORIFIC)
         assert block in translation_guide.build_style_guidelines(glossary_terms=HONORIFIC)
         assert translation_guide.build_glossary_block([]) == ""

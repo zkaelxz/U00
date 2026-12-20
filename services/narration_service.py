@@ -36,7 +36,7 @@ from engine_backends import paid_calls, pricing
 from core import Line
 from engine_backends.run_limits import TranslateRunStopped
 import job_timing
-import translation_finish
+from translate import translation_finish
 from engine_backends.redaction import redact_secrets
 from services import (
     job_checkpoint_service,

@@ -20,7 +20,7 @@ from bulk.bulk_translate import _character_names, _utcnow, resolve_novel_referen
 import db
 import job_force_stop
 from engine_backends import fallback as engine_fallback, shared, translate_pipeline, pricing
-from translation_finish import finish_translation_run, own_lines_callbacks
+from translate.translation_finish import finish_translation_run, own_lines_callbacks
 import paid_limits
 
 POLL_INTERVAL_SECONDS = 60

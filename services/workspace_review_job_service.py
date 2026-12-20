@@ -14,8 +14,8 @@ import db
 import background_jobs
 from engine_backends import llm_tasks, translate_pipeline
 from engine_backends import paid_calls
-import translation_notes
-import emotion
+from translate import translation_notes
+from translate import emotion
 import whisper_models
 from services import fixflag_transcribe, fixflag_translate, paid_job_service, profile_service, transcribe_options_service
 from services.workspace_job_service import _raise_if_cancelled, build_run_style_context

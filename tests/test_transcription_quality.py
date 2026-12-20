@@ -258,7 +258,7 @@ class TestSenseVoiceTags:
         """The roadmap's exit condition: audio tags sit next to the
         text-based ones, and don't change them or what feeds translation."""
         from jobs import job_table
-        import emotion
+        from translate import emotion
         import sensevoice_tags as sv
         from core import Line
         from services.workspace_audio_job_service import run_sensevoice_job

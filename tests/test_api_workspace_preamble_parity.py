@@ -16,7 +16,7 @@ pytest.importorskip("multipart")
 from fastapi.testclient import TestClient
 
 import db
-import translation_guide
+from translate import translation_guide
 from api.api_config import ApiSettings
 from api.server import create_app
 from services import auth_service, metadata_service

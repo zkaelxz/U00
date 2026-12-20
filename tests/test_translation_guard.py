@@ -103,7 +103,7 @@ class TestChecks:
         assert runs == {"白鹤", "青云"}
 
     def test_the_apps_own_guidance_text_allows_no_source_script(self):
-        import translation_guide as tguide
+        from translate import translation_guide as tguide
         guidelines = tguide.build_style_guidelines(
             "audio_drama", [{"term_original": "白鹤", "term_translation": "Baihe", "policy": "keep_pinyin"}],
             include_genre_notes=True, default_female_pronouns=True, custom_notes="Keep 师尊 as written.")

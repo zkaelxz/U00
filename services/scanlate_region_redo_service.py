@@ -1,6 +1,6 @@
 """Redo one text box of a Scanlate page: read it again, translate it again, typeset the page."""
 import db
-import word_replacements
+from translate import word_replacements
 from engine_backends import llm_tasks, paid_calls
 from services import comic_fixes_service, comic_glossary_service
 from services import scanlate_pages_service as pages_svc

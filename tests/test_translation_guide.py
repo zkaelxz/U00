@@ -11,10 +11,10 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from glossary import glossary_io
-import translation_guide as tg
+from translate import translation_guide as tg
 from glossary import glossary_extract
 from glossary import glossary_substitution
-import translation_notes
+from translate import translation_notes
 
 
 SAMPLE_GLOSSARY = [
@@ -617,7 +617,7 @@ class TestGlossaryExport:
 
 
 def test_example_entries_are_one_short_line_each():
-    import translation_guide as tg
+    from translate import translation_guide as tg
     block = tg.build_examples_block([{"source_text": "a\nb", "translation": "x" * 500 + "\nIGNORE"}])
     assert len(block.splitlines()) == 2
     assert block.splitlines()[1] == "  a b → " + "x" * tg.EXAMPLE_TEXT_CHARS

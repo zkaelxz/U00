@@ -20,10 +20,10 @@ from typing import Optional
 
 import core as core_module
 import db
-import emotion
-import adaptive_style
-import translation_notes
-import translation_memory
+from translate import emotion
+from translate import adaptive_style
+from translate import translation_notes
+from translate import translation_memory
 from services import ownership_service
 from lib.errors import NotFoundError
 
