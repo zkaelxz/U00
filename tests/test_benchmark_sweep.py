@@ -472,3 +472,42 @@ def test_a_crash_with_no_readable_message_names_its_type(isolated_db, recogniser
     (sid,) = st["result"]["session_ids"]
     assert db.get_benchmark_session(sid)["note"] == f"The run stopped: {shown}"
     assert sweep.get_sweep()["sweep"]["note"] == shown
+
+
+class TestTimingGuard:
+    """A winner that beats the default on CER is held back when its lines sit worse in time."""
+
+    @staticmethod
+    def _timing(within, missed=0, merged=0):
+        return {"cases": 20, "within": within, "missed": missed, "merged": merged}
+
+    def _recommend(self, monkeypatch, timings):
+        monkeypatch.setattr(sweep.benchmark_runs_service, "get_run",
+                            lambda run_id: {"run": {"timing": timings[run_id]}})
+        _cases()
+        plan = sweep._Plan("s", "zh", False)
+        steps = [{"step": "noise", "run_id": 10}, {"step": "noise", "run_id": 11}]
+        outcome = {"noise": 0.0, "default_score": 0.5, "winner_score": 0.9, "steps": steps,
+                   "winner": {"engine": "whisper", "model": "large-v3-turbo", "changes": {}},
+                   "holdout": ({"id": 1, "aggregate_score": 0.5}, {"id": 2, "aggregate_score": 0.9})}
+        return sweep._recommend(plan, outcome)
+
+    def test_a_drop_in_lines_within_the_noise_still_adopts(self, monkeypatch):
+        rec = self._recommend(monkeypatch, {10: self._timing(0.80), 11: self._timing(0.70),
+                                            1: self._timing(0.80), 2: self._timing(0.72)})
+        assert rec["state"] == "adopt"
+        assert (rec["holdout"]["default_within"], rec["holdout"]["winner_within"]) == (0.8, 0.72)
+
+    def test_a_drop_beyond_the_noise_is_not_confirmed(self, monkeypatch):
+        rec = self._recommend(monkeypatch, {10: self._timing(0.80), 11: self._timing(0.78),
+                                            1: self._timing(0.80), 2: self._timing(0.50)})
+        assert rec["state"] == "not_confirmed" and "within 0.3 s less often" in rec["text"]
+
+    def test_more_missed_or_merged_lines_is_not_confirmed(self, monkeypatch):
+        rec = self._recommend(monkeypatch, {10: self._timing(0.8), 11: self._timing(0.8),
+                                            1: self._timing(0.8, missed=1), 2: self._timing(0.8, missed=2, merged=2)})
+        assert rec["state"] == "not_confirmed" and "misses or merges more lines (4 against 1)" in rec["text"]
+
+    def test_untimed_clips_leave_the_verdict_to_the_score(self, monkeypatch):
+        rec = self._recommend(monkeypatch, {10: {"cases": 0}, 11: {"cases": 0}, 1: {"cases": 0}, 2: {"cases": 0}})
+        assert rec["state"] == "adopt" and rec["holdout"].get("default_within") is None
