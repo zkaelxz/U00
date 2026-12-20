@@ -137,6 +137,34 @@ def settled_pronouns(cast: dict | None) -> dict:
     return out
 
 
+def clean_title_memory(memory) -> tuple[dict, dict]:
+    """(names, cast) from a stored title memory, keeping only the shapes the prompt blocks
+    read: name pairs of strings and she/he vote counts. Anything else is dropped, so a hand-edited
+    or half-written file cannot break a run."""
+    if not isinstance(memory, dict):
+        return {}, {}
+    names, cast = memory.get("names"), memory.get("cast")
+    clean_names = ({str(k): str(v) for k, v in names.items()
+                    if isinstance(k, str) and isinstance(v, str)}
+                   if isinstance(names, dict) else {})
+    clean_cast = ({str(name): {p: int(n) for p, n in votes.items()
+                               if p in ("she", "he") and isinstance(n, int)}
+                   for name, votes in cast.items() if isinstance(votes, dict)}
+                  if isinstance(cast, dict) else {})
+    return clean_names, clean_cast
+
+
+def keep_learned(found: dict, names: dict, cast: dict, source_texts, english_texts) -> None:
+    """Adds what one answer reported (names under their source spelling, pronoun votes under
+    CAST_KEY) to a title's or chapter's `names` and `cast`. Takes `found` apart, so the
+    pronoun map is not mistaken for a name."""
+    found_cast = found.pop(CAST_KEY, None)
+    if found:
+        _keep_chapter_names(found, names, source_texts)
+    if found_cast:
+        _keep_cast(found_cast, cast, [*english_texts, *names.values()])
+
+
 def _keep_cast(found: dict, cast: dict, known_english) -> None:
     """Adds this answer's pronoun votes to `cast`. Only a name the page's own translation or the
     title's known names use counts, so a description ("the girl") never becomes a character."""
@@ -696,7 +724,6 @@ def translate_page_bubbles(bubbles: list, engine, drama_meta: dict, previous_con
             character_notes=character_notes, names_out=found_names, summary=summary)
         if text_result is not None:
             result = {**(result or {}), **text_result}
-    found_cast = (found_names or {}).pop(CAST_KEY, None)
     if result is not None:
         result, _ = recheck_source_script(
             {k: b["source_text"] for k, b in by_key.items()}, result, engine, drama_meta,
@@ -706,10 +733,12 @@ def translate_page_bubbles(bubbles: list, engine, drama_meta: dict, previous_con
         result = _redo_unusable_with_picture(
             by_key, result, page_image, engine, drama_meta, previous_context, usage_cb,
             glossary_terms, character_notes, summary)
-    if found_names and chapter_names is not None:
-        _keep_chapter_names(found_names, chapter_names, (b["source_text"] for b in eligible))
-    if found_cast and cast is not None and result is not None:
-        _keep_cast(found_cast, cast, [*result.values(), *(chapter_names or {}).values()])
+    if found_names:
+        # Votes are kept only for an answer that was matched, since they are judged against
+        # its English; names are kept either way, as before.
+        keep_learned(found_names, chapter_names if chapter_names is not None else {},
+                     cast if cast is not None and result is not None else {},
+                     [b["source_text"] for b in eligible], (result or {}).values())
     if result is None:
         raise ValueError("The translation service's answer couldn't be matched to the bubbles "
                          "by id (unreadable, short, padded or with unknown ids) -- not applied, "
