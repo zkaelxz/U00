@@ -233,8 +233,15 @@ async function allowSite(origin) {
   retry();
 }
 
+// The status line shows two lines, so a longer message keeps its full text behind an (i) instead of pushing the popup past Chrome's 600 px cap.
+function syncStatusHelp() {
+  document.getElementById("statusHelp").hidden = els.status.scrollHeight <= els.status.clientHeight + 1;
+  document.getElementById("help-status").textContent = els.status.textContent;
+}
+
 function say(message, bad = false) {
   showStatus(els.status, message, bad);
+  syncStatusHelp();
   els.allowSites.hidden = true;
   // A new message replaces the result it described, so its link goes too.
   els.openLink.hidden = true;
@@ -921,6 +928,15 @@ function setSaveMode(save, { remember = true } = {}) {
 }
 els.modeQuick.addEventListener("click", () => setSaveMode(false));
 els.modeSave.addEventListener("click", () => setSaveMode(true));
+
+// The lettering controls live on their own view so neither view needs to scroll inside Chrome's 600 px popup cap.
+function showLettering(open) {
+  document.getElementById("mainView").hidden = open;
+  document.getElementById("letteringView").hidden = !open;
+  (open ? document.getElementById("letteringBack") : document.getElementById("openLettering")).focus();
+}
+document.getElementById("openLettering").addEventListener("click", () => showLettering(true));
+document.getElementById("letteringBack").addEventListener("click", () => showLettering(false));
 
 const TAB_KEY = "popupTab";
 const tabButtons = [...document.querySelectorAll('[role="tab"]')];
