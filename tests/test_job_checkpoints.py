@@ -12,7 +12,7 @@ import background_jobs
 from jobs import gpu_queue, job_launch, job_runner
 import debug_view
 from engine_backends import translate_pipeline, fallback, engine_registry, llm_tasks
-import glossary_extract
+from glossary import glossary_extract
 from core import Line
 import job_timing
 import vram

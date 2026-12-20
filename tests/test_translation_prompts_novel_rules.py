@@ -1,6 +1,6 @@
 """Novel-mode prompt rules that stop unit conversion, name drift and gender slips."""
 from engine_backends import medium_prompts
-import glossary_extract
+from glossary import glossary_extract
 
 
 def test_novel_rules_cover_units_names_and_gender():

@@ -20,7 +20,9 @@ import threading
 import unicodedata
 from typing import Callable, Optional
 
-PACK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "language_pack_data")
+# The data folder stays at the repo root (installer, privacy check and the pack tool read it
+# there), so step out of glossary/.
+PACK_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "language_pack_data")
 # Packs are read from the app's own folder, but a stray huge file must not be
 # loaded whole into memory or into a prompt. The VTuber name packs hold a few
 # thousand generated entries (tools/vtuber_name_packs.py).

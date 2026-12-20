@@ -63,7 +63,7 @@ def engine(monkeypatch):
 @pytest.fixture
 def chat(monkeypatch, engine):
     """Stands in for the engine call; records what was sent and replies with `sent["reply"]`."""
-    import qa
+    from story import qa
     sent = {"reply": json.dumps({"answer": "Open Jobs and press Cancel.",
                                  "section_ids": ["operations/the-job-queue"], "covered": True}), "calls": 0}
 
@@ -288,7 +288,7 @@ def test_an_engine_error_is_redacted(client, chat):
 
 
 def test_an_engine_that_cannot_chat_is_unavailable_not_an_answer(client, chat):
-    import qa
+    from story import qa
     for reply in (qa.UNSUPPORTED_ENGINE_REPLY, qa.UNSUPPORTED_CHAT_REPLY):
         chat["reply"] = reply
         r = _ask(client)

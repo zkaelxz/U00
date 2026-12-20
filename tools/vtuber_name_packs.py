@@ -44,7 +44,7 @@ OVERRIDES = Path(__file__).resolve().parent / "vtuber_name_overrides.json"
 # Run as `python tools/vtuber_name_packs.py` sys.path[0] is tools/, not the repo.
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-import language_packs  # noqa: E402
+from glossary import language_packs  # noqa: E402
 SITE = "https://hololist.net"
 # Hololist country categories and the pack language whose streams name them.
 CATEGORIES = {"jp": "ja", "tw": "zh", "cn": "zh", "hk": "zh"}

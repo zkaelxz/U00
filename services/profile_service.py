@@ -95,7 +95,7 @@ def _check_quick_option(key, value, options):
     elif key == "quick_export_language":
         ok, msg = value in QUICK_EXPORT_LANGUAGES, "quick_export_language is en, zh or bilingual."
     else:
-        import language_packs
+        from glossary import language_packs
         language = options.get("quick_source_language")
         known = {p["id"] for p in language_packs.packs_for_language(language)} if language in QUICK_SOURCE_LANGUAGES else set()
         ok = (isinstance(value, list) and len(value) <= MAX_QUICK_PACKS and len(set(map(str, value))) == len(value)

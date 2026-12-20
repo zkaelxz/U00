@@ -176,10 +176,8 @@ public class GrabHistoryActivity extends Activity {
 
     /** Back to Grab with a request for it; Grab is the one place that opens pages and works the queue. */
     private void command(String command, String url) {
-        Intent back = new Intent(this, GrabActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(GrabActivity.EXTRA_COMMAND, command)
-                .putExtra(GrabActivity.EXTRA_URL, url);
+        Intent back = GrabActivity.command(this, command, url)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(back);
     }
 

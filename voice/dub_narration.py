@@ -20,7 +20,7 @@ from novel_text import (  # noqa: F401 (re-exported)
     NARRATION_TRACK_NAMES, NARRATION_WAITING_NAME, NOVEL_SOURCE_FILENAME, find_narration_track, heading_title,
     is_chapter_heading, narration_paragraph_ends)
 
-from audio_levelling import level_clip
+from voice.audio_levelling import level_clip
 from voice.dub import (NO_VOICE_ERROR, engine_refusal, M4B_ENCODE_TIMEOUT_SECONDS, VENV_ENGINES, VENV_LINE_FAILED,
                  clip_signature, speak_in_venv, _voice_for_signature)
 from lib.no_window import NO_WINDOW

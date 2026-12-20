@@ -27,6 +27,7 @@ import storage
 from db import fsync_dir as _fsync_dir
 from db.dramas import EDIT_LOG_TABLES
 from lib import gzip_text
+from lib.safe_paths import stored_file_ref
 from services import delete_service, word_replacement_service
 from services import library_admin_service as las
 from services import library_backup_restore_service as lbr
@@ -76,17 +77,6 @@ _LINE_JSON = {"translation_versions": "lines_json", "line_history": "snapshot_js
 _MAX_LINES_JSON = 64 * 1024 ** 2    # older line_history values are gzip (db.PLAIN_SNAPSHOTS)
 SERIES_CHILDREN = ("glossary_terms", "series_characters", "translation_memory", "word_replacements",
                    "glossary_dismissals")
-# Columns naming a file in the drama folder, with the one subfolder the app
-# writes that file in (None: the folder itself). Readers join these onto the
-# drama folder, so a backup from another library keeps one only when it is a
-# name inside the new drama's own folder (see _import_file_ref).
-IMPORT_FILE_COLUMNS = {
-    "dramas": {"audio_filename": None, "source_video_filename": None,
-               "novel_reference_filename": None, "cover_art_filename": None},
-    "lines": {"dub_filename": "dub_clips"},
-    "characters": {"ref_audio_filename": "voice_refs"},
-    "pages": {"filename": "pages", "rendered_filename": "pages"},
-}
 
 
 def columns(conn, table: str) -> list:
@@ -132,19 +122,14 @@ def _import_file_ref(folder, value, subdir):
     and always None when `folder` is None (the drama's files weren't
     imported). A name that is a folder there (e.g. "pages") is None: a
     file column naming it would let a media replace move the folder."""
-    if folder is None or not isinstance(value, str) or "\x00" in value or ":" in value:
+    ref = stored_file_ref(value, subdir)
+    if folder is None or ref is None:
         return None
-    parts = value.replace("\\", "/").split("/")
-    if len(parts) == 1:
-        base, name = folder, parts[0]
-    elif len(parts) == 2 and subdir is not None and parts[0] == subdir:
-        base, name = os.path.join(folder, subdir), parts[1]
-    else:
-        return None
-    path = delete_service.file_in_folder(base, name)
+    sub, _, name = ref.rpartition("/")
+    path = delete_service.file_in_folder(os.path.join(folder, sub) if sub else folder, name)
     if path is None or os.path.isdir(path):
         return None
-    return name if len(parts) == 1 else f"{subdir}/{name}"
+    return ref
 
 
 def _sanitise_file_refs(table: str, row: dict, import_as):
@@ -154,7 +139,7 @@ def _sanitise_file_refs(table: str, row: dict, import_as):
         row["edit_history"] = None
     if import_as is None:
         return
-    for col, subdir in IMPORT_FILE_COLUMNS.get(table, {}).items():
+    for col, subdir in library_restore_sql.FILE_COLUMNS.get(table, {}).items():
         if col in row:
             row[col] = _import_file_ref(import_as.get("media_dir"), row[col], subdir)
     if table == "dramas" and not (row.get("audio_filename") or row.get("source_video_filename")):
@@ -230,8 +215,8 @@ def _resolve_series(src, dst, series_id, drama_owner, owners, counts, import_as=
     """(live series id or None, {old series_character id: live id},
     outcome "none" | "linked" | "recreated" | "dropped_private").
     A live series with the snapshot's id that is now someone else's
-    private series (the db.assign_drama_series predicate: a private series
-    takes only its owner's and the PC owner's dramas) means the drama comes
+    private series (a private series takes only its owner's dramas, and here,
+    a restore being the PC owner's own action, PC-made ones too) means the drama comes
     back with no series ("dropped_private") and nothing of it is copied --
     checked on the id alone, so a series its owner has since made private
     is never re-shared. Otherwise the drama is linked only when the live
@@ -299,7 +284,7 @@ _SERIES_CHILD_KEYS = {"glossary_terms": "term_original", "series_characters": "c
 
 def _may_join(dst, live_series_id, owner_user_id) -> bool:
     """Re-checked inside the import's transaction: the series may have gone
-    private since the caller's ownership check (db.assign_drama_series's rule)."""
+    private since the caller's ownership check (_resolve_series's rule)."""
     row = dst.execute("SELECT owner_user_id, COALESCE(is_private, 0) FROM series WHERE id = ?",
                       (live_series_id,)).fetchone()
     if row is None:
@@ -525,7 +510,7 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     and privacy come from it and never from the file, the series is new
     unless it joins one named in import_as["join"] (see _resolve_series), old `notion_page_id` is dropped, per-profile tables (profile ids
     mean something else here) are not copied, and each file
-    reference (IMPORT_FILE_COLUMNS) is kept only when it names a file inside
+    reference (library_restore_sql.FILE_COLUMNS) is kept only when it names a file inside
     media_dir (None = no files imported, so all are cleared)."""
     drama = table_rows(src, "dramas", "id = ?", (old_id,))
     if not drama:
