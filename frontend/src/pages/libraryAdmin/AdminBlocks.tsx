@@ -166,7 +166,7 @@ export function RestoreBlock() {
               ` Folders this backup does not have stayed in the previous library: ${leftBehind.join(', ')}.`}
             {accountsRestored > 0 &&
               ` This library had no accounts, so the ${accountsRestored} account${accountsRestored === 1 ? '' : 's'} in` +
-                ` the backup ${accountsRestored === 1 ? 'was' : 'were'} restored. Check them on the Admin page.`}
+                ` the backup ${accountsRestored === 1 ? 'was' : 'were'} restored as members. Make yourself an admin again with python -m api grant-admin <email> at the PC, and give extra rights back on the People page. A followed live channel set to "Captions start automatically" for one of these accounts turns to "Notify me" at its next check; set it back on the Live page once you are an admin again.`}
             {titlesReassigned > 0 &&
               ` This library kept its own accounts, so ${titlesReassigned} title${titlesReassigned === 1 ? '' : 's'}` +
                 ` went to the account with the same email, or to the PC owner where there was none.`}

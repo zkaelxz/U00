@@ -68,6 +68,7 @@ from voice import dub
 import video_export
 from core import LINE_LANGUAGES
 from lib.atomic_write import atomic_write
+from lib.safe_paths import stored_file_ref
 from services import characters_service, library_service
 from services.media_upload_service import AUDIO_EXTENSIONS
 from lib.errors import (ConflictError, DependencyUnavailableError, InvalidInputError,
@@ -163,9 +164,17 @@ def _inside(root: str, path: str) -> bool:
 
 def _safe_file(root: str, rel: str):
     """Absolute path of rel inside root if it is a real regular file
-    (no symlink, no escape), else None."""
-    if not rel:
+    (no symlink, no escape), else None. rel is a stored name: a plain name or
+    one inside voice_refs/, refused before anything touches the disk (on
+    Windows a UNC name is reached by the first test)."""
+    if stored_file_ref(rel, REFS_DIR) is None:
         return None
+    return _existing_file(root, rel)
+
+
+def _existing_file(root: str, rel: str):
+    """_safe_file for a rel this module builds itself (one level deeper than
+    a stored name may be)."""
     path = os.path.join(root, rel)
     if os.path.islink(path) or not os.path.isfile(path) or not _inside(root, path):
         return None
@@ -335,7 +344,7 @@ def _candidate_file(drama_id: int, token: str):
     count), else None."""
     if not _TOKEN.match(str(token)):
         return None
-    return _safe_file(_drama_path(drama_id), f"{REFS_DIR}/{CANDIDATES_DIR}/{token}.wav")
+    return _existing_file(_drama_path(drama_id), f"{REFS_DIR}/{CANDIDATES_DIR}/{token}.wav")
 
 
 def _load_manifest(drama_id: int) -> dict:

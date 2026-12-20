@@ -8,8 +8,83 @@ import sqlite3
 import zipfile
 
 import db
-from lib.safe_paths import is_device_name
+from lib.safe_paths import is_device_name, stored_file_ref
 
+
+# Columns naming a file in the drama folder, with the one subfolder the app
+# writes that file in (None: the folder itself). Readers join these onto the
+# drama folder, so a backup keeps one only when it is a name inside the
+# drama's own folder (clear_unsafe_file_names; drama_restore_service._import_file_ref).
+FILE_COLUMNS = {
+    "dramas": {"audio_filename": None, "source_video_filename": None,
+               "novel_reference_filename": None, "cover_art_filename": None},
+    "lines": {"dub_filename": "dub_clips"},
+    "characters": {"ref_audio_filename": "voice_refs"},
+    "pages": {"filename": "pages", "rendered_filename": "pages"},
+}
+# The same for the shared folders' own tables: their names sit directly in voice_bank/ and
+# benchmark_cases/. clip_filename can't be NULL, and a bank entry is its clip, so such a row goes.
+_SHARED_FILE_COLUMNS = {"voice_bank": "clip_filename", "benchmark_cases": "input_filename"}
+# Saved copies of lines (JSON, gzip once older): restoring one writes its dub_filename back.
+_LINE_JSON_COLUMNS = {"line_history": "snapshot_json", "translation_versions": "lines_json"}
+
+
+def clear_unsafe_file_names(conn) -> None:
+    """On the staged library.db (main): clears every stored file name that is
+    not a plain name inside its folder. Readers join these onto a folder and
+    test the result, and on Windows that test alone reaches out to a UNC or
+    drive path, so a restored row must never hold one."""
+    columns = [(t, c, sub) for t, cols in FILE_COLUMNS.items() for c, sub in cols.items()]
+    columns += [(t, c, None) for t, c in _SHARED_FILE_COLUMNS.items()]
+    for table, column, subdir in columns:
+        if column not in _columns(conn, table):
+            continue
+        bad = [rowid for rowid, value in conn.execute(
+            f'SELECT rowid, "{column}" FROM main."{table}" WHERE "{column}" IS NOT NULL')
+            if stored_file_ref(value, subdir) is None]
+        if not bad:
+            continue
+        if table == "voice_bank":
+            # A series character's link to a deleted entry would name a different one once the id is reused.
+            if "voice_bank_id" in _columns(conn, "series_characters"):
+                conn.executemany("UPDATE main.series_characters SET voice_bank_id = NULL "
+                                 "WHERE voice_bank_id = ?", [(rowid,) for rowid in bad])
+            clear = 'DELETE FROM main."voice_bank"'
+        else:
+            clear = f'UPDATE main."{table}" SET "{column}" = NULL'
+        conn.executemany(f"{clear} WHERE rowid = ?", [(rowid,) for rowid in bad])
+    for table, column in _LINE_JSON_COLUMNS.items():
+        if column in _columns(conn, table):
+            _clear_unsafe_line_json(conn, table, column)
+
+
+def _columns(conn, table: str) -> set:
+    return {r[1] for r in conn.execute(f'PRAGMA main.table_info("{table}")')}
+
+
+def _clear_unsafe_line_json(conn, table: str, column: str) -> None:
+    """Clears each unsafe dub_filename inside the saved lines, keeping the value's form (plain or
+    gzip). A value that doesn't read as JSON is left: the app's own reader refuses it too."""
+    from lib import gzip_text
+    import json
+    changed = []
+    for rowid, value in conn.execute(
+            f'SELECT rowid, "{column}" FROM main."{table}" WHERE "{column}" IS NOT NULL'):
+        try:
+            items = json.loads(gzip_text.unpack(value) or "")
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(items, list):
+            continue
+        bad = [item for item in items if isinstance(item, dict) and item.get("dub_filename") is not None
+               and stored_file_ref(item["dub_filename"], "dub_clips") is None]
+        if not bad:
+            continue
+        for item in bad:
+            item["dub_filename"] = None
+        text = json.dumps(items, ensure_ascii=False)
+        changed.append((gzip_text.pack(text) if gzip_text.is_packed(value) else text, rowid))
+    conn.executemany(f'UPDATE main."{table}" SET "{column}" = ? WHERE rowid = ?', changed)
 
 def copy_rows(conn, src: str, table: str):
     """Replaces main.table's rows with src.table's, for the columns both
@@ -205,12 +280,23 @@ def has_accounts(db_path: str) -> bool:
         return True
 
 
+def limit_restored_accounts(conn, member_rights) -> None:
+    """On the staged library.db (main), for accounts taken from the backup: none
+    is an admin and none holds a right beyond `member_rights`. A backup file can
+    come from anywhere, and admin rights and the opt-in rights are only ever
+    given at this PC (`python -m api grant-admin`, the People screen)."""
+    conn.execute("UPDATE main.users SET is_admin = 0")
+    marks = ", ".join("?" for _ in member_rights)
+    conn.execute(f"DELETE FROM main.user_permissions WHERE permission NOT IN ({marks})",
+                 tuple(member_rights))
+
+
 # Columns naming an account. An id one of them still names must never go to
 # a new account: it would inherit that person's private titles and history.
 _ACCOUNT_ID_COLUMNS = (("dramas", "owner_user_id"), ("dramas", "created_by_user_id"),
                        ("series", "owner_user_id"),
                        ("job_records", "owner_user_id"), ("activity_log", "owner_user_id"), ("translate_history", "user_id"),
-                       ("speaker_merge_undos", "user_id"), ("audit_log", "user_id"),
+                       ("audit_log", "user_id"),
                        ("chapter_marks", "user_id"), ("watch_bookmarks", "user_id"), ("profiles", "user_id"))
 
 
