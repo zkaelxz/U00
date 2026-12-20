@@ -22,7 +22,7 @@ import background_jobs
 import comic_chapters
 from jobs import job_launch
 import db
-import novel_text
+from novel import novel_text
 import storage
 import subtitle_formats
 from lib import sqlite_check

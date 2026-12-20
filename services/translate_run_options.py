@@ -54,7 +54,7 @@ def _chapter_line_id_lists(drama_id) -> list:
     chapter 50, not chapter 1. Lines that no longer match that text (edited or merged in
     Review) are cut at their own headings, and each piece goes to the chapter of the text
     with the same heading. Without saved text, the lines' own headings number them."""
-    import novel_text
+    from novel import novel_text
     from services import narration_service
     lines = db.load_line_objects(drama_id)
     own = [lines[a:b + 1] for a, b in novel_text.chapter_line_ranges([ln.zh or "" for ln in lines])]
@@ -80,7 +80,7 @@ def _placed_by_heading(source: str, pieces: list):
     """The pieces (lines cut at their own headings, in order) at the chapter of `source`
     whose opening heading each starts with; the lines before the first heading go to the
     text's untitled opening. None when a piece matches no chapter after the previous one."""
-    import novel_text
+    from novel import novel_text
     heads = []
     for a, b in novel_text.chapter_spans(source):
         opening = []

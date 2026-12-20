@@ -39,7 +39,7 @@ def _stub_render(monkeypatch):
     """Replaces the real renderer with one that echoes back exactly what
     it was called with, so a test can assert on inputs without needing
     jieba/sudachipy/kiwipiepy installed."""
-    import reader
+    from novel import reader
     calls = []
 
     def fake(lines, source_language, definitions, **kw):
@@ -93,7 +93,7 @@ class TestGetReaderPage:
     def test_a_narrated_novels_page_turn_reads_only_that_page(self, isolated_db, monkeypatch):
         """A narrated novel read every line, and the whole source text, on each page turn to
         find where its paragraphs end."""
-        import novel_text
+        from novel import novel_text
         calls = _stub_render(monkeypatch)
         did = _drama(isolated_db, title_en="N", content_mode="novel_narration")
         paragraphs = [f"第{i}段。" for i in range(60)]
@@ -126,7 +126,7 @@ class TestGetReaderPage:
     def test_text_moved_from_one_line_to_the_next_is_matched_again(self, isolated_db, monkeypatch):
         """Same count, ids and total length: only where the text sits changed, and the old
         paragraph ends would join the wrong lines."""
-        import novel_text
+        from novel import novel_text
         calls = _stub_render(monkeypatch)
         did = _drama(isolated_db, title_en="N", content_mode="novel_narration")
         paragraphs = ["甲乙丙。", "丁戊。", "己庚。"]
@@ -484,7 +484,7 @@ _EVIL = '</script><img src=x onerror=alert(1)>"'
 
 
 def _evil_page(monkeypatch):
-    import reader
+    from novel import reader
     import segment
     monkeypatch.setattr(segment, "segment_and_annotate",
                         lambda text, lang, *a, **k: [(_EVIL, _EVIL)])
@@ -551,7 +551,7 @@ class TestReaderHtmlLongLine:
         import time
         pytest.importorskip("jieba")
         pytest.importorskip("pypinyin")
-        import reader
+        from novel import reader
         text = "我今天早上很早就起床了然后去公园跑步" * 11_000
         assert len(text) > 190_000
         started = time.monotonic()
@@ -564,7 +564,7 @@ class TestReaderHtmlLongLine:
         assert len(page) < 1_000_000
 
     def test_lines_past_the_page_total_are_plain_so_a_page_stays_bounded(self, monkeypatch):
-        import reader
+        from novel import reader
         import segment
         monkeypatch.setattr(segment, "segment_and_annotate", lambda t, lang, *a, **k: [("词", "ci")])
         size = reader.MAX_ANNOTATED_LINE_CHARS
@@ -574,7 +574,7 @@ class TestReaderHtmlLongLine:
         assert page.count('class="word"') == reader.MAX_ANNOTATED_PAGE_CHARS // size
 
     def test_a_line_just_under_the_cap_is_still_annotated(self, monkeypatch):
-        import reader
+        from novel import reader
         import segment
         monkeypatch.setattr(segment, "segment_and_annotate", lambda t, lang, *a, **k: [("词", "ci")])
         text = "词" * reader.MAX_ANNOTATED_LINE_CHARS
@@ -584,7 +584,7 @@ class TestReaderHtmlLongLine:
 
 class TestLookupDefinitions:
     def _setup(self, isolated_db, monkeypatch, lang="zh"):
-        import dictionary
+        from novel import dictionary
         import segment
         monkeypatch.setattr(segment, "segment_and_annotate",
                             lambda text, language, chinese_script="simplified":
@@ -707,7 +707,7 @@ class TestVocabExport:
 
     def test_apkg_without_genanki_is_dependency_error(self, isolated_db, monkeypatch):
         did = self._vocab(isolated_db)
-        import vocab_export
+        from novel import vocab_export
 
         def missing(*a, **k):
             raise ImportError("genanki")
@@ -911,7 +911,7 @@ class TestReviewFixes:
 def test_a_longest_annotated_line_is_segmented_in_bounded_chunks_with_the_same_text(
         monkeypatch):
     import re
-    import reader
+    from novel import reader
     import segment
     pytest.importorskip("jieba")
     pytest.importorskip("pypinyin")
@@ -939,7 +939,7 @@ def test_a_longest_annotated_line_is_segmented_in_bounded_chunks_with_the_same_t
 def _chaptered_novel(db, chapter_paragraphs):
     """A narrated novel: per chapter a heading line, then paragraphs of 1-3 lines each.
     Returns (drama id, chapter start positions, the positions that end a paragraph)."""
-    import novel_text
+    from novel import novel_text
     did = _drama(db, title_en="N", content_mode="novel_narration")
     lines, source, heads, ends = [], [], [], set()
     for c, shapes in enumerate(chapter_paragraphs, 1):

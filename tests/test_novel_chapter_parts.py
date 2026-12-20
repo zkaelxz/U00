@@ -7,7 +7,7 @@ from unittest import mock
 import pytest
 
 import background_jobs
-import novel_text
+from novel import novel_text
 import db
 from services import sources_extraction_service as extraction
 from services import sources_import_service as imp
@@ -330,12 +330,12 @@ def test_novel_batch_budget_follows_each_models_cap():
     ("第5章 已经结束了。", False),
 ])
 def test_a_titled_heading_may_end_in_a_question_mark_or_ellipsis(text, is_heading):
-    import novel_text
+    from novel import novel_text
     assert novel_text.is_heading_text(text) is is_heading
 
 
 def test_headings_printed_twice_in_a_row_still_start_chapters():
-    import novel_text
+    from novel import novel_text
     from engine_backends.novel_batches import chapter_start_idxs
 
     def heading(n):
@@ -359,7 +359,7 @@ def test_headings_printed_twice_in_a_row_still_start_chapters():
     ["目录", "第1章 甲", "第2章 乙", "第3章 丙", "第1章 甲", "正文。", "第2章 乙", "正文二。"],
 ])
 def test_lane_chapter_starts_agree_with_the_translate_ranges(lines):
-    import novel_text
+    from novel import novel_text
     from engine_backends.novel_batches import chapter_start_idxs
 
     class _L:

@@ -250,7 +250,7 @@ class TestReaderEndpoint:
     jieba/sudachipy/kiwipiepy (optional, not installed in a core-only env)."""
 
     def _stub_render(self, monkeypatch):
-        import reader
+        from novel import reader
         def fake(lines, source_language, definitions, **kw):
             return f"<!DOCTYPE html><body>{len(lines)} lines</body>"
         monkeypatch.setattr(reader, "build_reader_html", fake)

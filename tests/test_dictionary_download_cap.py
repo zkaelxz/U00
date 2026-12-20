@@ -4,7 +4,7 @@ import io
 
 import pytest
 
-import dictionary
+from novel import dictionary
 from lib import http
 
 

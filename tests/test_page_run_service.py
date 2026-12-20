@@ -579,7 +579,7 @@ def _novel_with_lines(translated=True, **fields):
 
 def _text(did):
     import os
-    import novel_text
+    from novel import novel_text
     with open(os.path.join(db.drama_dir(did), novel_text.NOVEL_SOURCE_FILENAME), encoding="utf-8") as f:
         return f.read()
 
@@ -639,7 +639,7 @@ def test_new_chapters_get_appended_lines_for_the_new_text_only_and_a_translation
 def test_an_edited_translation_text_stops_the_run_with_its_reason_and_changes_nothing(translate_calls, jobs):  # noqa: F811
     from sources import pipeline
     import os
-    import novel_text
+    from novel import novel_text
     did = _novel_with_lines()
     with open(os.path.join(db.drama_dir(did), novel_text.NOVEL_SOURCE_FILENAME), "a", encoding="utf-8") as f:
         f.write("\n\n我自己加的。")
@@ -689,7 +689,7 @@ def test_retried_steps_after_the_chapters_went_in_add_nothing_and_end_cleanly(tr
 
 
 def test_a_retried_lines_step_whose_lines_were_saved_before_the_marker_cleared_adds_none(jobs):  # noqa: F811
-    import novel_text
+    from novel import novel_text
     from services import novel_attach_service
     from sources import pipeline
     did = _novel_with_lines()
@@ -726,7 +726,7 @@ def test_the_phones_reason_has_no_link_or_key_and_is_one_short_line(translate_ca
 
 def test_chapters_cut_off_the_end_of_the_text_are_not_put_back(translate_calls, jobs):  # noqa: F811
     import os
-    import novel_text
+    from novel import novel_text
     from services import narration_service
     from sources import pipeline
     from jobs import job_runner
@@ -790,7 +790,7 @@ def test_the_append_chains_translate_takes_every_untranslated_line_of_the_title(
 def test_a_phone_cannot_claim_more_new_chapters_than_it_saved(translate_calls):
     from services import novel_attach_service
     import os
-    import novel_text
+    from novel import novel_text
     from sources import pipeline
     did = _novel_with_lines()
     pipeline.append_novel_chapter_once(did, "乙回答了。", "第二章 继续", source="x")
@@ -816,7 +816,7 @@ def test_a_claim_is_capped_to_the_chapters_the_phone_saved(translate_calls):
 
 
 def test_a_phone_with_nothing_saved_waiting_queues_nothing(translate_calls):
-    import novel_text
+    from novel import novel_text
     from sources import pipeline
     did = _novel_with_lines()
     pipeline.append_novel_chapter_once(did, "丙走了。", "第二章 继续", source="x")

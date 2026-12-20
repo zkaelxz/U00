@@ -7,7 +7,7 @@ change that lets site junk or a wrong encoding back in, fails the case's own tes
 """
 import pytest
 
-import novel_text
+from novel import novel_text
 from tools import novel_import_quality as quality
 
 # Per case: the lowest acceptable score for each measure, and the most chapters
