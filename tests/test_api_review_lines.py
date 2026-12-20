@@ -333,3 +333,23 @@ def test_slow_regex_refused_for_lines_read_member(isolated_db):
     r = c.post(url, headers=headers, json={"find": "(a|aa)+$", "replace": "z", "use_regex": True})
     assert r.status_code == 422
     assert "too long to run" in _error(r)["message"]
+
+
+class TestLineIndex:
+    def test_all_lines_equal_the_paged_concatenation(self, client):
+        did = _seed_big()
+        paged = []
+        for page in (1, 2, 3):
+            paged += client.get(f"{BASE}/{did}/lines?page={page}&page_size=40").json()["lines"]
+        assert client.get(f"{BASE}/{did}/all-lines").json() == paged
+
+    def test_index_is_id_position_and_times_in_line_order(self, client):
+        did = _seed_big()
+        full = client.get(f"{BASE}/{did}/all-lines").json()
+        index = client.get(f"{BASE}/{did}/line-index").json()
+        assert index == [{k: ln[k] for k in ("id", "idx", "start", "end")} for ln in full]
+        assert len(index) == 95
+
+    def test_unknown_drama_404(self, client):
+        assert client.get(f"{BASE}/9999/line-index").status_code == 404
+        assert client.get(f"{BASE}/9999/all-lines").status_code == 404

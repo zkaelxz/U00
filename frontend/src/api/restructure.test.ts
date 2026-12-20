@@ -131,15 +131,14 @@ describe('restructure api', () => {
     expect(body(calls[0])).toEqual({ expected_line_ids: [1, 2], expected_notes_removed: 0 })
   })
 
-  it('pages through every line in order', async () => {
+  it('reads every line in one request, and the light index likewise', async () => {
     const calls: Call[] = []
-    const line = (id: number) => ({ id })
-    const pageOf = (ids: number[]) => ok({ lines: ids.map(line), total: 3, page: 1, page_size: 200, flagged_count: 0, untranslated_count: 0 })
-    const all = await rs.listAllLines(3, fakeFetch([pageOf([1, 2]), pageOf([3])], calls))
+    const all = await rs.listAllLines(3, fakeFetch([ok([{ id: 1 }, { id: 2 }, { id: 3 }])], calls))
     expect(all.map((l) => l.id)).toEqual([1, 2, 3])
+    await rs.listLineIndex(3, fakeFetch([ok([{ id: 1, idx: 0, start: 0, end: 1 }])], calls))
     expect(calls.map((c) => c.url)).toEqual([
-      '/api/review/dramas/3/lines?page=1&page_size=200&only=all',
-      '/api/review/dramas/3/lines?page=2&page_size=200&only=all',
+      '/api/review/dramas/3/all-lines',
+      '/api/review/dramas/3/line-index',
     ])
   })
 

@@ -750,6 +750,15 @@ def load_line_texts(drama_id: int) -> list:
     return [db.LineText._make(r) for r in rows]
 
 
+def load_line_index(drama_id: int) -> list:
+    """(id, idx, start, end) of every line, in line order, from one SELECT:
+    for callers that need positions and ids, not text."""
+    with contextlib.closing(db.get_conn()) as conn:
+        return [{"id": r[0], "idx": r[1], "start": r[2], "end": r[3]} for r in conn.execute(
+            "SELECT id, idx, start, end FROM lines WHERE drama_id = ? ORDER BY idx, id",
+            (drama_id,)).fetchall()]
+
+
 def load_line_ids(drama_id: int) -> set:
     """Just the current set of line ids for this drama -- a cheap "does it
     have lines" check. A full sync computed from an earlier read checks
