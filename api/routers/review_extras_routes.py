@@ -44,7 +44,7 @@ def get_merge_short_preview(drama_id: int = Path(ge=1),
     return svc.preview_merge_short(drama_id, min_duration, max_gap, max_chars)
 
 
-@router.post("/dramas/{drama_id}/merge-short/apply", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/merge-short/apply", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=MergeShortResult,
              summary="Merge short adjacent lines as previewed (snapshot first)", responses=_R)
 def post_merge_short_apply(body: MergeShortApply, drama_id: int = Path(ge=1)):

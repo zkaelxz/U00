@@ -200,7 +200,7 @@ def get_glossary_inbox(drama_id: int = Path(ge=1)):
     return glossary_inbox_service.get_inbox(drama_id)
 
 
-@router.post("/dramas/{drama_id}/inbox/accept", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/inbox/accept", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=GlossaryInbox,
              summary="Add one waiting name to the glossary with the English the user typed",
              responses=error_responses(404, 409, 422))
@@ -208,7 +208,7 @@ def accept_glossary_inbox(body: GlossaryInboxAccept, drama_id: int = Path(ge=1))
     return glossary_inbox_service.accept(drama_id, body.term, body.translation)
 
 
-@router.post("/dramas/{drama_id}/inbox/reject", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/inbox/reject", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=GlossaryInbox,
              summary="Ignore one waiting name; it is not offered again for this title",
              responses=error_responses(404))
@@ -216,7 +216,7 @@ def reject_glossary_inbox(body: GlossaryInboxReject, drama_id: int = Path(ge=1))
     return glossary_inbox_service.reject(drama_id, body.term)
 
 
-@router.post("/dramas/{drama_id}/inbox/restore", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/inbox/restore", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=GlossaryInbox,
              summary="Undo Ignore: put the ignored spellings back in the inbox",
              responses=error_responses(404))

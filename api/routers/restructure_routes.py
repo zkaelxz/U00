@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/restructure", tags=["restructure"])
 _R = error_responses(404, 409, 422)
 
 
-@router.post("/dramas/{drama_id}/lines/add", dependencies=[require_permission("lines.edit")], response_model=RestructureResult,
+@router.post("/dramas/{drama_id}/lines/add", dependencies=[require_permission("lines.edit", "lines.read")], response_model=RestructureResult,
              summary="Insert a new line after another (or at the start)", responses=_R)
 def post_add_line(body: RestructureAddLine, drama_id: int = Path(ge=1)):
     return svc.add_line(drama_id, body.expected_line_ids, after_line_id=body.after_line_id,
@@ -35,20 +35,20 @@ def post_add_line(body: RestructureAddLine, drama_id: int = Path(ge=1)):
                         speaker=body.speaker)
 
 
-@router.post("/dramas/{drama_id}/lines/{line_id}/delete", dependencies=[require_permission("lines.edit")], response_model=RestructureResult,
+@router.post("/dramas/{drama_id}/lines/{line_id}/delete", dependencies=[require_permission("lines.edit", "lines.read")], response_model=RestructureResult,
              summary="Delete one line (confirm=true required)", responses=_R)
 def post_delete_line(body: RestructureDeleteLine, drama_id: int = Path(ge=1),
                      line_id: int = Path(ge=1)):
     return svc.delete_line(drama_id, line_id, body.expected_line_ids, confirm=body.confirm)
 
 
-@router.post("/dramas/{drama_id}/merge", dependencies=[require_permission("lines.edit")], response_model=RestructureResult,
+@router.post("/dramas/{drama_id}/merge", dependencies=[require_permission("lines.edit", "lines.read")], response_model=RestructureResult,
              summary="Merge adjacent lines into the first", responses=_R)
 def post_merge(body: RestructureMerge, drama_id: int = Path(ge=1)):
     return svc.merge_lines(drama_id, body.line_ids, body.expected_line_ids)
 
 
-@router.post("/dramas/{drama_id}/lines/{line_id}/split", dependencies=[require_permission("lines.edit")], response_model=RestructureResult,
+@router.post("/dramas/{drama_id}/lines/{line_id}/split", dependencies=[require_permission("lines.edit", "lines.read")], response_model=RestructureResult,
              summary="Split one line at a character (and optional time) offset", responses=_R)
 def post_split(body: RestructureSplit, drama_id: int = Path(ge=1), line_id: int = Path(ge=1)):
     return svc.split_line(drama_id, line_id, body.expected_line_ids, at_char=body.at_char,
@@ -92,7 +92,7 @@ def post_resegment(body: ResegmentStart, request: Request, drama_id: int = Path(
                                     use_preview=body.use_preview)
 
 
-@router.post("/dramas/{drama_id}/resplit", dependencies=[require_permission("lines.edit")], response_model=ResplitResult,
+@router.post("/dramas/{drama_id}/resplit", dependencies=[require_permission("lines.edit", "lines.read")], response_model=ResplitResult,
              summary="Split over-long lines in place (estimated timing now, or an align-to-audio job)",
              responses=error_responses(404, 409, 422, 400))
 def post_resplit(body: ResplitStart, request: Request, drama_id: int = Path(ge=1)):
