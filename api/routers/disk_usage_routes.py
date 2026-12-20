@@ -18,7 +18,7 @@ would also block the clear and move it exists to serve.
 
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from fastapi.concurrency import run_in_threadpool
 
@@ -173,12 +173,14 @@ class QuickReadCacheClear(BaseModel):
 
 @router.get("/quick-read-cache", dependencies=[local_only()],
             summary="Size, page count and age in days of the oldest finished Quick read pages")
-async def get_quick_read_cache():
-    return await run_in_threadpool(extension_bridge_service.quick_read_cache_stats)
+async def get_quick_read_cache(request: Request):
+    return await run_in_threadpool(extension_bridge_service.quick_read_cache_stats,
+                                   principal=request.state.principal)
 
 
 @router.post("/quick-read-cache/clear", dependencies=[local_only()],
              summary="Forget the finished Quick read pages (all, or older_than_days); saved titles are not touched, no confirmation")
-async def post_quick_read_cache_clear(body: QuickReadCacheClear):
+async def post_quick_read_cache_clear(body: QuickReadCacheClear, request: Request):
     payload = {"all": True} if body.older_than_days is None else {"older_than_days": body.older_than_days}
-    return await run_in_threadpool(extension_bridge_service.clear_quick_read_cache, payload)
+    return await run_in_threadpool(extension_bridge_service.clear_quick_read_cache, payload,
+                                   principal=request.state.principal)

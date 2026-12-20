@@ -113,22 +113,58 @@ def labels_for(url: str) -> list:
     return [chapter_label(url), series_label(url)] if url else []
 
 
+def reader_label(user_id) -> str:
+    """Tags the pages an account was given, so a member clears and counts only those. Not a secret: account ids
+    are small numbers, so anyone who can open the cache folder can tell whose pages are whose."""
+    return hashlib.sha256(f"reader:{user_id}".encode()).hexdigest()[:16]
+
+
 def put(key: str | None, result: dict, max_age: int = MAX_AGE_SECONDS, labels=()) -> None:
     if not key:
         return
     path = _path(key)
-    tmp = path + ".part"
     try:
         with _lock:
             # The same bytes can be the page of two chapters (a shared credit page): both stay clearable.
-            merged = list(dict.fromkeys([*_labels_of(path), *labels]))[-MAX_LABELS:]
-            with open(tmp, "w", encoding="utf-8") as f:
-                # Labels come first: clear() reads only the head of each entry to find its chapter.
-                json.dump({"labels": merged, "saved_at": time.time(), "max_age": max_age, "result": result}, f)
-            atomic_write.replace_file(tmp, path)
+            _write(path, [*_labels_of(path), *labels], time.time(), max_age, result)
             _sweep()
     except OSError:
         return   # a cache that cannot write only costs the next read its speed
+
+
+def _write(path: str, labels, saved_at: float, max_age, result) -> None:
+    tmp = path + ".part"
+    merged = list(dict.fromkeys(labels))[-MAX_LABELS:]
+    with open(tmp, "w", encoding="utf-8") as f:
+        # Labels come first: clear() reads only the head of each entry to find its chapter.
+        json.dump({"labels": merged, "saved_at": saved_at, "max_age": max_age, "result": result}, f)
+    atomic_write.replace_file(tmp, path)
+
+
+def add_labels(key: str | None, labels) -> None:
+    """Adds labels to a kept entry, and to the entry an address entry points at; the page's age is kept, so
+    serving it from the cache never makes it last longer."""
+    labels = [label for label in labels if label]
+    if not key or not labels:
+        return
+    path = _path(key)
+    # Most hits are by someone already recorded; the head answers that without loading the redrawn page.
+    # An address entry and its page are labelled together, so the page needs no look either.
+    if set(labels) <= set(_labels_of(path)):
+        return
+    try:
+        with _lock:
+            with open(path, "r", encoding="utf-8") as f:
+                stored = json.load(f)
+            if not set(labels) <= set(stored.get("labels") or ()):
+                _write(path, [*(stored.get("labels") or ()), *labels], float(stored["saved_at"]),
+                       stored.get("max_age", MAX_AGE_SECONDS), stored["result"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return   # gone or damaged: there is no page to record a reader on
+    result = stored.get("result")
+    alias = result.get("alias") if isinstance(result, dict) else None
+    if isinstance(alias, str) and alias != key:
+        add_labels(alias, labels)
 
 
 _LABELS_HEAD = re.compile(r'^\{"labels": \[((?:"[0-9a-f]{16}"(?:, )?)*)\]')
@@ -136,19 +172,23 @@ MAX_LABELS = 40
 _HEAD_BYTES = 40 * 20 + 16   # room for MAX_LABELS labels ahead of the result
 
 
+def _head_labels(head: str) -> list:
+    found = _LABELS_HEAD.match(head)
+    return re.findall(r"[0-9a-f]{16}", found.group(1)) if found else []
+
+
 def _labels_of(path: str) -> list:
     try:
         with open(path, "r", encoding="utf-8") as f:
-            found = _LABELS_HEAD.match(f.read(_HEAD_BYTES))
-        return re.findall(r"[0-9a-f]{16}", found.group(1)) if found else []
+            return _head_labels(f.read(_HEAD_BYTES))
     except (OSError, ValueError):
         return []
 
 
-def clear(chapter_urls=(), series_urls=()) -> set:
-    """Removes every cached page of the given chapters and of every chapter of the given series' titles; the
-    keys removed, so the in-memory copies can go too. An entry cached before labels existed has none and stays
-    until it expires: its chapter is not known."""
+def clear(chapter_urls=(), series_urls=(), reader: str | None = None) -> set:
+    """Removes every cached page of the given chapters and of every chapter of the given series' titles (only
+    those given to reader, when named); the keys removed, so the in-memory copies can go too. An entry cached
+    before labels existed has none and stays until it expires: its chapter is not known."""
     wanted = {chapter_label(u) for u in chapter_urls if u} | {series_label(u) for u in series_urls if u}
     removed = set()
     if not wanted:
@@ -162,8 +202,8 @@ def clear(chapter_urls=(), series_urls=()) -> set:
             try:
                 with open(full, "r", encoding="utf-8") as f:
                     head = f.read(_HEAD_BYTES)
-                found = _LABELS_HEAD.match(head)
-                if found and wanted & set(re.findall(r"[0-9a-f]{16}", found.group(1))):
+                labels = set(_head_labels(head))
+                if wanted & labels and (reader is None or reader in labels):
                     os.remove(full)
                     if not name.startswith(READ_PREFIX):
                         removed.add(name[:-len(".json")])   # counted as pages; the read goes with them unseen
@@ -176,10 +216,11 @@ _HEAD_TIMES = re.compile(r'"saved_at": ([0-9.]+), "max_age": ([0-9.]+)')
 _STATS_HEAD_BYTES = _HEAD_BYTES + 160   # the times follow up to MAX_LABELS labels
 
 
-def _page_entries(include_reads: bool = False) -> list:
-    """(path, size, saved_at) of every page entry. Title memory is left out: it holds no pages, is tiny and
-    costs a whole series to relearn. Read entries are left out unless asked for: they are not pages the
-    person sees, so Settings does not count them. saved_at falls back to the file time when the head has no times."""
+def _page_entries(include_reads: bool = False, reader: str | None = None) -> list:
+    """(path, size, saved_at) of every page entry, or of those given to reader. Title memory is left out: it
+    holds no pages, is tiny and costs a whole series to relearn. Read entries are left out unless asked for:
+    they are not pages the person sees, so Settings does not count them. saved_at falls back to the file time
+    when the head has no times."""
     folder = _dir()
     entries = []
     for name in os.listdir(folder):
@@ -189,33 +230,37 @@ def _page_entries(include_reads: bool = False) -> list:
         try:
             stat = os.stat(full)
             with open(full, "r", encoding="utf-8") as f:
-                times = _HEAD_TIMES.search(f.read(_STATS_HEAD_BYTES))
+                head = f.read(_STATS_HEAD_BYTES)
         except (OSError, ValueError):
             continue
+        if reader is not None and reader not in _head_labels(head):
+            continue
+        times = _HEAD_TIMES.search(head)
         saved_at, max_age = (float(times.group(1)), float(times.group(2))) if times else (stat.st_mtime, MAX_AGE_SECONDS)
         if max_age < MEMORY_MAX_AGE_SECONDS:
             entries.append((full, stat.st_size, saved_at))
     return entries
 
 
-def stats() -> dict:
-    """What the page entries take on disk and how long the oldest has been kept."""
+def stats(reader: str | None = None) -> dict:
+    """What the page entries (those given to reader, when named) take on disk and how long the oldest has been kept."""
     with _lock:
-        entries = _page_entries()
+        entries = _page_entries(reader=reader)
         # Kept reads take disk under the same cap, so they count toward the bytes but not the pages.
-        reads = sum(size for _, size, _ in _page_entries(include_reads=True)) - sum(size for _, size, _ in entries)
+        reads = sum(size for _, size, _ in _page_entries(include_reads=True, reader=reader)) - sum(
+            size for _, size, _ in entries)
     oldest = min((saved for _, _, saved in entries), default=None)
     return {"bytes": sum(size for _, size, _ in entries) + reads, "pages": len(entries),
             "oldest_days": 0 if oldest is None else max(0, int((time.time() - oldest) // 86400))}
 
 
-def clear_pages(older_than_days: int | None = None) -> set:
-    """Removes every page entry, or only those first saved more than older_than_days ago; the keys removed, so
-    the in-memory copies can go too."""
+def clear_pages(older_than_days: int | None = None, reader: str | None = None) -> set:
+    """Removes every page entry, or only those first saved more than older_than_days ago, of everyone or only
+    those given to reader; the keys removed, so the in-memory copies can go too."""
     cutoff = None if older_than_days is None else time.time() - older_than_days * 86400
     removed = set()
     with _lock:
-        for full, _, saved_at in _page_entries(include_reads=True):
+        for full, _, saved_at in _page_entries(include_reads=True, reader=reader):
             if cutoff is not None and saved_at > cutoff:
                 continue
             try:
