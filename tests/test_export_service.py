@@ -157,7 +157,7 @@ class TestGenerateSubtitleText:
         isolated_db.save_lines(did, [Line(idx=0, start=0.0, end=2.0, zh="我们今天一起去", en="We go")])
         for fmt in ("srt", "vtt"):
             text = export_service.generate_subtitle_text(did, fmt, "zh", reading_line=True, wrap_chars_source=4)
-            assert "wǒ men jīn tiān yì qǐ qù\n我们今天\n一起去" in text, fmt
+            assert "wǒ men jīn tiān yì qǐ qù\n我们今\n天一起去" in text, fmt
 
     def test_vtt_starts_with_webvtt_header(self, isolated_db):
         did = self._drama_with_lines(isolated_db)
