@@ -12,7 +12,7 @@ import pytest
 pytest.importorskip("ebooklib")
 pytest.importorskip("bs4")
 
-import epub_io
+from novel import epub_io
 from core import Line
 
 PNG_BYTES = (

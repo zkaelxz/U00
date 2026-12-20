@@ -33,7 +33,7 @@ import db
 import media_inspect
 from services.source_service import drama_file_path
 from voice import dub_narration
-import novel_text
+from novel import novel_text
 import storage
 import video_export
 from services import artifact_service, export_service, listen_service, ownership_service, topic_chapter_service

@@ -5,7 +5,7 @@ a tap never starts its download) and from words already looked up in the Reader.
 import os
 
 import db
-import dictionary
+from novel import dictionary
 import segment
 import segment_splitting
 from lib import ids as lib_ids

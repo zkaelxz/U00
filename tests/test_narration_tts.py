@@ -23,7 +23,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import novel_text
+from novel import novel_text
 from voice import dub
 from voice import dub_narration
 from .voice_helpers import speak_with, use_fake_ffmpeg
@@ -585,7 +585,7 @@ class TestListenWhileItIsMade:
 
     def test_a_final_track_held_open_waits_beside_it_and_a_read_swaps_it_in(
             self, monkeypatch, fake_pydub, tmp_path):
-        import novel_text
+        from novel import novel_text
         track = tmp_path / "narration_track.flac"
         real = dub_narration.replace_file
 
@@ -680,7 +680,7 @@ class TestListenWhileItIsMade:
         assert (tmp_path / "narration_track.flac").read_bytes() == b"playing"
 
     def test_a_waiting_track_older_than_the_title_track_is_dropped(self, tmp_path):
-        import novel_text
+        from novel import novel_text
         waiting = tmp_path / novel_text.NARRATION_WAITING_NAME
         waiting.write_bytes(b"older")
         os.utime(waiting, (1, 1))

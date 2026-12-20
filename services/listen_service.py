@@ -17,7 +17,7 @@ import background_jobs
 import db
 from voice import dub
 from voice import dub_narration
-import novel_text
+from novel import novel_text
 from voice import voice_venv
 from jobs import job_launch
 from services import characters_service, model_readiness_service, ownership_service, settings_service

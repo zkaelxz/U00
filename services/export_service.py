@@ -972,7 +972,7 @@ def generate_epub(drama_id: int, field: str = "en", readings: bool = False) -> b
                 "Install it in Diagnostics > Packages.",
                 details={"reason": "missing_package", "package": missing[0]})
 
-    import epub_io
+    from novel import epub_io
 
     ddir = db.drama_dir(drama_id)
     title = drama.get("title_en") or drama.get("title_zh") or "Untitled"

@@ -2,7 +2,7 @@
 
 def test_novel_paragraphs_are_joined_into_one_row_each():
     from types import SimpleNamespace as L
-    import reader
+    from novel import reader
     lines = [L(idx=0, start=0, end=1, zh="他", en="He"), L(idx=1, start=1, end=2, zh="走了。", en="left."),
              L(idx=2, start=2, end=3, zh="她哭了。", en="She cried.")]
     page = reader.build_reader_html(lines, "zh", {}, paragraph_ends={1, 2}, readings=False)
@@ -13,8 +13,8 @@ def test_novel_paragraphs_are_joined_into_one_row_each():
 
 def test_korean_paragraph_keeps_the_space_after_a_sentence_but_not_inside_a_cut_word():
     from types import SimpleNamespace as L
-    import reader
-    import novel_text
+    from novel import reader
+    from novel import novel_text
     paragraph = "그는 그녀에게 거짓말을 할 생각이 없었다. 하지만 말이 먼저 나와 버렸고, 이제 그녀는 그를 낯선 사람처럼 바라보고 있었다."
     chunks = novel_text.chunk_novel_text(paragraph, 40)
     lines = [L(idx=i, start=0, end=1, zh=c, en="") for i, c in enumerate(chunks)]
@@ -25,7 +25,7 @@ def test_korean_paragraph_keeps_the_space_after_a_sentence_but_not_inside_a_cut_
 
 def test_editable_page_gives_each_line_its_own_edit_button():
     from types import SimpleNamespace as L
-    import reader
+    from novel import reader
     lines = [L(idx=i, start=i, end=i + 1, zh="你好", en=f"Hi {i}", id=100 + i) for i in range(2)]
     html = reader.build_reader_html(lines, "zh", {}, editable=True)
     assert 'data-line-id="100"' in html and 'onclick="editLine(101)"' in html
@@ -44,7 +44,7 @@ def _contrast(a, b):
 def test_readings_stay_readable_on_the_page_and_on_a_highlighted_word():
     from types import SimpleNamespace as L
     import re
-    import reader
+    from novel import reader
     lines = [L(idx=0, start=0, end=1, zh="你好", en="Hi", id=1)]
     for name, t in reader.THEMES.items():
         page = reader.build_reader_html(lines, "zh", {}, theme=name)
@@ -57,7 +57,7 @@ def test_readings_stay_readable_on_the_page_and_on_a_highlighted_word():
 
 def _term_page(en, terms, editable=True):
     from types import SimpleNamespace as L
-    import reader
+    from novel import reader
     return reader.build_reader_html([L(idx=0, start=0, end=1, zh="你好", en=en, id=1)], "zh", {},
                                     readings=False, editable=editable, terms=terms)
 
@@ -96,7 +96,7 @@ def test_read_only_page_has_no_highlights_or_term_script():
 
 def test_page_reports_its_scroll_and_restores_it_for_the_live_refresh():
     from types import SimpleNamespace as L
-    import reader
+    from novel import reader
     # The host reloads the frame while a translation adds English; without these the reader loses their place.
     html = reader.build_reader_html([L(idx=0, start=0, end=1, zh="你好", en="", id=1)], "zh", {})
     assert "baiheReader: 'scroll'" in html
@@ -105,7 +105,7 @@ def test_page_reports_its_scroll_and_restores_it_for_the_live_refresh():
 
 def test_page_shows_both_english_or_original_on_the_hosts_message():
     from types import SimpleNamespace as L
-    import reader
+    from novel import reader
     html = reader.build_reader_html([L(idx=0, start=0, end=1, zh="你好", en="Hello", id=1)], "zh", {})
     # The host sends the choice; the frame only flips a data attribute, and the CSS hides the other side.
     assert "m.baiheReader === 'show'" in html

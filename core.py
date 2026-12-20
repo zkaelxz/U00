@@ -356,7 +356,7 @@ _MOVED_NAMES = {
         "transcribe_for_timing", "GROQ_DEFAULT_MODEL", "GroqTranscriptionError",
         "transcribe_with_groq",
     ),
-    "novel_text": (
+    "novel.novel_text": (
         "chunk_novel_text", "novel_paragraph_ends", "extract_novel_excerpt_for_prompt",
         "combine_initial_prompt", "load_novel_text_for_context",
     ),

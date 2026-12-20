@@ -276,13 +276,13 @@ class TestReaderFollowAlong:
                      zh=f"第{i}句", en=f"line {i}") for i in range(4)]
 
     def test_rows_carry_timing_data(self, monkeypatch):
-        import reader
+        from novel import reader
         self._stub_segment(monkeypatch)
         html = reader.build_reader_html(self._lines(), "zh", {})
         assert 'data-start=' in html and 'data-end=' in html
 
     def test_readings_off_keeps_words_clickable_without_rt(self, monkeypatch):
-        import reader
+        from novel import reader
         self._stub_segment(monkeypatch)
         on = reader.build_reader_html(self._lines(), "zh", {})
         off = reader.build_reader_html(self._lines(), "zh", {}, readings=False)
@@ -290,13 +290,13 @@ class TestReaderFollowAlong:
         assert 'ruby class="word"' in off
 
     def test_no_follow_bar_without_audio(self, monkeypatch):
-        import reader
+        from novel import reader
         self._stub_segment(monkeypatch)
         html = reader.build_reader_html(self._lines(), "zh", {})
         assert '<div id="followbar"' not in html
 
     def test_follow_bar_and_listener_present_with_audio(self, monkeypatch):
-        import reader
+        from novel import reader
         self._stub_segment(monkeypatch)
         html = reader.build_reader_html(self._lines(), "zh", {},
                                          audio_data_uri="data:audio/mp3;base64,AAA")
@@ -305,7 +305,7 @@ class TestReaderFollowAlong:
         assert "scrollIntoView" in html
 
     def test_offset_is_zero_for_the_first_page(self, monkeypatch):
-        import reader
+        from novel import reader
         self._stub_segment(monkeypatch)
         html = reader.build_reader_html(self._lines(0.0), "zh", {},
                                          audio_data_uri="data:audio/mp3;base64,AAA")
@@ -314,14 +314,14 @@ class TestReaderFollowAlong:
     def test_offset_matches_a_mid_drama_page(self, monkeypatch):
         # The embedded clip covers only this page, so its t=0 is the page's
         # first line -- absolute timestamps need that offset added back.
-        import reader
+        from novel import reader
         self._stub_segment(monkeypatch)
         html = reader.build_reader_html(self._lines(600.0), "zh", {},
                                          audio_data_uri="data:audio/mp3;base64,AAA")
         assert "PAGE_START_OFFSET = 600.0" in html
 
     def test_active_line_styling_in_every_theme(self, monkeypatch):
-        import reader
+        from novel import reader
         self._stub_segment(monkeypatch)
         for theme in ("light", "sepia", "dark"):
             html = reader.build_reader_html(self._lines(), "zh", {}, theme=theme,

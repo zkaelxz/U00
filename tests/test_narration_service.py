@@ -153,7 +153,7 @@ class TestJob:
 
     def _add_text(self, db, did, added):
         """What the add step leaves behind: the text with `added` appended and the pending marker."""
-        import novel_text
+        from novel import novel_text
         path = os.path.join(db.drama_dir(did), novel_text.NOVEL_SOURCE_FILENAME)
         with open(path, encoding="utf-8") as f:
             text = f.read()
@@ -197,7 +197,7 @@ class TestJob:
         assert [(a[2], a[3], a[5]) for a in after[len(before):]] == [(added, "", "Bob")]
         assert after[-1][1] == len(before) and [list(c.values()) for c in seen] == [[added]]
         assert any("before adding chapters" in h["label"] for h in isolated_db.list_line_history(did))
-        import novel_text
+        from novel import novel_text
         assert novel_text.read_pending_lines(isolated_db.drama_dir(did)) is None
 
     def test_append_start_takes_the_amount_from_the_server_and_refuses_when_nothing_waits(self, isolated_db, key, monkeypatch):
@@ -215,7 +215,7 @@ class TestJob:
         assert calls[0][0][2] == "\n\n" + added and calls[0][1]["append"] is True
 
     def test_append_start_refuses_when_the_text_changed_since_the_add(self, isolated_db, key, monkeypatch):
-        import novel_text
+        from novel import novel_text
         did = _drama(isolated_db)
         self._run(isolated_db, did, monkeypatch, lambda ch: {})
         self._add_text(isolated_db, did, "新的一章。")
@@ -244,12 +244,12 @@ class TestJob:
         monkeypatch.undo()
         rows = isolated_db.load_line_objects(did)
         assert rows[0].en == "typed just now" and all(r.zh != "新的一章。" for r in rows)
-        import novel_text
+        from novel import novel_text
         assert novel_text.read_pending_lines(isolated_db.drama_dir(did)) is not None   # still waiting: a retry can finish it
 
     def test_a_stop_between_saving_the_lines_and_clearing_the_marker_does_not_add_them_twice(
             self, isolated_db, monkeypatch):
-        import novel_text
+        from novel import novel_text
         did = _drama(isolated_db)
         self._run(isolated_db, did, monkeypatch, lambda ch: {i: "Ann" for i in ch})
         before = self._snapshot(isolated_db, did)
@@ -272,7 +272,7 @@ class TestJob:
         assert self._snapshot(isolated_db, did) == saved
 
     def test_edited_lines_after_a_failed_save_do_not_look_like_an_applied_append(self, isolated_db, monkeypatch):
-        import novel_text
+        from novel import novel_text
         did = _drama(isolated_db)
         self._run(isolated_db, did, monkeypatch, lambda ch: {i: "Ann" for i in ch})
         text = self._add_text(isolated_db, did, "新的一章。")
@@ -280,7 +280,7 @@ class TestJob:
         assert narration_service._pending_tail(did, text).strip() == "新的一章。"
 
     def test_a_failed_append_keeps_the_marker_and_a_retry_adds_the_lines_once(self, isolated_db, monkeypatch):
-        import novel_text
+        from novel import novel_text
         did = _drama(isolated_db)
         self._run(isolated_db, did, monkeypatch, lambda ch: {i: "Ann" for i in ch})
         before = self._snapshot(isolated_db, did)
@@ -541,7 +541,7 @@ class TestChapterSelection:
             f"narration_{did}", did, BOOK, "claude", "k", None, fresh=fresh, chapters=chapters)
 
     def test_chapter_spans_number_like_the_chapter_count(self):
-        import novel_text
+        from novel import novel_text
         spans = novel_text.chapter_spans(BOOK)
         assert len(spans) == novel_text.chapter_count(BOOK) == 3
         assert BOOK[spans[1][0]:spans[1][1]].startswith("第2章")
@@ -661,7 +661,7 @@ class TestOneNarrator:
 
 class TestAppendEstimate:
     def test_prices_only_the_text_an_add_left_without_lines(self, isolated_db, key):
-        import novel_text
+        from novel import novel_text
         from core import Line
         did = _drama(isolated_db, novel=BOOK)
         isolated_db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh=z) for i, z in enumerate(

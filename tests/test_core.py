@@ -14,7 +14,7 @@ from segment_splitting import encode_line_words, line_words
 
 from core import Line, fmt_ts, lines_to_srt, lines_to_bilingual_srt
 from line_alignment import split_user_transcript, align_transcript_to_timing, merge_adjacent_short_lines
-from novel_text import chunk_novel_text
+from novel.novel_text import chunk_novel_text
 from tests.http_fakes import StreamedBody
 
 
@@ -900,7 +900,7 @@ def test_lines_whose_time_was_guessed_are_flagged_and_matched_lines_are_not():
 
 
 def test_sentence_splits_keep_closing_quotes_and_decimals_whole():
-    import novel_text
+    from novel import novel_text
 
     chunks = novel_text.chunk_novel_text("他说：「走吧。」" + "然后离开了。" * 3, max_chars=10)
     assert all(not c.startswith("」") for c in chunks)
@@ -916,3 +916,10 @@ def test_segment_texts_join_without_spaces_next_to_cjk_and_with_them_between_wor
     assert join_segment_texts(["今日は", " いい天気"]) == "今日はいい天気"
     assert join_segment_texts(["hello", "world", ""]) == "hello world"
     assert join_segment_texts(["안녕하세요", "여러분"]) == "안녕하세요 여러분"
+
+
+def test_core_forwards_novel_text_names():
+    # _MOVED_NAMES resolves lazily, so a stale module key fails only on first use.
+    import core
+    from novel import novel_text
+    assert core.chunk_novel_text is novel_text.chunk_novel_text

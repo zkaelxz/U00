@@ -562,7 +562,7 @@ class TestGenerateEpub:
 
     def test_a_missing_dependency_of_ebooklib_is_named_not_blamed_on_ebooklib(
             self, isolated_db, monkeypatch):
-        import epub_io
+        from novel import epub_io
 
         def boom(*a, **k):  # what `from ebooklib import epub` raises when lxml is absent
             raise ImportError("No module named 'lxml'", name="lxml.etree")
@@ -576,7 +576,7 @@ class TestGenerateEpub:
 
     def test_an_unrelated_import_error_is_not_reported_as_a_missing_install(
             self, isolated_db, monkeypatch):
-        import epub_io
+        from novel import epub_io
 
         def boom(*a, **k):
             raise ImportError("broken", name="baihe_own_module")
@@ -596,7 +596,7 @@ class TestGenerateEpubOutput:
         return did
 
     def _capture(self, monkeypatch):
-        import epub_io
+        from novel import epub_io
         seen = {}
 
         def fake_export(lines, title, author, out_path, field="en", **kw):
@@ -657,7 +657,7 @@ class TestGenerateEpubOutput:
             export_service.generate_epub(self._novel(isolated_db, []), field="zh")
 
     def test_two_downloads_at_once_each_get_their_own_book(self, isolated_db, monkeypatch):
-        import epub_io
+        from novel import epub_io
         did = self._novel(isolated_db, [Line(idx=0, start=0.0, end=1.0, zh="你好", en="Hello")])
         nested = {}
 

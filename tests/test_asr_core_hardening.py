@@ -5,10 +5,10 @@ import subprocess
 import pytest
 
 import audio_extract
-import dictionary
+from novel import dictionary
 import subtitle_formats
 from core import Line, lines_to_bilingual_srt, lines_to_srt
-from novel_text import chunk_novel_text, load_novel_text_for_context
+from novel.novel_text import chunk_novel_text, load_novel_text_for_context
 
 
 class TestExtractAudioSlice:

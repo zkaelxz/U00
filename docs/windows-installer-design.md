@@ -80,7 +80,7 @@ redoes it nor repeats the warning.
    back to keeping its library in the program folder (§4 relies on this).
 3. Otherwise, the app folder, which is exactly what a source checkout always did.
 
-`db.LIBRARY_DIR`, `dictionary.CEDICT_PATH` and `settings_service`'s `.env` path
+`db.LIBRARY_DIR`, `novel.dictionary.CEDICT_PATH` and `settings_service`'s `.env` path
 come from `data_dir()`. The app log already follows `db.LIBRARY_DIR`.
 For an installed copy, `activate_portable_mode()` also points `HF_HOME`,
 `TORCH_HOME` and `BAIHE_AUDIO_SEP_MODEL_DIR` at `<data>\model_cache\…`, always via `setdefault`, so a user's own `HF_HOME` wins.

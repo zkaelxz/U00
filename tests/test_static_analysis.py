@@ -112,7 +112,7 @@ class TestHttpCallsHaveTimeouts:
     def test_sources_http_and_dictionary(self):
         # sources/http_transport.py (session.request), sources/http.py and
         # dictionary.py (urlopen).
-        for name in ("sources/http.py", "sources/http_transport.py", "dictionary.py"):
+        for name in ("sources/http.py", "sources/http_transport.py", "novel/dictionary.py"):
             problems = _find_requests_calls_missing_timeout(os.path.join(PROJECT_ROOT, name))
             assert problems == [], f"{name}: call(s) missing timeout= at line(s): {problems}"
 
@@ -561,7 +561,7 @@ def _repo_modules():
 # imports each other with jobs/ and engine_backends/; bulk/ still imports
 # services/ upward; scanlate/ and voice/ have no layer of their own yet), so
 # their files get the root modules' checks.
-ROOT_MODULE_FOLDERS = ("live", "bulk", "scanlate", "voice", "story", "glossary")
+ROOT_MODULE_FOLDERS = ("live", "bulk", "scanlate", "voice", "story", "glossary", "novel")
 
 
 def _root_module_files():
@@ -791,7 +791,7 @@ class TestModuleSize:
 # lines and may shrink but never grow. Retired when the dict is empty.
 MAX_FUNCTION_LINES = 100
 OVERLONG_FUNCTION_LINES: dict[str, int] = {
-    "reader.py::build_reader_html": 223,
+    "novel/reader.py::build_reader_html": 223,
     "whisper_transcribe.py::transcribe_for_timing": 175,
     "db/lines.py::save_lines": 104,
     "services/library_restore_service.py::restore_library_backup": 107,
@@ -810,7 +810,7 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "db/schema.py::_create_library_tables": 115,
     "db/schema.py::_create_series_tables": 107,
     "scanlate/scanlate_lama.py::_build_lama_generator": 105,
-    "epub_io.py::export_epub": 105,
+    "novel/epub_io.py::export_epub": 105,
     "services/title_restructure_service.py::_move_novel": 104,
     "sources/adapters/kuaikan.py::_decode_nuxt_state": 103,
 }
