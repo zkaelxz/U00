@@ -255,6 +255,8 @@ the fragments (sentence_groups). None means the title's saved choice
 Inert for Reflect mode and for engines that don't follow instructions.
 sentence_groups_cb: optional callable given the line ids of each sentence
 of two or more parts, once, when the run groups them.
+glossary_reask_cb: optional callable given how many lines a batch's glossary check
+asked the engine to redo (not called when none were).
 
 replace_flags: flag keys the redo of those flagged lines replaces. A line
 carrying one of them has the flag cleared the moment its new English lands
