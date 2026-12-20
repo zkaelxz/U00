@@ -177,7 +177,7 @@ def _burned_video_job(job_id, drama_id, video_path, ass_text, ext, language):
             f.write(ass_text)
         out_name = f"out{ext}"
         cmd = ["ffmpeg", "-y", *video_export.local_input(), "-i", video_path,
-               "-vf", "subtitles=subs.ass",
+               "-vf", "subtitles=subs.ass", *video_export.burn_video_codec_args(ext),
                "-c:a", "copy", out_name]
         _run_video_ffmpeg(job_id, cmd, tmp)
         final = artifact_service.output_path(drama_id, "video", f"burned_video_{drama_id}{ext}")

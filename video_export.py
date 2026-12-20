@@ -47,6 +47,20 @@ def local_input(formats: str = LOCAL_MEDIA_FORMATS) -> list:
     return ["-protocol_whitelist", "file", "-format_whitelist", formats]
 
 
+def burn_video_codec_args(ext: str) -> list:
+    """Video encoder options for a burned-in export in container `ext`.
+    8-bit yuv420p is pinned because a 10-bit source otherwise comes out as
+    High 10, which phones, TVs and Chrome refuse to play. Not GPU-encoded:
+    that would compete with Live for the GPU."""
+    if ext == ".webm":
+        # VP9's defaults are several times slower at the same quality.
+        return ["-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0", "-row-mt", "1",
+                "-cpu-used", "4", "-pix_fmt", "yuv420p"]
+    args = ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"]
+    # faststart lets a downloaded file play before it has fully loaded.
+    return args + ["-movflags", "+faststart"] if ext in (".mp4", ".mov") else args
+
+
 PREVIEW_CLIP_TIMEOUT_SECONDS = 120.0
 # ffmpeg stops writing the preview clip at this size (-fs), so a
 # pathological source can't fill the disk within the timeout.
@@ -73,7 +87,8 @@ def render_preview_clip(video_path: str, ass_text: str, out_path: str, start: fl
                "-ss", str(max(start, 0.0)), "-i", video_path,
                "-t", str(max(end - start, 0.1)),
                "-vf", f"subtitles='{_escape_filter_path(ass_path)}'",
-               "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac",
+               "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+               "-c:a", "aac",
                "-fs", str(PREVIEW_CLIP_MAX_BYTES), out_path]
         try:
             subprocess.run(cmd, check=True, capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
