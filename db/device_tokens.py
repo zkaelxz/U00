@@ -1,5 +1,5 @@
 """
-device_tokens.py -- the `extension_device_tokens` table in library.db: one
+db/device_tokens.py -- the `extension_device_tokens` table in library.db: one
 row per browser-extension device token a household member created
 (services/device_token_service.py holds the rules; docs/browser-extension.md
 and docs/remote-access-decision.md the design).

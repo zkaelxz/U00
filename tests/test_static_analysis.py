@@ -622,8 +622,6 @@ class TestLayering:
     }
     KNOWN_DB_IMPORTS_OF_ROOT_MODULES = {
         "db -> applog",
-        "db -> device_tokens",
-        "db -> member_keys",
         "db -> portable",
         "db.line_history -> segment_splitting",
         "db.lines -> core",

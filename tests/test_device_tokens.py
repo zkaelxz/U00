@@ -22,7 +22,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 import db
-import device_tokens
+from db import device_tokens
 from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.error_handlers import install_error_handlers
