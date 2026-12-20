@@ -214,3 +214,22 @@ def test_callers_prints_a_bounded_list():
 
 def test_part_works_on_a_package_with_an_oversized_init():
     assert _run("db", "--part", "1").startswith("## db/__init__.py")
+
+
+def test_no_package_lands_in_the_tooling_layer():
+    # A root module moved into a folder must keep its purpose in the map, not drop to names-only tooling.
+    out = _run()
+    tooling = out.split("## Entry points and tooling", 1)[1]
+    packages = [p.parent.name for p in ROOT.glob("*/__init__.py")
+                if p.parent.name not in rm.NOT_DOMAIN_PACKAGES]
+    assert packages
+    assert not [p for p in packages if f"\n{p}/:" in "\n" + tooling]
+    assert all(f"\n{p}/ (" in out for p in packages)
+
+
+def test_domain_package_is_derived_from_the_filesystem(tmp_path, monkeypatch):
+    _tree(tmp_path, monkeypatch, {"newpkg/__init__.py": '"""Things that moved."""\n',
+                                  "newpkg/thing.py": '"""thing."""\n', "tools/x.py": '"""x."""\n'})
+    out = _run()
+    assert "newpkg/ (1 modules) -- Things that moved." in out
+    assert out.index("newpkg/") < out.index("## Entry points and tooling")

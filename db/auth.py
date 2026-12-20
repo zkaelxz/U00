@@ -475,11 +475,12 @@ def copy_series_terms(series_id: int, terms, key, replacements=()) -> dict:
     return {"added": added, "skipped": skipped, "replacements_added": replacements_added}
 
 
-def list_item_sharing(limit: int, offset: int):
+def list_item_sharing(limit: int, offset: int, shared_only: bool = False):
     """Every series and drama with its sharing fields, for the admin
     Sharing screen: (total, rows). A series comes just before its dramas;
     groups are sorted by series name or solo drama title. Owner names come
-    from users.display_name only (never the email)."""
+    from users.display_name only (never the email). `shared_only` leaves out
+    private items and dramas in a private series."""
     items = (
         "SELECT 'series' AS kind, 0 AS kind_order, s.id, s.name AS title, s.owner_user_id, "
         "COALESCE(s.is_private, 0) AS is_private, NULL AS series_id, NULL AS series_name, "
@@ -490,6 +491,8 @@ def list_item_sharing(limit: int, offset: int):
         "CASE WHEN s.id IS NULL THEN NULL ELSE COALESCE(s.is_private, 0) END, "
         "COALESCE(s.name, NULLIF(d.title_en, ''), d.title_zh, ''), d.series_id "
         "FROM dramas d LEFT JOIN series s ON s.id = d.series_id")
+    if shared_only:
+        items = f"SELECT * FROM ({items}) WHERE is_private = 0 AND COALESCE(series_is_private, 0) = 0"
     with contextlib.closing(db.get_conn()) as conn:
         total = conn.execute(f"SELECT COUNT(*) FROM ({items})").fetchone()[0]
         rows = conn.execute(
