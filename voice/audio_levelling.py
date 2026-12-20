@@ -72,11 +72,6 @@ def _clip_arguments(clip):
     return samples, clip.frame_rate, float(1 << (8 * clip.sample_width - 1))
 
 
-def clip_speech_level(clip):
-    """speech_level_dbfs for a pydub AudioSegment."""
-    return speech_level_dbfs(*_clip_arguments(clip))
-
-
 def level_clip(clip):
     """A pydub AudioSegment brought to the common speech level (the same clip when no change is due)."""
     gain = gain_for(*_clip_arguments(clip))

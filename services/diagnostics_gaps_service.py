@@ -27,7 +27,6 @@ import threading
 import time
 import zipfile
 
-import background_jobs
 import db
 import diagnostics
 import diagnostics_report
@@ -126,14 +125,6 @@ def get_setup_checks(project_root: str | None = None, library_dir: str | None = 
     }
 
 
-def get_model_versions(ollama_model: str | None = None) -> list:
-    """Model/engine version rows (local only, no network)."""
-    return [{"name": m["name"], "version": redact_for_support(m["version"]), "url": m["url"],
-             "installed": bool(m["installed"]), "package": m.get("package"),
-             "help": m.get("help", "")}
-            for m in diagnostics_report.get_model_engine_versions(ollama_model)]
-
-
 def get_model_cache(hf_cache_dir: str | None = None) -> dict:
     """Hugging Face cache revisions and the files in the other
     model folders (torch.hub checkpoints under TORCH_HOME, the
@@ -184,30 +175,6 @@ def get_pyannote_readiness(check_access: bool = False, api=None) -> dict:
                          for r in results]
     out["ready"] = bool(out["pyannote_installed"] and out["hf_token_configured"]
                         and (out["models"] is None or all(m["accessible"] for m in out["models"])))
-    return out
-
-
-def get_job_history() -> list:
-    """Finished jobs still in this process's memory, newest first, with
-    redacted message/error and total duration."""
-    finished = {jid: j for jid, j in background_jobs.list_all_jobs().items()
-                if j.get("status") != "running"}
-    out = []
-    for jid in sorted(finished, key=lambda j: finished[j].get("finished_at") or 0, reverse=True):
-        job = finished[jid]
-        started, ended = job.get("started_at"), job.get("finished_at")
-        out.append({
-            "job_id": jid,
-            "label": redact_for_support(describe_job(jid)),
-            "status": job.get("status"),
-            "description": redact_for_support(job.get("description")) or None,
-            "message": redact_for_support(job.get("message")),
-            "error": redact_for_support(job.get("error")) or None,
-            "gpu_touching": bool(job.get("gpu_touching")),
-            "started_at": started,
-            "finished_at": ended,
-            "duration_seconds": (ended - started) if started and ended else None,
-        })
     return out
 
 

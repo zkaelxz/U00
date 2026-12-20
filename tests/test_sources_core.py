@@ -653,13 +653,6 @@ class TestFailureKinds:
                                 ("ConnectError", "other"), (None, None), ("", None)]:
             assert health.category(error_type) == cat
 
-    def test_recent_failures_lists_open_streaks_without_error_text(self, isolated_db):
-        health.record_failure("a", "SERVER_ERROR", "https://a.invalid/x?k=secret", now=100.0,
-                              base_backoff=10)
-        health.record_success("b", 0.1)
-        rows = health.recent_failures()
-        assert rows == [{"source": "a", "category": "site_down", "count": 1,
-                         "last_failure": 100.0}]
 
 
 # ---------------------------------------------------------------------------

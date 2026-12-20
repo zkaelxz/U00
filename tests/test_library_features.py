@@ -130,6 +130,18 @@ class TestProgressTracking:
         assert isolated_db.list_reading_history(did) == []
 
 
+def _profiles(database):
+    with contextlib.closing(database.get_conn()) as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM profiles ORDER BY name COLLATE NOCASE")]
+
+
+def _add_profile(database, name):
+    with contextlib.closing(database.get_conn()) as conn:
+        cur = conn.execute("INSERT INTO profiles (name, created_at) VALUES (?, ?)", (name, "2026-01-01T00:00:00"))
+        conn.commit()
+        return cur.lastrowid
+
+
 class TestProfiles:
     """Step 26e: household profiles (Jellyfin-style) -- one shared
     library, but each profile's own reading position, history and notes.
@@ -138,46 +150,14 @@ class TestProfiles:
     before it starts."""
 
     def test_init_db_creates_a_default_profile(self, isolated_db):
-        profiles = isolated_db.list_profiles()
+        profiles = _profiles(isolated_db)
         assert len(profiles) == 1
         assert profiles[0]["name"] == "Me"
 
-    def test_create_list_get(self, isolated_db):
-        pid = isolated_db.create_profile("Alex", color="#ff0000")
-        names = {p["name"] for p in isolated_db.list_profiles()}
-        assert names == {"Me", "Alex"}
-        assert isolated_db.get_profile(pid)["color"] == "#ff0000"
-
-    def test_get_unknown_profile_returns_none(self, isolated_db):
-        assert isolated_db.get_profile(99999) is None
-
-
-    def test_delete_a_second_profile(self, isolated_db):
-        pid = isolated_db.create_profile("Alex")
-        isolated_db.delete_profile(pid)
-        names = {p["name"] for p in isolated_db.list_profiles()}
-        assert names == {"Me"}
-
-    def test_cannot_delete_the_last_remaining_profile(self, isolated_db):
-        [default_profile] = isolated_db.list_profiles()
-        with pytest.raises(ValueError):
-            isolated_db.delete_profile(default_profile["id"])
-        assert len(isolated_db.list_profiles()) == 1
-
-    def test_deleting_a_profile_drops_its_reading_history(self, isolated_db):
-        did = isolated_db.create_drama(title_en="T")
-        pid = isolated_db.create_profile("Alex")
-        isolated_db.save_progress(did, profile_id=pid, last_line_idx=1, percent_complete=10.0)
-        assert len(isolated_db.list_reading_history(did, profile_id=pid)) == 1
-        isolated_db.delete_profile(pid)
-        # profile_id no longer exists -- calling with it now falls back to
-        # the (only remaining) default profile's own, separate history
-        assert isolated_db.list_reading_history(did) == []
-
     def test_progress_is_isolated_per_profile(self, isolated_db):
         did = isolated_db.create_drama(title_en="T")
-        [me] = isolated_db.list_profiles()
-        alex = isolated_db.create_profile("Alex")
+        [me] = _profiles(isolated_db)
+        alex = _add_profile(isolated_db, "Alex")
 
         isolated_db.save_progress(did, profile_id=me["id"], last_page=12, percent_complete=50.0)
         isolated_db.save_progress(did, profile_id=alex, last_page=3, percent_complete=10.0)
@@ -191,8 +171,8 @@ class TestProfiles:
 
     def test_continue_shelf_is_isolated_per_profile(self, isolated_db):
         did = isolated_db.create_drama(title_en="T")
-        [me] = isolated_db.list_profiles()
-        alex = isolated_db.create_profile("Alex")
+        [me] = _profiles(isolated_db)
+        alex = _add_profile(isolated_db, "Alex")
         isolated_db.save_progress(did, profile_id=me["id"], percent_complete=40.0)
 
         assert len(isolated_db.list_continue_reading(profile_id=me["id"])) == 1
@@ -200,8 +180,8 @@ class TestProfiles:
 
     def test_reading_history_is_isolated_per_profile(self, isolated_db):
         did = isolated_db.create_drama(title_en="T")
-        [me] = isolated_db.list_profiles()
-        alex = isolated_db.create_profile("Alex")
+        [me] = _profiles(isolated_db)
+        alex = _add_profile(isolated_db, "Alex")
         isolated_db.save_progress(did, profile_id=me["id"], last_line_idx=1, percent_complete=10.0)
         isolated_db.save_progress(did, profile_id=alex, last_line_idx=1, percent_complete=10.0)
         isolated_db.save_progress(did, profile_id=alex, last_line_idx=2, percent_complete=20.0)
@@ -211,8 +191,8 @@ class TestProfiles:
 
     def test_clear_reading_history_only_clears_that_profile(self, isolated_db):
         did = isolated_db.create_drama(title_en="T")
-        [me] = isolated_db.list_profiles()
-        alex = isolated_db.create_profile("Alex")
+        [me] = _profiles(isolated_db)
+        alex = _add_profile(isolated_db, "Alex")
         isolated_db.save_progress(did, profile_id=me["id"], last_line_idx=1, percent_complete=10.0)
         isolated_db.save_progress(did, profile_id=alex, last_line_idx=1, percent_complete=10.0)
 
@@ -222,8 +202,8 @@ class TestProfiles:
 
     def test_personal_notes_are_isolated_per_profile(self, isolated_db):
         did = isolated_db.create_drama(title_en="T")
-        [me] = isolated_db.list_profiles()
-        alex = isolated_db.create_profile("Alex")
+        [me] = _profiles(isolated_db)
+        alex = _add_profile(isolated_db, "Alex")
 
         isolated_db.save_personal_notes(did, "My private note", profile_id=me["id"])
         isolated_db.save_personal_notes(did, "Alex's own note", profile_id=alex)
@@ -242,7 +222,7 @@ class TestProfiles:
         did = isolated_db.create_drama(title_en="T")
         isolated_db.save_progress(did, last_line_idx=1, percent_complete=10.0)
         isolated_db.save_progress(did, last_line_idx=2, percent_complete=20.0)
-        [default_profile] = isolated_db.list_profiles()
+        [default_profile] = _profiles(isolated_db)
         assert isolated_db.get_progress(did, profile_id=default_profile["id"])["last_line_idx"] == 2
         assert len(isolated_db.list_reading_history(did, profile_id=default_profile["id"])) == 2
 
