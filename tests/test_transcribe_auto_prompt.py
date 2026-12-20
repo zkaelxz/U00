@@ -181,3 +181,26 @@ class TestApi:
         r = client.post(f"/api/transcribe/dramas/{did}/autotune", json={"extra_names": "x" * 1001})
         assert r.status_code in (400, 422)
 
+
+    def test_the_excerpt_needs_lines_read(self, isolated_db):
+        """The novel or caption excerpt is title text; a caller who may not read lines sees the names only."""
+        pytest.importorskip("fastapi")
+        from fastapi.testclient import TestClient
+        from api import auth as api_auth
+        from api.api_config import ApiSettings
+        from api.server import create_app
+        from services import auth_service
+        did = _drama_with_glossary(isolated_db)
+        _novel(isolated_db, did, "他走了。")
+        remote = TestClient(create_app(ApiSettings(auth_mode="on", serve_frontend=False)),
+                            base_url="https://baihe.example.com", raise_server_exceptions=False)
+        u = auth_service.add_user("member@example.com")
+        s = auth_service.create_session(u["id"], "pytest", "203.0.113.9")
+        h = {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}", api_auth.CSRF_HEADER: s["csrf_token"]}
+        url = f"/api/transcribe/dramas/{did}/config"
+        assert remote.get(url, headers=h).json()["auto_initial_prompt"] == "苏杉。他走了。"
+        auth_service.revoke_permission(u["id"], "lines.read")
+        assert remote.get(url, headers=h).json()["auto_initial_prompt"] == "苏杉。"
+        r = remote.post(url, json={"min_silence_ms": 400}, headers=h)
+        assert r.status_code == 200, r.text
+        assert r.json()["auto_initial_prompt"] == "苏杉。"
