@@ -311,6 +311,15 @@ def test_new_series_refusal_says_what_to_do(people):
     assert db.get_drama(b_drama)["series_id"] is None
 
 
+def test_a_refused_move_of_a_pc_made_title_into_a_new_series_leaves_no_series(people):
+    from services import drama_service
+    own.set_share_by_default(people["a"], False)
+    pc_title = db.create_drama(title_zh="pc")
+    with pytest.raises(ConflictError):
+        drama_service.update_drama_metadata(pc_title, principal=people["a"], new_series_name="Fresh")
+    assert db.get_series_id_by_name("Fresh") is None and db.get_drama(pc_title)["series_id"] is None
+
+
 def test_series_name_collision_refused(people):
     a, b = people["a"], people["b"]
     own.set_share_by_default(a, False)

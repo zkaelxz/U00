@@ -520,8 +520,7 @@ def check_new_series_assignment(principal, name: str, drama_owner_user_id) -> No
         check_series_assignment(principal, existing, drama_owner_user_id)
         return
     new = new_item_defaults(principal)
-    if new["is_private"] and drama_owner_user_id is not None \
-            and drama_owner_user_id != new["owner_user_id"] and not _admin_anywhere(principal):
+    if new["is_private"] and drama_owner_user_id != new["owner_user_id"] and not _admin_anywhere(principal):
         raise ConflictError(_NEW_SERIES_PRIVATE_MESSAGE)
 
 
