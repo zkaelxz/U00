@@ -7,6 +7,7 @@ import {
   MAX_FONT_SIZE,
   MAX_REGION_TEXT_CHARS,
   MIN_FONT_SIZE,
+  type ScanlateJobStarted,
   type ScanlatePageDetail,
   type ScanlateRegion,
   type ScanlateRegionEdit,
@@ -177,6 +178,33 @@ export function parseSpacing(spacing: string): number | null | undefined {
 
 export function draftValid(d: Draft): boolean {
   return d.text.length <= MAX_REGION_TEXT_CHARS && d.source.length <= MAX_REGION_TEXT_CHARS && parseSize(d.size) !== null && parseSpacing(d.spacing) !== undefined
+}
+
+/** Whether the draft holds text or settings Apply has not saved yet. */
+export function draftDirty(region: ScanlateRegion, d: Draft): boolean {
+  return Object.keys(changedFields(region, draftFields(d))).length > 0
+}
+
+/**
+ * Starts a render, retrying while another Scanlate job holds the title (409): the render job is
+ * exclusive per title, so a render started right after a Save page or a redo would be refused.
+ * Any other error is returned at once; so is the last 409 once `tries` are used up.
+ */
+export async function renderWhenFree(
+  render: () => Promise<ScanlateJobStarted>,
+  opts: { tries: number; waitMs: number } = { tries: 5, waitMs: 2000 },
+): Promise<ScanlateJobStarted | { error: unknown }> {
+  let last: unknown
+  for (let i = 0; i < opts.tries; i++) {
+    try {
+      return await render()
+    } catch (e) {
+      if (!hasStatus(e, 409)) return { error: e }
+      last = e
+      if (i < opts.tries - 1) await new Promise((r) => setTimeout(r, opts.waitMs))
+    }
+  }
+  return { error: last }
 }
 
 /** What Apply sends for a valid draft (changedFields drops what did not change). */
