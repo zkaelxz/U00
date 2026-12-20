@@ -550,6 +550,21 @@ def hand_follows_to_pc_owner(sources_path: str) -> None:
         conn.close()
 
 
+def drop_pc_owner_follow_powers(sources_path: str) -> None:
+    """For a restore that brings the backup's accounts: a followed channel that names
+    no account was the backup PC owner's, and a backup file can come from anywhere,
+    so it comes back as "Notify me" with automatic checks off. An account's own follow
+    keeps its settings; its owner is a member now, so it loses the owner's powers at
+    its next check (live_follow_service.owner_still_pc_owner)."""
+    conn = _open_carry_conn(sources_path)
+    try:
+        if "followed_channels" in _table_names(conn, "main"):
+            conn.execute("UPDATE followed_channels SET pc_owner = 0, auto_check = 0, mode = 'notify' "
+                         "WHERE owner_user_id IS NULL")
+    finally:
+        conn.close()
+
+
 def unlink_dramas(sources_path: str) -> None:
     from sources import store as src_store
     conn = _open_carry_conn(sources_path)

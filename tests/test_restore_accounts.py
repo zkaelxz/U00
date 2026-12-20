@@ -630,6 +630,18 @@ def test_followed_channels_keep_their_owner_when_accounts_are_restored(isolated_
         (uid, 1, 1, "auto")
 
 
+def test_a_backups_own_pc_owner_follows_lose_the_owners_powers_when_accounts_are_restored(isolated_db):
+    from sources import live_follow_store
+    auth_service.add_user("owner@example.com")
+    fid = _follow(None)
+    data = _backup_bytes()
+    _fresh_pc()
+    _restore(data)
+    row = live_follow_store.get(fid)
+    assert (row["owner_user_id"], row["pc_owner"], row["auto_check"], row["mode"]) == \
+        (None, 0, 0, "notify")
+
+
 def test_followed_channels_pass_to_the_pc_owner_when_live_accounts_are_kept(isolated_db):
     from sources import live_follow_store
     uid = auth_service.add_user("owner@example.com")["id"]
