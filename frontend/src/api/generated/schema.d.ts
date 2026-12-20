@@ -1013,6 +1013,8 @@ export interface components {
         BenchmarkCaseTiming: {
             /** End Error S */
             end_error_s: number | null;
+            /** End Offset S */
+            end_offset_s: number | null;
             /** Lines */
             lines: number;
             /** Merged */
@@ -1025,6 +1027,8 @@ export interface components {
             split: boolean;
             /** Start Error S */
             start_error_s: number | null;
+            /** Start Offset S */
+            start_offset_s: number | null;
         };
         /** BenchmarkClipCheck */
         BenchmarkClipCheck: {
@@ -2344,6 +2348,10 @@ export interface components {
             cases: number;
             /** End Median Ms */
             end_median_ms: number | null;
+            /** End P90 Ms */
+            end_p90_ms: number | null;
+            /** End Signed Median Ms */
+            end_signed_median_ms: number | null;
             /** Merged */
             merged: number | null;
             /** Missed */
@@ -2354,6 +2362,10 @@ export interface components {
             split: number | null;
             /** Start Median Ms */
             start_median_ms: number | null;
+            /** Start P90 Ms */
+            start_p90_ms: number | null;
+            /** Start Signed Median Ms */
+            start_signed_median_ms: number | null;
             /** Within */
             within: number | null;
         };
