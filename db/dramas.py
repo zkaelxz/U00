@@ -152,6 +152,45 @@ def set_status_if(drama_id: int, expected: str, new: str) -> bool:
         return cur.rowcount > 0
 
 
+def set_status_unless(drama_id: int, new: str, unless: tuple) -> bool:
+    """Changes the status unless it is one of `unless`, in one statement, so a
+    later stage that lands after the caller's own check is never undone."""
+    marks = ",".join("?" * len(unless))
+    with contextlib.closing(db.get_conn()) as conn:
+        cur = conn.execute(
+            f"UPDATE dramas SET status = ?, updated_at = ? "
+            f"WHERE id = ? AND COALESCE(status, '') NOT IN ({marks})",
+            (new, clock.utcnow().isoformat(), drama_id, *unless))
+        conn.commit()
+        return cur.rowcount > 0
+
+
+LATER_THAN_TRANSLATED = ("dubbed", "exported")
+
+
+def promote_to_translated(drama_id: int, expected: str | None = None) -> bool:
+    """Sets "translated" in one statement, only while every line with source
+    text has a translation and the status is `expected` (when None: anything
+    before "dubbed"). A blanking edit, dub or export that lands after the
+    caller's own checks then wins instead of being overwritten."""
+    if expected is None:
+        status_ok, args = "COALESCE(status, '') NOT IN (?, ?)", db.LATER_THAN_TRANSLATED
+    else:
+        status_ok, args = "status = ?", (expected,)
+    with contextlib.closing(db.get_conn()) as conn:
+        # The same blank rule as translation_finish.untranslated_line_count
+        # (str.strip), which SQLite's TRIM does not match for CJK spaces.
+        conn.create_function("has_text", 1, lambda s: int(bool((s or "").strip())),
+                             deterministic=True)
+        cur = conn.execute(
+            f"UPDATE dramas SET status = 'translated', updated_at = ? WHERE id = ? AND {status_ok} "
+            "AND NOT EXISTS (SELECT 1 FROM lines WHERE lines.drama_id = dramas.id "
+            "AND has_text(lines.zh) AND NOT has_text(lines.en))",
+            (clock.utcnow().isoformat(), drama_id, *args))
+        conn.commit()
+        return cur.rowcount > 0
+
+
 # The edit log outlives its title so the corrections report keeps counting it: the
 # rows are detached (drama_id NULL, which the cascade leaves alone) and keep the
 # old id and name, which a restore of the title uses to take them back.

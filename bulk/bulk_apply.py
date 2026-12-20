@@ -118,11 +118,10 @@ def _save_applied_english(job: dict, current: list, counts: dict, label: str):
         db.save_translation_version(did, db.load_line_objects(did), label=label,
                                     engine=job["engine"], model=job["model"] or "", make_active=True)
         # Applying SOME lines must not claim the whole drama is translated.
-        _status = dict(translation_engine=job["engine"])
+        db.update_drama(job["drama_id"], translation_engine=job["engine"])
         if (untranslated_line_count(job["drama_id"]) == 0
                 and may_become_translated(job["drama_id"])):
-            _status["status"] = "translated"
-        db.update_drama(job["drama_id"], **_status)
+            db.promote_to_translated(job["drama_id"])
     return kept
 
 
