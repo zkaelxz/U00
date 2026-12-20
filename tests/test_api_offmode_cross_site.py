@@ -83,3 +83,32 @@ def test_every_mutating_route_refuses_a_headerless_contentless_post(isolated_db)
             assert r.status_code == 403, (method, path, r.status_code)
             checked += 1
     assert checked > 50
+
+
+ANOTHER_SITE = {"Sec-Fetch-Site": "cross-site"}
+
+
+def test_an_api_request_another_website_started_is_refused(isolated_db):
+    """A link or <img> on another website sends no Origin, so only the browser's
+    Sec-Fetch-Site tells it from the owner's own page."""
+    c = _local()
+    r = c.get("/api/series", headers=ANOTHER_SITE)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
+    for site in ("same-origin", "none", "same-site", None):
+        headers = {"Sec-Fetch-Site": site} if site else {}
+        assert c.get("/api/series", headers=headers).status_code == 200, site
+
+
+def test_another_website_may_still_link_to_the_app_and_its_open_routes(isolated_db):
+    c = _local()
+    assert c.get("/", headers=ANOTHER_SITE).status_code != 403
+    assert c.get("/api/health", headers=ANOTHER_SITE).status_code == 200
+    # The extension's own calls may be labelled cross-site; its token decides.
+    r = c.get("/api/ext-bridge/health", headers=ANOTHER_SITE)
+    assert r.status_code == 401 or r.json()["error"]["message"] != "Not allowed."
+
+
+def test_with_auth_on_such_a_request_is_not_the_owner_at_the_pc(isolated_db):
+    c = _local("on")
+    assert c.get("/api/web-search/config").status_code == 200
+    assert c.get("/api/web-search/config", headers=ANOTHER_SITE).status_code == 403

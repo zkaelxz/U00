@@ -361,7 +361,8 @@ def _install_middleware(app: FastAPI, settings: ApiSettings) -> None:
                            local_only_fn=lambda: local_only_matchers(app),
                            never_local=settings.is_household)
     else:
-        app.add_middleware(LoopbackOnlyGate)
+        app.add_middleware(LoopbackOnlyGate,
+                           exempt_fn=lambda: public_api_paths(app) | device_token_paths(app))
     # Refuse a simple (no-preflight) POST before its body is read (see
     # api.auth._cross_site_safe): local_only routes in both modes, and every
     # /api POST/PUT/PATCH with auth off (no CSRF token there).

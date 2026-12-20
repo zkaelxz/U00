@@ -8,6 +8,7 @@ this module first, because it needs `api.auth` fully defined.
 """
 
 import ipaddress
+from collections.abc import Callable
 import re
 from urllib.parse import urlsplit
 
@@ -145,7 +146,7 @@ class EarlyAuthGate:
         request = Request(scope)
         client = scope.get("client")
         if not self._never_local and _is_local_scope(client[0] if client else None,
-                                                     request.headers):
+                                                     request.headers, scope.get("path", "")):
             return await self.app(scope, receive, send)
         if self._is_local_only(scope):
             return await _json_refusal(403, "forbidden", _PC_ONLY_403)(scope, receive, send)
@@ -184,10 +185,15 @@ class LoopbackOnlyGate:
     included. This is what stops a reverse proxy on the same PC (Caddy
     connects from 127.0.0.1 but adds X-Forwarded-For and keeps the public
     Host) from exposing the unauthenticated API, and it also blocks DNS
-    rebinding (the Host header is the attacker's name)."""
+    rebinding (the Host header is the attacker's name). An /api request another
+    website started is refused too (`started_by_another_site`), except on
+    public and device-token routes: they grant nothing the owner's browser
+    brings along, and the extension's own calls may be labelled cross-site."""
 
-    def __init__(self, app):
+    def __init__(self, app, exempt_fn: Callable[[], frozenset] = frozenset):
         self.app = app
+        self._exempt_fn = exempt_fn
+        self._exempt = None
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
@@ -197,7 +203,11 @@ class LoopbackOnlyGate:
             send = with_default_headers(send, ADMIN_SECURITY_HEADERS)
         if scope["type"] in ("http", "websocket"):
             client = scope.get("client")
-            if not _is_local_scope(client[0] if client else None, Request(scope).headers):
+            if self._exempt is None:
+                self._exempt = self._exempt_fn()
+            path = scope.get("path", "")
+            if not _is_local_scope(client[0] if client else None, Request(scope).headers,
+                                   "" if path in self._exempt else path):
                 if scope["type"] == "websocket":
                     return await send({"type": "websocket.close", "code": 1008})
                 return await _json_refusal(403, "forbidden", _GENERIC_403)(scope, receive, send)

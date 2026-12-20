@@ -592,10 +592,11 @@ def test_a_readers_export_leaves_the_status_alone(isolated_db):
 @pytest.mark.parametrize("fetch_site", [None, "cross-site", "same-site"])
 def test_only_the_apps_own_page_marks_exported(local_client, drama, isolated_db, fetch_site):
     """The subtitle route is a GET, which skips the CSRF check: a cross-site
-    <img> or link must not change the status."""
+    <img> or link must not change the status (at the PC it is refused outright)."""
     isolated_db.update_drama(drama, status="translated")
     headers = {"Sec-Fetch-Site": fetch_site} if fetch_site else {}
-    assert local_client.get(f"/api/export/dramas/{drama}/subtitle", headers=headers).status_code == 200
+    expected = 403 if fetch_site == "cross-site" else 200
+    assert local_client.get(f"/api/export/dramas/{drama}/subtitle", headers=headers).status_code == expected
     assert isolated_db.get_drama(drama)["status"] == "translated"
 
 
