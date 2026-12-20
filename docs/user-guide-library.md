@@ -575,7 +575,8 @@ Detection is heuristic and surfaced for review. A speech bubble is an enclosed l
 the page edge and holds lettering clear of its outline (a white panel, screentone or an empty white shape is
 not one); the ML detector's balloon and text boxes for one balloon become one region; panels are found by
 gutter analysis, also on grey scanned paper; regions are read panel by panel, right to left for Japanese and
-for any title whose type is Manga, left to right for Chinese and Korean otherwise; long webtoon strips are sliced at whitespace gaps with a small overlap;
+for any title whose type is Manga, left to right for Chinese and Korean otherwise; long webtoon strips
+are sliced at whitespace gaps with a small overlap;
 regions are classified (bubble, narration, sign, SFX, thought), their text direction is read from the
 lettering, and font style is sampled.
 
