@@ -15303,6 +15303,17 @@ export interface components {
             /** Model */
             model: string | null;
         };
+        /** ReviewLineIndexEntry */
+        ReviewLineIndexEntry: {
+            /** End */
+            end: number;
+            /** Id */
+            id: number;
+            /** Idx */
+            idx: number;
+            /** Start */
+            start: number;
+        };
         /**
          * ReviewLinePosition
          * @description page: in the requested filter view (None if it hides the line);

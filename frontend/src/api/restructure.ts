@@ -1,7 +1,7 @@
 // Structural line changes (/api/restructure/...). Every
 // write is refused (409) while a job runs on the drama or when the drama's
 // line ids differ from `expected_line_ids`.
-import type { ReviewLine, ReviewLinesPage } from '../types/review'
+import type { ReviewLine, ReviewLineIndexEntry } from '../types/review'
 import type {
   ResegmentLlmPreview,
   ResegmentLlmPreviewStart,
@@ -98,21 +98,11 @@ export const restoreSnapshot = (
     f,
   )
 
-// Interim until a line-index endpoint exists: every line of the drama, in
-// order, read through the Review list in pages of 200 (the route's maximum).
-const ALL_LINES_PAGE_SIZE = 200
+// Every line of the drama, in order, in one request.
+export const listAllLines = (id: number, f?: Fetch) => getJson<ReviewLine[]>(`/api/review/dramas/${id}/all-lines`, f)
 
-export async function listAllLines(id: number, f?: Fetch): Promise<ReviewLine[]> {
-  const out: ReviewLine[] = []
-  for (let page = 1; ; page += 1) {
-    const r = await getJson<ReviewLinesPage>(
-      `/api/review/dramas/${id}/lines?page=${page}&page_size=${ALL_LINES_PAGE_SIZE}&only=all`,
-      f,
-    )
-    out.push(...r.lines)
-    if (r.lines.length === 0 || out.length >= r.total) return out
-  }
-}
+// Id, position and times of every line, in order: for callers that only need to know which lines there are.
+export const listLineIndex = (id: number, f?: Fetch) => getJson<ReviewLineIndexEntry[]>(`/api/review/dramas/${id}/line-index`, f)
 
 export const resplitLines = (id: number, body: ResplitStart, f?: Fetch) =>
   postJson<ResplitResult>(`${base(id)}/resplit`, body, f)

@@ -210,6 +210,19 @@ def list_review_lines(drama_id: int, page: int = 1, page_size: int = 40,
     }
 
 
+def list_line_index(drama_id: int) -> list:
+    """Id, position and times of every line, in line order, from one read."""
+    ownership_service.require_drama(drama_id)
+    return db.load_line_index(drama_id)
+
+
+def list_all_lines(drama_id: int) -> list:
+    """The lines the paged list returns, concatenated, without the
+    whole-title counts and risk scores each page recomputes."""
+    ownership_service.require_drama(drama_id)
+    return [line_dict(ln) for ln in db.load_line_objects(drama_id, with_words=True)]
+
+
 def search_lines(drama_id: int, term: str, limit: int = 50, after: int | None = None) -> list:
     """Lines whose source or translated text contains `term`
     (case-insensitive, stripped), in line order, at most `limit`; with
