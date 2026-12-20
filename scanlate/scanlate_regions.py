@@ -620,8 +620,8 @@ def estimate_text_orientation(gray, box: dict, language: str) -> str:
     directions, so counting ink runs can't tell lines from characters: a
     single horizontal line reads as many columns. Instead the lettering's own
     block decides -- a clearly wide block is horizontal and a clearly tall one
-    vertical (scanlate_tuning.ORIENTATION_ASPECT) -- and a squarish block goes
-    by its widest gap, since the space between lines (or columns) is wider than
+    vertical (scanlate_tuning.ORIENTATION_ASPECT) -- and a squarish block, except
+    Korean (always horizontal, as its words are spaced), goes by its widest gap, since the space between lines (or columns) is wider than
     any space between characters along one. Marks touching the crop's edge are
     the bubble's outline curving into its corners, not lettering (_letter_ink).
     A tie falls back to the box's own shape (tall = vertical)."""
@@ -637,6 +637,10 @@ def estimate_text_orientation(gray, box: dict, language: str) -> str:
             return "horizontal"
         if aspect <= 1.0 / limit:
             return "vertical"
+        # Korean spaces its words, so a gap along a line can beat the gap between lines: only a
+        # clearly tall block is vertical.
+        if language == "ko":
+            return "horizontal"
         col_gap, row_gap = _widest_gap(cols), _widest_gap(rows)
         if col_gap > row_gap:
             return "vertical"
