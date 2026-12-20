@@ -83,3 +83,17 @@ class TestFinishedRun:
         did = _drama(isolated_db)
         isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="一", en="I saw thee at dawn")])
         assert self._run(isolated_db, did) == "I saw thee at dawn"
+
+
+def test_replacer_for_is_none_without_a_series_or_replacements(isolated_db):
+    db = isolated_db
+    assert word_replacements.replacer_for({}) is None
+    assert word_replacements.replacer_for(db.get_drama(_drama(db, series=False))) is None
+    assert word_replacements.replacer_for(db.get_drama(_drama(db, "Empty"))) is None
+
+
+def test_replacer_for_swaps_the_series_pairs(isolated_db):
+    db = isolated_db
+    did = _drama(db)
+    db.save_word_replacement(db.get_drama(did)["series_id"], "Mira", "Myra")
+    assert word_replacements.replacer_for(db.get_drama(did))("Mira and Miranda") == "Myra and Miranda"

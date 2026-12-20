@@ -145,3 +145,13 @@ def test_translate_again_after_correcting_the_original_sends_the_corrected_text(
     assert spy.translated == [{str(r1): "您好"}]
     assert next(b for b in db.load_bubbles(pid) if b["id"] == r1)["translated_text"] == "EN:您好"
     assert db.list_translation_memory(sid) == []
+
+
+def test_a_box_redo_applies_the_series_word_replacements(client, spy, monkeypatch):
+    sid = db.create_series("Swaps")
+    db.save_word_replacement(sid, "Mira", "Myra")
+    did, pid, (r1, _r2) = _page(series_id=sid)
+    monkeypatch.setattr(scanlate_translate, "translate_regions_by_id",
+                        lambda texts, engine, meta, **kw: ({k: "Mira is here." for k in texts}, ""))
+    assert _redo(client, did, pid, r1, _rev(pid)).status_code == 200
+    assert next(b for b in db.load_bubbles(pid) if b["id"] == r1)["translated_text"] == "Myra is here."
