@@ -31,7 +31,7 @@ from core import Line
 from jobs import job_launch
 from lib.errors import ConflictError
 from services import (auth_service, delete_service, drama_service, export_service,
-                      media_playback_service, media_upload_service, notification_service)
+                      media_upload_service, notification_service)
 from services import ear_marks_service as ears
 from tests.job_helpers import wait_for_job
 
@@ -637,20 +637,19 @@ class TestAssPlacement:
 
     def test_the_burn_preview_places_them_too(self, title, decoder):
         _run(title)
-        lines = db.load_line_objects(title)
-        _s, _e, ass = media_playback_service.burn_preview_ass(
-            lines, lines[0], {"ear_placement": ears.fresh_sides(title, lines)})
-        assert r"{\an1}Line 0" in ass
+        ass = export_service.generate_ass_text(title, frame_aspect=None, ear_placement=True,
+                                               lines_window=(0.0, 1.0))
+        assert r"{\an1}Line 0" in ass and "Line 1" not in ass
 
     def test_the_burn_preview_start_passes_the_option_on(self, title, decoder, monkeypatch):
         from services import review_extras_service as rx
         _run(title)
         seen = []
 
-        def preview(lines, line, state, pad=2.0):
-            seen.append(state.get("ear_placement"))
-            return 0.0, 1.0, ""
-        monkeypatch.setattr(rx.media_playback_service, "burn_preview_ass", preview)
+        def generate(drama_id, *a, **kw):
+            seen.append(kw["ear_placement"])
+            return ""
+        monkeypatch.setattr(rx.export_service, "generate_ass_text", generate)
         monkeypatch.setattr(rx, "_video_path", lambda did: "/x/source.mp4")
         monkeypatch.setattr(rx, "_ffmpeg_available", lambda: True)
         monkeypatch.setattr(rx.export_service, "video_frame_aspect", lambda path: None)
@@ -658,4 +657,4 @@ class TestAssPlacement:
         ids = [ln.id for ln in db.load_line_objects(title)]
         rx.start_burn_preview(title, ids[0])
         rx.start_burn_preview(title, ids[0], ear_placement=True)
-        assert seen[0] is None and seen[1] == {ids[0]: "left", ids[1]: "right"}
+        assert seen == [False, True]

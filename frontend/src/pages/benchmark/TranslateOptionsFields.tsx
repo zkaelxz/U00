@@ -116,6 +116,15 @@ export function TranslateOptionsFields({ options, config, onChange }: Props) {
             <Field label="Translation-memory examples">
               <Toggle checked={translateValue(config, choices, 'memory_examples')} onChange={(v) => set('memory_examples', v)} />
             </Field>
+            <Field label="Read the whole episode first (adds one request per scene)">
+              <Toggle checked={translateValue(config, choices, 'episode_brief')} onChange={(v) => set('episode_brief', v)} />
+            </Field>
+            <Field label="She/her for unclear pronouns">
+              <Toggle checked={translateValue(config, choices, 'female_pronouns')} onChange={(v) => set('female_pronouns', v)} />
+            </Field>
+            <Field label="Genre notes">
+              <Toggle checked={translateValue(config, choices, 'genre_notes')} onChange={(v) => set('genre_notes', v)} />
+            </Field>
           </div>
           {changed > 0 && (
             <div className="actions">

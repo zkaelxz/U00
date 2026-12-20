@@ -12,7 +12,7 @@ import time
 
 import adaptive_style
 import db
-from engine_backends import engine_registry, translate_pipeline
+from engine_backends import engine_registry, llm_tasks, translate_pipeline
 from engine_backends import pricing as engine_pricing
 import translation_guide as tguide
 import translation_memory
@@ -24,13 +24,20 @@ from services.benchmark_case_service import redact
 from lib.errors import InvalidInputError
 
 DEFAULT_STYLE_PRESET = "audio_drama"
+# What one episode-brief request costs besides the scene's own text: its instructions, and the most the reply carries.
+BRIEF_PROMPT_TOKENS = 300
+BRIEF_REPLY_TOKENS = 700
 # The ranges a saved profile accepts (profile_service), so a swept winner can be saved as one.
 _INT_RANGES = {"batch_size": (1, 200), "context_window": (0, 100), "context_window_ahead": (0, 100)}
-OPTION_KEYS = (*_INT_RANGES, "reflect", "style_preset", "series_id", "memory_examples", "temperature")
+# On/off switches of the title's Translate form, with the value a Lab arm had before they were options.
+_SWITCHES = {"episode_brief": False, "female_pronouns": False, "genre_notes": True}
+OPTION_KEYS = (*_INT_RANGES, "reflect", "style_preset", "series_id", "memory_examples", "temperature", *_SWITCHES)
 OPTION_LABELS = {"batch_size": "Batch size", "context_window": "Context lines before",
                  "context_window_ahead": "Context lines after", "reflect": "Reflect",
                  "style_preset": "Style preset", "series_id": "Series",
-                 "memory_examples": "Translation-memory examples", "temperature": "Temperature"}
+                 "memory_examples": "Translation-memory examples", "temperature": "Temperature",
+                 "episode_brief": "Read the whole episode first", "female_pronouns": "She/her for unclear pronouns",
+                 "genre_notes": "Genre notes"}
 
 
 
@@ -38,7 +45,7 @@ def defaults(engine: str, model) -> dict:
     """What a title's Translate starts with for this engine and model."""
     base = engine_registry.default_translate_options(engine, model or engine_registry.effective_default_model(engine))
     return {**base, "reflect": False, "style_preset": DEFAULT_STYLE_PRESET, "series_id": None,
-            "memory_examples": False, "temperature": None}
+            "memory_examples": False, "temperature": None, **_SWITCHES}
 
 
 def resolve_options(engine: str, model, raw) -> dict:
@@ -65,9 +72,9 @@ def resolve_options(engine: str, model, raw) -> dict:
         elif key == "style_preset":
             if value not in tguide.STYLE_PRESETS:
                 raise InvalidInputError("Unknown style preset.")
-        elif key == "memory_examples":
+        elif key == "memory_examples" or key in _SWITCHES:
             if not isinstance(value, bool):
-                raise InvalidInputError("Translation-memory examples must be on or off.")
+                raise InvalidInputError(f"{OPTION_LABELS[key]} must be on or off.")
         elif key == "temperature":
             if isinstance(value, bool) or not isinstance(value, (int, float)) \
                     or not MIN_TEMPERATURE <= value <= MAX_TEMPERATURE:
@@ -90,11 +97,12 @@ def changes(engine: str, model, options: dict) -> dict:
 
 
 def stored_options(options: dict) -> dict:
-    """The options as a run records them. Memory examples and temperature are left out while off, so a
-    run that sets neither keeps the setup key it had before they existed and stays comparable with
-    those earlier runs."""
+    """The options as a run records them. Memory examples, temperature and the switches are left out
+    while at the value earlier runs had, so a run that sets none keeps the setup key it had before they
+    existed and stays comparable with those earlier runs."""
     return {k: v for k, v in options.items()
-            if not (k == "memory_examples" and v is False) and not (k == "temperature" and v is None)}
+            if not (k == "memory_examples" and v is False) and not (k == "temperature" and v is None)
+            and not (k in _SWITCHES and v == _SWITCHES[k])}
 
 
 def run_context(cfg: dict) -> dict:
@@ -137,10 +145,10 @@ def style_context(options: dict, examples=None) -> tuple:
         profile = db.get_style_profile(f"series:{series_id}")
         if profile:
             notes.append(adaptive_style.profile_to_prompt_block(profile.get("profile", {})))
-        notes.append(tguide.build_character_gender_hints(db.list_series_characters(series_id), None, False))
+        notes.append(tguide.build_character_gender_hints(db.list_series_characters(series_id), None, options["female_pronouns"]))
     guidelines = tguide.build_style_guidelines(
-        options["style_preset"], glossary_terms=glossary, include_genre_notes=True,
-        default_female_pronouns=False, custom_notes="\n\n".join(n for n in notes if n), examples=examples)
+        options["style_preset"], glossary_terms=glossary, include_genre_notes=options["genre_notes"],
+        default_female_pronouns=options["female_pronouns"], custom_notes="\n\n".join(n for n in notes if n), examples=examples)
     return glossary, guidelines
 
 
@@ -148,7 +156,7 @@ def estimate_cost(probe, options: dict, cases: list) -> float:
     """Pre-run cost of one arm: the plain estimate per scene, plus the context lines and the style
     block every batch re-sends, three times over for Reflect."""
     base_guidelines = style_context(options)[1]
-    total = 0.0
+    total = briefs = 0.0
     for scene in scenes(cases):
         guidelines = style_context(options, memory_examples(options, scene))[1] \
             if options["memory_examples"] else base_guidelines
@@ -163,7 +171,12 @@ def estimate_cost(probe, options: dict, cases: list) -> float:
         if engine_pricing.is_reasoning_model(probe.model):
             tokens_out *= engine_pricing.REASONING_OUTPUT_MULTIPLIER
         total += engine_pricing.estimate_cost_for_engine(probe, tokens_in, tokens_out)
-    return total * (3 if options["reflect"] else 1)
+        if options["episode_brief"]:
+            # The pre-read sends the scene's text once and gets a brief of at most 700 tokens back;
+            # Reflect repeats the batches, not the pre-read.
+            briefs += engine_pricing.estimate_cost_for_engine(
+                probe, int(average * len(lines)) + BRIEF_PROMPT_TOKENS, BRIEF_REPLY_TOKENS)
+    return total * (3 if options["reflect"] else 1) + briefs
 
 
 def is_reasoning_arm(cfg: dict) -> bool:
@@ -203,6 +216,16 @@ class SceneRunner:
             self.results.update(self._translate(self.scene_of[case["id"]], remaining_usd))
         return self.results.pop(case["id"])
 
+    def _brief(self, lines: list, meta: dict, usage_cb) -> str:
+        """The scene's brief from one pre-read, as a title's Translate writes it. A failed pre-read
+        gives no brief, as there: the arm is then scored without one rather than stopped."""
+        try:
+            with llm_tasks.bounded_llm_calls(None, self.is_cancelled, lenient_empty=True,
+                                             deadline=llm_tasks.request_deadline_for(self.engine)):
+                return llm_tasks.generate_episode_brief(lines, self.engine, meta, usage_cb=usage_cb)
+        except Exception:
+            return ""
+
     def _translate(self, scene: list, remaining_usd) -> dict:
         options, name = self.cfg["options"], self.cfg["engine"]
         lang = scene[0].get("source_language") if scene[0].get("source_language") in SOURCE_LANGUAGES else "zh"
@@ -220,13 +243,17 @@ class SceneRunner:
             if options["memory_examples"] else self.guidelines
         started = time.monotonic()
         errors, failure, stop_reason = [], None, ""
+        meta = {"source_language": lang}
+        if options["episode_brief"]:
+            meta["episode_brief"] = self._brief(lines, meta, usage_cb)
         try:
             _, errors = translate_pipeline.translate_lines_with_engine(
-                lines, self.engine, drama_meta={"source_language": lang}, batch_size=options["batch_size"],
+                lines, self.engine, drama_meta=meta, batch_size=options["batch_size"],
                 locale="en-US", glossary_terms=self.glossary, style_guidelines=guidelines,
                 context_window=options["context_window"], context_window_ahead=options["context_window_ahead"],
                 reflect=options["reflect"] and engine_registry.REFLECT_RUNS_ENABLED, scene_aware_batches=False, translate_by_sentence=False,
-                cost_cap_usd=remaining_usd, cancel_check_cb=self.is_cancelled, usage_cb=usage_cb,
+                cost_cap_usd=None if remaining_usd is None else max(remaining_usd - spent[0], 0.0),
+                cancel_check_cb=self.is_cancelled, usage_cb=usage_cb,
                 cap_cb=refused.append, temperature=options["temperature"])
         except Exception as exc:
             failure, stop_reason = redact(exc, self.api_key), paid_calls.stop_reason_for(exc)
@@ -272,6 +299,6 @@ def option_choices() -> dict:
     return {"style_presets": [{"key": k, "label": v["label"]} for k, v in tguide.PICKER_STYLE_PRESETS.items()],
             "series": [{"id": s["id"], "name": s["name"]} for s in db.list_series(visible_to=ownership_service.visible_to_filter(None))],
             "defaults": {**engine_registry.default_translate_options(), "reflect": False,
-                         "style_preset": DEFAULT_STYLE_PRESET, "memory_examples": False},
+                         "style_preset": DEFAULT_STYLE_PRESET, "memory_examples": False, **_SWITCHES},
             "temperature_engines": list(TEMPERATURE_ENGINES),
             "batch_size_defaults": engine_registry.batch_size_defaults(engines)}

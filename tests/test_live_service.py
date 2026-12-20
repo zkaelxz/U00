@@ -1105,7 +1105,9 @@ def test_list_shows_only_your_own_sessions_unless_an_admin_asks_for_everyone(liv
     assert live_service.get_session(sid, principal=admin)["session_id"] == sid
 
 
-def test_twitch_gets_a_delayed_player_when_asked(live):
+def test_twitch_gets_a_delayed_player_when_asked(live, monkeypatch):
+    # The player's stream fetch would otherwise connect to the faked address.
+    monkeypatch.setattr(live_translate.live_fetch.StreamPump, "start", lambda self: self)
     sid = _start(url="https://www.twitch.tv/some_streamer", delayed_player=True)
     assert live_service.get_session(sid)["delayed_player"] is True
 

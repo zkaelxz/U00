@@ -637,6 +637,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/review-jobs/dramas/{drama_id}/flag` | jobs.start |
 | `POST /api/review-jobs/dramas/{drama_id}/notes` | jobs.start |
 | `POST /api/review-jobs/dramas/{drama_id}/realign-words` | jobs.start + lines.edit |
+| `GET /api/review/dramas/{drama_id}/all-lines` | lines.read |
 | `GET /api/review/dramas/{drama_id}/consistency` | review.use |
 | `GET /api/review/dramas/{drama_id}/coverage` | lines.read |
 | `GET /api/review/dramas/{drama_id}/emotions` | review.use |
@@ -644,6 +645,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/review/dramas/{drama_id}/flagged-adjacent` | lines.read |
 | `GET /api/review/dramas/{drama_id}/history` | review.use |
 | `GET /api/review/dramas/{drama_id}/history/{history_id}` | review.use + lines.read |
+| `GET /api/review/dramas/{drama_id}/line-index` | lines.read |
 | `GET /api/review/dramas/{drama_id}/lines` | lines.read |
 | `GET /api/review/dramas/{drama_id}/lines/{line_id}/original-text` | lines.read |
 | `GET /api/review/dramas/{drama_id}/lines/{line_id}/provenance` | lines.read |

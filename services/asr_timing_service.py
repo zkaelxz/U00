@@ -7,6 +7,7 @@ A "line" is {"start", "end", "text"} in seconds on one clock (a title's, or a
 clip's). A hypothesis line covers a reference line when they overlap by
 COVER_FRACTION of the shorter one.
 """
+import math
 import statistics
 
 import asr_backend
@@ -68,21 +69,35 @@ def case_timing(lines: list, ref_start: float, ref_end: float, spans=None) -> di
     covering = [ln for ln in lines if covers(ln, ref)]
     out = {"lines": len(lines), "missed": not covering, "split": len(covering) >= 2,
            "merged": False, "start_error_s": None, "end_error_s": None,
-           "silence": count_in_silence(lines, spans)}
+           "start_offset_s": None, "end_offset_s": None, "silence": count_in_silence(lines, spans)}
     if covering:
         best = max(covering, key=lambda ln: overlap(ln, ref))
         out["start_error_s"] = round(abs(best["start"] - ref_start), 3)
         out["end_error_s"] = round(abs(best["end"] - ref_end), 3)
+        # Signed (the line's edge minus the reference's): positive is late. The errors above
+        # can't say whether a setting runs early or late, which is what a fix has to know.
+        out["start_offset_s"] = round(best["start"] - ref_start, 3)
+        out["end_offset_s"] = round(best["end"] - ref_end, 3)
         out["merged"] = (len(covering) == 1 and best["start"] <= ref_start - MERGED_EDGE_S
                          and best["end"] >= ref_end + MERGED_EDGE_S)
     return out
+
+
+def _p90(values: list) -> float:
+    ordered = sorted(values)
+    return ordered[math.ceil(0.9 * len(ordered)) - 1]
+
+
+def _ms(seconds) -> int | None:
+    return None if seconds is None else round(seconds * 1000)
 
 
 def summarise(timings: list) -> dict:
     """A run's timing over its cases' `case_timing` dicts (None for a case without
     reference times). Medians are milliseconds over the cases that were matched;
     `within` is the share of all timed cases whose start and end are both within
-    WITHIN_S. {"cases": 0} when no case was timed."""
+    WITHIN_S. The p90 is of the absolute error; the signed median (positive is late) comes only
+    from cases saved with signed offsets, None for older runs. {"cases": 0} when no case was timed."""
     timed = [t for t in timings if t]
     if not timed:
         return {"cases": 0}
@@ -91,9 +106,15 @@ def summarise(timings: list) -> dict:
     within = sum(1 for t in timed if t["start_error_s"] is not None
                  and t["start_error_s"] <= WITHIN_S and t["end_error_s"] <= WITHIN_S)
     silence = [t["silence"] for t in timed if t.get("silence") is not None]
+    start_signed = [t["start_offset_s"] for t in timed if t.get("start_offset_s") is not None]
+    end_signed = [t["end_offset_s"] for t in timed if t.get("end_offset_s") is not None]
     return {"cases": len(timed),
             "start_median_ms": round(statistics.median(starts) * 1000) if starts else None,
             "end_median_ms": round(statistics.median(ends) * 1000) if ends else None,
+            "start_signed_median_ms": _ms(statistics.median(start_signed)) if start_signed else None,
+            "end_signed_median_ms": _ms(statistics.median(end_signed)) if end_signed else None,
+            "start_p90_ms": _ms(_p90(starts)) if starts else None,
+            "end_p90_ms": _ms(_p90(ends)) if ends else None,
             "within": round(within / len(timed), 4),
             "merged": sum(1 for t in timed if t["merged"]),
             "split": sum(1 for t in timed if t["split"]),

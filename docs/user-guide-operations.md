@@ -417,7 +417,7 @@ counts a subtitle tagged "zh-CN" as Chinese. ASS, burned-in and ASS soft-sub exp
 text in the chosen field, as SRT does. A backslash in a line is shown once in ASS and burned-in video. Burned-in video is always 8-bit H.264 (VP9 for .webm) at a high quality, so a 10-bit source plays on phones, TVs and in Chrome; files are larger than before. A long
 Chinese, Japanese or Korean line is broken onto several rows in ASS and burned-in video (at most 15 characters
 a row at the Clean size on a landscape video, fewer at bigger sizes, with a thicker outline or on a portrait
-phone video), because players break rows only at spaces and it ran off both sides of the picture; a narrower
+phone video), because players break rows only at spaces and it ran off both sides of the picture; the rows are made about equal, not a full row and a short stub; a narrower
 wrap width set in Advanced still wins. A downloaded ASS file and the ASS sent to Jellyfin are sized for the
 title's own video (or the Jellyfin video it goes next to); with no video they assume a landscape one. A
 portrait phone video gets 6 characters a row at the Clean size, which fits even in the widest Chinese and
@@ -432,8 +432,8 @@ images from the title's own images folder. **Reading line** (Chinese and Japanes
 not LRC) puts pinyin or kana on a row above the original: for SRT and VTT it is in Subtitle file > Advanced,
 for ASS and burned-in video in the ASS style settings, where the row is smaller. **Karaoke**, next to it in
 the ASS style settings, shows the original faint and fills in each word as it is spoken, from the word times
-Whisper kept; a line without them, or edited since, shows as usual. Review's Burned subtitle preview shows the
-reading line and karaoke too. **Speaker colours** in the same settings takes one "Name = #RRGGBB" per line,
+Whisper kept; a line without them, or edited since, shows as usual. Review's Burned subtitle preview is made by the same code as the export, so it shows the
+reading line, karaoke, an imported file's styles and the speaker colours too. **Speaker colours** in the same settings takes one "Name = #RRGGBB" per line,
 where the name is a character's name as shown in Review (any case) or a speaker label such as SPEAKER_00;
 speakers not listed keep the text colour, and the box is greyed out while **Colour each speaker** is off.
 
