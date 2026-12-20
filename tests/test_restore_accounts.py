@@ -154,6 +154,24 @@ def test_restore_into_a_library_without_accounts_brings_the_backups_accounts(iso
         assert conn.execute("SELECT COUNT(*) FROM extension_device_tokens").fetchone()[0] == 0
 
 
+def test_accounts_from_a_backup_come_in_as_members_with_household_rights(isolated_db):
+    admin = auth_service.add_user("owner@example.com")["id"]
+    db.auth_update_user(admin, is_admin=1)
+    for permission in auth_service.ADMIN_FLAG_PERMISSIONS:
+        db.auth_grant_permission(admin, permission)
+    member = auth_service.add_user("member@example.com")["id"]
+    auth_service.grant_permission(member, "engines.paid")
+    auth_service.revoke_permission(member, "jobs.start")
+    data = _backup_bytes()
+    _fresh_pc()
+    assert _restore(data)["accounts_restored"] == 2
+    assert not any(u["is_admin"] for u in db.auth_list_users())
+    household = set(auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS)
+    assert set(db.auth_get_permissions(admin)) == household
+    # A right the backup's member lacked stays off, and an opt-in right is not carried.
+    assert set(db.auth_get_permissions(member)) == household - {"jobs.start"}
+
+
 def test_restore_into_a_library_with_accounts_keeps_the_live_accounts(isolated_db):
     uid = auth_service.add_user("old@example.com")["id"]
     db.create_drama(title_zh="t", owner_user_id=uid)

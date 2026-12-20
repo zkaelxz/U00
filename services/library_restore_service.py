@@ -78,6 +78,10 @@ _RESTORE_KEPT_APP_SETTINGS = ("auto_backup.identity", "auto_backup.settings",
     # The accounts' rights stay this library's (RESTORE_LIVE_TABLES), so the marker that says the
     # one-time library.create grant already ran must too, or a restore would re-grant over revokes.
     "migrations.members_library_create",
+    # Folders on this PC that the app reads from or writes to on its own: the watch folder
+    # (imported and transcribed unasked) and the weekly log copy's folder, with the copy's
+    # timing that goes with it.
+    "inbox", "logs.weekly_copy_folder", "logs.weekly_copy_last", "logs.weekly_copy_tried",
     # When this PC first verified an update download: a backup's record would shorten the wait.
     "update.app_first_verified", "update.installer_first_verified",
     # Whether this PC's last update check failed, so its next start checks again.
@@ -264,7 +268,8 @@ def _build_staged_databases(staging_dir: str, library_dir: str) -> tuple:
     files built from the app's own schema (db.migrate_database_file /
     sources.store.migrate_file) and filled with the upload's rows -- except
     the auth tables (current rows, sessions emptied: every session is
-    revoked; a live library without accounts takes the upload's accounts)
+    revoked; a live library without accounts takes the upload's accounts,
+    as members with no more than the household rights)
     and the sources settings table (current rows). When the live accounts
     are kept, the restored rows' owners, the upload's tracked-series links
     and extension-only marks included, are matched to them by email
@@ -336,8 +341,11 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
                 gpu_slots.clear(conn)
                 queue_service.clear_schedule(conn)
                 _carry_app_settings(conn, live_lib)
+                library_restore_sql.clear_unsafe_file_names(conn)
                 library_restore_sql.settle_accounts(conn, live_lib)
                 if from_upload:
+                    library_restore_sql.limit_restored_accounts(
+                        conn, auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS)
                     accounts_restored = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
                 else:
                     owners = library_restore_sql.owner_map(conn, scratch)

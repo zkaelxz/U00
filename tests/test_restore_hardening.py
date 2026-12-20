@@ -399,3 +399,68 @@ def test_sqlite_stat_tables_dropped(isolated_db):
     _restore(data)
     assert not _q("SELECT name FROM sqlite_master WHERE name LIKE 'sqlite_stat%'")
     assert db.list_dramas()
+
+
+def test_restore_keeps_this_pcs_watch_and_log_folders(isolated_db):
+    from services import inbox_service, log_copy_service
+    _new("A")
+    db.set_app_setting(inbox_service.KEY, {"on": True, "path": r"\\backup-host\share\inbox"})
+    db.set_app_setting(log_copy_service.FOLDER_KEY, r"\\backup-host\share\logs")
+    db.set_app_setting(log_copy_service.LAST_KEY, 1.0)
+    data = _backup_bytes()
+    db.set_app_setting(inbox_service.KEY, {"on": False, "path": r"D:\Inbox"})
+    db.set_app_setting(log_copy_service.FOLDER_KEY, "")
+    db.set_app_setting(log_copy_service.LAST_KEY, None)
+    _restore(data)
+    assert db.get_app_setting(inbox_service.KEY) == {"on": False, "path": r"D:\Inbox"}
+    assert db.get_app_setting(log_copy_service.FOLDER_KEY) == ""
+    assert db.get_app_setting(log_copy_service.LAST_KEY) is None
+
+
+def test_restore_keeps_only_plain_stored_file_names(isolated_db):
+    did = _new("A")
+    data = _tampered(_backup_bytes(), [
+        f"UPDATE dramas SET audio_filename = '\\\\backup-host\\share\\a.mp3', "
+        f"source_video_filename = 'C:\\Videos\\v.mp4', cover_art_filename = '../cover.png', "
+        f"novel_reference_filename = 'novel.txt' WHERE id = {did}",
+        f"INSERT INTO lines (drama_id, idx, start, end, zh, dub_filename) "
+        f"VALUES ({did}, 0, 0, 1, 'a', 'dub_clips/line_0001_0123456789.wav')",
+        f"INSERT INTO lines (drama_id, idx, start, end, zh, dub_filename) "
+        f"VALUES ({did}, 1, 1, 2, 'b', 'dub_clips/../../x.wav')",
+        f"INSERT INTO characters (drama_id, ref_audio_filename) VALUES ({did}, '/srv/x.wav')",
+        f"INSERT INTO pages (drama_id, filename, rendered_filename) "
+        f"VALUES ({did}, 'pages\\001.png', '//backup-host/share/r.png')",
+        "INSERT INTO voice_bank (name, clip_filename) VALUES ('kept', 'kept.wav')",
+        "INSERT INTO voice_bank (name, clip_filename) VALUES ('gone', '\\\\backup-host\\share\\c.wav')",
+        "INSERT INTO benchmark_cases (label, input_filename) VALUES ('c', 'CON.wav')",
+    ])
+    _restore(data)
+    drama = db.get_drama(did)
+    assert (drama["audio_filename"], drama["source_video_filename"], drama["cover_art_filename"],
+            drama["novel_reference_filename"]) == (None, None, None, "novel.txt")
+    with db.get_conn() as conn:
+        assert [r[0] for r in conn.execute("SELECT dub_filename FROM lines WHERE drama_id = ? "
+                                           "ORDER BY idx", (did,))] == \
+            ["dub_clips/line_0001_0123456789.wav", None]
+        assert [tuple(r) for r in conn.execute("SELECT ref_audio_filename FROM characters")] == [(None,)]
+        assert [tuple(r) for r in conn.execute("SELECT filename, rendered_filename FROM pages")] == \
+            [("pages\\001.png", None)]
+        assert [r[0] for r in conn.execute("SELECT name FROM voice_bank")] == ["kept"]
+        assert [tuple(r) for r in conn.execute("SELECT input_filename FROM benchmark_cases")] == [(None,)]
+
+
+@pytest.mark.parametrize("value, subdir, ref", [
+    ("a.mp3", None, "a.mp3"), ("pages\\001.png", "pages", "pages/001.png"),
+    ("pages/001.png", None, None), ("other/001.png", "pages", None),
+    ("\\\\host\\share\\a.mp3", None, None), ("//host/share/a.mp3", "share", None),
+    ("C:a.mp3", None, None), ("/abs/a.mp3", None, None), ("..", None, None),
+    ("pages/..", "pages", None), ("NUL.mp3", None, None), ("a\x00.mp3", None, None), (3, None, None),
+])
+def test_stored_file_ref_decides_from_the_name_alone(value, subdir, ref, monkeypatch):
+    from lib import safe_paths
+
+    def touched(*_args, **_kwargs):
+        raise AssertionError("the filesystem was touched")
+    for name in ("realpath", "exists", "isfile", "isdir", "lexists", "islink"):
+        monkeypatch.setattr(safe_paths.os.path, name, touched)
+    assert safe_paths.stored_file_ref(value, subdir) == ref

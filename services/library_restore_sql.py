@@ -8,7 +8,43 @@ import sqlite3
 import zipfile
 
 import db
-from lib.safe_paths import is_device_name
+from lib.safe_paths import is_device_name, stored_file_ref
+
+
+# Columns naming a file in the drama folder, with the one subfolder the app
+# writes that file in (None: the folder itself). Readers join these onto the
+# drama folder, so a backup keeps one only when it is a name inside the
+# drama's own folder (clear_unsafe_file_names; drama_restore_service._import_file_ref).
+FILE_COLUMNS = {
+    "dramas": {"audio_filename": None, "source_video_filename": None,
+               "novel_reference_filename": None, "cover_art_filename": None},
+    "lines": {"dub_filename": "dub_clips"},
+    "characters": {"ref_audio_filename": "voice_refs"},
+    "pages": {"filename": "pages", "rendered_filename": "pages"},
+}
+# The same for the shared folders' own tables: their names sit directly in voice_bank/ and
+# benchmark_cases/. clip_filename can't be NULL, and a bank entry is its clip, so such a row goes.
+_SHARED_FILE_COLUMNS = {"voice_bank": "clip_filename", "benchmark_cases": "input_filename"}
+
+
+def clear_unsafe_file_names(conn) -> None:
+    """On the staged library.db (main): clears every stored file name that is
+    not a plain name inside its folder. Readers join these onto a folder and
+    test the result, and on Windows that test alone reaches out to a UNC or
+    drive path, so a restored row must never hold one."""
+    columns = [(t, c, sub) for t, cols in FILE_COLUMNS.items() for c, sub in cols.items()]
+    columns += [(t, c, None) for t, c in _SHARED_FILE_COLUMNS.items()]
+    for table, column, subdir in columns:
+        if column not in {r[1] for r in conn.execute(f'PRAGMA main.table_info("{table}")')}:
+            continue
+        bad = [rowid for rowid, value in conn.execute(
+            f'SELECT rowid, "{column}" FROM main."{table}" WHERE "{column}" IS NOT NULL')
+            if stored_file_ref(value, subdir) is None]
+        if not bad:
+            continue
+        clear = (f'DELETE FROM main."{table}"' if table == "voice_bank"
+                 else f'UPDATE main."{table}" SET "{column}" = NULL')
+        conn.executemany(f"{clear} WHERE rowid = ?", [(rowid,) for rowid in bad])
 
 
 def copy_rows(conn, src: str, table: str):
@@ -203,6 +239,17 @@ def has_accounts(db_path: str) -> bool:
         return "no such table" not in str(e)
     except sqlite3.Error:
         return True
+
+
+def limit_restored_accounts(conn, member_rights) -> None:
+    """On the staged library.db (main), for accounts taken from the backup: none
+    is an admin and none holds a right beyond `member_rights`. A backup file can
+    come from anywhere, and admin rights and the opt-in rights are only ever
+    given at this PC (`python -m api grant-admin`, the People screen)."""
+    conn.execute("UPDATE main.users SET is_admin = 0")
+    marks = ", ".join("?" for _ in member_rights)
+    conn.execute(f"DELETE FROM main.user_permissions WHERE permission NOT IN ({marks})",
+                 tuple(member_rights))
 
 
 # Columns naming an account. An id one of them still names must never go to
