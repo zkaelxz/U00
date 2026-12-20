@@ -37,7 +37,8 @@ def _dir() -> str:
 # "3": a sign on a dark band is erased inside the band and lettered along it.
 # "4": lettering ringed by a thin white halo on a tone glow over black is erased.
 # "5": near-black balloons the outline check missed are erased to their own tone, not painted white.
-PIPELINE_VERSION = "5"
+# "6": Korean balloons with word spaces are read as lines, not columns.
+PIPELINE_VERSION = "6"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 PIPELINE_PATHS = ("ocr", "page_turns.py", "scanlate/", "engine_backends/", "translation_guide.py")
 
