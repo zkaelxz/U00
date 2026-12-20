@@ -41,7 +41,7 @@ def enabled() -> bool:
     return _enabled_value
 
 
-def _plain(value):
+def plain(value):
     """What the read step produced as JSON, whatever the regions carry (arrays, tuples)."""
     return json.loads(json.dumps(value, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))
 
@@ -50,7 +50,7 @@ def note_read(bubbles) -> None:
     """Remembers the regions as the read step left them, before translation changes them; picked up
     by `take` on the same thread."""
     try:
-        _local.read = _plain(bubbles)
+        _local.read = plain(bubbles)
     except Exception:
         _local.read = None
 
