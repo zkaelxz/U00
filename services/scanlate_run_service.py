@@ -46,6 +46,7 @@ from concurrent.futures import ThreadPoolExecutor
 import background_jobs
 import db
 import translation_guide as tguide
+import word_replacements
 from engine_backends.redaction import redact_secrets
 from engine_backends import engine_registry
 from engine_backends import shared as engine_shared
@@ -735,6 +736,17 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
     return True, new_context
 
 
+def _swap_words(drama: dict, regions: list) -> None:
+    """Applies the series' word replacements to the English of `regions`, which the caller
+    limits to what this run just wrote. They are applied here, not inside the translation
+    call, because the series is known only to the service and that call is shared with
+    Quick read, whose titles have none."""
+    replace = word_replacements.replacer_for(drama)
+    if replace is not None:
+        for region in regions:
+            region["translated_text"] = replace(region.get("translated_text") or "")
+
+
 def _translated_since(bubbles: list, english_before: list) -> list:
     """The regions whose English differs from `english_before` (their English when the
     translation call began), i.e. the ones that call translated."""
@@ -974,6 +986,7 @@ def _join_page_break_caption(drama_id: int, drama: dict, previous_id: int, page_
         changed = [b for b in regions if (b.get("translated_text") or "") != before[b["id"]]]
         if not changed:
             continue
+        _swap_words(drama, changed)
         if not all(db.update_bubble_fields(b["id"], {"translated_text": b["translated_text"]},
                                            expected={"translated_text": before[b["id"]]},
                                            page_id=pid) for b in changed):
@@ -1038,6 +1051,8 @@ def _translate_stage(drama_id: int, drama: dict, page_id: int, mode: str, engine
         # hand, is the person's text and is not rewritten.
         _condense_signs(drama_id, page_id, _translated_since(bubbles, english_before), engine,
                         engine_name, drama, notes)
+        # After the condense, so a shortened sign gets the swap too.
+        _swap_words(drama, _translated_since(bubbles, english_before))
     return {"existing": existing, "expected_ids": expected_ids, "expected_rev": expected_rev,
             "bubbles": bubbles, "notes": notes, "translated_ok": translated_ok,
             "new_context": new_context, "detect_wait": detect_wait,
