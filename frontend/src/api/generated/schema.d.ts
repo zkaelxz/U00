@@ -13301,12 +13301,27 @@ export interface components {
         QuickReadRecent: {
             /** Chapter */
             chapter: string;
+            /**
+             * Cost Usd
+             * @default 0
+             */
+            cost_usd: number;
             /** Ended Seconds Ago */
             ended_seconds_ago: number;
+            /**
+             * Pages Cached
+             * @default 0
+             */
+            pages_cached: number;
             /** Pages Received */
             pages_received: number;
             /** Pages Stopped */
             pages_stopped: number;
+            /**
+             * Paid Calls
+             * @default 0
+             */
+            paid_calls: number;
             /** Reason */
             reason: string;
             /** Run Id */

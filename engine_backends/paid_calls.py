@@ -75,14 +75,48 @@ def record_chat_calls(engine, engine_name: str, operation: str, usages: list, *,
                                     redact_secrets(str(exc)))
 
 
+class RunMeter:
+    """Paid calls and their estimated cost for one Quick read run, shared by its page workers."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.calls = 0
+        self.cost_usd = 0.0
+
+    def add(self, cost: float) -> None:
+        with self._lock:
+            self.calls += 1
+            self.cost_usd += cost
+
+
+_run_meter: contextvars.ContextVar["RunMeter | None"] = contextvars.ContextVar("run_meter", default=None)
+
+
+@contextlib.contextmanager
+def metering(meter: "RunMeter | None"):
+    """Loggers created inside count their paid calls on `meter`. Worker threads started inside
+    copy the context, so they meter too."""
+    token = _run_meter.set(meter)
+    try:
+        yield meter
+    finally:
+        _run_meter.reset(token)
+
+
 def usage_logger(drama_id, engine_name: str, engine, operation: str):
-    """A (tokens in, tokens out) callback that logs one usage row per call,
-    for the LLM helpers that report only token counts. The cache-aware
-    variants that also take cache token counts stay with their callers."""
-    def log(inp, out, *_):
+    """A (tokens in, tokens out) callback that logs one usage row per call, for the LLM helpers that
+    report token counts. Cache token counts are taken too, so a caller that starts passing them is
+    priced right. The meter is read when the logger is made, on the thread that owns the run: a
+    callback may later run on a thread that never saw the context."""
+    meter = _run_meter.get()
+
+    def log(inp, out, cache_read=0, cache_write=0):
         import db
+        cost = estimate_cost_for_engine(engine, inp, out, cache_read, cache_write)
         db.log_usage(drama_id, engine_name, getattr(engine, "model", None) or engine_name,
-                     operation, inp, out, estimate_cost_for_engine(engine, inp, out))
+                     operation, inp, out, cost, cache_read_tokens=cache_read)
+        if meter is not None and is_paid(engine_name, engine):
+            meter.add(cost)
     return log
 
 

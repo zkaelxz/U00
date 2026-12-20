@@ -254,3 +254,63 @@ def test_recent_runs_are_forgotten_after_an_hour_and_a_member_sees_only_their_ow
     monkeypatch.setattr(time, "monotonic", lambda: time.time() + 4000)
     _start("run-zzzzzzzz", owner=7, pages=1)
     assert "run-aaaaaaaa" not in [r["run_id"] for r in quick_read_runs.recent_runs(MEMBER)]
+
+
+def test_recent_runs_carry_pages_from_cache_paid_calls_and_cost():
+    _start("run-cccccccc", owner=None, pages=2)
+    meter = quick_read_runs.meter("run-cccccccc")
+    meter.add(0.123456)
+    meter.add(0.1)
+    quick_read_runs.page_finished("run-cccccccc", cached=True)
+    quick_read_runs.page_finished("run-cccccccc")
+    [row] = quick_read_runs.recent_runs(OWNER)
+    assert (row["pages_cached"], row["paid_calls"], row["cost_usd"]) == (1, 2, 0.2235)
+
+
+def test_later_batches_of_one_run_share_its_meter():
+    _start("run-dddddddd", pages=2)
+    first = quick_read_runs.meter("run-dddddddd")
+    _start("run-dddddddd", pages=2)
+    assert quick_read_runs.meter("run-dddddddd") is first
+
+
+def test_a_finished_run_logs_its_paid_calls_and_cost(monkeypatch):
+    lines = []
+    monkeypatch.setattr(quick_read_runs, "get_logger", lambda: type(
+        "L", (), {"info": staticmethod(lambda msg, *args: lines.append(msg % args))})())
+    _start("run-eeeeeeee", pages=1)
+    quick_read_runs.meter("run-eeeeeeee").add(0.05)
+    quick_read_runs.page_finished("run-eeeeeeee")
+    [line] = [line for line in lines if "finished" in line]
+    assert "1 paid calls, about $0.0500" in line
+
+
+def test_a_three_page_run_with_one_page_from_cache_ends_with_two_paid_calls(isolated_db, monkeypatch):
+    import base64
+    import io
+    from PIL import Image
+    from engine_backends import paid_calls
+    from services import page_server
+    monkeypatch.setattr(isolated_db, "log_usage", lambda *a, **kw: None)
+    seen_pages = []
+
+    def fake(content, content_type, **kwargs):
+        seen_pages.append(1)
+        paid_calls.usage_logger(None, "claude", type("E", (), {"model": "claude-sonnet-4-5"})(), "extension_translate")(900, 400)
+        return {"regions": [], "seconds": {}, "notes": []}
+
+    monkeypatch.setattr(page_server, "translate_image", fake)
+
+    def png(shade):
+        out = io.BytesIO()
+        image = Image.new("RGB", (400, 600), (shade, shade, shade))
+        image.paste((0, 0, 0), (50, 50, 200, 300))
+        image.save(out, "PNG")
+        return {"key": f"p{shade}", "data": base64.b64encode(out.getvalue()).decode()}
+
+    pages = [png(200), png(210), png(220)]
+    payload = {"store": False, "typeset": False, "filter_pages": False, "run_id": "run-ffffffff"}
+    extension_bridge_service.run_images({**payload, "run_id": "run-warmup00"}, pages[:1])
+    extension_bridge_service.run_images(payload, pages)
+    [row] = [r for r in quick_read_runs.recent_runs(OWNER) if r["run_id"] == "run-ffffffff"]
+    assert row["pages_received"] == 3 and row["pages_cached"] == 1 and row["paid_calls"] == 2
