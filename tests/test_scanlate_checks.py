@@ -167,3 +167,32 @@ def test_english_drawn_over_left_over_lettering_is_measured_with_the_lettering()
     problems = checks.region_problems(original, rendered, erased, BOX, interior)
     assert "source-left" in problems
     assert "off-centre" not in problems
+
+
+def _own_below_the_neighbour(interior):
+    own = np.zeros(interior.shape, np.uint8)
+    own[70:, :] = 1
+    return own
+
+
+def test_a_neighbours_lettering_inside_the_box_does_not_move_this_balloons_text():
+    # Two tucked balloons share part of their boxes and the traced interior bleeds into the neighbour,
+    # so its English counted as this balloon's and pulled the measured centre toward the shared side.
+    original, interior = _balloon()
+    rendered = original.copy()
+    _words(rendered, 100, 150, rows=1)   # this balloon's line, centred
+    rendered[30:60, 100:125] = 0         # the neighbour's lettering in the shared part of the box
+    own = _own_below_the_neighbour(interior)
+    assert "off-centre" in checks.region_problems(original, rendered, None, BOX, interior)
+    assert "off-centre" not in checks.region_problems(original, rendered, None, BOX, interior, own)
+    assert checks.text_extent(rendered, original, BOX, interior)[1] < 70
+    assert checks.text_extent(rendered, original, BOX, interior, own)[1] > 100
+
+
+def test_the_area_the_text_was_laid_out_in_does_not_hide_a_fill_that_leaks():
+    original, interior = _balloon()
+    rendered = original.copy()
+    rendered[:, :] = 255
+    _words(rendered, 100, 150, rows=1)
+    assert "fill-outside-balloon" in checks.region_problems(
+        original, rendered, None, BOX, interior, _own_below_the_neighbour(interior))
