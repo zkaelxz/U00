@@ -93,6 +93,19 @@ def test_the_same_bytes_cached_for_two_chapters_clear_with_either(isolated_db):
     assert qrc.clear(chapter_urls=[CH1]) == {"shared"}
 
 
+def test_a_reader_added_to_an_address_entry_reaches_its_page_and_keeps_its_age(isolated_db):
+    reader = qrc.reader_label(7)
+    qrc.put("page", {"x": 1}, labels=qrc.labels_for(CH1))
+    qrc.put("addr", {"alias": "page"}, labels=qrc.labels_for(CH1))
+    _age("page", 3, 0)
+    qrc.add_labels("addr", [reader])
+    assert reader in qrc._labels_of(qrc._path("addr")) and reader in qrc._labels_of(qrc._path("page"))
+    assert qrc.stats(reader) == {"bytes": sum(os.path.getsize(qrc._path(k)) for k in ("page", "addr")),
+                                 "pages": 2, "oldest_days": 3}
+    assert qrc.clear(chapter_urls=[CH1], reader=qrc.reader_label(8)) == set()
+    assert qrc.clear_pages(reader=reader) == {"page", "addr"}
+
+
 def test_stats_count_page_entries_and_the_oldest_age_but_not_title_memory(isolated_db):
     assert qrc.stats() == {"bytes": 0, "pages": 0, "oldest_days": 0}
     qrc.put("old", {"pages": 1}, labels=qrc.labels_for(CH1))

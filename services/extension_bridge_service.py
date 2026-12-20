@@ -55,6 +55,22 @@ def _user_id(principal):
     return (principal or {}).get("user_id")
 
 
+def _reader(principal) -> str | None:
+    """The cache label of the person a page is given to; None for the PC's own token, which has no account."""
+    user_id = _user_id(principal)
+    return None if user_id is None else quick_read_cache.reader_label(user_id)
+
+
+def _cache_scope(principal) -> str | None:
+    """Whose cached pages a clear or count covers: everyone's (None) for the PC's own token and an admin
+    account, else only the pages this member was given (owner, 2026-12-20). A device token's principal never
+    carries the admin flag, so the account is looked up."""
+    if principal is None:
+        return None
+    user = db.auth_get_user(principal["user_id"])
+    return None if user and user.get("is_admin") else quick_read_cache.reader_label(principal["user_id"])
+
+
 def require_drama_access(principal, drama_id) -> None:
     """A device token's member sends only into a title they can edit; the
     refusal is the same 404 as a missing title so ids are not probed."""
@@ -196,11 +212,13 @@ def run_text(payload, principal=None) -> dict:
                                         config.get("model"), quick_read_cache.pipeline_version())
         hit = quick_read_cache.get(key)
         if hit is not None:
+            quick_read_cache.add_labels(key, [_reader(principal)])
             return {**hit, "cached": True}
     result = page_server.translate_text_block(text, source_language, target_language, store=store,
                                               user_id=_user_id(principal), member=principal is not None)
     if key is not None and result.get("translated_text") and not result.get("notes"):
-        quick_read_cache.put(key, result)
+        reader = _reader(principal)
+        quick_read_cache.put(key, result, labels=[reader] if reader else [])
     return result
 
 
@@ -767,10 +785,11 @@ def _remember_quick_read(key: str | None, result: dict) -> None:
 MAX_CLEAR_LINKS = 100
 
 
-def clear_quick_read_cache(payload: dict) -> dict:
+def clear_quick_read_cache(payload: dict, principal=None) -> dict:
     """Forgets the finished pages of the given chapters (chapters) and of the whole series each belongs to
     (series), so the next grab reads them again; every page when all is true, or those kept more than
-    older_than_days days. Saved titles in Studio are not touched."""
+    older_than_days days. A member clears only pages they were given, even ones someone else was given too.
+    Saved titles in Studio are not touched."""
     def links(name: str) -> list:
         raw = payload.get(name) or []
         if not isinstance(raw, list) or len(raw) > MAX_CLEAR_LINKS or not all(
@@ -780,27 +799,29 @@ def clear_quick_read_cache(payload: dict) -> dict:
     days = payload.get("older_than_days")
     if days is not None and (isinstance(days, bool) or not isinstance(days, int) or not 0 <= days <= 3650):
         raise page_server.EndpointError(400, "older_than_days must be a whole number of days, 0 to 3650")
+    scope = _cache_scope(principal)
     if payload.get("all") is True or days is not None:
-        removed = quick_read_cache.clear_pages(None if payload.get("all") is True else days)
+        removed = quick_read_cache.clear_pages(None if payload.get("all") is True else days, reader=scope)
     else:
-        removed = quick_read_cache.clear(links("chapters"), links("series"))
+        removed = quick_read_cache.clear(links("chapters"), links("series"), reader=scope)
     with _quick_read_cache_lock:
         for key in removed:
             _quick_read_cache.pop(key, None)
     return {"cleared_pages": len(removed)}
 
 
-def quick_read_cache_stats(payload: dict | None = None) -> dict:
-    return quick_read_cache.stats()
+def quick_read_cache_stats(payload: dict | None = None, principal=None) -> dict:
+    return quick_read_cache.stats(_cache_scope(principal))
 
 
-def _remember_on_disk(key: str | None, url_key: str | None, result: dict, source_url: str = "") -> None:
+def _remember_on_disk(key: str | None, url_key: str | None, result: dict, source_url: str = "",
+                      reader: str | None = None) -> None:
     """Same completeness rule as the in-memory cache; the address key only points at the bytes key,
     so the redrawn page is written once."""
     if key is None or result.get("untranslated_lines") or any(
             n and n[0] == "warning" for n in result.get("notes") or []):
         return
-    labels = quick_read_cache.labels_for(source_url)
+    labels = quick_read_cache.labels_for(source_url) + ([reader] if reader else [])
     quick_read_cache.put(key, result, labels=labels)
     if url_key:
         quick_read_cache.put(url_key, {"alias": key}, labels=labels)
@@ -819,8 +840,10 @@ def _prefetch(decoded: list, payload: dict, job: dict, member=None) -> list:
         # Part of the address key: a hotlink-protected CDN answers differently by referer.
         image["fetch_origin"] = url_guard.referer_origin(referer)
         image["fetch_cookie"] = bool(payload.get("fetch_cookie"))
-        hit = None if job.get("redo") else _disk_cached(_quick_read_url_key(image, job))
+        url_key = _quick_read_url_key(image, job)
+        hit = None if job.get("redo") else _disk_cached(url_key)
         if hit is not None:
+            quick_read_cache.add_labels(url_key, [job.get("reader")])
             image["cached_result"] = hit
         else:
             wanted[index] = image["fetch_url"]
@@ -950,6 +973,7 @@ def _translate_one(image: dict, job: dict, turn):
             # The request that had it may have remembered its answer between our cache look and the claim.
             cached = _cached_quick_read(cache_key)
         if cached is not None:
+            quick_read_cache.add_labels(cache_key, [job.get("reader")])
             _log_page_time(cached, job, started)
             return "page", {**cached, "key": image["key"], "url": image["url"],
                             **({"merged_keys": image["merged_keys"]} if image.get("merged_keys") else {})}
@@ -998,7 +1022,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
         quick_read_keep.save(cache_key or image["key"], image["content"], image["content_type"],
                              quick_read_keep.take(), result)
     _remember_quick_read(cache_key, result)
-    _remember_on_disk(cache_key, _quick_read_url_key(image, job), result, job["source_url"])
+    _remember_on_disk(cache_key, _quick_read_url_key(image, job), result, job["source_url"], job.get("reader"))
     _log_page_time(result, job, started)
     result["key"] = image["key"]
     result["url"] = image["url"]
@@ -1114,7 +1138,8 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
            "typeset_max_width": _typeset_max_width(payload.get("typeset_max_width")),
            "cover_pages": cover_page_numbers(settings_service.get("quick_read_cover_pages")),
            "glossary_version": _glossary_version(drama_id),
-           "member": principal is not None, "single": False, "run_id": _run_id(payload),
+           "member": principal is not None, "reader": _reader(principal), "single": False,
+           "run_id": _run_id(payload),
            "redo": payload.get("redo") is True and not store,
            # Keyed by the first image sent: the extension names pages by hash, the phone p0, p1...
            "cover_key": (decoded[0]["key"] if decoded and payload.get("first_page_is_cover") is True else None)}

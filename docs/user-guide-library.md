@@ -882,7 +882,9 @@ Grab's own web view zooms the site. Cancel (in Grab or in the Quick read reader)
 at once instead of waiting for the page being redrawn, and tells the PC to stop. The PC remembers each
 translated Quick read page and novel part for 14 days, kept across app updates (in a size-limited cache that is not a saved series), so
 reading or grabbing the same chapter again costs no tokens; a page that came back with an untranslated line or
-a warning is not remembered. In the Quick read reader, press and hold a page and choose Send a report (with an
+a warning is not remembered. Clearing that cache from a phone (Grab settings) clears only the pages you were
+given, even ones someone else read too, and the size it shows is yours; an admin's phone clears and counts
+everyone's. In the Quick read reader, press and hold a page and choose Send a report (with an
 optional note) when a page came out wrong: the redrawn page, what the PC read and translated on it, the
 picture's address and the chapter go to the PC, and an admin finds it in the problem reports list. **Redo this
 page** in the same menu reads the page again; when the new read has more untranslated lines or warnings than

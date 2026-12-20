@@ -947,14 +947,16 @@ class TestQuickReadRunRoutes:
 class TestClearQuickReadCache:
     CHAPTER = "https://site.example/manga/some-title/chapter-1"
 
-    def _remember(self, key):
+    def _remember(self, key, user, source=CHAPTER, url_key=True):
+        from services import quick_read_cache
         extension_bridge_service._remember_quick_read(key, {"pages": 1})
-        extension_bridge_service._remember_on_disk(key, key + "-url", {"pages": 1}, self.CHAPTER)
+        extension_bridge_service._remember_on_disk(key, key + "-url" if url_key else None, {"pages": 1}, source,
+                                                   quick_read_cache.reader_label(user["id"]))
 
     def test_a_cleared_chapter_is_read_again_from_memory_and_disk(self, isolated_db):
         from services import quick_read_cache
-        _, token = _member("me@example.com")
-        self._remember("page-a")
+        me, token = _member("me@example.com")
+        self._remember("page-a", me)
         assert extension_bridge_service._cached_quick_read("page-a") and quick_read_cache.get("page-a")
         done = _client().post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token),
                               json={"chapters": [self.CHAPTER + "/"]})
@@ -964,9 +966,9 @@ class TestClearQuickReadCache:
 
     def test_a_series_clear_covers_its_other_chapters_and_leaves_other_titles(self, isolated_db):
         from services import quick_read_cache
-        _, token = _member("me@example.com")
-        self._remember("page-a")
-        extension_bridge_service._remember_on_disk("page-b", None, {"pages": 1}, "https://site.example/manga/other-title/chapter-1")
+        me, token = _member("me@example.com")
+        self._remember("page-a", me)
+        self._remember("page-b", me, "https://site.example/manga/other-title/chapter-1", url_key=False)
         done = _client().post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token),
                               json={"series": ["https://site.example/manga/some-title/chapter-9"]})
         assert done.json() == {"cleared_pages": 2}
@@ -974,9 +976,9 @@ class TestClearQuickReadCache:
 
     def test_all_and_older_than_days_clear_pages_from_memory_and_disk(self, isolated_db):
         from services import quick_read_cache
-        _, token = _member("me@example.com")
-        self._remember("page-a")
-        extension_bridge_service._remember_on_disk("page-b", None, {"pages": 1}, "https://site.example/manga/other-title/chapter-1")
+        me, token = _member("me@example.com")
+        self._remember("page-a", me)
+        self._remember("page-b", me, "https://site.example/manga/other-title/chapter-1", url_key=False)
         client = _client()
         assert client.post(f"{BASE}/quick-reads/cache", headers=_auth(token), json={}).json()["pages"] == 3
         assert client.post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token),
@@ -985,6 +987,39 @@ class TestClearQuickReadCache:
         assert done.json() == {"cleared_pages": 3}
         assert extension_bridge_service._cached_quick_read("page-a") is None
         assert quick_read_cache.get("page-b") is None
+
+    def test_a_member_clears_and_counts_only_pages_they_were_given(self, isolated_db):
+        from services import quick_read_cache
+        me, token = _member("me@example.com")
+        other, other_token = _member("other@example.com")
+        self._remember("mine", me, url_key=False)
+        self._remember("theirs", other, url_key=False)
+        self._remember("both", other, url_key=False)
+        # Served to me from the cache: it is mine to clear too, though the other member read it first.
+        quick_read_cache.add_labels("both", [quick_read_cache.reader_label(me["id"])])
+        client = _client()
+        assert client.post(f"{BASE}/quick-reads/cache", headers=_auth(token), json={}).json()["pages"] == 2
+        assert client.post(f"{BASE}/quick-reads/cache", headers=_auth(other_token), json={}).json()["pages"] == 2
+        assert client.post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token),
+                           json={"chapters": [self.CHAPTER]}).json() == {"cleared_pages": 2}
+        assert quick_read_cache.get("theirs") == {"pages": 1}
+        self._remember("mine-again", me, url_key=False)
+        assert client.post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token),
+                           json={"all": True}).json() == {"cleared_pages": 1}
+        assert quick_read_cache.get("theirs") == {"pages": 1}
+
+    def test_an_admin_device_clears_and_counts_every_page(self, isolated_db):
+        from services import quick_read_cache
+        me, _ = _member("me@example.com")
+        admin_id = db.auth_create_user("admin@example.com", is_admin=True)
+        token = svc.create_token_at_pc("Phone", user_id=admin_id)["token"]
+        self._remember("theirs", me, url_key=False)
+        extension_bridge_service._remember_on_disk("unread", None, {"pages": 1}, self.CHAPTER)
+        client = _client()
+        assert client.post(f"{BASE}/quick-reads/cache", headers=_auth(token), json={}).json()["pages"] == 2
+        assert client.post(f"{BASE}/quick-reads/clear-cache", headers=_auth(token),
+                           json={"all": True}).json() == {"cleared_pages": 2}
+        assert quick_read_cache.get("theirs") is None
 
     def test_it_needs_a_device_token_and_refuses_odd_lists(self, isolated_db):
         _, token = _member("me@example.com")
