@@ -25,6 +25,8 @@ FILE_COLUMNS = {
 # The same for the shared folders' own tables: their names sit directly in voice_bank/ and
 # benchmark_cases/. clip_filename can't be NULL, and a bank entry is its clip, so such a row goes.
 _SHARED_FILE_COLUMNS = {"voice_bank": "clip_filename", "benchmark_cases": "input_filename"}
+# Saved copies of lines (JSON, gzip once older): restoring one writes its dub_filename back.
+_LINE_JSON_COLUMNS = {"line_history": "snapshot_json", "translation_versions": "lines_json"}
 
 
 def clear_unsafe_file_names(conn) -> None:
@@ -35,17 +37,54 @@ def clear_unsafe_file_names(conn) -> None:
     columns = [(t, c, sub) for t, cols in FILE_COLUMNS.items() for c, sub in cols.items()]
     columns += [(t, c, None) for t, c in _SHARED_FILE_COLUMNS.items()]
     for table, column, subdir in columns:
-        if column not in {r[1] for r in conn.execute(f'PRAGMA main.table_info("{table}")')}:
+        if column not in _columns(conn, table):
             continue
         bad = [rowid for rowid, value in conn.execute(
             f'SELECT rowid, "{column}" FROM main."{table}" WHERE "{column}" IS NOT NULL')
             if stored_file_ref(value, subdir) is None]
         if not bad:
             continue
-        clear = (f'DELETE FROM main."{table}"' if table == "voice_bank"
-                 else f'UPDATE main."{table}" SET "{column}" = NULL')
+        if table == "voice_bank":
+            # A series character's link to a deleted entry would name a different one once the id is reused.
+            if "voice_bank_id" in _columns(conn, "series_characters"):
+                conn.executemany("UPDATE main.series_characters SET voice_bank_id = NULL "
+                                 "WHERE voice_bank_id = ?", [(rowid,) for rowid in bad])
+            clear = 'DELETE FROM main."voice_bank"'
+        else:
+            clear = f'UPDATE main."{table}" SET "{column}" = NULL'
         conn.executemany(f"{clear} WHERE rowid = ?", [(rowid,) for rowid in bad])
+    for table, column in _LINE_JSON_COLUMNS.items():
+        if column in _columns(conn, table):
+            _clear_unsafe_line_json(conn, table, column)
 
+
+def _columns(conn, table: str) -> set:
+    return {r[1] for r in conn.execute(f'PRAGMA main.table_info("{table}")')}
+
+
+def _clear_unsafe_line_json(conn, table: str, column: str) -> None:
+    """Clears each unsafe dub_filename inside the saved lines, keeping the value's form (plain or
+    gzip). A value that doesn't read as JSON is left: the app's own reader refuses it too."""
+    from lib import gzip_text
+    import json
+    changed = []
+    for rowid, value in conn.execute(
+            f'SELECT rowid, "{column}" FROM main."{table}" WHERE "{column}" IS NOT NULL'):
+        try:
+            items = json.loads(gzip_text.unpack(value) or "")
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(items, list):
+            continue
+        bad = [item for item in items if isinstance(item, dict) and item.get("dub_filename") is not None
+               and stored_file_ref(item["dub_filename"], "dub_clips") is None]
+        if not bad:
+            continue
+        for item in bad:
+            item["dub_filename"] = None
+        text = json.dumps(items, ensure_ascii=False)
+        changed.append((gzip_text.pack(text) if gzip_text.is_packed(value) else text, rowid))
+    conn.executemany(f'UPDATE main."{table}" SET "{column}" = ? WHERE rowid = ?', changed)
 
 def copy_rows(conn, src: str, table: str):
     """Replaces main.table's rows with src.table's, for the columns both
@@ -257,7 +296,7 @@ def limit_restored_accounts(conn, member_rights) -> None:
 _ACCOUNT_ID_COLUMNS = (("dramas", "owner_user_id"), ("dramas", "created_by_user_id"),
                        ("series", "owner_user_id"),
                        ("job_records", "owner_user_id"), ("activity_log", "owner_user_id"), ("translate_history", "user_id"),
-                       ("speaker_merge_undos", "user_id"), ("audit_log", "user_id"),
+                       ("audit_log", "user_id"),
                        ("chapter_marks", "user_id"), ("watch_bookmarks", "user_id"), ("profiles", "user_id"))
 
 

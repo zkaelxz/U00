@@ -240,7 +240,8 @@ def test_kept_accounts_get_restored_titles_by_email_never_by_id(isolated_db):
     assert _owner_and_private("drama", pc_title) == (None, 0)
     with db.get_conn() as conn:
         assert conn.execute("SELECT user_id FROM translate_history").fetchone()[0] == live_mei
-        assert conn.execute("SELECT user_id FROM speaker_merge_undos").fetchone()[0] is None
+        # Not handed to the live account that now has the undo's old id: no undo record comes across.
+        assert conn.execute("SELECT COUNT(*) FROM speaker_merge_undos").fetchone()[0] == 0
     assert {u["email"] for u in db.auth_list_users()} == {"mei@example.com",
                                                           "stranger@example.com"}
     assert db.auth_get_permissions(stranger) == db.auth_get_permissions(live_mei)

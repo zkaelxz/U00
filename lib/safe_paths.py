@@ -40,8 +40,9 @@ def is_device_name(name: str) -> bool:
 
 def plain_name(name) -> bool:
     """True when `name` is a bare file name: no separator, no `..`, no drive or
-    UNC form, no Windows device name."""
-    if not isinstance(name, str) or not name or name in (".", ".."):
+    UNC form, no Windows device name, and no trailing dot or space (Windows
+    drops them, so ".. " would name the parent folder)."""
+    if not isinstance(name, str) or not name or name.endswith((".", " ")):
         return False
     if any(c in name for c in ("/", "\\", ":", "\x00")) or name != os.path.basename(name):
         return False

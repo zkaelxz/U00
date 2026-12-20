@@ -49,6 +49,10 @@ def restore_kept_names():
 # Who may sign in and what they may do: never from the upload (auth_service).
 _RESTORE_KEPT_AUTH_TABLES = auth_service.RESTORE_KEPT_TABLES
 
+# Tables a restore leaves empty: a speaker merge's undo is single-use and short-lived, and its
+# JSON names the clip file it would put back, which the restore's file-name check doesn't read.
+_RESTORE_EMPTIED_TABLES = ("speaker_merge_undos",)
+
 # Tables a restore keeps from the live library even though they hold no secrets: this PC's usage
 # counts describe this PC, so another PC's backup never brings its own in. Not auth_service's list,
 # which is about who may sign in.
@@ -325,7 +329,8 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
         backup_has_accounts = True
         owners = {}
         _rebuild_from_upload(staged, scratch,
-                             skip_tables=[t for t in _RESTORE_KEPT_AUTH_TABLES if t not in taken],
+                             skip_tables=[t for t in _RESTORE_KEPT_AUTH_TABLES if t not in taken]
+                             + list(_RESTORE_EMPTIED_TABLES),
                              live_path=live_lib,
                              live_tables=[t for t in auth_service.RESTORE_LIVE_TABLES
                                           if t not in taken] + list(_RESTORE_LIVE_USAGE_TABLES),

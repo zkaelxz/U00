@@ -338,7 +338,7 @@ What they skip or keep:
   the live accounts are kept, the backup's `followed_channels` (sources.db)
   pass to the PC owner (`owner_user_id` NULL, `pc_owner` 0, automatic checks
   off, mode `notify`); every account id the restored rows name (titles,
-  series, job records, translate history, speaker-merge undos, and in a
+  series, job records, translate history, and in a
   restored `sources.db` tracked-series links, followers and extension-only marks) becomes
   the live account with the same email, or NULL (the PC owner) when there is
   none, its Google sign-in differs, or the backup's account row has no integer
@@ -397,7 +397,11 @@ What they skip or keep:
   restore clears every stored file name in those columns, the voice bank's and
   the benchmark cases' that is not a plain name (or `<its subfolder>/<plain
   name>`) before the restored library goes live, deciding from the text alone
-  (`library_restore_sql.clear_unsafe_file_names`, `lib.safe_paths.stored_file_ref`).
+  (`library_restore_sql.clear_unsafe_file_names`, `lib.safe_paths.stored_file_ref`),
+  and the same for each `dub_filename` inside `line_history` and
+  `translation_versions` snapshots; a deleted voice-bank row's
+  `series_characters.voice_bank_id` links are cleared. It also leaves
+  `speaker_merge_undos` empty (single-use records whose JSON names clip files).
 - **Auto-backup retention:** the newest copy from each of the 7 most recent days
   with a copy, plus the first copy of each of 4 more ISO weeks (at most 11); only copies this library
   manages are rotated (`KEEP_DAILY`, `KEEP_WEEKLY`).
