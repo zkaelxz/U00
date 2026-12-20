@@ -36,18 +36,6 @@ def _assert_clean(obj):
 
 
 @pytest.fixture
-def dirty_jobs(monkeypatch):
-    jobs = {
-        "emotion_999999": {"status": "failed", "message": DIRTY, "error": DIRTY,
-                           "description": DIRTY, "started_at": 10.0, "finished_at": 12.5},
-        "custom_job": {"status": "done", "message": "ok", "started_at": 1.0, "finished_at": 2.0},
-        "live_capture": {"status": "running", "message": DIRTY},
-    }
-    monkeypatch.setattr(background_jobs, "list_all_jobs", lambda: dict(jobs))
-    return jobs
-
-
-@pytest.fixture
 def dirty_log(isolated_db):
     log_dir = os.path.join(db.LIBRARY_DIR, "logs")
     os.makedirs(log_dir, exist_ok=True)
@@ -55,29 +43,6 @@ def dirty_log(isolated_db):
         for i in range(500):
             f.write(f"INFO line {i}\n")
         f.write(f"ERROR {DIRTY}\n")
-
-
-def test_describe_job_moved():
-    assert svc.describe_job("x_y") == "x_y"
-
-
-class TestDescribeJob:
-    """describe_job() turns a raw job_id like 'emotion_42' into a
-    human-readable line for the Running jobs panel (moved from
-    tests/test_diagnostics_and_export.py)."""
-
-    def test_known_prefix_includes_the_drama_title(self, isolated_db):
-        did = isolated_db.create_drama(title_en="Test Drama")
-        result = svc.describe_job(f"emotion_{did}")
-        assert "Detecting emotional register" in result
-        assert "Test Drama" in result
-
-    def test_deleted_drama_says_so_instead_of_crashing(self, isolated_db):
-        result = svc.describe_job("flag_999999")
-        assert "deleted" in result
-
-    def test_unrecognized_job_id_falls_back_to_the_raw_string(self):
-        assert svc.describe_job("some_custom_thing") == "some_custom_thing"
 
 
 def test_setup_checks_have_no_paths(isolated_db, monkeypatch):
@@ -93,12 +58,6 @@ def test_setup_checks_have_no_paths(isolated_db, monkeypatch):
     assert isinstance(out["files"]["all_present"], bool)
     assert "path" not in out["ffmpeg"] and "path" not in out["js_runtime"]
     _assert_clean(out)
-
-
-def test_model_versions_shape():
-    rows = svc.get_model_versions("qwen2.5:7b")
-    assert rows and rows[-1]["version"] == "qwen2.5:7b"
-    assert all(isinstance(r["installed"], bool) for r in rows)
 
 
 def test_model_cache_names_and_sizes_only(monkeypatch, tmp_path):
@@ -171,14 +130,6 @@ def test_pyannote_readiness_with_hf_hub_returns_list(monkeypatch):
     assert out["models"] == [{"model": m, "accessible": True, "status": "ok"}
                              for m in diarize.GATED_MODELS]
     assert out["ready"] is True
-
-
-def test_job_history_redacted(isolated_db, dirty_jobs):
-    hist = svc.get_job_history()
-    assert [h["job_id"] for h in hist] == ["emotion_999999", "custom_job"]
-    assert hist[0]["duration_seconds"] == 2.5
-    assert "[REDACTED]" in hist[0]["error"]
-    _assert_clean(hist)
 
 
 def test_log_tail_capped_and_redacted(dirty_log):

@@ -61,4 +61,4 @@ def test_level_clip_applies_the_gain_to_a_real_segment():
     pydub = __import__("pytest").importorskip("pydub")
     clip = pydub.AudioSegment(tone(-26.0).tobytes(), frame_rate=RATE, sample_width=2, channels=1)
     levelled = levelling.level_clip(clip)
-    assert abs(levelling.clip_speech_level(levelled) - levelling.TARGET_DBFS) < 0.6
+    assert abs(levelling.speech_level_dbfs(*levelling._clip_arguments(levelled)) - levelling.TARGET_DBFS) < 0.6

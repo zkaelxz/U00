@@ -1,9 +1,15 @@
 """Reading data (resume point, history, notes, comic view prefs), the Quick video profile and new-chapter dismissals are kept per sign-in account."""
+import contextlib
 import json
 
 import pytest
 
 from services import quick_video_service
+
+
+def _profile_count(db):
+    with contextlib.closing(db.get_conn()) as conn:
+        return conn.execute("SELECT COUNT(*) FROM profiles").fetchone()[0]
 
 
 def _drama(db):
@@ -56,11 +62,11 @@ def test_reading_for_an_account_with_no_data_makes_no_profile(isolated_db):
     db = isolated_db
     d = _drama(db)
     a = db.auth_create_user("a@example.com")
-    before = len(db.list_profiles())
+    before = _profile_count(db)
     assert db.get_progress(d, user_id=a) is None
     assert db.get_personal_notes(d, user_id=a) == ""
     assert db.list_continue_reading(user_id=a) == []
-    assert len(db.list_profiles()) == before
+    assert _profile_count(db) == before
 
 
 def test_deleting_an_account_deletes_its_reading_data(isolated_db):
