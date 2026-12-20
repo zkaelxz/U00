@@ -15,6 +15,8 @@ import time
 
 import pytest
 
+from tests.test_split_guards import _SKIP_DIRS
+
 pytest.importorskip("fastapi")
 pytest.importorskip("httpx")  # TestClient's transport
 
@@ -1010,7 +1012,7 @@ def test_only_the_facades_import_their_split_modules():
     split_files = {m.replace(".", "/") + ".py" for m in allowed}
     offenders = []
     for base, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in {"node_modules", ".git", "frontend", "venv", ".venv", "__pycache__"}]
+        dirs[:] = [d for d in dirs if d not in (_SKIP_DIRS | {"frontend"}) and not d.startswith(".")]
         for name in files:
             path = os.path.join(base, name)
             rel = os.path.relpath(path, root).replace(os.sep, "/")
