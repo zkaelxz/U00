@@ -9,7 +9,7 @@ import { BlindPick } from './BlindPick'
 import { pickTotalsLine } from './blindPickText'
 import {
   arenaRunNames, deltaTone, leftOutLine, formatCost, formatDelta, formatJudgeScore, formatLatency, formatScore, judgeRunLine, metricName, metricNote,
-  mixedMetricNote, mixedScorerNote, plainError, timingLine, caseTimingLine,
+  mixedMetricNote, mixedScorerNote, plainError, timingLine, caseTimingLine, runTextChecksLine, resultTextChecksLine,
   runConfigLabel, runExtraLabel, runStatusLabel, scriptCountsLine, runStatusTone, benchmarkTierLabel, tierTone,
 } from './benchmarkForm'
 
@@ -122,6 +122,11 @@ export function ArenaView({ target, phone, onClose }: { target: ArenaTarget; pho
                       {scriptCountsLine(r.script_counts)}
                     </span>
                   )}
+                  {runTextChecksLine(r.gender_flips, r.names_missed_count) && (
+                    <span className="muted num" data-testid="arena-text-checks">
+                      {runTextChecksLine(r.gender_flips, r.names_missed_count)}
+                    </span>
+                  )}
                   {timingLine(r.timing) && (
                     <span className="muted num" data-testid="arena-timing">
                       {timingLine(r.timing)}
@@ -214,6 +219,11 @@ function ResultCell({ res, name, showRun }: { res: BenchmarkResult | null; name:
           {res.script_counts && (
             <span className="muted num" data-testid="result-script-counts">
               {scriptCountsLine(res.script_counts)}
+            </span>
+          )}
+          {resultTextChecksLine(res.gender_flip, res.names_missed) && (
+            <span className="warn num" data-testid="result-text-checks">
+              {resultTextChecksLine(res.gender_flip, res.names_missed)}
             </span>
           )}
           {res.timing && <span className="muted num" data-testid="result-timing">{caseTimingLine(res.timing)}</span>}
