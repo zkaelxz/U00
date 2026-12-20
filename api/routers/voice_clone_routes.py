@@ -12,13 +12,15 @@ Permissions (docs/remote-access-decision.md):
   - start an extraction: jobs.start (local ffmpeg only, no paid engine);
   - list candidates: lines.read (they carry the matched line's text);
   - preview a candidate: media.stream (audio bytes);
-  - choose a candidate: lines.edit. It writes a file, but no client bytes:
+  - choose a candidate: lines.edit + lines.read (the answer carries the
+    speaker's sample lines). It writes a file, but no client bytes:
     it copies a clip cut from the drama's own audio, like the existing
     voice-bank apply (lines.edit), and sets one speaker's fields. It never
     deletes the previous clip (deletes are PC-only);
   - save to the voice bank: admin.library (a library catalogue write,
     like the voice-bank rename);
-  - series-character link: lines.edit (like the other character fields).
+  - series-character link: lines.edit + lines.read (like the other character
+    fields, whose answer carries sample lines).
 """
 
 from typing import Optional
@@ -88,7 +90,7 @@ def get_candidate_audio(drama_id: int = Path(ge=1), candidate_id: str = _CANDIDA
 
 
 @router.post("/dramas/{drama_id}/reference-clips/candidates/{candidate_id}/choose",
-             dependencies=[require_permission("lines.edit")], response_model=CharactersEntry,
+             dependencies=[require_permission("lines.edit", "lines.read")], response_model=CharactersEntry,
              summary="Use one candidate as its speaker's clone reference",
              responses=_ERR)
 def post_choose_candidate(drama_id: int = Path(ge=1), candidate_id: str = _CANDIDATE_ID):
@@ -105,7 +107,7 @@ def post_save_to_voice_bank(body: VoiceCloneBankSaveRequest, drama_id: int = Pat
                                                   notes=body.notes)
 
 
-@router.post("/dramas/{drama_id}/series-link", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/series-link", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=CharactersEntry,
              summary="Link a speaker to a known series character (null unlinks)",
              responses=_ERR)

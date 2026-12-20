@@ -35,28 +35,28 @@ _404_422 = error_responses(404, 422)
 _404_409_422 = error_responses(404, 422, 409)
 
 
-@router.post("/dramas/{drama_id}/lines/{line_id}", dependencies=[require_permission("lines.edit")], response_model=ReviewLinesLine,
+@router.post("/dramas/{drama_id}/lines/{line_id}", dependencies=[require_permission("lines.edit", "lines.read")], response_model=ReviewLinesLine,
              summary="Edit some fields of one line (409 if `expected` old values differ)",
              responses=_404_409_422)
 def post_patch_line(body: LinesPatchRequest, drama_id: int = Path(ge=1), line_id: int = Path(ge=1)):
     return lines_service.patch_line(drama_id, line_id, **body.model_dump(exclude_unset=True))
 
 
-@router.post("/dramas/{drama_id}/lines/{line_id}/reviewed", dependencies=[require_permission("lines.edit")], response_model=ReviewLinesLine,
+@router.post("/dramas/{drama_id}/lines/{line_id}/reviewed", dependencies=[require_permission("lines.edit", "lines.read")], response_model=ReviewLinesLine,
              summary="Mark one line's translation checked, or unchecked (409 if `expected_en` differs)",
              responses=_404_409_422)
 def post_set_reviewed(body: LinesReviewedRequest, drama_id: int = Path(ge=1), line_id: int = Path(ge=1)):
     return lines_service.set_reviewed(drama_id, line_id, body.reviewed, body.expected_en)
 
 
-@router.post("/dramas/{drama_id}/lines/{line_id}/mark", dependencies=[require_permission("lines.edit")], response_model=ReviewLinesLine,
+@router.post("/dramas/{drama_id}/lines/{line_id}/mark", dependencies=[require_permission("lines.edit", "lines.read")], response_model=ReviewLinesLine,
              summary="Mark one line's translation wrong or mixed, or clear its mark (409 if `expected_en` differs)",
              responses=_404_409_422)
 def post_set_mark(body: LinesMarkRequest, drama_id: int = Path(ge=1), line_id: int = Path(ge=1)):
     return lines_service.set_mark(drama_id, line_id, body.mark, body.expected_en)
 
 
-@router.post("/dramas/{drama_id}/lines/{line_id}/feedback", dependencies=[require_permission("lines.edit")], response_model=ReviewLinesLine,
+@router.post("/dramas/{drama_id}/lines/{line_id}/feedback", dependencies=[require_permission("lines.edit", "lines.read")], response_model=ReviewLinesLine,
              summary="Thumbs-down on one line: marks it wrong and keeps an optional better wording for the learned style (409 if `expected_en` differs)",
              responses=_404_409_422)
 def post_line_feedback(body: LinesFeedbackRequest, drama_id: int = Path(ge=1), line_id: int = Path(ge=1)):
@@ -71,7 +71,7 @@ def post_mark_episode_reviewed(drama_id: int = Path(ge=1)):
     return lines_service.mark_episode_reviewed(drama_id)
 
 
-@router.post("/dramas/{drama_id}/lines/{line_id}/dismiss-flag", dependencies=[require_permission("lines.edit")], response_model=ReviewLinesLine,
+@router.post("/dramas/{drama_id}/lines/{line_id}/dismiss-flag", dependencies=[require_permission("lines.edit", "lines.read")], response_model=ReviewLinesLine,
              summary="Clear one line's flag and flag note", responses=_404_422)
 def post_dismiss_flag(drama_id: int = Path(ge=1), line_id: int = Path(ge=1)):
     return lines_service.dismiss_flag(drama_id, line_id)
@@ -100,7 +100,7 @@ def post_find_replace_apply(body: LinesFindReplaceApplyRequest, drama_id: int = 
     return lines_service.apply_find_replace(drama_id, [m.model_dump() for m in body.matches])
 
 
-@router.post("/dramas/{drama_id}/lines/{line_id}/accept-tm", dependencies=[require_permission("lines.edit")], response_model=ReviewLinesLine,
+@router.post("/dramas/{drama_id}/lines/{line_id}/accept-tm", dependencies=[require_permission("lines.edit", "lines.read")], response_model=ReviewLinesLine,
              summary="Accept a translation-memory suggestion for one line (409 if its English changed)",
              responses=_404_409_422)
 def post_accept_tm(body: LinesAcceptTmRequest, drama_id: int = Path(ge=1),
@@ -122,7 +122,7 @@ def delete_note(drama_id: int = Path(ge=1), note_id: int = Path(ge=1)):
     return lines_service.delete_note(drama_id, note_id)
 
 
-@router.post("/dramas/{drama_id}/shorten-overlong", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/shorten-overlong", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=LinesShortenResult,
              summary="Rewrite lines too long for their time slot more concisely (LLM)",
              responses=error_responses(404, 422, 409, 403, 429, 503))

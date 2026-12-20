@@ -845,6 +845,9 @@ class TestAuthOn:
         assert c.post(_apply_path(did, ids[0]), json=body, headers=h).status_code == 403
         assert isolated_db.load_line_objects(did)[0].zh == "你好"
         auth_service.grant_permission(u["id"], "lines.edit")
+        # The answer carries the line's new text, so editing alone isn't enough.
+        assert c.post(_apply_path(did, ids[0]), json=body, headers=h).status_code == 403
+        auth_service.grant_permission(u["id"], "lines.read")
         r = c.post(_apply_path(did, ids[0]), json=body, headers=h)
         assert r.status_code == 200, r.text
         assert isolated_db.load_line_objects(did)[0].zh == "新的文字"

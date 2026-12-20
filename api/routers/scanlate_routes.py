@@ -7,12 +7,15 @@ list and the original/typeset images.
 
 - GET  /dramas/{id}/config                  library.read
 - GET  /dramas/{id}/pages/{pid}             lines.read   (regions carry text)
-- PATCH /dramas/{id}/pages/{pid}/regions/{rid}  lines.edit (one text box, compare-and-set
+- PATCH /dramas/{id}/pages/{pid}/regions/{rid}  lines.edit + lines.read (one text box, compare-and-set
                                               on the page rev; 409 when stale)
-- POST /dramas/{id}/pages/{pid}/regions     lines.edit   (a new text box, same check)
-- DELETE /dramas/{id}/pages/{pid}/regions/{rid}?expected_rev=  lines.edit (same check)
-- POST /dramas/{id}/pages/{pid}/undo        lines.edit   (the page's latest box edit, add
-                                              or delete)
+- POST /dramas/{id}/pages/{pid}/regions     lines.edit + lines.read (a new text box, same check)
+- DELETE /dramas/{id}/pages/{pid}/regions/{rid}?expected_rev=  lines.edit + lines.read (same check)
+- POST /dramas/{id}/pages/{pid}/undo        lines.edit + lines.read (the page's latest box
+                                              edit, add or delete)
+- POST /dramas/{id}/pages/{pid}/regions/{rid}/redo  jobs.start + lines.read + the engine check
+
+Every write above answers with the page's text boxes, hence lines.read.
 - GET  /dramas/{id}/run-notes               library.read
 - POST /dramas/{id}/pages                   media.upload (admin only; away from the PC only
                                               while the remote-uploads switch is on)
@@ -71,7 +74,7 @@ _REDO_ERRS: dict[int | str, dict[str, Any]] = {**_EDIT_ERRS}
 # lines.edit like the comic viewer's other edits: a text box is the comic's
 # equivalent of a line's English. Re-rendering stays a job (POST .../render).
 @router.patch("/dramas/{drama_id}/pages/{page_id}/regions/{region_id}",
-              dependencies=[require_permission("lines.edit")],
+              dependencies=[require_permission("lines.edit", "lines.read")],
               response_model=ScanlatePageDetail, responses=_EDIT_ERRS,
               summary="Change one text box (English, box, kind, font, colour) if the page is still "
                       "at expected_rev; 409 with the current rev otherwise")
@@ -85,7 +88,7 @@ def patch_region(body: ComicRegionEditRequest, drama_id: int = Path(ge=1, le=2**
 
 
 @router.post("/dramas/{drama_id}/pages/{page_id}/regions",
-             dependencies=[require_permission("lines.edit")],
+             dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=ScanlatePageDetail, responses=_EDIT_ERRS,
              summary="Add one text box inside the page if it is still at expected_rev; the "
                      "new box is the last region in the answer")
@@ -97,7 +100,7 @@ def post_region(body: ComicRegionCreateRequest, drama_id: int = Path(ge=1, le=2*
 
 # The rev is a query parameter: some clients and proxies drop a DELETE body.
 @router.delete("/dramas/{drama_id}/pages/{page_id}/regions/{region_id}",
-               dependencies=[require_permission("lines.edit")],
+               dependencies=[require_permission("lines.edit", "lines.read")],
                response_model=ScanlatePageDetail, responses=_EDIT_ERRS,
                summary="Remove one text box if the page is still at expected_rev")
 def delete_region(drama_id: int = Path(ge=1, le=2**31 - 1),
@@ -119,7 +122,7 @@ def _require_scanlate_engine(request: Request, named) -> tuple[str, bool]:
 
 
 @router.post("/dramas/{drama_id}/pages/{page_id}/regions/{region_id}/redo",
-             dependencies=[require_permission("jobs.start")],
+             dependencies=[require_permission("jobs.start", "lines.read")],
              response_model=ScanlatePageDetail, responses=_REDO_ERRS,
              summary="Read one text box again and translate it again (mode both), or translate "
                      "its current source text again (mode translate), then re-render the page")
@@ -132,7 +135,7 @@ def post_region_redo(body: ScanlateRegionRedoRequest, request: Request,
 
 
 @router.post("/dramas/{drama_id}/pages/{page_id}/undo",
-             dependencies=[require_permission("lines.edit")],
+             dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=ScanlatePageDetail, responses=_EDIT_ERRS,
              summary="Undo the page's latest text-box edit, new box or deletion if nothing "
                      "else wrote the page since")

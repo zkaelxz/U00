@@ -109,7 +109,7 @@ class TrackImportRequest(BaseModel):
     confirm_overwrite: bool = False
 
 
-@router.post("/dramas/{drama_id}/track/preview", dependencies=[require_permission("lines.edit")],
+@router.post("/dramas/{drama_id}/track/preview", dependencies=[require_permission("lines.edit", "lines.read")],
              response_model=SubtitleImportPreview, responses=_ERRORS,
              summary="Read a text subtitle track inside the title's media file; says what importing it would do, changes nothing")
 async def post_track_preview(body: TrackImportRequest, drama_id: int = Path(ge=1)):
