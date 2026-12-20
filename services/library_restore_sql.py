@@ -551,16 +551,17 @@ def hand_follows_to_pc_owner(sources_path: str) -> None:
 
 
 def drop_pc_owner_follow_powers(sources_path: str) -> None:
-    """For a restore that brings the backup's accounts: a followed channel that names
-    no account was the backup PC owner's, and a backup file can come from anywhere,
-    so it comes back as "Notify me" with automatic checks off. An account's own follow
-    keeps its settings; its owner is a member now, so it loses the owner's powers at
-    its next check (live_follow_service.owner_still_pc_owner)."""
+    """For a restore that brings the backup's accounts: a backup file can come from
+    anywhere and its accounts come back as members, so no follow keeps the PC owner's
+    powers (auto-start, the owner's cookies, push). One that names no account was the
+    backup PC owner's and also stops checking on its own. An account id the restore
+    does not create can later be given to a new account, which may be an admin, so
+    the poller's later check of the owner is not enough."""
     conn = _open_carry_conn(sources_path)
     try:
         if "followed_channels" in _table_names(conn, "main"):
-            conn.execute("UPDATE followed_channels SET pc_owner = 0, auto_check = 0, mode = 'notify' "
-                         "WHERE owner_user_id IS NULL")
+            conn.execute("UPDATE followed_channels SET pc_owner = 0, mode = 'notify'")
+            conn.execute("UPDATE followed_channels SET auto_check = 0 WHERE owner_user_id IS NULL")
     finally:
         conn.close()
 
