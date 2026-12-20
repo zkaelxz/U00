@@ -327,7 +327,8 @@ def generate_ass_text(drama_id: int, field: str = "en", style: Optional[dict] = 
                       wrap_chars_source: Optional[int] = None,
                       frame_aspect=TITLE_VIDEO, sound_captions: bool = False,
                       reading_line: bool = False, karaoke: bool = False,
-                      ear_placement: bool = False) -> str:
+                      ear_placement: bool = False,
+                      lines_window: Optional[tuple] = None) -> str:
     """Generates ASS subtitle text for one drama --
     pure and read-only, returns text only.
 
@@ -353,6 +354,11 @@ def generate_ass_text(drama_id: int, field: str = "en", style: Optional[dict] = 
     ear_placement puts lines heard in one ear of a
     stereo title at the bottom left or right (ear_marks_service's current
     marks; none when they are missing or out of date).
+    lines_window=(start, end) keeps only the lines inside that span of the
+    video and times them from its start (subtitle_formats.lines_for_clip),
+    for a clip burned from a cut of the video; speaker colours, notes and
+    ear marks are still worked out over the whole title, so the clip looks
+    as the full export does.
 
     Not done here: persisting the style per drama (it's per-request), the
     Package zip, "Mark as exported" (mark_exported), and any binary/file
@@ -366,21 +372,8 @@ def generate_ass_text(drama_id: int, field: str = "en", style: Optional[dict] = 
     if field not in _SUBTITLE_FIELDS:
         raise InvalidInputError("Unknown subtitle field.")
     merged_style = build_ass_style(preset, style)
-    if speaker_colors is not None:
-        if not isinstance(speaker_colors, dict):
-            raise InvalidInputError("'speaker_colors' must be an object.")
-        if len(speaker_colors) > MAX_SPEAKER_COLORS:
-            raise InvalidInputError("'speaker_colors' has too many entries.")
-        for label, color in speaker_colors.items():
-            if not isinstance(label, str):
-                raise InvalidInputError("Speaker labels must be strings.")
-            if len(label) > MAX_SPEAKER_LABEL_LEN:
-                raise InvalidInputError("A speaker label is too long.")
-            check_color(color, "speaker_colors")
-    if notes_as_separate_line and not include_notes:
-        raise InvalidInputError("'notes_as_separate_line' requires 'include_notes'.")
-    check_wrap(wrap_chars_en, "wrap_chars_en")
-    check_wrap(wrap_chars_source, "wrap_chars_source")
+    _check_ass_options(speaker_colors, include_notes, notes_as_separate_line,
+                       wrap_chars_en, wrap_chars_source)
 
     drama, lines = _load_drama_and_lines(drama_id, with_words=karaoke)
     if reading_line and field != "en":
@@ -403,6 +396,9 @@ def generate_ass_text(drama_id: int, field: str = "en", style: Optional[dict] = 
 
     notes_by_idx = _load_notes_by_idx(drama_id) if include_notes else None
     ass_header, ass_header_key = subtitle_ass.ass_header_for(drama.get("ass_styles"), lines)
+    ear_sides = ear_marks_service.fresh_sides(drama_id, lines) if ear_placement else None
+    if lines_window is not None:
+        lines, notes_by_idx = _clip_lines_and_notes(lines, notes_by_idx, *lines_window)
 
     wrap_chars = build_wrap_chars(wrap_chars_en, wrap_chars_source)
     source_text = subtitle_ass.source_rows(
@@ -414,8 +410,37 @@ def generate_ass_text(drama_id: int, field: str = "en", style: Optional[dict] = 
         title=drama.get("title_en") or drama.get("title_zh") or "",
         notes_as_separate_line=notes_as_separate_line, frame_aspect=frame_aspect,
         ass_header=ass_header, ass_header_key=ass_header_key, source_text=source_text,
-        ear_placement=ear_marks_service.fresh_sides(drama_id, lines) if ear_placement else None,
-        **break_language(drama))
+        ear_placement=ear_sides, **break_language(drama))
+
+
+def _check_ass_options(speaker_colors, include_notes, notes_as_separate_line,
+                       wrap_chars_en, wrap_chars_source):
+    if speaker_colors is not None:
+        if not isinstance(speaker_colors, dict):
+            raise InvalidInputError("'speaker_colors' must be an object.")
+        if len(speaker_colors) > MAX_SPEAKER_COLORS:
+            raise InvalidInputError("'speaker_colors' has too many entries.")
+        for label, color in speaker_colors.items():
+            if not isinstance(label, str):
+                raise InvalidInputError("Speaker labels must be strings.")
+            if len(label) > MAX_SPEAKER_LABEL_LEN:
+                raise InvalidInputError("A speaker label is too long.")
+            check_color(color, "speaker_colors")
+    if notes_as_separate_line and not include_notes:
+        raise InvalidInputError("'notes_as_separate_line' requires 'include_notes'.")
+    check_wrap(wrap_chars_en, "wrap_chars_en")
+    check_wrap(wrap_chars_source, "wrap_chars_source")
+
+
+def _clip_lines_and_notes(lines, notes_by_idx, start: float, end: float):
+    """lines_for_clip's copies, with the notes moved to the new line numbers
+    it gives them (notes are kept by idx, and the clip renumbers from 0)."""
+    inside = [ln for ln in lines if ln.end > start and ln.start < end]
+    clipped = subtitle_formats.lines_for_clip(inside, start, end)
+    if notes_by_idx:
+        notes_by_idx = {new.idx: notes_by_idx[old.idx]
+                        for old, new in zip(inside, clipped) if old.idx in notes_by_idx}
+    return clipped, notes_by_idx
 
 
 def get_export_readiness(drama_id: int) -> dict:

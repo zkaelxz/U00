@@ -783,6 +783,9 @@ class BurnPreviewStart(BaseModel):
     field: Optional[Literal["en", "zh", "bilingual"]] = None
     reading_line: bool = False
     karaoke: bool = False
+    include_notes: bool = False
+    notes_as_separate_line: bool = False
+    sound_captions: bool = False
 
 
 class BurnPreviewStarted(BaseModel):

@@ -11,6 +11,8 @@ generate_subtitle_text() only returns text for the caller to serve.
 
 import os
 import sys
+from dataclasses import replace
+
 import pytest
 
 from core import Line, lines_from_rows
@@ -936,14 +938,86 @@ class TestSourceWrapUsesTheTitlesLanguage:
         assert self.TEXT[:10] in text and self.TEXT[:16] not in text
         assert set(seen) == {("ja", "traditional")}
 
-    def test_burn_preview_ass_carries_the_language(self, monkeypatch):
+
+def _dialogue(ass):
+    return [ln for ln in ass.splitlines() if ln.startswith("Dialogue:")]
+
+
+class TestAssLinesWindow:
+    """generate_ass_text(lines_window=...) is what the burn preview renders, so a
+    clip looks as the full export does."""
+
+    LINES = [Line(idx=0, start=0.0, end=2.0, zh="你好", en="Hello", speaker="A"),
+             Line(idx=1, start=12.5, end=15.25, zh="再见", en="Goodbye", speaker="B"),
+             Line(idx=2, start=83.0, end=86.0, zh="砰", en="door slams", sfx=True, speaker="A")]
+
+    def _title(self, isolated_db, lines=None, **fields):
+        did = _drama(isolated_db, **fields)
+        isolated_db.save_lines(did, lines or self.LINES)
+        return did
+
+    def test_the_window_keeps_overlapping_lines_retimed_to_the_clip(self, isolated_db):
+        did = self._title(isolated_db)
+        rows = _dialogue(export_service.generate_ass_text(did, frame_aspect=None,
+                                                          lines_window=(10.5, 17.25)))
+        assert len(rows) == 1
+        assert rows[0].startswith("Dialogue: 0,0:00:02.00,0:00:04.75,") and rows[0].endswith(",Goodbye")
+
+    def test_overlapping_cues_both_stay_fully_visible(self, isolated_db):
+        did = self._title(isolated_db, [Line(idx=0, start=10.0, end=14.0, zh="a", en="One"),
+                                        Line(idx=1, start=12.0, end=16.0, zh="b", en="Two")])
+        rows = _dialogue(export_service.generate_ass_text(did, frame_aspect=None,
+                                                          lines_window=(10.0, 18.0)))
+        assert [r.split(",")[1:3] for r in rows] == [["0:00:00.00", "0:00:04.00"],
+                                                     ["0:00:02.00", "0:00:06.00"]]
+
+    def test_karaoke_is_timed_to_the_clip(self, isolated_db):
+        from segment_splitting import encode_line_words
+        words = [{"word": "再", "start": 12.5, "end": 13.0}, {"word": "见", "start": 13.5, "end": 15.0}]
+        did = self._title(isolated_db, [Line(idx=0, start=12.5, end=15.25, zh="再见", en="Goodbye",
+                                             word_timings=encode_line_words("再见", words))])
+        rows = _dialogue(export_service.generate_ass_text(
+            did, "zh", frame_aspect=None, karaoke=True, lines_window=(10.5, 17.25)))
+        assert rows[0].endswith(r",{\2a&H90&}{\kf50}再{\k50}{\kf150}见{\r}")
+
+    def test_sound_effects_keep_their_style(self, isolated_db):
+        did = self._title(isolated_db)
+        rows = _dialogue(export_service.generate_ass_text(did, frame_aspect=None,
+                                                          lines_window=(82.0, 87.0)))
+        assert ",SFX,,0,0,0,,[door slams]" in rows[0]
+
+    def test_the_language_reaches_the_clip(self, isolated_db, monkeypatch):
         import segment
-        from services import media_playback_service
         monkeypatch.setattr(segment, "line_break_tiers", lambda *a, **k: [{10}])
-        line = Line(idx=0, start=0.0, end=2.0, zh=self.TEXT, en="")
-        _, _, ass = media_playback_service.burn_preview_ass(
-            [line], line, {"wrap_chars": {"en": 42, "zh": 16}, "language": "ja"})
-        assert self.TEXT[:10] + "\\N" in ass
+        did = self._title(isolated_db, [Line(idx=0, start=0.0, end=2.0, zh=TestSourceWrapUsesTheTitlesLanguage.TEXT, en="")],
+                          source_language="ja")
+        ass = export_service.generate_ass_text(did, "zh", frame_aspect=None, wrap_chars_source=16,
+                                               lines_window=(0.0, 2.0))
+        assert TestSourceWrapUsesTheTitlesLanguage.TEXT[:10] + "\\N" in ass
+
+    def test_the_clip_matches_the_export_for_a_title_with_a_header_notes_and_speakers(
+            self, isolated_db, monkeypatch):
+        import json
+        styles = {"headers": {"h1": {"styles": [{"name": "Talk", "fontname": "Arial", "fontsize": "40",
+                                                 "alignment": "2"}],
+                                     "script_info": {"playresx": "1920", "playresy": "1080"}}}}
+        event = json.dumps({"header": "h1", "style": "Talk"})
+        did = self._title(isolated_db, [replace(ln, ass_event=event) for ln in self.LINES],
+                          ass_styles=json.dumps(styles))
+        monkeypatch.setattr(export_service, "_load_notes_by_idx", lambda d: {1: [{"term": "Term", "note": "a note"}]})
+        kw = dict(frame_aspect=None, include_notes=True, per_speaker_colors=True)
+        full = export_service.generate_ass_text(did, **kw)
+        clip = export_service.generate_ass_text(did, lines_window=(10.5, 17.25), **kw)
+        header_of = lambda text: text.split("[Events]")[0]
+        assert header_of(clip) == header_of(full) and "PlayResX: 1920" in clip
+        assert "a note" in _dialogue(clip)[0]
+
+    def test_speaker_colours_come_from_the_whole_title(self, isolated_db):
+        did = self._title(isolated_db)
+        styles = lambda text: [ln for ln in text.splitlines() if ln.startswith("Style:")]
+        full = export_service.generate_ass_text(did, frame_aspect=None)
+        clip = export_service.generate_ass_text(did, frame_aspect=None, lines_window=(10.5, 17.25))
+        assert len(styles(full)) > 2 and styles(clip) == styles(full)
 
 
 class TestVideoFrameAspect:
