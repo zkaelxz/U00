@@ -8,10 +8,12 @@ import {
   changedFields,
   createBox,
   deleteBox,
+  draftDirty,
   draftFields,
   draftOf,
   draftValid,
   parseSize,
+  renderWhenFree,
   saveThenRedo,
   undoEdit,
   type EditorApi,
@@ -230,6 +232,52 @@ describe('saveThenRedo', () => {
     expect(api.page).toHaveBeenCalledTimes(1)
     expect(next.page?.rev).toBe(9)
     expect(next.error).toBeInstanceOf(ApiError)
+  })
+})
+
+describe('draftDirty', () => {
+  const r = region()
+  it('is false for an untouched draft', () => expect(draftDirty(r, draftOf(r))).toBe(false))
+  it('is true once the English, the original or the font differs', () => {
+    expect(draftDirty(r, { ...draftOf(r), text: 'Hi' })).toBe(true)
+    expect(draftDirty(r, { ...draftOf(r), source: '新原文' })).toBe(true)
+    expect(draftDirty(r, { ...draftOf(r), fontCategory: 'bold' })).toBe(true)
+  })
+})
+
+describe('renderWhenFree', () => {
+  const started = { job_id: 'scanlate_7' } as never
+  const busy = () => new ApiError(409, { code: 'conflict', message: 'Busy.' }, 'POST')
+  const opts = { tries: 3, waitMs: 1000 }
+  it('returns the job on the first success', async () => {
+    const render = vi.fn(async () => started)
+    expect(await renderWhenFree(render, opts)).toBe(started)
+    expect(render).toHaveBeenCalledTimes(1)
+  })
+  it('tries again after a 409 and then succeeds', async () => {
+    vi.useFakeTimers()
+    const render = vi.fn().mockRejectedValueOnce(busy()).mockResolvedValueOnce(started)
+    const result = renderWhenFree(render, opts)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await result).toBe(started)
+    expect(render).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+  it('gives up with the last 409 after its tries', async () => {
+    vi.useFakeTimers()
+    const err = busy()
+    const render = vi.fn().mockRejectedValue(err)
+    const result = renderWhenFree(render, opts)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await result).toEqual({ error: err })
+    expect(render).toHaveBeenCalledTimes(3)
+    vi.useRealTimers()
+  })
+  it('returns any other error at once', async () => {
+    const err = new ApiError(500, { code: 'internal', message: 'No.' }, 'POST')
+    const render = vi.fn().mockRejectedValue(err)
+    expect(await renderWhenFree(render, opts)).toEqual({ error: err })
+    expect(render).toHaveBeenCalledTimes(1)
   })
 })
 
