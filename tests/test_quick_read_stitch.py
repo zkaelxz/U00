@@ -347,7 +347,7 @@ def test_a_dark_flat_seam_with_drawing_on_both_sides_is_joined():
     assert quick_read_stitch.dark_seam_runs_on(white, white) is False
 
 
-def test_a_japanese_run_never_joins_dark_seams_and_others_do(isolated_db, monkeypatch):
+def test_only_korean_and_chinese_runs_join_dark_seams(isolated_db, monkeypatch):
     calls = []
     real = quick_read_stitch.stitch
 
@@ -355,7 +355,14 @@ def test_a_japanese_run_never_joins_dark_seams_and_others_do(isolated_db, monkey
         calls.append(kwargs.get("dark_seams"))
         return real(decoded, max_bytes, *args, **kwargs)
     monkeypatch.setattr(quick_read_stitch, "stitch", spy)
-    for language, run_id in (("ja", "r-ja"), ("ko", "r-ko")):
+    for language, run_id in (("ja", "r-ja"), ("", "r-none"), ("ko", "r-ko"), ("zh", "r-zh")):
         _run(monkeypatch, {"stitch": True, "filter_pages": False, "source_language": language, "run_id": run_id},
              _wire(_caption_pair()))
-    assert calls == [False, True]
+    assert calls == [False, False, True, True]
+
+
+def test_separate_black_pages_with_art_near_both_edges_are_still_joined_only_by_the_option():
+    # What the option trades off: this pair is indistinguishable from a cut caption, which is why
+    # Japanese and unnamed-language runs never turn it on.
+    pages = [_dark_page("p0", [(1100, 1120)]), _dark_page("p1", [(10, 30)])]
+    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024) == pages
