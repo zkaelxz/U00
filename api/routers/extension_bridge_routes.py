@@ -465,14 +465,14 @@ def _drop_quick_reads(payload: dict, principal) -> dict:
              summary="Device token: forget the finished pages of chapters (chapters) and whole series (series), every page (all) or those older than older_than_days, so the next grab starts anew; a member's own pages only")
 async def post_quick_reads_clear_cache(request: Request):
     principal = request.state.principal
-    return await _handle(request, lambda payload: extension_bridge_service.clear_quick_read_cache(payload, principal))
+    return await _handle(request, lambda payload: extension_bridge_service.clear_quick_read_cache(payload, principal=principal))
 
 
 @router.post("/quick-reads/cache", dependencies=[require_device_token()],
              summary="Device token: size, page count and age in days of the oldest finished Quick read pages kept on the PC; a member's own pages only")
 async def post_quick_reads_cache(request: Request):
     principal = request.state.principal
-    return await _handle(request, lambda payload: extension_bridge_service.quick_read_cache_stats(payload, principal))
+    return await _handle(request, lambda payload: extension_bridge_service.quick_read_cache_stats(payload, principal=principal))
 
 
 _VIDEO_NEEDS = ("media.import_url", "jobs.start")

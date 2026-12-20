@@ -62,9 +62,11 @@ def _reader(principal) -> str | None:
 
 
 def _cache_scope(principal) -> str | None:
-    """Whose cached pages a clear or count covers: everyone's (None) for the PC's own token and an admin
-    account's phone, else only the pages this member was given (owner, 2026-12-20)."""
-    if principal is None or comic_options_service.account_is_admin(principal["user_id"]):
+    """Whose cached pages a clear or count covers: everyone's (None) for the PC's own token, the owner at
+    the PC (Disk usage) and an admin account's phone, else only the pages this member was given
+    (owner, 2026-12-20)."""
+    if (principal is None or principal.get("is_local_owner")
+            or comic_options_service.account_is_admin(principal["user_id"])):
         return None
     return quick_read_cache.reader_label(principal["user_id"])
 

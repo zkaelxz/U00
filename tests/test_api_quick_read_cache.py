@@ -16,7 +16,7 @@ BASE = "/api/data-usage/quick-read-cache"
 
 
 def test_the_pc_sees_the_meter_and_clears_without_confirming(isolated_db):
-    quick_read_cache.put("a", {"page": 1})
+    quick_read_cache.put("a", {"page": 1}, labels=[quick_read_cache.reader_label(5)])   # a member's page
     quick_read_cache.put("b", {"page": 2})
     client = loopback_client(create_app(ApiSettings(auth_mode="off", serve_frontend=False)))
     assert client.get(BASE).json()["pages"] == 2
