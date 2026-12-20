@@ -208,6 +208,11 @@ class TestCompare:
         new = _record({"ja-dark-00": _page([BALLOON, dict(BALLOON, residue=0.25)])})
         assert bench.compare(old, new)["worse"] == ["ja-dark-00 balloon 2: residue 0.0% -> 25.0%"]
 
+    def test_a_balloon_whose_ground_changes_tone_is_named_with_page_and_measure(self):
+        old = _record({"zh-dark-00": _page([BALLOON, dict(BALLOON, ground_shift=0.0)])})
+        new = _record({"zh-dark-00": _page([BALLOON, dict(BALLOON, ground_shift=0.7)])})
+        assert bench.compare(old, new)["worse"] == ["zh-dark-00 balloon 2: ground_shift 0.0% -> 70.0%"]
+
     def test_moves_within_the_margin_are_not_regressions(self):
         old = _record({"ja-00": _page([BALLOON])})
         new = _record({"ja-00": _page([dict(BALLOON, residue=0.005, letter_px=13, fill=0.38, overflow_px=9)])})
@@ -257,6 +262,32 @@ class TestCompare:
         assert rec["settings"]["skip_ocr"] and rec["settings"]["detect"] == "cv"
         values = [v for p in rec["pages"].values() for b in p["balloons"] for v in b.values()]
         assert values and all(isinstance(v, (int, float)) for v in values)
+
+
+class TestGroundShift:
+    def _shifts(self, tmp_path):
+        fonts = {lang: bench.find_font(lang) for lang in bench.LANGS}
+        page = bench.make_page(0, "zh", fonts, kind="dark")
+        path = str(tmp_path / "page.png")
+        page.image.save(path)
+        detected = [None] * len(page.balloons)
+        return page, path, detected
+
+    def test_a_dark_balloon_erased_white_shows_as_a_ground_shift(self, tmp_path, monkeypatch):
+        pytest.importorskip("cv2")
+        from scanlate import scanlate_render
+        page, path, detected = self._shifts(tmp_path)
+
+        def white(_path, b, image, gray, grow=1.0, text_mask=None):
+            image[b["y"]:b["y"] + b["h"], b["x"]:b["x"] + b["w"]] = 255
+
+        monkeypatch.setattr(scanlate_render, "erase_lettering", white)
+        ruined = bench.run_typeset(page, path, detected)["ground_shift"]
+        near_black = [k for k, v in enumerate(ruined) if v is not None and v > 0.5]
+        assert near_black
+        monkeypatch.undo()
+        honest = bench.run_typeset(page, path, detected)["ground_shift"]
+        assert all(honest[k] < 0.1 for k in near_black)
 
 
 class TestBaselineRuns:

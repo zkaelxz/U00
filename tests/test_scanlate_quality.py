@@ -151,6 +151,20 @@ class TestOrientation:
         box = {"x": 120, "y": 40, "w": 90, "h": 230}
         assert scanlate_regions.estimate_text_orientation(gray, box, "ja") == "vertical"
 
+    def test_two_korean_lines_with_word_gaps_wider_than_the_line_gap_are_horizontal(self):
+        gray = np.full((400, 400), 255, np.uint8)
+        for y in (150, 186):
+            _letters(gray, 100, y, 2)
+            _letters(gray, 180, y, 1)
+        box = {"x": 60, "y": 120, "w": 200, "h": 130}
+        assert scanlate_regions.estimate_text_orientation(gray, box, "ko") == "horizontal"
+        assert scanlate_regions.estimate_text_orientation(gray, box, "ja") == "vertical"
+
+    def test_a_tall_column_of_korean_is_still_vertical(self, tmp_path):
+        gray = self._box_with(tmp_path, True, 6)
+        box = {"x": 120, "y": 40, "w": 90, "h": 230}
+        assert scanlate_regions.estimate_text_orientation(gray, box, "ko") == "vertical"
+
     def test_columns_with_furigana_between_them_are_vertical(self):
         # The reading aids beside each column filled the gap between the columns, so a
         # narration box of two columns was read as horizontal and cut into pieces.
