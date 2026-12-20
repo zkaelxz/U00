@@ -1149,7 +1149,9 @@ Kong); the default is Simplified) affects only OCR (Tesseract `chi_sim` vs `chi_
 language pack) and Reader word segmentation (Traditional is converted with OpenCC to find word boundaries,
 then the original text is sliced), and Whisper: Simplified or Traditional starts Whisper's prompt with a short
 sentence in that script ("以下是普通话的句子。" or "以下是普通話的句子。"), which keeps it from switching script and leaving out
-punctuation; a line that is only that sentence is dropped. Translation is unaffected.
+punctuation; a line that is only that sentence is dropped. A Simplified title's transcript lines are also converted to Simplified
+after transcribing, since Whisper drifts to Traditional after the first stretch (needs the optional OpenCC package;
+the Transcribe install task in Diagnostics offers it). Translation is unaffected.
 
 **VTuber names (optional, personal use).** In a title's Glossary > Packs tab, *VTuber names* can download a
 list of VTuber names from the public dd-center/vdb database to this PC (about 2.4 MB, only when you press
