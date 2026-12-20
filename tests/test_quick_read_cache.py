@@ -136,3 +136,44 @@ def test_the_size_cap_evicts_pages_not_title_memory(isolated_db, monkeypatch):
     monkeypatch.setattr(qrc, "MAX_BYTES", os.path.getsize(memory))
     qrc._sweep()
     assert os.path.exists(memory) and not os.path.exists(page)
+
+
+def test_stats_leave_read_entries_out(isolated_db):
+    qrc.put("page", {"pages": 1})
+    qrc.put(qrc.READ_PREFIX + "one", {"read_regions": []})
+    stats = qrc.stats()
+    assert stats["pages"] == 1
+    assert stats["bytes"] == sum(os.path.getsize(os.path.join(qrc._dir(), n)) for n in os.listdir(qrc._dir()))
+
+
+def test_the_size_cap_drops_finished_pages_before_reads_even_when_the_read_is_older(isolated_db, monkeypatch):
+    qrc.put(qrc.READ_PREFIX + "one", {"read_regions": []})
+    qrc.put("page", {"pages": 1})
+    read = _age(qrc.READ_PREFIX + "one", 0, 0)
+    page = _age("page", 0, 0)
+    os.utime(read, (time.time() - 1000,) * 2)
+    monkeypatch.setattr(qrc, "MAX_BYTES", os.path.getsize(read))
+    qrc._sweep()
+    assert os.path.exists(read) and not os.path.exists(page)
+
+
+def test_clearing_a_chapter_or_all_pages_removes_its_read_entries_too(isolated_db):
+    url = "https://example.com/series/chapter-1"
+    other = "https://example.com/series/chapter-2"
+    qrc.put(qrc.READ_PREFIX + "one", {"read_regions": []}, labels=qrc.labels_for(url))
+    qrc.put(qrc.READ_PREFIX + "two", {"read_regions": []}, labels=qrc.labels_for(other))
+    qrc.put("page", {"pages": 1}, labels=qrc.labels_for(url))
+    assert qrc.clear([url]) == {"page"}   # the count is of pages, not of the reads that go with them
+    assert qrc.get(qrc.READ_PREFIX + "one") is None
+    assert qrc.get(qrc.READ_PREFIX + "two") is not None
+    # The count of cleared pages never includes reads.
+    assert qrc.clear_pages() == set()
+    assert qrc.get(qrc.READ_PREFIX + "two") is None
+
+
+def test_equal_versions_keep_the_one_value_key_so_cached_chapters_stay_valid(monkeypatch):
+    monkeypatch.setattr(qrc, "READ_VERSION", "4")
+    monkeypatch.setattr(qrc, "DRAW_VERSION", "4")
+    assert qrc.pipeline_version() == "4"
+    monkeypatch.setattr(qrc, "DRAW_VERSION", "5")
+    assert qrc.pipeline_version() == "4/5" and qrc.read_version() == "4"
