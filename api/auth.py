@@ -513,7 +513,11 @@ def session_cookie_secure(request: Request) -> bool:
     settings = getattr(request.app.state, "settings", None)
     if getattr(settings, "cookie_secure", True):
         return True
-    return not (request.url.scheme == "http" and is_local_request(request))
+    # Without the request path: picking the cookie names grants nothing, and
+    # the return from the sign-in page is a cross-site navigation.
+    local = not _never_local(request.app) and _is_local_scope(
+        request.client.host if request.client else None, request.headers)
+    return not (request.url.scheme == "http" and local)
 
 
 def session_cookie_name(request: Request) -> str:

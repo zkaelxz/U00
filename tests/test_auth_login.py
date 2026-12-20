@@ -527,6 +527,22 @@ class TestSessionsAndCookies:
         assert c.get("/api/auth/me").json()["zone"] == "pc"
         assert c.get("/api/library/dramas").status_code == 200
 
+    def test_dev_mode_sign_in_survives_the_cross_site_return_from_google(self, isolated_db, fake, clock):
+        """The browser comes back from the sign-in page with Sec-Fetch-Site:
+        cross-site; that must not switch the callback to the __Host- names."""
+        _add()
+        app = create_app(_settings(cookie_secure=False, public_url="http://localhost:8600"))
+        app.state.oidc_provider = fake
+        c = _client(app, base="http://127.0.0.1:8600", peer=("127.0.0.1", 5000))
+        _r, q = _start(c, "/library")
+        fake.codes["code-1"] = {"challenge": q["code_challenge"],
+                                "id_token": fake.sign(fake.claims(q["nonce"]))}
+        r = c.get("/api/auth/callback", params={"state": q["state"], "code": "code-1"},
+                  headers={"Sec-Fetch-Site": "cross-site"})
+        assert r.headers["location"] == "/library"
+        assert {"baihe_session", "baihe_csrf"} <= {h.split("=", 1)[0] for h in _cookies(r)}
+        assert c.get("/api/auth/me").json()["zone"] == "pc"
+
     def test_secure_mode_ignores_a_plain_named_cookie(self, isolated_db, app):
         user = _add()
         s = auth_service.create_session(user["id"])
