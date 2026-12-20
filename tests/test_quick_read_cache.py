@@ -141,7 +141,9 @@ def test_the_size_cap_evicts_pages_not_title_memory(isolated_db, monkeypatch):
 def test_stats_leave_read_entries_out(isolated_db):
     qrc.put("page", {"pages": 1})
     qrc.put(qrc.READ_PREFIX + "one", {"read_regions": []})
-    assert qrc.stats()["pages"] == 1
+    stats = qrc.stats()
+    assert stats["pages"] == 1
+    assert stats["bytes"] == sum(os.path.getsize(os.path.join(qrc._dir(), n)) for n in os.listdir(qrc._dir()))
 
 
 def test_the_size_cap_drops_finished_pages_before_reads_even_when_the_read_is_older(isolated_db, monkeypatch):
@@ -160,7 +162,9 @@ def test_clearing_a_chapter_or_all_pages_removes_its_read_entries_too(isolated_d
     other = "https://example.com/series/chapter-2"
     qrc.put(qrc.READ_PREFIX + "one", {"read_regions": []}, labels=qrc.labels_for(url))
     qrc.put(qrc.READ_PREFIX + "two", {"read_regions": []}, labels=qrc.labels_for(other))
-    assert qrc.clear([url]) == {qrc.READ_PREFIX + "one"}
+    qrc.put("page", {"pages": 1}, labels=qrc.labels_for(url))
+    assert qrc.clear([url]) == {"page"}   # the count is of pages, not of the reads that go with them
+    assert qrc.get(qrc.READ_PREFIX + "one") is None
     assert qrc.get(qrc.READ_PREFIX + "two") is not None
     # The count of cleared pages never includes reads.
     assert qrc.clear_pages() == set()

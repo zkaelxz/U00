@@ -162,7 +162,8 @@ def clear(chapter_urls=(), series_urls=()) -> set:
                 found = _LABELS_HEAD.match(head)
                 if found and wanted & set(re.findall(r"[0-9a-f]{16}", found.group(1))):
                     os.remove(full)
-                    removed.add(name[:-len(".json")])
+                    if not name.startswith(READ_PREFIX):
+                        removed.add(name[:-len(".json")])   # counted as pages; the read goes with them unseen
             except (OSError, ValueError):
                 continue
     return removed
@@ -198,8 +199,10 @@ def stats() -> dict:
     """What the page entries take on disk and how long the oldest has been kept."""
     with _lock:
         entries = _page_entries()
+        # Kept reads take disk under the same cap, so they count toward the bytes but not the pages.
+        reads = sum(size for _, size, _ in _page_entries(include_reads=True)) - sum(size for _, size, _ in entries)
     oldest = min((saved for _, _, saved in entries), default=None)
-    return {"bytes": sum(size for _, size, _ in entries), "pages": len(entries),
+    return {"bytes": sum(size for _, size, _ in entries) + reads, "pages": len(entries),
             "oldest_days": 0 if oldest is None else max(0, int((time.time() - oldest) // 86400))}
 
 
