@@ -93,7 +93,7 @@ def _drama_video_path(drama_id: int, drama: dict) -> Optional[str]:
     return plain_file_in(db.drama_dir(drama_id), video_filename)
 
 
-def build_auto_initial_prompt(drama_id: int, extra_names: str = "") -> str:
+def build_auto_initial_prompt(drama_id: int, extra_names: str = "", with_excerpt: bool = True) -> str:
     """Whisper's automatic initial_prompt for one drama: the series
     glossary's names
     (core.build_initial_prompt) and any extra_names the user typed, joined
@@ -101,13 +101,16 @@ def build_auto_initial_prompt(drama_id: int, extra_names: str = "") -> str:
     raw_novel_context.txt, a bounded novel excerpt merged in names-first and
     trimmed by core.combine_initial_prompt (its 900-character cap). Shared by
     the API transcribe and auto-tune paths so they can't drift. Returns "" when there's nothing to prime with. Raises
-    NotFoundError for an unknown drama id."""
+    NotFoundError for an unknown drama id. with_excerpt=False stops after the names: the excerpt is
+    title text (the captions can become its lines), so a caller who may not read lines gets only the names."""
     drama = ownership_service.require_drama(drama_id)
     terms = db.list_run_glossary_terms(drama)
     glossary_names = core_module.build_initial_prompt(terms).rstrip("。")
     prompt = "、".join(x for x in (glossary_names, (extra_names or "").strip()) if x)
     if prompt:
         prompt += "。"
+    if not with_excerpt:
+        return prompt
     novel_path = os.path.join(db.drama_dir(drama_id), "raw_novel_context.txt")
     if os.path.exists(novel_path):
         with open(novel_path, "r", encoding="utf-8") as f:
@@ -130,13 +133,18 @@ NO_AUDIO_MESSAGE = "This title has no audio to transcribe yet. Upload an audio o
 NO_VIDEO_MESSAGE = "This title has no video to read the burned-in subtitles from yet. Upload or link a video on its page."
 
 
-def _auto_prompt_for_run(drama_id: int, extra_names: str = "") -> str:
+def _auto_prompt_for_run(drama_id: int, extra_names: str = "", with_excerpt: bool = True) -> str:
     """The automatic prompt a run uses: the name hint, except that a title with Difficult audio
     on and no typed names gets a neutral sentence. Names the user typed still apply."""
     drama = ownership_service.require_drama(drama_id)
     if drama.get("difficult_audio") and not (extra_names or "").strip():
         return _NEUTRAL_PROMPTS.get(drama.get("source_language") or "zh", "")
-    return build_auto_initial_prompt(drama_id, extra_names)
+    return build_auto_initial_prompt(drama_id, extra_names, with_excerpt)
+
+
+def auto_prompt_without_excerpt(drama_id: int) -> str:
+    """The automatic prompt as shown to a caller who may not read lines: its names, no excerpt."""
+    return _auto_prompt_for_run(drama_id, with_excerpt=False)
 
 
 def _resolve_initial_prompt(drama_id: int, initial_prompt, extra_names) -> str:

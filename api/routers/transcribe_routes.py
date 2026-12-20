@@ -22,7 +22,7 @@ job started.
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Path, Query, Request
-from api.auth import (is_at_pc, is_local_request, require_engines_allowed, require_paid_engines,
+from api.auth import (holds, is_at_pc, is_local_request, require_engines_allowed, require_paid_engines,
                       require_permission)
 from api.schemas import (AsrAdvice, AsrAdviceRequest, AutotuneApplyRequest, AutotuneRunRequest, AutotuneRunResult,
                          AutotuneStatus, CompareApplyRequest, CompareApplyResult, CompareFlagRequest, CompareFlagResult,
@@ -44,12 +44,20 @@ from lib.errors import ForbiddenError
 router = APIRouter(prefix="/api/transcribe", tags=["transcribe"])
 
 
+def _for_caller(request: Request, drama_id: int, config: dict) -> dict:
+    """The config as this caller may see it: the automatic prompt's novel or caption excerpt is
+    title text, so a caller without lines.read gets the prompt's names only."""
+    if holds(request, "lines.read"):
+        return config
+    return {**config, "auto_initial_prompt": transcribe_service.auto_prompt_without_excerpt(drama_id)}
+
+
 @router.get("/dramas/{drama_id}/config", dependencies=[require_permission("library.read")], response_model=TranscribeConfig,
             summary="Read-only Transcript-stage config for one drama",
             responses=error_responses(404))
-def get_transcribe_config(drama_id: int = Path(ge=1)):
+def get_transcribe_config(request: Request, drama_id: int = Path(ge=1)):
     with settings_service.read_once():
-        return transcribe_service.get_transcribe_config(drama_id)
+        return _for_caller(request, drama_id, transcribe_service.get_transcribe_config(drama_id))
 
 
 @router.post("/dramas/{drama_id}/config", dependencies=[require_permission("lines.edit")], response_model=TranscribeConfig,
@@ -59,7 +67,8 @@ def post_transcribe_config(payload: TranscribeConfigUpdate, request: Request,
                            drama_id: int = Path(ge=1)):
     if payload.use_groq:
         require_paid_engines(request)   # Groq cloud on the owner's key
-    return transcribe_service.update_transcribe_config(drama_id, **payload.model_dump())
+    return _for_caller(request, drama_id,
+                       transcribe_service.update_transcribe_config(drama_id, **payload.model_dump()))
 
 
 @router.get("/asr-advice", dependencies=[require_permission("library.read")], response_model=AsrAdvice,
@@ -160,8 +169,9 @@ def get_autotune(drama_id: int = Path(ge=1)):
 @router.post("/dramas/{drama_id}/autotune/apply", dependencies=[require_permission("lines.edit")], response_model=TranscribeConfig,
              summary="Store a measured auto-tune candidate as this drama's min_silence_ms",
              responses=error_responses(400, 404, 422))
-def post_apply_autotune(payload: AutotuneApplyRequest, drama_id: int = Path(ge=1)):
-    return autotune_service.apply_autotune_candidate(drama_id, payload.candidate_ms)
+def post_apply_autotune(payload: AutotuneApplyRequest, request: Request, drama_id: int = Path(ge=1)):
+    return _for_caller(request, drama_id,
+                       autotune_service.apply_autotune_candidate(drama_id, payload.candidate_ms))
 
 
 # --- Re-transcribe one line ----------------------------
