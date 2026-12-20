@@ -820,7 +820,8 @@ def test_a_glossary_entry_beats_a_learned_spelling(harness, monkeypatch):
         [{"term_original": "ミラ", "term_translation": "Myra"}], ""))
     prompts.clear()
     run_svc._run_job("j", did, "all", [_chapter(monkeypatch, did)], "llm", _LLM(), "auto")
-    assert "Mira" not in prompts[0]
+    # The earlier page's English may still carry the name as context; only the memory's lines go.
+    assert "ミラ → Mira" not in prompts[0] and "Mira: she" not in prompts[0]
 
 
 @pytest.mark.parametrize("content", ["not json {", '{"names": [1], "cast": "x"}', '["x"]'])
