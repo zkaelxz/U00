@@ -3,6 +3,7 @@
 Usage:
   python tools/ui_timing.py library --synthetic 2000        # throw-away database, in this process
   python tools/ui_timing.py library --port 8640             # a running test instance
+  python tools/ui_timing.py review --synthetic 20000        # one title of N lines: old read path against the new one
   python tools/ui_timing.py find --port 8640
   python tools/ui_timing.py online --port 8640 [--sites site-a,site-b]
   python tools/ui_timing.py trace --port 8640 --sites site-a      # where one site's time goes
@@ -138,6 +139,37 @@ def library_synthetic(titles: int, lines_per_title: int) -> str:
                  ["Call", "ms"], rows)
 
 
+def review_synthetic(line_count: int) -> str:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import db
+    from services import lines_service
+
+    parent = tempfile.mkdtemp(prefix="baihe_timing_")
+    db.configure_library_dir(os.path.join(parent, "library"))
+    db.init_db()
+    did = db.create_drama(title_en="Sample Title", source_language="zh", media_type="audio")
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.executemany(
+            "INSERT INTO lines (drama_id, idx, start, end, zh, en, speaker) VALUES (?,?,?,?,?,?,?)",
+            [(did, i, i * 2.0, i * 2.0 + 1.5, f"line {i}", f"line {i} translated", "A")
+             for i in range(line_count)])
+        conn.commit()
+    middle = db.load_lines(did, ids=None)[line_count // 2]["id"]
+
+    def read_every_line_for_one():
+        # What every single-line write did before it read by id.
+        return next(ln for ln in db.load_line_objects(did) if ln.id == middle)
+
+    rows = [
+        ["Read one line, old (load all, pick one)", f"{median_ms(read_every_line_for_one):.1f}"],
+        ["Read one line, new (by id)", f"{median_ms(lambda: lines_service.load(did, middle)):.1f}"],
+        ["Mark one line reviewed (whole call)",
+         f"{median_ms(lambda: lines_service.set_reviewed(did, middle, True)):.1f}"],
+    ]
+    return table(f"Review, synthetic: one title of {line_count} lines (median of {RUNS}, ms)",
+                 ["Call", "ms"], rows)
+
+
 def find_http(port: str) -> str:
     client = Client(port)
     rows, hits, clean, clean_hits = [], 0, 0, 0
@@ -212,7 +244,7 @@ def trace_http(port: str, site: str) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("screen", choices=["library", "find", "online", "trace"])
+    ap.add_argument("screen", choices=["library", "review", "find", "online", "trace"])
     ap.add_argument("--port", default="8640")
     ap.add_argument("--synthetic", type=int, default=0, metavar="TITLES")
     ap.add_argument("--lines-per-title", type=int, default=200)
@@ -220,6 +252,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if args.screen == "library":
         print(library_synthetic(args.synthetic, args.lines_per_title) if args.synthetic else library_http(args.port))
+    elif args.screen == "review":
+        print(review_synthetic(args.synthetic or 5000))
     elif args.screen == "trace":
         if not args.sites:
             sys.exit("trace needs --sites <one site name>")
