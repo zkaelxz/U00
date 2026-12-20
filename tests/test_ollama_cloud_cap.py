@@ -4,7 +4,7 @@ import contextlib
 import pytest
 
 import db
-import qa
+from story import qa
 from engine_backends import local
 from lib.errors import UnsupportedOperationError
 from services import line_ai_service, translate_run_service, translate_service
