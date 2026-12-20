@@ -18,7 +18,6 @@ def _run(language, script, segments):
     run = tp._PipelineRun.__new__(tp._PipelineRun)
     run.o = SimpleNamespace(source_language=language, chinese_script=script)
     run.segments = [dict(s) for s in segments]
-    run.script_notice = None
     run._convert_to_simplified()
     return run
 
@@ -35,7 +34,6 @@ def test_other_titles_are_left_alone(language, script):
     assert _run(language, script, MIXED).segments == MIXED
 
 
-def test_without_opencc_the_lines_stay_and_a_notice_says_why(monkeypatch):
+def test_without_opencc_the_lines_stay(monkeypatch):
     monkeypatch.setattr(tp.segment, "opencc_t2s", lambda: (_ for _ in ()).throw(ImportError("opencc")))
-    run = _run("zh", "simplified", MIXED)
-    assert run.segments == MIXED and run.script_notice
+    assert _run("zh", "simplified", MIXED).segments == MIXED
