@@ -1,7 +1,9 @@
 """A Quick read page that was read once is redrawn from its kept read, not read and paid for again."""
 
 import base64
+import hashlib
 import io
+import json
 import os
 
 import pytest
@@ -25,7 +27,7 @@ def _page_bytes():
 
 @pytest.fixture
 def reads(isolated_db, monkeypatch):
-    """Counts the detector and translator calls; the renderer is the real one."""
+    """Counts the detector and translator calls; the renderer is a stand-in."""
     from scanlate import scanlate, scanlate_render
     counts = {"detect": 0, "translate": 0, "draw": 0}
 
@@ -40,11 +42,19 @@ def reads(isolated_db, monkeypatch):
             b["translated_text"] = "Hi there friend"
         return 0.1
 
-    real_draw = scanlate_render.process_page
-
-    def draw(*a, **kw):
+    def draw(image_path, bubbles, out_path, **kw):
+        # A stand-in renderer whose picture is a function of everything it was given, so the pixel test
+        # sees any region field lost on the way, and it needs no fonts or models.
         counts["draw"] += 1
-        return real_draw(*a, **kw)
+        digest = hashlib.sha256(json.dumps([bubbles, vars(kw["look"]) if kw.get("look") else None],
+                                           sort_keys=True, default=str).encode()).digest()
+        picture = Image.new("RGB", (400, 600), (255, 255, 255))
+        for index, byte in enumerate(digest):
+            ImageDraw.Draw(picture).rectangle((index * 12, 0, index * 12 + 11, 599), fill=(byte, 255 - byte, byte // 2))
+        picture.save(out_path, "PNG")
+        for b in bubbles:
+            b["font_size"] = 99   # the real renderer changes the regions it is given
+        return out_path, []
 
     monkeypatch.setattr(scanlate, "detect_and_ocr_page", detect)
     monkeypatch.setattr(page_server, "_translate_read_page", translate)
