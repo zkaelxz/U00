@@ -3082,12 +3082,22 @@ export interface components {
             /** Field */
             field?: ("en" | "zh" | "bilingual") | null;
             /**
+             * Include Notes
+             * @default false
+             */
+            include_notes?: boolean;
+            /**
              * Karaoke
              * @default false
              */
             karaoke?: boolean;
             /** Line Id */
             line_id: number;
+            /**
+             * Notes As Separate Line
+             * @default false
+             */
+            notes_as_separate_line?: boolean;
             /** Pad Seconds */
             pad_seconds?: number | null;
             /**
@@ -3102,6 +3112,11 @@ export interface components {
              * @default false
              */
             reading_line?: boolean;
+            /**
+             * Sound Captions
+             * @default false
+             */
+            sound_captions?: boolean;
             /** Speaker Colors */
             speaker_colors?: {
                 [key: string]: string;
