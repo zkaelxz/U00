@@ -260,3 +260,17 @@ def test_h3_tm_scan_is_capped(isolated_db, monkeypatch):
                         lambda lines, entries: seen.append(len(lines)) or {})
     svc.list_tm_suggestions(did)
     assert seen == [2]
+
+
+def test_tm_suggestions_for_chosen_lines_read_only_those_lines(isolated_db, monkeypatch):
+    sid = isolated_db.get_or_create_series("S")
+    did = _drama(isolated_db, series_id=sid)
+    lines = _lines(isolated_db, did, ens=("Old", "Old"))
+    isolated_db.record_translation_memory(sid, "中1", "Remembered")
+    seen = []
+    real = isolated_db.load_lines
+    monkeypatch.setattr(isolated_db, "load_lines",
+                        lambda d, w=False, ids=None: (seen.append(ids), real(d, w, ids))[1])
+    res = svc.list_tm_suggestions(did, line_ids=[lines[1].id])
+    assert [r["line_id"] for r in res] == [lines[1].id]
+    assert seen == [[lines[1].id]]

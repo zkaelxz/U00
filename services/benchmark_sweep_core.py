@@ -428,10 +428,12 @@ def noise_factor_text() -> str:
     return "twice" if NOISE_FACTOR == 2 else f"{NOISE_FACTOR:g} times"
 
 
-def recommend(plan, outcome: dict, min_margin: float, margin_rule, unit: str, savable=None) -> dict:
+def recommend(plan, outcome: dict, min_margin: float, margin_rule, unit: str, savable=None, guard=None) -> dict:
     """The recommendation on a finished descent. margin_rule(noise, margin) words the rule; unit
     names what failed ("clips", "cases"); savable(winner), when given, is False for a winner a
-    profile would not change anything for, which is then not offered for approval."""
+    profile would not change anything for, which is then not offered for approval. guard(base, win),
+    when given, returns (reason or None, numbers for the hold-out summary): a reason keeps a winner
+    that beat the margin from being adopted, for a loss the aggregate score can't see."""
     noise = outcome["noise"] or 0.0
     margin = max(min_margin, NOISE_FACTOR * noise)
     winner = outcome["winner"]
@@ -453,6 +455,12 @@ def recommend(plan, outcome: dict, min_margin: float, margin_rule, unit: str, sa
                       "delta": delta, "default_run_id": base["id"], "winner_run_id": win["id"],
                       "default_errors": base.get("error_count") or 0, "winner_errors": win.get("error_count") or 0}
     out["tags"] = tag_breakdown(plan.holdout, base, win)
+    blocked, numbers = guard(base, win) if guard else (None, {})
+    out["holdout"].update(numbers)
+    if delta is not None and delta >= margin and not more_errors and blocked:
+        return {**out, "state": "not_confirmed",
+                "text": f"The winner beat the default on the held-out titles by the margin, but {blocked}. "
+                        "Keep the default."}
     if delta is not None and delta >= margin and not more_errors and (savable is None or savable(winner)):
         return {**out, "state": "adopt",
                 "text": "The winner also beats the default on the held-out titles by the margin. "
