@@ -413,6 +413,7 @@ jobs:
             tests/test_scanlate_text_colour.py tests/test_scanlate_tilt.py tests/test_reader_panels.py \
             tests/test_api_foundation.py tests/test_benchmark_lab.py tests/test_comic_panels.py tests/test_extension_typeset.py \
             tests/test_glossary_enforce.py tests/test_ocr.py tests/test_scanlate_inpaint_gpu.py tests/test_scanlate_typeset_style.py tests/test_scanlate_sfx_size.py tests/test_scanlate_balloon_shapes.py tests/test_scanlate_haloed_lettering.py \
+            tests/test_scanlate_halo.py tests/test_scanlate_reliability.py tests/test_scanlate_watermark.py \
             tests/test_scanlate_stamp.py tests/test_scanlate_regress.py tests/test_transcribe_service.py tests/test_transcribe_script_conversion.py tests/test_vtuber_name_packs.py --junitxml=optional-tests.xml
 
       # A skip counts as a pass, so a library this job stopped installing would turn its tests
@@ -455,8 +456,10 @@ jobs:
   test:
     needs: [changes, guards, privacy, frontend, test-shard, optional-tests, windows-scripts, e2e, smoke, caddy, browser-gate, cancel-on-guards-failure]
     # Skipped with its needs on a draft: a draft cannot be merged, and marking
-    # it ready starts a full run.
-    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    # it ready starts a full run. `always()`, not `!cancelled()`: a skipped `test` counts as
+    # passed, so a cancelled run (a red `guards`, a manual cancel, a replacement run that never
+    # started) must end red to keep the merge gate closed.
+    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -476,6 +479,11 @@ jobs:
           CANCEL_ON_GUARDS: ${{ needs.cancel-on-guards-failure.result }}
         run: |
           echo "changes=$CHANGES guards=$GUARDS privacy=$PRIVACY frontend=$FRONTEND test-shard=$SHARDS optional-tests=$OPTIONAL windows-scripts=$WINDOWS_SCRIPTS e2e=$E2E smoke=$SMOKE caddy=$CADDY browser-gate=$BROWSER_GATE cancel-on-guards-failure=$CANCEL_ON_GUARDS"
+          # Red on purpose: a skipped `test` would pass the required check. Say why, so nobody chases it.
+          case "$CHANGES$GUARDS$PRIVACY$FRONTEND$SHARDS$OPTIONAL$WINDOWS_SCRIPTS$E2E$SMOKE$CADDY$BROWSER_GATE$CANCEL_ON_GUARDS" in
+            *failure*) ;;
+            *cancelled*) echo "::error::This run was cancelled (usually replaced by a newer run on the same commit); see the newer run." ;;
+          esac
           [ "$CHANGES" = success ] || exit 1
           [ "$GUARDS" = success ] || [ "$GUARDS" = skipped ] || exit 1
           [ "$PRIVACY" = success ] || [ "$PRIVACY" = skipped ] || exit 1
