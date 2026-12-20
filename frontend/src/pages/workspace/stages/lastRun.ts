@@ -29,6 +29,7 @@ const count = (v: unknown): number | null =>
 const COUNTS: [key: string, text: (n: number) => string][] = [
   ['line_count', (n) => plural(n, 'line')],
   ['lines_replaced', (n) => `${n} replaced`],
+  ['glossary_reasks', (n) => `${n} re-asked for names`],
   ['split_lines', (n) => `${n} split`],
   ['imported_count', (n) => `${n} imported`],
   ['fixed_count', (n) => `${n} fixed`],

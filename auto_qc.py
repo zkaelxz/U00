@@ -24,7 +24,7 @@ fine), and a measurement if the translation has any measurement (5 公里 ->
 
 Plain regex/parsing, no model call: free, deterministic, and safe to re-run.
 Covers Arabic digits in any source language, and Chinese/Japanese kanji
-numerals; Korean native (hangul) number words aren't parsed.
+numerals; hangul numerals only widen the reverse check (never flagged missing).
 """
 
 import re
@@ -71,6 +71,16 @@ _WEEKDAY_PREFIX = ("星期", "礼拜", "周")
 _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august",
            "september", "october", "november", "december")
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+# Sino-Korean numerals only widen the reverse check's pool (the source's
+# hangul is never "checked"), so a wrong reading can only hide a flag.
+_HANGUL_SINO = dict(zip("일이삼사오육칠팔구십백천만", "一二三四五六七八九十百千万"))
+_HANGUL_NATIVE = {"하나": 1, "한": 1, "둘": 2, "두": 2, "셋": 3, "세": 3, "넷": 4, "네": 4,
+                  "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10,
+                  "스물": 20, "스무": 20, "서른": 30, "마흔": 40, "쉰": 50}
+_HANGUL_SINO_RUN_RE = re.compile(f"[{''.join(_HANGUL_SINO)}]+")
+_HANGUL_COUNTER_RE = re.compile(r"\s?[개명원살번년월시분]")
+_AFTERNOON_WORDS = {"pm", "p", "afternoon", "evening", "night", "tonight"}
 
 _ARABIC_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 _CJK_RUN_RE = re.compile(f"[{_CJK_NUM_CHARS}]+")
@@ -138,8 +148,14 @@ def _classify(before: str, after: str, value):
     if _startswith_any(after, _SRC_DATE):
         return "date", ()
     if _startswith_any(after, _SRC_TIME):
+        # 三十分钟 / 十五分钟 are said "half an hour" / "a quarter of an hour".
+        if after.startswith("分钟"):
+            return "time", {30: ("half",), 15: ("quarter",)}.get(value, ())
         return "time", ()
     if before.endswith("第"):
+        # 第二天 / 第二年 is "the next day/year", not "the second day".
+        if value == 2 and after[:1] in ("天", "年", "日", "晚", "周"):
+            return "number", ("next", "following")
         return "number", ()
     if before.endswith("百分之") or _startswith_any(after, _SRC_COUNTERS):
         return "number", ()
@@ -173,6 +189,15 @@ def source_numbers(src: str):
         run, end = m.group(), m.end()
         value = parse_cjk_numeral(run)
         after = src[end:]
+        # 三四个 = "three or four", 七八 = "seven or eight": two adjacent digits
+        # are a range, not 34/78, and either end carries it over.
+        if len(run) == 2 and all(c in _CJK_DIGITS for c in run) and 0 < _CJK_DIGITS[run[0]] < _CJK_DIGITS[run[1]] \
+                and _classify(src[:m.start()], after, value)[0]:
+            pool.update((_CJK_DIGITS[run[0]], _CJK_DIGITS[run[1]]))
+            continue
+        # 几百 / 几千 / 几万 = "hundreds", with no number to carry over.
+        if run[0] in "百千万" and src[:m.start()].endswith("几"):
+            continue
         extra = []
         # 三点五 = 3.5, but 三点二十(分) / 三点半 / 三点一刻 are clock times.
         if after.startswith("点"):
@@ -197,6 +222,13 @@ def source_numbers(src: str):
         if kind is None or value in (0, 1):
             continue
         checked.append((run, value, kind, alts))
+    for m in _HANGUL_SINO_RUN_RE.finditer(src):
+        run = m.group()
+        if len(run) > 1 or _HANGUL_COUNTER_RE.match(src, m.end()):
+            value = parse_cjk_numeral("".join(_HANGUL_SINO[c] for c in run))
+            if value:
+                pool.add(value)
+    pool.update(v for w, v in _HANGUL_NATIVE.items() if w in src)
     # 俩/双/对 are how "two"/"both"/"a pair" are often said.
     if any(c in src for c in "俩双对"):
         pool.add(2)
@@ -424,12 +456,17 @@ def _check_line(src: str, tgt: str, ordered_names, banned_terms) -> list:
     has_amount = any(ctx == "amount" for *_, ctx in tnums)
     has_unit = any(ctx == "unit" for *_, ctx in tnums)
 
+    afternoon = bool(twords & _AFTERNOON_WORDS)
+    for _text, value, kind, _alts in checked:
+        # 十五点 is "3 p.m."; only an evening/afternoon cue licenses the 12-hour reading.
+        if afternoon and kind == "time" and isinstance(value, int) and 13 <= value <= 23:
+            pool.add(value - 12)
     seen = set()
     for text, value, kind, alts in checked:
         if value in (0, 1) or (text, value) in seen:
             continue
         seen.add((text, value))
-        if value in tvalues or any(a in twords for a in alts + _VALUE_WORDS.get(value, ())):
+        if value in tvalues or (kind == "time" and afternoon and value - 12 in tvalues) or any(a in twords for a in alts + _VALUE_WORDS.get(value, ())):
             continue
         if kind == "amount" and has_amount or kind == "unit" and has_unit:
             continue  # converted (100 yuan -> about $14), not dropped

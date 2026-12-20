@@ -21,6 +21,7 @@ from services import benchmark_scene_service as scene
 from services import benchmark_sweep_core as sweep_core
 from services import settings_service, translate_preset_service, translate_service
 from services.benchmark_case_service import model_identity
+from services import benchmark_runs_service
 from services.benchmark_runs_service import setup_key
 from lib.errors import InvalidInputError, MissingKeyError, UnsupportedOperationError
 
@@ -283,7 +284,18 @@ def _recommend(plan: _Plan, outcome: dict) -> dict:
     def savable(winner):
         # A profile that would equal the default has nothing to approve.
         return bool(set(winner["changes"]) - set(PROFILE_UNSAVED)) or winner["model"] != plan.default["model"]
-    return sweep_core.recommend(plan, outcome, MIN_SCORE_MARGIN, _margin_rule, "cases", savable=savable)
+    return sweep_core.recommend(plan, outcome, MIN_SCORE_MARGIN, _margin_rule, "cases", savable=savable,
+                                guard=_pronoun_guard)
+
+
+def _pronoun_guard(base: dict, win: dict):
+    """chrF barely moves when "she" becomes "he", so a winner that flips more pronouns than the
+    default is not adopted whatever its score."""
+    flips = {name: benchmark_runs_service.get_run(run["id"])["run"]["gender_flips"] or 0
+             for name, run in (("default_flips", base), ("winner_flips", win))}
+    more = flips["winner_flips"] > flips["default_flips"]
+    return (f"it changes more pronouns' gender ({flips['winner_flips']} against {flips['default_flips']})"
+            if more else None), flips
 
 
 def _profile_fields(winner: dict) -> tuple:

@@ -182,6 +182,20 @@ export function scriptCountsLine(c: ScriptCounts | null | undefined): string {
   )
 }
 
+/** "Pronoun flips: 2 · Names missed: 1" for a run's translation checks, '' when none were made. */
+export function runTextChecksLine(flips: number | null | undefined, missed: number | null | undefined): string {
+  if (flips == null && missed == null) return ''
+  return `Pronoun flips: ${flips ?? 0} · Names missed: ${missed ?? 0}`
+}
+
+/** One result's checks: "Pronoun flipped" and/or "Missed: Alex Example", '' when it passed both. */
+export function resultTextChecksLine(flip: boolean | null | undefined, missed: string[] | null | undefined): string {
+  const parts: string[] = []
+  if (flip) parts.push('Pronoun flipped')
+  if (missed && missed.length > 0) parts.push(`Missed: ${missed.join(', ')}`)
+  return parts.join(' · ')
+}
+
 /** "2026-09-29T14:03:11.123" -> "2026-09-29 14:03" (stored in UTC; shown as stored). */
 export function formatWhen(iso: string | null | undefined): string {
   if (!iso) return '—'

@@ -692,6 +692,9 @@ class BenchmarkSweepHoldout(BaseModel):
     winner_run_id: int
     default_errors: int
     winner_errors: int
+    # Translation sweeps: results whose pronouns changed gender, per run.
+    default_flips: Optional[int] = None
+    winner_flips: Optional[int] = None
 
 
 class BenchmarkSweepRecommendation(BaseModel):
@@ -1028,6 +1031,10 @@ class BenchmarkRun(BaseModel):
     judge: Optional[BenchmarkJudgeSummary] = None
     picks: Optional[BenchmarkPickTotals] = None
     script_counts: Optional[BenchmarkScriptCounts] = None
+    # Translation runs with references: results whose pronouns changed gender, and glossary
+    # names the reference has but the output lost. None when nothing was checked.
+    gender_flips: Optional[int] = None
+    names_missed_count: Optional[int] = None
     timing: BenchmarkTimingSummary = Field(default_factory=BenchmarkTimingSummary)
     timing_verdict: Optional[BenchmarkTimingVerdict] = None
 
@@ -1052,6 +1059,8 @@ class BenchmarkResult(BaseModel):
     judge: Optional[BenchmarkJudgeScore] = None
     picks: Optional[BenchmarkPickTotals] = None
     script_counts: Optional[BenchmarkScriptCounts] = None
+    gender_flip: Optional[bool] = None
+    names_missed: List[str] = Field(default_factory=list)
     ref_version: int = 1
     timing: Optional[BenchmarkCaseTiming] = None
     # What the recogniser heard, on an end-to-end result; output_text is its translation.

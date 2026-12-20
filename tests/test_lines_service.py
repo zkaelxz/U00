@@ -695,3 +695,24 @@ class TestGiveFeedback:
             svc.give_feedback(did, ids[0], "Hello (old)", "Hi there")
         assert _mark(did, ids[0]) == (None, 0)
         assert db.list_edit_samples(did) == []
+
+
+class TestSingleLineWritesReadOneLine:
+    def test_set_reviewed_loads_only_the_line_it_touches(self, isolated_db, monkeypatch):
+        did, ids = _seed()
+        seen = []
+        real = db.load_lines
+
+        def spy(drama_id, with_words=False, ids=None):
+            seen.append(ids)
+            return real(drama_id, with_words, ids)
+
+        monkeypatch.setattr(db, "load_lines", spy)
+        svc.set_reviewed(did, ids[1], True)
+        assert seen and all(s == [ids[1]] for s in seen)
+
+    def test_a_line_of_another_title_is_still_a_404(self, isolated_db):
+        did, ids = _seed()
+        other = db.create_drama(title_en="Other")
+        with pytest.raises(NotFoundError):
+            svc.set_reviewed(other, ids[0], True)

@@ -51,14 +51,14 @@ _EXPECTABLE = ("start", "end", "zh", "en", "speaker", "sfx", "lang")
 
 
 def load(drama_id: int, line_id: int):
-    """(drama, all_lines, the line with this id). NotFoundError for an
-    unknown drama, or a line id that isn't this drama's (merged away,
-    never existed, or another drama's -- all the same 404)."""
+    """(drama, the line with this id). NotFoundError for an unknown drama,
+    or a line id that isn't this drama's (merged away, never existed, or
+    another drama's -- all the same 404). Reads one row: on a long title
+    every single-line write used to read every line first."""
     drama = ownership_service.require_drama(drama_id)
-    lines = db.load_line_objects(drama_id)
-    for ln in lines:
+    for ln in db.load_line_objects(drama_id, ids=[line_id]):
         if ln.id == line_id:
-            return drama, lines, ln
+            return drama, ln
     raise NotFoundError(f"No line with id {line_id} in this title.")
 
 
@@ -133,7 +133,7 @@ def patch_line(drama_id: int, line_id: int, *, start=None, end=None, zh=None, en
             if k not in _EXPECTABLE:
                 raise InvalidInputError("expected may only name start, end, zh, en, speaker, sfx or lang.")
 
-    drama, _, ln = load(drama_id, line_id)
+    drama, ln = load(drama_id, line_id)
 
     if expected:
         stale = [k for k, v in expected.items() if not _same(k, getattr(ln, k), v)]
@@ -173,7 +173,7 @@ def patch_line(drama_id: int, line_id: int, *, start=None, end=None, zh=None, en
         values = {f: db.line_value(ln, f) for f in fields}
         if not db.update_line_fields_if(drama_id, line_id, values, expected):
             # Changed (or removed) between the read above and this write.
-            _, _, fresh = load(drama_id, line_id)
+            _, fresh = load(drama_id, line_id)
             stale = [k for k, v in expected.items() if not _same(k, getattr(fresh, k), v)]
             raise ConflictError("This line changed since you loaded it.",
                                 details={"fields": sorted(stale or expected)})
@@ -251,7 +251,7 @@ def set_reviewed(drama_id: int, line_id: int, reviewed: bool, expected_en=None) 
         raise InvalidInputError("reviewed must be true or false.")
     if expected_en is not None and not isinstance(expected_en, str):
         raise InvalidInputError("expected_en must be text.")
-    drama, _, ln = load(drama_id, line_id)
+    drama, ln = load(drama_id, line_id)
     seen = ln.en or "" if expected_en is None else expected_en
     if not db.update_line_fields_if(drama_id, line_id, {"reviewed": int(reviewed)}, {"en": seen}):
         raise ConflictError("This line changed since you loaded it.", details={"fields": ["en"]})
@@ -272,7 +272,7 @@ def set_mark(drama_id: int, line_id: int, mark, expected_en=None) -> dict:
                                 details={"allowed": list(core_module.LINE_MARKS)})
     if expected_en is not None and not isinstance(expected_en, str):
         raise InvalidInputError("expected_en must be text.")
-    _, _, ln = load(drama_id, line_id)
+    _, ln = load(drama_id, line_id)
     seen = ln.en or "" if expected_en is None else expected_en
     if mark is not None and not seen.strip():
         raise InvalidInputError("This line has no translation to mark.")
@@ -294,7 +294,7 @@ def give_feedback(drama_id: int, line_id: int, expected_en=None, better=None) ->
     line = set_mark(drama_id, line_id, "wrong", expected_en)
     # The English judged is the stored one: set_mark has just checked it matches.
     if wording and wording != (line.get("en") or "").strip():
-        _, _, ln = load(drama_id, line_id)
+        _, ln = load(drama_id, line_id)
         prov = line_provenance_service.get(drama_id, line_id, current_en=ln.en) or {}
         db.record_edit_sample(drama_id, ln.zh, ln.en, wording, line_id=line_id,
                               engine=prov.get("engine"), model=prov.get("model"),
@@ -350,7 +350,7 @@ def mark_episode_reviewed(drama_id: int) -> dict:
 def dismiss_flag(drama_id: int, line_id: int) -> dict:
     """Clears a line's flag and flag note (only those two columns).
     Idempotent: an unflagged line is returned unchanged."""
-    _, _, ln = load(drama_id, line_id)
+    _, ln = load(drama_id, line_id)
     was_timing_drift = ln.flag == timing_drift.TIMING_DRIFT_FLAG
     was_reading_speed = ln.flag == subtitle_formats.READING_SPEED_FLAG
     english = ln.en
@@ -442,7 +442,7 @@ def accept_tm_suggestion(drama_id: int, line_id: int, entry_id: int, expected_en
     compare-and-set, so a line edited since is a 409 with nothing written."""
     if not isinstance(expected_en, str):
         raise InvalidInputError("expected_en must be text.")
-    drama, _, ln = load(drama_id, line_id)
+    drama, ln = load(drama_id, line_id)
     series_id = drama.get("series_id")
     entry = next((e for e in (db.list_translation_memory(series_id) if series_id else [])
                   if e["id"] == entry_id), None)
@@ -469,7 +469,7 @@ def add_note(drama_id: int, line_id: int, term: str, note_type: str, note: str) 
         raise InvalidInputError("term and note must not be empty.")
     if note_type not in translation_notes.NOTE_TYPES:
         raise InvalidInputError(f"note_type must be one of {sorted(translation_notes.NOTE_TYPES)}.")
-    _, _, ln = load(drama_id, line_id)
+    _, ln = load(drama_id, line_id)
     db.save_translation_notes(drama_id, [{"line_id": ln.id, "line_idx": ln.idx, "term": term,
                                           "note_type": note_type, "note": note}])
     for n in db.list_translation_notes(drama_id):

@@ -308,7 +308,7 @@ def _translate_lines_with_engine(lines, engine, drama_meta: dict, batch_size: in
                                  reasoning: str | None = None, sentence_groups_cb=None,
                                  replace_flags: frozenset = frozenset(), parallel_chapters: int = 1,
                                  lane_thread_scope=None, month_cap_left_cb=None,
-                                 novel_char_budget: bool | None = None):
+                                 novel_char_budget: bool | None = None, glossary_reask_cb=None):
     """Translates `lines` in place and returns (lines, errors); see _TranslateRun
     for what each argument does."""
     # The signature stays the one place the arguments are listed: the public
@@ -871,8 +871,10 @@ class _TranslateRun(ReplyRepair):
                 applog.get_logger().warning(f"glossary re-ask skipped for batch {self.bi}: {redacted}")
                 return None
 
-        glossary_check.enforce(chunk, self.required_glossary, ask, self._should_stop,
-                               self.allowed_runs)
+        asked = glossary_check.enforce(chunk, self.required_glossary, ask, self._should_stop,
+                                       self.allowed_runs)
+        if asked and self.args.glossary_reask_cb:
+            self.args.glossary_reask_cb(asked)
 
     def _translate_batch(self, batch):
         wait_token = _backoff_wait_var.set(self._on_wait if self.args.detail_cb else None)

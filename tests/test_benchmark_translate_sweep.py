@@ -62,6 +62,11 @@ def _env(monkeypatch, isolated_db):
     background_jobs.clear_all_jobs()
 
 
+def _no_flips(monkeypatch):
+    """The hold-out runs of these tests are bare dicts, not stored runs."""
+    monkeypatch.setattr(tsweep.benchmark_runs_service, "get_run", lambda run_id: {"run": {"gender_flips": 0}})
+
+
 def _cases(titles=("A", "B", "C", "D"), per_title=6, language="zh", set_name="s", tags=None):
     rows = []
     for t in titles:
@@ -148,6 +153,7 @@ class TestSweep:
         assert "manhua" not in style["values"] and "audio_drama" in style["values"]
 
     def test_a_winner_a_profile_cannot_hold_is_not_offered_for_approval(self, monkeypatch):
+        _no_flips(monkeypatch)
         _cases()
         plan = tsweep._Plan("s", "zh", ENGINE, None, None)
         base, win = {"id": 1, "aggregate_score": 0.5}, {"id": 2, "aggregate_score": 0.9}
@@ -160,7 +166,8 @@ class TestSweep:
         assert recommend({"temperature": 0.3, "batch_size": 15}) == "adopt"
         assert recommend({"temperature": 0.3}, model="claude-haiku-5") == "adopt"
 
-    def test_a_winner_that_held_up_but_a_profile_cannot_hold_says_so(self):
+    def test_a_winner_that_held_up_but_a_profile_cannot_hold_says_so(self, monkeypatch):
+        _no_flips(monkeypatch)
         _cases()
         plan = tsweep._Plan("s", "zh", ENGINE, None, None)
         outcome = {"noise": 0.0, "default_score": 0.5, "winner_score": 0.9, "steps": [],
@@ -183,13 +190,29 @@ class TestSweep:
         rows = {r["key"]: r["value"] for r in tsweep._applies(winner)}
         assert rows["genre_notes"] == "off" and rows["female_pronouns"] == "on" and "episode_brief" not in rows
 
-    def test_a_winner_that_only_turns_the_brief_on_has_nothing_to_approve(self):
+    def test_a_winner_that_only_turns_the_brief_on_has_nothing_to_approve(self, monkeypatch):
+        _no_flips(monkeypatch)
         _cases()
         plan = tsweep._Plan("s", "zh", ENGINE, None, None)
         outcome = {"noise": 0.0, "default_score": 0.5, "winner_score": 0.9, "steps": [],
                    "winner": {"engine": ENGINE, "model": None, "changes": {"episode_brief": True}},
                    "holdout": ({"id": 1, "aggregate_score": 0.5}, {"id": 2, "aggregate_score": 0.9})}
         assert tsweep._recommend(plan, outcome)["state"] == "not_confirmed"
+
+    def test_a_winner_that_flips_more_pronouns_is_not_adopted(self, monkeypatch):
+        flips = {1: 1, 2: 3}
+        monkeypatch.setattr(tsweep.benchmark_runs_service, "get_run",
+                            lambda run_id: {"run": {"gender_flips": flips[run_id]}})
+        _cases()
+        plan = tsweep._Plan("s", "zh", ENGINE, None, None)
+        outcome = {"noise": 0.0, "default_score": 0.5, "winner_score": 0.9, "steps": [],
+                   "winner": {"engine": ENGINE, "model": None, "changes": {"batch_size": 15}},
+                   "holdout": ({"id": 1, "aggregate_score": 0.5}, {"id": 2, "aggregate_score": 0.9})}
+        rec = tsweep._recommend(plan, outcome)
+        assert rec["state"] == "not_confirmed" and "3 against 1" in rec["text"]
+        assert (rec["holdout"]["default_flips"], rec["holdout"]["winner_flips"]) == (1, 3)
+        flips[2] = 1
+        assert tsweep._recommend(plan, outcome)["state"] == "adopt"
 
     def test_a_series_is_part_of_every_pass_and_never_swept(self):
         series_id = db.create_series("Saga")

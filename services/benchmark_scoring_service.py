@@ -9,6 +9,7 @@ normalisation (normalise_text), before CER (script_normaliser). The lab
 (benchmark_lab_service) calls score_output and pass_threshold per result.
 """
 import functools
+import re
 import types
 import unicodedata
 
@@ -150,6 +151,36 @@ def _jiwer_error_rate(actual: str, reference: str, unit: str, keep_punctuation: 
     extra = max(0, len(a) - limit)
     out = jiwer.process_words(" ".join(r), " ".join(a[:limit]))
     return (out.substitutions + out.deletions + out.insertions + extra) / len(r)
+
+
+_FEMALE_PRONOUNS = frozenset({"she", "her", "hers", "herself"})
+_MALE_PRONOUNS = frozenset({"he", "him", "his", "himself"})
+# [a-z]+ splits "he's" into "he" and "s", so a contraction still counts.
+_WORD_RE = re.compile(r"[a-z]+")
+
+
+def _pronoun_gender(text: str) -> str | None:
+    """"f" or "m" when the text uses only that gender's pronouns, None for neither or a mix."""
+    words = set(_WORD_RE.findall((text or "").lower()))
+    female, male = bool(words & _FEMALE_PRONOUNS), bool(words & _MALE_PRONOUNS)
+    return "f" if female and not male else "m" if male and not female else None
+
+
+def gender_flip(output: str, reference: str) -> bool:
+    """Whether the output speaks of a person with the other gender's pronouns than the
+    reference. A text mixing both is never called a flip: with several people in a line
+    the pronouns can't be matched to the same person without the source."""
+    out, ref = _pronoun_gender(output), _pronoun_gender(reference)
+    return out is not None and ref is not None and out != ref
+
+
+def names_missed(output: str, reference: str, names) -> list:
+    """The names (English forms) the reference holds but the output does not, matched as whole
+    words without case, so "Li" is not found in "Lily"."""
+    def has(text: str, name: str) -> bool:
+        return re.search(rf"(?<!\w){re.escape(name.casefold())}(?!\w)", text.casefold()) is not None
+    return [n for n in dict.fromkeys(n.strip() for n in names or [] if n and n.strip())
+            if has(reference or "", n) and not has(output or "", n)]
 
 
 def pass_threshold(metric: str) -> float:

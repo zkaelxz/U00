@@ -42,6 +42,7 @@ describe('lastRunCounts', () => {
   it('reads the counts the record carries, in order, and skips zero failures', () => {
     expect(lastRunCounts(rec({ result: { line_count: 120, errors: ['x', 'y'], fixed_count: 0 } }))).toBe('120 lines · 2 failed')
     expect(lastRunCounts(rec({ result: { line_count: 1, failed_count: 0 } }))).toBe('1 line')
+    expect(lastRunCounts(rec({ result: { line_count: 40, glossary_reasks: 3 } }))).toBe('40 lines · 3 re-asked for names')
     expect(lastRunCounts(rec({ result: { line_count: 0 } }))).toBe('0 lines')
     expect(lastRunCounts(rec({ result: null }))).toBe('')
     expect(lastRunCounts(rec({ result: { device: 'cuda', note: 'text' } }))).toBe('')

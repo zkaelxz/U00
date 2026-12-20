@@ -1696,9 +1696,13 @@ export interface components {
             duration_seconds: number | null;
             /** Error */
             error: string | null;
+            /** Gender Flip */
+            gender_flip: boolean | null;
             judge: components["schemas"]["BenchmarkJudgeScore"] | null;
             /** Metric */
             metric: string | null;
+            /** Names Missed */
+            names_missed: string[];
             /** Output Text */
             output_text: string;
             /** Passed */
@@ -1754,6 +1758,8 @@ export interface components {
             error_count: number;
             /** Finished At */
             finished_at: string | null;
+            /** Gender Flips */
+            gender_flips: number | null;
             /** Id */
             id: number;
             judge: components["schemas"]["BenchmarkJudgeSummary"] | null;
@@ -1764,6 +1770,8 @@ export interface components {
             label: string | null;
             /** Model */
             model: string | null;
+            /** Names Missed Count */
+            names_missed_count: number | null;
             /** Note */
             note: string | null;
             /**
@@ -2158,6 +2166,8 @@ export interface components {
         BenchmarkSweepHoldout: {
             /** Default Errors */
             default_errors: number;
+            /** Default Flips */
+            default_flips: number | null;
             /** Default Run Id */
             default_run_id: number;
             /** Default Score */
@@ -2166,6 +2176,8 @@ export interface components {
             delta: number | null;
             /** Winner Errors */
             winner_errors: number;
+            /** Winner Flips */
+            winner_flips: number | null;
             /** Winner Run Id */
             winner_run_id: number;
             /** Winner Score */

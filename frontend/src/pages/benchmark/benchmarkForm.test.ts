@@ -7,7 +7,7 @@ import {
   arenaGroups, arenaRunNames, casesInSelection, compareParam, comparePrefill, compareProblem, configLabel, defaultConfig, deltaTone, enginesMissingKey, engineBlockReason, estimateKey,
   formatCost, formatDelta, formatLatency, formatScore, formatWhen, metricName, metricNote, mixedMetricNote, mixedScorerNote, parseCompareParam, plainError, restoreConfigs,
   formatJudgeScore, leftOutLine, judgeOverlap, judgeRunLine, runRequestBody, runningStatus, selectionProblems, setOptions, startState, benchmarkTierLabel,
-  caseTimingLine, optionValue, runChangesLabel, runConfigLabel, runExtraLabel, scriptCountsLine, timingLine, toggleCompare, whisperChoiceGroups, withOption, type RunSelection,
+  caseTimingLine, optionValue, runChangesLabel, runConfigLabel, runExtraLabel, runTextChecksLine, resultTextChecksLine, scriptCountsLine, timingLine, toggleCompare, whisperChoiceGroups, withOption, type RunSelection,
 } from './benchmarkForm'
 import { BENCH_INTRO, BENCH_PAGE_HELP, BENCH_SECTIONS } from './benchmarkHelp'
 
@@ -62,7 +62,7 @@ const run = (id: number, over: Partial<BenchmarkRun> = {}): BenchmarkRun => ({
   id, label: '', stage: 'translation', engine: 'ollama', model: null, prompt_version: '', arena_group: null,
   status: 'done', case_count: 2, scored_count: 2, passed_count: 1, error_count: 0, aggregate_score: 0.5,
   avg_latency_seconds: 0.1, total_cost_usd: 0, peak_vram_mb: null, note: null, created_at: null, finished_at: null,
-  context_settings: {}, case_filter: {}, delta_vs_first: null, judge: null, picks: null, script_counts: null, stored_aggregate_score: null,
+  context_settings: {}, case_filter: {}, delta_vs_first: null, judge: null, picks: null, script_counts: null, gender_flips: null, names_missed_count: null, stored_aggregate_score: null,
   timing: { cases: 0, start_median_ms: null, end_median_ms: null, within: null, merged: null, split: null, missed: null, silence: null }, timing_verdict: null, ...over,
 })
 
@@ -434,6 +434,18 @@ describe('scriptCountsLine', () => {
   it('is empty when the run is not a Chinese transcript', () => {
     expect(scriptCountsLine(null)).toBe('')
     expect(scriptCountsLine(undefined)).toBe('')
+  })
+})
+
+describe('text checks lines', () => {
+  it('counts flips and missed names for a run, nothing when unchecked', () => {
+    expect(runTextChecksLine(2, 1)).toBe('Pronoun flips: 2 · Names missed: 1')
+    expect(runTextChecksLine(null, undefined)).toBe('')
+  })
+
+  it('names what one result lost, nothing when it passed both', () => {
+    expect(resultTextChecksLine(true, ['Alex Example'])).toBe('Pronoun flipped · Missed: Alex Example')
+    expect(resultTextChecksLine(false, [])).toBe('')
   })
 })
 

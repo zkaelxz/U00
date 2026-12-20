@@ -7,7 +7,8 @@ a manifest. chrF is spelling closeness, not meaning, so a verdict only says
 "the text moved closer or further from the owner's wording".
 
     manifest.json  {"sets": [{"id": "sub-a", "gold": "sub-a.json"}, ...]}
-    gold file      [{"id": "17", "ref": "English", "edited": true}, ...]
+    gold file      [{"id": "17", "ref": "English", "edited": true, "names": ["Alex Example"]}, ...]
+                   ("names" is optional: the English names the line must keep)
     run file       RUNS/<set id>.json  {"17": "model English", ...}
 """
 import argparse
@@ -16,6 +17,8 @@ import math
 import sys
 from collections import Counter
 from pathlib import Path
+
+from services.benchmark_scoring_service import gender_flip, names_missed
 
 
 def _grams(s: str, n: int) -> Counter:
@@ -49,16 +52,20 @@ def _mean(xs: list) -> float:
 def score_set(gold: list, hyps: dict) -> dict:
     """Match by id, never by position: a missing id is a blank, not a shifted line."""
     units = {}
-    exact = blank = 0
+    exact = blank = flips = missed = 0
     for g in gold:
         hyp = hyps.get(g["id"], "")
         if not hyp.strip():
             blank += 1
+        else:
+            flips += gender_flip(hyp, g["ref"])
+            missed += len(names_missed(hyp, g["ref"], g.get("names")))
         exact += hyp.strip().lower() == g["ref"].strip().lower()
         units[g["id"]] = _chrf(hyp, g["ref"])
     edited = [units[g["id"]] for g in gold if g.get("edited")]
     return {"n": len(gold), "chrf": _mean(list(units.values())), "chrf_edited": _mean(edited) if edited else None,
-            "n_edited": len(edited), "exact": exact, "blank": blank, "units": units}
+            "n_edited": len(edited), "exact": exact, "blank": blank,
+            "gender_flips": flips, "names_missed": missed, "units": units}
 
 
 def score_all(manifest: Path, runs: Path) -> dict:
@@ -93,7 +100,9 @@ def compare(base: dict, cand: dict, control: dict | None = None) -> list:
         p = paired(base[sid], cand[sid])
         noise = abs(paired(base[sid], control[sid])["diff"]) if control and sid in control else 0.0
         lines.append(f"{sid}: {verdict(p, noise)} chrF {p['diff']:+.2f} +- {p['ci']:.2f} on {p['n']} "
-                     f"(up {p['up']}, down {p['down']}); blanks {base[sid]['blank']} -> {cand[sid]['blank']}")
+                     f"(up {p['up']}, down {p['down']}); blanks {base[sid]['blank']} -> {cand[sid]['blank']}; "
+                     f"pronoun flips {base[sid].get('gender_flips', 0)} -> {cand[sid].get('gender_flips', 0)}; "
+                     f"names missed {base[sid].get('names_missed', 0)} -> {cand[sid].get('names_missed', 0)}")
     return lines
 
 
@@ -114,7 +123,8 @@ def main(argv=None) -> int:
         a.out.write_text(json.dumps(row), encoding="utf-8")
         for sid, r in row.items():
             ed = f", edited {r['chrf_edited']:.1f} ({r['n_edited']})" if r["chrf_edited"] is not None else ""
-            print(f"{sid}: {r['n']} units, chrF {r['chrf']:.1f}{ed}, exact {r['exact']}, blank {r['blank']}")
+            print(f"{sid}: {r['n']} units, chrF {r['chrf']:.1f}{ed}, exact {r['exact']}, blank {r['blank']}, "
+                  f"pronoun flips {r['gender_flips']}, names missed {r['names_missed']}")
         return 0
     load = lambda p: json.loads(p.read_text(encoding="utf-8"))  # noqa: E731
     print("\n".join(compare(load(a.base), load(a.candidate), load(a.control) if a.control else None)))
