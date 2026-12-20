@@ -64,7 +64,7 @@ const ready = async (page: Page) => {
 // Need a look count (page_size=1), at a moment that varies with how fast the page behind it settles.
 const isLinesList = (r: Request) => {
   const url = new URL(r.url())
-  return r.method() === 'GET' && /\/api\/review\/dramas\/3\/lines$/.test(url.pathname) && url.searchParams.get('only') === 'all'
+  return r.method() === 'GET' && /\/api\/review\/dramas\/3\/all-lines$/.test(url.pathname)
 }
 const SAVE_URL = /\/api\/lines\/dramas\/3\/lines\/\d+$/
 const PARKED = 'baihe.watch.draft.3'
@@ -546,7 +546,7 @@ test.describe('with sound', () => {
     await page.route(/\/api\/lines\/dramas\/3\/lines\/\d+$/, (r) => r.request().method() === 'POST'
       ? r.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'The line changed.' } } })
       : r.fallback())
-    await page.route(/\/api\/review\/dramas\/3\/lines\?/, (r) => r.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Busy.' } } }))
+    await page.route(/\/api\/review\/dramas\/3\/all-lines$/, (r) => r.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Busy.' } } }))
     await field.press('Control+Enter')
     await expect(now(page).getByRole('alert')).toHaveText('This line changed and its new text could not load. Yours is still in the box. Try Save again soon.')
     await expect(now(page).getByText('It now says')).toHaveCount(0)
@@ -691,7 +691,7 @@ test.describe('with sound', () => {
     await page.addInitScript(() => localStorage.setItem('baihe.pref.watch.at.3', '20'))
     let release!: () => void
     const held = new Promise<void>((r) => { release = r })
-    await page.route(/\/api\/review\/dramas\/3\/lines\?/, async (r) => {
+    await page.route(/\/api\/review\/dramas\/3\/all-lines$/, async (r) => {
       await held
       await r.fallback()
     })
