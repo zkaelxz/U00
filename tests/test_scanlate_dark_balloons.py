@@ -316,4 +316,5 @@ def test_haloed_lettering_on_a_narrow_dark_patch_is_erased_to_the_patchs_tone(tm
     box = {"x": b.x, "y": b.y, "w": b.w, "h": b.h}
     assert _flat_erase_dark_balloon(image, gray, box) is True
     inside = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)[b.y + 15:b.y + b.h - 15, b.x + 15:b.x + b.w - 15]
-    assert int(inside.max()) < 80
+    assert abs(float(np.median(inside)) - b.fill) <= 3
+    assert int(inside.min()) >= 20 and int(inside.max()) < 80
