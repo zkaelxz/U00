@@ -311,7 +311,7 @@ def list_run_notes(drama_id: int) -> dict:
 
 # --- Comic editor: one text box at a time ------------------------------------
 
-REGION_EDIT_FIELDS = ("translated_text", "x", "y", "w", "h", "font_size", "font_category",
+REGION_EDIT_FIELDS = ("translated_text", "source_text", "x", "y", "w", "h", "font_size", "font_category",
                       "kind", "text_color", "locked", "align", "outline", "line_spacing")
 # None = the render picks the colour, alignment, outline or line spacing
 _NULLABLE_EDIT_FIELDS = ("text_color", "align", "outline", "line_spacing")
@@ -379,8 +379,8 @@ def _raise_for_write(status: str, rev):
 
 def edit_region(drama_id: int, page_id: int, region_id: int, changes: dict,
                 expected_rev: int, expected: dict | None = None) -> dict:
-    """Changes one text box (its English, box, font size and style, kind,
-    colour) only if the page is still at `expected_rev` and, for each field in
+    """Changes one text box (its English, the original it was read as, box,
+    font size and style, kind, colour) only if the page is still at `expected_rev` and, for each field in
     `expected`, the box still holds that value; 409 (details: reason
     "stale" and the current rev) otherwise, so a job that rewrote the page
     is never overwritten blind. The box must stay inside the page. The edit
