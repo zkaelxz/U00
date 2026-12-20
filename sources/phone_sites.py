@@ -32,12 +32,6 @@ def add(name: str, popular_url: str, latest_url: str, lang: str, conn=None) -> d
             "latest_url": latest_url, "lang": lang}
 
 
-def update(site_id: int, name: str, popular_url: str, latest_url: str, lang: str) -> bool:
-    with store.connect() as conn:
-        return conn.execute("UPDATE phone_sites SET name=?, url=?, popular_url=?, latest_url=?, lang=? WHERE id=?",
-                            (name, popular_url or latest_url, popular_url, latest_url, lang, site_id)).rowcount > 0
-
-
 def remove(site_id: int) -> bool:
     with store.connect() as conn:
         return conn.execute("DELETE FROM phone_sites WHERE id=?", (site_id,)).rowcount > 0

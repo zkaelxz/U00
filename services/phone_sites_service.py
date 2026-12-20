@@ -51,9 +51,9 @@ def clean_site(name: str, popular_url: str, latest_url: str, lang: str) -> tuple
     return name, popular, latest, lang
 
 
-def address_taken(rows: list, popular: str, latest: str, skip_id=None) -> bool:
+def address_taken(rows: list, popular: str, latest: str) -> bool:
     mine = {u for u in (popular, latest) if u}
-    return any(r["id"] != skip_id and mine & {r["popular_url"], r["latest_url"], r["url"]} - {""} for r in rows)
+    return any(mine & {r["popular_url"], r["latest_url"], r["url"]} - {""} for r in rows)
 
 
 def list_sites() -> list:
@@ -68,16 +68,6 @@ def add_site(name: str, popular_url: str, latest_url: str, lang: str) -> dict:
     if address_taken(rows, popular, latest):
         raise InvalidInputError("That address is already saved.")
     return phone_sites.add(name, popular, latest, lang)
-
-
-def update_site(site_id: int, name: str, popular_url: str, latest_url: str, lang: str) -> dict:
-    name, popular, latest, lang = clean_site(name, popular_url, latest_url, lang)
-    if address_taken(phone_sites.rows(), popular, latest, skip_id=site_id):
-        raise InvalidInputError("That address is already saved.")
-    if not phone_sites.update(site_id, name, popular, latest, lang):
-        raise NotFoundError("That phone site is not saved.")
-    return {"id": site_id, "name": name, "url": popular or latest, "popular_url": popular,
-            "latest_url": latest, "lang": lang}
 
 
 def remove_site(site_id: int) -> None:

@@ -138,7 +138,7 @@ matches stay below; if no engine is available it says so and search still works.
   sign-in settings, the public address check and Uploads from away together) and **PC profiles**; away from
   the PC only People and Activity log show. A link such as `#/admin?card=remote` opens the part it names. **People
   and access > PC profiles** (at the PC): set a PIN and the PC window opens on a "Who's using Baihe?" screen.
-  Guest leaves out every title and series marked private; Owner needs the PIN, and **Switch profile** in the
+  Guest leaves out every title and series marked private (the Sharing list too); Owner needs the PIN, and **Switch profile** in the
   header goes back to Guest. Turning it on can mark all your current titles private in the same step (a
   switch, off by default, sent with the PIN; it sets the same private flag household members see, and turning
   profiles off does not undo it). The PIN is 6 to 12 digits; five wrong PINs pause attempts for a minute (a
