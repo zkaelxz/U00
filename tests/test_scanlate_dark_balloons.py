@@ -300,3 +300,20 @@ def test_the_retry_leaves_dark_art_without_an_outline_to_the_usual_erase():
     for page, box in ((plain, OVERHANGING_BOX), (_gradient_balloon(uneven=True), GRADIENT_BOX)):
         gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
         assert _flat_erase_dark_balloon(page.copy(), gray, dict(box)) is False
+
+
+def test_haloed_lettering_on_a_narrow_dark_patch_is_erased_to_the_patchs_tone(tmp_path):
+    # Thick white halos make the lettering's glow margin cover the whole inside of a narrow patch.
+    from scanlate.scanlate_render import _flat_erase_dark_balloon
+    from tools import scanlate_bench as bench
+
+    page = bench.make_page(0, "ja", {lang: bench.find_font(lang) for lang in bench.LANGS}, kind="halo")
+    path = str(tmp_path / "halo.png")
+    page.image.save(path)
+    image = cv2.imread(path)
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    b = page.balloons[0]
+    box = {"x": b.x, "y": b.y, "w": b.w, "h": b.h}
+    assert _flat_erase_dark_balloon(image, gray, box) is True
+    inside = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)[b.y + 15:b.y + b.h - 15, b.x + 15:b.x + b.w - 15]
+    assert int(inside.max()) < 80
