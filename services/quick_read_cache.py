@@ -30,21 +30,37 @@ def _dir() -> str:
     return path
 
 
-# Bump when a change makes a cached page or translation wrong to serve again (reading, translating,
-# erasing or lettering code under PIPELINE_PATHS).
-# Hand-set so an app update that leaves those results alone keeps every chapter already paid for.
+# Two hand-set versions, so a drawing fix does not make every chapter already paid for be read again.
+# Bump when a change makes a cached page or translation wrong to serve again (code under PIPELINE_PATHS);
+# an app update that leaves those results alone keeps every chapter already paid for.
+# READ_VERSION: the reading, OCR or translating is now different or wrong for a cached page. Costs a re-read.
+# DRAW_VERSION: only the erasing or lettering is. A cached read is redrawn from its kept regions, no paid call.
 # "2": caption, erase and lettering fixes that landed after "1" was set; a page cached before them kept the old look.
 # "3": a sign on a dark band is erased inside the band and lettered along it.
 # "4": lettering ringed by a thin white halo on a tone glow over black is erased.
-# "5": near-black balloons the outline check missed are erased to their own tone, not painted white.
-# "6": Korean balloons with word spaces are read as lines, not columns.
-PIPELINE_VERSION = "6"
+# "5" (DRAW_VERSION only): near-black balloons the outline check missed are erased to their own tone, not painted white.
+# "6" (READ_VERSION only): Korean balloons with word spaces are read as lines, not columns.
+READ_VERSION = "6"
+DRAW_VERSION = "5"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
+# One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("ocr", "page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
+# Entries of the read step alone, kept apart from the finished pages so a new Look or width can redraw them.
+READ_PREFIX = "read-"
+
+
+def read_version() -> str:
+    return READ_VERSION
+
+
+def draw_version() -> str:
+    return DRAW_VERSION
 
 
 def pipeline_version() -> str:
-    return PIPELINE_VERSION
+    """The version of a finished page. Equal pairs give the one-value string the cache used before the
+    split, so existing entries stay valid; an unequal pair has a slash and never matches it."""
+    return READ_VERSION if READ_VERSION == DRAW_VERSION else f"{READ_VERSION}/{DRAW_VERSION}"
 
 
 def make_key(*parts) -> str:
@@ -148,7 +164,8 @@ def clear(chapter_urls=(), series_urls=()) -> set:
                 found = _LABELS_HEAD.match(head)
                 if found and wanted & set(re.findall(r"[0-9a-f]{16}", found.group(1))):
                     os.remove(full)
-                    removed.add(name[:-len(".json")])
+                    if not name.startswith(READ_PREFIX):
+                        removed.add(name[:-len(".json")])   # counted as pages; the read goes with them unseen
             except (OSError, ValueError):
                 continue
     return removed
@@ -158,13 +175,14 @@ _HEAD_TIMES = re.compile(r'"saved_at": ([0-9.]+), "max_age": ([0-9.]+)')
 _STATS_HEAD_BYTES = _HEAD_BYTES + 160   # the times follow up to MAX_LABELS labels
 
 
-def _page_entries() -> list:
+def _page_entries(include_reads: bool = False) -> list:
     """(path, size, saved_at) of every page entry. Title memory is left out: it holds no pages, is tiny and
-    costs a whole series to relearn. saved_at falls back to the file time when the head has no times."""
+    costs a whole series to relearn. Read entries are left out unless asked for: they are not pages the
+    person sees, so Settings does not count them. saved_at falls back to the file time when the head has no times."""
     folder = _dir()
     entries = []
     for name in os.listdir(folder):
-        if not name.endswith(".json"):
+        if not name.endswith(".json") or (name.startswith(READ_PREFIX) and not include_reads):
             continue
         full = os.path.join(folder, name)
         try:
@@ -183,8 +201,10 @@ def stats() -> dict:
     """What the page entries take on disk and how long the oldest has been kept."""
     with _lock:
         entries = _page_entries()
+        # Kept reads take disk under the same cap, so they count toward the bytes but not the pages.
+        reads = sum(size for _, size, _ in _page_entries(include_reads=True)) - sum(size for _, size, _ in entries)
     oldest = min((saved for _, _, saved in entries), default=None)
-    return {"bytes": sum(size for _, size, _ in entries), "pages": len(entries),
+    return {"bytes": sum(size for _, size, _ in entries) + reads, "pages": len(entries),
             "oldest_days": 0 if oldest is None else max(0, int((time.time() - oldest) // 86400))}
 
 
@@ -194,12 +214,14 @@ def clear_pages(older_than_days: int | None = None) -> set:
     cutoff = None if older_than_days is None else time.time() - older_than_days * 86400
     removed = set()
     with _lock:
-        for full, _, saved_at in _page_entries():
+        for full, _, saved_at in _page_entries(include_reads=True):
             if cutoff is not None and saved_at > cutoff:
                 continue
             try:
                 os.remove(full)
-                removed.add(os.path.basename(full)[:-len(".json")])
+                name = os.path.basename(full)[:-len(".json")]
+                if not name.startswith(READ_PREFIX):
+                    removed.add(name)   # the count is of pages; a read entry goes with them unseen
             except OSError:
                 continue
     return removed
@@ -243,8 +265,9 @@ def _sweep() -> None:
     if total <= MAX_BYTES:
         return
     # Title memory is tiny and costs a whole series to relearn: only page entries make room.
-    pages = {path for path, _, _ in _page_entries()}
-    for _, size, full in sorted(entries):
+    pages = {path for path, _, _ in _page_entries(include_reads=True)}
+    # A read entry is what saves a paid read, so the finished pictures (cheap to redraw from it) go first.
+    for _, size, full in sorted(entries, key=lambda e: (os.path.basename(e[2]).startswith(READ_PREFIX), e[0])):
         if total <= MAX_BYTES:
             break
         if full not in pages:

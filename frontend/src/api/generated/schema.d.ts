@@ -20135,22 +20135,6 @@ export interface components {
             /** Uses Default */
             uses_default: boolean;
         };
-        /**
-         * TitleLinkLookup
-         * @description Source page links to look for among the caller's titles (a page of search results).
-         */
-        TitleLinkLookup: {
-            /** Urls */
-            urls: string[];
-        };
-        /**
-         * TitleLinkMatches
-         * @description One entry per link asked, in the same order: the title that carries it, or null. The links are not echoed.
-         */
-        TitleLinkMatches: {
-            /** Title Ids */
-            title_ids: (number | null)[];
-        };
         /** TitleLinkProbe */
         TitleLinkProbe: {
             current: components["schemas"]["LinkDetailFields"];

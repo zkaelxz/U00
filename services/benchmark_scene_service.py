@@ -222,7 +222,8 @@ class SceneRunner:
         try:
             with llm_tasks.bounded_llm_calls(None, self.is_cancelled, lenient_empty=True,
                                              deadline=llm_tasks.request_deadline_for(self.engine)):
-                return llm_tasks.generate_episode_brief(lines, self.engine, meta, usage_cb=usage_cb)
+                return llm_tasks.generate_episode_brief(lines, self.engine, meta, usage_cb=usage_cb,
+                                                       glossary_terms=self.glossary)
         except Exception:
             return ""
 

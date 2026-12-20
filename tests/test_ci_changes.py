@@ -297,12 +297,28 @@ def test_subset_is_off_for_full_ci_label_non_pr_events_and_empty_diff():
     assert pr()["run_sources_subset"] is False
 
 
-def test_sources_tests_list_names_existing_files_and_every_adapter_test():
+def test_sources_tests_list_names_every_adapter_test_once():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     listed = ci_changes.sources_tests(root)
-    assert listed and all(os.path.exists(os.path.join(root, f)) for f in listed)
     assert "tests/test_sources_core.py" in listed and "tests/test_secret_redaction.py" in listed
     assert len(listed) == len(set(listed))
+
+
+def test_sources_test_files_all_exist():
+    # sources_tests() drops missing names, so a renamed test would silently leave the subset.
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    missing = [n for n in ci_changes.SOURCES_TEST_FILES if not os.path.exists(os.path.join(root, "tests", n))]
+    assert not missing
+
+
+def test_ci_trigger_file_lists_name_tracked_files():
+    # A stale entry stops its job from triggering without any failure.
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    tracked = set(subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True,
+                                 check=True).stdout.splitlines())
+    listed = ci_changes.WINDOWS_SCRIPT_FILES | ci_changes.CADDY_FILES | ci_changes.EVERYTHING_FILES
+    assert not sorted(listed - tracked)
 
 
 def test_browser_tests_wait_for_merge_approval_and_say_so():

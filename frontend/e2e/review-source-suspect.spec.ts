@@ -53,7 +53,7 @@ for (const [name, size] of [['desktop', { width: 1280, height: 900 }], ['phone',
     await expect(item).toContainText('ends mid-phrase')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await item.getByRole('button', { name: /Merge with next/ }).click()
-    await expect(page.locator('.review-suspect-item')).toHaveCount(0)
+    await expect(item).toHaveCount(0)
     expect(merges).toHaveLength(1)
     expect(JSON.parse(merges[0]).line_ids).toEqual([2, 3])
   })

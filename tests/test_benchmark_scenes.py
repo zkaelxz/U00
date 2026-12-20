@@ -209,13 +209,16 @@ class TestSceneRun:
         assert FEMALE_PRONOUN_DEFAULT_GUIDANCE in changed and BAIHE_SPECIFIC_GUIDANCE not in changed
 
     def test_the_episode_brief_is_read_once_per_scene_and_reaches_every_batch(self, isolated_db, engine, monkeypatch):
-        reads = []
+        reads, seen_terms = [], []
         monkeypatch.setattr(scene.llm_tasks, "generate_episode_brief",
-                            lambda lines, eng, meta, **kw: reads.append([ln.zh for ln in lines]) or "Lin is the boss.")
+                            lambda lines, eng, meta, **kw: (reads.append([ln.zh for ln in lines]),
+                                                            seen_terms.append("glossary_terms" in kw))
+                            and "Lin is the boss.")
         _scene("T", 4)
         _run({"batch_size": 2, "episode_brief": True})
         assert reads == [["T1", "T2", "T3", "T4"]]
         assert len(engine.batches) == 2
+        assert seen_terms == [True]
         assert all("Lin is the boss." in b["context"]["style_guidelines"] + str(b["context"]) for b in engine.batches)
 
     def test_a_failed_brief_leaves_the_arm_scored_without_one(self, isolated_db, engine, monkeypatch):

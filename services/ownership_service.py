@@ -385,12 +385,13 @@ def owner_name(row) -> str:
 def list_sharing(principal, offset: int = 0, limit: int = 100) -> dict:
     """Who can see each series and drama, for admins and the local owner
     (the route is admin-only too). Owners are named by display name, never
-    by email. A drama in a series follows the series' flag."""
+    by email. A drama in a series follows the series' flag. On the PC's Guest
+    profile only shared items are listed, as on every other screen."""
     if not _sees_everything(principal):
         raise ForbiddenError("Only an admin can see every item's sharing.")
     if not 0 <= offset < 2**31 or not 1 <= limit <= SHARING_PAGE_MAX:
         raise InvalidInputError(f"offset must be 0 or more and limit 1 to {SHARING_PAGE_MAX}.")
-    total, rows = db.list_item_sharing(limit, offset)
+    total, rows = db.list_item_sharing(limit, offset, shared_only=guest_view(principal))
     items = [{"kind": r["kind"], "id": r["id"], "title": r["title"] or "",
               "owner_name": owner_name(r), "owner_user_id": r["owner_user_id"],
               "created_at_pc": r["owner_user_id"] is None,
