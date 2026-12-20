@@ -91,7 +91,6 @@ class TestDiagnostics:
         deps = diagnostics.OPTIONAL_DEPENDENCIES
         expected = {"yt-dlp": "yt_dlp", "torchaudio": "torchaudio", "uroman": "uroman",
                     "sentencepiece": "sentencepiece",
-                    "opencc-python-reimplemented": "opencc",
                     "sudachidict_core": "sudachidict_core"}
         for pip_name, import_name in expected.items():
             assert pip_name in deps, pip_name

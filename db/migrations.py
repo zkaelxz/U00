@@ -830,8 +830,8 @@ def _migrate_step26e_profiles():
     schema directly and starts with zero profiles too, so this still runs
     for it -- it just has no old rows to migrate, and creates the same
     default profile a real upgrade would. Once at least one profile exists
-    this is a no-op forever after (delete_profile refuses to remove the
-    last one, so that stays true)."""
+    this is a no-op forever after (deleting an account only removes its own
+    profile, never the default one)."""
     conn = db.get_conn()
     conn.isolation_level = None  # explicit BEGIN/COMMIT below
     try:

@@ -210,9 +210,14 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
                                             details={"reason": "NOTHING_TO_READ_AHEAD"})
     if not targets:
         raise UnsupportedOperationError("No pages to run: they are all hidden.")
-    if mode != "missing" and any(pid is not None and db.load_bubbles(pid) for pid in targets):
-        # Redoing a page rewrites its text boxes, hand edits included: an edit, as for a box redo.
-        ownership_service.require_acting_lines_edit()
+    job_mode = mode
+    if mode != "missing" and not ownership_service.acting_may_edit_lines():
+        if any(pid is not None and db.load_bubbles(pid) for pid in targets):
+            # Redoing a page rewrites its text boxes, hand edits included: an edit, as for a box redo.
+            ownership_service.require_acting_lines_edit()
+        # The pages are empty now, but someone may add boxes before the run reaches them: the run then
+        # leaves those pages alone, as "Translate missing" does, instead of replacing someone's edit.
+        job_mode = "missing"
     _require_opencv()
     _require_ocr_backend(drama_id)
     if art_captions:
@@ -229,7 +234,7 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
     # Pure-MT engines are called once per region, outside call_llm_json.
     built = llm_tasks.bound_batches(_build_engine(engine_name))
     started = pages_svc.start_drama_job(
-        drama_id, _run_job, pages_svc.job_id(drama_id), drama_id, mode, targets,
+        drama_id, _run_job, pages_svc.job_id(drama_id), drama_id, job_mode, targets,
         engine_name, built, detect_backend, art_captions, keep_text,
         description=f"Scanlate translate (title {drama_id})")
     return {**started, "engine": engine_name, "mode": mode}

@@ -21,3 +21,6 @@ numpy>=2.5.5              # imported at module level by scanlate.py and hardsub_
                          # loads; it used to arrive only as a dependency of pandas
 pillow>=13.0            # scanlate.py imports PIL at module level, so api.server needs it (also in
                          # requirements-media.txt)
+opencc-python-reimplemented>=0.1.7  # Traditional<->Simplified (pure Python, no dependencies): Whisper's
+                         # Simplified output, Reader segmentation, glossary and benchmark matching of
+                         # Traditional text. Core so those features never silently degrade.

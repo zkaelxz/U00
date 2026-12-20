@@ -35,44 +35,6 @@ def _profile_id(conn, profile_id: int | None, user_id: int | None, create: bool 
     return row["id"] if row else None
 
 
-def create_profile(name: str, color: str | None = None) -> int:
-    with contextlib.closing(db.get_conn()) as conn:
-        cur = conn.execute("INSERT INTO profiles (name, color, created_at) VALUES (?, ?, ?)",
-                           (name, color, clock.utcnow().isoformat()))
-        conn.commit()
-        return db.inserted_id(cur)
-
-
-def list_profiles():
-    with contextlib.closing(db.get_conn()) as conn:
-        rows = conn.execute("SELECT * FROM profiles ORDER BY name COLLATE NOCASE").fetchall()
-    return [dict(r) for r in rows]
-
-
-def get_profile(profile_id: int):
-    with contextlib.closing(db.get_conn()) as conn:
-        row = conn.execute("SELECT * FROM profiles WHERE id = ?", (profile_id,)).fetchone()
-    return dict(row) if row else None
-
-
-def delete_profile(profile_id: int):
-    """Refuses to remove the last remaining profile -- the app always
-    needs at least one to attach progress/history/notes to (and for
-    _migrate_step26e_profiles's own "profiles is empty" check to stay a
-    true one-time marker). progress and personal_notes cascade via their
-    own FOREIGN KEY ... ON DELETE CASCADE; reading_history predates
-    profiles and only gained the column via ALTER TABLE (which can't add
-    a FK), so its rows for this profile are cleaned up explicitly here
-    instead of being left orphaned."""
-    with contextlib.closing(db.get_conn()) as conn:
-        count = conn.execute("SELECT COUNT(*) AS n FROM profiles").fetchone()["n"]
-        if count <= 1:
-            raise ValueError("Can't delete the last remaining profile.")
-        conn.execute("DELETE FROM reading_history WHERE profile_id = ?", (profile_id,))
-        conn.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
-        conn.commit()
-
-
 def get_personal_notes(drama_id: int, profile_id: int | None = None, user_id: int = 0) -> str:
     with contextlib.closing(db.get_conn()) as conn:
         profile_id = _profile_id(conn, profile_id, user_id, create=False)

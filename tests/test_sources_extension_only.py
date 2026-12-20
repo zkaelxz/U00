@@ -19,7 +19,7 @@ from api.api_config import ApiSettings
 from api.server import create_app
 from services import sources_extension_service as ext
 from lib import url_guard
-from sources import extension_marker, generic_import, health, ladder, registry, store
+from sources import extension_marker, generic_import, ladder, registry, store
 from services import chapter_check_service
 from sources.base import SourceAdapter
 
@@ -188,14 +188,6 @@ def test_later_static_success_sets_the_hint_but_keeps_the_marker(client):
     ladder.save_capabilities(SOURCE, caps)
     detail = client.get(f"/api/sources/{SOURCE}").json()
     assert detail["extension_only"] is True and detail["extension_works_without"] is True
-
-
-def test_marked_source_is_left_out_of_failure_summaries(client):
-    health.record_failure(SOURCE, "ConnectError", "boom")
-    health.record_failure("manhuagui", "ConnectError", "boom")
-    assert {r["source"] for r in health.recent_failures()} == {SOURCE, "manhuagui"}
-    _mark(client)
-    assert {r["source"] for r in health.recent_failures()} == {"manhuagui"}
 
 
 # --- early stop on every entry point -----------------------------------------

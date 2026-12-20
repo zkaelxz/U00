@@ -21,6 +21,11 @@ from core import Line
 from tests.conftest import rmtree_retrying
 
 
+def _profile_rows():
+    with contextlib.closing(db.get_conn()) as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM profiles ORDER BY name COLLATE NOCASE")]
+
+
 class TestDramaCRUD:
     def test_create_and_get(self, isolated_db):
         did = isolated_db.create_drama(title_en="Test Drama")
@@ -713,7 +718,7 @@ class TestStep26eProfilesMigration:
 
         def upgrade_and_check():
             db.init_db()  # this is the real upgrade path a restart runs
-            profiles = db.list_profiles()
+            profiles = _profile_rows()
             assert len(profiles) == 1
             default_id = profiles[0]["id"]
             # Same naive-UTC format as every other db.py timestamp.
@@ -739,7 +744,7 @@ class TestStep26eProfilesMigration:
         def upgrade_twice():
             db.init_db()
             db.init_db()  # e.g. the app restarting again later
-            assert len(db.list_profiles()) == 1
+            assert len(_profile_rows()) == 1
 
         self._with_redirected_library(tmp_path_str, upgrade_twice)
 
@@ -762,7 +767,7 @@ class TestStep26eProfilesMigration:
             db.init_db()
             _first_conn_with_rival(monkeypatch, rival)
             _migrate_step26e_profiles()
-            assert len(db.list_profiles()) == 1
+            assert len(_profile_rows()) == 1
 
         self._with_redirected_library(tmp_path_str, upgrade_with_a_rival)
 

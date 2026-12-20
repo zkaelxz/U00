@@ -186,7 +186,10 @@ class TestRestoreRoundTrip:
         _snap()
         _delete_drama(a)
         _delete_series(w["series"])
-        db.delete_profile(w["p2"])
+        with contextlib.closing(_conn()) as c:
+            c.execute("DELETE FROM reading_history WHERE profile_id = ?", (w["p2"],))
+            c.execute("DELETE FROM profiles WHERE id = ?", (w["p2"],))
+            c.commit()
         before = _dump_all()
 
         res = _restore(a)

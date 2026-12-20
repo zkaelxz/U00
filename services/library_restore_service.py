@@ -391,12 +391,14 @@ def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, own
                 src_store.migrate_file(staged_src)
             except sqlite3.Error:
                 raise ValueError(message) from None
-            if not from_upload:
-                try:
+            try:
+                if from_upload:
+                    library_restore_sql.drop_pc_owner_follow_powers(staged_src)
+                else:
                     library_restore_sql.match_source_owners(staged_src, owners)
                     library_restore_sql.hand_follows_to_pc_owner(staged_src)
-                except sqlite3.Error:
-                    raise ValueError(message) from None
+            except sqlite3.Error:
+                raise ValueError(message) from None
         finally:
             os.remove(upload_src)
     else:

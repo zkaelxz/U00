@@ -38,9 +38,3 @@ def test_without_opencc_the_lines_stay(monkeypatch):
     monkeypatch.setattr(tp.segment, "opencc_t2s", lambda: (_ for _ in ()).throw(ImportError("opencc")))
     assert _run("zh", "simplified", MIXED).segments == MIXED
 
-
-def test_the_transcribe_install_task_brings_the_converter():
-    import diagnostics
-    task = next(t for t in diagnostics.INSTALL_TASKS if t["id"] == "transcribe")
-    assert "opencc-python-reimplemented" in task["packages"]
-    assert "opencc-python-reimplemented" in task["recommended"]

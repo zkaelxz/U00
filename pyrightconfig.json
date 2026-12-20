@@ -24,7 +24,6 @@
     "sources",
     "services",
     "api",
-    "action_tiers.py",
     "anime_whisper.py",
     "applog.py",
     "asmr_vad.py",
