@@ -28,6 +28,9 @@ if TYPE_CHECKING:
     # dict callers extend through extra_opts.
     from yt_dlp import _Params
 
+AUDIO_FORMAT = "bestaudio/best"
+VIDEO_FORMAT = "bestvideo+bestaudio/best"
+
 
 class DownloadError(RuntimeError):
     """Raised when yt-dlp fails to fetch/extract, so callers can show a
@@ -159,9 +162,16 @@ def _report_metadata(ydl, info, title_cb, thumbnail_path) -> None:
         save_thumbnail(ydl, info, thumbnail_path)
 
 
+def _youtube_dl(yt_dlp, ydl_opts: dict, pre_processors=()):
+    ydl = yt_dlp.YoutubeDL(cast("_Params", ydl_opts))
+    for step in pre_processors:
+        ydl.add_post_processor(step, when="pre_process")
+    return ydl
+
+
 def download(url: str, out_dir: str, audio_only: bool = True, progress_cb=None,
              title_cb=None, cookies_browser: str | None = None, cookies_file: str | None = None,
-             extra_opts: dict | None = None, thumbnail_path: str | None = None) -> str:
+             extra_opts: dict | None = None, thumbnail_path: str | None = None, pre_processors=()) -> str:
     """Downloads `url` into `out_dir` and returns the path to the
     resulting file.
 
@@ -195,6 +205,7 @@ def download(url: str, out_dir: str, audio_only: bool = True, progress_cb=None,
     extra_opts: yt-dlp options merged LAST (they win), except
     "progress_hooks", which are appended after this function's own hook.
     A hook may raise DownloadAborted to stop; it is re-raised unwrapped.
+    pre_processors: steps yt-dlp runs on the page's info before it picks formats.
 
     Raises ImportError if yt-dlp isn't installed, or DownloadError (with
     the original exception chained) if the download/extraction itself
@@ -230,7 +241,7 @@ def download(url: str, out_dir: str, audio_only: bool = True, progress_cb=None,
 
     if audio_only:
         ydl_opts = {
-            "format": "bestaudio/best",
+            "format": AUDIO_FORMAT,
             "outtmpl": os.path.join(out_dir, "downloaded_audio.%(ext)s"),
             "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "flac"}],
             "progress_hooks": [_hook],
@@ -240,7 +251,7 @@ def download(url: str, out_dir: str, audio_only: bool = True, progress_cb=None,
         }
     else:
         ydl_opts = {
-            "format": "bestvideo+bestaudio/best",
+            "format": VIDEO_FORMAT,
             "outtmpl": os.path.join(out_dir, "downloaded_video.%(ext)s"),
             "progress_hooks": [_hook],
             "quiet": True, "no_warnings": True, "noplaylist": True,
@@ -255,7 +266,7 @@ def download(url: str, out_dir: str, audio_only: bool = True, progress_cb=None,
     ydl_opts["progress_hooks"] = [_hook, require_local_media] + extra_hooks
 
     try:
-        with yt_dlp.YoutubeDL(cast("_Params", ydl_opts)) as ydl:
+        with _youtube_dl(yt_dlp, ydl_opts, pre_processors) as ydl:
             info = ydl.extract_info(url, download=True)
             final_path = ydl.prepare_filename(info)
             _report_metadata(ydl, info, title_cb, thumbnail_path)

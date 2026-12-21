@@ -3,7 +3,9 @@
 downloaded and the real yt-dlp is never loaded."""
 import json
 import os
+import sys
 import time
+import types
 
 import pytest
 
@@ -214,6 +216,49 @@ def test_the_child_gets_no_proxy_settings_that_could_route_ffmpeg_around_the_gua
     list(ytdlp_child.run_download(str(tmp_path), {"url": URL, "proxy": "http://127.0.0.1:9"}, 60, lambda: False))
     assert not {k for k in seen if k.lower() in ("no_proxy", "https_proxy", "http_proxy", "all_proxy")}
     assert seen["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/x"
+
+
+@pytest.mark.parametrize("kwargs", [{}, {"audio_only": False}, {"audio_only": False, "part": (10, 40)},
+                                    {"audio_only": False, "part": (10, 40), "exact_cuts": True}])
+def test_every_format_choice_is_limited_to_web_protocols(kwargs, monkeypatch):
+    utils = types.ModuleType("yt_dlp.utils")
+    setattr(utils, "download_range_func", lambda chapters, ranges: ranges)
+    monkeypatch.setitem(sys.modules, "yt_dlp", types.ModuleType("yt_dlp"))
+    monkeypatch.setitem(sys.modules, "yt_dlp.utils", utils)
+    spec = ytdlp_child.ydl_options("/t", None, None, **kwargs)["format"]
+    atoms = [atom for choice in spec.split("/") for atom in choice.split("+")]
+    assert atoms and all(atom.endswith(ytdlp_child._WEB_PROTOCOLS) for atom in atoms)
+
+
+def test_yt_dlp_never_picks_a_format_that_connects_around_the_guard_proxy():
+    yt_dlp = pytest.importorskip("yt_dlp")
+    formats = [{"format_id": "rtmp", "url": "rtmp://media.example.com/a", "acodec": "aac", "vcodec": "none", "abr": 999},
+               {"format_id": "ftp", "url": "ftp://media.example.com/a.m4a", "acodec": "aac", "vcodec": "none", "abr": 900},
+               {"format_id": "web", "url": "https://media.example.com/a.m3u8", "acodec": "aac", "vcodec": "none", "abr": 64}]
+
+    def pick(offered):
+        ydl = yt_dlp.YoutubeDL({"format": ytdlp_child.ydl_options("/t", None, None)["format"], "quiet": True})
+        info = {"id": "x", "title": "t", "extractor": "test", "webpage_url": "https://media.example.com/",
+                "formats": [dict(f) for f in offered]}
+        return ydl.process_ie_result(info, download=False)["format_id"]
+
+    assert pick(formats) == "web"
+    # yt-dlp labels any address ending .m3u8 as HLS, whatever its scheme, and ffmpeg would open it as given.
+    assert pick([{"format_id": "rtsp", "url": "rtsp://media.example.com/s.m3u8", "acodec": "aac",
+                  "vcodec": "none", "abr": 999}, formats[2]]) == "web"
+    with pytest.raises(yt_dlp.utils.ExtractorError, match="Requested format is not available"):
+        pick(formats[:2])
+
+
+def test_captions_keep_only_tracks_with_a_web_address():
+    tracks = {"ja": {"url": "https://media.example.com/ja.vtt", "ext": "vtt"},
+              "ko": {"url": "tcp://media.example.com:6379/x.m3u8", "ext": "vtt"},
+              "en": {"url": "rtmp://media.example.com/en", "ext": "vtt"},
+              "zh": {"data": "WEBVTT", "ext": "vtt"}}
+    _, info = ytdlp_child.WebCaptionsOnly().run({"requested_subtitles": tracks})
+    assert sorted(info["requested_subtitles"]) == ["ja", "zh"]
+    _, info = ytdlp_child.WebCaptionsOnly().run({"requested_subtitles": {"ko": tracks["ko"]}})
+    assert info["requested_subtitles"] is None
 
 
 def test_dropped_events_are_counted(child_env):

@@ -278,7 +278,10 @@ def _build_staged_databases(staging_dir: str, library_dir: str) -> tuple:
     are kept, the restored rows' owners, the upload's tracked-series links
     and extension-only marks included, are matched to them by email
     (library_restore_sql.owner_map) and the upload's followed channels
-    pass to the PC owner with automatic checks off. Returns (accounts
+    pass to the PC owner with automatic checks off. Either way a tracked
+    series that would fetch with the PC owner's browser login comes back
+    with import and CBZ saving off, and new account ids start above every
+    id the staged sources.db names. Returns (accounts
     taken from the upload, titles that changed owner, whether the upload
     held a readable account). An upload
     without sources.db gets a snapshot of the live one instead, migrated
@@ -397,6 +400,8 @@ def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, own
                 else:
                     library_restore_sql.match_source_owners(staged_src, owners)
                     library_restore_sql.hand_follows_to_pc_owner(staged_src)
+                library_restore_sql.stop_owner_login_fetches(staged_src)
+                library_restore_sql.raise_account_floor(os.path.join(staging_dir, "library.db"), staged_src)
             except sqlite3.Error:
                 raise ValueError(message) from None
         finally:
