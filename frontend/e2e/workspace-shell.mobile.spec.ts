@@ -54,9 +54,15 @@ test('Workspace header on a phone: a 44px back button and the title; media and l
   // The title shares the back button's row.
   const title = (await header.getByTestId('drama-title').boundingBox())!
   expect(title.y).toBeLessThan(backBox.y + backBox.height)
-  // The stepper drops its counts but keeps the marks.
-  await expect(page.locator('nav.stage-tabs .stage-count').first()).toBeHidden()
+  // The stepper is four columns with the marks, and a second line that is the count where there is one, else the state in words.
   await expect(page.locator('nav.stage-tabs .stage-mark').first()).toBeVisible()
+  const nav = page.getByRole('navigation', { name: 'Stages' })
+  expect((await nav.evaluate((el) => getComputedStyle(el).gridTemplateColumns)).split(' ')).toHaveLength(4)
+  await expect(nav.locator('a[href$="/translate"] .stage-count')).toContainText('2 left')
+  await expect(nav.locator('a[href$="/translate"] .stage-state')).toBeHidden()
+  await expect(nav.locator('a[href$="/source"] .stage-state')).toHaveText('Done')
+  await expect(nav.locator('a[href$="/export"] .stage-state')).toHaveText('To do')
+  await expect(page.getByTestId('stage-state')).toHaveCount(0)
 })
 
 test('at 360px the Title actions sheet fits the width and no action row sits above the stage', async ({ page }) => {

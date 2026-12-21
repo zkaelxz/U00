@@ -597,8 +597,8 @@ unchecked lines." at the end. It follows the line order; it does not rank lines 
 
 Under the line list, Review's tools are four groups named by what they are for, one row of tabs labelled
 **Problems**, **Change**, **Records** and **Finish**: **Look for problems** (the four AI checks as a list, each
-with its own Bulk switch under one Bulk heading, or one line saying why Bulk is off, and their results; Flag
-lines for review; changed source, gaps, untranslated lines and pacing, with the count of things to look at on
+with its own Bulk switch under one Bulk heading, or one line saying why Bulk is off, and their results; Flag by
+rules (no AI); changed source, gaps, untranslated lines and pacing, with the count of things to look at on
 the tab; Compare transcription; Audio tags), **Change many lines** (Fix flagged lines, always shown, then one
 tool open at a time, most used first: Re-translate selected lines, Shorten overlong, Fix common errors, Merge
 short lines, Re-split long lines, Re-time, Re-transcribe selected lines, Run 3 times, Structure, and Voices: a
@@ -608,8 +608,8 @@ versions and line history, Compare versions, Notes export, Edit tendencies, Lear
 history, **Compare saves side by side** puts any two saves, or a save and the lines now, in two columns with
 only the changed lines and the changed words marked, J and K or the Previous/Next change buttons step through
 the changes, and **Use this** on a line copies that side's English into the lines now, with **Undo last**) and
-**Finish** (Burned subtitle preview, Mark episode reviewed). Guided shows only the AI checks, Flag lines for
-review, Fix flagged lines and Mark episode reviewed; a button that needs another tool, such as **Transcribe
+**Finish** (Burned subtitle preview, Mark episode reviewed). Guided shows only the AI checks, Flag by rules
+(no AI), Fix flagged lines and Mark episode reviewed; a button that needs another tool, such as **Transcribe
 this gap** on the waveform or **Re-transcribe selected** on the selection bar, adds that tool for that title
 and opens its group. A message that names Records → Line history (the Undo notice after a split, merge, add or
 delete, a refused Undo, clearing reading-speed flags) has a **Line history** button that opens it, in Guided
@@ -688,8 +688,8 @@ chips **All**, **Flagged**, **Untranslated** and **Not checked** (those that don
 shows as a chip), search (/ goes to it), the pager and **More ▾**, which holds **Compact rows**, **Replace…**,
 **Go to line #**, **Shortcuts**, **Select all shown** and the player's **Pop out**, **Hide player**, **Jump to
 time**, **Seek to line #N** and **Subtitles**. Under it, and scrolling away with the lines, is one player row
-(▶, time, seek bar, Loop line, Speed), **Jump to** (pick Flagged, To check, No speaker or Gap and step with
-‹ ›; the choice is remembered, and a kind with nothing to step to is greyed out and says why) and the
+(▶, time, seek bar, Loop line, Speed), **Jump to** (pick Flagged, Not checked, No speaker or Gap and step with
+‹ ›; the choice is remembered, and only kinds that have something to step to are listed) and the
 **Waveform** button. The waveform starts closed on a phone and in a window under 900 px tall, and remembers
 your choice; its row has ‹ › − + and a ⋯ with **Centre on line**, **Find shot changes** and **Split at
 word**, with a strip above the loudness for the line's word marks. On a phone the pinned row is a filter
@@ -704,7 +704,7 @@ buttons included, into view between the sticky toolbar and the bottom of the win
 phone); a line taller than that keeps its top in view. With reduced motion turned on in your system it jumps
 there instead of gliding.
 
-Review > Look for problems > "Flag lines for a second look" asks the translation engine to flag only the
+Review > Look for problems > "Ask AI to flag lines" asks the translation engine to flag only the
 already-translated lines worth a second look (possible mistranslation, unresolved pronoun, uncertain name,
 idiom). Flags are saved, can be filtered with the "Flagged" tab, and clear when you edit the line or dismiss
 the flag.
