@@ -11,6 +11,7 @@ import { PageShell } from '../../components/PageShell'
 import { useLoad } from '../../hooks/useLoad'
 import { plural } from '../../labels'
 import { routeHref } from '../../router'
+import { LibrarySegment } from '../libraryNav/LibrarySegment'
 import { filterSeries, filterStreamers, seriesOfStreamer, streamerFolders } from './seriesModel'
 import './seriesPage.css'
 
@@ -31,9 +32,9 @@ export default function SeriesListPage({ streamer }: { streamer?: string }) {
       width="standard"
       className="series-list-page"
       title={here}
-      back={<Breadcrumbs crumbs={[
+      back={streamer === undefined ? <LibrarySegment current="series" /> : <Breadcrumbs crumbs={[
         { label: 'Library', href: routeHref({ name: 'library' }) },
-        ...(streamer === undefined ? [] : [{ label: 'Streamers', href: routeHref({ name: 'series-list' }) }]),
+        { label: 'Streamers', href: routeHref({ name: 'series-list' }) },
         { label: here },
       ]} />}
       meta={all.data && (byStreamer ? plural(total, 'streamer') : total === 1 ? '1 series' : `${total} series`)}

@@ -1168,7 +1168,6 @@ html:not([data-style='soft']) .setting-list > .field-item:not(:first-child), htm
 .filters-menu.align-end .filters-menu-panel { left: auto; right: 0; }
 .filters-menu-panel .filters select { width: 15rem; }
 .quick-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.quick-row > .library-series-links { margin: 0 0 0 auto; }
 /* Selects in a toolbar row keep a natural width: the global 100% would make each one a full-width row. */
 .toolbar-row select { width: auto; flex: 0 1 15rem; min-width: 10rem; }
 /* The sort icon's select is an invisible layer over the 44px icon, so it takes the icon's size. */

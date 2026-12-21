@@ -32,7 +32,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   library: 'titles dramas novels comics',
   settings: 'engines keys notifications sharing devices backup disk save folder cbz',
   'library-tools': 'saved manga cbz comics chapters series presets',
-  admin: 'admin users accounts sign in activity audit',
+  admin: 'admin users accounts sign in activity audit sharing private shared owner who can see',
   diagnostics: 'health logs disk usage',
   jobs: 'queue progress running',
   translate: 'translate text',

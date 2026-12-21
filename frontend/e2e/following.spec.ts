@@ -32,11 +32,11 @@ test('Following lists followed English series with where you stopped and how man
   expect(s.unmocked).toEqual([])
 })
 
-test('Online holds Browse, Tracked series and Recently read behind one switch, in that order, and the old links still land on them', async ({ page }) => {
+test('Online holds Browse, Tracked series, Updates and Recently read behind one switch, in that order, and the old links still land on them', async ({ page }) => {
   const s = await mockSources(page)
   await page.goto('/#/following')
   const online = page.getByRole('navigation', { name: 'Online sections' })
-  await expect(online.getByRole('link')).toHaveText(['Browse', 'Tracked series', 'Recently read'])
+  await expect(online.getByRole('link')).toHaveText(['Browse', 'Tracked series', 'Updates', 'Recently read'])
   await expect(online.getByRole('link', { name: 'Tracked series' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Online', exact: true })).toHaveAttribute('aria-current', 'page')
   await online.getByRole('link', { name: 'Browse' }).click()

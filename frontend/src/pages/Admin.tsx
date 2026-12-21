@@ -1,6 +1,6 @@
 /*
  * People and access: who can use this PC's library and how it is reached.
- * A list down the left (People, Activity, Remote access, PC profiles) and the one on show on the right. Remote
+ * A list down the left (People, Sharing, Activity, Remote access, PC profiles) and the one on show on the right. Remote
  * access (setup steps, sign-in settings, the public address check, uploads from away) and PC profiles are PC only.
  * Only an admin (or the owner at the PC) sees it; what is wrong with the PC or the app is Diagnostics, and
  * engines, keys and preferences are Settings.
@@ -20,17 +20,19 @@ import { AuditLogSection } from './diagnostics/AuditLogSection'
 import { UsersSection } from './diagnostics/UsersSection'
 import { canViewUsers } from './diagnostics/adminUsers'
 import { PcProfileCard } from './settings/PcProfileCard'
+import { SharingSection } from './settings/SharingSection'
 import { RemoteSetupSection } from './diagnostics/RemoteSetupSection'
 import { RemoteAccessSection } from './settings/RemoteAccessSection'
 import { RemoteUploadsCard } from './settings/RemoteUploadsCard'
 import { routeHref, useRoute, type AdminCard } from '../router'
 import './diagnostics/diagnostics.css'
 
-type AdminPane = 'people' | 'activity' | 'remote' | 'pc-profiles'
+type AdminPane = 'people' | 'sharing' | 'activity' | 'remote' | 'pc-profiles'
 
 // `pcOnly`: everything in the pane renders nothing away from the main PC, so the item is left out there.
 const PANES: { id: AdminPane; label: string; pcOnly?: boolean }[] = [
   { id: 'people', label: 'People' },
+  { id: 'sharing', label: 'Sharing' },
   { id: 'activity', label: 'Activity log' },
   { id: 'remote', label: 'Remote access', pcOnly: true },
   { id: 'pc-profiles', label: 'PC profiles', pcOnly: true },
@@ -39,6 +41,7 @@ const PANES: { id: AdminPane; label: string; pcOnly?: boolean }[] = [
 // Older links name the cards that are now parts of Remote access; they still land on their part.
 const CARD_PANE: Record<AdminCard, AdminPane> = {
   people: 'people',
+  sharing: 'sharing',
   activity: 'activity',
   remote: 'remote',
   address: 'remote',
@@ -52,11 +55,15 @@ const HIDDEN = { showing: false }
 
 export default function AdminPage() {
   const allowed = canViewUsers(useSession())
+  const route = useRoute()
+  // A member who followed an old Sharing link may be looking for their own switch.
+  const wantsSharing = route.name === 'admin' && route.card === 'sharing'
   return (
     <PageShell width="standard" title="People and access" label="People and access" meta="Who can sign in, what they did, and how to reach this PC from away." className="diag-page">
       {allowed ? <AdminContent /> : (
         <p className="muted">
           Only an admin can see this page. Ask the PC owner to make you an admin.{' '}
+          {wantsSharing && <>Your own switch for new items is in <a href={routeHref({ name: 'settings', card: 'sharing' })}>Settings</a>.{' '}</>}
           <a href={routeHref({ name: 'library' })}>Back to Library</a>
         </p>
       )}
@@ -91,6 +98,9 @@ function AdminContent() {
 
   const shown = PANES.filter((p) => !(p.pcOnly && pc === 'remote') && !(p.id === 'pc-profiles' && !profiles))
   const active = shown.some((p) => p.id === pane) ? pane : 'people'
+  // The Sharing list loads every title, so it waits until its pane is first opened.
+  const [sharingOpened, setSharingOpened] = useState(active === 'sharing')
+  if (active === 'sharing' && !sharingOpened) setSharingOpened(true)
 
   // `pc`, `profiles` and `active` are dependencies because the PC-only parts are drawn only once the page knows
   // it is at the PC; the target is kept until its part is on screen.
@@ -123,6 +133,7 @@ function AdminContent() {
         tabs={shown.map((p) => ({ id: p.id, label: p.label, count: p.id === 'people' ? count : undefined }))} />
     )}>
       {panel('people', slot('people', <UsersSection pc={pc} onCount={onCount} />))}
+      {panel('sharing', sharingOpened && slot('sharing', <SharingSection />))}
       {panel('activity', slot('activity', <AuditLogSection />))}
       {pc !== 'remote' && panel('remote', (
         <>

@@ -20,6 +20,7 @@ export const DOCK_MIN_WIDTH = 641
 export const PAGE_NAMES = {
   library: 'Library',
   updates: 'Updates',
+  series: 'Series',
   history: 'History',
   /** The whole area for series read on sites without adding them to the Library. */
   online: 'Online',
@@ -83,15 +84,15 @@ export const NAV_ITEMS: NavItem[] = [
   item(PAGE_NAMES.library, { name: 'library' }, {
     requires: 'library.read',
     bar: 1,
-    rail: { group: 'everyday', active: ['library', 'updates', 'history', 'drama', 'read', 'follow', 'watch', 'comic', 'comic-edit', 'series-list', 'series'] },
+    rail: { group: 'everyday', active: ['library', 'history', 'drama', 'read', 'follow', 'watch', 'comic', 'comic-edit', 'series-list', 'series'] },
   }),
   // Series read on sites rather than kept in the Library: Browse (the site list, one search across every site and each
-  // site's settings), the tracked series and what was read last, switched by the Online segment.
+  // site's settings), the tracked series, what is new and what was read last, switched by the Online segment.
   item(PAGE_NAMES.online, { name: 'sources' }, {
     requires: 'library.read',
     feature: 'sources',
     bar: 2,
-    rail: { group: 'everyday', active: ['sources', 'sources-manage', 'following', 'online-history', 'source-read'] },
+    rail: { group: 'everyday', active: ['sources', 'sources-manage', 'following', 'updates', 'online-history', 'source-read'] },
   }),
   // Adding a title from a link, a file or by hand, with Discover as its other tab. Which actions it offers follows the
   // person's rights (making a title, Import from a link), so a read-only account still sees the page.
@@ -136,7 +137,7 @@ export const NAV_ITEMS: NavItem[] = [
     rail: { group: 'system', active: ['benchmark'] },
   }),
   // Last in System so the admin pages sit together above it. A member sees only My account and look here, which needs library.read.
-  item('Settings', { name: 'settings' }, { requires: 'library.read', rail: { group: 'system', active: ['settings', 'sharing'] } }),
+  item('Settings', { name: 'settings' }, { requires: 'library.read', rail: { group: 'system', active: ['settings'] } }),
 ]
 
 /** Pages that belong to no menu entry: the share picker is a hand-off and Help is opened from anywhere. */

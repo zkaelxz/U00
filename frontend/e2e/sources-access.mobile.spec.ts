@@ -26,7 +26,7 @@ test('phone: check now and the auto-import title fit, 44 px targets', async ({ p
   const news = page.getByRole('main')
   await news.getByRole('button', { name: 'Check now' }).click()
   await expect(news.getByText('Checked 1 series · 1 new chapter.')).toBeVisible({ timeout: 15_000 })
-  await page.getByText('Tracked series', { exact: true }).click()
+  await page.getByRole('heading', { name: 'Tracked series' }).click()
   await expect(news.getByRole('combobox', { name: 'Auto-import into' })).toBeEnabled()
   await expectNoSidewaysScroll(page)
   await tallTargets(page, '.sources-tracked, .sources-check')

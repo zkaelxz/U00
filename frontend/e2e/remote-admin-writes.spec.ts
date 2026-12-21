@@ -56,7 +56,7 @@ test('PC admin still gets Cancel', async ({ page }) => {
   await expect(page.getByTestId('jobs-cancel-note')).toHaveCount(0)
 })
 
-test('remote admin: every item on the Sharing page, with a note', async ({ page }) => {
+test('remote admin: every item in the Sharing list, with a note', async ({ page }) => {
   await mock(page, ['library.read', 'admin.users.read'])
   await page.goto('/#/sharing')
   await expect(page.getByTestId('remote-admin-sharing-note')).toBeVisible()

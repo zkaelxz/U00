@@ -173,7 +173,7 @@ describe('left rail', () => {
     ['benchmark', { name: 'benchmark' }, ['Benchmark Lab']],
     ['translate', { name: 'translate' }, ['Text']],
     ['make subtitles', { name: 'make-subtitles' }, ['Add']],
-    ['updates', { name: 'updates' }, ['Library']],
+    ['updates', { name: 'updates' }, ['Online']],
     ['following', { name: 'following' }, ['Online']],
     ['online-history', { name: 'online-history' }, ['Online']],
     ['history', { name: 'history' }, ['Library']],
@@ -204,13 +204,13 @@ describe('Add menu item', () => {
     expect(find?.active).toEqual(['make-subtitles', 'discover'])
   })
 
-  it('keeps Updates and History out of the sidebar (they are Library tabs), and lists Online for Following and both Browse tabs', () => {
+  it('keeps Updates and History out of the sidebar (they are tabs), and lists Online for Following, Updates and both Browse tabs', () => {
     const rail = visibleRailGroups(personas['owner at the PC']).flatMap((g) => g.items.map((r) => r.item.label))
     expect(rail.slice(0, 2)).toEqual(['Library', 'Online'])
     expect(rail).not.toContain('Updates')
     expect(rail).not.toContain('History')
     const browse = visibleRailGroups(personas['owner at the PC']).flatMap((g) => g.items).find((r) => r.item.label === 'Online')
-    expect(browse?.active).toEqual(['sources', 'sources-manage', 'following', 'online-history', 'source-read'])
+    expect(browse?.active).toEqual(['sources', 'sources-manage', 'following', 'updates', 'online-history', 'source-read'])
   })
 })
 
@@ -243,7 +243,7 @@ describe('where am I', () => {
   const every: Record<Route['name'], true> = {
     library: true, 'library-tools': true, drama: true, jobs: true, settings: true, admin: true, diagnostics: true,
     benchmark: true, translate: true, 'make-subtitles': true, share: true, sources: true, 'sources-manage': true,
-    discover: true, live: true, updates: true, history: true, following: true, 'online-history': true, sharing: true,
+    discover: true, live: true, updates: true, history: true, following: true, 'online-history': true,
     series: true, 'series-list': true, read: true, follow: true, watch: true, comic: true, 'comic-edit': true,
     manga: true, 'manga-series': true, 'manga-read': true, 'source-read': true, help: true,
   }
