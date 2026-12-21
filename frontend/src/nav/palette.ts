@@ -36,8 +36,8 @@ const PAGE_KEYWORDS: Record<string, string> = {
   diagnostics: 'health logs disk usage',
   jobs: 'queue progress running',
   translate: 'translate text',
-  'make-subtitles': 'find add search discover transcribe srt whisper audio video file link new title quick translate',
-  sources: 'find search sites sources comics novels websites manage sites pace sign in',
+  'make-subtitles': 'find & add search discover transcribe srt whisper audio video file link new title quick translate',
+  sources: 'online browse tracked series tracking following recently read history find search sites sources comics novels websites manage sites pace sign in',
   updates: 'new chapters live channels scheduled streams whats new check now followed',
   history: 'reading read opened resume recent',
   discover: 'find titles online discover sources download novel chapters comics sites',
@@ -210,7 +210,7 @@ export function isPaletteShortcut(e: KeyLike): boolean {
 
 const SEARCH_ROUTES: ReadonlySet<Route['name']> = new Set(['library', 'settings', 'sources', 'discover'])
 
-// Library, Find & Add and its tabs, Browse, History, Jobs, Settings and Help have a search box of their own: the header's
+// Library, Add and its tabs, Browse, History, Jobs, Settings and Help have a search box of their own: the header's
 // search button would be a second one (Ctrl+K still works).
 const OWN_SEARCH_ROUTES: ReadonlySet<Route['name']> = new Set([
   'library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings', 'help',

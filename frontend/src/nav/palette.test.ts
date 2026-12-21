@@ -21,12 +21,12 @@ const entry = (label: string, keywords = ''): PaletteEntry => ({ id: label, labe
 describe('paletteEntries', () => {
   it('lists the menu pages and always Library and Settings', () => {
     const l = labels(paletteEntries(member, { name: 'library' }))
-    expect(l).toEqual(expect.arrayContaining(['Library', 'Settings', 'Find & Add']))
+    expect(l).toEqual(expect.arrayContaining(['Library', 'Settings', 'Add']))
   })
 
   it('leaves out pages the person hid, but never Library or Settings', () => {
     const l = labels(paletteEntries({ ...member, hidden: ['make-subtitles', 'library', 'settings'] }, { name: 'library' }))
-    expect(l).not.toContain('Find & Add')
+    expect(l).not.toContain('Add')
     expect(l).toContain('Library')
     expect(l).toContain('Settings')
   })
@@ -109,17 +109,17 @@ const owner_: NavContext = {
 }
 
 describe('page keywords', () => {
-  it('finds Browse by Sources and Find & Add by Discover', () => {
+  it('finds Browse by Sources and Add by Discover', () => {
     const entries = paletteEntries(owner_, { name: 'library' })
     expect(labels(filterEntries(entries, 'sources'))).toContain('Online')
-    expect(labels(filterEntries(entries, 'discover'))).toContain('Find & Add')
+    expect(labels(filterEntries(entries, 'discover'))).toContain('Add')
   })
 
-  it('finds Find & Add by what people type, and by its old name', () => {
+  it('finds Add by what people type, and by its old name', () => {
     const entries = paletteEntries(owner_, { name: 'library' })
-    expect(labels(filterEntries(entries, 'srt'))).toContain('Find & Add')
-    expect(labels(filterEntries(entries, 'transcribe'))[0]).toBe('Find & Add')
-    expect(labels(filterEntries(entries, 'quick translate'))).toContain('Find & Add')
+    expect(labels(filterEntries(entries, 'srt'))).toContain('Add')
+    expect(labels(filterEntries(entries, 'transcribe'))[0]).toBe('Add')
+    expect(labels(filterEntries(entries, 'quick translate'))).toContain('Add')
   })
 
   it('finds Benchmark Lab by its keywords only where the page is listed', () => {
@@ -212,7 +212,7 @@ describe('line search', () => {
 })
 
 describe('pageHasOwnSearch', () => {
-  it('drops the header search on Library, Find & Add, Jobs and Settings only', () => {
+  it('drops the header search on Library, Add, Jobs and Settings only', () => {
     for (const name of ['library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings', 'help'] as const) {
       expect(pageHasOwnSearch({ name } as never)).toBe(true)
     }

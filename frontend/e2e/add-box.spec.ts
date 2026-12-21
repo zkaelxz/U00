@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { VIDEO_LINK, mockAddLink, probeOf } from './addBoxMocks'
 import { DRAMA_ID, mockMakeSubtitles } from './makeSubtitlesMocks'
 
-// The Add box on Find & Add (the Library's + Add opens it): a link or a file, what it found, what the main
+// The Add box on Add (the Library's + Add opens it): a link or a file, what it found, what the main
 // button does, and the two ways into the Library's New title. Every write is mocked.
 
 const box = (page: import('@playwright/test').Page) => page.getByRole('region', { name: 'Add' })

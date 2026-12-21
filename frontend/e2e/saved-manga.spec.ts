@@ -170,7 +170,7 @@ test('the empty list points to Sources', async ({ page }) => {
   const s = await mockManga(page, { empty: true })
   await page.goto('/#/manga')
   await expect(page.getByTestId('manga-empty')).toContainText('No saved chapters yet')
-  await expect(page.getByTestId('manga-empty').getByRole('link', { name: 'Sources' })).toHaveAttribute('href', '#/sources')
+  await expect(page.getByTestId('manga-empty').getByRole('link', { name: 'Online' })).toHaveAttribute('href', '#/sources')
   await expect(page.getByRole('region', { name: 'Save folder' })).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })

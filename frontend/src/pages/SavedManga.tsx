@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 
+import { PAGE_NAMES } from '../nav/navItems'
 import { listSavedChapters, listSavedSeries } from '../api/savedComics'
 import { ButtonLink } from '../components/Button'
 import { PageShell } from '../components/PageShell'
@@ -36,7 +37,7 @@ function SeriesList() {
         !error && <p className="muted">Loading…</p>
       ) : items.length === 0 ? (
         <p className="muted" data-testid="manga-empty">
-          No saved chapters yet. In <a href="#/sources">Sources</a>, open a comic series and use Save as CBZ, or
+          No saved chapters yet. In <a href="#/sources">{PAGE_NAMES.online}</a>, open a comic series and use Save as CBZ, or
           turn on “Save new chapters as CBZ” for a tracked series.
         </p>
       ) : (

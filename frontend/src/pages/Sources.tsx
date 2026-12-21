@@ -14,7 +14,7 @@
  * One level of tabs (#/sources, #/sources?tab=manage): Sources (the above) and Sites (PC only: sites, timing,
  * network, activity; pages/SourcesManage.tsx). The old page link #/sources/manage still works and opens Sites, and
  * #/sources?tab=new opens Updates, where New chapters now lives. Sources stays mounted when hidden so a search and its
- * results survive a switch; Sites mounts on first visit. "#/sources?q=Name" (Find & Add hands a typed name over) fills
+ * results survive a switch; Sites mounts on first visit. "#/sources?q=Name" (the Add page hands a typed name over) fills
  * the search box and runs it. Searching works from any device; importing and tracking need the sources.import right
  * away from the PC, and so does the link box (the server limits it to the sites allowed at the PC); Sites stays PC only.
  *
@@ -23,6 +23,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { PAGE_NAMES } from '../nav/navItems'
 import { BROWSE_JOB_ID, listSources, listTracked, SEARCH_JOB_ID, seriesJobId, startSeries, untrackSeries } from '../api/sources'
 import { routeHref } from '../router'
 import { Card } from '../components/Card'
@@ -241,7 +242,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
     }
   }
 
-  // A name Find & Add handed over: show the search and let the box run it.
+  // A name the Add page handed over: show the search and let the box run it.
   useEffect(() => {
     if (!query) return
     setStoredMode('search')
@@ -268,9 +269,9 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   )
 
   return (
-    <PageShell width="wide" title="Browse" label="Browse" back={<OnlineSegment current="browse" />} className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}>
+    <PageShell width="wide" title={PAGE_NAMES.browse} label={PAGE_NAMES.browse} back={<OnlineSegment current="browse" />} className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}>
       <Tabs
-        label="Browse"
+        label={PAGE_NAMES.browse}
         idPrefix={PREFIX}
         tabs={SOURCES_TABS}
         active={shownTab}

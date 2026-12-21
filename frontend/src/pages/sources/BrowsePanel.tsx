@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
 
+import { PAGE_NAMES } from '../../nav/navItems'
 import { startBrowse, startSearch } from '../../api/sources'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { ErrorBanner } from '../../components/ErrorBanner'
@@ -239,11 +240,11 @@ function CoverGrid({ entries, library, onOpen }: { entries: Entries; library: Li
                 data-opener={openerKey(e.source, e.series_id)}
                 onClick={() => onOpen({ source: e.source, series_id: e.series_id, title: e.title }, openerKey(e.source, e.series_id))}
               >
-                <span className="browse-cover"><SearchCover entry={e} />{inLibrary && <span className="browse-tick" aria-label={st.followed ? 'In Tracking' : 'In your Library'}>✓</span>}</span>
+                <span className="browse-cover"><SearchCover entry={e} />{inLibrary && <span className="browse-tick" aria-label={st.followed ? `In ${PAGE_NAMES.tracked}` : 'In your Library'}>✓</span>}</span>
                 <span className="browse-title">{e.title}</span>
               </button>
               {st.canAdd && !inLibrary && (
-                <button type="button" className="browse-heart" aria-label={`Add to ${st.target}: ${e.title}`} disabled={st.busy} onClick={() => library.add(e, e.title)}>
+                <button type="button" className="browse-heart" aria-label={st.target === PAGE_NAMES.tracked ? `Track: ${e.title}` : `Add to ${st.target}: ${e.title}`} disabled={st.busy} onClick={() => library.add(e, e.title)}>
                   {st.adding ? '…' : '♡'}
                 </button>
               )}

@@ -1,5 +1,5 @@
 /*
- * Find & Add's Add tab: one box for a name (searched in Sources) or a link, a file, or a title made by hand.
+ * The Add page's Add tab: one box for a name (searched in Sources) or a link, a file, or a title made by hand.
  */
 import { FindAddShell } from './FindAddShell'
 import { AddBox } from './makeSubtitles/AddBox'

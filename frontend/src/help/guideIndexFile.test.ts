@@ -38,7 +38,7 @@ describe('buildGuideIndexFile', () => {
     expect(byId.get('setup/portable-mode')?.pc_only).toBe(true)
     expect(byId.get('setup/developer-setup-ports-and-the-windows-service/changing-the-port')?.pc_only).toBe(true)
     expect(byId.get('operations/the-job-queue')?.pc_only).toBe(false)
-    expect(byId.get('library/the-sources-page/browse')?.features).toEqual(['sources'])
+    expect(byId.get('library/online/browse')?.features).toEqual(['sources'])
     expect(byId.get('library/browser-extension')?.features).toEqual(['extension'])
   })
 })

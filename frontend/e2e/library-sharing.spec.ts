@@ -81,7 +81,7 @@ test.describe('member without admin.library', () => {
     } }))
     await page.goto('/')
     await page.getByRole('button', { name: 'Hide' }).first().click()
-    await expect(page.getByTestId('member-empty-note').getByRole('link', { name: 'Sources' })).toBeVisible()
+    await expect(page.getByTestId('member-empty-note').getByRole('link', { name: 'Online' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'New title' })).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Add' })).toHaveCount(0)
     // Said once: the list's own empty card would repeat the page's note.
