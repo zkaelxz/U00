@@ -7,7 +7,7 @@ Starting the next job in line is jobs/job_runner.py's.
 """
 
 import gpu_probe
-import job_force_stop
+from jobs import job_force_stop
 from jobs import user_caps
 from jobs.job_settings import get_gpu_max_parallel
 from jobs.job_table import _jobs, _lock, _mirror_locked, _warn
@@ -123,7 +123,7 @@ def _note_gpu_wait_reason_locked(job_id):
         reason = live_whisper.WAIT_MESSAGE
     if reason is None and _running_gpu_job_count_locked(job_id) == 0:
         try:
-            from gpu_wait_message import external_gpu_wait_message
+            from jobs.gpu_wait_message import external_gpu_wait_message
             load = gpu_probe.external_gpu_load()
             reason = external_gpu_wait_message(load) if load else None
             if reason is None:

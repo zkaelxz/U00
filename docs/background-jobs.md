@@ -12,8 +12,8 @@ Modules, after the `background_jobs.py` split (a pure move; callers import the p
 `jobs/job_runner.py` (running a started job, thread or process, and how it ends),
 `jobs/gpu_queue.py` (this process's GPU wait line), `jobs/gpu_slots.py` (the cross-process `gpu_lock` slots),
 `jobs/job_store.py` (every write and close of a `job_records` row), `jobs/job_settings.py`,
-`jobs/user_caps.py`, `jobs/process_worker.py` (what a process job's child calls), plus `job_force_stop.py`
-and `job_process_kill.py`/`job_process_result.py` at the top level. Around them: `services/jobs_service.py`
+`jobs/user_caps.py`, `jobs/process_worker.py` (what a process job's child calls), `jobs/job_force_stop.py`,
+`jobs/job_process_kill.py` and `jobs/job_process_result.py`. Around them: `services/jobs_service.py`
 (what a client sees), `db/job_records.py` (`job_records`), `services/shutdown_service.py`,
 `api/background.py` and `job_timing.py`.
 
@@ -375,7 +375,7 @@ also stops the process; `cancel_line_jobs(drama_id)` cancels the line-writing jo
 
 A GPU job's worker is started through `services/gpu_process_job.py`: `run_in_child` for a thread job whose GPU stage must be killable and whose next stage needs the parent (`comparetx_`, `fixflag_`); the worker may send each finished unit as `("item", x)` so a cancel or timeout keeps what was done. It runs the body under `run_worker` (own process group, a deadline watchdog that closes the result queue before `os._exit`, scratch folder as the temp dir). The child never reads the database: the parent resolves settings and passes plain values.
 
-Every process-job worker hands its result back through `job_process_result.py`: small items go on the queue, a large final result is written to a file and only a short marker is queued, so a child killed mid-write cannot leave the parent blocked on a half-written message. A done job has already removed its result file. A thread job that waits for the pipeline lock takes it with `lib/cancellable_lock.hold(lock, cancel_check)`, which polls the cancel check between acquire attempts so Cancel works while it waits. A URL-media download runs yt-dlp in a killable child (`services/ytdlp_child.py`, started through `lib/proc.stream_tree`), so Cancel and the time cap kill extraction, challenge solving and ffmpeg post-processing together. URL downloads queue inside `services/url_media_service.py`, not in the GPU queue: each request's job starts at once and waits in its own thread (message "Queued: Nth in line", status running) until a slot frees, so the Jobs page and Cancel treat it like any running job.
+Every process-job worker hands its result back through `jobs/job_process_result.py`: small items go on the queue, a large final result is written to a file and only a short marker is queued, so a child killed mid-write cannot leave the parent blocked on a half-written message. A done job has already removed its result file. A thread job that waits for the pipeline lock takes it with `lib/cancellable_lock.hold(lock, cancel_check)`, which polls the cancel check between acquire attempts so Cancel works while it waits. A URL-media download runs yt-dlp in a killable child (`services/ytdlp_child.py`, started through `lib/proc.stream_tree`), so Cancel and the time cap kill extraction, challenge solving and ffmpeg post-processing together. URL downloads queue inside `services/url_media_service.py`, not in the GPU queue: each request's job starts at once and waits in its own thread (message "Queued: Nth in line", status running) until a slot frees, so the Jobs page and Cancel treat it like any running job.
 
 The job store in `jobs/job_store.py` is the only writer of `job_records` rows; the in-memory dict still decides what a job this process runs does next.
 

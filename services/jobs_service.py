@@ -24,7 +24,7 @@ from services import job_stage_service, ownership_service
 import diagnostics_report
 import background_jobs
 from jobs import gpu_guard, gpu_queue, job_results, job_table
-import job_force_stop
+from jobs import job_force_stop
 from jobs import job_store
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 
