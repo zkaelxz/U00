@@ -9,7 +9,7 @@ needs to know where a page came from:
     db.create_page() row -- so OCR/translate/typeset treat them the same
     as a manual upload.
   * Novel text goes into the same `raw_novel_context.txt` Workspace's
-    raw-novel upload writes, through the same core.load_novel_text_for_context()
+    raw-novel upload writes, through the same novel.novel_text.load_novel_text_for_context()
     a pasted/uploaded .txt goes through.
   * Multi-chapter imports run as a background job: selected chapters only,
     one paced request at a time, live "Chapter 3 / 10 -- waiting before
@@ -26,7 +26,7 @@ import time
 
 import background_jobs
 from jobs import job_launch
-import comic_chapters
+from comic import comic_chapters
 import db
 from engine_backends.redaction import redact_secrets
 

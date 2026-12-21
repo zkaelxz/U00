@@ -71,11 +71,11 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional
 
 import background_jobs
-import comic_chapters
+from comic import comic_chapters
 import db
 from engine_backends import shared, engine_registry
 from services import drama_service
-import page_import_limits as limits
+from comic import page_import_limits as limits
 from services import settings_service
 from lib.errors import (
     ConflictError,

@@ -9,8 +9,8 @@ reaches (the list is the links the extension saw on the series page; a chapter
 is opened on the site and sent with the extension). This service makes no
 request to any site: listing a series' chapters is a paced job, not a GET.
 """
-import comic_chapter_links
-import comic_chapters
+from comic import comic_chapter_links
+from comic import comic_chapters
 from engine_backends import shared
 from services import source_link_service
 from services.sources_import_service import require_drama

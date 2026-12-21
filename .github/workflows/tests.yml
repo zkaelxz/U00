@@ -193,12 +193,15 @@ jobs:
       - name: Import layers (import-linter)
         run: pip install import-linter==2.15 && lint-imports
 
+      # cv2 and pypinyin are optional but typed, so without them their calls go unchecked here and
+      # only a PC that has them sees the errors. Installed after the guards so no test sees them;
+      # headless because the runner has no libGL.
       # Fails on a type error missing from .basedpyright/baseline.json. A fixed error
       # drops out of the baseline on the run, so the diff fails until the smaller
       # baseline is committed: it can only shrink without a visible --writebaseline.
       - name: Type check (basedpyright)
         run: |
-          pip install basedpyright==1.40.2
+          pip install basedpyright==1.40.2 opencv-contrib-python-headless==5.1.0.95 pypinyin==0.55.0 -c constraints.txt
           basedpyright
           git diff --exit-code -- .basedpyright/baseline.json
 

@@ -523,7 +523,7 @@ def default_budget() -> DownloadBudget:
     No format or content-type gate: adapter chapters have always kept GIF
     pages and pages a CDN mislabels (text/plain), and refusing them would
     import a chapter with pages missing."""
-    import page_import_limits as limits
+    from comic import page_import_limits as limits
     return DownloadBudget(limits.MAX_FILES_PER_IMPORT, limits.MAX_IMPORT_BYTES)
 
 
