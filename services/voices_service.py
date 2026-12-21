@@ -27,7 +27,7 @@ def _title(link: dict) -> str:
 
 def _stored_embedding(drama_id: int, speaker_label: str):
     try:
-        import diarize
+        from diarization import diarize
         embeddings = diarize.load_embeddings(db.drama_dir(drama_id))
     except (ImportError, OSError, ValueError):
         return None

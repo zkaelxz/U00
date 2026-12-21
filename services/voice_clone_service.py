@@ -425,7 +425,7 @@ def _speaker_segments(drama_id: int, speaker_label: str, lines: list) -> list:
     fall mostly on this speaker's lines, else the speaker's own transcript
     lines. Turns are matched by time, not by their label, because a swap,
     rename or merge relabels lines and never the stored turns."""
-    import diarize
+    from diarization import diarize
     try:
         turns = diarize.load_turns(_drama_path(drama_id)) or []
     except (OSError, ValueError):

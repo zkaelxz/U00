@@ -10,7 +10,7 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient
 
-import diarize
+from diarization import diarize
 from api.api_config import ApiSettings
 from api.server import create_app
 from lib.errors import ConflictError, InvalidInputError, NotFoundError

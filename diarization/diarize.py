@@ -437,7 +437,7 @@ def _try_nemotron(audio_path, num_speakers, options, result_queue, run_info):
         return None
     from engine_backends.shared import redact_secrets
     from jobs import process_worker
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     use_gpu = bool(options.get("use_gpu"))
     progress = lambda frac, message: process_worker.report_progress(result_queue, frac, message)
     cpu_fallback, oom_reason = {}, None

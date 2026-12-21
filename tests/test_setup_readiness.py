@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 import diagnostics
 import diagnostics_torch
-from diarize_nemotron import missing_packages as _REAL_NEMOTRON_MISSING  # imported before conftest swaps it
+from diarization.diarize_nemotron import missing_packages as _REAL_NEMOTRON_MISSING  # imported before conftest swaps it
 import qwen3_native
 import whisper_models
 from api import auth as api_auth
@@ -43,7 +43,7 @@ def bare_pc(monkeypatch):
     monkeypatch.setattr(svc, "_tesseract_program_found", lambda: False)
     monkeypatch.setattr(whisper_models, "is_whisper_model_cached", lambda size: False)
     monkeypatch.setattr(qwen3_native, "transformers_problem", lambda feature="x": "needs transformers")
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     monkeypatch.setattr(diarize_nemotron, "missing_packages", _REAL_NEMOTRON_MISSING)
 
 
@@ -260,7 +260,7 @@ def test_the_speaker_token_is_needed_only_for_pyannote(isolated_db, bare_pc, mod
 
 
 def test_nemotron_needs_transformers_new_enough(isolated_db, bare_pc, monkeypatch):
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     monkeypatch.setattr(diarize_nemotron, "missing_packages", _REAL_NEMOTRON_MISSING)
     monkeypatch.setattr(diagnostics, "check_dependency", lambda name: True)
     monkeypatch.setattr(diagnostics, "get_installed_version", lambda name: "5.17.0")

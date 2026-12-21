@@ -176,8 +176,9 @@ export function taskEngineNeed(cap: CapabilityRoute, rows: EngineRow[], readines
   }
   if (row.keyState === 'missing') {
     return {
-      id: 'task_key', label: row.label, action: 'external', packages: [],
-      reason: `${row.label} has no API key yet, so this task can't run. Add one under Engines and keys below.`,
+      id: 'task_key', label: row.label, action: 'external', packages: [], keyEngine: cap.engine,
+      // No "above" or "below": the key list leads or follows the tasks depending on whether any key is saved.
+      reason: `${row.label} has no API key yet, so this task can't run. Add one under Engines and keys.`,
     }
   }
   return null

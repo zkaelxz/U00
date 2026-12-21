@@ -47,7 +47,7 @@ export function SettingsCard({ id, summary, children }: { id: string; summary?: 
   )
   return (
     // Any click inside counts as having looked: the summary click that opens the card, or one in an open card.
-    <div id={`settings-card-${id}`} className="settings-card" hidden={visible !== null && !visible.has(id)}
+    <div id={`settings-card-${id}`} className="settings-card" tabIndex={-1} hidden={visible !== null && !visible.has(id)}
       data-change={change} onClickCapture={change ? () => seen(id) : undefined}>
       <CardFoldContext.Provider value={fold}>{children}</CardFoldContext.Provider>
     </div>

@@ -228,7 +228,7 @@ class TestSpeakerDetectionSkipped:
         assert job["result"]["diarize_skipped_reason"] is None
 
     def test_nemotron_without_its_packages_is_skipped_with_the_fix(self, drama):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         settings_service.set_settings({"speaker_model": "nemotron"})
         self._installed(False)
         self.monkeypatch.setattr(diarize_nemotron, "missing_packages", lambda: ["transformers", "librosa"])

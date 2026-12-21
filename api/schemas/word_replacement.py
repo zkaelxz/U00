@@ -1,4 +1,4 @@
-"""api/schemas/word_replacements.py -- a series' word replacements, applied to every line a translation run writes."""
+"""api/schemas/word_replacement.py -- a series' word replacements, applied to every line a translation run writes."""
 
 from typing import List
 

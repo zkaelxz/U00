@@ -15,7 +15,7 @@ import background_jobs
 from jobs import job_launch
 import core as core_module
 import db
-import diarize
+from diarization import diarize
 import long_line_split
 import segment
 import whisper_models

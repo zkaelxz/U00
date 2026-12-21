@@ -769,8 +769,11 @@ def test_restore_without_sources_db_drops_title_links_that_name_the_old_library(
 
 def test_restored_sources_db_has_migrated_columns_and_wal(isolated_db):
     _new("A")
-    src_store.track_series("site", "s1", "Saved as CBZ")
-    assert src_store.set_tracked_save("site", "s1", True)
+    from services import auth_service
+    # A member's save: one with no account is turned off by the restore (it would use the PC's browser login).
+    member = auth_service.add_user("member@example.com")["id"]
+    src_store.track_series("site", "s1", "Saved as CBZ", linked_by_user_id=member)
+    assert src_store.set_tracked_save("site", "s1", True, by_user_id=member)
     data = _backup_bytes()
     _restore(data)
     [row] = src_store.list_tracked_series()

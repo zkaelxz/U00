@@ -15,7 +15,7 @@ import pytest
 
 import background_jobs
 from jobs import job_launch, job_runner, process_worker
-import diarize
+from diarization import diarize
 from core import Line
 from services import diarization_service, settings_service
 from lib.errors import (ConflictError, DependencyUnavailableError, InvalidInputError,
@@ -139,7 +139,7 @@ class TestStartDiarizationRun:
 
     def test_nemotron_without_its_packages_or_a_fallback_is_refused_with_the_fix(
             self, isolated_db, monkeypatch):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         settings_service.set_settings({"speaker_model": "nemotron"})
         monkeypatch.setattr(settings_service, "resolve_key", lambda key, env_path=None: None)
         monkeypatch.setattr(diarize_nemotron, "missing_packages", lambda: ["librosa"])
@@ -154,7 +154,7 @@ class TestStartDiarizationRun:
     def test_nemotron_without_its_packages_still_runs_when_pyannote_can_take_over(
             self, isolated_db, monkeypatch):
         import diagnostics
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         settings_service.set_settings({"speaker_model": "nemotron"})
         monkeypatch.setattr(settings_service, "resolve_key", lambda key, env_path=None: "hf_x")
         monkeypatch.setattr(diagnostics, "check_dependency", lambda name: name in ("pyannote.audio", "torch"))

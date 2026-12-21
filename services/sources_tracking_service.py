@@ -121,11 +121,18 @@ def set_tracked_auto_import(source: str, series_id: str, auto_import, principal=
     """Turns one tracked series' automatic import of new chapters on or off
     (None follows the global switch). Fetches nothing. Allowed for whoever
     may relink it: 404 unknown source, untracked series, or a series linked
-    to a title the principal can't edit."""
+    to a title the principal can't edit. 409 turning it on for a series that
+    imports with the PC owner's browser login, unless the owner or an admin asks."""
     require_source(source)
     series_id = clean_series_id(series_id)
-    tracked_row(source, series_id, principal)
+    row = tracked_row(source, series_id, principal)
     require_link_editable(source, series_id, principal)
+    # chapter_check_service imports a series no account linked or saves with the PC's browser
+    # sign-in; the toggle records no account, so a member must not switch that on.
+    if (auto_import is not False and row.get("linked_by_user_id") is None
+            and row.get("save_cbz_by_user_id") is None and not may_change_any_tracked(principal)):
+        raise ConflictError("This series was linked at the PC and imports with the PC's browser sign-in, "
+                            "so only the PC owner or an admin can turn its automatic import on.")
     if not store.set_tracked_auto_import(source, series_id, auto_import):
         raise NotFoundError("That series isn't tracked.")
     return list_tracked(principal)

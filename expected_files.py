@@ -35,8 +35,6 @@ EXPECTED_TOP_LEVEL_FILES = [
     "diagnostics.py",
     "diagnostics_report.py",
     "diagnostics_torch.py",
-    "diarize.py",
-    "diarize_nemotron.py",
     "en_cleanup.py",
     "env_reader.py",
     "expected_files.py",
@@ -138,4 +136,7 @@ EXPECTED_TOP_LEVEL_FILES = [
     "image_ocr/ocr_worker.py",
     "image_ocr/ocr_layout.py",
     "image_ocr/hardsub_ocr.py",
+    "diarization/__init__.py",
+    "diarization/diarize.py",
+    "diarization/diarize_nemotron.py",
 ]

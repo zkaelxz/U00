@@ -514,7 +514,9 @@ Raw and translated text side by side, for proofing and language learning.
   only: run `python -m api grant-admin <email>` at the PC to make yourself an admin again, and give the extra rights
   back on the People screen. Every followed live channel comes back as "Notify me", since a backup file can come
   from anywhere, and one the backup's PC owner had made also with automatic checks off; set them back under
-  Live > Followed channels once you are an admin again. Every file,
+  Live > Followed channels once you are an admin again. A followed series that would fetch its chapters with
+  this PC's browser sign-in (one no account linked or saves) comes back with "Auto-import into" and "Save new
+  chapters as CBZ" off, for the same reason; turn them back on under Updates > Followed series. Every file,
   folder or program path in Settings, the watch folder, the weekly log copy's folder, the automatic backup folder
   and the comic save folder stay as this PC has them, and a file name in the backup that points outside its
   title's folder is cleared. A library that already has accounts keeps its own: each restored title then goes to the account with the same email (or to the PC owner when there is
@@ -919,7 +921,7 @@ settings** holds the check interval and Auto-import, and **Followed series** lis
 **Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** and **Follow a
 channel**. **History** (the third tab of that switch) lists the titles you opened under day headings with
 a button that opens the title the way its card does (**Watch**, **Listen** or **Read**), a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
-out of Library tools, which links to it. A member account can
+out of Library tools, which links to it. If a refresh of History fails, the list stays and a banner says "Showing the last results" with **Try again**. A member account can
 track at most 100 series ("You are already tracking 100 series"); the owner has no limit. What you track is
 yours: other members don't see your series or their new chapters, and you don't see theirs; the owner and
 admins see them all. Tracking a series someone else already tracks adds it to your list too, and stopping
