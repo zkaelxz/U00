@@ -12,7 +12,7 @@ from bulk import bulk_import
 import db
 import metadata_lookup
 import navigator
-import title_library
+from sources import title_library
 from engine_backends import engine_registry
 from api import auth as api_auth
 from api.api_config import ApiSettings

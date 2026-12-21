@@ -346,7 +346,7 @@ def _interior_above(roi, level):
     if seal > 0:
         filled = cv2.dilate(filled, kernel)
         outside = cv2.dilate(outside, kernel)
-    return filled, outside
+    return np.asarray(filled, np.uint8), np.asarray(outside, np.uint8)
 
 
 def _with_page_cut_lettering(filled, outside, area, page_shape):
@@ -584,7 +584,7 @@ def _leaked_tone(roi, filled):
         neck = int((rim.astype(bool) & (roi >= paper - t.BALLOON_TONE_DROP)).sum())
         if neck < t.BALLOON_TONE_NECK * np.sqrt(area):
             leaked |= blob
-    return leaked
+    return np.asarray(leaked, np.uint8)
 
 
 def bubble_erase_mask(image_path: str, box: dict, image=None):

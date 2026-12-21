@@ -8,7 +8,7 @@ non-public first hops, and `_goto` fails closed when the proxy was bypassed.
 import threading
 from contextlib import contextmanager
 
-from page_fetch_browser import _launch_chromium
+from sources.page_fetch_browser import _launch_chromium
 
 
 # A public page must not be able to redirect or script the browser onto

@@ -349,10 +349,12 @@ The `guards` job also runs `basedpyright` (pinned to 1.40.2) over every app fold
 It fails on any type error not in `.basedpyright/baseline.json`, the errors that predate the checker. A run drops fixed
 errors from the baseline file, and the job then fails until that smaller file is committed, so the baseline only
 shrinks; growing it takes a deliberate `basedpyright --writebaseline` that shows in the diff. Results depend on the
-installed packages and the platform, so the config pins `pythonPlatform` to Linux and the baseline is written against
-`requirements-core.txt` only, as in CI: run it from an environment without the optional packages, or let CI be the check.
+installed packages and the platform, so the config pins `pythonPlatform` to Linux and the job installs
+`requirements-core.txt` plus, for the type check only, `opencv-contrib-python-headless` and `pypinyin` (versions in the
+workflow step). Install those two locally (any OpenCV package provides `cv2`) or a type error in a call to them shows
+only in CI.
 A per-line ignore must name its rule (`# pyright: ignore[reportOptionalMemberAccess]`); a bare one is an error.
-`python tools/check_change.py` prints the command when a changed `.py` file is in scope. With the optional OpenCV or pypinyin installed, the checker reports about 19 errors in `scanlate/` and `glossary/glossary_phonetic.py` that CI never sees; they are not in the baseline, so tell them apart by file.
+`python tools/check_change.py` prints the command when a changed `.py` file is in scope.
 
 The `guards` job also runs `lint-imports` (import-linter, pinned to 2.15) on the contract in `.importlinter`: the
 packages import only downward (`api`, `services`, `jobs | sources`, `engine_backends`, `db`, `lib`). Its

@@ -10,7 +10,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import title_library
+from sources import title_library
 
 
 class TestSeedKnownTitles:
@@ -73,48 +73,48 @@ class TestSearchLinkGeneration:
     of doing it this way rather than asking a model to 'find' things."""
 
     def test_generates_links_for_a_query(self):
-        import known_sites
+        from sources import known_sites
         links = known_sites.build_search_links("女将军和长公主")
         assert len(links) > 5
 
     def test_first_link_is_a_general_search(self):
-        import known_sites
+        from sources import known_sites
         assert known_sites.build_search_links("x")[0]["site"] == "General web search"
 
     def test_all_links_are_https_urls(self):
-        import known_sites
+        from sources import known_sites
         for l in known_sites.build_search_links("test"):
             assert l["url"].startswith("https://")
 
     def test_query_is_url_encoded(self):
-        import known_sites
+        from sources import known_sites
         links = known_sites.build_search_links("女将军")
         assert all(" " not in l["url"] for l in links)
 
     def test_filtering_by_content_type_narrows_results(self):
-        import known_sites
+        from sources import known_sites
         all_links = known_sites.build_search_links("x")
         audio = known_sites.build_search_links("x", content_type="audio_drama")
         assert len(audio) < len(all_links)
 
     def test_empty_query_returns_nothing(self):
-        import known_sites
+        from sources import known_sites
         assert known_sites.build_search_links("") == []
         assert known_sites.build_search_links("   ") == []
 
     def test_every_link_has_required_fields(self):
-        import known_sites
+        from sources import known_sites
         for l in known_sites.build_search_links("test"):
             for key in ("site", "url", "kind", "note"):
                 assert key in l
 
     def test_jjwxc_tag_url_encodes_the_tag(self):
-        import known_sites
+        from sources import known_sites
         url = known_sites.jjwxc_tag_url("百合")
         assert url.startswith("https://www.jjwxc.net/") and "百合" not in url
 
     def test_jjwxc_tag_link_baihe_only_by_default(self):
-        import known_sites
+        from sources import known_sites
         links = known_sites.build_search_links("x")
         tag = [l for l in links if l["site"].startswith("JJWXC (百合")]
         assert len(tag) == 1 and tag[0]["kind"] == "direct"
@@ -122,14 +122,14 @@ class TestSearchLinkGeneration:
         assert "百合" in links[0]["url"] or "%E7%99%BE%E5%90%88" in links[0]["url"]
 
     def test_all_genres_drops_hint_and_tag_restriction(self):
-        import known_sites
+        from sources import known_sites
         links = known_sites.build_search_links("x", baihe_only=False)
         assert all("%E7%99%BE%E5%90%88" not in l["url"] for l in links)
         listing = [l for l in links if l["site"] == "JJWXC (all novels)"]
         assert listing and "bq=" not in listing[0]["url"]
 
     def test_all_genres_tag_is_url_quoted(self):
-        import known_sites
+        from sources import known_sites
         links = known_sites.build_search_links("x", baihe_only=False, tag="a&b 言情")
         url = [l for l in links if "tag)" in l["site"]][0]["url"]
         assert url == "https://www.jjwxc.net/bookbase.php?bq=a%26b+%E8%A8%80%E6%83%85&page=1"

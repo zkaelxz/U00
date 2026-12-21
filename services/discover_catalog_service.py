@@ -11,8 +11,8 @@ path or a key.
 from lib import ids as lib_ids
 import db
 from core import SOURCE_LANGUAGES
-import known_sites
-import title_library
+from sources import known_sites
+from sources import title_library
 from engine_backends import shared
 from services import drama_service, ownership_service
 from lib.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError

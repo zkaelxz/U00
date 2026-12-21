@@ -11,7 +11,7 @@ import pytest
 import background_jobs
 import db
 from image_ocr import ocr
-import page_fetch_profile
+from sources import page_fetch_profile
 import resegment
 from engine_backends import engine_registry
 from core import Line

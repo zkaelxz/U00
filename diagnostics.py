@@ -456,8 +456,8 @@ def startup_warnings() -> list:
 def check_browser() -> dict:
     """{found, name, package}: the browser for JavaScript-only sites and
     whether the Playwright package is installed. No path is returned."""
-    import browser_support
-    import page_fetch_browser
+    from sources import browser_support
+    from sources import page_fetch_browser
     return {**page_fetch_browser.browser_status(), "package": browser_support.package_installed()}
 
 

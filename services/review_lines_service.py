@@ -325,7 +325,7 @@ def preview_find_replace(drama_id: int, find: str, replace: str,
 
 
 def get_coverage_report(drama_id: int) -> dict:
-    """core.diagnose_line_coverage's result (long_lines, large_gaps,
+    """line_alignment.diagnose_line_coverage's result (long_lines, large_gaps,
     blank_zh, blank_en) with each entry's `id` (or `after_id`/`before_id`
     for gaps) added next to its idx."""
     drama, lines = _load_drama_and_lines(drama_id)

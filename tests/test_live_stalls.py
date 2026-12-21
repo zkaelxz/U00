@@ -422,7 +422,7 @@ class TestWhisperRunner:
             for i in range(100):
                 time.sleep(0.05)
                 reached.append(i)
-                progress_cb(i / 100)   # core.transcribe_for_timing does this per segment
+                progress_cb(i / 100)   # per segment, as whisper_transcribe does
             return "finished"
         runner = self._runner(clock=TickingClock())
         with pytest.raises(live_whisper.ChunkTimeout):
@@ -512,7 +512,7 @@ class TestWhisperRunner:
         release.set()
 
     def test_per_segment_abort_reaches_the_real_decode_loop(self, monkeypatch, tmp_path):
-        """core.transcribe_for_timing calls progress_cb as each lazily yielded
+        """whisper_transcribe.transcribe_for_timing calls progress_cb as each lazily yielded
         segment arrives, which is the only place a running decode can be stopped."""
         yielded = []
 

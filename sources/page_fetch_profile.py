@@ -8,11 +8,11 @@ import threading
 import time
 
 import storage
-from page_fetch import _visible_lines
-from page_fetch_browser import _SHUTDOWN, _launch_chromium, _require_playwright
-from page_fetch_guard import (
+from sources.page_fetch import _visible_lines
+from sources.page_fetch_browser import _SHUTDOWN, _launch_chromium, _require_playwright
+from sources.page_fetch_guard import (
     _BYPASSED, _PinningProxy, ProxyBypassed, _goto, _guard_context)
-from page_scroll import scroll_through_and_settle
+from sources.page_scroll import scroll_through_and_settle
 
 LOGIN_POLL_MS = 1000
 # A sign-in window nobody closes (walked away, forgot it) would hold the

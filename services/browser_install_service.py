@@ -22,7 +22,7 @@ from collections import deque
 import background_jobs
 from jobs import job_launch
 from jobs import job_process_kill
-import browser_support
+from sources import browser_support
 import diagnostics_report
 from engine_backends import shared
 from lib import proc
@@ -73,12 +73,12 @@ def _playwright_importable() -> bool:
 
 
 def _system_browser_found() -> bool:
-    import page_fetch_browser
+    from sources import page_fetch_browser
     return bool(page_fetch_browser.find_system_browser() or page_fetch_browser._explicit_browser())
 
 
 def _global_chromium_present() -> bool:
-    import page_fetch_browser
+    from sources import page_fetch_browser
     return page_fetch_browser._bundled_browser_present()
 
 

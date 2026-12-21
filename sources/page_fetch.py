@@ -20,9 +20,9 @@ content, and renders pages properly with a headless browser.
 import re
 from contextlib import contextmanager
 
-from page_fetch_browser import _require_playwright
-from page_fetch_guard import _goto, _guarded_chromium, _guarded_page
-from page_scroll import scroll_through_and_settle
+from sources.page_fetch_browser import _require_playwright
+from sources.page_fetch_guard import _goto, _guarded_chromium, _guarded_page
+from sources.page_scroll import scroll_through_and_settle
 import storage
 
 # Root containers common to SPA frameworks. Their presence alongside

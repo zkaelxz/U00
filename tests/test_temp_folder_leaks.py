@@ -11,9 +11,9 @@ import pytest
 import background_jobs
 from jobs import job_launch, job_table
 import db
-import page_fetch
-import page_fetch_profile
-import page_fetch_guard
+from sources import page_fetch
+from sources import page_fetch_profile
+from sources import page_fetch_guard
 import storage
 from jobs import gpu_slots
 from services import temp_cleanup_service

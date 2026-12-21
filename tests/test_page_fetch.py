@@ -8,7 +8,7 @@ string, with none of the actual listings.
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import page_fetch as pf
+from sources import page_fetch as pf
 
 SPA_SHELL_HTML = ('<html><head>' + ('<script src="x.js"></script>' * 12) +
                   '</head><body><div id="app"></div></body></html>')
