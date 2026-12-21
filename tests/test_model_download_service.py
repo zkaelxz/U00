@@ -135,6 +135,27 @@ def test_hub_fetch_downloads_each_repo_at_its_pinned_revision(monkeypatch):
     assert messages[0][0] == 0.0 and messages[1][0] == 0.5
 
 
+def test_hub_fetch_works_when_the_package_loads_its_submodules_lazily(monkeypatch):
+    """huggingface_hub 2.x resolves `utils` on first import, so `huggingface_hub.utils` read as an
+    attribute of the bare package failed on a PC that had not imported it yet."""
+    import sys
+    import types
+
+    class LazyHub(types.ModuleType):
+        def __getattr__(self, name):
+            raise AttributeError(f"No huggingface_hub attribute {name}")
+
+    hub = LazyHub("huggingface_hub")
+    calls = []
+    hub.snapshot_download = lambda repo, **kw: calls.append(repo)
+    utils = types.ModuleType("huggingface_hub.utils")
+    utils.tqdm = type("tqdm", (), {})
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.utils", utils)
+    svc._fetch_hub(["kha-white/manga-ocr-base"], lambda f, m: None, lambda: False)
+    assert calls == ["kha-white/manga-ocr-base"]
+
+
 def test_hub_progress_bar_reports_bytes_and_survives_a_disabled_bar(monkeypatch):
     hub = pytest.importorskip("huggingface_hub")
     bars = []
