@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
+import { ME } from './authMocks'
 import { hitHeight, installHitArea } from './hitArea'
 import { e2eLibraryDir } from './e2eLibrary'
 
@@ -187,6 +188,27 @@ test('text size and lines per page persist across a reload', async ({ page }) =>
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Reading settings' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Reading settings' })).toBeFocused()
+})
+
+test('a page shown just before the sign-in overlay does not save its progress under it', async ({ page }) => {
+  await page.goto('/#/read/2')
+  await expect(label(page)).toHaveText('Page 1 of 3')
+  const posts: unknown[] = []
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/reader/dramas/2/progress') && r.method() === 'POST') posts.push(r.postDataJSON())
+  })
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: ME.signedOut }))
+  // The overlay comes up as soon as page 2 shows, well inside the second its save waits.
+  await page.evaluate(() => {
+    const shown = document.querySelector('[data-testid="reader-page-label"]')!
+    new MutationObserver(() => {
+      if (shown.textContent?.includes('Page 2')) document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    }).observe(shown, { childList: true, subtree: true, characterData: true })
+  })
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.getByRole('dialog', { name: "You've been signed out" })).toBeVisible()
+  await page.waitForTimeout(1800)
+  expect(posts.filter((p) => (p as { page: number }).page === 2)).toEqual([])
 })
 
 test('resumes at the saved page and saves progress', async ({ page }) => {

@@ -198,7 +198,9 @@ matches stay below; if no engine is available it says so and search still works.
   the comic save folder, the web-search server, the upload size limit and the away-upload switch instead of
   taking them from the backup. A device that is signed out or deactivated no longer shows the page it had
   open: the sign-in card covers it. The same person signing back in finds the page and unsaved work as they
-  left it; if someone else signs in, Baihe starts again at the Library without them. Signed in as an admin from away (the household address included), People's
+  left it; if someone else signs in, Baihe starts again at the Library without them, and the same happens in tabs left open when
+  someone else signs in from another one. Turning sign-in on forgets once what this browser remembered from before
+  (places in titles, unsaved drafts), for an admin too. Signed in as an admin from away (the household address included), People's
   buttons and Rights work on member accounts; admin accounts, Settings, Diagnostics and Library tools stay at
   the PC. With sign-in on, the account button at the top right says your name where the top bar shows its
   words, when the name is 24 letters wide or less (a kanji, kana, Hangul letter or emoji counts as two, so 12

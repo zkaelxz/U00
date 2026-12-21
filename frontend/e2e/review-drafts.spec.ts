@@ -70,6 +70,25 @@ test('an edit whose save fails on the way out of Review is offered back on retur
   await expect(rows(page).nth(0).getByLabel('Translation')).toHaveCount(0)
 })
 
+test('a parked edit is offered back only once the account is known', async ({ page }) => {
+  let up = false
+  let refused = 0
+  await page.route('**/api/auth/me', (route) => {
+    if (up) return route.fallback()
+    refused += 1
+    return route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })
+  })
+  const { lines } = await (await page.request.get('/api/review/dramas/3/lines?page=1&page_size=200&only=all')).json()
+  const base = lines[0]
+  await page.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [`baihe.review.draft.3.${base.id}`,
+    JSON.stringify({ base, draft: { zh: base.zh, en: 'Hello, parked', speaker: base.speaker ?? '', start: '0', end: '1500', sfx: false, lang: '' } })])
+  await open(page)
+  await expect.poll(() => refused, { timeout: 10_000 }).toBeGreaterThanOrEqual(3)
+  await expect(rows(page).nth(0).getByLabel('Translation')).toHaveCount(0)
+  up = true
+  await expect(rows(page).nth(0).getByLabel('Translation')).toHaveValue('Hello, parked', { timeout: 10_000 })
+})
+
 test('Use this version during an edit saves the edit first, so it never comes back as a conflict', async ({ page }) => {
   const calls: string[] = []
   page.on('request', (r) => {
