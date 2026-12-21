@@ -343,34 +343,3 @@ def lines_to_bilingual_srt(lines, notes_by_idx: dict | None = None,
                          + notes_suffix(ln.idx, notes_by_idx))
         out.append(f"{i}\n{fmt_ts(ln.start)} --> {fmt_ts(ln.end)}\n{text}\n")
     return "\n".join(out)
-
-
-# Names that moved out of this module. Resolved on first use rather than
-# imported here because line_alignment imports Line from this module, so an
-# eager import would fail when line_alignment is imported first.
-_MOVED_NAMES = {
-    "whisper_hallucination": ("filter_hallucinated_segments",),
-    "whisper_transcribe": (
-        "MIN_SILENCE_MS_MIN", "MIN_SILENCE_MS_MAX", "DEFAULT_AUTOTUNE_CANDIDATES_MS",
-        "WHISPER_REPEAT_GUARD_KWARGS", "DEFAULT_HALLUCINATION_SILENCE_SEC", "build_initial_prompt",
-        "transcribe_for_timing", "GROQ_DEFAULT_MODEL", "GroqTranscriptionError",
-        "transcribe_with_groq",
-    ),
-    "novel.novel_text": (
-        "chunk_novel_text", "novel_paragraph_ends", "extract_novel_excerpt_for_prompt",
-        "combine_initial_prompt", "load_novel_text_for_context",
-    ),
-    "audio_extract": ("extract_audio_slice",),
-    "line_alignment": (
-        "merge_adjacent_short_lines", "split_user_transcript", "align_transcript_to_timing",
-        "diagnose_line_coverage",
-    ),
-}
-
-
-def __getattr__(name):
-    import importlib
-    for module, names in _MOVED_NAMES.items():
-        if name in names:
-            return getattr(importlib.import_module(module), name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

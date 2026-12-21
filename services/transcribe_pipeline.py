@@ -26,6 +26,7 @@ import asr_backend
 import background_jobs
 from jobs import process_worker
 import core as core_module
+import whisper_transcribe
 import whisper_models
 from whisper_hallucination import filter_hallucinated_segments
 import long_line_split
@@ -36,7 +37,9 @@ import sensitivity_preset as presets
 import storage
 import whisper_hallucination
 from asr_backend import coverage_warning
-from core import Line, align_transcript_to_timing, split_user_transcript, transcribe_for_timing
+from core import Line
+from line_alignment import align_transcript_to_timing, split_user_transcript
+from whisper_transcribe import transcribe_for_timing
 from diarize import select_device
 from services import difficult_audio_service as difficult, settings_service, timing_settings_service
 from services.qwen3_requirements_service import MISSING_VAD_MESSAGE as _MISSING_VAD_MESSAGE
@@ -599,12 +602,12 @@ class _PipelineRun:
         self.groq_usage = {"seconds": _audio_duration_seconds(self.audio_path) or 0.0,
                            "failed": True}
         try:
-            self.segments = core_module.transcribe_with_groq(
+            self.segments = whisper_transcribe.transcribe_with_groq(
                 self.audio_path, o.source_language, o.groq_api_key,
                 progress_cb=lambda frac: rep.progress(
                     min(frac, 1.0) * self.stage_max,
                     f"Transcribing via Groq's cloud API{self.step_label}... {frac * 100:.0f}%"))
-        except core_module.GroqTranscriptionError as exc:
+        except whisper_transcribe.GroqTranscriptionError as exc:
             # Raw text stays in the in-memory result (as for vocal
             # separation and model download here); jobs_service.
             # project_result redacts "detail" before it is returned or
@@ -931,7 +934,7 @@ def _transcribe_pipeline(rep, audio_path, transcript_mode, transcript_text, sour
                          qwen_batch_size=1, video_path=None, hardsub_ocr_backend=None,
                          hardsub_interval=1.0, tesseract_cmd=None, vocals_work_dir=None,
                          vad_refine_timing=False, mixed_languages=False,
-                         hallucination_silence_sec=core_module.DEFAULT_HALLUCINATION_SILENCE_SEC,
+                         hallucination_silence_sec=whisper_transcribe.DEFAULT_HALLUCINATION_SILENCE_SEC,
                          min_pause_sec=segment_splitting.MIN_WORD_GAP_SECONDS, repeat_guard=False,
                          split_by_sentences=False, sensitivity_preset="normal",
                          voice_detector="standard", qwen_prompt=None, timing=None,
