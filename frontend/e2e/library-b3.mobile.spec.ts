@@ -36,7 +36,7 @@ test('dashboard, costs and series fit a phone', async ({ page }) => {
 
 test('New drama: Summary and Create + fill with AI fit a phone', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('navigation', { name: 'Quick' }).getByRole('link', { name: 'Find & Add', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Quick' }).getByRole('link', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Add a title by hand' }).click()
   const sheet = page.getByRole('dialog', { name: 'New title' })
   await sheet.getByText('Credits, summary and series').click()

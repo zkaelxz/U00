@@ -18,6 +18,7 @@ import { dramaName, historyAction, parseTime } from '../components/libraryView'
 import { useLoad } from '../hooks/useLoad'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { groupHistory } from './libraryForm'
+import { PAGE_NAMES } from '../nav/navItems'
 import { LibrarySegment } from './libraryNav/LibrarySegment'
 import { dayHeading } from './updates/updatesModel'
 import './history/history.css'
@@ -63,7 +64,7 @@ export default function HistoryPage() {
   }
 
   return (
-    <PageShell width="wide" title="History" label="History" meta="Every title you opened, newest first." back={<LibrarySegment current="history" />}>
+    <PageShell width="wide" title={PAGE_NAMES.history} label={PAGE_NAMES.history} meta="Every title you opened, newest first." back={<LibrarySegment current="history" />}>
       <RetryBanner error={history.error} stale={history.stale} what="your history" onRetry={() => setReloadKey((k) => k + 1)} />
       {history.data && history.data.items.length > 0 && (
         <input type="search" className="history-search" aria-label="Search history" placeholder="Search history" value={search} maxLength={200} onChange={(e) => setSearch(e.target.value)} />

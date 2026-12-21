@@ -80,10 +80,10 @@ describe('PhoneBar', () => {
   // Add needs library.create; the bar leaves out what the person may not use.
   const owner: NavContext = { ...ctx, session: { ...session, me: { ...session.me, permissions: [...session.me.permissions, 'library.create'] } } as SessionState }
 
-  it('has Library, Online, Find & Add, Live in that order and a More button that controls the drawer', () => {
+  it('has Library, Online, Add, Live in that order and a More button that controls the drawer', () => {
     const html = bar(0)
     const labels = [...html.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1].replace('&amp;', '&'))
-    expect(labels).toEqual(['Library', 'Online', 'Find & Add', 'Live', 'More'])
+    expect(labels).toEqual(['Library', 'Online', 'Add', 'Live', 'More'])
     // Named by its visible word, so voice control's "More" finds it.
     expect(html).not.toContain('aria-label="More"')
     expect(html).toContain('aria-controls="nav-drawer"')

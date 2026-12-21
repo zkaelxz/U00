@@ -58,7 +58,7 @@ export function PhoneTracked({ view, query }: { view: FollowView; query: string 
               </a>
               {view.showUnread && fresh > 0 && <span className="following-unread" aria-label={`${fresh} new chapters`}>{fresh}</span>}
               {view.showContinue && <button type="button" className="following-continue" aria-label={`Continue ${t.title}`} onClick={() => { setTracked(noteSeen(t.url, {})); setOpen({ series: t, resume: true }) }}>▶</button>}
-              <button type="button" className={buttonClass('secondary')} aria-label={`Stop tracking ${t.title}`} onClick={() => setTracked(untrack(tracked, t.url))}>Stop tracking</button>
+              <button type="button" className={buttonClass('secondary')} aria-label={`Untrack ${t.title}`} onClick={() => setTracked(untrack(tracked, t.url))}>Untrack</button>
             </li>
           )
         })}

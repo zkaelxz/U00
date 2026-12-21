@@ -18,7 +18,7 @@ subtitles, and keeps every title in one library on your PC.
 1. **Add a key or choose a hosted engine.** Open Settings and add a translation key, or choose Ollama's hosted
    Gemma (sign in to Ollama). An empty Library's Get started list keeps this step until a key is added or
    Ollama is running with its model pulled, adds **Download a transcription model** when Whisper is installed but no model is on the PC, and **Install FFmpeg** when FFmpeg is missing.
-2. **Add a title.** Use **+ Add** at the top right of the Library, which opens Find & Add (on a phone, **Find & Add** in
+2. **Add a title.** Use **+ Add** at the top right of the Library, which opens the Add page (on a phone, **Add** in
    the bottom bar or menu): paste a link or choose or drop an audio or video file, and it says what it
    found and what **Make English subtitles** will do. For a file that transcribes with Whisper, translates and
    gives you the SRT on the Add page (if a step fails it stops there and says why, and a missing audio file or nothing left to translate names what to do next; a file of the wrong type,
@@ -30,7 +30,7 @@ subtitles, and keeps every title in one library on your PC.
    translator, source language, title and English variant. **Add only** opens New title with the link, or the
    file's name and type, filled in (the file itself is chosen again in the title's Transcribe step), and **Add
    a title by hand** opens an empty New title. A title named from a link, or added from a source page in Find
-   (Sources), also gets an English title beside the original one, from one small request on the engine the
+   (Online), also gets an English title beside the original one, from one small request on the engine the
    browser extension is set up with; if no engine is ready, the cap is used up or the account may not use that
    engine, the title is made as it was and you can type the English title. Any signed-in account can add a new
    title from a phone or another device (a member up to 200 titles; an admin can switch it off for a person in
@@ -47,14 +47,14 @@ The pictures below come from a sample library of made-up titles, so your own scr
 may differ in detail; if a label here is off, the UI wins. They are made with `npm run docs:shots` (see
 [`testing-and-ci.md`](testing-and-ci.md)).
 
-**Library** holds every title; **+ Add** at the top right opens Find & Add, and the tabs above the heading switch
+**Library** holds every title; **+ Add** at the top right opens the Add page, and the tabs above the heading switch
 between Library, Updates and History.
 
 ![The Library with three sample titles, the Continue row and the + Add button](images/library.png)
 
-**Find & Add** takes a link or a file and says what it found.
+**Add** takes a link or a file and says what it found.
 
-![Find & Add with the box for a link or a file](images/find-and-add.png)
+![The Add page with the box for a link or a file](images/find-and-add.png)
 
 Each title has four stages along its top: **Transcribe**, **Translate**, **Review** and **Export**.
 
@@ -75,7 +75,7 @@ the panel at the right looks for problems, changes many lines at once, shows Rec
 
 ![A title's Export stage](images/title-export.png)
 
-**Jobs** shows what the PC is working on, **Settings** holds keys and engines, and **Browse** lists sources.
+**Jobs** shows what the PC is working on, **Settings** holds keys and engines, and **Online** opens on Browse, which lists sources.
 
 A comic opens in the reader, with page controls, **Typeset** / **Text** / **Show Original**, zoom and **Translate** along the top (the page here is a plain sample drawing, not a real comic).
 
@@ -120,7 +120,7 @@ matches stay below; if no engine is available it says so and search still works.
 - **Folds.** A heading with a small triangle before it opens and closes when clicked; a closed one shows its
   current value in one line.
 - **Pages.** Library, Updates (new chapters and live channels), History (the titles you opened), Library tools (with
-  Saved manga), Browse (one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Find & Add (a
+  Saved manga), Online (Browse, Tracked series and Recently read; Browse is one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Add (a
   link, a file or a title made by hand, with Discover as a tab beside Add (Developer Mode only); a name typed in its box opens Browse with
   the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab
   (Developer Mode) in the nav, plus each drama's Workspace stages, the Reader and Comic
@@ -277,7 +277,7 @@ matches stay below; if no engine is available it says so and search still works.
   Add to Home screen from the browser menu (Chrome no longer pops up an install offer on its own); it then
   opens full screen. In the installed app, Share on a page or video in Chrome (or any app) offers Baihe, which
   asks what to do with the link: **Subtitle this video** (opens Add with the link in place), **Start Live on
-  it**, **Quick read this page** (phone app only, opens it in Baihe Grab) or **Find it in Sources**. The first
+  it**, **Quick read this page** (phone app only, opens it in Baihe Grab) or **Find it in Browse**. The first
   two need the Import from a link right and are left out for a member without it. Nothing is fetched until you
   choose, the shared link is never imported by itself and no file is uploaded. Sign in first if the app asks;
   the shared link is not kept through sign-in.

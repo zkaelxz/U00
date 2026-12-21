@@ -210,8 +210,8 @@ again after, and the Diagnostics page says when Baihe goes down for the install 
   out of the way until it is fixed, list it in `.env` as `BAIHE_FEATURES_OFF=jellyfin,sources,extension` (any
   of the three, comma-separated; a name that matches none is ignored and logged as a warning at start) and
   restart. A blank `BAIHE_FEATURES_OFF=` line in `.env` turns all three back on. Jellyfin off: its Settings
-  card and the Export block go. Sources off: the Sources page and menu item, its catalog, search, import and
-  extraction routes, and the check for new chapters of tracked series stop, and a link to Sources opens the
+  card and the Export block go. Sources off: the Online pages and menu item, its catalog, search, import and
+  extraction routes, and the check for new chapters of tracked series stop, and a link to Browse opens the
   Library. Importing a novel or comic from a URL stops with the rest. Discover, saved comics, pasting a page's
   text into a novel, identifying a link, and lightnovel-crawler import are not part of the switch and keep
   working, and the comic's chapter picker is hidden. Extension off: its Settings card, routes and endpoint
@@ -243,6 +243,6 @@ Diagnostics > **Reset library** deletes every drama, translation, glossary, seri
 and also every account, sign-in session and the audit log, then reinitializes an empty database. You confirm
 by typing RESET. A copy of the old library is kept on the PC (Library tools > Storage > Previous library)
 until you delete it there or reset again (only the newest copy is kept), so most of the space is freed only
-then. Followed Sources series stay followed but are unlinked from their titles, so new chapters are not
+then. Tracked series stay tracked but are unlinked from their titles, so new chapters are not
 imported into a new title that happens to get the old id; link them again. Restoring a backup that has no
 sources.db unlinks them the same way. To remove one drama, use its delete button.
