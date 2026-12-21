@@ -10,7 +10,8 @@ import { openReportDialog } from '../report/reportDialogStore'
 import { trapTabWithin, useModalDialog } from '../hooks/useModalDialog'
 import type { Route } from '../router'
 import { routeHref } from '../router'
-import type { NavContext } from './navItems'
+import { navId, visibleRailGroups, type NavContext } from './navItems'
+import { navIconPath } from './navIcons'
 import { Icon, NavGroups } from './navLinks'
 import type { SessionState } from '../hooks/useSession'
 import { MoreAccount } from './HeaderEnd'
@@ -50,6 +51,9 @@ export function NavDrawer({ route, context, open, onOpenChange, viewMode, onView
   const routeKey = JSON.stringify(route)
   useEffect(() => setOpen(false), [routeKey, setOpen])
 
+  // Settings sits at the top of the foot, within thumb reach, instead of at the end of the scrolling list.
+  const settings = visibleRailGroups(context).flatMap((g) => g.items).find(({ item }) => navId(item) === 'settings')
+
   return (
     <>
       <dialog
@@ -77,8 +81,14 @@ export function NavDrawer({ route, context, open, onOpenChange, viewMode, onView
                 ×
               </button>
             </div>
-            <NavGroups route={route} context={context} onNavigate={() => setOpen(false)} />
+            <NavGroups route={route} context={context} omit="settings" onNavigate={() => setOpen(false)} />
             <div className="nav-drawer-foot">
+              {settings && (
+                <a className="nav-drawer-settings" href={routeHref(settings.item.target)} aria-current={settings.active.includes(route.name) ? 'page' : undefined} onClick={() => setOpen(false)}>
+                  <Icon d={navIconPath(settings.item.label)} />
+                  <span>{settings.item.label}</span>
+                </a>
+              )}
               <ViewModeSwitch mode={viewMode} onChange={onViewMode} />
               <div className="nav-drawer-theme">
                 <a className="nav-drawer-help" href={routeHref({ name: 'help' })} onClick={() => setOpen(false)}>Help</a>

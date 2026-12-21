@@ -27,7 +27,6 @@ const ITEMS: [string, RegExp][] = [
 test('the rail lists every page in groups and each item navigates and becomes current', async ({ page }) => {
   await enableDeveloperMode(page)
   await page.goto('/#/library')
-  await expect(rail(page).getByRole('heading', { name: 'Find and add' })).toBeVisible()
   await expect(rail(page).getByRole('heading', { name: 'Tools' })).toBeVisible()
   await expect(rail(page).getByRole('heading', { name: 'System' })).toBeVisible()
   // The old header nav and the cogwheel are gone on a wide screen.

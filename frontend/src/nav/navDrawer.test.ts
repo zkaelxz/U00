@@ -57,6 +57,12 @@ describe('NavDrawer', () => {
     expect(open(session)).not.toContain('Sign out')
   })
 
+  it('puts Settings first in the foot, once, and marks it on its own page', () => {
+    const html = renderToStaticMarkup(withJobs(0, createElement(NavDrawer, { route: { name: 'settings' }, context: ctx, open: true, onOpenChange: () => {}, viewMode: 'advanced', onViewMode: () => {}, session })))
+    expect(html.match(/href="#\/settings"/g)).toHaveLength(1)
+    expect(html).toMatch(/<div class="nav-drawer-foot"><a class="nav-drawer-settings" href="#\/settings" aria-current="page">/)
+  })
+
   it('keeps the phone footer short: icon-only Report and Theme, the name beside Sign out, no email', () => {
     const named: SessionState = {
       status: 'ready',
@@ -95,12 +101,11 @@ describe('PhoneBar', () => {
     expect(labels).toEqual(['Library', 'Live', 'More'])
   })
 
-  it('marks only the current page and shows the running-jobs count on More', () => {
+  it('marks only the current page and leaves the running-jobs count to the header', () => {
     const html = bar(2, { name: 'live' })
     expect(html.match(/aria-current="page"/g)).toHaveLength(1)
-    // The count stays out of the button's name, which is the word it shows.
-    expect(html).toMatch(/<span>More<\/span><span class="phone-bar-badge" aria-hidden="true" data-testid="phone-bar-jobs-count">/)
-    expect(bar(0, { name: 'live' })).not.toContain('phone-bar-jobs-count')
+    // More shows its word and nothing else.
+    expect(html).toMatch(/<span>More<\/span><\/button>/)
   })
 })
 

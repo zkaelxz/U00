@@ -119,11 +119,16 @@ matches stay below; if no engine is available it says so and search still works.
 
 - **Folds.** A heading with a small triangle before it opens and closes when clicked; a closed one shows its
   current value in one line.
+- **Menu.** Library, Online and Add come first, then **Tools** (Text, Live) and **System** (Jobs, Library tools,
+  People and access, Diagnostics, Benchmark Lab, Settings). The Simple view leaves out Library tools, People and
+  access, Diagnostics and Benchmark Lab. A phone's bottom bar has Library, Online, Add, Live and **More**, which
+  opens the rest, with Settings first in the block at the bottom. Tapping the bar tab you are under goes back to
+  its first page, or scrolls that page to the top. Running jobs are counted on the **Jobs** button at the top.
 - **Pages.** Library, Updates (new chapters and live channels), History (the titles you opened), Library tools (with
   Saved manga), Online (Browse, Tracked series and Recently read; Browse is one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Add (a
   link, a file or a title made by hand, with Discover as a tab beside Add (Developer Mode only); a name typed in its box opens Browse with
   the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab
-  (Developer Mode) in the nav, plus each drama's Workspace stages, the Reader and Comic
+  (Developer Mode), plus each drama's Workspace stages, the Reader and Comic
   (`frontend/src/pages/`). In a title's stage tabs the underlined, bold
   tab is the open one; a ✓ marks a finished stage and the blue dot the title's next step, and a short word under each
   tab (Done, Next, To do, Optional, Needs lines) says the same in words, with the count in its place on a phone.
