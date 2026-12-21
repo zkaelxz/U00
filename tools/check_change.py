@@ -10,7 +10,7 @@ A changed file maps to tests by name (tests/test_<stem>*.py) and by imports
 patch). A shared module such as core or db maps to well over a hundred test
 files, so the list is capped, name matches first, then the cheapest by the
 tracked .test_durations; the output says so. The guards CI runs are always added, and
-the type checker when a changed .py file is in pyrightconfig.json's include.
+the type checker when a changed .py file is checked by pyrightconfig.json (its include minus its exclude).
 Stdlib only.
 """
 import argparse
@@ -162,8 +162,12 @@ def frontend_steps(changed):
 
 def type_steps(changed):
     config = json.loads((ROOT / "pyrightconfig.json").read_text(encoding="utf-8"))
-    roots = tuple(config["include"])
-    checked = [c for c in changed if c.endswith(".py") and any(c == r or c.startswith(r + "/") for r in roots)]
+    def under(path, roots):
+        return any(r == "." or path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
+
+    # Exclude entries with a wildcard (caches, dot folders) name no changed source file.
+    excluded = [e for e in config.get("exclude", []) if "*" not in e]
+    checked = [c for c in changed if c.endswith(".py") and under(c, config["include"]) and not under(c, excluded)]
     return [TYPE_CHECK] if checked else []
 
 
