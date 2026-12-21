@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { hasStatus } from '../api/client'
 import { browserSession } from '../api/sessionStore'
-import { saveWhenAllowed } from './useSession'
+import { accountUnsure, saveWhenAllowed } from './useSession'
 import { useReattachJob } from './useReattachJob'
 import { useStageDraft, type DraftStorage } from './useStageDraft'
 import { browserStorage } from './usePersistedState'
@@ -178,7 +178,7 @@ export function useStoredState<T>(
     const stored = k === null ? null : readStored(browserStorage(), k, valid)
     return stored === null ? initial : revive ? revive(stored) : stored
   }
-  const [state, setState] = useState<{ key: string | null; value: T }>(() => ({ key, value: load(key) }))
+  const [state, setState] = useState<{ key: string | null; value: T; readUnsure?: boolean }>(() => ({ key, value: load(key), readUnsure: accountUnsure() }))
   // A different key (another title) reads its own copy; the old value never carries over.
   const value = state.key === key ? state.value : load(key)
   useEffect(() => {
@@ -186,7 +186,7 @@ export function useStoredState<T>(
     saveWhenAllowed(RUN_KEY_PREFIX + key, () => {
       if (state.value === initial) removeStored(browserStorage(), key)
       else writeStored(browserStorage(), key, state.value, maxChars)
-    })
+    }, state.readUnsure)
   }, [state, key, initial, maxChars])
   const valueRef = useRef(value)
   useEffect(() => {

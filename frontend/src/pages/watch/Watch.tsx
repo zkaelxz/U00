@@ -798,6 +798,7 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
       for (let parked = readParkedFix(id, store); parked; parked = readParkedFix(id, store)) {
         // From here the open box holds it, or there is nothing to bring back.
         takeParked(id, store)
+        parkedHere.current = false
         const index = lineIndex.get(parked.lineId)
         const line = index === undefined ? undefined : ordered[index]
         const outcome = parkedOutcome(parked, line)

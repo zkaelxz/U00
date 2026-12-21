@@ -133,6 +133,14 @@ describe('stage draft store', () => {
       await recheckSession(() => Promise.resolve(me))
       expect(readDraft(s, 7, 'dub')).toEqual({ language: 'zh' })
       expect(readDraft(s, 7, 'export')).toBeNull()
+      // A form opened under the overlay may have started from someone else's copy.
+      markSignedOut(true)
+      writeDraft(s, 7, 'review', { language: 'ko' })
+      renderToStaticMarkup(createElement(Probe, { stage: 'review' }))
+      api!.save({ language: 'ko', count: 1 })
+      clearDraft(s, 7, 'review')
+      await recheckSession(() => Promise.resolve(me))
+      expect(readDraft(s, 7, 'review')).toBeNull()
     } finally {
       resetSessionForTests()
     }

@@ -25,6 +25,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { logout as apiLogout, me as apiMe, type AuthMe } from '../api/auth'
 import type { PcMode } from '../api/pcOnly'
 import { onUnauthorized, hasStatus, readCsrfToken } from '../api/client'
+import { browserStorage } from './usePersistedState'
 import { claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, holdsOthersCopies, OWNER_KEY } from './useStoredRun'
 
 export type SessionState =
@@ -201,6 +202,11 @@ export function accountKnown(): boolean {
  * merely unavailable, so an outage doesn't cost the same person their place. */
 export function accountWritesBlocked(): boolean {
   noticeNewSignIn()
+  return accountUnsure()
+}
+
+/** accountWritesBlocked() for a render: what is read from the browser now may be someone else's. */
+export function accountUnsure(): boolean {
   return sessionExpired(state) || identityInDoubt || startingOver
 }
 
@@ -214,13 +220,23 @@ if (typeof window !== 'undefined') {
   }
 }
 
-// Saves put off while the page may be someone else's, by storage key: only the last one for a key counts.
-const held = new Map<string, () => void>()
+// Saves put off while the page may be someone else's, by localStorage key: only the last one for a key counts. `was` is
+// what the key held then.
+const held = new Map<string, { save: () => void; was: string | null }>()
 
-/** Run a save to this browser now, or once /me confirms the same person; for anyone else it is dropped. */
-export function saveWhenAllowed(key: string, save: () => void): void {
+function readRaw(key: string): string | null {
+  try {
+    return browserStorage()?.getItem(key) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Run a save of localStorage `key` now, or once /me confirms the same person; for anyone else it is dropped.
+ * `readUnsure`: the value started from what was read while accountUnsure(), so it is not put off either. */
+export function saveWhenAllowed(key: string, save: () => void, readUnsure = false): void {
   if (accountWritesBlocked()) {
-    held.set(key, save)
+    if (!readUnsure) held.set(key, { save, was: readRaw(key) })
     return
   }
   held.delete(key)
@@ -236,7 +252,11 @@ function settleHeld(): void {
   if (identityInDoubt || startingOver) return
   const saves = [...held]
   held.clear()
-  saves.forEach(([key, save]) => saveWhenAllowed(key, save))
+  for (const [key, { save, was }] of saves) {
+    // Written since by the same person in another tab: that is the newer one.
+    const now = readRaw(key)
+    if (now === null || now === was) saveWhenAllowed(key, save)
+  }
 }
 
 /** Reload at the app root with the last person's browser copies gone, so nothing they had open carries over. */

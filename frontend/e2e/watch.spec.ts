@@ -1064,6 +1064,44 @@ test.describe('with sound', () => {
     await expect(field(page)).toHaveValue('Parked before')
   })
 
+  test('a fix still waiting survives a save that finishes while the page is put away', async ({ page }) => {
+    let up = false
+    await page.route('**/api/auth/me', (r) => (up ? r.fallback() : r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })))
+    const lines = await serverLines(page)
+    const waiting = ['Waiting one', 'Waiting two'].map((draft, i) => {
+      const line = lines.find((l) => l.idx === i + 1)!
+      return JSON.stringify({ lineId: line.id, seen: line.en, draft, refused: false })
+    })
+    await page.addInitScript(([key, first, second]) => {
+      sessionStorage.setItem(`${key}.aside`, JSON.stringify([first]))
+      sessionStorage.setItem(key, second)
+    }, [PARKED, ...waiting])
+    let release!: () => void
+    const heldSave = new Promise<void>((r) => { release = r })
+    await page.route(SAVE_URL, async (r) => {
+      await heldSave
+      await r.fallback()
+    })
+    await page.goto('/#/watch/3')
+    await ready(page)
+    await rowButton(page, 1).click()
+    await page.keyboard.press('e')
+    await field(page).fill('Typed now')
+    up = true
+    await page.waitForResponse((r) => r.url().endsWith('/api/auth/me') && r.ok())
+    await now(page).getByRole('button', { name: 'Save', exact: true }).click()
+    const visibility = (state: string) => page.evaluate((state) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    }, state)
+    await visibility('hidden')
+    release()
+    await expect(field(page)).toHaveValue('Waiting two')
+    await visibility('visible')
+    await now(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(field(page)).toHaveValue('Waiting one')
+  })
+
   test('a fix parked while the page was put away is dropped again when it is shown, so a cancelled fix is not offered back', async ({ page }) => {
     await page.goto('/#/watch/3')
     await ready(page)

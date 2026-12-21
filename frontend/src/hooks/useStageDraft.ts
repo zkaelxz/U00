@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { browserStorage } from './usePersistedState'
-import { saveWhenAllowed } from './useSession'
+import { accountUnsure, saveWhenAllowed } from './useSession'
 
 /*
  * useStageDraft: one per-drama store for a stage form's local, not-yet-run
@@ -104,15 +104,18 @@ interface StageDraft<T extends object> {
 
 export function useStageDraft<T extends object>(dramaId: number, stage: string, shape: T): StageDraft<T> {
   // Read once per drama and stage: the form owns the values from then on.
-  const raw = useMemo(() => readDraft(browserStorage(), dramaId, stage), [dramaId, stage])
-  const draft = useMemo(() => pickDraft(raw, shape), [raw, shape])
-  const save = useCallback(
-    (values: object) => saveWhenAllowed(draftKey(dramaId, stage), () => void writeDraft(browserStorage(), dramaId, stage, values)),
+  const { raw, readUnsure } = useMemo(
+    () => ({ raw: readDraft(browserStorage(), dramaId, stage), readUnsure: accountUnsure() }),
     [dramaId, stage],
   )
+  const draft = useMemo(() => pickDraft(raw, shape), [raw, shape])
+  const save = useCallback(
+    (values: object) => saveWhenAllowed(draftKey(dramaId, stage), () => void writeDraft(browserStorage(), dramaId, stage, values), readUnsure),
+    [dramaId, stage, readUnsure],
+  )
   const clear = useCallback(
-    () => saveWhenAllowed(draftKey(dramaId, stage), () => void clearDraft(browserStorage(), dramaId, stage)),
-    [dramaId, stage],
+    () => saveWhenAllowed(draftKey(dramaId, stage), () => void clearDraft(browserStorage(), dramaId, stage), readUnsure),
+    [dramaId, stage, readUnsure],
   )
   return { draft, raw, save, clear }
 }

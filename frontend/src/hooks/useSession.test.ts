@@ -667,6 +667,18 @@ describe('the account changes outside the overlay', () => {
     await recheckSession(answers(meOf()))
     expect(save).toHaveBeenCalledTimes(1)
   })
+  it('a save put off gives way to what the same person saved in another tab since', async () => {
+    const t = setup('1')
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    const [stale, fresh] = [vi.fn(), vi.fn()]
+    saveWhenAllowed('a', stale)
+    saveWhenAllowed('b', fresh)
+    t.local.set('a', 'newer')
+    await recheckSession(answers(meOf()))
+    expect(stale).not.toHaveBeenCalled()
+    expect(fresh).toHaveBeenCalledTimes(1)
+  })
   it('a save put off is dropped for someone else, and after Sign out', async () => {
     setup('2', '1')
     const save = vi.fn()

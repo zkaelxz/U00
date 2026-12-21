@@ -322,7 +322,7 @@ export function takeParked(dramaId: number, store: Store | null): void {
     if (aside.length) store?.setItem(asideKey(dramaId), JSON.stringify(aside))
     else store?.removeItem(asideKey(dramaId))
   } catch {
-    // It stays set aside for the next visit.
+    // Storage full or blocked: it stays set aside until another fix is taken.
   }
 }
 
