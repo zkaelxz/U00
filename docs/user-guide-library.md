@@ -516,7 +516,9 @@ Raw and translated text side by side, for proofing and language learning.
   from anywhere, and one the backup's PC owner had made also with automatic checks off; set them back under
   Live > Followed channels once you are an admin again. A followed series that would fetch its chapters with
   this PC's browser sign-in (one no account linked or saves) comes back with "Auto-import into" and "Save new
-  chapters as CBZ" off, for the same reason; turn them back on under Updates > Followed series. Every file,
+  chapters as CBZ" off, for the same reason; turn them back on under Updates > Followed series. A backup
+  without the sources database, restored into a library with no accounts, keeps this PC's followed series and
+  channels under the PC itself, so a restored account never takes over what an earlier account here followed. Every file,
   folder or program path in Settings, the watch folder, the weekly log copy's folder, the automatic backup folder
   and the comic save folder stay as this PC has them, and a file name in the backup that points outside its
   title's folder is cleared. A library that already has accounts keeps its own: each restored title then goes to the account with the same email (or to the PC owner when there is
