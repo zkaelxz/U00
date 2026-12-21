@@ -509,8 +509,13 @@ class TestExtractTextFromImagesUsesResolvedLang:
         assert ocr.extract_text_from_images(["a.png"], backend="manga_ocr_ar") == "text of a.png"
 
     def test_manga_ocr_ar_needs_torch_and_safetensors(self, monkeypatch):
-        monkeypatch.setattr(ocr.importlib.util, "find_spec",
-                            lambda name: None if name == "safetensors" else object())
+        import importlib.metadata as metadata
+
+        def version(name):
+            if name == "safetensors":
+                raise metadata.PackageNotFoundError(name)
+            return "1.0"
+        monkeypatch.setattr(metadata, "version", version)
         problem = ocr.backend_problem("manga_ocr_ar")
         assert problem.package == "safetensors"
 

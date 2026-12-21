@@ -484,7 +484,6 @@ _PADDLE_VL_OLD_TRANSFORMERS = (
 _BACKEND_PACKAGES = {
     "hayai_ocr": (("hayai_ocr", "hayai-ocr"),),
     "manga_ocr": (("manga_ocr", "manga-ocr"),),
-    "manga_ocr_ar": (("torch", "torch"), ("safetensors", "safetensors")),
     "paddle": (("paddleocr", "paddleocr"), ("paddle", "paddlepaddle")),
     "paddle_vl_manga": (("transformers", "transformers"),),
     "rapidocr": (("rapidocr", "rapidocr"), ("onnxruntime", "onnxruntime"), ("shapely", "shapely"),
@@ -511,6 +510,8 @@ def backend_problem(backend: str, tesseract_cmd: str | None = None,
         if importlib.util.find_spec(module) is None:
             return BackendProblem(
                 package, f"The {backend} OCR backend needs {package}. Install it in Diagnostics.")
+    if backend == "manga_ocr_ar":
+        return _manga_ocr_ar_package_problem()
     if backend == "paddle_vl_manga":
         message = paddle_vl_manga_problem()
         return BackendProblem("transformers", message) if message else None
@@ -830,6 +831,19 @@ def _manga_ocr_ar_loaded():
         model_activity.loaded(reader)
     model_activity.used(globals()["_manga_ocr_ar_instance"])
     return globals()["_manga_ocr_ar_instance"]
+
+
+def _manga_ocr_ar_package_problem() -> Optional[BackendProblem]:
+    # Package metadata, not find_spec: status and settings saves run this, and find_spec on a torch
+    # that is already loaded reads its __spec__, which the memory-headroom tests keep from being touched.
+    import importlib.metadata
+    for package in ("torch", "safetensors"):
+        try:
+            importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            return BackendProblem(
+                package, f"The manga_ocr_ar OCR backend needs {package}. Install it in Diagnostics.")
+    return None
 
 
 def manga_ocr_ar_on_disk() -> bool:
