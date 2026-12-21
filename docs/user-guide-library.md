@@ -748,7 +748,8 @@ is a `bubble` until you pick another **Kind** and press **Apply**; **Brush** (un
 rectangle over a bubble the run missed, then reads and translates it (two **Undo** steps: the read, then the
 box); **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
-**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading.
+**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if
+a box has text you haven't applied.
 With **Text** on, tapping a text box on the Comic page opens a sheet with that line's original (**Copy**
 copies it) and its English; **Save page** saves the change and re-renders the page, without leaving the
 reader. **Show Original** on the Comic page switches the current page between its typeset and original image.

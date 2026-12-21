@@ -21,9 +21,19 @@ export function Icon({ d }: { d: string }) {
   )
 }
 
-// Only drama, reader, Watch and comic routes name a title; the viewers' own pages already show it, so this just labels the rail row.
+// Only these routes name a title; the viewers' own pages already show it, so this just labels the rail row.
 function openTitleId(route: Route): number | null {
-  return route.name === 'drama' || route.name === 'read' || route.name === 'watch' || route.name === 'comic' ? route.id : null
+  switch (route.name) {
+    case 'drama':
+    case 'read':
+    case 'follow':
+    case 'watch':
+    case 'comic':
+    case 'comic-edit':
+      return route.id
+    default:
+      return null
+  }
 }
 
 // The title row, not Library, is the current page while it shows: one row says where you are, in every mode.

@@ -1,6 +1,6 @@
 import type { Route } from '../router'
 import { routeHref } from '../router'
-import { NAV_ITEMS } from './navItems'
+import { NAV_ITEMS, PAGE_NAMES } from './navItems'
 
 export interface Crumb {
   label: string
@@ -16,6 +16,13 @@ interface CrumbOptions {
 }
 
 const labelOf = (name: Route['name']): string => NAV_ITEMS.find((i) => i.target.name === name)?.label ?? name
+
+// Pages that draw a breadcrumb row, so the header's Back would be a second way up beside it.
+const TRAIL_ROUTES: ReadonlySet<Route['name']> = new Set([
+  'library-tools', 'read', 'watch', 'comic', 'comic-edit', 'source-read', 'sharing', 'series-list', 'series', 'manga-series', 'manga-read',
+])
+
+export const hasCrumbTrail = (route: Route): boolean => TRAIL_ROUTES.has(route.name) || (route.name === 'help' && !!route.s)
 
 /**
  * The trail for a nested page; empty for a top-level menu destination and for
@@ -35,6 +42,15 @@ export function routeCrumbs(route: Route, opts: CrumbOptions = {}): Crumb[] {
         { label: opts.title || `Title #${route.id}`, href: routeHref({ name: 'drama', id: route.id, stage: null }) },
         { label: route.name === 'read' ? 'Reader' : 'Comic' },
       ]
+    case 'comic-edit':
+      return [
+        library,
+        { label: opts.title || `Title #${route.id}`, href: routeHref({ name: 'drama', id: route.id, stage: null }) },
+        { label: 'Comic', href: routeHref({ name: 'comic', id: route.id, page: route.page }) },
+        { label: 'Editor' },
+      ]
+    case 'source-read':
+      return [{ label: PAGE_NAMES.online, href: routeHref({ name: 'sources' }) }, { label: opts.title || 'Chapter' }]
     case 'follow':
     case 'watch':
       return [

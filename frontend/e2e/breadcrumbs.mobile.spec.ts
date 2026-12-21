@@ -20,3 +20,10 @@ test('a title has no crumb row on a phone; the 44px back arrow leads to the Libr
   await back.tap()
   await expect(page).toHaveURL(/#\/library$/)
 })
+
+test('a phone shows only the way up from a nested page', async ({ page }) => {
+  await page.goto('/#/library-tools')
+  const trail = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await expect(trail.getByRole('link', { name: 'Library' })).toBeVisible()
+  await expect(trail.getByText('Library tools')).toBeHidden()
+})

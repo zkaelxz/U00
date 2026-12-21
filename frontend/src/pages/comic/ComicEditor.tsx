@@ -7,7 +7,7 @@
  * save the draft, then redo the box (the server re-renders the page by itself). Save page
  * re-renders the typeset image now; leaving a page that changed since its last render (Previous,
  * Next or closing the editor) renders it in the background, so the reader and the export never
- * ship the old English. Text typed but not applied asks first.
+ * ship the old English. Text typed but not applied asks first, before a page change or a link out.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -24,6 +24,7 @@ import type { ScanlateRegion } from '../../types/scanlate'
 import { chapterLabel } from './chapterLogic'
 import { drawnBox, moveBox, resizeBox, sameBox, screenToPage, type Box, type Corner } from './editorGeometry'
 import { applyEdit, brushBox, createBox, deleteBox, draftDirty, draftFields, draftOf, draftValid, saveThenRedo, undoEdit, type Draft, type EditorApi, type EditorState } from './editorState'
+import { EditorHeader } from './EditorHeader'
 import { EditorPanel } from './EditorPanel'
 import { LeaveBar } from './LeaveBar'
 import { PictureStatusLine } from './PictureStatusLine'
@@ -43,6 +44,14 @@ interface Drag {
 
 const boxOf = (r: ScanlateRegion): Box => ({ x: r.x, y: r.y, w: r.w, h: r.h })
 
+/** A box in page pixels as a share of the stage, so it scales with the picture. */
+const placed = (b: Box, page: { width: number; height: number }) => ({
+  left: `${(b.x / page.width) * 100}%`,
+  top: `${(b.y / page.height) * 100}%`,
+  width: `${(b.w / page.width) * 100}%`,
+  height: `${(b.h / page.height) * 100}%`,
+})
+
 export default function ComicEditor({ id, page: routePage }: { id: number; page: number | null }) {
   const [pages, setPages] = useState<ComicPagesResponse | null>(null)
   const [loadError, setLoadError] = useState<unknown>(null)
@@ -61,7 +70,8 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const drag = useRef<Drag | null>(null)
   const inFlight = useRef(false)
   const canRedo = useHolds('jobs.start')
-  const [leaving, setLeaving] = useState<number | null>(null)
+  // A page number, or the address of a link out of the editor.
+  const [leaving, setLeaving] = useState<number | string | null>(null)
 
   const loadPages = useCallback(() => {
     comicApi.pages(id).then(
@@ -188,16 +198,23 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     }
   }
 
-  const leaveTo = (n: number, rev: number | null) => {
+  const leaveTo = (to: number | string, rev: number | null) => {
     leave.queueLeave(rev)
-    window.location.replace(routeHref({ name: 'comic-edit', id, page: n }))
+    if (typeof to === 'number') window.location.replace(routeHref({ name: 'comic-edit', id, page: to }))
+    else window.location.assign(to)
   }
   const go = (n: number) => (dirty ? setLeaving(n) : leaveTo(n, detail?.rev ?? null))
-  const applyAndLeave = async (n: number) => {
+  // A modified click opens another tab, which loses nothing here.
+  const guardLink = (href: string, e: React.MouseEvent) => {
+    if (!dirty || e.ctrlKey || e.metaKey || e.shiftKey) return
+    e.preventDefault()
+    setLeaving(href)
+  }
+  const applyAndLeave = async (to: number | string) => {
     if (!selected || !draft) return
     const next = await run((state, a) => applyEdit(state, a, selected.id, draftFields(draft)))
     setLeaving(null)
-    if (next && !next.error && next.page) leaveTo(n, next.page.rev)
+    if (next && !next.error && next.page) leaveTo(to, next.page.rev)
   }
 
   const beginDrag = (e: React.PointerEvent, r: ScanlateRegion, mode: Drag['mode']) => {
@@ -296,17 +313,20 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
 
   return (
     <div className="ce">
-      <header className="ce-top">
-        <div>
-          <h1 className="ce-title">{heading}</h1>
+      <EditorHeader
+        id={id}
+        page={ordinal}
+        heading={heading}
+        onFollow={guardLink}
+        status={
           <PictureStatusLine
             failed={(jobError ?? job.error) !== null}
             drawing={rendering}
             message={isActiveStatus(job.status) ? (job.job?.message ?? '') : ''}
             undrawn={leave.unrendered || (info?.has_rendered === false && regions.length > 0)}
             loaded={detail !== null} retryDisabled={busy || pageId === null} onRetry={save} />
-        </div>
-        <div className="ce-actions">
+        }
+      >
           <button type="button" className={buttonClass()} disabled={busy || !detail || detail.undo_depth === 0} onClick={() => run(undoEdit)}>
             Undo
           </button>
@@ -322,8 +342,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
           <button type="button" className={buttonClass('primary')} disabled={rendering || busy || pageId === null} onClick={save}>
             Save page
           </button>
-        </div>
-      </header>
+      </EditorHeader>
       {leaving !== null && selected && draft && (
         <LeaveBar canApply={!busy && draftValid(draft)} busy={busy} onApply={() => applyAndLeave(leaving)} onDiscard={() => leaveTo(leaving, detail?.rev ?? null)} onStay={() => setLeaving(null)} />
       )}
@@ -376,12 +395,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                     tabIndex={0}
                     aria-label={`Text box ${i + 1}`}
                     aria-pressed={on}
-                    style={{
-                      left: `${(b.x / detail.width) * 100}%`,
-                      top: `${(b.y / detail.height) * 100}%`,
-                      width: `${(b.w / detail.width) * 100}%`,
-                      height: `${(b.h / detail.height) * 100}%`,
-                    }}
+                    style={placed(b, detail)}
                     onPointerDown={(e) => beginDrag(e, r, 'move')}
                     onPointerMove={moveDrag}
                     onPointerUp={endDrag}
@@ -415,12 +429,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                 <div
                   className="ce-drawing"
                   data-testid="ce-drawing"
-                  style={{
-                    left: `${(drawing.x / detail.width) * 100}%`,
-                    top: `${(drawing.y / detail.height) * 100}%`,
-                    width: `${(drawing.w / detail.width) * 100}%`,
-                    height: `${(drawing.h / detail.height) * 100}%`,
-                  }}
+                  style={placed(drawing, detail)}
                 />
               )}
             </div>

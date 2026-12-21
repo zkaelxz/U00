@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AuthMe } from '../api/auth'
 import type { SessionState } from '../hooks/useSession'
 import type { Route } from '../router'
-import { NAV_ITEMS, isNavLocked, visibleNavItemsFor, visibleRailGroups, type NavContext } from './navItems'
+import { NAV_ITEMS, UNLISTED_ROUTES, isNavLocked, visibleNavItemsFor, visibleRailGroups, type NavContext } from './navItems'
 
 const owner = { id: 1, email: 'o@example.com', display_name: 'Owner', is_admin: true, is_local_owner: true }
 const meOf = (over: Partial<AuthMe>): SessionState => ({
@@ -211,7 +211,7 @@ describe('Add menu item', () => {
     expect(rail).not.toContain('Updates')
     expect(rail).not.toContain('History')
     const browse = visibleRailGroups(personas['owner at the PC']).flatMap((g) => g.items).find((r) => r.item.label === 'Online')
-    expect(browse?.active).toEqual(['sources', 'sources-manage', 'following', 'online-history'])
+    expect(browse?.active).toEqual(['sources', 'sources-manage', 'following', 'online-history', 'source-read'])
   })
 })
 
@@ -236,5 +236,21 @@ describe('feature switches', () => {
     expect(labels(off)).not.toContain('Online')
     expect(labels(off)).not.toContain('Tracking')
     expect(labels({ ...owner, features: { sources: true } })).toEqual(expect.arrayContaining(['Online']))
+  })
+})
+
+describe('where am I', () => {
+  // The Record makes a new route a type error until it is listed here, and so placed in the menu or in UNLISTED_ROUTES.
+  const every: Record<Route['name'], true> = {
+    library: true, 'library-tools': true, drama: true, jobs: true, settings: true, admin: true, diagnostics: true,
+    benchmark: true, translate: true, 'make-subtitles': true, share: true, sources: true, 'sources-manage': true,
+    discover: true, live: true, updates: true, history: true, following: true, 'online-history': true, sharing: true,
+    series: true, 'series-list': true, read: true, follow: true, watch: true, comic: true, 'comic-edit': true,
+    manga: true, 'manga-series': true, 'manga-read': true, 'source-read': true, help: true,
+  }
+
+  it.each(Object.keys(every) as Route['name'][])('%s lights exactly one menu entry, or is unlisted on purpose', (name) => {
+    const lit = NAV_ITEMS.filter((i) => i.rail?.active.includes(name))
+    expect(lit).toHaveLength(UNLISTED_ROUTES.includes(name) ? 0 : 1)
   })
 })
