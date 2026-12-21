@@ -61,7 +61,7 @@ migration is not a prerequisite.
 
 ## Threading
 
-`scanlate`'s model caches (`_bubble_ml_model`, `ocr.py`'s
+`scanlate`'s model caches (`_bubble_ml_model`, `image_ocr/ocr.py`'s
 `_paddle_instances`, ...) are plain module globals with no locking, so
 two concurrent requests could race on first load. Every pipeline run
 therefore happens under `_PIPELINE_LOCK`: requests queue instead of

@@ -56,7 +56,7 @@ NEEDS_CV2_CONTRIB = frozenset()
 PADDLE_KEYS = frozenset({"paddleocr", "paddlepaddle"})
 INSTALL_WITHOUT_DEPS = frozenset({"rapidocr"}) | PADDLE_KEYS
 # What --no-deps skips for the Paddle keys, minus numpy, PyYAML and OpenCV (kept as the app has them),
-# and `paddleocr` pinned with PaddleX to the pair ocr.py is written for (paddleocr needs paddlex<3.8).
+# and `paddleocr` pinned with PaddleX to the pair image_ocr/ocr.py is written for (paddleocr needs paddlex<3.8).
 PADDLE_REQUIREMENTS = {
     "paddleocr": ("paddlex==3.7.2", "aistudio-sdk", "chardet", "colorlog", "filelock", "huggingface-hub",
                   "modelscope", "packaging", "pandas", "pillow", "prettytable", "py-cpuinfo", "pydantic",
