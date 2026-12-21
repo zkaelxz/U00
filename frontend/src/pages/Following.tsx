@@ -28,6 +28,7 @@ export default function FollowingPage() {
   const sources = useLoad(listSources, reloadKey)
   const rows = useMemo(() => followingRows(tracked.data ?? [], notes.data ?? [], sources.data ?? []), [tracked.data, notes.data, sources.data])
   const error = tracked.error ?? notes.error ?? sources.error
+  const stale = tracked.stale || notes.stale || sources.stale
   const onPhone = usePhoneTrackedCount()
   const [view, setView] = useFollowView()
   const [searching, setSearching] = useState(false)
@@ -42,7 +43,7 @@ export default function FollowingPage() {
     <PageShell width="wide" title="Tracking" label="Tracking" meta="English series you read online. Nothing here is translated or imported." back={<OnlineSegment current="following" />}
       actions={<FollowControls view={view} onView={setView} searching={searching} onSearching={(on) => { setSearching(on); if (!on) setQuery("") }} />}>
       {searching && <input type="search" className="input" aria-label="Search Tracking" placeholder="Search Tracking" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />}
-      <RetryBanner error={error} what="your tracked series" onRetry={() => setReloadKey((k) => k + 1)} />
+      <RetryBanner error={error} stale={stale} what="your tracked series" onRetry={() => setReloadKey((k) => k + 1)} />
       {loading && <p className="muted">Loading…</p>}
       {!loading && !error && rows.length === 0 && onPhone === 0 && (
         <p className="muted" data-testid="following-empty">

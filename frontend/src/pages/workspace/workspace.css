@@ -128,8 +128,11 @@ span.job-pill[data-state='failed'] { border-color: var(--bad); color: var(--bad)
    their own reserved line under them instead of pushing Export off the edge. Measured on the strip, not the window,
    because the docked menu takes 15rem of the window. */
 .stage-row { container-type: inline-size; }
+/* The state in words sits on a line of its own under the label; the line is always reserved so tabs keep their height while progress loads. */
+.stage-tabs a { flex-wrap: wrap; }
+.stage-tabs .stage-state { flex-basis: 100%; min-height: 1lh; text-align: center; font-size: var(--text-xs); font-weight: normal; color: var(--muted); }
+.stage-tabs a[data-state='done'] .stage-state { color: var(--ok); }
 @container (max-width: 680px) {
-  .stage-tabs a { flex-wrap: wrap; }
   .stage-tabs .stage-count { flex-basis: 100%; min-width: 0; min-height: 1lh; text-align: center; }
 }
 .stage-tabs .stage-mark-slot { visibility: hidden; font-size: var(--text-xs); }
@@ -161,8 +164,8 @@ span.job-pill[data-state='failed'] { border-color: var(--bad); color: var(--bad)
   .novel-title .workspace-header > .title-view-switch { order: 10; flex: 1 1 10rem; margin-left: 0; }
   .novel-title .workspace-header > .ws-folder { order: 11; }
 
-  /* Phone stepper: a 5-column grid, marker above the label, no sideways scroll; counts hidden. */
-  .stage-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: var(--space-2) 0; }
+  /* Phone stepper: a 4-column grid, marker above the label, then one line with the count or, without one, the state in words. */
+  .stage-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: var(--space-2) 0; }
   .stage-tabs a {
     flex-direction: column;
     justify-content: center;
@@ -173,11 +176,12 @@ span.job-pill[data-state='failed'] { border-color: var(--bad); color: var(--bad)
     line-height: 1.2;
   }
   /* With large text a label is wider than its fifth of the row: it ends in "…" instead of running into the next tab. */
-  .stage-tabs a { min-width: 0; }
+  .stage-tabs a { min-width: 0; flex-wrap: nowrap; }
+  .stage-tabs .stage-state { flex-basis: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stage-tabs .stage-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
   .stage-tabs .stage-label::after { display: block; }
-  .stage-tabs .stage-count,
-  .stage-tabs .stage-count-slot { display: none; }
+  .stage-tabs .stage-count-slot, .stage-tabs .stage-count-dot, .stage-tabs a[data-has-count] .stage-state { display: none; }
+  .stage-tabs .stage-count { flex-basis: auto; min-width: 0; max-width: 100%; text-align: center; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
 }
 
 /* Next step: at the end of the strip on desktop, a sticky bottom bar on phones. */
@@ -207,7 +211,6 @@ span.job-pill[data-state='failed'] { border-color: var(--bad); color: var(--bad)
 @media (max-width: 640px) {
   .workspace-header .btn.ws-back::after { content: none; }
 }
-.ws-stage-state { margin: 0 0 var(--space-2); font-size: var(--text-sm); }
 
 /* A phone held sideways: with the header, this strip and Review's toolbar all pinned, about one line was left to read,
    so here the strip scrolls away and Review's pinned pieces sit right under the header. */

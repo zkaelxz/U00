@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cardProgress, continueAction, continueItems, countDramas, hideLibraryBar, lineHitCount, lineHitHref, listDelay, needsCheckCount, parseTime, readAction, readHref, readVerb,
   unreadChaptersText,
-  shownTags, tileText, workspaceHref, type ContinueItem, type ShelfRow,
+  historyAction, shownTags, tileText, workspaceHref, type ContinueItem, type ShelfRow,
 } from './libraryView'
 import { routeHref } from '../router'
 
@@ -202,5 +202,17 @@ describe('line search hits', () => {
   it('opens Review searched for the words, like the top-bar search', () => {
     expect(lineHitHref(7, 'old cat')).toBe(routeHref({ name: 'drama', id: 7, stage: 'review', find: 'old cat' }))
     expect(lineHitHref(7, 'old cat')).toContain('find=old')
+  })
+})
+
+describe('historyAction', () => {
+  const kinds = new Map([[3, { media_type: 'video_drama', content_mode: null }], [1, { media_type: 'audio_drama', content_mode: null }], [2, { media_type: 'novel', content_mode: null }]])
+  it('sends a video or audio title to the Watch page, not the text reader', () => {
+    expect(historyAction(3, kinds)).toEqual({ label: 'Watch', href: '#/watch/3' })
+    expect(historyAction(1, kinds)).toEqual({ label: 'Listen', href: '#/watch/1' })
+    expect(historyAction(2, kinds)).toEqual({ label: 'Read', href: '#/read/2' })
+  })
+  it('falls back to the text reader for a title missing from the library list', () => {
+    expect(historyAction(9, kinds)).toEqual({ label: 'Read', href: '#/read/9' })
   })
 })

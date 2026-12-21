@@ -12,7 +12,7 @@ import background_jobs
 import diagnostics
 import diagnostics_report
 import diagnostics_torch
-import job_process_kill
+from jobs import job_process_kill
 import portable
 from voice import voice_venv
 from engine_backends import shared

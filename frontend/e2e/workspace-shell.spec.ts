@@ -19,6 +19,12 @@ test('stage tabs show a tick, a dot or a ring by state, with the reason as the d
   await expect(mark('translate')).toHaveText('●')
   await expect(mark('review')).toHaveText('○')
   await expect(mark('export')).toHaveText('○')
+  // The state is also written under each tab, in words.
+  const word = (stage: string) => nav.locator(`a[href$="/drama/1/${stage}"] .stage-state`)
+  await expect(word('source')).toHaveText('Done')
+  await expect(word('translate')).toHaveText('Next')
+  await expect(word('review')).toHaveText('To do')
+  await expect(word('export')).toHaveText('Optional')
   // The mark is decoration: the link's name is still its label.
   await expect(nav.getByRole('link', { name: 'Transcribe', exact: true })).toBeVisible()
   await expect(nav.getByRole('link', { name: /^Review/ })).toHaveAttribute('title', 'Review: Not done yet · 1 flagged')

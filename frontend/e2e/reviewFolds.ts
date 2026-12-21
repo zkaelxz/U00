@@ -10,7 +10,7 @@ const TAB_OF: Record<string, string> = {
   'Check options': PROBLEMS,
   Consistency: PROBLEMS,
   Emotion: PROBLEMS,
-  'Flag lines for review': PROBLEMS,
+  'Flag by rules (no AI)': PROBLEMS,
   'Source changed': PROBLEMS,
   'Coverage and pacing': PROBLEMS,
   'Compare transcription': PROBLEMS,

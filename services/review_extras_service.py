@@ -3,7 +3,7 @@ services/review_extras_service.py -- Review's optional AI/media extras,
 UI-free (inventory rows R46, R37, R35, R03):
 
 - Merge short adjacent lines (R46): a read-only preview of
-  `core.merge_adjacent_short_lines` over COPIES of the drama's lines, then an
+  `line_alignment.merge_adjacent_short_lines` over COPIES of the drama's lines, then an
   apply that recomputes the merge on the fresh lines under
   restructure_service's lock and refuses (409) unless the drama's line ids AND
   the merge groups are exactly what the preview showed. A "before merge"

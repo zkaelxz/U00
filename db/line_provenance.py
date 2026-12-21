@@ -1,0 +1,28 @@
+"""The line_provenance text hash and its carry-forward, shared by the provenance service
+and a translate run's finish (translate/ cannot call services/)."""
+
+import contextlib
+import hashlib
+
+import db
+
+
+def provenance_hash(text) -> str:
+    return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()[:16]
+
+
+def carry_line_provenance(drama_id, changes: dict) -> None:
+    """changes: {line id: (English before, English after)} for a mechanical
+    rewrite of machine output (the glossary's exact-term substitution).
+    A line whose record matched the English before now matches the
+    English after; a line with no matching record (possibly hand-edited)
+    stays without one."""
+    rows = [(db.provenance_hash(after), drama_id, int(line_id), db.provenance_hash(before))
+            for line_id, (before, after) in (changes or {}).items()
+            if line_id is not None and before != after]
+    if not rows:
+        return
+    with contextlib.closing(db.get_conn()) as conn:
+        with conn:
+            conn.executemany("UPDATE line_provenance SET output_hash = ? WHERE drama_id = ? "
+                             "AND line_id = ? AND output_hash = ?", rows)

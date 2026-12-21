@@ -16,7 +16,7 @@ import type { WorkflowProgress } from '../../types/workspace'
 import { ComicStageNotice } from './ComicStageNotice'
 import { COMIC_STAGE_TITLE, isLineStageForComic } from './comicStage'
 import { STAGE_COMPONENTS } from './stageRegistry'
-import { STAGE_IDS, STAGE_STATE_WORDS, stageLabel, type StageId, stageCount, nextAction, stageStates, startStage, isCastTab } from './stages'
+import { STAGE_IDS, STAGE_STATE_SHORT, STAGE_STATE_WORDS, stageLabel, type StageId, stageCount, nextAction, stageStates, startStage, isCastTab } from './stages'
 import { JobPill } from './JobPill'
 import { NovelTitlePage } from './NovelTitlePage'
 import { SimpleStagePage } from './SimpleStagePage'
@@ -123,9 +123,6 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
 
   const title = drama ? drama.title_en || drama.title_zh || `Title #${id}` : `Title #${id}`
 
-  // The phone stepper drops the counts and shows only a marker, so the open stage's state is spelled out below it.
-  const activeState = active ? states[active] : undefined
-  const activeDesc = active ? [activeState && STAGE_STATE_WORDS[activeState], stageCount(active, progress)].filter(Boolean).join(' · ') : ''
   // The keys keep the title page and the stage pages apart, so opening the title page from a step reads its counts afresh.
   if (stage === null && drama && twoViews && view === 'simple') {
     if (kind === 'novel') return <NovelTitlePage id={id} drama={drama} onView={chooseView} />
@@ -188,6 +185,7 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
               href={routeHref({ name: 'drama', id, stage: s })}
               aria-current={s === active ? 'page' : undefined}
               data-state={st}
+              data-has-count={count ? 'true' : undefined}
               data-comic-skipped={skipped ? 'true' : undefined}
               title={desc ? `${stageNames[s]}: ${desc}` : undefined}
             >
@@ -202,11 +200,13 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
               {st === 'blocked' && <span className="visually-hidden"> (blocked)</span>}
               {count ? (
                 <span className="stage-count" aria-hidden="true">
-                  · {count}
+                  <span className="stage-count-dot">· </span>{count}
                 </span>
               ) : (
                 COUNTED_STAGES.includes(s) && <span className="stage-count stage-count-slot" aria-hidden="true" />
               )}
+              {/* Decoration for sighted users like the mark: the link's name stays its label and the title describes the state. */}
+              <span className="stage-state" aria-hidden="true">{skipped ? '' : st ? STAGE_STATE_SHORT[st] : ''}</span>
             </a>
           )
         })}
@@ -225,7 +225,6 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
           {drama && <TitleActionRows id={id} drama={drama} />}
         </div>
       </Sheet>
-      {phone && active && activeDesc && <p className="ws-stage-state muted" data-testid="stage-state">{stageNames[active]}: {activeDesc}</p>}
       {drama ? (
         <ErrorBanner error={error} />
       ) : (

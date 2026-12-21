@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import uuid
+from typing import IO
 import video_export
 from lib.atomic_write import remove_file, replace_file
 from novel.novel_text import (  # noqa: F401 (re-exported)
@@ -291,8 +292,11 @@ class _FlacStream:
                  track_format=None, run_log=None):
         self.path, self.pace, self.workdir, self.timeout = path, pace, workdir, timeout
         self.run_log = run_log
-        self.proc = self.err = self.timer = None
-        self.track_format, self.format = track_format, None
+        self.proc: subprocess.Popen | None = None
+        self.err: IO[bytes] | None = None
+        self.timer: threading.Timer | None = None
+        self.track_format = track_format
+        self.format: tuple[int, int, int] | None = None
         self.frames, self.timed_out, self.time_left = 0, False, timeout
 
     def _open(self, frame_rate: int, channels: int, sample_width: int) -> None:
@@ -309,10 +313,19 @@ class _FlacStream:
             self.err.close()
             raise
 
+    def _ffmpeg(self) -> subprocess.Popen:
+        assert self.proc is not None
+        return self.proc
+
+    def _ffmpeg_stdin(self) -> IO[bytes]:
+        stdin = self._ffmpeg().stdin
+        assert stdin is not None
+        return stdin
+
     def _time_out(self) -> None:
         self.timed_out = True
         with contextlib.suppress(OSError):
-            self.proc.kill()
+            self._ffmpeg().kill()
 
     @contextlib.contextmanager
     def _waiting_on_ffmpeg(self):
@@ -332,12 +345,13 @@ class _FlacStream:
         try:
             with self._waiting_on_ffmpeg():
                 for i in range(0, len(view), _PIPE_CHUNK_BYTES):
-                    self.proc.stdin.write(view[i:i + _PIPE_CHUNK_BYTES])
+                    self._ffmpeg_stdin().write(view[i:i + _PIPE_CHUNK_BYTES])
         except OSError:
             # ffmpeg stopped reading (a full disk, say): its own message says why.
             self._fail()
 
     def _pad_to(self, ms: float) -> None:
+        assert self.format is not None
         rate, channels, width = self.format
         missing = round(ms * rate / 1000) - self.frames
         if missing <= 0:
@@ -355,6 +369,7 @@ class _FlacStream:
         track's format), whose len() is its length in ms."""
         if self.proc is None:
             self._open(*(self.track_format or (clip.frame_rate, clip.channels, clip.sample_width)))
+        assert self.format is not None
         rate, channels, width = self.format
         if clip.frame_rate != rate:
             clip = clip.set_frame_rate(rate)
@@ -374,11 +389,11 @@ class _FlacStream:
         self._pad_to(end_ms)
         try:
             with self._waiting_on_ffmpeg():
-                self.proc.stdin.close()
-                self.proc.wait()
+                self._ffmpeg_stdin().close()
+                self._ffmpeg().wait()
         except OSError:
             self._fail()
-        if self.proc.returncode or self.timed_out:
+        if self._ffmpeg().returncode or self.timed_out:
             self._fail()
         self.abort()
 
@@ -391,6 +406,7 @@ class _FlacStream:
                        "narration track, so it was stopped. The spoken clips are kept, so "
                        "starting the narration again only joins them.")
         else:
+            assert self.err is not None
             self.err.seek(0)
             # ffmpeg names the output path; job errors never carry filesystem paths.
             said = self.err.read()[-500:].decode("utf-8", "replace").replace(self.path, os.path.basename(self.path))
@@ -402,16 +418,17 @@ class _FlacStream:
         if self.timer is not None:
             self.timer.cancel()
         with contextlib.suppress(OSError):
-            self.proc.stdin.close()
-        if self.proc.returncode is None:
+            self._ffmpeg_stdin().close()
+        if self._ffmpeg().returncode is None:
             with contextlib.suppress(OSError):
-                self.proc.kill()
-        self.proc.wait()
+                self._ffmpeg().kill()
+        self._ffmpeg().wait()
 
     def abort(self) -> None:
         """Stops ffmpeg and closes its error file; safe to call more than once."""
         if self.proc is not None:
             self._stop()
+            assert self.err is not None
             self.err.close()
 
 
@@ -882,7 +899,7 @@ def _track_duration_ms(path: str):
     return int(seconds * 1000) if seconds else None
 
 
-def narration_ffmetadata(chapters, total_ms: int, title: str = None) -> str:
+def narration_ffmetadata(chapters, total_ms: int, title: str | None = None) -> str:
     """ffmpeg's FFMETADATA1 text for the given chapters. A chapter that
     wouldn't start after the one before it (two markers on the same
     instant) is dropped rather than written as a zero-length chapter."""
@@ -901,8 +918,8 @@ def narration_ffmetadata(chapters, total_ms: int, title: str = None) -> str:
     return "\n".join(out) + "\n"
 
 
-def export_narration_m4b(lines, drama_dir: str, title: str = None, out_path: str = None,
-                         narrate_original: bool = False, cancel_job_id: str = None) -> str:
+def export_narration_m4b(lines, drama_dir: str, title: str | None = None, out_path: str | None = None,
+                         narrate_original: bool = False, cancel_job_id: str | None = None) -> str:
     """Encodes narration_track.flac (or the .wav of an older title) as an M4B audiobook (AAC) with chapter
     markers (narration_chapters). Needs the narration generated first --
     lines carrying the timing build_narration_track gave them -- and

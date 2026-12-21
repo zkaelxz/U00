@@ -18,6 +18,7 @@ import {
   undoEdit,
   type EditorApi,
   type EditorState,
+  pictureStatus,
 } from './editorState'
 
 const region = (over: Partial<ScanlateRegion> = {}): ScanlateRegion => ({
@@ -326,5 +327,20 @@ describe('draft', () => {
     expect(draftValid({ ...ok, text: 'a'.repeat(2001) })).toBe(false)
     expect(draftValid({ ...ok, text: 'a'.repeat(2000) })).toBe(true)
     expect(draftValid({ ...ok, size: '5' })).toBe(false)
+  })
+})
+
+describe('pictureStatus', () => {
+  const quiet = { failed: false, drawing: false, message: '', undrawn: false }
+
+  it('says whether the picture holds the latest edits', () => {
+    expect(pictureStatus(quiet)).toEqual({ kind: 'current' })
+    expect(pictureStatus({ ...quiet, undrawn: true })).toEqual({ kind: 'undrawn' })
+  })
+
+  it('puts a failure before the running job, and the running job before undrawn edits', () => {
+    const busy = { ...quiet, drawing: true, message: 'Page 1 of 1', undrawn: true }
+    expect(pictureStatus(busy)).toEqual({ kind: 'drawing', message: 'Page 1 of 1' })
+    expect(pictureStatus({ ...busy, failed: true })).toEqual({ kind: 'failed' })
   })
 })

@@ -289,8 +289,7 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
         # The substitution is part of the machine translation: a line whose
         # provenance matched before still matches, so it isn't mistaken for
         # a hand-edited one.
-        from services import line_provenance_service
-        line_provenance_service.carry_forward(drama_id, substituted)
+        db.carry_line_provenance(drama_id, substituted)
 
     # Saved unconditionally: translate_lines_with_engine may already have set a content_blocked flag
     # on some lines, and that has to reach the database too, or it

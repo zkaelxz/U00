@@ -50,6 +50,15 @@ export const STAGE_STATE_WORDS: Record<string, string> = {
   blocked: 'Needs lines first',
 }
 
+// The same states in one or two words, shown under each stepper tab so the state does not live only in the tooltip.
+export const STAGE_STATE_SHORT: Record<keyof typeof STAGE_STATE_WORDS, string> = {
+  done: 'Done',
+  current: 'Next',
+  pending: 'To do',
+  optional: 'Optional',
+  blocked: 'Needs lines',
+}
+
 export function stageStates(stages: { key: string; state: string }[] | undefined): Partial<Record<StageId, string>> {
   const out: Partial<Record<StageId, string>> = {}
   for (const s of stages ?? []) if (isStageId(s.key) && s.state in STAGE_STATE_WORDS) out[s.key] = s.state

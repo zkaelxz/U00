@@ -86,8 +86,8 @@ def error_view(exc, source: str | None = None) -> dict:
     """A SourceError (or anything else) as {status, code, message, details}."""
     exc = base.as_layout_change(exc) or exc
     msg = scrub(str(exc)) or type(exc).__name__
-    from browser_support import BROWSER_MISSING
-    from page_fetch_browser import BrowserNotFound
+    from sources.browser_support import BROWSER_MISSING
+    from sources.page_fetch_browser import BrowserNotFound
     if isinstance(exc, BrowserNotFound):
         return {"status": 503, "code": DependencyUnavailableError.code, "message": BROWSER_MISSING,
                 "details": {"reason": "BROWSER_MISSING"}}

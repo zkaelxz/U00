@@ -23,7 +23,7 @@ import threading
 import time
 
 import db
-from services.job_checkpoint_service import hash_text, settings_hash
+from services.job_checkpoint_service import settings_hash
 from lib.no_window import NO_WINDOW
 
 GIT_TIMEOUT_SECONDS = 3
@@ -70,10 +70,6 @@ def glossary_hash(glossary_terms) -> str:
     return hashlib.sha256("\x1e".join(rows).encode("utf-8")).hexdigest()[:16]
 
 
-def _short(text) -> str:
-    return hash_text(text)[:16]
-
-
 def record(drama_id, lines_by_id: dict, engine, model, prompt_version, glossary_hash_value,
            settings=None, now=None):
     """lines_by_id: {permanent line id: (source text, produced translation)}."""
@@ -83,7 +79,7 @@ def record(drama_id, lines_by_id: dict, engine, model, prompt_version, glossary_
     s_hash = settings_hash(settings)[:16]
     version = software_version()
     rows = [(drama_id, int(line_id), engine, model, prompt_version, glossary_hash_value, s_hash,
-             _short(zh), _short(en), version, now)
+             db.provenance_hash(zh), db.provenance_hash(en), version, now)
             for line_id, (zh, en) in lines_by_id.items() if line_id is not None]
     with _conn() as conn:
         conn.executemany(
@@ -107,7 +103,7 @@ def get(drama_id, line_id, current_en=None):
     keys = ("engine", "model", "prompt_version", "glossary_hash", "settings_hash",
             "input_hash", "output_hash", "software_version", "created_at")
     prov = dict(zip(keys, tuple(row)))
-    if current_en is not None and prov["output_hash"] != _short(current_en):
+    if current_en is not None and prov["output_hash"] != db.provenance_hash(current_en):
         return None
     return prov
 
@@ -126,23 +122,7 @@ def machine_made_ids(drama_id, en_by_id: dict) -> set:
                             (drama_id,)).fetchall()
     recorded = {int(line_id): output_hash for line_id, output_hash in rows}
     return {line_id for line_id, en in en_by_id.items()
-            if (en or "").strip() and recorded.get(line_id) == _short(en)}
-
-
-def carry_forward(drama_id, changes: dict) -> None:
-    """changes: {line id: (English before, English after)} for a mechanical
-    rewrite of machine output (the glossary's exact-term substitution).
-    A line whose record matched the English before now matches the
-    English after; a line with no matching record (possibly hand-edited)
-    stays without one."""
-    rows = [(_short(after), drama_id, int(line_id), _short(before))
-            for line_id, (before, after) in (changes or {}).items()
-            if line_id is not None and before != after]
-    if not rows:
-        return
-    with _conn() as conn:
-        conn.executemany("UPDATE line_provenance SET output_hash = ? WHERE drama_id = ? "
-                         "AND line_id = ? AND output_hash = ?", rows)
+            if (en or "").strip() and recorded.get(line_id) == db.provenance_hash(en)}
 
 
 def describe(prov) -> str:

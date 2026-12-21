@@ -121,14 +121,14 @@ test('Bulk is off and explained for an engine without a batch API', async ({ pag
   await expect(ai.getByText('Still needed for Bulk: Claude or Gemini as the engine (Check options).')).toBeVisible()
   // Said once above the list instead of four disabled switches.
   await expect(ai.getByRole('list', { name: 'AI checks to run' }).getByRole('switch')).toHaveCount(0)
-  await ai.getByRole('button', { name: 'Flag lines for a second look', exact: true }).click()
+  await ai.getByRole('button', { name: 'Ask AI to flag lines', exact: true }).click()
   await expect.poll(() => bodies.length).toBe(1)
   expect(bodies[0]).toEqual({})
 
   // Picking Claude under Check options makes Bulk available.
   const opts = await open(page, 'Check options')
   await opts.getByRole('combobox', { name: 'AI engine' }).selectOption('claude')
-  await expect(ai.getByRole('switch', { name: 'Bulk: Flag lines for a second look' })).toBeEnabled()
+  await expect(ai.getByRole('switch', { name: 'Bulk: Ask AI to flag lines' })).toBeEnabled()
   await expect(ai.getByText(/^Still needed for Bulk/)).toHaveCount(0)
 })
 

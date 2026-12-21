@@ -2,10 +2,10 @@
 anonymous rendered path does, and a no-pages failure says what was read."""
 import pytest
 
-import page_fetch
+from sources import page_fetch
 
-import page_fetch_profile
-import page_scroll
+from sources import page_fetch_profile
+from sources import page_scroll
 from sources import adaptive
 from sources.ladder import LadderResult
 from sources.models import AccessTier
