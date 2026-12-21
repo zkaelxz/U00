@@ -621,7 +621,11 @@ test('watching: stream chips switch sessions, lines scroll in their own box with
 
   // The lines scroll inside their own box; scrolled away from the newest, new lines wait under a button.
   const box = live.getByLabel('Live lines', { exact: true })
-  await box.evaluate((el) => { el.scrollTop = 300 })
+  // Until the scroll event is delivered the app still has the reader at the newest line, and lines arriving first are not counted as new.
+  await box.evaluate((el) => new Promise<void>((done) => {
+    el.addEventListener('scroll', () => done(), { once: true })
+    el.scrollTop = 300
+  }))
   await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
   m.state.cues = Array.from({ length: 33 }, (_, i) => cue(i))
   const fresh = live.getByTestId('live-new-lines')
@@ -661,9 +665,14 @@ test('watching: stream chips switch sessions, lines scroll in their own box with
   await page.mouse.move(300, 100)
   await page.clock.runFor(9_000)
   await expect(bar).not.toHaveAttribute('data-shown', 'true')
-  await page.mouse.click(300, 100)
+  // Not mouse.click: it sends a pointer move first, which brings the bar back by itself, and the press then hides it.
+  const tap = async () => {
+    await page.mouse.down()
+    await page.mouse.up()
+  }
+  await tap()
   await expect(bar).toHaveAttribute('data-shown', 'true')
-  await page.mouse.click(300, 100)
+  await tap()
   await expect(bar).not.toHaveAttribute('data-shown', 'true')
   await page.keyboard.press('ArrowLeft')
   await expect(bar).toHaveAttribute('data-shown', 'true')
