@@ -10,7 +10,7 @@ import types
 import pytest
 
 import whisper_transcribe
-import diarize
+from diarization import diarize
 from core import Line
 
 TWO = [{"start": 0.0, "end": 2.0, "speaker": "SPEAKER_00"},

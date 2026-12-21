@@ -1,6 +1,6 @@
 import pytest
 
-import diarize
+from diarization import diarize
 from core import Line
 from lib.errors import InvalidInputError, NotFoundError
 from services import speaker_suggest_service as svc

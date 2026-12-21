@@ -19,7 +19,7 @@ from jobs import crash_retry, gpu_guard, job_launch
 import db
 from services.source_service import drama_audio_path as _drama_audio_path
 import diagnostics
-import diarize
+from diarization import diarize
 import whisper_models
 from services import (characters_service, drama_service, ownership_service, run_settings_service, settings_service,
                       transcribe_pipeline)
@@ -92,7 +92,7 @@ def speaker_detection_problem():
     Under Nemotron, missing packages stop the run only when the pyannote fallback
     can't run either (no token, or no pyannote or torch)."""
     if not needs_pyannote():
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         problem = diarize_nemotron.packages_problem()
         if problem and not (settings_service.resolve_key("hf_token")
                             and diagnostics.check_dependency("pyannote.audio")
@@ -196,7 +196,7 @@ def apply_diarization_result(drama_id: int, result: dict,
         return True
     if not turns:
         return False
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     if result.get("model") == diarize_nemotron.MODEL_LABEL:
         # Nemotron ignored any typed count; saving it would pre-fill the next run
         # with a count that was never used.
@@ -331,7 +331,7 @@ def speaker_range(expected_speakers=None, min_speakers=None, max_speakers=None):
     """(min_speakers, max_speakers) for the chained speaker
     detection, each None when unset. Raises InvalidInputError for a bad
     range, or a range combined with an exact count (diarize.validate_speaker_hints)."""
-    import diarize as diarize_module
+    from diarization import diarize as diarize_module
     try:
         _num, lo, hi = diarize_module.validate_speaker_hints(
             expected_speakers, min_speakers, max_speakers)

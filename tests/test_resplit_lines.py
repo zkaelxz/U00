@@ -12,7 +12,7 @@ import pytest
 import background_jobs
 from jobs import job_launch
 import db
-import diarize
+from diarization import diarize
 import segment
 import segment_splitting
 from core import Line

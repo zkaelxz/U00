@@ -88,7 +88,7 @@ def _pyannote(caches):
 
 
 def _nemotron(caches):
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     _hf_repo(caches, diarize_nemotron.MODEL_ID,
              {"config.json": "{}", "processor_config.json": "{}", "model.safetensors": "x"})
 
@@ -569,7 +569,7 @@ def _fake_pyannote(monkeypatch, loadable):
 
 
 def test_pyannote_fallback_is_refused_offline(monkeypatch):
-    import diarize
+    from diarization import diarize
     tried = _fake_pyannote(monkeypatch, loadable={"pyannote/speaker-diarization-3.1"})
     assert diarize.load_pipeline("hf")[1] == "pyannote/speaker-diarization-3.1"
 

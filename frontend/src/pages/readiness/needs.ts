@@ -30,6 +30,8 @@ export interface Need {
   recommended?: boolean
   /** An extra link beside the action (the Hugging Face terms page). */
   link?: { href: string; label: string }
+  /** For a missing key: the engine whose key to set, so the notice can offer a button that opens its row. */
+  keyEngine?: string
   /** For 'download_model': the server's id for the model. */
   modelId?: string
 }

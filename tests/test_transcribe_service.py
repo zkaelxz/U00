@@ -1955,7 +1955,7 @@ class TestCancelReachesWhisper:
 
 class TestSplitPiecesGetOwnSpeaker:
     def test_saved_turns_relabel_split_lines_and_reassign_keeps_manual(self, isolated_db):
-        import diarize
+        from diarization import diarize
         from services import diarization_service
         did, ddir = _drama_with_audio(isolated_db, transcript_mode="whisper")
         isolated_db.save_lines(did, [
@@ -1972,7 +1972,7 @@ class TestSplitPiecesGetOwnSpeaker:
         assert [r["speaker"] for r in rows] == ["S1", "S2", "X"]
 
     def test_reassign_refuses_while_a_job_runs(self, isolated_db, monkeypatch):
-        import diarize
+        from diarization import diarize
         from services import diarization_service
         from lib.errors import ConflictError
         did, ddir = _drama_with_audio(isolated_db, transcript_mode="whisper")

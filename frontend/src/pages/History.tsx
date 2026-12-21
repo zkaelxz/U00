@@ -54,7 +54,7 @@ export default function HistoryPage() {
 
   return (
     <PageShell width="wide" title="History" label="History" meta="Every title you opened, newest first." back={<LibrarySegment current="history" />}>
-      <RetryBanner error={history.error} what="your history" onRetry={() => setReloadKey((k) => k + 1)} />
+      <RetryBanner error={history.error} stale={history.stale} what="your history" onRetry={() => setReloadKey((k) => k + 1)} />
       {history.data && history.data.items.length > 0 && (
         <input type="search" className="history-search" aria-label="Search history" placeholder="Search history" value={search} maxLength={200} onChange={(e) => setSearch(e.target.value)} />
       )}
