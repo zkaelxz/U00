@@ -144,7 +144,7 @@ def _sent_at(body: dict) -> float:
     """Epoch seconds YouTube stamped on a message (`timestampUsec`, microseconds as a string), else 0
     for a missing or implausible one so the panel shows no time rather than a wrong one."""
     try:
-        seconds = int(body.get("timestampUsec")) / 1_000_000
+        seconds = int(body.get("timestampUsec") or 0) / 1_000_000
     except (TypeError, ValueError):
         return 0.0
     return seconds if 0 < seconds < _MAX_EPOCH else 0.0
