@@ -3,7 +3,7 @@
 1 show #0 after a split/merge/add/delete".
 
 Finding: NOT a product bug in _commit. `Line.idx` is 0-based everywhere the
-app creates lines (transcribe_service, narration, cli, core.align /
+app creates lines (transcribe_service, narration, cli, line_alignment.align_transcript_to_timing /
 merge_adjacent_short_lines, resegment, subtitle_formats.clip) and Streamlit
 displays it as `idx + 1`. The 1-based numbering came from the React e2e seed
 (frontend/e2e/review-stage.spec.ts), which masked the real display gap: the
@@ -57,8 +57,8 @@ class TestRestructureKeepsZeroBasedIdx:
         assert _idxs(did) == [0, 1, 2, 3]
 
     def test_restructure_base_matches_streamlit_merge_base(self):
-        # The Streamlit "Apply merge" saves core.merge_adjacent_short_lines'
-        # output, which renumbers from 0 (core.py `ln.idx = i`).
+        # The Streamlit "Apply merge" saves line_alignment.merge_adjacent_short_lines'
+        # output, which renumbers from 0 (line_alignment.py `ln.idx = i`).
         streamlit = line_alignment.merge_adjacent_short_lines(
             [Line(idx=i + 1, start=i * 0.5, end=i * 0.5 + 0.4, zh="嗯", en="", speaker="S")
              for i in range(3)])
