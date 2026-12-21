@@ -39,6 +39,16 @@ def _manga_ocr_repos() -> list:
     return [ocr.MANGA_OCR_REPO]
 
 
+def _manga_ocr_ar_repo() -> str:
+    from image_ocr import ocr
+    return ocr.MANGA_OCR_AR_REPO
+
+
+def _manga_ocr_ar_files():
+    from image_ocr import ocr
+    return ocr.MANGA_OCR_AR_FILES
+
+
 def _qwen_ready() -> bool:
     return readiness.qwen_asr_ready() and readiness.aligner_ready()
 
@@ -353,6 +363,12 @@ CATALOG = {
         "label": "manga-ocr",
         "ready": _manga_ocr_ready,
         "fetch": lambda report, cancelled: _fetch_hub(_manga_ocr_repos(), report, cancelled),
+    },
+    "manga_ocr_ar": {
+        "label": "manga-ocr-ar (experimental Japanese reader, about 0.5 GB, personal use only)",
+        "ready": lambda: readiness.ocr_ready("manga_ocr_ar", ""),
+        "fetch": lambda report, cancelled: _fetch_hub(
+            [_manga_ocr_ar_repo()], report, cancelled, allow_patterns=list(_manga_ocr_ar_files())),
     },
     "nemotron_diarization": {
         "label": "Nemotron-3-Diarization (speaker detection)",

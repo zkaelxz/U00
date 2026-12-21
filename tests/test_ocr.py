@@ -499,6 +499,66 @@ class TestExtractTextFromImagesUsesResolvedLang:
             ocr.__dict__.pop("_hayai_ocr_instance", None)
         assert asked == [(ocr.HAYAI_OCR_REPO, model_pins.revision(ocr.HAYAI_OCR_REPO))]
 
+    def test_manga_ocr_ar_is_opt_in_and_never_chosen_by_auto(self, monkeypatch):
+        assert "manga_ocr_ar" in ocr.OCR_BACKEND_OPTIONS
+        monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: None)
+        assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
+
+    def test_manga_ocr_ar_backend_is_dispatched(self, monkeypatch):
+        monkeypatch.setattr(ocr, "extract_text_manga_ocr_ar", lambda p: f"text of {p}")
+        assert ocr.extract_text_from_images(["a.png"], backend="manga_ocr_ar") == "text of a.png"
+
+    def test_manga_ocr_ar_needs_torch_and_safetensors(self, monkeypatch):
+        monkeypatch.setattr(ocr.importlib.util, "find_spec",
+                            lambda name: None if name == "safetensors" else object())
+        problem = ocr.backend_problem("manga_ocr_ar")
+        assert problem.package == "safetensors"
+
+    def test_manga_ocr_ar_runs_the_infer_file_of_its_pinned_folder(self, monkeypatch, tmp_path):
+        import sys
+        import types
+        import model_pins
+        from lib import model_offline
+        (tmp_path / "infer.py").write_text(
+            "class MangaOCR:\n"
+            "    def __init__(self, path, fast=True):\n"
+            "        self.path, self.fast = str(path), fast\n"
+            "    def __call__(self, image, batch_size=64):\n"
+            "        return [' text of ' + str(image) + ' ']\n")
+        asked = []
+        monkeypatch.setattr(model_offline, "hf_snapshot",
+                            lambda repo, revision=None: (asked.append((repo, revision)), str(tmp_path))[1])
+        monkeypatch.setattr(ocr, "_snapshot_complete", lambda folder, required: True)
+        monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: None)
+        monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(
+            cuda=types.SimpleNamespace(is_available=lambda: False)))
+        ocr.__dict__.pop("_manga_ocr_ar_instance", None)
+        try:
+            assert ocr.extract_text_manga_ocr_ar("crop.png") == "text of crop.png"
+            assert ocr.__dict__["_manga_ocr_ar_instance"].fast is False
+        finally:
+            ocr.__dict__.pop("_manga_ocr_ar_instance", None)
+        assert asked == [(ocr.MANGA_OCR_AR_REPO, model_pins.revision(ocr.MANGA_OCR_AR_REPO))]
+
+    def test_manga_ocr_ar_on_disk_needs_every_file_at_its_size(self, monkeypatch, tmp_path):
+        from lib import model_offline
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: str(tmp_path))
+        for name, size in ocr.MANGA_OCR_AR_FILES.items():
+            (tmp_path / name).write_bytes(b"x" * (10 if name == "model.safetensors" else size))
+        assert ocr.manga_ocr_ar_on_disk() is False
+        (tmp_path / "model.safetensors").write_bytes(b"x" * ocr.MANGA_OCR_AR_FILES["model.safetensors"])
+        assert ocr.manga_ocr_ar_on_disk() is True
+
+    def test_release_models_clears_manga_ocr_ar(self, monkeypatch):
+        import gc
+        monkeypatch.setattr(gc, "collect", lambda: None)
+        ocr.__dict__["_manga_ocr_ar_instance"] = object()
+        try:
+            ocr.release_models(empty_cuda=False)
+            assert "_manga_ocr_ar_instance" not in ocr.__dict__
+        finally:
+            ocr.__dict__.pop("_manga_ocr_ar_instance", None)
+
     def test_release_models_clears_hayai(self, monkeypatch):
         import gc
         monkeypatch.setattr(gc, "collect", lambda: None)

@@ -13,6 +13,8 @@ Backends:
   - manga_ocr: purpose-built for Japanese manga speech bubbles/vertical
     text -- noticeably better than Tesseract on stylized fonts and bubble
     layouts, Japanese only. Fallback when hayai_ocr is not installed.
+  - manga_ocr_ar: experimental Japanese manga reader (CC BY-NC-SA 4.0, so
+    personal use only). Opt-in; never chosen by Auto.
 """
 
 import functools
@@ -37,7 +39,7 @@ TESSERACT_LANG_ZH_TRADITIONAL = "chi_tra"
 
 # Shared with the UI: Settings' own default-backend picker and Scanlate's
 # per-page override both offer the same choices, from this one list.
-OCR_BACKEND_OPTIONS = ["auto", "hayai_ocr", "manga_ocr", "paddle", "paddle_vl_manga", "rapidocr", "tesseract"]
+OCR_BACKEND_OPTIONS = ["auto", "hayai_ocr", "manga_ocr", "manga_ocr_ar", "paddle", "paddle_vl_manga", "rapidocr", "tesseract"]
 
 # Burned-in video captions only: manga_ocr and paddle_vl_manga are trained on
 # manga bubbles, so they are not offered here.
@@ -482,6 +484,7 @@ _PADDLE_VL_OLD_TRANSFORMERS = (
 _BACKEND_PACKAGES = {
     "hayai_ocr": (("hayai_ocr", "hayai-ocr"),),
     "manga_ocr": (("manga_ocr", "manga-ocr"),),
+    "manga_ocr_ar": (("torch", "torch"), ("safetensors", "safetensors")),
     "paddle": (("paddleocr", "paddleocr"), ("paddle", "paddlepaddle")),
     "paddle_vl_manga": (("transformers", "transformers"),),
     "rapidocr": (("rapidocr", "rapidocr"), ("onnxruntime", "onnxruntime"), ("shapely", "shapely"),
@@ -783,6 +786,59 @@ def manga_ocr_on_disk() -> bool:
             and model_offline.hf_snapshot(MANGA_OCR_REPO, model_pins.revision(MANGA_OCR_REPO)) is not None)
 
 
+# -- manga-ocr-ar (Japanese, 0.13B, loaded through the repo's own infer.py) --
+
+MANGA_OCR_AR_REPO = "muscgab/manga-ocr-ar-experimental"
+# Byte sizes at the pinned revision: a cut-off download has the file but not its length.
+MANGA_OCR_AR_FILES = {"config.json": 230, "infer.py": 21420, "model.safetensors": 522397016,
+                      "vocab.json": 47439}
+
+
+def extract_text_manga_ocr_ar(image_path: str) -> str:
+    """One crop through manga-ocr-ar, which reads a single line of text per image."""
+    with _MODEL_LOCK:
+        return _manga_ocr_ar_loaded()(image_path, batch_size=1)[0].strip()
+
+
+def load_manga_ocr_ar() -> None:
+    with _MODEL_LOCK:
+        _manga_ocr_ar_loaded()
+
+
+def _manga_ocr_ar_loaded():
+    """The manga-ocr-ar reader; the caller holds _MODEL_LOCK."""
+    if "_manga_ocr_ar_instance" not in globals():
+        problem = backend_problem("manga_ocr_ar")
+        if problem:
+            from lib.errors import DependencyUnavailableError
+            raise DependencyUnavailableError(problem.message)
+        import torch
+        if torch.cuda.is_available():
+            import vram
+            vram.check_fits("manga-ocr-ar")
+        folder = _pinned_snapshot(MANGA_OCR_AR_REPO, MANGA_OCR_AR_FILES)
+        # The model has no transformers class; its repo ships the loader. Only the file at the
+        # pinned revision, whose size was checked above, is ever imported.
+        spec = importlib.util.spec_from_file_location(
+            "manga_ocr_ar_infer", os.path.join(folder, "infer.py"))
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        # fast=False: the CUDA-graph path pads every call to a full batch, which one crop at a time wastes.
+        reader = module.MangaOCR(folder, fast=False)
+        globals()["_manga_ocr_ar_instance"] = reader
+        model_activity.loaded(reader)
+    model_activity.used(globals()["_manga_ocr_ar_instance"])
+    return globals()["_manga_ocr_ar_instance"]
+
+
+def manga_ocr_ar_on_disk() -> bool:
+    from lib import model_offline
+    return _snapshot_complete(
+        model_offline.hf_snapshot(MANGA_OCR_AR_REPO, model_pins.revision(MANGA_OCR_AR_REPO)),
+        MANGA_OCR_AR_FILES)
+
+
 # -- Hayai OCR (ja/zh/ko/en, SigLIP2 encoder + GQA decoder) -----------------
 
 HAYAI_OCR_REPO = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
@@ -842,6 +898,9 @@ def loaded_gpu_models(with_objects: bool = False) -> list:
         model = globals().get("_paddle_vl_manga_model")
         if model is not None:
             out.append(("PaddleOCR-VL for manga", str(getattr(model, "device", "cpu")), model))
+        if "_manga_ocr_ar_instance" in globals():
+            reader = globals()["_manga_ocr_ar_instance"]
+            out.append(("manga-ocr-ar", str(getattr(reader, "device", "cpu")), reader))
         if "_hayai_ocr_instance" in globals():
             out.append(("Hayai OCR", "cuda" if _hayai_ocr_on_gpu() else "cpu", globals()["_hayai_ocr_instance"]))
         if "_manga_ocr_instance" in globals():
@@ -868,7 +927,8 @@ def release_models(empty_cuda: bool = True, keep_text_reader: bool = False) -> N
     import gc
     with _MODEL_LOCK:
         globals().get("_qwen3_vl_models", {}).clear()
-        for name in ("_paddle_vl_manga_model", "_paddle_vl_manga_processor", "_hayai_ocr_instance", "_manga_ocr_instance"):
+        for name in ("_paddle_vl_manga_model", "_paddle_vl_manga_processor", "_hayai_ocr_instance", "_manga_ocr_instance",
+                     "_manga_ocr_ar_instance"):
             globals().pop(name, None)
         for name in ("_paddle_instances", "_paddle_line_instances", "_rapidocr_instances"):
             globals().get(name, {}).clear()
@@ -995,6 +1055,8 @@ def extract_text_from_images(image_paths, backend: str = "tesseract",
         fn = extract_text_hayai_ocr
     elif backend == "manga_ocr":
         fn = extract_text_manga_ocr
+    elif backend == "manga_ocr_ar":
+        fn = extract_text_manga_ocr_ar
     elif backend == "paddle_vl_manga":
         fn = extract_text_paddle_vl_manga
     elif backend == "paddle":
