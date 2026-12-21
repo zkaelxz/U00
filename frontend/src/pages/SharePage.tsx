@@ -6,6 +6,7 @@ import { ButtonLink } from '../components/Button'
 import { PageShell } from '../components/PageShell'
 import { canOpenGrab } from '../components/appVersionText'
 import { useHolds } from '../hooks/useHolds'
+import { PAGE_NAMES } from '../nav/navItems'
 import { routeHref } from '../router'
 
 const hostOf = (link: string): string => {
@@ -23,7 +24,7 @@ export default function SharePage({ url }: { url: string | null }) {
   if (!url) {
     return (
       <PageShell width="narrow" title="Share to Baihe" meta="No web link was found in what was shared.">
-        <ButtonLink href={routeHref({ name: 'sources' })}>Open Sources</ButtonLink>
+        <ButtonLink href={routeHref({ name: 'sources' })}>Open {PAGE_NAMES.online}</ButtonLink>
       </PageShell>
     )
   }
@@ -38,7 +39,7 @@ export default function SharePage({ url }: { url: string | null }) {
           // Quick read runs in Baihe Grab's own browser, so only the phone app can open it.
           <ButtonLink href={`baihegrab://quickread?url=${encodeURIComponent(url)}`}>Quick read this page</ButtonLink>
         )}
-        <ButtonLink variant="ghost" href={routeHref({ name: 'sources', url })}>Find it in Sources</ButtonLink>
+        <ButtonLink variant="ghost" href={routeHref({ name: 'sources', url })}>Find it in {PAGE_NAMES.browse}</ButtonLink>
       </div>
     </PageShell>
   )

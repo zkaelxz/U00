@@ -1,5 +1,5 @@
 /*
- * Updates (#/updates): everything new in one list, newest first, under day headings. New chapters of followed series
+ * Updates (#/updates): everything new in one list, newest first, under day headings. New chapters of tracked series
  * and the viewer's followed Live channels that are live or scheduled. A chapter row opens its series (the title and
  * Read), and Dismiss hides it with an Undo; Check now looks for new chapters. Away from the PC there is no Check now
  * and no followed-series settings.
@@ -189,7 +189,7 @@ export default function UpdatesPage() {
       width="wide"
       title="Updates"
       label="Updates"
-      meta={sourcesOn ? `${tracked.length} followed series` : 'New chapters and channels that are live or scheduled, newest first.'}
+      meta={sourcesOn ? `${tracked.length} tracked series` : 'New chapters and channels that are live or scheduled, newest first.'}
       back={<LibrarySegment current="updates" />}
       actions={canAct && tracked.length > 0 ? (
         <button type="button" className={buttonClass('primary')} disabled={running} onClick={() => check.start(() => startCheckNow())}>
@@ -200,7 +200,7 @@ export default function UpdatesPage() {
       {(running || result || check.startError || check.error) && (
         <div className="sources-check" data-testid="sources-check">
           <p className="muted" aria-live="polite">
-            {running ? `${check.message ?? 'Checking followed series…'} ${sourceProgressPercent(check.progress)}`.trim() : result ? checkSummary(result) : ''}
+            {running ? `${check.message ?? 'Checking tracked series…'} ${sourceProgressPercent(check.progress)}`.trim() : result ? checkSummary(result) : ''}
           </p>
           {failures.length > 0 && (
             <details>
@@ -231,7 +231,7 @@ export default function UpdatesPage() {
           <p className="muted" data-testid="updates-empty">
             {all.length > 0
               ? 'Nothing of that kind in the list.'
-              : 'Nothing new since the last check. Chapters of followed series and your followed channels show up here once a check finds them. Channels are checked when you press Check now on the Live page, or every hour if you turned that on.'}
+              : 'Nothing new since the last check. Chapters of tracked series and your followed channels show up here once a check finds them. Channels are checked when you press Check now on the Live page, or every hour if you turned that on.'}
           </p>
           {all.length === 0 && (
             <div className="actions">
@@ -258,7 +258,7 @@ export default function UpdatesPage() {
         </Section>
       )}
       {sourcesOn && tracked.length > 0 && (
-        <Section title="Followed series" storageKey="updates.followed" count={tracked.length}>
+        <Section title="Tracked series" storageKey="updates.followed" count={tracked.length}>
           <FollowedSeries
             tracked={tracked}
             sources={data?.sources ?? null}

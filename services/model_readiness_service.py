@@ -186,6 +186,8 @@ def ocr_ready(backend: str, paddle_lang: str) -> bool:
     from image_ocr import ocr
     if backend == "manga_ocr":
         return hf_model_ready(ocr.MANGA_OCR_REPO)
+    if backend == "manga_ocr_ar":
+        return ocr.manga_ocr_ar_on_disk()
     if backend == "paddle_vl_manga":
         return (hf_model_ready(ocr._PADDLE_VL_MANGA_REPO)
                 and _hf_snapshot(ocr._PADDLE_VL_PROCESSOR_REPO) is not None)

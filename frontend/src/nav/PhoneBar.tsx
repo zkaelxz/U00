@@ -10,12 +10,13 @@ import { useJobs } from '../hooks/useJobs'
 import { usePublishedHeight } from '../hooks/usePublishedHeight'
 import { routeHref, type Route } from '../router'
 import { NAV_DRAWER_ID } from './NavDrawer'
-import { visibleRailGroups, type NavContext } from './navItems'
+import { navId, visibleRailGroups, type NavContext } from './navItems'
 import { navIconPath } from './navIcons'
 import { Icon } from './navLinks'
 import './phoneBar.css'
 
-const BAR_LABELS = ['Library', 'Online', 'Find & Add', 'Live']
+// By id, not label: a renamed page must not drop out of the bar.
+const BAR_IDS = ['library', 'sources', 'make-subtitles', 'live']
 const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01'
 
 export function PhoneBar({ route, context, moreOpen, onMore, words = false }: { route: Route; context: NavContext; moreOpen: boolean; onMore: () => void; words?: boolean }) {
@@ -24,8 +25,8 @@ export function PhoneBar({ route, context, moreOpen, onMore, words = false }: { 
   const barRef = usePublishedHeight('--phone-bar-h')
   const items = visibleRailGroups(context)
     .flatMap((g) => g.items)
-    .filter(({ item }) => BAR_LABELS.includes(item.label))
-    .sort((a, b) => BAR_LABELS.indexOf(a.item.label) - BAR_LABELS.indexOf(b.item.label))
+    .filter(({ item }) => BAR_IDS.includes(navId(item)))
+    .sort((a, b) => BAR_IDS.indexOf(navId(a.item)) - BAR_IDS.indexOf(navId(b.item)))
   return (
     <nav ref={barRef} className={words ? 'phone-bar is-words' : 'phone-bar'} aria-label="Quick">
       {items.map(({ item, active }) => (

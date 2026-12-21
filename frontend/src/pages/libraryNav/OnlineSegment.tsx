@@ -1,13 +1,14 @@
-/** The Online switch (Tracking | Browse | History): the two pages for series you read on sites rather than keep in the Library. */
+/** The Online switch (Browse | Tracked series | Recently read): the pages for series you read on sites rather than keep in the Library. */
+import { PAGE_NAMES } from '../../nav/navItems'
 import { routeHref, type Route } from '../../router'
 import './library-segment.css'
 
 type Part = 'following' | 'browse' | 'history'
 
 const PARTS: { id: Part; label: string; route: Route }[] = [
-  { id: 'following', label: 'Tracking', route: { name: 'following' } },
-  { id: 'browse', label: 'Browse', route: { name: 'sources' } },
-  { id: 'history', label: 'History', route: { name: 'online-history' } },
+  { id: 'browse', label: PAGE_NAMES.browse, route: { name: 'sources' } },
+  { id: 'following', label: PAGE_NAMES.tracked, route: { name: 'following' } },
+  { id: 'history', label: PAGE_NAMES.recent, route: { name: 'online-history' } },
 ]
 
 export function OnlineSegment({ current }: { current: Part }) {

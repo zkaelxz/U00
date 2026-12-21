@@ -5,8 +5,10 @@ services/transcribe_service.py (Whisper-text mode).
 
 Backends are registered in BACKENDS / get_backend() at the bottom (a
 seam). Each backend's transcribe() returns the same
-shape core.transcribe_for_timing() already produces: a list of {"start": float, "end": float, "text": str}
-segments -- a drop-in replacement at that one call site.
+shape
+whisper_transcribe.transcribe_for_timing() already produces: a list of
+{"start": float, "end": float, "text": str} segments -- a drop-in replacement at that
+one call site.
 
 WHY Qwen3ASRBackend REUSES WHISPER FOR SEGMENTATION: Qwen3-ASR has no VAD/
 segmentation of its own in this project's usage -- Whisper's vad_filter is
@@ -23,7 +25,7 @@ difference you saw in a side-by-side benchmark could come from either
 change and you couldn't tell which one actually helped.
 
 One consequence: whatever VAD-merge timing problems Whisper's segmentation
-already has (see core.diagnose_line_coverage's long_lines check) carry over
+already has (see line_alignment.diagnose_line_coverage's long_lines check) carry over
 unchanged into Qwen3ASRBackend's output too -- swapping the transcriber
 doesn't fix mis-drawn segment boundaries, only what's written inside them.
 If timing itself is the problem, that's forced_align.py's job, not this
@@ -205,7 +207,7 @@ def effective_qwen_batch_size(requested) -> int:
 class WhisperBackend:
     """Wraps the existing Whisper transcription path unchanged -- a pure
     refactor behind a common interface, not a behavior change. Existing
-    callers of core.transcribe_for_timing() are unaffected; this exists
+    callers of whisper_transcribe.transcribe_for_timing() are unaffected; this exists
     so a caller can pick a backend without an if/else on
     which model to call directly."""
     name = "whisper"
@@ -349,7 +351,7 @@ class Qwen3ASRBackend:
     def transcribe(self, audio_path, language, whisper_segments, use_gpu=False, batch_size=1,
                    progress_cb=None, on_device=None, on_gpu_fallback=None, prompt=None):
         """whisper_segments: the segmentation from WhisperBackend.transcribe()
-        (or core.transcribe_for_timing() directly) -- see module docstring
+        (or whisper_transcribe.transcribe_for_timing() directly) -- see module docstring
         for why this backend needs Whisper's boundaries rather than
         producing its own.
 

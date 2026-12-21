@@ -420,7 +420,7 @@ def _voice_detector_choices() -> tuple:
 
 
 REPLY_GUARD_MODES = ("auto", "on", "off")
-JA_READERS = ("auto", "hayai_ocr", "manga_ocr")
+JA_READERS = ("auto", "hayai_ocr", "manga_ocr", "manga_ocr_ar")
 COMIC_DETECTORS = ("auto", "live", "koharu_highres")
 
 

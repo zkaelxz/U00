@@ -26,7 +26,7 @@ type Props = {
 const AUTO_HELP =
   'Auto-import into: where a series’ new chapters go when auto-import is on. Otherwise they are only listed here.'
 
-/** The followed series: where each one's new chapters go, saving as CBZ, and Stop tracking. */
+/** The tracked series: where each one's new chapters go, saving as CBZ, and Untrack. */
 export function FollowedSeries({
   tracked, sources, display, canAct, onUntrack, onTracked, untrackBusy, untrackError, clearUntrackError,
 }: Props) {
@@ -122,8 +122,8 @@ export function FollowedSeries({
                       </label>
                     )}
                     <ConfirmButton
-                      label="Stop tracking…"
-                      verb="stop tracking"
+                      label="Untrack…"
+                      verb="untrack"
                       name={t.title || t.series_id}
                       busy={untrackBusy === key}
                       onConfirm={() => onUntrack(t)}

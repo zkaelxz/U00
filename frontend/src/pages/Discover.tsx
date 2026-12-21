@@ -1,5 +1,5 @@
 /*
- * Find & Add's Discover tab (#/discover).
+ * The Add page's Discover tab (#/discover).
  *
  * One engine picker at the top is used by every AI action on the page
  * (DI01); only its name is sent, the key stays on the PC. While

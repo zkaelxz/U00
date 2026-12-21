@@ -156,7 +156,7 @@ def _bucket_into_chunks(coarse_lines, max_chunk_seconds: float = MAX_CHUNK_SECON
     Raises ValueError, naming the offending line, if a SINGLE line's own
     coarse span already exceeds the aligner's hard cap -- this happens
     when Whisper's VAD merged several real lines into one oversized
-    segment (exactly what core.diagnose_line_coverage()'s long_lines
+    segment (exactly what line_alignment.diagnose_line_coverage()'s long_lines
     check flags), and needs fixing there before forced alignment can help.
     """
     for ln in coarse_lines:
@@ -327,7 +327,7 @@ def _bad_line_timings(per_line_times) -> set:
 def align_with_qwen3(audio_path: str, user_lines, whisper_segments, language: str,
                       use_gpu: bool = False, on_device=None, on_gpu_fallback=None,
                       cancel_check=None):
-    """Drop-in alternative to core.align_transcript_to_timing() -- same
+    """Drop-in alternative to line_alignment.align_transcript_to_timing() -- same
     inputs, same Line-list output -- that refines timing with true forced
     alignment instead of a character-diff heuristic. See the module
     docstring for why this still needs whisper_segments (as a coarse

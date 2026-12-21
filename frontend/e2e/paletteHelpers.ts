@@ -7,11 +7,11 @@ export const palette = (page: Page) => page.getByRole('dialog', { name: 'Quick s
 export const paletteInput = (page: Page) => palette(page).getByRole('combobox')
 
 // Typing, Enter and the hidden-item rule, shared by the desktop and phone specs; `open` is how each project opens the palette.
-// Text: Library, Find & Add, Jobs and Settings have their own search box and no header search button.
+// Text: Library, Add, Jobs and Settings have their own search box and no header search button.
 export async function expectFilterAndEnter(page: Page, open: () => Promise<void>) {
   await page.goto('/#/translate')
   await open()
-  await expect(palette(page).getByRole('option', { name: /^Find/ })).toBeVisible()
+  await expect(palette(page).getByRole('option', { name: /^Add ?Page/ })).toBeVisible()
   await paletteInput(page).fill('JOB')
   // Settings cards that mention jobs are listed too; the page itself is still the one page hit and ranks first.
   await expect(palette(page).getByRole('option', { name: /Page$/ })).toHaveCount(1)
@@ -36,7 +36,7 @@ export async function expectHiddenItemNotListed(page: Page, open: () => Promise<
   await open()
   await expect(palette(page).getByRole('option', { name: /^Library Page/ })).toBeVisible()
   await expect(palette(page).getByRole('option', { name: /^Settings Page/ })).toBeVisible()
-  await expect(palette(page).getByRole('option', { name: /^Find/ })).toHaveCount(0)
+  await expect(palette(page).getByRole('option', { name: /^Add ?Page/ })).toHaveCount(0)
   await paletteInput(page).fill('discover')
   // The guide still answers a question about it; the hidden page itself is not offered.
   await expect(palette(page).getByRole('option', { name: /Guide$/ }).first()).toBeVisible()

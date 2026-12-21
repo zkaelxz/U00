@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { PAGE_NAMES } from '../../nav/navItems'
 import { getChapterPages, sourcePageUrl } from '../../api/sources'
 import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
@@ -135,7 +136,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
     <div className={`${readerClasses(phone, chrome, prefs.mode)} source-reader`}>
       {phone ? (
         <header className="reader-phone-head comic-head">
-          <a href={back} className="reader-back" aria-label="Back to Sources">‹</a>
+          <a href={back} className="reader-back" aria-label={`Back to ${PAGE_NAMES.online}`}>‹</a>
           <h1 className="reader-title">{title}</h1>
           {label && <span className="comic-count" data-testid="comic-page-label">{label}</span>}
           {view}
@@ -144,7 +145,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
         <div className="comic-top comic-head">
           <h1 className="visually-hidden">{title}</h1>
           <nav aria-label="Breadcrumb" className="reader-crumbs comic-crumbs">
-            <a href={back}>Sources</a>
+            <a href={back}>{PAGE_NAMES.online}</a>
             <span aria-hidden="true"> / </span>
             <span>{title}</span>
           </nav>

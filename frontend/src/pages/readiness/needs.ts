@@ -221,7 +221,7 @@ export function scanlateNeed(r: SetupReadiness | null, ocrBackend: string, ocrIn
     }
   }
   const packages = ({
-    manga_ocr: ['manga-ocr'], paddle: ['paddleocr', 'paddlepaddle'], tesseract: ['pytesseract'], paddle_vl_manga: ['transformers'],
+    manga_ocr: ['manga-ocr'], paddle: ['paddleocr', 'paddlepaddle'], tesseract: ['pytesseract'], paddle_vl_manga: ['transformers'], manga_ocr_ar: ['torch', 'safetensors'],
   } as Record<string, string[]>)[ocrBackend] ?? []
   return {
     id: 'scanlate_ocr', label: 'OCR', action: 'diagnostics', packages,

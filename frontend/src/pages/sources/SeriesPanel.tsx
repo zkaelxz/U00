@@ -201,7 +201,7 @@ export function SeriesPanel({
             <div className="sources-links" role="group" aria-label="Download links">
               <p className="muted">
                 Posted with this work. Open them yourself: the app never downloads from them. Then add the EPUB
-                in Workspace → Source → Novel text → Attach EPUB.
+                in the title’s Media stage → Novel text → Attach EPUB.
               </p>
               <ul>
                 {links.map((l) => (
@@ -235,8 +235,8 @@ export function SeriesPanel({
         )}
         {tracked && (
           <ConfirmButton
-            label="Stop tracking…"
-            verb="stop tracking"
+            label="Untrack…"
+            verb="untrack"
             name={tracked.title || title}
             busy={untrackBusy}
             onConfirm={() => onUntrack(tracked)}

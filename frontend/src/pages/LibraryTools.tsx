@@ -5,6 +5,7 @@ import {
   getCosts, getAllSeries, getPresets, getStats, getVoiceBank, renamePreset,
   addVoiceBankEntry, editVoiceBankDetails, renameVoiceBankEntry, replaceVoiceBankClip, setVoiceBankPrivate,
 } from '../api/library'
+import { PAGE_NAMES } from '../nav/navItems'
 import { deletePreset, deleteVoiceBankEntry } from '../api/libraryAdmin'
 import { pcOnlyFetch } from '../api/pcOnly'
 import { voiceBankAudioUrl } from '../api/voiceBankAudio'
@@ -593,7 +594,7 @@ export default function LibraryToolsPage() {
         </ToolSection>
         {!activityReady && <p className="muted">Loading…</p>}
         {activityReady && !activityShown.some(Boolean) && <EmptyTab>{ACTIVITY_EMPTY}</EmptyTab>}
-        <p className="muted">Reading history has its own page: <a href={routeHref({ name: 'history' })}>History</a>.</p>
+        <p className="muted">Reading history has its own page: <a href={routeHref({ name: 'history' })}>{PAGE_NAMES.history}</a>.</p>
           </>
         ))}
         {pc !== 'remote' && panel('backup', <BackupTab />)}

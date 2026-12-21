@@ -12,7 +12,7 @@ const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..
 
 const SHOTS: { name: string; hash: string; ready: string }[] = [
   { name: 'library', hash: '#/', ready: 'Library' },
-  { name: 'find-and-add', hash: '#/make-subtitles', ready: 'Find & Add' },
+  { name: 'find-and-add', hash: '#/make-subtitles', ready: 'Add' },
   { name: 'title-add-media', hash: '#/drama/3/source?tab=add', ready: '' },
   { name: 'title-transcribe', hash: '#/drama/3/source?tab=transcribe', ready: '' },
   { name: 'title-details', hash: '#/drama/3/source?tab=details', ready: '' },

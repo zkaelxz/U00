@@ -119,7 +119,8 @@ def rehear_kwargs(drama) -> dict:
 
 
 def whisper_kwargs(timing) -> dict:
-    """The extra keywords for core.transcribe_for_timing: none unless the run is a Difficult
+    """The extra keywords for whisper_transcribe.transcribe_for_timing:
+    none unless the run is a Difficult
     audio run, so every other run calls it exactly as before."""
     if not (timing or {}).get(FLAG):
         return {}
