@@ -291,7 +291,7 @@ def _nemotron_packages_present():
     transformers, so every speaker-detection test would otherwise be refused up front;
     tests that check the missing-package case patch this back. Set by hand for the same
     ordering reason as above."""
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     real = diarize_nemotron.missing_packages
     diarize_nemotron.missing_packages = lambda: []
     yield

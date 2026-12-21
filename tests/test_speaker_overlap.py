@@ -1,7 +1,7 @@
 """Talk-over lines (services/speaker_overlap_service.py): the turns are faked, no audio or model."""
 import pytest
 
-import diarize
+from diarization import diarize
 from core import Line
 from lib.errors import ConflictError, NotFoundError
 from services import speaker_overlap_service as svc

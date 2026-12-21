@@ -1,7 +1,7 @@
 """NVIDIA Nemotron-3-Diarization inference: audio file -> speaker turns and voice prints (opt-in alternative to pyannote)."""
 from typing import Callable
 
-from diarize import CONFIDENCE_BIN_SECONDS
+from diarization.diarize import CONFIDENCE_BIN_SECONDS
 from lib import model_offline
 
 MODEL_ID = "nvidia/Nemotron-3-Diarization"

@@ -14,7 +14,7 @@ import re
 from urllib.parse import urlsplit
 
 import diagnostics
-import diarize
+from diarization import diarize
 import storage
 
 # ---------------------------------------------------------------------------
