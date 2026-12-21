@@ -120,7 +120,7 @@ export function ReviewFlags({ onDone, onOpenHistory }: { onDone: () => void; onO
   }
 
   return (
-    <Section storageKey="review.flags" title="Flag lines for review" summary="Overlaps, auto-QC, source text, dense lines, timing, reading speed">
+    <Section storageKey="review.flags" title="Flag by rules (no AI)" summary="Overlaps, auto-QC, source text, dense lines, timing, reading speed">
       <div className="review-flags" aria-label="Flag lines">
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {ACTIONS.map((a) => (

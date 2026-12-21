@@ -214,3 +214,12 @@ export async function renderWhenFree(
 export function draftFields(d: Draft): ScanlateRegionFields {
   return { translated_text: d.text, source_text: d.source, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null }
 }
+
+export type PictureStatus = { kind: 'current' | 'undrawn' | 'failed' } | { kind: 'drawing'; message: string }
+
+/** What the editor says about the typeset picture: a failure outranks the job still being watched. */
+export function pictureStatus(at: { failed: boolean; drawing: boolean; message: string; undrawn: boolean }): PictureStatus {
+  if (at.failed) return { kind: 'failed' }
+  if (at.drawing) return { kind: 'drawing', message: at.message }
+  return { kind: at.undrawn ? 'undrawn' : 'current' }
+}

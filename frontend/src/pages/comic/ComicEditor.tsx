@@ -16,7 +16,7 @@ import { scanlateApi, scanlateJobId } from '../../api/scanlate'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import { useHolds } from '../../hooks/useHolds'
-import { useJob } from '../../hooks/useJob'
+import { useJob, useJobRun } from '../../hooks/useJob'
 import { routeHref } from '../../router'
 import type { ComicPagesResponse } from '../../types/comic'
 import { isActiveStatus } from '../../types/jobs'
@@ -25,6 +25,8 @@ import { chapterLabel } from './chapterLogic'
 import { drawnBox, moveBox, resizeBox, sameBox, screenToPage, type Box, type Corner } from './editorGeometry'
 import { applyEdit, brushBox, createBox, deleteBox, draftDirty, draftFields, draftOf, draftValid, saveThenRedo, undoEdit, type Draft, type EditorApi, type EditorState } from './editorState'
 import { EditorPanel } from './EditorPanel'
+import { LeaveBar } from './LeaveBar'
+import { PictureStatusLine } from './PictureStatusLine'
 import { useLeaveRender } from './useLeaveRender'
 import './comicEditor.css'
 
@@ -50,7 +52,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const [live, setLive] = useState<{ regionId: number; box: Box } | null>(null)
   const [busy, setBusy] = useState(false)
   const [showOriginal, setShowOriginal] = useState(false)
-  const [jobId, setJobId] = useState<string | null>(null)
+  const [jobId, setJobId, runKey] = useJobRun()
   const [jobError, setJobError] = useState<unknown>(null)
   const [tool, setTool] = useState<'select' | 'draw' | 'brush'>('select')
   const [drawing, setDrawing] = useState<Box | null>(null)
@@ -127,7 +129,8 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     if (selected && draft) setDraftState({ key: draftKey, value: { ...draft, ...patch } })
   }
   const dirty = selected !== null && draft !== null && draftDirty(selected, draft)
-  const leave = useLeaveRender({ id, pageId, rev: detail?.rev ?? null, dirty, jobId, onStarted: setJobId, onError: setJobError })
+  // On a page change one render still holds the last page's detail, whose rev must not be filed under the new page.
+  const leave = useLeaveRender({ id, pageId, rev: detail && detail.id === pageId ? detail.rev : null, dirty, jobId, onStarted: setJobId, onError: setJobError })
   // touch-action alone still lets the browser start a scroll gesture from a drag; its fling then
   // swallows the next tap. React's touch handlers are passive, so cancel the drag natively.
   const drawTool = tool !== 'select'
@@ -156,7 +159,9 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   }
 
   const job = useJob(jobId, {
+    runKey,
     onDone: (j) => {
+      leave.jobEnded(j.status === 'done')
       if (j.status === 'done') loadPages()
       else setJobError(new Error(j.error ?? j.message))
       setJobId(null)
@@ -231,6 +236,10 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     setLive(null)
   }
 
+  const cancelDrag = () => {
+    drag.current = null
+    setLive(null)
+  }
   const pagePoint = (e: React.PointerEvent) => {
     const rect = stageRef.current?.getBoundingClientRect()
     if (!rect || !detail) return null
@@ -263,7 +272,11 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     const next = await run((state, a) => (tool === 'brush' ? brushBox : createBox)(state, a, box))
     const added = next?.page
     // Brush's read re-renders the page on the server; a plain drawn box does not.
-    if (tool === 'brush' && next && !next.error && added && pageId !== null) leave.markRendered(pageId, added.rev)
+    if (tool === 'brush' && next && !next.error && added && pageId !== null) {
+      setJobError(null)
+      setJobId(scanlateJobId(id))
+      leave.markRendered(pageId, added.rev)
+    }
     if (next && !next.error && added && added.regions.length > before) setSelectedId(added.regions[added.regions.length - 1].id)
   }
   const remove = async (regionId: number) => {
@@ -284,7 +297,15 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   return (
     <div className="ce">
       <header className="ce-top">
-        <h1 className="ce-title">{heading}</h1>
+        <div>
+          <h1 className="ce-title">{heading}</h1>
+          <PictureStatusLine
+            failed={(jobError ?? job.error) !== null}
+            drawing={rendering}
+            message={isActiveStatus(job.status) ? (job.job?.message ?? '') : ''}
+            undrawn={leave.unrendered || (info?.has_rendered === false && regions.length > 0)}
+            loaded={detail !== null} retryDisabled={busy || pageId === null} onRetry={save} />
+        </div>
         <div className="ce-actions">
           <button type="button" className={buttonClass()} disabled={busy || !detail || detail.undo_depth === 0} onClick={() => run(undoEdit)}>
             Undo
@@ -304,18 +325,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
         </div>
       </header>
       {leaving !== null && selected && draft && (
-        <div className="ce-leave" role="group" aria-label="Unapplied text">
-          <span>This box has text you haven&apos;t applied.</span>
-          <button type="button" className={buttonClass('primary', 'sm')} disabled={busy || !draftValid(draft)} onClick={() => applyAndLeave(leaving)}>
-            Apply
-          </button>
-          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => leaveTo(leaving, detail?.rev ?? null)}>
-            Discard
-          </button>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setLeaving(null)}>
-            Stay
-          </button>
-        </div>
+        <LeaveBar canApply={!busy && draftValid(draft)} busy={busy} onApply={() => applyAndLeave(leaving)} onDiscard={() => leaveTo(leaving, detail?.rev ?? null)} onStay={() => setLeaving(null)} />
       )}
       <ErrorBanner
         error={error}
@@ -325,18 +335,15 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
           setJobError(null)
         }}
       />
+      {detail && regions.length === 0 && <p className="ce-hint">No text boxes on this page. Use Draw or Brush to add one.</p>}
       <div className="ce-body">
         <div className="ce-canvas">
           <div className="ce-tools">
-            <button type="button" className={buttonClass('secondary', 'sm')} aria-pressed={tool === 'select'} onClick={() => setTool('select')}>
-              Select
-            </button>
-            <button type="button" className={buttonClass('secondary', 'sm')} aria-pressed={tool === 'draw'} onClick={() => setTool('draw')}>
-              Draw
-            </button>
-            <button type="button" className={buttonClass('secondary', 'sm')} aria-pressed={tool === 'brush'} onClick={() => setTool('brush')}>
-              Brush
-            </button>
+            {(['select', 'draw', 'brush'] as const).map((t) => (
+              <button key={t} type="button" className={buttonClass('secondary', 'sm')} aria-pressed={tool === t} onClick={() => setTool(t)}>
+                {t[0].toUpperCase() + t.slice(1)}
+              </button>
+            ))}
           </div>
           {info && detail && (
             <div
@@ -378,10 +385,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                     onPointerDown={(e) => beginDrag(e, r, 'move')}
                     onPointerMove={moveDrag}
                     onPointerUp={endDrag}
-                    onPointerCancel={() => {
-                      drag.current = null
-                      setLive(null)
-                    }}
+                    onPointerCancel={cancelDrag}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
@@ -389,6 +393,9 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                       }
                     }}
                   >
+                    <span className="ce-num" aria-hidden="true">
+                      {i + 1}
+                    </span>
                     {on &&
                       CORNERS.map((c) => (
                         <span
@@ -398,10 +405,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                           onPointerDown={(e) => beginDrag(e, r, c)}
                           onPointerMove={moveDrag}
                           onPointerUp={endDrag}
-                          onPointerCancel={() => {
-                            drag.current = null
-                            setLive(null)
-                          }}
+                          onPointerCancel={cancelDrag}
                         />
                       ))}
                   </div>

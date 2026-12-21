@@ -659,7 +659,6 @@ class TestLayering:
     KNOWN_ROOT_IMPORTS_UP = {
         "bulk.bulk_poll -> services.line_provenance_service",
         "debug_view -> services.line_provenance_service",
-        "translate.translation_finish -> services.line_provenance_service",
     }
     KNOWN_DB_IMPORTS_OF_ROOT_MODULES = {
         "db -> applog",
@@ -838,7 +837,7 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "services/library_restore_service.py::restore_library_backup": 107,
     "upgrade_check.py::_check_in_work": 160,
     "sources/http.py::SourceClient.request": 151,
-    "translate/translation_finish.py::finish_translation_run": 149,
+    "translate/translation_finish.py::finish_translation_run": 148,
     "services/benchmark_lab_service.py::_run_plan": 148,
     "services/page_server.py::translate_image": 148,
     "asr_backend.py::Qwen3ASRVadBackend.transcribe": 144,

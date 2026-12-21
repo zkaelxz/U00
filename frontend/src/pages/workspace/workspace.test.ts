@@ -16,7 +16,7 @@ import {
   validateConfig,
   whisperModelWarning,
 } from './sourceForm'
-import { STAGE_IDS, isStageId, nextAction, parseStage, stageCount, stageStates, startStage } from './stages'
+import { STAGE_IDS, isStageId, nextAction, parseStage, stageCount, stageStates, startStage, STAGE_STATE_SHORT, STAGE_STATE_WORDS } from './stages'
 import { pickForId } from './useDrama'
 
 describe('stage parsing', () => {
@@ -53,6 +53,13 @@ describe('stage states (P16)', () => {
       ]),
     ).toEqual({ source: 'done', translate: 'current', review: 'optional' })
     expect(stageStates(undefined)).toEqual({})
+  })
+})
+
+describe('stage state words', () => {
+  it('has a short visible word for every state the stepper describes', () => {
+    expect(Object.keys(STAGE_STATE_SHORT).sort()).toEqual(Object.keys(STAGE_STATE_WORDS).sort())
+    expect(STAGE_STATE_SHORT.blocked).toBe('Needs lines')
   })
 })
 

@@ -610,6 +610,7 @@ from db.media_journal import (  # noqa: E402,F401
 
 
 from db.job_checkpoints import record_checkpoint_unit  # noqa: E402,F401
+from db.line_provenance import carry_line_provenance, provenance_hash  # noqa: E402,F401
 
 
 from db.library_folder import (  # noqa: E402,F401
