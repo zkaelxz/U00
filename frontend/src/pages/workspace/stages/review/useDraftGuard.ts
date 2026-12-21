@@ -3,6 +3,7 @@ import { useCallback, useEffect, type MutableRefObject } from 'react'
 import { listAllLines } from '../../../../api/restructure'
 import type { ReviewLine } from '../../../../types/review'
 import type { EditState } from './LineRow'
+import { accountKnown, useAccountKnown } from '../../../../hooks/useSession'
 import { registerLinesWriter, type LinesController, type LinesState } from './linesController'
 import { clashingFields, isDirty, rebaseDraft, type LineDraft } from './reviewDraft'
 import { browserSession } from '../../../../api/sessionStore'
@@ -130,12 +131,19 @@ export function useDraftGuard(edit: EditState | null, st: MutableRefObject<Lines
   const latestEdit = useCallback(() => st.current.edit, [st])
   useEffect(() => {
     const unregister = registerLinesWriter(ctl)
-    let cancelled = false
-    void offerParkedDraft(ctl, () => cancelled)
     return () => {
-      cancelled = true
       unregister()
       leaveWithDraft(ctl, latestEdit())
     }
   }, [ctl, latestEdit])
+  // Apart from the effect above, whose cleanup saves: the account becoming known must not count as leaving.
+  const known = useAccountKnown()
+  useEffect(() => {
+    if (!known) return
+    let cancelled = false
+    void offerParkedDraft(ctl, () => cancelled || !accountKnown())
+    return () => {
+      cancelled = true
+    }
+  }, [ctl, known])
 }

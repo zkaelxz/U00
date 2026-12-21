@@ -24,7 +24,7 @@ import { buttonClass } from '../../components/uiClasses'
 import { useDetailsMenu } from '../../hooks/useDetailsMenu'
 import { scrollBehavior, useMediaQuery } from '../../hooks/useMediaQuery'
 import { browserStorage, readPref, writePref } from '../../hooks/usePersistedState'
-import { useSession } from '../../hooks/useSession'
+import { accountKnown, accountWritesBlocked, sessionExpired, useAccountKnown, useSession } from '../../hooks/useSession'
 import { useShortcut } from '../../hooks/useShortcut'
 import { formatClock } from '../../labels'
 import { Breadcrumbs } from '../../nav/BreadcrumbNav'
@@ -75,6 +75,18 @@ const StillPlayer = memo(Player)
 // A save sent on leaving the page, per title, while it runs. A page opened again waits for it, so it neither lists
 // the lines from before that save nor offers back a fix that is about to be saved.
 const leavingSaves = new Map<number, Promise<void>>()
+
+/** Keep the title's place in this browser and, with `toServer`, for the account; true when it was sent. */
+function savePlace(id: number, seconds: number, toServer = true): boolean {
+  if (accountWritesBlocked()) return false
+  const storage = browserStorage()
+  writePref(storage, positionKey(id), seconds)
+  writePref(storage, positionTimeKey(id), Date.now())
+  if (!toServer || !accountKnown()) return false
+  writePref(storage, serverSeenKey(id), seconds)
+  void readerApi.saveWatchPosition(id, seconds).catch(() => undefined)
+  return true
+}
 
 export default function WatchPage({ id, party }: { id: number; party?: string }) {
   const phone = useMediaQuery('(max-width: 640px)')
@@ -270,10 +282,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
     resume()
     player.current?.seek(0)
     showCurrent(0)
-    writePref(browserStorage(), positionKey(id), 0)
-    writePref(browserStorage(), positionTimeKey(id), Date.now())
-    writePref(browserStorage(), serverSeenKey(id), 0)
-    void readerApi.saveWatchPosition(id, 0).catch(() => undefined)
+    savePlace(id, 0)
     clearResumed()
   }
 
@@ -537,7 +546,7 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
       const local = { seconds: Number(readPref(storage, positionKey(id), 0)) || 0, at: Number(readPref(storage, positionTimeKey(id), 0)) || null }
       const seen = readPref<number | null>(storage, serverSeenKey(id), null)
       const at = resumePoint(newerPlace(local, freshServerPlace(server, typeof seen === 'number' ? seen : null)), el.duration)
-      if (server) writePref(storage, serverSeenKey(id), server.seconds)
+      if (server && !accountWritesBlocked()) writePref(storage, serverSeenKey(id), server.seconds)
       if (at === null) return
       player.current?.seek(at)
       setResumedAt(at)
@@ -551,13 +560,7 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
     }, () => undefined).finally(heard)
     const waitLimit = window.setTimeout(heard, 2000)
     const save = (toServer = true) => {
-      if (!settled) return
-      writePref(storage, positionKey(id), el.currentTime)
-      writePref(storage, positionTimeKey(id), Date.now())
-      if (!toServer) return
-      lastServerSave = Date.now()
-      writePref(storage, serverSeenKey(id), el.currentTime)
-      void readerApi.saveWatchPosition(id, el.currentTime).catch(() => undefined)
+      if (settled && savePlace(id, el.currentTime, toServer)) lastServerSave = Date.now()
     }
     const tick = () => save(Date.now() - lastServerSave >= SERVER_SAVE_EVERY_MS)
     const frame = () => {
@@ -608,6 +611,12 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
       window.removeEventListener('pagehide', onLeave)
     }
   }, [id, playable, player, showCurrent])
+
+  // The sign-in overlay covers the page; the sound must not play on beneath it.
+  const expired = sessionExpired(useSession())
+  useEffect(() => {
+    if (expired) mediaRef.current?.pause()
+  }, [expired])
 
   const clearResumed = useCallback(() => setResumedAt(null), [])
   // The line Loop line repeats, by the card's own rule, so the line repeated is the line the card shows.
@@ -771,10 +780,13 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
   }, [id])
 
   const offered = useRef(false)
+  // The parked fix may be another person's until /me says whose page this is.
+  const known = useAccountKnown()
   useEffect(() => {
-    if (offered.current || !ready || !canEdit) return
+    if (offered.current || !ready || !canEdit || !known) return
     offered.current = true
     const offer = () => {
+      if (!accountKnown()) return
       const store = browserSession()
       const parked = readParkedFix(id, store)
       if (!parked) return
@@ -792,7 +804,7 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     const running = leavingSaves.get(id)
     if (running) void running.then(offer)
     else offer()
-  }, [id, ready, canEdit, lineIndex, ordered])
+  }, [id, ready, canEdit, known, lineIndex, ordered])
 
   const startFix = () => {
     if (!canEdit || fix || !ready) return

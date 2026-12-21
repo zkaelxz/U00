@@ -722,6 +722,31 @@ test.describe('with sound', () => {
     expect(Number(await page.evaluate(() => localStorage.getItem('baihe.pref.watch.at.3')))).toBeCloseTo(at, 3)
   })
 
+  test('the sign-in overlay pauses the sound, and no place is kept or sent while it is up', async ({ page }) => {
+    await page.goto('/#/watch/3')
+    await ready(page)
+    await playButton(page).click()
+    await expect.poll(() => audioTime(page)).toBeGreaterThan(0.3)
+    const posts: string[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/watch-position$/.test(new URL(r.url()).pathname)) posts.push(r.url())
+    })
+    await page.route('**/api/auth/me', (r) => r.fulfill({ json: ME.signedOut }))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+    await expect(page.getByRole('dialog', { name: "You've been signed out" })).toBeVisible()
+    await expect.poll(() => page.locator('audio').evaluate((a: HTMLAudioElement) => a.paused)).toBe(true)
+    const kept = () => page.evaluate(() => [localStorage.getItem('baihe.pref.watch.at.3'), localStorage.getItem('baihe.pref.watch.atTime.3')])
+    const before = await kept()
+    posts.length = 0
+    // Playing on by any other means still keeps nothing, past the time a place is saved at.
+    await page.locator('audio').evaluate((a: HTMLAudioElement) => a.play())
+    await page.waitForTimeout(6000)
+    await page.locator('audio').evaluate((a: HTMLAudioElement) => a.pause())
+    await twoFrames(page)
+    expect(await kept()).toEqual(before)
+    expect(posts).toEqual([])
+  })
+
   test('leaving before the sound has loaded leaves the saved place as it was', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('baihe.pref.watch.at.3', '20'))
     // The sound never answers, so the saved place is never read back.

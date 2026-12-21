@@ -2,6 +2,7 @@
 // browser's own (navigator.mediaSession). The page's audio or video element still does all the playing.
 import { useEffect, useRef, type RefObject } from 'react'
 
+import { accountWritesBlocked } from '../../hooks/useSession'
 import { reportMediaState, type ShellMediaState } from '../../phoneShell'
 
 export const SKIP_SECONDS = 10
@@ -20,6 +21,8 @@ const clampTime = (el: HTMLMediaElement, t: number) =>
 /** A press from the lock screen, a notification or a headset, done on the page's own player. */
 export function lockScreenAction(el: HTMLMediaElement, action: string, value?: number): void {
   if (action === 'play') {
+    // The sign-in overlay covers the page, but not these controls.
+    if (accountWritesBlocked()) return
     // A refused play (no gesture yet) leaves the player paused, which it then reports.
     void Promise.resolve(el.play()).catch(() => undefined)
   } else if (action === 'pause') el.pause()

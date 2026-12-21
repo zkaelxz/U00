@@ -15,13 +15,16 @@
  * shows the Login page, so nothing stays behind on a shared device. A 401 also
  * forgets the stored answers (clearStoredRuns), as Sign out does. The overlay lifts
  * only for the person who was signed in; for anyone else the page starts over.
+ * Another tab can change the account too, so a tab asks /me again when it is shown
+ * and when the browser's copies change owner (ownerChanged). accountKnown() and
+ * accountWritesBlocked() tell saves that run on their own whether they may go ahead.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 
 import { logout as apiLogout, me as apiMe, type AuthMe } from '../api/auth'
 import type { PcMode } from '../api/pcOnly'
 import { onUnauthorized, hasStatus } from '../api/client'
-import { claimAccountStorage, clearAccountStorage, clearStoredRuns, holdsOthersCopies } from './useStoredRun'
+import { claimAccountStorage, clearAccountStorage, clearStoredRuns, holdsOthersCopies, OWNER_KEY } from './useStoredRun'
 
 export type SessionState =
   | { status: 'loading' }
@@ -34,9 +37,12 @@ type GateView = 'connecting' | 'login' | 'app'
 let state: SessionState = { status: 'loading' }
 const listeners = new Set<() => void>()
 
+const notify = () => listeners.forEach((l) => l())
+
 function set(next: SessionState) {
+  if (pageOwner === null && gateView(state) === 'app' && gateView(next) === 'login') leftUnknown = true
   state = next
-  listeners.forEach((l) => l())
+  notify()
 }
 
 export function getSession(): SessionState {
@@ -149,12 +155,35 @@ onUnauthorized(() => {
   markSignedOut(true)
 })
 
-// Whose data the page holds (null: not known). Kept through a sign-out, which empties the session's user.
-let pageUserId: number | null = null
+// With sign-in off /me carries no user id, yet the PC owner's copies must not pass to the first account to sign in later.
+const PC_OWNER = 'pc'
 
-const userIdOf = (me: AuthMe): number | null => (me.auth_enabled && me.signed_in ? (me.user?.id ?? null) : null)
+function identityOf(me: AuthMe): string | null {
+  if (!me.auth_enabled) return PC_OWNER
+  return me.signed_in && me.user?.id != null ? String(me.user.id) : null
+}
+
+// Whose data the page holds (null: not known). Kept through a sign-out, which empties the session's user.
+let pageOwner: string | null = null
+// The browser's copies changed hands in another tab, and /me has not yet said who is signed in now.
+let identityInDoubt = false
+// The app was on screen for someone /me never named, so whoever signs in next cannot be matched to it.
+let leftUnknown = false
+// Counts the moments after which a /me answer already on its way may describe the previous account.
+let generation = 0
 
 let startingOver = false
+
+/** /me has said whose page this is. What the browser holds is sent to the account only then. */
+export function accountKnown(): boolean {
+  return state.status === 'ready' && gateView(state) === 'app' && !identityInDoubt && !startingOver
+}
+
+/** The page may no longer belong to whoever is signed in: keep its saves out of the browser too. Not while /me is
+ * merely unavailable, so an outage doesn't cost the same person their place. */
+export function accountWritesBlocked(): boolean {
+  return sessionExpired(state) || identityInDoubt || startingOver
+}
 
 // Pages react to leaving by asking to stay or by parking the open edit again; neither may happen when starting over.
 // Listening from load, because browsers may run window listeners for these in the order they were added.
@@ -167,8 +196,8 @@ if (typeof window !== 'undefined') {
 }
 
 /** Reload at the app root with the last person's browser copies gone, so nothing they had open carries over. */
-function startOver(keepFor?: number): void {
-  clearAccountStorage(keepFor)
+function startOver(keepFor?: string, keepUnnoted = false): void {
+  clearAccountStorage(keepFor, keepUnnoted)
   startingOver = true
   // Only the hash differs from the root, so navigating there would not reload.
   window.history.replaceState(null, '', '/')
@@ -177,26 +206,41 @@ function startOver(keepFor?: number): void {
 
 /** Take a /me answer. Every answer goes through here, so none can put another account on the current page. */
 function applyMe(me: AuthMe): void {
+  if (startingOver) return
   const expired = sessionExpired(state)
   if (gateView({ status: 'ready', me }) === 'app') {
-    const id = userIdOf(me)
-    const bothKnown = pageUserId !== null && id !== null
-    // Under the overlay an unknown id counts as someone else. Elsewhere it is normal: the PC owner has none.
-    const otherPerson = expired ? !bothKnown || id !== pageUserId : bothKnown && id !== pageUserId
+    const id = identityOf(me)
+    const bothKnown = pageOwner !== null && id !== null
+    // Once the account may have changed, an unknown side counts as someone else. Before that it only means /me has
+    // not answered yet.
+    const strict = expired || identityInDoubt || leftUnknown
+    const otherPerson = strict ? !bothKnown || id !== pageOwner : bothKnown && id !== pageOwner
+    if (otherPerson) {
+      // Another tab may already have made a store the new person's own.
+      startOver(expired ? undefined : id ?? undefined)
+      return
+    }
     // The app also shows while /me is unavailable, so it may already have read another person's copies.
-    const readOthers = gateView(state) === 'app' && pageUserId === null && id !== null && holdsOthersCopies(id)
-    if (otherPerson || readOthers) {
-      startOver(otherPerson ? undefined : id ?? undefined)
+    if (gateView(state) === 'app' && pageOwner === null && id !== null && holdsOthersCopies(id)) {
+      startOver(id, true)
       return
     }
     // Before set(), so no page reads what the last person left.
     if (id !== null) claimAccountStorage(id)
-    pageUserId = id
+    pageOwner = id
+    identityInDoubt = false
   } else if (expired) {
     // Still signed out: keep the overlay (and the drafts under it) rather than swap in Login.
     return
+  } else if (state.status === 'ready' && gateView(state) === 'app') {
+    // Signed out in another tab: the same as a 401 here.
+    clearStoredRuns()
+    markSignedOut(true)
+    return
   }
-  set({ status: 'ready', me })
+  // Every tab show asks again; the same answer must not re-render the app.
+  const same = state.status === 'ready' && !state.expired && JSON.stringify(state.me) === JSON.stringify(me)
+  set(same ? state : { status: 'ready', me })
 }
 
 let load: Promise<void> | null = null
@@ -206,14 +250,19 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined
 export const ME_RETRY_MS = [1000, 2000, 5000, 10000, 30000]
 
 function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<void> {
+  const asked = generation
   return fetchMe().then(
-    applyMe,
+    (me) => {
+      if (asked === generation) applyMe(me)
+    },
     (e: unknown) => {
       // A 401 already switched to signed out; nothing to retry.
-      if (hasStatus(e, 401)) return
-      if (state.status !== 'loading' && state.status !== 'unavailable') return
+      if (hasStatus(e, 401) || asked !== generation) return
+      const doubted = identityInDoubt && gateView(state) === 'app'
+      if (state.status !== 'loading' && state.status !== 'unavailable' && !doubted) return
       if (state.status === 'loading') set({ status: 'unavailable' })
       const delay = ME_RETRY_MS[Math.min(attempt, ME_RETRY_MS.length - 1)]
+      clearTimeout(retryTimer)
       retryTimer = setTimeout(() => void fetchSession(fetchMe, attempt + 1), delay)
     },
   )
@@ -227,13 +276,40 @@ export function loadSession(fetchMe: () => Promise<AuthMe> = () => apiMe()): Pro
 
 /** Ask /me again now, e.g. after signing in from another tab. Says what /me answered; 'failed' means it did not. */
 export function recheckSession(fetchMe: () => Promise<AuthMe> = () => apiMe()): Promise<'signed_in' | 'signed_out' | 'failed'> {
+  const asked = generation
   return fetchMe().then(
     (me) => {
-      applyMe(me)
+      if (asked === generation) applyMe(me)
       return me.auth_enabled && !me.signed_in ? 'signed_out' : 'signed_in'
     },
     () => 'failed' as const,
   )
+}
+
+/** Ask /me whether another tab changed who is signed in. The sign-in screens ask by themselves. A failed answer says
+ * nothing about the account, so it changes nothing. */
+export function noticeOtherTab(fetchMe: () => Promise<AuthMe> = () => apiMe()): Promise<void> {
+  if (startingOver || gateView(state) !== 'app') return Promise.resolve()
+  return fetchSession(fetchMe, 0)
+}
+
+/** Another tab noted `owner` as the one the browser's copies belong to. Until /me answers, this page may be someone else's. */
+export function ownerChanged(owner: string | null, fetchMe?: () => Promise<AuthMe>): Promise<void> {
+  if (startingOver || gateView(state) !== 'app' || owner === pageOwner) return Promise.resolve()
+  identityInDoubt = true
+  generation += 1
+  notify()
+  return noticeOtherTab(fetchMe)
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    // A null key means the whole store was cleared.
+    if (e.key === OWNER_KEY || e.key === null) void ownerChanged(e.newValue)
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void noticeOtherTab()
+  })
 }
 
 /** POST /api/auth/logout, then show the Login page. Errors propagate for the caller to show. */
@@ -244,6 +320,9 @@ export async function signOut(doLogout: () => Promise<unknown> = () => apiLogout
     // Already signed out on the server: that is the result we wanted.
     if (!(hasStatus(e, 401))) throw e
   }
+  // A /me answer from before the sign-out would bring the app back.
+  generation += 1
+  clearTimeout(retryTimer)
   clearStoredRuns()
   markSignedOut()
 }
@@ -256,6 +335,11 @@ export function useSession(): SessionState {
   return s
 }
 
+/** accountKnown(), for a render or an effect. */
+export function useAccountKnown(): boolean {
+  return useSyncExternalStore(subscribeSession, accountKnown, accountKnown)
+}
+
 /** cancelsAnyJob for the current session. */
 export function useCancelsAnyJob(): boolean {
   return cancelsAnyJob(useSession())
@@ -266,7 +350,10 @@ export function resetSessionForTests(next: SessionState = { status: 'loading' })
   load = null
   clearTimeout(retryTimer)
   state = next
-  pageUserId = next.status === 'ready' ? userIdOf(next.me) : null
+  pageOwner = next.status === 'ready' ? identityOf(next.me) : null
+  identityInDoubt = false
+  leftUnknown = false
+  generation += 1
   startingOver = false
   listeners.clear()
 }

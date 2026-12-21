@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { applyRows, buildRows, locate } from './phoneSync'
+import { getSession, markSignedOut, resetSessionForTests, type SessionState } from './hooks/useSession'
+import { applyRows, buildRows, locate, syncPhone } from './phoneSync'
 import type { TrackedPhoneSeries } from './phoneTracked'
 import type { PhoneReads } from './phoneReads'
 
@@ -84,5 +85,56 @@ describe('applyRows', () => {
   it('ignores rows for sites this phone does not list', () => {
     const out = applyRows([stored('t:9:/s/owl', 'tracked', { title: 'Owl Tales' }, 100)], [], {}, {}, SITES)
     expect(out.tracked).toEqual([])
+  })
+})
+
+describe('syncPhone', () => {
+  const signedIn: SessionState = {
+    status: 'ready',
+    me: { auth_enabled: true, signed_in: true, sign_in_configured: true, zone: 'internet', user: { id: 1, email: 'alex@example.com', display_name: 'Alex', is_admin: false, is_local_owner: false }, permissions: [] },
+  }
+  const CURSOR = 'baihe.pref.browse.phoneSync'
+  const setup = () => {
+    const m = new Map([['baihe.pref.browse.phoneTracked', JSON.stringify([owl])]])
+    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } })
+    const posts: { rows: { key: string }[] }[] = []
+    // Runs while the site list is on its way.
+    const during = { sites: () => {} }
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') {
+        during.sites()
+        return new Response(JSON.stringify(SITES))
+      }
+      posts.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify({ rows: [], seq: 3, reset: false }))
+    })
+    return { m, posts, during }
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetSessionForTests()
+  })
+
+  it('sends what changed once /me has said who is signed in', async () => {
+    const t = setup()
+    resetSessionForTests(signedIn)
+    await syncPhone()
+    expect(t.posts.map((p) => p.rows.map((r) => r.key))).toEqual([['t:4:/s/owl']])
+    expect(JSON.parse(t.m.get(CURSOR)!).seq).toBe(3)
+  })
+
+  it('sends nothing and leaves its cursor alone while the account is not known or has signed out', async () => {
+    const t = setup()
+    resetSessionForTests({ status: 'unavailable' })
+    expect(await syncPhone()).toBe(false)
+    resetSessionForTests(signedIn)
+    markSignedOut(true)
+    expect(await syncPhone()).toBe(false)
+    resetSessionForTests(signedIn)
+    t.during.sites = () => markSignedOut(true)
+    expect(await syncPhone()).toBe(false)
+    expect(getSession()).toMatchObject({ expired: true })
+    expect(t.posts).toEqual([])
+    expect(t.m.has(CURSOR)).toBe(false)
   })
 })

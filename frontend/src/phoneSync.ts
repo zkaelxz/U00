@@ -6,6 +6,7 @@
 import { postJson } from './api/client'
 import { listPhoneSites, type PhoneSiteRow } from './api/phoneSites'
 import { browserStorage, readPref, writePref } from './hooks/usePersistedState'
+import { accountKnown } from './hooks/useSession'
 import { GONE_KEY, TRACKED_KEY, type TrackedPhoneSeries } from './phoneTracked'
 import { READS_KEY, type PhoneReads, type SeriesReads } from './phoneReads'
 
@@ -138,7 +139,8 @@ export function applyRows(rows: StoredRow[], tracked: TrackedPhoneSeries[], gone
 
 let running: Promise<boolean> | null = null
 
-/** Trades changes with the PC once; true when the phone's lists changed. Quiet when signed out or offline. */
+/** Trades changes with the PC once; true when the phone's lists changed. Quiet when signed out or offline.
+ * The lists go only to the account /me named, checked again after each wait because another tab can change it. */
 export function syncPhone(): Promise<boolean> {
   if (running) return running
   running = run().catch(() => false).finally(() => { running = null })
@@ -146,9 +148,10 @@ export function syncPhone(): Promise<boolean> {
 }
 
 async function run(): Promise<boolean> {
+  if (!accountKnown()) return false
   const storage = browserStorage()
   const sites = await listPhoneSites()
-  if (sites.length === 0) return false
+  if (sites.length === 0 || !accountKnown()) return false
   const state = readPref<State>(storage, STATE_KEY, { seq: 0, pushed: 0 })
   const startedAt = Date.now()
   const tracked = readPref<TrackedPhoneSeries[]>(storage, TRACKED_KEY, [])
@@ -160,6 +163,7 @@ async function run(): Promise<boolean> {
   const incoming: StoredRow[] = []
   for (let i = 0; i === 0 || i < outgoing.length; i += ROWS_PER_CALL) {
     const answer = await postJson<{ rows: StoredRow[]; seq: number; reset: boolean }>('/api/sources/phone-sync', { since: state.seq, rows: outgoing.slice(i, i + ROWS_PER_CALL) })
+    if (!accountKnown()) return false
     incoming.push(...answer.rows)
     // The PC's counter is behind the phone's: it lost data, so the cursor follows it and everything is sent again.
     if (answer.reset) { reset = true; seq = answer.seq } else seq = Math.max(seq, answer.seq)
