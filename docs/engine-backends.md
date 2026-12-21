@@ -424,10 +424,10 @@ root modules below.
 
 | Choice | Code | What it does |
 |---|---|---|
-| `whisper` (default) | `core.transcribe_for_timing` (`mixed_language.transcribe_mixed_whisper` when Mixed languages is on), called directly by `transcribe_pipeline` | local faster-whisper with VAD segmentation; `whisper_models.load_whisper_model` falls back from GPU to CPU. `asr_backend.WhisperBackend` is a thin wrapper for registry callers (compare, benchmark, real-model check); its own defaults (`medium`, 2000 ms silence) are not the title defaults (`large-v3`, 300 ms from `transcribe_service._DEFAULT_TUNING`) |
+| `whisper` (default) | `whisper_transcribe.transcribe_for_timing` (`mixed_language.transcribe_mixed_whisper` when Mixed languages is on), called directly by `transcribe_pipeline` | local faster-whisper with VAD segmentation; `whisper_models.load_whisper_model` falls back from GPU to CPU. `asr_backend.WhisperBackend` is a thin wrapper for registry callers (compare, benchmark, real-model check); its own defaults (`medium`, 2000 ms silence) are not the title defaults (`large-v3`, 300 ms from `transcribe_service._DEFAULT_TUNING`) |
 | `qwen3_asr` | `asr_backend.Qwen3ASRBackend` | re-transcribes Whisper's segments and replaces only the text, keeping Whisper's timing; runs on transformers 5.15+ through `qwen3_native.py` (the `-hf` checkpoints; no `qwen-asr` package); batching (`qwen_asr_batch_size`) is honoured whenever it can run (`effective_qwen_batch_size`). `qwen3_asr_vad` and `qwen3_asr_long` are the speech-detection variants; none is picked unless the title saves it |
 | `anime_whisper` | `asr_backend.AnimeWhisperBackend` | Japanese only, opt-in, personal non-commercial use: speech spans, 30 s windows decoded with timestamps off, forced alignment, words placed in fine speech spans. No Whisper pass, no prompt. See "anime-whisper in the app" in `docs/asr-experiments.md` |
-| Groq (`use_groq` flag, not a backend choice) | `core.transcribe_with_groq` | uploads the whole file to Groq's hosted Whisper; needs a Groq key; one blocking call with `timeout=600` |
+| Groq (`use_groq` flag, not a backend choice) | `whisper_transcribe.transcribe_with_groq` | uploads the whole file to Groq's hosted Whisper; needs a Groq key; one blocking call with `timeout=600` |
 
 `BACKENDS` / `get_backend` in `asr_backend.py` are the registry: every
 selectable backend by its stored `asr_backend_choice`, and `get_backend` raises
@@ -443,7 +443,7 @@ displays as the backend a title with no saved choice gets
 below), with `removed_asr_backend_notice()` shown in the Transcribe stage. The saved value is not rewritten.
 
 Alignment is a separate choice (`alignment_method`): `whisper_diff` (the
-default, `core.align_transcript_to_timing`) or `qwen3_forced_align`
+default, `line_alignment.align_transcript_to_timing`) or `qwen3_forced_align`
 (`forced_align.align_with_qwen3`). The forced aligner reuses the coarse pass to
 bucket lines into chunks of at most `MAX_CHUNK_SECONDS` (60 s), refuses segments
 past `HARD_CAP_SECONDS` (300 s, the aligner's own limit), and falls back to the
