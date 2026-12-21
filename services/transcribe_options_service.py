@@ -13,7 +13,6 @@ import os
 from typing import Optional
 import audio_preprocess
 import background_jobs
-import core as core_module
 import whisper_models
 import whisper_transcribe
 import segment_splitting
@@ -41,7 +40,7 @@ _DEFAULT_TUNING = {
     "beam_size": 5,
     "min_silence_ms": 1000,
     "vad_threshold": 0.5,
-    "hallucination_silence_sec": core_module.DEFAULT_HALLUCINATION_SILENCE_SEC,
+    "hallucination_silence_sec": whisper_transcribe.DEFAULT_HALLUCINATION_SILENCE_SEC,
     "min_pause_sec": segment_splitting.MIN_WORD_GAP_SECONDS,
     "separate_vocals_first": False,
     "separation_backend": "auto",
@@ -154,10 +153,10 @@ def check_transcribe_fields(fields: dict, source_language) -> dict:
             raise InvalidInputError("beam_size must be between 1 and 10.")
         updates["beam_size"] = fields["beam_size"]
     if "min_silence_ms" in fields and fields["min_silence_ms"] is not None:
-        if not core_module.MIN_SILENCE_MS_MIN <= fields["min_silence_ms"] <= core_module.MIN_SILENCE_MS_MAX:
+        if not whisper_transcribe.MIN_SILENCE_MS_MIN <= fields["min_silence_ms"] <= whisper_transcribe.MIN_SILENCE_MS_MAX:
             raise InvalidInputError(
-                f"min_silence_ms must be between {core_module.MIN_SILENCE_MS_MIN} "
-                f"and {core_module.MIN_SILENCE_MS_MAX}.")
+                f"min_silence_ms must be between {whisper_transcribe.MIN_SILENCE_MS_MIN} "
+                f"and {whisper_transcribe.MIN_SILENCE_MS_MAX}.")
         updates["min_silence_ms"] = fields["min_silence_ms"]
     if "vad_threshold" in fields and fields["vad_threshold"] is not None:
         if not 0.1 <= fields["vad_threshold"] <= 0.9:

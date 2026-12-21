@@ -69,7 +69,8 @@ def test_check_change_adds_the_api_types_check_for_api_python_and_generated_file
 def test_check_change_adds_the_type_check_only_for_checked_python_files():
     assert cc.type_steps(["lib/http.py"]) == [cc.TYPE_CHECK]
     assert cc.type_steps(["core.py"]) == [cc.TYPE_CHECK]
-    assert cc.type_steps(["tests/test_db.py", "dub.py", "docs/user-guide.md"]) == []
+    assert cc.type_steps(["voice/dub_narration.py"]) == [cc.TYPE_CHECK]
+    assert cc.type_steps(["tests/test_db.py", "tools/repo_map.py", "scanlate/hi_sam/net.py", "docs/user-guide.md"]) == []
 
 
 def test_check_change_hints_at_a_pipeline_version_bump_only_when_needed():

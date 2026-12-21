@@ -10,7 +10,6 @@ chapter markers.
 None of the engines, torch, soundfile, pydub or ffmpeg are needed: each is
 faked at its own import boundary, the same way tests/test_dub.py does.
 """
-import array
 import os
 import re
 import shutil
@@ -274,54 +273,6 @@ class TestNarrationTTSUnits:
         assert (lines[1].end - lines[1].start) < (lines[0].end - lines[0].start)
         assert len({ln.dub_filename for ln in lines}) == 1
         assert _unsigned(lines[0].dub_filename) == os.path.join("dub_clips", "line_0000-0002.wav")
-
-    # Speech at -18 dBFS is the level clips are brought to, so no gain is applied to the fake.
-    SPEECH = 4125
-
-    @pytest.fixture
-    def sampled_pydub(self, monkeypatch):
-        """Clips with real samples at 1 kHz: speech or silence for each (ms, loud) run of `pattern`."""
-        class SampledAudio(FakeAudio):
-            frame_rate = 1000
-            pattern = []
-
-            def get_array_of_samples(self):
-                return array.array("h", [self.SPEECH if loud else 0
-                                         for ms, loud in self.pattern for _ in range(ms)])
-
-            SPEECH = self.SPEECH
-
-            @classmethod
-            def from_file(cls, path):
-                return cls(sum(ms for ms, _ in cls.pattern))
-
-        module = types.ModuleType("pydub")
-        module.AudioSegment = SampledAudio
-        monkeypatch.setitem(sys.modules, "pydub", module)
-        return SampledAudio
-
-    def _two_lines(self, tmp_path):
-        lines = [Line(idx=0, start=0, end=0, zh="一", en="Nine char", speaker="N"),
-                 Line(idx=1, start=0, end=0, zh="二", en="Nine char", speaker="N")]
-        dub_narration.build_narration_track(lines, str(tmp_path), NARRATORS)
-        return lines
-
-    def test_the_cut_between_lines_is_the_pause_not_the_character_count(self, synth_calls, sampled_pydub, tmp_path):
-        # The lengths put the cut at 1.0 s; the speaker stops from 0.6 s to 0.9 s.
-        sampled_pydub.pattern = [(600, True), (300, False), (1100, True)]
-        lines = self._two_lines(tmp_path)
-        assert lines[0].end == lines[1].start == pytest.approx(0.75)
-        assert lines[0].start == 0.0 and lines[1].end == pytest.approx(2.0)
-
-    def test_without_a_pause_the_cut_falls_back_to_the_character_count(self, synth_calls, sampled_pydub, tmp_path):
-        sampled_pydub.pattern = [(2000, True)]
-        lines = self._two_lines(tmp_path)
-        assert lines[0].end == lines[1].start == pytest.approx(1.0)
-
-    def test_silence_at_the_clip_ends_is_not_taken_for_the_line_break(self, synth_calls, sampled_pydub, tmp_path):
-        sampled_pydub.pattern = [(400, False), (1200, True), (400, False)]
-        lines = self._two_lines(tmp_path)
-        assert lines[0].end == pytest.approx(1.0)
 
     def test_speaker_change_starts_a_new_unit(self, synth_calls, fake_pydub, tmp_path):
         lines = [Line(idx=0, start=0, end=0, zh="a", en="One.", speaker="A"),

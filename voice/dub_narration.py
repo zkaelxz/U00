@@ -36,16 +36,6 @@ NARRATION_TTS_MAX_CHARS = 500
 CLIP_GAP_MS = 350
 PACE_MIN, PACE_MAX = 0.75, 1.25
 
-# Where one clip holds several lines, the cut between two is moved to a pause this long inside
-# the speech, because cutting by character count put it up to a second off (measured against
-# Whisper word times on a narrated chapter); shorter dips are breaths within a sentence.
-CUT_MIN_PAUSE_MS = 150
-CUT_FRAME_MS = 10
-# Frames this far under the clip's loud frames count as a pause.
-CUT_QUIET_BELOW_DB = 25.0
-# How far from its character-count place a cut may move, as a share of the shorter piece beside it.
-CUT_SEARCH_SHARE = 0.4
-
 # A book's narration runs for hours; one log line this often shows whether memory or disk
 # crept up and how far it got if it stops.
 PROGRESS_LOG_SECONDS = 600
@@ -523,47 +513,6 @@ def _check_pace(pace: float) -> None:
         raise ValueError(f"Narration pace must be between {PACE_MIN} and {PACE_MAX}.")
 
 
-def _pause_cuts(clip, weights) -> list:
-    """Cut times (ms from the clip's start) between consecutive pieces whose text lengths are
-    `weights`: each cut is the middle of the longest pause near where the lengths put it, else
-    the length-based place. Pauses touching the clip's ends are not cuts between lines."""
-    import numpy as np
-
-    total = float(sum(weights))
-    even = [len(clip) * sum(weights[:k]) / total for k in range(1, len(weights))]
-    samples = np.array(clip.get_array_of_samples(), dtype=np.float64)
-    if clip.channels > 1:
-        samples = samples[:len(samples) // clip.channels * clip.channels].reshape(-1, clip.channels).mean(axis=1)
-    size = max(1, int(clip.frame_rate * CUT_FRAME_MS / 1000))
-    usable = len(samples) // size * size
-    if usable == 0:
-        return even
-    rms = np.sqrt((samples[:usable].reshape(-1, size) ** 2).mean(axis=1)) / float(1 << (8 * clip.sample_width - 1))
-    loud = np.percentile(rms, 95)
-    if loud <= 0:
-        return even
-    quiet = rms < loud * 10 ** (-CUT_QUIET_BELOW_DB / 20)
-    runs, begin = [], None
-    for i, q in enumerate(list(quiet) + [False]):
-        if q and begin is None:
-            begin = i
-        elif not q and begin is not None:
-            if begin > 0 and i < len(quiet) and (i - begin) * CUT_FRAME_MS >= CUT_MIN_PAUSE_MS:
-                runs.append(((begin + i) / 2 * CUT_FRAME_MS, (i - begin) * CUT_FRAME_MS))
-            begin = None
-    cuts, previous = [], 0.0
-    for k, place in enumerate(even):
-        left = place - (even[k - 1] if k else 0.0)
-        right = (even[k + 1] if k + 1 < len(even) else len(clip)) - place
-        reach = CUT_SEARCH_SHARE * min(left, right)
-        near = [r for r in runs if abs(r[0] - place) <= reach and r[0] > previous]
-        # The longest pause is the line break; the nearest breaks a tie.
-        pick = max(near, key=lambda r: (r[1], -abs(r[0] - place)))[0] if near else place
-        cuts.append(pick if pick > previous else place)
-        previous = cuts[-1]
-    return cuts if all(a < b for a, b in zip(cuts, cuts[1:])) else even
-
-
 def _stretch_times(lines, pace: float) -> None:
     """Line times to match a track played at `pace`."""
     if pace != 1.0:
@@ -603,8 +552,8 @@ def build_narration_track(lines, drama_dir: str, character_clone_map: dict, prog
     Each TTS call covers a unit of several consecutive lines where it
     can (see _narration_steps), so the audio has cross-sentence prosody
     while each line stays its own, shorter subtitle cue: a unit's clip
-    time is divided back across its lines at the pauses in the clip, in proportion
-    to their length where it has none (_pause_cuts), and
+    time is divided back across its lines in proportion to their length
+    (resegment.split_times, the same split re-segmentation uses), and
     every line in the unit points at the one shared clip.
 
     Clips are generated first, each to its own file -- any that already exist from
@@ -671,7 +620,9 @@ def _join_track(steps, lines, drama_dir: str, pace: float, narrate_original: boo
     errors, whether the track waits under NARRATION_WAITING_NAME).
     final: the whole track, which is kept under NARRATION_WAITING_NAME when the old one stays held.
     run_log: the run's _RunLog; only the whole track's join is logged."""
+    from types import SimpleNamespace
     from pydub import AudioSegment
+    from resegment import split_times
 
     errors = []
     units = [item for kind, item in steps if kind == "unit"]
@@ -700,14 +651,14 @@ def _join_track(steps, lines, drama_dir: str, pace: float, narrate_original: boo
             # Levelled here, not in the clip file, so a cached clip and its clip_signature stay valid.
             clip = stream.add(level_clip(AudioSegment.from_file(item["clip_path"])), cursor_ms)
             start_ms, end_ms = cursor_ms, cursor_ms + len(clip)
-            members = item["lines"]
-            # The cut between lines is where the clip pauses, not where the character count
-            # puts it; both use whichever text was spoken (narrate_original: the source, not the translation).
-            spoken = [(ln.zh if narrate_original else ln.en) for ln in members]
-            cuts = [start_ms + c for c in _pause_cuts(clip, [max(len((t or "").strip()), 1) for t in spoken])] \
-                if len(members) > 1 else []
             # Freed before the next clip is decoded, so only one is ever in memory.
             del clip
+            members = item["lines"]
+            # Split proportionally by whichever text was actually
+            # spoken (narrate_original: the source text, not the translation).
+            _split_texts = [(ln.zh if narrate_original else ln.en) for ln in members]
+            cuts = (split_times(SimpleNamespace(start=start_ms, end=end_ms), _split_texts)
+                    if len(members) > 1 else [])
             edges = [start_ms] + cuts + [end_ms]
             dub_filename = os.path.relpath(item["clip_path"], drama_dir)
             for k, ln in enumerate(members):

@@ -8,7 +8,7 @@ A session that writes code never reviews its own change, but only risky PRs get 
 
 ## Working rules (every role, owner 2026-11-27)
 
-1. **Assumptions first.** Before building, list what you are assuming. Before new work, ask the owner 3 clarification questions in one message and make no assumptions; skip this only when the owner already fully specified or approved the work.
+1. **Assumptions first.** Before building, list what you are assuming. Before new work, the coordinator asks the owner 3 clarification questions, skipped when the owner already fully specified or approved the work; after that, questions follow rule 3.
 2. **Confidence.** Results and recommendations state how sure you are and what would make them certain; a claim about state names its proof (PR, file, row) or says "not verified".
 3. **One question at a time.** Short, plain messages; no walls of text.
 
