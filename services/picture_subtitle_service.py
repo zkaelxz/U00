@@ -6,7 +6,7 @@ the way a subtitle file import writes them (history snapshot, undo). UI-free.
 import background_jobs
 import db
 import media_inspect
-import ocr
+from image_ocr import ocr
 from jobs import job_launch
 from lib.errors import ConflictError, DependencyUnavailableError, InvalidInputError
 from services import drama_service, metadata_service, ownership_service, settings_service
@@ -77,7 +77,7 @@ def _run_job(job_id, drama_id, path, track, language, backend, chinese_script, t
     # Imported here: hardsub_ocr needs OpenCV, which an install without the OCR extras lacks, and
     # the API must still start (the job then reports the missing package).
     try:
-        import hardsub_ocr
+        from image_ocr import hardsub_ocr
     except ImportError:
         hardsub_ocr = None
     info = {}

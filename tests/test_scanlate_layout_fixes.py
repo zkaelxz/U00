@@ -4,7 +4,7 @@ import pytest
 
 cv2 = pytest.importorskip("cv2")
 
-import ocr_layout
+from image_ocr import ocr_layout
 from scanlate import scanlate
 from scanlate import scanlate_detect
 from scanlate import scanlate_balloons

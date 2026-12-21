@@ -2015,7 +2015,7 @@ class TestRunSettings:
 
     def test_the_auto_diarize_after_transcription_carries_its_own_settings(self, isolated_db,
                                                                          monkeypatch):
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db, with_audio=True)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)

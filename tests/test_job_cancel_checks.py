@@ -10,7 +10,7 @@ import pytest
 
 import background_jobs
 import db
-import ocr
+from image_ocr import ocr
 import page_fetch_profile
 import resegment
 from engine_backends import engine_registry

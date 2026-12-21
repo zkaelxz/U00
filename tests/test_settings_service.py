@@ -134,7 +134,7 @@ def test_include_prereleases_is_not_a_general_settings_write(isolated_db):
 
 
 def test_overview_reports_which_ocr_backends_can_run_and_why_not(isolated_db, monkeypatch):
-    import ocr
+    from image_ocr import ocr
     from services import settings_service
     monkeypatch.setattr(ocr.importlib.util, "find_spec",
                         lambda name: object() if name == "pytesseract" else None)

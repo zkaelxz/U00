@@ -337,7 +337,7 @@ class _PipelineRun:
 
     def _read_hardsub_captions(self):
         o, rep = self.o, self.rep
-        import hardsub_ocr
+        from image_ocr import hardsub_ocr
         hardsub_info = {}
         self.segments = hardsub_ocr.extract_hardsub_subtitles(
             o.video_path, language=o.source_language, sample_interval=o.hardsub_interval,

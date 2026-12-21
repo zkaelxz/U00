@@ -39,7 +39,7 @@ import background_jobs
 from jobs import job_launch
 import db
 from novel import novel_text
-import ocr as ocr_module
+from image_ocr import ocr as ocr_module
 import subtitle_parse
 from services import (cover_art_service, drama_service, media_upload_service, narration_service, ownership_service,
                       settings_service)

@@ -29,7 +29,7 @@ MESSAGE = "This model is not downloaded yet. Ask the PC owner to download it fir
 def caches(tmp_path, monkeypatch):
     """Every model cache the checks read, empty, under tmp_path."""
     import audio_preprocess
-    import ocr
+    from image_ocr import ocr
     paths = {name: tmp_path / name for name in ("hf", "torch", "modelscope", "paddlex", "sep", "rapidocr")}
     for p in paths.values():
         p.mkdir()
@@ -100,7 +100,7 @@ def _sensevoice(caches):
 
 
 def _rapidocr_pages(caches):
-    import ocr
+    from image_ocr import ocr
     for spec in (ocr.RAPIDOCR_MEDIUM_DET_MODEL, ocr.RAPIDOCR_MEDIUM_REC_MODEL):
         (caches["rapidocr"] / spec["file"]).write_bytes(b"x")
 
@@ -203,7 +203,7 @@ def _route_id(case):
 def test_household_refused_when_model_missing(case, isolated_db, caches, monkeypatch):
     url, body, module, function, _populate = case
     started = _stub(monkeypatch, module, function)
-    import ocr
+    from image_ocr import ocr
     monkeypatch.setattr(ocr, "backend_problem",
                         lambda backend, *a, **k: None if backend == "paddle" else object())
     _no_loaders(monkeypatch)
@@ -218,7 +218,7 @@ def test_household_refused_when_model_missing(case, isolated_db, caches, monkeyp
 def test_household_runs_once_model_on_disk(case, isolated_db, caches, monkeypatch):
     url, body, module, function, populate = case
     started = _stub(monkeypatch, module, function)
-    import ocr
+    from image_ocr import ocr
     monkeypatch.setattr(ocr, "backend_problem", lambda *a, **k: None)
     did, session = _owned_drama(audio_filename="a.wav")
     populate(caches)
@@ -627,7 +627,7 @@ def test_sensevoice_default_cache_is_found_above_the_old_hub_folder(tmp_path, mo
 def test_manga_ocr_loads_the_cached_folder_offline(caches, monkeypatch):
     import sys
     import types
-    import ocr
+    from image_ocr import ocr
     fetched = []
     monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(
         snapshot_download=lambda repo, **kw: fetched.append((repo, kw)) or "/hub/manga"))
@@ -751,7 +751,7 @@ def test_scanlate_art_captions_on_rapidocr_need_no_paddle_models(isolated_db, ca
 
 
 def test_rapidocr_downloads_only_what_it_does_not_ship(caches):
-    import ocr
+    from image_ocr import ocr
     assert mrs.rapidocr_ready("zh", medium=False), "the small pair is inside the wheel"
     assert not mrs.rapidocr_ready("zh", medium=True)
     assert not mrs.rapidocr_ready("ko", medium=False)

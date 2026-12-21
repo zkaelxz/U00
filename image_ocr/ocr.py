@@ -27,7 +27,7 @@ from typing import Any, NamedTuple, Optional
 
 import model_activity
 import model_pins
-import ocr_layout
+from image_ocr import ocr_layout
 from lib import device_use, proc
 
 # Tesseract language codes per source language. "zh" defaults to
@@ -405,7 +405,7 @@ def _run_rapidocr(key: str, source, allow_download: bool = True):
     """One RapidOCR pass over an image path or BGR array with the engine for `key`
     ("small", "medium" or "ko"), in the text reader's own process (ocr_worker).
     `allow_download=False` (warming) keeps the GPU engine off until its weights are on disk."""
-    import ocr_worker
+    from image_ocr import ocr_worker
     return ocr_worker.read(key, source, allow_download=allow_download)
 
 
@@ -846,7 +846,7 @@ def loaded_gpu_models(with_objects: bool = False) -> list:
             out.append(("Hayai OCR", "cuda" if _hayai_ocr_on_gpu() else "cpu", globals()["_hayai_ocr_instance"]))
         if "_manga_ocr_instance" in globals():
             out.append(("Manga OCR", "cuda" if _manga_ocr_on_gpu() else "cpu", globals()["_manga_ocr_instance"]))
-    ocr_worker = sys.modules.get("ocr_worker")
+    ocr_worker = sys.modules.get("image_ocr.ocr_worker")
     if ocr_worker is not None and ocr_worker.on_gpu():
         out.append(("RapidOCR text reader", "cuda", None))
     return out if with_objects else [(name, device) for name, device, _model in out]
@@ -872,7 +872,7 @@ def release_models(empty_cuda: bool = True, keep_text_reader: bool = False) -> N
             globals().pop(name, None)
         for name in ("_paddle_instances", "_paddle_line_instances", "_rapidocr_instances"):
             globals().get(name, {}).clear()
-    ocr_worker = sys.modules.get("ocr_worker")
+    ocr_worker = sys.modules.get("image_ocr.ocr_worker")
     if ocr_worker is not None and not keep_text_reader:
         ocr_worker.stop()
     gc.collect()

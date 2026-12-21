@@ -238,7 +238,7 @@ def _stop_helper(helper: _Helper) -> None:
 def _params(key: str) -> dict:
     # Building them checks the model files on disk; once per process is enough.
     if key not in _params_cache:
-        import ocr
+        from image_ocr import ocr
         _params_cache[key] = ocr._rapidocr_params(key)
     return _params_cache[key]
 
@@ -262,7 +262,7 @@ def _gpu_retry_later(key: str) -> None:
 
 def _gpu_weights_on_disk(key: str = "medium") -> bool:
     import os
-    import ocr
+    from image_ocr import ocr
     if key == "ko":
         return os.path.isfile(ocr.rapidocr_model_path(ocr.RAPIDOCR_KOREAN_MODEL))
     return all(os.path.isfile(ocr.rapidocr_model_path(spec)) for spec in (
@@ -520,12 +520,12 @@ def _end(child) -> None:
 
 def _inline_lock():
     # The shared in-process OCR models' lock, as these reads took before the helper existed.
-    import ocr
+    from image_ocr import ocr
     return ocr._MODEL_LOCK
 
 
 def _inline_engines() -> dict:
-    import ocr
+    from image_ocr import ocr
     engines = getattr(ocr, "_rapidocr_instances", None)
     if engines is None:
         engines = {}
@@ -579,7 +579,7 @@ def _serve(engines: dict, engine_id: str, params, source) -> tuple:
     try:
         if engine_id not in engines:
             if params is None:
-                import ocr
+                from image_ocr import ocr
                 params = ocr._rapidocr_params(engine_id.split(":")[0], gpu=on_gpu)
             from rapidocr import RapidOCR
             engines[engine_id] = RapidOCR(params=params)
@@ -596,7 +596,7 @@ def _gpu_fault(engines: dict, engine_id: str, exc: Exception) -> tuple:
     """The reply for a GPU failure. A full card, or weights that could not be fetched this
     time, is tried again later (an OOM read keeps the engine); anything else drops it and
     keeps the CPU."""
-    import ocr
+    from image_ocr import ocr
     from engine_backends.redaction import redact_secrets
     torch = sys.modules.get("torch")
     oom = torch is not None and isinstance(exc, getattr(torch.cuda, "OutOfMemoryError", ()))
@@ -618,7 +618,7 @@ def _load_gpu_engine(engines: dict, engine_id: str, key: str, threads) -> tuple:
     try:
         import torch
         torch.set_num_threads(threads)
-        import ocr
+        from image_ocr import ocr
         params = ocr._rapidocr_params(key, gpu=True)
         from rapidocr import RapidOCR
         if key == "ko":

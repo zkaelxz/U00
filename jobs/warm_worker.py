@@ -574,7 +574,7 @@ def retire_idle(reason, keep_key=None):
     is admitted: they must not hold VRAM that work needs, nor count in the
     free-VRAM checks as another program's load. A busy one is its job's.
     keep_key: the starting job's own warm key, which keeps one worker it fits."""
-    ocr_worker = sys.modules.get("ocr_worker")
+    ocr_worker = sys.modules.get("image_ocr.ocr_worker")
     if ocr_worker is not None:
         try:
             ocr_worker.stop_gpu_unless_room()

@@ -46,7 +46,7 @@ the auto-derived Translation Profile and a COMET scorer.
 import whisper_models
 from lib import clock
 import json
-import ocr
+from image_ocr import ocr
 import stereo_channels
 import os
 import uuid

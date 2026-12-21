@@ -76,7 +76,7 @@ def test_check_change_hints_at_a_pipeline_version_bump_only_when_needed():
     bump = ["-DRAW_VERSION = \"4\"", "+DRAW_VERSION = \"5\""]
     read_bump = ["-READ_VERSION = \"4\"", "+READ_VERSION = \"5\""]
     assert cc.pipeline_version_steps(["scanlate/erase.py"], []) == [cc.PIPELINE_HINT]
-    assert cc.pipeline_version_steps(["ocr_layout.py"], ["+# a comment"]) == [cc.PIPELINE_HINT]
+    assert cc.pipeline_version_steps(["image_ocr/ocr_layout.py"], ["+# a comment"]) == [cc.PIPELINE_HINT]
     assert cc.pipeline_version_steps(["scanlate/erase.py"], bump) == []
     assert cc.pipeline_version_steps(["scanlate/erase.py"], read_bump) == []
     assert cc.pipeline_version_steps(["services/drama_service.py", "docs/user-guide.md"], []) == []

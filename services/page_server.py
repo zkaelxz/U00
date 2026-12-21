@@ -411,7 +411,7 @@ def _reads_art_captions(lang: str, ocr_backend) -> bool:
     OCR backends that read whole-page lines can find them; with another (manga-ocr, the
     Japanese default) the lines come from RapidOCR's page models when they are already on
     disk, and otherwise the pass would add a failure note to every page."""
-    import ocr
+    from image_ocr import ocr
     from scanlate.scanlate import caption_line_backend
     return caption_line_backend(lang, ocr_backend or ocr.auto_ocr_backend(lang)) is not None
 

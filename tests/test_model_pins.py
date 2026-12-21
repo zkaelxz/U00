@@ -19,14 +19,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Modules that download from the Hub. dub.py (frozen) and diarize.py (pyannote,
 # gated behind the owner's own token) are not pinned yet.
-LOADER_MODULES = ("whisper_models.py", "qwen3_native.py", "ocr.py", "scanlate/scanlate_detect.py",
+LOADER_MODULES = ("whisper_models.py", "qwen3_native.py", "image_ocr/ocr.py", "scanlate/scanlate_detect.py",
                   "scanlate/scanlate_lama.py")
 DOWNLOAD_CALLS = {"from_pretrained", "snapshot_download", "hf_hub_download",
                   "try_to_load_from_cache"}
 
 
 def _repos_the_loaders_name():
-    import ocr
+    from image_ocr import ocr
     import qwen3_native
     from scanlate import scanlate_detect
     from scanlate import scanlate_lama

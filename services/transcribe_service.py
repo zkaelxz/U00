@@ -60,7 +60,7 @@ import sensitivity_preset as presets
 import storage
 from engine_backends import paid_calls
 from asr_backend import audio_coverage_fraction, coverage_warning  # noqa: F401 (re-exported)
-from ocr import default_hardsub_backend
+from image_ocr.ocr import default_hardsub_backend
 import job_timing
 from services import difficult_audio_service as difficult
 from services import site_captions_service

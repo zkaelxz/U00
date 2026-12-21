@@ -390,7 +390,7 @@ def engine_preference_choices() -> tuple:
 
 
 def _ocr_choices() -> tuple:
-    import ocr
+    from image_ocr import ocr
     return tuple(ocr.OCR_BACKEND_OPTIONS)
 
 
@@ -539,7 +539,7 @@ def get_preferences() -> dict:
 def _ocr_backend_status() -> dict:
     """Per concrete backend: can it run here, and if not why and which package
     fixes it. "auto" always resolves to one of these, so it has no row."""
-    import ocr
+    from image_ocr import ocr
     cmd = str(get("tesseract_cmd")) or None
     status = {}
     for backend in _ocr_choices():
@@ -627,7 +627,7 @@ def resolve_ocr_backend(source_language: str, allowed=None, is_installed=None) -
         # The Japanese comic reader pick is an explicit choice, so a missing install is reported.
         backend, auto = str(get("scanlate_ja_reader")), False
     elif auto:
-        import ocr
+        from image_ocr import ocr
         backend = ocr.auto_ocr_backend(source_language)
     if allowed and (backend not in allowed
                     or (auto and is_installed is not None and not is_installed(backend))):

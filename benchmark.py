@@ -134,7 +134,7 @@ def run_ocr_case(case: dict, backend: str = "tesseract"):
     Runs ocr.extract_text_from_images() -- the same function Scanlate and
     novel-page-scan OCR both already use.
     """
-    import ocr as ocr_module
+    from image_ocr import ocr as ocr_module
 
     started = time.monotonic()
     try:

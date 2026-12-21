@@ -237,7 +237,7 @@ def test_free_drops_models_when_idle(monkeypatch):
 
 
 def test_ocr_models_are_listed_and_freed(monkeypatch):
-    import ocr
+    from image_ocr import ocr
     fake_model = types.SimpleNamespace(device="cuda:0")
     monkeypatch.setitem(ocr.__dict__, "_qwen3_vl_models", {"qwen3_vl_4b": (object(), fake_model)})
     monkeypatch.setitem(ocr.__dict__, "_paddle_vl_manga_model", fake_model)
@@ -291,7 +291,7 @@ def test_free_route_is_refused_for_a_remote_caller(isolated_db):
 
 
 def test_the_other_ocr_engines_and_the_bubble_detector_are_freed(monkeypatch):
-    import ocr
+    from image_ocr import ocr
     from scanlate import scanlate_detect
     for name in ("_paddle_instances", "_paddle_line_instances", "_rapidocr_instances"):
         monkeypatch.setitem(ocr.__dict__, name, {"ch": object()})

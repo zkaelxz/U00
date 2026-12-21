@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-import ocr
+from image_ocr import ocr
 import page_turns
 from scanlate import scanlate_translate
 from services import page_reread_service as reread

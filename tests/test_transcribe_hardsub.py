@@ -20,7 +20,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
     a clean run of the rest of this file (per CLAUDE.md's own rule)."""
 
     def test_success_saves_lines_from_ocr_cues(self, isolated_db, monkeypatch):
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
@@ -43,7 +43,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
         _clear(job_id)
 
     def test_empty_cues_records_failed_reason(self, isolated_db, monkeypatch):
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
@@ -60,7 +60,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
         _clear(job_id)
 
     def test_caption_reading_progress_reaches_the_job(self, isolated_db, monkeypatch):
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
@@ -86,7 +86,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
 
     def test_an_unexpected_caption_reading_error_is_raised_not_recorded(
             self, isolated_db, monkeypatch):
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
@@ -104,7 +104,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
         _clear(job_id)
 
     def test_passes_backend_interval_and_tesseract_cmd_through(self, isolated_db, monkeypatch):
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
@@ -130,7 +130,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
         _clear(job_id)
 
     def test_frames_dropped_by_a_tesseract_timeout_are_reported(self, isolated_db, monkeypatch):
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
@@ -153,7 +153,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
     def test_auto_fallback_records_the_engine_that_ran_and_surfaces_the_note(
             self, isolated_db, monkeypatch):
         import raw_transcript
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
@@ -183,7 +183,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
         # has no transcribe-time audio_path (only video), so the diarize
         # chain-start must use the separately-resolved diarize_audio_path,
         # never None and never the video file.
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db, with_audio=True)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
@@ -209,7 +209,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
                                        stopping=False):
         """Runs the apply step with a chain start that raises; `seen` gets
         the launch kwargs and the saved line count."""
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db, with_audio=True)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
@@ -266,7 +266,7 @@ class TestRunTranscribeAndApplyJobHardsubOcr:
         assert seen["launch"]["start_method"] == "spawn"
 
     def test_diarization_skipped_gracefully_with_no_drama_audio(self, isolated_db, monkeypatch):
-        hardsub_ocr = pytest.importorskip("hardsub_ocr")
+        hardsub_ocr = pytest.importorskip("image_ocr.hardsub_ocr")
         did, ddir = _drama_with_video(isolated_db, with_audio=False)
         job_id = f"transcribe_{did}"
         _seed_running_job(job_id)
