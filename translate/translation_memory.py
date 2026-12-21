@@ -14,7 +14,7 @@ suggestions -- a near-match can be wrong (one changed character can flip
 a line's meaning), so a person decides.
 
 Similarity is plain difflib, the same tool benchmark.py and
-core.align_transcript_to_timing already use -- no embedding dependency.
+line_alignment.align_transcript_to_timing already use -- no embedding dependency.
 """
 import difflib
 
