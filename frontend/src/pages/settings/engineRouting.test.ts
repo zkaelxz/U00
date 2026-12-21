@@ -163,10 +163,10 @@ describe('taskEngineNeed: why a task cannot run before it is run', () => {
     expect(taskEngineNeed(cap({ engine: 'claude', is_default: false }), [rowFor('claude', 'set')], ready)).toBeNull()
   })
 
-  it('names the missing key, pointing at the list on the same page', () => {
+  it('names the missing key and the engine whose key row the notice opens', () => {
     const n = taskEngineNeed(cap({ engine: 'claude', is_default: false }), [rowFor('claude', 'missing')], ready)!
     expect(n.id).toBe('task_key')
-    expect(n.reason).toContain('Add one under Engines and keys below')
+    expect(n.keyEngine).toBe('claude')
   })
 
   it('puts a missing package before a missing key', () => {
