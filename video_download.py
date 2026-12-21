@@ -28,6 +28,9 @@ if TYPE_CHECKING:
     # dict callers extend through extra_opts.
     from yt_dlp import _Params
 
+AUDIO_FORMAT = "bestaudio/best"
+VIDEO_FORMAT = "bestvideo+bestaudio/best"
+
 
 class DownloadError(RuntimeError):
     """Raised when yt-dlp fails to fetch/extract, so callers can show a
@@ -230,7 +233,7 @@ def download(url: str, out_dir: str, audio_only: bool = True, progress_cb=None,
 
     if audio_only:
         ydl_opts = {
-            "format": "bestaudio/best",
+            "format": AUDIO_FORMAT,
             "outtmpl": os.path.join(out_dir, "downloaded_audio.%(ext)s"),
             "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "flac"}],
             "progress_hooks": [_hook],
@@ -240,7 +243,7 @@ def download(url: str, out_dir: str, audio_only: bool = True, progress_cb=None,
         }
     else:
         ydl_opts = {
-            "format": "bestvideo+bestaudio/best",
+            "format": VIDEO_FORMAT,
             "outtmpl": os.path.join(out_dir, "downloaded_video.%(ext)s"),
             "progress_hooks": [_hook],
             "quiet": True, "no_warnings": True, "noplaylist": True,
