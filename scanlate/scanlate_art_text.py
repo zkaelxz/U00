@@ -348,11 +348,11 @@ def caption_mask(page, box: dict, for_erase: bool = False):
         dense_colour = float((spread[added_pixels] > _TAG_SATURATION).mean()) >= _DENSE_COLOUR_SATURATED
     grown = np.zeros(gray.shape, np.uint8)
     if not dense_colour:
-        grown |= cv2.dilate((brightness_ink & inside).astype(np.uint8) * 255,
-                            np.ones((_MASK_GROW, _MASK_GROW), np.uint8))
+        grown |= np.asarray(cv2.dilate((brightness_ink & inside).astype(np.uint8) * 255,
+                                       np.ones((_MASK_GROW, _MASK_GROW), np.uint8)), np.uint8)
     if added > 0:
-        grown |= cv2.dilate((ink & inside).astype(np.uint8) * 255,
-                            np.ones((_CONTRAST_MASK_GROW, _CONTRAST_MASK_GROW), np.uint8))
+        grown |= np.asarray(cv2.dilate((ink & inside).astype(np.uint8) * 255,
+                                       np.ones((_CONTRAST_MASK_GROW, _CONTRAST_MASK_GROW), np.uint8)), np.uint8)
     mask[y0:y1, x0:x1] = grown
     for bx0, by0, bx1, by1 in decoration_blocks(page, box):
         # A solid coloured block beside the lettering is a tag to keep, but bold coloured
@@ -373,8 +373,8 @@ def _without_marks_leaving(ink, open_sides):
     # Marks are told apart without long straight runs (a rail drawn through the lettering)
     # or hairlines (a light ray crossing it): either joins the letters it touches into one
     # mark that leaves the crop, and the whole title stayed.
-    runs = (cv2.morphologyEx(raw, cv2.MORPH_OPEN, np.ones((1, max(3, w // 2)), np.uint8))
-            | cv2.morphologyEx(raw, cv2.MORPH_OPEN, np.ones((max(3, h // 2), 1), np.uint8)))
+    runs = (np.asarray(cv2.morphologyEx(raw, cv2.MORPH_OPEN, np.ones((1, max(3, w // 2)), np.uint8)), np.uint8)
+            | np.asarray(cv2.morphologyEx(raw, cv2.MORPH_OPEN, np.ones((max(3, h // 2), 1), np.uint8)), np.uint8))
     solid = cv2.morphologyEx(raw, cv2.MORPH_OPEN, np.ones((_HAIRLINE_PX, _HAIRLINE_PX), np.uint8))
     solid[cv2.dilate(runs, np.ones((5, 5), np.uint8)) > 0] = 0
     count, labels = cv2.connectedComponents(solid, connectivity=8)
@@ -516,14 +516,14 @@ def _dark_art_letter_mask(page, box: dict):
     crop = page[y0:y1, x0:x1]
     if crop.size == 0 or _plain_dark_surround(page, box):
         return None
-    letters = _dark_art_stroke_mask(crop)
+    letters = np.asarray(_dark_art_stroke_mask(crop), np.uint8)
     # Big title glyphs have strokes far wider than body lettering's, so they are looked for again
     # at a stroke width that follows the box's size.
     big_px = min(_BIG_STROKE_MAX_PX, int(_BIG_STROKE_SHARE * min(box["w"], box["h"]))) | 1
     for stroke_px in {_STROKE_KERNEL_PX, max(_STROKE_KERNEL_PX, big_px)}:
         neon = _neon_letters(crop, stroke_px)
         if neon is not None:
-            letters |= neon
+            letters |= np.asarray(neon, np.uint8)
     # After the neon search too: at a big glyph's stroke width it takes in art as wide as a sash.
     letters[_bright_art_leaving(crop, (x0 > 0, y0 > 0, x1 < pw, y1 < ph))] = 0
     if not letters.any():
