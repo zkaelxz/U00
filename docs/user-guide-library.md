@@ -267,7 +267,7 @@ Raw and translated text side by side, for proofing and language learning.
   Library card; reading history (clearable); the shelf's heading and tiles line up with even padding.
 - **Quick row** just above the list: **All titles** and **Favorite**, then **No grouping**, **By series**, **By
   media type** and **By status** (there is no grouping drop-down; each series group's header has **Rename** and
-  **Delete**), and **Series (N)** at the right end, which opens the series list. On Hold and Plan to Translate
+  **Delete**). The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
   are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
@@ -910,7 +910,7 @@ workflow, which runs by itself when a merge changes the phone app.
 ### Online
 
 Online in the menu (and in the phone's bottom bar) is for series you read on sites without adding them to the
-Library. Its switch is Browse | Tracked series | Recently read, and it opens on Browse.
+Library. Its switch is Browse | Tracked series | Updates | Recently read, and it opens on Browse.
 
 **Tracked series** (called Tracking or Following before) is a cover grid of the English series you read online and only track: tap the heart on a
 series from an English site in Browse and it lands here, with where you stopped and how many chapters are new. Nothing
@@ -919,7 +919,7 @@ tracked for new chapters shows a **Tracked** tag on its cover instead.
 
 A title added from a series page in Browse starts with that page's summary and its genres as tags. Its Details show a small icon, with a tooltip, for how it was added: Browse, Grab, the extension or a pasted link.
 
-**Updates** (the second tab of the Library | Updates | History switch at the top of Library, on the PC and the phone) is one list of everything new under day headings, newest first: the new chapters of tracked series
+**Updates** (the third tab of the Online switch, on the PC and the phone) is one list of everything new under day headings, newest first: the new chapters of tracked series
 (several chapters of one series are one row) and your own followed Live channels that are live now or have a
 stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (on a site the app reads itself, the first unseen chapter; on others the series
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
@@ -927,13 +927,13 @@ at the top right, looks for new chapters; the list reloads by itself when a chec
 settings** holds the check interval and Auto-import, and **Tracked series** lists each tracked series with
 "Auto-import into", "Save new chapters as CBZ" and "Untrack…". If a list fails to load, Updates says so with
 **Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** and **Follow a
-channel**. **History** (the third tab of that switch) lists the titles you opened under day headings with
+channel**. **History** (the last tab of the Library | Series | History switch at the top of Library) lists the titles you opened under day headings with
 a button that opens the title the way its card does (**Watch**, **Listen** or **Read**), a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
 out of Library tools, which links to it. If a refresh of History fails, the list stays and a banner says "Showing the last results" with **Try again**. A member account can
 track at most 100 series ("You are already tracking 100 series"); the owner has no limit. What you track is
 yours: other members don't see your series or their new chapters, and you don't see theirs; the owner and
 admins see them all. Tracking a series someone else already tracks adds it to your list too, and untracking it
-takes it off only yours. **Recently read** (the third part of the Online switch) lists the chapters you opened from
+takes it off only yours. **Recently read** (the last part of the Online switch) lists the chapters you opened from
 there on this phone, newest first.
 
 **Browse** has two tabs. **Sources** has a switch,

@@ -19,10 +19,14 @@ const labelOf = (name: Route['name']): string => NAV_ITEMS.find((i) => i.target.
 
 // Pages that draw a breadcrumb row, so the header's Back would be a second way up beside it.
 const TRAIL_ROUTES: ReadonlySet<Route['name']> = new Set([
-  'library-tools', 'read', 'watch', 'comic', 'comic-edit', 'source-read', 'sharing', 'series-list', 'series', 'manga-series', 'manga-read',
+  'library-tools', 'read', 'watch', 'comic', 'comic-edit', 'source-read', 'series-list', 'series', 'manga-series', 'manga-read',
 ])
 
-export const hasCrumbTrail = (route: Route): boolean => TRAIL_ROUTES.has(route.name) || (route.name === 'help' && !!route.s)
+export const hasCrumbTrail = (route: Route): boolean => {
+  // The top Series list is a Library tab, so it has the tabs and no trail; a streamer's folder under it has a trail.
+  if (route.name === 'series-list') return route.streamer !== undefined
+  return TRAIL_ROUTES.has(route.name) || (route.name === 'help' && !!route.s)
+}
 
 /**
  * The trail for a nested page; empty for a top-level menu destination and for
@@ -60,8 +64,6 @@ export function routeCrumbs(route: Route, opts: CrumbOptions = {}): Crumb[] {
       ]
     case 'settings':
       return route.section ? [{ label: labelOf('settings'), href: routeHref({ name: 'settings' }) }, { label: route.section === 'uploads' ? 'Uploads' : 'Developer mode' }] : []
-    case 'sharing':
-      return [{ label: labelOf('settings'), href: routeHref({ name: 'settings' }) }, { label: 'Sharing' }]
     case 'benchmark':
       return [{ label: labelOf('diagnostics'), href: routeHref({ name: 'diagnostics' }) }, { label: labelOf('benchmark') }]
     default:

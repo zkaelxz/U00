@@ -1,4 +1,4 @@
-// Pure helpers for Settings > Sharing (SharingCard.tsx) and the Sharing page (SharingPage.tsx).
+// Pure helpers for Settings > Sharing (SharingCard.tsx) and People and access > Sharing (SharingSection.tsx).
 import { ApiError, hasStatus } from '../../api/client'
 import { describeError } from '../../components/errorMessages'
 import type { SessionState } from '../../hooks/useSession'
@@ -16,7 +16,7 @@ export function shareDefaultHelp(on: boolean, admin: boolean): string {
     ? 'On: new titles and series you create can be seen by everyone in the household.'
     : 'Off: new titles and series you create are private to you (admins can still see them).'
   const existing = admin
-    ? 'This only affects new items. Change existing ones on the Sharing page.'
+    ? 'This only affects new items. Change existing ones in People and access, under Sharing.'
     : 'This only affects new items. An admin can change existing ones one at a time.'
   return `${now} ${existing}`
 }
@@ -162,7 +162,7 @@ function shownBy(items: SharingItem[], show: SharingShow): SharingItem[] {
 }
 
 /**
- * The list as the Sharing page shows it: filtered by who can see it and by owner, then grouped. "Shared, then
+ * The list as People and access > Sharing shows it: filtered by who can see it and by owner, then grouped. "Shared, then
  * private" keeps the server's order, where a series' titles sit under it; Owner groups by owner; Title is one list
  * from A to Z.
  */

@@ -266,7 +266,7 @@ test('tracked series: save as CBZ and two-step untrack', async ({ page }) => {
   })
   await page.goto('/#/updates')
   const box = page.getByRole('main')
-  await page.getByText('Tracked series', { exact: true }).click()
+  await page.getByRole('heading', { name: 'Tracked series' }).click()
   await expect(box.getByText('· last check failed: Timed out.')).toBeVisible()
 
   // Saving new chapters as CBZ: comic sources only.

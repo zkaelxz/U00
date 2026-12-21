@@ -133,7 +133,7 @@ describe('sharing helpers', () => {
       .toMatch(/^Could not reach Baihe\./)
     expect(sharingErrorText(new ApiError(500, { code: 'internal_error', message: 'KeyError: owner_user_id' }))).not.toMatch(/KeyError/)
     expect(shareDefaultHelp(false, false)).toMatch(/^Off: .*private.*only affects new items/)
-    expect(shareDefaultHelp(true, true)).toMatch(/^On: .*on the Sharing page/)
+    expect(shareDefaultHelp(true, true)).toMatch(/^On: .*in People and access, under Sharing/)
   })
 
   it('groups shared items before private ones, keeping a series and its titles together in list order', () => {

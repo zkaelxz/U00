@@ -28,16 +28,18 @@ test('the Add tabs move between Add and Discover, and Updates and History are Li
   await expect(page.getByRole('heading', { level: 1, name: 'Browse' })).toBeVisible()
   await expect(rail.locator('[aria-current="page"]')).toHaveCount(1)
 
-  // Updates and History are tabs of Library, not rail entries: the Library entry stays lit on both.
+  // Updates is a tab of Online and History one of Library, not rail entries: their area's entry stays lit.
   await expect(rail.getByRole('link', { name: 'Updates', exact: true })).toHaveCount(0)
   await expect(rail.getByRole('link', { name: 'History', exact: true })).toHaveCount(0)
-  await page.goto('/#/library')
-  const library = page.getByRole('navigation', { name: 'Library sections' })
-  for (const [tab, hash] of [['Updates', '#/updates'], ['History', '#/history']] as const) {
-    await library.getByRole('link', { name: tab, exact: true }).click()
+  for (const [from, sections, tab, hash, area] of [
+    ['#/sources', 'Online sections', 'Updates', '#/updates', 'Online'],
+    ['#/library', 'Library sections', 'History', '#/history', 'Library'],
+  ] as const) {
+    await page.goto(`/${from}`)
+    await page.getByRole('navigation', { name: sections }).getByRole('link', { name: tab, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`${hash}$`))
     await expect(page.getByRole('heading', { level: 1, name: tab })).toBeVisible()
-    await expect(rail.getByRole('link', { name: 'Library', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(rail.getByRole('link', { name: area, exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(rail.locator('[aria-current="page"]')).toHaveCount(1)
   }
 
