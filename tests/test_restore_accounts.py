@@ -788,12 +788,17 @@ def test_a_restored_account_never_takes_this_pcs_stale_sources_rows_when_the_bac
     phone_sync.apply(uid, [{"key": "t:1:/s/old", "kind": "tracked", "payload": "{}", "updated_ms": 1, "deleted": False}])
     store_last_page.save(uid, "example.com", "https://example.com/old", "Old place")
     fid = _follow(uid)
+    src_store.track_series("site", "pc", "The PC's own series")
+    src_store.set_tracked_save("site", "pc", True)
+    own = _follow(None)
     assert _restore(data)["accounts_restored"] == 1
     assert db.auth_get_user(uid)["email"] == "restored@example.com"
-    [row] = src_store.list_tracked_series()
-    assert (row["save_cbz"], row["save_cbz_by_user_id"]) == (0, None)
-    assert src_store.followers() == {("site", "s1"): {0}}
+    saves = {r["series_id"]: (r["save_cbz"], r["save_cbz_by_user_id"]) for r in src_store.list_tracked_series()}
+    assert saves == {"s1": (0, None), "pc": (1, None)}
+    assert src_store.followers()[("site", "s1")] == {0}
     assert phone_sync.rows_since(uid, 0)[0] == []
     assert store_last_page.list_for(uid) == []
     follow = live_follow_store.get(fid)
     assert (follow["owner_user_id"], follow["pc_owner"], follow["auto_check"], follow["mode"]) == (None, 0, 0, "notify")
+    mine = live_follow_store.get(own)
+    assert (mine["pc_owner"], mine["auto_check"], mine["mode"]) == (1, 1, "auto")

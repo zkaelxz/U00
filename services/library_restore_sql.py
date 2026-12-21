@@ -613,7 +613,7 @@ def raise_account_floor(library_path: str, sources_path: str) -> None:
 
 def forget_live_accounts(sources_path: str) -> None:
     """For a restore that takes the backup's accounts while this PC's sources.db stays (the backup has
-    none): its rows name accounts the restored library doesn't have, and the restored accounts reuse ids,
+    none): its rows name accounts the restored library doesn't have, and the restored accounts can reuse those ids,
     so each row passes to the PC as for an account that matches no one. A member's CBZ saving stops first,
     since without an account it would run with the PC owner's browser sign-in, and their followed
     channels come back without the owner's powers or automatic checks."""
