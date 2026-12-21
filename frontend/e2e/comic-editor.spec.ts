@@ -26,8 +26,46 @@ async function dragBy(page: Page, target: ReturnType<Page['getByTestId']>, dx: n
   await page.mouse.up()
 }
 
+test('boxes are outlined and numbered without hover', async ({ page }) => {
+  await open(page)
+  await expect(box(page, 11)).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+  await expect(box(page, 11)).not.toHaveCSS('box-shadow', 'none')
+  await expect(box(page, 11)).toHaveText('1')
+  await expect(box(page, 12)).toHaveText('2')
+  await expect(page.getByText('No text boxes on this page.')).toHaveCount(0)
+})
+
+test('a page without boxes says how to add one', async ({ page }) => {
+  const s = await mockEditor(page)
+  s.regions = []
+  await page.goto('/#/comic/7/edit?page=1')
+  await expect(page.getByText('No text boxes on this page. Use Draw or Brush to add one.')).toBeVisible()
+})
+
+test('a failed drawing says so, and Retry draws the page again', async ({ page }) => {
+  const s = await open(page)
+  let fail = true
+  await page.route(/\/api\/jobs\/scanlate_7$/, (route) => {
+    if (!fail) return route.fallback()
+    fail = false
+    return route.fulfill({
+      json: {
+        job_id: 'scanlate_7', status: 'error', progress: 1, message: '', error: 'No font.', description: null, gpu_touching: false,
+        started_at: 1, finished_at: 2, updated_at: 2,
+      },
+    })
+  })
+  const status = page.getByRole('status').filter({ hasText: /picture/i })
+  await page.getByRole('button', { name: 'Save page' }).click()
+  await expect(status).toContainText('The picture could not be drawn.')
+  await status.getByRole('button', { name: 'Retry' }).click()
+  await expect(status).toHaveText('Picture is up to date')
+  expect(s.renders).toEqual([{ page_id: 701 }, { page_id: 701 }])
+})
+
 test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ page }) => {
   const s = await open(page)
+  await expect(page.getByText('Picture is up to date')).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page 1 of 4')
   await box(page, 12).click()
   await expect(page.getByLabel('Original')).toHaveValue('那你身后站着的是谁？')
@@ -45,6 +83,9 @@ test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ pag
     changes: { translated_text: 'Then who is behind you?', font_size: 24, text_color: '#b3261e' },
   })
   await expect(page.getByLabel('English')).toHaveValue('Then who is behind you?')
+  await expect(page.getByText('Edits not drawn yet. Save page to see them.')).toBeVisible()
+  await page.getByRole('button', { name: 'Save page' }).click()
+  await expect(page.getByText('Picture is up to date')).toBeVisible()
 
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByLabel('English')).toHaveValue('Then who is standing behind you?')

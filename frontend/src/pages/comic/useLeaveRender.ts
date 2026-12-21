@@ -1,5 +1,5 @@
 /* Which pages of a title the comic editor has changed since their typeset image was last rendered, and the background render that follows when they are left. */
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { scanlateApi } from '../../api/scanlate'
 import type { ScanlateJobStarted } from '../../types/scanlate'
@@ -20,29 +20,42 @@ interface Opts {
 export function useLeaveRender({ id, pageId, rev, dirty, jobId, onStarted, onError }: Opts) {
   // A page's rev when first loaded or when this editor last got it rendered; a moved-on rev means
   // English the typeset image does not show yet.
-  const renderedRev = useRef(new Map<number, number>())
+  const [drawn, setDrawn] = useState<ReadonlyMap<number, number>>(new Map())
+  // Pages whose render job failed (page id -> rev). Not retried by themselves, which would loop on a
+  // lasting failure; Save page and leaving the editor take them again.
+  const [failed, setFailed] = useState<ReadonlyMap<number, number>>(new Map())
+  // Pages the watched job is drawing, so a failure can take their mark back.
+  const inJob = useRef(new Map<number, number>())
   // Pages left while changed (page id -> rev then), waiting for one batched render: the render job is
   // exclusive per title, so one render per Next press would be refused while the last still runs.
   const pending = useRef(new Map<number, number>())
   // The first rev seen for a page is what its typeset image was rendered from.
-  useEffect(() => {
-    if (pageId !== null && rev !== null && !renderedRev.current.has(pageId)) renderedRev.current.set(pageId, rev)
-  }, [pageId, rev])
+  if (pageId !== null && rev !== null && !drawn.has(pageId)) setDrawn(new Map(drawn).set(pageId, rev))
+
+  const markRendered = useCallback((pid: number, at: number) => {
+    inJob.current.set(pid, at)
+    setDrawn((m) => new Map(m).set(pid, at))
+    setFailed((m) => new Map([...m].filter(([p]) => p !== pid)))
+  }, [])
+  const jobEnded = (ok: boolean) => {
+    const batch = [...inJob.current]
+    inJob.current.clear()
+    if (!ok) setFailed((m) => new Map([...m, ...batch]))
+  }
+
+  const differs = (pid: number, at: number) => failed.has(pid) || (drawn.has(pid) && drawn.get(pid) !== at)
+  const unrendered = pageId !== null && rev !== null && differs(pageId, rev)
 
   // Read at unmount and by the unload warning, not captured at mount.
-  const latest = useRef({ dirty, rev, pageId })
+  const latest = useRef({ dirty, pageId, unrendered, failed })
   useEffect(() => {
-    latest.current = { dirty, rev, pageId }
+    latest.current = { dirty, pageId, unrendered, failed }
   })
-  const changedNow = () => {
-    const { rev: at, pageId: pid } = latest.current
-    return at !== null && pid !== null && at !== renderedRev.current.get(pid)
-  }
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       const l = latest.current
-      if (!l.dirty && !changedNow() && pending.current.size === 0) return
+      if (!l.dirty && !l.unrendered && l.failed.size === 0 && pending.current.size === 0) return
       e.preventDefault()
       e.returnValue = ''
     }
@@ -53,8 +66,9 @@ export function useLeaveRender({ id, pageId, rev, dirty, jobId, onStarted, onErr
   // Leaving the editor: render what changed. The editor's own render may still be running, so retry on 409.
   useEffect(
     () => () => {
-      const pages = new Set(pending.current.keys())
-      if (changedNow() && latest.current.pageId !== null) pages.add(latest.current.pageId)
+      const l = latest.current
+      const pages = new Set([...pending.current.keys(), ...l.failed.keys()])
+      if (l.unrendered && l.pageId !== null) pages.add(l.pageId)
       if (pages.size > 0) void renderWhenFree(() => scanlateApi.render(id, null, undefined, [...pages]))
     },
     [id],
@@ -66,7 +80,7 @@ export function useLeaveRender({ id, pageId, rev, dirty, jobId, onStarted, onErr
     pending.current.clear()
     void renderWhenFree(() => scanlateApi.render(id, null, undefined, [...batch.keys()])).then((r) => {
       if ('job_id' in r) {
-        for (const [pid, at] of batch) renderedRev.current.set(pid, at)
+        for (const [pid, at] of batch) markRendered(pid, at)
         onStarted(r.job_id)
       } else {
         // Kept for the next Save page, which renders them too.
@@ -78,24 +92,25 @@ export function useLeaveRender({ id, pageId, rev, dirty, jobId, onStarted, onErr
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [pageId, jobId, id])
 
-  const markRendered = useCallback((pid: number, at: number) => void renderedRev.current.set(pid, at), [])
   // Called as the editor leaves the shown page at `at`.
   const queueLeave = (at: number | null) => {
-    if (pageId !== null && at !== null && at !== renderedRev.current.get(pageId)) pending.current.set(pageId, at)
+    if (pageId !== null && at !== null && differs(pageId, at)) pending.current.set(pageId, at)
   }
   // Save page: renders the shown page together with any pages left earlier.
   const renderNow = async (): Promise<ScanlateJobStarted> => {
     if (pageId === null) throw new Error('No page')
-    const waiting = new Map(pending.current)
+    const waiting = new Map([...failed, ...pending.current])
+    waiting.delete(pageId)
     const started =
       waiting.size > 0 ? await scanlateApi.render(id, null, undefined, [...waiting.keys(), pageId]) : await scanlateApi.render(id, pageId)
     for (const [pid, at] of waiting) {
-      renderedRev.current.set(pid, at)
+      markRendered(pid, at)
       pending.current.delete(pid)
     }
-    if (rev !== null) renderedRev.current.set(pageId, rev)
+    pending.current.delete(pageId)
+    if (rev !== null) markRendered(pageId, rev)
     return started
   }
 
-  return { markRendered, queueLeave, renderNow }
+  return { unrendered, markRendered, jobEnded, queueLeave, renderNow }
 }
