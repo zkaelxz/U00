@@ -143,7 +143,7 @@ def _default_capture(url: str):
     """Opens the share page in page_fetch's guarded browser and returns
     (rendered html, the page's own matching responses). Browser failures
     come back as a plain SourceError, like the other browser-tier readers."""
-    from page_fetch import api_capture_session
+    from sources.page_fetch import api_capture_session
     try:
         with api_capture_session(url, API_PATTERN, timeout=30, wait_ms=5000) as (page,
                                                                                  captured):

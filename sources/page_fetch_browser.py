@@ -10,8 +10,8 @@ Chrome or Edge. Nothing is downloaded here.
 import os
 import threading
 
-import browser_support
-from browser_support import BROWSER_MISSING, PACKAGE_MISSING
+from sources import browser_support
+from sources.browser_support import BROWSER_MISSING, PACKAGE_MISSING
 
 
 # Set when the app is shutting down (services/shutdown_service.py): no new

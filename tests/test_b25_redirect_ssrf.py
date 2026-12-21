@@ -237,7 +237,7 @@ class TestB25ReviewFixes:
         assert "cookie" not in seen[1] and "authorization" not in seen[1]
 
     def test_refused_hop_never_falls_through_to_the_browser(self, fake_net, monkeypatch):
-        import page_fetch
+        from sources import page_fetch
         from sources import front_door
         routes, contacted = fake_net
         rendered = []

@@ -137,7 +137,7 @@ def _quietly(fn) -> None:
 def stop_new_work() -> None:
     """No new scheduled check, poller tick or browser from here on."""
     from services import chapter_check_service
-    import page_fetch_browser
+    from sources import page_fetch_browser
     from services import live_follow_poller
     _quietly(chapter_check_service.stop_scheduler)
     _quietly(live_follow_poller.stop)
