@@ -55,7 +55,7 @@ log = logging.getLogger(__name__)
 DEFAULT_ENGINE = "claude"
 # LLM-capable engines that can tag speakers (pure MT engines cannot).
 TAG_ENGINES = ["claude", "deepseek", "gemini", "openai", "ollama"]
-MAX_CHUNK_CHARS = 200  # core.chunk_novel_text's own default
+MAX_CHUNK_CHARS = 200  # novel.novel_text.chunk_novel_text's own default
 # Matches llm_tasks.tag_speakers_by_id's batch of 15 numbered chunks and its instruction
 # prompt (about 150 tokens); a label in the reply is a few tokens plus the JSON around it.
 TAG_BATCH_SIZE = 15
