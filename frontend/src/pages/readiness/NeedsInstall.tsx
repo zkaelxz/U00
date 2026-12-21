@@ -21,7 +21,7 @@ export const ASK_OWNER = 'Ask the PC owner to set this up.'
  * Diagnostics > Packages with the package picked, or Settings for a key. Without admin rights, or away
  * from the main PC, it says who to ask instead, since the buttons would only be refused.
  */
-export function NeedsInstall({ need, onInstalled }: { need: Need; onInstalled?: () => void }) {
+export function NeedsInstall({ need, onInstalled, onSetKey }: { need: Need; onInstalled?: () => void; onSetKey?: (engine: string) => void }) {
   const pc = usePcOnly()
   const admin = useHolds('admin.diagnostics')
   const install = useNeedInstall(onInstalled)
@@ -33,7 +33,11 @@ export function NeedsInstall({ need, onInstalled }: { need: Need; onInstalled?: 
       return <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void refreshReadiness()}>Check again</button>
     }
     // A separate program (Ollama) has no install here; its link below is for everyone.
-    if (need.action === 'external') return null
+    if (need.action === 'external') {
+      return need.keyEngine && onSetKey
+        ? <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onSetKey(need.keyEngine!)}>Set {need.label} key</button>
+        : null
+    }
     if (!admin) return <p className="muted" data-testid="needs-ask-owner">{ASK_OWNER}</p>
     if (!atPc) return null
     switch (need.action) {
