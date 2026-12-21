@@ -220,11 +220,17 @@ def test_no_package_lands_in_the_tooling_layer():
     # A root module moved into a folder must keep its purpose in the map, not drop to names-only tooling.
     out = _run()
     tooling = out.split("## Entry points and tooling", 1)[1]
-    packages = [p.parent.name for p in ROOT.glob("*/__init__.py")
-                if p.parent.name not in rm.NOT_DOMAIN_PACKAGES]
+    packages = rm.domain_packages([p.relative_to(ROOT).as_posix() for p in ROOT.glob("*/__init__.py")])
     assert packages
     assert not [p for p in packages if f"\n{p}/:" in "\n" + tooling]
     assert all(f"\n{p}/ (" in out for p in packages)
+
+
+def test_packages_with_their_own_section_are_not_domain_packages():
+    layers = {"api", "services", "engine_backends", "sources", "lib", "db", "frontend"}
+    tooling = {"tests", "installer", "tools", "scripts", "extension", "android"}
+    files = [f"{name}/__init__.py" for name in layers | tooling | {"jobs", "newpkg"}]
+    assert rm.domain_packages(files) == ["jobs", "newpkg"]
 
 
 def test_domain_package_is_derived_from_the_filesystem(tmp_path, monkeypatch):
