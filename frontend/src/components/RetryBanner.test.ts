@@ -29,4 +29,12 @@ describe('RetryBanner', () => {
     const err = new ApiError(500, { code: 'internal_error', message: 'x' }, 'GET')
     expect(render({ error: err, onRetry: () => {}, busy: true })).toContain('disabled')
   })
+
+  it('in stale mode says the last results are showing and offers Try again', () => {
+    const err = new ApiError(500, { code: 'internal_error', message: 'x' }, 'GET')
+    const html = render({ error: err, onRetry: () => {}, stale: true, what: 'your history' })
+    expect(html).toContain('Showing the last results.')
+    expect(html).toContain('Try again')
+    expect(html).not.toContain('Retry')
+  })
 })
