@@ -47,7 +47,7 @@ test('the drawer shows the same groups as the rail, with 44px rows that all fit 
   await page.goto('/#/library')
   await menuButton(page).tap()
   const nav = drawer(page).getByRole('navigation', { name: 'Main' })
-  for (const heading of ['Find and add', 'Tools', 'System']) await expect(nav.getByRole('heading', { name: heading })).toBeVisible()
+  for (const heading of ['Tools', 'System']) await expect(nav.getByRole('heading', { name: heading })).toBeVisible()
   const boxes = await nav.getByRole('link').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { h: r.height, right: r.right, left: r.left } }))
   expect(boxes.length).toBeGreaterThan(5)
   for (const b of boxes) {
@@ -137,4 +137,29 @@ test('the drawer footer is icon-only for Theme and Report a problem, so it needs
   await expect(drawer(page).getByText('Report a problem', { exact: true }).filter({ visible: true })).toHaveCount(0)
   await expect(drawer(page).getByRole('button', { name: /^Theme:/ })).toBeVisible()
   await expect(drawer(page).getByRole('button', { name: 'Report a problem' })).toBeVisible()
+})
+
+test('tapping the bar tab you are under returns to its first page, then scrolls that page to the top', async ({ page }) => {
+  await page.goto('/#/history')
+  const library = page.getByRole('navigation', { name: 'Quick' }).getByRole('link', { name: 'Library', exact: true })
+  await library.tap()
+  await expect(page).toHaveURL(/#\/(library)?$/)
+  await expect(page.locator('.drama-grid .drama-card').first()).toBeVisible()
+  // Room to scroll whatever the seeded library holds.
+  await page.locator('#main-content').evaluate((el) => { el.style.paddingBottom = '2000px' })
+  await page.evaluate(() => window.scrollTo(0, 600))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  await library.tap()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+})
+
+test('Settings is the first row of the drawer foot and opens Settings', async ({ page }) => {
+  await page.goto('/#/library')
+  await page.getByRole('navigation', { name: 'Quick' }).getByRole('button', { name: 'More' }).tap()
+  const first = page.locator('.nav-drawer-foot > :first-child')
+  await expect(first).toHaveText('Settings')
+  expect((await first.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await first.tap()
+  await expect(page).toHaveURL(/#\/settings$/)
+  await expect(drawer(page)).toBeHidden()
 })

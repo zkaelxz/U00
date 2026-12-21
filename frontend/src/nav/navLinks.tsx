@@ -11,7 +11,7 @@ import { useJobs } from '../hooks/useJobs'
 import { useLoad } from '../hooks/useLoad'
 import { routeHref, type Route } from '../router'
 import { navIconPath } from './navIcons'
-import { visibleRailGroups, type NavContext } from './navItems'
+import { navId, visibleRailGroups, type NavContext } from './navItems'
 
 export function Icon({ d }: { d: string }) {
   return (
@@ -50,8 +50,8 @@ function TitleRow({ id, onNavigate }: { id: number; onNavigate?: () => void }) {
   )
 }
 
-/** `listed` is the docked open menu, which also shows 0 beside Jobs while nothing runs. */
-export function NavGroups({ route, context, collapsed = false, listed = false, onNavigate }: { route: Route; context: NavContext; collapsed?: boolean; listed?: boolean; onNavigate?: () => void }) {
+/** `listed` is the docked open menu, which also shows 0 beside Jobs while nothing runs. `omit` is an entry the caller places itself. */
+export function NavGroups({ route, context, collapsed = false, listed = false, omit, onNavigate }: { route: Route; context: NavContext; collapsed?: boolean; listed?: boolean; omit?: string; onNavigate?: () => void }) {
   const titleId = openTitleId(route)
   const running = activeCount(useJobs().jobs ?? [])
   return (
@@ -59,7 +59,7 @@ export function NavGroups({ route, context, collapsed = false, listed = false, o
       {visibleRailGroups(context).map((group) => (
         <div key={group.id} className="rail-group">
           {group.heading && <h2 className="rail-heading">{group.heading}</h2>}
-          {group.items.map(({ item, active }) => (
+          {group.items.filter(({ item }) => navId(item) !== omit).map(({ item, active }) => (
             <div key={item.label} className="rail-entry">
               <a
                 href={routeHref(item.target)}

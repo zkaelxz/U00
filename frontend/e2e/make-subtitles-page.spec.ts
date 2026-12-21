@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mockMakeSubtitles } from './makeSubtitlesMocks'
 import { navLink, openSettingsGroups } from './settingsNav'
 
-// Add has its own page in the left menu (Find and add). The run itself is
+// Add has its own page in the left menu. The run itself is
 // covered in make-subtitles.spec.ts; these check where the page lives.
 
 const AUDIO = { name: 'a.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('abc') }

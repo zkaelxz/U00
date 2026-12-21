@@ -46,6 +46,8 @@ button.nav-drawer-close { min-width: 44px; min-height: 44px; padding: 0; font-si
 .nav-drawer-foot { display: grid; gap: var(--space-2); padding: var(--space-2); border-top: 1px solid var(--border); }
 .nav-drawer-foot > button { min-height: 44px; justify-content: flex-start; }
 .nav-drawer-foot > a { min-height: 44px; display: flex; align-items: center; padding: 0 var(--space-2); }
+.nav-drawer-foot > a.nav-drawer-settings { gap: var(--space-3); color: var(--text); font-weight: var(--weight-bold); text-decoration: none; border-radius: var(--radius); }
+.nav-drawer-foot > a.nav-drawer-settings[aria-current='page'] { color: var(--accent-text); background: var(--accent-soft); }
 .nav-drawer-theme { display: flex; align-items: center; gap: var(--space-2); }
 .nav-drawer-foot > .nav-drawer-theme > .nav-drawer-report, .nav-drawer-theme .theme-menu-btn, .nav-drawer-help { min-width: 44px; min-height: 44px; justify-content: center; }
 .nav-drawer-help { display: inline-flex; align-items: center; }
