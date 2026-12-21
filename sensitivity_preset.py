@@ -5,7 +5,7 @@ sensitivity_preset.py -- the per-title "normal" / "sensitive" transcription pres
 trades false text on music or breathing for catching quieter or faster speech:
 a lower speech-detector threshold and a decode without the repeat penalties
 that can suppress genuinely repeated short dialogue ("好的好的").
-core.filter_hallucinated_segments still runs in both presets as the backstop
+whisper_hallucination.filter_hallucinated_segments still runs in both presets as the backstop
 against loops.
 """
 
