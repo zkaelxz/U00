@@ -13,6 +13,8 @@ Backends:
   - manga_ocr: purpose-built for Japanese manga speech bubbles/vertical
     text -- noticeably better than Tesseract on stylized fonts and bubble
     layouts, Japanese only. Fallback when hayai_ocr is not installed.
+  - paddle_vl_18: slow PaddleOCR-VL 1.8 manga fine-tune (Korean, Japanese, Chinese);
+    opt-in, never chosen by Auto.
   - manga_ocr_ar: experimental Japanese manga reader (CC BY-NC-SA 4.0, so
     personal use only). Opt-in; never chosen by Auto.
 """
@@ -39,7 +41,7 @@ TESSERACT_LANG_ZH_TRADITIONAL = "chi_tra"
 
 # Shared with the UI: Settings' own default-backend picker and Scanlate's
 # per-page override both offer the same choices, from this one list.
-OCR_BACKEND_OPTIONS = ["auto", "hayai_ocr", "manga_ocr", "manga_ocr_ar", "paddle", "paddle_vl_manga", "rapidocr", "tesseract"]
+OCR_BACKEND_OPTIONS = ["auto", "hayai_ocr", "manga_ocr", "manga_ocr_ar", "paddle", "paddle_vl_manga", "paddle_vl_18", "rapidocr", "tesseract"]
 
 # Burned-in video captions only: manga_ocr and paddle_vl_manga are trained on
 # manga bubbles, so they are not offered here.
@@ -486,6 +488,7 @@ _BACKEND_PACKAGES = {
     "manga_ocr": (("manga_ocr", "manga-ocr"),),
     "paddle": (("paddleocr", "paddleocr"), ("paddle", "paddlepaddle")),
     "paddle_vl_manga": (("transformers", "transformers"),),
+    "paddle_vl_18": (("transformers", "transformers"),),
     "rapidocr": (("rapidocr", "rapidocr"), ("onnxruntime", "onnxruntime"), ("shapely", "shapely"),
                  ("pyclipper", "pyclipper"), ("omegaconf", "omegaconf"), ("colorlog", "colorlog"),
                  ("six", "six"), ("tqdm", "tqdm"), ("yaml", "PyYAML")),
@@ -512,6 +515,9 @@ def backend_problem(backend: str, tesseract_cmd: str | None = None,
                 package, f"The {backend} OCR backend needs {package}. Install it in Diagnostics.")
     if backend == "manga_ocr_ar":
         return _manga_ocr_ar_package_problem()
+    if backend == "paddle_vl_18":
+        message = paddle_vl_manga_problem()
+        return BackendProblem("transformers", message) if message else None
     if backend == "paddle_vl_manga":
         message = paddle_vl_manga_problem()
         return BackendProblem("transformers", message) if message else None
@@ -833,6 +839,78 @@ def _manga_ocr_ar_loaded():
     return globals()["_manga_ocr_ar_instance"]
 
 
+# -- PaddleOCR-VL 1.8 manga fine-tune (slow reader for Korean, Japanese and Chinese crops) --
+
+PADDLE_VL_18_REPO = "sorryhyun/paddleocr-vl-1.8-manga-ft"
+PADDLE_VL_18_SUBFOLDER = "v1.1"
+# Byte sizes at the pinned revision of the v1.1 folder, the only one loaded.
+PADDLE_VL_18_FILES = {
+    "v1.1/config.json": 2391, "v1.1/generation_config.json": 133, "v1.1/chat_template.jinja": 1474,
+    "v1.1/model.safetensors": 1636208082, "v1.1/processor_config.json": 773,
+    "v1.1/tokenizer.json": 11323366, "v1.1/tokenizer_config.json": 951}
+PADDLE_VL_18_PATTERNS = ["v1.1/*"]
+# Japanese ruby comes back as <rt>reading</rt> after its kanji; the line itself is the text.
+_RUBY_TAG = re.compile(r"<rt>.*?</rt>", re.DOTALL)
+
+
+def extract_text_paddle_vl_18(image_path: str) -> str:
+    """One crop through the PaddleOCR-VL 1.8 manga fine-tune. About ten times slower than
+    RapidOCR; on the test PC it read 16 of 17 Korean dialogue crops where the stored reads had 14.
+    The weights are Apache-2.0; the card notes its training crops carry Manga109-s terms, which
+    matters only for redistribution of the model."""
+    problem = paddle_vl_manga_problem()
+    if problem:
+        from lib.errors import DependencyUnavailableError
+        raise DependencyUnavailableError(problem)
+    import qwen3_native
+    from PIL import Image
+    import torch
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+
+    with _MODEL_LOCK:
+        if "_paddle_vl_18_model" not in globals():
+            cuda = torch.cuda.is_available()
+            if cuda:
+                import vram
+                vram.check_fits("PaddleOCR-VL-1.8-manga")
+            folder = os.path.join(
+                _pinned_snapshot(PADDLE_VL_18_REPO, PADDLE_VL_18_FILES,
+                                 allow_patterns=PADDLE_VL_18_PATTERNS), PADDLE_VL_18_SUBFOLDER)
+            # The folder is already the pinned snapshot, so the revision is not used to fetch; it keeps
+            # the pin on every from_pretrained call, which tests/test_model_pins.py checks for.
+            pin = model_pins.revision(PADDLE_VL_18_REPO)
+            processor = AutoProcessor.from_pretrained(folder, trust_remote_code=False, revision=pin)
+            model = AutoModelForImageTextToText.from_pretrained(
+                folder, trust_remote_code=False, revision=pin,
+                dtype=qwen3_native.pick_dtype(torch, True) if cuda else torch.float32)
+            if cuda:
+                model = model.to("cuda")
+            model.eval()
+            globals()["_paddle_vl_18_processor"] = processor
+            globals()["_paddle_vl_18_model"] = model
+            model_activity.loaded(model)
+        model = globals()["_paddle_vl_18_model"]
+        model_activity.used(model)
+        processor = globals()["_paddle_vl_18_processor"]
+        image = Image.open(image_path).convert("RGB")
+        messages = [{"role": "user", "content": [{"type": "image", "image": image},
+                                                 {"type": "text", "text": "OCR:"}]}]
+        inputs = processor.apply_chat_template(
+            messages, add_generation_prompt=True, tokenize=True, return_dict=True,
+            return_tensors="pt").to(model.device, dtype=model.dtype)
+        output_ids = model.generate(**inputs, max_new_tokens=256)
+        generated = output_ids[:, inputs["input_ids"].shape[1]:]
+        text = processor.batch_decode(generated, skip_special_tokens=True)[0]
+        return _RUBY_TAG.sub("", text).strip()
+
+
+def paddle_vl_18_on_disk() -> bool:
+    from lib import model_offline
+    return _snapshot_complete(
+        model_offline.hf_snapshot(PADDLE_VL_18_REPO, model_pins.revision(PADDLE_VL_18_REPO)),
+        PADDLE_VL_18_FILES)
+
+
 def _manga_ocr_ar_package_problem() -> Optional[BackendProblem]:
     # Package metadata, not find_spec: status and settings saves run this, and find_spec on a torch
     # that is already loaded reads its __spec__, which the memory-headroom tests keep from being touched.
@@ -912,6 +990,9 @@ def loaded_gpu_models(with_objects: bool = False) -> list:
         model = globals().get("_paddle_vl_manga_model")
         if model is not None:
             out.append(("PaddleOCR-VL for manga", str(getattr(model, "device", "cpu")), model))
+        model = globals().get("_paddle_vl_18_model")
+        if model is not None:
+            out.append(("PaddleOCR-VL 1.8", str(getattr(model, "device", "cpu")), model))
         if "_manga_ocr_ar_instance" in globals():
             reader = globals()["_manga_ocr_ar_instance"]
             out.append(("manga-ocr-ar", str(getattr(reader, "device", "cpu")), reader))
@@ -942,7 +1023,7 @@ def release_models(empty_cuda: bool = True, keep_text_reader: bool = False) -> N
     with _MODEL_LOCK:
         globals().get("_qwen3_vl_models", {}).clear()
         for name in ("_paddle_vl_manga_model", "_paddle_vl_manga_processor", "_hayai_ocr_instance", "_manga_ocr_instance",
-                     "_manga_ocr_ar_instance"):
+                     "_manga_ocr_ar_instance", "_paddle_vl_18_model", "_paddle_vl_18_processor"):
             globals().pop(name, None)
         for name in ("_paddle_instances", "_paddle_line_instances", "_rapidocr_instances"):
             globals().get(name, {}).clear()
@@ -1071,6 +1152,8 @@ def extract_text_from_images(image_paths, backend: str = "tesseract",
         fn = extract_text_manga_ocr
     elif backend == "manga_ocr_ar":
         fn = extract_text_manga_ocr_ar
+    elif backend == "paddle_vl_18":
+        fn = extract_text_paddle_vl_18
     elif backend == "paddle_vl_manga":
         fn = extract_text_paddle_vl_manga
     elif backend == "paddle":
