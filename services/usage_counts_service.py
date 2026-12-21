@@ -13,7 +13,7 @@ from services import jobs_service
 PAGE_NAMES = (
     "admin", "benchmark", "comic", "comic-edit", "diagnostics", "discover", "drama", "follow", "following",
     "help", "history", "jobs", "library", "library-tools", "live", "make-subtitles", "manga", "manga-read",
-    "manga-series", "online-history", "read", "series", "series-list", "settings", "share", "sharing",
+    "manga-series", "online-history", "read", "series", "series-list", "settings", "share",
     "source-read", "sources", "sources-manage", "translate", "updates", "watch",
 )
 STAGE_NAMES = ("source", "translate", "review", "export")
