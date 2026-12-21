@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { hasStatus } from '../api/client'
+import { browserSession } from '../api/sessionStore'
 import { useReattachJob } from './useReattachJob'
 import { useStageDraft, type DraftStorage } from './useStageDraft'
 import { browserStorage } from './usePersistedState'
@@ -65,19 +66,43 @@ export function removeStored(storage: DraftStorage | null, key: string): void {
   }
 }
 
-/** Forget every stored result and the stage drafts; called when the person signs out. */
-export function clearStoredRuns(storage: Storage | null = browserStorage()): void {
+function removeByPrefix(storage: Storage | null, prefixes: readonly string[]): void {
   if (!storage) return
   try {
     const keys: string[] = []
     for (let i = 0; i < storage.length; i++) {
       const k = storage.key(i)
-      if (k && (k.startsWith(RUN_KEY_PREFIX) || k.startsWith('baihe.draft.'))) keys.push(k)
+      if (k && prefixes.some((p) => k.startsWith(p))) keys.push(k)
     }
     keys.forEach((k) => storage.removeItem(k))
   } catch {
     // Blocked storage holds nothing of ours.
   }
+}
+
+/** Forget every stored result and the stage drafts; called when the person signs out. */
+export function clearStoredRuns(storage: Storage | null = browserStorage()): void {
+  removeByPrefix(storage, [RUN_KEY_PREFIX, 'baihe.draft.'])
+}
+
+const ACCOUNT_LOCAL = [
+  // Typed names, and pointers to the last person's own run, stream and series.
+  'baihe.pref.glossary.ui.', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink', 'baihe.pref.sources.lastSeries',
+  // Sent to whichever account is signed in. The phone lists go together with their sync cursor (phoneTracked, phoneTrackedGone,
+  // phoneReads, phoneSync): a cursor from another account would skip rows. The PC keeps each account's synced copy.
+  'baihe.pref.watch.at', 'baihe.pref.watch.serverSeen.', 'baihe.pref.browse.phoneTracked', 'baihe.pref.browse.phoneReads', 'baihe.pref.browse.phoneSync',
+]
+// Parked line edits, undo handles and dismissed suggestions. The tab's other keys describe the device, not the person.
+const ACCOUNT_SESSION = ['baihe.review.', 'baihe.watch.draft.', 'baihe.characters.']
+
+/**
+ * Forget what the last person left in this browser, for when someone else signs in. More than clearStoredRuns, which
+ * also runs when a session expires: the same person may come back to their parked edits then.
+ */
+export function clearAccountStorage(local: Storage | null = browserStorage(), session: Storage | null = browserSession()): void {
+  clearStoredRuns(local)
+  removeByPrefix(local, ACCOUNT_LOCAL)
+  removeByPrefix(session, ACCOUNT_SESSION)
 }
 
 /**

@@ -13,14 +13,15 @@
  * signed out. App shows the Login page, or, if the app was already on screen,
  * a sign-in overlay above it so unsaved drafts stay mounted. Sign out always
  * shows the Login page, so nothing stays behind on a shared device. A 401 also
- * forgets the stored answers (clearStoredRuns), as Sign out does.
+ * forgets the stored answers (clearStoredRuns), as Sign out does. The overlay lifts
+ * only for the person who was signed in; for anyone else the page starts over.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 
 import { logout as apiLogout, me as apiMe, type AuthMe } from '../api/auth'
 import type { PcMode } from '../api/pcOnly'
 import { onUnauthorized, hasStatus } from '../api/client'
-import { clearStoredRuns } from './useStoredRun'
+import { clearAccountStorage, clearStoredRuns } from './useStoredRun'
 
 export type SessionState =
   | { status: 'loading' }
@@ -148,6 +149,51 @@ onUnauthorized(() => {
   markSignedOut(true)
 })
 
+// Whose data the page holds (null: not known). Kept through a sign-out, which empties the session's user.
+let pageUserId: number | null = null
+
+const userIdOf = (me: AuthMe): number | null => (me.auth_enabled && me.signed_in ? (me.user?.id ?? null) : null)
+
+let startingOver = false
+
+// Pages react to leaving by asking to stay or by parking the open edit again; neither may happen when starting over.
+// Listening from load, because browsers may run window listeners for these in the order they were added.
+if (typeof window !== 'undefined') {
+  for (const type of ['beforeunload', 'pagehide', 'visibilitychange']) {
+    window.addEventListener(type, (e) => {
+      if (startingOver) e.stopImmediatePropagation()
+    }, { capture: true })
+  }
+}
+
+/** Reload at the app root with the last person's browser copies gone, so nothing they had open carries over. */
+function startOver(): void {
+  clearAccountStorage()
+  startingOver = true
+  // Only the hash differs from the root, so navigating there would not reload.
+  window.history.replaceState(null, '', '/')
+  window.location.reload()
+}
+
+/** Take a /me answer. Every answer goes through here, so none can put another account on the current page. */
+function applyMe(me: AuthMe): void {
+  const expired = sessionExpired(state)
+  if (gateView({ status: 'ready', me }) === 'app') {
+    const id = userIdOf(me)
+    const bothKnown = pageUserId !== null && id !== null
+    // Under the overlay an unknown id counts as someone else. Elsewhere it is normal: the PC owner has none.
+    if (expired ? !bothKnown || id !== pageUserId : bothKnown && id !== pageUserId) {
+      startOver()
+      return
+    }
+    pageUserId = id
+  } else if (expired) {
+    // Still signed out: keep the overlay (and the drafts under it) rather than swap in Login.
+    return
+  }
+  set({ status: 'ready', me })
+}
+
 let load: Promise<void> | null = null
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -156,7 +202,7 @@ export const ME_RETRY_MS = [1000, 2000, 5000, 10000, 30000]
 
 function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<void> {
   return fetchMe().then(
-    (me) => set({ status: 'ready', me }),
+    applyMe,
     (e: unknown) => {
       // A 401 already switched to signed out; nothing to retry.
       if (hasStatus(e, 401)) return
@@ -178,10 +224,8 @@ export function loadSession(fetchMe: () => Promise<AuthMe> = () => apiMe()): Pro
 export function recheckSession(fetchMe: () => Promise<AuthMe> = () => apiMe()): Promise<'signed_in' | 'signed_out' | 'failed'> {
   return fetchMe().then(
     (me) => {
-      const out = me.auth_enabled && !me.signed_in
-      // Still signed out: keep the overlay (and the drafts under it) rather than swap in Login.
-      if (!(out && sessionExpired(state))) set({ status: 'ready', me })
-      return out ? 'signed_out' : 'signed_in'
+      applyMe(me)
+      return me.auth_enabled && !me.signed_in ? 'signed_out' : 'signed_in'
     },
     () => 'failed' as const,
   )
@@ -217,5 +261,7 @@ export function resetSessionForTests(next: SessionState = { status: 'loading' })
   load = null
   clearTimeout(retryTimer)
   state = next
+  pageUserId = next.status === 'ready' ? userIdOf(next.me) : null
+  startingOver = false
   listeners.clear()
 }

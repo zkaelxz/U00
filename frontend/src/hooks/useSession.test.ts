@@ -230,6 +230,102 @@ describe('expired mid-visit (sign-in overlay)', () => {
   })
 })
 
+describe('someone else signs in', () => {
+  const fakeStorage = (keys: string[]) => {
+    const m = new Map(keys.map((k) => [k, 'x']))
+    return {
+      m,
+      get length() { return m.size },
+      key: (i: number) => [...m.keys()][i] ?? null,
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    }
+  }
+  const LOCAL_KEPT = ['theme', 'baihe.pref.library.view', 'baihe.pref.browse.phoneSites']
+  const SESSION_KEPT = ['baihe.pcProfilePicked', 'baihe.chunkReloadAt']
+  const setup = () => {
+    const localStorage = fakeStorage([
+      'baihe.run.a', 'baihe.draft.1.dub', 'baihe.pref.glossary.ui.1', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink',
+      'baihe.pref.sources.lastSeries', 'baihe.pref.watch.at.1', 'baihe.pref.watch.atTime.1', 'baihe.pref.watch.serverSeen.1',
+      'baihe.pref.browse.phoneTracked', 'baihe.pref.browse.phoneTrackedGone', 'baihe.pref.browse.phoneReads', 'baihe.pref.browse.phoneSync', ...LOCAL_KEPT,
+    ])
+    const parked = ['baihe.review.draft.1.2', 'baihe.review.tmDismissed.1', 'baihe.watch.draft.1', 'baihe.characters.mergeUndo.1', 'baihe.characters.renameUndo.1']
+    const sessionStorage = fakeStorage([...parked, ...SESSION_KEPT])
+    const reload = vi.fn()
+    const replaceState = vi.fn()
+    vi.stubGlobal('window', { localStorage, sessionStorage, location: { reload }, history: { replaceState } })
+    return { reload, replaceState, local: localStorage.m, session: sessionStorage.m, parked }
+  }
+  const other = meOf({ user: { ...user, id: 2, email: 'sam@example.com', display_name: 'Sam' } })
+  const noId = meOf({ user: { ...user, id: null } })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('the same person: the overlay lifts, no reload, parked edits kept', async () => {
+    const t = setup()
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    expect(await recheckSession(() => Promise.resolve(meOf()))).toBe('signed_in')
+    expect(getSession()).toEqual(ready())
+    expect(t.reload).not.toHaveBeenCalled()
+    expect([...t.session.keys()]).toEqual([...t.parked, ...SESSION_KEPT])
+  })
+  it('a different person: reloads at the root, the overlay stays up, and only the last person’s copies go', async () => {
+    const t = setup()
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(other))
+    expect(t.replaceState).toHaveBeenCalledWith(null, '', '/')
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect(sessionExpired(getSession())).toBe(true)
+    expect([...t.local.keys()]).toEqual(LOCAL_KEPT)
+    expect([...t.session.keys()]).toEqual(SESSION_KEPT)
+  })
+  it('an id missing on either side reloads', async () => {
+    const t = setup()
+    resetSessionForTests({ status: 'unavailable' })
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(meOf()))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(noId))
+    expect(t.reload).toHaveBeenCalledTimes(2)
+    resetSessionForTests({ status: 'ready', me: noId })
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(noId))
+    expect(t.reload).toHaveBeenCalledTimes(3)
+    expect(sessionExpired(getSession())).toBe(true)
+  })
+  it('remembers who was signed in from the first /me, and through Sign out', async () => {
+    const t = setup()
+    await loadSession(() => Promise.resolve(meOf()))
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(meOf()))
+    expect(t.reload).not.toHaveBeenCalled()
+    await signOut(() => Promise.resolve({}))
+    await recheckSession(() => Promise.resolve(other))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+  })
+  it('a first /me that answers late, after the session expired, is held to the same rule', async () => {
+    const t = setup()
+    resetSessionForTests({ status: 'unavailable' })
+    markSignedOut(true)
+    await loadSession(() => Promise.resolve(other))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect(sessionExpired(getSession())).toBe(true)
+  })
+  it('an account that changed without a 401 reloads too; the PC owner, who has no id, does not', async () => {
+    const t = setup()
+    resetSessionForTests({ status: 'ready', me: noId })
+    await recheckSession(() => Promise.resolve(noId))
+    expect(t.reload).not.toHaveBeenCalled()
+    resetSessionForTests(ready())
+    await recheckSession(() => Promise.resolve(other))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('isRemoteAdmin', () => {
   it('is an admin without admin.library on a signed-in session', () => {
     expect(isRemoteAdmin(ready({ permissions: ['library.read', 'admin.users.read'] }))).toBe(true)
