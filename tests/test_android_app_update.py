@@ -183,7 +183,7 @@ def test_fetch_route_is_pc_only_and_returns_numbers_only(http, folder):
 # --- the phone's check asks GitHub when the server holds nothing newer ----------
 
 def test_pressing_check_fetches_the_published_build_before_answering(http, folder, isolated_db, monkeypatch):
-    monkeypatch.setattr(svc, "_last_refresh", 0.0)
+    monkeypatch.setattr(svc, "_last_refresh", svc._NEVER_REFRESHED)
     _serve(http, code=b"1167")
     client = loopback_client(create_app(ApiSettings()))
     assert client.get(VERSION, params={"refresh": "true"}).json() == {"version_code": 1167}
@@ -191,7 +191,7 @@ def test_pressing_check_fetches_the_published_build_before_answering(http, folde
 
 def test_forced_checks_are_spaced_and_a_github_failure_still_answers(http, folder, isolated_db, monkeypatch):
     _publish(folder, "7")
-    monkeypatch.setattr(svc, "_last_refresh", 0.0)
+    monkeypatch.setattr(svc, "_last_refresh", svc._NEVER_REFRESHED)
     client = loopback_client(create_app(ApiSettings()))
     # Nothing is served, so the fetch fails; the phone still gets the build the server holds.
     assert client.get(VERSION, params={"refresh": "true"}).json() == {"version_code": 7}
@@ -218,9 +218,25 @@ def test_the_apk_is_still_refused_when_its_sha256_does_not_match(http, folder):
 
 def test_presses_of_check_reach_github_at_most_once_every_two_minutes(monkeypatch):
     calls = []
-    monkeypatch.setattr(svc, "_last_refresh", 0.0)
+    monkeypatch.setattr(svc, "_last_refresh", svc._NEVER_REFRESHED)
     monkeypatch.setattr(svc, "fetch_latest", lambda: calls.append(1))
     for now in (1000.0, 1060.0, 1119.0, 1121.0):
         monkeypatch.setattr(svc.time, "monotonic", lambda now=now: now)
         svc.refresh_from_github(force=True)
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("force", [True, False])
+def test_the_first_check_just_after_boot_still_reaches_github(monkeypatch, force):
+    import importlib
+    import threading
+    # A reload gives the state a server launched at login starts in.
+    fresh = importlib.reload(svc)
+    calls = []
+    monkeypatch.setattr(fresh, "fetch_latest", lambda: calls.append(1))
+    monkeypatch.setattr(fresh.time, "monotonic", lambda: 5.0)
+    fresh.refresh_from_github(force=force)
+    for t in threading.enumerate():
+        if t is not threading.current_thread() and t.daemon:
+            t.join(timeout=2)
+    assert len(calls) == 1
