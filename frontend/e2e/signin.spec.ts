@@ -127,6 +127,17 @@ test('signed in: the You menu is named for the user and shows the email; Sign ou
   expect(s.logoutHeaders).toHaveLength(1)
   expect(s.logoutHeaders[0]['x-csrf-token']).toBe('csrf-token-123')
   expect(s.logoutHeaders[0]['x-baihe-local']).toBe('1')
+  // Someone else signs in in this same tab, which loads a fresh page: nothing the last person left is offered to them.
+  await page.evaluate(() => {
+    sessionStorage.setItem('baihe.review.draft.1.2', 'x')
+    localStorage.setItem('baihe.pref.browse.phoneReads', '{}')
+  })
+  await page.getByRole('link', { name: 'Sign in with Google' }).click()
+  await expect(page.getByRole('heading', { name: 'Stand-in for Google' })).toBeVisible()
+  s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  await page.goto('/#/library')
+  await expect(menu.locator('summary')).toHaveAttribute('aria-label', 'You: Sam')
+  expect(await page.evaluate(() => [sessionStorage.getItem('baihe.review.draft.1.2'), localStorage.getItem('baihe.pref.browse.phoneReads')])).toEqual([null, null])
   expect(s.unmocked).toEqual([])
 })
 
@@ -146,7 +157,7 @@ test('a 401 mid-visit shows a sign-in overlay above the still-mounted app', asyn
   expect(s.unmocked).toEqual([])
 })
 
-test('a 401 with a draft open keeps the draft; signing in from another tab brings it back', async ({ page }) => {
+test('a 401 with a draft open keeps the draft for the same person signing back in; for someone else the page starts over', async ({ page }) => {
   // + Add, and with it New title, is for sessions that hold library.create.
   const s = await mockAuth(page, { ...ME.signedIn, permissions: [...ME.signedIn.permissions, 'library.create'] })
   // Typing a title asks the duplicate check; whether it fires before the session ends depends on timing.
@@ -173,6 +184,34 @@ test('a 401 with a draft open keeps the draft; signing in from another tab bring
   await expect(overlay).toHaveCount(0)
   await expect(title).toHaveValue('Unsaved draft title')
   await title.fill('Unsaved draft title, still editable')
+  // The session ends again, and this time someone else signs in: the page starts over at the root without the draft.
+  s.unauthorizedPaths.add('/api/jobs')
+  s.me = ME.signedOut
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(overlay).toBeVisible()
+  await page.evaluate(() => {
+    sessionStorage.setItem('baihe.review.draft.1.2', 'x')
+    // Stands in for the pages that ask to stay, or park the open edit, as the page goes away.
+    window.addEventListener('beforeunload', (e) => e.preventDefault())
+    const park = () => sessionStorage.setItem('baihe.watch.draft.1', 'x')
+    window.addEventListener('pagehide', park)
+    document.addEventListener('visibilitychange', park)
+  })
+  let asked = false
+  page.on('dialog', (d) => {
+    asked = true
+    void d.accept()
+  })
+  s.unauthorizedPaths.delete('/api/jobs')
+  s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  const reloaded = page.waitForEvent('load')
+  await overlay.getByRole('button', { name: "I've signed in" }).click()
+  await reloaded
+  await expect(page.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Sam')
+  await expect(overlay).toHaveCount(0)
+  await expect(title).toHaveCount(0)
+  expect(asked).toBe(false)
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /draft/.test(k)))).toEqual([])
   expect(s.loginUrls).toEqual([])
   expect(s.unmocked).toEqual([])
 })
