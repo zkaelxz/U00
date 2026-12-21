@@ -39,7 +39,7 @@ export const OCR_LABELS: Record<string, string> = {
   tesseract: 'Tesseract',
   paddle: 'PaddleOCR',
   manga_ocr: 'Manga OCR',
-  manga_ocr_ar: 'manga-ocr-ar (experimental)',
+  manga_ocr_ar: 'Manga OCR AR (experimental)',
   paddle_vl_manga: 'PaddleOCR-VL (manga)',
 }
 
