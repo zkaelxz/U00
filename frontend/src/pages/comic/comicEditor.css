@@ -17,7 +17,7 @@
 .ce-box:hover { border: 2px solid var(--accent); }
 .ce-box[data-selected] { border: 3px solid var(--accent); box-shadow: 0 0 0 1px #fff, 0 0 0 2px #000; }
 .ce-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.ce-num { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); min-width: 18px; padding: 0 4px; box-sizing: border-box; border: 1px solid #fff; border-radius: 9px; background: #111; color: #fff; font-size: 11px; line-height: 16px; text-align: center; pointer-events: none; }
+.ce-num { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); min-width: 18px; padding: 0 4px; box-sizing: border-box; border: 1px solid #fff; border-radius: var(--radius-pill); background: #111; color: #fff; font-size: var(--text-xs); line-height: var(--leading-tight); text-align: center; pointer-events: none; }
 .ce-box[data-selected] .ce-num { background: var(--accent); }
 .ce-status { margin: 0; font-size: var(--text-sm); color: var(--muted); }
 .ce-hint { margin: 0; color: var(--muted); }
