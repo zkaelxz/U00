@@ -1,7 +1,7 @@
 """Which review-check thresholds apply to a title.
 
 Drama dialogue is paced and has short pauses, so the defaults in
-core.diagnose_line_coverage and engine_backends.llm_tasks.smart_segment_lines are
+line_alignment.diagnose_line_coverage and engine_backends.llm_tasks.smart_segment_lines are
 tuned for it and stay the "default" profile. Streamer speech is faster and
 has long silent stretches (reading chat, gameplay), so those same limits
 flag most of a transcript and bury the lines that need a look; the
@@ -17,7 +17,7 @@ _STREAMER_MODE = "streamer_vod"
 @dataclass(frozen=True)
 class ReviewThresholds:
     profile: str
-    # core.diagnose_line_coverage
+    # line_alignment.diagnose_line_coverage
     gap_seconds: float
     long_duration_seconds: float
     # engine_backends.llm_tasks.smart_segment_lines
