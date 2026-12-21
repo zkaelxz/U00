@@ -222,8 +222,9 @@ matches stay below; if no engine is available it says so and search still works.
   downloader can't join, such as a Twitch highlight, is fetched again with ffmpeg, which can't use a saved
   cookie login); the audio is extracted for alignment and the video kept for export. A link that sends
   something other than audio or video (a playlist file named like a video, say) stops; the job's Details say why.
-  Only web formats (HTTP, DASH or HLS) are downloaded: a site that offers only another kind (RTMP, RTSP, FTP)
-  stops with yt-dlp's "Requested format is not available".
+  Only web formats on http or https addresses (plain files, DASH, HLS, HDS or Smooth Streaming) are downloaded,
+  and only such caption tracks are saved: a site that offers only another kind (RTMP, RTSP, FTP) stops with
+  yt-dlp's "Requested format is not available".
 - **Several downloads from links**: up to 3 run at once, each starting at least 20 seconds after the last.
   Press Download on more titles and they wait in line ("Queued: 2nd in line" on that title and in Jobs);
   Cancel works while waiting. You can leave the page. If Baihe restarts, waiting downloads are gone and the
