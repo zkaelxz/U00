@@ -1,4 +1,4 @@
-// One tap makes the comic or novel title with its source link and tracks it with Download new chapters on; shared by Find & Add results and Browse lists.
+// One tap makes the comic or novel title with its source link and tracks it with Download new chapters on; shared by the Add page results and Browse lists.
 // A series on an English site is only followed instead (no title, nothing imported): it is read online and shows on the Following page.
 import { useState } from 'react'
 

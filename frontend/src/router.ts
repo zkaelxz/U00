@@ -53,7 +53,7 @@ export type Route =
   // tab: "#/sources?tab=manage" opens Sites; no tab opens the source list.
   // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills the Paste a link box.
   // open: "#/sources?source=mh&series=12&title=Name" opens that series' chapter list (the Updates page's New chapters rows).
-  // q: "#/sources?q=Name" (Find & Add hands a typed name over) fills the search box and runs it.
+  // q: "#/sources?q=Name" (the Add page hands a typed name over) fills the search box and runs it.
   | { name: 'sources'; tab?: SourcesTab; url?: string; open?: OpenSeries; q?: string }
   // The old Manage sources page, kept as a deep link: it opens the Sites tab of Browse and
   // scrolls to the area named by "?tab=network".

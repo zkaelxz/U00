@@ -205,7 +205,7 @@ const NO_EXTRAS: CreateExtras = { series: '', newSeriesName: '', preset: DEFAULT
 // successful create or Cancel clears it.
 type CreateDraft = { form: DramaCreateRequest; extras: CreateExtras }
 
-// New title is opened again from Find & Add, which leaves this page, so what was typed is kept outside it,
+// New title is opened again from the Add page, which leaves this page, so what was typed is kept outside it,
 // for the account that typed it only: a shared browser must not show the next person someone else's draft.
 let kept: { user: number | null; draft: CreateDraft | null } = { user: null, draft: null }
 
@@ -533,7 +533,7 @@ export default function LibraryPage() {
           {showFirstSteps && (
             <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => setStartedDismissed(false)}>Show first steps</button>
           )}
-          {/* Find & Add holds the link box, Choose a file, Add a title by hand and Open Text; a phone reaches it from its
+          {/* the Add page holds the link box, Choose a file, Add a title by hand and Open Text; a phone reaches it from its
               bar. While the first-steps card shows, it is the page's one call to action. */}
           {showAdd && <ButtonLink variant="primary" href={addHref}>+ Add</ButtonLink>}
         </>
