@@ -722,6 +722,47 @@ test.describe('with sound', () => {
     expect(Number(await page.evaluate(() => localStorage.getItem('baihe.pref.watch.at.3')))).toBeCloseTo(at, 3)
   })
 
+  test('the sign-in overlay pauses the sound, and no place is kept or sent while it is up', async ({ page }) => {
+    await page.goto('/#/watch/3')
+    await ready(page)
+    await playButton(page).click()
+    await expect.poll(() => audioTime(page)).toBeGreaterThan(0.3)
+    const posts: string[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/watch-position$/.test(new URL(r.url()).pathname)) posts.push(r.url())
+    })
+    await page.route('**/api/auth/me', (r) => r.fulfill({ json: ME.signedOut }))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+    await expect(page.getByRole('dialog', { name: "You've been signed out" })).toBeVisible()
+    await expect.poll(() => page.locator('audio').evaluate((a: HTMLAudioElement) => a.paused)).toBe(true)
+    const kept = () => page.evaluate(() => [localStorage.getItem('baihe.pref.watch.at.3'), localStorage.getItem('baihe.pref.watch.atTime.3')])
+    const before = await kept()
+    posts.length = 0
+    // Playing on by any other means still keeps nothing, past the time a place is saved at.
+    await page.locator('audio').evaluate((a: HTMLAudioElement) => a.play())
+    await page.waitForTimeout(6000)
+    await page.locator('audio').evaluate((a: HTMLAudioElement) => a.pause())
+    await twoFrames(page)
+    expect(await kept()).toEqual(before)
+    expect(posts).toEqual([])
+  })
+
+  test('while /me fails, a pause keeps the place in this browser and sends nothing', async ({ page }) => {
+    await page.route('**/api/auth/me', (r) => r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }))
+    const posts: string[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/watch-position$/.test(new URL(r.url()).pathname)) posts.push(r.url())
+    })
+    await page.goto('/#/watch/3')
+    await ready(page)
+    await rowButton(page, 6).click()
+    await expect(time(page)).toHaveText(/^0:1[0-9]\./)
+    await pauseButton(page).click()
+    await expect.poll(() => page.evaluate(() => Number(localStorage.getItem('baihe.pref.watch.at.3')))).toBeGreaterThanOrEqual(10)
+    await page.waitForTimeout(500)
+    expect(posts).toEqual([])
+  })
+
   test('leaving before the sound has loaded leaves the saved place as it was', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('baihe.pref.watch.at.3', '20'))
     // The sound never answers, so the saved place is never read back.
@@ -997,6 +1038,68 @@ test.describe('with sound', () => {
     await expect(field(page)).toHaveValue('Line 2, typed before the phone slept')
     await expect(now(page).getByRole('status')).toHaveText(RESTORED)
     expect(sent).toEqual([])
+  })
+
+  test('a parked fix waits for the account, and does not replace one being typed', async ({ page }) => {
+    let up = false
+    await page.route('**/api/auth/me', (r) => (up ? r.fallback() : r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })))
+    const lines = await serverLines(page)
+    const [first, second] = [0, 1].map((idx) => lines.find((l) => l.idx === idx)!)
+    await page.addInitScript(([key, value]) => {
+      if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, value)
+    }, [PARKED, JSON.stringify({ lineId: second.id, seen: second.en, draft: 'Parked before', refused: false })])
+    await page.goto('/#/watch/3')
+    await ready(page)
+    await expect(field(page)).toHaveCount(0)
+    await rowButton(page, 1).click()
+    await page.keyboard.press('e')
+    await expect(field(page)).toHaveValue(first.en)
+    await field(page).fill('Typed now')
+    up = true
+    await page.waitForResponse((r) => r.url().endsWith('/api/auth/me') && r.ok())
+    await twoFrames(page)
+    await expect(field(page)).toHaveValue('Typed now')
+    expect(await parked(page)).toContain('Parked before')
+    await page.keyboard.press('Escape')
+    await expect(field(page)).toHaveValue('Parked before')
+  })
+
+  test('a fix still waiting survives a save that finishes while the page is put away', async ({ page }) => {
+    let up = false
+    await page.route('**/api/auth/me', (r) => (up ? r.fallback() : r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })))
+    const lines = await serverLines(page)
+    const waiting = ['Waiting one', 'Waiting two'].map((draft, i) => {
+      const line = lines.find((l) => l.idx === i + 1)!
+      return JSON.stringify({ lineId: line.id, seen: line.en, draft, refused: false })
+    })
+    await page.addInitScript(([key, first, second]) => {
+      sessionStorage.setItem(`${key}.aside`, JSON.stringify([first]))
+      sessionStorage.setItem(key, second)
+    }, [PARKED, ...waiting])
+    let release!: () => void
+    const heldSave = new Promise<void>((r) => { release = r })
+    await page.route(SAVE_URL, async (r) => {
+      await heldSave
+      await r.fallback()
+    })
+    await page.goto('/#/watch/3')
+    await ready(page)
+    await rowButton(page, 1).click()
+    await page.keyboard.press('e')
+    await field(page).fill('Typed now')
+    up = true
+    await page.waitForResponse((r) => r.url().endsWith('/api/auth/me') && r.ok())
+    await now(page).getByRole('button', { name: 'Save and play' }).click()
+    const visibility = (state: string) => page.evaluate((state) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    }, state)
+    await visibility('hidden')
+    release()
+    await expect(field(page)).toHaveValue('Waiting two')
+    await visibility('visible')
+    await now(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(field(page)).toHaveValue('Waiting one')
   })
 
   test('a fix parked while the page was put away is dropped again when it is shown, so a cancelled fix is not offered back', async ({ page }) => {

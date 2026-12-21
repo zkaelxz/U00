@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { ApiError } from '../../api/client'
 import { followWatchParty, watchPartyApi, type WatchPartyRoom } from '../../api/watchParty'
 import { buttonClass } from '../../components/uiClasses'
+import { accountWritesBlocked } from '../../hooks/useSession'
 import { routeHref } from '../../router'
 import { clockOffset, movesToMatch } from './watchPartyLogic'
 
@@ -33,7 +34,8 @@ export function WatchParty({ dramaId, mediaRef, joinCode }: {
   const match = useCallback(() => {
     const el = mediaRef.current
     const r = room.current
-    if (!el || !r) return
+    // The party must not start the sound under the sign-in overlay.
+    if (!el || !r || accountWritesBlocked()) return
     const move = movesToMatch(r, offset.current, Date.now(), el)
     if (!move.seekTo && !move.play && !move.pause) return
     quietUntil.current = Date.now() + ECHO_MS
@@ -73,7 +75,7 @@ export function WatchParty({ dramaId, mediaRef, joinCode }: {
     let timer: ReturnType<typeof setTimeout> | null = null
     const send = () => {
       timer = null
-      if (!el) return
+      if (!el || accountWritesBlocked()) return
       watchPartyApi.setState(code, !el.paused, el.currentTime).then(
         (r) => {
           room.current = r

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { markSignedOut, resetSessionForTests } from '../../hooks/useSession'
 import { attachLockScreen, lockScreenAction } from './useLockScreen'
 
 class FakeMedia extends EventTarget {
@@ -135,6 +136,21 @@ describe('presses on the player', () => {
     lockScreenAction(asEl(m), 'seek', Number.NaN)
     lockScreenAction(asEl(m), 'rewind', 3)
     expect(m.currentTime).toBe(100)
+  })
+
+  it('does not start the sound under the sign-in overlay; Pause still works', () => {
+    resetSessionForTests({ status: 'unavailable' })
+    markSignedOut(true)
+    try {
+      const m = media()
+      lockScreenAction(asEl(m), 'play')
+      expect(m.play).not.toHaveBeenCalled()
+      m.paused = false
+      lockScreenAction(asEl(m), 'pause')
+      expect(m.paused).toBe(true)
+    } finally {
+      resetSessionForTests()
+    }
   })
 
   it('survives a play the browser refuses', async () => {

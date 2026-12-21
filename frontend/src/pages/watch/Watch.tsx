@@ -24,7 +24,7 @@ import { buttonClass } from '../../components/uiClasses'
 import { useDetailsMenu } from '../../hooks/useDetailsMenu'
 import { scrollBehavior, useMediaQuery } from '../../hooks/useMediaQuery'
 import { browserStorage, readPref, writePref } from '../../hooks/usePersistedState'
-import { useSession } from '../../hooks/useSession'
+import { accountKnown, accountWritesBlocked, sessionExpired, useAccountKnown, useSession } from '../../hooks/useSession'
 import { useShortcut } from '../../hooks/useShortcut'
 import { formatClock } from '../../labels'
 import { Breadcrumbs } from '../../nav/BreadcrumbNav'
@@ -59,8 +59,8 @@ import { useLockScreen } from './useLockScreen'
 import { useWatchMarks } from './useWatchMarks'
 import {
   attentionIndex, checkStep, currentLine, fixIsDirty, focusAfterFix, followPaused, followScroll, isReadOnlyKind, lineToFix, linesToCheck, loopLineAt, openFix,
-  freshServerPlace, newerPlace, ownScrollUntil, parkedOutcome, parkFix, positionKey, positionTimeKey, quietSkip, readParkedFix, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, speakerSlots, spokenOrder,
-  stepIndex, titleKindAndLanguages, unparkedFix, unparkFix, watchKey, watchVerb, type LineFix,
+  freshServerPlace, newerPlace, ownScrollUntil, parkedOutcome, parkFix, positionKey, positionTimeKey, quietSkip, readParkedFix, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, setParkedAside, speakerSlots, spokenOrder, takeParked,
+  stepIndex, titleKindAndLanguages, unparkedFix, watchKey, watchVerb, type LineFix,
 } from './watchLogic'
 import './watch.css'
 
@@ -75,6 +75,18 @@ const StillPlayer = memo(Player)
 // A save sent on leaving the page, per title, while it runs. A page opened again waits for it, so it neither lists
 // the lines from before that save nor offers back a fix that is about to be saved.
 const leavingSaves = new Map<number, Promise<void>>()
+
+/** Keep the title's place in this browser and, with `toServer`, for the account; true when it was sent. */
+function savePlace(id: number, seconds: number, toServer = true): boolean {
+  if (accountWritesBlocked()) return false
+  const storage = browserStorage()
+  writePref(storage, positionKey(id), seconds)
+  writePref(storage, positionTimeKey(id), Date.now())
+  if (!toServer || !accountKnown()) return false
+  writePref(storage, serverSeenKey(id), seconds)
+  void readerApi.saveWatchPosition(id, seconds).catch(() => undefined)
+  return true
+}
 
 export default function WatchPage({ id, party }: { id: number; party?: string }) {
   const phone = useMediaQuery('(max-width: 640px)')
@@ -270,10 +282,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
     resume()
     player.current?.seek(0)
     showCurrent(0)
-    writePref(browserStorage(), positionKey(id), 0)
-    writePref(browserStorage(), positionTimeKey(id), Date.now())
-    writePref(browserStorage(), serverSeenKey(id), 0)
-    void readerApi.saveWatchPosition(id, 0).catch(() => undefined)
+    savePlace(id, 0)
     clearResumed()
   }
 
@@ -537,7 +546,7 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
       const local = { seconds: Number(readPref(storage, positionKey(id), 0)) || 0, at: Number(readPref(storage, positionTimeKey(id), 0)) || null }
       const seen = readPref<number | null>(storage, serverSeenKey(id), null)
       const at = resumePoint(newerPlace(local, freshServerPlace(server, typeof seen === 'number' ? seen : null)), el.duration)
-      if (server) writePref(storage, serverSeenKey(id), server.seconds)
+      if (server && !accountWritesBlocked()) writePref(storage, serverSeenKey(id), server.seconds)
       if (at === null) return
       player.current?.seek(at)
       setResumedAt(at)
@@ -551,13 +560,7 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
     }, () => undefined).finally(heard)
     const waitLimit = window.setTimeout(heard, 2000)
     const save = (toServer = true) => {
-      if (!settled) return
-      writePref(storage, positionKey(id), el.currentTime)
-      writePref(storage, positionTimeKey(id), Date.now())
-      if (!toServer) return
-      lastServerSave = Date.now()
-      writePref(storage, serverSeenKey(id), el.currentTime)
-      void readerApi.saveWatchPosition(id, el.currentTime).catch(() => undefined)
+      if (settled && savePlace(id, el.currentTime, toServer)) lastServerSave = Date.now()
     }
     const tick = () => save(Date.now() - lastServerSave >= SERVER_SAVE_EVERY_MS)
     const frame = () => {
@@ -608,6 +611,12 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
       window.removeEventListener('pagehide', onLeave)
     }
   }, [id, playable, player, showCurrent])
+
+  // The sign-in overlay covers the page; the sound must not play on beneath it.
+  const expired = sessionExpired(useSession())
+  useEffect(() => {
+    if (expired) mediaRef.current?.pause()
+  }, [expired])
 
   const clearResumed = useCallback(() => setResumedAt(null), [])
   // The line Loop line repeats, by the card's own rule, so the line repeated is the line the card shows.
@@ -706,6 +715,14 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
   useEffect(() => {
     fixRef.current = fix
   }, [fix])
+  // Until every parked fix has been offered, parking the open one must not lose the one waiting.
+  const offered = useRef(false)
+  const parkedHere = useRef(false)
+  const park = useCallback((left: LineFix, store: Storage | null) => {
+    if (!offered.current && !parkedHere.current) setParkedAside(id, store)
+    parkedHere.current = true
+    parkFix(id, left, store)
+  }, [id])
 
   const focus = (where: ReturnType<typeof focusAfterFix>) => requestAnimationFrame(() => {
     const target = where === 'card' ? cardRef : where === 'field' ? fieldRef : fixButtonRef
@@ -728,13 +745,15 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     const body = left && lineEditPatch(left.seen, left.draft)
     if (!left || !body) return
     const store = browserSession()
-    parkFix(id, left, store)
+    park(left, store)
+    // The save would go to whoever is signed in now.
+    if (accountWritesBlocked()) return
     // A save already running is the one to wait for; sending the draft again would be refused as a change. A refused
     // fix is not sent: it would go over the other person's text, which the viewer has seen but not chosen to replace.
     const sent = saving.current ?? (left.conflict ? null : patchLine(id, left.lineId, body).then(() => true))
     if (!sent) return
     const run = sent.then((ok) => {
-      if (ok) unparkFix(id, store)
+      if (ok) takeParked(id, store)
     }, () => {
       // Kept parked for the next visit.
     })
@@ -742,22 +761,20 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     void run.finally(() => {
       if (leavingSaves.get(id) === run) leavingSaves.delete(id)
     })
-  }, [id])
+  }, [id, park])
 
   // Phones rarely fire beforeunload and may discard a tab that is put away, so a hidden page parks its fix (sending
   // nothing) for the reloaded tab to offer back; shown again, the open box holds it and the parked copy goes.
   useEffect(() => {
     const store = browserSession()
-    let parked = false
     const hide = () => {
       const left = fixRef.current
       if (!left || !fixIsDirty(left)) return
-      parkFix(id, left, store)
-      parked = true
+      park(left, store)
     }
     const show = () => {
-      if (parked) unparkFix(id, store)
-      parked = false
+      if (parkedHere.current) takeParked(id, store)
+      parkedHere.current = false
     }
     const onVisibility = () => (document.visibilityState === 'hidden' ? hide() : show())
     document.addEventListener('visibilitychange', onVisibility)
@@ -768,31 +785,37 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('pageshow', show)
     }
-  }, [id])
+  }, [id, park])
 
-  const offered = useRef(false)
+  // The parked fix may be another person's until /me says whose page this is.
+  const known = useAccountKnown()
+  const boxOpen = fix !== null
   useEffect(() => {
-    if (offered.current || !ready || !canEdit) return
-    offered.current = true
+    if (offered.current || boxOpen || !ready || !canEdit || !known) return
     const offer = () => {
+      if (offered.current || fixRef.current || !accountKnown()) return
       const store = browserSession()
-      const parked = readParkedFix(id, store)
-      if (!parked) return
-      // From here the open box holds it, or there is nothing to bring back.
-      unparkFix(id, store)
-      const index = lineIndex.get(parked.lineId)
-      const line = index === undefined ? undefined : ordered[index]
-      const outcome = parkedOutcome(parked, line)
-      if (outcome === 'gone') setStatus(RESTORE_GONE)
-      else if (outcome === 'open' && line) {
-        setFix(unparkedFix(parked, line))
-        setStatus(RESTORED)
+      for (let parked = readParkedFix(id, store); parked; parked = readParkedFix(id, store)) {
+        // From here the open box holds it, or there is nothing to bring back.
+        takeParked(id, store)
+        parkedHere.current = false
+        const index = lineIndex.get(parked.lineId)
+        const line = index === undefined ? undefined : ordered[index]
+        const outcome = parkedOutcome(parked, line)
+        if (outcome === 'gone') setStatus(RESTORE_GONE)
+        else if (outcome === 'open' && line) {
+          setFix(unparkedFix(parked, line))
+          setStatus(RESTORED)
+          // Any other one waits until this box closes.
+          return
+        }
       }
+      offered.current = true
     }
     const running = leavingSaves.get(id)
     if (running) void running.then(offer)
     else offer()
-  }, [id, ready, canEdit, lineIndex, ordered])
+  }, [id, boxOpen, ready, canEdit, known, lineIndex, ordered])
 
   const startFix = () => {
     if (!canEdit || fix || !ready) return

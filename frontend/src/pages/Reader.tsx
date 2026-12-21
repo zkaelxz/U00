@@ -46,7 +46,7 @@ import { lineEditPatch } from './reader/readerLineEdit'
 import { LINES_CHANGED_MESSAGE } from './workspace/stages/review/reviewLogic'
 import { stageLabel } from './workspace/stages'
 import { titleKind } from './workspace/titleKind'
-import { useSession } from '../hooks/useSession'
+import { accountWritesBlocked, useSession } from '../hooks/useSession'
 import { useChosenForYou } from '../hooks/useChosenForYou'
 import { holds } from './diagnostics/adminUsers'
 import { useAction } from './reader/useReaderAction'
@@ -409,6 +409,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     [id, shownPage, chapterSize],
   )
   useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving) => {
+    if (accountWritesBlocked()) return
     // Leaving the page: the reply has nowhere to go, but the save must still reach the server.
     readerApi.saveProgress(p.id, p.page, p.size, leaving ? keepaliveFetch : undefined).then(
       (r) => {
