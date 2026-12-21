@@ -45,9 +45,10 @@ from types import SimpleNamespace
 from typing import Optional
 
 import background_jobs
+from novel import novel_text
 from jobs import crash_retry, gpu_guard, job_launch, warm_worker
-import core as core_module
 import whisper_models
+import whisper_transcribe
 import segment_splitting
 import db
 from lib.safe_paths import plain_file_in
@@ -105,7 +106,7 @@ def build_auto_initial_prompt(drama_id: int, extra_names: str = "", with_excerpt
     title text (the captions can become its lines), so a caller who may not read lines gets only the names."""
     drama = ownership_service.require_drama(drama_id)
     terms = db.list_run_glossary_terms(drama)
-    glossary_names = core_module.build_initial_prompt(terms).rstrip("。")
+    glossary_names = whisper_transcribe.build_initial_prompt(terms).rstrip("。")
     prompt = "、".join(x for x in (glossary_names, (extra_names or "").strip()) if x)
     if prompt:
         prompt += "。"
@@ -114,11 +115,11 @@ def build_auto_initial_prompt(drama_id: int, extra_names: str = "", with_excerpt
     novel_path = os.path.join(db.drama_dir(drama_id), "raw_novel_context.txt")
     if os.path.exists(novel_path):
         with open(novel_path, "r", encoding="utf-8") as f:
-            prompt = core_module.combine_initial_prompt(
-                prompt, core_module.extract_novel_excerpt_for_prompt(f.read()))
+            prompt = novel_text.combine_initial_prompt(
+                prompt, novel_text.extract_novel_excerpt_for_prompt(f.read()))
     else:
         # The video site's own captions spell this title's names and terms the way its speakers say them.
-        prompt = core_module.combine_initial_prompt(
+        prompt = novel_text.combine_initial_prompt(
             prompt, site_captions_service.hint_text(drama_id, site_captions_service.ASR_HINT_CHARS))
     return prompt
 
@@ -590,7 +591,7 @@ def _run_transcribe_and_apply_job(job_id, drama_id, audio_path, transcript_mode,
                                    diarize_audio_path=None, use_gpu=False,
                                    asr_backend_choice="whisper", alignment_method="whisper_diff",
                                    min_speakers=None, max_speakers=None,
-                                   hallucination_silence_sec=core_module.DEFAULT_HALLUCINATION_SILENCE_SEC,
+                                   hallucination_silence_sec=whisper_transcribe.DEFAULT_HALLUCINATION_SILENCE_SEC,
                                    min_pause_sec=segment_splitting.MIN_WORD_GAP_SECONDS,
                                    gpu_app_settings=None, diarize_requested=False):
     """The thread-job body (start_transcribe_run uses it for hardsub_ocr):
@@ -758,7 +759,7 @@ def _record_groq_usage(drama_id, groq_usage) -> None:
         # not as a free request.
         unknown = not groq_usage["failed"] and not groq_usage["seconds"]
         paid_calls.record_audio_call(
-            "groq", core_module.GROQ_DEFAULT_MODEL,
+            "groq", whisper_transcribe.GROQ_DEFAULT_MODEL,
             "transcribe_groq_length_unknown" if unknown else "transcribe_groq",
             **groq_usage, drama_id=drama_id)
     except Exception as exc:
