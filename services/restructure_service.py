@@ -224,7 +224,7 @@ def delete_line(drama_id: int, line_id: int, expected_line_ids, confirm: bool = 
 
 def merge_lines(drama_id: int, line_ids, expected_line_ids) -> dict:
     """Merges 2+ ADJACENT lines (given in order) into the first: text joined
-    as core.merge_adjacent_short_lines joins it, end = last line's end, the
+    as line_alignment.merge_adjacent_short_lines joins it, end = last line's end, the
     first line keeps its id/speaker; its flag, else the first merged line's
     flag, is kept. Its lang stays only when every merged line shares it. The others' notes/emotions move onto it (the first
     line's own win on a conflict)."""

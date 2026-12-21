@@ -7,7 +7,7 @@ import os
 import pytest
 
 from novel import dictionary
-import diarize
+from diarization import diarize
 import sensevoice_tags
 
 

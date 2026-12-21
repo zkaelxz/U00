@@ -38,7 +38,7 @@ export async function runReadingSpeedScenario(page: Page) {
   await expect(page.getByTestId('line-counts')).toContainText('2 flagged')
 
   await openTab(page, 'Look for problems')
-  const fold = page.locator('details.section').filter({ has: page.locator(':scope > summary .section-title', { hasText: /^Flag lines for review$/ }) })
+  const fold = page.locator('details.section').filter({ has: page.locator(':scope > summary .section-title', { hasText: /^Flag by rules \(no AI\)$/ }) })
   if ((await fold.getAttribute('open')) === null) await fold.locator(':scope > summary').click()
   await expect(fold).toHaveAttribute('open', '')
 

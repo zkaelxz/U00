@@ -78,7 +78,7 @@ TRANSLATE_PROMPT_VERSION = "6"
 
 
 # A pause this long between two lines is treated as a scene break. Matches
-# core.diagnose_line_coverage's large-gap default so both agree on "large".
+# line_alignment.diagnose_line_coverage's large-gap default so both agree on "large".
 SCENE_BREAK_GAP_SECONDS = 3.0
 # A pause this long is a cut between scenes, where a subtitle run may start another lane: the
 # line after it loses only the English of a scene that is over.

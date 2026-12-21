@@ -1,6 +1,6 @@
 """The comic 'no pages' 422 names the real cause: a browser tier that could
 not start comes before the Bilibili sign-in hint."""
-import page_fetch_browser
+from sources import page_fetch_browser
 import pytest
 from services import sources_import_service as imp
 from sources import adaptive, ladder

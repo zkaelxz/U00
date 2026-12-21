@@ -455,7 +455,7 @@ passes the independent checks:
 | AI recovery of a changed layout | When a novel adapter's page loads but its layout no longer matches, the chapter is marked "needs AI help"; after you confirm an engine (one AI call) the page opens in Review extraction, and nothing is written until you import it. Web app and API only (`cli.py` has no sources commands). |
 | Tests | `tests/test_adaptive_extraction.py` — mocked engine, no network. |
 
-## Signed-in browser sessions (Step 23k) — `sources/auth_browser.py`, `page_fetch.py`
+## Signed-in browser sessions (Step 23k) — `sources/auth_browser.py`, `sources/page_fetch.py`
 
 For pages that only show their content to a signed-in account. The app
 never asks for, sees or stores a password.

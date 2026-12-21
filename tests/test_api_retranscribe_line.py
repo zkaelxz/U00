@@ -872,7 +872,7 @@ def test_the_timeout_give_up_works_with_a_real_result_channel(tmp_path, monkeypa
     job's real queue is a ResultChannel, not a plain mp.Queue."""
     import multiprocessing as mp
     import threading
-    import job_process_result
+    from jobs import job_process_result
     from services import retranscribe_worker as rw
 
     ended = threading.Event()

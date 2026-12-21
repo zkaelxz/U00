@@ -167,7 +167,7 @@ def at_running_cap(jobs: dict, owner_user_id) -> bool:
     record says cancelled, but it still holds a thread (and maybe the GPU)."""
     if owner_user_id is None:
         return False
-    import job_force_stop
+    from jobs import job_force_stop
     running = count(jobs, owner_user_id, "running")
     return running + job_force_stop.abandoned_owned_by_locked(owner_user_id) \
         >= MAX_RUNNING_JOBS_PER_USER

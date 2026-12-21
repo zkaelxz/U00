@@ -83,7 +83,7 @@ _DOWNLOAD_TIMEOUT_SECONDS = 60 * 60
 def _fetch_modelscope(report, cancelled) -> None:
     import sys
     import time
-    import job_process_kill
+    from jobs import job_process_kill
     import sensevoice_tags
     from lib.proc import stream_tree
     try:
@@ -204,7 +204,7 @@ def _fetch_pyannote(report, cancelled) -> None:
     # Unpinned on purpose (model_pins): it is the owner's own gated download, the same files
     # pyannote's Pipeline.from_pretrained would fetch on the first run, but with the token
     # read from .env or the environment and a plain reason when Hugging Face refuses.
-    import diarize
+    from diarization import diarize
     from services import settings_service
     token = settings_service.resolve_key("hf_token")
     if not token:
@@ -233,7 +233,7 @@ _NEMOTRON_FILES = ["config.json", "processor_config.json", "model.safetensors"]
 
 
 def _fetch_nemotron(report, cancelled) -> None:
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     _fetch_hub([diarize_nemotron.MODEL_ID], report, cancelled, allow_patterns=_NEMOTRON_FILES)
 
 

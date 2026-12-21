@@ -57,15 +57,20 @@ test('History: days, Resume, search, and Clear history on the PC; Library tools 
     { drama_id: 2, line_idx: 1, percent_complete: 10, accessed_at: '2026-01-05T08:00:00', title_en: 'Heaven Official\'s Blessing', title_zh: null },
   ]
   await page.route('**/api/library/history', (route) => json(route, { items }))
+  await page.route('**/api/library/dramas*', (route) => json(route, { count: 2, items: [
+    { id: 1, title_en: 'Grandmaster of Demonic Cultivation', title_zh: null, media_type: 'audio_drama', content_mode: null },
+    { id: 2, title_en: 'Heaven Official\'s Blessing', title_zh: null, media_type: 'novel', content_mode: null },
+  ] }))
   await page.route('**/api/library/history/clear', (route) => {
     items = []
     return json(route, { cleared: 2 })
   })
   await page.goto('/#/history')
   await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Today' }).getByRole('link', { name: 'Grandmaster of Demonic Cultivation' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Today' }).getByText('Grandmaster of Demonic Cultivation')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Earlier' }).getByText("Heaven Official's Blessing")).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Resume' })).toHaveCount(2)
+  await expect(page.getByRole('link', { name: 'Listen Grandmaster of Demonic Cultivation' })).toHaveAttribute('href', '#/watch/1')
+  await expect(page.getByRole('link', { name: "Read Heaven Official's Blessing" })).toHaveAttribute('href', '#/read/2')
   await page.getByRole('searchbox', { name: 'Search history' }).fill('heaven')
   await expect(page.getByText('Grandmaster of Demonic Cultivation')).toHaveCount(0)
   await page.getByRole('searchbox', { name: 'Search history' }).fill('')

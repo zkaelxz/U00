@@ -36,7 +36,7 @@ test('Bulk switches: 44px targets, no sideways scroll, the warning shows', async
     })
     expect(hit).toEqual({ top: true, bottom: true, width: 44 })
   }
-  for (const b of await list.getByRole('button', { name: /^(Check consistency|Tag emotion|Generate notes|Flag lines for a second look)$/ }).all())
+  for (const b of await list.getByRole('button', { name: /^(Check consistency|Tag emotion|Generate notes|Ask AI to flag lines)$/ }).all())
     expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
   await list.getByRole('switch', { name: 'Bulk: Generate notes' }).tap()

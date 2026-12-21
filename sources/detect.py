@@ -254,7 +254,7 @@ def classify(status: Optional[int], headers=None, body: str = "", url: str = "",
         reasons.append(FailureReason.JAVASCRIPT_REQUIRED)
 
     if FailureReason.JAVASCRIPT_REQUIRED not in reasons and not has_embedded_state(body):
-        from page_fetch import looks_like_unrendered_shell
+        from sources.page_fetch import looks_like_unrendered_shell
         shell = looks_like_unrendered_shell(body, text)
         js_notice = any(m in lower for m in _JS_REQUIRED_MARKERS)
         if shell["is_shell"] or (js_notice and len(text) < 600):
@@ -311,7 +311,7 @@ def evidence(status, headers, body, url, final_url="") -> dict:
 
 def _shell_evidence(body: str) -> dict:
     try:
-        from page_fetch import looks_like_unrendered_shell
+        from sources.page_fetch import looks_like_unrendered_shell
         shell = looks_like_unrendered_shell(body, visible_text(body))
     except Exception:
         return {"shell_confidence": None, "shell_reasons": []}

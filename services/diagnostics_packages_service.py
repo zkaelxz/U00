@@ -23,7 +23,7 @@ from typing import Any
 
 import background_jobs
 import storage
-import job_process_kill
+from jobs import job_process_kill
 import dependency_updates
 import diagnostics
 import diagnostics_torch as gpu_torch

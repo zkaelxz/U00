@@ -151,7 +151,7 @@ def _compute() -> dict:
 
 
 def _nemotron_transformers_ok() -> bool:
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     return "transformers" not in diarize_nemotron.missing_packages()
 
 

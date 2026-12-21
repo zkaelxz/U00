@@ -40,7 +40,7 @@ from asr_backend import coverage_warning
 from core import Line
 from line_alignment import align_transcript_to_timing, split_user_transcript
 from whisper_transcribe import transcribe_for_timing
-from diarize import select_device
+from diarization.diarize import select_device
 from services import difficult_audio_service as difficult, settings_service, timing_settings_service
 from services.qwen3_requirements_service import MISSING_VAD_MESSAGE as _MISSING_VAD_MESSAGE
 from services.qwen3_requirements_service import import_failure_message

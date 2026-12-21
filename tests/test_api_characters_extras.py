@@ -12,7 +12,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 
 
-import diarize
+from diarization import diarize
 from core import Line
 from services import characters_service
 from tests.api_helpers import error_of

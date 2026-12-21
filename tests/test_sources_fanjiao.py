@@ -228,7 +228,7 @@ def test_site_terms_entry():
 
 
 def test_known_sites_points_at_the_live_domain():
-    from known_sites import KNOWN_SITES
+    from sources.known_sites import KNOWN_SITES
     fj = [s for s in KNOWN_SITES if "Fanjiao" in s["name"]]
     assert fj and fj[0]["url"] == "https://www.fanjiao.co/"
 
@@ -238,7 +238,7 @@ def test_default_capture_uses_page_fetchs_guarded_session(monkeypatch):
     browser), watching only the three album calls; the adapter never
     sends an API request of its own."""
     import contextlib
-    import page_fetch
+    from sources import page_fetch
     seen = {}
 
     class Page:
@@ -292,7 +292,7 @@ def test_front_door_preview_passes_allow_browser(monkeypatch):
 ])
 def test_browser_failures_become_source_errors(monkeypatch, exc, reason):
     import contextlib
-    import page_fetch
+    from sources import page_fetch
 
     @contextlib.contextmanager
     def broken(url, url_pattern, **kw):

@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 
 import background_jobs
 from jobs import job_launch
-import page_fetch_profile
-import page_fetch_browser
+from sources import page_fetch_profile
+from sources import page_fetch_browser
 from services import page_server
 import process_guard
 from api.api_config import ApiSettings

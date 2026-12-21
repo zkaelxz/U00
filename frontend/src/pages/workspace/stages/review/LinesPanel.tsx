@@ -392,7 +392,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   // Simple keeps its own step buttons over the list; every other view steps with Jump to, in the transport row.
   const jumpTo = (stacked: boolean, onDone?: () => void) => (
     <JumpTo counts={{ flagged: data?.flagged_count ?? 0, unreviewed: data?.unreviewed_count ?? 0, no_speaker: fill.stepCount, gap: gaps.gaps.length }}
-            noMedia={mediaKind === null} onMove={(d, k) => void ctl.moveFlagged(d, k)} onGap={gapStep}
+            onMove={(d, k) => void ctl.moveFlagged(d, k)} onGap={gapStep}
             gapIndex={gapIndex} onGoGap={(n) => focusGap(sortedGaps[n - 1])} stacked={stacked} onDone={onDone} />
   )
   const showJumpTo = !simple && !queue.on && !emptyDrama && !!data

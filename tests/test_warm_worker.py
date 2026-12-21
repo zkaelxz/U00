@@ -15,7 +15,7 @@ import pytest
 import background_jobs as bg
 import db
 import storage
-import job_process_kill
+from jobs import job_process_kill
 from jobs import (crash_retry, gpu_guard, job_launch, job_runner, job_settings, job_table, process_worker,
                   warm_worker)
 

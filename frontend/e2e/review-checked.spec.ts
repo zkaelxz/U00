@@ -23,7 +23,7 @@ async function activate(page: Page, n: number) {
 test('Mark checked badges the line, the Not checked filter drops it, and an edit clears the mark', async ({ page }) => {
   await page.goto('/#/drama/3/review')
   await expect(rows(page)).toHaveCount(3)
-  await page.getByRole('radio', { name: /^Not checked/ }).check()
+  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: /^Not checked/ }).check()
   await expect(rows(page)).toHaveCount(3)
   const row = await activate(page, 0)
   await row.getByRole('button', { name: 'Mark checked' }).click()

@@ -44,8 +44,8 @@ if str(REPO_ROOT) not in sys.path:
 import portable
 portable.activate_portable_mode()
 
-import diarize
-import job_process_kill
+from diarization import diarize
+from jobs import job_process_kill
 import media_inspect
 import subtitle_parse
 import whisper_models
@@ -373,7 +373,7 @@ def run_diarization(clip: dict, opts) -> dict:
     reset_peak_vram()
     started = time.monotonic()
     if backend == "nemotron":
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         turns, _ = diarize_nemotron.diarize(clip["audio"], use_gpu=opts.use_gpu)
         info["device"] = "cuda" if opts.use_gpu else "cpu"
     else:

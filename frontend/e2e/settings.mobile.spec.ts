@@ -74,3 +74,11 @@ test('Settings shows only Text size and Style of Display on a phone', async ({ p
   await expect(page.locator('[aria-label="Display"]').getByLabel('Spacing', { exact: true })).toHaveCount(0)
   await expect(page.locator('[aria-label="Display"]').getByLabel('Nav position', { exact: true })).toHaveCount(0)
 })
+
+test('the phone section list has no Expand / collapse menu until a section is open', async ({ page }) => {
+  await page.goto('/#/settings')
+  await expect(page.getByRole('tab', { name: /Engines and keys/ })).toBeVisible()
+  await expect(page.getByText('Expand / collapse')).toBeHidden()
+  await page.getByRole('tab', { name: /Engines and keys/ }).click()
+  await expect(page.getByText('Expand / collapse')).toBeVisible()
+})

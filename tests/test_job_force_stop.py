@@ -9,7 +9,7 @@ import background_jobs as bg
 from jobs import job_launch, job_runner, job_table
 import db
 import diagnostics_torch
-import job_force_stop
+from jobs import job_force_stop
 from jobs import gpu_slots
 from services import jobs_service
 from lib.errors import ConflictError, NotFoundError

@@ -9,7 +9,7 @@ from bulk import bulk_import
 import db
 import metadata_lookup
 import navigator
-import title_library
+from sources import title_library
 from engine_backends import engine_registry
 from services import discover_lookup_service as svc
 from services import metadata_service, safe_fetch, settings_service

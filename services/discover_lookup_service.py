@@ -31,7 +31,7 @@ from bulk import bulk_import
 import db
 import metadata_lookup
 import navigator
-import title_library
+from sources import title_library
 from engine_backends import engine_registry
 from engine_backends import shared as engine_shared
 from engine_backends import paid_calls
