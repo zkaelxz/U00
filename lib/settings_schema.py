@@ -187,7 +187,7 @@ SETTINGS = (
           tab="translation", section="Translation style"),
     _pref("scanlate_ja_reader", "choice", "auto", choices="ja_readers",
           label="Japanese comic text reader",
-          help="Which reader reads the text of Japanese comic pages. Auto uses Hayai OCR when it is installed and manga-ocr otherwise. Pick one to force it; a reader that is not installed is reported when a run starts. Chinese and Korean pages always use RapidOCR, and a default backend you set under OCR still applies to every language. Applies to pages read after you change it.",
+          help="Which reader reads the text of Japanese comic pages. Auto uses Hayai OCR when it is installed and manga-ocr otherwise. Pick one to force it; a reader that is not installed is reported when a run starts. manga-ocr-ar is an experimental reader under a non-commercial licence (personal use only): Auto never picks it, and its model (Packages and installs, about 0.5 GB) is downloaded only when you ask. Chinese and Korean pages always use RapidOCR, and a default backend you set under OCR still applies to every language. Applies to pages read after you change it.",
           tab="translation", section="Translation style"),
     _pref("scanlate_detector", "choice", "auto", choices="comic_detectors",
           label="Comic balloon and text detector",

@@ -51,7 +51,7 @@ def test_lists_each_model_with_whether_it_is_on_disk(client, models):
     state["sensevoice"] = True
     body = client.get("/api/diagnostics/model-downloads").json()
     assert {m["id"]: m["downloaded"] for m in body["models"]} == {
-        "qwen3_asr": False, "sensevoice": True, "manga_ocr": False, "bge_m3": False, "lama_manga": False, "comic_bubble_detector": False, "hisam_text_mask": False, "koharu_highres": False, "vocal_separation_fv4": False, "nemotron_diarization": False, "pyannote_diarization": False,
+        "qwen3_asr": False, "sensevoice": True, "manga_ocr": False, "manga_ocr_ar": False, "bge_m3": False, "lama_manga": False, "comic_bubble_detector": False, "hisam_text_mask": False, "koharu_highres": False, "vocal_separation_fv4": False, "nemotron_diarization": False, "pyannote_diarization": False,
         "whisper_large_v3": False, "whisper_large_v3_turbo": False, "whisper_ja_1_5b": False,
         "whisper_kotoba_v2": False, "whisper_medium": False, "whisper_anime": False,
         "whisper_breeze_asr_25": False, "whisper_thonburian": False}
@@ -133,6 +133,27 @@ def test_hub_fetch_downloads_each_repo_at_its_pinned_revision(monkeypatch):
         ("kha-white/manga-ocr-base", "aa6573bd10b0d446cbf622e29c3e084914df9741"),
         ("Qwen/Qwen3-ForcedAligner-0.6B-hf", "c07281df297b9905d24a508279258cccf987a064")]
     assert messages[0][0] == 0.0 and messages[1][0] == 0.5
+
+
+def test_hub_fetch_works_when_the_package_loads_its_submodules_lazily(monkeypatch):
+    """huggingface_hub 2.x resolves `utils` on first import, so `huggingface_hub.utils` read as an
+    attribute of the bare package failed on a PC that had not imported it yet."""
+    import sys
+    import types
+
+    class LazyHub(types.ModuleType):
+        def __getattr__(self, name):
+            raise AttributeError(f"No huggingface_hub attribute {name}")
+
+    hub = LazyHub("huggingface_hub")
+    calls = []
+    hub.snapshot_download = lambda repo, **kw: calls.append(repo)
+    utils = types.ModuleType("huggingface_hub.utils")
+    utils.tqdm = type("tqdm", (), {})
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.utils", utils)
+    svc._fetch_hub(["kha-white/manga-ocr-base"], lambda f, m: None, lambda: False)
+    assert calls == ["kha-white/manga-ocr-base"]
 
 
 def test_hub_progress_bar_reports_bytes_and_survives_a_disabled_bar(monkeypatch):
