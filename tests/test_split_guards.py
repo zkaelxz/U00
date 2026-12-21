@@ -13,6 +13,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from tests import app_layout  # noqa: E402
 from tests.test_static_analysis import (  # noqa: E402
     PROJECT_ROOT,
     _find_requests_calls_missing_timeout,
@@ -36,17 +37,17 @@ def _walk_files(top, suffixes, skip=_SKIP_DIRS):
 
 # --- 1. HTTP timeouts by folder -------------------------------------------
 
-_TIMEOUT_FOLDERS = ("sources", "installer", "engine_backends", "scripts", "tools", "extension", "lib")
+# services/ and api/ have their own scan in test_static_analysis; every other folder holding app code is found
+# on disk, so a new package or script folder is covered without an edit here.
+_OWN_SCAN_FOLDERS = {"services", "api"}
 
 
-def _timeout_scan_files():
-    # Root files only (not recursive): services/ and api/ have their own scan.
-    files = [os.path.join(PROJECT_ROOT, f) for f in sorted(os.listdir(PROJECT_ROOT))
-             if f.endswith(".py") and not f.startswith("test_")]
-    for folder in _TIMEOUT_FOLDERS:
-        files += [f for f in _walk_files(os.path.join(PROJECT_ROOT, folder), ".py")
-                  if not os.path.basename(f).startswith("test_")]
-    return files
+def _timeout_folders(root=PROJECT_ROOT):
+    return [f for f in app_layout.python_source_folders(root) if f not in _OWN_SCAN_FOLDERS]
+
+
+def _timeout_scan_files(root=PROJECT_ROOT):
+    return app_layout.root_files(root) + app_layout.source_files(_timeout_folders(root), root)
 
 
 class TestHttpTimeoutsByFolder:
@@ -55,8 +56,30 @@ class TestHttpTimeoutsByFolder:
 
     def test_scan_sees_the_expected_folders(self):
         seen = {_rel(f).split("/")[0] for f in _timeout_scan_files()}
-        assert set(_TIMEOUT_FOLDERS) <= seen, seen
+        assert {"sources", "installer", "engine_backends", "scripts", "tools", "extension", "lib"} <= seen, seen
         assert len(_timeout_scan_files()) > 50, "the folder scan found too few files"
+
+    def test_a_new_package_and_script_folder_are_picked_up(self, tmp_path):
+        for folder, with_init in (("newarea", True), ("newscripts", False), ("tests", True), ("services", True)):
+            (tmp_path / folder).mkdir()
+            (tmp_path / folder / "mod.py").write_text("x = 1\n")
+            if with_init:
+                (tmp_path / folder / "__init__.py").write_text('"""doc"""\n')
+        (tmp_path / "newarea" / "test_skip.py").write_text("x = 1\n")
+        (tmp_path / "root_mod.py").write_text("x = 1\n")
+        assert app_layout.app_packages(str(tmp_path)) == ["newarea", "services"]
+        assert _timeout_folders(str(tmp_path)) == ["newarea", "newscripts"]
+        scanned = {os.path.relpath(f, tmp_path).replace(os.sep, "/") for f in _timeout_scan_files(str(tmp_path))}
+        assert scanned == {"root_mod.py", "newarea/__init__.py", "newarea/mod.py", "newscripts/mod.py"}
+
+    def test_vendored_code_is_left_out(self, tmp_path):
+        vendored = tmp_path / "scanlate" / "hi_sam"
+        vendored.mkdir(parents=True)
+        (tmp_path / "scanlate" / "__init__.py").write_text("")
+        (tmp_path / "scanlate" / "own.py").write_text("x = 1\n")
+        (vendored / "third.py").write_text("x = 1\n")
+        files = app_layout.source_files(["scanlate"], str(tmp_path))
+        assert [os.path.basename(f) for f in files] == ["__init__.py", "own.py"]
 
     def test_no_untimed_http_call_in_root_or_support_folders(self):
         problems = {}
