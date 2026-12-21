@@ -1089,7 +1089,7 @@ test.describe('with sound', () => {
     await field(page).fill('Typed now')
     up = true
     await page.waitForResponse((r) => r.url().endsWith('/api/auth/me') && r.ok())
-    await now(page).getByRole('button', { name: 'Save', exact: true }).click()
+    await now(page).getByRole('button', { name: 'Save and play' }).click()
     const visibility = (state: string) => page.evaluate((state) => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))

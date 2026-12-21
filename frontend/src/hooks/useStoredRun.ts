@@ -196,7 +196,8 @@ export function useStoredState<T>(
     (next: T | ((cur: T) => T)) => {
       const v = typeof next === 'function' ? (next as (c: T) => T)(valueRef.current) : next
       valueRef.current = v
-      setState({ key, value: v })
+      // An edit of what was read while unsure still holds that text.
+      setState((cur) => ({ key, value: v, readUnsure: cur.key === key ? cur.readUnsure : accountUnsure() }))
     },
     [key],
   )
