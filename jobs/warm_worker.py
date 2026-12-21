@@ -27,7 +27,7 @@ import time
 import types
 
 import gpu_probe
-import job_process_result
+from jobs import job_process_result
 from jobs import crash_retry, process_worker
 from lib import proc_kill
 
@@ -489,7 +489,7 @@ class _Worker:
         """Ends this worker and everything it started; it runs no job. Once
         only: its process group id may belong to another process by a second
         call."""
-        import job_process_kill
+        from jobs import job_process_kill
         with _lock:
             if self.retired:
                 return

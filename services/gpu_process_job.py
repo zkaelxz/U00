@@ -20,8 +20,8 @@ import time
 import background_jobs
 from jobs import crash_retry, job_runner, process_worker, warm_worker
 import cuda_runtime_path
-import job_process_kill
-import job_process_result
+from jobs import job_process_kill
+from jobs import job_process_result
 from lib import model_offline
 import storage
 from engine_backends.shared import redact_secrets

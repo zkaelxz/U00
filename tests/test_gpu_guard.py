@@ -8,7 +8,7 @@ import pytest
 
 import background_jobs as bg
 import diagnostics_torch
-import gpu_wait_message
+from jobs import gpu_wait_message
 from jobs import gpu_guard, gpu_slots, job_launch, job_runner, job_settings
 from lib.errors import ConflictError
 from services import settings_service

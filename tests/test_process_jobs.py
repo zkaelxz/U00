@@ -812,7 +812,7 @@ class TestProcessWatcherChildDiesMidResult:
     def test_done_is_not_published_while_the_result_file_still_exists(
             self, isolated_db, monkeypatch):
         import storage
-        import job_process_result
+        from jobs import job_process_result
         job_id = "test_process_result_file_before_done"
         release = threading.Event()
         real_discard = job_process_result.ResultChannel.discard

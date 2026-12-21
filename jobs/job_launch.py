@@ -12,7 +12,7 @@ import functools
 
 import db
 import gpu_probe
-import job_force_stop
+from jobs import job_force_stop
 from jobs import crash_retry, gpu_guard, user_caps, warm_worker
 from jobs.gpu_queue import (_enqueue_locked, _gpu_queue_waiting_locked,
                             _gpu_slot_available_locked, _note_gpu_wait_reason_locked, _release_gpu_slot)

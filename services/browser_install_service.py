@@ -21,7 +21,7 @@ from collections import deque
 
 import background_jobs
 from jobs import job_launch
-import job_process_kill
+from jobs import job_process_kill
 import browser_support
 import diagnostics_report
 from engine_backends import shared

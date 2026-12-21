@@ -411,7 +411,7 @@ class TestHeartbeatAndRelease:
         assert time.time() - _heartbeat_at("ui:shared_id") >= 100
 
     def test_abandoned_workers_rows_are_refreshed(self, isolated_db, monkeypatch):
-        import job_force_stop
+        from jobs import job_force_stop
         beats = []
         monkeypatch.setattr(gpu_slots, "heartbeat", lambda holders: beats.extend(holders))
         release = threading.Event()
