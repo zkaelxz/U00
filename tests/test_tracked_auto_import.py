@@ -50,3 +50,20 @@ def test_untracked_series_is_a_404(env):
     env["alpha"] = _make("alpha")
     with pytest.raises(NotFoundError):
         tracking.set_tracked_auto_import("alpha", "nope", True)
+
+
+def test_only_the_owner_turns_on_auto_import_for_a_series_that_uses_the_pcs_sign_in(env):
+    import pytest
+    from lib.errors import ConflictError
+    from tests.test_sources_tracked_link_staleness import _p, _user
+    env["alpha"] = _make("alpha")
+    member = _user("member@example.com")
+    did = db.create_drama(title_en="Member's novel", media_type="novel", content_mode="novel_narration",
+                          owner_user_id=member, is_private=1)
+    _track("alpha", follower=member)
+    tracking.set_tracked_drama("alpha", SERIES, did)   # linked at the PC: no account recorded
+    for choice in (True, None):
+        with pytest.raises(ConflictError):
+            tracking.set_tracked_auto_import("alpha", SERIES, choice, principal=_p(member))
+    assert tracking.set_tracked_auto_import("alpha", SERIES, False, principal=_p(member))[0]["auto_import"] is False
+    assert tracking.set_tracked_auto_import("alpha", SERIES, True)[0]["auto_import"] is True
