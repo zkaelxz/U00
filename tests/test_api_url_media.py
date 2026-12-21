@@ -44,11 +44,16 @@ class FakeYDL:
     file is written."""
     script = {}
     last_opts = None
+    last_steps = []
     calls = []
 
     def __init__(self, opts):
         self.opts = opts
         FakeYDL.last_opts = opts
+        FakeYDL.last_steps = []
+
+    def add_post_processor(self, step, when="post_process"):
+        FakeYDL.last_steps.append((when, type(step).__name__))
 
     def __enter__(self):
         return self
@@ -207,6 +212,7 @@ def test_the_sites_captions_are_asked_for_and_kept_as_hints(client, env):
     st = _run(client, did)
     assert st["status"] == "done", st
     assert FakeYDL.last_opts["subtitleslangs"][0] == "zh" and FakeYDL.last_opts["writesubtitles"]
+    assert FakeYDL.last_steps == [("pre_process", "WebCaptionsOnly")]
     assert site_captions_service.hint_text(did, 100) == "你好，小明 再见"
     assert not db.load_line_ids(did)
     assert st["result"]["site_captions"] is True and st["result"]["site_captions_used"] is False

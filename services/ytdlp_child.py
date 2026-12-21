@@ -46,6 +46,12 @@ _DESKTOP_SESSION_ENV = ("DBUS_SESSION_BUS_ADDRESS", "DESKTOP_SESSION", "KDE_SESS
 # the rest of this environment as is: ffmpeg would connect straight to any host the PC's no_proxy names,
 # around the guard that refuses private addresses. yt-dlp's own requests take the proxy from the spec.
 _PROXY_ENV = frozenset({"http_proxy", "https_proxy", "all_proxy", "no_proxy"})
+# Only these reach the network through the guard proxy: yt-dlp's own HTTP requests (plain, DASH, HDS and Smooth
+# Streaming fragments), and ffmpeg reading HLS with the proxy as http_proxy. rtmp, rtsp, mms, ftp and the like connect straight to the host the site names.
+# The protocol is only yt-dlp's label (any address ending .m3u8 is m3u8_native, whatever its scheme) and ffmpeg
+# opens the address as given, so the address must be http(s) too. Neither filter may hold "/" or "+":
+# web_formats_only splits the format spec on them.
+_WEB_PROTOCOLS = "[protocol~='^(https?|http_dash_segments|m3u8(_native)?|f4m|ism)$'][url~='^https?:']"
 _SPEC_NAME = "ytdlp_spec.json"
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -204,12 +210,49 @@ def ydl_options(tmp_dir: str, progress_hook, match_filter, part=None, exact_cuts
         # The stub wants int ranges and no None; yt-dlp takes None chapters and float seconds.
         opts["download_ranges"] = cast(Any, download_range_func)(
             None, [(part[0], float("inf") if part[1] is None else part[1])])
+        opts["force_keyframes_at_cuts"] = bool(exact_cuts)
+    opts["format"] = web_formats_only(_base_format(audio_only, part, exact_cuts))
+    return opts
+
+
+def _base_format(audio_only, part, exact_cuts) -> str:
+    import video_download
+    if audio_only:
+        return video_download.AUDIO_FORMAT
+    if part and not exact_cuts:
         # Without a re-encode a cut can only start on a keyframe, and only an
         # H.264 stream cuts cleanly into the mp4 the rest of the app reads.
-        opts["force_keyframes_at_cuts"] = bool(exact_cuts)
-        if not audio_only and not exact_cuts:
-            opts["format"] = "bestvideo[vcodec^=avc1]+bestaudio/bestvideo+bestaudio/best"
-    return opts
+        return "bestvideo[vcodec^=avc1]+bestaudio/" + video_download.VIDEO_FORMAT
+    return video_download.VIDEO_FORMAT
+
+
+def web_formats_only(spec: str) -> str:
+    """spec with every choice limited to _WEB_PROTOCOLS. A site that offers nothing else fails with yt-dlp's
+    own "Requested format is not available" rather than downloading around the guard."""
+    return "/".join("+".join(atom + _WEB_PROTOCOLS for atom in choice.split("+")) for choice in spec.split("/"))
+
+
+class WebCaptionsOnly:
+    """A yt-dlp pre-process step: drops each chosen caption track whose address is not http(s). Captions skip
+    the format filter, and one labelled HLS goes to ffmpeg, which would open any scheme around the guard proxy.
+    yt-dlp needs only set_downloader and run from it."""
+
+    def set_downloader(self, downloader) -> None:
+        pass
+
+    def run(self, info):
+        tracks = info.get("requested_subtitles")
+        if tracks:
+            info["requested_subtitles"] = {
+                lang: track for lang, track in tracks.items()
+                if isinstance(track, dict) and _web_address(track.get("url"), inline="data" in track)} or None
+        return [], info
+
+
+def _web_address(url, inline=False) -> bool:
+    if url is None:
+        return inline   # a track the site gave inline has no address to open
+    return isinstance(url, str) and url.lower().startswith(("http://", "https://"))
 
 
 LIVE_STATUSES = ("is_live", "is_upcoming", "not_live")
@@ -390,7 +433,8 @@ def run_worker(spec: dict, emit) -> None:
                                    captions=_spec_captions(spec),
                                    hls_ffmpeg=spec.get("hls_ffmpeg") is True),
             cookies_browser=spec.get("cookies_browser"), cookies_file=spec.get("cookies_file"),
-            thumbnail_path=os.path.join(spec["tmp"], THUMBNAIL_NAME))
+            thumbnail_path=os.path.join(spec["tmp"], THUMBNAIL_NAME),
+            pre_processors=[WebCaptionsOnly()] if _spec_captions(spec) else ())
     except ImportError:
         emit({"error": "yt-dlp is not installed", "missing": True})
     except Exception as exc:
