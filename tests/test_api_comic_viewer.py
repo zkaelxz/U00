@@ -319,7 +319,7 @@ def test_progress_422_and_404(client, isolated_db, comic):
 
 
 def _two_chapters(comic):
-    import comic_chapters
+    from comic import comic_chapters
     comic_chapters.start_chapter(comic["drama"], ["pages/page_0000.png"], "One")
     comic_chapters.start_chapter(comic["drama"], ["pages/page_0001.jpg"], "Two")
 
@@ -483,7 +483,7 @@ def test_library_list_carries_reading_percent_and_unread_chapters(client, isolat
     client.post(f"/api/scanlate/dramas/{d}/progress", json={"page": 1})
     assert (row(d)["read_percent"], row(d)["unread_chapters"]) == (50.0, 1)
     # A chapter whose pages are gone has no row in the reader to tick, so it is not counted.
-    import comic_chapters
+    from comic import comic_chapters
     comic_chapters.start_chapter(d, ["pages/gone.png"], "Gone")
     assert row(d)["unread_chapters"] == 1
     # A title without pages has no chapters to count.

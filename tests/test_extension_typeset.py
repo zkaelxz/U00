@@ -4,7 +4,7 @@ except in one test that needs OpenCV."""
 import pytest
 
 import db
-import page_capture_checks
+from comic import page_capture_checks
 from services import page_server
 import storage
 from services import scanlate_render_service as render_svc
@@ -174,7 +174,7 @@ def test_the_real_render_writes_the_typeset_image(token, fake_pipeline, drama):
 
 
 def test_regions_say_which_boxes_the_preview_must_not_paint_over_and_which_stayed_untranslated():
-    import page_capture_checks as checks
+    from comic import page_capture_checks as checks
     box = {"x": 1, "y": 2, "w": 3, "h": 4, "source_text": "술만", "kind": "bubble"}
     regions = checks.regions_for_response([
         {**box, "translated_text": "Only when drunk"},

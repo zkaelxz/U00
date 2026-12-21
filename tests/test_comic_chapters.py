@@ -13,7 +13,7 @@ pytest.importorskip("httpx")
 
 from PIL import Image
 
-import comic_chapters
+from comic import comic_chapters
 from sources import ladder, pipeline
 
 

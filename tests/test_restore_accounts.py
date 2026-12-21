@@ -13,7 +13,7 @@ import tempfile
 
 from services import auth_service
 from sources import store as src_store
-from tests.test_library_admin_service import _backup_bytes, _new, _restore, _rewrite, _zip_db
+from tests.test_library_admin_service import _backup_bytes, _new, _restore, _rewrite, _zip, _zip_db
 
 
 @pytest.fixture(autouse=True)
@@ -772,3 +772,33 @@ def test_last_grab_pages_follow_the_email_match_and_a_strangers_are_dropped(isol
     _restore(data)
     assert [r["title"] for r in store_last_page.list_for(live_b)] == ["B's page"]
     assert store_last_page.list_for(stranger) == []
+
+
+def test_a_restored_account_never_takes_this_pcs_stale_sources_rows_when_the_backup_has_no_sources_db(isolated_db):
+    import io
+    import zipfile
+    from sources import live_follow_store, phone_sync, store_last_page
+    uid = auth_service.add_user("restored@example.com")["id"]
+    with zipfile.ZipFile(io.BytesIO(_backup_bytes())) as src:
+        data = _zip({n: src.read(n) for n in src.namelist() if n != "sources.db"})
+    _fresh_pc()
+    # This PC's sources.db still names the id of an account deleted from it earlier.
+    src_store.track_series("site", "s1", "A deleted member's series", follower_id=uid)
+    src_store.set_tracked_save("site", "s1", True, by_user_id=uid)
+    phone_sync.apply(uid, [{"key": "t:1:/s/old", "kind": "tracked", "payload": "{}", "updated_ms": 1, "deleted": False}])
+    store_last_page.save(uid, "example.com", "https://example.com/old", "Old place")
+    fid = _follow(uid)
+    src_store.track_series("site", "pc", "The PC's own series")
+    src_store.set_tracked_save("site", "pc", True)
+    own = _follow(None)
+    assert _restore(data)["accounts_restored"] == 1
+    assert db.auth_get_user(uid)["email"] == "restored@example.com"
+    saves = {r["series_id"]: (r["save_cbz"], r["save_cbz_by_user_id"]) for r in src_store.list_tracked_series()}
+    assert saves == {"s1": (0, None), "pc": (1, None)}
+    assert src_store.followers()[("site", "s1")] == {0}
+    assert phone_sync.rows_since(uid, 0)[0] == []
+    assert store_last_page.list_for(uid) == []
+    follow = live_follow_store.get(fid)
+    assert (follow["owner_user_id"], follow["pc_owner"], follow["auto_check"], follow["mode"]) == (None, 0, 0, "notify")
+    mine = live_follow_store.get(own)
+    assert (mine["pc_owner"], mine["auto_check"], mine["mode"]) == (1, 1, "auto")

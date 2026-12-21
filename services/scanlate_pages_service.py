@@ -36,7 +36,7 @@ from jobs import job_launch
 import db
 import storage
 from services import comic_view_service
-import page_import_limits as limits
+from comic import page_import_limits as limits
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, NotFoundError)
 from services.ownership_service import require_drama

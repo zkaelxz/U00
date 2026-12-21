@@ -12,7 +12,7 @@ import re
 import sqlite3
 import time
 
-import comic_chapters
+from comic import comic_chapters
 import db
 from lib import settings_schema
 from lib.atomic_write import atomic_write
@@ -285,7 +285,9 @@ def _build_staged_databases(staging_dir: str, library_dir: str) -> tuple:
     taken from the upload, titles that changed owner, whether the upload
     held a readable account). An upload
     without sources.db gets a snapshot of the live one instead, migrated
-    the same way; either sources.db must pass quick_check. Running and
+    the same way, its drama links dropped and, when the upload's accounts
+    are taken, every account it names passed to the PC (forget_live_accounts);
+    either sources.db must pass quick_check. Running and
     queued job_records rows are marked cancelled, gpu_lock is cleared and
     the job queue's start time is dropped (a backup can only hold stale
     ones). The uploaded files never become a live schema: they are only
@@ -417,6 +419,8 @@ def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, own
             src_store.migrate_file(staged_src)
             # The live links name the replaced library's titles, not the restored ones.
             library_restore_sql.unlink_dramas(staged_src)
+            if from_upload:
+                library_restore_sql.forget_live_accounts(staged_src)
         except sqlite3.Error:
             raise ValueError(message) from None
     _require_quick_check(staged_src, message)

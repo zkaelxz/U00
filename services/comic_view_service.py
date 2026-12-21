@@ -20,7 +20,7 @@ import json
 import os
 import stat
 
-import comic_chapters
+from comic import comic_chapters
 import db
 from lib import storage_errors
 from services import ownership_service

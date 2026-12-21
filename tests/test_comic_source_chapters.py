@@ -6,8 +6,8 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 
 
-import comic_chapter_links
-import comic_chapters
+from comic import comic_chapter_links
+from comic import comic_chapters
 import db
 from services import page_server
 from services import comic_source_chapters_service as svc
