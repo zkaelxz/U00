@@ -125,7 +125,8 @@ matches stay below; if no engine is available it says so and search still works.
   the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab
   (Developer Mode) in the nav, plus each drama's Workspace stages, the Reader and Comic
   (`frontend/src/pages/`). In a title's stage tabs the underlined, bold
-  tab is the open one; a ✓ marks a finished stage and the blue dot the title's next step.
+  tab is the open one; a ✓ marks a finished stage and the blue dot the title's next step, and a short word under each
+  tab (Done, Next, To do, Optional, Needs lines) says the same in words, with the count in its place on a phone.
 - **Sources that need the browser** (Fanjiao, Bilibili Manga) can only be read by a real browser render. Until
   the playwright package and a browser (Chrome, Edge or Playwright's Chromium) are found, their Search and
   chapter Import stay off and the install notice from Diagnostics > Packages is shown. The browser only runs

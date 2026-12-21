@@ -31,7 +31,7 @@ for (const view of ['full', 'simple'] as const) test(`fill blank speakers from t
   await row(page, 1).click()
   // All tools steps through them with Jump to; Guided keeps its own button.
   const noSpeaker = (n: number) => view === 'full'
-    ? page.getByRole('group', { name: 'Jump to' }).getByRole('radio', { name: n ? `No speaker, ${n}` : /^No speaker: none/ })
+    ? page.getByRole('group', { name: 'Jump to' }).getByRole('radio', { name: `No speaker, ${n}` })
     : page.getByRole('button', { name: `Next with no speaker (${n}) ›` })
   if (view === 'full') {
     await jumpToKind(page, 'No speaker, 3')
@@ -53,7 +53,7 @@ for (const view of ['full', 'simple'] as const) test(`fill blank speakers from t
   // A click sets the speaker too, and stays on the line.
   await guesses(page, 6).getByRole('button', { name: /^Cray/ }).click()
   await expect(row(page, 6).locator('.review-speaker')).toHaveText('Cray')
-  if (view === 'full') await expect(noSpeaker(0)).toBeDisabled()
+  if (view === 'full') await expect(noSpeaker(1)).toHaveCount(0)
   else await expect(page.getByRole('button', { name: /Next with no speaker/ })).toHaveCount(0)
   expect(speakers()).toEqual(['Anvil', 'Cray', 'Anvil', 'Cray', 'Anvil', 'Cray', 'Cray'])
 
