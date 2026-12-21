@@ -96,7 +96,7 @@ Done means:
 6. Run the area's tests, then `tests/test_static_analysis.py`, `tests/test_split_guards*` (if present) and
    `tests/test_diagnostics_and_export.py`, and report counts; CI runs the full suite.
 
-**Moving a module into an area package** (the ten moves so far: `story/`, `glossary/`, `novel/`, `translate/`, `image_ocr/`, `diarization/` and the folds into `voice/`, `db/`, `jobs/` and `sources/`; read the `image_ocr/` move for the pattern). A move changes where a name lives, nothing else.
+**Moving a module into an area package** (the eleven moves so far: `story/`, `glossary/`, `novel/`, `translate/`, `image_ocr/`, `diarization/`, `comic/` and the folds into `voice/`, `db/`, `jobs/` and `sources/`; read the `image_ocr/` move for the pattern). A move changes where a name lives, nothing else.
 1. `git mv` the file and keep its name. A package must not be named like a module that exists or used to exist at the root, or old imports and string lookups resolve to the wrong thing.
 2. `__init__.py` holds a one-line docstring only: no re-exports, so a caller always imports the defining module.
 3. Rewrite imports with an anchored pattern (`import name`, `from name import`, `from name.sub import`), never a bare word replace, in production code, tests and tools.

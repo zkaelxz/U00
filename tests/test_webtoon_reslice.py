@@ -12,7 +12,7 @@ pytest.importorskip("httpx")
 import numpy as np
 from PIL import Image
 
-import comic_chapters
+from comic import comic_chapters
 from scanlate import scanlate_panels
 from sources import pipeline
 

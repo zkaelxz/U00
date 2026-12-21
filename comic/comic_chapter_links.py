@@ -15,7 +15,7 @@ import threading
 
 import core
 import db
-from comic_chapters import MAX_URL, _title, _url
+from comic.comic_chapters import MAX_URL, _title, _url
 
 FILE_NAME = "chapter_links.json"
 MAX_LINKS = 500
