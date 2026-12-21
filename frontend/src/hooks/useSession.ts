@@ -21,7 +21,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { logout as apiLogout, me as apiMe, type AuthMe } from '../api/auth'
 import type { PcMode } from '../api/pcOnly'
 import { onUnauthorized, hasStatus } from '../api/client'
-import { clearAccountStorage, clearStoredRuns } from './useStoredRun'
+import { claimAccountStorage, clearAccountStorage, clearStoredRuns, holdsOthersCopies } from './useStoredRun'
 
 export type SessionState =
   | { status: 'loading' }
@@ -167,8 +167,8 @@ if (typeof window !== 'undefined') {
 }
 
 /** Reload at the app root with the last person's browser copies gone, so nothing they had open carries over. */
-function startOver(): void {
-  clearAccountStorage()
+function startOver(keepFor?: number): void {
+  clearAccountStorage(keepFor)
   startingOver = true
   // Only the hash differs from the root, so navigating there would not reload.
   window.history.replaceState(null, '', '/')
@@ -182,10 +182,15 @@ function applyMe(me: AuthMe): void {
     const id = userIdOf(me)
     const bothKnown = pageUserId !== null && id !== null
     // Under the overlay an unknown id counts as someone else. Elsewhere it is normal: the PC owner has none.
-    if (expired ? !bothKnown || id !== pageUserId : bothKnown && id !== pageUserId) {
-      startOver()
+    const otherPerson = expired ? !bothKnown || id !== pageUserId : bothKnown && id !== pageUserId
+    // The app also shows while /me is unavailable, so it may already have read another person's copies.
+    const readOthers = gateView(state) === 'app' && pageUserId === null && id !== null && holdsOthersCopies(id)
+    if (otherPerson || readOthers) {
+      startOver(otherPerson ? undefined : id ?? undefined)
       return
     }
+    // Before set(), so no page reads what the last person left.
+    if (id !== null) claimAccountStorage(id)
     pageUserId = id
   } else if (expired) {
     // Still signed out: keep the overlay (and the drafts under it) rather than swap in Login.

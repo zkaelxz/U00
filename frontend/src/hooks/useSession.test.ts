@@ -242,12 +242,13 @@ describe('someone else signs in', () => {
       removeItem: (k: string) => void m.delete(k),
     }
   }
+  const OWNER = 'baihe.accountOwner'
   const LOCAL_KEPT = ['theme', 'baihe.pref.library.view', 'baihe.pref.browse.phoneSites']
   const SESSION_KEPT = ['baihe.pcProfilePicked', 'baihe.chunkReloadAt']
   const setup = () => {
     const localStorage = fakeStorage([
       'baihe.run.a', 'baihe.draft.1.dub', 'baihe.pref.glossary.ui.1', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink',
-      'baihe.pref.sources.lastSeries', 'baihe.pref.watch.at.1', 'baihe.pref.watch.atTime.1', 'baihe.pref.watch.serverSeen.1',
+      'baihe.pref.sources.lastSeries', 'baihe.pref.sources.lastRead.a', 'baihe.pref.manga.last.a', 'baihe.pref.review.at.1', 'baihe.pref.watch.at.1', 'baihe.pref.watch.atTime.1', 'baihe.pref.watch.serverSeen.1',
       'baihe.pref.browse.phoneTracked', 'baihe.pref.browse.phoneTrackedGone', 'baihe.pref.browse.phoneReads', 'baihe.pref.browse.phoneSync', ...LOCAL_KEPT,
     ])
     const parked = ['baihe.review.draft.1.2', 'baihe.review.tmDismissed.1', 'baihe.watch.draft.1', 'baihe.characters.mergeUndo.1', 'baihe.characters.renameUndo.1']
@@ -255,7 +256,8 @@ describe('someone else signs in', () => {
     const reload = vi.fn()
     const replaceState = vi.fn()
     vi.stubGlobal('window', { localStorage, sessionStorage, location: { reload }, history: { replaceState } })
-    return { reload, replaceState, local: localStorage.m, session: sessionStorage.m, parked }
+    const allLocal = [...localStorage.m.keys()]
+    return { reload, replaceState, local: localStorage.m, session: sessionStorage.m, parked, allLocal }
   }
   const other = meOf({ user: { ...user, id: 2, email: 'sam@example.com', display_name: 'Sam' } })
   const noId = meOf({ user: { ...user, id: null } })
@@ -268,7 +270,7 @@ describe('someone else signs in', () => {
     expect(await recheckSession(() => Promise.resolve(meOf()))).toBe('signed_in')
     expect(getSession()).toEqual(ready())
     expect(t.reload).not.toHaveBeenCalled()
-    expect([...t.session.keys()]).toEqual([...t.parked, ...SESSION_KEPT])
+    expect([...t.session.keys()]).toEqual([...t.parked, ...SESSION_KEPT, OWNER])
   })
   it('a different person: reloads at the root, the overlay stays up, and only the last person’s copies go', async () => {
     const t = setup()
@@ -278,8 +280,8 @@ describe('someone else signs in', () => {
     expect(t.replaceState).toHaveBeenCalledWith(null, '', '/')
     expect(t.reload).toHaveBeenCalledTimes(1)
     expect(sessionExpired(getSession())).toBe(true)
-    expect([...t.local.keys()]).toEqual(LOCAL_KEPT)
-    expect([...t.session.keys()]).toEqual(SESSION_KEPT)
+    expect([...t.local.keys()]).toEqual([...LOCAL_KEPT, OWNER])
+    expect([...t.session.keys()]).toEqual([...SESSION_KEPT, OWNER])
   })
   it('an id missing on either side reloads', async () => {
     const t = setup()
@@ -314,6 +316,68 @@ describe('someone else signs in', () => {
     await loadSession(() => Promise.resolve(other))
     expect(t.reload).toHaveBeenCalledTimes(1)
     expect(sessionExpired(getSession())).toBe(true)
+  })
+  it('a fresh page for a different person: the last one’s copies go before anything renders, with no reload', async () => {
+    const t = setup()
+    t.local.set(OWNER, '1')
+    t.session.set(OWNER, '1')
+    const seen: string[][] = []
+    subscribeSession(() => seen.push([...t.local.keys(), ...t.session.keys()]))
+    await loadSession(() => Promise.resolve(other))
+    expect(seen.map((keys) => keys.sort())).toEqual([[...LOCAL_KEPT, OWNER, ...SESSION_KEPT, OWNER].sort()])
+    expect([t.local.get(OWNER), t.session.get(OWNER)]).toEqual(['2', '2'])
+    expect(t.reload).not.toHaveBeenCalled()
+  })
+  it('a fresh page for the same person, for no noted owner, or for the PC owner keeps everything', async () => {
+    for (const [owner, me] of [['1', meOf()], [null, meOf()], ['1', noId]] as const) {
+      resetSessionForTests()
+      const t = setup()
+      if (owner) [t.local, t.session].forEach((m) => m.set(OWNER, owner))
+      await loadSession(() => Promise.resolve(me))
+      expect([...t.local.keys()]).toEqual([...t.allLocal, OWNER])
+      expect([...t.session.keys()]).toEqual([...t.parked, ...SESSION_KEPT, OWNER])
+      expect([t.local.get(OWNER), t.session.get(OWNER)]).toEqual(['1', '1'])
+    }
+  })
+  it('this tab’s parked edits go even when another tab already handed the browser to the new person', async () => {
+    const t = setup()
+    t.local.set(OWNER, '2')
+    t.session.set(OWNER, '1')
+    await loadSession(() => Promise.resolve(other))
+    expect([...t.session.keys()]).toEqual([...SESSION_KEPT, OWNER])
+    expect([...t.local.keys()]).toEqual([...t.allLocal, OWNER])
+  })
+  it('what the old page writes back while it reloads is cleared by the new page', async () => {
+    const t = setup()
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(other))
+    t.local.set('baihe.pref.watch.at.1', 'x')
+    resetSessionForTests()
+    await loadSession(() => Promise.resolve(other))
+    expect([...t.local.keys()]).toEqual([...LOCAL_KEPT, OWNER])
+    expect(t.local.get(OWNER)).toBe('2')
+  })
+  it('an app shown while /me was unavailable reloads when the copies it read were someone else’s', async () => {
+    const t = setup()
+    t.local.set(OWNER, '1')
+    resetSessionForTests({ status: 'unavailable' })
+    // This tab's own edits are the new account's, so only the shared store goes.
+    t.session.set(OWNER, '2')
+    await loadSession(() => Promise.resolve(other))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect([...t.local.keys()]).toEqual([...LOCAL_KEPT, OWNER])
+    expect([...t.session.keys()]).toEqual([...t.parked, ...SESSION_KEPT, OWNER])
+  })
+  it('the same person’s open page stays when someone else used another tab in between', async () => {
+    const t = setup()
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    t.local.set(OWNER, '2')
+    await recheckSession(() => Promise.resolve(meOf()))
+    expect(t.reload).not.toHaveBeenCalled()
+    expect(getSession()).toEqual(ready())
+    expect([...t.local.keys()]).toEqual([...LOCAL_KEPT, OWNER])
   })
   it('an account that changed without a 401 reloads too; the PC owner, who has no id, does not', async () => {
     const t = setup()

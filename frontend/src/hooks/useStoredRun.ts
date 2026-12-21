@@ -86,8 +86,9 @@ export function clearStoredRuns(storage: Storage | null = browserStorage()): voi
 }
 
 const ACCOUNT_LOCAL = [
-  // Typed names, and pointers to the last person's own run, stream and series.
+  // Typed names, reading places, and pointers to the last person's own run, stream and series.
   'baihe.pref.glossary.ui.', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink', 'baihe.pref.sources.lastSeries',
+  'baihe.pref.sources.lastRead.', 'baihe.pref.manga.last.', 'baihe.pref.review.at.',
   // Sent to whichever account is signed in. The phone lists go together with their sync cursor (phoneTracked, phoneTrackedGone,
   // phoneReads, phoneSync): a cursor from another account would skip rows. The PC keeps each account's synced copy.
   'baihe.pref.watch.at', 'baihe.pref.watch.serverSeen.', 'baihe.pref.browse.phoneTracked', 'baihe.pref.browse.phoneReads', 'baihe.pref.browse.phoneSync',
@@ -95,14 +96,63 @@ const ACCOUNT_LOCAL = [
 // Parked line edits, undo handles and dismissed suggestions. The tab's other keys describe the device, not the person.
 const ACCOUNT_SESSION = ['baihe.review.', 'baihe.watch.draft.', 'baihe.characters.']
 
+// Whose copies a store holds. Kept in the store itself because signing in usually loads a fresh page, and in each store
+// separately because another tab can hand localStorage to the next person while this tab still holds the last one's edits.
+const OWNER_KEY = 'baihe.accountOwner'
+// Matches no id, so the next account to sign in clears again.
+const NO_OWNER = 'none'
+
+const accountStores = (): [Storage | null, readonly string[]][] => [
+  [browserStorage(), [RUN_KEY_PREFIX, 'baihe.draft.', ...ACCOUNT_LOCAL]],
+  [browserSession(), ACCOUNT_SESSION],
+]
+
+function readOwner(storage: Storage | null): string | null {
+  try {
+    return storage?.getItem(OWNER_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+
+function writeOwner(storage: Storage | null, owner: string): void {
+  try {
+    storage?.setItem(OWNER_KEY, owner)
+  } catch {
+    // Storage full or blocked: the next page load tries again.
+  }
+}
+
+const heldByOther = (storage: Storage | null, userId: number): boolean => {
+  const owner = readOwner(storage)
+  return owner !== null && owner !== String(userId)
+}
+
+/** Does this browser hold copies left by an account other than `userId`? False when it never noted whose they are. */
+export function holdsOthersCopies(userId: number): boolean {
+  return accountStores().some(([storage]) => heldByOther(storage, userId))
+}
+
+/** Note that the browser's copies are `userId`'s from here on, first forgetting any that were someone else's. */
+export function claimAccountStorage(userId: number): void {
+  for (const [storage, prefixes] of accountStores()) {
+    if (heldByOther(storage, userId)) removeByPrefix(storage, prefixes)
+    writeOwner(storage, String(userId))
+  }
+}
+
 /**
  * Forget what the last person left in this browser, for when someone else signs in. More than clearStoredRuns, which
- * also runs when a session expires: the same person may come back to their parked edits then.
+ * also runs when a session expires: the same person may come back to their parked edits then. The page still open may
+ * write some of it back before it goes, so the stores are left for the next page to clear again. With `keepFor`, a
+ * store not noted as someone else's is left as it is.
  */
-export function clearAccountStorage(local: Storage | null = browserStorage(), session: Storage | null = browserSession()): void {
-  clearStoredRuns(local)
-  removeByPrefix(local, ACCOUNT_LOCAL)
-  removeByPrefix(session, ACCOUNT_SESSION)
+export function clearAccountStorage(keepFor?: number): void {
+  for (const [storage, prefixes] of accountStores()) {
+    if (keepFor !== undefined && !heldByOther(storage, keepFor)) continue
+    removeByPrefix(storage, prefixes)
+    writeOwner(storage, NO_OWNER)
+  }
 }
 
 /**

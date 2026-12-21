@@ -127,6 +127,17 @@ test('signed in: the You menu is named for the user and shows the email; Sign ou
   expect(s.logoutHeaders).toHaveLength(1)
   expect(s.logoutHeaders[0]['x-csrf-token']).toBe('csrf-token-123')
   expect(s.logoutHeaders[0]['x-baihe-local']).toBe('1')
+  // Someone else signs in in this same tab, which loads a fresh page: nothing the last person left is offered to them.
+  await page.evaluate(() => {
+    sessionStorage.setItem('baihe.review.draft.1.2', 'x')
+    localStorage.setItem('baihe.pref.browse.phoneReads', '{}')
+  })
+  await page.getByRole('link', { name: 'Sign in with Google' }).click()
+  await expect(page.getByRole('heading', { name: 'Stand-in for Google' })).toBeVisible()
+  s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  await page.goto('/#/library')
+  await expect(menu.locator('summary')).toHaveAttribute('aria-label', 'You: Sam')
+  expect(await page.evaluate(() => [sessionStorage.getItem('baihe.review.draft.1.2'), localStorage.getItem('baihe.pref.browse.phoneReads')])).toEqual([null, null])
   expect(s.unmocked).toEqual([])
 })
 
