@@ -554,6 +554,19 @@ def _cancel_probe(cancel_check):
     return stopped if cancel_check else None
 
 
+def _medium_reader_ready(lang: str) -> bool:
+    """Whether this frame is read with the larger pair: only while its GPU engine is ready.
+    On 1,715 checked Chinese captions it got 97.3% of lines exact against the small pair's 95.5%,
+    and on the GPU it read a video's captions 4x faster than the small pair on the CPU. On the
+    CPU it is about 3x slower than the small pair, so while the GPU is not allowed, has no room or
+    is still loading, or its weights are not on disk (a video never starts that download), the small
+    pair keeps the run going. Korean has its own recognizer."""
+    if lang == "ko":
+        return False
+    from image_ocr import ocr_worker
+    return ocr_worker.start_gpu_load("medium")
+
+
 def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd: str | None = None,
                       on_timeout=None, should_stop=None, zones=()) -> str:
     """lang is in the chosen engine's own code: a Tesseract pack name, a
@@ -573,7 +586,7 @@ def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd:
         if backend == "paddle":
             return ocr_module.extract_text_paddle(crop_path, lang=lang).strip()
         if backend == "rapidocr":
-            return ocr_module.extract_text_rapidocr(crop_path, lang).strip()
+            return ocr_module.extract_text_rapidocr(crop_path, lang, medium=_medium_reader_ready(lang)).strip()
         if backend in ocr_module.QWEN3_VL_REPOS:
             return ocr_module.extract_text_qwen3_vl(crop_path, backend, should_stop=should_stop).strip()
         return ocr_module.extract_text_tesseract(

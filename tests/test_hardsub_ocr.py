@@ -575,6 +575,23 @@ class TestHardsubBackendRouting:
             frame_path, (0.8, 1.0), "kor", "tesseract", tesseract_cmd="/t") == "b"
         assert seen == [("paddle", "korean"), ("tesseract", "kor", "/t")]
 
+    def test_rapidocr_frames_use_the_larger_pair_only_while_its_gpu_engine_is_ready(
+            self, monkeypatch, tmp_path):
+        import cv2
+        from image_ocr import ocr_worker
+        frame_path = str(tmp_path / "frame.png")
+        cv2.imwrite(frame_path, np.zeros((300, 500, 3), dtype=np.uint8))
+        seen, asked, ready = [], [], [False]
+        monkeypatch.setattr(ocr_module, "extract_text_rapidocr",
+                            lambda p, lang="zh", medium=False: seen.append((lang, medium)) or " a ")
+        monkeypatch.setattr(ocr_worker, "start_gpu_load", lambda key="medium", wait=0.0: asked.append(key) or ready[0])
+        assert hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "zh", "rapidocr") == "a"
+        ready[0] = True
+        hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "ja", "rapidocr")
+        hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "ko", "rapidocr")
+        assert seen == [("zh", False), ("ja", True), ("ko", False)]
+        assert asked == ["medium", "medium"], "Korean keeps its own recognizer and never loads the medium pair"
+
     def test_one_paddle_instance_is_cached_per_language(self, monkeypatch):
         try:
             paddleocr = pytest.importorskip("paddleocr")
