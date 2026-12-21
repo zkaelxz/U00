@@ -2,7 +2,7 @@
 from collections import Counter
 
 import db
-import diarize
+from diarization import diarize
 from lib.errors import ConflictError
 from services import restructure_service as restructure
 from core import Line

@@ -246,7 +246,7 @@ def test_a_repeated_previous_run_is_compared_by_its_worst_score():
 
 
 def test_nemotron_speakers_need_no_hugging_face_token(tmp_path, monkeypatch):
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     (tmp_path / "r.rttm").write_text("SPEAKER f 1 0.00 2.00 <NA> <NA> A <NA> <NA>\n", encoding="utf-8")
     clip = rc.load_manifest(_write(tmp_path, [{"id": "d", "kind": "diarization", "audio": "a.wav",
                                                "reference_rttm": "r.rttm", "backend": "nemotron"}]))["clips"][0]
@@ -258,7 +258,7 @@ def test_nemotron_speakers_need_no_hugging_face_token(tmp_path, monkeypatch):
 
 
 def test_a_speaker_count_still_runs_nemotron_as_the_app_does(tmp_path, monkeypatch):
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     (tmp_path / "r.rttm").write_text("SPEAKER f 1 0.00 2.00 <NA> <NA> A <NA> <NA>\n", encoding="utf-8")
     clip = rc.load_manifest(_write(tmp_path, [{"id": "d", "kind": "diarization", "audio": "a.wav", "num_speakers": 3,
                                                "reference_rttm": "r.rttm", "backend": "nemotron"}]))["clips"][0]

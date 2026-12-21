@@ -410,7 +410,7 @@ def _check_keep_free_fits(key: str, gb: float):
 
 
 def _speaker_model_choices() -> tuple:
-    import diarize
+    from diarization import diarize
     return diarize.SPEAKER_MODELS
 
 

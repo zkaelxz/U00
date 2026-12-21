@@ -293,7 +293,7 @@ class TestExtract:
 
     def test_uses_diarization_turns_when_present(self, client, isolated_db, tools):
         did = _drama(speakers=("A",), durations=[1.0])
-        import diarize
+        from diarization import diarize
         diarize.save_turns(db.drama_dir(did), [{"speaker": "A", "start": 0.0, "end": 7.0},
                                                 {"speaker": "B", "start": 8.0, "end": 14.0}])
         job = self._run(client, did)
@@ -409,7 +409,7 @@ class TestExtract:
     def _turns(self, did):
         # Turns start a little after their line, so no line start falls in a turn:
         # the clips match no line and are placed by overlap alone.
-        import diarize
+        from diarization import diarize
         diarize.save_turns(db.drama_dir(did), [{"speaker": "A", "start": 0.5, "end": 6.0},
                                                 {"speaker": "B", "start": 7.5, "end": 14.0}])
 

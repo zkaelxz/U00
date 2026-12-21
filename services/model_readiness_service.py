@@ -120,7 +120,7 @@ def diarization_ready() -> bool:
 
 
 def nemotron_ready() -> bool:
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     folder = _hf_snapshot(diarize_nemotron.MODEL_ID)
     return bool(folder) and hf_model_ready(diarize_nemotron.MODEL_ID) and os.path.isfile(
         os.path.join(folder, "processor_config.json"))
