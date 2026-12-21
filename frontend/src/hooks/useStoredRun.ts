@@ -142,6 +142,11 @@ export function claimAccountStorage(owner: string): void {
   }
 }
 
+/** Copies nobody was noted for were left by someone unknown: they must not pass to the next account to sign in. */
+export function disownUnnotedStorage(): void {
+  for (const [storage] of accountStores()) if (readOwner(storage) === null) writeOwner(storage, NO_OWNER)
+}
+
 /**
  * Forget what the last person left in this browser, for when someone else signs in. More than clearStoredRuns, which
  * also runs when a session expires: the same person may come back to their parked edits then. The page still open may

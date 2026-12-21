@@ -3,7 +3,7 @@ import { useCallback, useEffect, type MutableRefObject } from 'react'
 import { listAllLines } from '../../../../api/restructure'
 import type { ReviewLine } from '../../../../types/review'
 import type { EditState } from './LineRow'
-import { accountKnown, useAccountKnown } from '../../../../hooks/useSession'
+import { accountKnown, accountWritesBlocked, useAccountKnown } from '../../../../hooks/useSession'
 import { registerLinesWriter, type LinesController, type LinesState } from './linesController'
 import { clashingFields, isDirty, rebaseDraft, type LineDraft } from './reviewDraft'
 import { browserSession } from '../../../../api/sessionStore'
@@ -62,11 +62,13 @@ export function readParkedDraft(dramaId: number, store: Store | null = browserSe
 const leavingSaves = new Map<number, Promise<unknown>>()
 
 /** Leaving Review with a dirty draft: park it, then save it. Nothing waits for
- *  that save, so the parked copy is what survives a 409 or a lost connection. */
+ *  that save, so the parked copy is what survives a 409 or a lost connection.
+ *  Only parked while someone else may be signed in: the save would be theirs. */
 export function leaveWithDraft(ctl: LinesController, edit: EditState | null, store: Store | null = browserSession()): Promise<unknown> | null {
   if (!edit || !ctl.stillDirty(edit.lineId)) return null
   const { dramaId } = ctl
   parkDraft(dramaId, edit, store)
+  if (accountWritesBlocked()) return null
   const run = ctl.saveEdit().then((ok) => {
     if (ok) unparkDraft(dramaId, edit.lineId, store)
   })

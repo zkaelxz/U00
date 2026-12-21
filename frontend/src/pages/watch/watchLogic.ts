@@ -290,6 +290,12 @@ export function readParkedFix(dramaId: number, store: Store | null): ParkedFix |
   return null
 }
 
+/** Undo a park: the fix that was parked before it goes back, or nothing stays. */
+export function restoreParked(dramaId: number, earlier: ParkedFix | null, store: Store | null): void {
+  if (earlier) parkFix(dramaId, { ...earlier, conflict: earlier.refused }, store)
+  else unparkFix(dramaId, store)
+}
+
 /** What a parked fix comes to on the next visit: its line is gone; the line already says it (the save went through
  *  and only its answer was lost), so there is nothing to bring back; or it opens again. */
 export function parkedOutcome(parked: Pick<ParkedFix, 'draft'>, line: Pick<ReviewLine, 'en'> | undefined): 'gone' | 'saved' | 'open' {

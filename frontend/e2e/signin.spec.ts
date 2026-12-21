@@ -258,6 +258,25 @@ test('another tab signing someone else in starts this page over by itself', asyn
   expect(await page.evaluate(() => [localStorage.getItem('baihe.accountOwner'), sessionStorage.getItem('baihe.accountOwner')])).toEqual(['8', '8'])
 })
 
+test('signing out while /me fails, then someone else signing in from the Login page: nothing left behind is offered', async ({ page }) => {
+  const s = await mockAuth(page, ME.signedIn)
+  let up = false
+  await page.route((u) => u.pathname === '/api/auth/me', (route) => (up ? route.fallback() : route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })))
+  await page.goto('/#/library')
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  await page.evaluate(() => sessionStorage.setItem('baihe.review.draft.1.2', 'x'))
+  await page.locator('details.you-menu summary').click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('link', { name: 'Sign in with Google' }).click()
+  await expect(page.getByRole('heading', { name: 'Stand-in for Google' })).toBeVisible()
+  up = true
+  s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  await page.goto('/#/library')
+  await expect(page.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Sam')
+  expect(await page.evaluate(() => sessionStorage.getItem('baihe.review.draft.1.2'))).toBeNull()
+  expect(s.unmocked).toEqual([])
+})
+
 test('the phone app sends its followed series only once /me has answered', async ({ page }) => {
   await mockAuth(page, ME.signedIn)
   let up = false

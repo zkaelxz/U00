@@ -1024,6 +1024,30 @@ test.describe('with sound', () => {
     expect(sent).toEqual([])
   })
 
+  test('a parked fix waits for the account, and does not replace one being typed', async ({ page }) => {
+    let up = false
+    await page.route('**/api/auth/me', (r) => (up ? r.fallback() : r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })))
+    const lines = await serverLines(page)
+    const [first, second] = [0, 1].map((idx) => lines.find((l) => l.idx === idx)!)
+    await page.addInitScript(([key, value]) => {
+      if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, value)
+    }, [PARKED, JSON.stringify({ lineId: second.id, seen: second.en, draft: 'Parked before', refused: false })])
+    await page.goto('/#/watch/3')
+    await ready(page)
+    await expect(field(page)).toHaveCount(0)
+    await rowButton(page, 1).click()
+    await page.keyboard.press('e')
+    await expect(field(page)).toHaveValue(first.en)
+    await field(page).fill('Typed now')
+    up = true
+    await page.waitForResponse((r) => r.url().endsWith('/api/auth/me') && r.ok())
+    await twoFrames(page)
+    await expect(field(page)).toHaveValue('Typed now')
+    expect(await parked(page)).toContain('Parked before')
+    await page.keyboard.press('Escape')
+    await expect(field(page)).toHaveValue('Parked before')
+  })
+
   test('a fix parked while the page was put away is dropped again when it is shown, so a cancelled fix is not offered back', async ({ page }) => {
     await page.goto('/#/watch/3')
     await ready(page)

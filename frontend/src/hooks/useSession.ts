@@ -16,15 +16,16 @@
  * forgets the stored answers (clearStoredRuns), as Sign out does. The overlay lifts
  * only for the person who was signed in; for anyone else the page starts over.
  * Another tab can change the account too, so a tab asks /me again when it is shown
- * and when the browser's copies change owner (ownerChanged). accountKnown() and
+ * and when the browser's copies change owner (ownerChanged) or a save finds that
+ * someone signed in since (noticeNewSignIn). accountKnown() and
  * accountWritesBlocked() tell saves that run on their own whether they may go ahead.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 
 import { logout as apiLogout, me as apiMe, type AuthMe } from '../api/auth'
 import type { PcMode } from '../api/pcOnly'
-import { onUnauthorized, hasStatus } from '../api/client'
-import { claimAccountStorage, clearAccountStorage, clearStoredRuns, holdsOthersCopies, OWNER_KEY } from './useStoredRun'
+import { onUnauthorized, hasStatus, readCsrfToken } from '../api/client'
+import { claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, holdsOthersCopies, OWNER_KEY } from './useStoredRun'
 
 export type SessionState =
   | { status: 'loading' }
@@ -40,7 +41,11 @@ const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((l) => l())
 
 function set(next: SessionState) {
-  if (pageOwner === null && gateView(state) === 'app' && gateView(next) === 'login') leftUnknown = true
+  if (pageOwner === null && gateView(state) === 'app' && gateView(next) === 'login') {
+    leftUnknown = true
+    // Signing in on the Login page loads a fresh page, which has only the stores' own notes to go by.
+    disownUnnotedStorage()
+  }
   state = next
   notify()
 }
@@ -169,19 +174,32 @@ let pageOwner: string | null = null
 let identityInDoubt = false
 // The app was on screen for someone /me never named, so whoever signs in next cannot be matched to it.
 let leftUnknown = false
+// The sign-in this page belongs to. The server sets a new token at every sign-in and all tabs can read it, so a
+// different one means someone signed in since, before any tab has said who.
+let signInSeen: string | null = null
 // Counts the moments after which a /me answer already on its way may describe the previous account.
 let generation = 0
 
 let startingOver = false
 
+/** A save that is about to run finds out here that someone signed in in another tab. */
+function noticeNewSignIn(): void {
+  if (!startingOver && !identityInDoubt && gateView(state) === 'app' && readCsrfToken() !== signInSeen) void doubt()
+}
+
+const known = () =>
+  state.status === 'ready' && gateView(state) === 'app' && !identityInDoubt && !startingOver
+
 /** /me has said whose page this is. What the browser holds is sent to the account only then. */
 export function accountKnown(): boolean {
-  return state.status === 'ready' && gateView(state) === 'app' && !identityInDoubt && !startingOver
+  noticeNewSignIn()
+  return known()
 }
 
 /** The page may no longer belong to whoever is signed in: keep its saves out of the browser too. Not while /me is
  * merely unavailable, so an outage doesn't cost the same person their place. */
 export function accountWritesBlocked(): boolean {
+  noticeNewSignIn()
   return sessionExpired(state) || identityInDoubt || startingOver
 }
 
@@ -204,8 +222,9 @@ function startOver(keepFor?: string, keepUnnoted = false): void {
   window.location.reload()
 }
 
-/** Take a /me answer. Every answer goes through here, so none can put another account on the current page. */
-function applyMe(me: AuthMe): void {
+/** Take a /me answer, asked for under the sign-in `token`. Every answer goes through here, so none can put another
+ * account on the current page. */
+function applyMe(me: AuthMe, token: string | null): void {
   if (startingOver) return
   const expired = sessionExpired(state)
   if (gateView({ status: 'ready', me }) === 'app') {
@@ -213,11 +232,11 @@ function applyMe(me: AuthMe): void {
     const bothKnown = pageOwner !== null && id !== null
     // Once the account may have changed, an unknown side counts as someone else. Before that it only means /me has
     // not answered yet.
-    const strict = expired || identityInDoubt || leftUnknown
+    const strict = expired || identityInDoubt || leftUnknown || (gateView(state) === 'app' && token !== signInSeen)
     const otherPerson = strict ? !bothKnown || id !== pageOwner : bothKnown && id !== pageOwner
     if (otherPerson) {
       // Another tab may already have made a store the new person's own.
-      startOver(expired ? undefined : id ?? undefined)
+      startOver(id ?? undefined)
       return
     }
     // The app also shows while /me is unavailable, so it may already have read another person's copies.
@@ -229,6 +248,7 @@ function applyMe(me: AuthMe): void {
     if (id !== null) claimAccountStorage(id)
     pageOwner = id
     identityInDoubt = false
+    signInSeen = token
   } else if (expired) {
     // Still signed out: keep the overlay (and the drafts under it) rather than swap in Login.
     return
@@ -251,16 +271,23 @@ export const ME_RETRY_MS = [1000, 2000, 5000, 10000, 30000]
 
 function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<void> {
   const asked = generation
+  const token = readCsrfToken()
   return fetchMe().then(
     (me) => {
-      if (asked === generation) applyMe(me)
+      if (asked !== generation) return
+      // Someone signed in while the answer was on its way, so it may be about the last person.
+      if (readCsrfToken() !== token) return fetchSession(fetchMe, attempt)
+      applyMe(me, token)
     },
     (e: unknown) => {
       // A 401 already switched to signed out; nothing to retry.
       if (hasStatus(e, 401) || asked !== generation) return
       const doubted = identityInDoubt && gateView(state) === 'app'
       if (state.status !== 'loading' && state.status !== 'unavailable' && !doubted) return
-      if (state.status === 'loading') set({ status: 'unavailable' })
+      if (state.status === 'loading') {
+        signInSeen = token
+        set({ status: 'unavailable' })
+      }
       const delay = ME_RETRY_MS[Math.min(attempt, ME_RETRY_MS.length - 1)]
       clearTimeout(retryTimer)
       retryTimer = setTimeout(() => void fetchSession(fetchMe, attempt + 1), delay)
@@ -277,9 +304,13 @@ export function loadSession(fetchMe: () => Promise<AuthMe> = () => apiMe()): Pro
 /** Ask /me again now, e.g. after signing in from another tab. Says what /me answered; 'failed' means it did not. */
 export function recheckSession(fetchMe: () => Promise<AuthMe> = () => apiMe()): Promise<'signed_in' | 'signed_out' | 'failed'> {
   const asked = generation
+  const token = readCsrfToken()
   return fetchMe().then(
     (me) => {
-      if (asked === generation) applyMe(me)
+      if (asked === generation) {
+        if (readCsrfToken() !== token) return recheckSession(fetchMe)
+        applyMe(me, token)
+      }
       return me.auth_enabled && !me.signed_in ? 'signed_out' : 'signed_in'
     },
     () => 'failed' as const,
@@ -293,13 +324,18 @@ export function noticeOtherTab(fetchMe: () => Promise<AuthMe> = () => apiMe()): 
   return fetchSession(fetchMe, 0)
 }
 
-/** Another tab noted `owner` as the one the browser's copies belong to. Until /me answers, this page may be someone else's. */
-export function ownerChanged(owner: string | null, fetchMe?: () => Promise<AuthMe>): Promise<void> {
-  if (startingOver || gateView(state) !== 'app' || owner === pageOwner) return Promise.resolve()
+/** Until /me answers, this page may be someone else's. */
+function doubt(fetchMe?: () => Promise<AuthMe>): Promise<void> {
   identityInDoubt = true
   generation += 1
   notify()
   return noticeOtherTab(fetchMe)
+}
+
+/** Another tab noted `owner` as the one the browser's copies belong to. */
+export function ownerChanged(owner: string | null, fetchMe?: () => Promise<AuthMe>): Promise<void> {
+  if (startingOver || gateView(state) !== 'app' || owner === pageOwner) return Promise.resolve()
+  return doubt(fetchMe)
 }
 
 if (typeof window !== 'undefined') {
@@ -335,9 +371,9 @@ export function useSession(): SessionState {
   return s
 }
 
-/** accountKnown(), for a render or an effect. */
+/** accountKnown() for a render. */
 export function useAccountKnown(): boolean {
-  return useSyncExternalStore(subscribeSession, accountKnown, accountKnown)
+  return useSyncExternalStore(subscribeSession, known, known)
 }
 
 /** cancelsAnyJob for the current session. */
@@ -353,6 +389,7 @@ export function resetSessionForTests(next: SessionState = { status: 'loading' })
   pageOwner = next.status === 'ready' ? identityOf(next.me) : null
   identityInDoubt = false
   leftUnknown = false
+  signInSeen = readCsrfToken()
   generation += 1
   startingOver = false
   listeners.clear()

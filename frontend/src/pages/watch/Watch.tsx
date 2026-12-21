@@ -59,7 +59,7 @@ import { useLockScreen } from './useLockScreen'
 import { useWatchMarks } from './useWatchMarks'
 import {
   attentionIndex, checkStep, currentLine, fixIsDirty, focusAfterFix, followPaused, followScroll, isReadOnlyKind, lineToFix, linesToCheck, loopLineAt, openFix,
-  freshServerPlace, newerPlace, ownScrollUntil, parkedOutcome, parkFix, positionKey, positionTimeKey, quietSkip, readParkedFix, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, speakerSlots, spokenOrder,
+  freshServerPlace, newerPlace, ownScrollUntil, parkedOutcome, parkFix, positionKey, positionTimeKey, quietSkip, readParkedFix, restoreParked, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, speakerSlots, spokenOrder,
   stepIndex, titleKindAndLanguages, unparkedFix, unparkFix, watchKey, watchVerb, type LineFix,
 } from './watchLogic'
 import './watch.css'
@@ -715,6 +715,9 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
   useEffect(() => {
     fixRef.current = fix
   }, [fix])
+  // Until the parked fix has been offered it is not in any box, so parking another one must not lose it.
+  const offered = useRef(false)
+  const notOffered = useCallback((store: Storage | null) => (offered.current ? null : readParkedFix(id, store)), [id])
 
   const focus = (where: ReturnType<typeof focusAfterFix>) => requestAnimationFrame(() => {
     const target = where === 'card' ? cardRef : where === 'field' ? fieldRef : fixButtonRef
@@ -737,13 +740,16 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     const body = left && lineEditPatch(left.seen, left.draft)
     if (!left || !body) return
     const store = browserSession()
+    const earlier = notOffered(store)
     parkFix(id, left, store)
+    // The save would go to whoever is signed in now.
+    if (accountWritesBlocked()) return
     // A save already running is the one to wait for; sending the draft again would be refused as a change. A refused
     // fix is not sent: it would go over the other person's text, which the viewer has seen but not chosen to replace.
     const sent = saving.current ?? (left.conflict ? null : patchLine(id, left.lineId, body).then(() => true))
     if (!sent) return
     const run = sent.then((ok) => {
-      if (ok) unparkFix(id, store)
+      if (ok) restoreParked(id, earlier, store)
     }, () => {
       // Kept parked for the next visit.
     })
@@ -751,21 +757,23 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     void run.finally(() => {
       if (leavingSaves.get(id) === run) leavingSaves.delete(id)
     })
-  }, [id])
+  }, [id, notOffered])
 
   // Phones rarely fire beforeunload and may discard a tab that is put away, so a hidden page parks its fix (sending
   // nothing) for the reloaded tab to offer back; shown again, the open box holds it and the parked copy goes.
   useEffect(() => {
     const store = browserSession()
     let parked = false
+    let earlier: ReturnType<typeof notOffered> = null
     const hide = () => {
       const left = fixRef.current
       if (!left || !fixIsDirty(left)) return
+      if (!parked) earlier = notOffered(store)
       parkFix(id, left, store)
       parked = true
     }
     const show = () => {
-      if (parked) unparkFix(id, store)
+      if (parked) restoreParked(id, earlier, store)
       parked = false
     }
     const onVisibility = () => (document.visibilityState === 'hidden' ? hide() : show())
@@ -777,16 +785,16 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('pageshow', show)
     }
-  }, [id])
+  }, [id, notOffered])
 
-  const offered = useRef(false)
   // The parked fix may be another person's until /me says whose page this is.
   const known = useAccountKnown()
+  const boxOpen = fix !== null
   useEffect(() => {
-    if (offered.current || !ready || !canEdit || !known) return
-    offered.current = true
+    if (offered.current || boxOpen || !ready || !canEdit || !known) return
     const offer = () => {
-      if (!accountKnown()) return
+      if (offered.current || fixRef.current || !accountKnown()) return
+      offered.current = true
       const store = browserSession()
       const parked = readParkedFix(id, store)
       if (!parked) return
@@ -804,7 +812,7 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     const running = leavingSaves.get(id)
     if (running) void running.then(offer)
     else offer()
-  }, [id, ready, canEdit, known, lineIndex, ordered])
+  }, [id, boxOpen, ready, canEdit, known, lineIndex, ordered])
 
   const startFix = () => {
     if (!canEdit || fix || !ready) return
