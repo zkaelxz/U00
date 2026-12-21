@@ -719,7 +719,7 @@ export interface components {
         };
         /**
          * AutotuneRunRequest
-         * @description candidates default to core.DEFAULT_AUTOTUNE_CANDIDATES_MS; 1-6
+         * @description candidates default to whisper_transcribe.DEFAULT_AUTOTUNE_CANDIDATES_MS; 1-6
          *     distinct values (the service rejects duplicates).
          */
         AutotuneRunRequest: {

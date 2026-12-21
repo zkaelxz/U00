@@ -177,7 +177,7 @@ def pick_dtype(torch, use_gpu: bool):
 
 
 def load_audio_16k(path: str):
-    """A wav file as a 16 kHz mono float32 array. core.extract_audio_slice
+    """A wav file as a 16 kHz mono float32 array. audio_extract.extract_audio_slice
     already writes 16 kHz mono; the resample is only a guard."""
     import numpy as np
     import soundfile as sf

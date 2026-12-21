@@ -172,7 +172,7 @@ def transcribe_mixed_whisper(audio_path, source_language, whisper_size, use_gpu=
                              vad_fn=None, repeat_guard=False, sensitivity_preset="normal") -> list:
     """The Whisper backend's mixed-language run: speech spans from the Silero
     VAD, the language detected on each, then the same segment list shape
-    core.transcribe_for_timing returns (plus "lang"/"flag" per transcribe_spans).
+    whisper_transcribe.transcribe_for_timing returns (plus "lang"/"flag" per transcribe_spans).
     Uses vad_segments' defaults, not the drama's saved VAD tuning, as the
     Qwen3 speech-detection backend does."""
     import vad_segments
@@ -197,7 +197,7 @@ def transcribe_mixed_whisper(audio_path, source_language, whisper_size, use_gpu=
         segments = run(use_gpu)
     except Exception as exc:
         # ctranslate2 only fails on a broken CUDA install at inference, as in
-        # core.transcribe_for_timing.
+        # whisper_transcribe.transcribe_for_timing.
         if not (use_gpu and is_gpu_error(exc)):
             raise
         if on_gpu_fallback:

@@ -54,7 +54,7 @@ def autotune_job_id(drama_id: int) -> str:
 
 def score_autotune_segments(candidate_ms, segments, references=None) -> dict:
     """One candidate's score: the number of long/merged lines
-    (core.diagnose_line_coverage) and total non-empty lines, plus its CER
+    (line_alignment.diagnose_line_coverage) and total non-empty lines, plus its CER
     against `references` (benchmark_reference_service.reference_lines) when
     the title has any."""
     cand_lines = [Line(idx=i, start=s["start"], end=s["end"], zh=s["text"])
@@ -120,7 +120,7 @@ def start_autotune_run(drama_id: int, candidates: Optional[list] = None,
     """Starts the auto-tune process job for this drama's stored audio, using
     the drama's own persisted whisper_size/beam_size/vad_threshold/
     whisper_fast_mode and language.
-    candidates defaults to core.DEFAULT_AUTOTUNE_CANDIDATES_MS; each must be
+    candidates defaults to whisper_transcribe.DEFAULT_AUTOTUNE_CANDIDATES_MS; each must be
     an int in 300..3000 (the slider's range), at most 6, no duplicates.
     Poll get_autotune_status(drama_id) (GET /api/transcribe/dramas/{id}/
     autotune); its "done" result is
