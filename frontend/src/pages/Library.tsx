@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
+import { PAGE_NAMES } from '../nav/navItems'
 import { createDrama, getContinueReading, getPresets, getRecent, getStats } from '../api/library'
 import { listLines } from '../api/review'
 import { coverThumbUrl } from '../api/metadata'
@@ -556,7 +557,7 @@ export default function LibraryPage() {
 
       {!canCreate && stats.data?.total_dramas === 0 && !showGetStarted(0, startedDismissed) && (
         <p className="muted" data-testid="member-empty-note">
-          No titles yet. Add some from <a href="#/sources">Sources</a>.
+          No titles yet. Add some from <a href="#/sources">{PAGE_NAMES.online}</a>.
         </p>
       )}
 

@@ -23,6 +23,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { PAGE_NAMES } from '../nav/navItems'
 import { BROWSE_JOB_ID, listSources, listTracked, SEARCH_JOB_ID, seriesJobId, startSeries, untrackSeries } from '../api/sources'
 import { routeHref } from '../router'
 import { Card } from '../components/Card'
@@ -268,9 +269,9 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   )
 
   return (
-    <PageShell width="wide" title="Browse" label="Browse" back={<OnlineSegment current="browse" />} className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}>
+    <PageShell width="wide" title={PAGE_NAMES.browse} label={PAGE_NAMES.browse} back={<OnlineSegment current="browse" />} className={`sources-page${wide ? ' wide' : ''}${seriesShown ? ' has-series' : ''}`}>
       <Tabs
-        label="Browse"
+        label={PAGE_NAMES.browse}
         idPrefix={PREFIX}
         tabs={SOURCES_TABS}
         active={shownTab}

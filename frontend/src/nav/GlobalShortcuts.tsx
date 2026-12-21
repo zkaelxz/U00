@@ -15,7 +15,7 @@ import './palette.css'
 
 const PAGE_KEYS: [string, string][] = [
   ['Ctrl/⌘+K', 'Search pages and titles'],
-  ['/', 'Search this page (Library, Settings, Sources, Discover)'],
+  ['/', 'Search this page (Library, Settings, Browse, Discover)'],
   ['?', 'This list'],
 ]
 

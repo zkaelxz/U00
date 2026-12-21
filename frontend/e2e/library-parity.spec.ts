@@ -116,7 +116,7 @@ test('History on a remote device: no Clear button', async ({ page }) => {
   await expect(section.getByRole('button', { name: 'Clear reading history' })).toHaveCount(0)
 })
 
-test('Library header holds one + Add link to Find & Add and no Add box; Library tools lives in the rail or drawer (no Saved manga item)', async ({ page }) => {
+test('Library header holds one + Add link to Add and no Add box; Library tools lives in the rail or drawer (no Saved manga item)', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 })
   await page.goto('/')
   const head = page.locator('.page-head')

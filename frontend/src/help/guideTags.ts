@@ -12,7 +12,7 @@ export interface GuideTag {
 
 export const GUIDE_TAGS: Record<string, GuideTag> = {
   'library/browser-extension': { feature: 'extension' },
-  'library/the-sources-page': { feature: 'sources' },
+  'library/online': { feature: 'sources' },
   'library/when-a-source-or-a-lookup-fails': { feature: 'sources' },
   'library/fetching-from-js-heavy-sites': { feature: 'sources' },
   'operations/if-hugging-face-is-unreachable': { pcOnly: true },

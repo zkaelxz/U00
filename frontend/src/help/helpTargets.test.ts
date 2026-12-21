@@ -33,7 +33,7 @@ const BACKUPS = 'library/library/backup-and-restore'
 const BENCHMARK = 'operations/benchmark-lab'
 const PEOPLE = 'guide/what-the-app-is/access'
 const REVIEW = 'subtitles/review-queue'
-const SOURCES = 'library/the-sources-page'
+const SOURCES = 'library/online'
 const EXTENSION = 'library/browser-extension'
 
 const open = (href: string, label: string, hiddenFromMenu = false) => ({ kind: 'open', href, label, hiddenFromMenu })
@@ -143,7 +143,7 @@ describe('helpHidden', () => {
 
   it('leaves out a switched-off feature, and an id the guide does not have', () => {
     expect(helpHidden(index, SOURCES, { ...atPc, features: { sources: false } })).toBe(true)
-    expect(helpHidden(index, 'library/the-sources-page/browse', { ...atPc, features: { sources: false } })).toBe(true)
+    expect(helpHidden(index, 'library/online/browse', { ...atPc, features: { sources: false } })).toBe(true)
     expect(helpHidden(index, EXTENSION, { ...atPc, features: { extension: false } })).toBe(true)
     expect(helpHidden(index, SOURCES, atPc)).toBe(false)
     expect(helpHidden(index, 'no/such-id', atPc)).toBe(true)

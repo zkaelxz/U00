@@ -12,7 +12,7 @@ test('lists the first steps with no key, and hides until shown again', async ({ 
   await expect(view.getByRole('link', { name: 'Add your first title', exact: true })).toHaveAttribute('href', '#/make-subtitles')
   await expect(view.getByRole('link', { name: 'Add a translation key' })).toHaveAttribute('href', '#/settings')
   await expect(view.getByRole('link', { name: 'Install transcription' })).toHaveAttribute('href', '#/diagnostics?card=recommended')
-  // The Add box is on Find & Add only, and the header has no second way in while the card shows.
+  // The Add box is on Add only, and the header has no second way in while the card shows.
   await expect(page.getByRole('region', { name: 'Add' })).toHaveCount(0)
   await expect(page.locator('.page-head').getByRole('link')).toHaveCount(0)
 

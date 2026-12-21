@@ -131,7 +131,7 @@ def _unlink_after_reset() -> str | None:
         logger.error("Library reset done but the followed-series links could not be cleared; "
                      "followed series may point at new titles", exc_info=True)
         return ("The library was reset, but the followed-series links could not be cleared "
-                "(sources.db is locked or damaged). Unfollow and follow those series again.")
+                "(sources.db is locked or damaged). Untrack and track those series again.")
     return None
 
 

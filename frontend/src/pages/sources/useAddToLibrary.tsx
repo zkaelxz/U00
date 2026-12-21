@@ -1,7 +1,8 @@
-// One tap makes the comic or novel title with its source link and follows it with Download new chapters on; shared by Find & Add results and Browse lists.
+// One tap makes the comic or novel title with its source link and tracks it with Download new chapters on; shared by Find & Add results and Browse lists.
 // A series on an English site is only followed instead (no title, nothing imported): it is read online and shows on the Following page.
 import { useState } from 'react'
 
+import { PAGE_NAMES } from '../../nav/navItems'
 import { createDrama } from '../../api/library'
 import { setTrackedAutoImport } from '../../api/sources'
 import { trackSeries } from '../../api/sourcesImport'
@@ -69,7 +70,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
     const key = `${entry.source}:${entry.series_id}`
     const src = sources.find((x) => x.name === entry.source)
     if (followedOnly[key]) {
-      return <ButtonLink size="sm" variant="secondary" href={routeHref({ name: 'following' })}>In Tracking: Open</ButtonLink>
+      return <ButtonLink size="sm" variant="secondary" href={routeHref({ name: 'following' })}>In {PAGE_NAMES.tracked}: Open</ButtonLink>
     }
     if (added[key] != null) {
       return (
@@ -79,7 +80,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
           {following[key] === 'done' && <span className="muted">Tracked</span>}
           {following[key] === 'failed' && (
             <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => follow(key, entry, added[key])}>
-              Follow for new chapters
+              Track new chapters
             </button>
           )}
         </>
@@ -88,7 +89,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
     if (canCreate && src && kindOf(src) !== 'media' && entry.url) {
       return (
         <button type="button" className={buttonClass('primary', 'sm')} disabled={adding !== null} onClick={() => add(entry, title)}>
-          {adding === key ? 'Adding…' : isEnglishSource(src) ? 'Add to Tracking' : 'Add to Library'}
+          {adding === key ? 'Adding…' : isEnglishSource(src) ? 'Track' : 'Add to Library'}
         </button>
       )
     }
@@ -102,7 +103,7 @@ export function useAddToLibrary(sources: SourceSummary[]) {
     return {
       dramaId: added[key] ?? null,
       followed: !!followedOnly[key],
-      target: isEnglishSource(src) ? 'Tracking' : 'Library',
+      target: isEnglishSource(src) ? PAGE_NAMES.tracked : PAGE_NAMES.library,
       adding: adding === key,
       busy: adding !== null,
       canAdd: canCreate && !!src && kindOf(src) !== 'media' && !!entry.url,
