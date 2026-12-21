@@ -24,6 +24,7 @@ import { useDocumentTitle } from './nav/documentTitle'
 import { useCountPageOpen } from './usage/pageUse'
 import { useHiddenNav } from './nav/hiddenNav'
 import { BackButton } from './nav/BackButton'
+import { hasCrumbTrail } from './nav/breadcrumbs'
 import { MenuButton, NavDrawer } from './nav/NavDrawer'
 import { PhoneBar } from './nav/PhoneBar'
 import { usePhoneBarWanted } from './nav/phoneBarRequest'
@@ -291,14 +292,13 @@ export default function App() {
         <div className="app-main">
           {popOut ? (
             <header className="app-header" ref={headerRef}>
-              <BackButton />
+              {!hasCrumbTrail(route) && <BackButton />}
               <PopOutMenu route={route} context={navContext} />
               {headerEnd}
             </header>
           ) : wide ? (
             <header className="app-header" ref={headerRef}>
-              {/* The Series folders page has its own Library / Series breadcrumb; a second Back beside it says the same thing. */}
-              {route.name !== 'series-list' && <BackButton />}
+              {!hasCrumbTrail(route) && <BackButton />}
               {headerEnd}
             </header>
           ) : (

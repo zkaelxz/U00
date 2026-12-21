@@ -81,7 +81,7 @@ function item(
 export const NAV_ITEMS: NavItem[] = [
   item(PAGE_NAMES.library, { name: 'library' }, {
     requires: 'library.read',
-    rail: { group: 'library', active: ['library', 'updates', 'history', 'drama', 'read', 'watch', 'comic', 'series-list', 'series'] },
+    rail: { group: 'library', active: ['library', 'updates', 'history', 'drama', 'read', 'follow', 'watch', 'comic', 'comic-edit', 'series-list', 'series'] },
   }),
   item('Library tools', { name: 'library-tools' }, {
     requires: 'library.read',
@@ -93,7 +93,7 @@ export const NAV_ITEMS: NavItem[] = [
   item(PAGE_NAMES.online, { name: 'sources' }, {
     requires: 'library.read',
     feature: 'sources',
-    rail: { group: 'find', active: ['sources', 'sources-manage', 'following', 'online-history'] },
+    rail: { group: 'find', active: ['sources', 'sources-manage', 'following', 'online-history', 'source-read'] },
   }),
   // Adding a title from a link, a file or by hand, with Discover as its other tab. Which actions it offers follows the
   // person's rights (making a title, Import from a link), so a read-only account still sees the page.
@@ -134,6 +134,9 @@ export const NAV_ITEMS: NavItem[] = [
   // Last in System so the admin pages sit together above it. A member sees only My account and look here, which needs library.read.
   item('Settings', { name: 'settings' }, { requires: 'library.read', rail: { group: 'system', active: ['settings', 'sharing'] } }),
 ]
+
+/** Pages that belong to no menu entry: the share picker is a hand-off and Help is opened from anywhere. */
+export const UNLISTED_ROUTES: readonly Route['name'][] = ['share', 'help']
 
 export interface NavContext {
   session: SessionState
