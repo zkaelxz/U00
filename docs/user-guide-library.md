@@ -512,8 +512,9 @@ Raw and translated text side by side, for proofing and language learning.
   accounts (no passwords, sessions or device tokens). A rebuilt PC gets those accounts back only if the backup
   holds them and the library you restore into had no accounts yet, and then as members with the household rights
   only: run `python -m api grant-admin <email>` at the PC to make yourself an admin again, and give the extra rights
-  back on the People screen. A followed live channel one of those accounts had set to "Captions start
-  automatically" turns to "Notify me" at its next check; set it back once you are an admin again. Every file,
+  back on the People screen. Every followed live channel comes back as "Notify me", since a backup file can come
+  from anywhere, and one the backup's PC owner had made also with automatic checks off; set them back under
+  Live > Followed channels once you are an admin again. Every file,
   folder or program path in Settings, the watch folder, the weekly log copy's folder, the automatic backup folder
   and the comic save folder stay as this PC has them, and a file name in the backup that points outside its
   title's folder is cleared. A library that already has accounts keeps its own: each restored title then goes to the account with the same email (or to the PC owner when there is
@@ -883,7 +884,9 @@ Grab's own web view zooms the site. Cancel (in Grab or in the Quick read reader)
 at once instead of waiting for the page being redrawn, and tells the PC to stop. The PC remembers each
 translated Quick read page and novel part for 14 days, kept across app updates (in a size-limited cache that is not a saved series), so
 reading or grabbing the same chapter again costs no tokens; a page that came back with an untranslated line or
-a warning is not remembered. In the Quick read reader, press and hold a page and choose Send a report (with an
+a warning is not remembered. Clearing that cache from a phone (Grab settings) clears only the pages you were
+given, even ones someone else read too, and the size it shows is yours; an admin's phone clears and counts
+everyone's. In the Quick read reader, press and hold a page and choose Send a report (with an
 optional note) when a page came out wrong: the redrawn page, what the PC read and translated on it, the
 picture's address and the chapter go to the PC, and an admin finds it in the problem reports list. **Redo this
 page** in the same menu reads the page again; when the new read has more untranslated lines or warnings than

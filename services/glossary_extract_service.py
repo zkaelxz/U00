@@ -17,7 +17,7 @@ import db
 from engine_backends import engine_registry
 from engine_backends import shared as engine_shared
 from engine_backends import paid_calls
-import translation_guide as tguide
+from translate import translation_guide as tguide
 from glossary import glossary_extract
 from engine_backends.shared import TranslationCancelled
 from glossary.glossary_io import MIN_ALIAS_LEN, TERM_CATEGORIES, TERM_POLICIES

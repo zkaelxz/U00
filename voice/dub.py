@@ -18,6 +18,8 @@ import re
 import json
 import hashlib
 
+from lib.safe_paths import stored_file_ref
+
 # Plain descriptions OmniVoice can design a voice from, for speakers that
 # have neither a clip nor a description of their own. No accent is named
 # because the same pool is used for original-language (zh/ja/ko) narration.
@@ -233,8 +235,11 @@ def _own_voices(characters, drama_dir: str, default_engine: str) -> dict:
         engine = c.get("clone_engine") or default_engine
         if engine not in CLONE_ENGINES:
             continue
-        if c.get("ref_audio_filename"):
-            out[label] = {"engine": engine, "ref_audio": os.path.join(drama_dir, c["ref_audio_filename"]),
+        # The app only stores names inside the drama folder; any other row (edited by hand, or from an
+        # older build) is read as no clip rather than a path the clone engine would open.
+        ref = stored_file_ref(c.get("ref_audio_filename"), "voice_refs")
+        if ref:
+            out[label] = {"engine": engine, "ref_audio": os.path.join(drama_dir, ref),
                           "ref_text": c.get("ref_text") or ""}
         elif (c.get("voice_design") or "").strip():
             out[label] = {"engine": "omnivoice", "instruct": c["voice_design"].strip()}

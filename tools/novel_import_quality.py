@@ -274,7 +274,7 @@ def _run_ocr(case_dir: Path, case: dict, drama_id: int) -> list:
     result is the narration text (one chapter's images make one block of text)."""
     from unittest import mock
 
-    import ocr
+    from image_ocr import ocr
     from services import novel_attach_service as nas
     texts = [(case_dir / p).read_text(encoding="utf-8") for p in case["pages"]]
     stage = tempfile.mkdtemp(prefix="ocrq_")

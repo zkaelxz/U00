@@ -834,11 +834,11 @@ class TestLabBugHunt:
         assert not any(svc._cap_applies(n, None) for n in engine_registry.FREE_ENGINES)
 
     def test_ocr_choices_are_the_apps_ocr_backends(self):
-        import ocr
+        from image_ocr import ocr
         assert set(svc.OCR_BACKENDS) == set(ocr.OCR_BACKEND_OPTIONS) - {"auto"}
 
     def test_an_ocr_error_without_a_message_still_names_what_failed(self, monkeypatch):
-        import ocr
+        from image_ocr import ocr
 
         def fail(*a, **kw):
             raise MemoryError()

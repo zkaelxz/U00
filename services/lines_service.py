@@ -30,7 +30,7 @@ import source_change
 import reading_speed_dismissal
 import subtitle_formats
 import timing_drift
-import translation_notes
+from translate import translation_notes
 from services import (
     edit_log_service,
     line_provenance_service,

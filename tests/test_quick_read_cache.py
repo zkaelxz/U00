@@ -93,6 +93,19 @@ def test_the_same_bytes_cached_for_two_chapters_clear_with_either(isolated_db):
     assert qrc.clear(chapter_urls=[CH1]) == {"shared"}
 
 
+def test_a_reader_added_to_an_address_entry_reaches_its_page_and_keeps_its_age(isolated_db):
+    reader = qrc.reader_label(7)
+    qrc.put("page", {"x": 1}, labels=qrc.labels_for(CH1))
+    qrc.put("addr", {"alias": "page"}, labels=qrc.labels_for(CH1))
+    _age("page", 3, 0)
+    qrc.add_labels("addr", [reader])
+    assert reader in qrc._labels_of(qrc._path("addr")) and reader in qrc._labels_of(qrc._path("page"))
+    assert qrc.stats(reader) == {"bytes": sum(os.path.getsize(qrc._path(k)) for k in ("page", "addr")),
+                                 "pages": 2, "oldest_days": 3}
+    assert qrc.clear(chapter_urls=[CH1], reader=qrc.reader_label(8)) == set()
+    assert qrc.clear_pages(reader=reader) == {"page", "addr"}
+
+
 def test_stats_count_page_entries_and_the_oldest_age_but_not_title_memory(isolated_db):
     assert qrc.stats() == {"bytes": 0, "pages": 0, "oldest_days": 0}
     qrc.put("old", {"pages": 1}, labels=qrc.labels_for(CH1))
@@ -138,6 +151,18 @@ def test_the_size_cap_evicts_pages_not_title_memory(isolated_db, monkeypatch):
     assert os.path.exists(memory) and not os.path.exists(page)
 
 
+def test_a_novel_part_served_from_the_cache_becomes_the_second_readers_to_clear(isolated_db, monkeypatch):
+    from services import extension_bridge_service as bridge, page_server
+    calls = []
+    monkeypatch.setattr(page_server, "translate_text_block",
+                        lambda text, *a, **kw: calls.append(text) or {"translated_text": "Hello"})
+    payload = {"text": "你好", "store": False}
+    bridge.run_text(payload, principal={"user_id": 1})
+    assert qrc.clear_pages(reader=qrc.reader_label(2)) == set()
+    assert bridge.run_text(payload, principal={"user_id": 2})["cached"] is True and len(calls) == 1
+    assert len(qrc.clear_pages(reader=qrc.reader_label(2))) == 1
+
+
 def test_stats_leave_read_entries_out(isolated_db):
     qrc.put("page", {"pages": 1})
     qrc.put(qrc.READ_PREFIX + "one", {"read_regions": []})
@@ -177,3 +202,13 @@ def test_equal_versions_keep_the_one_value_key_so_cached_chapters_stay_valid(mon
     assert qrc.pipeline_version() == "4"
     monkeypatch.setattr(qrc, "DRAW_VERSION", "5")
     assert qrc.pipeline_version() == "4/5" and qrc.read_version() == "4"
+
+
+def test_a_members_clear_takes_their_kept_reads_and_leaves_others(isolated_db):
+    me, other = qrc.reader_label(1), qrc.reader_label(2)
+    qrc.put(qrc.READ_PREFIX + "mine", {"read_regions": []}, labels=[me])
+    qrc.put(qrc.READ_PREFIX + "theirs", {"read_regions": []}, labels=[other])
+    assert qrc.stats(reader=me)["pages"] == 0 and qrc.stats(reader=me)["bytes"] > 0
+    assert qrc.clear_pages(reader=me) == set()
+    assert qrc.get(qrc.READ_PREFIX + "mine") is None
+    assert qrc.get(qrc.READ_PREFIX + "theirs") is not None

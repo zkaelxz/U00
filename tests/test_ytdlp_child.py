@@ -201,6 +201,21 @@ def test_forged_event_lines_never_become_a_path(child_env, isolated_db, mode):
         background_jobs.clear_job(job_id)
 
 
+def test_the_child_gets_no_proxy_settings_that_could_route_ffmpeg_around_the_guard(tmp_path, monkeypatch):
+    for name, value in (("no_proxy", "*"), ("NO_PROXY", "*"), ("HTTPS_PROXY", "http://proxy.example:3128"),
+                        ("all_proxy", "socks5://proxy.example:1080"), ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/x")):
+        monkeypatch.setenv(name, value)
+    seen = {}
+
+    def fake_stream_tree(cmd, timeout, **kw):
+        seen.update(kw["env"])
+        yield {"returncode": 0, "timed_out": False}
+    monkeypatch.setattr(ytdlp_child.proc, "stream_tree", fake_stream_tree)
+    list(ytdlp_child.run_download(str(tmp_path), {"url": URL, "proxy": "http://127.0.0.1:9"}, 60, lambda: False))
+    assert not {k for k in seen if k.lower() in ("no_proxy", "https_proxy", "http_proxy", "all_proxy")}
+    assert seen["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/x"
+
+
 def test_dropped_events_are_counted(child_env):
     child_env.mode("forge_nonce")
     items = list(ytdlp_child.run_download(

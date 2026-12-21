@@ -9,17 +9,17 @@ from typing import NamedTuple
 
 from bulk.bulk_translate import BATCH_PRICE_FACTOR, zh_hash
 import db
-import emotion
+from translate import emotion
 from en_cleanup import drop_em_dashes
 import source_change
 from engine_backends import pricing, shared, flag_reasons
 from engine_backends import line_text
 from engine_backends.translation_guard import allowed_source_runs, unusable_reply
 from glossary import glossary_substitution
-import translation_notes
-import word_replacements
+from translate import translation_notes
+from translate import word_replacements
 from lib.errors import NotFoundError
-from translation_finish import may_become_translated, mark_translated_if_complete, untranslated_line_count
+from translate.translation_finish import may_become_translated, mark_translated_if_complete, untranslated_line_count
 
 
 def require_bulk_job(bulk_job_id: int) -> dict:

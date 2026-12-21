@@ -9,7 +9,7 @@ import threading
 from typing import Any
 import types
 import weakref
-import sentence_groups
+from translate import sentence_groups
 from .engine_registry import default_batch_size, default_reply_guard, novel_batch_chars
 from . import glossary_check
 from .fallback import FallbackEngine, SlowSwitchEngine

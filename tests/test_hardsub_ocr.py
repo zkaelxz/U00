@@ -22,8 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 pytest.importorskip("cv2")  # hardsub_ocr.py imports cv2 at module level;
                             # requirements-media.txt, not core -- skip
                             # cleanly without it rather than fail collection
-import hardsub_ocr
-import ocr as ocr_module
+from image_ocr import hardsub_ocr
+from image_ocr import ocr as ocr_module
 
 
 def _make_frame(height=300, width=500, caption_rows=None, seed=0, caption_seed=None):
@@ -601,7 +601,7 @@ class TestHardsubBackendRouting:
 def test_sampled_frames_are_scaled_down_before_they_are_written(monkeypatch, tmp_path):
     """A multi-hour video's frames are all written before OCR runs: they are
     capped at FRAME_MAX_WIDTH (never upscaled), at the same JPEG quality."""
-    import hardsub_ocr
+    from image_ocr import hardsub_ocr
     ran = []
     monkeypatch.setattr(hardsub_ocr.subprocess, "run", lambda cmd, **k: ran.append(cmd))
     hardsub_ocr.extract_frames("/v.mp4", str(tmp_path), interval_sec=0.5)

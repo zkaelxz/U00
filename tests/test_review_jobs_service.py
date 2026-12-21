@@ -14,9 +14,9 @@ from fastapi.testclient import TestClient
 
 import background_jobs
 import db
-import emotion
+from translate import emotion
 from engine_backends import engine_registry, llm_tasks
-import translation_notes
+from translate import translation_notes
 from api.api_config import ApiSettings
 from api.server import create_app
 from core import Line

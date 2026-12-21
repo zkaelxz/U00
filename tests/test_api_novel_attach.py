@@ -14,7 +14,7 @@ pytest.importorskip("multipart")
 from fastapi.testclient import TestClient
 
 from jobs import job_launch
-import ocr
+from image_ocr import ocr
 from api.api_config import ApiSettings
 from api.server import create_app
 from services import novel_attach_service as svc

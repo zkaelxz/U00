@@ -120,6 +120,21 @@ def test_another_member_gets_the_cached_page(pipeline, monkeypatch):
         {"fetch_url": "https://cdn.example.com/1.png"}, job)) is not None
 
 
+def test_a_page_served_from_the_cache_becomes_the_readers_to_clear(pipeline, monkeypatch):
+    _serve(monkeypatch, {"https://cdn.example.com/1.png": (200, _png_bytes())})
+    first, second = {"user_id": 1}, {"user_id": 2}
+    payload = {"store": False, "typeset": True, "filter_pages": False}
+    bridge.run_images(payload, [{"key": "a", "fetch_url": "https://cdn.example.com/1.png"}], principal=first)
+    bridge._quick_read_cache.clear()
+    by_address = bridge.run_images(payload, [{"key": "a", "fetch_url": "https://cdn.example.com/1.png"}],
+                                   principal=second)
+    by_bytes = bridge.run_images(payload, [{"key": "b", "data": base64.b64encode(_png_bytes()).decode(),
+                                            "content_type": "image/png"}], principal=second)
+    assert by_address["pages"][0]["cached"] and by_bytes["pages"][0]["cached"] and len(pipeline) == 1
+    everything = {n[:-len(".json")] for n in os.listdir(quick_read_cache._dir())}
+    assert quick_read_cache.clear_pages(reader=quick_read_cache.reader_label(2)) == everything
+
+
 def test_a_saved_send_is_never_cached(pipeline, monkeypatch):
     job = {"drama_id": 1, "source_language": "", "typeset": False, "typeset_style": None, "typeset_max_width": None, "glossary_version": "", "cover_pages": frozenset(), "store": True,
            "member": False}
@@ -226,7 +241,7 @@ def test_a_page_cached_before_the_caption_and_lettering_fixes_is_not_served_agai
 
 def test_editing_pipeline_code_keeps_the_version_until_it_is_bumped(monkeypatch):
     first = quick_read_cache.pipeline_version()
-    monkeypatch.setattr(quick_read_cache, "_PIPELINE_FILES", ("ocr.py",), raising=False)
+    monkeypatch.setattr(quick_read_cache, "PIPELINE_PATHS", ("image_ocr/ocr.py",))
     assert quick_read_cache.pipeline_version() == first
     monkeypatch.setattr(quick_read_cache, "DRAW_VERSION", first + "-bumped")
     assert quick_read_cache.pipeline_version() != first

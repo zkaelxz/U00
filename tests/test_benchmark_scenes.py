@@ -198,7 +198,7 @@ class TestSceneRun:
         assert changed["context_settings"]["translate_changes"] == {"female_pronouns": True, "genre_notes": False}
 
     def test_the_pronoun_and_genre_switches_reach_the_guidelines(self, isolated_db, engine):
-        from translation_guide import BAIHE_SPECIFIC_GUIDANCE, FEMALE_PRONOUN_DEFAULT_GUIDANCE
+        from translate.translation_guide import BAIHE_SPECIFIC_GUIDANCE, FEMALE_PRONOUN_DEFAULT_GUIDANCE
         _scene("T", 2)
         _run({})
         plain = engine.batches[0]["context"]["style_guidelines"]

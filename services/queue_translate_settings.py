@@ -6,7 +6,7 @@ repeats from the title's last run, its cost line, and the monthly cap left.
 
 import db
 from engine_backends import engine_registry, local, pricing
-import translation_guide
+from translate import translation_guide
 from lib.errors import ForbiddenError, InvalidInputError, ServiceError, UnsupportedOperationError
 from services import profile_service, settings_service, translate_run_service, translate_service
 

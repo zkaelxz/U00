@@ -407,7 +407,7 @@ def get_queue(principal) -> dict:
 # --- saved settings of a step -------------------------------------------------
 
 def _translate_rows(drama: dict, settings: Optional[dict] = None) -> list:
-    import translation_guide
+    from translate import translation_guide
     from services import language_pack_service, vdb_names_service
     drama_id = drama["id"]
     args = _translate_run_args(drama)

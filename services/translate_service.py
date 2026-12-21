@@ -11,7 +11,7 @@ import threading
 import types
 from typing import Optional
 
-import translation_finish
+from translate import translation_finish
 import db
 import diagnostics
 from engine_backends import engine_registry, pricing

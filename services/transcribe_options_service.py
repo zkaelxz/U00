@@ -22,7 +22,7 @@ import sensitivity_preset as presets
 import stereo_channels
 from lib import settings_schema
 from core import SOURCE_LANGUAGES
-from ocr import HARDSUB_OCR_BACKEND_OPTIONS
+from image_ocr.ocr import HARDSUB_OCR_BACKEND_OPTIONS
 from services import (
     asr_options_service,
     diarization_service,

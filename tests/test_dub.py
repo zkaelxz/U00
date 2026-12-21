@@ -166,6 +166,14 @@ class TestRemovedEngines:
         chars = [{"speaker_label": "A", "clone_engine": "f5tts", "ref_audio_filename": "a.wav"}]
         assert dub.clone_map_from_characters(chars, str(tmp_path)) == {}
 
+    def test_only_a_clip_named_inside_the_drama_folder_is_cloned(self, tmp_path):
+        chars = [{"speaker_label": label, "clone_engine": "chatterbox", "ref_audio_filename": name}
+                 for label, name in (("A", "a.wav"), ("B", "voice_refs/b.wav"), ("C", "../other/c.wav"),
+                                     ("D", "voice_refs/../../d.wav"), ("E", "C:\\x\\e.wav"))]
+        out = dub.clone_map_from_characters(chars, str(tmp_path), default_engine="chatterbox")
+        assert {k: v["ref_audio"] for k, v in out.items()} == {
+            "A": os.path.join(str(tmp_path), "a.wav"), "B": os.path.join(str(tmp_path), "voice_refs/b.wav")}
+
 
 class TestFallbackVoices:
     """A speaker with no clip or description of their own is voiced by the

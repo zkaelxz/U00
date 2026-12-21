@@ -260,7 +260,7 @@ def romanize_credits(drama_id: int, engine_name: Optional[str] = None) -> dict:
     Returns {"drama_id", "romanized": {field: value}, "updated": bool};
     `updated` is False when the engine gave nothing usable (nothing is
     written then). No credits 422; no key / engine failure 503 (fixed text)."""
-    import translation_guide
+    from translate import translation_guide
     drama = require_drama(drama_id)
     engine_name = engine_name or drama.get("translation_engine") or DEFAULT_ENGINE
     supported = [e for e, cls in engine_registry.ENGINES.items()

@@ -94,7 +94,7 @@ def test_metadata_autofill_and_romanize_name_the_cause(isolated_db, monkeypatch,
     def refused(*a, **kw):
         raise _http_error(401)
     monkeypatch.setattr(metadata_service.metadata_lookup, "extract_metadata_llm", refused)
-    import translation_guide
+    from translate import translation_guide
     monkeypatch.setattr(translation_guide, "romanize_metadata", refused)
     with pytest.raises(metadata_service.DependencyUnavailableError) as e:
         if call == "autofill":

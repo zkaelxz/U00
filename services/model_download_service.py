@@ -35,7 +35,7 @@ def _qwen_repos() -> list:
 
 
 def _manga_ocr_repos() -> list:
-    import ocr
+    from image_ocr import ocr
     return [ocr.MANGA_OCR_REPO]
 
 

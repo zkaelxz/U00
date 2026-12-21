@@ -331,7 +331,7 @@ def start_background_services(features_off=frozenset()) -> dict:
     except Exception as exc:
         log_warning("the Default One-click translate profile was not made: %s", redact_secrets(str(exc)))
     try:
-        import translation_finish
+        from translate import translation_finish
         translation_finish.repair_stale_aligned_statuses()
     except Exception as exc:
         log_warning("stale 'aligned' statuses were not corrected: %s", exc)

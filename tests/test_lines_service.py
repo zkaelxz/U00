@@ -632,7 +632,7 @@ class TestEnglishWritersClearTheMark:
         assert [_mark(did, i)[0] for i in (ids[0], ids[2])] == [None, "mixed"]
 
     def test_a_translate_jobs_field_scoped_save_clears_it(self, isolated_db):
-        import translation_finish
+        from translate import translation_finish
         did, ids = _seed()
         svc.set_mark(did, ids[0], "wrong")
         svc.set_mark(did, ids[2], "wrong")

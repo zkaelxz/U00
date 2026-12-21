@@ -9,8 +9,8 @@ import types
 
 import pytest
 
-import ocr
-import ocr_worker
+from image_ocr import ocr
+from image_ocr import ocr_worker
 
 
 class _Result:
@@ -618,7 +618,7 @@ def test_a_jobs_own_process_keeps_using_its_loaded_gpu_engine(monkeypatch):
 
 
 def test_start_gpu_load_waits_for_the_engine_only_when_the_gpu_is_allowed(monkeypatch):
-    import ocr_worker
+    from image_ocr import ocr_worker
     monkeypatch.setattr(ocr_worker, "_gpu_weights_on_disk", lambda key="medium": True)
     monkeypatch.setattr(ocr_worker, "_gpu_allowed", lambda key: False)
     assert ocr_worker.start_gpu_load("medium", wait=1) is False
@@ -630,7 +630,7 @@ def test_start_gpu_load_waits_for_the_engine_only_when_the_gpu_is_allowed(monkey
 
 
 def test_a_read_waits_for_a_gpu_load_already_under_way_but_not_for_one_it_starts(monkeypatch):
-    import ocr_worker
+    from image_ocr import ocr_worker
     monkeypatch.setattr(ocr_worker._gpu, "alive", lambda: True)
     monkeypatch.setattr(ocr_worker._gpu, "key", "medium")
     monkeypatch.setattr(ocr_worker._gpu, "load_started", time.monotonic())
@@ -656,7 +656,7 @@ def test_korean_uses_the_gpu_only_with_onnxruntime_gpu_installed(monkeypatch):
 
 
 def test_the_korean_gpu_engine_keeps_its_own_models_and_caps_the_cards_memory(monkeypatch):
-    import ocr
+    from image_ocr import ocr
     enum = types.SimpleNamespace(PPOCRV5="v5", MOBILE="mobile", KOREAN="korean")
     monkeypatch.setitem(sys.modules, "rapidocr", types.SimpleNamespace(
         LangRec=enum, ModelType=enum, OCRVersion=enum))

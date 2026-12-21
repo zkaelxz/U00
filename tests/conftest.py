@@ -323,7 +323,7 @@ def _ocr_reads_in_this_process():
     """The text reader's helper process can't see a test's fake RapidOCR, so reads stay here;
     tests/test_ocr_worker.py drives the helper bookkeeping and the child's loop with fakes (no
     real spawn). Set by hand for the same ordering reason."""
-    import ocr_worker
+    from image_ocr import ocr_worker
     ocr_worker.inline = True
     yield
     ocr_worker.inline = False

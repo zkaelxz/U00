@@ -428,7 +428,7 @@ class TestReadingSpeed:
         assert "The speech is this fast: shorten the text" in ln.flag_note
 
     def test_translation_finishing_never_flags_reading_speed_in_any_mode(self, isolated_db):
-        import translation_finish
+        from translate import translation_finish
         text = "word " * 20  # 19.8 cps over 5 s: dense in normal mode
         for mode, expected in (("normal", None), ("relaxed", None), ("off", None)):
             did = isolated_db.create_drama(title_en=mode)

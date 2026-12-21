@@ -561,7 +561,7 @@ def _repo_modules():
 # imports each other with jobs/ and engine_backends/; bulk/ still imports
 # services/ upward; scanlate/ and voice/ have no layer of their own yet), so
 # their files get the root modules' checks.
-ROOT_MODULE_FOLDERS = ("live", "bulk", "scanlate", "voice", "story", "glossary", "novel")
+ROOT_MODULE_FOLDERS = ("live", "bulk", "scanlate", "voice", "story", "glossary", "novel", "translate", "image_ocr")
 
 
 def _root_module_files():
@@ -618,7 +618,7 @@ class TestLayering:
     KNOWN_ROOT_IMPORTS_UP = {
         "bulk.bulk_poll -> services.line_provenance_service",
         "debug_view -> services.line_provenance_service",
-        "translation_finish -> services.line_provenance_service",
+        "translate.translation_finish -> services.line_provenance_service",
     }
     KNOWN_DB_IMPORTS_OF_ROOT_MODULES = {
         "db -> applog",
@@ -797,7 +797,7 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "services/library_restore_service.py::restore_library_backup": 107,
     "upgrade_check.py::_check_in_work": 160,
     "sources/http.py::SourceClient.request": 151,
-    "translation_finish.py::finish_translation_run": 149,
+    "translate/translation_finish.py::finish_translation_run": 149,
     "services/benchmark_lab_service.py::_run_plan": 148,
     "services/page_server.py::translate_image": 148,
     "asr_backend.py::Qwen3ASRVadBackend.transcribe": 144,
@@ -810,7 +810,6 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "db/schema.py::_create_library_tables": 115,
     "db/schema.py::_create_series_tables": 107,
     "scanlate/scanlate_lama.py::_build_lama_generator": 105,
-    "novel/epub_io.py::export_epub": 105,
     "services/title_restructure_service.py::_move_novel": 104,
     "sources/adapters/kuaikan.py::_decode_nuxt_state": 103,
 }
@@ -957,7 +956,7 @@ _CAPTURE_ALLOWED = {
     # pending: ffmpeg runs bounded by timeout= only.
     "audio_extract.py::_run_ffmpeg": "pending: ffmpeg",
     "voice/dub_narration.py::export_narration_m4b": "pending: ffmpeg",
-    "hardsub_ocr.py::extract_frames": "pending: ffmpeg",
+    "image_ocr/hardsub_ocr.py::extract_frames": "pending: ffmpeg",
     "services/media_peaks_service.py::_decode": "pending: ffmpeg",
     "services/speech_coverage_service.py::_decode_chunk": "pending: ffmpeg",
     "video_export.py::render_preview_clip": "pending: ffmpeg",

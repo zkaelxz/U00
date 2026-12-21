@@ -14,7 +14,7 @@ in `workspace_audio_job_service`, the LLM review jobs in
 import contextlib
 import time
 
-import adaptive_style
+from translate import adaptive_style
 import db
 import background_jobs
 from jobs import gpu_slots, job_launch
@@ -23,13 +23,13 @@ from engine_backends import gemini as engine_gemini
 from engine_backends import shared as engine_shared
 from engine_backends import alignment_judge, medium_prompts, stream_recipe
 from engine_backends.llm_feature_prompts import matching_glossary_terms
-import translation_guide as tguide
-import translation_memory
+from translate import translation_guide as tguide
+from translate import translation_memory
 from engine_backends.run_limits import FailureStreak
 from engine_backends.shared import LLMTaskTimeout
 from memory_headroom import HeadroomError
-import translation_finish
-import emotion
+from translate import translation_finish
+from translate import emotion
 import core as core_module
 import job_timing
 from services import (glossary_inbox_service, language_pack_service, line_provenance_service,

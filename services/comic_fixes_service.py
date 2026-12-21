@@ -7,8 +7,8 @@ list of approved wording.
 import logging
 
 import db
-import translation_guide
-import translation_memory
+from translate import translation_guide
+from translate import translation_memory
 
 log = logging.getLogger(__name__)
 

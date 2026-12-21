@@ -11,7 +11,7 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient
 
-import translation_guide as tguide
+from translate import translation_guide as tguide
 from api.api_config import ApiSettings
 from api.server import create_app
 from services import auth_service, series_people_service as svc

@@ -567,7 +567,7 @@ def test_retiring_kills_the_workers_group_even_once_it_has_exited(monkeypatch):
 
 
 def test_retiring_idle_workers_also_asks_the_text_reader_to_make_room(monkeypatch):
-    import ocr_worker
+    from image_ocr import ocr_worker
     freed = []
     monkeypatch.setattr(ocr_worker, "stop_gpu_unless_room", lambda: freed.append(True))
     warm_worker.retire_idle("test")
@@ -575,7 +575,7 @@ def test_retiring_idle_workers_also_asks_the_text_reader_to_make_room(monkeypatc
 
 
 def test_a_text_reader_that_fails_to_make_room_does_not_stop_the_job_starting(monkeypatch):
-    import ocr_worker
+    from image_ocr import ocr_worker
 
     def boom():
         raise RuntimeError("nvidia-smi hung")

@@ -10,7 +10,7 @@ from scanlate import scanlate_detect
 from scanlate import scanlate_lama
 @pytest.fixture
 def models(monkeypatch):
-    import ocr
+    from image_ocr import ocr
     state = {"detector_cached": True, "eraser_cached": True, "reader_cached": False, "detect": [],
              "erase": [], "read": [], "manga_cached": False, "manga": [],
              "hayai_cached": False, "hayai": []}
@@ -65,7 +65,7 @@ def test_manga_ocr_is_used_when_hayai_is_not_on_disk(models):
 
 
 def test_a_manga_ocr_model_already_on_disk_is_used_without_asking_the_server(tmp_path, monkeypatch):
-    import ocr
+    from image_ocr import ocr
     from lib import model_offline
     monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: str(tmp_path))
     monkeypatch.setattr(model_offline, "active", lambda: False)
@@ -73,7 +73,7 @@ def test_a_manga_ocr_model_already_on_disk_is_used_without_asking_the_server(tmp
 
 
 def test_the_chinese_text_reader_counts_as_on_disk_only_with_both_files(tmp_path, monkeypatch):
-    import ocr
+    from image_ocr import ocr
     monkeypatch.setattr(ocr, "backend_problem", lambda backend: None)
     monkeypatch.setattr(ocr, "rapidocr_model_path", lambda spec: str(tmp_path / spec["file"]))
     (tmp_path / ocr.RAPIDOCR_MEDIUM_DET_MODEL["file"]).write_bytes(b"x")

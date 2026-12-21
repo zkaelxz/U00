@@ -11,7 +11,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from story import universe_wiki as uw
-import adaptive_style as ast_
+from translate import adaptive_style as ast_
 import line_tools as lt
 from novel import reader as reader_module
 from core import Line

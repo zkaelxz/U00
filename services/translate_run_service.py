@@ -36,7 +36,7 @@ import background_jobs
 from jobs import gpu_guard, job_launch
 from bulk import bulk_poll
 from bulk import bulk_translate
-import translation_finish
+from translate import translation_finish
 import db
 import paid_limits
 from engine_backends import engine_registry, llm_tasks, paid_calls, pricing
@@ -45,7 +45,7 @@ from engine_backends import gemini as engine_gemini
 from engine_backends import shared as engine_shared
 from engine_backends import local as engine_local
 from engine_backends import fallback as engine_fallback
-import translation_guide
+from translate import translation_guide
 from engine_backends.engine_registry import legacy_ids
 from services import (auth_service, bulk_submit_service, engine_routing_service,
                       novel_files_service, novel_genre_service, ownership_service, paid_job_service,

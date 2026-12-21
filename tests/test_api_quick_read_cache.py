@@ -16,7 +16,7 @@ BASE = "/api/data-usage/quick-read-cache"
 
 
 def test_the_pc_sees_the_meter_and_clears_without_confirming(isolated_db):
-    quick_read_cache.put("a", {"page": 1})
+    quick_read_cache.put("a", {"page": 1}, labels=[quick_read_cache.reader_label(5)])   # a member's page
     quick_read_cache.put("b", {"page": 2})
     client = loopback_client(create_app(ApiSettings(auth_mode="off", serve_frontend=False)))
     assert client.get(BASE).json()["pages"] == 2
@@ -31,3 +31,15 @@ def test_a_remote_caller_is_refused(isolated_db):
     remote = TestClient(app, base_url="https://baihe.example.com", raise_server_exceptions=False)
     assert remote.get(BASE).status_code == 403
     assert remote.post(f"{BASE}/clear", json={}).status_code == 403
+
+
+def test_every_pipeline_path_names_real_code():
+    # check_change.py only hints at a PIPELINE_VERSION bump for paths that exist,
+    # so a moved module with a stale entry would silently stop being watched.
+    import os
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    tracked = subprocess.run(["git", "ls-files", "*.py"], cwd=root, capture_output=True,
+                             text=True, check=True).stdout.split()
+    for prefix in quick_read_cache.PIPELINE_PATHS:
+        assert any(f.startswith(prefix) for f in tracked), prefix

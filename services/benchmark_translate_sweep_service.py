@@ -13,7 +13,7 @@ import json
 
 import db
 from engine_backends import engine_registry, pricing
-import translation_guide
+from translate import translation_guide
 from engine_backends.temperature import TEMPERATURE_ENGINES
 from jobs import job_launch
 from services import benchmark_lab_service as lab

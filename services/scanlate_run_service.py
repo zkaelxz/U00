@@ -45,8 +45,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import background_jobs
 import db
-import translation_guide as tguide
-import word_replacements
+from translate import translation_guide as tguide
+from translate import word_replacements
 from engine_backends.redaction import redact_secrets
 from engine_backends import engine_registry
 from engine_backends import shared as engine_shared
@@ -115,7 +115,7 @@ def _build_engine(engine_name: str):
 def _require_ocr_backend(drama_id: int) -> None:
     """detect_and_ocr_page reports an OCR failure per page, so a backend that
     can't run is refused here, naming what is missing."""
-    import ocr
+    from image_ocr import ocr
     lang = pages_svc.require_drama(drama_id).get("source_language") or "zh"
     ocr.require_backend(settings_service.resolve_ocr_backend(lang),
                         str(settings_service.get("tesseract_cmd")) or None)
@@ -124,7 +124,7 @@ def _require_ocr_backend(drama_id: int) -> None:
 def _require_paddle() -> None:
     """Captions on the art are read by the page's own line reader (RapidOCR); PaddleOCR is
     the fallback, needed only when that reader cannot read lines (Korean, a manga-ocr page)."""
-    import ocr
+    from image_ocr import ocr
     ocr.require_backend("paddle", None)
 
 
@@ -210,9 +210,14 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
                                             details={"reason": "NOTHING_TO_READ_AHEAD"})
     if not targets:
         raise UnsupportedOperationError("No pages to run: they are all hidden.")
-    if mode != "missing" and any(pid is not None and db.load_bubbles(pid) for pid in targets):
-        # Redoing a page rewrites its text boxes, hand edits included: an edit, as for a box redo.
-        ownership_service.require_acting_lines_edit()
+    job_mode = mode
+    if mode != "missing" and not ownership_service.acting_may_edit_lines():
+        if any(pid is not None and db.load_bubbles(pid) for pid in targets):
+            # Redoing a page rewrites its text boxes, hand edits included: an edit, as for a box redo.
+            ownership_service.require_acting_lines_edit()
+        # The pages are empty now, but someone may add boxes before the run reaches them: the run then
+        # leaves those pages alone, as "Translate missing" does, instead of replacing someone's edit.
+        job_mode = "missing"
     _require_opencv()
     _require_ocr_backend(drama_id)
     if art_captions:
@@ -229,7 +234,7 @@ def start_run(drama_id: int, mode: str = "missing", page_id: int | None = None, 
     # Pure-MT engines are called once per region, outside call_llm_json.
     built = llm_tasks.bound_batches(_build_engine(engine_name))
     started = pages_svc.start_drama_job(
-        drama_id, _run_job, pages_svc.job_id(drama_id), drama_id, mode, targets,
+        drama_id, _run_job, pages_svc.job_id(drama_id), drama_id, job_mode, targets,
         engine_name, built, detect_backend, art_captions, keep_text,
         description=f"Scanlate translate (title {drama_id})")
     return {**started, "engine": engine_name, "mode": mode}
@@ -1392,14 +1397,14 @@ def _run_job(*args, **kwargs):
     finally:
         # The run's OCR models would otherwise sit on the GPU until the app exits. The text
         # reader's helpers go idle on their own, and keeping them saves the next run a cold start.
-        import ocr
+        from image_ocr import ocr
         ocr.release_models(keep_text_reader=True)
 
 
 def _start_text_reader_gpu(ocr_backend: str, lang: str) -> None:
     """The GPU engine takes seconds to load; started now it is ready by the first page read."""
     if ocr_backend == "rapidocr":
-        import ocr_worker
+        from image_ocr import ocr_worker
         ocr_worker.start_gpu_load("ko" if lang == "ko" else "medium")
 
 

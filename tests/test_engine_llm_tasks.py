@@ -707,7 +707,7 @@ class TestCancelBetweenBatches:
         assert engine.call_count == 2
 
     def test_notes_stops_between_batches(self):
-        import translation_notes
+        from translate import translation_notes
         lines = [Line(idx=i, start=0, end=1, zh=f"l{i}", en=f"L{i}") for i in range(10)]
         engine = FakeFlaggingEngine()
         with pytest.raises(_Stop):
