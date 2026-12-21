@@ -273,7 +273,7 @@ def test_signin_job_result_is_scrubbed_and_pc_only(fakes, monkeypatch):
 
 
 def test_signin_errors_map(client, fakes):
-    from page_fetch_profile import ProfileBusy
+    from sources.page_fetch_profile import ProfileBusy
 
     def busy(self, url="", launcher=None):
         raise ProfileBusy(f"busy at {db.LIBRARY_DIR}/browser_profiles/alpha")
@@ -285,7 +285,7 @@ def test_signin_errors_map(client, fakes):
         raise ImportError("No module named playwright")
 
     def left_open(self, url="", launcher=None):
-        from page_fetch_profile import LoginWindowTimeout
+        from sources.page_fetch_profile import LoginWindowTimeout
         raise LoginWindowTimeout()
 
     for fn, status in ((busy, 409), (terms, 400), (missing, 503), (left_open, 409)):
@@ -311,7 +311,7 @@ def test_forget_signin(client, fakes):
 
 
 def test_forget_signin_while_open_is_409(client, fakes):
-    from page_fetch_profile import profile_lock
+    from sources.page_fetch_profile import profile_lock
     fakes["alpha"] = _make("alpha", auth=True, login_url=f"{SITE}/login")
     d = auth_browser.profile_dir("", "alpha")
     os.makedirs(d)

@@ -2,7 +2,7 @@
 
 import pytest
 
-import page_fetch_browser
+from sources import page_fetch_browser
 
 MISSING = ("BrowserType.launch: Executable doesn't exist at /x/chromium-1/chrome\\n"
            "Looks like Playwright was just installed or updated. Please run playwright install")
@@ -184,7 +184,7 @@ def test_explicit_path_still_wins_over_the_playwright_check(monkeypatch, tmp_pat
 def _no_playwright(monkeypatch, present):
     import sys
     import types
-    import browser_support
+    from sources import browser_support
     for name in ("playwright", "playwright.sync_api"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     if present:
@@ -225,7 +225,7 @@ def test_package_and_browser_are_reported_separately(monkeypatch, tmp_path, pack
 def test_package_installed_sees_a_package_added_after_the_first_check(monkeypatch, tmp_path):
     import os
     import sys
-    import browser_support
+    from sources import browser_support
     monkeypatch.delitem(sys.modules, "playwright", raising=False)
     monkeypatch.syspath_prepend(str(tmp_path))
     assert browser_support.package_installed() is False
@@ -240,7 +240,7 @@ def test_package_installed_sees_a_package_added_after_the_first_check(monkeypatc
 
 def test_package_installed_stays_false_when_missing(monkeypatch, tmp_path):
     import sys
-    import browser_support
+    from sources import browser_support
     monkeypatch.delitem(sys.modules, "playwright", raising=False)
     monkeypatch.syspath_prepend(str(tmp_path))
     assert browser_support.package_installed() is False

@@ -86,8 +86,8 @@ def _site_url(cls, adapter, url) -> str:
 
 
 def _job_error(e) -> dict:
-    from page_fetch_guard import ProxyBypassed
-    from page_fetch_profile import LoginWindowTimeout, ProfileBusy
+    from sources.page_fetch_guard import ProxyBypassed
+    from sources.page_fetch_profile import LoginWindowTimeout, ProfileBusy
     if isinstance(e, ProfileBusy):
         return {"status": 409, "code": ConflictError.code, "message": scrub(str(e)),
                 "details": {"reason": "PROFILE_BUSY"}}
@@ -157,7 +157,7 @@ def start_signin(name: str, url: str = "") -> dict:
 def forget_signin(name: str, confirm: bool) -> dict:
     """{source, forgotten, has_saved_signin}. 422 without confirm=true, 409
     while the profile is open (a sign-in window or an import using it)."""
-    from page_fetch_profile import ProfileBusy
+    from sources.page_fetch_profile import ProfileBusy
     name = str(name or "")
     cls = require_source(name)
     if confirm is not True:

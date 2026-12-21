@@ -197,7 +197,7 @@ class TestChapterCaptureStaysPolite:
 
     def test_the_scroll_step_matches_the_server_side_scroll(self):
         import re
-        import page_scroll
+        from sources import page_scroll
         assert "innerHeight * 0.9" in page_scroll.SCROLL_THROUGH_JS
         assert re.search(r"const CAPTURE_STEP_FRACTION = 0\.9;", _code("content.js"))
 

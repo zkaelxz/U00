@@ -63,7 +63,7 @@ def has_profile(url: str, source: str | None = None) -> bool:
 def forget(url: str, source: str | None = None) -> bool:
     """Deletes this source's saved browser profile (sign-in included).
     Later imports go back to the ordinary, signed-out tiers."""
-    from page_fetch_profile import ProfileBusy, profile_lock
+    from sources.page_fetch_profile import ProfileBusy, profile_lock
     d = profile_dir(url, source)
     lock = profile_lock(d)
     if not lock.acquire(blocking=False):
@@ -98,7 +98,7 @@ def manual_login(url: str, source: str | None = None, default=None, launcher=Non
     """Item 2's flow, end to end. Blocks until the person closes the
     window. Raises TermsProhibited (nothing opened) for a restricted
     source; page_fetch_profile.ProfileBusy if the profile is already open."""
-    from page_fetch_profile import open_login_window
+    from sources.page_fetch_profile import open_login_window
     source = source or source_for(url)
     default = default if default is not None else _default(source)
     ladder.check_terms(source, default, url=url)
@@ -114,7 +114,7 @@ def verify(url: str, source: str | None = None, default=None, launcher=None,
     default = default if default is not None else _default(source)
     ladder.check_terms(source, default, url=url)
     if fetch_with_profile is None:
-        from page_fetch_profile import fetch_with_profile as _fetch
+        from sources.page_fetch_profile import fetch_with_profile as _fetch
 
         def _fetch_with_launcher(u, d):
             return _fetch(u, d, launcher=launcher)

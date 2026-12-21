@@ -192,7 +192,7 @@ class MissEvanSource(SourceAdapter):
         else:
             fn = self._rendered_fetch
             if fn is None:
-                from page_fetch_profile import fetch_with_profile
+                from sources.page_fetch_profile import fetch_with_profile
                 profile_dir = auth_browser.profile_dir(self.login_url, self.name)
                 fn = lambda u: fetch_with_profile(u, profile_dir)
 

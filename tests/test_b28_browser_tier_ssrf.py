@@ -7,11 +7,11 @@ import threading
 
 import pytest
 
-import page_fetch
+from sources import page_fetch
 
-import page_fetch_profile
+from sources import page_fetch_profile
 
-import page_fetch_guard
+from sources import page_fetch_guard
 
 from lib import url_guard
 from sources import ladder
