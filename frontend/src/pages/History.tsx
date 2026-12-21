@@ -3,8 +3,9 @@
  * history moved out: one row per stretch of reading in a title, with where you stopped and Resume. Clear history is the
  * PC's, and keeps where you left off in each title (the Continue shelf).
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
+import { api } from '../api/client'
 import { clearReadingHistory, getHistory } from '../api/library'
 import { Badge } from '../components/Badge'
 import { ButtonLink } from '../components/Button'
@@ -13,7 +14,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { PageShell } from '../components/PageShell'
 import { RetryBanner } from '../components/RetryBanner'
 import { Paged } from '../components/ShowMore'
-import { dramaName, parseTime, readHref } from '../components/libraryView'
+import { dramaName, historyAction, parseTime } from '../components/libraryView'
 import { useLoad } from '../hooks/useLoad'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { groupHistory } from './libraryForm'
@@ -27,9 +28,18 @@ export default function HistoryPage() {
   const pc = usePcOnly()
   const [reloadKey, setReloadKey] = useState(0)
   const history = useLoad(getHistory, reloadKey)
+  const [kinds, setKinds] = useState<ReadonlyMap<number, { media_type: string | null; content_mode: string | null }>>(new Map())
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [clearError, setClearError] = useState<unknown>(null)
+
+  // The history list has no media type, so Resume reads it from the library list; a failed read leaves the text reader.
+  useEffect(() => {
+    api.listDramas({ progress: 'false' }).then(
+      (r) => setKinds(new Map(r.items.map((d) => [d.id, { media_type: d.media_type, content_mode: d.content_mode }]))),
+      () => undefined,
+    )
+  }, [reloadKey])
 
   const needle = search.trim().toLowerCase()
   const rows = (history.data ? groupHistory(history.data.items) : []).filter(({ entry: h }) =>
@@ -73,10 +83,12 @@ export default function HistoryPage() {
               <section key={d.heading} className="history-day" aria-label={d.heading}>
                 <h2 className="history-day-title">{d.heading}</h2>
                 <ul className="history-list" aria-label={`Reading history, ${d.heading}`}>
-                  {d.rows.map(({ entry: h, count }) => (
+                  {d.rows.map(({ entry: h, count }) => {
+                    const action = historyAction(h.drama_id, kinds)
+                    return (
                     <li key={`${h.drama_id}-${h.accessed_at}`} className="history-row">
                       <span className="history-main">
-                        <a className="history-read" href={readHref({ id: h.drama_id, media_type: null })}>{dramaName({ ...h, id: h.drama_id })}</a>
+                        <span className="history-read">{dramaName({ ...h, id: h.drama_id })}</span>
                         <span className="muted">
                           {h.percent_complete != null && `${Math.round(h.percent_complete)}%`}
                           {h.percent_complete != null && h.accessed_at && ' · '}
@@ -84,9 +96,10 @@ export default function HistoryPage() {
                         </span>
                       </span>
                       {count > 1 && <Badge>×{count}</Badge>}
-                      <ButtonLink variant="secondary" size="sm" href={readHref({ id: h.drama_id, media_type: null })}>Resume</ButtonLink>
+                      <ButtonLink variant="secondary" size="sm" href={action.href} aria-label={`${action.label} ${dramaName({ ...h, id: h.drama_id })}`}>{action.label}</ButtonLink>
                     </li>
-                  ))}
+                    )
+                  })}
                 </ul>
               </section>
             ))

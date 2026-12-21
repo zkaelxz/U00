@@ -39,6 +39,13 @@ export function readAction(d: Kinded, continuing = false): { label: string; href
   return { label, href: watch ? routeHref({ name: 'watch', id: d.id }) : readHref(d) }
 }
 
+/** A History row's Resume link. The history list carries no media type, so it comes from the library list; a title missing
+ *  from that list (still loading, or deleted) falls back to the text reader. */
+export function historyAction(dramaId: number, kinds: ReadonlyMap<number, { media_type: string | null; content_mode: string | null }>) {
+  const kind = kinds.get(dramaId)
+  return readAction({ id: dramaId, media_type: kind?.media_type ?? null, content_mode: kind?.content_mode ?? null })
+}
+
 /** Text for a card's title tile: the first CJK character of the original
  *  title, else up to two initials of the English title, else "?". */
 export function tileText(d: Titled): string {
