@@ -896,7 +896,7 @@ class TestResumeAndSchedulerRaces:
 
     def test_resume_treats_a_force_stopped_outer_job_with_a_live_worker_as_running(self, isolated_db):
         import threading
-        import job_force_stop
+        from jobs import job_force_stop
         did, bulk_id = self._offpeak(isolated_db, "running")
         release = threading.Event()
         worker = threading.Thread(target=release.wait, args=(10,), daemon=True)

@@ -49,7 +49,7 @@ from urllib.parse import urljoin, urlsplit
 import background_jobs
 from jobs import job_launch
 import cuda_runtime_path
-import job_process_kill
+from jobs import job_process_kill
 from jobs import job_store
 import diagnostics
 from diagnostics_report import redact_for_support

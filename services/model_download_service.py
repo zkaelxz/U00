@@ -83,7 +83,7 @@ _DOWNLOAD_TIMEOUT_SECONDS = 60 * 60
 def _fetch_modelscope(report, cancelled) -> None:
     import sys
     import time
-    import job_process_kill
+    from jobs import job_process_kill
     import sensevoice_tags
     from lib.proc import stream_tree
     try:

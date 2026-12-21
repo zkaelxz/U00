@@ -631,7 +631,7 @@ class TestGpuSlotWorkUnderTheJobLock:
             bg.clear_job("rel_rerun")
 
     def test_an_abandoned_live_worker_keeps_its_row_until_it_is_gone(self, monkeypatch):
-        import job_force_stop
+        from jobs import job_force_stop
         real_release = gpu_slots.release
 
         def locked(*a, **k):

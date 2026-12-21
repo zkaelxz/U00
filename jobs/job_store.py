@@ -216,7 +216,7 @@ def heartbeat_tick():
 
 def _heartbeat_tick():
     from jobs import job_runner, job_table
-    import job_force_stop
+    from jobs import job_force_stop
     job_runner.reconcile_dead_workers()
     job_force_stop.refresh_abandoned_gpu_rows()
     with job_table._lock:
@@ -592,7 +592,7 @@ def flush_at_exit() -> None:
     those rows instead."""
     global _flushed
     from jobs import job_table
-    import job_force_stop
+    from jobs import job_force_stop
     _flushed = True
     deadline = time.monotonic() + EXIT_FLUSH_SECONDS
     retry_pending(deadline)

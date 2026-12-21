@@ -45,7 +45,7 @@ import portable
 portable.activate_portable_mode()
 
 from diarization import diarize
-import job_process_kill
+from jobs import job_process_kill
 import media_inspect
 import subtitle_parse
 import whisper_models

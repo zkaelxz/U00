@@ -14,7 +14,7 @@ from typing import Any
 
 import dependency_updates
 import diagnostics
-import job_process_kill
+from jobs import job_process_kill
 from lib import proc as proc_run
 
 # ---------------------------------------------------------------------------

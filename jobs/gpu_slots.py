@@ -82,7 +82,7 @@ def _running_here(rows) -> frozenset:
     database), not that the GPU is free. Read from the job table before
     BEGIN IMMEDIATE: a thread holding job_table._lock may be waiting on that
     write lock (see reap)."""
-    import job_force_stop
+    from jobs import job_force_stop
     from jobs import job_table
     with job_table._lock:
         return frozenset(
