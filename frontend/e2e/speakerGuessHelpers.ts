@@ -16,7 +16,7 @@ const py = (code: string) =>
 // #5: Anvil above, Cray below, no voice.
 export function seedBlankSpeakers(): void {
   py(`from core import Line
-import diarize
+from diarization import diarize
 db.update_drama(3, audio_filename=None, source_video_filename=None)
 who = ['Anvil', None, None, 'Cray', 'Anvil', None, 'Cray']
 db.save_lines(3, [Line(idx=i, start=i * 2.0, end=i * 2.0 + 1.5, zh=f'第{i}句', en=f'Line {i}', speaker=s) for i, s in enumerate(who)])
