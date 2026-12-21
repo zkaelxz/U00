@@ -17,7 +17,7 @@ from tests.saved_settings import patch_setting
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import diarize
+from diarization import diarize
 
 
 class _Annotation:
@@ -330,7 +330,7 @@ class TestProgressReporting:
 def test_diarize_worker_leaves_the_parents_process_group(monkeypatch):
     import queue
     from jobs import process_worker
-    import diarize
+    from diarization import diarize
     left = []
     monkeypatch.setattr(process_worker, "start_own_process_group", lambda: left.append(True))
     diarize.diarize_subprocess_worker("missing.wav", "hf", None, queue.Queue())

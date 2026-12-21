@@ -799,7 +799,7 @@ def _chain_diarization(job_id, drama_id, hf_token, diarize_audio_path, expected_
     # The token is only read when detection was asked for, so it alone used to mean "asked".
     if not ((hf_token or (diarize_requested and not pyannote)) and diarize_audio_path):
         return False, None
-    import diarize as diarize_module
+    from diarization import diarize as diarize_module
     try:
         args = (diarize_audio_path, hf_token, expected_speakers or None,
                 diarization_service.worker_options(min_speakers, max_speakers))

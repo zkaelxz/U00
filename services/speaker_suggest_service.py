@@ -4,7 +4,7 @@ import os
 from collections import Counter, defaultdict
 
 import db
-import diarize
+from diarization import diarize
 from lib.errors import InvalidInputError
 from services import ownership_service
 from services.review_lines_service import needs_speaker
