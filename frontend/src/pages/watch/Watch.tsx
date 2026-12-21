@@ -59,8 +59,8 @@ import { useLockScreen } from './useLockScreen'
 import { useWatchMarks } from './useWatchMarks'
 import {
   attentionIndex, checkStep, currentLine, fixIsDirty, focusAfterFix, followPaused, followScroll, isReadOnlyKind, lineToFix, linesToCheck, loopLineAt, openFix,
-  freshServerPlace, newerPlace, ownScrollUntil, parkedOutcome, parkFix, positionKey, positionTimeKey, quietSkip, readParkedFix, restoreParked, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, speakerSlots, spokenOrder,
-  stepIndex, titleKindAndLanguages, unparkedFix, unparkFix, watchKey, watchVerb, type LineFix,
+  freshServerPlace, newerPlace, ownScrollUntil, parkedOutcome, parkFix, positionKey, positionTimeKey, quietSkip, readParkedFix, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, setParkedAside, speakerSlots, spokenOrder, takeParked,
+  stepIndex, titleKindAndLanguages, unparkedFix, watchKey, watchVerb, type LineFix,
 } from './watchLogic'
 import './watch.css'
 
@@ -715,9 +715,14 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
   useEffect(() => {
     fixRef.current = fix
   }, [fix])
-  // Until the parked fix has been offered it is not in any box, so parking another one must not lose it.
+  // Until every parked fix has been offered, parking the open one must not lose the one waiting.
   const offered = useRef(false)
-  const notOffered = useCallback((store: Storage | null) => (offered.current ? null : readParkedFix(id, store)), [id])
+  const parkedHere = useRef(false)
+  const park = useCallback((left: LineFix, store: Storage | null) => {
+    if (!offered.current && !parkedHere.current) setParkedAside(id, store)
+    parkedHere.current = true
+    parkFix(id, left, store)
+  }, [id])
 
   const focus = (where: ReturnType<typeof focusAfterFix>) => requestAnimationFrame(() => {
     const target = where === 'card' ? cardRef : where === 'field' ? fieldRef : fixButtonRef
@@ -740,8 +745,7 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     const body = left && lineEditPatch(left.seen, left.draft)
     if (!left || !body) return
     const store = browserSession()
-    const earlier = notOffered(store)
-    parkFix(id, left, store)
+    park(left, store)
     // The save would go to whoever is signed in now.
     if (accountWritesBlocked()) return
     // A save already running is the one to wait for; sending the draft again would be refused as a change. A refused
@@ -749,7 +753,7 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     const sent = saving.current ?? (left.conflict ? null : patchLine(id, left.lineId, body).then(() => true))
     if (!sent) return
     const run = sent.then((ok) => {
-      if (ok) restoreParked(id, earlier, store)
+      if (ok) takeParked(id, store)
     }, () => {
       // Kept parked for the next visit.
     })
@@ -757,24 +761,20 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     void run.finally(() => {
       if (leavingSaves.get(id) === run) leavingSaves.delete(id)
     })
-  }, [id, notOffered])
+  }, [id, park])
 
   // Phones rarely fire beforeunload and may discard a tab that is put away, so a hidden page parks its fix (sending
   // nothing) for the reloaded tab to offer back; shown again, the open box holds it and the parked copy goes.
   useEffect(() => {
     const store = browserSession()
-    let parked = false
-    let earlier: ReturnType<typeof notOffered> = null
     const hide = () => {
       const left = fixRef.current
       if (!left || !fixIsDirty(left)) return
-      if (!parked) earlier = notOffered(store)
-      parkFix(id, left, store)
-      parked = true
+      park(left, store)
     }
     const show = () => {
-      if (parked) restoreParked(id, earlier, store)
-      parked = false
+      if (parkedHere.current) takeParked(id, store)
+      parkedHere.current = false
     }
     const onVisibility = () => (document.visibilityState === 'hidden' ? hide() : show())
     document.addEventListener('visibilitychange', onVisibility)
@@ -785,7 +785,7 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('pageshow', show)
     }
-  }, [id, notOffered])
+  }, [id, park])
 
   // The parked fix may be another person's until /me says whose page this is.
   const known = useAccountKnown()
@@ -794,20 +794,22 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     if (offered.current || boxOpen || !ready || !canEdit || !known) return
     const offer = () => {
       if (offered.current || fixRef.current || !accountKnown()) return
-      offered.current = true
       const store = browserSession()
-      const parked = readParkedFix(id, store)
-      if (!parked) return
-      // From here the open box holds it, or there is nothing to bring back.
-      unparkFix(id, store)
-      const index = lineIndex.get(parked.lineId)
-      const line = index === undefined ? undefined : ordered[index]
-      const outcome = parkedOutcome(parked, line)
-      if (outcome === 'gone') setStatus(RESTORE_GONE)
-      else if (outcome === 'open' && line) {
-        setFix(unparkedFix(parked, line))
-        setStatus(RESTORED)
+      for (let parked = readParkedFix(id, store); parked; parked = readParkedFix(id, store)) {
+        // From here the open box holds it, or there is nothing to bring back.
+        takeParked(id, store)
+        const index = lineIndex.get(parked.lineId)
+        const line = index === undefined ? undefined : ordered[index]
+        const outcome = parkedOutcome(parked, line)
+        if (outcome === 'gone') setStatus(RESTORE_GONE)
+        else if (outcome === 'open' && line) {
+          setFix(unparkedFix(parked, line))
+          setStatus(RESTORED)
+          // Any other one waits until this box closes.
+          return
+        }
       }
+      offered.current = true
     }
     const running = leavingSaves.get(id)
     if (running) void running.then(offer)

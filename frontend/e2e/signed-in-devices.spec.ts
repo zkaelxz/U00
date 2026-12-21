@@ -49,6 +49,7 @@ test('signs out every other device, then the button explains why it is off', asy
   expect(s.sent.map((r) => new URL(r.url()).pathname)).toEqual(['/api/auth/sessions/revoke-others'])
   // This device got a new sign-in: later writes echo the rotated CSRF cookie.
   expect((await context.cookies()).find((c) => c.name === 'baihe_csrf')?.value).toBe('csrf-rotated')
+  await expect(page.getByRole('dialog', { name: "You've been signed out" })).toHaveCount(0)
   await expect(card).toContainText('also remove it there (Google Account, Security, Your devices)')
   expect(s.unmocked).toEqual([])
 })

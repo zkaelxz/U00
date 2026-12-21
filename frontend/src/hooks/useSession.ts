@@ -48,6 +48,7 @@ function set(next: SessionState) {
   }
   state = next
   notify()
+  settleHeld()
 }
 
 export function getSession(): SessionState {
@@ -213,10 +214,36 @@ if (typeof window !== 'undefined') {
   }
 }
 
+// Saves put off while the page may be someone else's, by storage key: only the last one for a key counts.
+const held = new Map<string, () => void>()
+
+/** Run a save to this browser now, or once /me confirms the same person; for anyone else it is dropped. */
+export function saveWhenAllowed(key: string, save: () => void): void {
+  if (accountWritesBlocked()) {
+    held.set(key, save)
+    return
+  }
+  held.delete(key)
+  save()
+}
+
+function settleHeld(): void {
+  if (gateView(state) !== 'app') {
+    // Under the overlay the same person may still come back; after Sign out nothing is theirs to keep.
+    if (!sessionExpired(state)) held.clear()
+    return
+  }
+  if (identityInDoubt || startingOver) return
+  const saves = [...held]
+  held.clear()
+  saves.forEach(([key, save]) => saveWhenAllowed(key, save))
+}
+
 /** Reload at the app root with the last person's browser copies gone, so nothing they had open carries over. */
 function startOver(keepFor?: string, keepUnnoted = false): void {
   clearAccountStorage(keepFor, keepUnnoted)
   startingOver = true
+  held.clear()
   // Only the hash differs from the root, so navigating there would not reload.
   window.history.replaceState(null, '', '/')
   window.location.reload()
@@ -332,16 +359,19 @@ function doubt(fetchMe?: () => Promise<AuthMe>): Promise<void> {
   return noticeOtherTab(fetchMe)
 }
 
-/** Another tab noted `owner` as the one the browser's copies belong to. */
-export function ownerChanged(owner: string | null, fetchMe?: () => Promise<AuthMe>): Promise<void> {
+/** Another tab noted `owner` as the one the browser's copies belong to, in place of `previous`. */
+export function ownerChanged(owner: string | null, previous: string | null, fetchMe?: () => Promise<AuthMe>): Promise<void> {
   if (startingOver || gateView(state) !== 'app' || owner === pageOwner) return Promise.resolve()
+  // This page never learned who it is for, and the copies it read were nobody's. Under the same sign-in the other tab
+  // is most likely the same person's, so /me is asked without treating every answer as someone else.
+  if (pageOwner === null && previous === null && readCsrfToken() === signInSeen) return noticeOtherTab(fetchMe)
   return doubt(fetchMe)
 }
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     // A null key means the whole store was cleared.
-    if (e.key === OWNER_KEY || e.key === null) void ownerChanged(e.newValue)
+    if (e.key === OWNER_KEY || e.key === null) void ownerChanged(e.newValue, e.oldValue)
   })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void noticeOtherTab()
@@ -392,5 +422,6 @@ export function resetSessionForTests(next: SessionState = { status: 'loading' })
   signInSeen = readCsrfToken()
   generation += 1
   startingOver = false
+  held.clear()
   listeners.clear()
 }

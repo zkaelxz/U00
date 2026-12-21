@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { browserStorage } from './usePersistedState'
-import { accountWritesBlocked } from './useSession'
+import { saveWhenAllowed } from './useSession'
 
 /*
  * useStageDraft: one per-drama store for a stage form's local, not-yet-run
@@ -106,9 +106,13 @@ export function useStageDraft<T extends object>(dramaId: number, stage: string, 
   // Read once per drama and stage: the form owns the values from then on.
   const raw = useMemo(() => readDraft(browserStorage(), dramaId, stage), [dramaId, stage])
   const draft = useMemo(() => pickDraft(raw, shape), [raw, shape])
-  const save = useCallback((values: object) => {
-    if (!accountWritesBlocked()) writeDraft(browserStorage(), dramaId, stage, values)
-  }, [dramaId, stage])
-  const clear = useCallback(() => void clearDraft(browserStorage(), dramaId, stage), [dramaId, stage])
+  const save = useCallback(
+    (values: object) => saveWhenAllowed(draftKey(dramaId, stage), () => void writeDraft(browserStorage(), dramaId, stage, values)),
+    [dramaId, stage],
+  )
+  const clear = useCallback(
+    () => saveWhenAllowed(draftKey(dramaId, stage), () => void clearDraft(browserStorage(), dramaId, stage)),
+    [dramaId, stage],
+  )
   return { draft, raw, save, clear }
 }

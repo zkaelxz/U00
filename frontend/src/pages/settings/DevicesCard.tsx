@@ -18,7 +18,7 @@ import { Card } from '../../components/Card'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { usePcOnly } from '../../hooks/usePcOnly'
-import { useSession, type SessionState } from '../../hooks/useSession'
+import { recheckSession, useSession, type SessionState } from '../../hooks/useSession'
 import type { DeviceSession, DeviceSessionList } from '../../types/deviceSessions'
 import {
   adminDevicesBlock,
@@ -66,6 +66,8 @@ function DevicesBody({ session }: { session: SessionState }) {
     try {
       if (what === 'others') {
         setNote(signedOutNote((await signOutOtherDevices()).revoked))
+        // This device got a new sign-in too; settle that now rather than at the next save.
+        void recheckSession()
       } else {
         await signOutDevice(what)
         setNote(`Signed out ${device?.device ?? 'that device'}.`)

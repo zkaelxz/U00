@@ -747,6 +747,22 @@ test.describe('with sound', () => {
     expect(posts).toEqual([])
   })
 
+  test('while /me fails, a pause keeps the place in this browser and sends nothing', async ({ page }) => {
+    await page.route('**/api/auth/me', (r) => r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }))
+    const posts: string[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/watch-position$/.test(new URL(r.url()).pathname)) posts.push(r.url())
+    })
+    await page.goto('/#/watch/3')
+    await ready(page)
+    await rowButton(page, 6).click()
+    await expect(time(page)).toHaveText(/^0:1[0-9]\./)
+    await pauseButton(page).click()
+    await expect.poll(() => page.evaluate(() => Number(localStorage.getItem('baihe.pref.watch.at.3')))).toBeGreaterThanOrEqual(10)
+    await page.waitForTimeout(500)
+    expect(posts).toEqual([])
+  })
+
   test('leaving before the sound has loaded leaves the saved place as it was', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('baihe.pref.watch.at.3', '20'))
     // The sound never answers, so the saved place is never read back.

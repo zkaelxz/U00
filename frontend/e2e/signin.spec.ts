@@ -280,7 +280,12 @@ test('signing out while /me fails, then someone else signing in from the Login p
 test('the phone app sends its followed series only once /me has answered', async ({ page }) => {
   await mockAuth(page, ME.signedIn)
   let up = false
-  await page.route((u) => u.pathname === '/api/auth/me', (route) => (up ? route.fallback() : route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })))
+  let refused = 0
+  await page.route((u) => u.pathname === '/api/auth/me', (route) => {
+    if (up) return route.fallback()
+    refused += 1
+    return route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })
+  })
   const site = { id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }
   await page.route((u) => u.pathname === '/api/sources/phone-sites', (route) => route.fulfill({ json: [site] }))
   const sent: string[] = []
@@ -294,6 +299,8 @@ test('the phone app sends its followed series only once /me has answered', async
   }, site)
   await page.goto('/#/following')
   await expect(page.getByTestId('phone-tracked')).toContainText('Owl Tales')
+  // The retries leave a sync that does not wait seconds to be sent.
+  await expect.poll(() => refused, { timeout: 10_000 }).toBeGreaterThanOrEqual(3)
   expect(sent).toEqual([])
   up = true
   await expect.poll(() => sent, { timeout: 10_000 }).toEqual(['t:4:/s/owl'])

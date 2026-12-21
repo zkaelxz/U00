@@ -4,7 +4,7 @@ import type { AuthMe } from '../api/auth'
 import { ApiError, getJson } from '../api/client'
 import { RUN_KEY_PREFIX, writeStored } from './useStoredRun'
 import {
-  accountKnown, accountWritesBlocked, noticeOtherTab, ownerChanged,
+  accountKnown, accountWritesBlocked, noticeOtherTab, ownerChanged, saveWhenAllowed,
   canReadSettings, canSignOut, cancelsAnyJob, gateView, getSession, isMember, isRemoteAdmin, pickedForYou, loadSession, markSignedOut, ME_RETRY_MS, menuUser, recheckSession,
   resetSessionForTests, sessionExpired, signOut, subscribeSession,
   type SessionState,
@@ -468,18 +468,18 @@ describe('the account changes outside the overlay', () => {
     resetSessionForTests(ready())
     markSignedOut(true)
     await noticeOtherTab(m)
-    await ownerChanged('2', m)
+    await ownerChanged('2', '1', m)
     resetSessionForTests({ status: 'ready', me: out })
     await noticeOtherTab(m)
     resetSessionForTests()
-    await ownerChanged('2', m)
+    await ownerChanged('2', '1', m)
     expect(m).not.toHaveBeenCalled()
   })
   it('new copies by someone else hold saves until /me answers; the same person then goes on', async () => {
     const t = setup('2', '1')
     resetSessionForTests(ready())
     let answer!: (me: AuthMe) => void
-    const asked = ownerChanged('2', () => new Promise<AuthMe>((r) => (answer = r)))
+    const asked = ownerChanged('2', '1', () => new Promise<AuthMe>((r) => (answer = r)))
     expect(accountKnown()).toBe(false)
     expect(accountWritesBlocked()).toBe(true)
     answer(meOf())
@@ -493,7 +493,7 @@ describe('the account changes outside the overlay', () => {
   it('new copies by someone else who is signed in now: starts over and keeps what is already theirs', async () => {
     const t = setup('2', '1')
     resetSessionForTests(ready())
-    await ownerChanged('2', answers(sam))
+    await ownerChanged('2', '1', answers(sam))
     expect(t.reload).toHaveBeenCalledTimes(1)
     expect([t.local.get(OWNER), t.local.get(PLACE)]).toEqual(['2', '9'])
     expect(t.session.has(DRAFT)).toBe(false)
@@ -501,7 +501,7 @@ describe('the account changes outside the overlay', () => {
   it('its own owner noted again asks nothing', async () => {
     const m = answers(meOf())
     resetSessionForTests(ready())
-    await ownerChanged('1', m)
+    await ownerChanged('1', '2', m)
     expect(m).not.toHaveBeenCalled()
     expect(accountKnown()).toBe(true)
   })
@@ -511,7 +511,7 @@ describe('the account changes outside the overlay', () => {
       setup('2', '1')
       resetSessionForTests(ready())
       const m = vi.fn(answers(meOf())).mockImplementationOnce(down)
-      await ownerChanged('2', m)
+      await ownerChanged('2', '1', m)
       expect(accountWritesBlocked()).toBe(true)
       await vi.advanceTimersByTimeAsync(ME_RETRY_MS[0])
       expect(accountKnown()).toBe(true)
@@ -526,7 +526,7 @@ describe('the account changes outside the overlay', () => {
     resetSessionForTests(ready())
     let early!: (me: AuthMe) => void
     const first = noticeOtherTab(() => new Promise<AuthMe>((r) => (early = r)))
-    const second = ownerChanged('2', () => new Promise<AuthMe>(() => {}))
+    const second = ownerChanged('2', '1', () => new Promise<AuthMe>(() => {}))
     early(meOf())
     await first
     expect(accountKnown()).toBe(false)
@@ -571,7 +571,7 @@ describe('the account changes outside the overlay', () => {
   it('an unavailable page starts over when the copies changed hands before /me answered', async () => {
     const t = setup('2', null)
     resetSessionForTests({ status: 'unavailable' })
-    await ownerChanged('2', answers(sam))
+    await ownerChanged('2', '1', answers(sam))
     expect(t.reload).toHaveBeenCalledTimes(1)
     expect(t.session.has(DRAFT)).toBe(false)
   })
@@ -623,6 +623,64 @@ describe('the account changes outside the overlay', () => {
     await recheckSession(answers(sam))
     expect(t.reload).toHaveBeenCalledTimes(1)
     expect([t.local.get(PLACE), t.session.has(DRAFT)]).toEqual(['9', false])
+  })
+  it('an unavailable page stays when another tab under the same sign-in first notes the owner', async () => {
+    for (const [owner, me] of [['1', meOf()], ['pc', pcOwner]] as const) {
+      const t = setup(owner, null)
+      resetSessionForTests({ status: 'unavailable' })
+      await ownerChanged(owner, null, answers(me))
+      expect(t.reload).not.toHaveBeenCalled()
+      expect(accountKnown()).toBe(true)
+      expect(t.session.get(DRAFT)).toBe('x')
+    }
+  })
+  it('an unavailable page starts over when the owner noted first came with a new sign-in', async () => {
+    const t = setup('2', null)
+    vi.stubGlobal('document', { cookie: 'baihe_csrf=one' })
+    resetSessionForTests({ status: 'unavailable' })
+    vi.stubGlobal('document', { cookie: 'baihe_csrf=two' })
+    await ownerChanged('2', null, answers(sam))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect(t.session.has(DRAFT)).toBe(false)
+  })
+  it('a save put off while in doubt runs once for the same person, the last one per key', async () => {
+    setup('2', '1')
+    resetSessionForTests(ready())
+    const [first, last, elsewhere] = [vi.fn(), vi.fn(), vi.fn()]
+    const asked = ownerChanged('2', '1', answers(meOf()))
+    saveWhenAllowed('a', first)
+    saveWhenAllowed('a', last)
+    saveWhenAllowed('b', elsewhere)
+    expect(last).not.toHaveBeenCalled()
+    await asked
+    await noticeOtherTab(answers(meOf()))
+    expect([first, last, elsewhere].map((f) => f.mock.calls.length)).toEqual([0, 1, 1])
+  })
+  it('a save put off under the overlay runs when the same person comes back', async () => {
+    setup('1')
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    const save = vi.fn()
+    saveWhenAllowed('a', save)
+    await recheckSession(answers(out))
+    expect(save).not.toHaveBeenCalled()
+    await recheckSession(answers(meOf()))
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+  it('a save put off is dropped for someone else, and after Sign out', async () => {
+    setup('2', '1')
+    const save = vi.fn()
+    resetSessionForTests(ready())
+    const asked = ownerChanged('2', '1', answers(sam))
+    saveWhenAllowed('a', save)
+    await asked
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    saveWhenAllowed('a', save)
+    await signOut(() => Promise.resolve({}))
+    await recheckSession(answers(meOf()))
+    expect(getSession()).toEqual(ready())
+    expect(save).not.toHaveBeenCalled()
   })
   it('an unavailable page keeps this browser’s own saves, but sends nothing', () => {
     resetSessionForTests({ status: 'unavailable' })
