@@ -193,7 +193,7 @@ def _check_asr(speech_clip=None, expected_text=None) -> str:
 def _paddle_models_state() -> str:
     """PaddleX keeps its models outside the Hugging Face cache, in
     <cache>/official_models, where <cache> is PADDLE_PDX_CACHE_HOME or
-    ~/.paddlex. "present" when the exact folders ocr.py asks for are all
+    ~/.paddlex. "present" when the exact folders image_ocr/ocr.py asks for are all
     there, "missing" when the folder holds models but not all of those, and
     "unknown" when it
     cannot be read or is empty: the layout differs between versions, so

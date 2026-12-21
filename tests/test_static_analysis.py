@@ -14,6 +14,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from tests import app_layout  # noqa: E402
+
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -79,6 +81,30 @@ def _py_files_under(dirname):
     return sorted(out)
 
 
+_HTTP_CLIENT_MODULES = {"requests", "httpx", "urllib.request", "http.client"}
+
+
+def _imports_http_client(path):
+    for node in ast.walk(parsed(path)):
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+        else:
+            continue
+        if any(n in _HTTP_CLIENT_MODULES or n.split(".")[0] in {"requests", "httpx"} for n in names):
+            return True
+    return False
+
+
+def _http_importing_files(root=PROJECT_ROOT):
+    """Non-test app files that import an HTTP client, except lib/http.py, the one place that wraps it."""
+    candidates = app_layout.root_files(root) + app_layout.source_files(
+        app_layout.python_source_folders(root), root)
+    skip = os.path.join(root, "lib", "http.py")
+    return [f for f in candidates if f != skip and _imports_http_client(f)]
+
+
 class TestHttpCallsHaveTimeouts:
     """Regression coverage for a real gap: engine_backends' Gemini,
     Google, and Ollama calls, and qa.py's Gemini call, had no timeout=
@@ -86,20 +112,28 @@ class TestHttpCallsHaveTimeouts:
     leaves the job stuck at "running" with no way to notice."""
 
     def test_modules_that_fetch_through_lib_http(self):
-        # None of these makes a raw call today; the list keeps a later
-        # urlopen or session.request in one of them from going untimed.
-        files = _py_files_under("engine_backends")
-        files += [os.path.join(PROJECT_ROOT, n) for n in (
-            "bulk/bulk_translate.py", "voice/dub.py", "navigator.py", "page_fetch.py", "title_library.py",
-            "core.py", "whisper_transcribe.py", "diagnostics.py", "dependency_updates.py",
-            "diagnostics_report.py", "tools/self_test.py", "video_download.py",
-            "sources/pipeline.py", "sources/front_door.py", "sources/generic_import.py",
-            "sources/store.py", "sources/adaptive.py", "sources/novel_follow.py",
-            "sources/domains.py", "tools/ci_tested_tree.py")]
+        # Every module that imports an HTTP client itself (outside lib/http.py, which always passes
+        # timeout=) is found by its imports, so a new file or package is checked without a list edit.
+        files = _http_importing_files()
+        names = {os.path.relpath(f, PROJECT_ROOT).replace(os.sep, "/") for f in files}
+        assert "engine_backends/gemini.py" in names and "lib/http.py" not in names, names
         problems = {os.path.relpath(f, PROJECT_ROOT): _find_requests_calls_missing_timeout(f)
                     for f in files}
         problems = {f: lines for f, lines in problems.items() if lines}
         assert problems == {}, f"call(s) missing timeout= at line(s): {problems}"
+
+    def test_a_new_module_that_imports_an_http_client_is_found(self, tmp_path):
+        (tmp_path / "lib").mkdir()
+        (tmp_path / "lib" / "http.py").write_text("import requests\n")
+        (tmp_path / "lib" / "__init__.py").write_text("")
+        (tmp_path / "newarea").mkdir()
+        (tmp_path / "newarea" / "__init__.py").write_text("")
+        (tmp_path / "newarea" / "a.py").write_text("def f():\n    from urllib.request import urlopen\n")
+        (tmp_path / "newarea" / "b.py").write_text("import http.client\n")
+        (tmp_path / "newarea" / "c.py").write_text("from urllib import request\n")
+        (tmp_path / "newarea" / "clean.py").write_text("from lib import http\n")
+        found = {os.path.relpath(f, tmp_path).replace(os.sep, "/") for f in _http_importing_files(str(tmp_path))}
+        assert found == {"newarea/a.py", "newarea/b.py", "newarea/c.py"}
 
     def test_requests_calls_are_checked_by_ruff_s113(self):
         with open(os.path.join(PROJECT_ROOT, "ruff.toml"), encoding="utf-8") as f:
@@ -557,18 +591,25 @@ def _repo_modules():
     return names
 
 
-# Folders of former root modules outside the .importlinter layers (live/
-# imports each other with jobs/ and engine_backends/; bulk/ still imports
-# services/ upward; scanlate/ and voice/ have no layer of their own yet), so
-# their files get the root modules' checks.
-ROOT_MODULE_FOLDERS = ("live", "bulk", "scanlate", "voice", "story", "glossary", "novel", "translate", "image_ocr")
+def _import_linter_packages():
+    with open(os.path.join(PROJECT_ROOT, ".importlinter"), encoding="utf-8") as f:
+        text = f.read()
+    block = text.split("root_packages =", 1)[1].split("\n\n", 1)[0]
+    return set(block.split())
+
+
+# Every app package the import-linter contract does not cover gets the root modules' checks here (live/
+# imports each other with jobs/ and engine_backends/; bulk/ still imports services/ upward; scanlate/ and
+# voice/ have no layer of their own yet). The layered ones are left out on purpose: lint-imports already
+# checks them in CI, and scanning them twice would double-report.
+def _root_module_folders():
+    return [p for p in app_layout.app_packages() if p not in _import_linter_packages()]
 
 
 def _root_module_files():
     roots = [os.path.join(PROJECT_ROOT, e) for e in os.listdir(PROJECT_ROOT)
              if e.endswith(".py") and e != "__init__.py"]
-    for folder in ROOT_MODULE_FOLDERS:
-        roots += _py_files_under(folder)
+    roots += app_layout.source_files(_root_module_folders())
     return sorted(roots)
 
 
@@ -810,7 +851,6 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "db/schema.py::_create_library_tables": 115,
     "db/schema.py::_create_series_tables": 107,
     "scanlate/scanlate_lama.py::_build_lama_generator": 105,
-    "novel/epub_io.py::export_epub": 105,
     "services/title_restructure_service.py::_move_novel": 104,
     "sources/adapters/kuaikan.py::_decode_nuxt_state": 103,
 }

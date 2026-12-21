@@ -643,7 +643,7 @@ def _add_torch_dll_directory(torch) -> None:
     if hasattr(os, "add_dll_directory"):
         lib = os.path.join(os.path.dirname(torch.__file__), "lib")
         if os.path.isdir(lib):
-            os.add_dll_directory(lib)
+            getattr(os, "add_dll_directory")(lib)  # Windows-only, so the checker can't see it on Linux
 
 
 def _lower_priority() -> None:

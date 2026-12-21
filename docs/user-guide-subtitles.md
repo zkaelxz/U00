@@ -1341,8 +1341,8 @@ for the PC owner's own channels.
 
 ### Novel-narration line timing and EPUB
 
-With no source audio, line timings come from each generated TTS clip (where one clip speaks several lines, the cut
-between them is placed at the pause in the speech), so download the `.srt` after generating the track. Novel-narration mode can import chapters from an `.epub` you own (needs `ebooklib`,
+With no source audio, line timings come from each generated TTS clip, so download the `.srt` after generating
+the track. Novel-narration mode can import chapters from an `.epub` you own (needs `ebooklib`,
 `beautifulsoup4`) and export the translation as an `.epub`. Imported chapters saved as GBK, Big5, Shift-JIS or
 UTF-16 are read in that encoding. The exported `.epub` starts a chapter at each of the novel's own chapter
 headings (第一章, 第5話, 제3화, Chapter 2, Prologue and the like), named by the heading; a chapter over 200 lines

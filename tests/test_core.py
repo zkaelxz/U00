@@ -918,8 +918,11 @@ def test_segment_texts_join_without_spaces_next_to_cjk_and_with_them_between_wor
     assert join_segment_texts(["안녕하세요", "여러분"]) == "안녕하세요 여러분"
 
 
-def test_core_forwards_novel_text_names():
-    # _MOVED_NAMES resolves lazily, so a stale module key fails only on first use.
+def test_core_does_not_forward_names_it_no_longer_owns():
+    # A forwarding __getattr__ hid the real owner of these names and broke only when the code ran;
+    # callers import them from the module that defines them.
     import core
-    from novel import novel_text
-    assert core.chunk_novel_text is novel_text.chunk_novel_text
+    assert not hasattr(core, "__getattr__")
+    for name in ("transcribe_for_timing", "chunk_novel_text", "align_transcript_to_timing",
+                 "extract_audio_slice", "filter_hallucinated_segments"):
+        assert not hasattr(core, name), name
