@@ -233,10 +233,10 @@ test('a title with a video to play has the Watch / listen fold, closed until it 
   await expect(player.locator('video')).toBeVisible()
 })
 
-test('a History name resumes reading', async ({ page }) => {
+test('a History row resumes reading', async ({ page }) => {
   python('db.save_progress(2, last_line_idx=45, last_page=2, percent_complete=51.1)')
   await page.goto('/#/history')
-  const link = page.getByRole('main').getByRole('link', { name: "Heaven Official's Blessing", exact: true }).first()
+  const link = page.getByRole('main').getByRole('link', { name: "Read Heaven Official's Blessing", exact: true }).first()
   await expect(link).toHaveAttribute('href', '#/read/2')
   await link.click()
   await expect(page).toHaveURL(/#\/read\/2\?page=2$/)
