@@ -108,7 +108,7 @@ JOB_ROUTES = {
 }
 JOB_PARAMS = {"job_id", "session_id"}
 # Children that only appear under a guarded `{drama_id}`/`{series_id}`.
-NESTED_PARAMS = {"line_id", "term_id", "note_id", "history_id", "version_id", "page_id",
+NESTED_PARAMS = {"line_id", "note_id", "history_id", "version_id", "page_id",
                  "character_id", "candidate_id", "bulk_job_id", "track", "kind", "number",
                  "region_id", "replacement_id"}
 
@@ -275,6 +275,16 @@ class TestEveryOwnedRouteIsGuarded:
             used |= set(re.findall(r"\{([^}:]+)", path))
         stale = sorted(set(OWNERSHIP_EXEMPT_PARAMS) - used)
         assert not stale, "No route has these path parameters any more; drop them: %r" % stale
+
+    def test_every_nested_param_names_a_real_route_parameter(self):
+        # Only a param on a route that also carries {drama_id}/{series_id} is covered by NESTED_PARAMS.
+        used = set()
+        for _route, path, _m, _d in api_auth.iter_route_declarations(_app()):
+            params = set(re.findall(r"\{([^}:]+)", path))
+            if params & set(api_auth.OWNED_PATH_PARAMS):
+                used |= params
+        stale = sorted(NESTED_PARAMS - used)
+        assert not stale, "No guarded route has these path parameters any more; drop them: %r" % stale
 
     def test_job_routes_are_listed(self):
         app = _app()
