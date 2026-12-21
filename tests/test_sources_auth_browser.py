@@ -17,7 +17,7 @@ import textwrap
 
 import pytest
 
-import page_fetch_profile
+from sources import page_fetch_profile
 from sources import (adaptive, ai_extract, ai_extract_comic as axc, ai_extract_media as axm,
                      ai_extract_novel as axn, auth_browser, front_door, generic_import, ladder,
                      registry, site_terms, store)
