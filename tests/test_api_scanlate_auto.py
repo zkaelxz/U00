@@ -42,7 +42,7 @@ from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
 from services import auth_service
-import page_import_limits as limits
+from comic import page_import_limits as limits
 from services import scanlate_pages_service as pages_svc
 from services import scanlate_run_service as run_svc
 from lib.errors import ConflictError, InvalidInputError
@@ -677,7 +677,7 @@ def test_context_skips_a_hidden_page(client, isolated_db):
     p1, p2, p3 = _page(did, 0), _page(did, 1), _page(did, 2)
     db.update_page(p1, context_summary="FROM-VISIBLE-PAGE")
     db.update_page(p2, context_summary="FROM-HIDDEN-PAGE")
-    import comic_chapters
+    from comic import comic_chapters
     comic_chapters.set_hidden(did, [db.get_page(p2)["filename"]], True)
     assert run_svc._predecessor_context(did, p3) == "FROM-VISIBLE-PAGE"
     assert run_svc._predecessor_context(did, p2) == "FROM-VISIBLE-PAGE"
@@ -1548,7 +1548,7 @@ def test_read_ahead_covers_the_readers_page_and_the_few_visible_pages_after_it(c
     started = _read_ahead(monkeypatch)
     did = _drama()
     ids = [_page(did, i) for i in range(6)]
-    import comic_chapters
+    from comic import comic_chapters
     comic_chapters.set_hidden(did, [db.get_page(ids[2])["filename"]], True)
     run_svc.start_run(did, read_ahead_from=ids[1], engine="claude")
     assert started["targets"] == [ids[1], ids[3], ids[4], ids[5]]
@@ -1649,7 +1649,7 @@ def test_redo_of_chosen_pages_runs_them_in_reading_order_without_hidden_ones(cli
     started = _read_ahead(monkeypatch)
     did = _drama()
     ids = [_page(did, i) for i in range(5)]
-    import comic_chapters
+    from comic import comic_chapters
     comic_chapters.set_hidden(did, [db.get_page(ids[3])["filename"]], True)
     run_svc.start_run(did, mode="pages", page_ids=[ids[4], ids[3], ids[1]], confirm=True,
                       engine="claude", keep_text=True)

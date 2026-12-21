@@ -26,7 +26,7 @@ from engine_backends import local as engine_local
 from engine_backends import shared as engine_shared
 from engine_backends import paid_calls
 from engine_backends.vision import MAX_REPLY_TOKENS, OPENAI_MAX_COMPLETION_TOKENS
-import page_import_limits
+from comic import page_import_limits
 from services import settings_service, translate_run_service
 from lib.errors import (
     DependencyUnavailableError,

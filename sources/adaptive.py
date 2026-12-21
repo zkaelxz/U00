@@ -418,7 +418,7 @@ def title_from_url(url: str) -> str:
     separators removed), or "" when nothing readable is left. Used only when
     the page gives no heading."""
     from urllib.parse import unquote
-    from comic_chapters import CONTROL_CHARS
+    from comic.comic_chapters import CONTROL_CHARS
     from engine_backends.shared import display_url
     path = display_url(url).split("://", 1)[-1].partition("/")[2]
     # Percent-decoding can reintroduce control characters (%00, %1b).

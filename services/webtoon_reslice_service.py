@@ -3,7 +3,7 @@ import contextlib
 import io
 import os
 
-import comic_chapters
+from comic import comic_chapters
 import db
 from services import comic_view_service, ownership_service, quick_read_stitch
 from services import scanlate_pages_service as pages_svc

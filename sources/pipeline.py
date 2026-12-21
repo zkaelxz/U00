@@ -26,7 +26,7 @@ import time
 
 import background_jobs
 from jobs import job_launch
-import comic_chapters
+from comic import comic_chapters
 import db
 from engine_backends.redaction import redact_secrets
 

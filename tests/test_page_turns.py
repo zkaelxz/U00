@@ -1,6 +1,6 @@
 """The fair lock Quick read pages queue on, so the earliest page goes first."""
 
-import page_turns
+from comic import page_turns
 
 
 class TestFairLock:

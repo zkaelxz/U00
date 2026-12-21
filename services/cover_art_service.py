@@ -328,7 +328,7 @@ def make_cover_from_first_page(drama_id: int, only_if_missing: bool = False) -> 
     the page is re-encoded with no metadata like an upload."""
     _require_drama(drama_id)
     from services import comic_view_service
-    from comic_chapters import load as load_manifest
+    from comic.comic_chapters import load as load_manifest
     hidden = set(load_manifest(drama_id)["hidden"])
     for page in db.list_pages(drama_id):
         if page.get("filename") in hidden:
@@ -454,7 +454,7 @@ def cover_is_first_page(drama_id: int) -> bool:
     """True when the stored cover is page one of the comic: what the automatic cover made before
     a site picture was tried, so it may be replaced, unlike a picture the person chose."""
     from PIL import Image, ImageChops, ImageStat
-    from comic_chapters import load as load_manifest
+    from comic.comic_chapters import load as load_manifest
     from services import comic_view_service
     try:
         cover_path, _ = cover_file(drama_id)

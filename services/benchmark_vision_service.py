@@ -13,7 +13,7 @@ from engine_backends import engine_registry
 from engine_backends import llm_tasks
 from engine_backends.vision import VISION_ENGINES
 from services import benchmark_hardsub_read_service as hardsub
-import page_import_limits
+from comic import page_import_limits
 from services import image_text_service, settings_service, translate_service
 from services.benchmark_case_service import redact, run_translation
 from services.benchmark_scoring_service import score_output

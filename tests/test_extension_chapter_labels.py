@@ -2,7 +2,7 @@
 there is one, else one "Imported <time>" chapter per capture run."""
 import pytest
 
-import comic_chapters
+from comic import comic_chapters
 import db
 from services import page_server
 from services import extension_title_service as titles

@@ -59,7 +59,7 @@ from lib import cancellable_lock
 from lib.atomic_write import atomic_write
 from memory_headroom import HeadroomError
 import job_timing
-import page_import_limits
+from comic import page_import_limits
 from services import comic_chapters_service, comic_fixes_service, comic_glossary_service, image_text_service
 from services import scanlate_pages_service as pages_svc
 from services import scanlate_render_service as render_svc

@@ -12,7 +12,7 @@ import re
 import sqlite3
 import time
 
-import comic_chapters
+from comic import comic_chapters
 import db
 from lib import settings_schema
 from lib.atomic_write import atomic_write
