@@ -109,6 +109,10 @@ SFX_BOX_INSET = 0.1
 # A balloon interior covering this share of its box means the box lies within
 # the balloon (there is no outline in it to spare).
 BALLOON_FILLS_BOX = 0.9
+# Gaps (px) tried when closing a shout balloon's spikes into one band, and the least share of the box the
+# paper inside that band must cover; spike spacing scales with the page.
+BALLOON_SPIKE_CLOSE_PX = (9, 13, 17, 21, 25)
+BALLOON_SPIKE_MIN_AREA = 0.3
 # Below this share of a box, outside paper is a speck, not a measurable surround.
 BALLOON_OUTSIDE_MIN_SHARE = 0.01
 # Tone this much darker than a balloon's paper, joined to it through a neck under this share of its own
