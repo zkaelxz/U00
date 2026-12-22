@@ -4,6 +4,7 @@ import type { AuthMe } from '../api/auth'
 import { ApiError, getJson } from '../api/client'
 import { RUN_KEY_PREFIX, writeStored } from './useStoredRun'
 import {
+  accountKnown, accountWritesBlocked, noticeOtherTab, ownerChanged, saveWhenAllowed,
   canReadSettings, canSignOut, cancelsAnyJob, gateView, getSession, isMember, isRemoteAdmin, pickedForYou, loadSession, markSignedOut, ME_RETRY_MS, menuUser, recheckSession,
   resetSessionForTests, sessionExpired, signOut, subscribeSession,
   type SessionState,
@@ -227,6 +228,499 @@ describe('expired mid-visit (sign-in overlay)', () => {
     expect(sessionExpired(getSession())).toBe(true)
     await recheckSession(() => Promise.resolve(meOf()))
     expect(getSession()).toEqual(ready())
+  })
+})
+
+describe('someone else signs in', () => {
+  const fakeStorage = (keys: string[]) => {
+    const m = new Map(keys.map((k) => [k, 'x']))
+    return {
+      m,
+      get length() { return m.size },
+      key: (i: number) => [...m.keys()][i] ?? null,
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    }
+  }
+  const OWNER = 'baihe.accountOwner'
+  const LOCAL_KEPT = ['theme', 'baihe.pref.library.view', 'baihe.pref.browse.phoneSites']
+  const SESSION_KEPT = ['baihe.pcProfilePicked', 'baihe.chunkReloadAt']
+  const setup = () => {
+    const localStorage = fakeStorage([
+      'baihe.run.a', 'baihe.draft.1.dub', 'baihe.pref.glossary.ui.1', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink',
+      'baihe.pref.sources.lastSeries', 'baihe.pref.sources.lastRead.a', 'baihe.pref.manga.last.a', 'baihe.pref.review.at.1', 'baihe.pref.watch.at.1', 'baihe.pref.watch.atTime.1', 'baihe.pref.watch.serverSeen.1',
+      'baihe.pref.browse.phoneTracked', 'baihe.pref.browse.phoneTrackedGone', 'baihe.pref.browse.phoneReads', 'baihe.pref.browse.phoneSync', ...LOCAL_KEPT,
+    ])
+    const parked = ['baihe.review.draft.1.2', 'baihe.review.tmDismissed.1', 'baihe.watch.draft.1', 'baihe.characters.mergeUndo.1', 'baihe.characters.renameUndo.1']
+    const sessionStorage = fakeStorage([...parked, ...SESSION_KEPT])
+    const reload = vi.fn()
+    const replaceState = vi.fn()
+    vi.stubGlobal('window', { localStorage, sessionStorage, location: { reload }, history: { replaceState } })
+    const allLocal = [...localStorage.m.keys()]
+    return { reload, replaceState, local: localStorage.m, session: sessionStorage.m, parked, allLocal }
+  }
+  const other = meOf({ user: { ...user, id: 2, email: 'sam@example.com', display_name: 'Sam' } })
+  const noId = meOf({ user: { ...user, id: null } })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('the same person: the overlay lifts, no reload, parked edits kept', async () => {
+    const t = setup()
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    expect(await recheckSession(() => Promise.resolve(meOf()))).toBe('signed_in')
+    expect(getSession()).toEqual(ready())
+    expect(t.reload).not.toHaveBeenCalled()
+    expect([...t.session.keys()]).toEqual([...t.parked, ...SESSION_KEPT, OWNER])
+  })
+  it('a different person: reloads at the root, the overlay stays up, and only the last person’s copies go', async () => {
+    const t = setup()
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(other))
+    expect(t.replaceState).toHaveBeenCalledWith(null, '', '/')
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect(sessionExpired(getSession())).toBe(true)
+    expect([...t.local.keys()]).toEqual([...LOCAL_KEPT, OWNER])
+    expect([...t.session.keys()]).toEqual([...SESSION_KEPT, OWNER])
+  })
+  it('an id missing on either side reloads', async () => {
+    const t = setup()
+    resetSessionForTests({ status: 'unavailable' })
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(meOf()))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(noId))
+    expect(t.reload).toHaveBeenCalledTimes(2)
+    resetSessionForTests({ status: 'ready', me: noId })
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(noId))
+    expect(t.reload).toHaveBeenCalledTimes(3)
+    expect(sessionExpired(getSession())).toBe(true)
+  })
+  it('remembers who was signed in from the first /me, and through Sign out', async () => {
+    const t = setup()
+    await loadSession(() => Promise.resolve(meOf()))
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(meOf()))
+    expect(t.reload).not.toHaveBeenCalled()
+    await signOut(() => Promise.resolve({}))
+    await recheckSession(() => Promise.resolve(other))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+  })
+  it('a first /me that answers late, after the session expired, is held to the same rule', async () => {
+    const t = setup()
+    resetSessionForTests({ status: 'unavailable' })
+    markSignedOut(true)
+    await loadSession(() => Promise.resolve(other))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect(sessionExpired(getSession())).toBe(true)
+  })
+  it('a fresh page for a different person: the last one’s copies go before anything renders, with no reload', async () => {
+    const t = setup()
+    t.local.set(OWNER, '1')
+    t.session.set(OWNER, '1')
+    const seen: string[][] = []
+    subscribeSession(() => seen.push([...t.local.keys(), ...t.session.keys()]))
+    await loadSession(() => Promise.resolve(other))
+    expect(seen.map((keys) => keys.sort())).toEqual([[...LOCAL_KEPT, OWNER, ...SESSION_KEPT, OWNER].sort()])
+    expect([t.local.get(OWNER), t.session.get(OWNER)]).toEqual(['2', '2'])
+    expect(t.reload).not.toHaveBeenCalled()
+  })
+  it('a fresh page for the same person, for no noted owner, or for the PC owner keeps everything', async () => {
+    for (const [owner, me] of [['1', meOf()], [null, meOf()], ['1', noId]] as const) {
+      resetSessionForTests()
+      const t = setup()
+      if (owner) [t.local, t.session].forEach((m) => m.set(OWNER, owner))
+      await loadSession(() => Promise.resolve(me))
+      expect([...t.local.keys()]).toEqual([...t.allLocal, OWNER])
+      expect([...t.session.keys()]).toEqual([...t.parked, ...SESSION_KEPT, OWNER])
+      expect([t.local.get(OWNER), t.session.get(OWNER)]).toEqual(['1', '1'])
+    }
+  })
+  it('this tab’s parked edits go even when another tab already handed the browser to the new person', async () => {
+    const t = setup()
+    t.local.set(OWNER, '2')
+    t.session.set(OWNER, '1')
+    await loadSession(() => Promise.resolve(other))
+    expect([...t.session.keys()]).toEqual([...SESSION_KEPT, OWNER])
+    expect([...t.local.keys()]).toEqual([...t.allLocal, OWNER])
+  })
+  it('what the old page writes back while it reloads is cleared by the new page', async () => {
+    const t = setup()
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(other))
+    t.local.set('baihe.pref.watch.at.1', 'x')
+    resetSessionForTests()
+    await loadSession(() => Promise.resolve(other))
+    expect([...t.local.keys()]).toEqual([...LOCAL_KEPT, OWNER])
+    expect(t.local.get(OWNER)).toBe('2')
+  })
+  it('an app shown while /me was unavailable reloads when the copies it read were someone else’s', async () => {
+    const t = setup()
+    t.local.set(OWNER, '1')
+    resetSessionForTests({ status: 'unavailable' })
+    // This tab's own edits are the new account's, so only the shared store goes.
+    t.session.set(OWNER, '2')
+    await loadSession(() => Promise.resolve(other))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect([...t.local.keys()]).toEqual([...LOCAL_KEPT, OWNER])
+    expect([...t.session.keys()]).toEqual([...t.parked, ...SESSION_KEPT, OWNER])
+  })
+  it('the same person’s open page stays when someone else used another tab in between', async () => {
+    const t = setup()
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    t.local.set(OWNER, '2')
+    await recheckSession(() => Promise.resolve(meOf()))
+    expect(t.reload).not.toHaveBeenCalled()
+    expect(getSession()).toEqual(ready())
+    expect([...t.local.keys()]).toEqual([...LOCAL_KEPT, OWNER])
+  })
+  it('an account that changed without a 401 reloads too; the PC owner, who has no id, does not', async () => {
+    const t = setup()
+    resetSessionForTests({ status: 'ready', me: noId })
+    await recheckSession(() => Promise.resolve(noId))
+    expect(t.reload).not.toHaveBeenCalled()
+    resetSessionForTests(ready())
+    await recheckSession(() => Promise.resolve(other))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the account changes outside the overlay', () => {
+  const OWNER = 'baihe.accountOwner'
+  const PLACE = 'baihe.pref.watch.at.1'
+  const DRAFT = 'baihe.review.draft.1.2'
+  const store = (init: Record<string, string>) => {
+    const m = new Map(Object.entries(init))
+    return {
+      m,
+      get length() { return m.size },
+      key: (i: number) => [...m.keys()][i] ?? null,
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    }
+  }
+  /** A browser with a saved place and a parked edit, each store noted as `local`'s and `session`'s (null: nobody's). */
+  const setup = (local: string | null, session: string | null = local) => {
+    const localStorage = store({ theme: 'dark', [PLACE]: '9', ...(local ? { [OWNER]: local } : {}) })
+    const sessionStorage = store({ 'baihe.pcProfilePicked': '1', [DRAFT]: 'x', ...(session ? { [OWNER]: session } : {}) })
+    const reload = vi.fn()
+    vi.stubGlobal('window', { localStorage, sessionStorage, location: { reload }, history: { replaceState: vi.fn() } })
+    return { reload, local: localStorage.m, session: sessionStorage.m }
+  }
+  const sam = meOf({ user: { ...user, id: 2, email: 'sam@example.com', display_name: 'Sam' } })
+  const out = meOf({ signed_in: false, user: null, permissions: [] })
+  const pcOwner = meOf({ auth_enabled: false, user: { ...user, id: null, is_local_owner: true } })
+  const answers = (me: AuthMe) => vi.fn(() => Promise.resolve(me))
+  const down = () => Promise.reject(new ApiError(502, { code: 'bad_gateway', message: 'x' }))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('coming back to a tab whose account changed starts the page over; only device keys stay', async () => {
+    const t = setup('1')
+    resetSessionForTests(ready())
+    await noticeOtherTab(answers(sam))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect([...t.local.keys()]).toEqual(['theme', OWNER])
+    expect([...t.session.keys()]).toEqual(['baihe.pcProfilePicked', OWNER])
+    expect(accountKnown()).toBe(false)
+    expect(accountWritesBlocked()).toBe(true)
+  })
+  it('coming back as the same person changes nothing and does not re-render', async () => {
+    const t = setup('1')
+    resetSessionForTests(ready())
+    const before = getSession()
+    await noticeOtherTab(answers(meOf()))
+    expect(t.reload).not.toHaveBeenCalled()
+    expect(getSession()).toBe(before)
+    expect(t.session.get(DRAFT)).toBe('x')
+  })
+  it('signed out in another tab: the overlay, with the page and its parked edits kept', async () => {
+    const t = setup('1')
+    resetSessionForTests(ready())
+    await noticeOtherTab(answers(out))
+    expect(sessionExpired(getSession())).toBe(true)
+    expect(t.reload).not.toHaveBeenCalled()
+    expect(t.session.get(DRAFT)).toBe('x')
+  })
+  it('a failed answer neither blocks saves nor retries', async () => {
+    vi.useFakeTimers()
+    try {
+      setup('1')
+      resetSessionForTests(ready())
+      const m = vi.fn(down)
+      await noticeOtherTab(m)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(m).toHaveBeenCalledTimes(1)
+      expect(accountKnown()).toBe(true)
+      expect(accountWritesBlocked()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('under the overlay, on Login and before the first answer /me is not asked again', async () => {
+    const m = answers(meOf())
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    await noticeOtherTab(m)
+    await ownerChanged('2', '1', m)
+    resetSessionForTests({ status: 'ready', me: out })
+    await noticeOtherTab(m)
+    resetSessionForTests()
+    await ownerChanged('2', '1', m)
+    expect(m).not.toHaveBeenCalled()
+  })
+  it('new copies by someone else hold saves until /me answers; the same person then goes on', async () => {
+    const t = setup('2', '1')
+    resetSessionForTests(ready())
+    let answer!: (me: AuthMe) => void
+    const asked = ownerChanged('2', '1', () => new Promise<AuthMe>((r) => (answer = r)))
+    expect(accountKnown()).toBe(false)
+    expect(accountWritesBlocked()).toBe(true)
+    answer(meOf())
+    await asked
+    expect(accountKnown()).toBe(true)
+    expect(accountWritesBlocked()).toBe(false)
+    expect(t.reload).not.toHaveBeenCalled()
+    expect(t.session.get(DRAFT)).toBe('x')
+    expect([t.local.get(OWNER), t.local.has(PLACE)]).toEqual(['1', false])
+  })
+  it('new copies by someone else who is signed in now: starts over and keeps what is already theirs', async () => {
+    const t = setup('2', '1')
+    resetSessionForTests(ready())
+    await ownerChanged('2', '1', answers(sam))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect([t.local.get(OWNER), t.local.get(PLACE)]).toEqual(['2', '9'])
+    expect(t.session.has(DRAFT)).toBe(false)
+  })
+  it('its own owner noted again asks nothing', async () => {
+    const m = answers(meOf())
+    resetSessionForTests(ready())
+    await ownerChanged('1', '2', m)
+    expect(m).not.toHaveBeenCalled()
+    expect(accountKnown()).toBe(true)
+  })
+  it('while it is in doubt, a failed /me is asked again until it answers', async () => {
+    vi.useFakeTimers()
+    try {
+      setup('2', '1')
+      resetSessionForTests(ready())
+      const m = vi.fn(answers(meOf())).mockImplementationOnce(down)
+      await ownerChanged('2', '1', m)
+      expect(accountWritesBlocked()).toBe(true)
+      await vi.advanceTimersByTimeAsync(ME_RETRY_MS[0])
+      expect(accountKnown()).toBe(true)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(m).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('an answer asked for before the copies changed hands does not settle the doubt', async () => {
+    setup('2', '1')
+    resetSessionForTests(ready())
+    let early!: (me: AuthMe) => void
+    const first = noticeOtherTab(() => new Promise<AuthMe>((r) => (early = r)))
+    const second = ownerChanged('2', '1', () => new Promise<AuthMe>(() => {}))
+    early(meOf())
+    await first
+    expect(accountKnown()).toBe(false)
+    void second
+  })
+  it('an answer asked for before Sign out does not bring the app back', async () => {
+    setup('1')
+    resetSessionForTests(ready())
+    let early!: (me: AuthMe) => void
+    const first = noticeOtherTab(() => new Promise<AuthMe>((r) => (early = r)))
+    await signOut(() => Promise.resolve({}))
+    early(meOf())
+    await first
+    expect(gateView(getSession())).toBe('login')
+  })
+  it('Sign out while /me is unavailable: the next account starts over, copies nobody was noted for included', async () => {
+    vi.useFakeTimers()
+    try {
+      const t = setup('2', null)
+      const retried = vi.fn(down)
+      await loadSession(retried)
+      await signOut(() => Promise.resolve({}))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(retried).toHaveBeenCalledTimes(1)
+      await recheckSession(answers(out))
+      expect(t.reload).not.toHaveBeenCalled()
+      await recheckSession(answers(sam))
+      expect(t.reload).toHaveBeenCalledTimes(1)
+      expect(t.session.has(DRAFT)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('an unavailable page that turns out signed out holds the next account to the same rule', async () => {
+    const t = setup(null)
+    resetSessionForTests({ status: 'unavailable' })
+    await recheckSession(answers(out))
+    await recheckSession(answers(sam))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect(t.session.has(DRAFT)).toBe(false)
+  })
+  it('an unavailable page starts over when the copies changed hands before /me answered', async () => {
+    const t = setup('2', null)
+    resetSessionForTests({ status: 'unavailable' })
+    await ownerChanged('2', '1', answers(sam))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect(t.session.has(DRAFT)).toBe(false)
+  })
+  it('after Sign out of an unavailable page, the fresh page that signing in loads clears copies nobody was noted for', async () => {
+    const t = setup(null)
+    resetSessionForTests({ status: 'unavailable' })
+    await signOut(() => Promise.resolve({}))
+    resetSessionForTests()
+    await loadSession(answers(sam))
+    expect([t.local.get(OWNER), t.local.has(PLACE), t.session.has(DRAFT)]).toEqual(['2', false, false])
+  })
+  it('a save that finds a new sign-in waits for /me, and the same person then goes on', async () => {
+    setup('1')
+    vi.stubGlobal('document', { cookie: 'baihe_csrf=one' })
+    resetSessionForTests(ready())
+    expect(accountKnown()).toBe(true)
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(meOf())))
+    vi.stubGlobal('document', { cookie: 'baihe_csrf=two' })
+    expect(accountWritesBlocked()).toBe(true)
+    expect(accountKnown()).toBe(false)
+    await vi.waitFor(() => expect(accountKnown()).toBe(true))
+  })
+  it('an answer that a new sign-in overtook is asked for again', async () => {
+    const t = setup('2')
+    vi.stubGlobal('document', { cookie: 'baihe_csrf=one' })
+    resetSessionForTests()
+    const m = vi.fn(answers(sam)).mockImplementationOnce(async () => {
+      vi.stubGlobal('document', { cookie: 'baihe_csrf=two' })
+      return meOf()
+    })
+    await loadSession(m)
+    expect(m).toHaveBeenCalledTimes(2)
+    expect(menuUser(getSession())?.id).toBe(2)
+    expect(t.local.get(PLACE)).toBe('9')
+  })
+  it('an unavailable page starts over when someone signed in before /me answered', async () => {
+    const t = setup('2', null)
+    vi.stubGlobal('document', { cookie: 'baihe_csrf=one' })
+    resetSessionForTests({ status: 'unavailable' })
+    vi.stubGlobal('document', { cookie: 'baihe_csrf=two' })
+    await recheckSession(answers(sam))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect([t.local.get(PLACE), t.session.has(DRAFT)]).toEqual(['9', false])
+  })
+  it('coming back to an old overlay keeps what the new person already has in this browser', async () => {
+    const t = setup('2', '1')
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    await recheckSession(answers(sam))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect([t.local.get(PLACE), t.session.has(DRAFT)]).toEqual(['9', false])
+  })
+  it('an unavailable page stays when another tab under the same sign-in first notes the owner', async () => {
+    for (const [owner, me] of [['1', meOf()], ['pc', pcOwner]] as const) {
+      const t = setup(owner, null)
+      resetSessionForTests({ status: 'unavailable' })
+      await ownerChanged(owner, null, answers(me))
+      expect(t.reload).not.toHaveBeenCalled()
+      expect(accountKnown()).toBe(true)
+      expect(t.session.get(DRAFT)).toBe('x')
+    }
+  })
+  it('an unavailable page starts over when the owner noted first came with a new sign-in', async () => {
+    const t = setup('2', null)
+    vi.stubGlobal('document', { cookie: 'baihe_csrf=one' })
+    resetSessionForTests({ status: 'unavailable' })
+    vi.stubGlobal('document', { cookie: 'baihe_csrf=two' })
+    await ownerChanged('2', null, answers(sam))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect(t.session.has(DRAFT)).toBe(false)
+  })
+  it('a save put off while in doubt runs once for the same person, the last one per key', async () => {
+    setup('2', '1')
+    resetSessionForTests(ready())
+    const [first, last, elsewhere] = [vi.fn(), vi.fn(), vi.fn()]
+    const asked = ownerChanged('2', '1', answers(meOf()))
+    saveWhenAllowed('a', first)
+    saveWhenAllowed('a', last)
+    saveWhenAllowed('b', elsewhere)
+    expect(last).not.toHaveBeenCalled()
+    await asked
+    await noticeOtherTab(answers(meOf()))
+    expect([first, last, elsewhere].map((f) => f.mock.calls.length)).toEqual([0, 1, 1])
+  })
+  it('a save put off under the overlay runs when the same person comes back', async () => {
+    setup('1')
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    const save = vi.fn()
+    saveWhenAllowed('a', save)
+    await recheckSession(answers(out))
+    expect(save).not.toHaveBeenCalled()
+    await recheckSession(answers(meOf()))
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+  it('a save put off gives way to what the same person saved in another tab since', async () => {
+    const t = setup('1')
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    const [stale, fresh] = [vi.fn(), vi.fn()]
+    saveWhenAllowed('a', stale)
+    saveWhenAllowed('b', fresh)
+    t.local.set('a', 'newer')
+    await recheckSession(answers(meOf()))
+    expect(stale).not.toHaveBeenCalled()
+    expect(fresh).toHaveBeenCalledTimes(1)
+  })
+  it('a save put off is dropped for someone else, and after Sign out', async () => {
+    setup('2', '1')
+    const save = vi.fn()
+    resetSessionForTests(ready())
+    const asked = ownerChanged('2', '1', answers(sam))
+    saveWhenAllowed('a', save)
+    await asked
+    resetSessionForTests(ready())
+    markSignedOut(true)
+    saveWhenAllowed('a', save)
+    await signOut(() => Promise.resolve({}))
+    await recheckSession(answers(meOf()))
+    expect(getSession()).toEqual(ready())
+    expect(save).not.toHaveBeenCalled()
+  })
+  it('an unavailable page keeps this browser’s own saves, but sends nothing', () => {
+    resetSessionForTests({ status: 'unavailable' })
+    expect(accountKnown()).toBe(false)
+    expect(accountWritesBlocked()).toBe(false)
+  })
+  it('sign-in off: the PC owner keeps their copies, and the first account to sign in later starts clean', async () => {
+    const t = setup(null)
+    await loadSession(answers(pcOwner))
+    expect([t.local.get(OWNER), t.session.get(OWNER), t.local.get(PLACE), t.session.get(DRAFT)]).toEqual(['pc', 'pc', '9', 'x'])
+    expect(accountKnown()).toBe(true)
+    resetSessionForTests()
+    await loadSession(answers(meOf()))
+    expect([t.local.get(OWNER), t.local.has(PLACE), t.session.has(DRAFT)]).toEqual(['1', false, false])
+    expect(t.reload).not.toHaveBeenCalled()
+  })
+  it('sign-in off: copies an account left are not shown to the PC owner', async () => {
+    const t = setup('2')
+    await loadSession(answers(pcOwner))
+    expect([t.local.get(OWNER), t.local.has(PLACE), t.session.has(DRAFT)]).toEqual(['pc', false, false])
+    expect(t.reload).not.toHaveBeenCalled()
+  })
+  it('an account’s open page starts over when sign-in is turned off', async () => {
+    const t = setup('1')
+    resetSessionForTests(ready())
+    await noticeOtherTab(answers(pcOwner))
+    expect(t.reload).toHaveBeenCalledTimes(1)
+    expect(t.session.has(DRAFT)).toBe(false)
   })
 })
 

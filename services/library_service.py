@@ -12,7 +12,7 @@ it takes plain values and returns plain dicts, so any caller can use it.
 """
 
 from core import LINE_LANGUAGES
-import comic_chapters
+from comic import comic_chapters
 import os
 import sqlite3
 

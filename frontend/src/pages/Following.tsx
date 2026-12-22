@@ -1,5 +1,5 @@
 /*
- * Following (#/following): English series you read online and only follow. They are not Library titles, so nothing is
+ * Tracked series (#/following): English series you read online and only track. They are not Library titles, so nothing is
  * imported or translated; each card shows where you stopped and how many new chapters there are, and opens the series.
  */
 import { useMemo, useState } from 'react'
@@ -10,6 +10,7 @@ import { PageShell } from '../components/PageShell'
 import { RetryBanner } from '../components/RetryBanner'
 import { browserStorage } from '../hooks/usePersistedState'
 import { useLoad } from '../hooks/useLoad'
+import { PAGE_NAMES } from '../nav/navItems'
 import { routeHref } from '../router'
 import { followingRows, placeLabel } from './following/followingModel'
 import { FollowControls } from './following/FollowControls'
@@ -28,6 +29,7 @@ export default function FollowingPage() {
   const sources = useLoad(listSources, reloadKey)
   const rows = useMemo(() => followingRows(tracked.data ?? [], notes.data ?? [], sources.data ?? []), [tracked.data, notes.data, sources.data])
   const error = tracked.error ?? notes.error ?? sources.error
+  const stale = tracked.stale || notes.stale || sources.stale
   const onPhone = usePhoneTrackedCount()
   const [view, setView] = useFollowView()
   const [searching, setSearching] = useState(false)
@@ -39,14 +41,14 @@ export default function FollowingPage() {
   const loading = !error && (tracked.data === null || sources.data === null)
 
   return (
-    <PageShell width="wide" title="Tracking" label="Tracking" meta="English series you read online. Nothing here is translated or imported." back={<OnlineSegment current="following" />}
+    <PageShell width="wide" title={PAGE_NAMES.tracked} label={PAGE_NAMES.tracked} meta="English series you read online. Nothing here is translated or imported." back={<OnlineSegment current="following" />}
       actions={<FollowControls view={view} onView={setView} searching={searching} onSearching={(on) => { setSearching(on); if (!on) setQuery("") }} />}>
-      {searching && <input type="search" className="input" aria-label="Search Tracking" placeholder="Search Tracking" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />}
-      <RetryBanner error={error} what="your tracked series" onRetry={() => setReloadKey((k) => k + 1)} />
+      {searching && <input type="search" className="input" aria-label="Search tracked series" placeholder="Search tracked series" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />}
+      <RetryBanner error={error} stale={stale} what="your tracked series" onRetry={() => setReloadKey((k) => k + 1)} />
       {loading && <p className="muted">Loading…</p>}
       {!loading && !error && rows.length === 0 && onPhone === 0 && (
         <p className="muted" data-testid="following-empty">
-          Nothing here yet. In <a href={routeHref({ name: 'sources' })}>Browse</a>, tap the heart on an English series to track it.
+          Nothing here yet. In <a href={routeHref({ name: 'sources' })}>{PAGE_NAMES.browse}</a>, tap the heart on an English series to track it.
         </p>
       )}
       {!loading && !error && rows.length > 0 && shown.length === 0 && <p className="muted" data-testid="following-nothing">Nothing matches the search or filter.</p>}
@@ -62,7 +64,7 @@ export default function FollowingPage() {
                 <span className="muted following-place">{place}</span>
               </a>
               {view.showUnread && r.unread > 0 && <span className="following-unread" aria-label={`${r.unread} new chapters`}>{r.unread}</span>}
-              <ConfirmButton label="Stop tracking…" verb="stop tracking" name={r.title} busy={false} onConfirm={() => untrackSeries(r.source, r.series_id).then(() => setReloadKey((k) => k + 1))} />
+              <ConfirmButton label="Untrack…" verb="untrack" name={r.title} busy={false} onConfirm={() => untrackSeries(r.source, r.series_id).then(() => setReloadKey((k) => k + 1))} />
             </li>
           )
         })}

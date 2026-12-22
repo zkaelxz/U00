@@ -229,7 +229,7 @@ def test_a_chunk_cut_through_drawing_tells_the_reader_its_cut_edges(isolated_db,
 
 
 def test_lettering_on_a_cut_edge_is_left_as_drawn_and_named():
-    import page_capture_checks
+    from comic import page_capture_checks
     picture = _slice("c", height=2000)["content"]
     bubbles = [{"x": 10, "y": 0, "w": 100, "h": 50}, {"x": 10, "y": 900, "w": 100, "h": 50},
                {"x": 10, "y": 1940, "w": 100, "h": 58}]

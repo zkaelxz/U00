@@ -32,18 +32,19 @@ test('Following lists followed English series with where you stopped and how man
   expect(s.unmocked).toEqual([])
 })
 
-test('Online holds Following and Browse behind one switch, and the old links still land on them', async ({ page }) => {
+test('Online holds Browse, Tracked series, Updates and Recently read behind one switch, in that order, and the old links still land on them', async ({ page }) => {
   const s = await mockSources(page)
   await page.goto('/#/following')
   const online = page.getByRole('navigation', { name: 'Online sections' })
-  await expect(online.getByRole('link', { name: 'Tracking' })).toHaveAttribute('aria-current', 'page')
+  await expect(online.getByRole('link')).toHaveText(['Browse', 'Tracked series', 'Updates', 'Recently read'])
+  await expect(online.getByRole('link', { name: 'Tracked series' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Online', exact: true })).toHaveAttribute('aria-current', 'page')
   await online.getByRole('link', { name: 'Browse' }).click()
   await expect(page).toHaveURL(/#\/sources$/)
   await expect(page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'Browse' })).toHaveAttribute('aria-current', 'page')
-  await page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'Tracking' }).click()
+  await page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'Tracked series' }).click()
   await expect(page).toHaveURL(/#\/following$/)
-  await page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'History' }).click()
+  await page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'Recently read' }).click()
   await expect(page).toHaveURL(/#\/online-history$/)
   await expect(page.getByTestId('online-history-empty')).toBeVisible()
   expect(s.unmocked).toEqual([])
@@ -63,7 +64,7 @@ test('Following has Search and a Filter / Sort / Display sheet that is remembere
   await expect(cards).toHaveText([/Salt Road/, /Moon Garden/])
 
   await page.getByRole('button', { name: 'Filter, sort and display' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Tracking view' })
+  const sheet = page.getByRole('dialog', { name: 'Tracked series view' })
   await sheet.getByRole('tab', { name: 'Sort' }).click()
   await sheet.getByRole('button', { name: 'Alphabetically' }).click()
   await sheet.getByRole('button', { name: 'Close' }).click()
@@ -72,8 +73,8 @@ test('Following has Search and a Filter / Sort / Display sheet that is remembere
   await expect(cards).toHaveText([/Moon Garden/, /Salt Road/])
 
   await page.getByRole('main').getByRole('button', { name: 'Search', exact: true }).click()
-  await page.getByRole('searchbox', { name: 'Search Tracking' }).fill('salt')
+  await page.getByRole('searchbox', { name: 'Search tracked series' }).fill('salt')
   await expect(cards).toHaveText([/Salt Road/])
-  await page.getByRole('searchbox', { name: 'Search Tracking' }).fill('zzz')
+  await page.getByRole('searchbox', { name: 'Search tracked series' }).fill('zzz')
   await expect(page.getByTestId('following-nothing')).toBeVisible()
 })

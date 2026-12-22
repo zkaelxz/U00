@@ -174,10 +174,8 @@ describe('Jump to', () => {
     expect(pickJumpKind('nonsense', counts)).toBe('unreviewed')
     expect(pickJumpKind('gap', { flagged: 0, unreviewed: 0, no_speaker: 0, gap: 0 })).toBe('gap')
   })
-  it('says why a kind has nowhere to go', () => {
-    expect(jumpKindLabel('unreviewed', 4)).toEqual({ text: 'To check 4', label: 'To check, 4' })
-    expect(jumpKindLabel('flagged', 0).label).toBe('Flagged: none, no flagged lines')
-    expect(jumpKindLabel('gap', 0, true).label).toBe('Gap: none, gaps need audio or video')
+  it('names the unchecked kind the way the chips do', () => {
+    expect(jumpKindLabel('unreviewed', 4)).toEqual({ text: 'Not checked 4', label: 'Not checked, 4' })
   })
 })
 

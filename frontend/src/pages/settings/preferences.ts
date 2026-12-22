@@ -20,6 +20,7 @@ export const ENDPOINTS: { name: EndpointName; label: string; placeholder: string
 export const OCR_LABELS: Record<string, string> = {
   auto: 'Auto (by source language)',
   manga_ocr: 'manga_ocr (Japanese)',
+  manga_ocr_ar: 'Manga OCR AR (Japanese, experimental, personal use only)',
   paddle: 'PaddleOCR (Chinese, Korean)',
   paddle_vl_manga: 'PaddleOCR-VL for manga (Japanese)',
   rapidocr: 'RapidOCR (Chinese, Japanese, Korean)',

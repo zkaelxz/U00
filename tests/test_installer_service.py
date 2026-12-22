@@ -275,7 +275,7 @@ class TestFolders:
         import os
 
         import app_tools
-        import browser_support
+        from sources import browser_support
         import pending_install
         from voice import voice_venv
         from services import android_app_service, sources_save_service, vdb_names_service

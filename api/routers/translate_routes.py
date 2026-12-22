@@ -26,7 +26,7 @@ from api.schemas import (ClearHistoryResult, ReadImageEstimate, ReadImageEstimat
                          TranslateEstimate, TranslateHistoryResponse, TranslateRequest,
                          TranslateResponse, error_responses)
 from lib.capped_request import read_capped_form
-import page_import_limits
+from comic import page_import_limits
 from services import image_text_service, settings_service, translate_service
 from lib.errors import DependencyUnavailableError, InvalidInputError, ServiceError
 

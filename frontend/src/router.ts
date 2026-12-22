@@ -13,7 +13,7 @@ import { isSeriesTab, type SeriesTab } from './pages/series/seriesModel'
 import { GUIDE_ID, GUIDE_ID_MAX } from './help/guideParse'
 import { isDiagnosticsCard, isDiagnosticsTab, type DiagnosticsCard, type DiagnosticsTab } from './pages/diagnostics/diagnosticsTabs'
 
-export const ADMIN_CARDS = ['people', 'activity', 'remote', 'address', 'uploads', 'pc-profiles'] as const
+export const ADMIN_CARDS = ['people', 'activity', 'remote', 'address', 'uploads', 'pc-profiles', 'sharing'] as const
 export type AdminCard = (typeof ADMIN_CARDS)[number]
 const isAdminCard = (v: unknown): v is AdminCard => ADMIN_CARDS.includes(v as AdminCard)
 
@@ -53,7 +53,7 @@ export type Route =
   // tab: "#/sources?tab=manage" opens Sites; no tab opens the source list.
   // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills the Paste a link box.
   // open: "#/sources?source=mh&series=12&title=Name" opens that series' chapter list (the Updates page's New chapters rows).
-  // q: "#/sources?q=Name" (Find & Add hands a typed name over) fills the search box and runs it.
+  // q: "#/sources?q=Name" (the Add page hands a typed name over) fills the search box and runs it.
   | { name: 'sources'; tab?: SourcesTab; url?: string; open?: OpenSeries; q?: string }
   // The old Manage sources page, kept as a deep link: it opens the Sites tab of Browse and
   // scrolls to the area named by "?tab=network".
@@ -69,8 +69,6 @@ export type Route =
   | { name: 'following' }
   // Chapters read on this phone from Online, newest first.
   | { name: 'online-history' }
-  // Every title and series with who can see it and its owner, for admins (linked from Settings > Sharing).
-  | { name: 'sharing' }
   // tab: "#/series/3?tab=glossary" opens that tab of a series' page.
   | { name: 'series'; id: number; tab?: SeriesTab }
   // "#/series": every series as a folder, each opening its Series page; once any series has a
@@ -207,7 +205,8 @@ export function parseRoute(hash: string): Route {
   if (head === 'history' && parts.length === 1) return { name: 'history' }
   if (head === 'following' && parts.length === 1) return { name: 'following' }
   if (head === 'online-history' && parts.length === 1) return { name: 'online-history' }
-  if (head === 'sharing' && parts.length === 1) return { name: 'sharing' }
+  // Sharing is a pane of People and access; its old address keeps working.
+  if (head === 'sharing' && parts.length === 1) return { name: 'admin', card: 'sharing' }
   if (head === 'series' && parts.length === 1) {
     const streamer = new URLSearchParams(qs).get('streamer')
     return streamer === null || [...streamer].length > 1000 ? { name: 'series-list' } : { name: 'series-list', streamer }

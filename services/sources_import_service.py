@@ -75,12 +75,12 @@ from typing import NoReturn
 from urllib.parse import urlsplit
 
 import background_jobs
-import comic_chapters
+from comic import comic_chapters
 import db
 from engine_backends import shared as engine_shared
 from engine_backends.redaction import redact_secrets
 from services import cover_art_service, drama_service, ownership_service
-import page_import_limits as limits
+from comic import page_import_limits as limits
 from services import sources_extraction_service as extraction
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, NotFoundError,

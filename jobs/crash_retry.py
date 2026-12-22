@@ -14,7 +14,7 @@ import multiprocessing
 import signal
 from typing import Any
 
-import job_process_result
+from jobs import job_process_result
 
 # The result dict of a run that succeeded on the CPU after a crash carries the
 # reason under this key; the job's on_done turns it into its usual

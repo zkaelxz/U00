@@ -57,7 +57,7 @@ type Props = {
   onUseLink: ((url: string) => void) | null
   // A source picked from the Sources list: search just that one (n: a new pick each time).
   only?: { name: string; n: number } | null
-  // A name Find & Add typed: fills the box and runs the search once.
+  // A name the Add page typed: fills the box and runs the search once.
   handoff?: string | null
 }
 

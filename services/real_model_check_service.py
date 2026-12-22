@@ -243,6 +243,12 @@ def _ocr_requirement(backend: str) -> None:
             raise _Skip("manga-ocr is not installed.")
         if not _hf_repo_cached("manga-ocr-base"):
             raise _Skip("The manga-ocr model is not downloaded.")
+    elif backend == "manga_ocr_ar":
+        problem = ocr.backend_problem("manga_ocr_ar")
+        if problem:
+            raise _Skip(problem.message)
+        if not ocr.manga_ocr_ar_on_disk():
+            raise _Skip("The manga-ocr-ar model is not downloaded.")
     elif backend == "paddle_vl_manga":
         problem = ocr.paddle_vl_manga_problem()
         if problem:

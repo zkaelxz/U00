@@ -1,3 +1,4 @@
+import { PAGE_NAMES } from '../../nav/navItems'
 import { buttonClass } from '../../components/uiClasses'
 import type { OpenSeries, SourceSummary } from '../../types/sources'
 import { browserStorage } from '../../hooks/usePersistedState'
@@ -25,7 +26,7 @@ export function SeriesHero({ open, title, siteUrl, sourceInfo, about }: {
       <div className="series-hero-actions">
         {add && (st.dramaId != null || st.followed ? add : (
           <button type="button" className={buttonClass('primary')} disabled={st.busy} onClick={() => library.add(entry, title, about)}>
-            {st.adding ? 'Adding…' : `♡ Add to ${st.target}`}
+            {st.adding ? 'Adding…' : st.target === PAGE_NAMES.tracked ? '♡ Track' : `♡ Add to ${st.target}`}
           </button>
         ))}
       </div>

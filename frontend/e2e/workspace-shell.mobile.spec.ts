@@ -21,7 +21,9 @@ test('the header is one slim row and the drawer lists the pages, each link 44px 
   const links = page.getByRole('dialog', { name: 'Main menu' }).getByRole('navigation', { name: 'Main' }).getByRole('link')
   await expect(links.first()).toBeVisible()
   const texts = (await links.allTextContents()).map((t) => t.trim())
-  expect(texts).toEqual(expect.arrayContaining(['Library', 'Text', 'Find & Add', 'Live', 'Settings']))
+  expect(texts).toEqual(expect.arrayContaining(['Library', 'Text', 'Add', 'Live']))
+  const settings = page.getByRole('dialog', { name: 'Main menu' }).getByRole('link', { name: 'Settings', exact: true })
+  expect((await settings.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   const boxes = await links.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, h: r.height } }))
   for (const b of boxes) {
     expect(b.h).toBeGreaterThanOrEqual(44)
@@ -54,9 +56,15 @@ test('Workspace header on a phone: a 44px back button and the title; media and l
   // The title shares the back button's row.
   const title = (await header.getByTestId('drama-title').boundingBox())!
   expect(title.y).toBeLessThan(backBox.y + backBox.height)
-  // The stepper drops its counts but keeps the marks.
-  await expect(page.locator('nav.stage-tabs .stage-count').first()).toBeHidden()
+  // The stepper is four columns with the marks, and a second line that is the count where there is one, else the state in words.
   await expect(page.locator('nav.stage-tabs .stage-mark').first()).toBeVisible()
+  const nav = page.getByRole('navigation', { name: 'Stages' })
+  expect((await nav.evaluate((el) => getComputedStyle(el).gridTemplateColumns)).split(' ')).toHaveLength(4)
+  await expect(nav.locator('a[href$="/translate"] .stage-count')).toContainText('2 left')
+  await expect(nav.locator('a[href$="/translate"] .stage-state')).toBeHidden()
+  await expect(nav.locator('a[href$="/source"] .stage-state')).toHaveText('Done')
+  await expect(nav.locator('a[href$="/export"] .stage-state')).toHaveText('To do')
+  await expect(page.getByTestId('stage-state')).toHaveCount(0)
 })
 
 test('at 360px the Title actions sheet fits the width and no action row sits above the stage', async ({ page }) => {

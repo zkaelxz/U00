@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mockMakeSubtitles } from './makeSubtitlesMocks'
 import { navLink, openSettingsGroups } from './settingsNav'
 
-// Add has its own page in the left menu (Find and add). The run itself is
+// Add has its own page in the left menu. The run itself is
 // covered in make-subtitles.spec.ts; these check where the page lives.
 
 const AUDIO = { name: 'a.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('abc') }
@@ -17,7 +17,7 @@ test('the left menu opens the page; a file shows Before you run, Change options 
   await mockMakeSubtitles(page)
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await navLink(page, 'Find & Add').click()
+  await navLink(page, 'Add').click()
   await expect(page).toHaveURL(/#\/make-subtitles$/)
   await expect(page.getByRole('heading', { name: 'Add', level: 1 })).toBeVisible()
   // The floating menu stays open while the pointer is over it, covering the start of the box.
@@ -71,15 +71,15 @@ test('Menu items can hide it; the address still loads', async ({ page }) => {
   await mockMakeSubtitles(page)
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'My account and look')
-  const sw = page.getByRole('region', { name: 'Menu items' }).getByRole('switch', { name: 'Find & Add' })
+  const sw = page.getByRole('region', { name: 'Menu items' }).getByRole('switch', { name: 'Add', exact: true })
   await expect(sw).toHaveAttribute('aria-checked', 'true')
   await sw.click()
   await expect(sw).toHaveAttribute('aria-checked', 'false')
-  await expect(navLink(page, 'Find & Add')).toHaveCount(0)
+  await expect(navLink(page, 'Add')).toHaveCount(0)
   await page.goto('/#/make-subtitles')
   await expect(page.getByRole('region', { name: 'Add', exact: true })).toBeVisible()
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'My account and look')
-  await page.getByRole('region', { name: 'Menu items' }).getByRole('switch', { name: 'Find & Add' }).click()
-  await expect(navLink(page, 'Find & Add')).toBeVisible()
+  await page.getByRole('region', { name: 'Menu items' }).getByRole('switch', { name: 'Add', exact: true }).click()
+  await expect(navLink(page, 'Add')).toBeVisible()
 })

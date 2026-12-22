@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
+import { ME } from './authMocks'
 import { hitHeight, installHitArea } from './hitArea'
 import { e2eLibraryDir } from './e2eLibrary'
 
@@ -189,6 +190,27 @@ test('text size and lines per page persist across a reload', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Reading settings' })).toBeFocused()
 })
 
+test('a page shown just before the sign-in overlay does not save its progress under it', async ({ page }) => {
+  await page.goto('/#/read/2')
+  await expect(label(page)).toHaveText('Page 1 of 3')
+  const posts: unknown[] = []
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/reader/dramas/2/progress') && r.method() === 'POST') posts.push(r.postDataJSON())
+  })
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: ME.signedOut }))
+  // The overlay comes up as soon as page 2 shows, well inside the second its save waits.
+  await page.evaluate(() => {
+    const shown = document.querySelector('[data-testid="reader-page-label"]')!
+    new MutationObserver(() => {
+      if (shown.textContent?.includes('Page 2')) document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    }).observe(shown, { childList: true, subtree: true, characterData: true })
+  })
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.getByRole('dialog', { name: "You've been signed out" })).toBeVisible()
+  await page.waitForTimeout(1800)
+  expect(posts.filter((p) => (p as { page: number }).page === 2)).toEqual([])
+})
+
 test('resumes at the saved page and saves progress', async ({ page }) => {
   python('db.save_progress(2, last_line_idx=45, last_page=2, percent_complete=51.1)')
   const saved = page.waitForRequest((r) => r.url().endsWith('/api/reader/dramas/2/progress') && r.method() === 'POST')
@@ -233,10 +255,10 @@ test('a title with a video to play has the Watch / listen fold, closed until it 
   await expect(player.locator('video')).toBeVisible()
 })
 
-test('a History name resumes reading', async ({ page }) => {
+test('a History row resumes reading', async ({ page }) => {
   python('db.save_progress(2, last_line_idx=45, last_page=2, percent_complete=51.1)')
   await page.goto('/#/history')
-  const link = page.getByRole('main').getByRole('link', { name: "Heaven Official's Blessing", exact: true }).first()
+  const link = page.getByRole('main').getByRole('link', { name: "Read Heaven Official's Blessing", exact: true }).first()
   await expect(link).toHaveAttribute('href', '#/read/2')
   await link.click()
   await expect(page).toHaveURL(/#\/read\/2\?page=2$/)

@@ -207,7 +207,7 @@ test('series: posted download links are listed to open, never fetched', async ({
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).first().click()
   const links = page.getByRole('region', { name: 'Series' }).getByRole('group', { name: 'Download links' })
   await expect(links.getByText('the app never downloads from them')).toBeVisible()
-  await expect(links.getByText('Workspace → Source → Novel text → Attach EPUB', { exact: false })).toBeVisible()
+  await expect(links.getByText('Media stage → Novel text → Attach EPUB', { exact: false })).toBeVisible()
   const baidu = links.getByRole('link', { name: '百度网盘 (Baidu Pan) ↗' })
   await expect(baidu).toHaveAttribute('href', 'https://pan.baidu.com/s/1UW8fzsl6WfJ1RRIXRt_MPw')
   await expect(baidu).toHaveAttribute('rel', 'noopener noreferrer')
@@ -248,7 +248,7 @@ test('a 409 on start reattaches; a done job survives a reload; Clear empties', a
   await expect(page.getByTestId('search-results')).toHaveCount(0)
 })
 
-test('followed series: save as CBZ and two-step stop tracking', async ({ page }) => {
+test('tracked series: save as CBZ and two-step untrack', async ({ page }) => {
   const tracked = [{ source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false },
     { source: 'beta', series_id: 'b0', title: 'Old Book', url: '', drama_id: null, last_checked: 1, last_check_error: 'Timed out.', save_cbz: false }]
   const s = await mockSources(page, {
@@ -266,7 +266,7 @@ test('followed series: save as CBZ and two-step stop tracking', async ({ page })
   })
   await page.goto('/#/updates')
   const box = page.getByRole('main')
-  await page.getByText('Followed series', { exact: true }).click()
+  await page.getByRole('heading', { name: 'Tracked series' }).click()
   await expect(box.getByText('· last check failed: Timed out.')).toBeVisible()
 
   // Saving new chapters as CBZ: comic sources only.
@@ -281,9 +281,9 @@ test('followed series: save as CBZ and two-step stop tracking', async ({ page })
   await expect(saveCbz).toBeChecked()
   expect(posted(s, '/api/sources/tracked/save-cbz')[0].body).toEqual({ source: 'alpha', series_id: 'a0', save_cbz: true })
 
-  await box.getByRole('button', { name: 'Stop tracking Old Book' }).click()
+  await box.getByRole('button', { name: 'Untrack Old Book' }).click()
   expect(posted(s, '/api/sources/tracked')).toHaveLength(0)
-  await box.getByRole('button', { name: 'Confirm stop tracking Old Book' }).click()
+  await box.getByRole('button', { name: 'Confirm untrack Old Book' }).click()
   await expect(box.getByText('Old Book')).toHaveCount(0)
   expect(posted(s, '/api/sources/tracked')[0].body).toEqual({ source: 'beta', series_id: 'b0', tracked: false })
   expect(s.unmocked).toEqual([])
@@ -622,7 +622,7 @@ test('open series with many rows scrolls with the page, no inner scrollbar', asy
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(await page.evaluate(() => innerHeight))
 })
 
-test('browse an English site: the heart follows the series for the Following page and makes no title', async ({ page }) => {
+test('browse an English site: the heart tracks the series for the Tracked series page and makes no title', async ({ page }) => {
   const s = await mockSources(page)
   const sites = (await import('./sourcesMocks')).SOURCES.map((x) => (x.name === 'alpha' ? { ...x, languages: ['en'], supports: { ...x.supports, popular: true } } : x))
   await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, sites))
@@ -642,8 +642,8 @@ test('browse an English site: the heart follows the series for the Following pag
   await page.goto('/#/sources')
   const panel = page.getByRole('region', { name: 'Browse a site' })
   await panel.getByRole('button', { name: 'Alpha Comics', exact: true }).click()
-  await panel.getByRole('button', { name: 'Add to Tracking: Popular 1' }).click()
-  await expect(panel.getByLabel('In Tracking')).toBeVisible()
+  await panel.getByRole('button', { name: 'Track: Popular 1' }).click()
+  await expect(panel.getByLabel('In Tracked series')).toBeVisible()
   expect(made).toEqual([])
   expect(followed).toEqual([{ source: 'alpha', series_id: 'p1', tracked: true }])
   expect(s.unmocked).toEqual([])

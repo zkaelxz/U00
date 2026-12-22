@@ -1,4 +1,4 @@
-/** The Find & Add box: the one place to find or start a title, from a name, a pasted link, a chosen or dropped file, or by hand. */
+/** The Add box: the one place to find or start a title, from a name, a pasted link, a chosen or dropped file, or by hand. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { buttonClass } from '../../components/uiClasses'

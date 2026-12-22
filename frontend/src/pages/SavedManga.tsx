@@ -7,6 +7,8 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 
+import { Breadcrumbs } from '../nav/BreadcrumbNav'
+import { PAGE_NAMES } from '../nav/navItems'
 import { listSavedChapters, listSavedSeries } from '../api/savedComics'
 import { ButtonLink } from '../components/Button'
 import { PageShell } from '../components/PageShell'
@@ -36,7 +38,7 @@ function SeriesList() {
         !error && <p className="muted">Loading…</p>
       ) : items.length === 0 ? (
         <p className="muted" data-testid="manga-empty">
-          No saved chapters yet. In <a href="#/sources">Sources</a>, open a comic series and use Save as CBZ, or
+          No saved chapters yet. In <a href="#/sources">{PAGE_NAMES.online}</a>, open a comic series and use Save as CBZ, or
           turn on “Save new chapters as CBZ” for a tracked series.
         </p>
       ) : (
@@ -91,13 +93,7 @@ function ChapterList({ source, series }: { source: string; series: string }) {
       width="standard"
       className="manga-page"
       title={seriesTitle(series)}
-      back={(
-        <nav aria-label="Breadcrumb" className="reader-crumbs">
-          <a href="#/manga">Saved manga</a>
-          <span aria-hidden="true"> / </span>
-          <span>{seriesTitle(series)}</span>
-        </nav>
-      )}
+      back={<Breadcrumbs crumbs={[{ label: 'Saved manga', href: '#/manga' }, { label: seriesTitle(series) }]} />}
       meta={(
         <p className="page-meta">
           {source}

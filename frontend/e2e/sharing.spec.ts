@@ -4,7 +4,7 @@ import { ME, type MeBody } from './authMocks'
 import { openSettingsGroups } from './settingsNav'
 import { guardWrites } from './mockHelpers'
 
-// Settings > Sharing. /api/auth/me and /api/sharing/* are mocked with a small
+// Settings > Sharing and People and access > Sharing. /api/auth/me and /api/sharing/* are mocked with a small
 // stateful fixture; a catch-all aborts (and records) any other non-GET /api
 // call, so nothing is written to the seeded library.
 
@@ -83,7 +83,7 @@ async function mockSharing(page: Page, me: MeBody) {
   return { posts, listCalls, unmocked }
 }
 
-test('admin: share-new-items switch, every item with its owner on the Sharing page, flips and a plain 409', async ({ page }) => {
+test('admin: share-new-items switch, every item with its owner in People and access, flips and a plain 409', async ({ page }) => {
   const { posts, unmocked } = await mockSharing(page, ADMIN_ME)
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'My account and look')
@@ -96,11 +96,11 @@ test('admin: share-new-items switch, every item with its owner on the Sharing pa
   await expect(shareDefault).toHaveAttribute('aria-checked', 'true')
   await expect(card.getByTestId('share-default-help')).toHaveText(/^On: /)
 
-  // The list is a page of its own, linked from the card.
-  await card.getByRole('link', { name: 'Open the Sharing page' }).click()
-  await expect(page).toHaveURL(/#\/sharing$/)
-  card = page.getByRole('region', { name: 'Sharing' })
-  await expect(card.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '#/settings')
+  // The list is a pane of People and access; the old address still opens it.
+  await page.goto('/#/sharing')
+  card = page.getByRole('tabpanel', { name: 'Sharing' })
+  await expect(page.getByRole('heading', { level: 1, name: 'People and access' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Sharing', exact: true })).toHaveAttribute('aria-selected', 'true')
   const list = card.getByRole('group', { name: 'Titles and series' })
   await expect(list.getByRole('listitem')).toHaveCount(4)
   // Grouped by who can see them: Saga and its episode are shared, the other two private.
@@ -202,7 +202,7 @@ test('admin at the PC with nobody added: no Owner pickers, the switches stay', a
   await page.route('**/api/sharing/items*', (route) => route.fulfill({ json: { total: 1, offset: 0, limit: 100, items: [ITEMS[3]] } }))
   await page.goto('/#/sharing')
   await people
-  const card = page.getByRole('region', { name: 'Sharing' })
+  const card = page.getByRole('tabpanel', { name: 'Sharing' })
   const row = card.getByTestId('sharing-drama:5')
   await expect(row).toContainText('Owner: PC owner')
   await expect(row.getByRole('switch', { name: 'Share title “Solo Story” with the household' })).toBeVisible()
@@ -213,7 +213,7 @@ test('admin: with no titles or series the list offers the way to the Library', a
   await mockSharing(page, ADMIN_ME)
   await page.route('**/api/sharing/items*', (route) => route.fulfill({ json: { total: 0, offset: 0, limit: 100, items: [] } }))
   await page.goto('/#/sharing')
-  const card = page.getByRole('region', { name: 'Sharing' })
+  const card = page.getByRole('tabpanel', { name: 'Sharing' })
   await expect(card.getByText('There are no titles or series yet.')).toBeVisible()
   await expect(card.getByRole('link', { name: 'Go to Library' })).toHaveAttribute('href', '#/library')
 })
@@ -260,7 +260,7 @@ test('admin: 300 items load in pages of 200, sort by owner, and scroll inside th
     return route.fulfill({ json: { total: many.length, offset, limit, items: many.slice(offset, offset + limit) } })
   })
   await page.goto('/#/sharing')
-  const card = page.getByRole('region', { name: 'Sharing' })
+  const card = page.getByRole('tabpanel', { name: 'Sharing' })
   const list = card.getByRole('group', { name: 'Titles and series' })
   await expect(list.getByRole('heading')).toHaveText(['Shared (150)', 'Private (150)'])
   expect(listCalls.map((u) => new URL(u).search)).toEqual(['?offset=0&limit=200', '?offset=200&limit=200'])
@@ -272,13 +272,12 @@ test('admin: 300 items load in pages of 200, sort by owner, and scroll inside th
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(1400)
 })
 
-test('household member: the Sharing page asks for no list and points back to Settings', async ({ page }) => {
+test('household member: the old Sharing address asks for no list and points to their own switch', async ({ page }) => {
   const { listCalls, unmocked } = await mockSharing(page, ME.signedIn)
   await page.goto('/#/sharing')
-  const card = page.getByRole('region', { name: 'Sharing' })
-  await expect(card.getByText('Only an admin can see and change every item.')).toBeVisible()
-  await expect(card.getByRole('link', { name: 'Go to Settings' })).toHaveAttribute('href', '#/settings')
-  await expect(card.getByRole('switch')).toHaveCount(0)
+  await expect(page.getByText('Only an admin can see this page.')).toBeVisible()
+  await expect(page.locator('#main-content').getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('href', '#/settings?card=sharing')
+  await expect(page.getByRole('switch')).toHaveCount(0)
   expect(listCalls).toEqual([])
   expect(unmocked).toEqual([])
 })
@@ -291,7 +290,7 @@ test('admin: a list that changed while loading says so instead of asking forever
     return route.fulfill({ json: { total: 5, offset: 0, limit: 200, items: ITEMS } })
   })
   await page.goto('/#/sharing')
-  const card = page.getByRole('region', { name: 'Sharing' })
+  const card = page.getByRole('tabpanel', { name: 'Sharing' })
   await expect(card.getByText('Some items changed while this list loaded')).toBeVisible()
   await expect(card.getByRole('group', { name: 'Titles and series' }).getByRole('listitem')).toHaveCount(4)
   expect(listCalls).toHaveLength(2)

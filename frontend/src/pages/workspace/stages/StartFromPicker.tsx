@@ -20,7 +20,7 @@ import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 function appliedText(t: WorkflowTierApplied): string {
   const model = t.engine_model ? ` (${t.engine_model})` : ''
   const name = t.tier.charAt(0).toUpperCase() + t.tier.slice(1)
-  const qc = t.auto_qc ? ` ${name} recommends Auto QC; run it in Review > Flag lines for review.` : ''
+  const qc = t.auto_qc ? ` ${name} recommends Auto QC; run it in Review > Flag by rules (no AI).` : ''
   return `Applied ${t.label}: ${humanize('engine', t.translation_engine)}${model}.${qc} Nothing has started.`
 }
 

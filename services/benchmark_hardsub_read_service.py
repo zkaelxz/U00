@@ -10,7 +10,7 @@ import os
 import re
 
 import db
-import page_import_limits
+from comic import page_import_limits
 from services import image_text_service
 from services.benchmark_scoring_service import score_output
 

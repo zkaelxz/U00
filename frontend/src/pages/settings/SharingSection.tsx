@@ -1,30 +1,26 @@
 /*
- * The Sharing page (#/sharing, from Settings > Sharing): every drama and series with its owner and a Shared/Private
- * switch, for admins (and the owner at the PC with sign-in off). The server allows a flip only by the owner or an
- * admin and explains a refusal (409) in plain words, which is shown as is. Admins also pick each item's owner (an
- * account or the PC) once there is an account to pick, since a lone "PC owner" choice changes nothing; away from the
- * PC the server allows that, like a flip, only for their own and PC-made items. Items with no owner (made at the PC
- * or with sign-in off) are stored private, so the page notes that, badges them and can filter to them.
+ * People and access > Sharing: every drama and series with its owner and a Shared/Private switch, for admins (and the
+ * owner at the PC with sign-in off). The server allows a flip only by the owner or an admin and explains a refusal
+ * (409) in plain words, which is shown as is. Admins also pick each item's owner (an account or the PC) once there is
+ * an account to pick, since a lone "PC owner" choice changes nothing; away from the PC the server allows that, like a
+ * flip, only for their own and PC-made items. Items with no owner (made at the PC or with sign-in off) are stored
+ * private, so the list notes that, badges them and can filter to them.
  *
  * Every item is loaded up front so the order and the owner filter cover the whole library, not the rows fetched so
  * far; the list scrolls inside its box so the controls stay in view.
  */
 import { useEffect, useState } from 'react'
 
-import { listAdminUsers } from '../api/adminUsers'
-import { listSharing, setItemOwner, setItemPrivate } from '../api/sharing'
-import { ButtonLink } from '../components/Button'
-import { PageShell } from '../components/PageShell'
-import { Toggle } from '../components/Toggle'
-import { badgeClass, buttonClass } from '../components/uiClasses'
-import { REMOTE_ADMIN_NOTE, isRemoteAdmin, recheckSession, useSession } from '../hooks/useSession'
-import { Breadcrumbs } from '../nav/BreadcrumbNav'
-import { routeCrumbs } from '../nav/breadcrumbs'
-import { routeHref } from '../router'
-import type { SharingItem } from '../types/sharing'
+import { listAdminUsers } from '../../api/adminUsers'
+import { listSharing, setItemOwner, setItemPrivate } from '../../api/sharing'
+import { ButtonLink } from '../../components/Button'
+import { Section } from '../../components/Section'
+import { Toggle } from '../../components/Toggle'
+import { badgeClass } from '../../components/uiClasses'
+import { REMOTE_ADMIN_NOTE, isRemoteAdmin, useSession } from '../../hooks/useSession'
+import { routeHref } from '../../router'
+import type { SharingItem } from '../../types/sharing'
 import {
-  ACCOUNT_UNAVAILABLE_NOTE,
-  CHECKING_ACCOUNT_NOTE,
   PC_ITEMS_NOTE,
   SHARING_ORDERS,
   SHARING_SHOWS,
@@ -34,7 +30,6 @@ import {
   applyOwner,
   arrangeSharing,
   canChangeOwners,
-  canSeeAllItems,
   followsSeries,
   isSharingForbidden,
   isShared,
@@ -46,50 +41,25 @@ import {
   sharingErrorText,
   sharingStatusLabel,
   showOwnerPicker,
-} from './settings/sharing'
-import './settings/settings.css'
+} from './sharing'
+import './settings.css'
 
 // The server's largest page, so a few hundred items take two or three requests.
 const PAGE = 200
 
-export default function SharingPage() {
+export function SharingSection() {
   const session = useSession()
-  const admin = canSeeAllItems(session)
   return (
-    <PageShell
-      width="standard"
-      title="Sharing"
-      label="Sharing"
-      meta="Who in the household can see each title and series, and who owns it."
-      className="settings-page sharing-page"
-      back={<Breadcrumbs crumbs={routeCrumbs({ name: 'sharing' })} />}
-    >
-      {session.status === 'loading' && <p className="muted" role="status">{CHECKING_ACCOUNT_NOTE}</p>}
-      {session.status === 'unavailable' && (
-        <div className="settings-actions">
-          <p className="muted" role="status">{ACCOUNT_UNAVAILABLE_NOTE}</p>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void recheckSession()}>
-            Retry
-          </button>
-        </div>
-      )}
-      {admin === false && session.status === 'ready' && <NotAdmin />}
-      {admin && isRemoteAdmin(session) && (
-        <p className="settings-note" data-testid="remote-admin-sharing-note">
-          {REMOTE_ADMIN_NOTE} Here you change your own items and the ones made at the PC.
-        </p>
-      )}
-      {admin && <SharingItems owners={canChangeOwners(session)} />}
-    </PageShell>
-  )
-}
-
-function NotAdmin() {
-  return (
-    <div className="settings-actions">
-      <span className="muted">Only an admin can see and change every item. Your own switch for new items is in Settings.</span>
-      <ButtonLink size="sm" href={routeHref({ name: 'settings' })}>Go to Settings</ButtonLink>
-    </div>
+    <Section title="Sharing" summary="Who in the household can see each title and series, and who owns it">
+      <div className="settings-page sharing-page diag-stack">
+        {isRemoteAdmin(session) && (
+          <p className="settings-note" data-testid="remote-admin-sharing-note">
+            {REMOTE_ADMIN_NOTE} Here you change your own items and the ones made at the PC.
+          </p>
+        )}
+        <SharingItems owners={canChangeOwners(session)} />
+      </div>
+    </Section>
   )
 }
 
@@ -296,7 +266,7 @@ function SharingItems({ owners }: { owners: boolean }) {
         <div className="scroll-box sharing-box" role="group" aria-label="Titles and series" tabIndex={0}>
           {groups.map((group) => (
             <div key={group.key}>
-              <h2 className="subhead">{group.label} ({group.items.length})</h2>
+              <h3 className="subhead">{group.label} ({group.items.length})</h3>
               <ul className="status-list sharing-list" aria-label={`${group.label} titles and series`}>
                 {group.items.map((i) => renderRow(i, new Set(group.items.filter((x) => x.kind === 'series').map((x) => x.id))))}
               </ul>

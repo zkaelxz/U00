@@ -1,6 +1,7 @@
 /** The Series folder list: streamers first once any series has one, then series, each opening its Series page. */
 import { useMemo, useState } from 'react'
 
+import { Breadcrumbs } from '../../nav/BreadcrumbNav'
 import { coverThumbUrl } from '../../api/metadata'
 import { listAllSeries } from '../../api/series'
 import { ButtonLink } from '../../components/Button'
@@ -10,6 +11,7 @@ import { PageShell } from '../../components/PageShell'
 import { useLoad } from '../../hooks/useLoad'
 import { plural } from '../../labels'
 import { routeHref } from '../../router'
+import { LibrarySegment } from '../libraryNav/LibrarySegment'
 import { filterSeries, filterStreamers, seriesOfStreamer, streamerFolders } from './seriesModel'
 import './seriesPage.css'
 
@@ -30,19 +32,11 @@ export default function SeriesListPage({ streamer }: { streamer?: string }) {
       width="standard"
       className="series-list-page"
       title={here}
-      back={(
-        <nav aria-label="Breadcrumb" className="reader-crumbs">
-          <a href={routeHref({ name: 'library' })}>Library</a>
-          {streamer !== undefined && (
-            <>
-              <span aria-hidden="true"> / </span>
-              <a href={routeHref({ name: 'series-list' })}>Streamers</a>
-            </>
-          )}
-          <span aria-hidden="true"> / </span>
-          <span>{here}</span>
-        </nav>
-      )}
+      back={streamer === undefined ? <LibrarySegment current="series" /> : <Breadcrumbs crumbs={[
+        { label: 'Library', href: routeHref({ name: 'library' }) },
+        { label: 'Streamers', href: routeHref({ name: 'series-list' }) },
+        { label: here },
+      ]} />}
       meta={all.data && (byStreamer ? plural(total, 'streamer') : total === 1 ? '1 series' : `${total} series`)}
     >
       <ErrorBanner error={all.error} />

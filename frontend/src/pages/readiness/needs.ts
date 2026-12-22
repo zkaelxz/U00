@@ -30,6 +30,8 @@ export interface Need {
   recommended?: boolean
   /** An extra link beside the action (the Hugging Face terms page). */
   link?: { href: string; label: string }
+  /** For a missing key: the engine whose key to set, so the notice can offer a button that opens its row. */
+  keyEngine?: string
   /** For 'download_model': the server's id for the model. */
   modelId?: string
 }
@@ -219,7 +221,7 @@ export function scanlateNeed(r: SetupReadiness | null, ocrBackend: string, ocrIn
     }
   }
   const packages = ({
-    manga_ocr: ['manga-ocr'], paddle: ['paddleocr', 'paddlepaddle'], tesseract: ['pytesseract'], paddle_vl_manga: ['transformers'],
+    manga_ocr: ['manga-ocr'], paddle: ['paddleocr', 'paddlepaddle'], tesseract: ['pytesseract'], paddle_vl_manga: ['transformers'], manga_ocr_ar: ['torch', 'safetensors'],
   } as Record<string, string[]>)[ocrBackend] ?? []
   return {
     id: 'scanlate_ocr', label: 'OCR', action: 'diagnostics', packages,

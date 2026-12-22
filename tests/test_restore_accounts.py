@@ -13,7 +13,7 @@ import tempfile
 
 from services import auth_service
 from sources import store as src_store
-from tests.test_library_admin_service import _backup_bytes, _new, _restore, _rewrite, _zip_db
+from tests.test_library_admin_service import _backup_bytes, _new, _restore, _rewrite, _zip, _zip_db
 
 
 @pytest.fixture(autouse=True)
@@ -722,3 +722,83 @@ def test_series_in_a_backup_older_than_followers_go_to_their_linker_after_the_ma
     assert live_mei == gone
     _restore(_rewrite(data, replace={"sources.db": old}))
     assert src_store.followers() == {("site", "s1"): {live_mei}}
+
+
+def _series_powers():
+    return {r["series_id"]: (r["auto_import"], r["save_cbz"]) for r in src_store.list_tracked_series()}
+
+
+@pytest.mark.parametrize("live_accounts_kept", [False, True])
+def test_restored_series_that_would_use_the_owners_login_stop_importing_and_saving(isolated_db, live_accounts_kept):
+    member = auth_service.add_user("member@example.com")["id"]
+    src_store.track_series("site", "pc", "The PC's series")
+    src_store.track_series("site", "member", "A member's series", linked_by_user_id=member)
+    for series_id, by in (("pc", None), ("member", member)):
+        src_store.set_tracked_auto_import("site", series_id, True)
+        src_store.set_tracked_save("site", series_id, True, by_user_id=by)
+    data = _backup_bytes()
+    _fresh_pc()
+    if live_accounts_kept:
+        # The member matches no live account, so their series would pass to the PC owner.
+        auth_service.add_user("someone-else@example.com")
+    _restore(data)
+    expected_member = (0, 0) if live_accounts_kept else (1, 1)
+    assert _series_powers() == {"pc": (0, 0), "member": expected_member}
+
+
+def test_a_new_account_after_a_restore_never_takes_an_id_only_sources_db_names(isolated_db):
+    auth_service.add_user("owner@example.com")
+    with src_store.connect() as conn:
+        conn.execute("INSERT INTO phone_sync_seq (user_id, seq) VALUES (9, 1)")
+        conn.execute("INSERT INTO grab_last_pages (user_id, host, url, title, updated_at) "
+                     "VALUES (12, 'example.com', 'https://example.com/a', 'A', 0)")
+    data = _backup_bytes()
+    _fresh_pc()
+    _restore(data)
+    assert auth_service.add_user("new@example.com")["id"] > 12
+
+
+def test_last_grab_pages_follow_the_email_match_and_a_strangers_are_dropped(isolated_db):
+    from sources import store_last_page
+    a = auth_service.add_user("a@example.com")["id"]
+    b = auth_service.add_user("b@example.com")["id"]
+    store_last_page.save(a, "example.com", "https://example.com/a", "A's page")
+    store_last_page.save(b, "example.org", "https://example.org/b", "B's page")
+    data = _backup_bytes()
+    _fresh_pc()
+    live_b = auth_service.add_user("b@example.com")["id"]
+    stranger = auth_service.add_user("stranger@example.com")["id"]
+    assert (live_b, stranger) == (a, b)
+    _restore(data)
+    assert [r["title"] for r in store_last_page.list_for(live_b)] == ["B's page"]
+    assert store_last_page.list_for(stranger) == []
+
+
+def test_a_restored_account_never_takes_this_pcs_stale_sources_rows_when_the_backup_has_no_sources_db(isolated_db):
+    import io
+    import zipfile
+    from sources import live_follow_store, phone_sync, store_last_page
+    uid = auth_service.add_user("restored@example.com")["id"]
+    with zipfile.ZipFile(io.BytesIO(_backup_bytes())) as src:
+        data = _zip({n: src.read(n) for n in src.namelist() if n != "sources.db"})
+    _fresh_pc()
+    # This PC's sources.db still names the id of an account deleted from it earlier.
+    src_store.track_series("site", "s1", "A deleted member's series", follower_id=uid)
+    src_store.set_tracked_save("site", "s1", True, by_user_id=uid)
+    phone_sync.apply(uid, [{"key": "t:1:/s/old", "kind": "tracked", "payload": "{}", "updated_ms": 1, "deleted": False}])
+    store_last_page.save(uid, "example.com", "https://example.com/old", "Old place")
+    fid = _follow(uid)
+    src_store.track_series("site", "pc", "The PC's own series")
+    src_store.set_tracked_save("site", "pc", True)
+    own = _follow(None)
+    assert _restore(data)["accounts_restored"] == 1
+    assert db.auth_get_user(uid)["email"] == "restored@example.com"
+    saves = {r["series_id"]: (r["save_cbz"], r["save_cbz_by_user_id"]) for r in src_store.list_tracked_series()}
+    assert saves == {"s1": (0, None), "pc": (1, None)}
+    assert src_store.followers()[("site", "s1")] == {0}
+    assert phone_sync.rows_since(uid, 0)[0] == []
+    assert store_last_page.list_for(uid) == []
+    follow = live_follow_store.get(fid)
+    assert (follow["owner_user_id"], follow["pc_owner"], follow["auto_check"], follow["mode"]) == (None, 0, 0, "notify")
+    mine = live_follow_store.get(own)
+    assert (mine["pc_owner"], mine["auto_check"], mine["mode"]) == (1, 1, "auto")

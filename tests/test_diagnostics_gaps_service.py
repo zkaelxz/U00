@@ -11,7 +11,7 @@ from jobs import job_launch, job_runner
 import db
 import diagnostics
 import diagnostics_torch
-import diarize
+from diarization import diarize
 from services import diagnostics_gaps_service as svc
 from services import diagnostics_admin_service as admin_svc
 from services import diagnostics_installs_service as installs_svc

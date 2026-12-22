@@ -486,7 +486,7 @@ def lines_to_ass(lines, style: dict, field: str = "en", notes_by_idx: dict | Non
     fill colour (so libass colours them without any override tags); None
     means one style for everyone. speaker_names: {speaker_label: name},
     written into each Dialogue's Name field. notes_as_separate_line: Step
-    6i -- instead of appending core._notes_suffix's note onto the same
+    6i -- instead of appending core.notes_suffix's note onto the same
     cue's Text (this format's own default, and SRT/VTT's only option),
     renders it as its own second Dialogue line right after the main one,
     in a dedicated "Notes" style at ~70% of the main text size.

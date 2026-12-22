@@ -23,6 +23,7 @@ import { useJob } from '../hooks/useJob'
 import { useDelayedSave } from '../hooks/useDelayedSave'
 import { useHolds } from '../hooks/useHolds'
 import { useMediaQuery } from '../hooks/useMediaQuery'
+import { accountWritesBlocked } from '../hooks/useSession'
 import { routeHref } from '../router'
 import { jobFailed } from '../types/jobs'
 import type { ComicPageInfo, ComicPagesResponse } from '../types/comic'
@@ -335,7 +336,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     [id, current, count, progressKnown, moved],
   )
   useDelayedSave(pageToSave, PROGRESS_DELAY_MS, (p, leaving) => {
-    if (lastSaved.current === p.page) return
+    if (lastSaved.current === p.page || accountWritesBlocked()) return
     comicApi.saveProgress(p.id, p.page, leaving ? keepaliveFetch : undefined).then(
       (r) => {
         lastSaved.current = r.last_page

@@ -15,7 +15,6 @@
 }
 
 /* Library: one link to the Series folders. */
-.library-series-links { margin: 0; }
 
 /* Library: last month's recap in the first week of a month. Lines and space, no box. */
 .month-recap { display: grid; gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }

@@ -127,6 +127,17 @@ test('signed in: the You menu is named for the user and shows the email; Sign ou
   expect(s.logoutHeaders).toHaveLength(1)
   expect(s.logoutHeaders[0]['x-csrf-token']).toBe('csrf-token-123')
   expect(s.logoutHeaders[0]['x-baihe-local']).toBe('1')
+  // Someone else signs in in this same tab, which loads a fresh page: nothing the last person left is offered to them.
+  await page.evaluate(() => {
+    sessionStorage.setItem('baihe.review.draft.1.2', 'x')
+    localStorage.setItem('baihe.pref.browse.phoneReads', '{}')
+  })
+  await page.getByRole('link', { name: 'Sign in with Google' }).click()
+  await expect(page.getByRole('heading', { name: 'Stand-in for Google' })).toBeVisible()
+  s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  await page.goto('/#/library')
+  await expect(menu.locator('summary')).toHaveAttribute('aria-label', 'You: Sam')
+  expect(await page.evaluate(() => [sessionStorage.getItem('baihe.review.draft.1.2'), localStorage.getItem('baihe.pref.browse.phoneReads')])).toEqual([null, null])
   expect(s.unmocked).toEqual([])
 })
 
@@ -146,7 +157,7 @@ test('a 401 mid-visit shows a sign-in overlay above the still-mounted app', asyn
   expect(s.unmocked).toEqual([])
 })
 
-test('a 401 with a draft open keeps the draft; signing in from another tab brings it back', async ({ page }) => {
+test('a 401 with a draft open keeps the draft for the same person signing back in; for someone else the page starts over', async ({ page }) => {
   // + Add, and with it New title, is for sessions that hold library.create.
   const s = await mockAuth(page, { ...ME.signedIn, permissions: [...ME.signedIn.permissions, 'library.create'] })
   // Typing a title asks the duplicate check; whether it fires before the session ends depends on timing.
@@ -173,8 +184,126 @@ test('a 401 with a draft open keeps the draft; signing in from another tab bring
   await expect(overlay).toHaveCount(0)
   await expect(title).toHaveValue('Unsaved draft title')
   await title.fill('Unsaved draft title, still editable')
+  // The session ends again, and this time someone else signs in: the page starts over at the root without the draft.
+  s.unauthorizedPaths.add('/api/jobs')
+  s.me = ME.signedOut
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(overlay).toBeVisible()
+  await page.evaluate(() => {
+    sessionStorage.setItem('baihe.review.draft.1.2', 'x')
+    // Stands in for the pages that ask to stay, or park the open edit, as the page goes away.
+    window.addEventListener('beforeunload', (e) => e.preventDefault())
+    const park = () => sessionStorage.setItem('baihe.watch.draft.1', 'x')
+    window.addEventListener('pagehide', park)
+    document.addEventListener('visibilitychange', park)
+  })
+  let asked = false
+  page.on('dialog', (d) => {
+    asked = true
+    void d.accept()
+  })
+  s.unauthorizedPaths.delete('/api/jobs')
+  s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  const reloaded = page.waitForEvent('load')
+  await overlay.getByRole('button', { name: "I've signed in" }).click()
+  await reloaded
+  await expect(page.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Sam')
+  await expect(overlay).toHaveCount(0)
+  await expect(title).toHaveCount(0)
+  expect(asked).toBe(false)
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /draft/.test(k)))).toEqual([])
   expect(s.loginUrls).toEqual([])
   expect(s.unmocked).toEqual([])
+})
+
+test('coming back to a tab: signed out elsewhere shows the overlay with the draft kept; someone else signed in starts the page over', async ({ page }) => {
+  const s = await mockAuth(page, { ...ME.signedIn, permissions: [...ME.signedIn.permissions, 'library.create'] })
+  await page.goto('/#/library')
+  await openNewTitle(page)
+  const title = page.getByRole('dialog', { name: 'New title' }).getByLabel('English title')
+  await title.fill('Unsaved draft title')
+  await page.evaluate(() => sessionStorage.setItem('baihe.review.draft.1.2', 'x'))
+  const shown = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+  const overlay = page.getByRole('dialog', { name: "You've been signed out" })
+  s.me = ME.signedOut
+  await shown()
+  await expect(overlay).toBeVisible()
+  await expect(title).toHaveValue('Unsaved draft title')
+  s.me = ME.signedIn
+  await overlay.getByRole('button', { name: "I've signed in" }).click()
+  await expect(overlay).toHaveCount(0)
+  await expect(title).toHaveValue('Unsaved draft title')
+  s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  const reloaded = page.waitForEvent('load')
+  await shown()
+  await reloaded
+  await expect(page.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Sam')
+  await expect(title).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.getItem('baihe.review.draft.1.2'))).toBeNull()
+  expect(s.unmocked).toEqual([])
+})
+
+test('another tab signing someone else in starts this page over by itself', async ({ page, context }) => {
+  const s = await mockAuth(page, ME.signedIn)
+  await page.goto('/#/library')
+  await expect(page.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Alex')
+  s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  const second = await context.newPage()
+  await mockAuth(second, s.me)
+  const reloaded = page.waitForEvent('load')
+  await second.goto('/#/library')
+  await reloaded
+  await expect(page.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Sam')
+  await expect(second.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Sam')
+  expect(await page.evaluate(() => [localStorage.getItem('baihe.accountOwner'), sessionStorage.getItem('baihe.accountOwner')])).toEqual(['8', '8'])
+})
+
+test('signing out while /me fails, then someone else signing in from the Login page: nothing left behind is offered', async ({ page }) => {
+  const s = await mockAuth(page, ME.signedIn)
+  let up = false
+  await page.route((u) => u.pathname === '/api/auth/me', (route) => (up ? route.fallback() : route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })))
+  await page.goto('/#/library')
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  await page.evaluate(() => sessionStorage.setItem('baihe.review.draft.1.2', 'x'))
+  await page.locator('details.you-menu summary').click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('link', { name: 'Sign in with Google' }).click()
+  await expect(page.getByRole('heading', { name: 'Stand-in for Google' })).toBeVisible()
+  up = true
+  s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  await page.goto('/#/library')
+  await expect(page.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Sam')
+  expect(await page.evaluate(() => sessionStorage.getItem('baihe.review.draft.1.2'))).toBeNull()
+  expect(s.unmocked).toEqual([])
+})
+
+test('the phone app sends its followed series only once /me has answered', async ({ page }) => {
+  await mockAuth(page, ME.signedIn)
+  let up = false
+  let refused = 0
+  await page.route((u) => u.pathname === '/api/auth/me', (route) => {
+    if (up) return route.fallback()
+    refused += 1
+    return route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })
+  })
+  const site = { id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }
+  await page.route((u) => u.pathname === '/api/sources/phone-sites', (route) => route.fulfill({ json: [site] }))
+  const sent: string[] = []
+  await page.route((u) => u.pathname === '/api/sources/phone-sync', (route) => {
+    sent.push(...(route.request().postDataJSON() as { rows: { key: string }[] }).rows.map((r) => r.key))
+    return route.fulfill({ json: { rows: [], seq: 1, reset: false } })
+  })
+  await page.addInitScript((s) => {
+    Object.assign(window, { BaiheShell: { fetchList: () => {} }, __baiheSaveKey: 'k' })
+    localStorage.setItem('baihe.pref.browse.phoneTracked', JSON.stringify([{ url: 'https://a.example/s/owl', title: 'Owl Tales', cover: '', known: 1, lastRead: '', at: 5, site: s }]))
+  }, site)
+  await page.goto('/#/following')
+  await expect(page.getByTestId('phone-tracked')).toContainText('Owl Tales')
+  // The retries leave a sync that does not wait seconds to be sent.
+  await expect.poll(() => refused, { timeout: 10_000 }).toBeGreaterThanOrEqual(3)
+  expect(sent).toEqual([])
+  up = true
+  await expect.poll(() => sent, { timeout: 10_000 }).toEqual(['t:4:/s/owl'])
 })
 
 test('/me failing (502) then answering: the app at once, then the signed-in user', async ({ page }) => {

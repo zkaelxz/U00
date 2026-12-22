@@ -42,7 +42,7 @@ import threading
 import time
 
 import background_jobs
-import comic_chapters
+from comic import comic_chapters
 import db
 from novel.novel_text import NOVEL_SOURCE_FILENAME
 from services import drama_service, novel_chapters_service, ownership_service

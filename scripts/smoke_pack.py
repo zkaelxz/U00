@@ -295,7 +295,7 @@ def run_clip(profile: dict, audio_path, expected_texts=None) -> dict:
 
         speaker_count = None
         if profile.get("diarization"):
-            import diarize
+            from diarization import diarize
             info = {}
             t1 = time.monotonic()
             turns = diarize.diarize(clip, token, use_gpu=use_gpu, run_info=info)

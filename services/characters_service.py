@@ -382,7 +382,7 @@ def _load_voice_embeddings(drama_id: int) -> dict:
     """The drama's stored diarization voice embeddings, or {} when there
     are none (no speaker run yet, pyannote 3.x, an unreadable file)."""
     try:
-        import diarize
+        from diarization import diarize
         embeddings = diarize.load_embeddings(drama_dir(drama_id))
     except (ImportError, OSError, ValueError):
         return {}
@@ -393,7 +393,7 @@ def _renamed_speaker_embedding(drama_id: int, speaker_label: str):
     """Fingerprint for a speaker renamed or merged since detection, whose saved
     embedding is still under the detector's label; None when there is no clean one."""
     try:
-        import diarize
+        from diarization import diarize
         return diarize.embedding_from_lines(drama_dir(drama_id), speaker_label,
                                             db.load_line_objects(drama_id))
     except (ImportError, OSError, ValueError):

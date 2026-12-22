@@ -129,6 +129,18 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
   // With no key saved yet the list of engines is the first thing to do, so it leads the tasks. Decided once
   // per visit: saving that first key must not swap the blocks under the open form.
   const [keysFirst] = useState(() => keys.set === 0)
+  // The key row is opened and focused after the render that shows it; the form's own autofocus does not fire for a row that is already open.
+  const [focusKey, setFocusKey] = useState<{ engine: string; n: number } | null>(null)
+  useEffect(() => {
+    if (!focusKey) return
+    const row = document.querySelector<HTMLElement>(`[data-testid="engine-${focusKey.engine}"]`)
+    row?.scrollIntoView({ block: 'center' })
+    ;(row?.querySelector<HTMLElement>('input') ?? row?.querySelector<HTMLElement>('button[aria-expanded]'))?.focus({ preventScroll: true })
+  }, [focusKey])
+  const showKey = (engine: string) => {
+    setOpenKey(engine)
+    setFocusKey((cur) => ({ engine, n: (cur?.n ?? 0) + 1 }))
+  }
   const meta = [`${keys.set} of ${keys.total} keys set`, routing ? `${workingCount(routing)} working` : ''].filter(Boolean).join(' · ')
 
   const tasks = routing && (
@@ -160,7 +172,7 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                     </span>
                   </div>
                 )}
-                {need && <NeedsInstall need={need} />}
+                {need && <NeedsInstall need={need} onSetKey={remote ? undefined : showKey} />}
               </li>
               )
             })}

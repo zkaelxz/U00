@@ -54,7 +54,6 @@ export function LineStepButtons({ flaggedCount, unreviewedCount, noSpeakerCount 
 interface JumpToProps {
   counts: Record<JumpKind, number>
   // No player: gaps can't be found, so Gap says so.
-  noMedia: boolean
   onMove: (delta: 1 | -1, kind: StepKind) => void
   onGap: (delta: 1 | -1) => void
   // Which gap the last jump went to (1-based, null before the first) and the typed jump to a gap number.
@@ -65,9 +64,9 @@ interface JumpToProps {
   onDone?: () => void
 }
 
-// Jump to: pick what to step through (flagged, to check, no speaker, gap) and step with ‹ ›; the choice is remembered.
+// Jump to: pick what to step through (flagged, not checked, no speaker, gap) and step with ‹ ›; the choice is remembered.
 // One control instead of a row of buttons per kind, so the lines start higher.
-export function JumpTo({ counts, noMedia, onMove, onGap, gapIndex, onGoGap, stacked = false, onDone }: JumpToProps) {
+export function JumpTo({ counts, onMove, onGap, gapIndex, onGoGap, stacked = false, onDone }: JumpToProps) {
   const [remembered, setKind] = usePersistedState<string>('review.jumpKind', 'flagged')
   const kind = pickJumpKind(remembered, counts)
   const name = useId()
@@ -87,13 +86,15 @@ export function JumpTo({ counts, noMedia, onMove, onGap, gapIndex, onGoGap, stac
       </button>
     )
   }
-  const kinds = (
+  // A kind with nothing in it is left out: "No speaker 0" and "Gap 0" were noise beside the ones that have somewhere to go.
+  const listed = JUMP_KINDS.filter((k) => counts[k] > 0)
+  const kinds = listed.length === 0 ? <span className="muted">Nothing to jump to</span> : (
     <span className={stacked ? 'review-sheet-list' : 'review-jumpto-kinds'} role="radiogroup" aria-label="What to jump to">
-      {JUMP_KINDS.map((k) => {
-        const { text, label } = jumpKindLabel(k, counts[k], noMedia)
+      {listed.map((k) => {
+        const { text, label } = jumpKindLabel(k, counts[k])
         return (
-          <label key={k} className={stacked ? 'review-sheet-radio' : 'review-seg'} title={counts[k] > 0 ? undefined : label}>
-            <input type="radio" name={name} value={k} checked={kind === k} disabled={counts[k] === 0} aria-label={label} onChange={() => setKind(k)} />
+          <label key={k} className={stacked ? 'review-sheet-radio' : 'review-seg'}>
+            <input type="radio" name={name} value={k} checked={kind === k} aria-label={label} onChange={() => setKind(k)} />
             <span aria-hidden="true">{text}</span>
           </label>
         )

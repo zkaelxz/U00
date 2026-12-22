@@ -17,8 +17,8 @@ import db
 PREFIX = "Vocabulary: "
 # Every segment's request carries the whole hint, and a long list makes the
 # model write the words where they were not said, so keep it short: the same
-# 40-term limit as Whisper's name prompt (core.build_initial_prompt) and a
-# character cap that holds for names written in any script.
+# 40-term limit as Whisper's name prompt (whisper_transcribe.build_initial_prompt)
+# and a character cap that holds for names written in any script.
 MAX_TERMS = 40
 MAX_CHARS = 300
 # A glossary "term" that is really a phrase would eat the budget and bias the

@@ -20,8 +20,8 @@ import unicodedata
 from collections.abc import Set
 from urllib.parse import parse_qsl, urlsplit
 
-import comic_chapter_links
-import comic_chapters
+from comic import comic_chapter_links
+from comic import comic_chapters
 import db
 import db.dramas
 from services import page_server

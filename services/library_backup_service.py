@@ -19,7 +19,7 @@ import zipfile
 import zlib
 
 import background_jobs
-import comic_chapters
+from comic import comic_chapters
 from jobs import job_launch
 import db
 from novel import novel_text

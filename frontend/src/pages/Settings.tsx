@@ -145,11 +145,19 @@ export default function SettingsPage() {
     const el = document.getElementById(`settings-card-${jumpTo.id}`)
     if (!el) return
     el.scrollIntoView({ block: 'start' })
+    // Arriving from a link or search: keyboard and screen-reader users land on the card, and sighted ones see which it is.
+    // The tab holding the card may still be hidden on this pass, where focus is refused; the realign below retries.
+    el.focus({ preventScroll: true })
+    el.classList.add('settings-card-arrived')
+    const unmark = window.setTimeout(() => el.classList.remove('settings-card-arrived'), 1800)
     // Cards above the target finish loading after the jump and push it out of
     // view, so keep it aligned until the page stops growing or the person scrolls.
     const page = el.closest('.settings-page')
     if (!page || typeof ResizeObserver === 'undefined') return
-    const realign = () => el.scrollIntoView({ block: 'start' })
+    const realign = () => {
+      el.scrollIntoView({ block: 'start' })
+      if (document.activeElement !== el) el.focus({ preventScroll: true })
+    }
     const observer = new ResizeObserver(realign)
     observer.observe(page)
     const stop = () => observer.disconnect()
@@ -159,6 +167,8 @@ export default function SettingsPage() {
     return () => {
       stop()
       window.clearTimeout(timer)
+      window.clearTimeout(unmark)
+      el.classList.remove('settings-card-arrived')
       inputEvents.forEach((name) => window.removeEventListener(name, stop))
     }
   }, [jumpTo])

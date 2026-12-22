@@ -5,7 +5,7 @@ import queue
 
 import pytest
 
-import job_process_result as jpr
+from jobs import job_process_result as jpr
 
 
 @pytest.fixture

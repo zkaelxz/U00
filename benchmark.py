@@ -83,7 +83,7 @@ def run_transcription_case(case: dict, whisper_size: str = "medium", use_gpu: bo
     case: {"input_path": audio file, "source_language": "zh"/"ja"/"ko",
     "reference_text": optional known-correct transcript}.
 
-    Runs this app's own core.transcribe_for_timing() (the exact function
+    Runs this app's own whisper_transcribe.transcribe_for_timing() (the exact function
     every real drama's transcription goes through) and joins every
     segment's text into one string to score -- this benchmark cares about
     overall transcription accuracy, not per-segment timing correctness

@@ -12,7 +12,7 @@ pytest.importorskip("httpx")
 
 import background_jobs
 from jobs import job_table
-import comic_chapters
+from comic import comic_chapters
 import db
 from services import drama_service
 from sources import adaptive, chapter_manifest, pipeline

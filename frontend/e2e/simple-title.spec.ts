@@ -310,7 +310,7 @@ test('Simple Review keeps the checks, Fix flagged lines, flags and Mark episode 
   // The same tools the Check and Fix tabs held, and none of the others.
   const titles = page.locator('.review-toolbox-panel:not([hidden]) details.section:not(details.section details.section) > summary .section-title')
   await expect(page.getByRole('list', { name: 'AI checks to run' })).toBeVisible()
-  await expect(titles).toHaveText(['Check options', 'Flag lines for review'])
+  await expect(titles).toHaveText(['Check options', 'Flag by rules (no AI)'])
   await tabs.filter({ hasText: 'Change many lines' }).click()
   await expect(page.getByRole('group', { name: 'Fix flagged lines' })).toBeVisible()
   await expect(titles).toHaveText(['Options'])

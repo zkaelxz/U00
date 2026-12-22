@@ -398,21 +398,16 @@ export function lineRange(lines: Pick<ReviewLine, 'idx'>[]): string {
 // Review's Jump to: what its ‹ › step through. A gap is a stretch of the audio with no line.
 export type JumpKind = StepKind | 'gap'
 export const JUMP_KINDS: JumpKind[] = ['flagged', 'unreviewed', 'no_speaker', 'gap']
-const JUMP_NAME: Record<JumpKind, string> = { flagged: 'Flagged', unreviewed: 'To check', no_speaker: 'No speaker', gap: 'Gap' }
-const JUMP_NONE: Record<JumpKind, string> = {
-  flagged: 'no flagged lines', unreviewed: 'every line is checked', no_speaker: 'every line has a speaker', gap: 'no gaps found',
-}
+const JUMP_NAME: Record<JumpKind, string> = { flagged: 'Flagged', unreviewed: 'Not checked', no_speaker: 'No speaker', gap: 'Gap' }
 export const JUMP_ONE: Record<JumpKind, string> = { flagged: 'flagged line', unreviewed: 'line to check', no_speaker: 'line with no speaker', gap: 'gap' }
 // The keys for previous / next, which the Shortcuts sheet also lists.
 export const JUMP_KEYS: Record<JumpKind, [string, string]> = {
   flagged: ['Alt+↑', 'Alt+↓'], unreviewed: ['Shift+U', 'U'], no_speaker: ['Shift+N', 'N'], gap: ['Shift+G', 'G'],
 }
 
-/** A kind's visible text and its spoken label; with nothing to step to, the label says why. */
-export function jumpKindLabel(kind: JumpKind, count: number, noMedia = false): { text: string; label: string } {
-  const text = `${JUMP_NAME[kind]} ${count}`
-  if (count > 0) return { text, label: `${JUMP_NAME[kind]}, ${count}` }
-  return { text, label: `${JUMP_NAME[kind]}: none, ${kind === 'gap' && noMedia ? 'gaps need audio or video' : JUMP_NONE[kind]}` }
+/** A kind's visible text and its spoken label. Only kinds with something to step to are listed, so the count is above 0. */
+export function jumpKindLabel(kind: JumpKind, count: number): { text: string; label: string } {
+  return { text: `${JUMP_NAME[kind]} ${count}`, label: `${JUMP_NAME[kind]}, ${count}` }
 }
 
 /** The remembered kind while it has somewhere to go, else the first that has; the remembered one when none has. */

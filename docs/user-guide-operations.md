@@ -176,7 +176,9 @@ except jobs sent from the browser extension, which are held like a member's.
   search for something kept on Diagnostics, Library tools or People and access (models, packages, backup now,
   storage, sign-in accounts, activity log, address check) also lists links to it under "On other pages". Every
   card folds; the app remembers which are open, and one button, "Expand all" or "Collapse all", acts on the
-  tab you are on. The first time you open a tab only its first card is open; after that the app keeps the
+  tab you are on (on a phone it appears only once a section is open). A link or search hit that opens a card
+  moves focus to it and outlines it for a moment. A task whose engine has no key says so with a **Set <engine> key**
+  button that opens that key's form and puts the cursor in it. The first time you open a tab only its first card is open; after that the app keeps the
   cards as you left them, and a closed card shows its current value in one line. A card an update added, or
   moved to another tab, since this browser last opened Settings carries a small **New** or **Moved** tag until
   you click it; the first time a browser opens Settings nothing is tagged, and a setting added inside an

@@ -16,8 +16,8 @@ import queue
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import diarize
-from diarize_nemotron import missing_packages as _REAL_NEMOTRON_MISSING  # imported before conftest swaps it
+from diarization import diarize
+from diarization.diarize_nemotron import missing_packages as _REAL_NEMOTRON_MISSING  # imported before conftest swaps it
 
 
 @pytest.fixture(autouse=True)
@@ -741,7 +741,7 @@ class TestNemotronBackend:
 
     @staticmethod
     def _run(monkeypatch, options, num_speakers=None, nemotron=None, hf_token="hf_xxx"):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         calls = []
 
         def fake(audio_path, use_gpu=False, on_progress=None):
@@ -758,7 +758,7 @@ class TestNemotronBackend:
         return _final(result_queue), calls
 
     def test_turns_from_segments_uses_pyannote_style_labels(self):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         turns = diarize_nemotron.turns_from_segments([
             {"Start": 2.0, "End": 3.0, "Speaker": 1}, {"Start": 0.0, "End": 1.5, "Speaker": 0},
             {"Start": 4.0, "End": 4.0, "Speaker": 0}])
@@ -767,7 +767,7 @@ class TestNemotronBackend:
 
     def test_turns_get_their_own_speakers_mean_probability_per_tenth_of_a_second(self):
         import numpy as np
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         probs = np.zeros((40, 2))
         probs[5:30, 1] = np.linspace(0.6, 0.84, 25)
         probs[28, 1] = 1.0  # the turn's last frame, which a truncated end index would drop
@@ -786,7 +786,7 @@ class TestNemotronBackend:
         import contextlib
         import types
         import numpy as np
-        import diarize_nemotron
+        from diarization import diarize_nemotron
 
         # 20 ms frames (not the 10 ms default) so the frame length must come from the extractor.
         logit = np.full((1, 10, 2), -5.0)
@@ -875,7 +875,7 @@ class TestNemotronBackend:
 
     def test_a_model_that_cant_be_loaded_counts_as_no_nemotron(self, monkeypatch):
         import types
-        import diarize_nemotron
+        from diarization import diarize_nemotron
 
         def no_model(*a, **k):
             raise OSError("not on disk and offline")
@@ -897,7 +897,7 @@ class TestNemotronBackend:
         assert outcome[1]["embeddings"] == {"SPEAKER_03": [0.5, 0.25]}
 
     def test_a_missing_nemotron_falls_back_to_pyannote(self, monkeypatch):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         outcome, calls = self._run(monkeypatch, {"backend": "nemotron"},
                                    nemotron=diarize_nemotron.NemotronUnavailable("no librosa"))
         assert calls == ["/fake/audio.wav"]
@@ -910,7 +910,7 @@ class TestNemotronBackend:
         assert outcome[0] == "error" and outcome[1] == "RuntimeError"
 
     def test_out_of_gpu_memory_reruns_nemotron_on_the_cpu(self, monkeypatch):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         turns = [{"start": 0.0, "end": 2.0, "speaker": "SPEAKER_00"}]
         devices = []
 
@@ -952,7 +952,7 @@ class TestNemotronBackend:
         assert outcome[1]["model"] == "nemotron-3-diarization"
 
     def test_without_a_token_a_failed_nemotron_says_pyannote_was_skipped(self, monkeypatch):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         outcome, _ = self._run(monkeypatch, {"backend": "nemotron"},
                                nemotron=diarize_nemotron.NemotronUnavailable("no librosa"), hf_token=None)
         assert outcome[0] == "ok" and outcome[1]["failed_reason"] == "dependency_missing"
@@ -974,7 +974,7 @@ class TestNemotronVoicePrints:
         return np.arange(int(seconds * rate), dtype="float32")
 
     def test_print_is_the_duration_weighted_mean_of_the_speakers_turns(self):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         seen = []
 
         def embed(piece):
@@ -990,13 +990,13 @@ class TestNemotronVoicePrints:
         assert prints["SPEAKER_01"] == pytest.approx([2.0, 1.0])
 
     def test_turns_under_a_second_give_no_print(self):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         turns = [{"start": 0.0, "end": 0.9, "speaker": "SPEAKER_00"}]
         assert diarize_nemotron.embeddings_from_turns(
             self._audio(2), 16000, turns, lambda piece: [1.0]) == {}
 
     def test_long_turns_are_cut_into_pieces_and_speech_is_capped(self):
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         sizes = []
 
         def embed(piece):
@@ -1077,7 +1077,7 @@ def test_m4a_is_decoded_before_soundfile_reads_it(monkeypatch):
 class TestNemotronPackages:
     def _pc(self, monkeypatch, importable, transformers_version="5.20.0"):
         import diagnostics
-        import diarize_nemotron
+        from diarization import diarize_nemotron
         monkeypatch.setattr(diarize_nemotron, "missing_packages", _REAL_NEMOTRON_MISSING)
         monkeypatch.setattr(diagnostics, "check_dependency", lambda name: name in importable)
         monkeypatch.setattr(diagnostics, "get_installed_version", lambda name: transformers_version)

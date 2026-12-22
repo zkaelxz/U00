@@ -7,7 +7,7 @@ import {
   checkStep, freshServerPlace, linesToCheck, newerPlace,
   attentionIndex, clockTenths, currentLine, fieldKey, fixIsDirty, focusAfterFix, FOLLOW_AT, FOLLOW_PAUSE_MS, followPaused, followScroll,
   lineHeading, lineToFix, loopLineAt, openFix, OWN_SCROLL_MS, ownScrollUntil, parkedOutcome, parkFix, positionKey, readParkedFix,
-  quietSkip, QUIET_LEAD_S, resumePoint, rowMeta, saveFix, SPEAKER_COLOURS, speakerSlots, spokenOrder, stepIndex, titleKindAndLanguages, unparkedFix, unparkFix, verdictChange, watchKey,
+  quietSkip, QUIET_LEAD_S, resumePoint, rowMeta, saveFix, SPEAKER_COLOURS, setParkedAside, speakerSlots, spokenOrder, stepIndex, takeParked, titleKindAndLanguages, unparkedFix, unparkFix, verdictChange, watchKey,
   watchVerb, type LineFix,
 } from './watchLogic'
 
@@ -285,6 +285,19 @@ describe('the fix kept from being lost', () => {
     expect(readParkedFix(4, s)).toBeNull()
     unparkFix(3, s)
     expect(readParkedFix(3, s)).toBeNull()
+  })
+  it('keeps a fix that waits to be offered beside a newer one, and gives them back newest first', () => {
+    const s = store()
+    const drafts = ['First', 'Second', 'Third']
+    for (const draft of drafts) {
+      setParkedAside(3, s)
+      parkFix(3, { ...openFix(lines[1]), draft }, s)
+    }
+    for (const draft of [...drafts].reverse()) {
+      expect(readParkedFix(3, s)?.draft).toBe(draft)
+      takeParked(3, s)
+    }
+    expect([...s.m.keys()]).toEqual([])
   })
   it('marks a fix whose last Save was refused, and reads a record without the mark as never refused', () => {
     const s = store()

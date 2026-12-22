@@ -192,7 +192,7 @@ def test_registered_as_a_browser_comic_source():
 def test_default_capture_waits_for_the_page_api_call_logs_every_api_path_and_returns_only_content_calls(
         monkeypatch, caplog):
     import contextlib
-    import page_fetch
+    from sources import page_fetch
     seen = {"waits": 0}
     late = _entry("comic/home_page", HOME)
     other = {"url": "https://api.fanjiao.co/walkman/api/other/x?k=1", "status": 200}

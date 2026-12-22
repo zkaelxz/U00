@@ -488,6 +488,7 @@ def match_source_owners(sources_path: str, mapping: dict) -> None:
         _match_follower_accounts(conn, mapping)
         _match_follower_accounts(conn, mapping, "phone_sync", drop_unmatched=True)
         _match_follower_accounts(conn, mapping, "phone_sync_seq", drop_unmatched=True)
+        _match_follower_accounts(conn, mapping, "grab_last_pages", drop_unmatched=True)
     finally:
         conn.close()
 
@@ -497,7 +498,7 @@ def _match_follower_accounts(conn, mapping: dict, table: str = "tracked_series_f
     names, or to the PC (0) for an account it doesn't name, like the series' other account columns.
     `table` is always one of this module's own table names. With `drop_unmatched`, rows of an account the
     mapping doesn't name are deleted instead (personal data, like the reading marks, must not be mixed into the PC's own)."""
-    assert table in ("tracked_series_followers", "phone_sync", "phone_sync_seq")
+    assert table in ("tracked_series_followers", "phone_sync", "phone_sync_seq", "grab_last_pages")
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone():
         return
     conn.execute("CREATE TEMP TABLE follower_map (old INTEGER PRIMARY KEY, new INTEGER)")
@@ -564,6 +565,69 @@ def drop_pc_owner_follow_powers(sources_path: str) -> None:
             conn.execute("UPDATE followed_channels SET auto_check = 0 WHERE owner_user_id IS NULL")
     finally:
         conn.close()
+
+
+def stop_owner_login_fetches(sources_path: str) -> None:
+    """A restored series that names no account would import or save chapter pages with the PC
+    owner's browser login (chapter_check_service), and a backup file can come from anywhere: such
+    a series gets automatic import and CBZ saving off until the owner turns them back on."""
+    conn = _open_carry_conn(sources_path)
+    try:
+        if "tracked_series" in _table_names(conn, "main"):
+            conn.execute("UPDATE tracked_series SET auto_import = 0, save_cbz = 0 "
+                         "WHERE linked_by_user_id IS NULL AND save_cbz_by_user_id IS NULL")
+    finally:
+        conn.close()
+
+
+# Every sources.db column that names an account (0 is the PC in the user_id ones).
+_SOURCES_ACCOUNT_COLUMNS = (*_SOURCES_ACCOUNT_ID_COLUMNS,
+                            ("tracked_series_followers", "user_id"), ("phone_sync", "user_id"),
+                            ("phone_sync_seq", "user_id"), ("chapter_notification_dismissals", "user_id"),
+                            ("grab_last_pages", "user_id"), ("followed_channels", "owner_user_id"))
+
+
+def raise_account_floor(library_path: str, sources_path: str) -> None:
+    """New account ids on the staged library.db start above every id the staged sources.db names, as
+    settle_accounts does for library.db's own columns: a new account given such an id would inherit
+    that account's series, follows and sync data."""
+    conn = _open_carry_conn(sources_path)
+    try:
+        tables = set(_table_names(conn, "main"))
+        floor = 0
+        for table, column in _SOURCES_ACCOUNT_COLUMNS:
+            if table in tables and column in _columns(conn, table):
+                floor = max(floor, conn.execute(
+                    f'SELECT COALESCE(MAX("{column}"), 0) FROM main."{table}" '
+                    f"WHERE typeof(\"{column}\") = 'integer'").fetchone()[0])
+    finally:
+        conn.close()
+    if floor <= 0:
+        return
+    conn = _open_carry_conn(library_path)
+    try:
+        conn.execute("UPDATE main.sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'users'", (floor,))
+    finally:
+        conn.close()
+
+
+def forget_live_accounts(sources_path: str) -> None:
+    """For a restore that takes the backup's accounts while this PC's sources.db stays (the backup has
+    none): its rows name accounts the restored library doesn't have, and the restored accounts can reuse those ids,
+    so each row passes to the PC as for an account that matches no one. A member's CBZ saving stops first,
+    since without an account it would run with the PC owner's browser sign-in, and their followed
+    channels come back without the owner's powers or automatic checks."""
+    conn = _open_carry_conn(sources_path)
+    try:
+        tables = set(_table_names(conn, "main"))
+        if "tracked_series" in tables:
+            conn.execute("UPDATE tracked_series SET save_cbz = 0 WHERE save_cbz_by_user_id IS NOT NULL")
+        if "followed_channels" in tables:
+            conn.execute("UPDATE followed_channels SET owner_user_id = NULL, pc_owner = 0, auto_check = 0, "
+                         "mode = 'notify' WHERE owner_user_id IS NOT NULL")
+    finally:
+        conn.close()
+    match_source_owners(sources_path, {})
 
 
 def unlink_dramas(sources_path: str) -> None:

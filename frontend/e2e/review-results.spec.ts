@@ -217,7 +217,7 @@ test('AI checks send the chosen engine and model; emotion sends the audio-cues c
   await expect.poll(() => bodies.emotion).toEqual({ engine: eng.name, model: eng.models[0], use_audio_cues: !wasOn })
   await ai.getByRole('button', { name: 'Generate notes', exact: true }).click()
   await expect.poll(() => bodies.notes).toEqual({ engine: eng.name, model: eng.models[0] })
-  await ai.getByRole('button', { name: 'Flag lines for a second look', exact: true }).click()
+  await ai.getByRole('button', { name: 'Ask AI to flag lines', exact: true }).click()
   await expect.poll(() => bodies.flag).toEqual({ engine: eng.name, model: eng.models[0] })
 })
 

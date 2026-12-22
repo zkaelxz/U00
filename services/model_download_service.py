@@ -39,6 +39,16 @@ def _manga_ocr_repos() -> list:
     return [ocr.MANGA_OCR_REPO]
 
 
+def _manga_ocr_ar_repo() -> str:
+    from image_ocr import ocr
+    return ocr.MANGA_OCR_AR_REPO
+
+
+def _manga_ocr_ar_files():
+    from image_ocr import ocr
+    return ocr.MANGA_OCR_AR_FILES
+
+
 def _qwen_ready() -> bool:
     return readiness.qwen_asr_ready() and readiness.aligner_ready()
 
@@ -83,7 +93,7 @@ _DOWNLOAD_TIMEOUT_SECONDS = 60 * 60
 def _fetch_modelscope(report, cancelled) -> None:
     import sys
     import time
-    import job_process_kill
+    from jobs import job_process_kill
     import sensevoice_tags
     from lib.proc import stream_tree
     try:
@@ -165,6 +175,9 @@ def _fetch_bge_m3(report, cancelled) -> None:
 def _fetch_hub(repos, report, cancelled, allow_patterns=None) -> None:
     try:
         import huggingface_hub
+        # Imported by name: the package resolves its submodules lazily, so `huggingface_hub.utils`
+        # is not an attribute until something imports it (huggingface_hub 2.4 on the test PC).
+        from huggingface_hub.utils import tqdm as hub_tqdm
     except ImportError as exc:
         raise ModelDownloadFailed(
             "The Hugging Face download library is not installed. Install the Qwen3-ASR "
@@ -173,7 +186,7 @@ def _fetch_hub(repos, report, cancelled, allow_patterns=None) -> None:
     for step, repo_id in enumerate(repos):
         received, expected = [0], [0]
 
-        class Bar(huggingface_hub.utils.tqdm):
+        class Bar(hub_tqdm):
             def __init__(self, *args, **kwargs):
                 super().__init__(*args, **kwargs)
                 # Each file's bar starts with its size: the total grows as files begin, so the
@@ -204,7 +217,7 @@ def _fetch_pyannote(report, cancelled) -> None:
     # Unpinned on purpose (model_pins): it is the owner's own gated download, the same files
     # pyannote's Pipeline.from_pretrained would fetch on the first run, but with the token
     # read from .env or the environment and a plain reason when Hugging Face refuses.
-    import diarize
+    from diarization import diarize
     from services import settings_service
     token = settings_service.resolve_key("hf_token")
     if not token:
@@ -233,7 +246,7 @@ _NEMOTRON_FILES = ["config.json", "processor_config.json", "model.safetensors"]
 
 
 def _fetch_nemotron(report, cancelled) -> None:
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     _fetch_hub([diarize_nemotron.MODEL_ID], report, cancelled, allow_patterns=_NEMOTRON_FILES)
 
 
@@ -353,6 +366,12 @@ CATALOG = {
         "label": "manga-ocr",
         "ready": _manga_ocr_ready,
         "fetch": lambda report, cancelled: _fetch_hub(_manga_ocr_repos(), report, cancelled),
+    },
+    "manga_ocr_ar": {
+        "label": "manga-ocr-ar (experimental Japanese reader, about 0.5 GB, personal use only)",
+        "ready": lambda: readiness.ocr_ready("manga_ocr_ar", ""),
+        "fetch": lambda report, cancelled: _fetch_hub(
+            [_manga_ocr_ar_repo()], report, cancelled, allow_patterns=list(_manga_ocr_ar_files())),
     },
     "nemotron_diarization": {
         "label": "Nemotron-3-Diarization (speaker detection)",

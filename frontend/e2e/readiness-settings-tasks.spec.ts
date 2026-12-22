@@ -40,5 +40,9 @@ test('Settings Tasks names the task whose engine has no key, or whose package or
   await openSettingsGroups(page, 'Engines and keys')
   await expect(page.getByTestId('task-a_claude')).toContainText('anthropic package')
   await expect(page.getByTestId('task-b_deepseek')).toContainText('no API key')
+  await expect(page.getByTestId('task-b_deepseek')).not.toContainText('below')
+  // The notice's button opens that engine's key form and puts the cursor in it.
+  await page.getByTestId('task-b_deepseek').getByRole('button', { name: 'Set deepseek key' }).click()
+  await expect(page.getByTestId('engine-deepseek').locator('input[type="password"]')).toBeFocused()
   await expect(page.getByTestId('task-c_ollama')).toContainText("Ollama isn't answering")
 })

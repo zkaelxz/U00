@@ -1,6 +1,6 @@
 """
 tests/test_benchmark.py -- benchmark.py, the accuracy/regression tracking
-harness. Real pipeline calls (core.transcribe_for_timing, an engine's
+harness. Real pipeline calls (whisper_transcribe.transcribe_for_timing, an engine's
 translate_batch, ocr.extract_text_from_images) are mocked at their exact
 boundary -- this proves the harness's OWN logic (scoring, case
 dispatch, error isolation, regression detection) works, the same way

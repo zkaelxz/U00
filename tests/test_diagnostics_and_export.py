@@ -399,7 +399,7 @@ class TestModelEngineVersions:
             assert v["url"].startswith("http")
 
     def test_repo_entry_shows_the_actual_diarization_model_ids(self):
-        import diarize
+        from diarization import diarize
         versions = diagnostics_report.get_model_engine_versions()
         row = next(v for v in versions if v["name"] == "pyannote diarization model")
         for model in diarize.DIARIZATION_MODELS:
@@ -533,7 +533,7 @@ class TestPyannoteGatedAccessCheck:
                 raise err
 
     def test_accessible_and_gated_models_both_reported(self):
-        import diarize
+        from diarization import diarize
         gated_model = diarize.DIARIZATION_MODELS[1]
         api = self._FakeApi(gated=(gated_model,))
         results = diagnostics_report.check_pyannote_gated_access("hf_faketoken", api=api)
@@ -545,7 +545,7 @@ class TestPyannoteGatedAccessCheck:
         assert "restricted" in by_model[gated_model]["error"]
 
     def test_segmentation_repo_the_fallback_needs_is_covered(self):
-        import diarize
+        from diarization import diarize
         assert "pyannote/segmentation-3.0" in diarize.GATED_MODELS
 
     def test_no_token_makes_no_network_call_and_says_so(self):

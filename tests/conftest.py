@@ -291,7 +291,7 @@ def _nemotron_packages_present():
     transformers, so every speaker-detection test would otherwise be refused up front;
     tests that check the missing-package case patch this back. Set by hand for the same
     ordering reason as above."""
-    import diarize_nemotron
+    from diarization import diarize_nemotron
     real = diarize_nemotron.missing_packages
     diarize_nemotron.missing_packages = lambda: []
     yield
@@ -388,7 +388,7 @@ def _quick_read_answers_forgotten():
     reuse the same small images and titles, so one test's answer or names must not reach the
     next test's page."""
     yield
-    import page_turns
+    from comic import page_turns
     from services import extension_bridge_service
     with extension_bridge_service._quick_read_cache_lock:
         extension_bridge_service._quick_read_cache.clear()

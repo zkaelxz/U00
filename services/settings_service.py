@@ -410,7 +410,7 @@ def _check_keep_free_fits(key: str, gb: float):
 
 
 def _speaker_model_choices() -> tuple:
-    import diarize
+    from diarization import diarize
     return diarize.SPEAKER_MODELS
 
 
@@ -420,7 +420,7 @@ def _voice_detector_choices() -> tuple:
 
 
 REPLY_GUARD_MODES = ("auto", "on", "off")
-JA_READERS = ("auto", "hayai_ocr", "manga_ocr")
+JA_READERS = ("auto", "hayai_ocr", "manga_ocr", "manga_ocr_ar")
 COMIC_DETECTORS = ("auto", "live", "koharu_highres")
 
 

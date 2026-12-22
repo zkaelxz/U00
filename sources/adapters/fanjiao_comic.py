@@ -100,7 +100,7 @@ def _body_keys(entry) -> str:
 
 def _default_capture(url: str):
     """(rendered html, the page's own matching responses) from page_fetch's guarded browser."""
-    from page_fetch import api_capture_session
+    from sources.page_fetch import api_capture_session
     try:
         # From a home connection the page needs about a minute to reach domcontentloaded, and the
         # site's own API call only follows a device-fingerprint request after that. So return at

@@ -50,7 +50,7 @@ const KINDS: { kind: BulkKind; label: string; what: string }[] = [
   { kind: 'consistency', label: 'Check consistency', what: 'Consistency check' },
   { kind: 'emotion', label: 'Tag emotion', what: 'Emotion tags' },
   { kind: 'notes', label: 'Generate notes', what: 'Translator notes' },
-  { kind: 'flag', label: 'Flag lines for a second look', what: 'Second-look flags' },
+  { kind: 'flag', label: 'Ask AI to flag lines', what: 'Second-look flags' },
 ]
 
 // A bulk job waits on the provider for up to 24 hours; its status changes

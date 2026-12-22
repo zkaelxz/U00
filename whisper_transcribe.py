@@ -345,11 +345,11 @@ def _rehear_sparse(model, audio, kwargs: dict, segments: list, prompt_keys: set)
 CHINESE_SCRIPT_HINTS = {"simplified": "以下是普通话的句子。", "traditional": "以下是普通話的句子。"}
 
 
-def script_hint(language: str, chinese_script=None) -> str:
+def script_hint(language: str | None, chinese_script=None) -> str:
     return CHINESE_SCRIPT_HINTS.get(chinese_script or "", "") if language == "zh" else ""
 
 
-def whisper_prompt(initial_prompt: str, language: str, chinese_script=None) -> str:
+def whisper_prompt(initial_prompt: str, language: str | None, chinese_script=None) -> str:
     """The text Whisper is primed with: for a zh title whose chinese_script is
     "simplified" or "traditional", its CHINESE_SCRIPT_HINTS sentence, then the names."""
     prompt = (initial_prompt or "").strip()
@@ -361,7 +361,7 @@ def _alnum_key(text: str) -> str:
     return "".join(ch for ch in (text or "").casefold() if ch.isalnum())
 
 
-def _add_prompt(kwargs: dict, initial_prompt: str, language: str, chinese_script) -> set:
+def _add_prompt(kwargs: dict, initial_prompt: str, language: str | None, chinese_script) -> set:
     """Puts the prompt (whisper_prompt) into the transcribe kwargs; returns the
     texts a segment is dropped for matching, since a primed model sometimes
     writes the script hint back over noise. Without a hint nothing is dropped:
@@ -471,7 +471,7 @@ def language_mismatch_notice(model, audio_path, title_language):
 NO_VAD_LANGUAGES = frozenset({"id"})
 
 
-def _skips_detector(language: str, difficult_audio: bool) -> bool:
+def _skips_detector(language: str | None, difficult_audio: bool) -> bool:
     """Whether a run hears the audio without Silero, and so must not trim line starts with
     it either: the detector would cut the same speech it missed."""
     return difficult_audio or language in NO_VAD_LANGUAGES
@@ -502,7 +502,7 @@ def _transcribe(model, audio, kwargs: dict, standalone_extra_speech: bool):
         return model.transcribe(audio, **kwargs)
 
 
-def transcribe_for_timing(audio_path: str, model_size: str = "medium", language: str = "zh",
+def transcribe_for_timing(audio_path: str, model_size: str = "medium", language: str | None = "zh",
                            use_gpu: bool = False, local_model_path: str | None = None,
                            hf_token: str | None = None, initial_prompt: str = "",
                            beam_size: int = 5, min_silence_duration_ms: int = 2000,
