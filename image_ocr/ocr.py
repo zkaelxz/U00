@@ -13,6 +13,8 @@ Backends:
   - manga_ocr: purpose-built for Japanese manga speech bubbles/vertical
     text -- noticeably better than Tesseract on stylized fonts and bubble
     layouts, Japanese only. Fallback when hayai_ocr is not installed.
+  - paddle_vl_18: slow PaddleOCR-VL 1.8 manga fine-tune (Korean, Japanese, Chinese);
+    opt-in, never chosen by Auto.
   - manga_ocr_ar: experimental Japanese manga reader (CC BY-NC-SA 4.0, so
     personal use only). Opt-in; never chosen by Auto.
 """
@@ -40,11 +42,14 @@ TESSERACT_LANG_ZH_TRADITIONAL = "chi_tra"
 
 # Shared with the UI: Settings' own default-backend picker and Scanlate's
 # per-page override both offer the same choices, from this one list.
-OCR_BACKEND_OPTIONS = ["auto", "hayai_ocr", "manga_ocr", "manga_ocr_ar", "paddle", "paddle_vl_manga", "rapidocr", "tesseract"]
+OCR_BACKEND_OPTIONS = ["auto", "hayai_ocr", "manga_ocr", "manga_ocr_ar", "paddle", "paddle_vl_manga", "paddle_vl_18", "rapidocr", "tesseract"]
 
 # Burned-in video captions only: manga_ocr and paddle_vl_manga are trained on
 # manga bubbles, so they are not offered here.
-HARDSUB_OCR_BACKEND_OPTIONS = ["tesseract", "paddle", "rapidocr", "qwen3_vl_4b", "qwen3_vl_8b", "auto"]
+# "claude" is the paid read of whole frames (image_ocr/claude_read.py), never picked by Auto.
+CLAUDE_READ_BACKEND = "claude"
+HARDSUB_OCR_BACKEND_OPTIONS = ["tesseract", "paddle", "rapidocr", "qwen3_vl_4b", "qwen3_vl_8b", "auto",
+                               CLAUDE_READ_BACKEND]
 
 # Vision-model readers for burned-in captions, never picked by Auto: a vision model can
 # return fluent text that is not on the frame, which OCR's garbled output never does.
@@ -470,6 +475,17 @@ def extract_text_rapidocr(image_path: str, source_language: str = "zh", medium: 
     return ocr_layout.layout_text(lines, vertical)
 
 
+def extract_columns_rapidocr(image_path: str, source_language: str, width: int) -> tuple:
+    """(left text, right text) of one RapidOCR pass over a picture `width` pixels wide, each line going
+    to the half its centre is in. One pass over the whole picture, so no line is cut at the middle."""
+    result = _run_rapidocr("ko" if source_language == "ko" else "small", image_path)
+    lines = ocr_layout.lines_from_boxes(result.txts or (), getattr(result, "boxes", None))
+    if lines is None:  # no boxes to place the lines by: kept together rather than dropped
+        return "\n".join(result.txts or ()), ""
+    halves = ([ln for ln in lines if ln.x0 + ln.x1 < width], [ln for ln in lines if ln.x0 + ln.x1 >= width])
+    return tuple(ocr_layout.layout_text(half, False) if half else "" for half in halves)
+
+
 _PADDLE_VL_MANGA_REPO = "jzhang533/PaddleOCR-VL-For-Manga"
 # The manga repo's tokenizer files lack `image_token`, so its own processor
 # fails to load; the base repo's processor is compatible with the manga weights.
@@ -487,6 +503,7 @@ _BACKEND_PACKAGES = {
     "manga_ocr": (("manga_ocr", "manga-ocr"),),
     "paddle": (("paddleocr", "paddleocr"), ("paddle", "paddlepaddle")),
     "paddle_vl_manga": (("transformers", "transformers"),),
+    "paddle_vl_18": (("transformers", "transformers"),),
     "rapidocr": (("rapidocr", "rapidocr"), ("onnxruntime", "onnxruntime"), ("shapely", "shapely"),
                  ("pyclipper", "pyclipper"), ("omegaconf", "omegaconf"), ("colorlog", "colorlog"),
                  ("six", "six"), ("tqdm", "tqdm"), ("yaml", "PyYAML")),
@@ -513,6 +530,9 @@ def backend_problem(backend: str, tesseract_cmd: str | None = None,
                 package, f"The {backend} OCR backend needs {package}. Install it in Diagnostics.")
     if backend == "manga_ocr_ar":
         return _manga_ocr_ar_package_problem()
+    if backend == "paddle_vl_18":
+        message = paddle_vl_manga_problem()
+        return BackendProblem("transformers", message) if message else None
     if backend == "paddle_vl_manga":
         message = paddle_vl_manga_problem()
         return BackendProblem("transformers", message) if message else None
@@ -794,9 +814,8 @@ MANGA_OCR_AR_REPO = "muscgab/manga-ocr-ar-experimental"
 # Byte sizes at the pinned revision: a cut-off download has the file but not its length.
 MANGA_OCR_AR_FILES = {"config.json": 230, "infer.py": 21420, "model.safetensors": 522397016,
                       "vocab.json": 47439}
-# SHA-256 of infer.py at the pinned revision, read and checked when the reader was added. That file is run
-# as code, so a copy that differs (a changed hub, a damaged or edited cache) is refused, not imported.
-MANGA_OCR_AR_LOADER_SHA256 = "941df989b1b4ddaccf03c9a100099f93db5506a8ff6fdbf052d3a86fac009b4b"
+# SHA-256 of the Python the app runs from this repo (_require_checked_code).
+MANGA_OCR_AR_CODE = {"infer.py": "941df989b1b4ddaccf03c9a100099f93db5506a8ff6fdbf052d3a86fac009b4b"}
 MANGA_OCR_AR_LOADER_CHANGED = ("The manga-ocr-ar download on this PC is not the copy Baihe was tested with, "
                                "so it is not used. Set Japanese comic text reader in Settings to Auto.")
 
@@ -825,12 +844,8 @@ def _manga_ocr_ar_loaded():
             vram.check_fits("manga-ocr-ar")
         folder = _pinned_snapshot(MANGA_OCR_AR_REPO, MANGA_OCR_AR_FILES)
         # The model has no transformers class; its repo ships the loader.
-        loader = os.path.join(folder, "infer.py")
-        with open(loader, "rb") as fh:
-            if hashlib.sha256(fh.read()).hexdigest() != MANGA_OCR_AR_LOADER_SHA256:
-                from lib.errors import DependencyUnavailableError
-                raise DependencyUnavailableError(MANGA_OCR_AR_LOADER_CHANGED)
-        spec = importlib.util.spec_from_file_location("manga_ocr_ar_infer", loader)
+        _require_checked_code(folder, MANGA_OCR_AR_CODE, MANGA_OCR_AR_LOADER_CHANGED)
+        spec = importlib.util.spec_from_file_location("manga_ocr_ar_infer", os.path.join(folder, "infer.py"))
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -840,6 +855,79 @@ def _manga_ocr_ar_loaded():
         model_activity.loaded(reader)
     model_activity.used(globals()["_manga_ocr_ar_instance"])
     return globals()["_manga_ocr_ar_instance"]
+
+
+# -- PaddleOCR-VL 1.8 manga fine-tune (slow reader for Korean, Japanese and Chinese crops) --
+
+PADDLE_VL_18_REPO = "sorryhyun/paddleocr-vl-1.8-manga-ft"
+PADDLE_VL_18_SUBFOLDER = "v1.1"
+# Byte sizes at the pinned revision of the v1.1 folder, the only one loaded.
+PADDLE_VL_18_FILES = {
+    "v1.1/config.json": 2391, "v1.1/generation_config.json": 133, "v1.1/chat_template.jinja": 1474,
+    "v1.1/model.safetensors": 1636208082, "v1.1/processor_config.json": 773,
+    "v1.1/tokenizer.json": 11323366, "v1.1/tokenizer_config.json": 951}
+PADDLE_VL_18_PATTERNS = ["v1.1/*"]
+# Japanese ruby comes back as <rt>reading</rt> after its kanji; the line itself is the text.
+_RUBY_TAG = re.compile(r"<rt>.*?</rt>", re.DOTALL)
+
+
+def extract_text_paddle_vl_18(image_path: str) -> str:
+    """One crop through the PaddleOCR-VL 1.8 manga fine-tune. Much slower than RapidOCR (a median
+    1.2 s a crop on the test PC, 30 s for the first with the model load); it read 16 of 17 Korean
+    dialogue crops where the stored reads had 14, and 12 of 14 in a second run.
+    The weights are Apache-2.0; the card notes its training crops carry Manga109-s terms, which
+    matters only for redistribution of the model."""
+    problem = paddle_vl_manga_problem()
+    if problem:
+        from lib.errors import DependencyUnavailableError
+        raise DependencyUnavailableError(problem)
+    import qwen3_native
+    from PIL import Image
+    import torch
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+
+    with _MODEL_LOCK:
+        if "_paddle_vl_18_model" not in globals():
+            cuda = torch.cuda.is_available()
+            if cuda:
+                import vram
+                vram.check_fits("PaddleOCR-VL-1.8-manga")
+            folder = os.path.join(
+                _pinned_snapshot(PADDLE_VL_18_REPO, PADDLE_VL_18_FILES,
+                                 allow_patterns=PADDLE_VL_18_PATTERNS), PADDLE_VL_18_SUBFOLDER)
+            # The folder is already the pinned snapshot, so the revision is not used to fetch; it keeps
+            # the pin on every from_pretrained call, which tests/test_model_pins.py checks for.
+            pin = model_pins.revision(PADDLE_VL_18_REPO)
+            processor = AutoProcessor.from_pretrained(folder, trust_remote_code=False, revision=pin)
+            model = AutoModelForImageTextToText.from_pretrained(
+                folder, trust_remote_code=False, revision=pin,
+                dtype=qwen3_native.pick_dtype(torch, True) if cuda else torch.float32)
+            if cuda:
+                model = model.to("cuda")
+            model.eval()
+            globals()["_paddle_vl_18_processor"] = processor
+            globals()["_paddle_vl_18_model"] = model
+            model_activity.loaded(model)
+        model = globals()["_paddle_vl_18_model"]
+        model_activity.used(model)
+        processor = globals()["_paddle_vl_18_processor"]
+        image = Image.open(image_path).convert("RGB")
+        messages = [{"role": "user", "content": [{"type": "image", "image": image},
+                                                 {"type": "text", "text": "OCR:"}]}]
+        inputs = processor.apply_chat_template(
+            messages, add_generation_prompt=True, tokenize=True, return_dict=True,
+            return_tensors="pt").to(model.device, dtype=model.dtype)
+        output_ids = model.generate(**inputs, max_new_tokens=256)
+        generated = output_ids[:, inputs["input_ids"].shape[1]:]
+        text = processor.batch_decode(generated, skip_special_tokens=True)[0]
+        return _RUBY_TAG.sub("", text).strip()
+
+
+def paddle_vl_18_on_disk() -> bool:
+    from lib import model_offline
+    return _snapshot_complete(
+        model_offline.hf_snapshot(PADDLE_VL_18_REPO, model_pins.revision(PADDLE_VL_18_REPO)),
+        PADDLE_VL_18_FILES)
 
 
 def _manga_ocr_ar_package_problem() -> Optional[BackendProblem]:
@@ -866,8 +954,24 @@ def manga_ocr_ar_on_disk() -> bool:
 
 HAYAI_OCR_REPO = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
 # Byte sizes at the pinned revision: a cut-off download has the file but not its length.
-HAYAI_OCR_FILES = {"config.json": 540, "model.safetensors": 633564960, "modeling_hayai.py": 149966,
-                   "processing_hayai.py": 18135, "tokenizer.json": 1247253}
+HAYAI_OCR_FILES = {"config.json": 540, "configuration_hayai.py": 842, "model.safetensors": 633564960,
+                   "modeling_hayai.py": 149966, "preprocessor_config.json": 312, "processing_hayai.py": 18135,
+                   "processor_config.json": 118, "tokenizer.json": 1247253, "tokenizer_config.json": 244}
+# SHA-256 of what decides the code the app runs from this repo (_require_checked_code): hayai-ocr loads
+# the model, its config and its processor with trust_remote_code, which imports the three .py files, and
+# the four JSON files' auto_map entries choose which files (or other repos) that import reads. A new pin
+# means reading these again.
+HAYAI_OCR_CODE = {
+    "config.json": "e5cf0e59b888ef29155edb40b28f42184b1e22523fca3b38ba62261e743cb91b",
+    "configuration_hayai.py": "bbff66c6a1bb7ee2f8097359992546e1c440b65285c608c22c41b204d13927fe",
+    "modeling_hayai.py": "106da8660e78aec0b6174d71e9045a2ad0022691e8a5bd0b2e9cb157b50d987a",
+    "preprocessor_config.json": "bd64b7f81adb30a4d6ab4a24cda78ddad3eced0c1dfa6c58d87ed10dd069de95",
+    "processing_hayai.py": "b7ab25241456e6d3e20d74dedb33c22ef7aeb9c841d378c3f8da096029fc0142",
+    "processor_config.json": "0da16f576f41bc6ab34f456d2cc2a9ef89b9076d68b9e86b612bfb94da5478cb",
+    "tokenizer_config.json": "6fb6c69afaedf1275872d3e62e276fd4467bd00da7a84cbbb5566a2cd28f58f6",
+}
+HAYAI_OCR_CODE_CHANGED = ("The Hayai OCR download on this PC is not the copy Baihe was tested with, "
+                          "so it is not used. Set Japanese comic text reader in Settings to manga-ocr.")
 
 
 def extract_text_hayai_ocr(image_path: str) -> str:
@@ -889,8 +993,9 @@ def _hayai_ocr_loaded():
     if "_hayai_ocr_instance" not in globals():
         # HayaiOcr takes no revision, and a folder is read as that repo's checkpoint only while its
         # path keeps the repo's name (hf_snapshot's does). The weights' .pt detector is not used here.
-        globals()["_hayai_ocr_instance"] = HayaiOcr(
-            _pinned_snapshot(HAYAI_OCR_REPO, HAYAI_OCR_FILES, ignore_patterns=["*.pt", "*.md"]))
+        folder = _pinned_snapshot(HAYAI_OCR_REPO, HAYAI_OCR_FILES, ignore_patterns=["*.pt", "*.md"])
+        _require_checked_code(folder, HAYAI_OCR_CODE, HAYAI_OCR_CODE_CHANGED)
+        globals()["_hayai_ocr_instance"] = HayaiOcr(folder)
         model_activity.loaded(globals()["_hayai_ocr_instance"])
     model_activity.used(globals()["_hayai_ocr_instance"])
     return globals()["_hayai_ocr_instance"]
@@ -921,6 +1026,9 @@ def loaded_gpu_models(with_objects: bool = False) -> list:
         model = globals().get("_paddle_vl_manga_model")
         if model is not None:
             out.append(("PaddleOCR-VL for manga", str(getattr(model, "device", "cpu")), model))
+        model = globals().get("_paddle_vl_18_model")
+        if model is not None:
+            out.append(("PaddleOCR-VL 1.8", str(getattr(model, "device", "cpu")), model))
         if "_manga_ocr_ar_instance" in globals():
             reader = globals()["_manga_ocr_ar_instance"]
             out.append(("manga-ocr-ar", str(getattr(reader, "device", "cpu")), reader))
@@ -951,7 +1059,7 @@ def release_models(empty_cuda: bool = True, keep_text_reader: bool = False) -> N
     with _MODEL_LOCK:
         globals().get("_qwen3_vl_models", {}).clear()
         for name in ("_paddle_vl_manga_model", "_paddle_vl_manga_processor", "_hayai_ocr_instance", "_manga_ocr_instance",
-                     "_manga_ocr_ar_instance"):
+                     "_manga_ocr_ar_instance", "_paddle_vl_18_model", "_paddle_vl_18_processor"):
             globals().pop(name, None)
         for name in ("_paddle_instances", "_paddle_line_instances", "_rapidocr_instances"):
             globals().get(name, {}).clear()
@@ -1025,6 +1133,21 @@ def _pinned_snapshot(repo: str, required: dict | None = None, **download_kwargs)
     raise RuntimeError(model_offline.NOT_DOWNLOADED_MESSAGE)
 
 
+def _require_checked_code(folder: str, fingerprints: dict, refusal: str) -> None:
+    """Refuses a model folder whose Python differs from the copy read and checked when its reader was
+    added. Those files are run as code, so a changed hub copy or a damaged or edited cache must never be
+    imported; the pinned revision and file sizes alone would not notice."""
+    for name, expected in fingerprints.items():
+        try:
+            with open(os.path.join(folder, name), "rb") as fh:
+                digest = hashlib.sha256(fh.read()).hexdigest()
+        except OSError:
+            digest = None
+        if digest != expected:
+            from lib.errors import DependencyUnavailableError
+            raise DependencyUnavailableError(refusal)
+
+
 def _manga_ocr_source() -> tuple:
     """MangaOcr's model argument: it takes no revision and has no offline switch, so it is handed
     the folder of its repo at the pinned revision."""
@@ -1080,6 +1203,8 @@ def extract_text_from_images(image_paths, backend: str = "tesseract",
         fn = extract_text_manga_ocr
     elif backend == "manga_ocr_ar":
         fn = extract_text_manga_ocr_ar
+    elif backend == "paddle_vl_18":
+        fn = extract_text_paddle_vl_18
     elif backend == "paddle_vl_manga":
         fn = extract_text_paddle_vl_manga
     elif backend == "paddle":

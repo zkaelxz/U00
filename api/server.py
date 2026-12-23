@@ -340,10 +340,36 @@ _GZIP_SKIP_TYPES = (*DEFAULT_EXCLUDED_CONTENT_TYPES, "application/octet-stream",
                     "application/vnd.android.package-archive")
 
 
+class _ConfirmUpgradeOnFirstAnswer:
+    """Ends the chance of an automatic step back to the pre-upgrade library
+    copy just before the first answer goes out (normally /api/health, to
+    the launcher): from then on somebody may be working in this library. Any
+    answer counts, since a copy started without the launcher may never be
+    asked for its health."""
+
+    def __init__(self, app):
+        self.app = app
+        self.confirmed = False
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or self.confirmed:
+            return await self.app(scope, receive, send)
+
+        async def confirm_then_send(message):
+            if message["type"] == "http.response.start" and message["status"] < 500 and not self.confirmed:
+                # On the event loop: one small file, once per process.
+                import db
+                self.confirmed = db.confirm_upgrade()
+            await send(message)
+        return await self.app(scope, receive, confirm_then_send)
+
+
 def _install_middleware(app: FastAPI, settings: ApiSettings) -> None:
     """Each add_middleware wraps the ones added before it, so the last one
     added runs first on a request."""
-    # Innermost, so only the app's own replies are compressed.
+    # Inside every gate: a refusal does no work in the library.
+    app.add_middleware(_ConfirmUpgradeOnFirstAnswer)
+    # Inside the gates too, so only the app's own replies are compressed.
     app.add_middleware(GZipMiddleware, minimum_size=_GZIP_MIN_BYTES, compresslevel=_GZIP_LEVEL,
                        exclude_content_types=_GZIP_SKIP_TYPES)
     # Next in, so a sign-in or cross-site refusal comes before a size one.

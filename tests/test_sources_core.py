@@ -712,8 +712,8 @@ class TestCache:
         monkeypatch.setattr(cache_mod.time, "time", lambda: now + 2 * 86400)
         mine.release()
         with store.connect() as conn:
-            urls = [r["url"] for r in conn.execute("SELECT url FROM cache_index")]
-        assert urls == ["https://other.invalid/1"]
+            keys = [r["url"] for r in conn.execute("SELECT url FROM cache_index")]
+        assert keys == [store.cache_key("https://other.invalid/1")]
         assert other.get("https://other.invalid/1") == b"other"
         other.release()
 
@@ -759,8 +759,12 @@ class TestCacheCeiling:
         return n_bytes / self.MB
 
     def _urls(self):
+        # The index holds store.cache_key(url); _keys gives the same shape for a URL list.
         with store.connect() as conn:
             return sorted(r["url"] for r in conn.execute("SELECT url FROM cache_index"))
+
+    def _keys(self, *urls):
+        return sorted(store.cache_key(u) for u in urls)
 
     def _files(self):
         import os
@@ -771,7 +775,7 @@ class TestCacheCeiling:
         for name in "abc":
             c.put(f"https://c.invalid/{name}", name.encode() * 100)
         assert c.enforce_ceiling(max_mb=self._mb(200)) == 1
-        assert self._urls() == ["https://c.invalid/b", "https://c.invalid/c"]
+        assert self._urls() == self._keys("https://c.invalid/b", "https://c.invalid/c")
         assert len(self._files()) == 2
 
     def test_a_hit_refreshes_recency(self, isolated_db):
@@ -780,7 +784,7 @@ class TestCacheCeiling:
             c.put(f"https://c.invalid/{name}", name.encode() * 100)
         assert c.get("https://c.invalid/a") == b"a" * 100
         c.enforce_ceiling(max_mb=self._mb(200))
-        assert self._urls() == ["https://c.invalid/a", "https://c.invalid/c"]
+        assert self._urls() == self._keys("https://c.invalid/a", "https://c.invalid/c")
 
     def test_shared_content_counted_once_and_removed_with_all_its_urls(self, isolated_db):
         c = cache_mod.RawCache("keep_originals")
@@ -791,7 +795,7 @@ class TestCacheCeiling:
         assert c.enforce_ceiling(max_mb=self._mb(200)) == 0
         assert len(self._urls()) == 3
         assert c.enforce_ceiling(max_mb=self._mb(100)) == 1
-        assert self._urls() == ["https://c.invalid/1"]
+        assert self._urls() == self._keys("https://c.invalid/1")
         assert c.get("https://a.invalid/1") is None
 
     def test_content_an_import_still_holds_is_kept(self, isolated_db):
@@ -800,7 +804,7 @@ class TestCacheCeiling:
         cache_mod.RawCache("temporary").put("https://b.invalid/1", b"x" * 100)
         keep.put("https://c.invalid/1", b"y" * 100)
         assert keep.enforce_ceiling(max_mb=self._mb(1)) == 1
-        assert self._urls() == ["https://a.invalid/1", "https://b.invalid/1"]
+        assert self._urls() == self._keys("https://a.invalid/1", "https://b.invalid/1")
         assert keep.get("https://a.invalid/1") == b"x" * 100
 
     def test_zero_means_no_limit(self, isolated_db):
@@ -818,7 +822,7 @@ class TestCacheCeiling:
         c.put("https://c.invalid/b", b"b" * (600 * 1024))
         store.set_setting("cache_max_mb", 1)
         assert c.enforce_ceiling() == 1
-        assert self._urls() == ["https://c.invalid/b"]
+        assert self._urls() == self._keys("https://c.invalid/b")
 
     def test_temporary_mode_is_untouched(self, isolated_db):
         c = cache_mod.RawCache("temporary")
@@ -882,7 +886,7 @@ class TestCacheCeiling:
             real_remove(path)
         monkeypatch.setattr(cache_mod.os, "remove", remove)
         assert c.enforce_ceiling(max_mb=self._mb(100)) == 1
-        assert self._urls() == ["https://c.invalid/c"]
+        assert self._urls() == self._keys("https://c.invalid/c")
 
     def test_temporary_bytes_do_not_count_against_the_ceiling(self, isolated_db):
         keep = cache_mod.RawCache("keep_originals")
@@ -908,7 +912,7 @@ class TestCacheCeiling:
         c.put("https://c.invalid/b", b"b" * (600 * 1024))
         out = svc.update_settings({"cache_max_mb": 1})
         assert out["cache_max_mb"] == 1
-        assert self._urls() == ["https://c.invalid/b"]
+        assert self._urls() == self._keys("https://c.invalid/b")
 
 
 # ---------------------------------------------------------------------------

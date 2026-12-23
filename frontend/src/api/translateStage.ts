@@ -61,6 +61,7 @@ export function buildEstimateQuery(p: EstimateParams): string {
   if (p.engine) q.set('engine', p.engine)
   if (p.model) q.set('model', p.model)
   if (p.force_retranslate) q.set('force_retranslate', 'true')
+  if (p.keep_checked) q.set('keep_checked', 'true')
   if (p.reflect) q.set('reflect', 'true')
   if (p.bulk) q.set('bulk', 'true')
   if (p.job_cost_cap_usd !== undefined) q.set('job_cost_cap_usd', String(p.job_cost_cap_usd))

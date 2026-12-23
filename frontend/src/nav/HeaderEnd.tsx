@@ -21,6 +21,7 @@ import { openShortcutHelp } from './shortcutHelp'
 import type { NavContext } from './navItems'
 import { ViewModeSwitch } from './ViewModeSwitch'
 import type { ViewMode } from './viewMode'
+import { iconProps } from '../components/iconProps'
 
 // Not a live region: it would be read out on every page. Before the first answer nothing shows, so a slow start
 // never claims a state it hasn't checked.
@@ -45,7 +46,8 @@ function Avatar({ user, dot }: { user: AuthUser | null; dot?: boolean }) {
   return (
     <span className="user-menu-avatar hb-icon" aria-hidden="true">
       {initial ?? (
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        // Your own account, not People and access (two figures).
+        <svg {...iconProps(18)}>
           <circle cx="12" cy="8" r="4" />
           <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
         </svg>

@@ -173,7 +173,7 @@ def run_translation(engine, case: dict, key: str | None = None) -> dict:
             out = shared.call_with_backoff(
                 lambda: llm_tasks.call_batch_bounded(
                     engine, lambda: engine.translate_batch([case.get("source_text") or ""], ctx),
-                    on_late_result=lambda: paid_calls.record_call(
+                    on_late_result=lambda _failed: paid_calls.record_call(
                         engine, getattr(engine, "name", ""), "benchmark",
                         getattr(engine, "last_usage", None))))
         output_text = out[0] if out else ""

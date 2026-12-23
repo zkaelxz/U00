@@ -648,6 +648,34 @@ test.describe('with sound', () => {
     expect((await saved).postDataJSON().seconds).toBeGreaterThanOrEqual(30)
   })
 
+  test('a tab left paused keeps the time it stopped when it is closed, and leaves a newer place from another tab alone', async ({ page }) => {
+    const posts: { seconds: number; at_ms: number }[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/watch-position$/.test(new URL(r.url()).pathname)) posts.push(r.postDataJSON())
+    })
+    await page.goto('/#/watch/3')
+    await ready(page)
+    await rowButton(page, 6).click()
+    await expect(time(page)).toHaveText(/^0:1[0-9]\./)
+    await pauseButton(page).click()
+    await expect(playButton(page)).toBeVisible()
+    const stopped = posts.at(-1)!
+    const kept = () => page.evaluate(() => ['at', 'atTime'].map((k) => Number(localStorage.getItem(`baihe.pref.watch.${k}.3`))))
+    await page.waitForTimeout(50)
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    await expect.poll(() => posts.at(-1) !== stopped).toBe(true)
+    expect(posts.at(-1)!.at_ms).toBe(stopped.at_ms)
+
+    const newer = [33, stopped.at_ms + 60_000]
+    await page.evaluate(([at, when]) => {
+      localStorage.setItem('baihe.pref.watch.at.3', String(at))
+      localStorage.setItem('baihe.pref.watch.atTime.3', String(when))
+    }, newer)
+    await page.goto('/#/library')
+    await expect(page.getByRole('region', { name: 'Titles' })).toBeVisible()
+    expect(await kept()).toEqual(newer)
+  })
+
   test('a saved position comes back paused, and Start from the beginning returns to 0:00', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('baihe.pref.watch.at.3', '20'))
     await page.goto('/#/watch/3')

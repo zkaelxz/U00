@@ -929,3 +929,14 @@ def test_a_page_only_partly_answered_still_gets_the_series_word_replacement(harn
     monkeypatch.setattr(run_svc, "_translate", partly)
     run_svc._run_job("j", did, "all", [p1], "mt", _MiraMT(), "auto")
     assert _texts(p1) == {"你好": "Myra is here."}
+
+
+def test_a_learned_spelling_of_an_off_page_glossary_term_stays_out(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    prompts = _named_llm(monkeypatch, names={"ミラ": "Mira"})
+    run_svc._run_job("j", did, "all", [_chapter(monkeypatch, did)], "llm", _LLM(), "auto")
+    monkeypatch.setattr(run_svc, "load_translation_guide", lambda drama: (
+        [{"term_original": "ミラ", "term_translation": "Myra"}], ""))
+    prompts.clear()
+    run_svc._run_job("j", did, "all", [_chapter(monkeypatch, did, "元気")], "llm", _LLM(), "auto")
+    assert "ミラ → Mira" not in prompts[0] and "Myra" not in prompts[0]

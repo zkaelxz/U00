@@ -1,4 +1,4 @@
-import { browserStorage, readPref, usePersistedState, writePref } from './hooks/usePersistedState'
+import { browserStorage, isRecord, readPref, usePersistedState, writePref } from './hooks/usePersistedState'
 import { canFetchList, type PhoneSeries } from './phoneList'
 
 /** A series followed on this phone only: kept in this phone's storage, never sent to the server. */
@@ -20,9 +20,31 @@ export const TRACKED_KEY = 'browse.phoneTracked'
 /** Series stopped on this phone and when, so a sync can tell "removed" from "never had". */
 export const GONE_KEY = 'browse.phoneTrackedGone'
 const KEY = TRACKED_KEY
+// Matches the cap on read marks: without one the removals grow for as long as the phone is used.
+const MAX_GONE = 300
+
+export const isSite = (v: unknown): boolean =>
+  isRecord(v) && typeof v.name === 'string' && typeof v.url === 'string' && typeof v.lang === 'string'
+
+const isTrackedEntry = (v: unknown): v is TrackedPhoneSeries =>
+  isRecord(v) && typeof v.url === 'string' && typeof v.title === 'string' && typeof v.cover === 'string' && isSite(v.site) &&
+  typeof v.known === 'number' && typeof v.lastRead === 'string' && (v.at === undefined || typeof v.at === 'number')
+
+/** A bad entry is left out on its own, so it cannot take the rest of the list with it. */
+export const parseTracked = (raw: unknown): TrackedPhoneSeries[] | null => (Array.isArray(raw) ? raw.filter(isTrackedEntry) : null)
+
+export const parseGone = (raw: unknown): Record<string, number> | null =>
+  isRecord(raw) ? (Object.fromEntries(Object.entries(raw).filter(([, at]) => typeof at === 'number')) as Record<string, number>) : null
+
+/** Keeps the latest removals. */
+export function capGone(gone: Record<string, number>): Record<string, number> {
+  const entries = Object.entries(gone)
+  if (entries.length <= MAX_GONE) return gone
+  return Object.fromEntries(entries.sort((a, b) => b[1] - a[1]).slice(0, MAX_GONE))
+}
 
 export function usePhoneTracked(): [TrackedPhoneSeries[], (next: TrackedPhoneSeries[]) => void] {
-  return usePersistedState<TrackedPhoneSeries[]>(KEY, [])
+  return usePersistedState<TrackedPhoneSeries[]>(KEY, [], parseTracked)
 }
 
 /** The series' chapter count: the site's own total when it gives one (a long list is paged). */
@@ -36,7 +58,7 @@ export function track(list: TrackedPhoneSeries[], entry: TrackedPhoneSeries): Tr
 
 export function untrack(list: TrackedPhoneSeries[], url: string): TrackedPhoneSeries[] {
   const storage = browserStorage()
-  writePref(storage, GONE_KEY, { ...readPref<Record<string, number>>(storage, GONE_KEY, {}), [url]: Date.now() })
+  writePref(storage, GONE_KEY, capGone({ ...readPref(storage, GONE_KEY, {}, parseGone), [url]: Date.now() }))
   return list.filter((t) => t.url !== url)
 }
 
@@ -51,7 +73,7 @@ export const newChapters = (t: TrackedPhoneSeries, latest: number): number => Ma
 /** Notes what was just seen of a tracked series, from storage as it is now, so a tap made while it loaded is not undone. */
 export function noteSeen(url: string, seen: { known?: number; lastRead?: string; title?: string; cover?: string }): TrackedPhoneSeries[] {
   const storage = browserStorage()
-  const list = readPref<TrackedPhoneSeries[]>(storage, KEY, [])
+  const list = readPref(storage, KEY, [], parseTracked)
   const change: Partial<TrackedPhoneSeries> = {}
   if (seen.known !== undefined) change.known = seen.known
   if (seen.lastRead !== undefined) change.lastRead = seen.lastRead

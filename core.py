@@ -114,6 +114,12 @@ def _stored_line_mark(value):
     return value if value in LINE_MARKS else None
 
 
+def kept_as_checked(ln: "Line", keep_checked: bool) -> bool:
+    """Whether a re-translation that keeps Checked lines leaves this line alone.
+    A ticked line with no English has nothing to keep, so it is translated."""
+    return bool(keep_checked and ln.reviewed and (ln.en or "").strip())
+
+
 def line_from_row(row) -> "Line":
     """The one shared db row (db.load_lines dict) -> Line conversion. Carries
     id and every field through, so nothing (flags, speaker, dub clip) is

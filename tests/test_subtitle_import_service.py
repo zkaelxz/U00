@@ -589,8 +589,6 @@ def test_bilingual_source_import_of_a_complete_file_marks_the_title_translated(i
 
 # The Review autosave and notes routes take no drama lock, so a full sync that deletes
 # lines must re-check them inside its transaction (expect_unchanged, known_note_ids).
-@pytest.mark.xfail(strict=True, reason="source import full sync passes no expect_unchanged/known_note_ids, so an "
-                   "edit or note saved after the lines were loaded is deleted: services/subtitle_import_service.py:308")
 def test_source_import_does_not_lose_an_edit_or_note_saved_mid_import(isolated_db, monkeypatch):
     from lib.errors import ConflictError
     did = _drama([Line(idx=0, start=0.9, end=2.1, zh="一", en=""),

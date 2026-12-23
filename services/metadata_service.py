@@ -274,6 +274,9 @@ def romanize_credits(drama_id: int, engine_name: Optional[str] = None) -> dict:
     api_key = _api_key(engine_name)
     if not api_key:
         raise MissingKeyError(engine_name)
+    from services import translate_run_service   # lazy: heavy import
+    translate_run_service.refuse_when_cap_spent(
+        engine_name, bool(settings_service.get("gemini_free_tier")), None)
     try:
         engine = engine_registry.get_engine(
             engine_name, api_key, free_tier=bool(settings_service.get("gemini_free_tier")),

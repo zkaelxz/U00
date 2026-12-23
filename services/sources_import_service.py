@@ -200,7 +200,6 @@ def _outcome(row: dict) -> dict:
     return out
 
 
-_NOT_ATTEMPTED = "Not attempted: the import stopped before this chapter."
 _PARTLY = ("Stopped by an unexpected error while saving this chapter; it may be partly "
            "imported -- check the title before retrying it.")
 
@@ -259,7 +258,7 @@ def _chapter_outcomes(raw: dict, wanted: list, missing_ids: list, skip=(),
                              "outcome": "failed", "error": _PARTLY, "retryable": False})
         else:
             chapters.append({"chapter_id": str(ch.chapter_id), "title": scrub(ch.title or ""),
-                             "outcome": "not_attempted", "error": _NOT_ATTEMPTED})
+                             "outcome": "not_attempted", "error": pipeline.NOT_ATTEMPTED_TEXT})
     return chapters + [{"chapter_id": c, "title": "", "outcome": "not_found"}
                        for c in missing_ids]
 
@@ -304,13 +303,13 @@ def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: lis
         listed = adapter.get_chapters(series_id)
     except Cancelled:
         background_jobs.set_result(job_id, _import_result([], True, None))
-        return
+        raise background_jobs.JobCancelled(job_id) from None
     except Exception as e:
         if isinstance(e, (ChallengeDetected, TermsProhibited)):
             # Stopped before any chapter: every requested one is not attempted.
             _save_manifest(name, series_id, drama_id,
                            [{"chapter_id": c, "title": "", "outcome": "not_attempted",
-                             "error": _NOT_ATTEMPTED} for c in chapter_ids])
+                             "error": pipeline.NOT_ATTEMPTED_TEXT} for c in chapter_ids])
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "chapter_import", "error": err})
         raise JobFailed(err["message"]) from None
@@ -323,7 +322,7 @@ def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: lis
     already = store.imported_chapter_ids(name, series_id, drama_id)
     skip = {c for c in chapter_ids if c in already}
     try:
-        pipeline.run_import_job(
+        pipeline.import_chapters(
             job_id, name, wanted, drama_id, adapter=adapter, skip_ids=skip,
             on_layout_changed=lambda ch, url, html: extraction.stash_layout_page(
                 drama_id, name, series_id, ch.chapter_id, url, html, ch.title),

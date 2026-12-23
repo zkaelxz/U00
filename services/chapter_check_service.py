@@ -10,7 +10,7 @@ from lib.errors import ConflictError
 from engine_backends.shared import redact_for_storage
 
 from sources import chapter_check, extension_marker, registry, store
-from sources.models import SourceError
+from sources.models import FailureReason, SourceError
 
 CHECK_JOB_ID = "sources_chapter_check"
 # A cycle's claim expires after this long, so a process that died
@@ -43,21 +43,20 @@ def run_check_cycle(job_id: str | None = None, adapter_factory=None, scheduled: 
     Safe to run from two processes that each run a scheduler: the cycle
     is claimed first (store.claim_check_cycle), and a cycle that can't
     claim returns {"skipped": True, ...} without checking anything. A
-    `scheduled` cycle is also skipped when another process finished one
-    within the interval since this one was found due.
+    `scheduled` cycle checks only the series that are due, read after the
+    claim, so what another process just checked is left alone.
 
     `allow_browser=False` (a manual check from another device) keeps every
     adapter from launching a browser on this PC; scheduled cycles are local."""
-    now = time.time()
-    min_gap = float(store.get_setting("check_interval_hours") or 0) * 3600 if scheduled else 0.0
-    token = store.claim_check_cycle(now, CYCLE_LEASE_SECONDS, min_gap)
+    token = store.claim_check_cycle(time.time(), CYCLE_LEASE_SECONDS)
     if token is None:
         summary = {"checked": 0, "new": 0, "errors": {}, "queued": [], "skipped": True}
         if job_id:
             background_jobs.set_result(job_id, summary)
         return summary
     try:
-        return _run_claimed_cycle(job_id, adapter_factory, allow_browser)
+        rows = due_series() if scheduled else store.list_tracked_series()
+        return _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser)
     finally:
         store.release_check_cycle(token)
 
@@ -66,6 +65,8 @@ def run_check_cycle(job_id: str | None = None, adapter_factory=None, scheduled: 
 # one series, so it must not say whether the drama was deleted, went
 # private or its linker lost access.
 LINK_UNAVAILABLE = "Auto-import skipped: the linked drama is not available."
+BUSY_IMPORT = ("Auto-import skipped: another job is running for this title; the new chapters "
+               "wait in the retry list.")
 MEMBER_NO_BROWSER = ("{source} needs the PC owner's browser, which Baihe never uses for a series "
                      "a member linked or saves. Import or save these chapters at the PC instead.")
 
@@ -85,23 +86,25 @@ def _link_owner_can_edit(row) -> bool:
             and ownership_service.can_edit_drama(principal, row["drama_id"]))
 
 
-def _run_claimed_cycle(job_id, adapter_factory, allow_browser: bool = True) -> dict:
+def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True) -> dict:
     factory = adapter_factory or (lambda name: registry.get_adapter(name))
-    rows = store.list_tracked_series()
     extension_only = extension_marker.marked_sources()
     # by_series: [source, series_id, new] per checked series, so each viewer's view of the
     # result can be cut down to the series they track (it never leaves the server).
     summary = {"checked": 0, "new": 0, "errors": {}, "queued": [], "saved": [], "by_series": []}
+    cancelled = False
     auto_queue = bool(store.get_setting("auto_queue_new_chapters"))
     for i, row in enumerate(rows, start=1):
         if job_id:
             if background_jobs.is_cancel_requested(job_id):
+                _put_off(rows[i - 1:])
+                cancelled = True
                 break
             background_jobs.update_progress(job_id, (i - 1) / max(len(rows), 1),
                                             "Checking tracked series")
         if row["source"] in registry.REMOVED_SOURCES:
             _note_error(summary, row, registry.SOURCE_REMOVED)
-            store.mark_checked(row["source"], row["series_id"], error=registry.SOURCE_REMOVED)
+            store.mark_checked(row["source"], row["series_id"], error=registry.SOURCE_REMOVED, failed=True)
             continue
         if not registry.is_enabled(row["source"]):
             continue
@@ -115,11 +118,14 @@ def _run_claimed_cycle(job_id, adapter_factory, allow_browser: bool = True) -> d
             new = chapter_check.check_series(adapter, row)
         except SourceError as e:
             _note_error(summary, row, f"{e.reason.value}: {e}")
-            store.mark_checked(row["source"], row["series_id"], error=redact_for_storage(str(e))[:300])
+            # A check asked for from away never reached a site that needs the browser: no failed read.
+            store.mark_checked(row["source"], row["series_id"], error=redact_for_storage(str(e))[:300],
+                               failed=allow_browser or e.reason != FailureReason.JAVASCRIPT_REQUIRED)
             continue
         except Exception as e:
             _note_error(summary, row, f"{type(e).__name__}: {e}")
-            store.mark_checked(row["source"], row["series_id"], error=redact_for_storage(str(e))[:300])
+            store.mark_checked(row["source"], row["series_id"], error=redact_for_storage(str(e))[:300],
+                               failed=True)
             continue
         summary["checked"] += 1
         summary["new"] += len(new)
@@ -157,11 +163,13 @@ def _run_claimed_cycle(job_id, adapter_factory, allow_browser: bool = True) -> d
             try:
                 queued = start_import(row["source"], row["series_id"], new, row["drama_id"],
                                       series_url=row.get("url") or "", allow_browser=owner_browser)
+                error = "" if queued else BUSY_IMPORT
             except ConflictError as e:
-                # The drama is being deleted or cleaned up right now. The new
-                # chapters are already known, so a later check won't offer
-                # them again: they wait in the retry list instead.
+                # The drama is being deleted or cleaned up right now.
                 error = redact_for_storage(str(e))[:300]
+            if error:
+                # The new chapters are already known, so a later check won't offer
+                # them again: they wait in the retry list instead.
                 _note_error(summary, row, error)
                 store.record_import_retry(
                     row["source"], row["series_id"], row["drama_id"],
@@ -169,11 +177,12 @@ def _run_claimed_cycle(job_id, adapter_factory, allow_browser: bool = True) -> d
                      for c in new])
                 store.mark_checked(row["source"], row["series_id"], error=error)
                 continue
-            if queued:
-                summary["queued"].append(row["title"])
-    store.set_setting("last_check_cycle", time.time())
+            summary["queued"].append(row["title"])
+    schedule_unscheduled()
     if job_id:
         background_jobs.set_result(job_id, summary)
+        if cancelled:
+            raise background_jobs.JobCancelled(job_id)
     return summary
 
 
@@ -208,13 +217,54 @@ def _save_new(adapter, row, new, summary, withheld=None):
                                            f"retried next check ({failed[0].get('error') or 'failed'})"))
 
 
-def check_due(now: float | None = None) -> bool:
-    hours = float(store.get_setting("check_interval_hours") or 0)
-    if hours <= 0:
-        return False
-    last = store.get_setting("last_check_cycle") or 0
+def _interval_seconds() -> float:
+    return float(store.get_setting("check_interval_hours") or 0) * 3600
+
+
+def schedule_unscheduled(now: float | None = None) -> None:
+    """Gives every series without a next check one; none while checks are off."""
+    floor = _interval_seconds()
+    if floor <= 0:
+        return
     now = time.time() if now is None else now
-    return now - float(last) >= hours * 3600
+    cap = max(floor, chapter_check.CHECK_CAP_SECONDS)
+    for row in store.list_tracked_series():
+        if row["next_check_at"] is not None:
+            continue
+        last = row["last_checked"]
+        when = now if last is None else chapter_check.next_check_at(
+            last, store.chapter_arrivals(row["source"], row["series_id"]), row["check_failures"], floor, cap)
+        store.set_next_check(row["source"], row["series_id"], when, last)
+    # The interval changed while this ran, so what was just written may be from the old one.
+    if _interval_seconds() != floor:
+        store.clear_check_schedule()
+
+
+def _put_off(rows) -> None:
+    """A cancelled cycle's unchecked series wait an interval, or the next poll would start them again."""
+    floor = _interval_seconds()
+    if floor <= 0:
+        return
+    for row in rows:
+        store.set_next_check(row["source"], row["series_id"], time.time() + floor, row["last_checked"])
+
+
+def due_series(now: float | None = None) -> list:
+    """The tracked series a scheduled cycle should check now."""
+    if _interval_seconds() <= 0:
+        return []
+    now = time.time() if now is None else now
+    schedule_unscheduled(now)
+    extension_only = extension_marker.marked_sources()
+    # A removed source stays in: the cycle is what records that it is gone.
+    return [r for r in store.list_tracked_series()
+            if r["next_check_at"] is not None and r["next_check_at"] <= now
+            and (r["source"] in registry.REMOVED_SOURCES
+                 or (registry.is_enabled(r["source"]) and r["source"] not in extension_only))]
+
+
+def check_due(now: float | None = None) -> bool:
+    return bool(due_series(now))
 
 
 def start_check_now(scheduled: bool = False, allow_browser: bool = True) -> bool:
@@ -226,7 +276,7 @@ def start_check_now(scheduled: bool = False, allow_browser: bool = True) -> bool
 
 def ensure_scheduler_started(poll_seconds: float = 300.0):
     """Starts (once per process) a daemon thread that kicks off a check
-    cycle whenever the configured interval has elapsed. Interval 0 = off."""
+    cycle whenever a tracked series is due. Interval 0 = off."""
     global _scheduler_started
     with _scheduler_lock:
         if _scheduler_started:

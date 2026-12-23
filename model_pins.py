@@ -70,8 +70,11 @@ REVISIONS = {
     "JustANormalTinkerer/hayai-ocr-v2.7-supernova": "90fc61482c33858ee9ea227cd797f6fdff33345c",
     # manga-ocr-ar (CC BY-NC-SA 4.0, personal use only; its infer.py is imported from this commit). The
     # card calls it an experimental preview whose weights may change, so only this commit is loaded.
+    # PaddleOCR-VL 1.8 manga fine-tune (Apache-2.0; only its v1.1 folder is loaded, as the owner's test read it).
+    "sorryhyun/paddleocr-vl-1.8-manga-ft": "f5dd948d65cc616b2f19ceb039a4b7a0c7bfa049",
     "muscgab/manga-ocr-ar-experimental": "20208154a8d34dc6e5fc13ba81bc35f0a2f1a26e",
     "ogkalu/comic-text-and-bubble-detector": "16e8a622f91fabc6b5b65c96d32d1183f8843546",
+    # LaMa manga inpainting weights (MIT per the model card; a fine-tune of Big-LaMa, scanlate/NOTICE-lama.txt).
     "mayocream/lama-manga": "f91c85b26913b3e83f9877867b4c336da3675238",
     "mayocream/koharu-text-sam-ts-l": "5dd97423e0fbf2404264979136d47e8101144046",
     # Koharu high-res layout detector (scanlate_koharu), Apache-2.0; its NOTICE says it was trained on

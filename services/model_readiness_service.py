@@ -186,6 +186,8 @@ def ocr_ready(backend: str, paddle_lang: str) -> bool:
     from image_ocr import ocr
     if backend == "manga_ocr":
         return hf_model_ready(ocr.MANGA_OCR_REPO)
+    if backend == "paddle_vl_18":
+        return ocr.paddle_vl_18_on_disk()
     if backend == "manga_ocr_ar":
         return ocr.manga_ocr_ar_on_disk()
     if backend == "paddle_vl_manga":
@@ -321,6 +323,8 @@ def for_transcribe(drama_id: int, run_diarize: bool = False, source_language=Non
             needs.append(_need(_paddle_ready, hardsub_ocr._HARDSUB_PADDLE_LANG.get(language, "ch")))
         elif backend == "rapidocr":
             needs.append(_need(rapidocr_ready, language, False))
+        elif backend == ocr.CLAUDE_READ_BACKEND and ocr.backend_problem("rapidocr") is None:
+            needs.append(_need(rapidocr_ready, language, False))  # it picks the frames to send
         elif backend in ocr.QWEN3_VL_REPOS and ocr.qwen3_vl_problem(backend) is None:
             needs.append(_need(ocr_ready, backend, ""))
     else:

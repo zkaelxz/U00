@@ -34,6 +34,15 @@ def _id_by_idx(lines):
     return {ln.idx: ln.id for ln in lines}
 
 
+def _batch_failure_fields(failed, total, note=""):
+    """What the result says when batches raised, so the job doesn't read "Finished"."""
+    if not failed:
+        return {}
+    if failed >= total:
+        return {"failed_reason": "engine_failed"}
+    return {"errors": [f"{failed} of {total} batches could not be checked.{note}"]}
+
+
 def run_emotion_job(job_id, drama_id, lines, engine, use_audio_cues, engine_choice):
     """
     Runs emotion.detect_emotions in a background thread, same reasoning as
@@ -101,7 +110,9 @@ def run_flag_job(job_id, drama_id, lines, engine, engine_choice, lang=None):
     saved = {r["id"]: bool(r["flag"]) for r in db.load_lines(drama_id)}
     flagged = sum(saved.get(ln.id, False) if ln.id is not None else bool(ln.flag)
                   for ln in lines)
-    background_jobs.set_result(job_id, {"flagged_count": flagged, **stats,
+    failure = {} if limits.stop_reason else _batch_failure_fields(
+        stats.get("failed_batches"), stats.get("total_batches"))
+    background_jobs.set_result(job_id, {"flagged_count": flagged, **stats, **failure,
                                         **paid_job_service.stop_fields(limits)})
 
 
@@ -125,12 +136,17 @@ def run_consistency_job(job_id, drama_id, lines, engine, engine_choice, lang=Non
         # (the batch it stopped at was counted but never sent)
         failed_batches = wanted - (total_batches - failed_batches - 1)
         total_batches = wanted
-    if issues or not limits.stop_reason:
+    # No issues from a run that didn't check everything says nothing about the saved ones.
+    keep_saved = not issues and bool(limits.stop_reason or failed_batches)
+    if not keep_saved:
         db.save_consistency_issues(drama_id, issues)
+    failure = {} if limits.stop_reason else _batch_failure_fields(
+        failed_batches, total_batches, " The earlier issues were kept." if keep_saved else "")
     background_jobs.set_result(job_id, {
         "issue_count": len(issues),
         "failed_batches": failed_batches,
         "total_batches": total_batches,
+        **failure,
         **paid_job_service.stop_fields(limits),
     })
 

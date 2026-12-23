@@ -189,3 +189,23 @@ def test_the_port_watchdog_task_file_is_accepted_by_schtasks(tmp_path):
         assert "data folder &amp; more" in shown and "S-1-5-18" in shown
     finally:
         subprocess.run([SCHTASKS, "/Delete", "/TN", name, "/F"], capture_output=True, timeout=60)
+
+
+def test_a_failed_library_upgrade_is_undone_with_the_files_really_open(isolated_db, monkeypatch):
+    """Renaming the copy's folder and writing into a library this process just had open is what Windows can refuse."""
+    import api.__main__ as entry
+    monkeypatch.setattr(isolated_db, "_running_app_version", lambda: "2.0.0")
+    isolated_db.init_db()
+    isolated_db.create_drama(title_en="Kept")
+    monkeypatch.setattr(isolated_db, "_running_app_version", lambda: "2.1.0")
+
+    def broken():
+        isolated_db.create_drama(title_en="Half done")
+        raise RuntimeError("migration broke")
+    with monkeypatch.context() as m:
+        m.setattr(isolated_db, "_create_account_reading_indexes", broken)
+        with pytest.raises(SystemExit):
+            entry._open_library(isolated_db)
+    monkeypatch.setattr(isolated_db, "_running_app_version", lambda: "2.0.0")
+    entry._open_library(isolated_db)
+    assert [d["title_en"] for d in isolated_db.list_dramas()] == ["Kept"]

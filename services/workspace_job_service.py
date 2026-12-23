@@ -29,10 +29,10 @@ from engine_backends.run_limits import FailureStreak
 from engine_backends.shared import LLMTaskTimeout
 from memory_headroom import HeadroomError
 from translate import translation_finish
-from translate import emotion
+from translate import emotion, line_provenance
 import core as core_module
 import job_timing
-from services import (glossary_inbox_service, language_pack_service, line_provenance_service,
+from services import (glossary_inbox_service, language_pack_service,
                       novel_files_service, novel_genre_service, ownership_service, profile_service,
                       run_settings_service, settings_service, site_captions_service,
                       timing_settings_service, vdb_names_service)
@@ -199,7 +199,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
                        context_window_ahead=3, batch_size=20, summary_engine=None,
                        summary_engine_choice=None, target_ids=None,
                        summary_monthly_cap_usd=None, own_lines_only=False,
-                       summary_skip_reason="", replace_flags=frozenset(), novel_char_budget=None):
+                       summary_skip_reason="", replace_flags=frozenset(), novel_char_budget=None, keep_checked=False):
     """
     The actual translation work, run inside a background thread. Touches
     only plain Python objects and the database, both of which are safe
@@ -231,7 +231,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
     edited meanwhile keeps the edit, with no Reflect note, substitution or
     flag from this run, and is listed in the result's kept_your_edit.
     own_lines_only (with target_ids): the glossary's exact-term
-    substitution touches only the target lines.
+    substitution touches only the target lines. keep_checked: see select_lines.
 
     force_retranslate: the lines are kept as an undo point first, here
     rather than at the request, so a start that loses the race leaves none.
@@ -239,12 +239,13 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
     if force_retranslate and any(ln.en for ln in lines):
         db.save_line_history_snapshot(drama_id, lines, "before force re-translate")
     en_before = {ln.id: ln.en for ln in lines}
+    checked = {ln.id for ln in lines if core_module.kept_as_checked(ln, keep_checked)}
     cap_reached = {}
     _bill_failed_attempts(drama_id, engine)
     character_names = speaker_names(drama_id)
     scene_aware = settings_service.get("scene_aware_batches")
     # What produced each line, and per-stage timing.
-    provenance = line_provenance_service.translate_run_tracker(
+    provenance = line_provenance.translate_run_tracker(
         drama_id, lines, engine, engine_choice, glossary_terms, locale=locale,
         style_preset=style_preset, reflect=bool(reflect), context_window=context_window,
         context_window_ahead=context_window_ahead, batch_size=batch_size,
@@ -252,7 +253,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
         scene_aware_batches=scene_aware)
 
     # A run takes minutes, and the user may type English meanwhile.
-    _save, _notes, kept_edits = translation_finish.own_lines_callbacks(drama_id, lines, provenance)
+    _save, _notes, kept_edits = translation_finish.own_lines_callbacks(drama_id, lines, provenance, keep_checked)
     job_timing.mark_stage(job_id, "Translate")
     drama_meta, cost_cap_usd = _episode_context_and_cap(job_id, drama_id, lines, engine, engine_choice, drama_meta, character_names, target_ids, style_guidelines, cost_cap_usd, glossary_terms)
     _, errors = translate_pipeline.translate_lines_with_engine(
@@ -261,7 +262,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
         context_window=context_window, context_window_ahead=context_window_ahead,
         batch_size=batch_size, novel_char_budget=novel_char_budget, character_names=character_names,
         ollama_num_ctx_override=ollama_num_ctx_override,
-        reflect=reflect, target_ids=target_ids, scene_aware_batches=scene_aware,
+        reflect=reflect, target_ids=target_ids, keep_checked=keep_checked, scene_aware_batches=scene_aware,
         **timing_settings_service.translate_limits(),
         **_saved_translate_options(engine_choice, engine, job_id),
         replace_flags=replace_flags, cost_cap_usd=cost_cap_usd, month_cap_spent_cb=_month_cap_check(engine_choice, engine),
@@ -284,12 +285,11 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
     # status only once nothing is left untranslated.
     if not translation_finish.finish_translation_run(
             drama_id, lines, engine, engine_choice, style_preset, glossary_terms, errors,
-            cancelled=cancelled,
+            cancelled=cancelled, keep_checked=keep_checked,
             summary_engine=summary_engine, summary_engine_choice=summary_engine_choice,
             summary_monthly_cap_usd=summary_monthly_cap_usd, character_names=character_names,
             line_scoped=target_ids is not None,
-            enforce_ids=(set(target_ids) if own_lines_only and target_ids is not None
-                         else {ln.id for ln in lines if getattr(ln, "id", None) is not None}),
+            enforce_ids=_own_ids(lines, target_ids if own_lines_only else None) - checked,
             flags_needing_recheck=recheck, **_alignment_args(drama_id, engine, engine_choice, job_id, cap_reached, check, cost_cap_usd, judge_budget, drama_meta),
             sentence_parts=sentence_parts, stage_cb=lambda stage: job_timing.mark_stage(job_id, stage),
             cancel_check=lambda: bool(check.get("cancelled"))):
@@ -308,7 +308,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
         background_jobs.set_result(job_id, _run_result(errors, cap_reached.get("spent"),
                                                        summary_skip_reason, recheck, kept_edits,
                                                        engine, lines, en_before, _retranslated_ids(
-                                                           force_retranslate and not cancelled, cap_reached, lines, target_ids), judge_budget.capped,
+                                                           force_retranslate and not cancelled, cap_reached, lines, target_ids, checked | kept_edits if keep_checked else set()), judge_budget.capped,
                                                        bool(check.get("embed_unavailable"))))
     _end_if_cancelled(job_id, cancelled, check, None if target_ids is not None else drama_id)
 
@@ -394,12 +394,19 @@ def _with_episode_context(job_id, drama_id, lines, engine, engine_choice, drama_
     return meta
 
 
-def _retranslated_ids(forced_and_not_cancelled: bool, cap_reached, lines, target_ids) -> set:
+def _retranslated_ids(forced_and_not_cancelled: bool, cap_reached, lines, target_ids, kept_ids: set) -> set:
     """Lines a finished force re-translate went over, whether or not the model's English
-    came out the same as before. A stopped run can't say which lines it reached."""
+    came out the same as before. A stopped run can't say which lines it reached.
+    kept_ids: Checked lines it left alone."""
     if not forced_and_not_cancelled or cap_reached.get("spent") is not None:
         return set()
-    return {ln.id for ln in lines if target_ids is None or ln.id in target_ids}
+    return _own_ids(lines, target_ids) - kept_ids
+
+
+def _own_ids(lines, target_ids) -> set:
+    """The ids of the run's lines: target_ids, or every saved line's when None."""
+    return set(target_ids) if target_ids is not None else {
+        ln.id for ln in lines if getattr(ln, "id", None) is not None}
 
 
 def _run_result(errors, cap_spent, summary_skip_reason, recheck, kept_edits, engine, lines,

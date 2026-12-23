@@ -63,16 +63,31 @@ test('a plain k typed in a text field does not open it, and Ctrl+K again closes 
   await expect(palette(page)).toBeHidden()
 })
 
-test('pages with their own search box have no header search button, and Ctrl+K still opens the dialog', async ({ page }) => {
-  for (const hash of ['#/library', '#/make-subtitles', '#/discover', '#/sources', '#/history', '#/jobs', '#/settings', '#/help']) {
+test('every page has the header search button, beside any search box of its own', async ({ page }) => {
+  for (const hash of ['#/library', '#/make-subtitles', '#/discover', '#/sources', '#/history', '#/jobs', '#/settings', '#/help', '#/translate']) {
     await page.goto(`/${hash}`)
     await headerReady(page)
-    await expect(searchButton(page), hash).toHaveCount(0)
-    await page.keyboard.press('Control+k')
-    await expect(palette(page), hash).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(palette(page), hash).toBeHidden()
+    await expect(searchButton(page), hash).toBeVisible()
   }
+})
+
+test('"/" opens quick search on a page without a search box, without typing the slash', async ({ page }) => {
+  await page.goto('/#/translate')
+  await headerReady(page)
+  await page.keyboard.press('/')
+  await expect(palette(page)).toBeVisible()
+  await expect(paletteInput(page)).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(searchButton(page)).toBeFocused()
+})
+
+test('words that match nothing open Help searched for them', async ({ page }) => {
+  await page.goto('/#/library')
+  await viaShortcut(page)()
+  await paletteInput(page).fill('zzzzqq')
+  await paletteInput(page).press('Enter')
+  await expect(page).toHaveURL(/#\/help\?q=zzzzqq$/)
+  await expect(page.getByRole('searchbox', { name: 'Search the guide' })).toHaveValue('zzzzqq')
 })
 
 test('arrow keys move the selection and Tab stays inside the dialog', async ({ page }) => {

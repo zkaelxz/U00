@@ -5,7 +5,7 @@ import type { TrackedSeries } from '../../types/sources'
 import { MoveHere } from './MoveHere'
 
 const t: TrackedSeries = {
-  source: 'old', series_id: 'o1', title: 'Old title', url: '', drama_id: 3, last_checked: null,
+  source: 'old', series_id: 'o1', title: 'Old title', url: '', drama_id: 3, last_checked: null, next_check_at: null,
   last_check_error: null, save_cbz: false, auto_import: null, extension_only: false,
 }
 const show = (candidates: { tracked: TrackedSeries; label: string }[]) =>

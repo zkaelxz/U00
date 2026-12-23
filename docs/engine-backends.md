@@ -331,6 +331,9 @@ target_ids: optional set of permanent line ids -- only those lines are
 translated (on top of the force_retranslate rule); every other line
 still serves as look-back/look-ahead context.
 
+keep_checked: with force_retranslate, a line marked Checked that has
+English is left alone; it still serves as context.
+
 A failed batch is retried once, then, if it fails again, its lines
 are left untranslated (.en stays empty) and noted in the returned
 `errors` list, rather than raising and losing everything after it.

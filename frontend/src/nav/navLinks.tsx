@@ -12,10 +12,11 @@ import { useLoad } from '../hooks/useLoad'
 import { routeHref, type Route } from '../router'
 import { navIconPath } from './navIcons'
 import { navId, visibleRailGroups, type NavContext } from './navItems'
+import { iconProps } from '../components/iconProps'
 
 export function Icon({ d }: { d: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg {...iconProps(20)}>
       <path d={d} />
     </svg>
   )
