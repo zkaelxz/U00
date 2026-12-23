@@ -674,6 +674,10 @@ def launch(headless: bool = False) -> int:
             # keep the library in the program folder, which Setup replaces.
             raise LaunchError("Baihe Studio's install is incomplete. Run the installer again to "
                               "repair it; your data is kept.")
+        # Before anything below makes its own file in the data folder.
+        missing = portable.missing_data_dir_message()
+        if missing:
+            raise LaunchError(missing)
         # Before the start lock: a long install must not outlast the lock's
         # staleness window and let a second click start a second server.
         # Never while something holds the port: a server that is up but not yet

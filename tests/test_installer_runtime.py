@@ -30,6 +30,7 @@ def no_boot_service(monkeypatch):
 @pytest.fixture
 def data_dir(tmp_path, monkeypatch):
     d = tmp_path / "data"
+    d.mkdir()
     monkeypatch.setenv(portable.DATA_DIR_ENV, str(d))
     return d
 
@@ -102,6 +103,26 @@ class TestLaunch:
         monkeypatch.setattr(launcher, "start_server", lambda *a: pytest.fail("started a server"))
         with pytest.raises(launcher.LaunchError, match="install is incomplete"):
             launcher.launch()
+
+    def test_refuses_a_missing_data_folder_and_creates_nothing(self, monkeypatch, tmp_path, capsys):
+        missing = tmp_path / "unplugged" / "Baihe Studio"
+        monkeypatch.setenv(portable.DATA_DIR_ENV, str(missing))
+        monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: False)
+        monkeypatch.setattr(launcher, "port_open", lambda port: False)
+        for name in ("apply_pending_install", "start_server", "open_window"):
+            monkeypatch.setattr(launcher, name, lambda *a, _n=name: pytest.fail(f"{_n} ran"))
+        with pytest.raises(launcher.LaunchError, match="data folder .* can't be found"):
+            launcher.launch()
+        assert launcher.main(["--no-browser"]) == 1
+        assert str(missing) in capsys.readouterr().err
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_running_app_is_opened_without_looking_for_its_data_folder(self, monkeypatch, tmp_path):
+        monkeypatch.setenv(portable.DATA_DIR_ENV, str(tmp_path / "gone"))
+        opened = []
+        monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: True)
+        monkeypatch.setattr(launcher, "open_window", opened.append)
+        assert launcher.launch() == 0 and opened
 
     def test_a_queued_install_does_not_run_while_something_holds_the_port(self, data_dir, monkeypatch):
         monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: False)
