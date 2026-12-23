@@ -27,6 +27,8 @@ ENV_SETTINGS: tuple[EnvSetting, ...] = (
     EnvSetting("BAIHE_NTFY_TOPIC_URL", "ntfy topic address", "Connections", True),
     EnvSetting("BAIHE_DISCORD_WEBHOOK_URL", "Discord webhook address", "Connections", True),
     EnvSetting("BAIHE_NTFY_ALLOW_LOCAL", "ntfy-on-this-network switch (1 allows it)", "Connections", True),
+    EnvSetting("BAIHE_SOURCES_PROXY_USER", "Source proxy user name", "Connections", True),
+    EnvSetting("BAIHE_SOURCES_PROXY_PASSWORD", "Source proxy password", "Connections", True),
     EnvSetting("BAIHE_UPDATE_REPO", "Where updates are fetched from", "Updates", True),
     EnvSetting("BAIHE_FEATURES_OFF", "Areas switched off (Jellyfin, Sources, extension)", "Areas", True),
     EnvSetting("BAIHE_API_HOST", "Address the server listens on", "Server", False),

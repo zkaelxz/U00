@@ -218,6 +218,12 @@ async def _lifespan(app: FastAPI):
     from services import usage_counts_service
     # Dev mode (uvicorn reload) has no clean shutdown, so the exit hook is what saves the last minute of counts.
     usage_counts_service.register_exit_flush()
+    try:
+        from services import sources_registry_service
+        sources_registry_service.move_proxy_signin_to_env()
+    except Exception:
+        logging.getLogger(__name__).warning("The source proxy's sign-in was not moved to .env",
+                                            exc_info=True)
     if not getattr(app.state.settings, "background_services", False):
         try:
             yield
