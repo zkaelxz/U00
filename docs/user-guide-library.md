@@ -492,7 +492,10 @@ Raw and translated text side by side, for proofing and language learning.
   your Baihe data folder. Restore refuses a backup made by a newer Baihe in the same way and says so, and so
   do importing titles from a backup and restoring one title from an automatic backup copy. If `library.db`
   itself is damaged, Baihe doesn't start and says how to put back the `library.db` from your newest full
-  backup; it never tries to repair the file. Importing titles with "From a backup file…" (Library tools >
+  backup; it never tries to repair the file. If your data folder can't be found, for example because the USB,
+  external or network drive it is on isn't connected, Baihe doesn't start and names the folder, so it never
+  makes a second, empty library in its place: connect the drive and start again. If you deleted the folder and
+  want to start empty, create it again first. Importing titles with "From a backup file…" (Library tools >
   Backup) adds each series as a new "… (imported <date>)" series, unless you tick "Add each series to the one
   of the same name here": then a series whose name matches one you may add titles to joins it, its new
   characters and glossary terms are added, a character with the same name stays yours with the two voice
