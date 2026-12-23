@@ -54,6 +54,74 @@ def test_lettering_the_model_missed_is_still_erased_beside_a_neighbour_it_found(
     assert page[50:130, 80:220].min() > 200
 
 
+def _page_with_a_mark_the_model_half_found(monkeypatch, found_down_to):
+    monkeypatch.setattr("scanlate.scanlate_lama.lama_ml_weights_cached", lambda: False)
+    page = np.full((200, 300, 3), 255, np.uint8)
+    page[70:100, 150:154] = 0
+    page_mask = np.zeros((200, 300), bool)
+    page_mask[70:found_down_to, 150:154] = True
+    return page, page_mask
+
+
+def test_a_stroke_the_model_found_most_of_is_erased_whole(monkeypatch):
+    page, page_mask = _page_with_a_mark_the_model_half_found(monkeypatch, found_down_to=82)
+    grown = tm.region_erase_mask(page_mask, BOX)
+    assert not grown[48, 71]  # the grown mask stops above the stroke's foot (y 98)
+    assert tm.erase_region(page, BOX, page_mask)
+    assert page[50:130, 80:220].min() > 200
+
+
+def test_a_stroke_that_runs_out_of_the_box_is_erased_whole(monkeypatch):
+    page, page_mask = _page_with_a_mark_the_model_half_found(monkeypatch, found_down_to=95)
+    assert tm.erase_region(page, {**BOX, "h": 44}, page_mask)  # the box ends at y 94
+    assert page[50:130, 80:220].min() > 200
+
+
+def test_a_line_the_mask_only_brushes_stays(monkeypatch):
+    page, page_mask = _page_with_a_mark_the_model_half_found(monkeypatch, found_down_to=100)
+    cv2.line(page, (156, 72), (190, 72), (0, 0, 0), 2)  # art beside the stroke, its end under the grown mask
+    assert tm.region_erase_mask(page_mask, BOX)[22, 77]
+    assert tm.erase_region(page, BOX, page_mask)
+    assert page[71:74, 165:190].min(axis=0).max() < 60
+
+
+def test_a_mark_joined_to_the_balloon_outline_stays(monkeypatch):
+    page, page_mask = _page_with_a_mark_the_model_half_found(monkeypatch, found_down_to=88)
+    page[100:102, 150:156] = 0  # the outline, joined to the mark's foot
+    inside = np.zeros((80, 140), bool)
+    inside[:50] = True
+    assert tm.erase_region(page, BOX, page_mask, inside)
+    assert page[96:102, 150:154].max() < 60
+
+
+def test_a_long_line_the_model_found_most_of_is_not_followed(monkeypatch):
+    page, page_mask = _page_with_a_mark_the_model_half_found(monkeypatch, found_down_to=100)
+    page[70:124, 150:154] = 0
+    assert tm.erase_region(page, BOX, page_mask)
+    assert page[112:124, 150:154].max() < 60
+
+
+def test_a_line_right_under_an_erased_stroke_keeps_its_ink(monkeypatch):
+    page, page_mask = _page_with_a_mark_the_model_half_found(monkeypatch, found_down_to=90)
+    page[101:103, 100:200] = 0  # 1 px below the stroke's foot
+    before = page[101:103, 100:200].copy()
+    assert tm.erase_region(page, BOX, page_mask)
+    assert page[80:96, 145:160].min() > 200
+    assert np.array_equal(page[101:103, 100:200], before)
+
+
+def test_a_small_balloon_on_a_black_panel_loses_the_whole_stroke(monkeypatch):
+    monkeypatch.setattr("scanlate.scanlate_lama.lama_ml_weights_cached", lambda: False)
+    page = np.zeros((200, 300, 3), np.uint8)
+    page[82:114, 132:168] = 255
+    page[88:110, 148:152] = 0
+    page_mask = np.zeros((200, 300), bool)
+    page_mask[88:98, 148:152] = True
+    box = {"x": 133, "y": 84, "w": 34, "h": 22, "kind": "bubble"}
+    assert tm.erase_region(page, box, page_mask, np.ones((22, 34), bool))
+    assert page[84:112, 140:160].min() > 200
+
+
 def test_balloon_shape_limits_the_erase():
     page, mask = _page_with_lettering()
     inside = np.zeros((80, 140), bool)  # nothing inside the balloon: nothing erased

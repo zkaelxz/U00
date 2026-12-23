@@ -162,6 +162,32 @@ _CONTEXT_PX = 12  # untouched art round the lettering that the fill continues fr
 _MIN_MASK_PX = 20  # fewer pixels are specks, not lettering
 
 
+_STROKE_CONTRAST = 60  # an ink mark differs from its flat ground by at least this
+_STROKE_MAX_PX = 40  # longer marks are art or an outline
+_STROKE_MIN_COVERED = 0.5  # less of it under the mask is a passing outline or a neighbour's letter
+_STROKE_GROW_PX = 2  # covers a stroke's soft edge
+
+
+def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box) -> np.ndarray:
+    """The rest of every small ink mark that `mask` covers for the most part. The model often finds part
+    of small lettering, and the fill then continues a half-covered stroke instead of removing it. A
+    mark that touches `blocked` (a balloon's outline) or runs off `roi` is art, and stays. The ground is
+    read in the box alone: round a small balloon the rest of `roi` is mostly the panel behind it."""
+    import cv2
+
+    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY).astype(np.int16)
+    ink = np.abs(gray - int(np.median(gray[in_box][~blocked[in_box]]))) > _STROKE_CONTRAST
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    x, y, w, h = (stats[:, i] for i in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP, cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
+    small = (np.maximum(w, h) <= _STROKE_MAX_PX) & (x > 0) & (y > 0) & (x + w < ink.shape[1]) & (y + h < ink.shape[0])
+    small[0] = False
+    small[np.unique(labels[blocked])] = False
+    covered = np.bincount(labels[mask], minlength=count) >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
+    whole = (small & covered)[labels]
+    grown = cv2.dilate(whole.astype(np.uint8), np.ones((2 * _STROKE_GROW_PX + 1,) * 2, np.uint8)) > 0
+    return whole | (grown & ~ink & ~blocked)
+
+
 def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None) -> bool:
     """Paints out the masked lettering of `box` in `page` (BGR, in place). `inside`, when it
     has the box's shape, limits the erase to the balloon so its outline and the art survive.
@@ -184,8 +210,12 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     ax0, ay0 = max(0, x0 - _CONTEXT_PX), max(0, y0 - _CONTEXT_PX)
     ax1, ay1 = min(w, x0 + local.shape[1] + _CONTEXT_PX), min(h, y0 + local.shape[0] + _CONTEXT_PX)
     roi = page[ay0:ay1, ax0:ax1]
-    roi_mask = np.zeros(roi.shape[:2], np.uint8)
-    roi_mask[y0 - ay0:y0 - ay0 + local.shape[0], x0 - ax0:x0 - ax0 + local.shape[1]] = local * 255
+    in_box = np.s_[y0 - ay0:y0 - ay0 + local.shape[0], x0 - ax0:x0 - ax0 + local.shape[1]]
+    found, blocked = np.zeros(roi.shape[:2], bool), np.zeros(roi.shape[:2], bool)
+    found[in_box] = local
+    if inside is not None and np.shape(inside) == local.shape:
+        blocked[in_box] = ~np.asarray(inside, bool)
+    roi_mask = (found | _cut_strokes(roi, found, blocked, in_box)).astype(np.uint8) * 255
     painted = None
     if lama_ml_weights_cached():
         try:
