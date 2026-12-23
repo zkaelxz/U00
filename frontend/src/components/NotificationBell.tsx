@@ -48,6 +48,7 @@ import {
   writeSeen,
 } from './notificationBellState'
 import { capFirst } from '../labels'
+import { iconProps } from './iconProps'
 import './notificationBell.css'
 
 const HIDE_ON = [401, 403, 404]
@@ -253,7 +254,8 @@ export function NotificationBell() {
         aria-controls={panelId}
         onClick={toggle}
       >
-        <svg className="hb-icon" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" focusable="false">
+        {/* Alerts, not the Jobs list. Filled, so the base outline is switched off. */}
+        <svg className="hb-icon" {...iconProps(18)} stroke="none">
           <path
             fill="currentColor"
             d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6v-5a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"

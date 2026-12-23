@@ -10,6 +10,7 @@ import { api } from '../api/client'
 import { cancelJob, clearFinishedJobs, deleteJob, forceStopJob, getQueueSummary } from '../api/jobs'
 import { Badge } from '../components/Badge'
 import { ButtonLink } from '../components/Button'
+import { Card } from '../components/Card'
 import { useDeveloperMode } from '../hooks/developerMode'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { PageShell } from '../components/PageShell'
@@ -23,7 +24,7 @@ import { usePcOnly } from '../hooks/usePcOnly'
 import { cancelsAnyJob, useSession } from '../hooks/useSession'
 import { routeHref, useRoute } from '../router'
 import {
-  CANCEL_RULE_NOTE, FORCE_STOP_HINT, cancelHint, cancelNeedsConfirm, jobOutcomeDetail, jobOutcomeText, offersCancel, offersForceStop, queueLine, queuePlace,
+  CANCEL_RULE_NOTE, FORCE_STOP_HINT, attentionText, cancelHint, cancelNeedsConfirm, jobOutcomeDetail, jobOutcomeText, offersCancel, offersForceStop, queueLine, queuePlace,
   shownStatus, type JobQueueSummary, type JobRecord,
 } from '../types/jobs'
 import { formatJobDuration, isActive, isFinished, jobBaseName, jobTimeLeftText, jobDetail, jobStatusLabel, jobTitledName, plainJobText } from './diagnosticsFormat'
@@ -36,7 +37,7 @@ import { Toggle } from '../components/Toggle'
 import { tabButtonId, tabPanelId } from '../components/tabIds'
 import { RunSettings } from './jobs/RunSettings'
 import {
-  KIND_OPTIONS, NO_FILTERS, RANGE_OPTIONS, STATUS_CHIPS, effectiveStatus, filterJobs, hasActiveFilters, jobLinks, withLinkedJob,
+  KIND_OPTIONS, NO_FILTERS, RANGE_OPTIONS, STATUS_CHIPS, attentionJobs, effectiveStatus, filterJobs, hasActiveFilters, jobLinks, withLinkedJob,
   normalizeFilters, normalizeSort, progressPercent, relativeTime, sortJobs, statusCounts,
   type JobFilters, type KindFilter, type RangeFilter, type SortDir, type SortKey,
 } from './jobs/jobsFilter'
@@ -136,6 +137,9 @@ export default function JobsPage() {
   const cancellable = (j: JobRecord) => isActive(j.status) && offersCancel(j, anyJob)
   const finishedCount = counts.finished + counts.failed + counts.cancelled
 
+  // Deliberately blind to the chips, search, kind and Mine: a filter must not hide a failure.
+  const attention = attentionJobs(all, now)
+
   async function run(action: () => Promise<unknown>) {
     try {
       await action()
@@ -193,6 +197,7 @@ export default function JobsPage() {
         <>
           {error != null && <ErrorBanner error={error} />}
           <ErrorBanner error={actionError} onDismiss={() => setActionError(null)} />
+          {attention.length > 0 && <AttentionCard jobs={attention} {...rowProps} />}
           {queue && queue.running + queue.waiting > 0 && (
             <div className="jobs-status-lines">
               <p className="muted" data-testid="jobs-queue-line">{queueLine(queue)}</p>
@@ -363,12 +368,48 @@ function StatusCell({ job, place }: { job: JobRecord; place?: number }) {
   )
 }
 
-function JobActions({ job, props, expanded, hideStage = false }: { job: JobRecord; props: RowProps; expanded: boolean; hideStage?: boolean }) {
+const ATTENTION_SHOWN = 5
+
+function AttentionCard({ jobs, ...props }: RowProps & { jobs: JobRecord[] }) {
+  const [showAll, setShowAll] = useState(false)
+  const shown = showAll ? jobs : jobs.slice(0, ATTENTION_SHOWN)
+  return (
+    <div data-testid="jobs-attention">
+      <Card title={`Needs attention (${jobs.length})`} aria-label="Needs attention">
+        <ul className="jobs-cards">
+          {shown.map((j) => {
+            const links = jobLinks(j)
+            const title = j.drama_id != null ? props.titles.get(j.drama_id) ?? `#${j.drama_id}` : null
+            const text = attentionText(j)
+            return (
+              <li key={j.job_id} data-testid={`job-attention-${j.job_id}`}>
+                {title && links.title ? <a className="jobs-card-title" href={routeHref(links.title)}>{title}</a> : null}
+                <strong>{jobBaseName(j)}</strong>
+                {text && <p><SettingsMentions text={plainJobText(text)} /></p>}
+                <JobActions job={j} props={props} compact />
+              </li>
+            )
+          })}
+        </ul>
+        {shown.length < jobs.length && (
+          <p className="actions">
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setShowAll(true)}>
+              Show {jobs.length - shown.length} more
+            </button>
+          </p>
+        )}
+      </Card>
+    </div>
+  )
+}
+
+/** `compact` is the "Needs attention" row: the ways out only, with Cancel and Details left to the list below. */
+function JobActions({ job, props, expanded = false, hideStage = false, compact = false }: { job: JobRecord; props: RowProps; expanded?: boolean; hideStage?: boolean; compact?: boolean }) {
   const name = jobTitledName(job, props.titles)
   const links = jobLinks(job)
   return (
     <div className="jobs-actions">
-      {props.cancellable(job) && (cancelNeedsConfirm(job) ? (
+      {!compact && props.cancellable(job) && (cancelNeedsConfirm(job) ? (
         <ConfirmButton name={name} label="Cancel…" verb="cancel" confirmLabel="Confirm cancel" size="sm" title={cancelHint(job.job_id)} onConfirm={() => props.onCancel(job.job_id)} />
       ) : (
         <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Cancel ${name}`} title={cancelHint(job.job_id)} onClick={() => props.onCancel(job.job_id)}>
@@ -386,9 +427,11 @@ function JobActions({ job, props, expanded, hideStage = false }: { job: JobRecor
           Open {links.stage.label.toLowerCase()}
         </ButtonLink>
       )}
-      <button type="button" className={buttonClass('secondary', 'sm')} aria-expanded={expanded} aria-label={`Details for ${name}`} onClick={() => props.onToggle(job.job_id)}>
-        Details
-      </button>
+      {!compact && (
+        <button type="button" className={buttonClass('secondary', 'sm')} aria-expanded={expanded} aria-label={`Details for ${name}`} onClick={() => props.onToggle(job.job_id)}>
+          Details
+        </button>
+      )}
       {props.pc !== 'remote' && isFinished(job.status) && <ConfirmButton name={name} confirmLabel="Confirm delete" size="sm" onConfirm={() => props.onDelete(job.job_id)} />}
     </div>
   )

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { QueueItem, QueueSettingField, QueueState } from '../../types/queue'
 import {
-  ADD_STEP_LABELS, STEP_HELP, canRemove, canRetry, changedEdits, finishedCount, itemName, queueSummary, runStateText, savedSettingValue, scheduleText, settingsStage, queueStatusLabel, statusTone,
+  ADD_STEP_LABELS, STEP_HELP, canRemove, canRetry, changedEdits, finishedCount, itemName, queueSummary, rulesSummary, runStateText, savedSettingValue, scheduleText, settingsStage, queueStatusLabel, statusTone,
   translateCostNote,
 } from './queueModel'
 
@@ -46,6 +46,12 @@ describe('queueModel', () => {
     expect(queueSummary(queue({ state: 'paused', items: [item()] }))).toBe('Paused · 1 waiting')
     expect(queueSummary(queue({ items: [item()], schedule: { time: '23:30', start_at: 1, missed: false } }))).toBe('1 waiting · starts at 23:30')
     expect(queueSummary(queue({ items: [item()], schedule: { time: '23:30', start_at: 1, missed: true } }))).toBe('1 waiting · start time missed')
+  })
+
+  it('sums up the folded night hours and rules', () => {
+    expect(rulesSummary(queue())).toBe('Night 01:00 to 07:00 · self-check on')
+    expect(rulesSummary(queue({ night: { start: '23:00', end: '06:00', self_check: false }, stop_on_failure: true, overlap_online_translate: true })))
+      .toBe('Night 23:00 to 06:00 · stops when an item fails · transcribes beside online translation')
   })
 
   it('shows a missed schedule as a question, never as a run', () => {
