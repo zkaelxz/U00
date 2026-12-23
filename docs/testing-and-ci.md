@@ -350,8 +350,8 @@ It fails on any type error not in `.basedpyright/baseline.json`, the errors that
 errors from the baseline file, and the job then fails until that smaller file is committed, so the baseline only
 shrinks; growing it takes a deliberate `basedpyright --writebaseline` that shows in the diff. Results depend on the
 installed packages and the platform, so the config pins `pythonPlatform` to Linux and the job installs
-`requirements-core.txt` plus, for the type check only, `opencv-contrib-python-headless` and `pypinyin` (versions in the
-workflow step). Install those two locally (any OpenCV package provides `cv2`) or a type error in a call to them shows
+`requirements-core.txt` plus, for the type check only, `opencv-contrib-python-headless` and `pypinyin` (pinned in
+`requirements-typecheck.txt`). Install those two locally (any OpenCV package provides `cv2`) or a type error in a call to them shows
 only in CI.
 A per-line ignore must name its rule (`# pyright: ignore[reportOptionalMemberAccess]`); a bare one is an error.
 `python tools/check_change.py` prints the command when a changed `.py` file is in scope.
