@@ -19,6 +19,7 @@ import type { RemoteSetup } from '../../types/diagnostics'
 import { ApiError } from '../../api/client'
 import { describeError, keyWritesRefused } from '../../components/errorMessages'
 import { redirectAddress, setupSummary, signInProblem, stepBadge } from './remoteSetupModel'
+import { iconProps } from '../../components/iconProps'
 
 export function RemoteSetupSection({ pc }: { pc: PcMode }) {
   if (pc === 'remote') return null
@@ -126,7 +127,8 @@ function RemoteSetupBody() {
       headAction={setup ? (
         <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Check again" title={busy ? 'Checking…' : 'Check again'}
           aria-busy={busy} disabled={busy} onClick={reload}>
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {/* Check the setup again, not restart the app. */}
+          <svg {...iconProps(18)}>
             <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
           </svg>
         </button>
