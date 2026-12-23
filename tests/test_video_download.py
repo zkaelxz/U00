@@ -79,6 +79,7 @@ class TestSessionFieldsStripped:
                 "requested_formats": [{"format_id": "1", "cookies": "x=y"}],
                 "thumbnails": [{"url": "https://cdn.example/t.jpg", "http_headers": {"Cookie": "c"}}],
                 "subtitles": {"en": [{"url": "https://cdn.example/s.vtt", "http_headers": {}}]},
+                "requested_subtitles": {"en": {"url": "https://cdn.example/s.vtt", "http_headers": {}}},
                 "entries": [{"id": "e1", "cookies": "z", "formats": [{"http_headers": {"Cookie": "q"}}]}]}
         assert video_download.strip_session_fields(info) is info
         assert "cookies" not in repr(info) and "http_headers" not in repr(info)

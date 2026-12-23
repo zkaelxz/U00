@@ -32,7 +32,7 @@ from services.sources_extension_service import (
 from sources import auth_browser, cache as src_cache, extension_marker, health, ladder, pacing, registry, store
 from sources import http as src_http
 from sources import profiles as src_profiles
-from engine_backends.shared import redact_secrets, safe_url, strip_url_queries
+from engine_backends.shared import redact_secrets, RELATIVE_QUERY, safe_url, strip_url_queries
 
 _LIGHTS = {health.GREEN: "green", health.YELLOW: "yellow", health.RED: "red"}
 
@@ -56,9 +56,6 @@ _HOST_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 
 _WIN_PATH = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s\"'<>]*")
 _UNC_PATH = re.compile(r"\\\\[^\s\"'<>]+")
-# A query after a relative request path (requests' "url: /book/7?sig=..."),
-# which _URL_IN_TEXT (absolute URLs only) doesn't see.
-_REL_QUERY = re.compile(r"(?<=[\w/\]])\?[^\s)'\"<>]+")
 _POSIX_PATH = re.compile(r"(?<![\w:/.\-])(?:~|\.{1,2})?/(?:[\w.\-~@+ ]+/)+[\w.\-~@+]*|"
                          r"(?<![\w:/.\-])~/[\w.\-~@+]+")
 
@@ -81,7 +78,7 @@ def scrub(text):
     text = _UNC_PATH.sub("[path]", text)
     text = _WIN_PATH.sub("[path]", text)
     text = _POSIX_PATH.sub("[path]", text)
-    text = _REL_QUERY.sub("", text)
+    text = RELATIVE_QUERY.sub("", text)
     return text
 
 

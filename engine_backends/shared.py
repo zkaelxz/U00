@@ -394,8 +394,13 @@ def _marked_secret(path: str) -> bool:
 # signed-in browser renders carry these in ordinary links.
 SENSITIVE_QUERY_PARAM = re.compile(
     r"([?&#;])((?:[\w.\-]*(?:token|sign|auth|session|sess|secret|credential|ticket|jwt|"
-    r"access|policy|expires|hmac|nonce|cookie|passport|key)[\w.\-]*|sid|uid|x-amz-[\w.\-]+)"
+    r"access|policy|expires|hmac|nonce|cookie|passport|key)[\w.\-]*|sid|uid|sig|x-amz-[\w.\-]+)"
     r"=)[^&#\s\"'<>\\]*", re.I)
+
+# A query after a relative request path (requests' "url: /book/7?sig=..."),
+# which _URL_IN_TEXT (absolute URLs only) doesn't see. A "?" followed by a
+# space, as in prose, is not matched.
+RELATIVE_QUERY = re.compile(r"(?<=[\w/\]])\?[^\s)'\"<>]+")
 
 
 def scrub_url_credentials(text):

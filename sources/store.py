@@ -21,7 +21,8 @@ from typing import Optional
 
 import db
 from lib import sqlite_check
-from engine_backends.shared import redact_for_storage, safe_url, scrub_url_credentials
+from engine_backends.shared import (RELATIVE_QUERY, SENSITIVE_PATH_SEGMENT, redact_for_storage,
+                                    safe_url, scrub_url_credentials)
 
 # Concrete starting defaults, plus the cache mode
 # and the chapter-check schedule. All user-editable in Settings.
@@ -404,10 +405,13 @@ def _open(path: str) -> sqlite3.Connection:
     return conn
 
 
-def migrate_file(path: str) -> None:
+def migrate_file(path: str, rescrub: bool = False) -> None:
     """Brings the sources database at `path` to the current schema and WAL
     mode. Also run on a library restore's staged copy, which connect()
-    would otherwise never migrate: its path is already initialised."""
+    would otherwise never migrate: its path is already initialised.
+    `rescrub`: run the one-time row scrub again whatever the file's
+    user_version says, for a file that was created current and then filled
+    with another file's rows (a restore)."""
     conn = _open(path)
     try:
         # WAL is stored in the file, so it is set here once rather than
@@ -417,6 +421,8 @@ def migrate_file(path: str) -> None:
         conn.executescript(SCHEMA)
         _add_missing_columns(conn)
         _backfill_followers(conn)
+        if rescrub:
+            conn.execute("PRAGMA user_version = 0")
         _scrub_stored_secrets(conn)
     finally:
         conn.close()
@@ -544,16 +550,25 @@ def _add_missing_columns(conn) -> None:
 
 
 # ---------------------------------------------------------------------------
-# What a column may hold. sources.db is in every library backup, so a signed
-# URL's token (?token=, ?sig=, a CDN's /priv/<token>/ segment) must never be
-# written to it. Every writer of a URL or error-text column in this package
-# goes through one of these, and _scrub_stored_secrets rewrites older rows
-# with the same functions, so the rule can't be skipped by a new caller.
+# What a column may hold. sources.db is in every library backup, so a fetched
+# address's token (?token=, ?sig=, a CDN's /priv/<token>/ segment) must never
+# be written to it. Every column that holds an address the app fetched or
+# derived from a page, or an error about one, is written through one of
+# these, and _scrub_stored_secrets rewrites older rows with the same
+# functions, so the rule can't be skipped by a new caller. Addresses the
+# owner typed (phone_sites, followed_channels) and the phone's own reading
+# position (grab_last_pages, cut to scheme+host+path by its service) are not
+# fetched by the app and are not covered here.
 # ---------------------------------------------------------------------------
 
+def _without_path_tokens(text: str) -> str:
+    return SENSITIVE_PATH_SEGMENT.sub(r"\1[REDACTED]", text)
+
+
 def stored_url(url) -> str:
-    """A link the app only shows: scheme + host + path."""
-    return safe_url(url)
+    """A link the app only shows: scheme + host + path, a token-shaped path
+    segment blanked."""
+    return _without_path_tokens(safe_url(url))
 
 
 def stored_key_url(url) -> str:
@@ -564,18 +579,33 @@ def stored_key_url(url) -> str:
 
 
 def stored_text(text):
-    """Error text: secrets redacted and every URL in it cut to scheme + host + path."""
-    return redact_for_storage(text)
+    """Error text: secrets redacted, every absolute URL in it cut to scheme +
+    host + path, the query after a relative path ("url: /list?sig=...")
+    dropped, and a token-shaped path segment blanked."""
+    if not text:
+        return text
+    return _without_path_tokens(RELATIVE_QUERY.sub("", redact_for_storage(str(text))))
+
+
+def _scrub_strings(value, scrub):
+    if isinstance(value, str):
+        return scrub(value)
+    if isinstance(value, dict):
+        return {k: _scrub_strings(v, scrub) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_scrub_strings(v, scrub) for v in value]
+    return value
 
 
 def _redact_any(value):
-    if isinstance(value, str):
-        return stored_text(value)
-    if isinstance(value, dict):
-        return {k: _redact_any(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_redact_any(v) for v in value]
-    return value
+    """A JSON record of attempts or capabilities: every string as stored_text."""
+    return _scrub_strings(value, stored_text)
+
+
+def stored_key_any(value):
+    """A JSON record whose strings may be URLs the app compares later (an
+    extraction result's links): every string as stored_key_url."""
+    return _scrub_strings(value, stored_key_url)
 
 
 def cache_key(url: str) -> str:
@@ -608,11 +638,12 @@ def _scrub_stored_secrets(conn) -> None:
                                  ("tracked_series", "url", stored_url),
                                  ("tracked_series", "last_check_error", stored_text),
                                  ("chapter_poll_validators", "url", stored_key_url),
-                                 ("extraction_cache", "url", stored_url)):
+                                 ("extraction_cache", "url", stored_url),
+                                 ("extraction_cache", "data", _scrub_json_keys),
+                                 ("access_attempts", "url", stored_url),
+                                 ("access_attempts", "data", _scrub_json),
+                                 ("source_capabilities", "data", _scrub_json)):
         _rewrite_column(conn, table, column, scrub)
-    _rewrite_column(conn, "access_attempts", "url", stored_url)
-    _rewrite_column(conn, "access_attempts", "data", _scrub_json)
-    _rewrite_column(conn, "source_capabilities", "data", _scrub_json)
     # cache_index: the URL becomes its hash, so a row is also a hit again.
     for row in conn.execute("SELECT rowid AS rid, url FROM cache_index").fetchall():
         if row["url"] and not _is_cache_key(row["url"]):
@@ -629,6 +660,14 @@ def _scrub_stored_secrets(conn) -> None:
     conn.execute(f"PRAGMA user_version = {SCRUBBED_VERSION}")
     conn.commit()
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    # Rows older versions deleted (an import's temporary cache rows, full URL
+    # and all) can still sit in free pages, which the backup API copies.
+    # Best effort: a reader holding the file open makes VACUUM fail, and the
+    # rows above are already rewritten.
+    try:
+        conn.execute("VACUUM")
+    except sqlite3.OperationalError:
+        pass
 
 
 def _rewrite_column(conn, table: str, column: str, scrub) -> None:
@@ -640,12 +679,19 @@ def _rewrite_column(conn, table: str, column: str, scrub) -> None:
             conn.execute(f"UPDATE {table} SET {column}=? WHERE rowid=?", (clean, row["rid"]))
 
 
-def _scrub_json(text: str) -> str:
+def _scrub_json(text, scrub_any=_redact_any) -> str:
+    # The text can come from an uploaded backup: anything that will not
+    # parse, or nests past the recursion limit, is scrubbed as plain text.
     try:
         data = json.loads(text)
-    except ValueError:
-        return stored_text(text)
-    return json.dumps(_redact_any(data), ensure_ascii=False)
+        clean = scrub_any(data)
+    except (ValueError, TypeError, RecursionError):
+        return stored_key_url(stored_text(str(text)))
+    return json.dumps(clean, ensure_ascii=False)
+
+
+def _scrub_json_keys(text) -> str:
+    return _scrub_json(text, stored_key_any)
 
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")

@@ -83,6 +83,32 @@ def test_trigger_in_sources_db_refused(isolated_db):
     assert src_store.get_setting("http_proxy_url") == ""
 
 
+def test_restoring_an_older_sources_db_scrubs_its_url_tokens(isolated_db):
+    """The staged sources.db is created current and then filled with the
+    backup's rows, so the one-time row scrub has to be forced on it
+    (audit gap G1): a pre-scrub backup must not bring tokens back."""
+    _new("A")
+    src_store.connect().close()      # the library has a sources.db to back up
+    token = "RESTORETOKENSENTINEL7c"
+    data = _tampered(_backup_bytes(), [
+        "PRAGMA user_version = 0",
+        f"INSERT INTO source_health(source, consecutive_failures, last_error) "
+        f"VALUES('oldsrc', 1, 'Challenge at https://old.example/x?token={token}')",
+        f"INSERT INTO tracked_series(source, series_id, title, url) "
+        f"VALUES('oldsrc', 's1', 'Old', 'https://old.example/s1?sig={token}')",
+        f"INSERT INTO cache_index(url, sha256, size, retention, created_at) "
+        f"VALUES('https://old.example/p?token={token}', 'ab', 1, 'keep', 1)"],
+        name="sources.db")
+    _restore(data)
+    with src_store.connect() as conn:
+        tables = [r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        dump = repr([dict(r) for t in tables for r in conn.execute(f"SELECT * FROM {t}")])
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+    assert token not in dump and "oldsrc" in dump
+    assert version == src_store.SCRUBBED_VERSION
+    assert src_store.list_tracked_series()[0]["url"] == "https://old.example/s1"
+
+
 @pytest.mark.parametrize("member", ["./backups/exports/planted.zip",
                                     "extension_token.txt.", "backups/ /x", "a//b",
                                     "NUL", "media/con.txt", "CONIN$", "lpt1/x.wav"])

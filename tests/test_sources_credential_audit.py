@@ -328,13 +328,25 @@ def test_url_tokens_are_not_stored(world):
     cached = f"{BASE}/ok/c?token={URL_TOKEN}"
     client.get(cached)                                       # cache_index
     assert client.get(cached).from_cache
+    path_token = f"aB3dEf9012345678gH-{URL_TOKEN}"
     store.track_series("credtest", "s2", "Series", f"{BASE}/series/s2?auth_key={URL_TOKEN}")
+    store.track_series("credtest", "s3", "Series", f"{BASE}/priv/{path_token}/series")
     store.mark_checked("credtest", "s2", error=f"HTTP 403 at {BASE}/list?sig={URL_TOKEN}")
+    # requests' own wording for a connection failure names a relative path
+    store.mark_checked("credtest", "s3", error=f"Max retries exceeded with url: /list?sig={URL_TOKEN} "
+                                               f"and {BASE}/priv/{path_token}/p1.jpg")
     store.save_poll_validators("credtest", "s2", (f"{BASE}/list?id=5&token={URL_TOKEN}", '"e1"', ""))
+    store.save_poll_validators("credtest", "s3", (f"{BASE}/list?id=6&sig={URL_TOKEN}", '"e2"', ""))
     store.remember_images("src.example", f"{BASE}/read.php?id=5&sign={URL_TOKEN}", ["h1"])
-    store.put_extraction("comic", "hash1", f"{BASE}/read.php?id=5&sign={URL_TOKEN}", {"picks": []})
+    store.put_extraction("comic", "hash1", f"{BASE}/read.php?id=5&sign={URL_TOKEN}", {
+        "picks": [{"id": 1}], "result": {"url": f"{BASE}/read.php?id=5&sign={URL_TOKEN}",
+                                         "pages": [{"resource_url": f"{BASE}/img/1.jpg?sig={URL_TOKEN}"}],
+                                         "next_url": f"{BASE}/read.php?id=6&sign={URL_TOKEN}"}})
+    health.record_failure("credtest", "HTTP_ERROR", f"ConnectionError: url: /x?sig={URL_TOKEN}")
     assert URL_TOKEN not in _db_dump()
     assert store.poll_validators("credtest", "s2")["url"] == f"{BASE}/list?id=5&token=[REDACTED]"
+    assert store.poll_validators("credtest", "s3")["url"] == f"{BASE}/list?id=6&sig=[REDACTED]"
+    assert store.get_extraction("comic", "hash1")["result"]["next_url"] == f"{BASE}/read.php?id=6&sign=[REDACTED]"
     # the key still tells chapters apart, and the same chapter under a new token is the same key
     assert store.hashes_seen_elsewhere("src.example", f"{BASE}/read.php?id=6", ["h1"]) == {"h1"}
     assert store.hashes_seen_elsewhere("src.example", f"{BASE}/read.php?id=5&sign=OTHER", ["h1"]) == set()
@@ -371,11 +383,17 @@ def test_rows_older_code_wrote_are_scrubbed_once_at_first_open(isolated_db, monk
         conn.execute("INSERT INTO chapter_poll_validators(source, series_id, url, etag, updated_at) "
                      "VALUES('credtest', 's1', ?, '\"e1\"', 1)", (f"{BASE}/list?id=5&token={URL_TOKEN}",))
         conn.execute("INSERT INTO extraction_cache(kind, content_hash, url, data, created_at) "
-                     "VALUES('comic', 'h', ?, '{}', 1)", (f"{BASE}/read.php?id=5&sign={URL_TOKEN}",))
+                     "VALUES('comic', 'h', ?, ?, 1)",
+                     (f"{BASE}/read.php?id=5&sign={URL_TOKEN}",
+                      json.dumps({"picks": [1], "result": {"next_url": f"{BASE}/r?id=6&sig={URL_TOKEN}"}})))
+        conn.execute("INSERT INTO extraction_cache(kind, content_hash, url, data, created_at) "
+                     "VALUES('comic', 'broken', ?, ?, 1)", (f"{BASE}/r", f"not json ?sig={URL_TOKEN}"))
         conn.executemany("INSERT INTO seen_images(domain, sha256, chapter_url) VALUES(?, ?, ?)",
                          [("src.example", "img1", f"src.example/read.php?id=5&sign={URL_TOKEN}"),
                           ("src.example", "img1", f"src.example/read.php?id=5&sign={URL_TOKEN}2"),
-                          ("src.example", "img1", "src.example/read.php?id=7")])
+                          ("src.example", "img1", "src.example/read.php?id=7"),
+                          # a row from before the key existed: the raw URL, scheme and all
+                          ("src.example", "img2", f"{BASE}/read.php?id=8&sign={URL_TOKEN}")])
     store._initialised.clear()                         # the next start of the app
 
     dump = _db_dump()
@@ -388,8 +406,12 @@ def test_rows_older_code_wrote_are_scrubbed_once_at_first_open(isolated_db, monk
         assert poll.conditional_headers(f"{BASE}/list?id=5&token={URL_TOKEN}") == {"If-None-Match": '"e1"'}
     with store.connect() as conn:
         keys = sorted(r["chapter_url"] for r in conn.execute("SELECT chapter_url FROM seen_images"))
-    assert keys == ["src.example/read.php?id=5&sign=[REDACTED]", "src.example/read.php?id=7"]
+    assert keys == [f"{BASE}/read.php?id=8&sign=[REDACTED]", "src.example/read.php?id=5&sign=[REDACTED]",
+                    "src.example/read.php?id=7"]
     assert store.hashes_seen_elsewhere("src.example", f"{BASE}/read.php?id=9", ["img1"]) == {"img1"}
+    # the scrubbed legacy row is still "this chapter", not another one
+    assert store.hashes_seen_elsewhere("src.example", f"{BASE}/read.php?id=8&sign=NEWTOKEN", ["img2"]) == set()
+    assert store.get_extraction("comic", "h")["result"]["next_url"] == f"{BASE}/r?id=6&sig=[REDACTED]"
 
     rewrites = []
     monkeypatch.setattr(store, "_rewrite_column", lambda *a: rewrites.append(a))

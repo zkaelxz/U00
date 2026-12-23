@@ -160,7 +160,7 @@ def save_thumbnail(ydl, info, path: str, max_bytes: int = THUMBNAIL_MAX_BYTES,
 # requested_formats, thumbnails and a playlist's entries each carry their own.
 SESSION_FIELDS = ("cookies", "http_headers")
 _NESTED_INFO = ("formats", "requested_formats", "requested_downloads", "thumbnails",
-                "entries", "subtitles", "automatic_captions")
+                "entries", "subtitles", "requested_subtitles", "automatic_captions")
 
 
 def strip_session_fields(info):
