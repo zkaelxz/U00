@@ -285,7 +285,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
     # status only once nothing is left untranslated.
     if not translation_finish.finish_translation_run(
             drama_id, lines, engine, engine_choice, style_preset, glossary_terms, errors,
-            cancelled=cancelled, keep_checked=keep_checked,
+            cancelled=cancelled, keep_checked=keep_checked, force_retranslate=force_retranslate,
             summary_engine=summary_engine, summary_engine_choice=summary_engine_choice,
             summary_monthly_cap_usd=summary_monthly_cap_usd, character_names=character_names,
             line_scoped=target_ids is not None,

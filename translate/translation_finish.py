@@ -211,7 +211,8 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
                            summary_monthly_cap_usd: float | None = None,
                            flags_needing_recheck: set | None = None, *, enforce_ids, embed_texts=None,
                            sentence_parts=(), stage_cb=None, judge=None, cancel_check=None,
-                           character_names=None, keep_checked: bool = False) -> bool:
+                           character_names=None, keep_checked: bool = False,
+                           force_retranslate: bool = True) -> bool:
     """What happens after translate_pipeline.translate_lines_with_engine
     returns, shared by the translate jobs so they can't drift: applies
     enforce_exact glossary terms, flags reading-speed-dense lines, saves
@@ -261,6 +262,10 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
     keep_checked: a line ticked Checked while the run worked is the user's too, even
     when the English they ticked is this run's: a substitution would untick it.
 
+    force_retranslate: False for a run that sends only untranslated lines. Its
+    substitution leaves Checked lines alone whatever keep_checked says: nobody asked
+    that run to replace them. They are still checked for review flags.
+
     cancel_check, if given, is asked after the review flags: a cancel that arrived
     during them (the source-match check) skips the episode summary, though the
     finished translation is still saved as a version."""
@@ -283,10 +288,12 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
     for ln in lines:
         ln.en = kept.get(ln.id, ln.en)
     if fixes_text:
-        substituted = _substitute(own_fresh, substitute_terms, _sentence_sources(fresh, sentence_parts))
+        spare_checked = keep_checked or not force_retranslate
+        correctable = [ln for ln in own_fresh if not kept_as_checked(ln, spare_checked)]
+        substituted = _substitute(correctable, substitute_terms, _sentence_sources(fresh, sentence_parts))
         # Compare-and-set: an edit saved since the load above is kept too.
-        for lid in db.save_lines(drama_id, own_fresh, fields=("en",), only_if_unchanged=True,
-                                 guard_fields=("zh", "reviewed") if keep_checked else ("zh",)):
+        for lid in db.save_lines(drama_id, correctable, fields=("en",), only_if_unchanged=True,
+                                 guard_fields=("zh", "reviewed") if spare_checked else ("zh",)):
             substituted.pop(lid, None)
         # The density check below reads the run's own copies: give them
         # the substituted English that is now in the database.

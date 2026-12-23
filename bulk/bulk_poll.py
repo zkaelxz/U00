@@ -222,7 +222,8 @@ def run_scheduled_job(bulk_job_id: int, engine, cost_cap_usd: float | None = Non
                            if monthly_cap_usd else None))
     finish_translation_run(did, lines, engine, job["engine"], args.get("style_preset", ""), terms,
                            errors, cancelled=bool(cancel_check_cb and cancel_check_cb()) or gate.closed, enforce_ids={ln.id for ln in lines} - checked,
-                           keep_checked=keep_checked)
+                           # A job scheduled before the row recorded this runs as it was scheduled.
+                           keep_checked=keep_checked, force_retranslate=args.get("force_retranslate", True))
     return {"translated": len(eligible), "skipped_changed": len(rows) - len(eligible) - len(ticked_since),
             "kept_your_edit": len(kept) + len(ticked_since), "batch_errors": len(errors), "cap_reached": cap.get("spent"),
             "window_closed": gate.closed,
