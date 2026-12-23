@@ -1143,6 +1143,17 @@ it can't load RapidOCR reads the rest of the run and the job says so. Cancel sto
 frame it is on (a slow frame is cut short), and captions read so far are not kept. Chinese captions read as
 Traditional are converted to Simplified when the title's script is Simplified (OpenCC ships with Baihe).
 
+**Read with Claude (paid)**, a switch beside Transcribe on a title that reads burned-in subtitles (off by default;
+it needs a Claude key and, for other accounts, permission to use paid engines). It sends whole video frames to
+Claude, so captions at the top, sides or moving around are read, not just one band. Only frames where the on-screen
+text changed are sent, plus one at least every 10 seconds; RapidOCR decides what changed, and without it frames are
+compared by their pixels, which sends many more. Each caption becomes its own line with its own times, so lines can
+overlap. Text that stays unchanged for 20 seconds or more (a show title, a question card) is left out, so a real
+caption held that long is left out too. The most it can cost shows under the switch before you start; it uses your Claude
+model setting and counts toward the monthly spending cap. If the cap (or your own limit) is reached, or Claude
+fails part way, the lines already read are kept, the result says what was not read, and the old lines are in History.
+Cancel keeps nothing, but requests already sent are still billed.
+
 ### Simplified vs Traditional Chinese
 
 For `zh` sources, the "Chinese script" select (Keep current, Simplified (Mainland), Traditional (Taiwan, Hong
