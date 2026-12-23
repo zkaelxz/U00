@@ -116,6 +116,12 @@ def _placed_regions(bubbles: list) -> list:
         and (b.get("translated_text") or "").strip())]
 
 
+def _pages_with_work(drama_id: int) -> set:
+    """Pages a render has something to draw on: those with text boxes, or with brushed strokes."""
+    return ({b["page_id"] for b in db.list_bubbles_for_drama(drama_id)}
+            | {p["id"] for p in db.list_pages(drama_id) if db.load_erase_marks(p)})
+
+
 def _drop_stale_typeset(drama_id: int, page: dict):
     """Forgets a typeset image whose text is gone, so the viewer and export
     fall back to the original instead of showing deleted English."""
@@ -193,7 +199,7 @@ def start_render(drama_id: int, page_id: int | None = None,
         owned = {p["id"] for p in db.list_pages(drama_id)}
         if not page_ids or any(pid not in owned for pid in page_ids):
             raise InvalidInputError("Pick pages that belong to this title.")
-        with_regions = {b["page_id"] for b in db.list_bubbles_for_drama(drama_id)}
+        with_regions = _pages_with_work(drama_id)
         ids = [p["id"] for p in db.list_pages(drama_id)
                if p["id"] in set(page_ids) and p["id"] in with_regions]
         if not ids:
@@ -203,7 +209,7 @@ def start_render(drama_id: int, page_id: int | None = None,
         pages_svc.require_page(drama_id, page_id)
         ids = [page_id]
     else:
-        with_regions = {b["page_id"] for b in db.list_bubbles_for_drama(drama_id)}
+        with_regions = _pages_with_work(drama_id)
         ids = [p["id"] for p in db.list_pages(drama_id) if p["id"] in with_regions]
         if not ids:
             raise UnsupportedOperationError("No page has text regions yet. Translate first.")

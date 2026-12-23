@@ -363,7 +363,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                 {t[0].toUpperCase() + t.slice(1)}
               </button>
             ))}
-            {tool === 'remove' && <RemoveControls brush={brush} busy={busy} />}
+            {tool === 'remove' && <RemoveControls brush={brush} busy={busy} allowed={canRedo} />}
           </div>
           {info && detail && (
             <div

@@ -115,3 +115,10 @@ def test_paint_out_clears_the_brushed_mark_and_leaves_the_rest(monkeypatch):
 def test_stroke_mask_covers_the_line_between_points_by_the_radius():
     mask = scanlate_hand_erase.stroke_mask((50, 100, 3), [{"r": 3, "p": [[10, 25], [90, 25]]}])
     assert mask[25, 50] == 255 and mask[28, 50] == 255 and mask[35, 50] == 0 and mask[25, 95] == 0
+
+
+def test_render_all_includes_a_page_that_has_only_strokes(client, renders):
+    did, pid, _ids = _page()
+    db.save_bubbles(pid, [])
+    db.add_erase_marks(pid, [STROKE], _rev(pid), 300)
+    assert render_svc._pages_with_work(did) == {pid}

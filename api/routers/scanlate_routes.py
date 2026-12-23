@@ -136,7 +136,7 @@ def post_region_redo(body: ScanlateRegionRedoRequest, request: Request,
 
 
 @router.post("/dramas/{drama_id}/pages/{page_id}/erase",
-             dependencies=[require_permission("lines.edit", "lines.read")],
+             dependencies=[require_permission("jobs.start", "lines.edit", "lines.read")],
              response_model=ScanlatePageDetail, responses=_EDIT_ERRS,
              summary="Paint out the brushed strokes on the page if it is still at expected_rev, "
                      "then re-render it; undo takes them back")
