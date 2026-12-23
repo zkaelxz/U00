@@ -1,5 +1,5 @@
 """
-services/line_provenance_service.py -- what produced each
+translate/line_provenance.py -- what produced each
 line's current translation (engine, model, prompt version, glossary
 version, a hash of the run's settings, of the source text and of the
 translation it produced, and the Baihe version). UI-free; rows live in the db package's
@@ -23,7 +23,7 @@ import threading
 import time
 
 import db
-from services.job_checkpoint_service import settings_hash
+from db.job_checkpoints import settings_hash
 from lib.no_window import NO_WINDOW
 
 GIT_TIMEOUT_SECONDS = 3

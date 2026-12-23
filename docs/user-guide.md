@@ -97,6 +97,10 @@ on for the details. The menu docked on the left or right, and not minimized (a m
 only), lists the pages as rows under their group names, each with its icon and its label, with the page you
 are on highlighted; inside a title, the title's own row under Library is the highlighted one, and in this
 docked menu (not floating, minimized, top or bottom) **Jobs** shows a quiet 0 until something runs.
+**Collapse menu** and **Expand menu** at its foot shrink it to icons and back, and **Float menu** and **Dock menu**
+switch between the side menu and a small floating one. On a window narrower than 1100 pixels, such as a tablet,
+the floating menu's round mark is a **Menu** button: from 900 pixels up it opens the labelled rows over the page
+(tap the page, press Esc or pick a page to close them), and on narrower ones it opens the full menu from the side.
 
 **Help** (in the **You** menu, in the phone menu, and the **?** at the top of Settings) is this guide inside
 the app. It is kept with the app, so it opens with no internet and no AI. It lists the guide's chapters and
@@ -124,6 +128,8 @@ matches stay below; if no engine is available it says so and search still works.
   access, Diagnostics and Benchmark Lab. A phone's bottom bar has Library, Online, Add, Live and **More**, which
   opens the rest, with Settings first in the block at the bottom. Tapping the bar tab you are under goes back to
   its first page, or scrolls that page to the top. Running jobs are counted on the **Jobs** button at the top.
+  A title's pages also show its own running job; when it ends, the pill briefly says **✓ Done**, **Failed**,
+  **Cancelled**, or **Ended** if the job left the list before saying how it went.
 - **Pages.** Library, Series, History (the titles you opened), Library tools (with
   Saved manga), Online (Browse, Tracked series, Updates for new chapters and live channels, and Recently read; Browse is one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Add (a
   link, a file or a title made by hand, with Discover as a tab beside Add (Developer Mode only); a name typed in its box opens Browse with

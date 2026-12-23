@@ -108,6 +108,7 @@ EXPECTED_TOP_LEVEL_FILES = [
     "translate/adaptive_style.py",
     "translate/auto_qc.py",
     "translate/emotion.py",
+    "translate/line_provenance.py",
     "translate/sentence_groups.py",
     "translate/translation_finish.py",
     "translate/translation_guide.py",

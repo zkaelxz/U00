@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { buttonClass } from '../../components/uiClasses'
 import { canFetchList, fetchPhoneSeries } from '../../phoneList'
-import { chapterCount, noteSeen, untrack, usePhoneTracked, type TrackedPhoneSeries } from '../../phoneTracked'
+import { chapterCount, noteSeen, parseTracked, untrack, usePhoneTracked, type TrackedPhoneSeries } from '../../phoneTracked'
 import { loadReads, readCount, unreadChapters } from '../../phoneReads'
 import { applyView, type FollowView } from '../following/followView'
 import { PhoneSeries, RESUME } from './PhoneSeries'
@@ -22,7 +22,7 @@ export function PhoneTracked({ view, query }: { view: FollowView; query: string 
     if (!canFetchList() || open || !known) return
     let live = true
     void syncPhone().then((changed) => {
-      if (live && changed) { setTracked(readPref<TrackedPhoneSeries[]>(browserStorage(), TRACKED_KEY, [])); redraw((n) => n + 1) }
+      if (live && changed) { setTracked(readPref(browserStorage(), TRACKED_KEY, [], parseTracked)); redraw((n) => n + 1) }
     })
     return () => { live = false }
   }, [open, known, setTracked])
