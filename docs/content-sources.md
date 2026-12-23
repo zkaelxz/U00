@@ -523,6 +523,22 @@ proxy (`http_proxy_url` in the Sources settings, HTTP or HTTPS only, empty by
 default, applied to every source adapter's requests; Windows or environment proxy settings (`HTTPS_PROXY`, `REQUESTS_CA_BUNDLE`, `.netrc`) are ignored by Sources, so behind a corporate proxy set it here; steps that open the page
 in a browser connect directly and do not use it). The API shows only
 whether one is set, never the value, and it can only be changed from the PC.
+A proxy that needs a sign-in is typed as one address (`http://user:password@host:port`):
+the setting keeps `http://host:port` alone, and the user name and password go to
+the data folder's `.env` as `BAIHE_SOURCES_PROXY_USER` and `BAIHE_SOURCES_PROXY_PASSWORD`
+(`services.sources_registry_service.set_proxy_url`; saving one takes the same
+key-write gate as an engine key, `BAIHE_API_ALLOW_KEY_WRITES=1`, which `start.bat`
+sets). The transport joins them back per request (`sources.http_transport.proxy_url_for_requests`),
+so from then on the sign-in is in neither sources.db nor a library backup (a
+pre-upgrade copy of the library made before the move keeps the old row until it
+rotates; change the proxy password if that matters); a value an older version
+stored whole is moved to `.env` once at startup. The two values are kept
+percent-encoded (`% / ? # @ :` and quotes), as a hand-written line should be too.
+Clearing the proxy, or saving an address without a sign-in, removes the two
+lines. With the key-write switch off the form never writes `.env` (the one-time
+startup move still does), so lines written by hand stay, and they are joined to
+whatever address is saved next: remove them by hand before pointing the proxy
+at a server that must not see that sign-in.
 Check the site's terms before routing around a block.
 
 ## Manual checks still to do

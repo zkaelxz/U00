@@ -355,6 +355,20 @@ def test_url_tokens_are_not_stored(world):
     assert store.hashes_seen_elsewhere("src.example", f"{BASE}/read.php?id=5&sign=OTHER", ["h1"]) == set()
 
 
+def test_the_proxy_signin_is_in_the_keys_file_not_in_sources_db(isolated_db, tmp_path, monkeypatch):
+    """G2 of docs/sources-credential-audit.md: sources.db is backed up and
+    copied; .env is left out of every backup."""
+    import env_reader
+    from services import sources_registry_service
+    env = tmp_path / ".env"
+    monkeypatch.setattr(env_reader, "default_env_path", lambda: str(env))
+    sources_registry_service.set_proxy_url("http://alex:hunter2@proxy.example:8080")
+    assert "hunter2" not in _db_dump() and "alex" not in _db_dump()
+    assert "hunter2" in env.read_text()
+    # Nothing a client can read carries it either.
+    assert "hunter2" not in json.dumps(sources_registry_service.get_settings())
+
+
 def _user_version():
     with store.connect() as conn:
         return conn.execute("PRAGMA user_version").fetchone()[0]

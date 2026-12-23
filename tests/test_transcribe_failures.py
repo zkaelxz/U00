@@ -26,8 +26,8 @@ ANIME_LISTING = [
     "tokenizer.json", "tokenizer_config.json", "vocabulary.json"]
 FIVE = ("added_tokens.json", "generation_config.json", "normalizer.json",
         "special_tokens_map.json", "tokenizer_config.json")
-KOTOBA_LISTING = [".gitattributes", "README.md", "config.json", "model.bin",
-                  "preprocessor_config.json", "tokenizer.json", "vocabulary.json"]
+JA_1_5B_LISTING = [".gitattributes", "README.md", "config.json", "model.bin",
+                   "preprocessor_config.json", "tokenizer.json", "vocabulary.json"]
 WEIGHTS_SET = ["config.json", "model.bin", "preprocessor_config.json", "tokenizer.json",
                "vocabulary.json"]
 
@@ -37,7 +37,7 @@ class TestAllowlist:
         assert ct2_repo.select_ct2_files(ANIME_LISTING) == WEIGHTS_SET
 
     def test_the_other_pinned_listings_are_accepted(self):
-        assert ct2_repo.select_ct2_files(KOTOBA_LISTING) == WEIGHTS_SET
+        assert ct2_repo.select_ct2_files(JA_1_5B_LISTING) == WEIGHTS_SET
 
     @pytest.mark.parametrize("name", FIVE)
     def test_inert_json_is_allowed_but_never_fetched(self, name):

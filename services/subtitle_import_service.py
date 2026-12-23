@@ -286,6 +286,11 @@ def import_subtitle(drama_id: int, data: bytes, filename: str = "", *, encoding:
         raise InvalidInputError("This file has problems that stop the import: "
                                 + " ".join(p.message for p in parsed.problems if p.severity == "error"))
     with restructure_service.exclusive_write(drama_id, own_job_id):
+        # Review autosave and the notes routes take no drama lock, so what they save from here on
+        # is checked inside the sync's transaction. Read before the lines, so a note or tag
+        # added after either read is unknown.
+        known_notes = restructure_service.note_ids(drama_id)
+        known_emotions = db.line_emotion_ids(drama_id)
         current = db.load_line_objects(drama_id)
         plan = _plan(drama_id, parsed, mode, split_bilingual, translation_first, current)
         if mode == "source":
@@ -300,10 +305,6 @@ def import_subtitle(drama_id: int, data: bytes, filename: str = "", *, encoding:
                     details={"reason": "confirm_replace_lines", "existing_line_count": len(current),
                              "notes_removed": lost})
             written = plan["new_lines"]
-            # Review autosave and the notes routes take no drama lock, so what they
-            # saved after `current` was loaded is checked inside the sync's transaction.
-            known_notes = {n["id"] for n in db.list_translation_notes(drama_id)}
-            known_emotions = db.line_emotion_ids(drama_id)
             history_id = db.save_line_history_snapshot(drama_id, current, SNAPSHOT_LABEL) if current else None
             if parsed.ass_header is not None:
                 # Before the lines: a failure between the two writes then

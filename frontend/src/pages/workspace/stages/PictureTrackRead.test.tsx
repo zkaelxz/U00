@@ -11,8 +11,8 @@ vi.mock('../../../api/jobs', async (orig) => ({ ...(await orig<typeof import('..
 vi.mock('../../../api/subtitleImport', async (orig) => ({
   ...(await orig<typeof import('../../../api/subtitleImport')>()), readPictureTrack: api.readPictureTrack,
 }))
-const stage = vi.hoisted(() => ({ refetchDrama: vi.fn() }))
-vi.mock('../StageContext', () => ({ useStage: () => ({ dramaId: 1, drama: { line_count: 0 }, refetchDrama: stage.refetchDrama }) }))
+const stage = vi.hoisted(() => ({ refetchDrama: vi.fn(), drama: { line_count: 0 } }))
+vi.mock('../StageContext', () => ({ useStage: () => ({ dramaId: 1, drama: stage.drama, refetchDrama: stage.refetchDrama }) }))
 
 const { act, createElement } = await import('react')
 const { createRoot } = await import('react-dom/client')
@@ -21,7 +21,7 @@ const { PictureTrackRead } = await import('./MetadataPanel')
 afterAll(() => vi.unstubAllGlobals())
 
 let unmount = async () => {}
-afterEach(async () => { await unmount(); vi.clearAllMocks() })
+afterEach(async () => { await unmount(); vi.clearAllMocks(); stage.drama.line_count = 0 })
 
 const mount = async () => {
   const container = doc.body.appendChild(doc.createElement('div')) as FakeElement
@@ -52,5 +52,12 @@ describe('reading a picture track', () => {
     await view.press()
     expect(propsOf(view.button()).disabled).toBe(false)
     expect(view.text()).not.toContain('Reading picture subtitles')
+  })
+
+  it('says notes and tags can be lost for good before it may replace lines', async () => {
+    stage.drama.line_count = 3
+    const view = await mount()
+    expect(view.text()).toMatch(/Replace the 3 current lines.*Notes and emotion tags.*Undo cannot bring them back/)
+    expect(propsOf(view.button()).disabled).toBe(true)
   })
 })

@@ -667,7 +667,7 @@ _ADVICE_RULES = (
      lambda c: c["backend"] == "anime_whisper" and c["language"] not in ("", "ja"),
      "Anime-whisper is for Japanese only.", lambda c: {"asr_backend_choice": "whisper"}),
     ("ja_model_language", "blocked",
-     lambda c: c["model"] in ("ja-1.5b", "kotoba-v2") and _runs_whisper(c) and c["language"] not in ("", "ja"),
+     lambda c: c["model"] == "ja-1.5b" and _runs_whisper(c) and c["language"] not in ("", "ja"),
      "This Whisper model is for Japanese only.", lambda c: {"whisper_size": "large-v3"}),
     ("zh_model_language", "blocked",
      lambda c: c["model"] == "breeze-asr-25" and _runs_whisper(c) and c["language"] not in ("", "zh"),

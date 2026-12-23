@@ -395,7 +395,69 @@ class TestExtractTextFromImagesUsesResolvedLang:
 
     def test_auto_picks_hayai_ocr_for_ja_when_installed(self, monkeypatch):
         monkeypatch.setattr(ocr, "backend_problem", lambda backend, *a, **k: None)
+        monkeypatch.setattr(ocr, "hayai_code_refused", lambda: False)
         assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
+
+    @staticmethod
+    def _hayai_copy(monkeypatch, tmp_path):
+        """A complete Hayai snapshot of stand-in files whose sizes and fingerprints the app expects."""
+        import hashlib
+        from lib import model_offline
+        sizes, code = {}, {}
+        for name in ocr.HAYAI_OCR_FILES:
+            body = f"stand-in {name}\n".encode()
+            (tmp_path / name).write_bytes(body)
+            sizes[name] = len(body)
+            if name in ocr.HAYAI_OCR_CODE:
+                code[name] = hashlib.sha256(body).hexdigest()
+        monkeypatch.setattr(ocr, "HAYAI_OCR_FILES", sizes)
+        monkeypatch.setattr(ocr, "HAYAI_OCR_CODE", code)
+        monkeypatch.setattr(ocr, "_hayai_code_seen", (None, False))
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: str(tmp_path))
+        monkeypatch.setattr(ocr, "backend_problem", lambda backend, *a, **k: None)
+
+    def test_auto_picks_manga_ocr_when_the_hayai_copy_is_refused(self, monkeypatch, tmp_path):
+        self._hayai_copy(monkeypatch, tmp_path)
+        assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
+        # Same size, different bytes: only the fingerprint tells them apart.
+        target = tmp_path / "modeling_hayai.py"
+        target.write_bytes(target.read_bytes().upper())
+        assert ocr.auto_ocr_backend("ja") == "manga_ocr"
+
+    def test_auto_keeps_hayai_for_a_copy_missing_a_file_so_it_is_downloaded_again(self, monkeypatch, tmp_path):
+        self._hayai_copy(monkeypatch, tmp_path)
+        (tmp_path / "modeling_hayai.py").unlink()
+        assert ocr.hayai_code_refused() is False
+        assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
+
+    def test_a_checked_file_of_the_wrong_size_is_refused(self, monkeypatch, tmp_path):
+        # A download at a pinned revision keeps a file that is there, so this copy never mends itself.
+        self._hayai_copy(monkeypatch, tmp_path)
+        (tmp_path / "modeling_hayai.py").write_bytes(b"cut")
+        assert ocr.hayai_code_refused() is True
+        assert ocr.auto_ocr_backend("ja") == "manga_ocr"
+
+    def test_a_file_that_cannot_be_read_for_now_is_not_remembered_as_refused(self, monkeypatch, tmp_path):
+        self._hayai_copy(monkeypatch, tmp_path)
+        real = ocr._code_matches
+        monkeypatch.setattr(ocr, "_code_matches", lambda folder, fingerprints: None)
+        assert ocr.hayai_code_refused() is False
+        monkeypatch.setattr(ocr, "_code_matches", real)
+        assert ocr.hayai_code_refused() is False and ocr._hayai_code_seen[1] is False
+        assert ocr._hayai_code_seen[0] is not None, "the good copy is remembered once it can be read"
+
+    def test_hayai_fingerprints_are_read_once_until_a_file_changes(self, monkeypatch, tmp_path):
+        self._hayai_copy(monkeypatch, tmp_path)
+        checked = []
+        real = ocr._code_matches
+        monkeypatch.setattr(ocr, "_code_matches", lambda *a: (checked.append(1), real(*a))[1])
+        for _ in range(3):
+            assert ocr.hayai_code_refused() is False
+        assert checked == [1]
+        target = tmp_path / "config.json"
+        target.write_bytes(target.read_bytes().upper())
+        os.utime(target, ns=(1, 1))
+        assert ocr.hayai_code_refused() is True and checked == [1, 1]
 
     def test_auto_falls_back_to_manga_ocr_when_hayai_missing(self, monkeypatch):
         monkeypatch.setattr(ocr, "backend_problem",
@@ -771,7 +833,8 @@ class _FakeInputs(dict):
         return self
 
 
-def _install_fake_transformers(monkeypatch, version="5.19.0"):
+def _install_fake_transformers(monkeypatch, version="5.19.0", new_tokens=2,
+                               reply="  今日はいい天気ですね \n"):
     import types
     calls = {}
     inputs = _FakeInputs(input_ids=_FakeTensor([[1, 2, 3]]))
@@ -787,7 +850,7 @@ def _install_fake_transformers(monkeypatch, version="5.19.0"):
 
         def generate(self, **kwargs):
             calls["generate"] = kwargs
-            return _FakeTensor([[1, 2, 3, 40, 41]])
+            return _FakeTensor([[1, 2, 3, *range(40, 40 + new_tokens)]])
 
     class FakeProcessor:
         def apply_chat_template(self, messages, **kwargs):
@@ -796,7 +859,7 @@ def _install_fake_transformers(monkeypatch, version="5.19.0"):
 
         def batch_decode(self, ids, skip_special_tokens):
             calls["decoded"] = ids.rows
-            return ["  今日はいい天気ですね \n"]
+            return [reply]
 
     def load_processor(repo, **kwargs):
         calls["processor"] = (repo, kwargs)
@@ -863,6 +926,21 @@ class TestPaddleVlMangaNative:
         monkeypatch.setattr(vram, "check_fits", lambda name: None)
         ocr.extract_text_paddle_vl_manga(page)
         assert calls["model"][1]["dtype"] == dtype
+
+    LOOP = "そうですね。" * 40
+
+    def test_a_looping_read_that_used_every_token_is_collapsed(self, monkeypatch, page):
+        _install_fake_transformers(monkeypatch, new_tokens=256, reply=self.LOOP)
+        assert ocr.extract_text_paddle_vl_manga(page) == "そうですね。"
+
+    def test_a_looping_read_of_long_lines_keeps_only_a_few(self, monkeypatch, page):
+        line = "今日はいい天気ですからみんなで出かけましょう"
+        _install_fake_transformers(monkeypatch, new_tokens=256, reply="\n".join([line] * 12))
+        assert ocr.extract_text_paddle_vl_manga(page).splitlines() == [line] * ocr._QWEN3_VL_REPEAT_LIMIT
+
+    def test_a_read_that_stopped_on_its_own_is_left_alone(self, monkeypatch, page):
+        _install_fake_transformers(monkeypatch, reply="ド" * 11)
+        assert ocr.extract_text_paddle_vl_manga(page) == "ド" * 11
 
     def test_model_is_cached_between_calls(self, monkeypatch, page):
         calls = _install_fake_transformers(monkeypatch)

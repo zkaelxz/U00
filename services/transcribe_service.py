@@ -673,6 +673,27 @@ def _apply_on_done(job_id, outcome, **apply_kwargs):
     return _apply_transcription(job_id, apply_kwargs.pop("drama_id"), outcome, **apply_kwargs)
 
 
+_REPLACE_ATTEMPTS = 5
+
+
+def _replace_lines(drama_id, lines) -> None:
+    """Snapshots the drama's lines and replaces them with `lines` (a full sync). An edit
+    saved in between (Review's autosave takes no lock, and a cancelled line job may still
+    be writing) would be in neither, so the pair is then done again rather than refused:
+    the new lines don't depend on the old ones, and a refusal would waste the whole run.
+    ConflictError, with the title's lines kept, once every attempt met another edit."""
+    for attempt in range(1, _REPLACE_ATTEMPTS + 1):
+        existing = db.load_line_objects(drama_id)
+        if existing:
+            db.save_line_history_snapshot(drama_id, existing, "before re-transcribe")
+        try:
+            db.save_lines(drama_id, lines, expect_unchanged=existing)
+            return
+        except ConflictError:
+            if attempt == _REPLACE_ATTEMPTS:
+                raise
+
+
 def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_size, use_gpu,
                          transcript_mode, alignment_method, hf_token, diarize_audio_path,
                          expected_speakers, min_speakers=None, max_speakers=None,
@@ -724,11 +745,7 @@ def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_
                    if diarize_requested else {})}
 
     background_jobs.cancel_line_jobs(drama_id)
-    if existing_lines_before:
-        db.save_line_history_snapshot(drama_id, existing_lines_before, "before re-transcribe")
-    # Full sync on purpose: these brand-new lines replace the drama's lines.
-    # Line jobs were cancelled and the old lines snapshotted just above.
-    db.save_lines(drama_id, lines)
+    _replace_lines(drama_id, lines)
     # Before the raw write: if that fails the new lines are still saved, and the old
     # Translated/Exported status must not describe them.
     db.update_drama(drama_id, status="aligned")

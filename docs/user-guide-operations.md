@@ -820,7 +820,7 @@ setting change actually helps on your own content. No test data ships with the a
 `python -m tools.asr_bench TITLE_ID --config RECIPE --config RECIPE ...` instead runs one stretch of a title's
 stored audio (`--from`/`--to` in seconds, default the first 300) through several recipes and writes
 `asr-bench-report.md` to the data folder. A recipe is a backend, a model and a few options, for example
-`whisper:large-v3-turbo`, `whisper:kotoba-v2,align=on`, `whisper:large-v3-turbo,vad=sensitive,beam=1`,
+`whisper:large-v3-turbo`, `whisper:large-v3-turbo,align=on`, `whisper:large-v3-turbo,vad=sensitive,beam=1`,
 `whisper:large-v3,difficult=on`, `qwen3_asr_vad,detector=asmr` or `qwen3_asr_long`; the first is the baseline,
 and the full grammar is in `--help` and `docs/asr-experiments.md`. It scores against `--reference FILE.srt`
 (hand-corrected subtitles on the title's timeline) or, without one, against the title's current lines. Without

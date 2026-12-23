@@ -34,7 +34,7 @@ recipe grammar:  BACKEND[:MODEL][,KEY=VALUE]...
 
   BACKEND  whisper | qwen3_asr | qwen3_asr_vad | qwen3_asr_long | anime_whisper
   MODEL    a Whisper model key from the Transcribe stage (small, medium, large-v3,
-           large-v3-turbo, ja-1.5b, kotoba-v2). Only whisper and qwen3_asr take
+           large-v3-turbo, ja-1.5b). Only whisper and qwen3_asr take
            one; omitted, the title's saved model is used. A model that is not
            recommended for the title's language is refused.
   KEYs     (each at most once; a key a backend does not use is refused)
@@ -58,7 +58,7 @@ own pinned model on first use and takes no MODEL.
 
 examples:
   whisper:large-v3-turbo
-  whisper:kotoba-v2,align=on
+  whisper:large-v3-turbo,align=on
   whisper:large-v3-turbo,vad=sensitive,beam=1
   whisper:large-v3,difficult=on
   qwen3_asr_vad,detector=asmr
