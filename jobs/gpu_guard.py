@@ -317,16 +317,29 @@ def wait_for_room_locked(job_id: str, run: dict, need_mb, error: str) -> bool:
 
 
 def cancel_restart(job_id: str) -> bool:
-    """Ends job_id's pending restart because the user cancelled it. The stopped run
-    reads "cancelled" already, so Cancel has nothing else to act on. False if none
-    is pending or the start is already under way."""
-    with _guard_lock:
-        entry = _pending.get(job_id)
-        if entry is None or entry.get("restarting"):
-            return False
-        del _pending[job_id]
-    run = entry["run"]
-    _set_message(run, f"Stopped: {entry['why']}. Cancelled, so it was not started again.")
+    """Ends job_id's pending restart because the user cancelled it. A run the guard
+    stopped reads "cancelled" already; one waiting for room is still queued, with no
+    thread and no place in the GPU queue to end it, so it is ended here. False if none
+    is pending, the start is already under way or a newer run took its place."""
+    import background_jobs
+    # Both steps under one hold of _lock: a tick already past reading _pending
+    # would otherwise find the run still queued and start it.
+    with _lock:
+        with _guard_lock:
+            entry = _pending.get(job_id)
+            if entry is None or entry.get("restarting"):
+                return False
+            del _pending[job_id]
+        run = entry["run"]
+        if _jobs.get(job_id) is not run:
+            return False   # run again by hand since: the Cancel is for that run
+        run["message"] = f"Stopped: {entry['why']}. Cancelled, so it was not started again."
+        if entry.get("room_mb") and _waiting_locked(job_id, run):
+            hooks = background_jobs._cancel_queued_locked(job_id, run)
+        else:
+            hooks = []
+            _mirror_locked(job_id)
+    background_jobs._run_finish_hooks(hooks)
     return True
 
 
