@@ -7,6 +7,7 @@ import { buttonClass } from '../../../../components/uiClasses'
 import { useSimple } from '../../StageContext'
 import type { LineFilter } from '../../../../types/review'
 import { chipLabel, countsHelp, parseJump } from './reviewLogic'
+import { iconProps } from '../../../../components/iconProps'
 
 interface FilterCounts {
   all: number | null
@@ -242,10 +243,11 @@ function GoToLine({ onGoTo }: { onGoTo: (n: number) => void }) {
   )
 }
 
+// Search within this title's lines, not the header's search everywhere.
 const SearchIcon = () => (
-  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-    <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" />
-    <line x1="15.5" y1="15.5" x2="21" y2="21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+  <svg {...iconProps(20)}>
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <line x1="15.5" y1="15.5" x2="21" y2="21" />
   </svg>
 )
 

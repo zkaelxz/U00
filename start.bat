@@ -512,6 +512,15 @@ if not errorlevel 1 (
     exit /b 1
 )
 
+REM --- The data folder ------------------------------------------------------
+REM Asked here because the server's own refusal shows only in its minimized
+REM window, which closes with it.
+%PY% -c "import sys, portable; sys.exit(portable.missing_data_dir_message() or 0)"
+if errorlevel 1 (
+    if not defined BAIHE_NOPAUSE pause
+    exit /b 1
+)
+
 REM --- Installs queued from Diagnostics ----------------------------------------
 REM Packages whose files the running app had loaded (Windows can't replace
 REM those) are installed here, before the server imports anything. It never

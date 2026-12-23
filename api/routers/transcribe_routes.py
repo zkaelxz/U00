@@ -25,7 +25,7 @@ from fastapi import APIRouter, Path, Query, Request
 from api.auth import (holds, is_at_pc, is_local_request, require_engines_allowed, require_paid_engines,
                       require_permission)
 from api.schemas import (AsrAdvice, AsrAdviceRequest, AutotuneApplyRequest, AutotuneRunRequest, AutotuneRunResult,
-                         AutotuneStatus, CompareApplyRequest, CompareApplyResult, CompareFlagRequest, CompareFlagResult,
+                         AutotuneStatus, ClaudeReadEstimate, CompareApplyRequest, CompareApplyResult, CompareFlagRequest, CompareFlagResult,
                          CompareEstimate, CompareEstimateRequest, CompareOptions,
                          CompareResult, CompareRunRequest, CompareRunResult, GapAddLinesRequest, GapAddLinesResult, TalkOverAddResult, RetimeApplyRequest, RetimeApplyResult,
                          RetimeResult, RetimeRunRequest, RetranscribeApplyRequest,
@@ -67,8 +67,21 @@ def post_transcribe_config(payload: TranscribeConfigUpdate, request: Request,
                            drama_id: int = Path(ge=1)):
     if payload.use_groq:
         require_paid_engines(request)   # Groq cloud on the owner's key
+    # Only the switch to it: the form re-sends the stored value with every save.
+    if (payload.hardsub_ocr_backend == "claude"
+            and transcribe_service.get_transcribe_config(drama_id).get("hardsub_ocr_backend") != "claude"):
+        require_paid_engines(request)
     return _for_caller(request, drama_id,
                        transcribe_service.update_transcribe_config(drama_id, **payload.model_dump()))
+
+
+@router.get("/dramas/{drama_id}/claude-read-estimate", dependencies=[require_permission("jobs.start")],
+            response_model=ClaudeReadEstimate,
+            summary="The most reading this title's captions with Claude would cost",
+            responses=error_responses(400, 404, 409, 422, 503))
+def get_claude_read_estimate(request: Request, drama_id: int = Path(ge=1)):
+    require_paid_engines(request)
+    return transcribe_service.claude_read_estimate(drama_id)
 
 
 @router.get("/asr-advice", dependencies=[require_permission("library.read")], response_model=AsrAdvice,
@@ -85,8 +98,10 @@ def get_asr_advice(payload: Annotated[AsrAdviceRequest, Query()]):
 def check_run_allowed(request: Request, drama_id: int, payload: TranscribeRunRequest) -> None:
     """The caller-dependent checks for a transcribe run, shared with the
     upload that starts one (POST /api/media/dramas/{id}/upload-and-transcribe)."""
-    if transcribe_service.get_transcribe_config(drama_id).get("use_groq"):
-        require_paid_engines(request)   # the stored config sends audio to Groq cloud
+    config = transcribe_service.get_transcribe_config(drama_id)
+    if config.get("use_groq") or (config.get("transcript_mode") == "hardsub_ocr"
+                                  and config.get("hardsub_ocr_backend") == "claude"):
+        require_paid_engines(request)   # the stored config sends audio to Groq, or frames to Claude
     if payload.tesseract_cmd and not is_local_request(request):
         # The server executes this path: only the PC may pick it. Remote runs
         # use the Tesseract path saved in Settings.

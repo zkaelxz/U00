@@ -10,6 +10,7 @@ from bulk.bulk_providers import make_provider
 from bulk.bulk_translate import (_character_names, _copy_english_lines, _require_batch_engine, _target_lines,
                             request_key, resolve_novel_reference, stored_translate_args, zh_hash)
 from engine_backends.medium_prompts import kind_for
+from core import kept_as_checked
 import db
 from en_cleanup import drop_em_dashes
 import source_change
@@ -135,13 +136,14 @@ def submit_reflect_stage(drama_id: int, stage: str, provider, batches: list, eng
 
 def submit_reflect_pipeline(drama_id: int, lines: list, engine, engine_choice: str,
                             translate_args: dict, provider=None, batch_size=None,
-                            force_retranslate: bool = False, estimated_usd: float | None = None) -> int:
+                            force_retranslate: bool = False, estimated_usd: float | None = None,
+                            keep_checked: bool = False) -> int:
     """Submits stage "faithful", the pipeline's own first bulk job.
     Returns its bulk_job_id -- the Bulk jobs panel shows this one first;
     stages "reflect" and "expressive" only exist once the prior stage's
     own results have actually come back (see apply_reflect_stage_results)."""
     provider = _require_batch_engine(provider or make_provider(engine_choice, engine), engine_choice)
-    targets = _copy_english_lines(drama_id, _target_lines(lines, force_retranslate))
+    targets = _copy_english_lines(drama_id, _target_lines(lines, force_retranslate, keep_checked), keep_checked)
     if not targets:
         raise ValueError("Nothing to translate -- every line already has a translation.")
     batch_size = batch_size or engine_registry.default_batch_size(engine, reflect=True)
@@ -542,7 +544,8 @@ def _write_reflect_english(job: dict, row_by_id: dict, text_by_id: dict, critiqu
         if ln is None or _stale_line(ln, row["zh_hash"]):
             _drop_or_flag_stale(ln, counts)
             continue
-        if (ln.en or "") != (row["en_at_submit"] or ""):
+        if ((ln.en or "") != (row["en_at_submit"] or "")
+                or kept_as_checked(ln, args.get("keep_checked", False))):
             counts["kept_your_edit"] += 1
             continue
         translation = (text or "").strip()

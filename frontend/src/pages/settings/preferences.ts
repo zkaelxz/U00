@@ -23,6 +23,7 @@ export const OCR_LABELS: Record<string, string> = {
   manga_ocr_ar: 'Manga OCR AR (Japanese, experimental, personal use only)',
   paddle: 'PaddleOCR (Chinese, Korean)',
   paddle_vl_manga: 'PaddleOCR-VL for manga (Japanese)',
+  paddle_vl_18: 'PaddleOCR-VL 1.8 manga (slow; best for Korean)',
   rapidocr: 'RapidOCR (Chinese, Japanese, Korean)',
   tesseract: 'Tesseract',
 }

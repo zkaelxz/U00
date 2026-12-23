@@ -8,8 +8,7 @@ this module first, because it needs `sources.store` fully defined.
 import json
 import time
 
-from engine_backends.shared import redact_for_storage
-from sources.store import (connect)
+from sources.store import connect, stored_key_url, stored_text, stored_url
 
 
 # ---------------------------------------------------------------------------
@@ -36,7 +35,7 @@ def track_series(source: str, series_id: str, title: str, url: str = "",
                      "last_checked, linked_by_user_id) VALUES(?, ?, ?, ?, ?, ?, ?) "
                      "ON CONFLICT(source, series_id) DO UPDATE SET title=excluded.title, "
                      "url=excluded.url, " + _KEEP_LINK_OWNER + ", drama_id=excluded.drama_id",
-                     (source, series_id, title, url, drama_id, now, linked_by_user_id))
+                     (source, series_id, title, stored_url(url), drama_id, now, linked_by_user_id))
         conn.execute("INSERT OR IGNORE INTO tracked_series_followers(source, series_id, user_id) "
                      "VALUES(?, ?, ?)", (source, series_id,
                                          follower_id if follower_id is not None else linked_by_user_id or 0))
@@ -341,7 +340,7 @@ def move_tracked_series(source: str, series_id: str, new_source: str, new_series
         conn.execute("INSERT INTO tracked_series(source, series_id, title, url, drama_id, "
                      "last_checked, linked_by_user_id, save_cbz, save_cbz_by_user_id, auto_import) "
                      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                     (new_source, new_series_id, title, url, drama_id, now,
+                     (new_source, new_series_id, title, stored_url(url), drama_id, now,
                       old["linked_by_user_id"], old["save_cbz"], old["save_cbz_by_user_id"],
                       old["auto_import"]))
         conn.executemany("INSERT OR IGNORE INTO known_chapters(source, series_id, chapter_id, "
@@ -395,7 +394,8 @@ def save_poll_validators(source: str, series_id: str, validators) -> None:
                      "ON CONFLICT(source, series_id) DO UPDATE SET url=excluded.url, "
                      "etag=excluded.etag, last_modified=excluded.last_modified, "
                      "updated_at=excluded.updated_at",
-                     (source, series_id, url, etag or "", last_modified or "", time.time()))
+                     (source, series_id, stored_key_url(url), etag or "", last_modified or "",
+                      time.time()))
 
 
 def list_tracked_series() -> list:
@@ -446,20 +446,16 @@ def _setting_float(conn, key: str) -> float:
         return 0.0
 
 
-def claim_check_cycle(now: float, lease_seconds: float, min_gap_seconds: float = 0.0):
+def claim_check_cycle(now: float, lease_seconds: float):
     """Claims the next chapter-check cycle for the caller, atomically across
     processes (BEGIN IMMEDIATE: one writer at a time). Refused (None) while
-    another cycle's claim is younger than `lease_seconds`, or, with
-    `min_gap_seconds` > 0 (a scheduled cycle), while the last finished
-    cycle is younger than that. Returns the claim token to pass to
-    release_check_cycle."""
+    another cycle's claim is younger than `lease_seconds`. Returns the claim
+    token to pass to release_check_cycle."""
     conn = connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
         started = _setting_float(conn, CHECK_CYCLE_LEASE_KEY)
-        last = _setting_float(conn, "last_check_cycle")
-        if (started and now - started < lease_seconds) or (
-                min_gap_seconds > 0 and now - last < min_gap_seconds):
+        if started and now - started < lease_seconds:
             conn.rollback()
             return None
         token = json.dumps(now)
@@ -480,10 +476,45 @@ def release_check_cycle(token) -> None:
                      (json.dumps(0), CHECK_CYCLE_LEASE_KEY, token))
 
 
-def mark_checked(source: str, series_id: str, error: str | None = None):
+def mark_checked(source: str, series_id: str, error: str | None = None, failed: bool = False):
+    """`failed`: the site could not be read, which spaces the next checks out; an `error` alone (an
+    import that was skipped) doesn't. The next check is left unscheduled for the scheduler to work out."""
     with connect() as conn:
-        conn.execute("UPDATE tracked_series SET last_checked=?, last_check_error=? "
-                     "WHERE source=? AND series_id=?", (time.time(), redact_for_storage(error), source, series_id))
+        conn.execute("UPDATE tracked_series SET last_checked=?, last_check_error=?, next_check_at=NULL, "
+                     "check_failures=CASE WHEN ? THEN check_failures + 1 ELSE 0 END "
+                     "WHERE source=? AND series_id=?",
+                     (time.time(), stored_text(error), failed, source, series_id))
+
+
+def chapter_arrivals(source: str, series_id: str, limit: int = 10) -> list:
+    """[(first_seen, count)] of the newest `limit` chapters that appeared after tracking began,
+    oldest first, led by the group before them, which only dates the first gap. The very first
+    group is what the series already had when it was tracked, so it says nothing about how often
+    chapters come out."""
+    with connect() as conn:
+        groups = conn.execute("SELECT first_seen, COUNT(*) AS n FROM known_chapters WHERE source=? "
+                              "AND series_id=? GROUP BY first_seen ORDER BY first_seen",
+                              (source, series_id)).fetchall()[1:]
+    out = []
+    for row in reversed(groups):
+        if limit <= 0:
+            out.append((row["first_seen"], row["n"]))
+            break
+        out.append((row["first_seen"], min(row["n"], limit)))
+        limit -= out[-1][1]
+    return out[::-1]
+
+
+def set_next_check(source: str, series_id: str, when: float, last_checked: float | None):
+    """Schedules one series, unless it has been checked since `last_checked` was read."""
+    with connect() as conn:
+        conn.execute("UPDATE tracked_series SET next_check_at=? WHERE source=? AND series_id=? "
+                     "AND last_checked IS ?", (when, source, series_id, last_checked))
+
+
+def clear_check_schedule():
+    with connect() as conn:
+        conn.execute("UPDATE tracked_series SET next_check_at=NULL")
 
 
 _OWN_DISMISSAL = ("EXISTS (SELECT 1 FROM chapter_notification_dismissals d "

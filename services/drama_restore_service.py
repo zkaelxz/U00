@@ -436,7 +436,7 @@ def refuse_newer_copy(src):
     if not running:
         return
     try:
-        db._refuse_newer_database(src, running)
+        db._refuse_newer_database(db.stored_app_version(src), running)
     except NewerDatabaseError:
         raise InvalidInputError(lrs.BACKUP_FROM_NEWER_APP) from None
 

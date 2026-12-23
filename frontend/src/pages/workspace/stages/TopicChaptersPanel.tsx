@@ -7,7 +7,7 @@ import { browserStorage, writePref } from '../../../hooks/usePersistedState'
 import { formatClock } from '../../../labels'
 import { routeHref } from '../../../router'
 import type { TopicChaptersState } from '../../../types/translateStage'
-import { positionKey } from '../../watch/watchLogic'
+import { positionKey, positionTimeKey } from '../../watch/watchLogic'
 
 // Timed topic chapters of a long title. Making them is paid for on a cloud engine, so the engine is named before it
 // runs, and the result is saved at once (there is no box to review it in). A chapter opens the Watch page there.
@@ -61,7 +61,10 @@ export function TopicChaptersPanel({ dramaId }: { dramaId: number }) {
             <li key={c.start}>
               <a
                 href={routeHref({ name: 'watch', id: dramaId })}
-                onClick={() => writePref(browserStorage(), positionKey(dramaId), c.start)}
+                onClick={() => {
+                  writePref(browserStorage(), positionKey(dramaId), c.start)
+                  writePref(browserStorage(), positionTimeKey(dramaId), Date.now())
+                }}
               >
                 {formatClock(c.start)} {c.title}
               </a>

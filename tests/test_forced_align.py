@@ -165,7 +165,7 @@ class TestBucketIntoChunks:
         import forced_align as fa
         lines = [Line(idx=0, start=0.0, end=10.0, zh="a"),
                  Line(idx=1, start=20.0, end=350.0, zh="b")]
-        with pytest.raises(ValueError, match=r"Line 1 spans"):
+        with pytest.raises(ValueError, match=r"Line 1 spans.*line_alignment\.diagnose_line_coverage\(\)"):
             fa._bucket_into_chunks(lines)
 
     def test_empty_input(self):
@@ -392,9 +392,16 @@ class TestAlignWithQwen3:
                 return [per_chunk_text_to_units[text]]
         return FakeModel()
 
+    def test_the_functions_the_errors_name_exist(self):
+        import line_alignment
+        import whisper_transcribe
+        assert hasattr(line_alignment, "diagnose_line_coverage")
+        assert hasattr(line_alignment, "align_transcript_to_timing")
+        assert hasattr(whisper_transcribe, "transcribe_for_timing")
+
     def test_rejects_unsupported_language(self):
         import forced_align as fa
-        with pytest.raises(ValueError, match="doesn't cover language"):
+        with pytest.raises(ValueError, match=r"doesn't cover language.*line_alignment\.align_transcript_to_timing\(\)"):
             fa.align_with_qwen3("/fake.wav", ["hi"], [{"start": 0, "end": 1, "text": "hi"}],
                                  language="fr")
         with pytest.raises(ValueError, match="doesn't cover language"):
@@ -402,7 +409,7 @@ class TestAlignWithQwen3:
 
     def test_rejects_missing_whisper_segments(self):
         import forced_align as fa
-        with pytest.raises(ValueError, match="needs whisper_segments"):
+        with pytest.raises(ValueError, match=r"needs whisper_segments.*whisper_transcribe\.transcribe_for_timing\(\)"):
             fa.align_with_qwen3("/fake.wav", ["你好"], [], language="zh")
 
     def test_end_to_end_with_fake_model(self, monkeypatch, tmp_path):

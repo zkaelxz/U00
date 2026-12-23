@@ -43,6 +43,8 @@ def _transcribe_rows(drama: dict) -> list:
         _row("Speaker detection", _on(config["run_start"]["run_diarize"])),
         _row("Groq (paid)", _on(config["use_groq"])),
     ]
+    if config["transcript_mode"] == "hardsub_ocr" and config["hardsub_ocr_backend"] == "claude":
+        rows.append(_row("Claude read (paid)", _on(True)))
     if (drama.get("source_language") or "zh") == "zh":
         rows.insert(2, _row("Chinese script", _words(drama.get("chinese_script") or "simplified")))
     return rows

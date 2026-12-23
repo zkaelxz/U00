@@ -1,6 +1,7 @@
 """Tests for start_translate_run + POST /api/translate-run/dramas/{id}/run
 (Migration Slice 40). Fully mocked: the offline test engine, no network."""
 import os
+import threading
 import time
 
 import pytest
@@ -420,3 +421,158 @@ def test_nothing_to_translate_says_why(isolated_db, texts, expected):
     did = _seed(texts)
     with pytest.raises(UnsupportedOperationError, match=expected):
         svc.start_translate_run(did, engine_name="fake")
+
+
+def _seed_checked(rows, **drama):
+    """rows: (zh, en, checked)."""
+    did = db.create_drama(title_zh="D", **drama)
+    db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh=z, en=en, reviewed=checked)
+                        for i, (z, en, checked) in enumerate(rows)])
+    return did
+
+
+def _by_zh(did):
+    return {r["zh"]: (r["en"], bool(r["reviewed"])) for r in db.load_lines(did)}
+
+
+def _tick(did, zh):
+    [ln] = [ln for ln in db.load_line_objects(did) if ln.zh == zh]
+    ln.reviewed = True
+    db.save_lines(did, [ln], fields=("reviewed",))
+
+
+KEEP_ROWS = [("你好", "Hello, checked", True), ("谢谢", "old", False), ("再见", "", False), ("好的", "", True)]
+
+
+def test_keep_checked_leaves_checked_lines_and_redoes_the_rest(isolated_db):
+    did = _seed_checked(KEEP_ROWS)
+    out = svc.start_translate_run(did, engine_name="fake", force_retranslate=True, keep_checked=True)
+    assert out["target_line_count"] == 3
+    job = wait_for_job(out["job_id"])
+    assert job["status"] == "done" and job["result"]["translated_count"] == 3
+    assert "kept_your_edit" not in job["result"]
+    assert _settings(out["job_id"])["keep_checked"] is True
+    # The ticked line with no English has nothing to keep, so it is translated.
+    assert _by_zh(did) == {"你好": ("Hello, checked", True), "谢谢": ("[TEST] 谢谢", False),
+                           "再见": ("[TEST] 再见", False), "好的": ("[TEST] 好的", False)}
+
+
+def test_without_keep_checked_a_forced_run_still_replaces_checked_lines(isolated_db):
+    did = _seed_checked(KEEP_ROWS)
+    out = svc.start_translate_run(did, engine_name="fake", force_retranslate=True)
+    assert out["target_line_count"] == 4
+    assert wait_for_job(out["job_id"])["result"]["translated_count"] == 4
+    assert _by_zh(did)["你好"] == ("[TEST] 你好", False)
+
+
+def test_keep_checked_with_only_checked_lines_is_refused_and_says_what_to_turn_off(isolated_db):
+    did = _seed_checked([("你好", "Hi", True), ("谢谢", "Thanks", True)])
+    with pytest.raises(UnsupportedOperationError, match="turn off Keep Checked lines"):
+        svc.start_translate_run(did, engine_name="fake", force_retranslate=True, keep_checked=True)
+    # Without force the message is the usual one: the toggle is not on screen.
+    with pytest.raises(UnsupportedOperationError, match="already has an English translation"):
+        svc.start_translate_run(did, engine_name="fake", keep_checked=True)
+
+
+def test_keep_checked_applies_inside_a_chapter_range(isolated_db):
+    did = _seed_checked([(zh, "old", zh in ("风很大。", "天亮了。")) for zh, _en in CHAPTERS])
+    out = svc.start_translate_run(did, engine_name="fake", force_retranslate=True, keep_checked=True,
+                                  chapter_from=2, chapter_to=2)
+    assert out["target_line_count"] == 2
+    assert wait_for_job(out["job_id"])["status"] == "done"
+    after = _by_zh(did)
+    assert {zh for zh, (en, _c) in after.items() if en != "old"} == {"第2章 继续", "雨停了。"}
+    assert after["风很大。"] == ("old", True) and after["天亮了。"] == ("old", True)
+
+
+@pytest.mark.parametrize("en", ["old", ""])
+def test_a_line_ticked_while_a_keeping_run_works_is_kept(isolated_db, monkeypatch, en):
+    from tests.fake_engine import FakeEngine
+    did = _seed_checked([("你好", "old", False), ("谢谢", en, False)])
+    real = FakeEngine.translate_batch
+
+    def tick_then_translate(self, zh_lines, context):
+        _tick(did, "谢谢")
+        return real(self, zh_lines, context)
+    monkeypatch.setattr(FakeEngine, "translate_batch", tick_then_translate)
+    job = wait_for_job(svc.start_translate_run(did, engine_name="fake", force_retranslate=True,
+                                               keep_checked=True)["job_id"])
+    assert _by_zh(did) == {"你好": ("[TEST] 你好", False), "谢谢": (en, True)}
+    [kept] = [r["id"] for r in db.load_lines(did) if r["zh"] == "谢谢"]
+    assert job["result"]["kept_your_edit"] == [kept] and job["result"]["translated_count"] == 1
+
+
+def _exact_term_title():
+    """A title whose exact glossary term every line's English gets wrong."""
+    sid = db.create_series("S")
+    db.upsert_glossary_term(sid, "苏杉", "Su Shan", notes="Su Xian", enforce_exact=True)
+    return _seed_checked([("苏杉笑了", "Su Xian smiled", True), ("苏杉哭了", "Su Xian cried", False)], series_id=sid)
+
+
+def _reply_with_the_wrong_name(monkeypatch, before=lambda: None):
+    from tests.fake_engine import FakeEngine
+
+    def reply(self, zh_lines, context):
+        before()
+        self.last_usage = {"input_tokens": 1, "output_tokens": 1}
+        return ["Su Xian spoke" for _ in zh_lines]
+    monkeypatch.setattr(FakeEngine, "translate_batch", reply)
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_the_exact_term_pass_leaves_kept_lines_alone(isolated_db, monkeypatch, keep):
+    did = _exact_term_title()
+    _reply_with_the_wrong_name(monkeypatch)
+    wait_for_job(svc.start_translate_run(did, engine_name="fake", force_retranslate=True,
+                                         keep_checked=keep)["job_id"])
+    after = _by_zh(did)
+    assert after["苏杉哭了"] == ("Su Shan spoke", False)
+    assert after["苏杉笑了"] == (("Su Xian smiled", True) if keep else ("Su Shan spoke", False))
+
+
+def test_the_exact_term_pass_leaves_a_line_ticked_after_its_new_english_landed(isolated_db, monkeypatch):
+    from translate import translation_finish
+    did = _exact_term_title()
+    _reply_with_the_wrong_name(monkeypatch)
+    real = translation_finish.finish_translation_run
+
+    def tick_first(*a, **k):
+        # On its own thread, as a person's request is: the job's thread may not write the tick.
+        person = threading.Thread(target=_tick, args=(did, "苏杉哭了"))
+        person.start()
+        person.join()
+        return real(*a, **k)
+    monkeypatch.setattr(translation_finish, "finish_translation_run", tick_first)
+    job = wait_for_job(svc.start_translate_run(did, engine_name="fake", force_retranslate=True,
+                                               keep_checked=True)["job_id"])
+    assert job["status"] == "done"
+    assert _by_zh(did)["苏杉哭了"] == ("Su Xian spoke", True)
+
+
+def test_a_kept_line_is_still_context_for_the_lines_after_it(isolated_db, monkeypatch):
+    from tests.fake_engine import FakeEngine
+    did = _seed_checked([("你好", "Hello, checked", True), ("谢谢", "old", False)])
+    seen = []
+    real = FakeEngine.translate_batch
+
+    def spy(self, zh_lines, context):
+        seen.append((list(zh_lines), list(context.get("recent_context") or [])))
+        return real(self, zh_lines, context)
+    monkeypatch.setattr(FakeEngine, "translate_batch", spy)
+    wait_for_job(svc.start_translate_run(did, engine_name="fake", force_retranslate=True,
+                                         keep_checked=True)["job_id"])
+    assert seen[0] == (["谢谢"], [("你好", "Hello, checked")])
+
+
+def test_the_estimate_and_the_form_count_what_a_keeping_run_would_send(isolated_db):
+    did = _seed_checked(KEEP_ROWS)
+    everything = svc.estimate_translate_cost(did, "claude", force_retranslate=True)
+    keeping = svc.estimate_translate_cost(did, "claude", force_retranslate=True, keep_checked=True)
+    assert (everything["target_line_count"], keeping["target_line_count"]) == (4, 3)
+    assert keeping["estimated_usd"] < everything["estimated_usd"]
+    assert svc.estimate_translate_cost(did, "claude", keep_checked=True)["target_line_count"] == 2
+    # A line with no source text is never sent, so it is not among the lines to replace or keep.
+    lines = db.load_line_objects(did)
+    db.save_lines(did, [*lines, Line(idx=4, start=4, end=5, zh="", en="[music]", reviewed=True)])
+    config = svc.get_translate_config(did)
+    assert (config["line_count"], config["translated_count"], config["checked_count"]) == (5, 2, 1)

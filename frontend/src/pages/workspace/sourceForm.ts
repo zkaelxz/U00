@@ -395,8 +395,9 @@ export interface AdvancedValues {
 }
 
 // ocr.default_hardsub_backend: Auto for Chinese, Korean and Japanese (RapidOCR where installed), Tesseract otherwise.
-const defaultHardsubBackend = (language?: string) => (language === 'zh' || language === 'ko' || language === 'ja' ? 'auto' : 'tesseract')
-const hardsubChanged = (v: AdvancedValues) => (v.hardsub_ocr_backend ?? defaultHardsubBackend(v.source_language)) !== defaultHardsubBackend(v.source_language)
+export const defaultHardsubBackend = (language?: string) => (language === 'zh' || language === 'ko' || language === 'ja' ? 'auto' : 'tesseract')
+// The Claude read has its own switch outside the developer options, so it is named for everyone.
+const hardsubChanged = (v: AdvancedValues) => v.hardsub_ocr_backend !== 'claude' && (v.hardsub_ocr_backend ?? defaultHardsubBackend(v.source_language)) !== defaultHardsubBackend(v.source_language)
 
 // The knobs only Developer Mode shows. Their values still ride along in every save and run.
 function developerOptionsChanged(v: AdvancedValues): number {
@@ -433,6 +434,7 @@ export function advancedSummary(v: AdvancedValues, developerMode = true): string
   if (v.difficult_audio) parts.push('difficult audio')
   if (v.vocabulary_hint) parts.push('name hint')
   if (v.use_groq) parts.push('Groq')
+  if (v.hardsub_ocr_backend === 'claude') parts.push('Claude read')
   if (v.prompt.trim()) parts.push('replacement prompt')
   if (developerMode) {
     if (hardsubChanged(v)) parts.push(`hardsub OCR ${v.hardsub_ocr_backend}`)

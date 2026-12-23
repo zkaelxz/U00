@@ -2,6 +2,8 @@
 personal notes per drama."""
 
 import contextlib
+import time
+
 from lib import clock
 
 import db
@@ -57,37 +59,50 @@ def save_personal_notes(drama_id: int, notes: str, profile_id: int | None = None
 
 def save_progress(drama_id: int, profile_id: int | None = None, last_line_idx: int | None = None,
                    audio_position_seconds: float | None = None, last_page: int | None = None,
-                   percent_complete: float | None = None, record_history: bool = True, user_id: int = 0):
+                   percent_complete: float | None = None, record_history: bool = True, user_id: int = 0,
+                   at_ms: int | None = None) -> bool:
     """Upserts the resume point for a drama, for one profile. Only the
     fields you pass are updated, so saving an audio position doesn't
     clobber the reading page. profile_id defaults to the household's
     first/only profile (_default_profile_id) -- every pre-profiles caller
-    keeps working unchanged against that one profile."""
+    keeps working unchanged against that one profile.
+
+    at_ms is when the reader was at this place (ms since 1970, None: now). A place older
+    than the stored one is refused: nothing is written and the answer is False. The
+    player and the pages keep separate times, as either can be used without the other."""
     now = clock.utcnow().isoformat()
+    now_ms = int(time.time() * 1000)
+    # A device's clock can be wrong; a stamp from the future would refuse every later save.
+    at_ms = now_ms if at_ms is None else min(at_ms, now_ms)
+    stamp = "audio_at_ms" if audio_position_seconds is not None else "page_at_ms"
     with contextlib.closing(db.get_conn()) as conn:
         profile_id = _profile_id(conn, profile_id, user_id, create=True)
         # Raw values (possibly NULL) go in deliberately: coalescing them here would
         # make excluded.<col> a real 0 and defeat the COALESCE in the conflict clause,
         # so a partial update would silently zero out the fields it didn't touch.
-        conn.execute("""
+        cur = conn.execute(f"""
             INSERT INTO progress (drama_id, profile_id, last_line_idx, audio_position_seconds,
-                                   last_page, percent_complete, last_accessed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                                   last_page, percent_complete, last_accessed_at, {stamp})
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(drama_id, profile_id) DO UPDATE SET
                 last_line_idx = COALESCE(excluded.last_line_idx, progress.last_line_idx),
                 audio_position_seconds = COALESCE(excluded.audio_position_seconds, progress.audio_position_seconds),
                 last_page = COALESCE(excluded.last_page, progress.last_page),
                 percent_complete = COALESCE(excluded.percent_complete, progress.percent_complete),
-                last_accessed_at = excluded.last_accessed_at
+                last_accessed_at = excluded.last_accessed_at,
+                {stamp} = excluded.{stamp}
+            WHERE excluded.{stamp} >= COALESCE(progress.{stamp}, 0)
         """, (drama_id, profile_id, last_line_idx, audio_position_seconds, last_page,
-             percent_complete, now))
-        if record_history and (last_line_idx is not None or percent_complete is not None):
+             percent_complete, now, at_ms))
+        saved = cur.rowcount > 0
+        if saved and record_history and (last_line_idx is not None or percent_complete is not None):
             conn.execute(
                 "INSERT INTO reading_history (drama_id, profile_id, line_id, line_idx, "
                 "percent_complete, accessed_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (drama_id, profile_id, db._line_id_for_idx(conn, drama_id, last_line_idx), last_line_idx,
                  percent_complete, now))
         conn.commit()
+    return saved
 
 
 def get_chapter_marks(drama_id: int, user_id: int = 0) -> dict:

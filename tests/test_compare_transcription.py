@@ -431,6 +431,18 @@ class TestTranslation:
         assert (p1["current_en"], p1["candidate_en"]) == ("en1", "EN:新的2")
         assert db.get_month_spend() > 0
 
+    def test_a_failed_translation_that_was_billed_is_logged_with_its_cache_tokens(self, _env, monkeypatch):
+        did, _ = _drama(1)
+        engine = _env["engine"]
+
+        def fail(_texts, _context):
+            engine.last_usage = {"input_tokens": 1000, "output_tokens": 50, "cache_read_tokens": 900}
+            raise RuntimeError("the reply could not be read")
+        monkeypatch.setattr(engine, "translate_batch", fail)
+        _run(did, translate=True, engine_name="claude", selection=ALL)
+        usage = db.get_usage_summary(did)
+        assert (usage["call_count"], usage["input_tokens"], usage["cache_read_tokens"]) == (1, 1000, 900)
+
     def test_uses_the_titles_last_run_locale_and_style_note(self, _env):
         svc.settings_service.set_settings({"default_locale": "en-GB"})
         did, _ = _drama(2, translate_start_json=json.dumps({"locale": "en-AU", "style_note": "Plain and short."}))

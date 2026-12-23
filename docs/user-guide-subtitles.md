@@ -716,9 +716,10 @@ the selected line shows a few words instead, and tapping them opens the sentence
 Each translated line can be marked **checked** (the row's "Mark checked" button, the phone sheet, or R): a
 Checked badge sits on the line, the **Not checked** chip lists the translated lines still waiting, and editing
 the English clears the mark. A mark is refused (409) if the English changed since you read it, so a translate
-job finishing under your cursor never leaves a Checked badge on text you did not see. Importing a subtitle
-file that fills every line marks the title translated, as Translate does, and once every line is translated
-the Translate stage's primary button is **Next: Review**.
+job finishing under your cursor never leaves a Checked badge on text you did not see. **Re-translate
+existing** in the Translate stage leaves Checked lines alone unless you turn **Keep Checked lines** off.
+Importing a subtitle file that fills every line marks the title translated, as Translate does, and once
+every line is translated the Translate stage's primary button is **Next: Review**.
 
 When Whisper transcribes a line, Baihe keeps how sure Whisper was of it. A line it was unsure of and that
 nobody has checked shows an **Unsure (N)** badge (N is Whisper's own score out of 100, higher meaning surer;
@@ -791,8 +792,8 @@ Settings defaults (a historical novel gets its genre style note). On a stream ti
 prompt on, Fix flagged and the line AI actions use that prompt too. New English that still leaves out a
 glossary name is saved without a flag. When hearing a line again changes its source text, the AI is still told the
 reason you flagged it for, and if no new English lands the line is marked "Source changed" with that reason
-kept in its note. Fix flagged, the AI flag pass, the consistency check, emotion tagging, translation notes and
-AI re-segmentation are refused with "the monthly cap is used up" once this month's Spending cap is spent.
+kept in its note. Fix flagged, the AI flag pass, the consistency check, emotion tagging, translation notes,
+romanizing credits and AI re-segmentation are refused with "the monthly cap is used up" once this month's Spending cap is spent.
 After a Compare transcription run, **Flag differences** flags the lines the other engine heard differently
 from the saved text (below about 60% alike), with both versions in the note; it leaves lines that already have
 a flag or were edited since, and clears its own flag on a rerun where the lines now agree. **Re-split long
@@ -1143,6 +1144,17 @@ CUDA GPU and a one-time Hugging Face download (about 9 GB for 4B, 17 GB for 8B);
 it can't load RapidOCR reads the rest of the run and the job says so. Cancel stops a Qwen3-VL run within the
 frame it is on (a slow frame is cut short), and captions read so far are not kept. Chinese captions read as
 Traditional are converted to Simplified when the title's script is Simplified (OpenCC ships with Baihe).
+
+**Read with Claude (paid)**, a switch beside Transcribe on a title that reads burned-in subtitles (off by default;
+it needs a Claude key and, for other accounts, permission to use paid engines). It sends whole video frames to
+Claude, so captions at the top, sides or moving around are read, not just one band. Only frames where the on-screen
+text changed are sent, plus one at least every 10 seconds; RapidOCR decides what changed, and without it frames are
+compared by their pixels, which sends many more. Each caption becomes its own line with its own times, so lines can
+overlap. Text that stays unchanged for 20 seconds or more (a show title, a question card) is left out, so a real
+caption held that long is left out too. The most it can cost shows under the switch before you start; it uses your Claude
+model setting and counts toward the monthly spending cap. If the cap (or your own limit) is reached, or Claude
+fails part way, the lines already read are kept, the result says what was not read, and the old lines are in History.
+Cancel keeps nothing, but requests already sent are still billed.
 
 ### Simplified vs Traditional Chinese
 

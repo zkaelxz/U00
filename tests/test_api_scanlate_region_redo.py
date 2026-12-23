@@ -111,6 +111,16 @@ def test_a_render_that_loses_the_race_still_saves_the_text(client, spy, monkeypa
     assert _redo(client, did, pid, r1, _rev(pid)).status_code == 200
 
 
+def test_a_spent_monthly_cap_refuses_before_any_work(client, spy, monkeypatch):
+    from services import settings_service
+    did, pid, (rid, *_rest) = _page()
+    monkeypatch.setattr(settings_service, "get_monthly_cap_usd", lambda *a, **k: 1.0)
+    db.log_usage(None, "claude", "claude-sonnet-5-5", "earlier", 1, 1, 1.0)
+    r = _redo(client, did, pid, rid, _rev(pid), engine="claude")
+    assert r.status_code == 400 and "cap" in r.text
+    assert spy.ocr == spy.translated == spy.renders == []
+
+
 def test_unknown_region_is_404(client, spy):
     did, pid, _ids = _page()
     assert _redo(client, did, pid, 99999, _rev(pid)).status_code == 404
