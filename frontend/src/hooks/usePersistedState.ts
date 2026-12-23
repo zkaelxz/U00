@@ -15,13 +15,22 @@ export function browserStorage(): Storage | null {
   }
 }
 
-/** The remembered value, or `fallback` when absent, unreadable or a different type. */
-export function readPref<T>(storage: StorageLike | null, key: string, fallback: T): T {
+/** Turns what was stored into a T, or null when it is not one. */
+export type PrefParser<T> = (raw: unknown) => T | null
+
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * The remembered value, or `fallback` when absent, unreadable or refused by `parse`. Without `parse` only
+ * the typeof is checked, so anything with a shape of its own needs one.
+ */
+export function readPref<T>(storage: StorageLike | null, key: string, fallback: T, parse?: PrefParser<T>): T {
   if (!storage) return fallback
   try {
     const raw = storage.getItem(PREF_KEY_PREFIX + key)
     if (raw === null) return fallback
     const value = JSON.parse(raw) as unknown
+    if (parse) return parse(value) ?? fallback
     return typeof value === typeof fallback && value !== null ? (value as T) : fallback
   } catch {
     return fallback
@@ -39,8 +48,8 @@ export function writePref<T>(storage: StorageLike | null, key: string, value: T)
   }
 }
 
-export function usePersistedState<T>(key: string, fallback: T): [T, (value: T) => void] {
-  const [value, setValue] = useState<T>(() => readPref(browserStorage(), key, fallback))
+export function usePersistedState<T>(key: string, fallback: T, parse?: PrefParser<T>): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => readPref(browserStorage(), key, fallback, parse))
   const set = useCallback(
     (next: T) => {
       setValue(next)
