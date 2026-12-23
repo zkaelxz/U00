@@ -9,7 +9,7 @@ import { mockSources, posted, searchResult } from './sourcesMocks'
 const NOW = Date.now() / 1000
 const TRACKED = [
   { source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false },
-  { source: 'beta', series_id: 'b0', title: 'Old Book', url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false },
+  { source: 'beta', series_id: 'b0', title: 'Old Book', url: '', drama_id: null, last_checked: 1, next_check_at: NOW + 3 * 86400, last_check_error: null, save_cbz: false },
 ]
 const NOTES = [
   { id: 7, source: 'alpha', series_id: 'a0', chapter_id: 'c125', title: 'Heaven Book 1', created_at: NOW - 60, dismissed: false },
@@ -48,6 +48,7 @@ test('Updates: day headings, chips, Dismiss with Undo, and the followed series u
   await expect(page.getByRole('button', { name: 'Check now' })).toBeVisible()
   await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
   await expect(page.getByRole('button', { name: 'Untrack Old Book' })).toBeVisible()
+  await expect(page.getByText('next check in 3 d')).toBeVisible()
   expect(s.unmocked).toEqual([])
 })
 
