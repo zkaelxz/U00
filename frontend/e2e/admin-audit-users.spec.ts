@@ -330,7 +330,7 @@ test('People and access: a list down the left, People first, the pane remembered
   await expect(navLink(page, 'People and access')).toBeVisible()
   const list = page.getByRole('tablist', { name: 'People and access' })
   // PC profiles is only for the PC window with sign-in off, which this mocked sign-in is not.
-  await expect(list.getByRole('tab')).toHaveText(['People0', 'Activity log', 'Remote access'])
+  await expect(list.getByRole('tab')).toHaveText(['People0', 'Sharing', 'Activity log', 'Remote access'])
   await expect(list.getByRole('tab', { name: /^People/ })).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('section[aria-label="People and access"]')).toHaveAttribute('data-page-shell', 'standard')
   // Empty text names no command.
@@ -550,7 +550,7 @@ test('People: on the PC, adds a person; away from the PC there is no form', asyn
   await expect(page.getByRole('list', { name: 'People' }).locator(':scope > li')).toHaveCount(3)
   await expect(page.getByRole('button', { name: '+ Add person' })).toHaveCount(0)
   // Away from the PC: People and Activity only.
-  await expect(page.getByRole('tablist', { name: 'People and access' }).getByRole('tab')).toHaveText(['People3', 'Activity log'])
+  await expect(page.getByRole('tablist', { name: 'People and access' }).getByRole('tab')).toHaveText(['People3', 'Sharing', 'Activity log'])
 })
 
 test('People: with 8 or more people a search narrows the list and the grid', async ({ page }) => {

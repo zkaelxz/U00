@@ -225,7 +225,7 @@ test('phone: a tracked series with a long title wraps and its controls stay insi
   })
   await mockAccess(page, s)
   await page.goto('/#/updates')
-  await page.getByText('Tracked series', { exact: true }).click()
+  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
   const row = page.locator('.sources-tracked > li')
   await expect(row.getByText(title)).toBeVisible()
   const cbz = row.getByText('Save new chapters as CBZ')

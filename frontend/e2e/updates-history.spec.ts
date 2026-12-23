@@ -26,7 +26,7 @@ test('Updates: day headings, chips, Dismiss with Undo, and the followed series u
   })
   await page.goto('/#/updates')
   await expect(page.getByRole('heading', { level: 1, name: 'Updates' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Online', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('region', { name: 'Today' }).getByText('Heaven Book 1 · new chapter')).toBeVisible()
   await expect(page.getByRole('region', { name: 'This week' }).getByText('Old Book · new chapter')).toBeVisible()
   // The title and Read open the series in Browse.
@@ -46,7 +46,7 @@ test('Updates: day headings, chips, Dismiss with Undo, and the followed series u
   expect(posted(s, '/api/sources/notifications/7/restore')).toHaveLength(1)
 
   await expect(page.getByRole('button', { name: 'Check now' })).toBeVisible()
-  await page.getByText('Tracked series', { exact: true }).click()
+  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
   await expect(page.getByRole('button', { name: 'Untrack Old Book' })).toBeVisible()
   expect(s.unmocked).toEqual([])
 })

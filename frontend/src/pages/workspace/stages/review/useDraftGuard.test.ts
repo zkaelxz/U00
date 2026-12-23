@@ -4,6 +4,7 @@ import type { ReviewLine } from '../../../../types/review'
 import type { EditState } from './LineRow'
 import type { LinesController } from './linesController'
 import { draftFromLine, rebaseDraft } from './reviewDraft'
+import { markSignedOut, resetSessionForTests } from '../../../../hooks/useSession'
 import { leaveWithDraft, offerParkedDraft, parkDraft, readParkedDraft, unparkDraft } from './useDraftGuard'
 
 vi.mock('../../../../api/restructure', () => ({ listAllLines: vi.fn() }))
@@ -83,6 +84,20 @@ describe('leaving Review with a dirty draft', () => {
     const store = new MemoryStore()
     await leaveWithDraft(fakeCtl(async () => false), editing(line(1), 'typed'), store)
     expect(readParkedDraft(7, store)?.draft.en).toBe('typed')
+  })
+
+  it('only parks it while someone else may be signed in', () => {
+    const store = new MemoryStore()
+    const ctl = fakeCtl(async () => true)
+    resetSessionForTests({ status: 'unavailable' })
+    markSignedOut(true)
+    try {
+      void leaveWithDraft(ctl, editing(line(1), 'typed'), store)
+      expect(ctl.saveEdit).not.toHaveBeenCalled()
+      expect(readParkedDraft(7, store)?.draft.en).toBe('typed')
+    } finally {
+      resetSessionForTests()
+    }
   })
 
   it('does nothing without an edit', () => {

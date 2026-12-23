@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseRoute } from '../router'
-import { routeCrumbs } from './breadcrumbs'
+import { hasCrumbTrail, routeCrumbs } from './breadcrumbs'
 
 const crumbs = (hash: string, opts = {}) => routeCrumbs(parseRoute(hash), opts)
 
@@ -22,6 +22,21 @@ describe('routeCrumbs', () => {
     expect(crumbs('#/sources/manage?tab=network')).toEqual([])
     expect(crumbs('#/settings?section=developer-mode')).toEqual([{ label: 'Settings', href: '#/settings' }, { label: 'Developer mode' }])
     expect(crumbs('#/benchmark')).toEqual([{ label: 'Diagnostics', href: '#/diagnostics' }, { label: 'Benchmark Lab' }])
+  })
+
+  it('covers the comic editor and a chapter read from Online', () => {
+    expect(crumbs('#/comic/4/edit?page=2', { title: 'A' })).toEqual([
+      { label: 'Library', href: '#/library' }, { label: 'A', href: '#/drama/4' },
+      { label: 'Comic', href: '#/comic/4?page=2' }, { label: 'Editor' },
+    ])
+    expect(routeCrumbs({ name: 'source-read', source: 's', series: '1', chapter: '2', page: null }, { title: 'Ch 2' })).toEqual([
+      { label: 'Online', href: '#/sources' }, { label: 'Ch 2' },
+    ])
+  })
+
+  it('tells the header which pages draw a trail, so Back is not doubled', () => {
+    for (const h of ['#/comic/4', '#/comic/4/edit', '#/series/3', '#/library-tools', '#/help?s=library/online']) expect(hasCrumbTrail(parseRoute(h)), h).toBe(true)
+    for (const h of ['#/library', '#/drama/4', '#/settings?section=uploads', '#/help', '#/follow/4']) expect(hasCrumbTrail(parseRoute(h)), h).toBe(false)
   })
 
   it('has none for top-level destinations and unknown routes', () => {

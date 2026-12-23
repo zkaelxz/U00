@@ -466,12 +466,6 @@ export default function LibraryPage() {
     window.location.hash = addHref
   }
 
-  const seriesLink = !!allSeries.data?.items.length && (
-    <p className="library-series-links" data-testid="library-series-links">
-      <a href={routeHref({ name: 'series-list' })}>Series ({allSeries.data.items.length})</a>
-    </p>
-  )
-
   const picked = selectedItems(items, checked)
   const clear = () => setChecked(new Set())
   const showBar = selectMode || (!phone && picked.length > 0)
@@ -566,8 +560,6 @@ export default function LibraryPage() {
         phone={phone} reloadKey={reloadKey}
       />
 
-      {phone && seriesLink}
-
       {!phone && bar}
       {!(phone && bar) && resultLine}
       <LibraryList
@@ -587,8 +579,6 @@ export default function LibraryPage() {
         continuing={continuingIds}
         onVisible={onVisible}
         onLoadError={onLoadError}
-        // A computer has room for it at the end of the quick-filter row.
-        chipsEnd={phone ? undefined : seriesLink || undefined}
         newTitleIds={newTitleIds}
       />
       {phone && bar}

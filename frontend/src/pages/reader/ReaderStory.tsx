@@ -21,7 +21,7 @@ import type {
 import type { TranslateEngine } from '../../types/translate'
 import { ActionError, EditInTranslate } from './ReaderAction'
 import { useStoredState } from '../../hooks/useStoredRun'
-import { useAction } from './useReaderAction'
+import { useAction } from '../../hooks/useAction'
 import { ENGINE_PICKER_ID, EngineLine, EnginePicker } from './ReaderEngine'
 import { trimHistory } from './readerPrefsStore'
 import type { ChosenForYou } from '../../hooks/useChosenForYou'

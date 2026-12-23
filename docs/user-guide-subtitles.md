@@ -250,7 +250,7 @@ with **In context** at the right (it drops to the next line, still at the right,
 media, the fitting action, **Re-write**, **✗ Wrong**, **〰 Partly** and a **⋯** for the card's menu) and, at
 the card's bottom edge, "Next: line 12, too fast to read · line 7, Whisper was unsure". The bar at the bottom
 has two buttons, **Skip** (skip for now) and a green **Looks right ›** (looks right, next) twice as wide.
-Under it the phone's menu stays, as words only: **Library**, **Add**, **Jobs** and **More**. Under the card,
+Under it the phone's menu stays, as words only: **Library**, **Online**, **Add**, **Live** and **More**. Under the card,
 the footer says how many other lines have no warnings, with the (i) that says why lines are listed, **Read
 them all** and **Mark the rest as checked…**; **Read them all** (or **In context**) shows All, and **Back to
 the check** in the steps panel (only while lines need a look) goes back to the queue; once a

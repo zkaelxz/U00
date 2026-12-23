@@ -290,6 +290,42 @@ export function readParkedFix(dramaId: number, store: Store | null): ParkedFix |
   return null
 }
 
+const asideKey = (dramaId: number) => `${parkKey(dramaId)}.aside`
+
+function readAside(dramaId: number, store: Store | null): string[] {
+  try {
+    const list: unknown = JSON.parse(store?.getItem(asideKey(dramaId)) ?? '[]')
+    return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Before another fix is parked: keep the one waiting to be offered in storage beside it, where a closed tab can't lose it. */
+export function setParkedAside(dramaId: number, store: Store | null): void {
+  try {
+    const raw = store?.getItem(parkKey(dramaId))
+    if (raw != null) store?.setItem(asideKey(dramaId), JSON.stringify([...readAside(dramaId, store), raw]))
+  } catch {
+    // Storage full or blocked: only the newer fix is kept.
+  }
+}
+
+/** Take the parked fix out of storage; the last one set aside is then the one waiting. */
+export function takeParked(dramaId: number, store: Store | null): void {
+  unparkFix(dramaId, store)
+  const aside = readAside(dramaId, store)
+  const next = aside.pop()
+  try {
+    if (next === undefined) return
+    store?.setItem(parkKey(dramaId), next)
+    if (aside.length) store?.setItem(asideKey(dramaId), JSON.stringify(aside))
+    else store?.removeItem(asideKey(dramaId))
+  } catch {
+    // Storage full or blocked: it stays set aside until another fix is taken.
+  }
+}
+
 /** What a parked fix comes to on the next visit: its line is gone; the line already says it (the save went through
  *  and only its answer was lost), so there is nothing to bring back; or it opens again. */
 export function parkedOutcome(parked: Pick<ParkedFix, 'draft'>, line: Pick<ReviewLine, 'en'> | undefined): 'gone' | 'saved' | 'open' {

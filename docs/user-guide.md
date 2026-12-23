@@ -48,13 +48,13 @@ may differ in detail; if a label here is off, the UI wins. They are made with `n
 [`testing-and-ci.md`](testing-and-ci.md)).
 
 **Library** holds every title; **+ Add** at the top right opens the Add page, and the tabs above the heading switch
-between Library, Updates and History.
+between Library, Series (once you have a series) and History.
 
 ![The Library with three sample titles, the Continue row and the + Add button](images/library.png)
 
 **Add** takes a link or a file and says what it found.
 
-![The Add page with the box for a link or a file](images/find-and-add.png)
+![The Add page with the box for a link or a file](images/add.png)
 
 Each title has four stages along its top: **Transcribe**, **Translate**, **Review** and **Export**.
 
@@ -119,11 +119,18 @@ matches stay below; if no engine is available it says so and search still works.
 
 - **Folds.** A heading with a small triangle before it opens and closes when clicked; a closed one shows its
   current value in one line.
-- **Pages.** Library, Updates (new chapters and live channels), History (the titles you opened), Library tools (with
-  Saved manga), Online (Browse, Tracked series and Recently read; Browse is one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Add (a
+- **Menu.** Library, Online and Add come first, then **Tools** (Text, Live) and **System** (Jobs, Library tools,
+  People and access, Diagnostics, Benchmark Lab, Settings). The Simple view leaves out Library tools, People and
+  access, Diagnostics and Benchmark Lab. A phone's bottom bar has Library, Online, Add, Live and **More**, which
+  opens the rest, with Settings first in the block at the bottom. Tapping the bar tab you are under goes back to
+  its first page, or scrolls that page to the top. Running jobs are counted on the **Jobs** button at the top.
+  A title's pages also show its own running job; when it ends, the pill briefly says **✓ Done**, **Failed**,
+  **Cancelled**, or **Ended** if the job left the list before saying how it went.
+- **Pages.** Library, Series, History (the titles you opened), Library tools (with
+  Saved manga), Online (Browse, Tracked series, Updates for new chapters and live channels, and Recently read; Browse is one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Add (a
   link, a file or a title made by hand, with Discover as a tab beside Add (Developer Mode only); a name typed in its box opens Browse with
   the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab
-  (Developer Mode) in the nav, plus each drama's Workspace stages, the Reader and Comic
+  (Developer Mode), plus each drama's Workspace stages, the Reader and Comic
   (`frontend/src/pages/`). In a title's stage tabs the underlined, bold
   tab is the open one; a ✓ marks a finished stage and the blue dot the title's next step, and a short word under each
   tab (Done, Next, To do, Optional, Needs lines) says the same in words, with the count in its place on a phone.
@@ -172,7 +179,8 @@ matches stay below; if no engine is available it says so and search still works.
   series private or shared with other people's titles in it, which a member can't (a member's private series
   takes only their own titles); away from the PC that covers series made at the PC (their Library sharing
   button shows for an admin there too), and another member's private items still change only at the PC. A PC-only action tried from another device now says so ("This can only be done on the PC that runs Baihe, not from another device.") instead of a bare "Not allowed."
-  Settings > My account and look > **Sharing** lists every title and series for an admin, away from the PC
+  People and access > **Sharing** (in the Simple view, where that page is not in the menu, use the link under
+  Settings > Sharing) lists every title and series for an admin, away from the PC
   too, grouped into Shared and Private (**Order**: Shared then private, Owner or Title; **Show**: Everything,
   Shared, Private or Private, created at the PC; and an **Owner** filter), with an **Owner** picker on each row once someone besides the PC owner
   has been added: give the item to another active account, or to "PC owner"; away from the PC it works on your
@@ -198,7 +206,9 @@ matches stay below; if no engine is available it says so and search still works.
   the comic save folder, the web-search server, the upload size limit and the away-upload switch instead of
   taking them from the backup. A device that is signed out or deactivated no longer shows the page it had
   open: the sign-in card covers it. The same person signing back in finds the page and unsaved work as they
-  left it; if someone else signs in, Baihe starts again at the Library without them. Signed in as an admin from away (the household address included), People's
+  left it; if someone else signs in, Baihe starts again at the Library without them, and the same happens in tabs left open when
+  someone else signs in from another one. Turning sign-in on forgets once what this browser remembered from before
+  (places in titles, unsaved drafts), for an admin too. Signed in as an admin from away (the household address included), People's
   buttons and Rights work on member accounts; admin accounts, Settings, Diagnostics and Library tools stay at
   the PC. With sign-in on, the account button at the top right says your name where the top bar shows its
   words, when the name is 24 letters wide or less (a kanji, kana, Hangul letter or emoji counts as two, so 12

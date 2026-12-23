@@ -148,6 +148,19 @@ def test_dark_art_the_erase_left_is_not_measured_as_letters():
     assert checks.median_letter_height(rendered, BOX, interior) == 2
 
 
+def test_leftover_specks_beside_full_size_english_do_not_make_it_tiny_text():
+    original, interior = _balloon()
+    erased = original.copy()
+    for k in range(48):  # 192 px of separate 2x2 specks, over the 0.4% leftover share
+        erased[40 + (k // 16) * 6:42 + (k // 16) * 6, 40 + (k % 16) * 8:42 + (k % 16) * 8] = 0
+    rendered = erased.copy()
+    _words(rendered, 100, 170)
+    assert checks.median_letter_height(rendered, BOX, interior, erased) == 14
+    problems = checks.region_problems(original, rendered, erased, BOX, interior)
+    assert "source-left" in problems
+    assert "tiny-text" not in problems
+
+
 def test_text_drawn_off_centre_is_still_flagged_when_the_erased_page_is_given():
     original, interior = _balloon()
     erased = original.copy()

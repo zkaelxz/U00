@@ -101,8 +101,16 @@ def median_letter_height(rendered, box: dict, interior, erased_only=None, own=No
     # neighbouring letters stay apart and a word is not measured as one tall letter.
     joined = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((3, 1), np.uint8))
     ink = ((joined > 0) & (inner > 0)).astype(np.uint8)
-    n, _labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
-    heights = [int(s[cv2.CC_STAT_HEIGHT]) for s in stats[1:] if s[cv2.CC_STAT_AREA] >= 4]
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    if erased_only is not None:
+        # Specks of source lettering the erase missed are dark on the erased page too. _dark_in keeps them
+        # when a balloon has leftovers (for the centre measure), and a few of them drag the median of
+        # full-size English under the floor; only marks the render touched are letters.
+        fresh = (b < _DARK) & (_crop(erased_only, box)[:b.shape[0], :b.shape[1]] >= _DARK)
+        keep = np.unique(labels[fresh & (labels > 0)])
+    else:
+        keep = np.arange(1, n)
+    heights = [int(stats[i][cv2.CC_STAT_HEIGHT]) for i in keep if stats[i][cv2.CC_STAT_AREA] >= 4]
     return float(np.median(heights)) if heights else None
 
 

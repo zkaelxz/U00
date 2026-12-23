@@ -24,6 +24,7 @@ import { useDocumentTitle } from './nav/documentTitle'
 import { useCountPageOpen } from './usage/pageUse'
 import { useHiddenNav } from './nav/hiddenNav'
 import { BackButton } from './nav/BackButton'
+import { hasCrumbTrail } from './nav/breadcrumbs'
 import { MenuButton, NavDrawer } from './nav/NavDrawer'
 import { PhoneBar } from './nav/PhoneBar'
 import { usePhoneBarWanted } from './nav/phoneBarRequest'
@@ -41,7 +42,6 @@ import { routeHref, useRoute } from './router'
 // Each page is its own chunk, so the first load downloads only the shell and the Library.
 const PcProfilePicker = lazy(() => import('./pages/PcProfilePicker'))
 const AdminPage = lazy(() => import('./pages/Admin'))
-const SharingPage = lazy(() => import('./pages/SharingPage'))
 const ComicPage = lazy(() => import('./pages/Comic'))
 const ComicEditor = lazy(() => import('./pages/comic/ComicEditor'))
 const BenchmarkPage = lazy(() => import('./pages/Benchmark'))
@@ -245,7 +245,6 @@ export default function App() {
       {route.name === 'jobs' && <JobsPage />}
       {route.name === 'settings' && <SettingsPage />}
       {route.name === 'admin' && <AdminPage />}
-      {route.name === 'sharing' && <SharingPage />}
       {route.name === 'translate' && <TranslatePage />}
       {route.name === 'make-subtitles' && <MakeSubtitlesPage key={route.url ?? ''} link={route.url ?? null} />}
       {route.name === 'share' && <SharePage url={route.url ?? null} />}
@@ -291,14 +290,13 @@ export default function App() {
         <div className="app-main">
           {popOut ? (
             <header className="app-header" ref={headerRef}>
-              <BackButton />
+              {!hasCrumbTrail(route) && <BackButton />}
               <PopOutMenu route={route} context={navContext} />
               {headerEnd}
             </header>
           ) : wide ? (
             <header className="app-header" ref={headerRef}>
-              {/* The Series folders page has its own Library / Series breadcrumb; a second Back beside it says the same thing. */}
-              {route.name !== 'series-list' && <BackButton />}
+              {!hasCrumbTrail(route) && <BackButton />}
               {headerEnd}
             </header>
           ) : (

@@ -1,7 +1,6 @@
 /*
  * Settings > Sharing: the caller's own "share new items" switch, off by default, for everyone signed in (and the
- * owner at the PC with sign-in off). Admins get a link to the Sharing page (SharingPage.tsx), which lists every
- * item; it is a page of its own because a household library is hundreds of rows.
+ * owner at the PC with sign-in off). Each item's own switch is in People and access > Sharing (SharingSection.tsx).
  */
 import { useEffect, useState } from 'react'
 
@@ -95,6 +94,12 @@ export function SharingCard() {
           </p>
         </div>
       )}
+      {/* People and access is left out of the Simple view's menu, so this is its way to the list. */}
+      {admin && (
+        <p className="settings-note">
+          <a href={routeHref({ name: 'admin', card: 'sharing' })}>See and change who can see each item</a>
+        </p>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -104,11 +109,6 @@ export function SharingCard() {
         <p className="settings-note" data-testid="remote-admin-sharing-note">
           {REMOTE_ADMIN_NOTE} Here you change your own items and the ones made at the PC.
         </p>
-      )}
-      {admin && (
-        <div className="settings-actions">
-          <span className="settings-note">Who can see each title and series, and who owns it. <a href={routeHref({ name: 'sharing' })}>Open the Sharing page</a></span>
-        </div>
       )}
     </Card>
   )

@@ -33,7 +33,7 @@ import { checkSummary } from './sources/sourcesSettings'
 import { useSourcesJob } from './sources/useSourcesJob'
 import { sourcesHref } from './sources/manageTabs'
 import { canReadInApp, sourceReadHref } from './sources/sourceReadLogic'
-import { LibrarySegment } from './libraryNav/LibrarySegment'
+import { OnlineSegment } from './libraryNav/OnlineSegment'
 import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
 import './updates/updates.css'
 
@@ -190,7 +190,7 @@ export default function UpdatesPage() {
       title="Updates"
       label="Updates"
       meta={sourcesOn ? `${tracked.length} tracked series` : 'New chapters and channels that are live or scheduled, newest first.'}
-      back={<LibrarySegment current="updates" />}
+      back={sourcesOn ? <OnlineSegment current="updates" /> : undefined}
       actions={canAct && tracked.length > 0 ? (
         <button type="button" className={buttonClass('primary')} disabled={running} onClick={() => check.start(() => startCheckNow())}>
           {running ? 'Checking…' : 'Check now'}
@@ -258,7 +258,7 @@ export default function UpdatesPage() {
         </Section>
       )}
       {sourcesOn && tracked.length > 0 && (
-        <Section title="Tracked series" storageKey="updates.followed" count={tracked.length}>
+        <Section title="Checking for new chapters" storageKey="updates.followed" count={tracked.length}>
           <FollowedSeries
             tracked={tracked}
             sources={data?.sources ?? null}

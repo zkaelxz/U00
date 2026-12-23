@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 
+import { Breadcrumbs } from '../nav/BreadcrumbNav'
 import { PAGE_NAMES } from '../nav/navItems'
 import { listSavedChapters, listSavedSeries } from '../api/savedComics'
 import { ButtonLink } from '../components/Button'
@@ -92,13 +93,7 @@ function ChapterList({ source, series }: { source: string; series: string }) {
       width="standard"
       className="manga-page"
       title={seriesTitle(series)}
-      back={(
-        <nav aria-label="Breadcrumb" className="reader-crumbs">
-          <a href="#/manga">Saved manga</a>
-          <span aria-hidden="true"> / </span>
-          <span>{seriesTitle(series)}</span>
-        </nav>
-      )}
+      back={<Breadcrumbs crumbs={[{ label: 'Saved manga', href: '#/manga' }, { label: seriesTitle(series) }]} />}
       meta={(
         <p className="page-meta">
           {source}

@@ -94,7 +94,7 @@ async function noSidewaysScroll(page: Page) {
 test('opens a series from the Library and uses every tab', async ({ page }) => {
   const posts = await mockSeries(page)
   await page.goto('/')
-  await page.getByText('Series (2)').click()
+  await page.getByRole('navigation', { name: 'Library sections' }).getByRole('link', { name: 'Series', exact: true }).click()
   await page.getByRole('link', { name: /^Saga/ }).first().click()
   await expect(page).toHaveURL(/#\/series\/9$/)
   await expect(page.getByRole('heading', { name: 'Saga' })).toBeVisible()
