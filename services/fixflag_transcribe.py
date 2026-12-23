@@ -32,13 +32,19 @@ def use_heard_text(ln, text) -> bool:
 
 
 def save_fixed(drama_id, lines) -> dict:
-    """Writes the job's zh/en/flag. Hearing and translating take minutes, so
-    a line the user edited or re-timed meanwhile keeps the edit instead of
-    this job's text; so does one whose source the user changed, since the
-    new English translates the old source. Returns the job-result entry
-    naming those lines ({} if none)."""
-    kept = db.save_lines(drama_id, lines, fields=("zh", "en", "flag", "flag_note"),
-                         only_if_unchanged=True, guard_fields=("zh", "start", "end"))
+    """Writes the job's zh/en/flag, keeping the lines as they were in history
+    first when there is anything to write (history holds few snapshots, so a
+    run that changed nothing must not push older ones out). Hearing and translating take minutes, so a line the user edited,
+    re-timed or unflagged meanwhile keeps the edit instead of this job's text:
+    new English translates the old source, and a new source would sit under
+    English the run never saw. Returns the job-result entry naming those
+    lines ({} if none)."""
+    fields = ("zh", "en", "flag", "flag_note")
+    if any(ln.orig is None or db.line_value(ln, f) != ln.orig.get(f) for ln in lines for f in fields):
+        db.save_line_history_snapshot(drama_id, db.load_line_objects(drama_id),
+                                      "before Fix flagged")
+    kept = db.save_lines(drama_id, lines, fields=fields,
+                         only_if_unchanged=True, guard_fields=("zh", "en", "flag", "start", "end"))
     return {"kept_your_edit": sorted(kept)} if kept else {}
 
 

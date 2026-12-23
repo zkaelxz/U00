@@ -12,6 +12,7 @@ import os
 
 import db
 import background_jobs
+import source_change
 from engine_backends import llm_tasks, translate_pipeline
 from engine_backends import paid_calls
 from translate import translation_notes
@@ -176,7 +177,8 @@ def run_fix_flagged_lines_job(job_id, drama_id, lines, audio_path, whisper_size,
     """
     Bulk version of the single-line 🔧 tools in Review & edit: for every
     currently-flagged line, re-transcribes its own timing window from the
-    original audio (skipped if there's no audio -- novel-narration has
+    original audio (never for a source_changed line: its source may be
+    typed by hand, so only its English is redone; skipped if there's no audio -- novel-narration has
     none to re-transcribe) and re-translates the result, clearing the
     flag on whichever lines that actually changed something for (a reply
     identical to the current English leaves the line flagged). Uses
@@ -215,16 +217,18 @@ def run_fix_flagged_lines_job(job_id, drama_id, lines, audio_path, whisper_size,
     # text is saved but not translated (no paid calls), so they stay flagged.
     total_flagged = len(flagged)
     heard_entries, cancelled, hearing_error = [], False, None
-    if flagged and audio_path and os.path.exists(audio_path):
+    to_hear = [ln for ln in flagged if ln.flag != source_change.SOURCE_CHANGED_FLAG]
+    if to_hear and audio_path and os.path.exists(audio_path):
         heard_entries, cancelled, hearing_error = fixflag_transcribe.hear_flagged(
-            job_id, flagged, transcribe_options_service.rehear_audio_path(drama, audio_path),
+            job_id, to_hear, transcribe_options_service.rehear_audio_path(drama, audio_path),
             fixflag_transcribe.hearing_settings(
                 drama_id, drama, whisper_size, source_language, use_gpu))
         if hearing_error:
             errors.append(hearing_error)
     heard_by_idx = {entry["idx"]: entry for entry in heard_entries}
     if cancelled or hearing_error:
-        flagged = [ln for ln in flagged if ln.idx in heard_by_idx]
+        unheard = {ln.idx for ln in to_hear} - heard_by_idx.keys()
+        flagged = [ln for ln in flagged if ln.idx not in unheard]
     try:
         with paid_job_service.job_calls(job_id, drama_id, engine, engine_choice,
                                         "fix_flagged_line") as limits:
