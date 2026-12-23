@@ -4,7 +4,6 @@ import pytest
 pytest.importorskip("fastapi")
 
 import background_jobs
-import db
 from bulk import bulk_poll, bulk_providers as bp
 from engine_backends import engine_registry
 from jobs import job_results, job_runner, job_table
