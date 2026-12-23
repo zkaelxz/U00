@@ -12,7 +12,7 @@ import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
 import { useCancelsAnyJob } from '../../../../hooks/useSession'
-import { cancelHint, isTerminalStatus, offersCancel } from '../../../../types/jobs'
+import { cancelHint, isTerminalStatus, jobFailed, jobOutcomeText, offersCancel } from '../../../../types/jobs'
 import type { TranslateRunConfig, TranslateRunEstimate } from '../../../../types/translateStage'
 import { buildRunBody, savedRunEstimateParams, savedRunForm, validateRun } from '../../translateForm'
 import { LineAiPicker } from './LineAiPicker'
@@ -102,6 +102,9 @@ export function RetranslateSelected({ dramaId, jobRunning, onChanged }: { dramaI
 
   const active = !!job && !isTerminalStatus(job.status)
   const busy = starting || active
+  // The server ends a run "done" even when every batch failed; the outcome is what says so.
+  const finished = !!job && !active
+  const incomplete = finished && (jobFailed(job) || job.outcome === 'partial')
   const blocked = selectedIds.length === 0
     ? 'Tick the lines to redo first.'
     : jobRunning && !busy ? 'Another job is running on this title. Try again when it finishes.' : null
@@ -171,8 +174,12 @@ export function RetranslateSelected({ dramaId, jobRunning, onChanged }: { dramaI
         {blocked && !busy && <p className="muted" data-testid="retranslate-selected-blocked">{blocked}</p>}
         <ErrorBanner error={error ?? pollError} onDismiss={() => setError(null)} />
         {active && job && <p className="muted" data-testid="retranslate-selected-progress">{job.message || 'Working…'}</p>}
-        {job && !active && <p className="muted" data-testid="retranslate-selected-done">{job.status === 'done' ? 'Done. The lines are updated.' : job.message || `Run ${job.status}.`}</p>}
-        {changes && !active && (
+        {job && finished && (
+          <p className="muted" data-testid="retranslate-selected-done">
+            {incomplete || job.status !== 'done' ? jobOutcomeText(job) ?? (job.message || `Run ${job.status}.`) : 'Done. The lines are updated.'}
+          </p>
+        )}
+        {changes && !active && !(incomplete && changes.length === 0 && putBackCount === 0) && (
           <div data-testid="retranslate-diff">
             <p role="status">
               {changes.length === 0

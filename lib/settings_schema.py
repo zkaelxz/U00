@@ -204,7 +204,7 @@ SETTINGS = (
           tab="translation", section="Translation style"),
     _pref("translate_reply_guard", "choice", "auto", choices="reply_guard_modes",
          label="Check translations for merged or shifted lines",
-         help="After each batch, lines that look merged into a neighbour, shifted, duplicated or still in the source script are asked again once. Extra requests are billed like any other. Claude models rarely need this and weaker engines do, so Auto checks every engine except Claude and Gemini Pro. On always checks; Off never does.",
+         help="After each batch, lines that look merged into a neighbour, shifted, duplicated or still in the source script are asked again once. Extra requests are billed like any other. Claude models rarely need this and weaker engines do, so Auto checks every engine except Claude and Gemini Pro. On always checks; Off never does. A reply that repeats one phrase over and over is caught on every engine unless this is Off.",
          tab="translation", section="Translation style"),
     _pref("novel_parallel_chapters", "int", 3, min=1, max=3, clamp=True,
           label="Chapters or scenes translated at once",

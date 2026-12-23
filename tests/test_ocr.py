@@ -314,6 +314,9 @@ class TestExtractTextFromImagesUsesResolvedLang:
                             lambda params=None: built.append(params) or (lambda path: FakeResult()))
         monkeypatch.setattr(ocr, "ensure_rapidocr_model", lambda spec: str(tmp_path / spec["file"]))
         monkeypatch.delitem(vars(ocr), "_rapidocr_instances", raising=False)
+        from image_ocr import ocr_worker
+        # The CPU engine's files are what's pinned here; a PC with a card would read with PyTorch.
+        monkeypatch.setattr(ocr_worker, "_gpu_allowed", lambda key: False)
         ocr.extract_text_rapidocr("/fake/page.png", "zh", medium=True)
         ocr.extract_text_rapidocr("/fake/frame.png", "zh")
         assert built[0]["Det.model_path"] == str(tmp_path / "PP-OCRv6_det_medium.onnx")
