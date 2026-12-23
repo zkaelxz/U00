@@ -4,7 +4,7 @@ import type { AuthMe } from '../api/auth'
 import type { SessionState } from '../hooks/useSession'
 import type { DramaSummary } from '../api/types'
 import type { ReviewLine } from '../types/review'
-import { filterEntries, guideEntries, isPaletteShortcut, lineEntries, lineSearchTitle, pageHasOwnSearch, paletteEntries, settingsEntries, titleEntries, type PaletteEntry } from './palette'
+import { filterEntries, guideEntries, isPaletteShortcut, lineEntries, lineSearchTitle, pageHasOwnSearch, paletteEntries, settingsEntries, titleEntries, guideSearchEntry, type PaletteEntry } from './palette'
 import type { NavContext } from './navItems'
 
 const owner = { id: 1, email: 'o@example.com', display_name: 'Owner', is_admin: true, is_local_owner: true }
@@ -212,7 +212,7 @@ describe('line search', () => {
 })
 
 describe('pageHasOwnSearch', () => {
-  it('drops the header search on Library, Add, Jobs and Settings only', () => {
+  it('names the pages with a search box of their own', () => {
     for (const name of ['library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings', 'help'] as const) {
       expect(pageHasOwnSearch({ name } as never)).toBe(true)
     }
@@ -233,5 +233,17 @@ describe('guideEntries', () => {
   it('carries the open title along, so a part about a stage can lead back to it', () => {
     expect(guideEntries(hits, { name: 'drama', id: 5, stage: 'review' })[1].href).toBe('#/help?s=guide/part-1&title=5')
     expect(guideEntries(hits, { name: 'read', id: 5, page: null })[1].href).toBe('#/help?s=guide/part-1')
+  })
+})
+
+describe('Help', () => {
+  it('is a page hit for "help" and for what people call a guide', () => {
+    for (const word of ['help', 'manual', 'how to']) {
+      expect(filterEntries(paletteEntries(member, { name: 'library' }), word).find((e) => e.label === 'Help')).toMatchObject({ hint: 'Page', href: '#/help' })
+    }
+  })
+
+  it('carries unmatched words to the guide search', () => {
+    expect(guideSearchEntry(' 100% & more ')).toMatchObject({ label: 'Search the guide for “100% & more”', href: '#/help?q=100%25%20%26%20more' })
   })
 })

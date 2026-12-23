@@ -10,7 +10,7 @@ import { isTranslateTab, type TranslateTab } from './pages/workspace/translateTa
 import { tabOfCard } from './pages/settings/settingsIndex'
 import { isBenchmarkTab, type BenchmarkTab } from './pages/benchmark/benchmarkTabs'
 import { isSeriesTab, type SeriesTab } from './pages/series/seriesModel'
-import { GUIDE_ID, GUIDE_ID_MAX } from './help/guideParse'
+import { GUIDE_ID, GUIDE_ID_MAX, HELP_QUERY_MAX } from './help/guideParse'
 import { isDiagnosticsCard, isDiagnosticsTab, type DiagnosticsCard, type DiagnosticsTab } from './pages/diagnostics/diagnosticsTabs'
 
 export const ADMIN_CARDS = ['people', 'activity', 'remote', 'address', 'uploads', 'pc-profiles', 'sharing'] as const
@@ -89,9 +89,9 @@ export type Route =
   | { name: 'manga-series'; source: string; series: string }
   | { name: 'manga-read'; source: string; series: string; chapter: string; page: number | null }
   | { name: 'source-read'; source: string; series: string; chapter: string; page: number | null }
-  // s: "#/help?s=subtitles/review-queue" opens that part of the user guide; no s lists the guide.
+  // s: "#/help?s=subtitles/review-queue" opens that part of the user guide; no s lists the guide, searched for q if given.
   // title: the title that was open when Help was asked, so a section about a stage can lead back to it.
-  | { name: 'help'; s?: string; title?: number }
+  | { name: 'help'; s?: string; title?: number; q?: string }
 
 // A package key from diagnostics.OPTIONAL_DEPENDENCIES ("audio-separator", "pyannote.audio"): nothing else is read from a link.
 const PACKAGE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
@@ -195,8 +195,10 @@ export function parseRoute(hash: string): Route {
     const q = new URLSearchParams(qs)
     const s = q.get('s')
     const title = q.get('title')
+    const words = q.get('q')?.slice(0, HELP_QUERY_MAX)
     return {
       name: 'help',
+      ...(words ? { q: words } : {}),
       ...(s && s.length <= GUIDE_ID_MAX && GUIDE_ID.test(s) ? { s } : {}),
       ...(title && /^\d+$/.test(title) && Number(title) >= 1 ? { title: Number(title) } : {}),
     }
@@ -334,7 +336,7 @@ export function routeHref(r: Route): string {
   if (r.name === 'settings' && r.section) return `#/settings?section=${r.section}`
   if (r.name === 'help') {
     // The id is slugs joined by "/", which a query value may carry as written.
-    const query = [r.s && `s=${r.s}`, r.title && `title=${r.title}`].filter(Boolean).join('&')
+    const query = [r.s && `s=${r.s}`, r.title && `title=${r.title}`, r.q && `q=${encodeURIComponent(r.q.slice(0, HELP_QUERY_MAX))}`].filter(Boolean).join('&')
     return query ? `#/help?${query}` : '#/help'
   }
   if (r.name === 'benchmark') {

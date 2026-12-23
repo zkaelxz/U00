@@ -613,7 +613,7 @@ class TestCheckEngineReachable:
         assert result["engine"] == "not-a-real-engine"
         assert result["error"]
 
-    def test_a_translate_call_that_raises_is_reported_as_failure(self, monkeypatch):
+    def test_a_translate_call_that_raises_is_reported_as_failure(self, isolated_db, monkeypatch):
         from engine_backends import standalone
 
         def boom(*a, **k):
@@ -623,7 +623,7 @@ class TestCheckEngineReachable:
         assert result["ok"] is False
         assert "sk-fake1234567890" not in result["error"]     # redacted, like every other engine error
 
-    def test_an_empty_translation_is_reported_as_failure_not_silently_ok(self, monkeypatch):
+    def test_an_empty_translation_is_reported_as_failure_not_silently_ok(self, isolated_db, monkeypatch):
         from engine_backends import standalone
         monkeypatch.setattr(standalone, "standalone_translate", lambda *a, **k: "")
         result = diagnostics_report.check_engine_reachable("claude", api_key="sk-x")

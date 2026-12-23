@@ -149,7 +149,8 @@ def _translate_with_retries(engine, sources, context, record_usage):
         try:
             return call_batch_bounded(
                 engine, lambda: engine.translate_batch(sources, context),
-                on_late_result=lambda: _record_engine_usage(engine, record_usage))
+                on_late_result=lambda failed: (_record_failed_attempt_usage if failed
+                                               else _record_engine_usage)(engine, record_usage))
         except (TranslationCancelled, LLMTaskTimeout):
             raise  # the late-result hook logs an abandoned request
         except Exception:

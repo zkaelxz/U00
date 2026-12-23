@@ -215,7 +215,7 @@ def check_engine_reachable(engine_name: str, api_key: str | None = None, model: 
     job, never on every page load. Any error message is passed through
     shared.redact_secrets first, matching every other place
     in this app that shows an engine error."""
-    from engine_backends import shared, engine_registry, standalone
+    from engine_backends import shared, engine_registry, paid_calls, standalone
     try:
         engine = engine_registry.get_engine(engine_name, api_key, model, base_url=base_url)
     except Exception as e:
@@ -236,6 +236,8 @@ def check_engine_reachable(engine_name: str, api_key: str | None = None, model: 
     except Exception as e:
         return {"engine": engine_name, "ok": False,
                 "error": shared.redact_secrets(str(e))}
+    finally:
+        paid_calls.record_call(engine, engine_name, "engine_test", getattr(engine, "last_usage", None))
 
 
 # ---------------------------------------------------------------------------

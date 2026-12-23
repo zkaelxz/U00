@@ -100,6 +100,21 @@ def _send(count, **extra):
     return bridge.run_images(payload, payload["images"])
 
 
+def test_a_monthly_cap_used_up_part_way_stops_the_pcs_own_batch(pipeline, monkeypatch):
+    """The PC's extension has no check in front of run_images, and one send can hold a chapter."""
+    from services import settings_service
+    monkeypatch.setattr(bridge, "engine_name_if_ready", lambda: "claude")
+    monkeypatch.setattr(settings_service, "get_monthly_cap_usd", lambda *a, **k: 1.0)
+    monkeypatch.setattr(bridge, "QUICK_READ_PAGES_AT_ONCE", 1)
+    pipeline["second_read"].set()
+    pipeline["on_read"] = lambda n: n == 1 and db.log_usage(
+        None, "claude", "claude-sonnet-5-5", "extension_translate", 1, 1, 1.0)
+    answer = _send(4)
+    assert [p["key"] for p in answer["pages"]] == ["k0", "k1"]
+    assert "cap" in answer["stopped"]
+    assert pipeline["reads"] == 2
+
+
 def test_the_next_page_is_read_while_one_translates(pipeline):
     answer = _send(3)
     assert pipeline["overlapped"] is True
