@@ -395,6 +395,7 @@ class TestExtractTextFromImagesUsesResolvedLang:
 
     def test_auto_picks_hayai_ocr_for_ja_when_installed(self, monkeypatch):
         monkeypatch.setattr(ocr, "backend_problem", lambda backend, *a, **k: None)
+        monkeypatch.setattr(ocr, "hayai_code_refused", lambda: False)
         assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
 
     @staticmethod
@@ -423,17 +424,33 @@ class TestExtractTextFromImagesUsesResolvedLang:
         target.write_bytes(target.read_bytes().upper())
         assert ocr.auto_ocr_backend("ja") == "manga_ocr"
 
-    def test_auto_keeps_hayai_for_a_cut_off_copy_so_it_is_downloaded_again(self, monkeypatch, tmp_path):
+    def test_auto_keeps_hayai_for_a_copy_missing_a_file_so_it_is_downloaded_again(self, monkeypatch, tmp_path):
         self._hayai_copy(monkeypatch, tmp_path)
-        (tmp_path / "modeling_hayai.py").write_bytes(b"cut")
+        (tmp_path / "modeling_hayai.py").unlink()
         assert ocr.hayai_code_refused() is False
         assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
+
+    def test_a_checked_file_of_the_wrong_size_is_refused(self, monkeypatch, tmp_path):
+        # A download at a pinned revision keeps a file that is there, so this copy never mends itself.
+        self._hayai_copy(monkeypatch, tmp_path)
+        (tmp_path / "modeling_hayai.py").write_bytes(b"cut")
+        assert ocr.hayai_code_refused() is True
+        assert ocr.auto_ocr_backend("ja") == "manga_ocr"
+
+    def test_a_file_that_cannot_be_read_for_now_is_not_remembered_as_refused(self, monkeypatch, tmp_path):
+        self._hayai_copy(monkeypatch, tmp_path)
+        real = ocr._code_matches
+        monkeypatch.setattr(ocr, "_code_matches", lambda folder, fingerprints: None)
+        assert ocr.hayai_code_refused() is False
+        monkeypatch.setattr(ocr, "_code_matches", real)
+        assert ocr.hayai_code_refused() is False and ocr._hayai_code_seen[1] is False
+        assert ocr._hayai_code_seen[0] is not None, "the good copy is remembered once it can be read"
 
     def test_hayai_fingerprints_are_read_once_until_a_file_changes(self, monkeypatch, tmp_path):
         self._hayai_copy(monkeypatch, tmp_path)
         checked = []
-        real = ocr._require_checked_code
-        monkeypatch.setattr(ocr, "_require_checked_code", lambda *a: (checked.append(1), real(*a))[1])
+        real = ocr._code_matches
+        monkeypatch.setattr(ocr, "_code_matches", lambda *a: (checked.append(1), real(*a))[1])
         for _ in range(3):
             assert ocr.hayai_code_refused() is False
         assert checked == [1]
