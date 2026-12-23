@@ -55,7 +55,7 @@ MIN_SCORE_MARGIN = 0.02
 DECISION_CAPABILITY = "transcription"
 
 _MODELS = (("whisper", "large-v3"), ("whisper", "large-v3-turbo"))
-_EXTRA_MODELS = {"ja": (("whisper", "kotoba-v2"), ("anime_whisper", None))}
+_EXTRA_MODELS = {"ja": (("anime_whisper", None),)}
 _MODEL_LABELS = {"anime_whisper": "anime-whisper"}
 
 # (option, label, values): the transcription rows of the plan's "Starting numbers and sweep ranges".
