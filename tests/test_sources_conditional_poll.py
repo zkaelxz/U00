@@ -80,6 +80,19 @@ def _check(adapter, row):
     return [c.chapter_id for c in chapter_check.check_series(adapter, row)]
 
 
+def test_a_tokened_chapter_list_gets_its_304_and_stores_no_token(tracked):
+    """The saved address holds the query (it can name the list) with
+    credential-shaped values blanked, and the next poll still matches it."""
+    url = f"{LIST}?book=1&token=LISTTOKEN12345678"
+    server = FakeServer()
+    adapter = ListAdapter(make_client("condtest", server), pages=(url,))
+    assert _check(adapter, tracked) == ["c1", "c2"]
+    saved = store.poll_validators("condtest", "s1")
+    assert saved["url"] == f"{LIST}?book=1&token=[REDACTED]" and saved["etag"] == ETAG
+    assert _check(adapter, tracked) == []
+    assert server.calls[1]["headers"]["If-None-Match"] == ETAG and adapter.parses == 1
+
+
 def test_unchanged_repoll_gets_304_and_skips_parse(tracked):
     server = FakeServer()
     adapter = ListAdapter(make_client("condtest", server))

@@ -275,7 +275,7 @@ _URL_PATTERN = re.compile(r"https?://[^\s\"'<>)\]]+", re.IGNORECASE)
 # string, a header dump, JSON): token=, sig=, X-Amz-Signature=,
 # X-Goog-Signature=, Key-Pair-Id=, Policy=, api_key=, refresh_token=,
 # password=, ... redact_secrets only knows key formats, not these names. The
-# name set follows sources/ai_extract._SENSITIVE_PARAM, without its need for
+# name set follows engine_backends.shared.SENSITIVE_QUERY_PARAM, without its need for
 # a preceding ?/&. Group 1 is the name and "=".
 CREDENTIAL_PARAM_PATTERN = re.compile(
     r"(?i)(?<![\w.\-])((?=x-amz-[\w.\-]|[\w.\-]*?(?:token|sig|auth|session|secret|credential|passw|key|jwt|"

@@ -200,6 +200,13 @@ nothing there can interfere with `db.save_lines()` or a library backup.
   lock error.
 - Schema is the `SCHEMA` string plus `_ADDED_COLUMNS`, applied by
   `_add_missing_columns`. This list is **not** covered by `_INIT_DB_MIGRATED_COLUMNS`.
+- A URL or error-text column is written only through `store.stored_url`,
+  `store.stored_key_url` or `store.stored_text`, and `cache_index` is keyed by
+  the URL's hash (`store.cache_key`): the file is in every backup, and a
+  fetched address can carry a signed token. `PRAGMA user_version`
+  (`SCRUBBED_VERSION`) records that older rows were rewritten through the same
+  functions once, in `migrate_file`; it is bumped only for such a scrub, never
+  for a column (`docs/sources-credential-audit.md`).
 - Every backup zip holds a backup-API snapshot of it (`store.snapshot_to`). A
   library restore rebuilds it with `store.migrate_file`, keeping the current
   settings table, or carries a snapshot of the live one when the zip has none;

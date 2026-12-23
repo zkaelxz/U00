@@ -6,8 +6,6 @@ failing source from being hit again too soon.
 
 import time
 
-from engine_backends.shared import redact_for_storage
-
 from . import store
 
 GREEN, YELLOW, RED = "🟢", "🟡", "🔴"
@@ -82,7 +80,7 @@ def record_failure(source: str, error_type: str, error: str, now: float | None =
                 "SET consecutive_failures=excluded.consecutive_failures, "
                 "last_failure=excluded.last_failure, last_error_type=excluded.last_error_type, "
                 "last_error=excluded.last_error, unavailable_until=excluded.unavailable_until",
-                (source, failures, now, error_type, redact_for_storage(error)[:500], until))
+                (source, failures, now, error_type, store.stored_text(error)[:500], until))
     except store.SourcesDatabaseBusy:
         store.log_dropped("a source health record")
         current["consecutive_failures"] = failures
