@@ -32,6 +32,7 @@ from typing import Any, NamedTuple, Optional
 
 import model_activity
 import model_pins
+import whisper_hallucination
 from image_ocr import ocr_layout
 from lib import device_use, proc
 
@@ -583,6 +584,9 @@ def paddle_vl_manga_problem():
     return None
 
 
+_PADDLE_VL_MANGA_MAX_NEW_TOKENS = 256
+
+
 def extract_text_paddle_vl_manga(image_path: str) -> str:
     """Opt-in second Japanese OCR backend: jzhang533/PaddleOCR-VL-For-Manga
     (Hugging Face, Apache-2.0) -- a manga-specific fine-tune of
@@ -653,11 +657,18 @@ def extract_text_paddle_vl_manga(image_path: str) -> str:
         inputs = processor.apply_chat_template(
             messages, add_generation_prompt=True, tokenize=True, return_dict=True,
             return_tensors="pt").to(model.device, dtype=model.dtype)
-        output_ids = model.generate(**inputs, max_new_tokens=256)
+        output_ids = model.generate(**inputs, max_new_tokens=_PADDLE_VL_MANGA_MAX_NEW_TOKENS)
         # generate() returns prompt + answer; decoding the prompt too would put
         # the "OCR:" instruction in the extracted text.
         generated = output_ids[:, inputs["input_ids"].shape[1]:]
-        return processor.batch_decode(generated, skip_special_tokens=True)[0].strip()
+        text = processor.batch_decode(generated, skip_special_tokens=True)[0].strip()
+        # Only a read that ran out of tokens was stuck; one that stopped on its own may be a
+        # sound effect lettered as one long run.
+        if generated.shape[1] >= _PADDLE_VL_MANGA_MAX_NEW_TOKENS:
+            collapsed = whisper_hallucination.collapse_phrase_loop(text)
+            if collapsed != text:
+                return trim_repeated_lines(collapsed)
+        return text
 
 
 _QWEN3_VL_MIN_TRANSFORMERS = (4, 57)

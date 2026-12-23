@@ -771,7 +771,8 @@ class _FakeInputs(dict):
         return self
 
 
-def _install_fake_transformers(monkeypatch, version="5.19.0"):
+def _install_fake_transformers(monkeypatch, version="5.19.0", new_tokens=2,
+                               reply="  今日はいい天気ですね \n"):
     import types
     calls = {}
     inputs = _FakeInputs(input_ids=_FakeTensor([[1, 2, 3]]))
@@ -787,7 +788,7 @@ def _install_fake_transformers(monkeypatch, version="5.19.0"):
 
         def generate(self, **kwargs):
             calls["generate"] = kwargs
-            return _FakeTensor([[1, 2, 3, 40, 41]])
+            return _FakeTensor([[1, 2, 3, *range(40, 40 + new_tokens)]])
 
     class FakeProcessor:
         def apply_chat_template(self, messages, **kwargs):
@@ -796,7 +797,7 @@ def _install_fake_transformers(monkeypatch, version="5.19.0"):
 
         def batch_decode(self, ids, skip_special_tokens):
             calls["decoded"] = ids.rows
-            return ["  今日はいい天気ですね \n"]
+            return [reply]
 
     def load_processor(repo, **kwargs):
         calls["processor"] = (repo, kwargs)
@@ -863,6 +864,16 @@ class TestPaddleVlMangaNative:
         monkeypatch.setattr(vram, "check_fits", lambda name: None)
         ocr.extract_text_paddle_vl_manga(page)
         assert calls["model"][1]["dtype"] == dtype
+
+    LOOP = "そうですね。" * 40
+
+    def test_a_looping_read_that_used_every_token_is_collapsed(self, monkeypatch, page):
+        _install_fake_transformers(monkeypatch, new_tokens=256, reply=self.LOOP)
+        assert ocr.extract_text_paddle_vl_manga(page) == "そうですね。"
+
+    def test_a_read_that_stopped_on_its_own_is_left_alone(self, monkeypatch, page):
+        _install_fake_transformers(monkeypatch, reply="ド" * 11)
+        assert ocr.extract_text_paddle_vl_manga(page) == "ド" * 11
 
     def test_model_is_cached_between_calls(self, monkeypatch, page):
         calls = _install_fake_transformers(monkeypatch)
