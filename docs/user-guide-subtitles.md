@@ -28,7 +28,9 @@ A short line under the options gives the estimated cost for the chosen chapters;
 cap set asks you to tick a box accepting the estimate first. If Review merged or split lines, a chapter run is
 refused (run all chapters instead). While a translation or narration is running on the title, Split and name
 speakers is refused with "Wait for the running translation to finish, or stop it first." (or "narration")
-instead of stopping it.
+instead of stopping it. On a title that already has a narration, lines whose text didn't change keep their
+times and audio when you split again or add chapters; new or changed lines have none until you choose **Make
+the narration again** in the Reader's Listen section.
 
 **Prompt wording by content type.** The translator's prompt follows the title's content mode: audio dramas and
 ASMR get spoken-line rules (one breath, delivery cues kept), novels get prose rules (English a native novelist

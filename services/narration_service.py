@@ -40,6 +40,7 @@ from translate import translation_finish
 from engine_backends.redaction import redact_secrets
 from services import (
     job_checkpoint_service,
+    novel_chapter_move_service,
     ownership_service,
     paid_job_service,
     settings_service,
@@ -411,8 +412,8 @@ def _finish(job_id, drama_id, lines, append, chapters, whole_text, notice=None):
 
 
 def _carry_over_existing(lines, existing):
-    """Gives each new line the id, translation and review state of the saved
-    line with the same source text. Chunking is deterministic per paragraph, so
+    """Gives each new line the id, translation, review state, time and narration
+    clip of the saved line with the same source text. Chunking is deterministic per paragraph, so
     after chapters are added the old text re-chunks identically and keeps its
     English, notes and checked marks; only text that changed or is new starts
     empty. Matching is by text in order (duplicate lines pair off one by one),
@@ -428,8 +429,34 @@ def _carry_over_existing(lines, existing):
         ln.id, ln.en, ln.reviewed, ln.mark = old.id, old.en, old.reviewed, old.mark
         ln.flag, ln.flag_note = old.flag, old.flag_note
         ln.sfx, ln.lang = old.sfx, old.lang
+        ln.start, ln.end, ln.dub_filename = old.start, old.end, old.dub_filename
         if old.speaker_manual:
             ln.speaker, ln.speaker_manual = old.speaker, True
+
+
+def _place_times(lines, existing) -> None:
+    """Sets the times of `lines`, already numbered, that are about to be saved over `existing`.
+    A title never timed to audio keeps position times. On a timed one (narrated), lines with
+    an id keep theirs and each run of new lines goes after the line before it: one second
+    each at the end, else sharing the room up to the next line (none: zero length), because
+    the players follow start times and a new line must not cover another's audio."""
+    if novel_chapter_move_service.untimed([vars(ln) for ln in existing]):
+        for ln in lines:
+            ln.start, ln.end = float(ln.idx), float(ln.idx) + 1.0
+        return
+    cursor, pos = 0.0, 0
+    while pos < len(lines):
+        if lines[pos].id is not None:
+            cursor = max(cursor, lines[pos].end)
+            pos += 1
+            continue
+        stop = next((i for i in range(pos, len(lines)) if lines[i].id is not None), len(lines))
+        limit = max(cursor, lines[stop].start) if stop < len(lines) else float("inf")
+        step = min(1.0, (limit - cursor) / (stop - pos))
+        for ln in lines[pos:stop]:
+            ln.start, ln.end = cursor, min(cursor + step, limit)
+            cursor = ln.end
+        pos = stop
 
 
 def _is_translated(drama_id) -> bool:
@@ -455,7 +482,7 @@ def _append_lines(job_id, drama_id, lines, notice=None):
     first = max((ln.idx for ln in existing), default=-1) + 1
     for n, ln in enumerate(lines):
         ln.idx = first + n
-        ln.start, ln.end = float(ln.idx), float(ln.idx) + 1.0
+    _place_times(existing + lines, existing)
     for label in sorted({ln.speaker or "Narrator" for ln in lines}):
         db.upsert_character(drama_id, label, character_name=label)
     db.save_line_history_snapshot(drama_id, existing, "before adding chapters")
@@ -479,8 +506,8 @@ def _append_lines(job_id, drama_id, lines, notice=None):
 
 def _save_chapters(job_id, drama_id, lines, chapters, whole_text, notice=None):
     """Puts the freshly tagged lines of the chosen chapters in their place among the saved
-    lines: other chapters' lines are written back exactly as read, a chosen chapter that had
-    lines keeps each line's English and review state, and the lines are renumbered in order."""
+    lines: other chapters' lines are written back as read, a chosen chapter that had lines
+    keeps each line's English, review state, time and clip, and the lines are renumbered in order."""
     job_timing.mark_stage(job_id, "Save")
     background_jobs.update_progress(job_id, 0.9, notice or "Saving lines...")
     _refuse_while_lines_are_used(drama_id)
@@ -499,7 +526,8 @@ def _save_chapters(job_id, drama_id, lines, chapters, whole_text, notice=None):
             # Copies: the unchanged check below compares against the lines as read.
             result_lines.extend(copy.copy(ln) for ln in saved)
     for idx, ln in enumerate(result_lines):
-        ln.idx, ln.start, ln.end = idx, float(idx), float(idx) + 1.0
+        ln.idx = idx
+    _place_times(result_lines, existing)
     for label in sorted({ln.speaker or "Narrator" for ln in lines}):
         db.upsert_character(drama_id, label, character_name=label)
     if existing:
@@ -525,6 +553,7 @@ def _save_lines(job_id, drama_id, lines, notice=None):
     if existing:
         db.save_line_history_snapshot(drama_id, existing, "before split and name speakers")
     _carry_over_existing(lines, existing)
+    _place_times(lines, existing)
     # Full sync on purpose: the list is the drama's lines now; text that is
     # gone loses its row, unchanged text keeps its row through the carry-over.
     # expect_unchanged: cancel_line_jobs doesn't wait, and a Review edit saved
