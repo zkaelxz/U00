@@ -4,6 +4,8 @@ import os
 import sqlite3
 import threading
 
+import pytest
+
 
 def _open(db):
     return contextlib.closing(db.get_conn())
@@ -91,9 +93,11 @@ def test_a_close_from_another_thread_after_the_opener_died_is_safe(isolated_db):
 def test_reset_library_releases_idle_connections(isolated_db):
     db = isolated_db
     db.get_conn().close()
-    assert db._idle
+    [before] = db._idle
     db.reset_library()
-    assert not db._idle
+    assert before not in db._idle   # the pool may hold a connection to the new file
+    with pytest.raises(sqlite3.ProgrammingError):
+        sqlite3.Connection.execute(before, "SELECT 1")
 
 
 def test_changed_connection_state_is_not_handed_on(isolated_db):

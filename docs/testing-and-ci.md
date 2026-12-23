@@ -214,7 +214,7 @@ The table has two columns; a third output, `run_windows_scripts` (the `windows-s
 "everything" (a non-PR event, the `full-ci` label, a change under `.github/` or to the dependency files, an empty file list, a
 classifier error), and otherwise only when a changed file is under `installer/`, is a `*.bat` or `*.ps1` file, is `check_setup.py`,
 is `tools/windows_script_checks.py` or is the restore code (`services/library_restore_service.py`, `services/library_restore_sql.py`,
-`db/library_folder.py`).
+`db/library_folder.py`, `db/upgrade_snapshot.py`).
 
 | Rule | `run_e2e` (7 `e2e` jobs) | `run_full_pytest` (`test-shard`) |
 |---|---|---|

@@ -58,7 +58,7 @@ from lib import storage_errors  # noqa: E402 -- standard library only
 from lib.pid import pid_alive as _pid_alive  # noqa: E402
 
 APPLY_PENDING_SECONDS = 3600 + 300     # pending_install's own overall limit plus margin
-HEALTH_TRIES = 90          # seconds; a first start compiles every .pyc
+HEALTH_TRIES = 300         # seconds; a new version compiles every .pyc and first copies the library
 PID_FILE_NAME = "server.pid"
 TOKEN_FILE_NAME = "shutdown.token"
 SHUTDOWN_TOKEN_ENV = "BAIHE_SHUTDOWN_TOKEN"   # services/shutdown_service.py
