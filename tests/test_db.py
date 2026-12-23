@@ -736,6 +736,10 @@ class TestStep26eProfilesMigration:
             assert (db.get_personal_notes(1, profile_id=default_id)
                     == "a private note from before profiles existed")
 
+            # The rebuilt table must have every newer column, or the first save would fail.
+            assert db.save_progress(1, last_page=4, profile_id=default_id, at_ms=5) is True
+            assert db.save_progress(1, audio_position_seconds=9.0, profile_id=default_id, at_ms=5) is True
+
         self._with_redirected_library(tmp_path_str, upgrade_and_check)
 
     def test_running_init_db_twice_does_not_duplicate_the_default_profile(self, tmp_path_str):
@@ -1007,7 +1011,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
                      "deleted_drama_id", "deleted_title"),
     "users": ("share_by_default", "monthly_paid_cap_usd"),
     "known_titles": ("created_by_user_id",),
-    "progress": ("view_prefs",),
+    "progress": ("view_prefs", "page_at_ms", "audio_at_ms"),
     "translate_history": ("user_id",),
     "auth_sessions": ("device_label", "signed_in_at"),
     "benchmark_results": ("scorer", "ref_version", "timing", "judge_scores", "recognised_text",

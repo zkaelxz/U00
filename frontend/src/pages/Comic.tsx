@@ -337,7 +337,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   )
   useDelayedSave(pageToSave, PROGRESS_DELAY_MS, (p, leaving) => {
     if (lastSaved.current === p.page || accountWritesBlocked()) return
-    comicApi.saveProgress(p.id, p.page, leaving ? keepaliveFetch : undefined).then(
+    comicApi.saveProgress(p.id, p.page, Date.now(), leaving ? keepaliveFetch : undefined).then(
       (r) => {
         lastSaved.current = r.last_page
       },
