@@ -224,6 +224,15 @@ export function ago(ts: number | null | undefined, nowMs = Date.now()): string {
   return `${Math.floor(s / 86400)} d ago`
 }
 
+/** "soon" (also once overdue), "in 5 min", "in 2 h", "in 3 d" for a unix time in seconds. */
+export function until(ts: number, nowMs = Date.now()): string {
+  const s = ts - nowMs / 1000
+  if (s < 60) return 'soon'
+  if (s < 3600) return `in ${Math.ceil(s / 60)} min`
+  if (s < 86400) return `in ${Math.round(s / 3600)} h`
+  return `in ${Math.round(s / 86400)} d`
+}
+
 export function isoTime(ts: number | null | undefined): string | undefined {
   return ts ? new Date(ts * 1000).toISOString() : undefined
 }

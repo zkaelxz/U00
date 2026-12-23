@@ -321,10 +321,16 @@ def list_tracked(principal=None) -> list:
             return drama_id
         return None
     marks = extension_marker.marked_sources()
+    checks_on = store.get_setting("check_interval_hours")
+
+    def next_check(row):
+        skipped = row["source"] in marks or not registry.is_enabled(row["source"])
+        return row["next_check_at"] if checks_on and not skipped else None
     return [{"source": r["source"], "series_id": r["series_id"], "title": scrub(r["title"]),
              "extension_only": r["source"] in marks,
              "url": safe_url(r.get("url")), "drama_id": linked(r.get("drama_id")),
              "last_checked": r.get("last_checked"),
+             "next_check_at": next_check(r),
              "last_check_error": (registry.SOURCE_REMOVED if r["source"] in registry.REMOVED_SOURCES
                                   else scrub(r.get("last_check_error"))),
              "save_cbz": bool(r.get("save_cbz")),
@@ -510,6 +516,8 @@ def update_settings(changes: dict) -> dict:
             clean[hi_key] = max(merged[lo_key], merged[hi_key])
     for k, v in clean.items():
         store.set_setting(k, v)
+    if clean.get("check_interval_hours", cur["check_interval_hours"]) != cur["check_interval_hours"]:
+        store.clear_check_schedule()
     src_http.reset_pacing_state(keep_slowdown=True)
     if clean.get("cache_max_mb"):
         # A lowered ceiling applies now, not only after the next import
