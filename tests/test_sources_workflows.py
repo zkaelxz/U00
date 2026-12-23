@@ -151,9 +151,10 @@ class TestChapterCheck:
         with store.connect() as conn:
             conn.execute("UPDATE tracked_series SET last_checked=?", (time.time() - 3 * 86400,))
         assert chapter_check_service.check_due()
-        out = chapter_check_service.run_check_cycle(job_id="cancelled", scheduled=True,
-                                                    adapter_factory=lambda n: pytest.fail("cancelled"))
-        assert out["checked"] == 0 and not chapter_check_service.check_due()
+        with pytest.raises(chapter_check_service.background_jobs.JobCancelled):
+            chapter_check_service.run_check_cycle(job_id="cancelled", scheduled=True,
+                                                  adapter_factory=lambda n: pytest.fail("cancelled"))
+        assert not chapter_check_service.check_due()
 
     def test_a_remote_check_of_a_browser_only_site_does_not_back_off(self, isolated_db, monkeypatch):
         class NeedsBrowser(FakeComicSource):
@@ -678,8 +679,9 @@ class TestChapterImport:
             return out
         adapter.download_page = download_then_cancel
         drama_id = isolated_db.create_drama(title_zh="x", media_type="manhua")
-        pipeline.run_import_job(job, "fake_comic", adapter.get_chapters("s"), drama_id,
-                                adapter=adapter)
+        with pytest.raises(background_jobs.JobCancelled):
+            pipeline.run_import_job(job, "fake_comic", adapter.get_chapters("s"), drama_id,
+                                    adapter=adapter)
         result = background_jobs.get_status(job)["result"]
         assert result["cancelled"] and len(t.calls) == 1
         background_jobs.clear_job(job)
@@ -746,8 +748,9 @@ class TestChapterImport:
         job_table._jobs[job] = {"status": "running", "progress": 0.0, "message": "",
                                       "cancel_requested": True, "result": None}
         drama_id = isolated_db.create_drama(title_zh="x", media_type="manhua")
-        pipeline.run_import_job(job, "fake_comic", adapter.get_chapters("s"), drama_id,
-                                adapter=adapter)
+        with pytest.raises(background_jobs.JobCancelled):
+            pipeline.run_import_job(job, "fake_comic", adapter.get_chapters("s"), drama_id,
+                                    adapter=adapter)
         assert calls == ["release", "ceiling"]
         background_jobs.clear_job(job)
 

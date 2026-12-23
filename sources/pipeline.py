@@ -321,6 +321,7 @@ _NO_BOOKKEEPING = "Could not update the import records; nothing was saved for th
 _NOT_RECORDED = "The chapter could not be recorded as imported; retry it."
 _NOT_SAVED = "Could not save the chapter text; retry it."
 _ROLLED_BACK = "Could not save this chapter's pages; none were kept. Retry it."
+NOT_ATTEMPTED_TEXT = "Not attempted: the import stopped before this chapter."
 NEEDS_AI_TEXT = ("The page loaded but this source's layout has changed. "
                  "Needs AI help: confirm.")
 
@@ -484,9 +485,59 @@ def append_recovered_chapter(source: str, ch, drama_id: int, text: str) -> str:
 def run_import_job(job_id: str, source: str, chapters, drama_id: int, adapter=None,
                    skip_ids=None, on_layout_changed=None, series_url: str = "",
                    allow_browser: bool = False):
-    """Background-job body. `chapters` are ChapterInfo (or their dicts) --
-    only the ones the person ticked. Stores a result dict with per-chapter
-    outcomes, the final Source Access stats, and a hand-off record if a
+    """Job body for an import with no caller to report its outcomes, the chapter check's
+    auto-import: what it didn't bring in goes to the retry list here (the check already
+    knows those chapters, so nothing else would offer them again)."""
+    chapters = [c if isinstance(c, ChapterInfo) else ChapterInfo(**c) for c in chapters]
+    skip_ids = {str(i) for i in (skip_ids or ())}
+    results: list = []
+    try:
+        outcome = import_chapters(
+            job_id, source, chapters, drama_id, adapter=adapter, skip_ids=skip_ids,
+            on_layout_changed=on_layout_changed, series_url=series_url,
+            allow_browser=allow_browser, results=results)
+    finally:
+        _record_unfinished(source, drama_id, chapters, results, skip_ids)
+    failed = [r for r in results if not r["ok"]]
+    background_jobs.set_result(job_id, {
+        **outcome, "partial": bool(failed) or len(results) < len(chapters),
+        "errors": [f"{r['title']}: {r['error']}" for r in failed]})
+    if outcome["cancelled"]:
+        raise background_jobs.JobCancelled(job_id)
+
+
+def _record_unfinished(source: str, drama_id: int, chapters, results, skip_ids):
+    """Best effort. A chapter with no outcome keeps any marker the import already wrote for
+    it: an interrupted one may be mid-write, and its marker says how to retry it."""
+    rows = {str(r["chapter_id"]): r for r in results}
+    try:
+        if db.get_drama(drama_id) is None:
+            return
+        for ch in chapters:
+            row = rows.get(str(ch.chapter_id))
+            if row is None:
+                if str(ch.chapter_id) in skip_ids or str(ch.chapter_id) in {
+                        r["chapter_id"] for r in
+                        store.import_retry_rows(source, ch.series_id, drama_id)}:
+                    continue
+                status, error = "not_attempted", NOT_ATTEMPTED_TEXT
+            elif row["ok"] or row.get("needs_ai"):
+                continue
+            else:
+                status, error = "failed", redact_secrets(row.get("error") or "")
+            store.record_import_retry(
+                source, ch.series_id, drama_id,
+                [(ch.chapter_id, redact_secrets(ch.title or ""), status, error)])
+    except Exception:
+        _warn("Could not record the chapters an import left out")
+
+
+def import_chapters(job_id: str, source: str, chapters, drama_id: int, adapter=None,
+                    skip_ids=None, on_layout_changed=None, series_url: str = "",
+                    allow_browser: bool = False, results=None) -> dict:
+    """The import both jobs run. `results` collects outcomes a caller keeps if it raises.
+    `chapters` are ChapterInfo (or their dicts) -- only the ones the person
+    ticked. Stores and returns a result dict with per-chapter outcomes, the final Source Access stats, and a hand-off record if a
     verification page stopped it.
 
     `skip_ids`: chapter ids (matched by id, never by position) not to fetch
@@ -512,7 +563,7 @@ def run_import_job(job_id: str, source: str, chapters, drama_id: int, adapter=No
     total = len(chapters)
     cache = RawCache()
     state = {"chapter": 0, "page": 0, "pages": 0, "stats": {}}
-    results = []
+    results = [] if results is None else results
 
     def publish(stats=None):
         if stats is not None:
@@ -577,10 +628,10 @@ def run_import_job(job_id: str, source: str, chapters, drama_id: int, adapter=No
         except Exception:   # a cache trim must never lose the import's result
             import applog
             applog.get_logger().warning("Could not trim the source cache", exc_info=True)
-        background_jobs.set_result(job_id, {"stats": adapter.client.snapshot(),
-                                            "chapters": results, "handoff": handoff,
-                                            "cancelled": cancelled, "partial": False,
-                                            "finished_at": time.time()})
+        outcome = {"stats": adapter.client.snapshot(), "chapters": results, "handoff": handoff,
+                   "cancelled": cancelled, "partial": False, "finished_at": time.time()}
+        background_jobs.set_result(job_id, outcome)
+    return outcome
 
 
 def _chapter_result(ch, ok: bool, **extra) -> dict:
