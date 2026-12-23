@@ -63,7 +63,7 @@
 .nav-bottom .rail-collapse svg { transform: rotate(-90deg); }
 
 /* When labelled (pointed at, focused or docked) each item stacks its label under the icon, so the bar grows away from its edge. */
-:is(.nav-top, .nav-bottom) .app-rail:is(.is-open, .is-docked):not(.is-minimized) :is(nav a, .rail-toggle, .rail-brand a) {
+:is(.nav-top, .nav-bottom) .app-rail:is(.is-open, .is-docked):not(.is-minimized) :is(nav a, .rail-toggle, .rail-brand :is(a, button)) {
   flex-direction: column;
   justify-content: center;
   gap: 2px;
@@ -72,7 +72,7 @@
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-xs);
 }
-:is(.nav-top, .nav-bottom) .app-rail :is(nav a, .rail-toggle, .rail-brand a) .rail-label { max-width: 8rem; }
+:is(.nav-top, .nav-bottom) .app-rail :is(nav a, .rail-toggle, .rail-brand :is(a, button)) .rail-label { max-width: 8rem; }
 :is(.nav-top, .nav-bottom) .app-rail nav a.rail-title { margin-left: 0; }
 :is(.nav-top, .nav-bottom) .app-rail .rail-badge { margin-left: 0; }
 @media (max-width: 899px) {
@@ -112,4 +112,4 @@
 :is(.nav-top, .nav-bottom) .app-rail:not(.is-open, .is-docked) :is(nav a, .rail-toggle) { min-width: 2.5rem; }
 
 /* A resting vertical pill left-aligns its icons with a fixed inset so they do not move while it widens; a bar's items sit centred in their own boxes. */
-:is(.nav-top, .nav-bottom) :is(.app-rail:not(.is-docked, .is-open), .app-rail.is-minimized) :is(nav a, .rail-toggle, .rail-brand a) { justify-content: center; padding: 0; }
+:is(.nav-top, .nav-bottom) :is(.app-rail:not(.is-docked, .is-open), .app-rail.is-minimized) :is(nav a, .rail-toggle, .rail-brand :is(a, button)) { justify-content: center; padding: 0; }
