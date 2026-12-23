@@ -34,7 +34,7 @@ describe('comic api', () => {
     await comicApi.saveProgress(4, 12, 1700, fakeFetch(200, { last_page: 12, percent_complete: 40 }, calls))
     expect(calls[0].url).toBe('/api/scanlate/dramas/4/progress')
     expect(calls[0].init?.method).toBe('POST')
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ page: 12, at_ms: 1700 })
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ page: 12, at_ms: 1700, sent_at_ms: expect.any(Number) })
     expect(new Headers(calls[0].init!.headers).get('X-Baihe-Local')).toBe('1')
   })
 

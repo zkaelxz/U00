@@ -4,9 +4,9 @@ vocabulary, wiki and novel files.
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from api.schemas.common import ConfirmRequest
+from api.schemas.common import ConfirmRequest, PlaceTime
 
 __all__ = [
     "ReaderPageResponse",
@@ -141,12 +141,10 @@ class ReaderOverview(BaseModel):
     last_line_idx: Optional[int] = None
 
 
-class ReaderProgressRequest(BaseModel):
+class ReaderProgressRequest(PlaceTime):
     model_config = ConfigDict(extra="forbid")
     page: int = Field(ge=1)
     chapter_size: int = Field(40, ge=10, le=200)
-    # When the reader was at this place, by the device's clock (ms since 1970); left out: now.
-    at_ms: Optional[StrictInt] = Field(None, ge=0, le=2**53)
 
 
 class ReaderProgress(BaseModel):
@@ -156,11 +154,9 @@ class ReaderProgress(BaseModel):
     percent_complete: float
 
 
-class ReaderWatchPositionRequest(BaseModel):
+class ReaderWatchPositionRequest(PlaceTime):
     model_config = ConfigDict(extra="forbid")
     seconds: float = Field(ge=0, le=7 * 24 * 3600)
-    # When the reader was at this place, by the device's clock (ms since 1970); left out: now.
-    at_ms: Optional[StrictInt] = Field(None, ge=0, le=2**53)
 
 
 class ReaderWatchPosition(BaseModel):

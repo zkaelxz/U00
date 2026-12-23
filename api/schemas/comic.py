@@ -6,7 +6,9 @@ any model.
 
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+
+from api.schemas.common import PlaceTime
 
 __all__ = ["ComicPage", "ComicChapter", "ComicPageList", "ComicRegion", "ComicPageRegions", "ComicPanel", "ComicPagePanels", "ComicViewPrefs",
            "ComicProgress", "ComicViewPrefsView", "ComicProgressRequest", "ComicVisibilityRequest",
@@ -106,11 +108,9 @@ class ComicViewPrefsView(BaseModel):
     view_prefs: ComicViewPrefs | None = None
 
 
-class ComicProgressRequest(BaseModel):
+class ComicProgressRequest(PlaceTime):
     model_config = ConfigDict(extra="forbid")
     page: int = Field(ge=1, le=1_000_000)
-    # When the reader was at this place, by the device's clock (ms since 1970); left out: now.
-    at_ms: Optional[StrictInt] = Field(None, ge=0, le=2**53)
 
 
 class ComicVisibilityRequest(BaseModel):

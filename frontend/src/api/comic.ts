@@ -76,7 +76,7 @@ export const comicApi = {
   // Only the page is sent; the server works out percent_complete.
   /** `at_ms`: when the reader was on this page; the answer is the stored place, which may be a newer one. */
   saveProgress: (id: number, page: number, at_ms: number, f?: Fetch) =>
-    postJson<ComicProgress>(`${root(id)}/progress`, { page, at_ms }, f),
+    postJson<ComicProgress>(`${root(id)}/progress`, { page, at_ms, sent_at_ms: Date.now() }, f),
   viewPrefs: (id: number, f?: Fetch) => getJson<ComicViewPrefsView>(`${root(id)}/view-prefs`, f),
   saveViewPrefs: (id: number, prefs: ComicViewPrefs, f?: Fetch) =>
     postJson<ComicViewPrefs>(`${root(id)}/view-prefs`, prefs, f),

@@ -103,7 +103,7 @@ export const readerApi = {
   overview: (id: number, f?: Fetch) => getJson<ReaderOverview>(`${root(id)}/overview`, f),
   /** `at_ms`: when the reader was on this page; the server keeps a newer place it already has. */
   saveProgress: (id: number, page: number, chapter_size: number, at_ms: number, f?: Fetch) =>
-    postJson<ReaderProgress>(`${root(id)}/progress`, { page, chapter_size, at_ms }, f),
+    postJson<ReaderProgress>(`${root(id)}/progress`, { page, chapter_size, at_ms, sent_at_ms: Date.now() }, f),
   notes: (id: number, f?: Fetch) => getJson<ReaderNotes>(`${root(id)}/notes`, f),
   saveNotes: (id: number, notes: string, f?: Fetch) => postJson<ReaderNotes>(`${root(id)}/notes`, { notes }, f),
   bookmarks: (id: number, f?: Fetch) => getJson<{ bookmarks: WatchBookmark[] }>(`${root(id)}/bookmarks`, f),
@@ -116,7 +116,7 @@ export const readerApi = {
   /** Where this account stopped playing the title, on any device. */
   watchPosition: (id: number, f?: Fetch) => getJson<ReaderWatchPosition>(`${root(id)}/watch-position`, f),
   saveWatchPosition: (id: number, seconds: number, at_ms: number, f?: Fetch) =>
-    postJson<ReaderWatchPosition>(`${root(id)}/watch-position`, { seconds, at_ms }, f),
+    postJson<ReaderWatchPosition>(`${root(id)}/watch-position`, { seconds, at_ms, sent_at_ms: Date.now() }, f),
   /** Lines heard mostly in one ear of a stereo title. */
   earMarks: (id: number, f?: Fetch) => getJson<EarMarks>(`${root(id)}/ear-marks`, f),
   startEarMarks: (id: number, f?: Fetch) =>

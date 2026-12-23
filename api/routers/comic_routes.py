@@ -105,7 +105,7 @@ def get_progress(request: Request, drama_id: int = Path(ge=1)):
              summary="Record the page being read (last_page and percent only)", responses=_ERRS)
 def post_progress(body: ComicProgressRequest, request: Request, drama_id: int = Path(ge=1)):
     return comic_view_service.save_progress(drama_id, body.page, user_id=principal_user_id(request) or 0,
-                                            at_ms=body.at_ms)
+                                            at_ms=body.server_at_ms())
 
 
 @router.get("/dramas/{drama_id}/view-prefs", dependencies=[require_permission("library.read")],

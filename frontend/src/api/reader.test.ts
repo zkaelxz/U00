@@ -72,7 +72,7 @@ describe('reader api', () => {
     ])
     expect(calls.every((c) => c.init?.method === 'POST')).toBe(true)
     const bodies = calls.map((c) => JSON.parse(String(c.init?.body)))
-    expect(bodies[0]).toEqual({ page: 3, chapter_size: 40, at_ms: 1700 })
+    expect(bodies[0]).toEqual({ page: 3, chapter_size: 40, at_ms: 1700, sent_at_ms: expect.any(Number) })
     expect(bodies[2]).toEqual({ name: 'Xie Lian', engine: 'ollama', up_to_line_idx: 119 })
     expect(bodies[4]).toEqual({ confirm: true })
     expect(bodies[5]).toEqual({ words: ['你好'], queued: false })

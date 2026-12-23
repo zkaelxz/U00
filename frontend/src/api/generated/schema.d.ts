@@ -3829,6 +3829,8 @@ export interface components {
             at_ms?: number | null;
             /** Page */
             page: number;
+            /** Sent At Ms */
+            sent_at_ms?: number | null;
         };
         /** ComicRegion */
         ComicRegion: {
@@ -13775,6 +13777,8 @@ export interface components {
             chapter_size?: number;
             /** Page */
             page: number;
+            /** Sent At Ms */
+            sent_at_ms?: number | null;
         };
         /** ReaderRecap */
         ReaderRecap: {
@@ -13892,6 +13896,8 @@ export interface components {
             at_ms?: number | null;
             /** Seconds */
             seconds: number;
+            /** Sent At Ms */
+            sent_at_ms?: number | null;
         };
         /** ReaderWhoRequest */
         ReaderWhoRequest: {
