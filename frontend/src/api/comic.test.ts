@@ -29,18 +29,18 @@ describe('comic api', () => {
     expect(calls.every((c) => !c.init?.method)).toBe(true)
   })
 
-  it('saves progress with only the page, as JSON with the local header', async () => {
+  it('saves progress with only the page and its time, as JSON with the local header', async () => {
     const calls: Call[] = []
-    await comicApi.saveProgress(4, 12, fakeFetch(200, { last_page: 12, percent_complete: 40 }, calls))
+    await comicApi.saveProgress(4, 12, 1700, fakeFetch(200, { last_page: 12, percent_complete: 40 }, calls))
     expect(calls[0].url).toBe('/api/scanlate/dramas/4/progress')
     expect(calls[0].init?.method).toBe('POST')
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ page: 12 })
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ page: 12, at_ms: 1700 })
     expect(new Headers(calls[0].init!.headers).get('X-Baihe-Local')).toBe('1')
   })
 
   it('turns a refusal into an ApiError with the server code', async () => {
     const f = fakeFetch(422, { error: { code: 'invalid_input', message: 'Page is past the end.' } }, [])
-    const err = await comicApi.saveProgress(4, 99, f).catch((e: unknown) => e)
+    const err = await comicApi.saveProgress(4, 99, 1700, f).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(422)
     expect((err as ApiError).code).toBe('invalid_input')

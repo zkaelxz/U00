@@ -4,7 +4,7 @@ vocabulary, wiki and novel files.
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from api.schemas.common import ConfirmRequest
 
@@ -145,6 +145,8 @@ class ReaderProgressRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     page: int = Field(ge=1)
     chapter_size: int = Field(40, ge=10, le=200)
+    # When the reader was at this place, by the device's clock (ms since 1970); left out: now.
+    at_ms: Optional[StrictInt] = Field(None, ge=0, le=2**53)
 
 
 class ReaderProgress(BaseModel):
@@ -157,6 +159,8 @@ class ReaderProgress(BaseModel):
 class ReaderWatchPositionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     seconds: float = Field(ge=0, le=7 * 24 * 3600)
+    # When the reader was at this place, by the device's clock (ms since 1970); left out: now.
+    at_ms: Optional[StrictInt] = Field(None, ge=0, le=2**53)
 
 
 class ReaderWatchPosition(BaseModel):

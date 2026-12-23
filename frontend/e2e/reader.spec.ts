@@ -218,7 +218,7 @@ test('resumes at the saved page and saves progress', async ({ page }) => {
   await expect(page.getByText('Resumed at page 2.')).toBeVisible()
   await expect(page).toHaveURL(/page=2$/)
   await expect(label(page)).toHaveText('Page 2 of 3')
-  expect((await saved).postDataJSON()).toEqual({ page: 2, chapter_size: 40 })
+  expect((await saved).postDataJSON()).toEqual({ page: 2, chapter_size: 40, at_ms: expect.any(Number) })
 
   await page.getByRole('button', { name: 'Dismiss' }).click()
   await expect(page.getByText('Resumed at page 2.')).toHaveCount(0)

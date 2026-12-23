@@ -147,6 +147,26 @@ def test_overview_progress_and_notes(client, drama):
                        json={"notes": "x" * 100_001}).status_code == 422
 
 
+def test_an_older_page_save_keeps_the_newer_place(client, isolated_db):
+    did = isolated_db.create_drama(title_en="N", media_type="audio_drama")
+    isolated_db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh="字") for i in range(25)])
+    url = f"{BASE}/{did}/progress"
+    client.post(url, json={"page": 3, "chapter_size": 10, "at_ms": 2000})
+    late = client.post(url, json={"page": 1, "chapter_size": 10, "at_ms": 1000})
+    # The answer is about the page asked for (the Reader takes its last line from it); the stored place is not.
+    assert late.status_code == 200 and (late.json()["last_page"], late.json()["last_line_idx"]) == (1, 9)
+    assert client.get(f"{BASE}/{did}/overview").json()["last_page"] == 3
+    assert client.post(url, json={"page": 1, "at_ms": -1}).status_code == 422
+
+
+def test_an_older_watch_save_keeps_the_newer_place(client, drama):
+    url = f"{BASE}/{drama}/watch-position"
+    client.post(url, json={"seconds": 300, "at_ms": 2000})
+    assert client.post(url, json={"seconds": 20, "at_ms": 1000}).json()["seconds"] == 300
+    assert client.post(url, json={"seconds": 20, "at_ms": 3000}).json()["seconds"] == 20
+    assert client.post(url, json={"seconds": 20, "at_ms": 1.5}).status_code == 422
+
+
 def test_progress_on_drama_without_lines_is_404(client, isolated_db):
     did = db.create_drama(title_en="Empty", source_language="zh")
     assert client.post(f"{BASE}/{did}/progress", json={"page": 1}).status_code == 404

@@ -3825,6 +3825,8 @@ export interface components {
         };
         /** ComicProgressRequest */
         ComicProgressRequest: {
+            /** At Ms */
+            at_ms?: number | null;
             /** Page */
             page: number;
         };
@@ -13764,6 +13766,8 @@ export interface components {
         };
         /** ReaderProgressRequest */
         ReaderProgressRequest: {
+            /** At Ms */
+            at_ms?: number | null;
             /**
              * Chapter Size
              * @default 40
@@ -13884,6 +13888,8 @@ export interface components {
         };
         /** ReaderWatchPositionRequest */
         ReaderWatchPositionRequest: {
+            /** At Ms */
+            at_ms?: number | null;
             /** Seconds */
             seconds: number;
         };

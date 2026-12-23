@@ -101,8 +101,9 @@ export const readerApi = {
   page: (id: number, p: ReaderPageParams, f?: Fetch) => getJson<ReaderPage>(pagePath(id, p), f),
   lineStudy: (id: number, lineId: number, f?: Fetch) => getJson<StudyLine>(`${root(id)}/lines/${lineId}/study`, f),
   overview: (id: number, f?: Fetch) => getJson<ReaderOverview>(`${root(id)}/overview`, f),
-  saveProgress: (id: number, page: number, chapter_size: number, f?: Fetch) =>
-    postJson<ReaderProgress>(`${root(id)}/progress`, { page, chapter_size }, f),
+  /** `at_ms`: when the reader was on this page; the server keeps a newer place it already has. */
+  saveProgress: (id: number, page: number, chapter_size: number, at_ms: number, f?: Fetch) =>
+    postJson<ReaderProgress>(`${root(id)}/progress`, { page, chapter_size, at_ms }, f),
   notes: (id: number, f?: Fetch) => getJson<ReaderNotes>(`${root(id)}/notes`, f),
   saveNotes: (id: number, notes: string, f?: Fetch) => postJson<ReaderNotes>(`${root(id)}/notes`, { notes }, f),
   bookmarks: (id: number, f?: Fetch) => getJson<{ bookmarks: WatchBookmark[] }>(`${root(id)}/bookmarks`, f),
@@ -114,8 +115,8 @@ export const readerApi = {
   media: (id: number, f?: Fetch) => getJson<ReaderMediaAvailability>(`${root(id)}/media`, f),
   /** Where this account stopped playing the title, on any device. */
   watchPosition: (id: number, f?: Fetch) => getJson<ReaderWatchPosition>(`${root(id)}/watch-position`, f),
-  saveWatchPosition: (id: number, seconds: number, f?: Fetch) =>
-    postJson<ReaderWatchPosition>(`${root(id)}/watch-position`, { seconds }, f),
+  saveWatchPosition: (id: number, seconds: number, at_ms: number, f?: Fetch) =>
+    postJson<ReaderWatchPosition>(`${root(id)}/watch-position`, { seconds, at_ms }, f),
   /** Lines heard mostly in one ear of a stereo title. */
   earMarks: (id: number, f?: Fetch) => getJson<EarMarks>(`${root(id)}/ear-marks`, f),
   startEarMarks: (id: number, f?: Fetch) =>
