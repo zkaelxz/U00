@@ -152,6 +152,19 @@ def data_dir() -> str:
     return APP_DIR
 
 
+def missing_data_dir_message() -> str:
+    """Why Baihe must not start: its data folder isn't there, most often because the drive it
+    is on isn't connected. "" when the folder exists, which for a source checkout is always.
+    Starting anyway would make an empty library where the real one belongs. The path is for
+    the PC owner's own console or message box only."""
+    folder = data_dir()
+    if os.path.isdir(folder):
+        return ""
+    return (f"Baihe Studio's data folder ({folder}) can't be found. If it is on a USB, external or "
+            "network drive, connect it and start Baihe Studio again. If you deleted it and want an empty library, "
+            "create the folder again first. Nothing was created or changed.")
+
+
 def activate_portable_mode() -> bool:
     """No-op, returning False, if neither portable mode is on nor this is
     an installed copy. Otherwise creates the model cache folder
