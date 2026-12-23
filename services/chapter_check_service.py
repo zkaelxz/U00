@@ -65,6 +65,8 @@ def run_check_cycle(job_id: str | None = None, adapter_factory=None, scheduled: 
 # one series, so it must not say whether the drama was deleted, went
 # private or its linker lost access.
 LINK_UNAVAILABLE = "Auto-import skipped: the linked drama is not available."
+BUSY_IMPORT = ("Auto-import skipped: another job is running for this title; the new chapters "
+               "wait in the retry list.")
 MEMBER_NO_BROWSER = ("{source} needs the PC owner's browser, which Baihe never uses for a series "
                      "a member linked or saves. Import or save these chapters at the PC instead.")
 
@@ -90,11 +92,13 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
     # by_series: [source, series_id, new] per checked series, so each viewer's view of the
     # result can be cut down to the series they track (it never leaves the server).
     summary = {"checked": 0, "new": 0, "errors": {}, "queued": [], "saved": [], "by_series": []}
+    cancelled = False
     auto_queue = bool(store.get_setting("auto_queue_new_chapters"))
     for i, row in enumerate(rows, start=1):
         if job_id:
             if background_jobs.is_cancel_requested(job_id):
                 _put_off(rows[i - 1:])
+                cancelled = True
                 break
             background_jobs.update_progress(job_id, (i - 1) / max(len(rows), 1),
                                             "Checking tracked series")
@@ -159,11 +163,13 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
             try:
                 queued = start_import(row["source"], row["series_id"], new, row["drama_id"],
                                       series_url=row.get("url") or "", allow_browser=owner_browser)
+                error = "" if queued else BUSY_IMPORT
             except ConflictError as e:
-                # The drama is being deleted or cleaned up right now. The new
-                # chapters are already known, so a later check won't offer
-                # them again: they wait in the retry list instead.
+                # The drama is being deleted or cleaned up right now.
                 error = redact_for_storage(str(e))[:300]
+            if error:
+                # The new chapters are already known, so a later check won't offer
+                # them again: they wait in the retry list instead.
                 _note_error(summary, row, error)
                 store.record_import_retry(
                     row["source"], row["series_id"], row["drama_id"],
@@ -171,11 +177,12 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
                      for c in new])
                 store.mark_checked(row["source"], row["series_id"], error=error)
                 continue
-            if queued:
-                summary["queued"].append(row["title"])
+            summary["queued"].append(row["title"])
     schedule_unscheduled()
     if job_id:
         background_jobs.set_result(job_id, summary)
+        if cancelled:
+            raise background_jobs.JobCancelled(job_id)
     return summary
 
 
