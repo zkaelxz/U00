@@ -5,6 +5,7 @@
  */
 import { useState, type ReactNode } from 'react'
 
+import { useAction } from '../hooks/useAction'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { ErrorBanner } from './ErrorBanner'
 import { buttonClass } from './uiClasses'
@@ -19,31 +20,21 @@ export function OpenFolderButton({ open, size = 'md', className, title, describe
   children?: ReactNode
 }) {
   const pc = usePcOnly()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>(null)
   const [byHand, setByHand] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  if (pc === 'remote') return null
-  const run = async () => {
-    setError(null)
+  const action = useAction(async () => {
     setByHand(null)
     setCopied(false)
-    setBusy(true)
-    try {
-      const r = (await open()) as { opened?: boolean; folder?: string | null } | null
-      if (r && r.opened === false && r.folder) setByHand(r.folder)
-    } catch (e) {
-      setError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
+    const r = (await open()) as { opened?: boolean; folder?: string | null } | null
+    if (r && r.opened === false && r.folder) setByHand(r.folder)
+  })
+  if (pc === 'remote') return null
   return (
     <>
-      <button type="button" className={buttonClass('secondary', size, className)} disabled={busy} onClick={run} title={title} aria-describedby={describedBy}>
+      <button type="button" className={buttonClass('secondary', size, className)} disabled={action.busy} onClick={() => void action.run()} title={title} aria-describedby={describedBy}>
         {children}
       </button>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={action.error} onDismiss={action.clearError} />
       {byHand && (
         <div className="banner open-folder-notice" role="status">
           <div className="open-folder-notice-body">
