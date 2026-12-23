@@ -4,7 +4,7 @@ Usage:
   python tools/ui_timing.py library --synthetic 2000        # throw-away database, in this process
   python tools/ui_timing.py library --port 8640             # a running test instance
   python tools/ui_timing.py review --synthetic 20000        # one title of N lines: old read paths against the new ones
-  python tools/ui_timing.py find --port 8640 [--long --reverse --gap-seed 1223]   # 24 searches, real gaps
+  python tools/ui_timing.py find --port 8640 [--long --reverse --gap-seed 1223 --seed-names]   # 24 searches, real gaps
   python tools/ui_timing.py online --port 8640 [--sites site-a,site-b]
   python tools/ui_timing.py trace --port 8640 --sites site-a      # where one site's time goes
 
@@ -56,6 +56,13 @@ FIND_QUERIES_LONG = FIND_QUERIES + [
     ("zh", "The King's Avatar", "avatar"),
     ("zh", "一人之下", "一人之下"),
     ("zh", "Hitman Hero", "hitman"),
+]
+# Original/English pairs from the set above, stored in the Discover catalog of a test instance so the alias lookup has names to find.
+FIND_NAME_PAIRS = [
+    ("ja", "進撃の巨人", "Attack on Titan"), ("ja", "鬼滅の刃", "Demon Slayer"), ("ja", "呪術廻戦", "Jujutsu Kaisen"),
+    ("ko", "나 혼자만 레벨업", "Solo Leveling"), ("ko", "전지적 독자 시점", "Omniscient Reader"),
+    ("ko", "신의 탑", "Tower of God"), ("ko", "외모지상주의", "Lookism"),
+    ("zh", "魔道祖师", "Mo Dao Zu Shi"), ("zh", "全职高手", "The King's Avatar"),
 ]
 TOP_N = 5
 GAP_SECONDS = (30, 60)  # idle time between searches; the per-site session breaks only show up with real gaps
@@ -212,8 +219,22 @@ def review_synthetic(line_count: int) -> str:
                  ["Call", "ms"], rows)
 
 
-def find_http(port: str, long_set: bool = False, reverse: bool = False, gap_seed: int | None = None) -> str:
+def seed_names(client: "Client") -> int:
+    """Adds FIND_NAME_PAIRS to a test instance's catalog (an empty one gives the alias lookup nothing to read)."""
+    added = 0
+    for lang, original, english in FIND_NAME_PAIRS:
+        status, _ = client.call("POST", "/discover/titles", {
+            "title_original": original, "title_en": english, "language": lang,
+            "media_type": {"ja": "manga", "ko": "manhwa", "zh": "manhua"}[lang]})
+        added += status == 201
+    return added
+
+
+def find_http(port: str, long_set: bool = False, reverse: bool = False, gap_seed: int | None = None,
+              seed: bool = False) -> str:
     client = Client(port)
+    if seed:
+        print(f"Catalog: {seed_names(client)} of {len(FIND_NAME_PAIRS)} name pairs added.", file=sys.stderr)
     queries = list(FIND_QUERIES_LONG if long_set else FIND_QUERIES)
     if reverse:
         queries.reverse()  # a site's rate limit after the first run must not favour the same searches twice
@@ -308,6 +329,7 @@ def main(argv=None) -> int:
     ap.add_argument("--long", action="store_true", help="find: the 24-search set")
     ap.add_argument("--reverse", action="store_true", help="find: run the set last to first")
     ap.add_argument("--gap-seed", type=int, default=None, help="find: wait 30-60 s between searches (seeded)")
+    ap.add_argument("--seed-names", action="store_true", help="find: first add the name pairs to the test catalog")
     args = ap.parse_args(argv)
     if args.screen == "library":
         print(library_synthetic(args.synthetic, args.lines_per_title) if args.synthetic else library_http(args.port))
@@ -318,7 +340,7 @@ def main(argv=None) -> int:
             sys.exit("trace needs --sites <one site name>")
         print(trace_http(args.port, args.sites.split(",")[0]))
     elif args.screen == "find":
-        print(find_http(args.port, args.long, args.reverse, args.gap_seed))
+        print(find_http(args.port, args.long, args.reverse, args.gap_seed, args.seed_names))
     else:
         print(online_http(args.port, [s for s in args.sites.split(",") if s] or None))
     return 0

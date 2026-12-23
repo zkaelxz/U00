@@ -78,3 +78,23 @@ def test_find_long_set_reversed_and_scored_by_name_language(monkeypatch):
     assert len(asked) == 24 and asked[0] == ui_timing.FIND_QUERIES_LONG[-1][1]
     assert "By English name:" in out and "By original name:" in out
     assert "24 of 24 queries" in out
+
+
+def test_find_seed_names_posts_every_pair_to_the_catalog(monkeypatch):
+    posted = []
+
+    class Fake(ui_timing.Client):
+        def __init__(self):
+            self.base = ""
+
+        def call(self, method, path, body=None):
+            posted.append((method, path, body["title_en"]))
+            return 201, b"{}"
+
+        def job(self, path, body, limit=300):
+            return {"results": [], "errors": {}}, 1.0, "done"
+
+    monkeypatch.setattr(ui_timing, "Client", lambda port: Fake())
+    ui_timing.find_http("8640", seed=True)
+    assert len(posted) == len(ui_timing.FIND_NAME_PAIRS)
+    assert all(m == "POST" and p == "/discover/titles" for m, p, _ in posted)
