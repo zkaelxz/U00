@@ -44,7 +44,7 @@ def post_proxy(request: Request, body: SourcesProxyRequest):
                 "A proxy sign-in is kept in the keys file (.env), which needs "
                 "BAIHE_API_ALLOW_KEY_WRITES=1 (start.bat sets it). Or save the address "
                 "without it and add BAIHE_SOURCES_PROXY_USER and BAIHE_SOURCES_PROXY_PASSWORD "
-                "to .env yourself, percent-encoding / ? # @ : and quotes.")
+                "to .env yourself, percent-encoding % / ? # @ : and quotes.")
         require_local_admin(request)
     # With the switch off the app never touches .env: lines the owner wrote stay.
     return registry_svc.set_proxy_url(body.url, write_env=key_writes)

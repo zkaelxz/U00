@@ -859,8 +859,11 @@ def set_env_vars(values: dict, env_path: str | None = None):
     (a hand-written line is not rewritten for nothing). Values must already
     be validated, as for write_env_var."""
     env_path = env_path or env_reader.default_env_path()
+    # read_env_file answers {} for a file it could not read as well as for a
+    # missing one, so an unreadable file is rewritten rather than trusted.
     current = env_reader.read_env_file(env_path)
-    if all((current.get(n) or None) == (v or None) for n, v in values.items()):
+    if (current or not os.path.exists(env_path)) and \
+            all((current.get(n) or None) == (v or None) for n, v in values.items()):
         return
 
     def transform(lines):
