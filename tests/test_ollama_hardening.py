@@ -273,6 +273,7 @@ class TestValuesAreChecked:
         "[Xiaoling] Thank you.",
         "谢谢你",
         "Okay, the user wants me to translate this line. " * 6,
+        "I'm sorry. " * 30,
     ])
     def test_a_bad_value_is_re_asked_then_left_untranslated(self, batch_chat, bad):
         fake = batch_chat(_reply('{"1": "Hello.", "2": %s, "3": "Goodbye."}' % _json(bad)))
@@ -535,7 +536,7 @@ class TestRepliesIntoChineseJapaneseKorean:
 class TestRejectedReplyIsKept:
     def test_the_flag_note_carries_the_rejected_text(self, batch_chat):
         from engine_backends.translation_guard import flag_unusable_replies
-        bad = "Thank you " + "very much indeed " * 40 + "truly."
+        bad = "Thank you very much " + " ".join(f"number{i}" for i in range(120))
         batch_chat(_reply('{"1": "Hello.", "2": %s, "3": "Goodbye."}' % _json(bad)))
         engine = _engine()
         assert engine.translate_batch(_SOURCES, dict(_IDS)) == ["Hello.", "", "Goodbye."]

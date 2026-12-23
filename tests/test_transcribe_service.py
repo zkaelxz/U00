@@ -1906,10 +1906,13 @@ def test_the_worker_is_importable_by_its_qualified_name_in_a_fresh_interpreter()
     assert proc.returncode == 0, proc.stderr
 
 
-def test_the_worker_pickles_and_runs_in_a_spawned_process(tmp_path):
+def test_the_worker_pickles_and_runs_in_a_spawned_process(tmp_path, monkeypatch):
     """Windows starts process jobs with spawn: the worker and its arguments
     must cross a fresh interpreter. An unknown separation backend fails
     before any model or network is touched."""
+    # spawn re-runs the parent's __main__ in the child. Here that is whatever started pytest,
+    # and a launcher script without a main guard would start the tests again in the child.
+    monkeypatch.setitem(sys.modules, "__main__", types.ModuleType("__main__"))
     ctx = multiprocessing.get_context("spawn")
     result_queue = ctx.Queue()
     proc = ctx.Process(target=transcribe_pipeline._transcribe_worker, daemon=True, args=(

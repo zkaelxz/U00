@@ -724,3 +724,73 @@ def test_a_dash_line_in_subtitles_still_goes_to_the_model():
     engine = Eng()
     translate_pipeline.translate_lines_with_engine(lines, engine, {}, batch_size=5)
     assert lines[0].en == "..." and engine.calls == [[7]]
+
+
+LOOP = "I'm sorry. " * 30
+
+
+class TestRunawayLoop:
+    def test_a_stuck_phrase_is_unusable(self):
+        assert guard.unusable_reply("对不起", LOOP) == guard.LOOP_REASON
+
+    @pytest.mark.parametrize("source,reply", [
+        ("谢谢！谢谢！谢谢！谢谢！", "Thank you! Thank you! Thank you! Thank you!"),
+        ("不，不，不，不！", "No, no, no, no!"),
+        ("哈哈哈哈哈哈", "Ha ha ha ha ha ha"),
+        ("他说了两遍", '"Run for your lives now." "Run for your lives now."'),
+        ("一亿", "100,000,000"),
+    ])
+    def test_real_repetition_is_not_a_loop(self, source, reply):
+        assert not guard.runaway_loop(source, reply)
+
+
+class TestLoopInATranslateRun:
+    """Claude skips the merged-or-shifted guard on Auto; the loop check still runs."""
+
+    def _engine(self, *script):
+        engine = Scripted(*script)
+        engine.name, engine.model = "claude", "claude-sonnet-5-5"
+        return engine
+
+    def test_a_loop_is_asked_again(self):
+        engine = self._engine({101: LOOP})
+        lines = _lines()
+        _, errors = _run(engine, lines)
+        assert engine.calls[1:] == [[101]]
+        assert [ln.en for ln in lines] == GOOD and not errors and not _flagged(lines)
+
+    def test_a_single_line_batch_is_asked_again_too(self):
+        engine = self._engine({100: LOOP})
+        lines = _lines(1)
+        _run(engine, lines)
+        assert engine.calls == [[100], [100]] and lines[0].en == GOOD[0]
+
+    def test_two_loops_leave_the_line_blank_and_flagged(self):
+        engine = self._engine({101: LOOP}, {101: LOOP})
+        lines = _lines()
+        _, errors = _run(engine, lines)
+        assert len(engine.calls) == 2 and lines[1].en == ""
+        assert lines[1].flag == FLAG and guard.LOOP_REASON in lines[1].flag_note
+        assert "merged or shifted" not in lines[1].flag_note
+        assert "1 of 6 lines" in errors[0]["error"]
+
+    def test_a_forced_rerun_keeps_the_old_english(self):
+        lines = _lines()
+        for ln in lines:
+            ln.en = "Old."
+        _run(self._engine({101: LOOP}), lines, force_retranslate=True)
+        assert lines[1].en == "Old." and lines[0].en == GOOD[0]
+
+    def test_turning_the_check_off_writes_the_loop(self):
+        engine = self._engine({101: LOOP})
+        lines = _lines()
+        _run(engine, lines, check_replies=False)
+        assert len(engine.calls) == 1 and lines[1].en.startswith("I'm sorry. I'm sorry.")
+
+    def test_a_guard_reask_cannot_swap_in_a_loop(self):
+        sources = ["对不起", "走吧"]
+        same = "I really do not know."
+        engine = Scripted({100: same, 101: same}, {100: LOOP})
+        lines = _lines(2, sources)
+        _run(engine, lines)
+        assert engine.calls == [[100, 101], [100], [101]] and lines[0].en == same

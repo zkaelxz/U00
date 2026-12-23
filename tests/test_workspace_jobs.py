@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 import background_jobs
-from jobs import job_launch, job_runner, job_table
+from jobs import job_launch, job_results, job_runner, job_table
 from engine_backends import local, translate_pipeline
 from engine_backends import gemini as engine_gemini
 from services.workspace_job_service import run_translate_job
@@ -1248,3 +1248,54 @@ def test_fix_flagged_save_keeps_a_source_edited_meanwhile(isolated_db):
     saved = isolated_db.load_line_objects(did)
     assert (saved[0].zh, saved[0].en) == ("改过的原文", "old0")
     assert (saved[1].zh, saved[1].en) == ("听到的", "heard1")
+
+
+class _FailingEngine:
+    """Raises for every batch, or (first_only) for the first batch's prompt however often it is
+    retried, and answers the others with an empty list."""
+    supports_reference = True
+    model = "fake-model"
+
+    def __init__(self, first_only=False):
+        self.client = self
+        self.messages = self
+        self.first_only = first_only
+        self.first_prompt = None
+
+    def create(self, model, max_tokens, messages):
+        prompt = messages[0]["content"]
+        self.first_prompt = self.first_prompt or prompt
+        if not self.first_only or prompt == self.first_prompt:
+            raise RuntimeError("engine down")
+        block = type("Block", (), {"type": "text", "text": "[]"})()
+        return type("Resp", (), {"content": [block]})()
+
+
+def _review_result(isolated_db, job_id, run, engine, count):
+    _clear(job_id)
+    job_table._jobs[job_id] = {"status": "running", "progress": 0.0, "message": "",
+                               "error": None, "cancel_requested": False, "result": None}
+    did = isolated_db.create_drama(title_en="Test")
+    isolated_db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh="a", en="A") for i in range(count)])
+    isolated_db.save_consistency_issues(did, [{"term": "earlier", "variants": [], "note": ""}])
+    run(job_id, did, isolated_db.load_line_objects(did), engine, "claude")
+    result = job_results.project_result(background_jobs.get_status(job_id)["result"])
+    _clear(job_id)
+    return did, job_results.derive_outcome("done", None, result)
+
+
+@pytest.mark.parametrize("first_only,count,outcome", [
+    (False, 2, "failed"),    # every batch
+    (True, 61, "partial"),   # one of two, and the other found nothing
+])
+def test_consistency_engine_errors_keep_the_saved_issues(isolated_db, first_only, count, outcome):
+    did, got = _review_result(isolated_db, "test_consistency_down", run_consistency_job,
+                              _FailingEngine(first_only), count)
+    assert [i["term"] for i in isolated_db.load_consistency_issues(did)] == ["earlier"]
+    assert got[0] == outcome
+
+
+@pytest.mark.parametrize("first_only,count,outcome", [(False, 2, "failed"), (True, 31, "partial")])
+def test_flag_engine_errors_are_not_reported_as_finished(isolated_db, first_only, count, outcome):
+    _, got = _review_result(isolated_db, "test_flag_down", run_flag_job, _FailingEngine(first_only), count)
+    assert got[0] == outcome

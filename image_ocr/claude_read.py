@@ -76,7 +76,7 @@ def pick_frames(frames: list, language: str, cancel_check=None, progress_cb=None
     for i, (ts, path) in enumerate(frames):
         if cancel_check:
             cancel_check()
-        picture = hardsub_ocr._caption_band_gray(path, (0.0, 1.0))
+        picture = hardsub_ocr._frame_gray(path)
         texts, changed = None, True
         if sent is not None and hardsub_ocr._same_band(sent_picture, picture):
             changed = False

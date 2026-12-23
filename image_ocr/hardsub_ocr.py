@@ -14,10 +14,10 @@ same caption into one timed subtitle cue instead of treating each sampled
 frame as its own line.
 
 Known limitations, honestly, not swept under the rug:
-  - Auto-detection finds ONE band (the single highest-scoring region). A
-    video with captions in two places at once (e.g. a stylized header at
-    the top AND a live caption at the bottom) only gets the higher-scoring
-    one by default.
+  - Only the RapidOCR path finds more than one caption area (other rows, or
+    two speakers side by side), and only from the text in its sampled
+    frames. The other engines read one band, the single highest-scoring
+    region.
   - Detection is a heuristic (edge density + temporal stability), not a
     trained model -- it can be fooled by a static logo/watermark (also
     high density, low variance) or miss a caption style with unusually
@@ -38,6 +38,7 @@ import importlib.util
 import os
 import subprocess
 import tempfile
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -368,9 +369,7 @@ def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3, overlays=()
     or None when too little of it was seen to say. The rows the captions really use, however the
     video was composed; when the text is scattered over most of the frame, the densest stretch of
     rows is taken, since captions keep to their rows and scene text does not."""
-    kept = [b for boxes in frames_boxes if boxes for b in boxes
-            if not _in_zone(b, zones) and not (len(b) > 4 and any(
-                _same_caption(_normalize_for_compare(b[4]), o) for o in overlays))]
+    kept = [b for boxes in frames_boxes if boxes for b in _caption_boxes(boxes, zones, overlays)]
     if len(kept) < min_boxes:
         return None
     top, bottom = min(b[1] for b in kept), max(b[3] for b in kept)
@@ -383,6 +382,95 @@ def caption_band_from_boxes(frames_boxes, zones, min_boxes: int = 3, overlays=()
     # The sampled frames show only some of the captions, so the extremes seen are padded: a band that
     # clips the top or bottom line of a longer caption loses text, a band a little tall loses nothing.
     return max(0.0, top - _BAND_PAD), min(1.0, bottom + _BAND_PAD)
+
+
+class Area(NamedTuple):
+    """Rows of the frame read for captions, as fractions of its height. With `split`, the left and
+    right halves hold different captions and are timed apart."""
+    top: float
+    bottom: float
+    split: bool = False
+
+
+# Text rows further apart than this belong to different captions; wider than the two paddings together,
+# so neighbouring areas never read the same row.
+_AREA_ROW_GAP = 0.1
+_MAX_EXTRA_AREAS = 3
+# Side by side means a box centre clearly left or right of the middle; more than this share of
+# centred boxes is one centred caption that sometimes reads as two boxes.
+_COLUMN_OFFSET = 0.1
+_COLUMN_MAX_CENTRED = 0.2
+
+
+def _holds_captions(frames_boxes) -> bool:
+    """True when these boxes (per frame) are seen often enough and keep changing. A sign, a panel title
+    or a stray bit of scene text does not."""
+    texts = [_normalize_for_compare("".join(b[4] for b in boxes)) for boxes in frames_boxes if boxes]
+    texts = [t for t in texts if any(c.isalpha() for c in t)]
+    distinct = []
+    for text in texts:
+        if not any(_same_caption(text, other) for other in distinct):
+            distinct.append(text)
+    return len(distinct) >= max(_ZONE_MIN_FRAMES, len(texts) / 2)
+
+
+def _side_by_side(frames_boxes) -> bool:
+    boxes = [b for frame in frames_boxes for b in frame]
+    offsets = [(b[0] + b[2]) / 2 - 0.5 for b in boxes]
+    if sum(abs(o) < _COLUMN_OFFSET for o in offsets) > _COLUMN_MAX_CENTRED * len(boxes):
+        return False
+    return all(_holds_captions([[b for b in frame if side * ((b[0] + b[2]) / 2 - 0.5) >= _COLUMN_OFFSET]
+                                for frame in frames_boxes]) for side in (-1, 1))
+
+
+def _row_clusters(boxes) -> list:
+    """The boxes grouped into stretches of rows with no gap wider than _AREA_ROW_GAP."""
+    clusters, bottom = [], None
+    for b in sorted(boxes, key=lambda b: b[1]):
+        if bottom is None or b[1] - bottom > _AREA_ROW_GAP:
+            clusters.append([])
+            bottom = b[3]
+        clusters[-1].append(b)
+        bottom = max(bottom, b[3])
+    return clusters
+
+
+def caption_areas(frames_boxes, zones, band, overlays=()) -> list:
+    """The band (as found by caption_band_from_boxes) first, then every other stretch of rows that also
+    holds captions, each marked when two captions sit side by side in it. The band itself is never moved
+    or narrowed, so a video with one caption area is read as it always was."""
+    kept = [_caption_boxes(boxes, zones, overlays) for boxes in frames_boxes if boxes is not None]
+
+    def inside(b, top, bottom):
+        return top <= (b[1] + b[3]) / 2 <= bottom
+
+    def area(top, bottom):
+        return Area(top, bottom, _side_by_side([[b for b in boxes if inside(b, top, bottom)] for boxes in kept]))
+
+    outside = [b for boxes in kept for b in boxes if not inside(b, *band)]
+    extra = []
+    for cluster in _row_clusters(outside):
+        members = set(cluster)
+        frames = [[b for b in boxes if b in members] for boxes in kept]
+        if not _holds_captions(frames):
+            continue
+        top = max(0.0, min(b[1] for b in cluster) - _BAND_PAD)
+        bottom = min(1.0, max(b[3] for b in cluster) + _BAND_PAD, top + _MAX_BAND)
+        # Stops at the band so that no row is read into two areas.
+        if (top + bottom) / 2 < (band[0] + band[1]) / 2:
+            bottom = min(bottom, band[0])
+        else:
+            top = max(top, band[1])
+        if bottom > top:
+            extra.append((sum(map(bool, frames)), top, bottom))
+    most_seen = sorted(extra, reverse=True)[:_MAX_EXTRA_AREAS]
+    return [area(*band)] + [area(top, bottom) for _n, top, bottom in sorted(most_seen, key=lambda e: e[1])]
+
+
+def _caption_boxes(boxes, zones, overlays) -> list:
+    """The boxes that may be caption text: outside every zone and not an overlay."""
+    return [b for b in boxes if not _in_zone(b, zones) and not (len(b) > 4 and any(
+        _same_caption(_normalize_for_compare(b[4]), o) for o in overlays))]
 
 
 class _ZoneSet(list):
@@ -459,7 +547,7 @@ def _pixel_zones(zones, frames_boxes, stable_of):
 
 
 def _detect_zones(frames, language="zh"):
-    """(no-touch zones, caption band or None, overlay texts) of a video, found from a full-frame read
+    """(no-touch zones, caption areas or None, overlay texts) of a video, found from a full-frame read
     of a few sampled frames. A reader that fails or is absent means nothing found, never a failed run."""
     if len(frames) < 2:
         return [], None, []
@@ -488,7 +576,9 @@ def _detect_zones(frames, language="zh"):
         zones.layer = layer
         zones.pixel_zones = _pixel_zones(zones, frames_boxes, stable_of)
     overlays = find_overlay_texts(frames_boxes)
-    return zones, caption_band_from_boxes(frames_boxes, zones, overlays=overlays), overlays
+    band = caption_band_from_boxes(frames_boxes, zones, overlays=overlays)
+    areas = caption_areas(frames_boxes, zones, band, overlays) if band else None
+    return zones, areas, overlays
 
 
 def _upscale_for_ocr(crop: np.ndarray, min_height: int = 120, max_scale: float = 3.0) -> np.ndarray:
@@ -555,13 +645,14 @@ def _cancel_probe(cancel_check):
 
 
 def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd: str | None = None,
-                      on_timeout=None, should_stop=None, zones=()) -> str:
+                      on_timeout=None, should_stop=None, zones=(), split=False):
     """lang is in the chosen engine's own code: a Tesseract pack name, a
     PaddleOCR language for backend "paddle", or the source language for "rapidocr". on_timeout is called when
-    Tesseract timed out on the frame (only Tesseract has a per-frame timeout)."""
+    Tesseract timed out on the frame (only Tesseract has a per-frame timeout). With split (RapidOCR only) the result is the pair
+    (left text, right text)."""
     img = cv2.imread(path)
     if img is None:  # an unreadable frame reads as no caption, not a crash
-        return ""
+        return ("", "") if split else ""
     img = _blank_zones(img, zones)
     h, _w = img.shape[:2]
     y0, y1 = int(region[0] * h), int(region[1] * h)
@@ -570,6 +661,9 @@ def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd:
     os.close(fd)
     try:
         cv2.imwrite(crop_path, crop)
+        if split:
+            left, right = ocr_module.extract_columns_rapidocr(crop_path, lang, crop.shape[1])
+            return left.strip(), right.strip()
         if backend == "paddle":
             return ocr_module.extract_text_paddle(crop_path, lang=lang).strip()
         if backend == "rapidocr":
@@ -625,17 +719,39 @@ def _region_reader(lang, backend, tesseract_cmd, on_timeout, zone_args, cancel_c
     """read(path, region) for one frame with the run's engine settings."""
     # Only the vision model has a slow enough frame to need an early stop.
     extra = {"should_stop": _cancel_probe(cancel_check)} if backend in ocr_module.QWEN3_VL_REPOS else {}
-    return lambda frame, region: _ocr_frame_region(frame, region, lang, backend, tesseract_cmd=tesseract_cmd,
-                                                   on_timeout=on_timeout, **zone_args, **extra)
+    return lambda frame, region, **split: _ocr_frame_region(frame, region, lang, backend,
+                                                            tesseract_cmd=tesseract_cmd, on_timeout=on_timeout,
+                                                            **zone_args, **extra, **split)
 
 
-def _caption_band_gray(path: str, region, zones=()):
+def _read_area(read, path, area) -> list:
+    """The area's text, or its left and right texts, read from one frame."""
+    band = (area.top, area.bottom)
+    if not area.split:
+        return [_read_band(read, path, band)]
+    pairs = {}
+
+    def half(side):
+        def read_half(frame, region):
+            if region not in pairs:  # both halves share each pass
+                pairs[region] = read(frame, region, split=True)
+            return pairs[region][side]
+        return read_half
+    return [_read_band(half(side), path, band) for side in (0, 1)]
+
+
+def _frame_gray(path: str, zones=()):
     img = cv2.imread(path)
     if img is None:
         return None
-    img = _blank_zones(img, zones)
-    h = img.shape[0]
-    return cv2.cvtColor(img[int(region[0] * h):int(region[1] * h), :], cv2.COLOR_BGR2GRAY)
+    return cv2.cvtColor(_blank_zones(img, zones), cv2.COLOR_BGR2GRAY)
+
+
+def _area_rows(gray, area):
+    if gray is None:
+        return None
+    h = gray.shape[0]
+    return gray[int(area.top * h):int(area.bottom * h), :]
 
 
 def _same_band(reference, band) -> bool:
@@ -802,27 +918,69 @@ def _to_title_script(text: str, language: str, chinese_script: str) -> str:
         return text
 
 
-def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_id, find_zones=False, info=None,
+def _frames_and_areas(video_path, frame_dir, sample_interval, picture_track, job_id, find_zones=False, info=None,
                      language="zh"):
-    """The sampled frames, the (top, bottom) band of the frame to read, and the zones not to read."""
+    """The sampled frames, the areas of the frame to read, the zones not to read and the overlay texts."""
     if picture_track is not None:
         frames = extract_picture_subtitle_frames(
             video_path, picture_track["index"], frame_dir, sample_interval,
             picture_track["size"], picture_track["duration"], job_id=job_id)
-        return frames, (0.0, 1.0), [], []
+        return frames, [Area(0.0, 1.0)], [], []
     frames = extract_frames(video_path, frame_dir, interval_sec=sample_interval, job_id=job_id)
-    zones, band, overlays = [], None, []
+    zones, areas, overlays = [], None, []
     if frames and find_zones:
         try:
-            zones, band, overlays = _detect_zones(frames, language)
+            zones, areas, overlays = _detect_zones(frames, language)
         except Exception:
-            zones, band, overlays = [], None, []  # zone finding is an aid; a failure there must not fail the run
-    if band is None and frames:
+            zones, areas, overlays = [], None, []  # zone finding is an aid; a failure there must not fail the run
+    if not areas and frames:
         band_kwargs: dict = {"zones": zones} if zones else {}
-        band = detect_caption_band([p for _, p in frames], **band_kwargs)
+        # fallback: bottom quarter, the common default
+        areas = [Area(*(detect_caption_band([p for _, p in frames], **band_kwargs) or (0.75, 1.0)))]
     if info is not None and zones:
         info["no_touch_zones"] = len(zones)
-    return frames, band or (0.75, 1.0), zones, overlays  # fallback: bottom quarter, the common default
+    return frames, areas, zones, overlays
+
+
+def _timed_texts(frames, areas, zones, backend, reader, clean, timeouts, info, progress_cb, cancel_check):
+    """Reads every frame's areas. Returns per area a list of [(timestamp, text), ...], two lists for a
+    split area: one per caption."""
+    timed: list = [[[] for _ in range(1 + area.split)] for area in areas]
+    # Per area, the rows of the last frame actually read, not the previous one: comparing frame to
+    # frame would let a slow fade drift away from what was read, one small step at a time.
+    unread: list = [(None, [""] * len(tracks)) for tracks in timed]
+    last_read = list(unread)
+    for i, (ts, path) in enumerate(frames):
+        if cancel_check:
+            cancel_check()
+        gray = _frame_gray(path, zones)
+        for n, area in enumerate(areas):
+            rows = _area_rows(gray, area)
+            read_rows, texts = last_read[n]
+            if not _same_band(read_rows, rows):
+                timeouts_before = timeouts[0]
+                try:
+                    texts = _read_area(reader(backend), path, area)
+                except Exception as exc:
+                    if backend not in ocr_module.QWEN3_VL_REPOS:
+                        raise
+                    # A model that is missing, doesn't fit the GPU or fails once is not retried per
+                    # frame; the rest of the run is read by RapidOCR and the job says so.
+                    reason = redact_secrets(str(exc))[:200]
+                    backend = "rapidocr"
+                    if info is not None:
+                        info.update(backend=backend, note=QWEN3_VL_FALLBACK_NOTE.format(reason=reason))
+                    texts = _read_area(reader(backend), path, area)
+                if cancel_check:
+                    cancel_check()  # a frame stopped early by Cancel is partial text, never kept
+                texts = [clean(text) for text in texts]
+                # A frame Tesseract timed out on read as blank by accident, so its twin is read again.
+                last_read[n] = unread[n] if timeouts[0] > timeouts_before else (rows, texts)
+            for track, text in zip(timed[n], texts):
+                track.append((ts, text))
+        if progress_cb:
+            progress_cb((i + 1) / len(frames))
+    return timed
 
 
 def _engine_lang(backend: str, language: str, chinese_script: str) -> str:
@@ -852,8 +1010,9 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                                cancel_check=None, info: dict | None = None,
                                picture_track: dict | None = None, claude_reader=None):
     """
-    Full pipeline: sample frames, auto-detect the caption band, OCR each
-    sampled frame in that band, collapse the results into timed cues.
+    Full pipeline: sample frames, auto-detect the caption areas, OCR each
+    sampled frame in them, collapse each area's results into timed cues
+    (cues of different areas may overlap in time).
     Returns the same [{"start", "end", "text"}, ...] shape that
     whisper_transcribe.transcribe_for_timing() returns, so it drops straight into the
     existing Lines/alignment/translate pipeline as if it were a
@@ -890,14 +1049,11 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                             tmp_dir, cancel_check, progress_cb, info)
     lang = _engine_lang(ocr_backend, language, chinese_script)
     with storage.job_workdir(job_id, dir=tmp_dir) as frame_dir:
-        frames, band, zones, overlays = _frames_and_band(
+        frames, areas, zones, overlays = _frames_and_areas(
             video_path, frame_dir, sample_interval, picture_track, job_id,
             find_zones=ocr_backend == "rapidocr", info=info, language=language)
-        zone_args = {"zones": zones} if zones else {}
         if not frames:
             return []
-        timed_texts = []
-        total = len(frames)
         timeouts = [0]
 
         def _frame_dropped():
@@ -905,41 +1061,16 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
             if info is not None:
                 info["dropped_frames"] += 1
 
-        # The band of the last frame actually read, not the previous one: comparing frame to
-        # frame would let a slow fade drift away from what was read, one small step at a time.
-        read_band, read_text = None, ""
-        for i, (ts, path) in enumerate(frames):
-            if cancel_check:
-                cancel_check()
-            frame_band = _caption_band_gray(path, band, zones)
-            if _same_band(read_band, frame_band):
-                timed_texts.append((ts, read_text))
-                if progress_cb:
-                    progress_cb((i + 1) / total)
-                continue
-            timeouts_before = timeouts[0]
-            try:
-                text = _read_band(_region_reader(lang, ocr_backend, tesseract_cmd, _frame_dropped, zone_args,
-                                                 cancel_check), path, band)
-            except Exception as exc:
-                if ocr_backend not in ocr_module.QWEN3_VL_REPOS:
-                    raise
-                # A model that is missing, doesn't fit the GPU or fails once is not retried per
-                # frame; the rest of the run is read by RapidOCR and the job says so.
-                reason = redact_secrets(str(exc))[:200]
-                ocr_backend = "rapidocr"
-                if info is not None:
-                    info.update(backend=ocr_backend, note=QWEN3_VL_FALLBACK_NOTE.format(reason=reason))
-                text = _read_band(_region_reader(lang, ocr_backend, tesseract_cmd, _frame_dropped, zone_args,
-                                                 cancel_check), path, band)
-            if cancel_check:
-                cancel_check()  # a frame stopped early by Cancel is partial text, never kept
-            text = _to_title_script(_drop_overlay_lines(text, overlays), language, chinese_script)
-            timed_texts.append((ts, text))
-            # A frame Tesseract timed out on read as blank by accident, so its twin is read again.
-            read_band, read_text = (None, "") if timeouts[0] > timeouts_before else (frame_band, text)
-            if progress_cb:
-                progress_cb((i + 1) / total)
+        def reader(backend):
+            return _region_reader(lang, backend, tesseract_cmd, _frame_dropped,
+                                  {"zones": zones} if zones else {}, cancel_check)
 
-    return dedupe_into_cues(timed_texts, sample_interval,
-                             min_consecutive=min_consecutive_samples)
+        def clean(text):
+            return _to_title_script(_drop_overlay_lines(text, overlays), language, chinese_script)
+
+        timed_texts = _timed_texts(frames, areas, zones, ocr_backend, reader, clean, timeouts,
+                                   info, progress_cb, cancel_check)
+
+    cues = [cue for tracks in timed_texts for track in tracks
+            for cue in dedupe_into_cues(track, sample_interval, min_consecutive=min_consecutive_samples)]
+    return sorted(cues, key=lambda cue: cue["start"])
