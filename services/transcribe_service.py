@@ -366,7 +366,7 @@ def start_transcribe_run(drama_id: int, source_language: Optional[str] = None,
     job_id = f"transcribe_{drama_id}"
     # A stopped transcription applies nothing, so a fresh start is clean (a
     # Whisper decode picks up from its checkpoints).
-    with gpu_guard.restartable(job_id, again):
+    with _restart_offer(job_id, again, drama, run):
         if transcript_mode == "hardsub_ocr":
             started = _start_hardsub_job(job_id, drama_id, drama, run, tesseract_cmd)
         else:
@@ -480,8 +480,21 @@ def worker_args_for_settings(settings: dict, audio_path: str, scratch_dir: str, 
     return _worker_args(drama, run, scratch_dir, use_gpu)
 
 
+def _hardsub_backend(drama, source_language) -> str:
+    return drama.get("hardsub_ocr_backend") or default_hardsub_backend(source_language)
+
+
+def _restart_offer(job_id, again, drama, run):
+    # A restart reads every frame again, so a paid read is never offered one.
+    paid_read = (run.transcript_mode == "hardsub_ocr"
+                 and _hardsub_backend(drama, run.source_language) == CLAUDE_READ_BACKEND)
+    return contextlib.nullcontext() if paid_read else gpu_guard.restartable(job_id, again)
+
+
 def _start_hardsub_job(job_id, drama_id, drama, run, tesseract_cmd) -> bool:
-    backend = drama.get("hardsub_ocr_backend") or default_hardsub_backend(run.source_language)
+    backend = _hardsub_backend(drama, run.source_language)
+    if backend == CLAUDE_READ_BACKEND and gpu_guard.is_restart():
+        raise ConflictError("A paid Claude read never starts again by itself. Start it from the title.")
     claude_reader = (hardsub_claude_read_service.reader_for_run(drama_id)
                      if backend == CLAUDE_READ_BACKEND else None)
     return job_launch.start_job(

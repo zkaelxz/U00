@@ -12,7 +12,7 @@ import numpy as np
 
 import db
 from image_ocr import claude_read, hardsub_ocr
-from lib.errors import ForbiddenError, UnsupportedOperationError
+from lib.errors import ConflictError, ForbiddenError, UnsupportedOperationError
 from services import (hardsub_claude_read_service as service, picture_subtitle_service, queue_service,
                       settings_service, transcribe_service)
 from tests.test_transcribe_service import _drama_with_video
@@ -221,3 +221,34 @@ class TestWhoMayStartIt:
                             lambda *a, **k: started.append(a) or True)
         picture_subtitle_service.start_read(did, 2)
         assert "claude" not in started[0]
+
+
+class TestSpenderAndRestart:
+    def test_the_gate_charges_who_built_it_even_on_a_thread_with_no_starter(self, isolated_db, monkeypatch):
+        monkeypatch.setattr(service.paid_limits, "paid_limit_usd", lambda user_id: 0.0 if user_id == 7 else None)
+        with db.spending_for(7):
+            gate = service._Gate(_FakeEngine(), 1)
+        assert gate.reserve(1000, 100) == (None, service.MEMBER_LIMIT_NOTE)
+
+    def test_a_member_without_paid_engines_gets_no_reader(self, isolated_db, monkeypatch):
+        monkeypatch.setattr(service, "_engine", _FakeEngine)
+        monkeypatch.setattr(service.auth_service, "refuse_if_paid_limit_reached", lambda user_id: None)
+        monkeypatch.setattr(service.auth_service, "working_permissions", lambda user_id: ["jobs.start"])
+        with db.spending_for(7), pytest.raises(ForbiddenError):
+            service.reader_for_run(1)
+
+    def test_a_guard_restart_never_starts_a_paid_read(self, isolated_db, monkeypatch):
+        monkeypatch.setattr(transcribe_service.gpu_guard, "is_restart", lambda: True)
+        drama = {"hardsub_ocr_backend": "claude"}
+        with pytest.raises(ConflictError):
+            transcribe_service._start_hardsub_job("transcribe_1", 1, drama, SimpleNamespace(source_language="zh"), None)
+
+    def test_reply_text_that_cannot_be_stored_is_dropped(self):
+        reply = '{"1": [{"text": "ab\\ud800\\u0000c"}]}'
+        assert claude_read.parse_reply(reply, [1])[1][0]["text"] == "abc"
+
+    def test_a_tall_frame_is_shrunk_before_it_is_sent(self, tmp_path):
+        path = str(tmp_path / "tall.jpg")
+        cv2.imwrite(path, np.zeros((1920, 1080, 3), np.uint8))
+        sent = cv2.imdecode(np.frombuffer(claude_read._picture_bytes(path), np.uint8), 1)
+        assert max(sent.shape[:2]) == hardsub_ocr.FRAME_MAX_WIDTH

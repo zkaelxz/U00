@@ -5,6 +5,7 @@ import concurrent.futures
 import contextvars
 import json
 import re
+import unicodedata
 
 from engine_backends.llm_tasks import _bounded
 from engine_backends.redaction import redact_secrets
@@ -96,6 +97,11 @@ def pick_frames(frames: list, language: str, cancel_check=None, progress_cb=None
     return rep, note
 
 
+def _clean(text: str) -> str:
+    # A lone surrogate from a JSON escape cannot be stored, which would lose a read already paid for.
+    return "".join(c for c in text if c == "\n" or unicodedata.category(c) not in ("Cc", "Cs")).strip()
+
+
 def parse_reply(text: str, numbers: list) -> dict:
     """{frame number: [{"text", "place", "kind"}]} for the numbers the reply answered. Frames are matched
     by the number they were sent under, never by position; one not answered has no key."""
@@ -113,19 +119,29 @@ def parse_reply(text: str, numbers: list) -> dict:
         if not isinstance(items, list):
             continue
         out[number] = [
-            {"text": item["text"].strip(), "place": str(item.get("place") or ""),
+            {"text": _clean(item["text"]), "place": str(item.get("place") or ""),
              "kind": str(item.get("kind") or "")}
             for item in items if isinstance(item, dict) and isinstance(item.get("text"), str)
-            and item["text"].strip()]
+            and _clean(item["text"])]
     return out
+
+
+def _picture_bytes(path: str) -> bytes:
+    # Frames are only limited in width, so a vertical video's would cost more than FRAME_INPUT_TOKENS.
+    image = hardsub_ocr.cv2.imread(path)
+    if image is not None and max(image.shape[:2]) > hardsub_ocr.FRAME_MAX_WIDTH:
+        scale = hardsub_ocr.FRAME_MAX_WIDTH / max(image.shape[:2])
+        small = hardsub_ocr.cv2.resize(image, None, fx=scale, fy=scale, interpolation=hardsub_ocr.cv2.INTER_AREA)
+        return hardsub_ocr.cv2.imencode(".jpg", small)[1].tobytes()
+    with open(path, "rb") as fh:
+        return fh.read()
 
 
 def _request(engine, language: str, batch: list) -> tuple:
     """(reply text, (input, output, cache read, cache write) tokens) for [(number, jpeg path)]."""
     content = []
     for number, path in batch:
-        with open(path, "rb") as fh:
-            data = base64.b64encode(fh.read()).decode("ascii")
+        data = base64.b64encode(_picture_bytes(path)).decode("ascii")
         content.append({"type": "text", "text": f"Frame {number}:"})
         content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}})
     content.append({"type": "text", "text": build_prompt(language)})
