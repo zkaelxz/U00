@@ -188,7 +188,7 @@ By hand, in an elevated PowerShell, from the repo's `installer` folder:
 
 ## Logs, support report, locked-out admin
 - Log: `logs/app.log` in the library folder (installed default: `%LOCALAPPDATA%\Baihe Studio\library\logs`). Diagnostics -> "Log" shows recent lines.
-- The Windows service's own log (what the server printed, also when it refused to start): `%ProgramFiles%\Baihe Studio Services\app-logs`, readable by administrators. Before this it was `library\logs\service` in the data folder; old files stay there and can be deleted.
+- The Windows service's own log (what the server printed, also when it refused to start): `%ProgramFiles%\Baihe Studio Services\app-logs`, readable by administrators; the "Baihe Studio service" menu prints the last lines. Before this it was `library\logs\service` in the data folder; old files stay there and can be deleted.
 - Header "Report a problem" -> "Copy a report for a bug" copies or downloads a support report (secrets are removed).
 - Break glass, on the PC: `python -m api grant-admin <email>` (make or reactivate an admin), `python -m api deactivate <email>` (block a user and end their sessions).
 

@@ -1128,6 +1128,14 @@ class TestServiceMenuScript:
         assert ps1.count("Start-Process") == 1 and "-Verb RunAs" in ps1
         assert "explorer.exe" not in ps1.lower() and "Invoke-Item" not in ps1
 
+    def test_prints_the_private_log_and_never_sends_anyone_to_open_the_folder(self, ps1):
+        # Explorer's Continue prompt would add the user's normal account to the folder for good.
+        printed = "\n".join(re.findall(r"Write-Host (.*)", ps1))
+        assert "File Explorer" not in printed
+        assert 'Join-Path $Admin "app-logs"' in ps1
+        [shown] = [line for line in ps1.splitlines() if "Get-Content -LiteralPath $file" in line]
+        assert "-Tail 40" in shown and r"-replace '[\x00-\x1F\x7F-\x9F]', ''" in shown
+
 
 class TestTreeProblem:
     GOOD = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)(A;OICI;RC;;;OW)"

@@ -83,14 +83,21 @@ function Enable-Remote {
     Invoke-Service @("enable-remote", "--household-port", [string]$n)
 }
 
-# Only prints the folders: a program started from this elevated window would
-# run with administrator rights.
+# Prints instead of opening: a program started from this elevated window would
+# run with administrator rights, and File Explorer's Continue prompt would give
+# the user's normal account lasting access to the private log folder. Control
+# characters go because the service, not an administrator, writes the text.
 function Show-LogFolder {
     $folder = Join-Path $Admin "app-logs"
     Write-Host "Setup's and this menu's service steps log to $Admin\service.log."
     if (Test-Path -LiteralPath $folder) {
         Write-Host "Baihe Studio's own service log folder: $folder"
-        Write-Host "Open it in File Explorer; Windows asks for administrator rights."
+        foreach ($name in @("BaiheStudio.out.log", "BaiheStudio.err.log")) {
+            $file = Join-Path $folder $name
+            if (-not (Test-Path -LiteralPath $file)) { continue }
+            Write-Host "--- The last lines of ${name}:"
+            Get-Content -LiteralPath $file -Tail 40 | ForEach-Object { Write-Host ($_ -replace '[\x00-\x1F\x7F-\x9F]', '') }
+        }
     } else {
         Write-Host "Baihe Studio's own service log folder isn't there yet."
     }

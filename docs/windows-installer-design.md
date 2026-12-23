@@ -831,8 +831,9 @@ per-user.
 **Commands.** The Start-menu item **"Baihe Studio service"** (with the
 service task) opens a console menu, `installer/service_menu.ps1`, that runs
 these for you: show the status, change the port, turn remote access on or
-off, show where the service's logs are (it prints the folders rather than
-opening one from its elevated window). It asks for administrator rights once,
+off, show where the service's logs are (it prints the folder and the last
+lines of the app service's log rather than opening one from its elevated
+window). It asks for administrator rights once,
 and runs only the admin folder's copy of itself with the admin folder's
 Python; the elevated command lines hold only fixed words and checked
 numbers. By hand, in an administrator prompt (`status` needs none):
