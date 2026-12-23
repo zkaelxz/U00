@@ -1036,6 +1036,45 @@ class TestSpokenLanguage:
         else:
             assert after == [("Su Shan spoke", False)] * 4
 
+    def test_a_normal_offpeak_run_corrects_exact_terms_but_never_in_checked_lines(self, isolated_db):
+        did = isolated_db.create_drama(title_en="Night")
+        isolated_db.save_lines(did, [
+            Line(idx=0, start=0, end=1, zh="苏杉笑了", en="Su Xian smiled", reviewed=True),
+            Line(idx=1, start=1, end=2, zh="苏杉走了", en="Su Xian left"),
+            Line(idx=2, start=2, end=3, zh="苏杉哭了", en="")])
+        terms = [{"term_original": "苏杉", "term_translation": "Su Shan", "notes": "Su Xian",
+                  "enforce_exact": True}]
+        jid = bulk_translate.schedule_offpeak_translation(
+            did, isolated_db.load_line_objects(did), "deepseek", "m", {"glossary_terms": terms})
+
+        class Engine:
+            model = "m"
+
+            def translate_batch(self, zh_lines, context):
+                return ["Su Xian spoke" for _ in zh_lines]
+
+        bulk_poll.run_scheduled_job(jid, Engine())
+        assert [(r["en"], bool(r["reviewed"])) for r in isolated_db.load_lines(did)] == [
+            ("Su Xian smiled", True), ("Su Shan left", False), ("Su Shan spoke", False)]
+
+    def test_a_normal_batch_corrects_only_the_lines_it_sent(self, isolated_db):
+        engine = _claude_engine()
+        did = isolated_db.create_drama(title_en="Bulk")
+        isolated_db.save_lines(did, [
+            Line(idx=0, start=0, end=1, zh="苏杉笑了", en="Su Xian smiled", reviewed=True),
+            Line(idx=1, start=1, end=2, zh="苏杉哭了", en="")])
+        terms = [{"term_original": "苏杉", "term_translation": "Su Shan", "notes": "Su Xian",
+                  "enforce_exact": True}]
+        bulk_id = bulk_translate.submit_bulk_translation(
+            did, isolated_db.load_line_objects(did), engine, "claude", {"drama_meta": {}}, batch_size=3,
+            translate_args={"glossary_terms": terms})
+        batches = engine.client.messages.batches
+        _answer_every_request(batches, lambda zh: "Su Xian cried")
+        batches.status = "ended"
+        bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine))
+        assert [(r["en"], bool(r["reviewed"])) for r in isolated_db.load_lines(did)] == [
+            ("Su Xian smiled", True), ("Su Shan cried", False)]
+
     def test_offpeak_run_tags_and_skips_english(self, isolated_db):
         did = _mixed_drama(isolated_db)
         lines = isolated_db.load_line_objects(did)

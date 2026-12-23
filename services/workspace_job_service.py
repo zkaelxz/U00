@@ -239,7 +239,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
     if force_retranslate and any(ln.en for ln in lines):
         db.save_line_history_snapshot(drama_id, lines, "before force re-translate")
     en_before = {ln.id: ln.en for ln in lines}
-    checked = {ln.id for ln in lines if core_module.kept_as_checked(ln, keep_checked)}
+    finish_keeps, checked = core_module.checked_lines_corrections_skip(lines, force_retranslate, keep_checked)
     cap_reached = {}
     _bill_failed_attempts(drama_id, engine)
     character_names = speaker_names(drama_id)
@@ -285,7 +285,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
     # status only once nothing is left untranslated.
     if not translation_finish.finish_translation_run(
             drama_id, lines, engine, engine_choice, style_preset, glossary_terms, errors,
-            cancelled=cancelled, keep_checked=keep_checked,
+            cancelled=cancelled, keep_checked=finish_keeps,
             summary_engine=summary_engine, summary_engine_choice=summary_engine_choice,
             summary_monthly_cap_usd=summary_monthly_cap_usd, character_names=character_names,
             line_scoped=target_ids is not None,

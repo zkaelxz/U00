@@ -502,11 +502,11 @@ def test_a_line_ticked_while_a_keeping_run_works_is_kept(isolated_db, monkeypatc
     assert job["result"]["kept_your_edit"] == [kept] and job["result"]["translated_count"] == 1
 
 
-def _exact_term_title():
+def _exact_term_title(rows=(("苏杉笑了", "Su Xian smiled", True), ("苏杉哭了", "Su Xian cried", False))):
     """A title whose exact glossary term every line's English gets wrong."""
     sid = db.create_series("S")
     db.upsert_glossary_term(sid, "苏杉", "Su Shan", notes="Su Xian", enforce_exact=True)
-    return _seed_checked([("苏杉笑了", "Su Xian smiled", True), ("苏杉哭了", "Su Xian cried", False)], series_id=sid)
+    return _seed_checked(rows, series_id=sid)
 
 
 def _reply_with_the_wrong_name(monkeypatch, before=lambda: None):
@@ -528,6 +528,29 @@ def test_the_exact_term_pass_leaves_kept_lines_alone(isolated_db, monkeypatch, k
     after = _by_zh(did)
     assert after["苏杉哭了"] == ("Su Shan spoke", False)
     assert after["苏杉笑了"] == (("Su Xian smiled", True) if keep else ("Su Shan spoke", False))
+
+
+NORMAL_ROWS = [("苏杉笑了", "Su Xian smiled", True), ("苏杉哭了", "Su Xian cried", False), ("苏杉走了", "", False)]
+
+
+@pytest.mark.parametrize("asked", [False, True])
+def test_a_normal_run_corrects_exact_terms_but_never_in_checked_lines(isolated_db, monkeypatch, asked):
+    # A normal run never sends the checked line, whatever the (hidden) toggle says.
+    did = _exact_term_title(NORMAL_ROWS)
+    _reply_with_the_wrong_name(monkeypatch)
+    job = wait_for_job(svc.start_translate_run(did, engine_name="fake", keep_checked=asked)["job_id"])
+    assert job["status"] == "done"
+    assert _by_zh(did) == {"苏杉笑了": ("Su Xian smiled", True), "苏杉哭了": ("Su Shan cried", False),
+                           "苏杉走了": ("Su Shan spoke", False)}
+
+
+def test_a_normal_run_leaves_a_line_checked_while_it_works(isolated_db, monkeypatch):
+    did = _exact_term_title(NORMAL_ROWS)
+    _reply_with_the_wrong_name(monkeypatch, before=lambda: _tick(did, "苏杉哭了"))
+    assert wait_for_job(svc.start_translate_run(did, engine_name="fake")["job_id"])["status"] == "done"
+    after = _by_zh(did)
+    assert after["苏杉哭了"] == ("Su Xian cried", True)
+    assert after["苏杉走了"] == ("Su Shan spoke", False)
 
 
 def test_the_exact_term_pass_leaves_a_line_ticked_after_its_new_english_landed(isolated_db, monkeypatch):
