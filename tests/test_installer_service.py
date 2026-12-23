@@ -647,7 +647,8 @@ class TestStopAndUninstall:
         assert not layout.admin.exists()
         assert (layout.data / "library" / "library.db").is_file()
 
-    def test_the_apps_log_folder_is_private_and_uninstall_never_follows_a_link_in_it(self, layout, source, tmp_path):
+    def test_the_apps_log_folder_is_private_and_uninstall_never_follows_a_link_in_it(
+            self, layout, source, tmp_path, monkeypatch):
         win = FakeWindows()
         svc = _services(layout, win, source)
         svc.install()
@@ -660,7 +661,13 @@ class TestStopAndUninstall:
         outside.mkdir()
         (outside / "keep.txt").write_text("x", encoding="utf-8")
         (layout.app_logs / "link").symlink_to(outside, target_is_directory=True)
+        # On Windows the walk of the admin folder could follow a junction, which no link here
+        # shows, so the folder must be gone before that walk starts.
+        walk, there = service.remove_admin_folder, []
+        monkeypatch.setattr(service, "remove_admin_folder",
+                            lambda folder: (there.append(os.path.lexists(layout.app_logs)), walk(folder)))
         svc.uninstall()
+        assert there == [False]
         assert (outside / "keep.txt").is_file() and not layout.admin.exists()
 
     def test_an_update_leaves_the_old_logs_in_the_data_folder(self, layout, source):
