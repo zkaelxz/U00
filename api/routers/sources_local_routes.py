@@ -15,9 +15,11 @@ Same /api/sources prefix as the other Sources routers. The paths are
 Sources route shape matches.
 """
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Path, Request
 
 from api.auth import local_only
+from api.routers.settings_routes import require_local_admin
+from lib.errors import InvalidInputError
 from api.schemas import (SourceSigninForgetRequest, SourceSigninForgetResult,
                          SourceSigninOpenRequest, SourcesJobStarted, SourcesProxyRequest,
                          SourcesSettings, SourceTierTestRequest, error_responses)
@@ -33,7 +35,15 @@ _ERRS = error_responses(400, 404, 409, 422, 503)
 @router.post("/settings/proxy", dependencies=[local_only()], response_model=SourcesSettings,
              summary="Set or clear the HTTP(S) proxy for source requests (never echoed back)",
              responses=_ERRS)
-def post_proxy(body: SourcesProxyRequest):
+def post_proxy(request: Request, body: SourcesProxyRequest):
+    if registry_svc.proxy_url_has_signin(body.url):
+        # The sign-in is written to .env, so it takes the gate every key write takes.
+        if not getattr(request.app.state.settings, "allow_key_writes", False):
+            raise InvalidInputError(
+                "A proxy sign-in is kept in the keys file (.env), which needs "
+                "BAIHE_API_ALLOW_KEY_WRITES=1 (start.bat sets it); or add "
+                "BAIHE_SOURCES_PROXY_USER and BAIHE_SOURCES_PROXY_PASSWORD to .env yourself.")
+        require_local_admin(request)
     return registry_svc.set_proxy_url(body.url)
 
 

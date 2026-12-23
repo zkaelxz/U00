@@ -523,6 +523,15 @@ proxy (`http_proxy_url` in the Sources settings, HTTP or HTTPS only, empty by
 default, applied to every source adapter's requests; Windows or environment proxy settings (`HTTPS_PROXY`, `REQUESTS_CA_BUNDLE`, `.netrc`) are ignored by Sources, so behind a corporate proxy set it here; steps that open the page
 in a browser connect directly and do not use it). The API shows only
 whether one is set, never the value, and it can only be changed from the PC.
+A proxy that needs a sign-in is typed as one address (`http://user:password@host:port`):
+the setting keeps `http://host:port` alone, and the user name and password go to
+the data folder's `.env` as `BAIHE_SOURCES_PROXY_USER` and `BAIHE_SOURCES_PROXY_PASSWORD`
+(`services.sources_registry_service.set_proxy_url`; saving one takes the same
+key-write gate as an engine key, `BAIHE_API_ALLOW_KEY_WRITES=1`, which `start.bat`
+sets). The transport joins them back per request (`sources.http_transport.proxy_url_for_requests`),
+so the sign-in is never in sources.db or a library backup; a value an older
+version stored whole is moved to `.env` once at startup. Clearing the proxy, or
+saving an address without a sign-in, removes the two lines.
 Check the site's terms before routing around a block.
 
 ## Manual checks still to do
