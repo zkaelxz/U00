@@ -55,4 +55,17 @@ describe('floating dock open state', () => {
     rail.pressOutside()
     expect(open).toBe(false)
   })
+
+  it('the Menu button pins it open until pressed again or closed, whatever the pointer and focus do', () => {
+    rail.toggle()
+    rail.pointerEnter()
+    rail.pointerLeave()
+    vi.advanceTimersByTime(RAIL_CLOSE_DELAY_MS)
+    expect(open).toBe(true)
+    rail.toggle()
+    expect(open).toBe(false)
+    rail.toggle()
+    rail.pressOutside()
+    expect(open).toBe(false)
+  })
 })

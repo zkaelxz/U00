@@ -30,15 +30,17 @@ export async function openSettingsGroups(page: Page, tab: SettingsTabName) {
   await page.mouse.move(0, 0)
 }
 
-// Every page link lives in the same registry-driven <nav aria-label="Main">: always in the rail from 1024px up, inside the
-// drawer below it (only while the drawer is open).
+// Every page link lives in the same registry-driven <nav aria-label="Main">: in the rail from 641px up, inside the
+// drawer below that (only while the drawer is open).
 export const navLink = (page: Page, name: string): Locator =>
   page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true })
 
-// Opens the drawer when there is a Menu button (the header's) or a More button (the phone bar), at 640px and below; a no-op beside the always-visible dock.
+// Opens the drawer when there is a Menu button (the header's) or a More button (the phone bar), at 640px and below; a no-op beside the rail,
+// whose own Menu button on tablet widths is not needed to reach its links.
 export async function openMenu(page: Page) {
   // The header (and with it the Menu button) only renders once the session has answered.
   await page.locator('.app-header').waitFor()
+  if ((await page.locator('.app-rail').count()) > 0) return
   const button = page.getByRole('button', { name: /^(Menu|More)$/ })
   if ((await button.count()) === 0) return
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
