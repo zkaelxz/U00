@@ -591,6 +591,13 @@ class TestHardsubBackendRouting:
         hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "ko", "rapidocr")
         assert seen == [("zh", False), ("ja", True), ("ko", False)]
         assert asked == ["medium", "medium"], "Korean keeps its own recognizer and never loads the medium pair"
+        columns = []
+        monkeypatch.setattr(ocr_module, "extract_columns_rapidocr",
+                            lambda p, lang, width, medium=False: columns.append((lang, medium)) or (" l ", " r "))
+        assert hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "zh", "rapidocr", split=True) == ("l", "r")
+        ready[0] = False
+        hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "zh", "rapidocr", split=True)
+        assert columns == [("zh", True), ("zh", False)], "side-by-side captions follow the same reader choice"
 
     def test_one_paddle_instance_is_cached_per_language(self, monkeypatch):
         try:

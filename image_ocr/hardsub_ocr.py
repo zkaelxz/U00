@@ -675,7 +675,8 @@ def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd:
     try:
         cv2.imwrite(crop_path, crop)
         if split:
-            left, right = ocr_module.extract_columns_rapidocr(crop_path, lang, crop.shape[1])
+            left, right = ocr_module.extract_columns_rapidocr(crop_path, lang, crop.shape[1],
+                                                              medium=_medium_reader_ready(lang))
             return left.strip(), right.strip()
         if backend == "paddle":
             return ocr_module.extract_text_paddle(crop_path, lang=lang).strip()

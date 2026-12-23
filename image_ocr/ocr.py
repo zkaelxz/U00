@@ -475,10 +475,11 @@ def extract_text_rapidocr(image_path: str, source_language: str = "zh", medium: 
     return ocr_layout.layout_text(lines, vertical)
 
 
-def extract_columns_rapidocr(image_path: str, source_language: str, width: int) -> tuple:
+def extract_columns_rapidocr(image_path: str, source_language: str, width: int, medium: bool = False) -> tuple:
     """(left text, right text) of one RapidOCR pass over a picture `width` pixels wide, each line going
-    to the half its centre is in. One pass over the whole picture, so no line is cut at the middle."""
-    result = _run_rapidocr("ko" if source_language == "ko" else "small", image_path)
+    to the half its centre is in. One pass over the whole picture, so no line is cut at the middle.
+    `medium` picks the larger pair, as in extract_text_rapidocr."""
+    result = _run_rapidocr("ko" if source_language == "ko" else ("medium" if medium else "small"), image_path)
     lines = ocr_layout.lines_from_boxes(result.txts or (), getattr(result, "boxes", None))
     if lines is None:  # no boxes to place the lines by: kept together rather than dropped
         return "\n".join(result.txts or ()), ""
