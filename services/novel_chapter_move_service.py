@@ -89,7 +89,7 @@ def _new_order(count: int, number: int, to_number: int) -> list:
 
 def _moved_lines(rows: list, starts: list, order: list) -> list:
     """The saved lines regrouped by chapter in `order`, renumbered from 0. Their times are their
-    positions (start == idx, as the novel splitter writes them; untimed() refuses any others), so
+    positions (start == idx, as the novel splitter writes them; _untimed refuses any others), so
     they are renumbered with them."""
     bounds = {n: (pos, starts[i + 1][2] if i + 1 < len(starts) else len(rows))
               for i, (n, _t, pos) in enumerate(starts)}
@@ -104,7 +104,7 @@ def _moved_lines(rows: list, starts: list, order: list) -> list:
     return out
 
 
-def untimed(rows: list) -> bool:
+def _untimed(rows: list) -> bool:
     """True when every line's time is just its position, i.e. nothing was timed to audio."""
     return all(r.get("start") == float(r["idx"]) and r.get("end") == float(r["idx"]) + 1.0
                for r in rows)
@@ -401,7 +401,7 @@ def _move_locked(drama_id: int, number: int, to_number: int) -> dict:
     if ([n for n, _t, _p in starts] != list(range(1, len(chapters) + 1))
             or starts[0][2] != 0):
         raise ConflictError(_NOT_ALIGNED)
-    if not untimed(rows):
+    if not _untimed(rows):
         raise ConflictError(_TIMED)
     if not _lines_match_text(raw, chapters, rows, starts):
         raise ConflictError(_NOT_ALIGNED)

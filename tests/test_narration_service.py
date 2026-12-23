@@ -841,3 +841,32 @@ def test_rerunning_split_keeps_a_fully_translated_title_translated(isolated_db, 
     _split(did, text, chapters)
     assert all(r["en"] for r in isolated_db.load_lines(did))
     assert isolated_db.get_drama(did)["status"] == "translated"
+
+
+def test_a_repeated_line_added_by_a_resplit_does_not_take_the_old_ones_clip(isolated_db, monkeypatch):
+    text = "甲。\n\n乙。\n\n嗯。\n\n丁。"
+    did = _drama(isolated_db, novel=text)
+    _fake_tagger(monkeypatch)
+    _split(did, text)
+    _narrate(isolated_db, did)
+    before = isolated_db.load_line_objects(did)
+    _split(did, text.replace("甲。", "甲。\n\n嗯。"))
+    after = isolated_db.load_line_objects(did)
+    assert after[1].dub_filename is None
+    assert [(ln.id, _timing(ln)) for ln in [after[0], *after[2:]]] == [(ln.id, _timing(ln)) for ln in before]
+    _assert_in_order_without_overlap(after)
+
+
+def test_a_never_narrated_title_with_a_line_deleted_in_review_gets_position_times(isolated_db, monkeypatch):
+    text = "甲。\n\n乙。\n\n丙。"
+    did = _drama(isolated_db, novel=text)
+    _fake_tagger(monkeypatch)
+    _split(did, text)
+    lines = isolated_db.load_line_objects(did)
+    del lines[1]
+    for n, ln in enumerate(lines):
+        ln.idx = n
+    isolated_db.save_lines(did, lines)
+    _split(did, "新。\n\n" + text)
+    after = isolated_db.load_line_objects(did)
+    assert [(ln.start, ln.end) for ln in after] == [(float(i), i + 1.0) for i in range(4)]
