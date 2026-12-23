@@ -146,25 +146,29 @@ def balloon_shape(gray, roi, x: int, y: int, w: int, h: int):
 
 
 def paper_balloon_in(box) -> bool:
-    """True when the gray `box` holds a light balloon with ink in it. On a black panel framed by the
-    page's gutter the panel passes for a dark balloon and the light balloon for its lettering, and
-    the erase painted the whole balloon black. Light lettering covers far less of its box, and a
-    dark balloon's light rim is mostly hole."""
+    """True when the gray `box` holds a light balloon with lettering in it. On a black panel framed by
+    the page's gutter the panel passes for a dark balloon and the light balloon for its lettering, and
+    the erase painted the whole balloon black. A dark balloon must not match: its light rim and the
+    page round it leave the middle dark, and a heavy light glyph has only a few holes."""
     import cv2
 
     t = scanlate_tuning
+    if box.size == 0:
+        return False
     n, labels, stats, _ = cv2.connectedComponentsWithStats((box > t.CLASSIFY_LIGHT_LEVEL).astype(np.uint8),
                                                            connectivity=8)
     if n < 2:
         return False
-    label = 1 + int(stats[1:, cv2.CC_STAT_AREA].argmax())
-    light = int(stats[label, cv2.CC_STAT_AREA])
-    if light < t.PAPER_BALLOON_MIN_SHARE * box.size:
+    paper = (labels == 1 + int(stats[1:, cv2.CC_STAT_AREA].argmax())).astype(np.uint8)
+    h, w = paper.shape
+    if paper[h // 4:h - h // 4, w // 4:w - w // 4].mean() < t.PAPER_BALLOON_MIN_CENTRE:
         return False
-    paper = (labels == label).astype(np.uint8)
     contours, _ = cv2.findContours(paper, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    filled = int(cv2.drawContours(np.zeros_like(paper), contours, -1, 1, thickness=-1).sum())
-    return t.PAPER_BALLOON_MIN_SOLID * filled <= light < filled
+    filled = cv2.drawContours(np.zeros_like(paper), contours, -1, 1, thickness=-1)
+    if paper.sum() < t.PAPER_BALLOON_MIN_SOLID * filled.sum():
+        return False
+    marks = cv2.connectedComponentsWithStats(filled & (1 - paper), connectivity=8)[2][1:, cv2.CC_STAT_AREA]
+    return int((marks >= t.PAPER_BALLOON_MARK_PX).sum()) >= t.PAPER_BALLOON_MIN_MARKS
 
 
 def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):

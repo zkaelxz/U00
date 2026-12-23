@@ -203,8 +203,8 @@ def _white_balloon_on_a_black_panel():
     page = np.full((400, 500, 3), 255, np.uint8)
     cv2.rectangle(page, (40, 40), (340, 360), (0, 0, 0), -1)
     cv2.ellipse(page, (150, 200), (55, 100), 0, 0, 360, (255, 255, 255), -1)
-    for i, letter in enumerate("WHY"):
-        cv2.putText(page, letter, (135, 165 + 45 * i), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 0, 0), 4)
+    for i, line in enumerate(("WHY", "ARE", "YOU")):
+        cv2.putText(page, line, (115, 160 + 45 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 2)
     return page
 
 
@@ -217,6 +217,30 @@ def test_a_white_balloon_on_a_black_panel_keeps_its_paper_when_erased(tmp_path):
     assert (page[130:270, 130:170] < 60).any()
     assert int(out[130:270, 130:170].min()) > 200
     assert np.array_equal(out[:, 215:], page[:, 215:])
+
+
+def test_a_dark_balloon_in_a_loose_box_on_a_white_page_is_still_dark(tmp_path):
+    page = np.full((1200, 1200, 3), 255, np.uint8)
+    cv2.ellipse(page, (300, 250), (150, 130), 0, 0, 360, (0, 0, 0), -1)
+    cv2.putText(page, "WHAT", (215, 265), cv2.FONT_HERSHEY_SIMPLEX, 2, (255, 255, 255), 5)
+    cv2.circle(page, (490, 102), 3, (0, 0, 0), -1)  # a speck in the white margin
+    out = _erased(page, {"x": 150, "y": 95, "w": 350, "h": 310}, tmp_path)
+    assert int(out[200:300, 220:380].max()) < 60
+
+
+def test_one_heavy_light_glyph_does_not_make_a_dark_balloon_white(tmp_path):
+    page = np.full((500, 600, 3), 255, np.uint8)
+    cv2.ellipse(page, (300, 265), (150, 130), 0, 0, 360, (0, 0, 0), -1)
+    for y in (233, 297):  # an "8": light, mostly solid, with a small hole in each half
+        cv2.circle(page, (300, y), 40, (255, 255, 255), -1)
+        cv2.circle(page, (300, y), 10, (0, 0, 0), -1)
+    out = _erased(page, {"x": 257, "y": 190, "w": 86, "h": 150}, tmp_path)
+    assert int(out[200:330, 265:335].max()) < 60
+
+
+def test_a_box_past_the_page_edge_is_in_no_dark_balloon():
+    from scanlate.scanlate_balloons import dark_balloon_inside
+    assert dark_balloon_inside(np.zeros((600, 500), np.uint8), 510, 200, 100, 80) is None
 
 
 def _balloon_cut_by_the_page_bottom():
