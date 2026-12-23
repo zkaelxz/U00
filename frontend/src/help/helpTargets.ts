@@ -5,7 +5,7 @@
  */
 import { featureOn, type FeatureName } from '../api/features'
 import { menuUser } from '../hooks/useSession'
-import { NAV_ITEMS, isNavLocked, navId, type NavContext } from '../nav/navItems'
+import { NAV_ITEMS, PAGE_NAMES, isNavLocked, navId, type NavContext } from '../nav/navItems'
 import { holds } from '../pages/diagnostics/adminUsers'
 import { myLimits } from '../pages/settings/limitsModel'
 import { showOllamaKey } from '../pages/settings/ollamaKeyModel'
@@ -44,7 +44,7 @@ const SCREENS: Record<string, HelpTarget> = {
   'guide/start-here/translate': { stage: 'translate' },
   'guide/start-here/export': { stage: 'export' },
   'guide/a-look-at-the-screens/library': { nav: 'library' },
-  'guide/a-look-at-the-screens/find-add': { nav: 'make-subtitles' },
+  'guide/a-look-at-the-screens/add': { nav: 'make-subtitles' },
   'guide/a-look-at-the-screens/review': { stage: 'review' },
   'guide/a-look-at-the-screens/jobs': { nav: 'jobs' },
   'guide/what-the-app-is/access': { nav: 'admin' },
@@ -56,10 +56,10 @@ const SCREENS: Record<string, HelpTarget> = {
   'library/library/backup-and-restore': { page: { name: 'library-tools', tab: 'backup' }, label: 'Backups', pcOnly: true },
   'library/discover-and-titles': { page: { name: 'discover' }, label: 'Discover' },
   'library/browser-extension': { settings: 'extension' },
-  'library/the-sources-page': { nav: 'sources' },
-  'library/the-sources-page/following': { page: { name: 'following' }, label: 'Following' },
-  'library/the-sources-page/updates': { page: { name: 'updates' }, label: 'Updates' },
-  'library/the-sources-page/saved-manga': { page: { name: 'manga' }, label: 'Saved manga' },
+  'library/online': { nav: 'sources' },
+  'library/online/tracked-series': { page: { name: 'following' }, label: PAGE_NAMES.tracked },
+  'library/online/updates': { page: { name: 'updates' }, label: 'Updates' },
+  'library/online/saved-manga': { page: { name: 'manga' }, label: 'Saved manga' },
 
   'operations/one-click-translate': { nav: 'make-subtitles' },
   'operations/the-job-queue': { nav: 'jobs' },

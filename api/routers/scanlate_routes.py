@@ -42,7 +42,7 @@ from api.schemas.scanlate import (ScanlateRegionRedoRequest, ScanlateConfig, Sca
 from api.schemas import (ComicRegionCreateRequest, ComicRegionEditRequest,
                          ComicRegionUndoRequest, error_responses)
 from lib.capped_request import read_capped_form
-import page_import_limits
+from comic import page_import_limits
 from services import (scanlate_region_redo_service, model_readiness_service, scanlate_pages_service,
                       scanlate_render_service, scanlate_run_service)
 from lib.errors import InvalidInputError

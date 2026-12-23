@@ -8,7 +8,7 @@ Hidden pages stay on disk and in the page list (flagged `hidden`), so older
 clients still see every page and a hide is always reversible. Automatic runs
 skip them.
 """
-import comic_chapters
+from comic import comic_chapters
 import db
 from services import ownership_service
 from lib.errors import ConflictError, InvalidInputError, NotFoundError

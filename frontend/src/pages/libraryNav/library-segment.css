@@ -1,3 +1,5 @@
+/* Three page names do not fit one phone row at large text, so the chips wrap instead of widening the page. */
+.library-segment { flex-wrap: wrap; }
 /* The shared .segmented chip is a label; here each chip is a link, so it needs the same box. */
 .library-segment a,
 .library-segment button {

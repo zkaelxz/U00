@@ -850,7 +850,7 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
     Full pipeline: sample frames, auto-detect the caption band, OCR each
     sampled frame in that band, collapse the results into timed cues.
     Returns the same [{"start", "end", "text"}, ...] shape that
-    core.transcribe_for_timing() returns, so it drops straight into the
+    whisper_transcribe.transcribe_for_timing() returns, so it drops straight into the
     existing Lines/alignment/translate pipeline as if it were a
     transcript -- the rest of the app doesn't need to know the timing
     came from OCR instead of speech recognition.

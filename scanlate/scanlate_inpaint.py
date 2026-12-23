@@ -4,7 +4,7 @@ scanlate_inpaint.py -- erase the original text inside a bubble or mask
 """
 
 import math
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -1291,7 +1291,7 @@ def inpaint_region(image_path: str, box: dict, out_path: str | None = None, padd
     grow: above 1.0 widens the erased area around the lettering (a stronger erase for ghosts
     that survive the default), by about 2px per 0.1 step, still only inside `inside`."""
     import cv2
-    img = image if image is not None else cv2.imread(image_path)
+    img = cast(np.ndarray, image if image is not None else cv2.imread(image_path))  # unread file: fails below
     x, y, bw, bh = _padded_box(box, padding, img.shape)
     roi = img[y:y + bh, x:x + bw]
     original = roi.copy()
@@ -1388,7 +1388,7 @@ def inpaint_mask_region(image_path: str, mask, out_path: str | None = None, padd
     import cv2
     import numpy as np
 
-    img = cv2.imread(image_path)
+    img = cast(np.ndarray, cv2.imread(image_path))
     h, w = img.shape[:2]
     mask = np.asarray(mask)
     if mask.shape[:2] != (h, w):

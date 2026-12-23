@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { markSignedOut, recheckSession, resetSessionForTests } from './useSession'
 import {
   changedKeys,
   clearDraft,
@@ -103,6 +104,46 @@ describe('stage draft store', () => {
     api!.clear()
     expect(readDraft(s, 7, 'dub')).toBeNull()
     expect(renderToStaticMarkup(createElement(Probe))).toBe('<span>none</span>')
+  })
+
+  it('a form changed while the account is unsure is remembered once the same person is back; a cleared one is not', async () => {
+    const me = {
+      auth_enabled: true, signed_in: true, sign_in_configured: true, zone: 'internet', permissions: [],
+      user: { id: 1, email: 'alex@example.com', display_name: 'Alex', is_admin: false, is_local_owner: false },
+    }
+    const s = memory()
+    vi.stubGlobal('window', { localStorage: s })
+    resetSessionForTests({ status: 'ready', me })
+    try {
+      let api: ReturnType<typeof useStageDraft<typeof SHAPE>> | null = null
+      const Probe = ({ stage }: { stage: string }) => {
+        const held = useStageDraft(7, stage, SHAPE)
+        api = held
+        return null
+      }
+      renderToStaticMarkup(createElement(Probe, { stage: 'dub' }))
+      const dub = api!
+      renderToStaticMarkup(createElement(Probe, { stage: 'export' }))
+      const other = api!
+      markSignedOut(true)
+      dub.save({ language: 'zh' })
+      other.save({ language: 'ja' })
+      other.clear()
+      expect(readDraft(s, 7, 'dub')).toBeNull()
+      await recheckSession(() => Promise.resolve(me))
+      expect(readDraft(s, 7, 'dub')).toEqual({ language: 'zh' })
+      expect(readDraft(s, 7, 'export')).toBeNull()
+      // A form opened under the overlay may have started from someone else's copy.
+      markSignedOut(true)
+      writeDraft(s, 7, 'review', { language: 'ko' })
+      renderToStaticMarkup(createElement(Probe, { stage: 'review' }))
+      api!.save({ language: 'ko', count: 1 })
+      clearDraft(s, 7, 'review')
+      await recheckSession(() => Promise.resolve(me))
+      expect(readDraft(s, 7, 'review')).toBeNull()
+    } finally {
+      resetSessionForTests()
+    }
   })
 
   it('the hook still renders when storage is blocked', () => {

@@ -71,8 +71,9 @@ class AnimeWhisperBackend:
     trained on it, whatever the model card's licence says. The weights are never shipped;
     whisper_models downloads one pinned CTranslate2 build on first use.
 
-    WHY IT HAS ITS OWN PATH instead of core.transcribe_for_timing: the model writes one
-    leading timestamp and never a closing one, so faster-whisper's segment times are
+    WHY IT HAS ITS OWN PATH instead of
+    whisper_transcribe.transcribe_for_timing: the model writes one leading timestamp and
+    never a closing one, so faster-whisper's segment times are
     unusable, and word_timestamps=True inside transcribe() makes it seek back and
     re-decode, inventing text. So: (1) decode whole windows of at most 30 s with
     timestamps off, (2) force-align each window's tokens with the model's own
@@ -90,7 +91,8 @@ class AnimeWhisperBackend:
                    repeat_guard=False, **_unused):
         """Segments as {"start", "end", "text", "words"}. Batch size, mixed languages,
         timing refinement and the prompt belong to the other backends and are ignored.
-        repeat_guard adds core.WHISPER_REPEAT_GUARD_KWARGS to the decode, only when the
+        repeat_guard adds
+        whisper_transcribe.WHISPER_REPEAT_GUARD_KWARGS to the decode, only when the
         title turned it on. progress_cb(fraction) and cancel_check() are as for
         Qwen3ASRVadBackend.transcribe; on_device(task, "GPU"|"CPU") and
         on_gpu_fallback(task, reason) report where the model loaded."""

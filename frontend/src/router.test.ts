@@ -99,6 +99,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/sources?source=../x&series=1')).toEqual({ name: 'sources' })
     expect(routeHref({ name: 'sources', open: { source: 'mh', series_id: 'a/b', title: 'X Y' } })).toBe('#/sources?source=mh&series=a%2Fb&title=X%20Y')
     expect(parseRoute('#/updates')).toEqual({ name: 'updates' })
+    // The old Sharing address opens its pane of People and access.
+    expect(parseRoute('#/sharing')).toEqual({ name: 'admin', card: 'sharing' })
     expect(parseRoute('#/history')).toEqual({ name: 'history' })
     expect(parseRoute('#/history/x')).toEqual({ name: 'library' })
     expect(parseRoute('#/updates/x')).toEqual({ name: 'library' })

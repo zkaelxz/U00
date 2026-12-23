@@ -30,6 +30,21 @@ test('series folders show a cover or a folder icon and open the series', async (
   await expect(page).toHaveURL(/#\/series\/12/)
 })
 
+test('Series is a Library tab, shown once there is a series', async ({ page }) => {
+  let items: typeof SERIES = []
+  await page.route('**/api/series', (route) => route.fulfill({ json: { items } }))
+  await page.goto('/#/history')
+  const tabs = page.getByRole('navigation', { name: 'Library sections' })
+  await expect(tabs.getByRole('link')).toHaveText(['Library', 'History'])
+
+  items = SERIES
+  await page.goto('/#/library')
+  await expect(tabs.getByRole('link')).toHaveText(['Library', 'Series', 'History'])
+  await tabs.getByRole('link', { name: 'Series', exact: true }).click()
+  await expect(page).toHaveURL(/#\/series$/)
+  await expect(tabs.getByRole('link', { name: 'Series', exact: true })).toHaveAttribute('aria-current', 'page')
+})
+
 test('once a series has a streamer, streamers come first, then their series', async ({ page }) => {
   const items = [
     { ...SERIES[0], streamer: 'Chime 德塔' },

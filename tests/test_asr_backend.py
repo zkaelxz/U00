@@ -1,7 +1,7 @@
 """
 tests/test_asr_backend.py -- asr_backend.py's pluggable transcription
 backends: WhisperBackend's passthrough to the existing (unchanged)
-core.transcribe_for_timing(), and Qwen3ASRBackend's segment-reuse/
+whisper_transcribe.transcribe_for_timing(), and Qwen3ASRBackend's segment-reuse/
 re-transcription logic, exercised against fake qwen3_native/torch modules
 and a monkeypatched audio slicer, since the real model needs a GPU/
 network this sandbox doesn't have.

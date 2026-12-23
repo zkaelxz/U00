@@ -16,12 +16,26 @@ import type { SessionState } from '../hooks/useSession'
 /** Viewport width from which the side dock replaces the header menu and drawer. The phone CSS runs to 640px, so the dock starts where it stops. */
 export const DOCK_MIN_WIDTH = 641
 
-type RailGroup = 'library' | 'find' | 'tools' | 'system'
+/** What each page is called wherever it is named: menu, bars, segments and links all read this. */
+export const PAGE_NAMES = {
+  library: 'Library',
+  updates: 'Updates',
+  series: 'Series',
+  history: 'History',
+  /** The whole area for series read on sites without adding them to the Library. */
+  online: 'Online',
+  browse: 'Browse',
+  tracked: 'Tracked series',
+  recent: 'Recently read',
+  add: 'Add',
+  text: 'Text',
+} as const
 
-/** Rail groups in on-screen order; the first has no heading because the Library item itself heads it. */
+type RailGroup = 'everyday' | 'tools' | 'system'
+
+/** Rail groups in on-screen order; the everyday pages need no heading. */
 const RAIL_GROUPS: { id: RailGroup; heading: string | null }[] = [
-  { id: 'library', heading: null },
-  { id: 'find', heading: 'Find and add' },
+  { id: 'everyday', heading: null },
   { id: 'tools', heading: 'Tools' },
   { id: 'system', heading: 'System' },
 ]
@@ -53,50 +67,55 @@ interface NavItem {
   badge: 'running-jobs' | null
   /** Null when the left rail does not list the item. */
   rail: RailSlot | null
+  /** Place on the phone's bottom bar, lowest first; null leaves it to the drawer. */
+  bar: number | null
 }
 
 function item(
   label: string,
   target: Route,
-  over: Partial<Pick<NavItem, 'requires' | 'hideWithoutPermission' | 'orRequires' | 'pcOnly' | 'developerMode' | 'advanced' | 'rail' | 'badge' | 'feature'>> = {},
+  over: Partial<Pick<NavItem, 'requires' | 'hideWithoutPermission' | 'orRequires' | 'pcOnly' | 'developerMode' | 'advanced' | 'rail' | 'bar' | 'badge' | 'feature'>> = {},
 ): NavItem {
-  return { label, target, requires: null, hideWithoutPermission: false, orRequires: null, pcOnly: false, developerMode: false, advanced: false, rail: null, badge: null, feature: null, ...over }
+  return { label, target, requires: null, hideWithoutPermission: false, orRequires: null, pcOnly: false, developerMode: false, advanced: false, rail: null, bar: null, badge: null, feature: null, ...over }
 }
 
 // Order is the on-screen order within each rail group.
 export const NAV_ITEMS: NavItem[] = [
-  item('Library', { name: 'library' }, {
+  item(PAGE_NAMES.library, { name: 'library' }, {
     requires: 'library.read',
-    rail: { group: 'library', active: ['library', 'updates', 'history', 'drama', 'read', 'watch', 'comic', 'series-list', 'series'] },
+    bar: 1,
+    rail: { group: 'everyday', active: ['library', 'history', 'drama', 'read', 'follow', 'watch', 'comic', 'comic-edit', 'series-list', 'series'] },
   }),
-  item('Library tools', { name: 'library-tools' }, {
-    requires: 'library.read',
-    advanced: true,
-    rail: { group: 'library', active: ['library-tools', 'manga', 'manga-series', 'manga-read'] },
-  }),
-  // Series read on sites rather than kept in the Library: Following (English series you only follow) and Browse
-  // (the site list, one search across every site and each site's settings), switched by the Online segment.
-  item('Online', { name: 'sources' }, {
+  // Series read on sites rather than kept in the Library: Browse (the site list, one search across every site and each
+  // site's settings), the tracked series, what is new and what was read last, switched by the Online segment.
+  item(PAGE_NAMES.online, { name: 'sources' }, {
     requires: 'library.read',
     feature: 'sources',
-    rail: { group: 'find', active: ['sources', 'sources-manage', 'following', 'online-history'] },
+    bar: 2,
+    rail: { group: 'everyday', active: ['sources', 'sources-manage', 'following', 'updates', 'online-history', 'source-read'] },
   }),
   // Adding a title from a link, a file or by hand, with Discover as its other tab. Which actions it offers follows the
   // person's rights (making a title, Import from a link), so a read-only account still sees the page.
-  item('Find & Add', { name: 'make-subtitles' }, {
+  item(PAGE_NAMES.add, { name: 'make-subtitles' }, {
     requires: 'library.read',
-    rail: { group: 'find', active: ['make-subtitles', 'discover'] },
+    bar: 3,
+    rail: { group: 'everyday', active: ['make-subtitles', 'discover'] },
   }),
-  item('Text', { name: 'translate' }, {
+  item(PAGE_NAMES.text, { name: 'translate' }, {
     requires: 'library.read',
     rail: { group: 'tools', active: ['translate'] },
   }),
-  item('Live', { name: 'live' }, { requires: 'library.read', rail: { group: 'tools', active: ['live'] } }),
+  item('Live', { name: 'live' }, { requires: 'library.read', bar: 4, rail: { group: 'tools', active: ['live'] } }),
   // The header's Jobs button is the glance; this is the page.
   item('Jobs', { name: 'jobs' }, {
     requires: 'library.read',
     badge: 'running-jobs',
     rail: { group: 'system', active: ['jobs'] },
+  }),
+  item('Library tools', { name: 'library-tools' }, {
+    requires: 'library.read',
+    advanced: true,
+    rail: { group: 'system', active: ['library-tools', 'manga', 'manga-series', 'manga-read'] },
   }),
   item('People and access', { name: 'admin' }, {
     requires: 'admin.users.read',
@@ -118,8 +137,11 @@ export const NAV_ITEMS: NavItem[] = [
     rail: { group: 'system', active: ['benchmark'] },
   }),
   // Last in System so the admin pages sit together above it. A member sees only My account and look here, which needs library.read.
-  item('Settings', { name: 'settings' }, { requires: 'library.read', rail: { group: 'system', active: ['settings', 'sharing'] } }),
+  item('Settings', { name: 'settings' }, { requires: 'library.read', rail: { group: 'system', active: ['settings'] } }),
 ]
+
+/** Pages that belong to no menu entry: the share picker is a hand-off and Help is opened from anywhere. */
+export const UNLISTED_ROUTES: readonly Route['name'][] = ['share', 'help']
 
 export interface NavContext {
   session: SessionState

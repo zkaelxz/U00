@@ -1,5 +1,5 @@
 """whisper_models.py -- loads or releases the Whisper model on the right device and
-explains why it fell back to the CPU. No UI dependency; core.transcribe_for_timing
+explains why it fell back to the CPU. No UI dependency; whisper_transcribe.transcribe_for_timing
 and the services call into it."""
 
 import os

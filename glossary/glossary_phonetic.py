@@ -146,7 +146,8 @@ def _hanzi_pinyin(ch: str) -> str:
         from pypinyin import Style, pinyin
     except ImportError:
         raise PhoneticUnavailable("zh") from None
-    syllable = pinyin(ch, style=Style.NORMAL, errors=lambda c: [""])[0][0]
+    # Anything non-empty is dropped by the a-z filter below; "" would leave no reading to index.
+    syllable = pinyin(ch, style=Style.NORMAL, errors=lambda c: " ")[0][0]
     syllable = unicodedata.normalize("NFKD", syllable.replace("ü", "u"))
     syllable = "".join(c for c in syllable if "a" <= c <= "z")
     for src, dst in _PINYIN_INITIAL_FOLD:

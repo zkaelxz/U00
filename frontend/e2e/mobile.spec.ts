@@ -86,8 +86,8 @@ test('Library at 360px: no sideways scroll; Add, New title and Details open with
   await page.getByRole('button', { name: 'Filters' }).click()
   await expectTall(page, '.segmented label')
   await page.getByRole('button', { name: 'Close' }).click()
-  // A phone's Library has no Add box: the bar's Find & Add opens its page, whose "Add a title by hand" comes back with New title open.
-  await page.getByRole('navigation', { name: 'Quick' }).getByRole('link', { name: 'Find & Add', exact: true }).click()
+  // A phone's Library has no Add box: the bar's Add opens its page, whose "Add a title by hand" comes back with New title open.
+  await page.getByRole('navigation', { name: 'Quick' }).getByRole('link', { name: 'Add', exact: true }).click()
   await expect(page).toHaveURL(/#\/make-subtitles$/)
   await expectNoSidewaysScroll(page)
   await page.getByRole('button', { name: 'Add a title by hand' }).click()

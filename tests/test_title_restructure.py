@@ -19,7 +19,7 @@ pytest.importorskip("httpx")
 from PIL import Image
 
 import background_jobs
-import comic_chapters
+from comic import comic_chapters
 from core import Line
 import db
 from jobs import job_launch

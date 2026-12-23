@@ -74,8 +74,6 @@ interface Props {
   onVisible?: (items: DramaSummary[]) => void
   // The page shows a failed load once, with Retry; the list reports it instead of drawing its own line.
   onLoadError: (error: unknown) => void
-  // Shown at the right end of the quick-filter row.
-  chipsEnd?: ReactNode
   // Library ids with unseen chapters; the "New chapters" chip shows only when there are some.
   newTitleIds?: ReadonlySet<number>
 }
@@ -99,7 +97,7 @@ function Segmented<T extends string>({ label, name, value, options, onChange }: 
 
 export function LibraryList({
   selectedId, onSelect, reloadKey = 0, checked, onCheckedChange, selectMode, onSelectModeChange, onItems, onCreate, series = null, seriesError = false,
-  onRetrySeries, onVisible, onLoadError, continuing, chipsEnd, newTitleIds,
+  onRetrySeries, onVisible, onLoadError, continuing, newTitleIds,
 }: Props) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
@@ -363,12 +361,7 @@ export function LibraryList({
           </div>
         )}
       </form>
-      {(quickChips || chipsEnd) && (
-        <div className="quick-row">
-          {quickChips}
-          {chipsEnd}
-        </div>
-      )}
+      {quickChips && <div className="quick-row">{quickChips}</div>}
       <Sheet open={phone && filtersOpen} title="Filters" onClose={() => setFiltersOpen(false)}>
         <div className="filter-sheet">
           {scopeControl}

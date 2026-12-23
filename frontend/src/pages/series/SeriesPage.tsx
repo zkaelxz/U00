@@ -4,6 +4,7 @@ import {
   copyTerms, deleteSeries, getCopyTermsPreview, getSeriesDeletePreview, getSeriesPage, listAllSeries, renameSeries, setSeriesStreamer,
   type SeriesCopyTermsPreview, type SeriesDeletePreview, type SeriesPageData,
 } from '../../api/series'
+import { Breadcrumbs } from '../../nav/BreadcrumbNav'
 import { Badge } from '../../components/Badge'
 import { ButtonLink } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -385,21 +386,13 @@ export default function SeriesPage({ id, tab: initialTab }: { id: number; tab?: 
       width="standard"
       className="series-page"
       title={data ? <span className="title-name" lang={nameLang(data.name, {})}>{data.name}</span> : 'Series'}
-      back={(
-        <nav aria-label="Breadcrumb" className="reader-crumbs">
-          <a href={routeHref({ name: 'library' })}>Library</a>
-          <span aria-hidden="true"> / </span>
-          {data?.streamer ? (
-            <>
-              <a href={routeHref({ name: 'series-list' })}>Streamers</a>
-              <span aria-hidden="true"> / </span>
-              <a href={routeHref({ name: 'series-list', streamer: data.streamer })}>{data.streamer}</a>
-            </>
-          ) : (
-            <a href={routeHref({ name: 'series-list' })}>Series</a>
-          )}
-        </nav>
-      )}
+      back={<Breadcrumbs crumbs={[
+        { label: 'Library', href: routeHref({ name: 'library' }) },
+        ...(data?.streamer
+          ? [{ label: 'Streamers', href: routeHref({ name: 'series-list' }) }, { label: data.streamer, href: routeHref({ name: 'series-list', streamer: data.streamer }) }]
+          : [{ label: 'Series', href: routeHref({ name: 'series-list' }) }]),
+        { label: data?.name ?? 'This series' },
+      ]} />}
       meta={data && (
         <p className="page-meta" data-testid="series-meta">
           {data.titles.length === 1 ? '1 title' : `${data.titles.length} titles`} ·{' '}

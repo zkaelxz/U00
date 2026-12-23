@@ -23,9 +23,9 @@ from collections import OrderedDict
 from typing import Any
 
 import db
-import page_capture_checks
+from comic import page_capture_checks
 from services import page_server
-import page_turns
+from comic import page_turns
 from services import (auth_service, comic_options_service, ownership_service, quick_read_cache, quick_read_fetch, quick_read_keep,
                       quick_read_runs, quick_read_stitch)
 from engine_backends import paid_calls
@@ -227,7 +227,7 @@ def _record_chapter(drama_id, results: list, source_url: str, run_id, titles=())
     shows them instead of "Chapter unknown". Never raises: a label is a convenience and must
     not fail the import."""
     import db
-    import comic_chapters
+    from comic import comic_chapters
     from services import extension_title_service
     try:
         page_ids = [r["page_id"] for r in results

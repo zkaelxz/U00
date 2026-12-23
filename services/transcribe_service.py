@@ -97,10 +97,10 @@ def _drama_video_path(drama_id: int, drama: dict) -> Optional[str]:
 def build_auto_initial_prompt(drama_id: int, extra_names: str = "", with_excerpt: bool = True) -> str:
     """Whisper's automatic initial_prompt for one drama: the series
     glossary's names
-    (core.build_initial_prompt) and any extra_names the user typed, joined
+    (whisper_transcribe.build_initial_prompt) and any extra_names the user typed, joined
     with "、" and ended with "。"; then, when the drama has a
     raw_novel_context.txt, a bounded novel excerpt merged in names-first and
-    trimmed by core.combine_initial_prompt (its 900-character cap). Shared by
+    trimmed by novel.novel_text.combine_initial_prompt (its 900-character cap). Shared by
     the API transcribe and auto-tune paths so they can't drift. Returns "" when there's nothing to prime with. Raises
     NotFoundError for an unknown drama id. with_excerpt=False stops after the names: the excerpt is
     title text (the captions can become its lines), so a caller who may not read lines gets only the names."""

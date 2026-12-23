@@ -293,7 +293,7 @@ test('the English variant options are spelled out', async ({ page }) => {
   await expect(c.getByLabel('English variant').locator('option')).toHaveText([/^(Default \(.+\)|Settings default)$/, 'English (US)', 'English (UK)', 'English (Australia)'])
 })
 
-test('Find & Add hands a name to Browse, whose result is added to the Library in one tap', async ({ page }) => {
+test('Add hands a name to Browse, whose result is added to the Library in one tap', async ({ page }) => {
   const s = await mockSources(page)
   const created: Record<string, unknown>[] = []
   await page.route((u) => u.pathname === '/api/dramas', (r) => {
@@ -312,7 +312,7 @@ test('Find & Add hands a name to Browse, whose result is added to the Library in
     return r.fulfill({ json: [] })
   })
   await page.goto('/#/make-subtitles')
-  await expect(page.getByRole('heading', { name: 'Find & Add', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Add', exact: true, level: 1 })).toBeVisible()
   const box = page.getByRole('textbox', { name: 'Paste a link, or type a name to search' })
   await box.fill('Heaven')
   await box.press('Enter')

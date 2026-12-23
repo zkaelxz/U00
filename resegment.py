@@ -285,7 +285,7 @@ def split_times(line, pieces, segments=None) -> list:
     cuts[k-1] (or line.start) to cuts[k] (or line.end) -- contiguous, no
     gap or overlap, and the outer edges are exactly the original line's.
 
-    Uses the app's existing timing reconstruction (core.align_transcript_to_timing,
+    Uses the app's existing timing reconstruction (line_alignment.align_transcript_to_timing,
     the same character-level alignment the Transcribe & Align step uses)
     against the stored transcription segments overlapping this line, when
     there are any and they give a usable answer; otherwise splits the

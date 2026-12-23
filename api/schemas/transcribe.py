@@ -647,7 +647,7 @@ AutotuneCandidateMs = Annotated[StrictInt, Field(ge=300, le=3000)]
 
 
 class AutotuneRunRequest(BaseModel):
-    """candidates default to core.DEFAULT_AUTOTUNE_CANDIDATES_MS; 1-6
+    """candidates default to whisper_transcribe.DEFAULT_AUTOTUNE_CANDIDATES_MS; 1-6
     distinct values (the service rejects duplicates)."""
     model_config = ConfigDict(extra="forbid")
     candidates: Optional[List[AutotuneCandidateMs]] = Field(None, min_length=1, max_length=6)

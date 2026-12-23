@@ -203,7 +203,7 @@ def test_away_site_check_and_identify_refuse_an_unlisted_site(alerts):
 
 
 def test_extension_pages_without_tags_are_judged_as_before():
-    from page_capture_checks import select_page_images
+    from comic.page_capture_checks import select_page_images
 
     def jpg(w, h, shade):
         b = io.BytesIO()

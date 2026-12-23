@@ -441,16 +441,20 @@ NAMES_ONLY = {"API routes (api/routers/*_routes.py)",
 NAMES_ONLY_DIRS = ("sources/adapters",)
 MAP_PURPOSE_CHARS = 60
 DOMAIN_LAYER = "Domain packages (root modules moved into a folder)"
-# Packages that have their own layer above or are not the app's runtime logic; any other
-# top-level folder with an `__init__.py` is a domain package, so a move never needs a map edit.
-NOT_DOMAIN_PACKAGES = {"api", "services", "engine_backends", "sources", "lib", "db", "tests",
-                       "installer", "tools", "scripts", "extension", "android", "frontend"}
+# Top-level folders that are not the app's runtime logic. A package with a section of its own
+# in LAYERS needs no entry; any other package is a domain package, so a move never needs a map edit.
+TOOLING_PACKAGES = {"tests", "installer", "tools", "scripts", "extension", "android"}
+
+
+def has_own_section(pkg):
+    """Whether a LAYERS section above the catch-all last one lists this package's files."""
+    return any(belongs(f"{pkg}/__init__.py") for _, belongs in LAYERS[:-1])
 
 
 def domain_packages(files):
     """Top-level folders with an `__init__.py` that are neither a layer of their own nor tooling."""
     tops = {r.split("/", 1)[0] for r in files if r.count("/") == 1 and r.endswith("/__init__.py")}
-    return sorted(tops - NOT_DOMAIN_PACKAGES)
+    return sorted(p for p in tops - TOOLING_PACKAGES if not has_own_section(p))
 
 
 def print_domain_packages(mine, packages):

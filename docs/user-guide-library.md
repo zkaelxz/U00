@@ -235,8 +235,8 @@ Raw and translated text side by side, for proofing and language learning.
   on the **You** button at the top right means Baihe answers; it is checked again every 30 seconds and
   whenever you come back to the window, so the top bar shows the "Can't reach Baihe" badge when Baihe stops
   and the dot again once it answers (a phone shows only the badge).
-- **+ Add** at the top right of the Library (for anyone who can add titles; on a phone, **Find & Add** in the
-  bottom bar) opens Find & Add, which has the link box, **Choose a file**, **Add a title by hand** and **Open
+- **+ Add** at the top right of the Library (for anyone who can add titles; on a phone, **Add** in the
+  bottom bar) opens the Add page, which has the link box, **Choose a file**, **Add a title by hand** and **Open
   Text**. In its Add box, paste a link or choose a file, then
   **Make English subtitles** (the run shows on the Add page), **Add only** (the New title sheet opens with the
   link already in its Link field) or, before anything is given, **Add a title by hand**. Long titles on the
@@ -267,12 +267,12 @@ Raw and translated text side by side, for proofing and language learning.
   Library card; reading history (clearable); the shelf's heading and tiles line up with even padding.
 - **Quick row** just above the list: **All titles** and **Favorite**, then **No grouping**, **By series**, **By
   media type** and **By status** (there is no grouping drop-down; each series group's header has **Rename** and
-  **Delete**), and **Series (N)** at the right end, which opens the series list. On Hold and Plan to Translate
+  **Delete**). The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
   are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
   cards at a time with **Show more** (a computer shows 50).
-- **Search** has its own box on the Library, Browse, Find & Add, History, Jobs and Settings, so the header's search button is not
+- **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings, so the header's search button is not
   shown on those pages; **Ctrl+K** still opens quick search everywhere.
 - **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
@@ -295,7 +295,7 @@ Raw and translated text side by side, for proofing and language learning.
 - **Covers**: a title's cover can be uploaded by hand (Credits and cover in Edit details) or made from the
   video: **Make cover from video** takes one frame, and a title with no cover gets one by itself when a video
   is added to it (from a link, the stream's own thumbnail; otherwise a frame). Titles pulled from a source
-  (Find & add, Sources, the extension) get the picture the site shows for the series, else a frame of the
+  (Add, Online, the extension) get the picture the site shows for the series, else a frame of the
   video or page one of a comic. Once after an update, every older title with no cover gets one from its own
   video or comic page; admins can run that again (`POST /api/dramas/covers/backfill`). A cover you set
   yourself is never replaced. A comic added from a link gets the picture that page names for the series
@@ -512,11 +512,15 @@ Raw and translated text side by side, for proofing and language learning.
   accounts (no passwords, sessions or device tokens). A rebuilt PC gets those accounts back only if the backup
   holds them and the library you restore into had no accounts yet, and then as members with the household rights
   only: run `python -m api grant-admin <email>` at the PC to make yourself an admin again, and give the extra rights
-  back on the People screen. Every followed live channel comes back as "Notify me", since a backup file can come
+  back on the People screen. Every followed live channel taken from a backup comes back as "Notify me", since a backup file can come
   from anywhere, and one the backup's PC owner had made also with automatic checks off; set them back under
   Live > Followed channels once you are an admin again. A followed series that would fetch its chapters with
   this PC's browser sign-in (one no account linked or saves) comes back with "Auto-import into" and "Save new
-  chapters as CBZ" off, for the same reason; turn them back on under Updates > Followed series. Every file,
+  chapters as CBZ" off, for the same reason; turn them back on under Updates > Tracked series. A backup
+  without the sources database, restored into a library with no accounts, keeps this PC's tracked series and
+  channels under the PC itself, so a restored account never takes over what an earlier account here tracked:
+  a series such an account saved as CBZ has saving off, its channels come back as "Notify me" with automatic
+  checks off, and its phone sync and last Grab pages are removed. Every file,
   folder or program path in Settings, the watch folder, the weekly log copy's folder, the automatic backup folder
   and the comic save folder stay as this PC has them, and a file name in the backup that points outside its
   title's folder is cleared. A library that already has accounts keeps its own: each restored title then goes to the account with the same email (or to the PC owner when there is
@@ -744,7 +748,8 @@ is a `bubble` until you pick another **Kind** and press **Apply**; **Brush** (un
 rectangle over a bubble the run missed, then reads and translates it (two **Undo** steps: the read, then the
 box); **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
-**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading.
+**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if
+a box has text you haven't applied.
 With **Text** on, tapping a text box on the Comic page opens a sheet with that line's original (**Copy**
 copies it) and its English; **Save page** saves the change and re-renders the page, without leaving the
 reader. **Show Original** on the Comic page switches the current page between its typeset and original image.
@@ -902,42 +907,46 @@ stand-in images) send the rest up from the phone. A Quick read is not queued. It
 debuggable), signed with the same key as earlier builds so phones update in place, from the Android APK
 workflow, which runs by itself when a merge changes the phone app.
 
-### The Sources page
+### Online
 
-**Following** (the first part of the Online switch: Following | Browse | History) is a cover grid of the English series you read online and only follow: tap the heart on a
+Online in the menu (and in the phone's bottom bar) is for series you read on sites without adding them to the
+Library. Its switch is Browse | Tracked series | Updates | Recently read, and it opens on Browse.
+
+**Tracked series** (called Tracking or Following before) is a cover grid of the English series you read online and only track: tap the heart on a
 series from an English site in Browse and it lands here, with where you stopped and how many chapters are new. Nothing
-is imported or translated, and no Library title is made. **Unfollow…** removes it. A title that is in your Library and
-followed for new chapters shows a **Tracked** tag on its cover instead.
+is imported or translated, and no Library title is made. **Untrack…** removes it. A title that is in your Library and
+tracked for new chapters shows a **Tracked** tag on its cover instead.
 
 A title added from a series page in Browse starts with that page's summary and its genres as tags. Its Details show a small icon, with a tooltip, for how it was added: Browse, Grab, the extension or a pasted link.
 
-**Updates** (the second tab of the Library | Updates | History switch at the top of Library, on the PC and the phone) is one list of everything new under day headings, newest first: the new chapters of followed series
+**Updates** (the third tab of the Online switch, on the PC and the phone) is one list of everything new under day headings, newest first: the new chapters of tracked series
 (several chapters of one series are one row) and your own followed Live channels that are live now or have a
 stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (on a site the app reads itself, the first unseen chapter; on others the series
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
 at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
-settings** holds the check interval and Auto-import, and **Followed series** lists each followed series with
-"Auto-import into", "Save new chapters as CBZ" and "Stop tracking…". If a list fails to load, Updates says so with
+settings** holds the check interval and Auto-import, and **Tracked series** lists each tracked series with
+"Auto-import into", "Save new chapters as CBZ" and "Untrack…". If a list fails to load, Updates says so with
 **Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** and **Follow a
-channel**. **History** (the third tab of that switch) lists the titles you opened under day headings with
+channel**. **History** (the last tab of the Library | Series | History switch at the top of Library) lists the titles you opened under day headings with
 a button that opens the title the way its card does (**Watch**, **Listen** or **Read**), a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
 out of Library tools, which links to it. If a refresh of History fails, the list stays and a banner says "Showing the last results" with **Try again**. A member account can
 track at most 100 series ("You are already tracking 100 series"); the owner has no limit. What you track is
 yours: other members don't see your series or their new chapters, and you don't see theirs; the owner and
-admins see them all. Tracking a series someone else already tracks adds it to your list too, and stopping
-takes it off only yours.
+admins see them all. Tracking a series someone else already tracks adds it to your list too, and untracking it
+takes it off only yours. **Recently read** (the last part of the Online switch) lists the chapters you opened from
+there on this phone, newest first.
 
-**Browse** (its own item in the menu, and in the phone's bottom bar) has two tabs. **Sources** has a switch,
-"Search by title" or "Paste a link", and a name typed into Find & Add opens it with the search already running. Search asks each set-up
+**Browse** has two tabs. **Sources** has a switch,
+"Search by title" or "Paste a link", and a name typed into Add opens it with the search already running. Search asks each set-up
 source for the title (each source is paced, so it can take a minute, and Cancel keeps what already came back);
 picking a result opens its chapter list, where you choose chapters to import into a title or save as CBZ and
 can start tracking the series. On MangaK and Rawkuma each chapter also has **Read**: it opens the chapter in the app's own reader without importing it or adding the series to the Library; the PC loads the pages as you go, a few ahead of the one you are on. Paste a link previews one page without importing anything (a "Check" reads it
 once and shows what it found), then imports it. "Will this site work?" reads one page and says whether it can
 be imported; where Baihe has the site's terms on record it shows them as information and never refuses because
 of them. New chapters are on the Updates page. "Auto-import
-into" (under Followed series there) picks the title that receives a series' new chapters; with it off they are only
+into" (under Tracked series there) picks the title that receives a series' new chapters; with it off they are only
 listed. A title that a tracked series is linked to shows a badge on its Library card ("3 new chapters") for the
-new chapters a check found; the badge goes when you dismiss them in Updates. "Stop tracking…" asks first. When a site
+new chapters a check found; the badge goes when you dismiss them in Updates. "Untrack…" asks first. When a site
 dies, open the same series on another source and use "Move a tracked title here": "Compare chapters" shows
 which chapters match (they stay as they are), which are only on the old source (they stay saved) and which are
 new, and "Move here…" points the tracked title at the new source. Saved chapters and translated pages are

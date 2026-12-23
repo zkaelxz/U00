@@ -25,7 +25,7 @@ import os
 import zipfile
 
 import background_jobs
-import comic_chapters
+from comic import comic_chapters
 import db
 import storage
 from lib import cancellable_lock

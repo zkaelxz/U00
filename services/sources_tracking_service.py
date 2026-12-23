@@ -283,7 +283,7 @@ def _follow_locked(cls, url: str, principal) -> dict:
 
     fid = follower_id(principal)
     if fid is None:
-        raise InvalidInputError("This view can't follow series.")
+        raise InvalidInputError("This view can't track series.")
 
     def tracked_title():
         """The title of the series when someone tracks it already; the caller then follows it too."""

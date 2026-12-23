@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { json } from './mockHelpers'
 import { mockSources, posted, searchResult } from './sourcesMocks'
 
-// Updates, History and the hand-off from Find & Add to Browse, desktop. Every call is mocked, so the shared library is
+// Updates, History and the hand-off from Add to Browse, desktop. Every call is mocked, so the shared library is
 // left as it was.
 
 const NOW = Date.now() / 1000
@@ -26,7 +26,7 @@ test('Updates: day headings, chips, Dismiss with Undo, and the followed series u
   })
   await page.goto('/#/updates')
   await expect(page.getByRole('heading', { level: 1, name: 'Updates' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Online', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('region', { name: 'Today' }).getByText('Heaven Book 1 · new chapter')).toBeVisible()
   await expect(page.getByRole('region', { name: 'This week' }).getByText('Old Book · new chapter')).toBeVisible()
   // The title and Read open the series in Browse.
@@ -46,8 +46,8 @@ test('Updates: day headings, chips, Dismiss with Undo, and the followed series u
   expect(posted(s, '/api/sources/notifications/7/restore')).toHaveLength(1)
 
   await expect(page.getByRole('button', { name: 'Check now' })).toBeVisible()
-  await page.getByText('Followed series', { exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Stop tracking Old Book' })).toBeVisible()
+  await page.getByRole('heading', { name: 'Tracked series' }).click()
+  await expect(page.getByRole('button', { name: 'Untrack Old Book' })).toBeVisible()
   expect(s.unmocked).toEqual([])
 })
 
@@ -84,7 +84,7 @@ test('History: days, Resume, search, and Clear history on the PC; Library tools 
   await expect(page.getByRole('region', { name: 'Reading history' })).toHaveCount(0)
 })
 
-test('Find & Add hands a typed name to Browse, which fills its box and runs the search', async ({ page }) => {
+test('Add hands a typed name to Browse, which fills its box and runs the search', async ({ page }) => {
   const s = await mockSources(page, { searchBody: searchResult(2) })
   await page.goto('/#/make-subtitles')
   await page.getByRole('textbox', { name: 'Paste a link, or type a name to search' }).fill('Heaven')

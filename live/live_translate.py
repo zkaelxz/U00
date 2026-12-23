@@ -15,7 +15,7 @@ Pipeline, per chunk:
      each chunk is ready to transcribe long before the stream itself
      ends.
   2. Each completed chunk is transcribed with the same Whisper backend
-     used everywhere else in this app (core.transcribe_for_timing), with
+     used everywhere else in this app (whisper_transcribe.transcribe_for_timing), with
      chunk-relative timestamps shifted to be stream-relative.
   3. Each chunk's lines are translated with whichever engine/API key
      the person picked, in one request, on live_pipeline's worker thread

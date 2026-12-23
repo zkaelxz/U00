@@ -98,10 +98,10 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import page_capture_checks
+from comic import page_capture_checks
 import storage
 from lib.link_new import link_new
-import page_turns
+from comic import page_turns
 
 # Deliberately not adjacent to the API's port (8600), so a person reading a
 # port number in a browser URL bar can tell which of the two they are looking at.

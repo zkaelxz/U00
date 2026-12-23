@@ -102,7 +102,7 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
             type="button"
             className="browse-pin"
             aria-pressed={isTracked(tracked, url)}
-            aria-label={isTracked(tracked, url) ? 'Stop tracking on this phone' : 'Track on this phone'}
+            aria-label={isTracked(tracked, url) ? 'Untrack on this phone' : 'Track on this phone'}
             onClick={() => setTracked(isTracked(tracked, url)
               ? untrack(tracked, url)
               : track(tracked, { url, title: series.title || name, cover: series.cover, site, known: chapterCount(series), lastRead: '' }))}

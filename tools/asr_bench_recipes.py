@@ -1,7 +1,7 @@
 """Recipes for tools.asr_bench: the grammar, the backend registry and the runners.
 
 A recipe is one way to hear the same stretch of audio. Every runner calls the
-app's own transcription code (core.transcribe_for_timing, asr_backend,
+app's own transcription code (whisper_transcribe.transcribe_for_timing, asr_backend,
 forced_align) with the recipe's options, so the bench measures what the app
 would do and reimplements no ASR.
 
