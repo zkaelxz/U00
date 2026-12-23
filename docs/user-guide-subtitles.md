@@ -939,8 +939,11 @@ track keeps its styling; the old lines are saved to history first and need the r
 subtitle file). A picture track (PGS, DVD) has a **Read ... track** button instead: Baihe draws the track over
 black and reads it with the same OCR as hard-sub captions in a background job (**Reading picture subtitles**
 on the Jobs page), then writes the lines the same way, so the old lines are saved to history; caption times
-are accurate to about half a second and OCR can misread a character, so check the result in Review. It needs
-the right to edit lines, and works from a phone.
+are accurate to about half a second and OCR can misread a character, so check the result in Review. Notes and
+emotion tags on lines the track doesn't match are deleted, and Undo can't bring them back. It needs the right to
+edit lines, and works from a phone. If you save an edit, a note or a tag at the very moment any subtitle import
+replaces the lines, the import stops with "This title's lines changed while saving" and changes nothing: import
+again.
 
 On the Run tab, the language, Chinese script, Detect speakers, speaker counts, extra names and replacement
 prompt are saved with the title when you press Transcribe or Save options, so another browser and the Queue
