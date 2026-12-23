@@ -871,6 +871,11 @@ class TestPaddleVlMangaNative:
         _install_fake_transformers(monkeypatch, new_tokens=256, reply=self.LOOP)
         assert ocr.extract_text_paddle_vl_manga(page) == "そうですね。"
 
+    def test_a_looping_read_of_long_lines_keeps_only_a_few(self, monkeypatch, page):
+        line = "今日はいい天気ですからみんなで出かけましょう"
+        _install_fake_transformers(monkeypatch, new_tokens=256, reply="\n".join([line] * 12))
+        assert ocr.extract_text_paddle_vl_manga(page).splitlines() == [line] * ocr._QWEN3_VL_REPEAT_LIMIT
+
     def test_a_read_that_stopped_on_its_own_is_left_alone(self, monkeypatch, page):
         _install_fake_transformers(monkeypatch, reply="ド" * 11)
         assert ocr.extract_text_paddle_vl_manga(page) == "ド" * 11

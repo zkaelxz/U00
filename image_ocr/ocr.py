@@ -665,9 +665,8 @@ def extract_text_paddle_vl_manga(image_path: str) -> str:
         # Only a read that ran out of tokens was stuck; one that stopped on its own may be a
         # sound effect lettered as one long run.
         if generated.shape[1] >= _PADDLE_VL_MANGA_MAX_NEW_TOKENS:
-            collapsed = whisper_hallucination.collapse_phrase_loop(text)
-            if collapsed != text:
-                return trim_repeated_lines(collapsed)
+            # The line trim catches a repeated unit too long for the phrase collapse.
+            return trim_repeated_lines(whisper_hallucination.collapse_phrase_loop(text))
         return text
 
 
