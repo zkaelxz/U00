@@ -60,7 +60,7 @@ test('a tracked series of a marked source reads "extension only: skipped"', asyn
   const s = await mockSources(page, { tracked })
   await mockExtensionOnly(page, s, { on: true })
   await page.goto('/#/updates')
-  await page.getByRole('heading', { name: 'Tracked series' }).click()
+  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
   const news = page.getByRole('main')
   await expect(news.getByText('extension only: skipped')).toBeVisible()
   await expect(news.getByText('not checked yet')).toHaveCount(0)

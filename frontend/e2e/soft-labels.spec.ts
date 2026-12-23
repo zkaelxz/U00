@@ -21,8 +21,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/')
     await expect(page.getByTestId('drama-count')).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-style', 'soft')
-    const label = page.getByRole('button', { name: 'Minimize navigation' }).locator('.rail-label')
-    await expect(label).toHaveText('Minimize navigation')
+    const label = page.getByRole('button', { name: 'Collapse menu' }).locator('.rail-label')
+    await expect(label).toHaveText('Collapse menu')
     expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     expect(await placeholderSpare(page.getByRole('searchbox', { name: /Search titles/ }))).toBeGreaterThanOrEqual(0)
 

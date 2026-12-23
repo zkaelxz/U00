@@ -23,7 +23,10 @@ export const parseNavDock = (raw: unknown): NavDock => (raw === 'docked' || raw 
 export const parseNavPosition = (raw: unknown): NavPosition => (raw === 'right' || raw === 'top' || raw === 'bottom' ? raw : 'left')
 
 /** Below this a browser with no saved choice keeps the floating pill; the labelled rail needs the room. */
-const NAV_DOCK_DEFAULT_MIN_WIDTH = 1100
+export const NAV_DOCK_DEFAULT_MIN_WIDTH = 1100
+
+/** Below this an opened pill would cover too much of the page, so its Menu button opens the drawer (sideNav.css has the matching 899px). */
+export const NAV_PILL_OPEN_MIN_WIDTH = 900
 
 /** What a browser that never chose sees: the labelled rail on a wide screen, so a newcomer reads where things are. */
 export const defaultNavDock = (width: number): NavDock => (width >= NAV_DOCK_DEFAULT_MIN_WIDTH ? 'docked' : 'float')
