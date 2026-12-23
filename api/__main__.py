@@ -25,6 +25,17 @@ print no tokens or hashes:
 import process_guard
 process_guard.disable_fortran_ctrl_handler()
 import portable
+
+
+def _refuse_missing_data_dir():
+    # Not _refuse_to_start: its log would be created inside the missing folder.
+    message = portable.missing_data_dir_message()
+    if message:
+        raise SystemExit(f"ERROR: {message}")
+
+
+# Before the next line, which creates the model cache inside the data folder.
+_refuse_missing_data_dir()
 portable.activate_portable_mode()
 import app_tools
 app_tools.activate()
