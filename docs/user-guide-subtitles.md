@@ -783,8 +783,8 @@ English as it is and removes the mark.
 
 **Fix flagged** leaves timing flags alone (rewording can't fix them). It hears each other flagged line again
 when the title has audio, then re-translates them in batches and, on an AI engine, tells it why each line was flagged and shows the English it has now. A line
-marked "Source changed" is not heard again, so a source you corrected by hand stays as you typed it and only
-its English is redone. The lines as they were are saved to history first ("before Fix flagged"). If the GPU crashes while Fix flagged or Compare transcription is
+marked "Source changed", or whose source changed while a bulk translation was pending, is not heard again, so a
+source you corrected by hand stays as you typed it and only its English is redone. The lines as they were are saved to history first ("before Fix flagged"). If the GPU crashes while Fix flagged or Compare transcription is
 hearing lines, the lines not yet heard are heard again on the CPU. A line whose new English is the same as
 before stays flagged (nothing was fixed), and the result counts those lines. Unless the reply check is off for
 that engine (Settings; by default it is off only for Claude and Gemini Pro models), a reply that is JSON,

@@ -1302,15 +1302,16 @@ def test_flag_engine_errors_are_not_reported_as_finished(isolated_db, first_only
 
 
 
+@pytest.mark.parametrize("kept_flag", ["source_changed", "bulk_source_changed"])
 def test_fix_flagged_keeps_a_hand_corrected_source_and_redoes_only_its_english(
-        isolated_db, monkeypatch, tmp_path):
+        isolated_db, monkeypatch, tmp_path, kept_flag):
     job_id = "test_fixflag_source_changed"
     _clear(job_id)
     job_table._jobs[job_id] = {"status": "running", "progress": 0.0, "message": "",
                                "error": None, "cancel_requested": False, "result": None}
     did = isolated_db.create_drama(title_en="Test")
     isolated_db.save_lines(did, [
-        Line(idx=0, start=0.0, end=1.0, zh="手改原文", en="old en0", flag="source_changed"),
+        Line(idx=0, start=0.0, end=1.0, zh="手改原文", en="old en0", flag=kept_flag),
         Line(idx=1, start=1.0, end=2.0, zh="old1", en="old en1", flag="mistranslation")])
     audio_path = str(tmp_path / "audio.wav")
     with open(audio_path, "wb") as f:

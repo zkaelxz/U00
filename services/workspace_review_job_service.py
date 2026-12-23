@@ -12,7 +12,6 @@ import os
 
 import db
 import background_jobs
-import source_change
 from engine_backends import llm_tasks, translate_pipeline
 from engine_backends import paid_calls
 from translate import translation_notes
@@ -178,8 +177,7 @@ def run_fix_flagged_lines_job(job_id, drama_id, lines, audio_path, whisper_size,
     Bulk version of the single-line 🔧 tools in Review & edit: for every
     currently-flagged line, re-transcribes its own timing window from the
     original audio (skipped if there's no audio -- novel-narration has
-    none to re-transcribe -- and for a source_changed line, whose source may
-    be typed by hand) and re-translates the result, clearing the
+    none to re-transcribe -- and for a KEEP_SOURCE_FLAGS line) and re-translates the result, clearing the
     flag on whichever lines that actually changed something for (a reply
     identical to the current English leaves the line flagged). Uses
     whatever Whisper model size and translation engine/model are
@@ -217,7 +215,7 @@ def run_fix_flagged_lines_job(job_id, drama_id, lines, audio_path, whisper_size,
     # text is saved but not translated (no paid calls), so they stay flagged.
     total_flagged = len(flagged)
     heard_entries, cancelled, hearing_error = [], False, None
-    to_hear = [ln for ln in flagged if ln.flag != source_change.SOURCE_CHANGED_FLAG]
+    to_hear = [ln for ln in flagged if ln.flag not in fixflag_translate.KEEP_SOURCE_FLAGS]
     if to_hear and audio_path and os.path.exists(audio_path):
         heard_entries, cancelled, hearing_error = fixflag_transcribe.hear_flagged(
             job_id, to_hear, transcribe_options_service.rehear_audio_path(drama, audio_path),
