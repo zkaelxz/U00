@@ -488,8 +488,9 @@ def mark_checked(source: str, series_id: str, error: str | None = None, failed: 
 
 def chapter_arrivals(source: str, series_id: str, limit: int = 10) -> list:
     """[(first_seen, count)] of the newest `limit` chapters that appeared after tracking began,
-    oldest first. The first group is what the series already had when it was tracked, so it
-    says nothing about how often chapters come out."""
+    oldest first, led by the group before them, which only dates the first gap. The very first
+    group is what the series already had when it was tracked, so it says nothing about how often
+    chapters come out."""
     with connect() as conn:
         groups = conn.execute("SELECT first_seen, COUNT(*) AS n FROM known_chapters WHERE source=? "
                               "AND series_id=? GROUP BY first_seen ORDER BY first_seen",
@@ -497,6 +498,7 @@ def chapter_arrivals(source: str, series_id: str, limit: int = 10) -> list:
     out = []
     for row in reversed(groups):
         if limit <= 0:
+            out.append((row["first_seen"], row["n"]))
             break
         out.append((row["first_seen"], min(row["n"], limit)))
         limit -= out[-1][1]

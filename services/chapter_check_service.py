@@ -10,7 +10,7 @@ from lib.errors import ConflictError
 from engine_backends.shared import redact_for_storage
 
 from sources import chapter_check, extension_marker, registry, store
-from sources.models import SourceError
+from sources.models import FailureReason, SourceError
 
 CHECK_JOB_ID = "sources_chapter_check"
 # A cycle's claim expires after this long, so a process that died
@@ -94,6 +94,7 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
     for i, row in enumerate(rows, start=1):
         if job_id:
             if background_jobs.is_cancel_requested(job_id):
+                _put_off(rows[i - 1:])
                 break
             background_jobs.update_progress(job_id, (i - 1) / max(len(rows), 1),
                                             "Checking tracked series")
@@ -113,8 +114,9 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
             new = chapter_check.check_series(adapter, row)
         except SourceError as e:
             _note_error(summary, row, f"{e.reason.value}: {e}")
+            # A check asked for from away never reached a site that needs the browser: no failed read.
             store.mark_checked(row["source"], row["series_id"], error=redact_for_storage(str(e))[:300],
-                               failed=True)
+                               failed=allow_browser or e.reason != FailureReason.JAVASCRIPT_REQUIRED)
             continue
         except Exception as e:
             _note_error(summary, row, f"{type(e).__name__}: {e}")
@@ -226,6 +228,18 @@ def schedule_unscheduled(now: float | None = None) -> None:
         when = now if last is None else chapter_check.next_check_at(
             last, store.chapter_arrivals(row["source"], row["series_id"]), row["check_failures"], floor, cap)
         store.set_next_check(row["source"], row["series_id"], when, last)
+    # The interval changed while this ran, so what was just written may be from the old one.
+    if _interval_seconds() != floor:
+        store.clear_check_schedule()
+
+
+def _put_off(rows) -> None:
+    """A cancelled cycle's unchecked series wait an interval, or the next poll would start them again."""
+    floor = _interval_seconds()
+    if floor <= 0:
+        return
+    for row in rows:
+        store.set_next_check(row["source"], row["series_id"], time.time() + floor, row["last_checked"])
 
 
 def due_series(now: float | None = None) -> list:
