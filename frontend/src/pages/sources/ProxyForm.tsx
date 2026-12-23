@@ -14,7 +14,7 @@ type Props = {
 }
 
 const HELP =
-  'Source requests go through this HTTP(S) proxy when set, except steps that open the page in a browser, which connect directly. A sign-in in the address (user:password@) is kept in the keys file (.env) like the engine keys, so saving one needs the same allow-saving-keys switch; the library keeps the address alone. The address is never shown again once saved.'
+  'Source requests go through this HTTP(S) proxy when set, except steps that open the page in a browser, which connect directly. A sign-in in the address (user:password@) is kept in the keys file (.env) like the engine keys, so saving one needs the same allow-saving-keys switch; the library keeps the address alone, and never shows it again after you save it.'
 
 /** The source proxy (PC only). Write-only: the page only knows whether one is set. */
 export function ProxyForm({ settings, onSaved }: Props) {
