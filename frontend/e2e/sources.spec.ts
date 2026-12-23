@@ -266,7 +266,7 @@ test('tracked series: save as CBZ and two-step untrack', async ({ page }) => {
   })
   await page.goto('/#/updates')
   const box = page.getByRole('main')
-  await page.getByRole('heading', { name: 'Tracked series' }).click()
+  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
   await expect(box.getByText('· last check failed: Timed out.')).toBeVisible()
 
   // Saving new chapters as CBZ: comic sources only.
@@ -581,7 +581,7 @@ test('Updates: auto-import and the check interval sit in the Updates settings an
   await expect(auto).toBeChecked()
   expect(posted(s, '/api/sources/settings')[0].body).toEqual({ auto_queue_new_chapters: true })
 
-  const hours = box.getByRole('spinbutton', { name: 'Check followed titles every (h)' })
+  const hours = box.getByRole('spinbutton', { name: 'Check tracked series every (h)' })
   await expect(hours).toHaveValue('24')
   await hours.fill('200')
   await hours.press('Enter')

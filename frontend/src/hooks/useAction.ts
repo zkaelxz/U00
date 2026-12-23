@@ -1,10 +1,10 @@
 /*
- * useAction: one Reader action (an AI tool, a lookup, a save) with its busy
+ * useAction: one button's request (a save, a lookup, an AI tool) with its busy
  * state and error. The last call's arguments are remembered so "Try again"
- * (shown by ActionError after a 429) repeats it.
+ * can repeat it.
  */
 import { useCallback, useRef, useState } from 'react'
-import { useLatest } from '../../hooks/useLatest'
+import { useLatest } from './useLatest'
 
 export interface Action<A extends unknown[]> {
   run: (...args: A) => Promise<void>
@@ -18,8 +18,8 @@ export function useAction<A extends unknown[]>(fn: (...args: A) => Promise<void>
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const last = useRef<A | null>(null)
-  // A second click while the first request is out would start the same job
-  // twice and the server would answer 409 "already running".
+  // `busy` only disables the button on the next render, so a fast second tap
+  // would send the request twice without this.
   const inFlight = useRef(false)
   const fnRef = useLatest(fn)
 

@@ -10,6 +10,7 @@ import { Field } from '../../components/Field'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
 import { REMOTE_ADMIN_NOTE, isRemoteAdmin, recheckSession, useSession } from '../../hooks/useSession'
+import { routeHref } from '../../router'
 import {
   ACCOUNT_UNAVAILABLE_NOTE,
   CHECKING_ACCOUNT_NOTE,
@@ -92,6 +93,12 @@ export function SharingCard() {
             {shareDefaultHelp(shareDefault, admin === true)}
           </p>
         </div>
+      )}
+      {/* People and access is left out of the Simple view's menu, so this is its way to the list. */}
+      {admin && (
+        <p className="settings-note">
+          <a href={routeHref({ name: 'admin', card: 'sharing' })}>See and change who can see each item</a>
+        </p>
       )}
       {error && (
         <p className="error" role="alert">

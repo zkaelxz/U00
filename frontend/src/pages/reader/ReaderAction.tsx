@@ -2,7 +2,7 @@
 import { useSession } from '../../hooks/useSession'
 import { routeHref, type DramaFocus } from '../../router'
 import { holds } from '../diagnostics/adminUsers'
-import type { Action } from './useReaderAction'
+import type { Action } from '../../hooks/useAction'
 import { readerErrorText } from './readerErrors'
 
 type ActionState = Pick<Action<unknown[]>, 'error' | 'busy' | 'retry'>

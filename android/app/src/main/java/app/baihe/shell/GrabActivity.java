@@ -675,7 +675,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         menu.item(here != null && GrabBookmarks.has(marks, here) ? "Remove bookmark" : "Bookmark this page", this::toggleBookmark);
         menu.item("Save this chapter fresh", this::saveFresh);
         menu.section("This series");
-        menu.item("Follow this series", this::followSeries);
+        menu.item("Track this series", this::followSeries);
         menu.item("Save whole series", this::askWholeSeries);
         menu.section("My lists");
         menu.item("Site list", this::openSiteList);
@@ -823,7 +823,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             showSettings();
             return;
         }
-        say("Asking Baihe to follow this series...");
+        say("Asking Baihe to track this series...");
         sender.execute(() -> {
             try {
                 String title = new BaiheClient(server, token).follow(link);
@@ -1329,7 +1329,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         }
         // Following chapters saves each one, so a Quick read never starts inside that run.
         if (readOnly && chaptersLeft > 0 && !followingParts) {
-            say("Stop following chapters first.");
+            say("Stop saving chapters first.");
             return;
         }
         String server = prefs().getString(KEY_SERVER, "");
