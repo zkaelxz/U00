@@ -1,8 +1,9 @@
 """services/novel_chapter_retranslate_service.py -- "Translate this chapter again": the normal translate run limited to one chapter's lines, previewed first."""
 
 from lib.errors import InvalidInputError, UnsupportedOperationError
-from services import (line_provenance_service, novel_line_chapters_service, ownership_service,
+from services import (novel_line_chapters_service, ownership_service,
                       translate_run_service)
+from translate import line_provenance
 
 
 def _chapter(drama_id: int, number: int) -> list:
@@ -14,7 +15,7 @@ def _chapter(drama_id: int, number: int) -> list:
         raise InvalidInputError("No such chapter in the translation lines.")
     # Nothing marks a person's edit, so a line the last translate run did not
     # produce counts as hand-edited, as in the glossary re-translate.
-    machine = line_provenance_service.machine_made_ids(
+    machine = line_provenance.machine_made_ids(
         drama_id, {r["id"]: r.get("en") or "" for r in rows if (r.get("en") or "").strip()})
     return [{**r, "hand_edited": bool((r.get("en") or "").strip()) and r["id"] not in machine}
             for r in rows]

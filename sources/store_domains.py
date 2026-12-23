@@ -9,7 +9,7 @@ import json
 import time
 
 
-from sources.store import (connect, get_setting, set_setting)
+from sources.store import connect, get_setting, set_setting, stored_key_any, stored_key_url, stored_url
 
 
 # ---------------------------------------------------------------------------
@@ -33,7 +33,7 @@ def _chapter_key(url: str) -> str:
     key = f"{(p.hostname or '').lower()}{p.path.rstrip('/')}"
     if key and query:
         key += "?" + urlencode(query)
-    return key or (url or "")
+    return stored_key_url(key or (url or ""))
 
 
 def remember_images(domain: str, chapter_url: str, hashes):
@@ -49,13 +49,15 @@ def hashes_seen_elsewhere(domain: str, chapter_url: str, hashes) -> set:
     hashes = list(hashes)
     if not hashes:
         return set()
-    # Rows written before the key existed hold the raw URL.
+    # Rows written before the key existed hold the raw URL, as it was or as
+    # the one-time scrub left it.
     raw, chapter_url = chapter_url, _chapter_key(chapter_url)
     marks = ",".join("?" * len(hashes))
     with connect() as conn:
         rows = conn.execute(f"SELECT DISTINCT sha256 FROM seen_images WHERE domain=? "
-                            f"AND chapter_url<>? AND chapter_url<>? AND sha256 IN ({marks})",
-                            (domain, chapter_url, raw, *hashes)).fetchall()
+                            f"AND chapter_url<>? AND chapter_url<>? AND chapter_url<>? "
+                            f"AND sha256 IN ({marks})",
+                            (domain, chapter_url, raw, stored_key_url(raw), *hashes)).fetchall()
     return {r["sha256"] for r in rows}
 
 
@@ -73,11 +75,15 @@ def get_extraction(kind: str, content_hash: str):
 
 
 def put_extraction(kind: str, content_hash: str, url: str, entry: dict):
+    """The entry's result quotes the page's links (next chapter, each image),
+    so its strings are stored with credential-shaped values blanked. The
+    picks were made from a prompt scrubbed the same way, so they are unchanged."""
     with connect() as conn:
         conn.execute("INSERT INTO extraction_cache(kind, content_hash, url, data, created_at) "
                      "VALUES(?, ?, ?, ?, ?) ON CONFLICT(kind, content_hash) DO UPDATE SET "
                      "url=excluded.url, data=excluded.data, created_at=excluded.created_at",
-                     (kind, content_hash, url, json.dumps(entry, ensure_ascii=False), time.time()))
+                     (kind, content_hash, stored_url(url),
+                      json.dumps(stored_key_any(entry), ensure_ascii=False), time.time()))
 
 
 def delete_extraction(kind: str, content_hash: str):

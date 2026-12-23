@@ -502,6 +502,8 @@ def _create_reading_tables(conn):
             percent_complete REAL DEFAULT 0,
             last_accessed_at TEXT,
             view_prefs TEXT,
+            page_at_ms INTEGER,
+            audio_at_ms INTEGER,
             PRIMARY KEY (drama_id, profile_id),
             FOREIGN KEY (drama_id) REFERENCES dramas(id) ON DELETE CASCADE,
             FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE

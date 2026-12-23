@@ -1,6 +1,6 @@
 // Pure logic for the workspace job pill (JobPill.tsx, useDramaJobs.ts).
 import { isActive, isFinished } from '../diagnosticsFormat'
-import { jobFailed, type JobKind, type JobRecord } from '../../types/jobs'
+import { jobFailed, shownStatus, type JobKind, type JobRecord } from '../../types/jobs'
 
 export const FLASH_MS = 5000
 
@@ -34,19 +34,25 @@ export function pillText(active: JobRecord[]): string | null {
   return pct === null ? jobVerb(job.kind) : `${jobVerb(job.kind)} ${pct}%`
 }
 
-export type PillFlash = 'done' | 'failed'
+export type PillFlash = 'done' | 'failed' | 'cancelled' | 'lost'
 
-// What the pill flashes once jobs that were active on the last read are no
-// longer active. A job that vanished from the list counts as done; failure
-// wins when several finish together. Cancelled reads as Failed: the pill
-// has only the two outcomes.
+// Worst first: one of these is shown when several jobs end together.
+const FLASH_ORDER: PillFlash[] = ['failed', 'cancelled', 'lost', 'done']
+
+// A job that left the list while active (cleared, dropped by a restart, pushed
+// out of the list window) never said how it ended, so it must not read as done.
+function outcomeOf(rec: JobRecord | undefined): PillFlash {
+  if (!rec || !isFinished(rec.status)) return 'lost'
+  const shown = shownStatus(rec)
+  if (shown === 'cancelled') return 'cancelled'
+  return jobFailed(rec) ? 'failed' : 'done'
+}
+
+/** What the pill flashes once jobs that were active on the last read are no longer active. */
 export function finishedFlash(prevActiveIds: ReadonlySet<string>, jobs: JobRecord[], dramaId: number): PillFlash | null {
   const nowActive = new Set(activeJobsFor(jobs, dramaId).map((j) => j.job_id))
-  const ended = [...prevActiveIds].filter((id) => !nowActive.has(id))
-  if (ended.length === 0) return null
-  const failed = ended.some((id) => {
-    const rec = jobs.find((j) => j.job_id === id)
-    return rec !== undefined && isFinished(rec.status) && (jobFailed(rec) || rec.status === 'cancelled')
-  })
-  return failed ? 'failed' : 'done'
+  const ended = [...prevActiveIds]
+    .filter((id) => !nowActive.has(id))
+    .map((id) => outcomeOf(jobs.find((j) => j.job_id === id)))
+  return FLASH_ORDER.find((f) => ended.includes(f)) ?? null
 }

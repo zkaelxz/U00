@@ -35,7 +35,7 @@ from services import extension_bridge_service, extension_subs_service, quick_rea
 from services import extension_novel_service as novel
 from services import extension_title_service as titles
 from services import (grab_last_page_service, live_service, page_run_service,
-                      sources_tracking_service, translate_run_service)
+                      sources_tracking_service)
 from engine_backends.shared import redact_secrets
 from lib.errors import ConflictError, DependencyUnavailableError, ForbiddenError, NotFoundError, ServiceError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -72,21 +72,10 @@ async def _json_body(request: Request) -> dict:
     return extension_bridge_service.parse_json(body)
 
 
-def _refuse_when_cap_spent() -> None:
-    name = extension_bridge_service.engine_name_if_ready()
-    if not name:
-        return
-    try:
-        translate_run_service.refuse_when_cap_spent(
-            name, False, page_server.get_translation_config().get("model"))
-    except ServiceError as e:
-        raise page_server.EndpointError(429, e.message) from None
-
-
 def _images(payload: dict, single: bool, principal, write=None) -> dict | None:
     images = payload.get("images")
     extension_bridge_service.validate_image_batch(single, images)
-    _refuse_when_cap_spent()
+    extension_bridge_service.refuse_over_cap()
     if write is not None:
         return extension_bridge_service.streamed_lines(payload, images, write, principal=principal)
     return extension_bridge_service.run_images(payload, images, principal=principal)
@@ -195,7 +184,7 @@ async def _streamed(work, heartbeat: bool = False, run_id: str = "") -> Streamin
 
 
 def _text(payload: dict, principal) -> dict:
-    _refuse_when_cap_spent()
+    extension_bridge_service.refuse_over_cap()
     return extension_bridge_service.run_text(payload, principal=principal)
 
 

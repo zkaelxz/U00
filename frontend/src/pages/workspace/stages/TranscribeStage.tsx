@@ -64,6 +64,7 @@ import { startAsNovel } from './novelSetup'
 import { useNovelFilesVersion } from './novelFileEvents'
 import { SpeakerDetectionNotice } from './SpeakerDetectionNotice'
 import { CaptionSpeakers } from './CaptionSpeakers'
+import { ClaudeReadField } from './ClaudeReadField'
 import { MisheardNote } from './MisheardNote'
 import { SpeechCoverage } from './SpeechCoverage'
 import { mediaFileInputId, needsReplaceConfirm, replaceBoxId } from './stageBlockers'
@@ -258,7 +259,6 @@ export default function TranscribeStage({
     } else setError(e)
   }
   const fieldError = (f: RunField) => (fieldProblem?.field === f ? fieldProblem.message : null)
-
   // The language picker above can leave a model behind that is not recommended for the new language;
   // the server would refuse the run, so switch to the default and say so.
   const [switchedNotice, setSwitchedNotice] = useState<string | null>(null)
@@ -633,6 +633,7 @@ export default function TranscribeStage({
             />
           </div>
         )}
+        <ClaudeReadField dramaId={dramaId} mode={mode} cf={cf} config={config} duration={duration} language={language} onChange={setC} />
         <div className="actions">
           <button
             type="button"

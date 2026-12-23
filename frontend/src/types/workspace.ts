@@ -16,6 +16,7 @@ export type UploadAndTranscribeResult = Schemas['UploadAndTranscribeResult']
 export type TranscribeRunStart = Schemas['TranscribeRunStart']
 
 export type TranscribeConfig = Schemas['TranscribeConfig']
+export type ClaudeReadEstimate = Schemas['ClaudeReadEstimate']
 
 // Every field optional: only what is sent is validated and written.
 export type TranscribeConfigUpdate = Partial<

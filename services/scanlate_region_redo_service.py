@@ -6,7 +6,7 @@ from services import comic_fixes_service, comic_glossary_service
 from services import scanlate_pages_service as pages_svc
 from services import scanlate_render_service as render_svc
 from services import scanlate_run_service as run_svc
-from services import settings_service
+from services import settings_service, translate_run_service
 from lib.errors import ConflictError, DependencyUnavailableError, InvalidInputError, NotFoundError
 
 MODES = ("both", "translate")
@@ -35,6 +35,9 @@ def redo_region(drama_id: int, page_id: int, region_id: int, expected_rev: int,
         raise NotFoundError("No such text box on this page.")
     lang = drama.get("source_language") or "zh"
     source = region.get("source_text") or ""
+    name = engine_name or str(settings_service.get("default_engine"))
+    translate_run_service.refuse_when_cap_spent(
+        name, bool(settings_service.get("gemini_free_tier")), None)  # _build_engine runs the default model
     if mode == "both":
         run_svc._require_opencv()
         run_svc._require_ocr_backend(drama_id)
@@ -46,7 +49,6 @@ def redo_region(drama_id: int, page_id: int, region_id: int, expected_rev: int,
     if not source.strip():
         raise InvalidInputError(_NO_TEXT)
 
-    name = engine_name or str(settings_service.get("default_engine"))
     engine = llm_tasks.bound_batches(run_svc._build_engine(name))
     glossary, character_notes = run_svc.load_translation_guide(drama)
     character_notes = comic_glossary_service.with_reference(

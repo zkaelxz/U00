@@ -328,6 +328,7 @@ class TrackedSeries(BaseModel):
     url: str
     drama_id: Optional[int] = None
     last_checked: Optional[float] = None
+    next_check_at: Optional[float] = Field(default=None, description="When a scheduled check next looks at this series; null while none will.")
     last_check_error: Optional[str] = None
     extension_only: bool = Field(default=False, description="Scheduled checks skip this series: its source works only through the browser extension.")
     # New chapters are also saved as CBZ files (comic sources).

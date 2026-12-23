@@ -156,6 +156,9 @@ def translate_query(q, engine_name: Optional[str] = None) -> dict:
     if any("一" <= ch <= "鿿" for ch in q):
         return {"query": q, "translated": q, "engine": engine_name}
     engine = _build_engine(engine_name)
+    from services import translate_run_service   # lazy: heavy import
+    translate_run_service.refuse_when_cap_spent(
+        engine_name, bool(settings_service.get("gemini_free_tier")), getattr(engine, "model", None))
     try:
         with _metered(engine, "discover_translate_query"):
             translated = title_library.translate_query_to_zh(q, engine)

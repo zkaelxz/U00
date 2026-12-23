@@ -1,6 +1,6 @@
 /*
- * "/" and "?" outside the Review editor: "/" focuses the page's search box, "?" opens the list of
- * keys. Review keeps its own "/" and "?" (it has a search box and a longer list), so it is
+ * "/" and "?" outside the Review editor: "/" focuses the page's search box, or opens quick search where it has none;
+ * "?" opens the list of keys. Review keeps its own "/" and "?" (it has a search box and a longer list), so it is
  * left alone here rather than having two listeners answer one key; other title stages use this list.
  */
 import { useEffect, useState } from 'react'
@@ -9,13 +9,13 @@ import { useShortcut } from '../hooks/useShortcut'
 import { Sheet } from '../components/Sheet'
 import { REVIEW_EDITING_KEYS, REVIEW_KEYS } from '../pages/workspace/stages/review/reviewKeys'
 import type { Route } from '../router'
-import { globalShortcut } from './palette'
+import { globalShortcut, PALETTE_LABEL, PALETTE_OPEN_EVENT } from './palette'
 import { SHORTCUT_HELP_EVENT } from './shortcutHelp'
 import './palette.css'
 
 const PAGE_KEYS: [string, string][] = [
-  ['Ctrl/⌘+K', 'Search pages and titles'],
-  ['/', 'Search this page (Library, Settings, Browse, Discover)'],
+  ['Ctrl/⌘+K', PALETTE_LABEL],
+  ['/', 'Search this page, or everything where the page has no search box'],
   ['?', 'This list'],
 ]
 
@@ -38,7 +38,7 @@ const WATCH_KEYS: [string, string][] = [
 ]
 
 function focusPageSearch(): boolean {
-  const boxes = document.querySelectorAll<HTMLInputElement>('#main-content input[type="search"]:not([disabled])')
+  const boxes = document.querySelectorAll<HTMLInputElement>('#main-content :is(input[type="search"], [data-page-search]):not([disabled])')
   // A tab that is not shown has no layout box.
   const box = [...boxes].find((el) => el.getClientRects().length > 0)
   box?.focus()
@@ -60,7 +60,10 @@ export function GlobalShortcuts({ route }: { route: Route }) {
       setOpen(true)
       return true
     }
-    return action === 'search' && focusPageSearch()
+    if (!action) return false
+    // A search page whose box is folded away or not drawn yet still gets a search.
+    if (action === 'palette' || !focusPageSearch()) window.dispatchEvent(new Event(PALETTE_OPEN_EVENT))
+    return true
   })
   return (
     <Sheet open={open} title="Keyboard shortcuts" onClose={() => setOpen(false)}>

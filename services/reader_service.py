@@ -48,6 +48,7 @@ Permission contract for routes (user decision, 2026-09-29):
 """
 
 import bisect
+import datetime
 import os
 import re
 import time
@@ -534,9 +535,10 @@ def get_reading_overview(drama_id: int, user_id: int = 0) -> dict:
 
 
 def save_reading_position(drama_id: int, page: int, chapter_size: int = DEFAULT_CHAPTER_SIZE,
-                          user_id: int = 0) -> dict:
+                          user_id: int = 0, at_ms: int | None = None) -> dict:
     """Records that `page` was viewed: last line = the page's last line,
-    percent from it. Writes only the progress row (partial upsert)."""
+    percent from it. Writes only the progress row (partial upsert). The answer is about
+    `page` even when a newer place was kept instead: the Reader needs its last line."""
     _check_size(chapter_size)
     drama = _require_drama(drama_id)
     total, _ = db.load_line_page(drama_id, 0, 0)
@@ -550,9 +552,18 @@ def save_reading_position(drama_id: int, page: int, chapter_size: int = DEFAULT_
     last_idx = last_row[0]["idx"]
     percent = story_context.compute_percent_complete(last_idx, total)
     db.save_progress(drama_id, last_line_idx=last_idx, last_page=page, percent_complete=percent,
-                     user_id=user_id)
+                     user_id=user_id, at_ms=at_ms)
     return {"drama_id": drama_id, "last_page": page, "last_line_idx": last_idx,
             "percent_complete": percent}
+
+
+def _watch_place_time(prog: dict) -> str | None:
+    """When the player's place was set. A row saved before that was kept only has the time of
+    its last save of any kind."""
+    if prog.get("audio_at_ms") is None:
+        return prog.get("last_accessed_at")
+    at = datetime.datetime.fromtimestamp(prog["audio_at_ms"] / 1000, datetime.timezone.utc)
+    return at.replace(tzinfo=None).isoformat()
 
 
 def get_watch_position(drama_id: int, user_id: int = 0) -> dict:
@@ -561,11 +572,13 @@ def get_watch_position(drama_id: int, user_id: int = 0) -> dict:
     prog = db.get_progress(drama_id, user_id=user_id) or {}
     seconds = float(prog.get("audio_position_seconds") or 0.0)
     return {"drama_id": drama_id, "seconds": seconds,
-            "updated_at": prog.get("last_accessed_at") if seconds else None}
+            "updated_at": _watch_place_time(prog) if seconds else None}
 
 
-def save_watch_position(drama_id: int, seconds: float, user_id: int = 0) -> dict:
-    """Records the playback position for this account. A listening title also gets the percent that
+def save_watch_position(drama_id: int, seconds: float, user_id: int = 0,
+                        at_ms: int | None = None) -> dict:
+    """Records the playback position for this account, and answers with the stored place (a newer
+    one when this save was too old). A listening title also gets the percent that
     puts it on the Continue shelf; the reading history is left alone because a player saves often."""
     drama = _require_drama(drama_id)
     percent = None
@@ -574,7 +587,7 @@ def save_watch_position(drama_id: int, seconds: float, user_id: int = 0) -> dict
         if last_end:
             percent = round(min(seconds / last_end * 100.0, 100.0), 2)
     db.save_progress(drama_id, audio_position_seconds=seconds, percent_complete=percent,
-                     record_history=False, user_id=user_id)
+                     record_history=False, user_id=user_id, at_ms=at_ms)
     return get_watch_position(drama_id, user_id)
 
 

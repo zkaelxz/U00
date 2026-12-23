@@ -80,6 +80,16 @@ export function queueSummary(q: QueueState): string {
   return [state, waiting ? `${waiting} waiting` : 'Nothing waiting', start].filter(Boolean).join(' · ')
 }
 
+/** The folded "Schedule and rules" line: the night hours, then whichever rules are on. */
+export function rulesSummary(q: QueueState): string {
+  return [
+    `Night ${q.night.start} to ${q.night.end}`,
+    q.night.self_check ? 'self-check on' : null,
+    q.stop_on_failure ? 'stops when an item fails' : null,
+    q.overlap_online_translate ? 'transcribes beside online translation' : null,
+  ].filter(Boolean).join(' · ')
+}
+
 export function scheduleText(s: QueueSchedule | null, now: Date = new Date()): string | null {
   if (!s) return null
   if (s.missed) return `Missed: the start at ${s.time} passed while Baihe was off. Start now?`

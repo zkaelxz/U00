@@ -165,7 +165,7 @@ def get_overview(request: Request, drama_id: int = Path(ge=1)):
              summary="Record that a page was viewed (progress row only)", responses=_READ_ERRS)
 def post_progress(body: ReaderProgressRequest, request: Request, drama_id: int = Path(ge=1)):
     return reader_service.save_reading_position(drama_id, body.page, body.chapter_size,
-                                                user_id=principal_user_id(request) or 0)
+                                                user_id=principal_user_id(request) or 0, at_ms=body.server_at_ms())
 
 
 @router.get("/dramas/{drama_id}/watch-position", dependencies=[require_permission("library.read")],
@@ -180,7 +180,8 @@ def get_watch_position(request: Request, drama_id: int = Path(ge=1)):
              response_model=ReaderWatchPosition, summary="Save where this account is in the player",
              responses=_READ_ERRS)
 def post_watch_position(body: ReaderWatchPositionRequest, request: Request, drama_id: int = Path(ge=1)):
-    return reader_service.save_watch_position(drama_id, body.seconds, user_id=principal_user_id(request) or 0)
+    return reader_service.save_watch_position(drama_id, body.seconds, user_id=principal_user_id(request) or 0,
+                                              at_ms=body.server_at_ms())
 
 
 @router.get("/dramas/{drama_id}/notes", dependencies=[require_permission("library.read")], response_model=ReaderNotes,

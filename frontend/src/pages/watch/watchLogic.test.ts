@@ -4,7 +4,7 @@ import { ApiError } from '../../api/client'
 import type { ReviewLine } from '../../types/review'
 import { START_SLACK_S } from '../reader/readAlongLogic'
 import {
-  checkStep, freshServerPlace, linesToCheck, newerPlace,
+  checkStep, freshServerPlace, hasMoved, linesToCheck, newerPlace,
   attentionIndex, clockTenths, currentLine, fieldKey, fixIsDirty, focusAfterFix, FOLLOW_AT, FOLLOW_PAUSE_MS, followPaused, followScroll,
   lineHeading, lineToFix, loopLineAt, openFix, OWN_SCROLL_MS, ownScrollUntil, parkedOutcome, parkFix, positionKey, readParkedFix,
   quietSkip, QUIET_LEAD_S, resumePoint, rowMeta, saveFix, SPEAKER_COLOURS, setParkedAside, speakerSlots, spokenOrder, stepIndex, takeParked, titleKindAndLanguages, unparkedFix, unparkFix, verdictChange, watchKey,
@@ -488,14 +488,26 @@ describe('quietSkip', () => {
 
 describe('newerPlace', () => {
   it("takes the account's place from another device only when it is newer than this browser's", () => {
-    expect(newerPlace({ seconds: 100, at: 2000 }, { seconds: 4360, at: 3000 })).toBe(4360)
-    expect(newerPlace({ seconds: 100, at: 4000 }, { seconds: 4360, at: 3000 })).toBe(100)
-    expect(newerPlace({ seconds: 100, at: 4000 }, null)).toBe(100)
-    expect(newerPlace({ seconds: 100, at: 4000 }, { seconds: 0, at: null })).toBe(100)
+    expect(newerPlace({ seconds: 100, at: 2000 }, { seconds: 4360, at: 3000 }).seconds).toBe(4360)
+    expect(newerPlace({ seconds: 100, at: 4000 }, { seconds: 4360, at: 3000 }).seconds).toBe(100)
+    expect(newerPlace({ seconds: 100, at: 4000 }, null).seconds).toBe(100)
+    expect(newerPlace({ seconds: 100, at: 4000 }, { seconds: 0, at: null }).seconds).toBe(100)
   })
   it('keeps a place saved before times were kept, and takes the server when this browser has none', () => {
-    expect(newerPlace({ seconds: 100, at: null }, { seconds: 4360, at: 3000 })).toBe(100)
-    expect(newerPlace({ seconds: 0, at: null }, { seconds: 4360, at: null })).toBe(4360)
+    expect(newerPlace({ seconds: 100, at: null }, { seconds: 4360, at: 3000 }).seconds).toBe(100)
+    expect(newerPlace({ seconds: 0, at: null }, { seconds: 4360, at: null }).seconds).toBe(4360)
+  })
+})
+
+describe('hasMoved', () => {
+  it('is false for a tab left where it was, so closing it later keeps the time it stopped', () => {
+    expect(hasMoved({ seconds: 100, at: 2000 }, 100)).toBe(false)
+    expect(hasMoved({ seconds: 100, at: 2000 }, 100.4)).toBe(false)
+  })
+  it('is true for a move either way, and for a tab with no place yet', () => {
+    expect(hasMoved({ seconds: 100, at: 2000 }, 100.5)).toBe(true)
+    expect(hasMoved({ seconds: 100, at: 2000 }, 20)).toBe(true)
+    expect(hasMoved(undefined, 0)).toBe(true)
   })
 })
 

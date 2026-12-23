@@ -83,7 +83,7 @@ test('docked at 1440 the header is search, Jobs, Alerts as icons with their word
   const end = page.locator('.header-end')
   await expect(end).toBeVisible()
   for (const [selector, name] of [
-    ['button.palette-btn', 'Search pages and titles'],
+    ['button.palette-btn', 'Search pages, settings, titles and help'],
     ['button.jobs-menu-btn', /^Jobs/],
     ['button.notify-bell-btn', /^Alerts/],
   ] as const) {

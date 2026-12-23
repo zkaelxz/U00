@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '../../api/client'
 import type { SourcesSettings, SourceSummary } from '../../types/sources'
-import { browserHeldSources, excludedAfterBulkPick, ago, describeSourceError, paceHelp, errorCategoryLabel, healthLine, healthTooltip, healthText, healthTone, looksLikeUrl, FAST_NOTE, paceOptionLabel, PACE_LABELS, pageSummary, pausedFor, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, groupSourcesByKindAndLanguage, searchableSources, selectedSources, sortSourcesByKindAndLanguage, accessMethodLabel, isoDay, sourceStatusLabel, tierLines } from './sourcesFormat'
+import { browserHeldSources, excludedAfterBulkPick, ago, describeSourceError, paceHelp, errorCategoryLabel, healthLine, healthTooltip, healthText, healthTone, looksLikeUrl, FAST_NOTE, paceOptionLabel, PACE_LABELS, pageSummary, pausedFor, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, until, groupSourcesByKindAndLanguage, searchableSources, selectedSources, sortSourcesByKindAndLanguage, accessMethodLabel, isoDay, sourceStatusLabel, tierLines } from './sourcesFormat'
 import { groupChapters, limitGroups, seriesSafeHref, seriesView, type SeriesJobLike, seriesLinks, seriesMeta } from './sourcesSeries'
 import { cacheLabel, draftFrom, fieldProblem, CHECK_FIELD, pacingErrors, pacingSummary, profileLine, settingsChanges, settingsSummary } from './sourcesSettings'
 
@@ -452,5 +452,14 @@ describe('groupSourcesByKindAndLanguage', () => {
     expect(sortSourcesByKindAndLanguage(list).map((s) => s.name)).toEqual([
       'zh-comic', 'ja-comic', 'ko-comic', 'fr-comic', 'zh-novel', 'en-novel', 'zh-audio',
     ])
+  })
+})
+
+describe('until', () => {
+  const now = 1_000_000
+  const at = (seconds: number) => until(now + seconds, now * 1000)
+
+  it('says how long to a coming check, and "soon" once it is due', () => {
+    expect([at(-500), at(30), at(90), at(7200), at(3 * 86400)]).toEqual(['soon', 'soon', 'in 2 min', 'in 2 h', 'in 3 d'])
   })
 })

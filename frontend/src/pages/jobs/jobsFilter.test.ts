@@ -4,7 +4,7 @@ import type { Route } from '../../router'
 import type { JobPage, JobRecord } from '../../types/jobs'
 import { testJob } from '../../types/jobFixture'
 import {
-  NO_FILTERS, effectiveStatus, filterJobs, jobLinks, kindGroup, normalizeFilters, normalizeSort, progressPercent, relativeTime, sortJobs, statusCounts, withLinkedJob,
+  NO_FILTERS, attentionJobs, effectiveStatus, filterJobs, jobLinks, kindGroup, normalizeFilters, normalizeSort, progressPercent, relativeTime, sortJobs, statusCounts, withLinkedJob,
   type JobFilters,
 } from './jobsFilter'
 
@@ -202,5 +202,40 @@ describe('links and display helpers', () => {
     expect(normalizeFilters(null)).toEqual(NO_FILTERS)
     expect(normalizeFilters({ status: 'nope', kind: 'dub', range: 5, mine: 'yes', search: 'x' })).toEqual({ ...NO_FILTERS, kind: 'dub', search: 'x' })
     expect(normalizeFilters({ status: 'failed', mine: true }).status).toBe('failed')
+  })
+})
+
+describe('needs attention', () => {
+  const DAY = 86_400
+  const running = (o: Partial<JobRecord>) => job({ status: 'running', finished_at: null, ...o })
+
+  it('takes stuck running jobs and recent failures, running first', () => {
+    const all = [
+      job({ job_id: 'failed', status: 'error' }),
+      job({ job_id: 'soft', outcome: 'failed' }),
+      job({ job_id: 'interrupted', status: 'cancelled', outcome: 'interrupted' }),
+      job({ job_id: 'partial', outcome: 'partial' }),
+      running({ job_id: 'force', can_force_stop: true }),
+      running({ job_id: 'stale', stale: true }),
+      running({ job_id: 'stalled', stalled: true }),
+    ]
+    expect(ids(attentionJobs(all, NOW)).slice(0, 3)).toEqual(['force', 'stale', 'stalled'])
+    expect(ids(attentionJobs(all, NOW)).sort()).toEqual(['failed', 'force', 'interrupted', 'partial', 'soft', 'stale', 'stalled'])
+  })
+
+  it('leaves out a healthy job, a success, kept lines and a person\'s own cancel', () => {
+    const all = [
+      running({ job_id: 'fine' }),
+      job({ job_id: 'ok', outcome: 'ok' }),
+      job({ job_id: 'kept', outcome: 'kept_existing' }),
+      job({ job_id: 'cancelled', status: 'cancelled', outcome: 'cancelled' }),
+      job({ job_id: 'selfcancel', outcome: 'cancelled' }),
+    ]
+    expect(attentionJobs(all, NOW)).toEqual([])
+  })
+
+  it('drops a failure once it is more than 7 days old', () => {
+    const at = (age: number) => job({ job_id: `a${age}`, status: 'error', finished_at: NOW - age })
+    expect(ids(attentionJobs([at(7 * DAY), at(7 * DAY + 1)], NOW))).toEqual([`a${7 * DAY}`])
   })
 })

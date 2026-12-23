@@ -69,7 +69,7 @@ def get_page(drama_id: int = Path(ge=1, le=2**31 - 1), page_id: int = Path(ge=1,
 
 
 _EDIT_ERRS = error_responses(404, 409, 422)
-_REDO_ERRS: dict[int | str, dict[str, Any]] = {**_EDIT_ERRS}
+_REDO_ERRS: dict[int | str, dict[str, Any]] = {**_EDIT_ERRS, **error_responses(400)}
 
 
 # lines.edit like the comic viewer's other edits: a text box is the comic's

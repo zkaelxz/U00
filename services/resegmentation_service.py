@@ -189,17 +189,6 @@ def _run_resegment_job(job_id, drama_id, lines, guard, language, engine, engine_
     background_jobs.set_result(job_id, result)
 
 
-def _make_on_done(drama_id, guard, engine_name, engine):
-    def on_done(job_id, result):
-        for inp, out in (result or {}).get("usage_calls", []):
-            paid_calls.usage_logger(drama_id, engine_name, engine, "resegment")(inp, out)
-        if (result or {}).get("changed"):
-            _apply_resegmented(drama_id, result["lines"],
-                               {lid: len(pieces) for lid, _idx, _zh, pieces in result["changed"]},
-                               guard)
-    return on_done
-
-
 def _build_engine(drama: dict, engine_name: Optional[str], model: Optional[str]):
     from services import translate_run_service   # lazy: heavy import
     engine_name = engine_name or drama.get("translation_engine") or str(settings_service.get("default_engine"))
@@ -227,8 +216,7 @@ def start_resegmentation(drama_id: int, expected_line_ids, confirm: bool = False
     """Starts a `resegment_<drama_id>` job that re-segments AND saves (with
     a "before re-segment" snapshot). Split lines lose their translation,
     flag, notes and emotion tag; confirm=true is required when
-    any line long enough to be split carries one. A local Ollama LLM pass
-    runs in a subprocess (cancellable) and saves via on_done.
+    any line long enough to be split carries one.
 
     use_preview=true (parity R47) commits the drama's stored LLM preview
     (start_llm_resegment_preview) as shown, with no second LLM call; it
@@ -260,24 +248,16 @@ def start_resegmentation(drama_id: int, expected_line_ids, confirm: bool = False
         raise InvalidInputError(_CONFIRM_NEEDED)
     job_id = f"{RESEGMENT_JOB_PREFIX}{drama_id}"
     desc = f"Re-segmenting (title #{drama_id})"
-    if engine_name == "ollama":
-        started = job_launch.start_process_job(
-            job_id, resegment.resegment_subprocess_worker,
-            args=(lines, language, eng, segments, script, min_pause), gpu_touching=True,
-            description=desc, kill_whole_tree=True, start_method="spawn", on_done=_make_on_done(drama_id, guard, engine_name, eng),
-            line_fields=db.FULL_SYNC)
-    else:
-        started = job_launch.start_job(
-            job_id, _run_resegment_job, job_id, drama_id, lines, guard, language,
-            eng, engine_name, segments, script, min_pause, split=split, description=desc,
-            line_fields=db.FULL_SYNC)
+    started = job_launch.start_job(
+        job_id, _run_resegment_job, job_id, drama_id, lines, guard, language,
+        eng, engine_name, segments, script, min_pause, split=split, description=desc,
+        line_fields=db.FULL_SYNC)
     if not started:
         raise ConflictError("A re-segmentation is already running for this title.")
     return {"job_id": job_id, "drama_id": drama_id}
 
 
-# Parity R47: the LLM re-segmentation as a preview. A job (the local Ollama
-# pass in its own process, as for the apply job) works out the split and
+# Parity R47: the LLM re-segmentation as a preview. A job works out the split and
 # keeps the result here, in memory; nothing is written to the drama's lines.
 # The preview carries line text, so it is read back through
 # get_llm_resegment_preview (lines.read), never through the job's result.
@@ -295,7 +275,7 @@ def _line_fingerprint(lines) -> list:
 
 
 def _store_llm_preview(drama_id, source_lines, new_lines, changed, engine_name):
-    """changed: [(line_id, idx, zh, pieces), ...] as the subprocess returns it.
+    """changed: [(line_id, idx, zh, pieces), ...].
     Keeps the new lines themselves too (private), so Apply with
     use_preview=true commits exactly what was shown without a second LLM
     call."""
@@ -329,15 +309,6 @@ def _run_llm_preview_job(job_id, drama_id, lines, language, engine, engine_name,
     background_jobs.set_result(job_id, {"line_count": len(new_lines)})
 
 
-def _make_preview_on_done(drama_id, lines, engine_name, engine):
-    def on_done(job_id, result):
-        for inp, out in (result or {}).get("usage_calls", []):
-            paid_calls.usage_logger(drama_id, engine_name, engine, "resegment")(inp, out)
-        _store_llm_preview(drama_id, lines, (result or {}).get("lines") or [],
-                           (result or {}).get("changed") or [], engine_name)
-    return on_done
-
-
 def start_llm_resegment_preview(drama_id: int, engine: Optional[str] = None,
                                 model: Optional[str] = None) -> dict:
     """Starts a `resegpreview_<drama_id>` job that asks the LLM where to
@@ -355,16 +326,9 @@ def start_llm_resegment_preview(drama_id: int, engine: Optional[str] = None,
     with _llm_previews_lock:
         _llm_previews.pop(drama_id, None)
     desc = f"Re-segmentation preview (title #{drama_id})"
-    if engine_name == "ollama":
-        started = job_launch.start_process_job(
-            job_id, resegment.resegment_subprocess_worker,
-            args=(lines, language, eng, segments, script, min_pause), gpu_touching=True,
-            description=desc, kill_whole_tree=True, start_method="spawn", on_done=_make_preview_on_done(drama_id, lines, engine_name, eng),
-            line_fields=())
-    else:
-        started = job_launch.start_job(
-            job_id, _run_llm_preview_job, job_id, drama_id, lines, language, eng, engine_name,
-            segments, script, min_pause, description=desc, line_fields=())
+    started = job_launch.start_job(
+        job_id, _run_llm_preview_job, job_id, drama_id, lines, language, eng, engine_name,
+        segments, script, min_pause, description=desc, line_fields=())
     if not started:
         raise ConflictError("A re-segmentation preview is already running for this title.")
     return {"job_id": job_id, "drama_id": drama_id}

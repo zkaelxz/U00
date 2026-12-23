@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from services.compare_transcription_service import MAX_LINES as _COMPARE_MAX_LINES
 
 __all__ = [
+    "ClaudeReadEstimate",
     "SpeakerTime",
     "SpeakerTimeSummary",
     "DiarizationConfig",
@@ -243,6 +244,16 @@ class TranscribeConfig(BaseModel):
     source_language: str = "zh"
     chinese_script: str = "simplified"
     run_start: TranscribeRunStart = TranscribeRunStart()
+
+
+class ClaudeReadEstimate(BaseModel):
+    """Before a paid "Claude read" of burned-in captions: the most it can cost, every sampled frame sent."""
+    model: str
+    frames_at_most: int
+    estimated_usd: float
+    # What is left of the monthly cap (or the member's own limit); None when neither applies.
+    cap_left_usd: Optional[float] = None
+    fits_cap: bool = True
 
 
 class TranscribeConfigUpdate(BaseModel):

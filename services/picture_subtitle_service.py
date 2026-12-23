@@ -54,10 +54,14 @@ def start_read(drama_id: int, track_index: int, *, confirm_replace_lines: bool =
         raise ConflictError("A background job is still running for this title -- wait for it "
                             "to finish or cancel it first.")
     language = drama.get("source_language") or "zh"
+    backend = drama.get("hardsub_ocr_backend")
+    # The paid Claude read is for captions in the picture; a subtitle track is read on this PC.
+    if not backend or backend == ocr.CLAUDE_READ_BACKEND:
+        backend = ocr.default_hardsub_backend(language)
     job_id = f"{JOB_PREFIX}{drama_id}"
     started = job_launch.start_job(
         job_id, _run_job, job_id, drama_id, path, track, language,
-        drama.get("hardsub_ocr_backend") or ocr.default_hardsub_backend(language),
+        backend,
         drama.get("chinese_script") or "simplified", settings_service.get("tesseract_cmd") or None,
         gpu_touching=True, description=f"Reading picture subtitles (title #{drama_id})",
         line_fields=db.FULL_SYNC)

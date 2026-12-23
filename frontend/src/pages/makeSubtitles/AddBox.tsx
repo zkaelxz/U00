@@ -82,6 +82,7 @@ export function AddBox({ initialLink = null }: {
             <div className="add-box-row">
               <label htmlFor={ADD_LINK_ID} className="visually-hidden">Paste a link, or type a name to search</label>
               <input
+                data-page-search
                 id={ADD_LINK_ID}
                 type="text"
                 enterKeyHint="search"

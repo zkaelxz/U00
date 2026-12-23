@@ -44,6 +44,7 @@ const runBody: TranslateRunStartBody = {
 describe('translate stage api', () => {
   it('builds an estimate query from set params only', () => {
     expect(buildEstimateQuery({})).toBe('')
+    expect(buildEstimateQuery({ force_retranslate: true, keep_checked: true })).toBe('?force_retranslate=true&keep_checked=true')
     expect(buildEstimateQuery({ engine: 'openai', force_retranslate: true, job_cost_cap_usd: 0 })).toBe(
       '?engine=openai&force_retranslate=true&job_cost_cap_usd=0',
     )

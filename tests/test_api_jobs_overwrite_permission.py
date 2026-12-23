@@ -181,6 +181,19 @@ def test_translate_force_over_untranslated_lines_only_needs_jobs_start():
             did, engine_name="fake", force_retranslate=True)
 
 
+def test_keeping_checked_lines_still_needs_lines_edit_for_the_others():
+    did = _drama([("你好", "hi", None), ("再见", "bye", None)])
+    lines = db.load_line_objects(did)
+    lines[0].reviewed = True
+    db.save_lines(did, lines, fields=("reviewed",))
+    with _acting(NO_EDIT), pytest.raises(ForbiddenError):
+        translate_run_service.start_translate_run(did, engine_name="fake", force_retranslate=True,
+                                                  keep_checked=True)
+    with _acting(WITH_EDIT):
+        assert translate_run_service.start_translate_run(did, engine_name="fake", force_retranslate=True,
+                                                         keep_checked=True)["target_line_count"] == 1
+
+
 # --- through the API with sign-in on: the route fills the acting principal ---
 
 def _session(email, perms):

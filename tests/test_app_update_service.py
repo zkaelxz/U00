@@ -584,6 +584,27 @@ def test_a_rollback_with_the_tables_unchanged_adds_nothing(env, monkeypatch):
     assert s["app_last_result"] == "Version 0.2.0 didn't start, so Baihe Studio went back to 0.1.0."
 
 
+def test_a_rollback_whose_library_was_put_back_warns_about_nothing(env, monkeypatch):
+    import api.__main__ as entry
+    import portable
+    for key in (db.APP_VERSION_SETTING, db.CHANGED_BY_SETTING):
+        db.set_app_setting(key, "0.1.0")
+    _backups(monkeypatch)
+    _start_update(env)
+    with monkeypatch.context() as m:
+        def broken():
+            _change_library()
+            raise RuntimeError("migration broke")
+        m.setattr(db, "_running_app_version", lambda: "0.1.0")   # as in a trial start
+        m.setattr(portable, "app_update_version", lambda: "0.2.0")
+        m.setattr(db, "_create_account_reading_indexes", broken)
+        with pytest.raises(SystemExit):
+            entry._open_library(db)
+    s = _rolled_back(env)
+    assert s["app_rollback_library_changed"] is False
+    assert s["app_last_result"] == "Version 0.2.0 didn't start, so Baihe Studio went back to 0.1.0."
+
+
 def test_a_new_index_counts_as_a_change(env, monkeypatch):
     _backups(monkeypatch)
     _start_update(env)

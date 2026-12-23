@@ -61,9 +61,9 @@ RENAME_TRIES = 30
 RENAME_WAIT_SECONDS = 1.0
 STOP_SECONDS = 120
 # launcher.py --no-browser may first apply a package install queued from
-# Diagnostics (its own limit is an hour and five minutes), then waits 90 s
+# Diagnostics (its own limit is an hour and five minutes), then waits 300 s
 # for /api/health.
-TRIAL_SECONDS = 3600 + 300 + 90 + 120
+TRIAL_SECONDS = 3600 + 300 + 300 + 120
 # An app layer whose manifest says carries_wheels holds the release's whole
 # pinned wheel set here; the switch installs it into the shared site-packages
 # and a rollback installs the previous version's set again.
