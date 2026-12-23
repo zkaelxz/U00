@@ -863,8 +863,9 @@ _RUBY_TAG = re.compile(r"<rt>.*?</rt>", re.DOTALL)
 
 
 def extract_text_paddle_vl_18(image_path: str) -> str:
-    """One crop through the PaddleOCR-VL 1.8 manga fine-tune. About ten times slower than
-    RapidOCR; on the test PC it read 16 of 17 Korean dialogue crops where the stored reads had 14.
+    """One crop through the PaddleOCR-VL 1.8 manga fine-tune. Much slower than RapidOCR (a median
+    1.2 s a crop on the test PC, 30 s for the first with the model load); it read 16 of 17 Korean
+    dialogue crops where the stored reads had 14, and 12 of 14 in a second run.
     The weights are Apache-2.0; the card notes its training crops carry Manga109-s terms, which
     matters only for redistribution of the model."""
     problem = paddle_vl_manga_problem()
