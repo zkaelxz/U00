@@ -18,7 +18,11 @@ OLD, NEW = "2.0.0", "2.1.0"
 
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
+    from services import confidence_backfill_service
     monkeypatch.setattr(snap, "_taken", None)
+    monkeypatch.setattr(snap, "_shared", False)
+    # Its thread would outlive the "process" each _start stands for.
+    monkeypatch.setattr(confidence_backfill_service, "start_in_background", lambda: None)
 
 
 @pytest.fixture
@@ -38,11 +42,7 @@ def library(isolated_db, monkeypatch):
 
 def _start(monkeypatch, version):
     """A new process of `version` opening the library as the server does."""
-    db.close_idle_connections()
-    monkeypatch.setattr(db, "_running_app_version", lambda: version)
-    monkeypatch.setattr(db, "_db_ready", False)
-    monkeypatch.setattr(snap, "_taken", None)
-    entry._open_library(db)
+    _start_as(monkeypatch, lambda: version)
 
 
 def _fail_migration(monkeypatch, error=None):
@@ -59,8 +59,16 @@ def _fail_migration(monkeypatch, error=None):
     monkeypatch.setattr(db, "_create_account_reading_indexes", broken)
 
 
-def _copies():
+def _listed():
     return sorted(os.listdir(snap.folder())) if os.path.isdir(snap.folder()) else []
+
+
+def _copies():
+    return [n for n in _listed() if "-replaced-" not in n]
+
+
+def _replaced():
+    return [n for n in _listed() if "-replaced-" in n]
 
 
 def _info(name):
@@ -134,7 +142,7 @@ def test_a_checkout_copies_only_when_it_moves_the_version_on(library, monkeypatc
 
 def test_a_library_from_before_versions_were_recorded_is_copied(library, monkeypatch):
     with contextlib.closing(db.get_conn()) as conn:
-        conn.execute("DELETE FROM app_settings WHERE key = ?", (db.APP_VERSION_SETTING,))
+        conn.execute("DELETE FROM app_settings WHERE key IN (?, ?)", (db.APP_VERSION_SETTING, db.CHANGED_BY_SETTING))
         conn.commit()
     _start(monkeypatch, NEW)
     [name] = _copies()
@@ -159,11 +167,13 @@ def test_a_failed_upgrade_prunes_nothing(library, monkeypatch):
 def test_an_upgrade_that_keeps_failing_does_not_pile_up_copies(library, monkeypatch):
     _fail_migration(monkeypatch)
     seen = []
-    for _ in range(4):
+    for _ in range(7):
         with pytest.raises(SystemExit):
             _start(monkeypatch, NEW)
+        db.confirm_upgrade()   # the old version was used in between
         seen.append(_copies())
-    assert len(seen[-1]) == 2 and seen[-1][0] == seen[0][0]
+    assert len(seen[-1]) == snap.KEEP + 1 and seen[-1][0] == seen[0][0]
+    assert len(_replaced()) == snap.KEEP
     assert _titles() == ["Kept"]
 
 
@@ -224,10 +234,10 @@ def test_when_putting_it_back_fails_the_first_error_is_raised_and_the_copy_stays
     _fail_migration(monkeypatch)
     real = snap._copy
 
-    def fail_into_the_library(source, dest):
+    def fail_into_the_library(source, dest, live=False):
         if dest == db.DB_PATH:
             raise sqlite3.OperationalError("disk I/O error")
-        real(source, dest)
+        real(source, dest, live)
     monkeypatch.setattr(snap, "_copy", fail_into_the_library)
     with pytest.raises(RuntimeError, match="migration broke"):
         _start(monkeypatch, NEW)
@@ -356,3 +366,167 @@ def test_a_full_backup_leaves_the_copies_out(library, monkeypatch):
     _start(monkeypatch, NEW)
     names = [arc for _, arc, _ in lbs._backup_files(db.LIBRARY_DIR, set(), lbs._backup_excluded_top_level())]
     assert "library.db" in names and not [n for n in names if "pre-upgrade" in n]
+
+
+# --- An app-only update: during its trial start the install still names the old version ---
+
+@pytest.fixture
+def install(library, monkeypatch, tmp_path):
+    """An installed OLD with NEW unpacked beside it, read by the real version lookup."""
+    root = tmp_path / "install"
+    for name in ("app", f"app-{NEW}"):
+        (root / name).mkdir(parents=True)
+        (root / name / "INSTALLED").write_text("x")
+    (root / f"app-{NEW}" / "app-manifest.json").write_text(json.dumps({"product": "Baihe Studio", "version": NEW}))
+    (root / "manifest.json").write_text(json.dumps({"product": "Baihe Studio", "app_version": OLD}))
+    monkeypatch.setattr(portable, "APP_DIR", str(root / "app"))
+    monkeypatch.setattr(portable, "_INSTALLED_MARKER_PATH", str(root / "app" / "INSTALLED"))
+    return root
+
+
+def _start_installed(monkeypatch):
+    _start_as(monkeypatch, portable.installed_app_version)
+
+
+def _start_as(monkeypatch, version):
+    db.close_idle_connections()
+    monkeypatch.setattr(db, "_running_app_version", version)
+    monkeypatch.setattr(db, "_db_ready", False)
+    monkeypatch.setattr(snap, "_taken", None)
+    entry._open_library(db)
+
+
+def test_an_app_only_updates_failed_trial_puts_the_library_back(install, monkeypatch):
+    from installer import app_swap
+    app_swap.switch_in(install, OLD, NEW)
+    assert portable.installed_app_version() == OLD and portable.app_update_version() == NEW
+    _fail_migration(monkeypatch)
+    with pytest.raises(SystemExit) as err:
+        _start_installed(monkeypatch)
+    assert f"Baihe {NEW} failed" in str(err.value) and f"Go back to Baihe {OLD}" in str(err.value)
+    assert _titles() == ["Kept"] and _sources_marker() == "old"
+
+
+def test_a_trial_that_never_answered_is_undone_by_the_old_version(install, monkeypatch):
+    from installer import app_swap
+    app_swap.switch_in(install, OLD, NEW)
+    _start_installed(monkeypatch)
+    db.create_drama(title_en="From the trial")
+    assert _stored() == OLD   # so a release without this feature can still open it
+    shutil.move(install / "app", install / f"app-{NEW}")
+    shutil.move(install / f"app-{OLD}", install / "app")
+    _start_installed(monkeypatch)
+    assert _titles() == ["Kept"]
+    assert len(_replaced()) == 1
+    _start_installed(monkeypatch)
+    assert len(_replaced()) == 1   # put back once, not on every start
+
+
+def test_an_app_only_update_that_worked_is_copied_once_from_before_it(install, monkeypatch):
+    from installer import app_swap
+    app_swap.switch_in(install, OLD, NEW)
+    _start_installed(monkeypatch)
+    assert _first_answer() is True
+    app_swap.set_installed_version(install, NEW, OLD)
+    db.create_drama(title_en="Later work")
+    _start_installed(monkeypatch)
+    [name] = _copies()
+    assert _read(os.path.join(snap.folder(), name, "library.db"), "SELECT title_en FROM dramas") == [("Kept",)]
+    assert _titles() == ["Kept", "Later work"] and _stored() == NEW
+
+
+# --- Another process with the library open ---
+
+def test_a_library_another_process_has_open_is_never_put_back(library, monkeypatch):
+    with contextlib.closing(sqlite3.connect(db.DB_PATH)) as other:
+        other.execute("SELECT COUNT(*) FROM dramas").fetchall()
+        _start(monkeypatch, NEW)
+        other.execute("INSERT INTO dramas (title_en, created_at) VALUES ('Work in the old server', '2026')")
+        other.commit()
+    with pytest.raises(SystemExit):
+        _start(monkeypatch, OLD)
+    assert _titles() == ["Kept", "Work in the old server"]
+
+
+def test_a_library_opened_after_the_copy_is_not_replaced_while_open(library, monkeypatch):
+    _start(monkeypatch, NEW)
+    db.close_idle_connections()
+    with contextlib.closing(sqlite3.connect(db.DB_PATH)) as other:
+        other.execute("SELECT COUNT(*) FROM dramas").fetchall()
+        with pytest.raises(sqlite3.OperationalError):
+            snap.restore_latest(OLD)
+    assert _stored() == NEW
+
+
+def test_a_migration_stopped_by_a_lock_does_not_replace_the_library(library, monkeypatch):
+    _fail_migration(monkeypatch, sqlite3.OperationalError("database is locked"))
+    with pytest.raises(sqlite3.OperationalError):
+        _start(monkeypatch, NEW)
+    assert _titles() == []
+
+
+def test_a_failed_upgrade_leaves_a_library_another_process_has_used(library, monkeypatch):
+    def broken():
+        db.confirm_upgrade()
+        db.create_drama(title_en="Another process")
+        raise RuntimeError("migration broke")
+    monkeypatch.setattr(db, "_create_account_reading_indexes", broken)
+    with pytest.raises(RuntimeError):
+        _start(monkeypatch, NEW)
+    assert _titles() == ["Kept", "Another process"]
+
+
+def test_a_copy_that_cannot_be_read_yet_is_not_taken_for_marked(library, monkeypatch):
+    _start(monkeypatch, NEW)
+    real, failures = snap._read_info, [PermissionError("in use")]
+
+    def busy_once(name):
+        if failures:
+            raise failures.pop()
+        return real(name)
+    monkeypatch.setattr(snap, "_read_info", busy_once)
+    assert db.confirm_upgrade() is False
+    assert _first_answer() is True
+
+
+def test_what_a_step_back_replaces_is_kept(library, monkeypatch):
+    _start(monkeypatch, NEW)
+    db.create_drama(title_en="Used after all")
+    _start(monkeypatch, OLD)
+    [name] = _replaced()
+    assert _read(os.path.join(snap.folder(), name, "library.db"),
+                 "SELECT title_en FROM dramas ORDER BY id") == [("Kept",), ("Used after all",)]
+
+
+def test_nothing_is_replaced_when_the_replaced_library_cannot_be_kept(library, monkeypatch):
+    _start(monkeypatch, NEW)
+    monkeypatch.setattr(snap, "_finish_partial", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(SystemExit):
+        _start(monkeypatch, OLD)
+    assert _stored() == NEW and _replaced() == []
+
+
+def test_this_starts_own_copy_is_kept_when_the_clock_was_once_ahead(library, monkeypatch):
+    for version in ("2.1.0", "2.2.0", "2.3.0"):
+        _start(monkeypatch, version)
+    for name in _copies():
+        os.rename(os.path.join(snap.folder(), name), os.path.join(snap.folder(), "2099" + name[4:]))
+    _start(monkeypatch, "2.4.0")
+    assert "2.4.0" in [_info(n)["to"] for n in _copies()] and len(_copies()) == snap.KEEP
+
+
+def test_a_start_killed_in_the_middle_of_its_changes_is_undone(library, monkeypatch):
+    class Killed(BaseException):
+        pass
+
+    def killed(conn):
+        conn.execute("DELETE FROM dramas")
+        conn.commit()
+        raise Killed
+    with monkeypatch.context() as m:
+        m.setattr(db, "_create_auth_tables", killed)
+        with pytest.raises(Killed):
+            _start(m, NEW)
+    assert _titles() == [] and _stored() == OLD
+    _start(monkeypatch, OLD)
+    assert _titles() == ["Kept"]

@@ -261,9 +261,20 @@ def _ensure_ready():
             init_db()
             _db_ready = True
             if not _opening_for_server:
-                confirm_upgrade()   # a CLI or tool is about to use the library
+                confirm_upgrade(tries=5)   # a CLI or tool is about to use the library
         finally:
             _db_initializing = False
+
+
+def close_this_threads_connections() -> None:
+    """Closes connections a failed start left open, which would keep the
+    library locked against putting its copy back. Nothing may use them after."""
+    close_idle_connections()
+    for ref in _open_connections.pop(threading.get_ident(), ()):
+        conn = ref()
+        if conn is not None:
+            with contextlib.suppress(sqlite3.Error):
+                sqlite3.Connection.close(conn)
 
 
 def open_for_server():
@@ -383,6 +394,10 @@ def _safe_alter(conn, sql: str):
 
 
 APP_VERSION_SETTING = "app_version_last_opened"
+# The version whose program files last began to change this library. Not the
+# stamp above: an app-only update's trial start keeps that at the old version,
+# so that the old one can open the library again.
+CHANGED_BY_SETTING = "library_changed_by_version"
 
 DAMAGED_LIBRARY_MESSAGE = (
     "The library database (library.db in the library folder) is damaged, so Baihe can't open "
@@ -409,13 +424,21 @@ def _running_app_version():
     return portable.installed_app_version()
 
 
-def stored_app_version(conn) -> str | None:
+def _running_code_version():
+    """The version of the program files, or None for a source checkout."""
+    return portable.app_update_version() or _running_app_version()
+
+
+def library_changed_by(conn) -> str | None:
+    return stored_app_version(conn, CHANGED_BY_SETTING) or stored_app_version(conn)
+
+
+def stored_app_version(conn, key: str = APP_VERSION_SETTING) -> str | None:
     """The version that last opened this database. None when none is recorded
     (a brand-new database has no app_settings yet) or it isn't text (a NULL or
     number stored by hand)."""
     try:
-        row = conn.execute("SELECT value FROM app_settings WHERE key = ?",
-                           (APP_VERSION_SETTING,)).fetchone()
+        row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
     except sqlite3.OperationalError as e:
         if "no such table" not in str(e):
             raise
@@ -449,15 +472,28 @@ def _refuse_newer_database(stored, running):
             "backups folder inside your Baihe data folder.")
 
 
-def _snapshot_before_upgrade(conn, stored, stamp) -> bool:
-    """Copies an existing library aside when this start changes its version.
-    Not for a staged restore, whose live library stays as it is."""
-    if getattr(_path_override, "path", None) or not stamp or stamp == stored:
+def _write_version(conn, key, version):
+    conn.execute("""
+        INSERT INTO app_settings (key, value) VALUES (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    """, (key, json.dumps(version)))
+
+
+def _snapshot_before_upgrade(conn, code) -> bool:
+    """Copies an existing library aside when `code` is about to change it for
+    the first time. Not for a staged restore, whose live library stays as it is."""
+    old = library_changed_by(conn)
+    if getattr(_path_override, "path", None) or not code or code == old:
         return False
-    if stored is None and not conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dramas'").fetchone():
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if old is None and "dramas" not in tables:
         return False
-    return take_upgrade_snapshot(stored, stamp)
+    taken = take_upgrade_snapshot(old, code)
+    if "app_settings" in tables:
+        # Before the first change, so a start killed half-way still shows whose changes are in here.
+        _write_version(conn, CHANGED_BY_SETTING, code)
+        conn.commit()
+    return taken
 
 
 def init_db():
@@ -467,7 +503,8 @@ def init_db():
         if running:
             _refuse_newer_database(stored, running)
         stamp = running or _checkout_stamp(stored)
-        snapshot_taken = _snapshot_before_upgrade(conn, stored, stamp)
+        code = _running_code_version() or stamp
+        snapshot_taken = _snapshot_before_upgrade(conn, code)
         # Order matters: later steps read tables and columns that earlier
         # ones create (the ownership step needs users and app_settings).
         _create_library_tables(conn)
@@ -512,10 +549,9 @@ def init_db():
         _migrate_min_silence_to_new_default(conn)
         _migrate_clear_reading_speed_and_glossary_flags(conn)
         if stamp:
-            conn.execute("""
-                INSERT INTO app_settings (key, value) VALUES (?, ?)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value
-            """, (APP_VERSION_SETTING, json.dumps(stamp)))
+            _write_version(conn, APP_VERSION_SETTING, stamp)
+        if code:
+            _write_version(conn, CHANGED_BY_SETTING, code)
         conn.commit()
     if index_built:
         import applog  # local import: applog imports db, so this can't be top-level

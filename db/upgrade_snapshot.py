@@ -26,31 +26,40 @@ BUSY_SECONDS = 10.0
 # library.db last: its version stamp is what lets a restore cut short between
 # the two files be tried again.
 FILES = ("sources.db", "library.db")
-_FOLDER_RE = re.compile(r"\d{8}T\d{6}\.\d{3}Z-from-[\w.+-]+-to-[\w.+-]+", re.ASCII)
+RENAME_TRIES = 20
+RENAME_WAIT_SECONDS = 0.5
+_STAMP = r"\d{8}T\d{6}\.\d{3}Z"
+_FOLDER_RE = re.compile(_STAMP + r"-from-[\w.+-]+-to-[\w.+-]+", re.ASCII)
+_REPLACED_RE = re.compile(_STAMP + r"-replaced-[\w.+-]+", re.ASCII)
 
 # The folder this process took, for a restore when its own migration fails.
 _taken: str | None = None
+# Another process had the library open when this one started: it may go on
+# writing after the copy, so the copy must never replace the library.
+_shared = False
 
 
 def folder() -> str:
     return os.path.join(db.LIBRARY_DIR, *SUBDIR)
 
 
-def _names() -> list:
-    """Finished copies, newest first."""
+def _names(pattern=_FOLDER_RE) -> list:
+    """Finished copies, newest first. Raises OSError when they can't be listed."""
     try:
         names = os.listdir(folder())
-    except OSError:
+    except FileNotFoundError:
         return []
-    return sorted((n for n in names if _FOLDER_RE.fullmatch(n)
+    return sorted((n for n in names if pattern.fullmatch(n)
                    and not os.path.islink(os.path.join(folder(), n))), reverse=True)
 
 
 def _read_info(name: str) -> dict | None:
+    """None for a copy whose info.json is missing or not ours, which is never
+    put back. Raises OSError when it is there but can't be read right now."""
     try:
         with open(os.path.join(folder(), name, "info.json"), encoding="utf-8") as f:
             info = json.load(f)
-    except (OSError, ValueError):
+    except (FileNotFoundError, ValueError):
         return None
     return info if isinstance(info, dict) else None
 
@@ -64,9 +73,33 @@ def _write_info(path: str, info: dict) -> None:
     os.replace(target + ".tmp", target)
 
 
-def _copy(source: str, dest: str) -> None:
+def _hold_alone(conn) -> None:
+    """Raises sqlite3.OperationalError when another connection has the file open."""
+    conn.execute("PRAGMA locking_mode = EXCLUSIVE")
+    conn.execute("BEGIN EXCLUSIVE")
+    conn.execute("ROLLBACK")
+
+
+def look_for_other_users() -> None:
+    """Notes whether another process has the library open. Called before this
+    process opens it."""
+    global _shared
+    _shared = False
+    if not os.path.isfile(db.DB_PATH):
+        return
+    try:
+        with contextlib.closing(sqlite3.connect(db.DB_PATH, isolation_level=None, timeout=1.0)) as conn:
+            _hold_alone(conn)
+    except sqlite3.OperationalError:
+        _shared = True
+    except sqlite3.DatabaseError:
+        pass   # damaged: opening it says so
+
+
+def _copy(source: str, dest: str, live: bool = False) -> None:
     """SQLite's backup API: one transaction on `dest`, so a copy that is cut
-    short leaves it as it was, and changes still in a -wal file are included."""
+    short leaves it as it was, and changes still in a -wal file are included.
+    `live`: `dest` is in the library, so no other process may have it open."""
     if not os.path.isfile(source):   # connecting would create it, and copy an empty database
         raise FileNotFoundError(f"{os.path.basename(source)} is missing from the copy")
     deadline = time.monotonic() + BUSY_SECONDS
@@ -77,6 +110,8 @@ def _copy(source: str, dest: str) -> None:
             raise sqlite3.OperationalError("database is locked")
 
     with contextlib.closing(sqlite3.connect(source)) as src, contextlib.closing(sqlite3.connect(dest)) as dst:
+        if live:
+            _hold_alone(dst)
         src.backup(dst, progress=give_up)
 
 
@@ -108,28 +143,41 @@ def take(old: str | None, new: str) -> bool:
             return False
         os.makedirs(folder(), exist_ok=True)
         _remove_stale_partials()
-        partial, name = _new_partial(old, new)
+        partial, name = _new_partial(f"from-{_label(old)}-to-{_label(new)}")
         _copy_databases_to(partial)
-        _write_info(partial, {"from": old, "to": new, "confirmed": False,
+        _write_info(partial, {"from": old, "to": new, "confirmed": _shared,
                               "taken_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
-        os.rename(partial, os.path.join(folder(), name))
-        db.fsync_dir(folder())
+        _finish_partial(partial, name)
+        _drop_repeated_attempts(old, new, name)
     except (OSError, sqlite3.OperationalError) as e:
         if partial:
             shutil.rmtree(partial, ignore_errors=True)
         _skip(f"it could not be written ({type(e).__name__})")
         return False
     _taken = name
-    _drop_repeated_attempts(old, new)
     return True
 
 
-def _new_partial(old, new) -> tuple[str, str]:
-    def label(version):
-        return re.sub(r"[^\w.+-]", "_", version, flags=re.ASCII)[:40] if version else "unknown"
+def _label(version) -> str:
+    return re.sub(r"[^\w.+-]", "_", version, flags=re.ASCII)[:40] if version else "unknown"
+
+
+def _finish_partial(partial: str, name: str) -> None:
+    for left in range(RENAME_TRIES - 1, -1, -1):
+        try:
+            os.rename(partial, os.path.join(folder(), name))
+            break
+        except PermissionError:   # Windows: a virus scanner is still reading the new files
+            if not left:
+                raise
+            time.sleep(RENAME_WAIT_SECONDS)
+    db.fsync_dir(folder())
+
+
+def _new_partial(what: str) -> tuple[str, str]:
     while True:
         now = datetime.now(timezone.utc)
-        name = f"{now:%Y%m%dT%H%M%S}.{now.microsecond // 1000:03d}Z-from-{label(old)}-to-{label(new)}"
+        name = f"{now:%Y%m%dT%H%M%S}.{now.microsecond // 1000:03d}Z-{what}"
         partial = os.path.join(folder(), name + PARTIAL_SUFFIX)
         if not os.path.exists(os.path.join(folder(), name)):
             with contextlib.suppress(FileExistsError):
@@ -159,78 +207,104 @@ def _copy_databases_to(partial: str) -> None:
 def _remove_stale_partials() -> None:
     for name in os.listdir(folder()):
         path = os.path.join(folder(), name)
-        if name.endswith(PARTIAL_SUFFIX) and _FOLDER_RE.fullmatch(name[:-len(PARTIAL_SUFFIX)]):
+        finished = name.removesuffix(PARTIAL_SUFFIX)
+        if finished != name and (_FOLDER_RE.fullmatch(finished) or _REPLACED_RE.fullmatch(finished)):
             with contextlib.suppress(OSError):
                 if time.time() - os.path.getmtime(path) > STALE_PARTIAL_SECONDS:
                     shutil.rmtree(path, ignore_errors=True)
 
 
-def _drop_repeated_attempts(old, new) -> None:
-    """An update that fails on every start would otherwise fill the disk with
-    copies. The first is kept (the library before any attempt) and the newest."""
-    same = [n for n in _names() if (info := _read_info(n)) and not info.get("confirmed")
-            and (info.get("from"), info.get("to")) == (old, new)]
-    for name in same[1:-1]:
+def _remove_copies(names) -> None:
+    for name in names:
         shutil.rmtree(os.path.join(folder(), name), ignore_errors=True)
+
+
+def _drop_repeated_attempts(old, new, taken) -> None:
+    """An update that fails every time it is tried would otherwise fill the
+    disk with copies: the newest KEEP and the very first of them stay."""
+    with contextlib.suppress(OSError):   # tidying must not fail an upgrade
+        same = [n for n in _names() if n != taken and (info := _read_info(n))
+                and (info.get("from"), info.get("to")) == (old, new)]
+        _remove_copies(same[KEEP - 1:-1])
 
 
 def prune() -> None:
-    """Keeps the newest KEEP copies. Only after a migration that finished."""
-    for name in _names()[KEEP:]:
-        shutil.rmtree(os.path.join(folder(), name), ignore_errors=True)
+    """Keeps the newest KEEP copies, this start's own among them whatever the
+    clock said when the others were taken. Only after a migration that finished."""
+    with contextlib.suppress(OSError):
+        others = [n for n in _names() if n != _taken]
+        _remove_copies(others[KEEP - 1 if _taken else KEEP:])
 
 
-def confirm_upgrade() -> bool:
+def confirm_upgrade(tries: int = 1) -> bool:
     """Marks every copy as one the library has been used since, so none is
-    ever put back on its own. False when one couldn't be marked."""
-    done = True
-    for name in _names():
-        info = _read_info(name)
-        if info is None or info.get("confirmed") is True:
-            continue
+    ever put back on its own. False when one couldn't be read or marked."""
+    for left in range(tries - 1, -1, -1):
         try:
-            _write_info(os.path.join(folder(), name), info | {"confirmed": True})
+            for name in _names():
+                info = _read_info(name)
+                if info is not None and info.get("confirmed") is not True:
+                    _write_info(os.path.join(folder(), name), info | {"confirmed": True})
+            return True
         except OSError:
-            log.warning("A pre-upgrade copy could not be marked as used", exc_info=True)
-            done = False
-    return done
+            if left:
+                time.sleep(0.2)
+    log.warning("The pre-upgrade copies could not be marked as used")
+    return False
 
 
-def _stamp_in(path: str) -> str | None:
+def _changed_by(path: str) -> str | None:
     with contextlib.closing(sqlite3.connect(path)) as conn:
-        return db.stored_app_version(conn)
+        return db.library_changed_by(conn)
 
 
 def _restore(name: str, info: dict) -> None:
     source = os.path.join(folder(), name)
     library = os.path.join(source, "library.db")
     if (not os.path.isfile(library) or sqlite_check.damaged(library)
-            or _stamp_in(library) != info.get("from")):
+            or _changed_by(library) != info.get("from")):
         raise sqlite3.DatabaseError("the pre-upgrade copy is not usable")
-    db.close_idle_connections()
+    db.close_this_threads_connections()
+    _keep_what_is_replaced(info)
     for file in FILES:
         if file == "library.db" or os.path.isfile(os.path.join(source, file)):
-            _copy(os.path.join(source, file), os.path.join(db.LIBRARY_DIR, file))
+            _copy(os.path.join(source, file), os.path.join(db.LIBRARY_DIR, file), live=True)
+
+
+def _keep_what_is_replaced(info: dict) -> None:
+    """The last safety net: if the library was used after all, that work is in
+    this copy. Raises when it can't be made, and then nothing is replaced."""
+    partial, name = _new_partial(f"replaced-{_label(info.get('to'))}")
+    try:
+        _copy_databases_to(partial)
+        _finish_partial(partial, name)
+    except (OSError, sqlite3.Error):
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
+    with contextlib.suppress(OSError):
+        _remove_copies([n for n in _names(_REPLACED_RE) if n != name][KEEP - 1:])
 
 
 def restore_taken() -> dict | None:
     """Puts back the copy this process took, after its migration failed. The
-    copy's info, or None when it took none. Raises when it can't."""
+    copy's info, or None when it took none or another process has used the
+    library since. Raises when it can't."""
     info = _read_info(_taken) if _taken else None
-    if not _taken or info is None:
+    if not _taken or info is None or info.get("confirmed") is not False:
         return None
     _restore(_taken, info)
     return info
 
 
 def restore_latest(running: str | None) -> dict | None:
-    """For a library a newer version migrated: puts back the newest copy when
-    that version never came up and the copy is from `running`. Its info, or
+    """Puts back the newest copy when another version began to change the
+    library but never came up, and the copy is from `running`. Its info, or
     None when that isn't so. Raises when the copy can't be put back."""
     names = _names()
     info = _read_info(names[0]) if names else None
     if (not running or info is None or info.get("confirmed") is not False or info.get("from") != running
-            or info.get("to") != _stamp_in(db.DB_PATH)):
+            or info.get("to") == running or not os.path.isfile(db.DB_PATH)
+            or info.get("to") != _changed_by(db.DB_PATH)):
         return None
     _restore(names[0], info)
     return info
@@ -239,6 +313,9 @@ def restore_latest(running: str | None) -> dict | None:
 def copy_for(running: str | None) -> tuple[str, str] | None:
     """(folder name, when it was taken) of the copy to put back by hand: the
     newest one from `running`, else the newest."""
-    copies = [(n, i) for n in _names() if (i := _read_info(n))]
+    try:
+        copies = [(n, i) for n in _names() if (i := _read_info(n))]
+    except OSError:
+        return None
     copies = [c for c in copies if c[1].get("from") == running] or copies
     return (copies[0][0], str(copies[0][1].get("taken_at") or "")[:10]) if copies else None

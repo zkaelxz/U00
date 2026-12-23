@@ -76,7 +76,7 @@ def _leave_for_launcher(message):
         pass   # the launcher falls back to its own message
 
 
-def _log_error(message, error=True):
+def _log_error(message, error: BaseException | bool = True):
     try:
         import applog
         applog.get_logger().error(message, exc_info=error)   # applog redacts the traceback
@@ -84,22 +84,26 @@ def _log_error(message, error=True):
         pass   # an unwritable log must not hide the refusal
 
 
-def _step_back_or_refuse(db, error):
-    """Returns once the library is back as it was before a newer version that
-    never came up migrated it; otherwise refuses to start."""
+def _step_back_from_unused_upgrade(db):
+    """Puts the library back as it was when another version began to change it
+    but never came up. Before anything opens it: after an app-only update's
+    failed trial the old version is not refused, so nothing else would tell."""
     from db import upgrade_snapshot
-    running = db._running_app_version()
+    upgrade_snapshot.look_for_other_users()
     try:
-        info = upgrade_snapshot.restore_latest(running)
+        info = upgrade_snapshot.restore_latest(db._running_code_version())
     except Exception:
         _log_error("Putting back the library copy from before the update failed")
         info = None
     if info:
         _note(f"Baihe {info['to']} changed the library but never started, so Baihe put back the "
               f"copy from before that update ({str(info.get('taken_at'))[:10]}).")
-        return
+
+
+def _refuse_newer_library(db, error):
+    from db import upgrade_snapshot
     message = error.message
-    copy = upgrade_snapshot.copy_for(running)
+    copy = upgrade_snapshot.copy_for(db._running_code_version())
     if copy:
         name, taken = copy
         message += (f" The copy Baihe made just before an update on {taken} is the folder {name}, in "
@@ -110,7 +114,10 @@ def _step_back_or_refuse(db, error):
 def _undo_failed_upgrade(error):
     """Refuses to start with the old library back in place. Returns when this
     start ran no upgrade or the copy can't be put back; the copy stays."""
+    import sqlite3
     from db import upgrade_snapshot
+    if isinstance(error, sqlite3.OperationalError) and "locked" in str(error):
+        return   # another process is writing: its work is not in the copy
     try:
         info = upgrade_snapshot.restore_taken()
     except Exception:
@@ -129,12 +136,11 @@ def _open_library(db):
     import sqlite3
     from lib import sqlite_check
     from lib.errors import NewerDatabaseError
+    _step_back_from_unused_upgrade(db)
     try:
-        try:
-            db.open_for_server()
-        except NewerDatabaseError as e:
-            _step_back_or_refuse(db, e)
-            db.open_for_server()
+        db.open_for_server()
+    except NewerDatabaseError as e:
+        _refuse_newer_library(db, e)
     except Exception as e:
         # A locked or unreadable file is not damage; only a failed check is
         # worth the one-line advice instead of the traceback.

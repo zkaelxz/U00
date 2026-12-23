@@ -111,17 +111,27 @@ and columns earlier ones create):
 
 Things to know:
 
-- **A copy before each upgrade.** When the stored version changes (an installed
-  copy whose version differs from the stamp, or a checkout ahead of it),
+- **A copy before each upgrade.** When a version is about to change a library
+  another version last changed (the `library_changed_by_version` row in
+  `app_settings`, else the version stamp; a checkout only when it is ahead),
   `init_db` first copies `library.db` and `sources.db` to
   `<library>/backups/pre-upgrade/<utc>-from-<old>-to-<new>/` with an
   `info.json`. A fresh library, a same-version start and a staged restore get
   none; too little disk space skips it with a note. The newest 3 are kept, and
   a failed upgrade prunes nothing except the in-between copies of the same
   failing update. The copy is exact, so it holds what `library.db` holds.
+  - The row is written before the first change, and separately from the stamp:
+    an app-only update's trial start still stamps the old version, so that the
+    old one can open the library again (`portable.app_update_version` tells the
+    new program files apart).
   - Only the server's start (`api/__main__.py` `_open_library`) puts one back:
-    when its own upgrade fails, or when an older version meets a library whose
-    newest copy is from that older version and still `confirmed: false`.
+    when its own upgrade fails (not when that was a locked database), or when
+    a version finds a library another one changed, whose newest copy is from
+    this version and still `confirmed: false`.
+  - What it replaces is first kept as `<utc>-replaced-<version>/` in the same
+    folder (the newest 3); when that can't be written, nothing is replaced.
+    Nor is anything when another process has the library open, then or when the
+    upgrade began.
   - `confirmed` means "the library may have been used since": the server sets
     it on every copy just before its first answer, and any other process that
     opens the library sets it at once. A confirmed copy is only ever put back
