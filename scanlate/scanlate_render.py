@@ -18,6 +18,7 @@ from lib.atomic_write import replace_file
 
 from scanlate import scanlate_art_text
 from scanlate import scanlate_halo
+from scanlate import scanlate_hand_erase
 from scanlate import scanlate_mopup
 from scanlate import scanlate_sfx
 from scanlate import scanlate_text_mask
@@ -189,7 +190,8 @@ def _in_rooms(regions: list, rooms: list) -> list:
 def process_page(image_path: str, bubbles: list, out_path: str, font_path: str | None = None,
                   custom_fonts: dict | None = None, notes: list | None = None,
                   match_color: bool = False, rect_layout: bool = False,
-                  look: TypesetStyle = _PLAIN, png_compress_level: int = 6, gloss_art: bool = True):
+                  look: TypesetStyle = _PLAIN, png_compress_level: int = 6, gloss_art: bool = True,
+                  erase_marks: list | None = None):
     """
     Full render pass: inpaint every bubble that has real translated text,
     then draw that text into the cleaned box. `bubbles` is a list of dicts
@@ -225,7 +227,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
     _roomiest_rectangle) instead of following its outline. `match_color` letters a balloon in the colour of its original lettering when that was
     a real colour (see sampled_ink_color); black and white lettering stays automatic.
     `look` (TypesetStyle) sets the lettering's alignment, minimum size and outline. `gloss_art=False`
-    leaves art taken for a sign as drawn.
+    leaves art taken for a sign as drawn. `erase_marks`: strokes brushed over the page in the editor.
     """
     import tempfile
 
@@ -268,11 +270,10 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         _erase_lettering_of(image_path, to_render, page, gray, notes, look.erase_grow)
 
         if captions and not scanlate_art_text.paint_out_captions(page, captions, backend="auto"):
-            if notes is not None and not any(n[1] == "inpaint_fallback" for n in notes if len(n) > 1):
-                notes.append(("warning", "inpaint_fallback",
-                              "The LaMa-manga model is not available, so the captions on the art "
-                              "were painted out with plain OpenCV, which leaves faint ghosts."))
-
+            _note_inpaint_fallback(notes, "The LaMa-manga model is not available, so the captions on the art "
+                                          "were painted out with plain OpenCV, which leaves faint ghosts.")
+        if erase_marks and not scanlate_hand_erase.paint_out(page, erase_marks):
+            _note_inpaint_fallback(notes, "The brushed areas were painted out with plain OpenCV, which leaves faint ghosts.")
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
         _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path)
         _note_missing_cjk_font(notes, to_render)
@@ -286,6 +287,12 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         if os.path.exists(result_path):
             os.remove(result_path)
     return out_path, skipped_blank
+
+
+def _note_inpaint_fallback(notes, message: str) -> None:
+    """One warning per render that some cleanup was painted with OpenCV instead of the model."""
+    if notes is not None and not any(n[1] == "inpaint_fallback" for n in notes if len(n) > 1):
+        notes.append(("warning", "inpaint_fallback", message))
 
 
 def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path):

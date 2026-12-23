@@ -705,6 +705,8 @@ from db.comic_pages import (  # noqa: F401
     create_region,
     delete_region,
     undo_region_edit,
+    load_erase_marks,
+    add_erase_marks,
     save_bubbles,
     load_bubbles,
     list_bubbles_for_drama,

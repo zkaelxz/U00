@@ -416,6 +416,11 @@ def _migrate_scanlate_columns(conn):
         # (db.comic_pages.edit_region); kept on the page row so it goes
         # wherever the page goes and needs no table of its own.
         db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN edit_history TEXT")
+    if "erase_marks" not in page_cols:
+        # Strokes the person brushed over the page in the editor (a bounded JSON list in page
+        # pixels), kept apart from the regions because every render starts again from the original
+        # picture and would otherwise lose them.
+        db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN erase_marks TEXT")
 
 
 def _migrate_bulk_job_columns(conn):

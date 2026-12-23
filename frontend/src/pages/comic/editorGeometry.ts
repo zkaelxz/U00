@@ -66,3 +66,19 @@ export function drawnBox(a: { x: number; y: number }, b: { x: number; y: number 
   if (x2 - x1 < MIN_BOX || y2 - y1 < MIN_BOX) return null
   return clampBox({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 }, page)
 }
+
+/** Most points one brushed stroke may send (the server's limit). */
+export const MAX_STROKE_POINTS = 400
+
+/** Page-pixel points of a stroke, rounded, with the repeats dropped and at most `max` kept (first and last included). */
+export function strokePoints(points: { x: number; y: number }[], max = MAX_STROKE_POINTS): number[][] {
+  const rounded: number[][] = []
+  for (const p of points) {
+    const q = [Math.round(p.x), Math.round(p.y)]
+    const last = rounded[rounded.length - 1]
+    if (!last || last[0] !== q[0] || last[1] !== q[1]) rounded.push(q)
+  }
+  if (rounded.length <= max) return rounded
+  const step = (rounded.length - 1) / (max - 1)
+  return Array.from({ length: max }, (_, i) => rounded[Math.round(i * step)])
+}

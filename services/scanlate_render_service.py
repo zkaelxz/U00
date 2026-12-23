@@ -74,7 +74,8 @@ def render_page(drama_id: int, page_id: int, notes: list | None = None, cancel_c
     notes = notes if notes is not None else []
     page = pages_svc.require_page(drama_id, page_id)
     bubbles = db.load_bubbles(page_id)
-    if not has_something_to_place(bubbles):
+    erase_marks = db.load_erase_marks(page)
+    if not erase_marks and not has_something_to_place(bubbles):
         _drop_stale_typeset(drama_id, page)
         return {"rendered": False, "blank": 0}
     src = original_path(drama_id, page)
@@ -87,7 +88,8 @@ def render_page(drama_id: int, page_id: int, notes: list | None = None, cancel_c
             src, bubbles, out, custom_fonts=_custom_fonts(drama_id), notes=render_notes,
             match_color=bool(settings_service.get("scanlate_match_text_color")),
             gloss_art=bool(settings_service.get("scanlate_sfx_gloss")),
-            rect_layout=bool(settings_service.get("scanlate_rect_layout")))
+            rect_layout=bool(settings_service.get("scanlate_rect_layout")),
+            erase_marks=erase_marks)
     for n in render_notes:
         # The missing-weights note is a complete sentence already.
         notes.append((n[0], n[-1] if n[1] == "inpaint_unavailable"

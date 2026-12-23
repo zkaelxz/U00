@@ -24,6 +24,8 @@ export type ScanlateJobStarted = Schemas['ScanlateJobStarted']
 export type ScanlateRegion = Schemas['ScanlateRegion']
 
 export type ScanlatePageDetail = Schemas['ScanlatePageDetail']
+// A brushed stroke in page pixels: a round brush of radius r along the points (Remove brush).
+export type ScanlateEraseStroke = Schemas['ComicEraseStroke']
 
 // The fields a box edit may change; only the ones present count.
 export type ScanlateRegionFields = Partial<

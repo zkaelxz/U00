@@ -344,6 +344,26 @@ test('Brush draws a box, then reads and translates it with the new page rev', as
   expect(s.comic.unmocked).toEqual([])
 })
 
+test('Remove paints strokes, shows them, and Clean sends them with the page rev', async ({ page }) => {
+  const s = await open(page)
+  await page.getByRole('button', { name: 'Remove' }).click()
+  await expect(page.getByTestId('ce-stage')).toHaveAttribute('data-tool', 'remove')
+  const clean = page.getByRole('button', { name: 'Clean painted area' })
+  await expect(clean).toBeDisabled()
+  await drawBetween(page, [200, 800], [500, 900])
+  await expect(page.getByTestId('ce-ink')).toBeVisible()
+  await expect(clean).toBeEnabled()
+  await clean.click()
+  await expect.poll(() => s.erases.length).toBe(1)
+  expect(s.erases[0].expected_rev).toBe(1)
+  expect(s.erases[0].strokes).toHaveLength(1)
+  expect(s.erases[0].strokes[0].r).toBe(14)
+  expect(s.erases[0].strokes[0].p.length).toBeGreaterThan(1)
+  await expect(page.getByTestId('ce-ink')).toHaveCount(0)
+  expect(s.posts).toEqual([])
+  expect(s.comic.unmocked).toEqual([])
+})
+
 test('a reversed drag that leaves the page is clamped to it', async ({ page }) => {
   const s = await open(page)
   await page.getByRole('button', { name: 'Draw' }).click()
