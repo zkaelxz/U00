@@ -77,7 +77,7 @@ def auto_ocr_backend(source_language: str) -> str:
     scanlate.ocr_box_region()'s own `backend` parameter.
     """
     if source_language == "ja":
-        return "hayai_ocr" if backend_problem("hayai_ocr") is None else "manga_ocr"
+        return "hayai_ocr" if backend_problem("hayai_ocr") is None and not hayai_code_refused() else "manga_ocr"
     if source_language in ("zh", "ko"):
         # Callers don't pass an installed-check, so a PC without RapidOCR must not be sent to it.
         if backend_problem("rapidocr") is None:
@@ -960,7 +960,7 @@ HAYAI_OCR_CODE = {
     "tokenizer_config.json": "6fb6c69afaedf1275872d3e62e276fd4467bd00da7a84cbbb5566a2cd28f58f6",
 }
 HAYAI_OCR_CODE_CHANGED = ("The Hayai OCR download on this PC is not the copy Baihe was tested with, "
-                          "so it is not used. Set Japanese comic text reader in Settings to manga-ocr.")
+                          "so it is not used. Set Japanese comic text reader in Settings to Auto.")
 
 
 def extract_text_hayai_ocr(image_path: str) -> str:
@@ -997,6 +997,39 @@ def hayai_ocr_on_disk() -> bool:
         return False
     return _snapshot_complete(
         model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO)), HAYAI_OCR_FILES)
+
+
+_hayai_code_seen: tuple = (None, False)   # (what was hashed, whether it was refused), replaced whole
+
+
+def hayai_code_refused() -> bool:
+    """Whether the Hayai copy on disk is complete but fails its fingerprints, so Auto and warm-up pick
+    manga-ocr rather than failing every page. A missing or cut-off copy is not refused: it is downloaded
+    at the pin as before. Hashed again only when a checked file's size or time changes, because Auto is
+    asked for every page."""
+    global _hayai_code_seen
+    from lib import model_offline
+    folder = model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO))
+    if folder is None or not _snapshot_complete(folder, HAYAI_OCR_FILES):
+        return False
+    stamps = []
+    for name in HAYAI_OCR_CODE:
+        try:
+            st = os.stat(os.path.join(folder, name))
+            stamps.append((name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            stamps.append((name, None, None))
+    key = (folder, tuple(stamps))
+    seen_key, refused = _hayai_code_seen
+    if seen_key != key:
+        from lib.errors import DependencyUnavailableError
+        try:
+            _require_checked_code(folder, HAYAI_OCR_CODE, HAYAI_OCR_CODE_CHANGED)
+            refused = False
+        except DependencyUnavailableError:
+            refused = True
+        _hayai_code_seen = (key, refused)
+    return refused
 
 
 def _hayai_ocr_on_gpu() -> bool:

@@ -394,6 +394,51 @@ class TestExtractTextFromImagesUsesResolvedLang:
         monkeypatch.setattr(ocr, "backend_problem", lambda backend, *a, **k: None)
         assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
 
+    @staticmethod
+    def _hayai_copy(monkeypatch, tmp_path):
+        """A complete Hayai snapshot of stand-in files whose sizes and fingerprints the app expects."""
+        import hashlib
+        from lib import model_offline
+        sizes, code = {}, {}
+        for name in ocr.HAYAI_OCR_FILES:
+            body = f"stand-in {name}\n".encode()
+            (tmp_path / name).write_bytes(body)
+            sizes[name] = len(body)
+            if name in ocr.HAYAI_OCR_CODE:
+                code[name] = hashlib.sha256(body).hexdigest()
+        monkeypatch.setattr(ocr, "HAYAI_OCR_FILES", sizes)
+        monkeypatch.setattr(ocr, "HAYAI_OCR_CODE", code)
+        monkeypatch.setattr(ocr, "_hayai_code_seen", (None, False))
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: str(tmp_path))
+        monkeypatch.setattr(ocr, "backend_problem", lambda backend, *a, **k: None)
+
+    def test_auto_picks_manga_ocr_when_the_hayai_copy_is_refused(self, monkeypatch, tmp_path):
+        self._hayai_copy(monkeypatch, tmp_path)
+        assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
+        # Same size, different bytes: only the fingerprint tells them apart.
+        target = tmp_path / "modeling_hayai.py"
+        target.write_bytes(target.read_bytes().upper())
+        assert ocr.auto_ocr_backend("ja") == "manga_ocr"
+
+    def test_auto_keeps_hayai_for_a_cut_off_copy_so_it_is_downloaded_again(self, monkeypatch, tmp_path):
+        self._hayai_copy(monkeypatch, tmp_path)
+        (tmp_path / "modeling_hayai.py").write_bytes(b"cut")
+        assert ocr.hayai_code_refused() is False
+        assert ocr.auto_ocr_backend("ja") == "hayai_ocr"
+
+    def test_hayai_fingerprints_are_read_once_until_a_file_changes(self, monkeypatch, tmp_path):
+        self._hayai_copy(monkeypatch, tmp_path)
+        checked = []
+        real = ocr._require_checked_code
+        monkeypatch.setattr(ocr, "_require_checked_code", lambda *a: (checked.append(1), real(*a))[1])
+        for _ in range(3):
+            assert ocr.hayai_code_refused() is False
+        assert checked == [1]
+        target = tmp_path / "config.json"
+        target.write_bytes(target.read_bytes().upper())
+        os.utime(target, ns=(1, 1))
+        assert ocr.hayai_code_refused() is True and checked == [1, 1]
+
     def test_auto_falls_back_to_manga_ocr_when_hayai_missing(self, monkeypatch):
         monkeypatch.setattr(ocr, "backend_problem",
                             lambda backend, *a, **k: object() if backend == "hayai_ocr" else None)
