@@ -33,6 +33,7 @@ from types import SimpleNamespace
 from typing import Optional
 
 import background_jobs
+from core import kept_as_checked
 from jobs import gpu_guard, job_launch
 from bulk import bulk_poll
 from bulk import bulk_translate
@@ -146,7 +147,8 @@ def get_translate_config(drama_id: int) -> dict:
     drama = ownership_service.require_drama(drama_id)
     is_novel = drama.get("content_mode") == "novel_narration"
     has_novel = novel_files_service.has_reference(drama_id, drama)
-    line_count = len(db.load_line_ids(drama_id))
+    lines = db.load_line_objects(drama_id)
+    translated = [ln for ln in lines if ln.zh.strip() and ln.en.strip()]
     monthly_cap = month_cap_usd()
     free_tier = bool(settings_service.get("gemini_free_tier"))
     engine_name = (drama.get("translation_engine")
@@ -182,8 +184,10 @@ def get_translate_config(drama_id: int) -> dict:
         "project_instructions": drama.get("project_instructions"),
         "series_instructions": drama.get("series_instructions"),
         "has_novel_reference": has_novel,
-        "line_count": line_count,
+        "line_count": len(lines),
         "untranslated_count": translation_finish.untranslated_line_count(drama_id),
+        "translated_count": len(translated),
+        "checked_count": sum(kept_as_checked(ln, True) for ln in translated),
         "last_translate_errors": _parse_errors(drama.get("last_translate_errors")),
         "previous_episode_summary_present": bool(drama.get("previous_episode_summary")),
         "monthly_cap_usd": monthly_cap,
@@ -289,14 +293,15 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
                             job_cost_cap_usd: float | None = None, line_ids=None,
                             batch_size: int | None = None, chapter_from: int | None = None,
                             chapter_to: int | None = None, style_preset: str | None = None,
-                            check_balance: bool = False) -> dict:
+                            check_balance: bool = False, keep_checked: bool = False) -> dict:
     """check_balance: ask DeepSeek for the account's balance, only for a caller
     who may spend it (a member could otherwise narrow the balance down by
     estimating line sets of different sizes).
     line_ids (optional): estimate only these lines (of those the run
     would translate). batch_size (optional): the run's own batch size, which
     sets how many times the instructions are sent; omitted, the engine's default.
-    style_preset (optional): the Style the form picked; omitted, the title's own."""
+    style_preset (optional): the Style the form picked; omitted, the title's own.
+    keep_checked: translate_run_options.select_lines's."""
     reflect = reflect and engine_registry.REFLECT_RUNS_ENABLED
     gemini_free_tier = settings_service.resolve_gemini_free_tier(gemini_free_tier)
     drama = ownership_service.require_drama(drama_id)
@@ -327,6 +332,9 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
     targets = [ln for ln in lines if (ln.get("zh") or "").strip()
                and (force_retranslate or not (ln.get("en") or "").strip())
                and (line_ids is None or ln.get("id") in line_ids)]
+    if keep_checked:
+        kept = {ln.id for ln in db.load_line_objects(drama_id) if kept_as_checked(ln, True)}
+        targets = [ln for ln in targets if ln["id"] not in kept]
 
     estimated = None
     if targets:
@@ -460,7 +468,7 @@ def start_translate_run(drama_id: int, engine_name: str | None = None, model: st
                         include_genre_notes: bool | None = None, allow_paid_summary: bool = True,
                         own_lines_only: bool = False, expected_en: dict | None = None,
                         record_run: bool = True, memory_examples: bool = False, replace_flags: frozenset = frozenset(),
-                        chapter_from: int | None = None, chapter_to: int | None = None) -> dict:
+                        chapter_from: int | None = None, chapter_to: int | None = None, keep_checked: bool = False) -> dict:
     """Starts a normal translation (single pass; not bulk, not Reflect) as a
     background job that does everything, DB write included: field-scoped
     `en` writes by permanent line id (run_translate_job), then the shared
@@ -468,7 +476,7 @@ def start_translate_run(drama_id: int, engine_name: str | None = None, model: st
     character names / locale as the Workspace button.
     line_ids (optional) restricts the run to those lines; the rest are only
     context. Only empty-`en` lines are translated unless force_retranslate,
-    so hand-edited translations survive.
+    so hand-edited translations survive. keep_checked: see select_lines.
 
     fallback_chain: optional ordered [{"engine", "model"}, ...] tried
     in turn -- for the rest of the run -- when the active engine fails with an
@@ -520,31 +528,31 @@ def start_translate_run(drama_id: int, engine_name: str | None = None, model: st
                         own_lines_only, line_ids)
 
     lines, target_ids, eligible = translate_run_options.select_lines(
-        drama_id, line_ids, expected_en, force_retranslate)
+        drama_id, line_ids, expected_en, force_retranslate, keep_checked)
     chain, built, caps = _build_engine_chain(
         engine_name, model, fallback_chain, gemini_free_tier, job_cost_cap_usd)
 
     job_id, bulk_estimate = _job_id_and_bulk_estimate(
         drama_id, bulk, engine_name, model, caps[0], reflect, force_retranslate, gemini_free_tier,
-        job_cost_cap_usd, opts.style_preset)
+        job_cost_cap_usd, opts.style_preset, keep_checked)
 
     engines, engine, cost_cap = translate_run_options.instantiate_engines(built, chain, caps, not (reflect or bulk))
 
     resp, run_settings, novel_reference, glossary_terms, style_guidelines = _prepare_run(
         job_id, drama_id, drama, lines, eligible, engines, chain, opts, reflect, bulk,
         force_retranslate, own_lines_only, include_genre_notes, default_female_pronouns,
-        memory_examples)
+        memory_examples, keep_checked)
 
     if bulk:
         _launch_bulk(job_id, drama_id, drama, engines[0], opts, reflect, novel_reference,
                      glossary_terms, style_guidelines, force_retranslate, job_cost_cap_usd,
-                     run_settings, include_genre_notes, default_female_pronouns, bulk_estimate)
+                     run_settings, include_genre_notes, default_female_pronouns, bulk_estimate, keep_checked)
         return {**resp, "fallback_engines": []}
 
     _launch_translate(job_id, drama_id, drama, lines, engine, cost_cap, chain, opts, reflect,
                       novel_reference, glossary_terms, style_guidelines, force_retranslate,
                       target_ids, own_lines_only, allow_paid_summary, run_settings,
-                      include_genre_notes, default_female_pronouns, replace_flags)
+                      include_genre_notes, default_female_pronouns, replace_flags, keep_checked)
     if target_ids is not None:
         # expected_en may have dropped some of the caller's ids.
         resp["line_ids"] = sorted(ln.id for ln in eligible)
@@ -552,13 +560,13 @@ def start_translate_run(drama_id: int, engine_name: str | None = None, model: st
 
 
 def _job_id_and_bulk_estimate(drama_id, bulk, engine_name, model, cap, reflect, force_retranslate,
-                              gemini_free_tier, job_cost_cap_usd, style_preset):
+                              gemini_free_tier, job_cost_cap_usd, style_preset, keep_checked):
     """(job id, bulk estimate or None); refuses when that job is already busy."""
     job_id, bulk_estimate = f"translate_{drama_id}", None
     if bulk:
         bulk_estimate = translate_run_options.require_bulk_ready(
             drama_id, engine_name, model, cap, reflect, force_retranslate,
-            gemini_free_tier, job_cost_cap_usd, estimate_translate_cost, style_preset)
+            gemini_free_tier, job_cost_cap_usd, estimate_translate_cost, style_preset, keep_checked)
         job_id = bulk_job_id(drama_id)
     _refuse_if_busy(job_id)
     return job_id, bulk_estimate
@@ -566,7 +574,7 @@ def _job_id_and_bulk_estimate(drama_id, bulk, engine_name, model, cap, reflect, 
 
 def _prepare_run(job_id, drama_id, drama, lines, eligible, engines, chain, opts, reflect, bulk,
                  force_retranslate, own_lines_only, include_genre_notes,
-                 default_female_pronouns, memory_examples=False):
+                 default_female_pronouns, memory_examples=False, keep_checked=False):
     """(response, run settings, novel reference, glossary terms, style guidelines)."""
     if not bulk:
         translate_run_options.require_no_pending_bulk_overlap(drama_id, eligible)
@@ -585,19 +593,19 @@ def _prepare_run(job_id, drama_id, drama, lines, eligible, engines, chain, opts,
         opts.style_note, resp, locale=opts.locale, style_preset=opts.style_preset,
         context_window=opts.context_window, context_window_ahead=opts.context_window_ahead,
         batch_size=opts.batch_size, force_retranslate=force_retranslate,
-        own_lines_only=own_lines_only)
+        own_lines_only=own_lines_only, keep_checked=keep_checked)
     return resp, run_settings, novel_reference, glossary_terms, style_guidelines
 
 
 def _launch_bulk(job_id, drama_id, drama, engine, opts, reflect, novel_reference,
                  glossary_terms, style_guidelines, force_retranslate, job_cost_cap_usd,
                  run_settings, include_genre_notes, default_female_pronouns,
-                 estimate_usd=None) -> None:
+                 estimate_usd=None, keep_checked=False) -> None:
     submit = bulk_submit_service.bulk_submitter(
         drama_id, drama, engine, opts.engine_name, reflect, novel_reference, glossary_terms,
         style_guidelines, opts.style_note or "", opts.locale, opts.style_preset,
         opts.context_window, opts.context_window_ahead, opts.batch_size, force_retranslate,
-        job_cost_cap_usd, drama.get("series_id"), estimate_usd)
+        job_cost_cap_usd, drama.get("series_id"), estimate_usd, keep_checked)
     runner = run_bulk_translate_job
     if estimate_usd is not None:
         key = paid_job_service.bulk_hold_key(drama_id, "translate")
@@ -630,7 +638,8 @@ def _refuse_if_busy(job_id: str) -> None:
 def _launch_translate(job_id, drama_id, drama, lines, engine, cost_cap, chain, opts, reflect,
                       novel_reference, glossary_terms, style_guidelines, force_retranslate,
                       target_ids, own_lines_only, allow_paid_summary, run_settings,
-                      include_genre_notes, default_female_pronouns, replace_flags) -> None:
+                      include_genre_notes, default_female_pronouns, replace_flags,
+                      keep_checked) -> None:
     # Imported here: it needs this module for the drama lookup and Ollama probe.
     from services import episode_summary_service
     summary_engine, summary_choice = pick_summary_engine(allow_paid=allow_paid_summary)
@@ -649,7 +658,7 @@ def _launch_translate(job_id, drama_id, drama, lines, engine, cost_cap, chain, o
         summary_engine=summary_engine, summary_engine_choice=summary_choice,
         summary_monthly_cap_usd=month_cap_usd() or None, summary_skip_reason=summary_skip_reason,
         target_ids=target_ids, own_lines_only=own_lines_only,
-        replace_flags=replace_flags,
+        replace_flags=replace_flags, keep_checked=keep_checked,
         description=f"{'Reflect-mode t' if reflect else 'T'}ranslation (title #{drama_id})",
         run_settings=run_settings, line_fields=("en", "flag", "flag_note"))
     if not started:

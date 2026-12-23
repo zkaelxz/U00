@@ -5,6 +5,7 @@ import { useReadiness } from '../../hooks/useReadiness'
 import { capFirst } from '../../labels'
 import type { DiagnosticsSetupChecks, GpuStatus } from '../../types/diagnostics'
 import { setupRows, setupSummary } from './diagnosticsAdmin'
+import { iconProps } from '../../components/iconProps'
 
 /**
  * "Setup": every check (Python, ffmpeg with libass, JS runtime, GPU, app
@@ -26,7 +27,8 @@ export function SetupSection({ checks, gpu, openSignal, checking, onRecheck }: {
     <Section key={gpu ? 'gpu' : 'no-gpu'} title="Setup" storageKey="diagnostics.setup" summary={setupSummary(rows)} defaultOpen openSignal={openSignal} headAction={
       <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Check again" title={checking ? 'Checking…' : 'Check again'}
         aria-busy={checking} disabled={checking} onClick={onRecheck}>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {/* Run the checks again, not restart the app. */}
+        <svg {...iconProps(18)}>
           <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
         </svg>
       </button>

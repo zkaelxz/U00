@@ -109,6 +109,17 @@ export function jobOutcomeText(job: JobLike<'outcome' | 'outcome_message'>): str
   return bare(message) === bare(label) ? message : `${label}: ${message}`
 }
 
+/** The one sentence the Jobs page's "Needs attention" card says about a job. */
+export function attentionText(
+  job: JobLike<'status' | 'outcome' | 'outcome_message' | 'message' | 'error' | 'stale' | 'stalled' | 'can_force_stop'>,
+): string | null {
+  if (job.status === 'running' && job.can_force_stop) return 'Cancel was sent over a minute ago and it is still running.'
+  if (job.stale) return 'Left behind: the process running it stopped.'
+  if (job.stalled) return 'No progress for a while: it may be stuck.'
+  // A failure can carry its reason only in `error`: a bare "Failed" would tell the reader nothing.
+  return jobOutcomeText({ ...job, outcome_message: job.outcome_message || job.error }) ?? (job.error || job.message || null)
+}
+
 // The line under a status pill. The pill already says Failed or Cancelled,
 // so those show the reason alone; a plain "Finished" adds nothing.
 export function jobOutcomeDetail(job: JobLike<'status' | 'outcome' | 'outcome_message'>): string | null {

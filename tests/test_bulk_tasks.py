@@ -343,6 +343,26 @@ class TestBulkReflectPipeline:
         assert len(notes) == 1 and notes[0]["line_id"] == ids[0] and notes[0]["note"] == "needs polish"
         assert isolated_db.get_drama(did)["status"] == "translated"
 
+    @pytest.mark.parametrize("keep", [True, False])
+    def test_a_line_checked_between_stages_is_kept_only_when_keeping(self, isolated_db, keep):
+        engine = _claude_engine()
+        did = _drama(isolated_db, n=2, en="old")
+        jid1 = bulk_reflect.submit_reflect_pipeline(
+            did, isolated_db.load_line_objects(did), engine, "claude",
+            {"locale": "en-US", "keep_checked": keep}, force_retranslate=True, keep_checked=keep)
+        pipeline_id = isolated_db.get_bulk_job(jid1)["pipeline_id"]
+        self._drive_stage(isolated_db, engine, jid1, lambda i: "draft")
+        ticked = isolated_db.load_line_objects(did)[0]
+        ticked.reviewed = True
+        isolated_db.save_lines(did, [ticked], fields=("reviewed",))
+        self._drive_stage(isolated_db, engine, bulk_reflect.sibling_stage_job(pipeline_id, "reflect")["id"],
+                          lambda i: None)
+        stage3 = bulk_reflect.sibling_stage_job(pipeline_id, "expressive")
+        self._drive_stage(isolated_db, engine, stage3["id"], lambda i: "FINAL")
+        after = [(ln.en, ln.reviewed) for ln in isolated_db.load_line_objects(did)]
+        assert after == [("old", True) if keep else ("FINAL", False), ("FINAL", False)]
+        assert isolated_db.get_bulk_job(stage3["id"])["result_summary"]["kept_your_edit"] == (1 if keep else 0)
+
     def test_a_kept_edit_survives_through_every_stage(self, isolated_db):
         """The "kept your edit" comparison at the final stage is against
         English as it stood at the ORIGINAL faithfulness submission, not

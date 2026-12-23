@@ -134,6 +134,33 @@ test('with every line translated, the reason offers Re-translate in one tap', as
   await expect(run.getByTestId('translate-blocker')).toHaveCount(0)
 })
 
+test('a re-translate keeps Checked lines unless the toggle is turned off', async ({ page }) => {
+  const bodies: Record<string, unknown>[] = []
+  await page.route('**/api/translate-run/dramas/1/run', (route) => {
+    bodies.push(route.request().postDataJSON())
+    return route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'A translation is already running for this title.' } } })
+  })
+  await withTranslateLines(page, 1, 5, 0, 2)
+  await page.goto('/#/drama/1/translate')
+  const run = page.getByRole('region', { name: 'Translate run' })
+  const keep = run.getByRole('switch', { name: 'Keep Checked lines' })
+  await expect(run.getByRole('button', { name: 'Re-translate existing…' })).toBeVisible()
+  await expect(keep).toHaveCount(0)
+  await run.getByRole('button', { name: 'Re-translate existing…' }).click()
+  await expect(keep).toBeChecked()
+  await run.getByLabel(/replaces existing English on 3 lines; 2 Checked lines are kept/).check()
+  await run.getByRole('button', { name: 'Translate 3 lines' }).click()
+  await expect.poll(() => bodies.length).toBe(1)
+  expect(bodies[0]).toMatchObject({ force_retranslate: true, keep_checked: true })
+
+  await keep.click()
+  await expect(run.getByLabel(/replaces existing English on 5 lines, including 2 Checked lines/)).toBeChecked()
+  await run.getByRole('button', { name: 'Translate 5 lines' }).click()
+  await expect.poll(() => bodies.length).toBe(2)
+  expect(bodies[1]).toMatchObject({ force_retranslate: true })
+  expect(bodies[1]).not.toHaveProperty('keep_checked')
+})
+
 test('glossary and characters panels load; a title without a series is told it cannot hold terms (X09)', async ({ page }) => {
   await gotoTranslate(page, 'glossary')
   // Each opens on its own tab.

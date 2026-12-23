@@ -38,7 +38,8 @@ ALLOWED_KEYS = {
     # On/off toggles
     "use_gpu": _BOOL, "diarize": _BOOL, "use_groq": _BOOL, "separate_vocals_first": _BOOL,
     "realign_long_segments": _BOOL, "whisper_fast_mode": _BOOL, "whisper_repeat_guard": _BOOL,
-    "split_by_sentences": _BOOL, "difficult_audio": _BOOL, "force_retranslate": _BOOL, "reflect": _BOOL, "bulk": _BOOL,
+    "split_by_sentences": _BOOL, "difficult_audio": _BOOL, "force_retranslate": _BOOL,
+    "keep_checked": _BOOL, "reflect": _BOOL, "bulk": _BOOL,
     "thinking": _BOOL, "own_lines_only": _BOOL, "glossary": _BOOL, "style_guide": _BOOL,
     "style_note": _BOOL, "pronoun_hint": _BOOL, "genre_notes": _BOOL, "overwrite_manual": _BOOL,
     "reply_without_thinking": _BOOL,
