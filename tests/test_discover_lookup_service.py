@@ -34,7 +34,7 @@ class FakeEngine:
 @pytest.fixture
 def paid(monkeypatch):
     """claude with a server-side key; get_engine returns a fake holding it."""
-    monkeypatch.setattr(settings_service, "resolve_key", lambda name: KEY)
+    monkeypatch.setattr(settings_service, "resolve_key", lambda name, *_a: KEY)
     made = []
 
     def fake_get_engine(name, key=None, model=None, **kw):
@@ -75,7 +75,7 @@ def test_unknown_or_non_reference_engine_is_422(paid, engine):
 
 
 def test_no_key_is_503(monkeypatch):
-    monkeypatch.setattr(settings_service, "resolve_key", lambda name: None)
+    monkeypatch.setattr(settings_service, "resolve_key", lambda name, *_a: None)
     with pytest.raises(DependencyUnavailableError):
         svc.translate_query("hello", "claude")
 

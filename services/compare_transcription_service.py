@@ -553,6 +553,17 @@ def _cancel_check(job_id):
         raise background_jobs.JobCancelled(job_id)
 
 
+def _log_spend(drama_id, engine, engine_name) -> float:
+    """Logs the last request, a failed one included (it may have been billed); returns its cost."""
+    usage = getattr(engine, "last_usage", None) or {}
+    inp, out, cache_read, cache_write = (usage.get(k, 0) or 0 for k in (
+        "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"))
+    cost = pricing.estimate_cost_for_engine(engine, inp, out, cache_read, cache_write)
+    db.log_usage(drama_id, engine_name, getattr(engine, "model", engine_name), "compare_transcription",
+                 inp, out, cost, cache_read_tokens=cache_read)
+    return cost
+
+
 def _translate_into(proposal, ln, engine, context, character_names, translation, drama_id,
                     language, errors) -> float:
     """Translates the candidate (and the current text when it has no English
@@ -571,16 +582,8 @@ def _translate_into(proposal, ln, engine, context, character_names, translation,
             "line_languages": line_text.tagged_line_languages([ln] * len(texts), language)})
     except Exception as exc:
         errors.append(job_results.scrub_text(f"line {ln.idx + 1} translation: {exc}"))
-        return 0.0
-    cost = 0.0
-    if hasattr(engine, "last_usage"):
-        cost = pricing.estimate_cost_for_engine(
-            engine, engine.last_usage.get("input_tokens", 0),
-            engine.last_usage.get("output_tokens", 0))
-        db.log_usage(drama_id, translation["engine_choice"],
-                     getattr(engine, "model", translation["engine_choice"]),
-                     "compare_transcription", engine.last_usage.get("input_tokens", 0),
-                     engine.last_usage.get("output_tokens", 0), cost)
+        return _log_spend(drama_id, engine, translation["engine_choice"])
+    cost = _log_spend(drama_id, engine, translation["engine_choice"])
     if len(out) != len(texts):
         errors.append(f"line {ln.idx + 1} translation: the engine returned the wrong number of lines")
         return cost
