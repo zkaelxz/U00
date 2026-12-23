@@ -158,6 +158,19 @@ class TestEngineTest:
         assert "AuthenticationError" in out["last_test"]["error"]
         assert SECRET not in repr(out) and SECRET not in repr(routing.get_routing())
 
+    def test_the_test_call_is_in_the_usage_log(self, isolated_db, monkeypatch):
+        class Working:
+            name, model, supports_reference = "claude", "claude-sonnet-5-5", True
+
+            def translate_batch(self, lines, context):
+                self.last_usage = {"input_tokens": 300, "output_tokens": 4}
+                return ["Hello"]
+        monkeypatch.setattr(engine_registry, "get_engine", lambda *a, **k: Working())
+        monkeypatch.setattr(settings_service, "resolve_key", lambda *a, **k: SECRET)
+        monkeypatch.setattr(settings_service, "key_status", lambda *a, **k: {"claude": True})
+        assert routing.test_engine("claude")["status"] == "working"
+        assert db.get_usage_summary()["input_tokens"] == 300 and db.get_month_spend() > 0
+
     def test_real_check_path_redacts_an_engine_exception(self, isolated_db, monkeypatch):
         class Boom:
             name, model, supports_reference = "claude", "m", True

@@ -63,7 +63,8 @@ Raw and translated text side by side, for proofing and language learning.
   better wording** opens a small box; sending it keeps your wording as a suggestion for the learned style (the
   same lines Review's edits teach it from) and leaves the line's English as it is. Your place is kept in this
   browser and for your account: opening the page again on any device goes back where you stopped most
-  recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). If you may
+  recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). A tab left
+  paused on an older place doesn't put that place back when you close it. If you may
   edit lines and the title has lines the Review risk view lists (flagged, marked, unsure or missing a
   speaker), a **7 lines to check** bar under the player steps through them in place: **Go to the next one**
   and **‹** (previous) move there without leaving the page, and while such a line is spoken its card says
@@ -272,8 +273,8 @@ Raw and translated text side by side, for proofing and language learning.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
   cards at a time with **Show more** (a computer shows 50).
-- **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings, so the header's search button is not
-  shown on those pages; **Ctrl+K** still opens quick search everywhere.
+- **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings ("/" goes to it). The search
+  button at the top, or **Ctrl+K**, searches everything from any page.
 - **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
 - **Cards** show a line-progress bar ("12 left" or "40 translated") and a Translate or Review button for the
@@ -486,12 +487,17 @@ Raw and translated text side by side, for proofing and language learning.
   no old copy is deleted, and it is tried again a day later. See `docs/runbook.md` section 3. Baihe records
   which version last opened your library and refuses to start if that was a newer version than the one you are
   running, since an older build could misread the newer data. A library a source checkout opened counts as the
-  next release, so an installed copy older than that release refuses it too. Upgrade Baihe, or restore a
+  next release, so an installed copy older than that release refuses it too. The exception is a newer version that never came
+  up: Baihe then puts back the copy it made just before that update and starts; otherwise the message names that
+  copy's folder if there is one. Upgrade Baihe, or restore a
   backup made before you updated (later copies carry the newer version's mark too), from the backups folder in
   your Baihe data folder. Restore refuses a backup made by a newer Baihe in the same way and says so, and so
   do importing titles from a backup and restoring one title from an automatic backup copy. If `library.db`
   itself is damaged, Baihe doesn't start and says how to put back the `library.db` from your newest full
-  backup; it never tries to repair the file. Importing titles with "From a backup file…" (Library tools >
+  backup; it never tries to repair the file. If your data folder can't be found, for example because the USB,
+  external or network drive it is on isn't connected, Baihe doesn't start and names the folder, so it never
+  makes a second, empty library in its place: connect the drive and start again. If you deleted the folder and
+  want to start empty, create it again first. Importing titles with "From a backup file…" (Library tools >
   Backup) adds each series as a new "… (imported <date>)" series, unless you tick "Add each series to the one
   of the same name here": then a series whose name matches one you may add titles to joins it, its new
   characters and glossary terms are added, a character with the same name stays yours with the two voice

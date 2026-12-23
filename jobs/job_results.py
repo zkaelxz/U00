@@ -304,9 +304,11 @@ def project_result_json(result, run_settings=None):
 
 
 FAILED_REASON_MESSAGES = {
+    "claude_read": "Claude read no captions.",
     "model_download": "The speech model could not be downloaded.",
     "empty": "Nothing was produced: no speech or text was found.",
     "dependency_missing": "A required component is not installed.",
+    "engine_failed": "The engine failed on every batch, so nothing was checked.",
     "qwen3_asr": "Qwen3-ASR failed on this audio.",
     "anime_whisper": "Anime-whisper failed on this audio.",
     "groq": "The Groq transcription request failed.",

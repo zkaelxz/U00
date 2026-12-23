@@ -149,7 +149,7 @@ def resolve_stream_url(url: str, cookies_browser: str | None = None, cookies_fil
             opts["extractor_args"] = {"youtube": {"player_client": [player_client]}}
         # yt-dlp's _Params TypedDict is narrower than the options this builds from settings.
         with yt_dlp.YoutubeDL(cast("_Params", opts)) as ydl:
-            return ydl.extract_info(url, download=False)
+            return video_download.strip_session_fields(ydl.extract_info(url, download=False))
 
     last_exc = None
     for fmt, player_client in (

@@ -113,6 +113,7 @@ const OPTION_LABELS: Record<string, string> = {
   qwen3_asr_long: 'Qwen3 ASR on long windows (no Whisper)',
   anime_whisper: 'Anime-whisper (experimental, non-commercial use only)',
   auto: 'Automatic',
+  claude: 'Claude (paid)',
   normal: 'Normal (default)',
   sensitive: 'More sensitive',
   audio_separator: 'Automatic (older setting)',

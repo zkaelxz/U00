@@ -588,6 +588,11 @@ def _migrate_progress_view_prefs(conn):
     cols = {r[1] for r in conn.execute("PRAGMA table_info(progress)").fetchall()}
     if "view_prefs" not in cols:
         db._safe_alter(conn, "ALTER TABLE progress ADD COLUMN view_prefs TEXT")
+    # When the page and the player's place were each last set (ms since 1970).
+    if "page_at_ms" not in cols:
+        db._safe_alter(conn, "ALTER TABLE progress ADD COLUMN page_at_ms INTEGER")
+    if "audio_at_ms" not in cols:
+        db._safe_alter(conn, "ALTER TABLE progress ADD COLUMN audio_at_ms INTEGER")
 
 
 def _migrate_auth_session_columns(conn):
@@ -865,6 +870,8 @@ def _migrate_step26e_profiles():
                     percent_complete REAL DEFAULT 0,
                     last_accessed_at TEXT,
                     view_prefs TEXT,
+                    page_at_ms INTEGER,
+                    audio_at_ms INTEGER,
                     PRIMARY KEY (drama_id, profile_id),
                     FOREIGN KEY (drama_id) REFERENCES dramas(id) ON DELETE CASCADE,
                     FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE

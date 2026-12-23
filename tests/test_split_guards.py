@@ -7,6 +7,7 @@ import ast
 import glob
 import importlib
 import os
+import posixpath
 import re
 import sys
 import warnings
@@ -422,7 +423,7 @@ def _area_table_paths(text):
                     continue
                 token = re.match(r"[\w./*\-]+", item)
                 if token:
-                    yield cells[0], os.path.join(folder, token.group(0))
+                    yield cells[0], posixpath.join(folder, token.group(0))
 
 
 class TestAreaTableExists:

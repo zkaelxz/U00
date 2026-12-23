@@ -500,7 +500,7 @@ Thread unless marked process.
 | `autotune_<id>` | `transcribe_service` | process | yes |
 | `retranscribe_<id>` | `transcribe_service` (one line), `retranscribe_many_service` (the ticked lines or a gap's added lines, one model load) | process | yes |
 | `dub_<id>` | `listen_service` | process | when a local clone/TTS model is used |
-| `resegment_<id>`, `resegpreview_<id>` | `resegmentation_service` | process with Ollama, otherwise thread | with Ollama |
+| `resegment_<id>`, `resegpreview_<id>` | `resegmentation_service` | thread | no |
 | `resplit_<id>` | `resplit_service` | thread | yes |
 | `picsub_<id>` | `picture_subtitle_service` | thread | yes |
 | `translate_<id>`, `bulk_translate_<id>` | `translate_run_service`, `workspace_job_service` | thread | with Ollama |

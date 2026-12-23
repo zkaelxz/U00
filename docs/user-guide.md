@@ -87,9 +87,11 @@ A comic opens in the reader, with page controls, **Typeset** / **Text** / **Show
 
 ![The Browse page](images/browse.png)
 
-Search pages and titles is the box at the top of the page (or Ctrl+K, ⌘+K), and inside a title it also finds
-that title's lines and opens Review on them; "/" searches the page you are on and "?" lists every key (so does
-**Keyboard shortcuts** in the **You** menu at the top right; the comic reader's keys are in the list). The
+The search button at the top of every page (or Ctrl+K, ⌘+K) searches pages, settings, titles and help, and inside a
+title it also finds that title's lines and opens Review on them; words that match nothing can be looked up in the
+guide from there. "/" goes to the page's own search box, or opens this search where the page has none, and "?"
+lists every key (so does **Keyboard shortcuts** in the **You** menu at the top right; the comic reader's keys are in
+the list). The
 **You** menu also holds Simple / Advanced, the theme, Report a problem, Switch profile (with a PIN) and, when
 signed in, your account and Sign out. Backups are on Library tools > Backup, and settings are under Settings.
 If something fails, Diagnostics checks your setup. Use Report a problem in the app if you get stuck, and read

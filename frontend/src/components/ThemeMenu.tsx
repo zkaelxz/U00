@@ -12,19 +12,25 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { resolveTheme, setThemePref, THEME_OPTIONS, themeLabel, useThemePref, type ThemePref } from '../theme'
+import { iconProps } from './iconProps'
 import './themeMenu.css'
 
 const svg = (children: ReactNode) => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg {...iconProps(18)}>
     {children}
   </svg>
 )
 
 const ICONS: Record<ThemePref, ReactNode> = {
+  // Follow the device (a monitor), not the Watch page.
   system: svg(<><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>),
+  // A sun, not the Settings cog.
   light: svg(<><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>),
+  // A moon, not a loading crescent.
   dark: svg(<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />),
+  // A solid disc for true black, not a status dot.
   oled: svg(<><circle cx="12" cy="12" r="9" fill="currentColor" /></>),
+  // A warm page, not the Library.
   sepia: svg(<><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 21V5M9 7h6" /></>),
 }
 

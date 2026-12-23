@@ -55,8 +55,9 @@ class RawCache:
     def get(self, url: str):
         if self.mode == "none":
             return None
+        key = store.cache_key(url)
         with store.connect() as conn:
-            row = conn.execute("SELECT sha256 FROM cache_index WHERE url=?", (url,)).fetchone()
+            row = conn.execute("SELECT sha256 FROM cache_index WHERE url=?", (key,)).fetchone()
         if not row:
             return None
         path = self._path(row["sha256"])
@@ -65,7 +66,7 @@ class RawCache:
                 data = f.read()
         except FileNotFoundError:   # cleared or trimmed (enforce_ceiling) meanwhile
             with store.connect() as conn:
-                conn.execute("DELETE FROM cache_index WHERE url=?", (url,))
+                conn.execute("DELETE FROM cache_index WHERE url=?", (key,))
             return None
         self.hits += 1
         # A hit counts as use for the size ceiling (enforce_ceiling):
@@ -73,7 +74,7 @@ class RawCache:
         # every store and nothing else reads it, so this needs no new
         # cache_index column (and no store._ADDED_COLUMNS entry).
         with store.connect() as conn:
-            conn.execute("UPDATE cache_index SET created_at=? WHERE url=?", (time.time(), url))
+            conn.execute("UPDATE cache_index SET created_at=? WHERE url=?", (time.time(), key))
         return data
 
     def put(self, url: str, content: bytes):
@@ -82,9 +83,10 @@ class RawCache:
         sha = hashlib.sha256(content).hexdigest()
         path = self._path(sha)
         retention = "keep" if self.mode in _PERSISTENT else "temporary"
+        key = store.cache_key(url)
         with _lock:
             if retention == "temporary":
-                self._temporary_urls.add(url)
+                self._temporary_urls.add(key)
                 _live.add(self)
             if not os.path.exists(path):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -97,13 +99,14 @@ class RawCache:
                              "VALUES(?, ?, ?, ?, ?) ON CONFLICT(url) DO UPDATE SET "
                              "sha256=excluded.sha256, size=excluded.size, "
                              "retention=excluded.retention, created_at=excluded.created_at",
-                             (url, sha, len(content), retention, time.time()))
+                             (key, sha, len(content), retention, time.time()))
 
     def release(self):
         """End of an import: drop the temporary rows this cache stored,
         except URLs another live cache (a concurrent import) also stored,
         plus day-old temporary rows nothing live holds (left by a crashed
         import). Content still referenced by any remaining row survives."""
+        # The sets and the index hold store.cache_key(url), never the URL.
         with _lock:
             mine, self._temporary_urls = self._temporary_urls, set()
             _live.discard(self)

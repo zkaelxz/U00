@@ -114,6 +114,24 @@ def installed_app_version():
     return version if isinstance(version, str) else None
 
 
+def app_update_version():
+    """The version of the running program files after an app-only update, or
+    None when Setup put them there. During such an update's trial start
+    installed_app_version still names the old version, on purpose, so this is
+    the only thing that tells the new one apart."""
+    if not is_installed():
+        return None
+    try:
+        with open(os.path.join(APP_DIR, "app-manifest.json"), encoding="utf-8") as fh:
+            manifest = json.loads(fh.read(2_000_000))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(manifest, dict) or manifest.get("product") != "Baihe Studio":
+        return None
+    version = manifest.get("version")
+    return version if isinstance(version, str) else None
+
+
 def default_installed_data_dir() -> str:
     """%LOCALAPPDATA%\\Baihe Studio: per-user, writable without admin
     rights, and separate from the program files an update replaces."""
@@ -150,6 +168,19 @@ def data_dir() -> str:
     if is_installed():
         return _marker_data_dir() or default_installed_data_dir()
     return APP_DIR
+
+
+def missing_data_dir_message() -> str:
+    """Why Baihe must not start: its data folder isn't there, most often because the drive it
+    is on isn't connected. "" when the folder exists, which for a source checkout is always.
+    Starting anyway would make an empty library where the real one belongs. The path is for
+    the PC owner's own console or message box only."""
+    folder = data_dir()
+    if os.path.isdir(folder):
+        return ""
+    return (f"Baihe Studio's data folder ({folder}) can't be found. If it is on a USB, external or "
+            "network drive, connect it and start Baihe Studio again. If you deleted it and want an empty library, "
+            "create the folder again first. Nothing was created or changed.")
 
 
 def activate_portable_mode() -> bool:

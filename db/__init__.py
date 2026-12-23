@@ -15,6 +15,7 @@ import json
 import threading
 import typing
 import weakref
+from urllib.parse import quote
 
 import portable
 
@@ -39,6 +40,7 @@ _db_ready = False
 # init_db() calls get_conn() on the same thread.
 _init_lock = threading.RLock()
 _db_initializing = False
+_opening_for_server = False
 
 
 def configure_library_dir(path: str):
@@ -143,7 +145,9 @@ class _TrackedConnection(sqlite3.Connection):
                 # last connection closes, and code that copies the file relies on that. Closing the
                 # idle ones too lets this close be the last.
                 close_idle_connections()
-                return False
+                super().close()
+                _keep_one_open(self._pool_stamp)
+                return True
             with _pool_lock:
                 if len(_idle) >= _POOL_MAX_IDLE:
                     return False
@@ -195,6 +199,30 @@ def close_idle_connections() -> None:
             sqlite3.Connection.close(conn)
         except sqlite3.Error:
             pass
+
+
+def _keep_one_open(stamp) -> None:
+    """Puts one fresh connection in the pool, as the next get_conn() would
+    open anyway: a process that uses the library then always holds the file,
+    which is how an upgrade in another process sees it is not alone."""
+    try:
+        # mode=rw: never creates a library that was just moved away.
+        conn = sqlite3.connect(f"file:{quote(os.path.abspath(DB_PATH))}?mode=rw", uri=True,
+                               factory=_TrackedConnection, check_same_thread=False)
+    except sqlite3.Error:
+        return
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()   # connecting alone opens nothing
+        with _pool_lock:
+            if len(_idle) < _POOL_MAX_IDLE and _file_stamp(DB_PATH) == stamp:
+                conn._pool_stamp = stamp
+                conn._in_pool = True
+                _idle.append(conn)
+                return
+    except sqlite3.Error:
+        pass
+    sqlite3.Connection.close(conn)
 
 
 def _take_idle(stamp):
@@ -259,8 +287,36 @@ def _ensure_ready():
             # again by the next caller instead of being used unmigrated.
             init_db()
             _db_ready = True
+            if not _opening_for_server:
+                confirm_upgrade(tries=5)   # a CLI or tool is about to use the library
         finally:
             _db_initializing = False
+
+
+def close_this_threads_connections() -> None:
+    """Closes the pool and whatever this thread still has open, for work that
+    needs the library files to itself. Nothing may use them after."""
+    close_idle_connections()
+    for ref in _open_connections.pop(threading.get_ident(), ()):
+        conn = ref()
+        if conn is not None:
+            with contextlib.suppress(sqlite3.Error):
+                sqlite3.Connection.close(conn)
+
+
+def open_for_server():
+    """init_db() for the server's start. An upgrade it runs stays unconfirmed
+    until the server answers a request, unlike one any other process runs."""
+    global _opening_for_server
+    _opening_for_server = True
+    try:
+        init_db()
+    finally:
+        _opening_for_server = False
+
+
+def opening_for_server() -> bool:
+    return _opening_for_server
 
 
 def get_conn():
@@ -369,6 +425,13 @@ def _safe_alter(conn, sql: str):
 
 
 APP_VERSION_SETTING = "app_version_last_opened"
+# The version whose program files last began to change this library. Not the
+# stamp above: an app-only update's trial start keeps that at the old version,
+# so that the old one can open the library again.
+CHANGED_BY_SETTING = "library_changed_by_version"
+# Ends the stamp's JSON while the two differ. Every version reads it as the
+# same stamp, and an older release's start writes the stamp without it.
+_TRIAL_MARK = " "
 
 DAMAGED_LIBRARY_MESSAGE = (
     "The library database (library.db in the library folder) is damaged, so Baihe can't open "
@@ -395,37 +458,52 @@ def _running_app_version():
     return portable.installed_app_version()
 
 
-def _checkout_stamp(conn):
+def _running_code_version():
+    """The version of the program files, or None for a source checkout."""
+    return portable.app_update_version() or _running_app_version()
+
+
+def library_changed_by(conn) -> str | None:
+    """The version whose program files last began to change this library."""
+    stamp, code = stored_app_version(conn), stored_app_version(conn, CHANGED_BY_SETTING)
+    if stamp is None or code is None or code == stamp:
+        return code or stamp
+    raw = conn.execute("SELECT value FROM app_settings WHERE key = ?", (APP_VERSION_SETTING,)).fetchone()[0]
+    # Unmarked: a release that knows only the stamp has opened it since.
+    return code if raw.endswith(_TRIAL_MARK) else stamp
+
+
+def stored_app_version(conn, key: str = APP_VERSION_SETTING) -> str | None:
+    """The version that last opened this database. None when none is recorded
+    (a brand-new database has no app_settings yet) or it isn't text (a NULL or
+    number stored by hand)."""
+    try:
+        row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
+    except sqlite3.OperationalError as e:
+        if "no such table" not in str(e):
+            raise
+        return None
+    try:
+        stored = json.loads(row[0]) if row else None
+    except (ValueError, TypeError):
+        return None
+    return stored if isinstance(stored, str) else None
+
+
+def _checkout_stamp(stored):
     """The version a source checkout records, or None to keep the stored one.
     A checkout never lowers the stamp: a library a newer installed copy opened
     must still be refused by an older one after a checkout opened it."""
-    try:
-        row = conn.execute("SELECT value FROM app_settings WHERE key = ?",
-                           (APP_VERSION_SETTING,)).fetchone()
-        stored = json.loads(row[0]) if row else None
-    except (ValueError, TypeError):
-        stored = None
     stored_v, source_v = _version_tuple(stored), _version_tuple(portable.SOURCE_VERSION)
     if stored_v and source_v and stored_v >= source_v:
         return None
     return portable.SOURCE_VERSION
 
 
-def _refuse_newer_database(conn, running):
+def _refuse_newer_database(stored, running):
     """An older build would silently misread columns a newer one added, so
     it must not open the database at all."""
     from lib.errors import NewerDatabaseError
-    try:
-        row = conn.execute("SELECT value FROM app_settings WHERE key = ?",
-                           (APP_VERSION_SETTING,)).fetchone()
-    except sqlite3.OperationalError:
-        return   # a brand-new database has no app_settings yet
-    if row is None:
-        return
-    try:
-        stored = json.loads(row[0])
-    except (ValueError, TypeError):   # a NULL or number stored by hand
-        return
     stored_v, running_v = _version_tuple(stored), _version_tuple(running)
     if stored_v and running_v and stored_v > running_v:
         raise NewerDatabaseError(
@@ -434,11 +512,42 @@ def _refuse_newer_database(conn, running):
             "backups folder inside your Baihe data folder.")
 
 
+def _write_versions(conn, stamp, code):
+    mark = _TRIAL_MARK if code and code != stamp else ""
+    for key, version, end in ((APP_VERSION_SETTING, stamp, mark), (CHANGED_BY_SETTING, code, "")):
+        if version:
+            conn.execute("""
+                INSERT INTO app_settings (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """, (key, json.dumps(version) + end))
+
+
+def _snapshot_before_upgrade(conn, code) -> bool:
+    """Copies an existing library aside when `code` is about to change it for
+    the first time. Not for a staged restore, whose live library stays as it is."""
+    old = library_changed_by(conn)
+    if getattr(_path_override, "path", None) or not code or code == old:
+        return False
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if old is None and "dramas" not in tables:
+        return False
+    taken = take_upgrade_snapshot(old, code)
+    if "app_settings" in tables:
+        # Before the first change, so a start killed half-way still shows whose changes are in here.
+        _write_versions(conn, stored_app_version(conn), code)
+        conn.commit()
+    return taken
+
+
 def init_db():
     running = _running_app_version()
     with contextlib.closing(get_conn()) as conn:
+        stored = stored_app_version(conn)
         if running:
-            _refuse_newer_database(conn, running)
+            _refuse_newer_database(stored, running)
+        stamp = running or _checkout_stamp(stored)
+        code = _running_code_version() or stamp
+        snapshot_taken = _snapshot_before_upgrade(conn, code)
         # Order matters: later steps read tables and columns that earlier
         # ones create (the ownership step needs users and app_settings).
         _create_library_tables(conn)
@@ -482,12 +591,7 @@ def init_db():
         _migrate_off_removed_test_engine(conn)
         _migrate_min_silence_to_new_default(conn)
         _migrate_clear_reading_speed_and_glossary_flags(conn)
-        stamp = running or _checkout_stamp(conn)
-        if stamp:
-            conn.execute("""
-                INSERT INTO app_settings (key, value) VALUES (?, ?)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value
-            """, (APP_VERSION_SETTING, json.dumps(stamp)))
+        _write_versions(conn, stamp, code)
         conn.commit()
     if index_built:
         import applog  # local import: applog imports db, so this can't be top-level
@@ -500,6 +604,8 @@ def init_db():
     _migrate_chapter_marks_per_account()
     _migrate_profiles_per_account()
     _create_account_reading_indexes()
+    if snapshot_taken:
+        prune_upgrade_snapshots()
 
 
 from db.schema import (  # noqa: E402,F401
@@ -616,6 +722,9 @@ from db.line_provenance import carry_line_provenance, provenance_hash  # noqa: E
 from db.library_folder import (  # noqa: E402,F401
     PRE_RESTORE_MARKER, fsync_dir, hold_restore_lock, is_kept_copy_name, library_startup_notes,
     recover_interrupted_restore, release_restore_lock)
+
+from db.upgrade_snapshot import (  # noqa: E402,F401
+    confirm_upgrade, prune as prune_upgrade_snapshots, take as take_upgrade_snapshot)
 
 
 # ---------------------------------------------------------------------------
@@ -950,17 +1059,10 @@ def reset_library():
     """
     import shutil
 
-    close_idle_connections()
     _close_leaked_connections()
     # The calling thread's own leftovers too: an open handle blocks removing
     # the files on Windows.
-    for ref in _open_connections.pop(threading.get_ident(), ()):
-        leftover = ref()
-        if leftover is not None:
-            try:
-                sqlite3.Connection.close(leftover)
-            except Exception:
-                pass
+    close_this_threads_connections()
     for suffix in ("", "-wal", "-shm", "-journal"):
         # A job thread closing its last connection can checkpoint and delete
         # the -wal/-shm files between a check and the remove, so just try.

@@ -305,11 +305,20 @@ def test_progress_default_and_write(client, isolated_db, comic):
     assert row["last_line_idx"] == 7 and row["audio_position_seconds"] == 12.5
 
 
+def test_an_older_page_save_answers_with_the_stored_page(client, isolated_db, comic):
+    url = f"/api/scanlate/dramas/{comic['drama']}/progress"
+    client.post(url, json={"page": 2, "at_ms": 2000})
+    r = client.post(url, json={"page": 1, "at_ms": 1000})
+    assert r.status_code == 200 and r.json() == {"last_page": 2, "percent_complete": 100.0}
+    assert client.post(url, json={"page": 1, "at_ms": 3000}).json()["last_page"] == 1
+
+
 def test_progress_422_and_404(client, isolated_db, comic):
     import db
     d = comic["drama"]
     url = f"/api/scanlate/dramas/{d}/progress"
-    for body in ({"page": 3}, {"page": 0}, {"page": "x"}, {}, {"page": 1, "extra": 1}):
+    for body in ({"page": 3}, {"page": 0}, {"page": "x"}, {}, {"page": 1, "extra": 1},
+                 {"page": 1, "at_ms": -1}, {"page": 1, "at_ms": "5"}, {"page": 1, "at_ms": 2**53 + 1}):
         assert client.post(url, json=body).status_code == 422, body
     assert db.get_progress(d) is None
     empty = db.create_drama(title_en="Empty")

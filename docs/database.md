@@ -78,7 +78,8 @@ for backup and restore operations see `runbook.md`.
     folders, crash recovery, `claim_new_drama_folder`; `_media_lock` and
     `STALE_MEDIA_STAGING_SECONDS` stay in `db/__init__.py`), `db/library_folder.py`
     (`fsync_dir` and the start-up check that puts back a library an interrupted
-    restore left renamed aside).
+    restore left renamed aside), `db/upgrade_snapshot.py` (the copy taken before
+    an upgrade, and putting it back).
 
 ## 2. Schema creation and migrations
 
@@ -110,6 +111,34 @@ and columns earlier ones create):
 
 Things to know:
 
+- **A copy before each upgrade.** When a version is about to change a library
+  another version last changed (the `library_changed_by_version` row in
+  `app_settings`, else the version stamp; a checkout only when it is ahead),
+  `init_db` first copies `library.db` and `sources.db` to
+  `<library>/backups/pre-upgrade/<utc>-from-<old>-to-<new>/` with an
+  `info.json`. A fresh library, a same-version start and a staged restore get
+  none; too little disk space skips it with a note. The newest 3 are kept, and
+  a failed upgrade prunes nothing except the in-between copies of the same
+  failing update. The copy is exact, so it holds what `library.db` holds.
+  - The row is written before the first change, and separately from the stamp:
+    an app-only update's trial start still stamps the old version, so that the
+    old one can open the library again (`portable.app_update_version` tells the
+    new program files apart). While the two differ the stamp's JSON ends in a
+    space; a release that doesn't know the row rewrites the stamp without it,
+    and the row then no longer counts.
+  - Only the server's start (`api/__main__.py` `_open_library`) puts one back:
+    when its own upgrade fails (not when that was a locked database), or when
+    a version finds a library another one changed, whose newest copy is from
+    this version and still `confirmed: false`.
+  - What it replaces is first kept as `<utc>-replaced-<version>/` in the same
+    folder (the newest 3); when that can't be written, nothing is replaced.
+    Nor is anything when another process has the library open, then or when the
+    upgrade began: a process that has used the library keeps a pooled connection
+    open for this.
+  - `confirmed` means "the library may have been used since": the server sets
+    it on every copy just before its first answer, and any other process that
+    opens the library sets it at once. A confirmed copy is only ever put back
+    by hand.
 - **`_safe_alter`** swallows only `duplicate column name`. `init_db` has no
   cross-process lock, so the API server and a second process can both reach
   the same missing-column check; the second `ALTER` then fails even though the
@@ -175,7 +204,7 @@ or `series` go when the parent goes.
 | `voice_bank` | Reusable voice clips; the file lives in `library/voice_bank/` | `voice_clone_service` | `save_voice_bank_entry` copies the clip first, then inserts |
 | `job_records` | Mirror of `background_jobs` job status for other processes | `jobs/job_store.py` | its own writes (upsert); see section 5 |
 | `gpu_lock` | Cross-process GPU slots with owner pid/instance, heartbeat and stale cutoff | `jobs/gpu_slots.py` only | `acquire`, `heartbeat`, `release`, `reap` |
-| `job_checkpoints`, `result_cache`, `job_stage_timings`, `line_provenance` | Resume points, cached model output, timings, per-line origin (engine, model, hashes). No foreign key to `dramas` | `job_checkpoint_service`, `job_timing`, `line_provenance_service` | `delete_drama` removes `line_provenance` and checkpoints explicitly |
+| `job_checkpoints`, `result_cache`, `job_stage_timings`, `line_provenance` | Resume points, cached model output, timings, per-line origin (engine, model, hashes). No foreign key to `dramas` | `job_checkpoint_service`, `job_timing`, `translate/line_provenance` | `delete_drama` removes `line_provenance` and checkpoints explicitly |
 | `app_settings` | JSON key/value store for runtime toggles; also backup settings and identity | `settings_service`, `auto_backup_service`, others | `get_app_setting`, `set_app_setting` |
 | `assistant_backlog` | Notes of the removed maintenance assistant: no longer read or written, kept so a library keeps its rows | none | none |
 | `metadata_research_cache`, `metadata_research_results`, `metadata_field_provenance` | Metadata lookups (results age out after `RESEARCH_RESULT_TTL_DAYS`) and where each applied value came from | `metadata_research_service` | `put_research_cache`, `put_research_result`, `add_field_provenance` |
@@ -200,6 +229,13 @@ nothing there can interfere with `db.save_lines()` or a library backup.
   lock error.
 - Schema is the `SCHEMA` string plus `_ADDED_COLUMNS`, applied by
   `_add_missing_columns`. This list is **not** covered by `_INIT_DB_MIGRATED_COLUMNS`.
+- A URL or error-text column is written only through `store.stored_url`,
+  `store.stored_key_url` or `store.stored_text`, and `cache_index` is keyed by
+  the URL's hash (`store.cache_key`): the file is in every backup, and a
+  fetched address can carry a signed token. `PRAGMA user_version`
+  (`SCRUBBED_VERSION`) records that older rows were rewritten through the same
+  functions once, in `migrate_file`; it is bumped only for such a scrub, never
+  for a column (`docs/sources-credential-audit.md`).
 - Every backup zip holds a backup-API snapshot of it (`store.snapshot_to`). A
   library restore rebuilds it with `store.migrate_file`, keeping the current
   settings table, or carries a snapshot of the live one when the zip has none;

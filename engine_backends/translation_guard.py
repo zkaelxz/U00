@@ -70,6 +70,27 @@ def _expected_words(source: str) -> float:
             + len(_WORD.findall(_CJK.sub(" ", source))))
 
 
+# A generation stuck on one phrase. Real repetition ("thank you" four times) is as long
+# as its source asks for, so only a run longer than the whole line needs counts.
+LOOP_MAX_PHRASE_WORDS = 12
+LOOP_MIN_REPEATS = 4
+LOOP_REASON = "repeats one phrase over and over"
+
+
+def runaway_loop(source: str, reply: str) -> bool:
+    """A phrase repeated back to back, far past what the source line can account for."""
+    words = [w.lower() for w in _WORD.findall(reply.replace("’", "'"))]
+    needed = _expected_words(source) + LONG_SLACK_WORDS
+    for size in range(1, LOOP_MAX_PHRASE_WORDS + 1):
+        same = 0  # words in a row that equal the word one phrase earlier
+        for i in range(size, len(words)):
+            same = same + 1 if words[i] == words[i - size] else 0
+            repeats = (same + size) // size
+            if repeats >= LOOP_MIN_REPEATS and repeats * size > needed:
+                return True
+    return False
+
+
 def _norm(text: str) -> str:
     return " ".join(_PUNCT.sub(" ", text.casefold()).split())
 
@@ -143,6 +164,8 @@ def unusable_reply(source: str, reply: str, allowed_runs=()):
         return "reasoning text"
     if _TASK_REFUSAL.match(text.replace("’", "'")):
         return "a refusal"
+    if runaway_loop(source, text):
+        return LOOP_REASON
     if leftover_source_script(text, allowed_runs):
         return LEFTOVER_SOURCE
     if _english_words(text) > ABSURD_LONG_FACTOR * _expected_words(source) + ABSURD_SLACK_WORDS:

@@ -29,7 +29,7 @@ import type {
   QueueItem, QueueSettingEdits, QueueSettingField, QueueSettingValue, QueueState, QueueStep, QueueStepSettings,
 } from '../../types/queue'
 import {
-  ADD_STEP_LABELS, HHMM, STEP_HELP, changedEdits, STEP_LABELS, canRemove, canRetry, finishedCount, itemName, queueSummary, runStateText, scheduleText,
+  ADD_STEP_LABELS, HHMM, STEP_HELP, changedEdits, STEP_LABELS, canRemove, canRetry, finishedCount, itemName, queueSummary, rulesSummary, runStateText, scheduleText,
   type AddStep, savedSettingValue, settingsStage, queueStatusLabel, statusTone, translateCostNote,
 } from './queueModel'
 import { useInterval } from '../../hooks/useInterval'
@@ -288,54 +288,56 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
               </button>
             )}
           </div>
-          <div className="queue-row">
-            <Field label="Start at">
-              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-            </Field>
-            <button
-              type="button"
-              className={buttonClass('secondary')}
-              disabled={busy || !HHMM.test(time)}
-              onClick={() => void act(() => setQueueSchedule(time))}
-            >
-              Set start time
-            </button>
-            {queue.schedule && !queue.schedule.missed && (
-              <button type="button" className={buttonClass('ghost')} disabled={busy} onClick={() => void act(() => setQueueSchedule(null))}>
-                Clear start time
-              </button>
-            )}
-          </div>
-          <div className="queue-row" role="group" aria-label="Night hours">
-            <Field label="Night from">
-              <input type="time" value={night?.start ?? queue.night.start} onChange={(e) => setNight({ start: e.target.value, end: night?.end ?? queue.night.end })} />
-            </Field>
-            <Field label="Night until">
-              <input type="time" value={night?.end ?? queue.night.end} onChange={(e) => setNight({ start: night?.start ?? queue.night.start, end: e.target.value })} />
-            </Field>
-            {night && (
+          <Section title="Schedule and rules" summary={rulesSummary(queue)} storageKey="jobs.queue.rules">
+            <div className="queue-row">
+              <Field label="Start at">
+                <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+              </Field>
               <button
                 type="button"
                 className={buttonClass('secondary')}
-                disabled={busy || !HHMM.test(night.start) || !HHMM.test(night.end) || night.start === night.end}
-                onClick={() => void act(() => setQueueNight({ ...night, self_check: queue.night.self_check })).then(() => setNight(null))}
+                disabled={busy || !HHMM.test(time)}
+                onClick={() => void act(() => setQueueSchedule(time))}
               >
-                Save night hours
+                Set start time
               </button>
-            )}
-          </div>
-          <div className="setting-list">
-            <Field label="Nightly self-check" help="Once a night, when nothing runs: a short test of transcription, comic reading and the translation key. You get an alert only when the same part fails two nights in a row.">
-              <Toggle checked={queue.night.self_check} disabled={busy}
-                onChange={(on) => void act(() => setQueueNight({ start: queue.night.start, end: queue.night.end, self_check: on }))} />
-            </Field>
-            <Field label="Stop the queue when an item fails">
-              <Toggle checked={queue.stop_on_failure} disabled={busy} onChange={(on) => void act(() => setQueuePolicy({ stop_on_failure: on }))} />
-            </Field>
-            <Field label="Run a transcription beside an online translation">
-              <Toggle checked={queue.overlap_online_translate} disabled={busy} onChange={(on) => void act(() => setQueuePolicy({ overlap_online_translate: on }))} />
-            </Field>
-          </div>
+              {queue.schedule && !queue.schedule.missed && (
+                <button type="button" className={buttonClass('ghost')} disabled={busy} onClick={() => void act(() => setQueueSchedule(null))}>
+                  Clear start time
+                </button>
+              )}
+            </div>
+            <div className="queue-row" role="group" aria-label="Night hours">
+              <Field label="Night from">
+                <input type="time" value={night?.start ?? queue.night.start} onChange={(e) => setNight({ start: e.target.value, end: night?.end ?? queue.night.end })} />
+              </Field>
+              <Field label="Night until">
+                <input type="time" value={night?.end ?? queue.night.end} onChange={(e) => setNight({ start: night?.start ?? queue.night.start, end: e.target.value })} />
+              </Field>
+              {night && (
+                <button
+                  type="button"
+                  className={buttonClass('secondary')}
+                  disabled={busy || !HHMM.test(night.start) || !HHMM.test(night.end) || night.start === night.end}
+                  onClick={() => void act(() => setQueueNight({ ...night, self_check: queue.night.self_check })).then(() => setNight(null))}
+                >
+                  Save night hours
+                </button>
+              )}
+            </div>
+            <div className="setting-list">
+              <Field label="Nightly self-check" help="Once a night, when nothing runs: a short test of transcription, comic reading and the translation key. You get an alert only when the same part fails two nights in a row.">
+                <Toggle checked={queue.night.self_check} disabled={busy}
+                  onChange={(on) => void act(() => setQueueNight({ start: queue.night.start, end: queue.night.end, self_check: on }))} />
+              </Field>
+              <Field label="Stop the queue when an item fails">
+                <Toggle checked={queue.stop_on_failure} disabled={busy} onChange={(on) => void act(() => setQueuePolicy({ stop_on_failure: on }))} />
+              </Field>
+              <Field label="Run a transcription beside an online translation">
+                <Toggle checked={queue.overlap_online_translate} disabled={busy} onChange={(on) => void act(() => setQueuePolicy({ overlap_online_translate: on }))} />
+              </Field>
+            </div>
+          </Section>
         </div>
       ) : (
         <p className="muted">Only an admin can start, pause or schedule the whole queue. You can pause or cancel your own items.</p>

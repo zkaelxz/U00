@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cancelHint, cancelNeedsConfirm, cancellingText, jobFailed, jobName, jobOutcomeDetail, jobOutcomeText, jobSucceeded, offersCancel, queueLine, queuePlace, shownStatus } from './jobs'
+import { attentionText, cancelHint, cancelNeedsConfirm, cancellingText, jobFailed, jobName, jobOutcomeDetail, jobOutcomeText, jobSucceeded, offersCancel, queueLine, queuePlace, shownStatus } from './jobs'
 
 describe('job outcome helpers', () => {
   it('treats a done job with a failed or cancelled outcome as not a success', () => {
@@ -131,5 +131,21 @@ describe('cancelNeedsConfirm', () => {
   it('keeps one click for queued and just-started jobs', () => {
     expect(cancelNeedsConfirm({ status: 'queued', kind: 'transcribe', progress: 0.5 })).toBe(false)
     expect(cancelNeedsConfirm({ status: 'running', kind: 'export', progress: null })).toBe(false)
+  })
+})
+
+describe('attentionText', () => {
+  const base = { status: 'running', message: 'Batch 2', error: null, outcome: null, outcome_message: null }
+
+  it('names why a running job is stuck, force stop first', () => {
+    expect(attentionText({ ...base, can_force_stop: true, stale: true })).toBe('Cancel was sent over a minute ago and it is still running.')
+    expect(attentionText({ ...base, stale: true, stalled: true })).toBe('Left behind: the process running it stopped.')
+    expect(attentionText({ ...base, stalled: true })).toBe('No progress for a while: it may be stuck.')
+  })
+
+  it('says the outcome of an ended job, else its error', () => {
+    expect(attentionText({ ...base, status: 'done', outcome: 'partial', outcome_message: '3 lines failed' })).toBe('Finished with problems: 3 lines failed')
+    expect(attentionText({ ...base, status: 'error', error: 'Disk full' })).toBe('Disk full')
+    expect(attentionText({ ...base, status: 'error', outcome: 'failed', error: 'Disk full' })).toBe('Failed: Disk full')
   })
 })

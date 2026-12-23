@@ -2,12 +2,11 @@
 start_llm_resegment_preview / get_llm_resegment_preview and
 /api/restructure/.../resegment/preview-llm). Fully mocked: no real LLM, no
 GPU, no subprocess. The preview must never write the drama's lines."""
-import queue
 
 import pytest
 
 import background_jobs
-from jobs import job_launch, process_worker
+from jobs import job_launch
 import db
 import resegment
 from engine_backends import engine_registry
@@ -96,25 +95,19 @@ def test_no_preview_until_one_finishes():
         resegmentation_service.get_llm_resegment_preview(99999)
 
 
-def test_ollama_runs_in_a_process_job_and_stores_on_done(monkeypatch):
+def test_a_cancelled_ollama_pass_keeps_the_usage_of_the_answers_it_got(monkeypatch):
     did = _seed()
     before = _snapshot(did)
-    captured = {}
 
-    def fake_process_job(job_id, target, args=(), on_done=None, **kw):
-        captured.update(job_id=job_id, target=target, kw=kw)
-        lines, language, eng, segments, script, min_pause = args
-        new_lines, changed = resegment.resegment_lines(lines, language)
-        on_done(job_id, {"lines": new_lines, "usage_calls": [(10, 2)],
-                         "changed": [(ln.id, ln.idx, ln.zh, p) for ln, p in changed]})
-        return True
-    monkeypatch.setattr(job_launch, "start_process_job", fake_process_job)
-    resegmentation_service.start_llm_resegment_preview(did, engine="ollama")
-    assert captured["target"] is resegment.resegment_subprocess_worker
-    assert captured["kw"]["gpu_touching"] is True
-    assert captured["kw"]["kill_whole_tree"] is True
-    assert captured["kw"]["start_method"] == "spawn"
-    assert resegmentation_service.get_llm_resegment_preview(did)["engine"] == "ollama"
+    def split(lines, *_a, usage_cb=None, check_cancel=None, **_kw):
+        usage_cb(1000, 200)
+        background_jobs.request_cancel(f"resegpreview_{did}")
+        check_cancel()
+    monkeypatch.setattr(resegment, "resegment_lines", split)
+    job = resegmentation_service.start_llm_resegment_preview(did, engine="ollama")
+    wait_for_job(job["job_id"])
+    assert background_jobs.get_status(job["job_id"])["status"] == "cancelled"
+    assert db.get_usage_summary(did)["input_tokens"] == 1000
     assert _snapshot(did) == before
 
 
@@ -314,14 +307,6 @@ def test_stale_preview_for_other_lines_is_not_read_back(monkeypatch):
     with pytest.raises(NotFoundError):
         resegmentation_service.get_llm_resegment_preview(did)
     assert did not in resegmentation_service._llm_previews
-
-
-def test_resegment_worker_leaves_the_parents_process_group(monkeypatch):
-    left = []
-    monkeypatch.setattr(process_worker, "start_own_process_group", lambda: left.append(True))
-    q = queue.Queue()
-    resegment.resegment_subprocess_worker([], "zh", None, None, "simplified", 0.5, q)
-    assert left == [True]
 
 
 def test_direct_llm_resegmentation_refuses_once_the_monthly_cap_is_used_up(monkeypatch):
