@@ -51,7 +51,7 @@ test('popover shows the job and cancels it', async ({ page }) => {
   await region.getByRole('button', { name: /^Cancel / }).click()
   await region.getByRole('button', { name: 'Confirm cancel' }).click()
   await expect.poll(() => cancelled).toEqual(['translate_3'])
-  await expect(page.getByTestId('job-pill')).toHaveText('Failed')
+  await expect(page.getByTestId('job-pill')).toHaveText('Cancelled')
 })
 
 test('no Cancel for a job a member does not own', async ({ page }) => {
