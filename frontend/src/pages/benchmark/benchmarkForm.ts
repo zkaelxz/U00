@@ -41,6 +41,7 @@ export const OCR_LABELS: Record<string, string> = {
   manga_ocr: 'Manga OCR',
   manga_ocr_ar: 'Manga OCR AR (experimental)',
   paddle_vl_manga: 'PaddleOCR-VL (manga)',
+  paddle_vl_18: 'PaddleOCR-VL 1.8 (manga, slow)',
 }
 
 const RUN_STATUS_LABELS: Record<string, string> = {
