@@ -1,6 +1,5 @@
 """Tests for the paid Claude read of burned-in captions. Fully mocked: no network, no real key."""
 import json
-import os
 import threading
 from types import SimpleNamespace
 
