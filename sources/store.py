@@ -525,6 +525,8 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("import_retry", "text_offset", "INTEGER"),
                   ("tracked_series", "save_cbz_by_user_id", "INTEGER"),
                   ("tracked_series", "auto_import", "INTEGER"),
+                  ("tracked_series", "next_check_at", "REAL"),
+                  ("tracked_series", "check_failures", "INTEGER NOT NULL DEFAULT 0"),
                   ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"),
                   ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"),
                   ("phone_sites", "popular_url", "TEXT NOT NULL DEFAULT ''"),
@@ -877,7 +879,8 @@ from sources.store_tracking import (  # noqa: E402,F401
     set_save_pending, untrack_series, known_chapters, move_tracked_series, chapters_waiting, poll_validators,
     save_poll_validators, list_tracked_series, follow_series, unfollow_series, followers,
     known_chapter_ids, record_new_chapters, CHECK_CYCLE_LEASE_KEY, _setting_float,
-    claim_check_cycle, release_check_cycle, mark_checked, list_notifications,
+    claim_check_cycle, release_check_cycle, mark_checked, chapter_arrivals, set_next_check,
+    clear_check_schedule, list_notifications,
     dismiss_notification, restore_notification, new_chapter_counts_by_drama, followed_dramas)
 from sources.store_domains import (  # noqa: E402,F401
     remember_images, hashes_seen_elsewhere, get_extraction, put_extraction, delete_extraction,

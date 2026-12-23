@@ -54,12 +54,6 @@ def test_claim_lease_and_release(isolated_db):
     assert store.claim_check_cycle(1120.0, lease_seconds=60) is not None
 
 
-def test_claim_min_gap_uses_last_finished_cycle(isolated_db):
-    store.set_setting("last_check_cycle", 5000.0)
-    assert store.claim_check_cycle(5100.0, 60, min_gap_seconds=3600) is None
-    assert store.claim_check_cycle(5100.0, 60, min_gap_seconds=0) is not None
-
-
 def _adapter(chapters):
     return FakeComicSource(make_client("fake_comic", ScriptedTransport()), chapters=chapters)
 
@@ -92,19 +86,20 @@ def test_second_cycle_while_one_runs_is_skipped(isolated_db, monkeypatch):
     assert "skipped" not in chapter_check_service.run_check_cycle(adapter_factory=lambda n: other)
 
 
-def test_scheduled_cycle_skips_if_another_process_just_finished(isolated_db, monkeypatch):
+def test_scheduled_cycle_leaves_what_another_process_just_checked(isolated_db, monkeypatch):
     monkeypatch.setattr(registry, "is_enabled", lambda name: True)
     store.track_series("fake_comic", "s1", "Series")
     store.set_setting("check_interval_hours", 1)
-    store.set_setting("last_check_cycle", time.time() - 60)
     called = []
     adapter = _adapter([("c1", "1")])
     factory = lambda n: called.append(n) or adapter  # noqa: E731
-    assert chapter_check_service.run_check_cycle(adapter_factory=factory, scheduled=True)["skipped"]
+    store.mark_checked("fake_comic", "s1")      # the other process's cycle
+    assert chapter_check_service.run_check_cycle(adapter_factory=factory, scheduled=True)["checked"] == 0
     assert called == []
-    store.set_setting("last_check_cycle", time.time() - 2 * 3600)
+    with store.connect() as conn:
+        conn.execute("UPDATE tracked_series SET last_checked=?, next_check_at=NULL", (time.time() - 2 * 3600,))
     out = chapter_check_service.run_check_cycle(adapter_factory=factory, scheduled=True)
-    assert "skipped" not in out and called == ["fake_comic"]
+    assert out["checked"] == 1 and called == ["fake_comic"]
 
 
 def test_scheduler_loop_starts_scheduled_cycles(isolated_db, monkeypatch):

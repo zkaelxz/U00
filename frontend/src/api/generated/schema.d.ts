@@ -20456,6 +20456,11 @@ export interface components {
             /** Last Checked */
             last_checked: number | null;
             /**
+             * Next Check At
+             * @description When a scheduled check next looks at this series; null while none will.
+             */
+            next_check_at: number | null;
+            /**
              * Save Cbz
              * @default false
              */
