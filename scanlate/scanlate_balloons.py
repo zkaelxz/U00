@@ -471,7 +471,13 @@ def _spike_ring_interior(roi):
         contours, _ = cv2.findContours((labels == best).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         interior = np.zeros((rh, rw), np.uint8)
         cv2.drawContours(interior, contours, -1, 1, thickness=-1)
-        if interior[rh // 2, rw // 2] and interior.mean() < t.BALLOON_FILLS_BOX:
+        if not (interior[rh // 2, rw // 2] and interior.mean() < t.BALLOON_FILLS_BOX):
+            continue
+        # Lettering that the closing fused into the band (a plain box's text beside its outline) lies
+        # outside the region; erasing only that region would leave the text.
+        middle = (slice(rh // 4, rh - rh // 4), slice(rw // 4, rw - rw // 4))
+        centre_ink = ink[middle] > 0
+        if centre_ink.sum() == 0 or (centre_ink & (interior[middle] > 0)).sum() >= t.BALLOON_SPIKE_CENTRE_INK * centre_ink.sum():
             return interior
     return None
 

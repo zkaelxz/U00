@@ -36,3 +36,16 @@ def test_erase_mask_leaves_the_spike_ring_alone():
     assert (mask.astype(bool) & local).sum() == 0
     lettering = (page[box["y"]:box["y"] + box["h"], box["x"]:box["x"] + box["w"]] < 128) & ~local
     assert (mask.astype(bool) & lettering).sum() >= 0.95 * lettering.sum()
+
+
+def test_plain_box_with_lettering_near_its_outline_keeps_the_lettering_in_the_erase():
+    page = np.full((200, 260), 255, np.uint8)
+    cv2.rectangle(page, (4, 4), (255, 195), 0, 4)
+    cv2.putText(page, "NO", (30, 120), cv2.FONT_HERSHEY_SIMPLEX, 2.2, 0, 5)
+    box = {"x": 0, "y": 0, "w": 260, "h": 200}
+    mask = scanlate_balloons.bubble_erase_mask("unused.png", box, image=page)
+    assert mask is not None
+    lettering = (page < 110)
+    lettering[:12] = lettering[-12:] = False
+    lettering[:, :12] = lettering[:, -12:] = False
+    assert (mask.astype(bool) & lettering).sum() >= 0.95 * lettering.sum()

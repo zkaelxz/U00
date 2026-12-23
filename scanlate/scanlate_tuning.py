@@ -113,6 +113,9 @@ BALLOON_FILLS_BOX = 0.9
 # paper inside that band must cover; spike spacing scales with the page.
 BALLOON_SPIKE_CLOSE_PX = (9, 13, 17, 21, 25)
 BALLOON_SPIKE_MIN_AREA = 0.3
+# Share of the ink in the box's middle half that must lie inside the spike ring, else the closing fused
+# lettering into the band and the ring is not a burst's.
+BALLOON_SPIKE_CENTRE_INK = 0.95
 # Below this share of a box, outside paper is a speck, not a measurable surround.
 BALLOON_OUTSIDE_MIN_SHARE = 0.01
 # Tone this much darker than a balloon's paper, joined to it through a neck under this share of its own
