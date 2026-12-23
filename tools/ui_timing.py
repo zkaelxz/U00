@@ -4,7 +4,7 @@ Usage:
   python tools/ui_timing.py library --synthetic 2000        # throw-away database, in this process
   python tools/ui_timing.py library --port 8640             # a running test instance
   python tools/ui_timing.py review --synthetic 20000        # one title of N lines: old read paths against the new ones
-  python tools/ui_timing.py find --port 8640
+  python tools/ui_timing.py find --port 8640 [--long --reverse --gap-seed 1223]   # 24 searches, real gaps
   python tools/ui_timing.py online --port 8640 [--sites site-a,site-b]
   python tools/ui_timing.py trace --port 8640 --sites site-a      # where one site's time goes
 
@@ -16,6 +16,7 @@ import argparse
 import contextlib
 import json
 import os
+import random
 import statistics
 import sys
 import tempfile
@@ -35,7 +36,33 @@ FIND_QUERIES = [
     ("zh", "斗罗大陆", "斗罗"),
     ("zh", "Tomb Raider Notes", "tomb"),
 ]
+# The 24-search set for the Find & Add proof: the 6 above plus 18 more well-known works, original and English names mixed.
+FIND_QUERIES_LONG = FIND_QUERIES + [
+    ("ja", "ワンピース", "ワンピース"),
+    ("ja", "Attack on Titan", "attack"),
+    ("ja", "鬼滅の刃", "鬼滅"),
+    ("ja", "Demon Slayer", "demon"),
+    ("ja", "呪術廻戦", "呪術"),
+    ("ja", "Jujutsu Kaisen", "jujutsu"),
+    ("ko", "전지적 독자 시점", "독자"),
+    ("ko", "Omniscient Reader", "omniscient"),
+    ("ko", "tower of god", "tower"),
+    ("ko", "신의 탑", "신의"),
+    ("ko", "외모지상주의", "외모"),
+    ("ko", "Lookism", "lookism"),
+    ("zh", "魔道祖师", "魔道"),
+    ("zh", "Mo Dao Zu Shi", "mo dao"),
+    ("zh", "全职高手", "全职"),
+    ("zh", "The King's Avatar", "avatar"),
+    ("zh", "一人之下", "一人之下"),
+    ("zh", "Hitman Hero", "hitman"),
+]
 TOP_N = 5
+GAP_SECONDS = (30, 60)  # idle time between searches; the per-site session breaks only show up with real gaps
+
+
+def is_english_query(query: str) -> bool:
+    return query.isascii()
 
 
 def median_ms(fn, runs: int = RUNS) -> float:
@@ -185,10 +212,17 @@ def review_synthetic(line_count: int) -> str:
                  ["Call", "ms"], rows)
 
 
-def find_http(port: str) -> str:
+def find_http(port: str, long_set: bool = False, reverse: bool = False, gap_seed: int | None = None) -> str:
     client = Client(port)
+    queries = list(FIND_QUERIES_LONG if long_set else FIND_QUERIES)
+    if reverse:
+        queries.reverse()  # a site's rate limit after the first run must not favour the same searches twice
+    gaps = random.Random(gap_seed) if gap_seed is not None else None
     rows, hits, clean, clean_hits = [], 0, 0, 0
-    for lang, query, expect in FIND_QUERIES:
+    by_kind = {"original": [0, 0, 0, 0], "English": [0, 0, 0, 0]}  # searches, hits, clean searches, clean hits
+    for n, (lang, query, expect) in enumerate(queries):
+        if gaps is not None and n:
+            time.sleep(gaps.uniform(*GAP_SECONDS))
         result, secs, state = client.job("/sources/search", {"query": query, "sources": None})
         entries = (result or {}).get("results") or []
         shown = [str(e.get("title", "")) for e in entries[:TOP_N]]
@@ -198,9 +232,14 @@ def find_http(port: str) -> str:
         # also scored apart from the ones where every asked site answered.
         errors = (result or {}).get("errors") or {}
         silent = sum(1 for m in errors.values() if str(m).startswith("No answer"))
+        tally = by_kind["English" if is_english_query(query) else "original"]
+        tally[0] += 1
+        tally[1] += ok
         if not silent:
             clean += 1
             clean_hits += ok
+            tally[2] += 1
+            tally[3] += ok
         slow = sorted(((result or {}).get("per_source_seconds") or {}).items(), key=lambda kv: -kv[1])[:3]
         rows.append([lang, query, state, str(len(entries)), f"{secs:.1f}", str(silent), str(len(errors) - silent),
                      "yes" if ok else "no",
@@ -208,8 +247,10 @@ def find_http(port: str) -> str:
                      " / ".join(shown).replace("|", "/")])
     out = table("Find & Add search", ["Lang", "Query", "State", "Results", "Seconds", "No answer", "Other errors", f"Expected in top {TOP_N}",
                                       "Slowest sources (s)", "Top titles"], rows)
-    return (out + f"\n\nAccuracy: {hits} of {len(FIND_QUERIES)} queries found the expected title in the top {TOP_N}."
-            f"\nWhere every asked site answered: {clean_hits} of {clean} searches.")
+    kinds = "".join(f"\nBy {k} name: {t[1]} of {t[0]} found; where every asked site answered: {t[3]} of {t[2]}."
+                    for k, t in by_kind.items())
+    return (out + f"\n\nAccuracy: {hits} of {len(queries)} queries found the expected title in the top {TOP_N}."
+            f"\nWhere every asked site answered: {clean_hits} of {clean} searches." + kinds)
 
 
 def online_http(port: str, sites: list[str] | None) -> str:
@@ -264,6 +305,9 @@ def main(argv=None) -> int:
     ap.add_argument("--synthetic", type=int, default=0, metavar="TITLES")
     ap.add_argument("--lines-per-title", type=int, default=200)
     ap.add_argument("--sites", default="")
+    ap.add_argument("--long", action="store_true", help="find: the 24-search set")
+    ap.add_argument("--reverse", action="store_true", help="find: run the set last to first")
+    ap.add_argument("--gap-seed", type=int, default=None, help="find: wait 30-60 s between searches (seeded)")
     args = ap.parse_args(argv)
     if args.screen == "library":
         print(library_synthetic(args.synthetic, args.lines_per_title) if args.synthetic else library_http(args.port))
@@ -274,7 +318,7 @@ def main(argv=None) -> int:
             sys.exit("trace needs --sites <one site name>")
         print(trace_http(args.port, args.sites.split(",")[0]))
     elif args.screen == "find":
-        print(find_http(args.port))
+        print(find_http(args.port, args.long, args.reverse, args.gap_seed))
     else:
         print(online_http(args.port, [s for s in args.sites.split(",") if s] or None))
     return 0
