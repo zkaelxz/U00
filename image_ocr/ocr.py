@@ -469,6 +469,17 @@ def extract_text_rapidocr(image_path: str, source_language: str = "zh", medium: 
     return ocr_layout.layout_text(lines, vertical)
 
 
+def extract_columns_rapidocr(image_path: str, source_language: str, width: int) -> tuple:
+    """(left text, right text) of one RapidOCR pass over a picture `width` pixels wide, each line going
+    to the half its centre is in. One pass over the whole picture, so no line is cut at the middle."""
+    result = _run_rapidocr("ko" if source_language == "ko" else "small", image_path)
+    lines = ocr_layout.lines_from_boxes(result.txts or (), getattr(result, "boxes", None))
+    if lines is None:  # no boxes to place the lines by: kept together rather than dropped
+        return "\n".join(result.txts or ()), ""
+    halves = ([ln for ln in lines if ln.x0 + ln.x1 < width], [ln for ln in lines if ln.x0 + ln.x1 >= width])
+    return tuple(ocr_layout.layout_text(half, False) if half else "" for half in halves)
+
+
 _PADDLE_VL_MANGA_REPO = "jzhang533/PaddleOCR-VL-For-Manga"
 # The manga repo's tokenizer files lack `image_token`, so its own processor
 # fails to load; the base repo's processor is compatible with the manga weights.
