@@ -63,7 +63,8 @@ Raw and translated text side by side, for proofing and language learning.
   better wording** opens a small box; sending it keeps your wording as a suggestion for the learned style (the
   same lines Review's edits teach it from) and leaves the line's English as it is. Your place is kept in this
   browser and for your account: opening the page again on any device goes back where you stopped most
-  recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). If you may
+  recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). A tab left
+  paused on an older place doesn't put that place back when you close it. If you may
   edit lines and the title has lines the Review risk view lists (flagged, marked, unsure or missing a
   speaker), a **7 lines to check** bar under the player steps through them in place: **Go to the next one**
   and **‹** (previous) move there without leaving the page, and while such a line is spoken its card says

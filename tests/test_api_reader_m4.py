@@ -6,6 +6,7 @@ patching translate_service.resolve_api_key / engine_registry.get_engine
 and the story/wiki/QA helpers the service calls.
 """
 import os
+import time
 from urllib.parse import quote
 
 import pytest
@@ -145,6 +146,45 @@ def test_overview_progress_and_notes(client, drama):
     assert client.get(f"{BASE}/{drama}/notes").json() == {"drama_id": drama, "notes": "mine"}
     assert client.post(f"{BASE}/{drama}/notes",
                        json={"notes": "x" * 100_001}).status_code == 422
+
+
+def test_an_older_page_save_keeps_the_newer_place(client, isolated_db):
+    did = isolated_db.create_drama(title_en="N", media_type="audio_drama")
+    isolated_db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh="字") for i in range(25)])
+    url = f"{BASE}/{did}/progress"
+    client.post(url, json={"page": 3, "chapter_size": 10, "at_ms": 2000})
+    late = client.post(url, json={"page": 1, "chapter_size": 10, "at_ms": 1000})
+    # The answer is about the page asked for (the Reader takes its last line from it); the stored place is not.
+    assert late.status_code == 200 and (late.json()["last_page"], late.json()["last_line_idx"]) == (1, 9)
+    assert client.get(f"{BASE}/{did}/overview").json()["last_page"] == 3
+    assert client.post(url, json={"page": 1, "at_ms": -1}).status_code == 422
+
+
+def test_an_older_watch_save_keeps_the_newer_place(client, drama):
+    url = f"{BASE}/{drama}/watch-position"
+    client.post(url, json={"seconds": 300, "at_ms": 2000})
+    assert client.post(url, json={"seconds": 20, "at_ms": 1000}).json()["seconds"] == 300
+    assert client.post(url, json={"seconds": 20, "at_ms": 3000}).json()["seconds"] == 20
+    assert client.post(url, json={"seconds": 20, "at_ms": 1.5}).status_code == 422
+
+
+@pytest.mark.parametrize("skew_ms", [-600_000, 600_000])
+def test_a_device_with_a_wrong_clock_still_saves_and_a_stale_tab_on_it_does_not(client, drama, skew_ms):
+    url = f"{BASE}/{drama}/watch-position"
+    now = int(time.time() * 1000)
+    device = now + skew_ms
+    client.post(url, json={"seconds": 300, "at_ms": now - 60_000, "sent_at_ms": now})
+    stale = client.post(url, json={"seconds": 20, "at_ms": device - 120_000, "sent_at_ms": device})
+    assert stale.json()["seconds"] == 300
+    assert client.post(url, json={"seconds": 40, "at_ms": device, "sent_at_ms": device}).json()["seconds"] == 40
+
+
+def test_a_request_held_up_on_the_way_does_not_count_as_newer(client, drama):
+    url = f"{BASE}/{drama}/watch-position"
+    now = int(time.time() * 1000)
+    client.post(url, json={"seconds": 300, "at_ms": now - 5_000, "sent_at_ms": now - 5_000})
+    late = client.post(url, json={"seconds": 20, "at_ms": now - 20_000, "sent_at_ms": now - 20_000})
+    assert late.json()["seconds"] == 300
 
 
 def test_progress_on_drama_without_lines_is_404(client, isolated_db):

@@ -3825,8 +3825,12 @@ export interface components {
         };
         /** ComicProgressRequest */
         ComicProgressRequest: {
+            /** At Ms */
+            at_ms?: number | null;
             /** Page */
             page: number;
+            /** Sent At Ms */
+            sent_at_ms?: number | null;
         };
         /** ComicRegion */
         ComicRegion: {
@@ -13764,6 +13768,8 @@ export interface components {
         };
         /** ReaderProgressRequest */
         ReaderProgressRequest: {
+            /** At Ms */
+            at_ms?: number | null;
             /**
              * Chapter Size
              * @default 40
@@ -13771,6 +13777,8 @@ export interface components {
             chapter_size?: number;
             /** Page */
             page: number;
+            /** Sent At Ms */
+            sent_at_ms?: number | null;
         };
         /** ReaderRecap */
         ReaderRecap: {
@@ -13884,8 +13892,12 @@ export interface components {
         };
         /** ReaderWatchPositionRequest */
         ReaderWatchPositionRequest: {
+            /** At Ms */
+            at_ms?: number | null;
             /** Seconds */
             seconds: number;
+            /** Sent At Ms */
+            sent_at_ms?: number | null;
         };
         /** ReaderWhoRequest */
         ReaderWhoRequest: {

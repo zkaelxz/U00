@@ -25,20 +25,26 @@ export const SERVER_SAVE_EVERY_MS = 15000
 /** A saved place: seconds into the title, and when it was saved (ms since 1970; null when not known). */
 export interface SavedPlace { seconds: number; at: number | null }
 
-/** Which saved place to go on from: this browser's, or the account's from the server when that one is newer. A place
- *  this browser saved before it kept times (`at` null) is kept, as it was before the server had places. */
-/** The account's place, or null when it is the one this browser already sent or heard: the server's time also moves
- *  when the Reader saves a page, which would make an old place look newer than this browser's. */
+/** The account's place, or null when it is the one this browser already sent or heard: for a place saved before the
+ *  server kept its time, the time it gives also moves when the Reader saves a page, which would make an old place look
+ *  newer than this browser's. */
 export function freshServerPlace(server: SavedPlace | null, seen: number | null): SavedPlace | null {
   return server && seen !== null && Math.abs(server.seconds - seen) < 0.5 ? null : server
 }
 
-export function newerPlace(local: SavedPlace, server: SavedPlace | null): number {
-  if (!server || !(server.seconds > 0)) return local.seconds
-  if (!(local.seconds > 0)) return server.seconds
-  if (local.at === null) return local.seconds
-  return (server.at ?? 0) > local.at ? server.seconds : local.seconds
+/** Which saved place to go on from: this browser's, or the account's from the server when that one is newer. A place
+ *  this browser saved before it kept times (`at` null) is kept, as it was before the server had places. */
+export function newerPlace(local: SavedPlace, server: SavedPlace | null): SavedPlace {
+  if (!server || !(server.seconds > 0)) return local
+  if (!(local.seconds > 0)) return server
+  if (local.at === null) return local
+  return (server.at ?? 0) > local.at ? server : local
 }
+
+/** Whether the player is somewhere else than where this tab last was. A tab left paused has not moved, so saving its
+ *  place again on closing it must not count as newer than what another tab or device saved since. */
+export const hasMoved = (last: SavedPlace | undefined, seconds: number): boolean =>
+  !last || Math.abs(last.seconds - seconds) >= 0.5
 
 type Timed = Pick<ReviewLine, 'idx' | 'start'>
 

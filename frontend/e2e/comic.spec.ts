@@ -41,7 +41,7 @@ test('manhua: resumes at the saved page in vertical scroll and saves progress', 
   const shown = Number((await label(page).textContent())!.match(/Page (\d)/)![1])
   await expect(page).toHaveURL(new RegExp(`page=${shown}$`))
   await expect.poll(() => s.progressPosts.at(-1), { timeout: 5000 }).toBe(shown)
-  expect(s.calls.filter((c) => c.method === 'POST').every((c) => JSON.stringify(c.body) === `{"page":${(c.body as { page: number }).page}}`)).toBe(true)
+  for (const c of s.calls.filter((c) => c.method === 'POST')) expect(c.body).toEqual({ page: expect.any(Number), at_ms: expect.any(Number), sent_at_ms: expect.any(Number) })
   // The next pages are fetched ahead of time.
   await expect.poll(() => s.images.includes(`${pageIdOf(7, shown + 1)}:original`)).toBe(true)
 

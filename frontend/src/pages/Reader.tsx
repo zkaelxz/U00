@@ -411,7 +411,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving) => {
     if (accountWritesBlocked()) return
     // Leaving the page: the reply has nowhere to go, but the save must still reach the server.
-    readerApi.saveProgress(p.id, p.page, p.size, leaving ? keepaliveFetch : undefined).then(
+    readerApi.saveProgress(p.id, p.page, p.size, Date.now(), leaving ? keepaliveFetch : undefined).then(
       (r) => {
         if (leaving) return
         setLastIdx({ page: p.page, size: p.size, idx: r.last_line_idx })
