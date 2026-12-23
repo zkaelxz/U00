@@ -747,7 +747,8 @@ Reader's Ask is logged and stop at the cap. Line actions, Reader, Discover, meta
 fallback and Groq transcription now write every paid call to the usage log, failed requests too (Groq at no
 cost when it failed, and under its own name when the audio length could not be read); the review passes, Fix
 flagged, glossary, narration, re-segmentation and Scanlate keep logging each successful request through their
-own callbacks, so a failed request there adds no row. A job a rule stopped shows the reason on the Jobs page,
+own callbacks, so a failed request there adds no row. An engine's **Test** button and the real-model check are logged
+too. A row the library is too busy to take still counts against the cap and is saved with the next one. A job a rule stopped shows the reason on the Jobs page,
 and the batch checker fails a batch as expired only when the provider still reports it pending after 49 hours.
 
 ### Benchmark Lab

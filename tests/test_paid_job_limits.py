@@ -5,6 +5,7 @@ work with no cap all end the work with a plain reason. Fakes only."""
 import contextlib
 import datetime
 from lib import clock
+import sqlite3
 import threading
 import time
 from types import SimpleNamespace
@@ -62,6 +63,23 @@ class FakeClaude:
         if self.fail:
             raise RuntimeError("the engine is down")
         return _reply(self.reply)
+
+
+class FakeBatchEngine:
+    """Claude-shaped engine reached through translate_batch, which reports its tokens on last_usage."""
+    name = "claude"
+    model = "claude-sonnet-5-5"
+    supports_reference = True
+
+    def __init__(self):
+        self.requests = 0
+        self.last_usage = {}
+
+    def translate_batch(self, texts, _context):
+        self.requests += 1
+        self.last_usage = {"input_tokens": 1000, "output_tokens": 200, "cache_read_tokens": 400,
+                           "cache_write_tokens": 0}
+        return [f"EN:{t}" for t in texts]
 
 
 @pytest.fixture(autouse=True)
@@ -122,6 +140,54 @@ class TestRecordCall:
     def test_a_hosted_ollama_model_is_logged_even_with_no_tokens(self):
         hosted = SimpleNamespace(name="ollama", model="gpt-oss:120b-cloud")
         assert paid_calls.record_call(hosted, "ollama", "op", {})
+
+
+class TestUsageRowsSurviveTheDatabase:
+    """The money is spent when the provider answers, so a row the database cannot take
+    must still count toward the caps and reach the log later."""
+
+    @pytest.fixture
+    def locked(self, monkeypatch):
+        """Holds the write lock, as a long write elsewhere does; call it to let go."""
+        monkeypatch.setattr(db, "_BUSY_TIMEOUT_MS", 20)
+        holder = sqlite3.connect(db.DB_PATH, isolation_level=None)
+        holder.execute("BEGIN IMMEDIATE")
+        yield lambda: holder.execute("ROLLBACK")
+        holder.close()
+
+    def test_a_locked_database_neither_fails_the_call_nor_hides_its_cost(self, locked):
+        did, user = 1, 7
+        with db.spending_for(user):
+            paid_calls.usage_logger(did, "claude", FakeClaude(), "op")(1_000_000, 0)
+        assert _usage_rows() == []
+        assert db.get_month_spend() == pytest.approx(2.0)
+        assert db.get_logged_user_month_spend(user) == pytest.approx(2.0)
+        assert db.get_logged_user_month_spend(user + 1) == 0
+        assert db.get_month_spend_by_user() == {user: pytest.approx(2.0)}
+        locked()
+        db.log_usage(None, "claude", "claude-sonnet-5-5", "next", 1, 1, 0.5)
+        assert [r["operation"] for r in _usage_rows()] == ["op", "next"]
+        assert db.get_month_spend() == pytest.approx(2.5)
+
+    def test_a_locked_database_does_not_make_a_retrying_engine_pay_twice(self, locked, monkeypatch):
+        from engine_backends import openai_compat
+        sent = []
+        monkeypatch.setattr(openai_compat, "post_json", lambda *a, **k: sent.append(1) or (
+            {"usage": {"prompt_tokens": 10, "completion_tokens": 5},
+             "choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]}, {}))
+        engine = openai_compat.OpenAIEngine("k")
+        assert llm_tasks.call_llm_json(
+            engine, "p", usage_cb=paid_calls.usage_logger(None, "openai", engine, "op")) == "{}"
+        assert len(sent) == 1
+
+    def test_a_title_deleted_while_its_request_ran_keeps_the_spend(self):
+        did = _drama()
+        log = paid_calls.usage_logger(did, "claude", FakeClaude(), "op")
+        db.delete_drama(did)
+        log(1_000_000, 0)
+        (row,) = _usage_rows()
+        assert row["drama_id"] is None
+        assert db.get_month_spend() == pytest.approx(2.0)
 
 
 class TestCallLimits:
@@ -779,12 +845,24 @@ class TestOtherPaidPathsAreLogged:
         (row,) = _usage_rows()
         assert row["operation"] == "reader_ask" and row["input_tokens"] == 0
 
-    def test_a_discover_call_is_logged(self):
+    def test_a_discover_search_translation_is_logged(self, monkeypatch):
         from services import discover_lookup_service
-        engine = FakeClaude(reply='["x"]')
-        with discover_lookup_service._metered(engine, "discover_translate_query"):
-            llm_tasks.call_llm_json(engine, "p", fallback="[]")
-        assert _usage_rows()[0]["operation"] == "discover_translate_query"
+        engine = FakeBatchEngine()
+        monkeypatch.setattr(discover_lookup_service, "_build_engine", lambda name: engine)
+        out = discover_lookup_service.translate_query("wandering princess", "claude")
+        assert out["translated"] == "EN:wandering princess"
+        (row,) = _usage_rows()
+        assert (row["operation"], row["input_tokens"], row["output_tokens"], row["cache_read_tokens"]) == (
+            "discover_translate_query", 1000, 200, 400)
+
+    def test_a_discover_search_translation_stops_at_the_monthly_cap(self, monkeypatch):
+        from services import discover_lookup_service
+        engine = FakeBatchEngine()
+        monkeypatch.setattr(discover_lookup_service, "_build_engine", lambda name: engine)
+        db.log_usage(None, "claude", engine.model, "earlier", 1, 1, 50.0)
+        with pytest.raises(UnsupportedOperationError, match="cap"):
+            discover_lookup_service.translate_query("wandering princess", "claude")
+        assert engine.requests == 0
 
     def test_a_groq_transcription_is_logged_by_the_audio_hour(self):
         from services import transcribe_service

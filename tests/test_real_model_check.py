@@ -6,6 +6,7 @@ import os
 import pytest
 
 import background_jobs
+import db
 from engine_backends import local
 from services import settings_service
 from services import diagnostics_gaps_service as gaps
@@ -292,7 +293,7 @@ def test_paddle_models_not_found_is_could_not_check_never_missing(monkeypatch, t
 # --- Translate -------------------------------------------------------------
 
 @pytest.fixture
-def ollama(monkeypatch):
+def ollama(isolated_db, monkeypatch):
     state = {"installed_error": None, "reply": {"message": {"content": "Hello"}},
              "chat_error": None, "payload": None}
 
@@ -311,7 +312,9 @@ def ollama(monkeypatch):
 
 
 def test_translate_passes_and_never_pulls(ollama):
+    ollama["reply"].update(prompt_eval_count=30, eval_count=3)
     r = _run("translate")
+    assert db.get_usage_summary()["input_tokens"] == 30 and db.get_month_spend() > 0   # billed by Ollama's cloud
     assert r["status"] == svc.PASS
     assert ollama["payload"]["stream"] is False
 

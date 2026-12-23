@@ -5,6 +5,9 @@ tool's history. The tables are created by db.init_db."""
 import contextlib
 import contextvars
 import datetime
+import logging
+import sqlite3
+import threading
 from lib import clock
 from typing import List
 
@@ -70,22 +73,58 @@ def current_spender():
     return user_id if isinstance(user_id, int) and not isinstance(user_id, bool) else None
 
 
+# Rows the database could not take (locked past the busy timeout, disk full), as
+# (library file, row). The money is spent either way, so they count toward the caps
+# and are written with the next row; only closing the app first loses them.
+_unsaved = []
+_unsaved_lock = threading.Lock()
+
+
+def _save_rows(rows: list) -> None:
+    with contextlib.closing(db.get_conn()) as conn:
+        # A title deleted while its request was running: keep the spend, without the
+        # title, as ON DELETE SET NULL does for the rows it already had.
+        conn.executemany("""
+            INSERT INTO usage_log (drama_id, engine, model, operation, input_tokens,
+                                    output_tokens, estimated_cost_usd, created_at, cache_read_tokens,
+                                    user_id)
+            VALUES ((SELECT id FROM dramas WHERE id = :drama_id), :engine, :model, :operation,
+                    :input_tokens, :output_tokens, :estimated_cost_usd, :created_at,
+                    :cache_read_tokens, :user_id)
+        """, rows)
+        conn.commit()
+
+
+def _unsaved_rows(since: str) -> list:
+    with _unsaved_lock:
+        return [row for path, row in _unsaved if path == db.DB_PATH and row["created_at"] >= since]
+
+
 def log_usage(drama_id: int | None, engine: str, model: str, operation: str,
               input_tokens: int = 0, output_tokens: int = 0, estimated_cost_usd: float = 0.0,
               cache_read_tokens: int = 0):
     """input_tokens is the whole prompt; cache_read_tokens is the part of
     it a provider served from its prompt cache. The row records who the
-    spending is for (current_spender), None for the PC owner or unknown."""
+    spending is for (current_spender), None for the PC owner or unknown.
+
+    Never raises for a busy or full database: the request is already paid for, and an
+    error here would fail its result, or make a retrying caller pay for it again."""
     user_id, job_id = db.current_spender(), _spender.get()[1]
-    with contextlib.closing(db.get_conn()) as conn:
-        conn.execute("""
-            INSERT INTO usage_log (drama_id, engine, model, operation, input_tokens,
-                                    output_tokens, estimated_cost_usd, created_at, cache_read_tokens,
-                                    user_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (drama_id, engine, model, operation, input_tokens, output_tokens,
-              estimated_cost_usd, clock.utcnow().isoformat(), cache_read_tokens or 0, user_id))
-        conn.commit()
+    path = db.DB_PATH
+    with _unsaved_lock:
+        rows = [row for at, row in _unsaved if at == path]
+        _unsaved[:] = [entry for entry in _unsaved if entry[0] != path]
+    rows.append({"drama_id": drama_id, "engine": engine, "model": model, "operation": operation,
+                 "input_tokens": input_tokens, "output_tokens": output_tokens,
+                 "estimated_cost_usd": estimated_cost_usd, "created_at": clock.utcnow().isoformat(),
+                 "cache_read_tokens": cache_read_tokens or 0, "user_id": user_id})
+    try:
+        _save_rows(rows)
+    except sqlite3.OperationalError as exc:
+        with _unsaved_lock:
+            _unsaved.extend((path, row) for row in rows)
+        logging.getLogger(__name__).warning(
+            "%d usage row(s) not saved yet, kept for the next one: %s", len(rows), exc)
     for listener in _spend_listeners:
         try:
             listener(estimated_cost_usd)
@@ -134,12 +173,12 @@ def get_logged_month_spend(now: datetime.datetime | None = None, since_reset: bo
     """Estimated spend logged so far in the current calendar month (UTC),
     across the whole library: only rows at or after an active reset unless
     `since_reset=False` (the full month, for stats and display)."""
-    now = now or clock.utcnow()
+    since = _month_start(now or clock.utcnow(), since_reset)
     with contextlib.closing(db.get_conn()) as conn:
         row = conn.execute(
             "SELECT COALESCE(SUM(estimated_cost_usd), 0) AS spent FROM usage_log WHERE created_at >= ?",
-            (_month_start(now, since_reset),)).fetchone()
-    return float(row["spent"])
+            (since,)).fetchone()
+    return float(row["spent"]) + sum(r["estimated_cost_usd"] for r in _unsaved_rows(since))
 
 
 def get_imported_month_spend(now: datetime.datetime | None = None) -> float:
@@ -168,13 +207,16 @@ def get_month_spend(now: datetime.datetime | None = None, since_reset: bool = Tr
 def get_month_spend_by_user(now: datetime.datetime | None = None) -> dict:
     """{user_id: spend} this month, counted like get_user_month_spend, for
     every member with logged or pending spend."""
-    now = now or clock.utcnow()
+    since = _month_start(now or clock.utcnow(), True)
     with contextlib.closing(db.get_conn()) as conn:
         rows = conn.execute(
             "SELECT user_id, COALESCE(SUM(estimated_cost_usd), 0) AS spent FROM usage_log "
             "WHERE created_at >= ? AND user_id IS NOT NULL GROUP BY user_id",
-            (_month_start(now, True),)).fetchall()
+            (since,)).fetchall()
     spend = {r["user_id"]: float(r["spent"]) for r in rows}
+    for row in _unsaved_rows(since):
+        if row["user_id"] is not None:
+            spend[row["user_id"]] = spend.get(row["user_id"], 0.0) + row["estimated_cost_usd"]
     for user_id, usd in db.unbilled_bulk_usd_by_user().items():
         if user_id is not None:
             spend[user_id] = spend.get(user_id, 0.0) + usd
@@ -182,12 +224,13 @@ def get_month_spend_by_user(now: datetime.datetime | None = None) -> dict:
 
 
 def get_logged_user_month_spend(user_id: int, now: datetime.datetime | None = None) -> float:
-    now = now or clock.utcnow()
+    since = _month_start(now or clock.utcnow(), True)
     with contextlib.closing(db.get_conn()) as conn:
         row = conn.execute(
             "SELECT COALESCE(SUM(estimated_cost_usd), 0) AS spent FROM usage_log "
-            "WHERE created_at >= ? AND user_id = ?", (_month_start(now, True), user_id)).fetchone()
-    return float(row["spent"])
+            "WHERE created_at >= ? AND user_id = ?", (since, user_id)).fetchone()
+    return float(row["spent"]) + sum(r["estimated_cost_usd"] for r in _unsaved_rows(since)
+                                     if r["user_id"] == user_id)
 
 
 def get_user_month_spend(user_id: int, now: datetime.datetime | None = None) -> float:

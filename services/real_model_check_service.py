@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import threading
+import types
 import wave
 
 import requests
@@ -292,7 +293,7 @@ def _check_ocr() -> str:
 
 
 def _check_translate() -> str:
-    from engine_backends import local as engine_local
+    from engine_backends import local as engine_local, paid_calls
     from services import settings_service
     base_url = settings_service.ollama_url()
     model = engine_local.OLLAMA_DEFAULT_MODEL
@@ -304,6 +305,8 @@ def _check_translate() -> str:
                           f"Translate to English, reply with the translation only: {_TRANSLATE_TEXT}"}],
             "options": {"num_ctx": 2048},
         })
+        paid_calls.record_call(types.SimpleNamespace(model=model), "ollama", "model_check",
+                               engine_local.ollama_usage(reply))
     except engine_local.OllamaUnavailableError as exc:
         if exc.reason == "ollama_timeout":
             raise _Failed(exc.message) from None

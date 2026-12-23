@@ -791,8 +791,8 @@ Settings defaults (a historical novel gets its genre style note). On a stream ti
 prompt on, Fix flagged and the line AI actions use that prompt too. New English that still leaves out a
 glossary name is saved without a flag. When hearing a line again changes its source text, the AI is still told the
 reason you flagged it for, and if no new English lands the line is marked "Source changed" with that reason
-kept in its note. Fix flagged, the AI flag pass, the consistency check, emotion tagging, translation notes and
-AI re-segmentation are refused with "the monthly cap is used up" once this month's Spending cap is spent.
+kept in its note. Fix flagged, the AI flag pass, the consistency check, emotion tagging, translation notes,
+romanizing credits and AI re-segmentation are refused with "the monthly cap is used up" once this month's Spending cap is spent.
 After a Compare transcription run, **Flag differences** flags the lines the other engine heard differently
 from the saved text (below about 60% alike), with both versions in the note; it leaves lines that already have
 a flag or were edited since, and clears its own flag on a rerun where the lines now agree. **Re-split long

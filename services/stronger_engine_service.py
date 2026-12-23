@@ -299,12 +299,21 @@ def try_line(drama_id: int, line_id: int, engine_name: str) -> dict:
         [line], context["source_language"])
     context["speaker_labels"] = [character_names.get(line.speaker)]
     context["recent_context"] = recent
+
+    def log_spend():
+        return _log_spend(drama_id, engine_name, engine)
+
     try:
         try:
             results = list(llm_tasks.call_batch_bounded(
-                engine, lambda: engine.translate_batch([line.zh], context)) or [])
-        finally:
-            cost = _log_spend(drama_id, engine_name, engine)
+                engine, lambda: engine.translate_batch([line.zh], context),
+                on_late_result=log_spend) or [])
+        except (shared.LLMTaskTimeout, shared.TranslationCancelled):
+            raise  # still running: on_late_result logs its real tokens when it answers
+        except Exception:
+            log_spend()
+            raise
+        cost = log_spend()
     except shared.ContentModerationBlocked:
         raise UnsupportedOperationError(
             f"{engine_name} refused this line on content grounds.") from None

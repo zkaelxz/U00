@@ -16,6 +16,7 @@ from .local import (OllamaEngine, _ollama_chat, abort_check_var, is_ollama_cloud
 from .openai_compat import OpenAIEngine
 from .paid_calls import TranslateRunStopped, current_limits
 from .shared import (
+    _empty_usage,
     _backoff_wait_var,
     ContentModerationBlocked,
     MAX_REQUESTS_PER_BATCH,
@@ -362,12 +363,12 @@ def _run_bounded(scope: _BoundedScope, fn, engine=None, deadline: float | None =
     return box["value"]
 
 
-def _limited(run, usage_cb, logs: bool = True):
+def _limited(run, usage_cb):
     """Runs a request under the job's CallLimits; a worker's is counted outside."""
     limits = current_limits()
     if limits is None or _in_worker_var.get():
         return run(usage_cb)
-    return limits.call(run, usage_cb, logs=logs)
+    return limits.call(run, usage_cb)
 
 
 def call_llm_json(engine, prompt: str, max_tokens: int = 2000, fallback: str | None = "[]",
@@ -445,11 +446,21 @@ def call_batch_bounded(engine, fn, on_late_result=None):
     """Runs one engine.translate_batch-style call (fn, no arguments) under the
     batch deadline, so a hung engine ends the call and Cancel is noticed within
     a moment instead of after the SDK's own timeouts. on_late_result() runs once
-    if fn returns after the call was abandoned (see _run_bounded)."""
-    def run(_callback, late_result=None):
-        return _bounded(fn, engine, batch_deadline_for(engine), late_result or on_late_result)
+    if fn returns after the call was abandoned (see _run_bounded).
 
-    return _limited(run, None, logs=False)
+    Inside paid_calls.logged_calls the tokens the engine reports are logged there;
+    any other caller logs them itself."""
+    def run(callback, late_result=None):
+        def batch():
+            try:
+                return fn()
+            finally:
+                usage = getattr(engine, "last_usage", None)
+                if callback is not None and isinstance(usage, dict):
+                    callback(*(usage.get(k, 0) or 0 for k in _empty_usage()))
+        return _bounded(batch, engine, batch_deadline_for(engine), late_result or on_late_result)
+
+    return _limited(run, None)
 
 
 def _is_deepseek(engine) -> bool:

@@ -42,7 +42,7 @@ def autofill(payload: AutofillRequest, request: Request, drama_id: int = Path(ge
 @router.post("/dramas/{drama_id}/romanize-credits", dependencies=[require_permission("lines.edit")],
              response_model=RomanizeCreditsResult,
              summary="Romanize the credits with an LLM and store them beside the originals",
-             responses=error_responses(404, 422, 503, 403, 429))
+             responses=error_responses(400, 404, 422, 503, 403, 429))
 def romanize_credits(payload: RomanizeCreditsRequest, request: Request, drama_id: int = Path(ge=1)):
     # A drama-metadata write (lines.edit) that also calls an engine: a
     # paid one needs engines.paid, checked against the engine that will run.
