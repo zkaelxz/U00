@@ -8,6 +8,7 @@ import threading
 import time
 
 import background_jobs
+from core import kept_as_checked
 from jobs import job_launch, job_table
 from bulk.bulk_apply import (apply_bulk_results, apply_consistency_results, apply_emotion_results,
                         apply_flag_results, apply_notes_results, require_bulk_job)
@@ -180,8 +181,12 @@ def run_scheduled_job(bulk_job_id: int, engine, cost_cap_usd: float | None = Non
     did = job["drama_id"]
     rows = {r["line_id"]: r for r in db.list_bulk_job_lines(bulk_job_id)}
     lines = db.load_line_objects(did)
+    keep_checked = args.get("keep_checked", False)
     eligible = {ln.id for ln in lines
                 if ln.id in rows and (ln.en or "") == (rows[ln.id]["en_at_submit"] or "")}
+    checked = {ln.id for ln in lines if kept_as_checked(ln, keep_checked)}
+    ticked_since = eligible & checked
+    eligible -= checked
     drama = db.get_drama(did) or {}
     terms = args.get("glossary_terms")
     options = {"batch_size": args.get("batch_size"),
@@ -194,7 +199,7 @@ def run_scheduled_job(bulk_job_id: int, engine, cost_cap_usd: float | None = Non
         context_window=args.get("context_window", 6), style_note=args.get("style_note", ""),
         style_guidelines=args.get("style_guidelines", ""), **options)
 
-    save, _notes, kept = own_lines_callbacks(did, lines, provenance)
+    save, _notes, kept = own_lines_callbacks(did, lines, provenance, keep_checked)
     cap = {}
     _, errors = translate_pipeline.translate_lines_with_engine(
         lines, engine, drama_meta=drama, style_note=args.get("style_note", ""),
@@ -216,9 +221,10 @@ def run_scheduled_job(bulk_job_id: int, engine, cost_cap_usd: float | None = Non
         month_cap_left_cb=((lambda: max(0.0, monthly_cap_usd - db.get_month_spend()))
                            if monthly_cap_usd else None))
     finish_translation_run(did, lines, engine, job["engine"], args.get("style_preset", ""), terms,
-                           errors, cancelled=bool(cancel_check_cb and cancel_check_cb()) or gate.closed, enforce_ids={ln.id for ln in lines})
-    return {"translated": len(eligible), "skipped_changed": len(rows) - len(eligible),
-            "kept_your_edit": len(kept), "batch_errors": len(errors), "cap_reached": cap.get("spent"),
+                           errors, cancelled=bool(cancel_check_cb and cancel_check_cb()) or gate.closed, enforce_ids={ln.id for ln in lines} - checked,
+                           keep_checked=keep_checked)
+    return {"translated": len(eligible), "skipped_changed": len(rows) - len(eligible) - len(ticked_since),
+            "kept_your_edit": len(kept) + len(ticked_since), "batch_errors": len(errors), "cap_reached": cap.get("spent"),
             "window_closed": gate.closed,
             # Names and reason codes only: the summary is stored and shown on the Bulk jobs panel.
             **({"fallbacks": [{k: ev.get(k) for k in ("from", "to", "to_model", "reason") if ev.get(k) is not None} for ev in engine.events]}

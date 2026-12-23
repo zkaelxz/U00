@@ -41,6 +41,8 @@ import {
   validatePresetName,
   TRANSLATION_ONLY,
   validateRun,
+  withKeepChecked,
+  replaceConfirmText,
   withPresetEngine,
   withSavedEngine,
   defaultBatchSize,
@@ -173,6 +175,29 @@ describe('translate form', () => {
     expect(parseCap('0')).toBe(0)
     expect(buildEstimateParams({ ...initialForm(config), cost_cap: 'x' })).toBeNull()
     expect(buildEstimateParams({ ...initialForm(config), engine: 'ollama' })).toMatchObject({ engine: 'ollama', force_retranslate: false })
+  })
+
+  it('Keep Checked lines is sent only with a confirmed re-translate, never by the form itself', () => {
+    const base = initialForm(config)
+    const forced = { ...base, force: true, forceConfirmed: true }
+    // The runs that redo picked lines are built from this body and mean to replace Checked lines.
+    expect(buildRunBody(forced)).not.toHaveProperty('keep_checked')
+    expect(withKeepChecked(buildRunBody(forced), true)).toMatchObject({ force_retranslate: true, keep_checked: true })
+    expect(withKeepChecked(buildRunBody(forced), false)).not.toHaveProperty('keep_checked')
+    expect(withKeepChecked(buildRunBody({ ...base, force: true }), true)).not.toHaveProperty('keep_checked')
+    expect(withKeepChecked(buildRunBody(base), true)).not.toHaveProperty('keep_checked')
+    expect(estimateKeyFor(forced, true)).not.toBe(estimateKeyFor(forced, false))
+  })
+
+  it('the re-translate confirmation counts the lines it replaces and the Checked ones', () => {
+    const c = { line_count: 12, untranslated_count: 2, checked_count: 3 }
+    expect(replaceConfirmText(c, true, false)).toBe('I understand this replaces existing English on 7 lines; 3 Checked lines are kept (a snapshot is saved first)')
+    expect(replaceConfirmText(c, false, false)).toBe('I understand this replaces existing English on 10 lines, including 3 Checked lines (a snapshot is saved first)')
+    expect(replaceConfirmText({ ...c, checked_count: 1 }, true, false)).toContain('; 1 Checked line is kept ')
+    expect(replaceConfirmText({ ...c, checked_count: 0 }, true, false)).toBe('I understand this replaces existing English on 10 lines (a snapshot is saved first)')
+    // The counts are the whole title's, so a chapter range shows none.
+    expect(replaceConfirmText(c, true, true)).toBe('I understand this replaces existing English in the chosen chapters; Checked lines are kept (a snapshot is saved first)')
+    expect(replaceConfirmText(c, false, true)).toContain('Checked lines included')
   })
 
   it('an estimate is only for the engine, model and options it was made with', () => {

@@ -15,11 +15,11 @@ export async function untilTestEnds(fn: () => Promise<void>) {
   }
 }
 
-export async function withTranslateLines(page: Page, id = 1, lines = 3, untranslated = lines) {
+export async function withTranslateLines(page: Page, id = 1, lines = 3, untranslated = lines, checked = 0) {
   await page.route(`**/api/translate-run/dramas/${id}/config`, (route) =>
     untilTestEnds(async () => {
       const real = await (await route.fetch()).json()
-      await route.fulfill({ json: { ...real, line_count: lines, untranslated_count: untranslated } })
+      await route.fulfill({ json: { ...real, line_count: lines, untranslated_count: untranslated, checked_count: checked } })
     }),
   )
 }

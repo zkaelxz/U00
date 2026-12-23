@@ -157,8 +157,10 @@ except jobs sent from the browser extension, which are held like a member's.
   example when the boot service's account cannot read the library folder; the app log names the file), and a
   file another program holds open. Removing a title's raw novel text tells these apart too: a file Baihe may
   not change says "Permission denied", not that it is in use.
-- Translation saves after every batch and skips already-translated lines on re-run; use "force re-translate
-  everything" for a full redo.
+- Translation saves after every batch and skips already-translated lines on re-run; turn on **Re-translate
+  existing** in the Translate stage for a full redo. It then shows **Keep Checked lines**, on by default:
+  lines you marked Checked keep their English and their tick, also when you tick them while the run works.
+  Turn it off to replace those too.
 - A **Simple / Advanced** switch (in the **You** menu at the top right on a wide screen, the Menu on a phone)
   decides what the menu lists. Simple, the default, leaves out Library tools, People and access, Diagnostics,
   and Benchmark Lab; Advanced lists them. In Advanced they sit together under System, between Jobs

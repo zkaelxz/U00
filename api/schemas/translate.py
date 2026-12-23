@@ -191,6 +191,8 @@ class TranslateRunConfig(BaseModel):
     has_novel_reference: bool
     line_count: int
     untranslated_count: int
+    # Lines marked Checked that have English: what a run with keep_checked leaves alone.
+    checked_count: int
     last_translate_errors: Optional[Any] = None
     previous_episode_summary_present: bool
     monthly_cap_usd: float
@@ -275,6 +277,8 @@ class TranslateRunOptionsWithFallback(TranslateRunOptions):
 class TranslateRunStart(TranslateRunOptionsWithFallback):
     """Start a normal translation. No keys/URLs."""
     force_retranslate: bool = False
+    # With force_retranslate: lines marked Checked keep their English and their tick.
+    keep_checked: bool = False
     line_ids: Optional[List[int]] = Field(None, max_length=100000)
     reflect: bool = False  # Three-pass Reflect mode
     bulk: bool = False  # Batch API / DeepSeek off-peak, job bulk_translate_{id}
