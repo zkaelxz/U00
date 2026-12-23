@@ -524,12 +524,14 @@ class TestExtractTextFromImagesUsesResolvedLang:
         import types
         import model_pins
         from lib import model_offline
-        (tmp_path / "infer.py").write_text(
-            "class MangaOCR:\n"
-            "    def __init__(self, path, fast=True):\n"
-            "        self.path, self.fast = str(path), fast\n"
-            "    def __call__(self, image, batch_size=64):\n"
-            "        return [' text of ' + str(image) + ' ']\n")
+        import hashlib
+        loader = (b"class MangaOCR:\n"
+                  b"    def __init__(self, path, fast=True):\n"
+                  b"        self.path, self.fast = str(path), fast\n"
+                  b"    def __call__(self, image, batch_size=64):\n"
+                  b"        return [' text of ' + str(image) + ' ']\n")
+        (tmp_path / "infer.py").write_bytes(loader)
+        monkeypatch.setattr(ocr, "MANGA_OCR_AR_LOADER_SHA256", hashlib.sha256(loader).hexdigest())
         asked = []
         monkeypatch.setattr(model_offline, "hf_snapshot",
                             lambda repo, revision=None: (asked.append((repo, revision)), str(tmp_path))[1])
@@ -544,6 +546,27 @@ class TestExtractTextFromImagesUsesResolvedLang:
         finally:
             ocr.__dict__.pop("_manga_ocr_ar_instance", None)
         assert asked == [(ocr.MANGA_OCR_AR_REPO, model_pins.revision(ocr.MANGA_OCR_AR_REPO))]
+
+    def test_manga_ocr_ar_refuses_a_loader_that_is_not_the_checked_copy(self, monkeypatch, tmp_path):
+        import sys
+        import types
+        from lib import model_offline
+        from lib.errors import DependencyUnavailableError
+        ran = tmp_path / "ran"
+        (tmp_path / "infer.py").write_text(f"open({str(ran)!r}, 'w').close()\nclass MangaOCR: pass\n")
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: str(tmp_path))
+        monkeypatch.setattr(ocr, "_snapshot_complete", lambda folder, required: True)
+        monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: None)
+        monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(
+            cuda=types.SimpleNamespace(is_available=lambda: False)))
+        ocr.__dict__.pop("_manga_ocr_ar_instance", None)
+        try:
+            with pytest.raises(DependencyUnavailableError, match="not the copy"):
+                ocr.extract_text_manga_ocr_ar("crop.png")
+            assert "_manga_ocr_ar_instance" not in ocr.__dict__
+        finally:
+            ocr.__dict__.pop("_manga_ocr_ar_instance", None)
+        assert not ran.exists()
 
     def test_manga_ocr_ar_on_disk_needs_every_file_at_its_size(self, monkeypatch, tmp_path):
         from lib import model_offline

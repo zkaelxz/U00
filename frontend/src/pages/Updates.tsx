@@ -258,7 +258,7 @@ export default function UpdatesPage() {
         </Section>
       )}
       {sourcesOn && tracked.length > 0 && (
-        <Section title="Tracked series" storageKey="updates.followed" count={tracked.length}>
+        <Section title="Checking for new chapters" storageKey="updates.followed" count={tracked.length}>
           <FollowedSeries
             tracked={tracked}
             sources={data?.sources ?? null}

@@ -70,11 +70,19 @@ describe('finishedFlash', () => {
     expect(finishedFlash(prev, [job({ job_id: 'a', status: 'done', outcome: 'ok' })], 3)).toBe('done')
     expect(finishedFlash(prev, [job({ job_id: 'a', status: 'error' })], 3)).toBe('failed')
     expect(finishedFlash(prev, [job({ job_id: 'a', status: 'done', outcome: 'failed' })], 3)).toBe('failed')
-    expect(finishedFlash(prev, [job({ job_id: 'a', status: 'cancelled' })], 3)).toBe('failed')
+    expect(finishedFlash(prev, [job({ job_id: 'a', status: 'cancelled' })], 3)).toBe('cancelled')
+    expect(finishedFlash(prev, [job({ job_id: 'a', status: 'done', outcome: 'cancelled' })], 3)).toBe('cancelled')
   })
-  it('treats a job that left the list as done, and lets failure win', () => {
-    expect(finishedFlash(prev, [], 3)).toBe('done')
+  it('reports a job that left the list while active as lost, not done', () => {
+    expect(finishedFlash(prev, [], 3)).toBe('lost')
+    expect(finishedFlash(prev, [job({ job_id: 'other', status: 'done', outcome: 'ok' })], 3)).toBe('lost')
+  })
+  it('shows the worst outcome when several end together', () => {
     const two = new Set(['a', 'b'])
-    expect(finishedFlash(two, [job({ job_id: 'a', status: 'done' }), job({ job_id: 'b', status: 'error' })], 3)).toBe('failed')
+    const done = job({ job_id: 'a', status: 'done', outcome: 'ok' })
+    expect(finishedFlash(two, [done, job({ job_id: 'b', status: 'error' })], 3)).toBe('failed')
+    expect(finishedFlash(two, [done, job({ job_id: 'b', status: 'cancelled' })], 3)).toBe('cancelled')
+    expect(finishedFlash(two, [done], 3)).toBe('lost')
+    expect(finishedFlash(two, [job({ job_id: 'b', status: 'error' })], 3)).toBe('failed')
   })
 })
