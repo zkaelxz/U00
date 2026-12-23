@@ -577,6 +577,93 @@ class TestExtractTextFromImagesUsesResolvedLang:
         (tmp_path / "model.safetensors").write_bytes(b"x" * ocr.MANGA_OCR_AR_FILES["model.safetensors"])
         assert ocr.manga_ocr_ar_on_disk() is True
 
+    def test_paddle_vl_18_is_opt_in_and_dispatched(self, monkeypatch):
+        assert "paddle_vl_18" in ocr.OCR_BACKEND_OPTIONS
+        monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: None)
+        assert ocr.auto_ocr_backend("ko") == "rapidocr"
+        monkeypatch.setattr(ocr, "extract_text_paddle_vl_18", lambda p: f"text of {p}")
+        assert ocr.extract_text_from_images(["a.png"], backend="paddle_vl_18") == "text of a.png"
+
+    def test_paddle_vl_18_reads_the_pinned_v1_1_folder_and_drops_ruby(self, monkeypatch, tmp_path):
+        import sys
+        import types
+        import model_pins
+        from PIL import Image
+        from lib import model_offline
+        loaded = []
+
+        class FakeProcessor:
+            @staticmethod
+            def from_pretrained(folder, **kw):
+                loaded.append(("processor", folder, kw["trust_remote_code"]))
+                return FakeProcessor()
+
+            def apply_chat_template(self, messages, **kw):
+                prompt = messages[0]["content"][1]["text"]
+                assert prompt == "OCR:"
+                prompt_ids = types.SimpleNamespace(shape=(1, 0))
+                return types.SimpleNamespace(to=lambda *a, **k: {"input_ids": prompt_ids})
+
+            def batch_decode(self, generated, skip_special_tokens):
+                return ["本当<rt>ほんとう</rt>に\n大丈夫<rt>だいじょうぶ</rt>? "]
+
+        class FakeModel:
+            device, dtype = "cpu", None
+
+            @staticmethod
+            def from_pretrained(folder, **kw):
+                loaded.append(("model", folder, kw["trust_remote_code"]))
+                return FakeModel()
+
+            def eval(self):
+                return self
+
+            def generate(self, **inputs):
+                return type("Ids", (), {"__getitem__": lambda self, key: "generated"})()
+
+        asked = []
+        monkeypatch.setattr(model_offline, "hf_snapshot",
+                            lambda repo, revision=None: (asked.append((repo, revision)), str(tmp_path))[1])
+        monkeypatch.setattr(ocr, "_snapshot_complete", lambda folder, required: True)
+        monkeypatch.setattr(ocr, "paddle_vl_manga_problem", lambda: None)
+        monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(
+            float32="f32", cuda=types.SimpleNamespace(is_available=lambda: False)))
+        monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(
+            AutoProcessor=FakeProcessor, AutoModelForImageTextToText=FakeModel))
+        crop = tmp_path / "crop.png"
+        Image.new("RGB", (8, 8)).save(crop)
+        for name in ("_paddle_vl_18_model", "_paddle_vl_18_processor"):
+            ocr.__dict__.pop(name, None)
+        try:
+            assert ocr.extract_text_paddle_vl_18(str(crop)) == "本当に\n大丈夫?"
+        finally:
+            for name in ("_paddle_vl_18_model", "_paddle_vl_18_processor"):
+                ocr.__dict__.pop(name, None)
+        folder = str(tmp_path / "v1.1")
+        assert loaded == [("processor", folder, False), ("model", folder, False)]
+        assert asked == [(ocr.PADDLE_VL_18_REPO, model_pins.revision(ocr.PADDLE_VL_18_REPO))]
+
+    def test_paddle_vl_18_on_disk_needs_every_v1_1_file_at_its_size(self, monkeypatch, tmp_path):
+        from lib import model_offline
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: str(tmp_path))
+        (tmp_path / "v1.1").mkdir()
+        for name, size in ocr.PADDLE_VL_18_FILES.items():
+            (tmp_path / name).write_bytes(b"x" * (10 if name.endswith(".safetensors") else size))
+        assert ocr.paddle_vl_18_on_disk() is False
+        (tmp_path / "v1.1" / "model.safetensors").write_bytes(
+            b"x" * ocr.PADDLE_VL_18_FILES["v1.1/model.safetensors"])
+        assert ocr.paddle_vl_18_on_disk() is True
+
+    def test_release_models_clears_paddle_vl_18(self, monkeypatch):
+        import gc
+        monkeypatch.setattr(gc, "collect", lambda: None)
+        ocr.__dict__["_paddle_vl_18_model"] = object()
+        try:
+            ocr.release_models(empty_cuda=False)
+            assert "_paddle_vl_18_model" not in ocr.__dict__
+        finally:
+            ocr.__dict__.pop("_paddle_vl_18_model", None)
+
     def test_release_models_clears_manga_ocr_ar(self, monkeypatch):
         import gc
         monkeypatch.setattr(gc, "collect", lambda: None)
