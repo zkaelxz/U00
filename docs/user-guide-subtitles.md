@@ -716,9 +716,10 @@ the selected line shows a few words instead, and tapping them opens the sentence
 Each translated line can be marked **checked** (the row's "Mark checked" button, the phone sheet, or R): a
 Checked badge sits on the line, the **Not checked** chip lists the translated lines still waiting, and editing
 the English clears the mark. A mark is refused (409) if the English changed since you read it, so a translate
-job finishing under your cursor never leaves a Checked badge on text you did not see. Importing a subtitle
-file that fills every line marks the title translated, as Translate does, and once every line is translated
-the Translate stage's primary button is **Next: Review**.
+job finishing under your cursor never leaves a Checked badge on text you did not see. **Re-translate
+existing** in the Translate stage leaves Checked lines alone unless you turn **Keep Checked lines** off.
+Importing a subtitle file that fills every line marks the title translated, as Translate does, and once
+every line is translated the Translate stage's primary button is **Next: Review**.
 
 When Whisper transcribes a line, Baihe keeps how sure Whisper was of it. A line it was unsure of and that
 nobody has checked shows an **Unsure (N)** badge (N is Whisper's own score out of 100, higher meaning surer;

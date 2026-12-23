@@ -21126,6 +21126,8 @@ export interface components {
             cap_applies_by_engine: {
                 [key: string]: boolean;
             };
+            /** Checked Count */
+            checked_count: number;
             /** Default Female Pronouns */
             default_female_pronouns: boolean | null;
             /**
@@ -21216,6 +21218,8 @@ export interface components {
             translate_start: {
                 [key: string]: unknown;
             };
+            /** Translated Count */
+            translated_count: number;
             /** Translation Engine */
             translation_engine: string;
             /** Untranslated Count */
@@ -21300,6 +21304,11 @@ export interface components {
             include_genre_notes?: boolean | null;
             /** Job Cost Cap Usd */
             job_cost_cap_usd?: number | null;
+            /**
+             * Keep Checked
+             * @default false
+             */
+            keep_checked?: boolean;
             /** Line Ids */
             line_ids?: number[] | null;
             /**
