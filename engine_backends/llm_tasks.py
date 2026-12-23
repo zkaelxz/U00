@@ -263,9 +263,9 @@ def _free_jobless_slot(slots: list, worker) -> None:
 
 def _run_bounded(scope: _BoundedScope, fn, engine=None, deadline: float | None = None,
                  on_late_result=None):
-    """on_late_result() is called once, from whichever thread notices first,
-    when fn returns after the call was abandoned: the result is discarded but
-    the request was billed, so the caller can still log its usage."""
+    """on_late_result(failed) is called once, from whichever thread notices first,
+    when fn returns or raises after the call was abandoned: the outcome is discarded
+    but the request may have been billed, so the caller can still log its usage."""
     box = {}
     scope_on_wait = _backoff_wait_var.get()
     ctx = contextvars.copy_context()
@@ -294,7 +294,9 @@ def _run_bounded(scope: _BoundedScope, fn, engine=None, deadline: float | None =
     def record_late_result():
         if on_late_result is not None and late_once.acquire(blocking=False):
             try:
-                on_late_result()
+                # In the caller's context, or the spend is logged as the PC owner's
+                # instead of the member's who asked for it.
+                ctx.run(on_late_result, "error" in box)
             except Exception as exc:
                 import applog
                 applog.get_logger().warning(
@@ -307,7 +309,6 @@ def _run_bounded(scope: _BoundedScope, fn, engine=None, deadline: float | None =
                 box["value"] = ctx.run(fn)
             except BaseException as exc:
                 box["error"] = exc
-                return
             if abandon.is_set():
                 record_late_result()
         finally:
@@ -349,7 +350,7 @@ def _run_bounded(scope: _BoundedScope, fn, engine=None, deadline: float | None =
                         # abandoned request is chained to the first so it cannot hide it.
                         setattr(worker, "earlier_abandoned", _abandoned.get(scope.job_id))
                         _abandoned[scope.job_id] = worker
-            elif "value" in box:
+            else:
                 # Returned between the check and abandon.set(); the worker may
                 # have missed the flag, so the discarded result is logged here.
                 record_late_result()
@@ -445,8 +446,8 @@ def bound_batches(engine):
 def call_batch_bounded(engine, fn, on_late_result=None):
     """Runs one engine.translate_batch-style call (fn, no arguments) under the
     batch deadline, so a hung engine ends the call and Cancel is noticed within
-    a moment instead of after the SDK's own timeouts. on_late_result() runs once
-    if fn returns after the call was abandoned (see _run_bounded).
+    a moment instead of after the SDK's own timeouts. on_late_result(failed)
+    runs once if fn ends after the call was abandoned (see _run_bounded).
 
     Inside paid_calls.logged_calls the tokens the engine reports are logged there;
     any other caller logs them itself."""

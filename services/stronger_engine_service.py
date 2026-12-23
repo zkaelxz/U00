@@ -307,9 +307,9 @@ def try_line(drama_id: int, line_id: int, engine_name: str) -> dict:
         try:
             results = list(llm_tasks.call_batch_bounded(
                 engine, lambda: engine.translate_batch([line.zh], context),
-                on_late_result=log_spend) or [])
+                on_late_result=lambda _failed: log_spend()) or [])
         except (shared.LLMTaskTimeout, shared.TranslationCancelled):
-            raise  # still running: on_late_result logs its real tokens when it answers
+            raise  # still running: on_late_result logs it when it ends
         except Exception:
             log_spend()
             raise

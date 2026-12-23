@@ -169,6 +169,28 @@ class TestUsageRowsSurviveTheDatabase:
         assert [r["operation"] for r in _usage_rows()] == ["op", "next"]
         assert db.get_month_spend() == pytest.approx(2.5)
 
+    def test_waiting_rows_count_while_they_are_being_written(self, locked, monkeypatch):
+        db.log_usage(None, "claude", "claude-sonnet-5-5", "op", 1, 1, 5.0)
+        locked()
+        seen, save = [], db.usage._save_rows
+
+        def slow(rows):
+            seen.append(db.get_month_spend())
+            save(rows)
+        monkeypatch.setattr(db.usage, "_save_rows", slow)
+        db.log_usage(None, "claude", "claude-sonnet-5-5", "next", 1, 1, 1.0)
+        assert seen == [pytest.approx(6.0)] and db.get_month_spend() == pytest.approx(6.0)
+        assert len(_usage_rows()) == 2
+
+    def test_a_row_the_table_refuses_leaves_the_waiting_ones_alone(self, locked):
+        db.log_usage(None, "claude", "claude-sonnet-5-5", "op", 1, 1, 5.0)
+        locked()
+        with pytest.raises(sqlite3.Error):
+            db.log_usage(None, "claude", object(), "bad", 1, 1, 1.0)
+        assert db.get_month_spend() == pytest.approx(5.0)
+        db.log_usage(None, "claude", "claude-sonnet-5-5", "next", 1, 1, 1.0)
+        assert [r["operation"] for r in _usage_rows()] == ["op", "next"]
+
     def test_a_locked_database_does_not_make_a_retrying_engine_pay_twice(self, locked, monkeypatch):
         from engine_backends import openai_compat
         sent = []

@@ -78,6 +78,9 @@ def current_spender():
 # and are written with the next row; only closing the app first loses them.
 _unsaved = []
 _unsaved_lock = threading.Lock()
+# One writer at a time, so no waiting row is inserted twice. Not _unsaved_lock: a cap
+# check must not wait for a busy database.
+_flush_lock = threading.Lock()
 
 
 def _save_rows(rows: list) -> None:
@@ -95,6 +98,22 @@ def _save_rows(rows: list) -> None:
         conn.commit()
 
 
+def _forget_unsaved(entries: list) -> None:
+    done = {id(entry) for entry in entries}
+    with _unsaved_lock:
+        _unsaved[:] = [entry for entry in _unsaved if id(entry) not in done]
+
+
+def _flush_unsaved(path: str) -> None:
+    with _flush_lock:
+        with _unsaved_lock:
+            entries = [entry for entry in _unsaved if entry[0] == path]
+        if entries:
+            _save_rows([row for _path, row in entries])
+            # Only once committed: a cap check during a slow write must still see them.
+            _forget_unsaved(entries)
+
+
 def _unsaved_rows(since: str) -> list:
     with _unsaved_lock:
         return [row for path, row in _unsaved if path == db.DB_PATH and row["created_at"] >= since]
@@ -110,21 +129,20 @@ def log_usage(drama_id: int | None, engine: str, model: str, operation: str,
     Never raises for a busy or full database: the request is already paid for, and an
     error here would fail its result, or make a retrying caller pay for it again."""
     user_id, job_id = db.current_spender(), _spender.get()[1]
-    path = db.DB_PATH
-    with _unsaved_lock:
-        rows = [row for at, row in _unsaved if at == path]
-        _unsaved[:] = [entry for entry in _unsaved if entry[0] != path]
-    rows.append({"drama_id": drama_id, "engine": engine, "model": model, "operation": operation,
+    entry = (db.DB_PATH, {"drama_id": drama_id, "engine": engine, "model": model, "operation": operation,
                  "input_tokens": input_tokens, "output_tokens": output_tokens,
                  "estimated_cost_usd": estimated_cost_usd, "created_at": clock.utcnow().isoformat(),
                  "cache_read_tokens": cache_read_tokens or 0, "user_id": user_id})
+    with _unsaved_lock:
+        _unsaved.append(entry)
     try:
-        _save_rows(rows)
+        _flush_unsaved(entry[0])
     except sqlite3.OperationalError as exc:
-        with _unsaved_lock:
-            _unsaved.extend((path, row) for row in rows)
-        logging.getLogger(__name__).warning(
-            "%d usage row(s) not saved yet, kept for the next one: %s", len(rows), exc)
+        logging.getLogger(__name__).warning("usage row not saved yet, kept for the next one: %s", exc)
+    except Exception:
+        # Not a passing problem: a row the table refuses must not block every later one.
+        _forget_unsaved([entry])
+        raise
     for listener in _spend_listeners:
         try:
             listener(estimated_cost_usd)

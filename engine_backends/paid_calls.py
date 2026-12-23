@@ -188,7 +188,7 @@ class CallLimits:
         logs = self._log_usage and usage_cb is None
         try:
             result = run(call.capture if logs else usage_cb,
-                         (lambda: self._write(call)) if logs else None)
+                         (lambda _failed: self._write(call)) if logs else None)
         except BaseException as exc:
             self._failed(call, exc, logs)
             raise
