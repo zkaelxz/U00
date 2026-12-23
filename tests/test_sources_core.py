@@ -1412,10 +1412,18 @@ class TestRequestsTransport:
         assert fake.last_proxies == {"http": "https://alex:hunter2@proxy.example:3128",
                                      "https": "https://alex:hunter2@proxy.example:3128"}
         assert store.get_setting("http_proxy_url") == "https://proxy.example:3128"
-        # A user name alone, and a setting an older version stored whole.
+        # A user name alone still gets its colon (requests sends nothing for "alex@"),
+        # a hand-written value is escaped so it can neither move the host nor leak
+        # through a "not a valid host" error, and a setting an older version stored
+        # whole is used as it is.
         env.write_text("BAIHE_SOURCES_PROXY_USER=alex\n")
         _requests_transport("GET", "https://x.invalid/", {}, None, 20)
-        assert fake.last_proxies["https"] == "https://alex@proxy.example:3128"
+        assert fake.last_proxies["https"] == "https://alex:@proxy.example:3128"
+        env.write_text("BAIHE_SOURCES_PROXY_USER=alex\nBAIHE_SOURCES_PROXY_PASSWORD=pa/ss@evil:9?x#y\n")
+        _requests_transport("GET", "https://x.invalid/", {}, None, 20)
+        assert fake.last_proxies["https"] == "https://alex:pa%2Fss%40evil%3A9%3Fx%23y@proxy.example:3128"
+        from requests.utils import get_auth_from_url
+        assert get_auth_from_url(fake.last_proxies["https"]) == ("alex", "pa/ss@evil:9?x#y")
         store.set_setting("http_proxy_url", "http://old:pw@127.0.0.1:8080")
         _requests_transport("GET", "https://x.invalid/", {}, None, 20)
         assert fake.last_proxies["https"] == "http://old:pw@127.0.0.1:8080"

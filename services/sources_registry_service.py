@@ -558,40 +558,63 @@ def _proxy_parts(url) -> tuple[str, str | None, str | None]:
     if parts.scheme.lower() not in ("http", "https") or not host or parts.query \
             or parts.fragment or parts.path not in ("", "/"):
         raise bad
-    address, user, password = http_transport.split_proxy_signin(text)
-    # The sign-in is saved as .env lines, whose reader strips surrounding quotes.
-    if any(c in '"\'' for c in (user or "") + (password or "")):
-        raise InvalidInputError("The proxy user name and password may not contain quotes.")
-    return address, user, password
+    return http_transport.split_proxy_signin(text)
 
 
 def proxy_url_has_signin(url) -> bool:
-    """Whether saving `url` writes .env (the route takes the key-write gate then)."""
-    return isinstance(url, str) and "@" in urlsplit(url.strip()).netloc
+    """Whether saving `url` writes .env (the route takes the key-write gate
+    then). A URL urlsplit refuses has none: _proxy_parts answers it with the
+    fixed message, and no traceback carries the text."""
+    if not isinstance(url, str):
+        return False
+    try:
+        return "@" in urlsplit(url.strip()).netloc
+    except ValueError:
+        return False
 
 
-def _save_proxy_signin(user, password, env_path=None):
+def _signin_env_lines(user, password) -> dict:
+    """The two .env values for a sign-in: escaped so the .env reader (which
+    strips quotes) and the URL join (which must not see / ? # @) keep them
+    exact; None removes a line."""
+    return {http_transport.PROXY_USER_ENV: http_transport.userinfo_form(user or "") or None,
+            http_transport.PROXY_PASSWORD_ENV: http_transport.userinfo_form(password or "") or None}
+
+
+def _saved_signin(env_path) -> dict:
+    env = env_reader.read_env_file(env_path)
+    return {name: env.get(name) or None
+            for name in (http_transport.PROXY_USER_ENV, http_transport.PROXY_PASSWORD_ENV)}
+
+
+def _store_proxy(address, user, password, env_path, write_env):
+    """.env first, in one rewrite, then the setting; a setting write that
+    fails puts the previous .env pair back, so the new sign-in is never sent
+    to the old proxy."""
     env_path = env_path or env_reader.default_env_path()
-    for name, value in ((http_transport.PROXY_USER_ENV, user),
-                        (http_transport.PROXY_PASSWORD_ENV, password)):
-        if value:
-            settings_service.write_env_var(name, value, env_path)
-        else:
-            settings_service.remove_env_vars((name,), env_path)
+    before = _saved_signin(env_path) if write_env else None
+    if write_env:
+        settings_service.set_env_vars(_signin_env_lines(user, password), env_path)
+    try:
+        store.set_setting("http_proxy_url", address)   # read per request (sources.http_transport)
+    except Exception:
+        if before is not None:
+            settings_service.set_env_vars(before, env_path)
+        raise
 
 
-def set_proxy_url(url, env_path=None) -> dict:
+def set_proxy_url(url, env_path=None, write_env=True) -> dict:
     """PC-only (the route is local_only): sets or clears ("") the HTTP(S)
     proxy every source request goes through. Only the address is kept in
     sources.db; a sign-in in it (user:password@) goes to .env like the
-    engine keys, and clearing or replacing the proxy removes it. .env is
-    written first, so a failed write leaves the old proxy whole. Never
+    engine keys, and clearing or replacing the proxy removes it. With
+    `write_env` off (the key-write switch is off, so the route refused a
+    sign-in already) .env is left exactly as the owner wrote it. Never
     echoed back: settings show `proxy_configured` only, and no error names
     the value. A loopback or private address is allowed here (a local proxy
     is the usual case)."""
     address, user, password = _proxy_parts(url)
-    _save_proxy_signin(user, password, env_path)
-    store.set_setting("http_proxy_url", address)   # read per request (sources.http_transport)
+    _store_proxy(address, user, password, env_path, write_env)
     return get_settings()
 
 
@@ -605,8 +628,7 @@ def move_proxy_signin_to_env(env_path=None) -> bool:
     if not proxy_url_has_signin(url):
         return False
     address, user, password = http_transport.split_proxy_signin(url)
-    _save_proxy_signin(user, password, env_path)
-    store.set_setting("http_proxy_url", address)
+    _store_proxy(address, user, password, env_path, write_env=True)
     return True
 
 

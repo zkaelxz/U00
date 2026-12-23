@@ -2,6 +2,7 @@
 sign-in (S-6), per-tier "Test now" (SO17) and the proxy URL (SO18). Fake
 adapters and a fake browser; no network, no Playwright."""
 import json
+import logging
 import os
 import threading
 
@@ -11,6 +12,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient
+from requests.utils import get_auth_from_url
 
 import background_jobs
 import db
@@ -438,10 +440,15 @@ def test_a_proxy_signin_goes_to_the_keys_file_and_never_into_the_library(fakes, 
         "BAIHE_SOURCES_PROXY_USER=alex%40example", "BAIHE_SOURCES_PROXY_PASSWORD=hunter2"]
     assert http_transport.proxy_url_for_requests() == secret_proxy
     assert "hunter2" not in opened.get("/api/sources/settings").text
-    # Quotes would be stripped by the .env reader: refused, nothing changed.
+    # The .env reader strips quotes, so a quote is saved escaped; requests unescapes it.
     r = opened.post("/api/sources/settings/proxy", json={"url": "http://u:pa'ss@127.0.0.1:8080"})
-    assert r.status_code == 422 and "pa'ss" not in r.text
-    assert "hunter2" in keys_file.read_text()
+    assert r.status_code == 200 and "pa'ss" not in r.text
+    assert "BAIHE_SOURCES_PROXY_PASSWORD=pa%27ss" in keys_file.read_text().splitlines()
+    assert get_auth_from_url(http_transport.proxy_url_for_requests()) == ("u", "pa'ss")
+    # An empty password is still a sign-in: requests sends none at all for "key@host".
+    opened.post("/api/sources/settings/proxy", json={"url": "http://apikey:@127.0.0.1:8080"})
+    assert http_transport.proxy_url_for_requests() == "http://apikey:@127.0.0.1:8080"
+    assert get_auth_from_url(http_transport.proxy_url_for_requests()) == ("apikey", "")
     # A new address without a sign-in is the whole proxy: the old sign-in goes.
     r = opened.post("/api/sources/settings/proxy", json={"url": "http://10.0.0.5:3128"})
     assert r.status_code == 200
@@ -465,6 +472,33 @@ def test_a_proxy_signin_takes_the_key_write_gate(client, fakes, keys_file):
     assert "BAIHE_API_ALLOW_KEY_WRITES" in r.json()["error"]["message"] and "hunter2" not in r.text
     assert store.get_setting("http_proxy_url") == "http://127.0.0.1:1" and not keys_file.exists()
     assert client.post("/api/sources/settings/proxy", json={"url": "http://127.0.0.1:8080"}).status_code == 200
+    # Lines the owner wrote by hand (the message's other way) survive a plain save and a clear.
+    keys_file.write_text("BAIHE_SOURCES_PROXY_USER=alex\nBAIHE_SOURCES_PROXY_PASSWORD=hunter2\n")
+    assert client.post("/api/sources/settings/proxy", json={"url": "http://10.0.0.5:3128"}).status_code == 200
+    assert http_transport.proxy_url_for_requests() == "http://alex:hunter2@10.0.0.5:3128"
+    assert client.post("/api/sources/settings/proxy", json={"url": ""}).status_code == 200
+    assert keys_file.read_text() == "BAIHE_SOURCES_PROXY_USER=alex\nBAIHE_SOURCES_PROXY_PASSWORD=hunter2\n"
+
+
+def test_a_proxy_address_urlsplit_refuses_is_a_plain_422_with_no_traceback(client, fakes, keys_file, caplog):
+    """A full-width colon makes urlsplit raise; the refusal must be the fixed
+    message, not a 500 whose logged traceback quotes the password."""
+    caplog.set_level(logging.DEBUG)
+    r = client.post("/api/sources/settings/proxy", json={"url": "http://alex:hunter2@127.0.0.1\uff1a8080"})
+    assert r.status_code == 422 and "hunter2" not in r.text
+    assert "hunter2" not in caplog.text
+    assert client.post("/api/sources/settings/proxy", json={"url": "http://[::1"}).status_code == 422
+
+
+def test_a_failed_setting_write_puts_the_previous_signin_back(fakes, keys_file, monkeypatch):
+    """Otherwise the new sign-in would be sent to the old proxy on every request."""
+    registry_svc.set_proxy_url("http://alex:old-pw@proxy-a.example:8080")
+    monkeypatch.setattr(store, "set_setting", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("busy")))
+    with pytest.raises(RuntimeError):
+        registry_svc.set_proxy_url("http://alex:new-pw@proxy-b.example:8080")
+    assert keys_file.read_text().splitlines() == [
+        "BAIHE_SOURCES_PROXY_USER=alex", "BAIHE_SOURCES_PROXY_PASSWORD=old-pw"]
+    assert http_transport.proxy_url_for_requests() == "http://alex:old-pw@proxy-a.example:8080"
 
 
 def test_a_failed_keys_file_write_leaves_the_old_proxy_whole(fakes, keys_file, monkeypatch):
@@ -477,14 +511,15 @@ def test_a_failed_keys_file_write_leaves_the_old_proxy_whole(fakes, keys_file, m
 
 
 def test_a_proxy_signin_an_older_version_stored_moves_to_the_keys_file_at_startup(fakes, keys_file):
-    store.set_setting("http_proxy_url", "http://user:hunter2@proxy.example:8080")
+    # Older versions accepted a quote; the move must keep it exact.
+    store.set_setting("http_proxy_url", "http://user:hunter2'@proxy.example:8080")
     with TestClient(create_app(ApiSettings())):   # the lifespan runs the move
         pass
     assert store.get_setting("http_proxy_url") == "http://proxy.example:8080"
     assert "hunter2" not in _settings_rows()
     assert keys_file.read_text().splitlines() == [
-        "BAIHE_SOURCES_PROXY_USER=user", "BAIHE_SOURCES_PROXY_PASSWORD=hunter2"]
-    assert http_transport.proxy_url_for_requests() == "http://user:hunter2@proxy.example:8080"
+        "BAIHE_SOURCES_PROXY_USER=user", "BAIHE_SOURCES_PROXY_PASSWORD=hunter2%27"]
+    assert get_auth_from_url(http_transport.proxy_url_for_requests()) == ("user", "hunter2'")
     assert registry_svc.move_proxy_signin_to_env() is False   # nothing left to move
     # The .env write fails: the setting stays whole and the proxy keeps working.
     store.set_setting("http_proxy_url", "http://user:hunter2@proxy.example:8080")

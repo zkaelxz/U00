@@ -529,9 +529,14 @@ the data folder's `.env` as `BAIHE_SOURCES_PROXY_USER` and `BAIHE_SOURCES_PROXY_
 (`services.sources_registry_service.set_proxy_url`; saving one takes the same
 key-write gate as an engine key, `BAIHE_API_ALLOW_KEY_WRITES=1`, which `start.bat`
 sets). The transport joins them back per request (`sources.http_transport.proxy_url_for_requests`),
-so the sign-in is never in sources.db or a library backup; a value an older
-version stored whole is moved to `.env` once at startup. Clearing the proxy, or
-saving an address without a sign-in, removes the two lines.
+so from then on the sign-in is in neither sources.db nor a library backup (a
+pre-upgrade copy of the library made before the move keeps the old row until it
+rotates; change the proxy password if that matters); a value an older version
+stored whole is moved to `.env` once at startup. The two values are kept
+percent-encoded (`/ ? # @ :` and quotes), as a hand-written line should be too.
+Clearing the proxy, or saving an address without a sign-in, removes the two
+lines; with the key-write switch off the app never touches `.env`, so lines
+written by hand stay.
 Check the site's terms before routing around a block.
 
 ## Manual checks still to do

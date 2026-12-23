@@ -36,15 +36,18 @@ _ERRS = error_responses(400, 404, 409, 422, 503)
              summary="Set or clear the HTTP(S) proxy for source requests (never echoed back)",
              responses=_ERRS)
 def post_proxy(request: Request, body: SourcesProxyRequest):
+    key_writes = bool(getattr(request.app.state.settings, "allow_key_writes", False))
     if registry_svc.proxy_url_has_signin(body.url):
         # The sign-in is written to .env, so it takes the gate every key write takes.
-        if not getattr(request.app.state.settings, "allow_key_writes", False):
+        if not key_writes:
             raise InvalidInputError(
                 "A proxy sign-in is kept in the keys file (.env), which needs "
-                "BAIHE_API_ALLOW_KEY_WRITES=1 (start.bat sets it); or add "
-                "BAIHE_SOURCES_PROXY_USER and BAIHE_SOURCES_PROXY_PASSWORD to .env yourself.")
+                "BAIHE_API_ALLOW_KEY_WRITES=1 (start.bat sets it). Or save the address "
+                "without it and add BAIHE_SOURCES_PROXY_USER and BAIHE_SOURCES_PROXY_PASSWORD "
+                "to .env yourself, percent-encoding / ? # @ : and quotes.")
         require_local_admin(request)
-    return registry_svc.set_proxy_url(body.url)
+    # With the switch off the app never touches .env: lines the owner wrote stay.
+    return registry_svc.set_proxy_url(body.url, write_env=key_writes)
 
 
 @router.post("/{name}/signin/open", dependencies=[local_only()], response_model=SourcesJobStarted,
