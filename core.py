@@ -120,15 +120,6 @@ def kept_as_checked(ln: "Line", keep_checked: bool) -> bool:
     return bool(keep_checked and ln.reviewed and (ln.en or "").strip())
 
 
-def checked_lines_corrections_skip(lines, force_retranslate: bool, keep_checked: bool) -> tuple[bool, set]:
-    """(keep_checked for a run's glossary corrections, the ids of the Checked lines they
-    leave alone). The corrections reach lines the run never sent. A run that doesn't
-    re-translate has no toggle on screen and nobody asked it to replace Checked lines,
-    so it keeps them; a re-translation does what the toggle says."""
-    keeps = keep_checked or not force_retranslate
-    return keeps, {ln.id for ln in lines if kept_as_checked(ln, keeps)}
-
-
 def line_from_row(row) -> "Line":
     """The one shared db row (db.load_lines dict) -> Line conversion. Carries
     id and every field through, so nothing (flags, speaker, dub clip) is

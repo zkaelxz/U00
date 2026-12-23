@@ -1041,7 +1041,8 @@ class TestSpokenLanguage:
         isolated_db.save_lines(did, [
             Line(idx=0, start=0, end=1, zh="苏杉笑了", en="Su Xian smiled", reviewed=True),
             Line(idx=1, start=1, end=2, zh="苏杉走了", en="Su Xian left"),
-            Line(idx=2, start=2, end=3, zh="苏杉哭了", en="")])
+            Line(idx=2, start=2, end=3, zh="苏杉哭了", en=""),
+            Line(idx=3, start=3, end=4, zh="苏杉睡了", en="Su Xian slept")])
         terms = [{"term_original": "苏杉", "term_translation": "Su Shan", "notes": "Su Xian",
                   "enforce_exact": True}]
         jid = bulk_translate.schedule_offpeak_translation(
@@ -1051,11 +1052,13 @@ class TestSpokenLanguage:
             model = "m"
 
             def translate_batch(self, zh_lines, context):
+                _check_line(isolated_db, did, 3)  # while it works
                 return ["Su Xian spoke" for _ in zh_lines]
 
         bulk_poll.run_scheduled_job(jid, Engine())
         assert [(r["en"], bool(r["reviewed"])) for r in isolated_db.load_lines(did)] == [
-            ("Su Xian smiled", True), ("Su Shan left", False), ("Su Shan spoke", False)]
+            ("Su Xian smiled", True), ("Su Shan left", False), ("Su Shan spoke", False),
+            ("Su Xian slept", True)]
 
     def test_a_normal_batch_corrects_only_the_lines_it_sent(self, isolated_db):
         engine = _claude_engine()
