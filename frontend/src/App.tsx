@@ -31,7 +31,7 @@ import { usePhoneBarWanted } from './nav/phoneBarRequest'
 import { PopOutMenu } from './nav/PopOutMenu'
 import { isPopOutWindow } from './nav/popOut'
 import { DOCK_MIN_WIDTH } from './nav/navItems'
-import { useNavDock, useNavPosition } from './nav/navDock'
+import { NAV_PILL_OPEN_MIN_WIDTH, useNavDock, useNavPosition } from './nav/navDock'
 import { SideNav } from './nav/SideNav'
 import { useHeaderHeight } from './nav/useHeaderHeight'
 import { usePcOnly } from './hooks/usePcOnly'
@@ -153,6 +153,7 @@ export default function App() {
   const popOut = isPopOutWindow()
   // A pop-out has no side nav, drawer or phone bar: its header carries the page switcher instead, at every width.
   const wide = useMediaQuery(`(min-width: ${DOCK_MIN_WIDTH}px)`) && !popOut
+  const belowPillOpen = !useMediaQuery(`(min-width: ${NAV_PILL_OPEN_MIN_WIDTH}px)`)
   const menuWanted = usePhoneBarWanted()
   const navDock = useNavDock()
   const navPosition = useNavPosition()
@@ -258,7 +259,7 @@ export default function App() {
       {route.name === 'following' && <FollowingPage />}
       {route.name === 'online-history' && <OnlineHistoryPage />}
       {route.name === 'diagnostics' && <DiagnosticsPage />}
-      {route.name === 'help' && <HelpPage section={route.s} title={route.title} context={navContext} />}
+      {route.name === 'help' && <HelpPage section={route.s} title={route.title} query={route.q} context={navContext} />}
       {route.name === 'benchmark' && <BenchmarkPage compare={route.compare} />}
     </>
   )
@@ -286,7 +287,7 @@ export default function App() {
       <a className="skip-link" href="#main-content" onClick={skipToContent}>Skip to content</a>
       {route.name === 'drama' && route.stage === 'review' && <a className="skip-link" href="#main-content" onClick={skipToLines}>Skip to lines</a>}
       <div className={shellClass}>
-        {wide && <SideNav route={route} context={navContext} />}
+        {wide && <SideNav route={route} context={navContext} drawerOpen={menuOpen} onOpenDrawer={() => setMenuOpen(true)} />}
         <div className="app-main">
           {popOut ? (
             <header className="app-header" ref={headerRef}>
@@ -313,7 +314,7 @@ export default function App() {
           )}
           <main id="main-content" ref={mainRef} tabIndex={-1} className="app-content">{content}</main>
         </div>
-        {!wide && !popOut && <NavDrawer route={route} context={navContext} open={menuOpen} onOpenChange={setMenuOpen} viewMode={viewMode} onViewMode={storeMode} session={session} />}
+        {belowPillOpen && !popOut && <NavDrawer route={route} context={navContext} open={menuOpen} onOpenChange={setMenuOpen} viewMode={viewMode} onViewMode={storeMode} session={session} />}
         <GlobalShortcuts route={route} />
         {phoneBar && <PhoneBar route={route} context={navContext} moreOpen={menuOpen} onMore={() => setMenuOpen(true)} words={BOUNDED_ROUTES.has(route.name)} />}
       </div>

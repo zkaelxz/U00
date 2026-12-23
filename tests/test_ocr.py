@@ -314,6 +314,9 @@ class TestExtractTextFromImagesUsesResolvedLang:
                             lambda params=None: built.append(params) or (lambda path: FakeResult()))
         monkeypatch.setattr(ocr, "ensure_rapidocr_model", lambda spec: str(tmp_path / spec["file"]))
         monkeypatch.delitem(vars(ocr), "_rapidocr_instances", raising=False)
+        from image_ocr import ocr_worker
+        # The CPU engine's files are what's pinned here; a PC with a card would read with PyTorch.
+        monkeypatch.setattr(ocr_worker, "_gpu_allowed", lambda key: False)
         ocr.extract_text_rapidocr("/fake/page.png", "zh", medium=True)
         ocr.extract_text_rapidocr("/fake/frame.png", "zh")
         assert built[0]["Det.model_path"] == str(tmp_path / "PP-OCRv6_det_medium.onnx")
@@ -482,22 +485,65 @@ class TestExtractTextFromImagesUsesResolvedLang:
                 ocr._pinned_snapshot(ocr.HAYAI_OCR_REPO, ocr.HAYAI_OCR_FILES)
         assert len(calls) == 2
 
-    def test_hayai_ocr_is_loaded_from_its_pinned_folder(self, monkeypatch):
+    @staticmethod
+    def _hayai_folder(monkeypatch, tmp_path):
+        """A Hayai snapshot folder whose code files match the fingerprints the app checks."""
+        import hashlib
         import sys
         import types
-        import model_pins
         from lib import model_offline
-        asked = []
+        asked, built = [], []
+        code = {}
+        for name in ocr.HAYAI_OCR_CODE:
+            body = f"# stand-in {name}\n".encode()
+            (tmp_path / name).write_bytes(body)
+            code[name] = hashlib.sha256(body).hexdigest()
+        monkeypatch.setattr(ocr, "HAYAI_OCR_CODE", code)
         monkeypatch.setattr(model_offline, "hf_snapshot",
-                            lambda repo, revision=None: (asked.append((repo, revision)), "/hub/hayai")[1])
+                            lambda repo, revision=None: (asked.append((repo, revision)), str(tmp_path))[1])
         monkeypatch.setattr(ocr.os.path, "getsize", lambda p: ocr.HAYAI_OCR_FILES[os.path.basename(p)])
-        monkeypatch.setitem(sys.modules, "hayai_ocr", types.SimpleNamespace(HayaiOcr=lambda path: ("loaded", path)))
+        monkeypatch.setitem(sys.modules, "hayai_ocr", types.SimpleNamespace(
+            HayaiOcr=lambda path: (built.append(path), ("loaded", path))[1]))
+        return asked, built
+
+    def test_hayai_ocr_is_loaded_from_its_pinned_folder(self, monkeypatch, tmp_path):
+        import model_pins
+        asked, _ = self._hayai_folder(monkeypatch, tmp_path)
         ocr.__dict__.pop("_hayai_ocr_instance", None)
         try:
-            assert ocr._hayai_ocr_loaded() == ("loaded", "/hub/hayai")
+            assert ocr._hayai_ocr_loaded() == ("loaded", str(tmp_path))
         finally:
             ocr.__dict__.pop("_hayai_ocr_instance", None)
         assert asked == [(ocr.HAYAI_OCR_REPO, model_pins.revision(ocr.HAYAI_OCR_REPO))]
+
+    # Everything transformers reads to choose and import Hayai's code (its .py files and the JSON whose
+    # auto_map names them), checked by hand against the files at the pinned revision.
+    HAYAI_CHECKED = ("config.json", "configuration_hayai.py", "modeling_hayai.py", "preprocessor_config.json",
+                     "processing_hayai.py", "processor_config.json", "tokenizer_config.json")
+
+    def test_hayai_ocr_fingerprints_every_file_that_chooses_its_code(self):
+        assert set(ocr.HAYAI_OCR_CODE) == set(self.HAYAI_CHECKED)
+        # Listed by size too, so a copy missing one is downloaded again rather than refused forever.
+        assert set(self.HAYAI_CHECKED) <= set(ocr.HAYAI_OCR_FILES)
+
+    @pytest.mark.parametrize("name", HAYAI_CHECKED)
+    @pytest.mark.parametrize("change", ["edited", "missing"])
+    def test_hayai_ocr_refuses_code_that_is_not_the_checked_copy(self, monkeypatch, tmp_path, change, name):
+        from lib.errors import DependencyUnavailableError
+        _, built = self._hayai_folder(monkeypatch, tmp_path)
+        target = tmp_path / name
+        if change == "edited":
+            target.write_bytes(target.read_bytes() + b"# changed\n")
+        else:
+            target.unlink()
+        ocr.__dict__.pop("_hayai_ocr_instance", None)
+        try:
+            with pytest.raises(DependencyUnavailableError, match="not the copy") as caught:
+                ocr._hayai_ocr_loaded()
+            assert "_hayai_ocr_instance" not in ocr.__dict__
+        finally:
+            ocr.__dict__.pop("_hayai_ocr_instance", None)
+        assert built == [] and str(tmp_path) not in str(caught.value)
 
     def test_manga_ocr_ar_is_opt_in_and_never_chosen_by_auto(self, monkeypatch):
         assert "manga_ocr_ar" in ocr.OCR_BACKEND_OPTIONS
@@ -531,7 +577,7 @@ class TestExtractTextFromImagesUsesResolvedLang:
                   b"    def __call__(self, image, batch_size=64):\n"
                   b"        return [' text of ' + str(image) + ' ']\n")
         (tmp_path / "infer.py").write_bytes(loader)
-        monkeypatch.setattr(ocr, "MANGA_OCR_AR_LOADER_SHA256", hashlib.sha256(loader).hexdigest())
+        monkeypatch.setattr(ocr, "MANGA_OCR_AR_CODE", {"infer.py": hashlib.sha256(loader).hexdigest()})
         asked = []
         monkeypatch.setattr(model_offline, "hf_snapshot",
                             lambda repo, revision=None: (asked.append((repo, revision)), str(tmp_path))[1])
@@ -576,6 +622,93 @@ class TestExtractTextFromImagesUsesResolvedLang:
         assert ocr.manga_ocr_ar_on_disk() is False
         (tmp_path / "model.safetensors").write_bytes(b"x" * ocr.MANGA_OCR_AR_FILES["model.safetensors"])
         assert ocr.manga_ocr_ar_on_disk() is True
+
+    def test_paddle_vl_18_is_opt_in_and_dispatched(self, monkeypatch):
+        assert "paddle_vl_18" in ocr.OCR_BACKEND_OPTIONS
+        monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: None)
+        assert ocr.auto_ocr_backend("ko") == "rapidocr"
+        monkeypatch.setattr(ocr, "extract_text_paddle_vl_18", lambda p: f"text of {p}")
+        assert ocr.extract_text_from_images(["a.png"], backend="paddle_vl_18") == "text of a.png"
+
+    def test_paddle_vl_18_reads_the_pinned_v1_1_folder_and_drops_ruby(self, monkeypatch, tmp_path):
+        import sys
+        import types
+        import model_pins
+        from PIL import Image
+        from lib import model_offline
+        loaded = []
+
+        class FakeProcessor:
+            @staticmethod
+            def from_pretrained(folder, **kw):
+                loaded.append(("processor", folder, kw["trust_remote_code"]))
+                return FakeProcessor()
+
+            def apply_chat_template(self, messages, **kw):
+                prompt = messages[0]["content"][1]["text"]
+                assert prompt == "OCR:"
+                prompt_ids = types.SimpleNamespace(shape=(1, 0))
+                return types.SimpleNamespace(to=lambda *a, **k: {"input_ids": prompt_ids})
+
+            def batch_decode(self, generated, skip_special_tokens):
+                return ["本当<rt>ほんとう</rt>に\n大丈夫<rt>だいじょうぶ</rt>? "]
+
+        class FakeModel:
+            device, dtype = "cpu", None
+
+            @staticmethod
+            def from_pretrained(folder, **kw):
+                loaded.append(("model", folder, kw["trust_remote_code"]))
+                return FakeModel()
+
+            def eval(self):
+                return self
+
+            def generate(self, **inputs):
+                return type("Ids", (), {"__getitem__": lambda self, key: "generated"})()
+
+        asked = []
+        monkeypatch.setattr(model_offline, "hf_snapshot",
+                            lambda repo, revision=None: (asked.append((repo, revision)), str(tmp_path))[1])
+        monkeypatch.setattr(ocr, "_snapshot_complete", lambda folder, required: True)
+        monkeypatch.setattr(ocr, "paddle_vl_manga_problem", lambda: None)
+        monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(
+            float32="f32", cuda=types.SimpleNamespace(is_available=lambda: False)))
+        monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(
+            AutoProcessor=FakeProcessor, AutoModelForImageTextToText=FakeModel))
+        crop = tmp_path / "crop.png"
+        Image.new("RGB", (8, 8)).save(crop)
+        for name in ("_paddle_vl_18_model", "_paddle_vl_18_processor"):
+            ocr.__dict__.pop(name, None)
+        try:
+            assert ocr.extract_text_paddle_vl_18(str(crop)) == "本当に\n大丈夫?"
+        finally:
+            for name in ("_paddle_vl_18_model", "_paddle_vl_18_processor"):
+                ocr.__dict__.pop(name, None)
+        folder = str(tmp_path / "v1.1")
+        assert loaded == [("processor", folder, False), ("model", folder, False)]
+        assert asked == [(ocr.PADDLE_VL_18_REPO, model_pins.revision(ocr.PADDLE_VL_18_REPO))]
+
+    def test_paddle_vl_18_on_disk_needs_every_v1_1_file_at_its_size(self, monkeypatch, tmp_path):
+        from lib import model_offline
+        monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: str(tmp_path))
+        (tmp_path / "v1.1").mkdir()
+        for name, size in ocr.PADDLE_VL_18_FILES.items():
+            (tmp_path / name).write_bytes(b"x" * (10 if name.endswith(".safetensors") else size))
+        assert ocr.paddle_vl_18_on_disk() is False
+        (tmp_path / "v1.1" / "model.safetensors").write_bytes(
+            b"x" * ocr.PADDLE_VL_18_FILES["v1.1/model.safetensors"])
+        assert ocr.paddle_vl_18_on_disk() is True
+
+    def test_release_models_clears_paddle_vl_18(self, monkeypatch):
+        import gc
+        monkeypatch.setattr(gc, "collect", lambda: None)
+        ocr.__dict__["_paddle_vl_18_model"] = object()
+        try:
+            ocr.release_models(empty_cuda=False)
+            assert "_paddle_vl_18_model" not in ocr.__dict__
+        finally:
+            ocr.__dict__.pop("_paddle_vl_18_model", None)
 
     def test_release_models_clears_manga_ocr_ar(self, monkeypatch):
         import gc
@@ -638,7 +771,8 @@ class _FakeInputs(dict):
         return self
 
 
-def _install_fake_transformers(monkeypatch, version="5.19.0"):
+def _install_fake_transformers(monkeypatch, version="5.19.0", new_tokens=2,
+                               reply="  今日はいい天気ですね \n"):
     import types
     calls = {}
     inputs = _FakeInputs(input_ids=_FakeTensor([[1, 2, 3]]))
@@ -654,7 +788,7 @@ def _install_fake_transformers(monkeypatch, version="5.19.0"):
 
         def generate(self, **kwargs):
             calls["generate"] = kwargs
-            return _FakeTensor([[1, 2, 3, 40, 41]])
+            return _FakeTensor([[1, 2, 3, *range(40, 40 + new_tokens)]])
 
     class FakeProcessor:
         def apply_chat_template(self, messages, **kwargs):
@@ -663,7 +797,7 @@ def _install_fake_transformers(monkeypatch, version="5.19.0"):
 
         def batch_decode(self, ids, skip_special_tokens):
             calls["decoded"] = ids.rows
-            return ["  今日はいい天気ですね \n"]
+            return [reply]
 
     def load_processor(repo, **kwargs):
         calls["processor"] = (repo, kwargs)
@@ -730,6 +864,21 @@ class TestPaddleVlMangaNative:
         monkeypatch.setattr(vram, "check_fits", lambda name: None)
         ocr.extract_text_paddle_vl_manga(page)
         assert calls["model"][1]["dtype"] == dtype
+
+    LOOP = "そうですね。" * 40
+
+    def test_a_looping_read_that_used_every_token_is_collapsed(self, monkeypatch, page):
+        _install_fake_transformers(monkeypatch, new_tokens=256, reply=self.LOOP)
+        assert ocr.extract_text_paddle_vl_manga(page) == "そうですね。"
+
+    def test_a_looping_read_of_long_lines_keeps_only_a_few(self, monkeypatch, page):
+        line = "今日はいい天気ですからみんなで出かけましょう"
+        _install_fake_transformers(monkeypatch, new_tokens=256, reply="\n".join([line] * 12))
+        assert ocr.extract_text_paddle_vl_manga(page).splitlines() == [line] * ocr._QWEN3_VL_REPEAT_LIMIT
+
+    def test_a_read_that_stopped_on_its_own_is_left_alone(self, monkeypatch, page):
+        _install_fake_transformers(monkeypatch, reply="ド" * 11)
+        assert ocr.extract_text_paddle_vl_manga(page) == "ド" * 11
 
     def test_model_is_cached_between_calls(self, monkeypatch, page):
         calls = _install_fake_transformers(monkeypatch)

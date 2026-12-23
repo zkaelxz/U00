@@ -10,7 +10,7 @@ import { PageShell } from '../components/PageShell'
 import { buttonClass } from '../components/uiClasses'
 import { GuideText } from '../help/GuideText'
 import { guideIndex } from '../help/guide'
-import { ancestors, fileKey, searchGuide, slug, type GuideIndex, type GuideSection } from '../help/guideParse'
+import { ancestors, fileKey, HELP_QUERY_MAX, searchGuide, slug, type GuideIndex, type GuideSection } from '../help/guideParse'
 import { helpAction, helpHidden, type HelpAction } from '../help/helpTargets'
 import { Breadcrumbs } from '../nav/BreadcrumbNav'
 import type { NavContext } from '../nav/navItems'
@@ -97,8 +97,8 @@ function Ask({ index, question, context, title }: { index: GuideIndex; question:
   )
 }
 
-function Contents({ index, context, title }: { index: GuideIndex; context: NavContext; title: number | undefined }) {
-  const [query, setQuery] = useState('')
+function Contents({ index, context, title, asked }: { index: GuideIndex; context: NavContext; title: number | undefined; asked: string }) {
+  const [query, setQuery] = useState(asked)
   const visible = useMemo(() => (id: string) => !helpHidden(index, id, context), [index, context])
   const hits = useMemo(() => searchGuide(index, query, visible).slice(0, SEARCH_RESULT_LIMIT), [index, query, visible])
   const searching = query.trim() !== ''
@@ -111,7 +111,7 @@ function Contents({ index, context, title }: { index: GuideIndex; context: NavCo
       label="Help"
       className="help-page"
       meta="The user guide, kept on this device with the app."
-      tabs={<input type="search" className="help-search" aria-label="Search the guide" placeholder="Search the guide" value={query} maxLength={200} onChange={(e) => setQuery(e.target.value)} />}
+      tabs={<input type="search" className="help-search" aria-label="Search the guide" placeholder="Search the guide" value={query} maxLength={HELP_QUERY_MAX} onChange={(e) => setQuery(e.target.value)} />}
     >
       {searching ? (
         <section className="panel" aria-label="Search results">
@@ -206,7 +206,7 @@ function SectionPage({ index, id, context, title }: { index: GuideIndex; id: str
   )
 }
 
-export default function HelpPage({ section, title, context }: { section: string | undefined; title: number | undefined; context: NavContext }) {
+export default function HelpPage({ section, title, query, context }: { section: string | undefined; title: number | undefined; query: string | undefined; context: NavContext }) {
   const index = guideIndex()
-  return section ? <SectionPage index={index} id={section} context={context} title={title} /> : <Contents index={index} context={context} title={title} />
+  return section ? <SectionPage index={index} id={section} context={context} title={title} /> : <Contents key={query} index={index} context={context} title={title} asked={query ?? ''} />
 }

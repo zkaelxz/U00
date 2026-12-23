@@ -5,6 +5,7 @@ nothing here ever touches your real library.
 
 import ast
 import contextlib
+import datetime
 import shutil
 import sqlite3
 import subprocess
@@ -18,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import db
 from core import Line
+from lib import clock
 from tests.conftest import rmtree_retrying
 
 
@@ -155,9 +157,12 @@ class TestDramaColumnCheck:
                 isolated_db.create_drama(**{key: "v", "title_en": "Row"})
         assert len(isolated_db.list_dramas()) == count
 
-    def test_valid_update_advances_updated_at(self, isolated_db):
+    def test_valid_update_advances_updated_at(self, isolated_db, monkeypatch):
         did = isolated_db.create_drama(title_en="A")
         before = isolated_db.get_drama(did)["updated_at"]
+        # Windows' clock moves in ~16 ms steps, so create and update can read the same instant.
+        later = datetime.datetime.fromisoformat(before) + datetime.timedelta(seconds=1)
+        monkeypatch.setattr(clock, "utcnow", lambda: later)
         isolated_db.update_drama(did, title_en="B")
         drama = isolated_db.get_drama(did)
         assert drama["title_en"] == "B"
@@ -212,7 +217,6 @@ class TestCacheReadsAndMonthSpend:
         assert row["cache_read_tokens"] == 800
 
     def test_month_spend_counts_only_the_current_month(self, isolated_db):
-        import datetime
         import pytest
         did = isolated_db.create_drama(title_en="Test")
         isolated_db.log_usage(did, "claude", "m", "translate", 1, 1, 1.50)
@@ -736,6 +740,10 @@ class TestStep26eProfilesMigration:
             assert (db.get_personal_notes(1, profile_id=default_id)
                     == "a private note from before profiles existed")
 
+            # The rebuilt table must have every newer column, or the first save would fail.
+            assert db.save_progress(1, last_page=4, profile_id=default_id, at_ms=5) is True
+            assert db.save_progress(1, audio_position_seconds=9.0, profile_id=default_id, at_ms=5) is True
+
         self._with_redirected_library(tmp_path_str, upgrade_and_check)
 
     def test_running_init_db_twice_does_not_duplicate_the_default_profile(self, tmp_path_str):
@@ -1007,7 +1015,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
                      "deleted_drama_id", "deleted_title"),
     "users": ("share_by_default", "monthly_paid_cap_usd"),
     "known_titles": ("created_by_user_id",),
-    "progress": ("view_prefs",),
+    "progress": ("view_prefs", "page_at_ms", "audio_at_ms"),
     "translate_history": ("user_id",),
     "auth_sessions": ("device_label", "signed_in_at"),
     "benchmark_results": ("scorer", "ref_version", "timing", "judge_scores", "recognised_text",
@@ -1184,6 +1192,7 @@ class TestInitDbSchema:
         # usage row (dumped as SQL). Unlike _make_old_shape it holds what an old release really
         # created, not today's schema with columns taken away.
         fresh = _schema_shape(isolated_db.DB_PATH)
+        isolated_db.close_idle_connections()  # Windows can't remove a file the pool holds open
         for suffix in ("", "-wal", "-shm"):
             with contextlib.suppress(FileNotFoundError):
                 os.remove(isolated_db.DB_PATH + suffix)

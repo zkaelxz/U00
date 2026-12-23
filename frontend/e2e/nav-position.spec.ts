@@ -26,7 +26,7 @@ test('a horizontal nav keeps every item reachable and the page clear of it', asy
   await page.addInitScript(() => localStorage.setItem('baihe.navPosition', 'top'))
   await page.goto('/#/jobs')
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Jobs', exact: true })).toHaveAttribute('aria-current', 'page')
-  await page.getByRole('button', { name: 'Dock navigation' }).click()
+  await page.getByRole('button', { name: 'Dock menu' }).click()
   const bar = (await rail(page).boundingBox())!
   expect(bar.x).toBe(0)
   // Edge to edge, less a classic scrollbar if the page has one.

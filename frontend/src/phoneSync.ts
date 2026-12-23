@@ -7,8 +7,8 @@ import { postJson } from './api/client'
 import { listPhoneSites, type PhoneSiteRow } from './api/phoneSites'
 import { browserStorage, readPref, writePref } from './hooks/usePersistedState'
 import { accountKnown } from './hooks/useSession'
-import { GONE_KEY, TRACKED_KEY, type TrackedPhoneSeries } from './phoneTracked'
-import { READS_KEY, type PhoneReads, type SeriesReads } from './phoneReads'
+import { GONE_KEY, TRACKED_KEY, capGone, parseGone, parseTracked, type TrackedPhoneSeries } from './phoneTracked'
+import { READS_KEY, parseReads, type PhoneReads, type SeriesReads } from './phoneReads'
 
 export type SyncRow = { key: string; kind: 'tracked' | 'reads'; payload: string; updated_ms: number; deleted: boolean }
 type StoredRow = SyncRow & { seq: number }
@@ -154,9 +154,9 @@ async function run(): Promise<boolean> {
   if (sites.length === 0 || !accountKnown()) return false
   const state = readPref<State>(storage, STATE_KEY, { seq: 0, pushed: 0 })
   const startedAt = Date.now()
-  const tracked = readPref<TrackedPhoneSeries[]>(storage, TRACKED_KEY, [])
-  const gone = readPref<Record<string, number>>(storage, GONE_KEY, {})
-  const reads = readPref<PhoneReads>(storage, READS_KEY, {})
+  const tracked = readPref(storage, TRACKED_KEY, [], parseTracked)
+  const gone = readPref(storage, GONE_KEY, {}, parseGone)
+  const reads = readPref(storage, READS_KEY, {}, parseReads)
   const outgoing = buildRows(tracked, gone, reads, sites, state.pushed)
   let seq = state.seq
   let reset = false
@@ -169,10 +169,10 @@ async function run(): Promise<boolean> {
     if (answer.reset) { reset = true; seq = answer.seq } else seq = Math.max(seq, answer.seq)
   }
   // Read again: the phone may have changed while the calls were in flight.
-  const merged = applyRows(incoming, readPref(storage, TRACKED_KEY, tracked), readPref(storage, GONE_KEY, gone), readPref(storage, READS_KEY, reads), sites)
+  const merged = applyRows(incoming, readPref(storage, TRACKED_KEY, tracked, parseTracked), readPref(storage, GONE_KEY, gone, parseGone), readPref(storage, READS_KEY, reads, parseReads), sites)
   const changed = incoming.length > 0
   if (changed) {
-    const saved = [writePref(storage, TRACKED_KEY, merged.tracked), writePref(storage, GONE_KEY, merged.gone), writePref(storage, READS_KEY, merged.reads)]
+    const saved = [writePref(storage, TRACKED_KEY, merged.tracked), writePref(storage, GONE_KEY, capGone(merged.gone)), writePref(storage, READS_KEY, merged.reads)]
     // A failed write (storage full) must not move the cursor past rows the phone never kept.
     if (saved.includes(false)) return false
   }

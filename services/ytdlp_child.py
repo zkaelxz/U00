@@ -359,7 +359,7 @@ def run_probe_worker(spec: dict, emit) -> None:
         opts["proxy"] = spec["proxy"]
     try:
         with yt_dlp.YoutubeDL(cast("_Params", opts)) as ydl:
-            info = ydl.extract_info(spec["url"], download=False)
+            info = video_download.strip_session_fields(ydl.extract_info(spec["url"], download=False))
     except Exception as exc:
         emit({"error": str(exc.__cause__ or exc)[:2000]})
         return

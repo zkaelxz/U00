@@ -1,0 +1,4 @@
+# The optional libraries the type check needs installed, so calls into them are checked.
+# A file of their own so Dependabot can bump them; not requirements-ci.txt, because no test may see them.
+opencv-contrib-python-headless==5.1.0.95
+pypinyin==0.55.0

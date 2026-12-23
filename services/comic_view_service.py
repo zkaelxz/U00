@@ -261,16 +261,17 @@ def get_progress(drama_id: int, user_id: int = 0) -> dict:
     return _progress_view(drama_id, user_id)
 
 
-def save_progress(drama_id: int, page: int, user_id: int = 0) -> dict:
+def save_progress(drama_id: int, page: int, user_id: int = 0, at_ms: int | None = None) -> dict:
     """C5: writes only last_page and percent_complete (never
-    last_line_idx or the audio position)."""
+    last_line_idx or the audio position). Answers with the stored place, which is
+    a newer one when this save was too old."""
     ownership_service.require_drama(drama_id)
     count = len(db.list_pages(drama_id))
     if not isinstance(page, int) or page < 1 or page > count:
         raise InvalidInputError("page is past the last page." if count else
                                 "This title has no pages.")
     db.save_progress(drama_id, last_page=page,
-                     percent_complete=round(page / count * 100, 2), user_id=user_id)
+                     percent_complete=round(page / count * 100, 2), user_id=user_id, at_ms=at_ms)
     return _progress_view(drama_id, user_id)
 
 

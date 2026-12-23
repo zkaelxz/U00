@@ -778,7 +778,8 @@ def _may_use_paid(item: dict) -> bool:
             model = _queued_model_and_batch(drama, engine)[0]
         return _needs_paid(engine, model or engine_registry.effective_default_model(engine))
     if item["step"] == "transcribe" and drama:
-        return bool(transcribe_options_service.apply_run_overrides(drama, settings).get("use_groq"))
+        effective = transcribe_options_service.apply_run_overrides(drama, settings)
+        return bool(effective.get("use_groq")) or transcribe_options_service.uses_claude_read(effective)
     return False
 
 
@@ -935,6 +936,8 @@ def _start_transcribe(principal, drama: dict, settings: dict) -> str:
     effective = transcribe_options_service.apply_run_overrides(drama, settings)
     if effective.get("use_groq") and not _holds(principal, "engines.paid"):
         raise ForbiddenError("This item transcribes with Groq, which needs paid-engine permission.")
+    if transcribe_options_service.uses_claude_read(effective) and not _holds(principal, "engines.paid"):
+        raise ForbiddenError("This item reads captions with Claude, which needs paid-engine permission.")
     if (effective.get("transcript_mode") or "have_transcript") == "have_transcript":
         raise UnsupportedOperationError("This title transcribes from a transcript you paste, "
                                         "so it can't run from the queue.")

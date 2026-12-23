@@ -28,7 +28,7 @@ test('a wide touch screen: the header buttons stay icons with the old words as t
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#/translate')
   const search = page.locator('.header-end button.palette-btn')
-  await expect(search).toHaveAttribute('aria-label', 'Search pages and titles')
+  await expect(search).toHaveAttribute('aria-label', 'Search pages, settings, titles and help')
   const text = await search.evaluate((el) => (el as HTMLElement).innerText.trim())
   expect(text).toBe('')
 })

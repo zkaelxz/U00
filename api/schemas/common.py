@@ -6,12 +6,15 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 
+from lib import clock
+
 __all__ = [
     "API_VERSION",
     "ErrorInfo",
     "ErrorResponse",
     "error_responses",
     "ConfirmRequest",
+    "PlaceTime",
     "UpgradeRequest",
     "JobState",
     "JobStarted",
@@ -380,3 +383,13 @@ class BenchmarkEstimate(BaseModel):
     monthly_refusal: Optional[str] = None
     estimate_above_cap: bool
     judge: Optional[BenchmarkJudgeEstimate] = None
+
+
+class PlaceTime(BaseModel):
+    """When a saved reading or playing place was reached, by the device's own clock (ms since
+    1970), and that clock's time as the save was sent. Both left out: now."""
+    at_ms: Optional[StrictInt] = Field(None, ge=0, le=2**53)
+    sent_at_ms: Optional[StrictInt] = Field(None, ge=0, le=2**53)
+
+    def server_at_ms(self) -> Optional[int]:
+        return clock.device_time_ms(self.at_ms, self.sent_at_ms)

@@ -31,8 +31,11 @@ def translate_query_to_zh(query: str, engine) -> str:
         return query  # already contains Chinese characters
     if engine is None or not getattr(engine, "supports_reference", False):
         return query
+    from engine_backends.llm_tasks import call_batch_bounded
     from engine_backends.shared import call_with_backoff
-    translated = call_with_backoff(lambda: engine.translate_batch([query], {}))
+    # Not the bare engine call: this is what the caller's usage log and monthly cap act on.
+    translated = call_with_backoff(
+        lambda: call_batch_bounded(engine, lambda: engine.translate_batch([query], {})))
     return translated[0] if translated else query
 
 

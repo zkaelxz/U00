@@ -10,13 +10,16 @@ with Set-Cookie headers and cookies (200, a challenge, 403, 5xx), through
 the paced client with a persistent raw cache, the access ladder, the
 capability record and a chapter check, leaves none of those values in any
 sources.db table, the raw-cache files, the client's attempts/stats or the
-log. Fakes only: no network, no browser."""
+log; a signed URL's query reaches no sources.db column either, and rows an
+older version wrote are scrubbed once (audit gap G1). Fakes only: no
+network, no browser."""
 import ast
 import re
 import dataclasses
 import json
 import logging
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -306,19 +309,115 @@ def test_profile_folders_are_apart_from_the_cache_and_confined(isolated_db):
     assert os.path.realpath(store.browser_profile_dir("../../etc")).startswith(prof + os.sep)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Audit gap G1 (docs/sources-credential-audit.md): a signed/tokened URL's query is "
-    "stored unredacted in source_health.last_error and access_attempts. Not an account "
-    "credential and never sent to a remote client, but it belongs in a follow-up step."))
+URL_TOKEN = "URLTOKENSENTINEL5e"
+
+
 def test_url_tokens_are_not_stored(world):
+    """Audit gap G1: a signed URL's query (?token=, ?sig=) reaches no sources.db
+    column, whichever writer stores it, while the cache still hits by the full
+    URL and a chapter key still names its chapter."""
     client = _client()
     with pytest.raises(SourceError):
-        client.get(f"{BASE}/challenge/x?token=URLTOKENSENTINEL5e")
-    for path in ("/forbidden/y?sig=URLTOKENSENTINEL5e", "/challenge/z?sig=URLTOKENSENTINEL5e"):
+        client.get(f"{BASE}/challenge/x?token={URL_TOKEN}")
+    for path in (f"/forbidden/y?sig={URL_TOKEN}", f"/challenge/z?sig={URL_TOKEN}"):
         result = ladder.run_ladder(f"{BASE}{path}",
                                    {AccessTier.STATIC_HTTP: ladder.static_tier(client)},
                                    source="credtest")
         ladder.record_ladder_result("credtest", result)   # source_capabilities too
     health.reset("credtest")
-    client.get(f"{BASE}/ok/c?token=URLTOKENSENTINEL5e")    # cache_index.url
-    assert "URLTOKENSENTINEL5e" not in _db_dump()
+    cached = f"{BASE}/ok/c?token={URL_TOKEN}"
+    client.get(cached)                                       # cache_index
+    assert client.get(cached).from_cache
+    path_token = f"aB3dEf9012345678gH-{URL_TOKEN}"
+    store.track_series("credtest", "s2", "Series", f"{BASE}/series/s2?auth_key={URL_TOKEN}")
+    store.track_series("credtest", "s3", "Series", f"{BASE}/priv/{path_token}/series")
+    store.mark_checked("credtest", "s2", error=f"HTTP 403 at {BASE}/list?sig={URL_TOKEN}")
+    # requests' own wording for a connection failure names a relative path
+    store.mark_checked("credtest", "s3", error=f"Max retries exceeded with url: /list?sig={URL_TOKEN} "
+                                               f"and {BASE}/priv/{path_token}/p1.jpg")
+    health.record_failure("credtest", "BOT_CHALLENGE",
+                          f"BOT_CHALLENGE at {BASE}/priv/{path_token} -- automated requests stopped.")
+    health.record_failure("credtest", "HTTP_ERROR", f"url: /token/eyJhb.{URL_TOKEN}.sig?x=1 (Caused by)")
+    store.save_poll_validators("credtest", "s2", (f"{BASE}/list?id=5&token={URL_TOKEN}", '"e1"', ""))
+    store.save_poll_validators("credtest", "s3", (f"{BASE}/list?id=6&sig={URL_TOKEN}", '"e2"', ""))
+    store.remember_images("src.example", f"{BASE}/read.php?id=5&sign={URL_TOKEN}", ["h1"])
+    store.put_extraction("comic", "hash1", f"{BASE}/read.php?id=5&sign={URL_TOKEN}", {
+        "picks": [{"id": 1}], "result": {"url": f"{BASE}/read.php?id=5&sign={URL_TOKEN}",
+                                         "pages": [{"resource_url": f"{BASE}/img/1.jpg?sig={URL_TOKEN}"}],
+                                         "next_url": f"{BASE}/read.php?id=6&sign={URL_TOKEN}"}})
+    health.record_failure("credtest", "HTTP_ERROR", f"ConnectionError: url: /x?sig={URL_TOKEN}")
+    assert URL_TOKEN not in _db_dump()
+    assert store.poll_validators("credtest", "s2")["url"] == f"{BASE}/list?id=5&token=[REDACTED]"
+    assert store.poll_validators("credtest", "s3")["url"] == f"{BASE}/list?id=6&sig=[REDACTED]"
+    assert store.get_extraction("comic", "hash1")["result"]["next_url"] == f"{BASE}/read.php?id=6&sign=[REDACTED]"
+    # the key still tells chapters apart, and the same chapter under a new token is the same key
+    assert store.hashes_seen_elsewhere("src.example", f"{BASE}/read.php?id=6", ["h1"]) == {"h1"}
+    assert store.hashes_seen_elsewhere("src.example", f"{BASE}/read.php?id=5&sign=OTHER", ["h1"]) == set()
+
+
+def _user_version():
+    with store.connect() as conn:
+        return conn.execute("PRAGMA user_version").fetchone()[0]
+
+
+def test_rows_older_code_wrote_are_scrubbed_once_at_first_open(isolated_db, monkeypatch):
+    """A sources.db from before the stored_* helpers (or a restored backup of
+    one) is rewritten through them the first time it is opened, with the cache
+    rows re-keyed so they are still hits, and the pass is not repeated."""
+    cache = RawCache("keep_originals")
+    cached = f"{BASE}/ok/c?token={URL_TOKEN}"
+    cache.put(cached, b"page")
+    chapter = f"{BASE}/read.php?id=5&sign="
+    store.track_series("credtest", "s1", "Series", f"{BASE}/series/s1")
+    assert _user_version() == store.SCRUBBED_VERSION
+    with sqlite3.connect(store.db_path()) as conn:     # what older code left behind
+        conn.execute("PRAGMA user_version = 0")
+        conn.execute("UPDATE cache_index SET url=?", (cached,))
+        conn.execute("UPDATE tracked_series SET url=?, last_check_error=?",
+                     (f"{BASE}/series/s1?auth_key={URL_TOKEN}", f"403 at {BASE}/l?sig={URL_TOKEN}"))
+        conn.execute("INSERT INTO source_health(source, consecutive_failures, last_error) "
+                     "VALUES('credtest', 1, ?)", (f"Challenge at {BASE}/x?token={URL_TOKEN}",))
+        conn.execute("INSERT INTO access_attempts(source, url, data, created_at) VALUES(?, ?, ?, 1)",
+                     ("credtest", f"{BASE}/x?token={URL_TOKEN}",
+                      json.dumps({"lines": [f"FAILED -- {BASE}/x?token={URL_TOKEN}"]})))
+        conn.execute("INSERT INTO source_capabilities(source, data, updated_at) VALUES(?, ?, 1)",
+                     ("credtest", json.dumps({"tiers": {"STATIC_HTTP": {
+                         "detail": f"CLOUDFLARE_CHALLENGE at {BASE}/x?sig={URL_TOKEN}"}}})))
+        conn.execute("INSERT INTO chapter_poll_validators(source, series_id, url, etag, updated_at) "
+                     "VALUES('credtest', 's1', ?, '\"e1\"', 1)", (f"{BASE}/list?id=5&token={URL_TOKEN}",))
+        conn.execute("INSERT INTO extraction_cache(kind, content_hash, url, data, created_at) "
+                     "VALUES('comic', 'h', ?, ?, 1)",
+                     (f"{BASE}/read.php?id=5&sign={URL_TOKEN}",
+                      json.dumps({"picks": [1], "result": {"next_url": f"{BASE}/r?id=6&sig={URL_TOKEN}"}})))
+        conn.execute("INSERT INTO extraction_cache(kind, content_hash, url, data, created_at) "
+                     "VALUES('comic', 'broken', ?, ?, 1)", (f"{BASE}/r", f"not json ?sig={URL_TOKEN}"))
+        conn.executemany("INSERT INTO seen_images(domain, sha256, chapter_url) VALUES(?, ?, ?)",
+                         [("src.example", "img1", f"src.example/read.php?id=5&sign={URL_TOKEN}"),
+                          ("src.example", "img1", f"src.example/read.php?id=5&sign={URL_TOKEN}2"),
+                          ("src.example", "img1", "src.example/read.php?id=7"),
+                          # a row from before the key existed: the raw URL, scheme and all
+                          ("src.example", "img2", f"{BASE}/read.php?id=8&sign={URL_TOKEN}")])
+    store._initialised.clear()                         # the next start of the app
+
+    dump = _db_dump()
+    assert URL_TOKEN not in dump and "[REDACTED]" in dump
+    assert _user_version() == store.SCRUBBED_VERSION
+    assert RawCache("keep_originals").get(cached) == b"page"
+    assert store.list_tracked_series()[0]["url"] == f"{BASE}/series/s1"
+    saved = store.poll_validators("credtest", "s1")
+    with http.conditional_poll(**saved) as poll:
+        assert poll.conditional_headers(f"{BASE}/list?id=5&token={URL_TOKEN}") == {"If-None-Match": '"e1"'}
+    with store.connect() as conn:
+        keys = sorted(r["chapter_url"] for r in conn.execute("SELECT chapter_url FROM seen_images"))
+    assert keys == [f"{BASE}/read.php?id=8&sign=[REDACTED]", "src.example/read.php?id=5&sign=[REDACTED]",
+                    "src.example/read.php?id=7"]
+    assert store.hashes_seen_elsewhere("src.example", f"{BASE}/read.php?id=9", ["img1"]) == {"img1"}
+    # the scrubbed legacy row is still "this chapter", not another one
+    assert store.hashes_seen_elsewhere("src.example", f"{BASE}/read.php?id=8&sign=NEWTOKEN", ["img2"]) == set()
+    assert store.get_extraction("comic", "h")["result"]["next_url"] == f"{BASE}/r?id=6&sig=[REDACTED]"
+
+    rewrites = []
+    monkeypatch.setattr(store, "_rewrite_column", lambda *a: rewrites.append(a))
+    store._initialised.clear()
+    store.connect().close()
+    assert rewrites == []

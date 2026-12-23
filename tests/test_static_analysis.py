@@ -654,12 +654,8 @@ class TestLayering:
 
     # Package-to-package order is the import-linter contract in .importlinter.
     # It can't see the single-file root modules, so their two directions are
-    # checked here, against the wrong-way imports that existed on 2026-11-15.
-    # Remove an entry when you fix it; never add one.
-    KNOWN_ROOT_IMPORTS_UP = {
-        "bulk.bulk_poll -> services.line_provenance_service",
-        "debug_view -> services.line_provenance_service",
-    }
+    # checked here. The db/ list holds the wrong-way imports that existed on
+    # 2026-11-15: remove an entry when you fix it; never add one.
     KNOWN_DB_IMPORTS_OF_ROOT_MODULES = {
         "db -> applog",
         "db -> portable",
@@ -672,13 +668,9 @@ class TestLayering:
                  for path in _root_module_files()
                  for module in _imported_modules(path)
                  if module.split(".")[0] in ("services", "api")}
-        new = sorted(found - self.KNOWN_ROOT_IMPORTS_UP)
-        assert new == [], (
+        assert sorted(found) == [], (
             "root modules sit below services/ and api/; move the helper down "
-            f"instead: {new}")
-        assert self.KNOWN_ROOT_IMPORTS_UP <= found, (
-            "fixed, so remove from KNOWN_ROOT_IMPORTS_UP: "
-            f"{sorted(self.KNOWN_ROOT_IMPORTS_UP - found)}")
+            f"instead: {sorted(found)}")
 
     def test_db_does_not_import_root_modules(self):
         roots = {_dotted(p) for p in _root_module_files()}
@@ -988,7 +980,7 @@ _CAPTURE_ALLOWED = {
     "media_inspect.py::run_ffprobe": "probe: ffprobe",
     "raw_transcript.py::_git_commit": "probe: git rev-parse",
     "services/bug_report_service.py::_git_commit": "probe: git rev-parse",
-    "services/line_provenance_service.py::software_version": "probe: git describe",
+    "translate/line_provenance.py::software_version": "probe: git describe",
     "lib/proc_kill.py::kill_tree": "taskkill, 10 s",
     # sc / netsh / icacls calls, timeout= COMMAND_TIMEOUT (120 s); no grandchildren.
     "installer/service_control.py::__call__": "probe: sc/netsh, timeout=120",

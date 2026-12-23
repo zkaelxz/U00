@@ -452,7 +452,7 @@ def test_run_without_a_callback_records_needs_ai(fakes, isolated_db):
     pipeline.run_import_job("sourceimport_x", "alpha", adapter.get_chapters("s1"), did,
                             adapter=adapter)
     assert [(r["chapter_id"], r["status"]) for r in store.import_retry_rows("alpha", "s1", did)] \
-        == [("c2", "needs_ai")]
+        == [("c2", "needs_ai"), ("c10", "not_attempted")]
     assert "text of c1" in _raw(did) and "text of c10" not in _raw(did)
 
 

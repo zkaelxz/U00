@@ -158,6 +158,7 @@ class TestIsExcluded:
     @pytest.mark.parametrize("rel", [
         "app.py", "api/routers/library_routes.py", "services/library_admin_service.py",
         "portable.py", "requirements-core.txt", "assets/app_icon.ico", "sources/http.py",
+        "scanlate/LICENSE-lama.txt", "scanlate/NOTICE-lama.txt", "scanlate/hi_sam/NOTICE",
     ])
     def test_kept(self, rel):
         assert not bi.is_excluded(rel)

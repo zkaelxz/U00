@@ -8,6 +8,7 @@ import json
 from typing import NamedTuple
 
 from bulk.bulk_translate import BATCH_PRICE_FACTOR, zh_hash
+from core import kept_as_checked
 import db
 from translate import emotion
 from en_cleanup import drop_em_dashes
@@ -105,10 +106,11 @@ def _save_flags(job: dict, current: list, counts: dict, guard=()) -> set:
 
 def _save_applied_english(job: dict, current: list, counts: dict, label: str):
     did = job["drama_id"]
+    keep_checked = (job.get("translate_args") or {}).get("keep_checked")
     # Compare-and-set against the load: an edit saved since then is kept,
     # and nothing lands that was computed from text or timing changed since.
     kept = db.save_lines(did, [ln for ln in current if ln.en != ln.orig["en"]], fields=("en",),
-                         only_if_unchanged=True, guard_fields=("zh",))
+                         only_if_unchanged=True, guard_fields=("zh", "reviewed") if keep_checked else ("zh",))
     _save_flags(job, current, counts, ("zh", "en", "start", "end"))
     counts["applied"] -= len(kept)
     counts["kept_your_edit"] += len(kept)
@@ -204,7 +206,8 @@ def _apply_bulk_results_once(bulk_job_id: int, results: list, logged: set) -> di
                     ln.flag = "bulk_source_changed"
                     ln.flag_note = f"Bulk result not applied: {translation}"
                 continue
-            if (ln.en or "") != (row_by_id[lid]["en_at_submit"] or ""):
+            if ((ln.en or "") != (row_by_id[lid]["en_at_submit"] or "")
+                    or kept_as_checked(ln, args.get("keep_checked", False))):
                 counts["kept_your_edit"] += 1
                 continue
             if reason := unusable(ln, translation):

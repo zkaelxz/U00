@@ -25,7 +25,7 @@ from .prompts import (MALE_PRONOUN_WORD, build_stable_system_text, is_male_speak
                       known_male_names, pronoun_default_active, pronoun_neutral_texts)
 from .translate_reply_repair import ReplyRepair
 from .reflect_pass import REFLECT_PASSES, reflect_translate_batch
-from .translation_guard import allowed_source_runs
+from .translation_guard import allowed_source_runs, runaway_loop
 from .shared import (
     ContentModerationBlocked,
     _backoff_wait_var,
@@ -38,6 +38,7 @@ from .shared import (
     stops_translate_run,
 )
 from .line_text import is_english_line, tagged_line_languages
+from core import kept_as_checked
 import source_change
 from en_cleanup import SCENE_BREAK, drop_em_dashes, is_divider
 
@@ -148,7 +149,8 @@ def _translate_with_retries(engine, sources, context, record_usage):
         try:
             return call_batch_bounded(
                 engine, lambda: engine.translate_batch(sources, context),
-                on_late_result=lambda: _record_engine_usage(engine, record_usage))
+                on_late_result=lambda failed: (_record_failed_attempt_usage if failed
+                                               else _record_engine_usage)(engine, record_usage))
         except (TranslationCancelled, LLMTaskTimeout):
             raise  # the late-result hook logs an abandoned request
         except Exception:
@@ -266,7 +268,8 @@ def _recheck_male_pronouns(engine, lines, translated, context, character_names, 
         if len(redone) != len(chunk):
             continue
         for ln, tr in zip(chunk, redone):
-            if (tr or "").strip():
+            looping = context.get("check_replies") is not False and runaway_loop(ln.zh, tr or "")
+            if (tr or "").strip() and not looping:
                 ln.en = drop_em_dashes(tr, ln.zh)
                 retried.append(ln)
     if retried and save_cb:
@@ -308,7 +311,8 @@ def _translate_lines_with_engine(lines, engine, drama_meta: dict, batch_size: in
                                  reasoning: str | None = None, sentence_groups_cb=None,
                                  replace_flags: frozenset = frozenset(), parallel_chapters: int = 1,
                                  lane_thread_scope=None, month_cap_left_cb=None,
-                                 novel_char_budget: bool | None = None, glossary_reask_cb=None):
+                                 novel_char_budget: bool | None = None, glossary_reask_cb=None,
+                                 keep_checked: bool = False):
     """Translates `lines` in place and returns (lines, errors); see _TranslateRun
     for what each argument does."""
     # The signature stays the one place the arguments are listed: the public
@@ -344,6 +348,7 @@ class _TranslateRun(ReplyRepair):
         self.english = []
         # Lines whose English this attempt split by length; flagged only once that English lands.
         self.split_by_length = set()
+        self.looped = {}  # id(line): the looping reply that was not written
         self._one_by_one_left = 0
         self.character_names = args.character_names or {}
         self.allowed_runs = allowed_source_runs(args.glossary_terms, args.style_guidelines)
@@ -381,7 +386,7 @@ class _TranslateRun(ReplyRepair):
         carried over as-is instead of spending a model call on them. An empty
         result has already been reported as finished."""
         a = self.args
-        target_lines = (self.lines if a.force_retranslate
+        target_lines = ([ln for ln in self.lines if not kept_as_checked(ln, a.keep_checked)] if a.force_retranslate
                         else [ln for ln in self.lines if not ln.en.strip()])
         if a.target_ids is not None:
             target_lines = [ln for ln in target_lines if getattr(ln, "id", None) in a.target_ids]

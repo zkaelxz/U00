@@ -154,6 +154,37 @@ def save_thumbnail(ydl, info, path: str, max_bytes: int = THUMBNAIL_MAX_BYTES,
     return True
 
 
+# Keys of a yt-dlp info dict that hold the session: `cookies` (the jar yt-dlp
+# used, as a Cookie header string, in recent versions) and `http_headers`
+# (sent with each format's request). The dict is nested: formats,
+# requested_formats, thumbnails and a playlist's entries each carry their own.
+SESSION_FIELDS = ("cookies", "http_headers")
+_NESTED_INFO = ("formats", "requested_formats", "requested_downloads", "thumbnails",
+                "entries", "subtitles", "requested_subtitles", "automatic_captions")
+
+
+def strip_session_fields(info):
+    """Removes the session fields from a yt-dlp info dict in place, at every
+    level, and returns it: what the app keeps of the dict (title, duration,
+    thumbnail, the stream URL) never includes them, so no caller can store or
+    log them by passing the dict on. Call it right after extract_info; yt-dlp
+    itself has finished with the headers by then."""
+    if not isinstance(info, dict):
+        return info
+    for key in SESSION_FIELDS:
+        info.pop(key, None)
+    for key in _NESTED_INFO:
+        nested = info.get(key)
+        items = nested.values() if isinstance(nested, dict) else nested
+        for item in items or ():
+            if isinstance(item, list):      # subtitles: {lang: [ {url, ext, ...}, ... ]}
+                for sub in item:
+                    strip_session_fields(sub)
+            else:
+                strip_session_fields(item)
+    return info
+
+
 def _report_metadata(ydl, info, title_cb, thumbnail_path) -> None:
     """Runs while the YoutubeDL session is still open: the thumbnail is read through it."""
     if title_cb and (title := info.get("title")):
@@ -267,7 +298,7 @@ def download(url: str, out_dir: str, audio_only: bool = True, progress_cb=None,
 
     try:
         with _youtube_dl(yt_dlp, ydl_opts, pre_processors) as ydl:
-            info = ydl.extract_info(url, download=True)
+            info = strip_session_fields(ydl.extract_info(url, download=True))
             final_path = ydl.prepare_filename(info)
             _report_metadata(ydl, info, title_cb, thumbnail_path)
     except Exception as exc:

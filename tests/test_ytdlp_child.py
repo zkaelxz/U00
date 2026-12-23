@@ -408,3 +408,35 @@ def test_a_download_that_prints_nothing_still_stops_at_the_free_disk_floor(child
         svc._download("urlmedia_9", URL, child_env.work, False,
                       {"part_start": 0, "part_end": 60})
     assert time.monotonic() - t0 < 15
+
+
+def test_probe_strips_the_session_fields_from_the_info_dict(monkeypatch):
+    """Audit gap G3: the child reads its fields from a dict that has already
+    lost yt-dlp's `cookies` and every `http_headers`, so neither can reach
+    the parent through a field added later."""
+    info = {"live_status": "is_live", "title": "Now", "id": "abcdefghijk",
+            "cookies": "SESSDATA=secret", "http_headers": {"Cookie": "a=b"},
+            "formats": [{"url": "https://cdn.example/f", "http_headers": {"Cookie": "a=b"}}]}
+
+    class YoutubeDL:
+        def __init__(self, opts):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def extract_info(self, url, download=True):
+            return info
+
+    fake = types.ModuleType("yt_dlp")
+    fake.YoutubeDL = YoutubeDL
+    monkeypatch.setitem(sys.modules, "yt_dlp", fake)
+    out = []
+    ytdlp_child.run_probe_worker({"url": "https://video.example/live", "mode": "live_status"}, out.append)
+    assert out and "live" in out[0]
+    assert "cookies" not in info and "http_headers" not in info
+    assert "http_headers" not in info["formats"][0]
+    assert "secret" not in json.dumps(out)

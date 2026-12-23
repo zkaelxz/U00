@@ -181,15 +181,14 @@ class CallLimits:
             # Losing a usage row must not take the job's result down with it.
             applog.get_logger().warning(f"usage not logged: {scrub_error_text(str(exc))}")
 
-    def call(self, run, usage_cb, logs: bool = True):
+    def call(self, run, usage_cb):
         """run(usage_cb, on_late_result) makes the request. A caller that has
-        its own usage_cb keeps logging itself; this logs only when it has none.
-        logs=False for a request whose usage does not arrive through usage_cb."""
+        its own usage_cb keeps logging itself; this logs only when it has none."""
         call = self._begin()
-        logs = logs and self._log_usage and usage_cb is None
+        logs = self._log_usage and usage_cb is None
         try:
             result = run(call.capture if logs else usage_cb,
-                         (lambda: self._write(call)) if logs else None)
+                         (lambda _failed: self._write(call)) if logs else None)
         except BaseException as exc:
             self._failed(call, exc, logs)
             raise
@@ -261,7 +260,7 @@ def call_limits(engine, engine_name, operation: str, *, drama_id: int | None = N
 
 @contextlib.contextmanager
 def logged_calls(engine, operation: str, *, drama_id: int | None = None):
-    """Writes a usage row for each call_llm_json in the block, failed ones
+    """Writes a usage row for each call_llm_json or call_batch_bounded in the block, failed ones
     included. Inside a job that already has its limits, those apply instead."""
     if current_limits() is not None:
         yield current_limits()

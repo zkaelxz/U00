@@ -261,3 +261,23 @@ def test_marumaru_is_gone_but_its_tracked_series_are_skipped(client, isolated_db
 def test_safe_url_refuses_non_http_schemes():
     assert svc.safe_url("javascript://x.com/%0aalert(1)") == ""
     assert svc.safe_url("data://x.com/a") == ""
+
+
+def test_tracked_next_check_is_listed_and_an_interval_change_clears_it(isolated_db, monkeypatch):
+    from services import chapter_check_service, sources_registry_service
+    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+    store.track_series("demo", "1", "Series")
+    chapter_check_service.schedule_unscheduled()
+    scheduled = store.list_tracked_series()[0]["next_check_at"]
+    assert scheduled is not None
+    assert sources_registry_service.list_tracked()[0]["next_check_at"] == scheduled
+    sources_registry_service.update_settings({"check_interval_hours": 24})     # unchanged
+    assert store.list_tracked_series()[0]["next_check_at"] == scheduled
+    sources_registry_service.update_settings({"check_interval_hours": 0})
+    assert store.list_tracked_series()[0]["next_check_at"] is None
+    assert sources_registry_service.list_tracked()[0]["next_check_at"] is None
+
+
+def test_the_tracked_list_answers_next_check_at(client, isolated_db):
+    store.track_series("demo", "1", "Series")
+    assert client.get("/api/sources/tracked").json()[0]["next_check_at"] is None

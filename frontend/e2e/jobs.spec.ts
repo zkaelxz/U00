@@ -243,6 +243,39 @@ test('Delete is two-step and permanent; only finished jobs offer it', async ({ p
   await expect(page.getByTestId('jobs-clear')).toHaveCount(0)
 })
 
+test('Needs attention lists the failed, interrupted and stuck jobs, and Delete clears one', async ({ page }) => {
+  const t = Math.floor(Date.now() / 1000)
+  const jobs = [
+    ...pageJobs().map((j) => (j.job_id === 'translate_3' ? { ...j, stalled: true } : j)),
+    { progress: null, message: '', error: null, gpu_touching: false, updated_at: t - 500, owned_by_me: true, job_id: 'transcribe_4', status: 'cancelled', outcome: 'interrupted', description: 'Transcribe Alex', started_at: t - 600, finished_at: t - 500, drama_id: 4, kind: 'transcribe' as const },
+  ]
+  const log = await mockJobsApi(page, jobs, true)
+  await page.goto('/#/jobs')
+  const card = page.getByTestId('jobs-attention')
+  await expect(card.getByRole('heading', { name: 'Needs attention (3)' })).toBeVisible()
+  // The page is on its Active chip; the card lists ended jobs anyway.
+  await expect(card.getByTestId('job-attention-translate_3')).toContainText('No progress for a while')
+  await expect(card.getByTestId('job-attention-transcribe_4')).toContainText('Interrupted: Baihe restarted')
+  const failed = card.getByTestId('job-attention-burned_video_4')
+  await expect(failed).toContainText('Failed: Disk full')
+  await expect(failed.getByRole('link', { name: 'Alex', exact: true })).toHaveAttribute('href', '#/drama/4')
+  await expect(failed.getByRole('link', { name: 'Open export for Export Alex' })).toBeVisible()
+  await expect(failed.getByRole('button', { name: /^Details/ })).toHaveCount(0)
+  await expect(card.getByTestId('job-attention-translate_3').getByRole('button', { name: /^(Delete|Cancel)/ })).toHaveCount(0)
+  await failed.getByRole('button', { name: 'Delete Export Alex' }).click()
+  await failed.getByRole('button', { name: 'Confirm delete', exact: true }).click()
+  await expect.poll(() => log.deleted).toEqual(['burned_video_4'])
+  await expect(failed).toHaveCount(0)
+  await expect(card.getByRole('heading', { name: 'Needs attention (2)' })).toBeVisible()
+})
+
+test('no Needs attention card when nothing is stuck or recently failed', async ({ page }) => {
+  await mockJobsApi(page, pageJobs().filter((j) => j.job_id !== 'burned_video_4'), true)
+  await page.goto('/#/jobs')
+  await expect(rows(page)).toHaveCount(2)
+  await expect(page.getByTestId('jobs-attention')).toHaveCount(0)
+})
+
 test('details show the full time and stage timing, fetched once on first open', async ({ page }) => {
   const log = await mockJobsApi(page, [
     { ...pageJobs()[2], message: 'Transcribing... 99%' },
@@ -279,6 +312,8 @@ test('the Jobs page and the header popover share one list and one read', async (
     reads += 1
     return route.fallback()
   })
+  // Opening the push stream re-reads the list, so whether that lands before the count is timing; leave it unanswered.
+  await page.route('**/api/events?*', () => {})
   // A stopped page clock keeps the 5 s running-jobs poll from adding a read on a slow runner.
   await page.clock.install()
   await page.goto('/#/jobs')
@@ -395,6 +430,9 @@ test('remote admin: Cancel on every job, no Delete, and Who and Mine show', asyn
   await expect(page.getByRole('button', { name: 'Cancel Dub Alex' })).toBeVisible()
   await expect(page.getByTestId('jobs-cancel-note')).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Who' })).toBeVisible()
+  const attention = page.getByTestId('job-attention-burned_video_4')
+  await expect(attention).toBeVisible()
+  await expect(attention.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
   await expect(page.getByTestId('job-row-dub_4')).toContainText('Someone else')
   await expect(page.getByTestId('job-row-translate_3')).toContainText('You')
 

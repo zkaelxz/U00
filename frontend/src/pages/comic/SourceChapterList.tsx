@@ -7,12 +7,15 @@
  */
 import { useEffect, useState } from 'react'
 
+import { ApiError } from '../../api/client'
 import { comicApi } from '../../api/comic'
 import { seriesJobId, startSeries } from '../../api/sources'
 import { startChapterImport } from '../../api/sourcesImport'
 import { ErrorBanner } from '../../components/ErrorBanner'
-import { useJob } from '../../hooks/useJob'
+import { JOB_FAILED } from '../../components/errorMessages'
+import { useJob, useJobRun } from '../../hooks/useJob'
 import type { ComicSourceChapter, ComicSourceChapters } from '../../types/comic'
+import { jobFailed, jobOutcomeText } from '../../types/jobs'
 import type { SeriesResult } from '../../types/sources'
 import { useSourcesJob } from '../sources/useSourcesJob'
 import { SourceLink } from '../discover/ExternalLink'
@@ -22,7 +25,7 @@ type Props = { dramaId: number; onImported: () => void }
 export function SourceChapterList({ dramaId, onImported }: Props) {
   const [list, setList] = useState<ComicSourceChapters | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [jobId, setJobId] = useState<string | null>(null)
+  const [jobId, setJobId, runKey] = useJobRun()
   const [reloads, setReloads] = useState(0)
 
   useEffect(() => {
@@ -37,14 +40,20 @@ export function SourceChapterList({ dramaId, onImported }: Props) {
   }, [dramaId, reloads])
 
   const series = useSourcesJob<SeriesResult>(list?.mode === 'adapter' ? seriesJobId(list.source) : null, { reattachOn409: false })
-  const { done } = useJob(jobId, {
-    onDone: () => {
+  const { done, error: pollError } = useJob(jobId, {
+    runKey,
+    onDone: (job) => {
       setJobId(null)
+      // One chapter was asked for, so a partly done import is that chapter missing.
+      if (jobFailed(job) || job.outcome === 'partial') {
+        const why = jobOutcomeText(job) ?? (job.error || job.message)
+        setError(new ApiError(0, { code: JOB_FAILED, message: `The chapter was not imported. ${why}` }))
+      }
       setReloads((n) => n + 1)
       onImported()
     },
   })
-  const importing = jobId !== null && !done
+  const importing = jobId !== null && !done && !pollError
 
   const importOne = async (chapterId: string) => {
     if (!list) return
@@ -71,7 +80,10 @@ export function SourceChapterList({ dramaId, onImported }: Props) {
   const missing = rows.filter((c) => !c.imported).length
   return (
     <div className="stack" data-testid="comic-source-chapters">
-      <ErrorBanner error={error ?? series.startError ?? series.error} onDismiss={() => { setError(null); series.clearStartError() }} />
+      <ErrorBanner
+        error={error ?? pollError ?? series.startError ?? series.error}
+        onDismiss={() => { setError(null); if (pollError) setJobId(null); series.clearStartError() }}
+      />
       {list.mode === 'adapter' && !loaded && (
         <button
           type="button"

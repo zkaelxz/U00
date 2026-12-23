@@ -42,6 +42,18 @@ def test_erase_region_without_lettering_returns_false_and_keeps_the_page():
     assert (page == before).all()
 
 
+def test_lettering_the_model_missed_is_still_erased_beside_a_neighbour_it_found(monkeypatch):
+    monkeypatch.setattr("scanlate.scanlate_lama.lama_ml_weights_cached", lambda: False)
+    page = np.full((200, 300, 3), 255, np.uint8)
+    for y in (75, 90, 105):
+        cv2.circle(page, (150, y), 2, (0, 0, 0), -1)  # small dots the model found nothing in
+    page_mask = np.zeros((200, 300), bool)
+    page_mask[60:120, 222:240] = True  # the next balloon's lettering, just outside this box
+    assert tm.region_erase_mask(page_mask, BOX).sum() > tm._MIN_MASK_PX
+    scanlate_render.erase_lettering("p.png", BOX, page, None, text_mask=page_mask)
+    assert page[50:130, 80:220].min() > 200
+
+
 def test_balloon_shape_limits_the_erase():
     page, mask = _page_with_lettering()
     inside = np.zeros((80, 140), bool)  # nothing inside the balloon: nothing erased
