@@ -177,9 +177,9 @@ def run_fix_flagged_lines_job(job_id, drama_id, lines, audio_path, whisper_size,
     """
     Bulk version of the single-line 🔧 tools in Review & edit: for every
     currently-flagged line, re-transcribes its own timing window from the
-    original audio (never for a source_changed line: its source may be
-    typed by hand, so only its English is redone; skipped if there's no audio -- novel-narration has
-    none to re-transcribe) and re-translates the result, clearing the
+    original audio (skipped if there's no audio -- novel-narration has
+    none to re-transcribe -- and for a source_changed line, whose source may
+    be typed by hand) and re-translates the result, clearing the
     flag on whichever lines that actually changed something for (a reply
     identical to the current English leaves the line flagged). Uses
     whatever Whisper model size and translation engine/model are
