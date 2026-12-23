@@ -861,14 +861,21 @@ def manga_ocr_ar_on_disk() -> bool:
 
 HAYAI_OCR_REPO = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
 # Byte sizes at the pinned revision: a cut-off download has the file but not its length.
-HAYAI_OCR_FILES = {"config.json": 540, "model.safetensors": 633564960, "modeling_hayai.py": 149966,
-                   "processing_hayai.py": 18135, "tokenizer.json": 1247253}
-# SHA-256 of the Python the app runs from this repo (_require_checked_code): hayai-ocr loads the model,
-# its config and its processor with trust_remote_code, which imports these three from the folder.
+HAYAI_OCR_FILES = {"config.json": 540, "configuration_hayai.py": 842, "model.safetensors": 633564960,
+                   "modeling_hayai.py": 149966, "preprocessor_config.json": 312, "processing_hayai.py": 18135,
+                   "processor_config.json": 118, "tokenizer.json": 1247253, "tokenizer_config.json": 244}
+# SHA-256 of what decides the code the app runs from this repo (_require_checked_code): hayai-ocr loads
+# the model, its config and its processor with trust_remote_code, which imports the three .py files, and
+# the four JSON files' auto_map entries choose which files (or other repos) that import reads. A new pin
+# means reading these again.
 HAYAI_OCR_CODE = {
+    "config.json": "e5cf0e59b888ef29155edb40b28f42184b1e22523fca3b38ba62261e743cb91b",
     "configuration_hayai.py": "bbff66c6a1bb7ee2f8097359992546e1c440b65285c608c22c41b204d13927fe",
     "modeling_hayai.py": "106da8660e78aec0b6174d71e9045a2ad0022691e8a5bd0b2e9cb157b50d987a",
+    "preprocessor_config.json": "bd64b7f81adb30a4d6ab4a24cda78ddad3eced0c1dfa6c58d87ed10dd069de95",
     "processing_hayai.py": "b7ab25241456e6d3e20d74dedb33c22ef7aeb9c841d378c3f8da096029fc0142",
+    "processor_config.json": "0da16f576f41bc6ab34f456d2cc2a9ef89b9076d68b9e86b612bfb94da5478cb",
+    "tokenizer_config.json": "6fb6c69afaedf1275872d3e62e276fd4467bd00da7a84cbbb5566a2cd28f58f6",
 }
 HAYAI_OCR_CODE_CHANGED = ("The Hayai OCR download on this PC is not the copy Baihe was tested with, "
                           "so it is not used. Set Japanese comic text reader in Settings to manga-ocr.")

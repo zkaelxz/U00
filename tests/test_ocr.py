@@ -513,11 +513,22 @@ class TestExtractTextFromImagesUsesResolvedLang:
             ocr.__dict__.pop("_hayai_ocr_instance", None)
         assert asked == [(ocr.HAYAI_OCR_REPO, model_pins.revision(ocr.HAYAI_OCR_REPO))]
 
+    # Everything transformers reads to choose and import Hayai's code (its .py files and the JSON whose
+    # auto_map names them), checked by hand against the files at the pinned revision.
+    HAYAI_CHECKED = ("config.json", "configuration_hayai.py", "modeling_hayai.py", "preprocessor_config.json",
+                     "processing_hayai.py", "processor_config.json", "tokenizer_config.json")
+
+    def test_hayai_ocr_fingerprints_every_file_that_chooses_its_code(self):
+        assert set(ocr.HAYAI_OCR_CODE) == set(self.HAYAI_CHECKED)
+        # Listed by size too, so a copy missing one is downloaded again rather than refused forever.
+        assert set(self.HAYAI_CHECKED) <= set(ocr.HAYAI_OCR_FILES)
+
+    @pytest.mark.parametrize("name", HAYAI_CHECKED)
     @pytest.mark.parametrize("change", ["edited", "missing"])
-    def test_hayai_ocr_refuses_code_that_is_not_the_checked_copy(self, monkeypatch, tmp_path, change):
+    def test_hayai_ocr_refuses_code_that_is_not_the_checked_copy(self, monkeypatch, tmp_path, change, name):
         from lib.errors import DependencyUnavailableError
         _, built = self._hayai_folder(monkeypatch, tmp_path)
-        target = tmp_path / "configuration_hayai.py"
+        target = tmp_path / name
         if change == "edited":
             target.write_bytes(target.read_bytes() + b"# changed\n")
         else:
